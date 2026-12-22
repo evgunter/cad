@@ -349,3 +349,17 @@ Measured on main `73c398b400` (lane `restfront/two-solids-measure`; pins in `cra
 - So **variant (ii)** (exempt cross-solid findings) leaves this door silent. **Variant (i)** would refuse it, but it would also re-raise an overlap a `⊔` already reported, wherever a door finishes a body that carries one, against Ev's PR 7068 rule (report, never refuse).
 
 The flip has to decide what `finish` does with a cross-solid interference that no `⊔` reported. Nothing rides the body but records, so this cannot be a stored flag. The two `…finishes_bare` rows in that file pin today's silence and flip with it. RESTFRONT closed `tier-3-admits-two-solids-of-one-body-whose-material-overlaps` on this evidence. (RESTFRONT orchestrator)
+
+## Within one solid the flip raises nothing (Ev, PR 9621, 2026-12-21)
+
+Within one solid the embedding question is the one search for a meeting
+no tie states, and the census searches only between solids
+(`docs/DESIGN.md` `[topology.tiers]`, `[topology.census]`). So the
+flip's in-solid half is not built through the census: `finish` will refuse
+those meetings by asking the question
+(`work/embedgate/the-at-rest-gate-certifies-embedding.md`), and the
+census's in-solid sweeps go in
+`work/embed/the-census-reads-within-one-solid-the-number-the-question-reads-beside-a-shared-cell.md`.
+Of the variants measured above, (ii) and (ii′) count only in-solid
+findings, so their movers are no longer this row's. What is left here is
+the meeting between two solids, which (ii) exempts.
