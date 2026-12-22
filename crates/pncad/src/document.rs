@@ -154,9 +154,9 @@ pub use editor_core::{
 // the full-width id a machine channel prints.
 pub use editor_core::{
     ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
-    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
-    ToldText, display_said, held_by, node_kind_noun, node_text, say, sentence, spoken_by,
-    spoken_within, var_text,
+    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenCopy, SpokenName, SpokenNode, SpokenSpace,
+    SpokenVar, ToldText, display_said, held_by, node_kind_noun, node_text, say, sentence,
+    spoken_by, spoken_within, var_text,
 };
 
 // A node's label (DESIGN.md Band 1, "Node labels"): document data the

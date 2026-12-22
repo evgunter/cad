@@ -654,7 +654,7 @@ impl SaidFinding<'_> {
                 say!(f, by.read(read))
             }
             FindingSubject::Copies { a, b } => {
-                say!(f, "copies ", copy_said(a, by), " and ", copy_said(b, by))
+                say!(f, copy_said(a, by), " and ", copy_said(b, by))
             }
         }
     }

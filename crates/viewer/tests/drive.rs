@@ -449,7 +449,10 @@ mod missed_pick_bounds {
         // Beside the plate's central hole, on its material.
         vclick(&mut driver, 0.35, 0.5);
         let dump = driver.dump();
-        assert!(dump.contains("member 1: Place"), "the premise: {dump}");
+        assert!(
+            dump.contains("member 1: the copy of "),
+            "the premise: {dump}"
+        );
         assert!(!dump.contains("no pick taken"), "the pick retired the line");
         assert_eq!(
             driver.viewport(),
@@ -494,7 +497,10 @@ mod missed_pick_bounds {
         vclick(&mut driver, 0.35, 0.5);
         let dump = driver.dump();
         // A pick on the plate's copy seats the copy (Ev, PR 6353).
-        assert!(dump.contains("member 1: Place"), "the premise: {dump}");
+        assert!(
+            dump.contains("member 1: the copy of "),
+            "the premise: {dump}"
+        );
         assert!(!dump.contains("no pick taken"), "{dump}");
     }
 }
@@ -553,7 +559,7 @@ mod inspector_surfaces {
         d.settle().expect("settles");
         assert!(matches!(d.session().selection(), Selection::Node(n) if *n == revolve));
         let dump = d.dump();
-        assert!(dump.contains("editing the placement"), "{dump}");
+        assert!(dump.contains("editing the copy of Revolve 1."), "{dump}");
         assert!(!dump.contains(&tag), "tag {tag} in plain view: {dump}");
     }
 

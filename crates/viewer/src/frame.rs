@@ -2923,7 +2923,20 @@ pub fn placement_offers(
         None => return Vec::new(),
         Some(crate::world::PlacementReading::Offer(offer)) => offer,
         Some(crate::world::PlacementReading::OnCopy { copy, original }) => {
-            let said = if copy == node {
+            // A copy with no label is said as the copy it is, its source
+            // included; a label says neither.
+            let spoken = doc.spoken(copy);
+            let said = if let Some(of) = spoken.copy().filter(|_| copy != node) {
+                format!(
+                    "on {}: it belongs to {} alone",
+                    crate::tree::spelled(&spoken),
+                    if of.is_family() {
+                        "those copies"
+                    } else {
+                        "that copy"
+                    }
+                )
+            } else if copy == node {
                 format!(
                     "a placed copy of {}: a feature on it belongs to this copy alone",
                     crate::tree::said(&pncad::document::sentence!(by.node(original)))
@@ -2951,11 +2964,15 @@ pub fn placement_offers(
         .map(|row| {
             let said = repointed(by, doc, row.source, &row.placements);
             PlacementOffer {
-                said: format!(
-                    "{} copies {}, which this body is built on",
-                    said.counted,
-                    crate::tree::said(&pncad::document::sentence!(by.read(row.body)))
-                ),
+                said: if said.says_its_source {
+                    format!("{} copies a body this one is built on", said.counted)
+                } else {
+                    format!(
+                        "{} copies {}, which this body is built on",
+                        said.counted,
+                        crate::tree::said(&pncad::document::sentence!(by.read(row.body)))
+                    )
+                },
                 label: repoint_label(
                     &said.named,
                     &crate::tree::said(&pncad::document::sentence!(by.node(node))),
@@ -2972,11 +2989,14 @@ pub fn placement_offers(
 /// **The source a re-point redefines, as the offer's sentence and a
 /// re-point button say it** ([`repointed`]).
 struct Repointed {
-    /// In the sentence: `bracket (2 copies)`, or `the copy C1` for an
-    /// anonymous source.
+    /// In the sentence: `bracket (2 copies)`, or, for an anonymous
+    /// source, `the copy C1`, or `the copy of B` where the copy has no
+    /// label.
     counted: String,
-    /// On the button: `bracket`, or `the copy C1`.
+    /// On the button: `bracket`, `the copy C1` or `the copy of B`.
     named: String,
+    /// Whether the words name the body copied already.
+    says_its_source: bool,
 }
 
 /// [`Repointed`] of `source`, which `placements` read.
@@ -2993,16 +3013,25 @@ fn repointed(
             Repointed {
                 counted: format!("{name} ({count} cop{plural})"),
                 named: name.to_string(),
+                says_its_source: false,
             }
         }
         None => {
+            let unlabelled = placements
+                .first()
+                .is_some_and(|&copy| doc.spoken(copy).copy().is_some());
             let copy = placements
                 .first()
                 .map_or_else(|| by.read(source), |&copy| sentence!(by.node(copy)));
-            let named = crate::tree::said(&sentence!("the copy ", copy));
+            let named = crate::tree::said(&if unlabelled {
+                copy
+            } else {
+                sentence!("the copy ", copy)
+            });
             Repointed {
                 counted: named.clone(),
                 named,
+                says_its_source: unlabelled,
             }
         }
     }

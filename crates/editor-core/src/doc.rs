@@ -2981,7 +2981,7 @@ impl<P> Doc<P> {
     /// nothing, and for a pick's copy: a copy of one piece of another
     /// placement reads that placement ([`Self::read_by`]) and copies no
     /// body of it.
-    fn copied_node(&self, placement: RecipeNodeId) -> Option<RecipeNodeId> {
+    pub(crate) fn copied_node(&self, placement: RecipeNodeId) -> Option<RecipeNodeId> {
         let root = *self.copy_chain(self.copied_read(placement)?).last()?;
         self.vars.get(&root)?.def().output().map(|(node, _)| node)
     }

@@ -725,6 +725,33 @@ fn place_callouts(
     placed
 }
 
+/// The type the picture's own labels are written in: the bearings' and
+/// the spaces' captions'.
+pub(super) fn label_font() -> egui::FontId {
+    egui::FontId::proportional(12.0)
+}
+
+/// The corner the bearings' triad is drawn in, from the view's lower
+/// left, and the height of the strip along its foot the scale bar and
+/// its figure stand in.
+const TRIAD_CORNER: egui::Vec2 = egui::vec2(88.0, 88.0);
+const SCALE_STRIP: f32 = 46.0;
+
+/// The area the `row`th stand-in's caption is drawn in.
+fn stand_in_caption_id(ui: &egui::Ui, row: usize) -> egui::Id {
+    ui.id().with(("stand-in caption", row))
+}
+
+/// The area `node`'s failure is called out in.
+fn failure_callout_id(ui: &egui::Ui, node: RecipeNodeId) -> egui::Id {
+    ui.id().with(("failure callout", node))
+}
+
+/// The area the failures with no room are listed in.
+fn failure_overflow_id(ui: &egui::Ui) -> egui::Id {
+    ui.id().with("failure callouts overflow")
+}
+
 /// **The viewport's bearings**, painted over the picture: an
 /// orientation triad in the lower-left corner — each world axis drawn
 /// from one centre the way it points on screen, labelled, the ones
@@ -743,7 +770,7 @@ fn paint_bearings(
     let painter = ui.painter_at(rect);
     let ink = ui.visuals().text_color();
     let dim = ui.visuals().weak_text_color();
-    let font = egui::FontId::proportional(12.0);
+    let font = label_font();
     let reach = 26.0_f32;
     let centre = rect.left_bottom() + egui::vec2(reach + 18.0, -(reach + 18.0));
     let mut axes = triad(camera);
@@ -2003,6 +2030,43 @@ impl ViewerBehavior<'_> {
         self.step_overlay(ui, rect, viewport, pixels_per_point);
         self.stand_in_captions(ui, rect);
         self.failure_callouts(ui, rect, viewport, pixels_per_point);
+        let overlays = self.overlays(ui, rect);
+        self.space_captions(ui, rect, &display, (viewport, pixels_per_point), &overlays);
+    }
+
+    /// **What is written over the picture as it was last drawn**: the
+    /// bearings' corner and strip, the stand-ins' captions and the
+    /// failures' callouts, which a space's caption stands clear of.
+    fn overlays(&self, ui: &egui::Ui, rect: egui::Rect) -> Vec<egui::Rect> {
+        let foot = |size: egui::Vec2| {
+            egui::Rect::from_min_size(egui::pos2(rect.left(), rect.bottom() - size.y), size)
+        };
+        let pairs = self.index.map_or(0, |index| index.stand_in_pairs().len());
+        let areas = (0..pairs)
+            .map(|row| stand_in_caption_id(ui, row))
+            .chain(
+                self.failed_rows
+                    .iter()
+                    .map(|(node, _)| failure_callout_id(ui, *node)),
+            )
+            .chain([failure_overflow_id(ui)]);
+        ui.ctx().memory(|memory| {
+            [
+                foot(TRIAD_CORNER),
+                foot(egui::vec2(rect.width(), SCALE_STRIP)),
+            ]
+            .into_iter()
+            .chain(
+                areas
+                    .filter(|&id| {
+                        memory
+                            .areas()
+                            .is_visible(&egui::LayerId::new(egui::Order::Foreground, id))
+                    })
+                    .filter_map(|id| memory.area_rect(id)),
+            )
+            .collect()
+        })
     }
 
     /// **The edited profile's drawing, and the loops it draws**, where
@@ -2153,7 +2217,7 @@ impl ViewerBehavior<'_> {
                 crate::tree::spelled(&doc.spoken(stand_in)),
                 crate::tree::spelled(&doc.spoken(reader))
             );
-            egui::Area::new(ui.id().with(("stand-in caption", row)))
+            egui::Area::new(stand_in_caption_id(ui, row))
                 .order(egui::Order::Foreground)
                 .fixed_pos(rect.center_bottom() - egui::vec2(0.0, 64.0 + 22.0 * row as f32))
                 .pivot(egui::Align2::CENTER_BOTTOM)
@@ -2256,7 +2320,7 @@ impl ViewerBehavior<'_> {
                 },
                 None => None,
             };
-            let id = ui.id().with(("failure callout", *node));
+            let id = failure_callout_id(ui, *node);
             wanted.push(CalloutWanted {
                 size: measured(id).unwrap_or(CALLOUT_UNMEASURED),
                 anchor,
@@ -2268,7 +2332,7 @@ impl ViewerBehavior<'_> {
         }
         // Place: once with the whole picture, and where some callouts
         // find no room, again with the overflow line's corner held for it.
-        let overflow_id = ui.id().with("failure callouts overflow");
+        let overflow_id = failure_overflow_id(ui);
         let mut places = place_callouts(rect, &wanted, &[]);
         let mut overflow_at = None;
         if places.iter().any(Option::is_none) {

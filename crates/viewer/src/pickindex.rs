@@ -1362,6 +1362,9 @@ pub struct PickIndex {
     /// Each drawn node's space ([`Doc::node_space`]): the pick orders
     /// faces within one space only.
     spaces: BTreeMap<RecipeNodeId, VarId>,
+    /// Per part, the corners of the box about each of its faces, in the
+    /// mesh's own coordinates ([`PickIndex::drawn_boxes`]).
+    face_boxes: std::sync::OnceLock<Vec<Vec<[Point3<f64>; 8]>>>,
     /// The drawn bodies the product slot does not reach
     /// ([`crate::world::Picture::product`]), by node and body: drawn
     /// tinted as outside the product.
@@ -1529,6 +1532,7 @@ impl PickIndex {
             outside,
             stand_ins,
             run_standing,
+            face_boxes: std::sync::OnceLock::new(),
         })
     }
 
@@ -1827,6 +1831,43 @@ impl PickIndex {
         SceneMesh::build_parts_marked(&parts, self.key.delta(), focus, site)
     }
 
+    /// **Whether a body standing in a space other than the world is
+    /// drawn** under `display`.
+    pub fn shows_a_space(&self, display: &DisplayView) -> bool {
+        self.parts.iter().any(|part| {
+            !display.hides(part.node(), part.body())
+                && self
+                    .spaces
+                    .get(&part.node())
+                    .is_some_and(|&space| space != VarId::WORLD)
+        })
+    }
+
+    /// **Each drawn body as the boxes about its faces** ([`DrawnBoxes`]),
+    /// where the picture draws them: what a label over the picture stands
+    /// clear of. The boxes are measured off the meshes once per index,
+    /// when first asked for.
+    pub fn drawn_boxes(&self, display: &DisplayView) -> Vec<DrawnBoxes> {
+        let boxes = self
+            .face_boxes
+            .get_or_init(|| self.parts.iter().map(face_boxes).collect());
+        self.parts
+            .iter()
+            .zip(boxes)
+            .filter(|(part, _)| !display.hides(part.node(), part.body()))
+            .map(|(part, faces)| {
+                let map = display_map(display, part);
+                DrawnBoxes {
+                    space: self.spaces.get(&part.node()).copied(),
+                    faces: faces
+                        .iter()
+                        .map(|corners| corners.map(|p| map.map_or(p, |map| map.transform_point(p))))
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
     /// **Where the patch `id` is drawn**: the mean of its triangles'
     /// corners, under the display map its part is drawn with
     /// ([`Self::scene_marked`]) — the point a failure's callout stands
@@ -1856,10 +1897,7 @@ impl PickIndex {
             [acc[0] + p.x, acc[1] + p.y, acc[2] + p.z]
         });
         let centre = Point3::new(sum[0] / n, sum[1] / n, sum[2] / n);
-        let map = crate::scene::composed(
-            display.space_frame(part.node()).map(|frame| frame.affine()),
-            crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
-        );
+        let map = display_map(display, part);
         (!corners.is_empty()).then(|| map.map_or(centre, |map| map.transform_point(centre)))
     }
 
@@ -3159,6 +3197,60 @@ pub(crate) fn witness_leg(
 /// map its node is drawn under ([`DisplayView::display_map`]), if any.
 fn drawn_target<'a>(display: &DisplayView, part: &'a NodePick) -> PickTarget<'a> {
     part.target().drawn(display.display_map(part.node()))
+}
+
+/// **One drawn body as the boxes about its faces**
+/// ([`PickIndex::drawn_boxes`]).
+#[derive(Debug, Clone)]
+pub struct DrawnBoxes {
+    /// The space it stands in, `None` where it is in none.
+    pub space: Option<VarId>,
+    /// Per face, the eight corners of a box holding it, where the
+    /// picture draws it.
+    pub faces: Vec<[Point3<f64>; 8]>,
+}
+
+/// Per face of `part`, the corners of the axis-aligned box about its
+/// triangles, in the mesh's own coordinates.
+fn face_boxes(part: &NodePick) -> Vec<[Point3<f64>; 8]> {
+    let mesh = part.mesh();
+    mesh.patches
+        .iter()
+        .filter_map(|patch| {
+            let mut corners = patch
+                .triangles
+                .iter()
+                .flatten()
+                .filter_map(|&i| mesh.positions.get(i as usize).copied());
+            let first = corners.next()?;
+            let (low, high) = corners.fold((first, first), |(low, high), p| {
+                (
+                    Point3::new(low.x.min(p.x), low.y.min(p.y), low.z.min(p.z)),
+                    Point3::new(high.x.max(p.x), high.y.max(p.y), high.z.max(p.z)),
+                )
+            });
+            Some(core::array::from_fn(|corner| {
+                let of = |bit: usize, low: f64, high: f64| {
+                    if corner >> bit & 1 == 0 { low } else { high }
+                };
+                Point3::new(
+                    of(0, low.x, high.x),
+                    of(1, low.y, high.y),
+                    of(2, low.z, high.z),
+                )
+            }))
+        })
+        .collect()
+}
+
+/// The map `part` is drawn under, from its mesh's coordinates: its
+/// frame in its space, a preview's carry, then its space's own frame.
+/// `None` where it is drawn where its mesh stands.
+fn display_map(display: &DisplayView, part: &NodePick) -> Option<Affine3<f64>> {
+    crate::scene::composed(
+        display.space_frame(part.node()).map(|frame| frame.affine()),
+        crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
+    )
 }
 
 /// The part's frame in its space, `None` where its body is in its

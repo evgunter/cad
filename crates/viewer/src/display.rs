@@ -975,15 +975,7 @@ impl Unheld {
             Unstanding::Gone => Self::Gone,
             Unstanding::NotShown => Self::NotShown,
             Unstanding::Framed(into) => Self::Framed {
-                into: into.map(|into| {
-                    crate::tree::said(
-                        &pncad::document::Said(
-                            &doc.spoken_space(into),
-                            pncad::document::Speaker::of(doc),
-                        )
-                        .sentence(),
-                    )
-                }),
+                into: into.map(|into| crate::spaces::Stands::at(doc, into).name()),
             },
         }
     }
@@ -2197,13 +2189,7 @@ impl DisplayState {
                             .filter(|node| drawn.contains(node) && stands(node))
                             .or_else(|| drawn.iter().copied().find(stands))
                             .unwrap_or(held.node);
-                        let said = crate::tree::said(
-                            &pncad::document::Said(
-                                &doc.spoken_space(space),
-                                pncad::document::Speaker::of(doc),
-                            )
-                            .sentence(),
-                        );
+                        let said = crate::spaces::Stands::at(doc, space).name();
                         let witness_said = crate::tree::spelled(&doc.spoken(witness));
                         (
                             SavedKey::Space {

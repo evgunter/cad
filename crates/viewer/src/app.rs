@@ -5982,7 +5982,7 @@ mod properties_pane_tests {
             vec![cap.clone(), cap]
         });
         // A pick is the face in its words, on the copy clicked.
-        let line = "on: the end cap of Extrude, on Place; to: none picked".to_owned();
+        let line = "on: the end cap of Extrude, on the copy of Extrude; to: none picked".to_owned();
         assert!(painted.contains(&line), "{line:?} in {painted:?}");
     }
 
@@ -6788,6 +6788,48 @@ mod properties_pane_tests {
                 .iter()
                 .any(|(run, _)| run == crate::pane::properties::OFFERED),
             "an accepted offer is no longer drawn"
+        );
+    }
+
+    /// **A copy arriving in the lines under the name moves no row under
+    /// the pointer** ([`crate::spaces::copies`]): the extrude is copied
+    /// again while the pointer rests on its depth's doors.
+    ///
+    /// *Breaks if* a copy's line is drawn outside a hold's block.
+    #[test]
+    fn a_copys_line_arriving_moves_no_row_under_the_pointer() {
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        let doors = |painted: &[(String, egui::Rect)]| {
+            painted
+                .iter()
+                .find(|(run, _)| run == crate::widgets::DOORS)
+                .map(|(_, rect)| rect.center())
+                .expect("the depth row's doors are painted")
+        };
+        let before = doors(&pane.quiet());
+        pane.hovered(before);
+        pane.app.perform_batch(vec![
+            SessionOp::Place {
+                body: extrude().into(),
+                target: pncad::document::Operand::Var(pncad::document::VarId::WORLD),
+                name: Some(pncad::document::VarName::new("plate").expect("a name")),
+            },
+            SessionOp::Select(Selection::Node(extrude())),
+        ]);
+        pane.settled(quiescent, Some(before));
+        let painted = pane.hovered(before);
+        let copies = painted
+            .iter()
+            .filter(|(run, _)| run.starts_with("copy ") && run.ends_with(" is in the world"))
+            .count();
+        assert_eq!(
+            copies, 2,
+            "the premise: both copies are listed: {painted:?}"
+        );
+        let after = doors(&painted);
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the line under the pointer stays put: {before:?} then {after:?}"
         );
     }
 
@@ -13213,7 +13255,7 @@ mod properties_pane_tests {
             &pncad::document::Said(&refused, pncad::document::Speaker::of(landed)).sentence(),
         );
         assert!(
-            refused_said.contains("edges it draws on Place"),
+            refused_said.contains("edges it draws on the copy of Extrude"),
             "the refusal's node is said as the landed document holds it: {refused_said}"
         );
         let spelled = crate::frame::Spelled::in_landed(refused.clone(), Some(landed));

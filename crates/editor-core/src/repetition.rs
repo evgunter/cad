@@ -604,6 +604,20 @@ impl<P: crate::ProfilePayload> Doc<P> {
         Reach::new(self).node(id)
     }
 
+    /// **Whether the placement `id` repeats its source**: it reaches an
+    /// index its source does not, so it is a pattern's family and its
+    /// values are the pattern's rule. `false` for a node that copies
+    /// nothing.
+    #[must_use]
+    pub fn repeats_source(&self, id: RecipeNodeId) -> bool {
+        let Some(read) = self.copied_read(id) else {
+            return false;
+        };
+        let mut reach = Reach::new(self);
+        let own = reach.node(id);
+        !own.is_none() && own != reach.var(read)
+    }
+
     /// **The indices `expr` reaches**, ordered outermost first
     /// ([`Reach::of_expr`]).
     #[must_use]

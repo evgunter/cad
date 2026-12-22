@@ -269,3 +269,5 @@ mod whole_rim_pick;
 test_utils::every_suite_file_is_aggregated!();
 #[path = "source_readers.rs"]
 mod source_readers;
+#[path = "spaces.rs"]
+mod spaces;

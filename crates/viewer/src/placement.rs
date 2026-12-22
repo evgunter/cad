@@ -2136,16 +2136,16 @@ struct DraftInputs {
     datum: bool,
 }
 
-/// **A target as the editor's first row says it**: the space by
-/// [`Doc::spoken_space`], or "a new space".
+/// **A target as the editor's first row says it**: the space, and that
+/// it is not the world where it is not ([`crate::spaces::Stands::said`]),
+/// or "a new space".
 #[must_use]
 pub fn said_target(doc: &Doc<ProfileProgram>, target: &PlaceTarget) -> String {
     match target {
         PlaceTarget::NewSpace => "a new space".to_owned(),
-        PlaceTarget::Space(space) => crate::tree::said(
-            &pncad::document::Said(&doc.spoken_space(*space), pncad::document::Speaker::of(doc))
-                .sentence(),
-        ),
+        PlaceTarget::Space(space) => {
+            crate::tree::said(&crate::spaces::Stands::at(doc, *space).said())
+        }
     }
 }
 
@@ -3822,7 +3822,14 @@ impl PlacementEditor {
             return NOTHING_OPEN.to_owned();
         };
         let placement = door.placement;
-        let said = crate::tree::spelled(&doc.spoken(placement));
+        let spoken = doc.spoken(placement);
+        let said = crate::tree::spelled(&spoken);
+        // A placement with no label is said as the copy it is, which
+        // says its kind.
+        let kind = |noun: &str| {
+            let noun = if spoken.copy().is_some() { "" } else { noun };
+            format!("{noun}{said}")
+        };
         let entities = said_entities(&reads(self.active_kind()));
         let datum = doc.node(placement).is_some_and(Node::is_datum);
         let editing = if datum {
@@ -3841,9 +3848,9 @@ impl PlacementEditor {
             } else {
                 format!(", its values read {}", indices.join(", "))
             };
-            format!("editing the pattern {said}{members}{read}")
+            format!("editing {}{members}{read}", kind("the pattern "))
         } else {
-            format!("editing the placement {said}")
+            format!("editing {}", kind("the placement "))
         };
         let far = if datum {
             format!("what it meets, each {entities}, or a datum")

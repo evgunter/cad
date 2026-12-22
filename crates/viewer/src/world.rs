@@ -782,11 +782,7 @@ pub fn copy_source(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> 
 /// source does not, so it is a pattern's family and its values are the
 /// pattern's rule.
 pub fn repeats(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
-    let Some(Node::Place { source, .. }) = doc.node(placement) else {
-        return false;
-    };
-    let own = doc.node_reach(placement);
-    !own.is_none() && own != doc.var_reach(source.read)
+    doc.repeats_source(placement)
 }
 
 /// **What `node` is built on**: everything it reads as a body, at any

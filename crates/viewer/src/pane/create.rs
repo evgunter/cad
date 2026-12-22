@@ -1496,13 +1496,7 @@ impl ViewerBehavior<'_> {
             if reading > 0 && tool.target() != Some(loaded) {
                 // It arrives when a run lands, so it is a block of the
                 // hold: a row under a resting pointer stays put.
-                let space = crate::tree::said(
-                    &pncad::document::Said(
-                        &doc.spoken_space(old),
-                        pncad::document::Speaker::of(doc),
-                    )
-                    .sentence(),
-                );
+                let space = crate::spaces::Stands::at(doc, old).name();
                 let struck = super::hold::block(ui, "place strike", |ui| {
                     ui.button(format!("strike the {reading} that read {space}"))
                         .clicked()
@@ -1824,29 +1818,18 @@ impl ViewerBehavior<'_> {
         let into = tool.target().map_or_else(String::new, |target| {
             crate::placement::said_target(doc, target)
         });
-        let read = doc.spoken_space(space);
+        let read = crate::spaces::Stands::at(doc, space).name();
         // The sentence wraps to the pane; its button stands under it, so
         // a sentence that fills the row never pushes it out of the pane.
         crate::widgets::message_toned(
             ui,
             ToolKind::Place.says(&format_args!(
-                "{what} is in {read}; this placement is into {into}",
-                read = crate::tree::said(
-                    &pncad::document::Said(&read, pncad::document::Speaker::of(doc)).sentence()
-                )
+                "{what} is in {read}; this placement is into {into}"
             )),
             &self.theme,
             Tone::Actionable,
         );
-        if ui
-            .button(format!(
-                "Into {read}",
-                read = crate::tree::said(
-                    &pncad::document::Said(&read, pncad::document::Speaker::of(doc)).sentence()
-                )
-            ))
-            .clicked()
-        {
+        if ui.button(format!("Into {read}")).clicked() {
             edited.retarget_into(space);
         }
     }
@@ -1982,13 +1965,7 @@ impl ViewerBehavior<'_> {
         let into = space.as_ref().map(|&space| {
             format!(
                 "a datum in {}",
-                crate::tree::said(
-                    &pncad::document::Said(
-                        &doc.spoken_space(space),
-                        pncad::document::Speaker::of(doc)
-                    )
-                    .sentence()
-                )
+                crate::spaces::Stands::at(doc, space).name()
             )
         });
         ui.horizontal(|ui| {

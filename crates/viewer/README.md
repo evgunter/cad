@@ -489,6 +489,7 @@ that decision's members of it, not the file's whole inventory (so
 | G3 free-move and hiding as display state | `src/display.rs` |
 | G3 mate definition | `src/placement.rs` |
 | Recipe graph, property panel, open/save, evaluation seam, scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every seam and every worker) with `src/generation.rs` (`Generation`, the counter every seam keys its answers by), `src/scene.rs` |
+| Where a body stands, in words | `src/spaces.rs` |
 | Colour, themes, preferences | `src/theme.rs`, `src/prefs.rs`, `tests/theme.rs` |
 | GQ7 picking | `src/pickindex.rs` (the index and every query over it, up to what a pick MEANS — `PickIndex`, `IdMap`, `EDGE_PICK_RADIUS_PX`, `PickKinds`, `op_for`, `hovered_for`), `src/marks.rs` (what a frame marks over a built index — `highlight`, `edge_overlay`, `compose` with the `Held` picks and `drawn_patch`, `focus`), `src/pickcache.rs` (the index's lifecycle — `IndexInputs`, `PickCache`, `NotIndexed`), `crates/bvh` (`Bvh::ray`) and `camera::cursor_projection` (the id pass's 1×1 target transform, which is projection algebra rather than a mark) |
 | GQ6 toolkit, viewport, docking | `src/app.rs` (the frame loop and `ViewerApp`) with `src/pane/*` (the pane bodies), `src/widgets.rs` and `src/gpu.rs`, all behind the `app` feature; `Cargo.toml`. `src/frame.rs`, `src/platform.rs` and `src/idpass.rs` are vocabularies and are built unconditionally. The authoring vocabularies the panels offer are `src/forms.rs` and `src/drafts.rs`, which name no toolkit type and are behind the feature only because the panels are |
@@ -591,6 +592,7 @@ above as well, and neither is a header edit alone.
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section, at the top of the property pane: the one place a failure is said in words |
 | `pane::view` | the view pane |
+| `pane::captions` | the captions the viewport paints beside the bodies of each space that is not the world |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the free helpers over `egui::Ui` the chrome shares — mostly the panes; `widgets::message` is also `app.rs`'s (Where a MESSAGE wraps, below, and the row that holds that roster) |
 | `widgets::escape` | every read of the Escape key: who of egui's takers and this crate's readers claims a frame's Escape, and whether the floating windows get it |
@@ -1072,6 +1074,7 @@ neither.
 | Module | Holds |
 |---|---|
 | `forms` | What the panels offer for authoring, and how a typed field behaves. The vocabularies — `ShapeKind` (the profile editor's add-loop templates), `PatternLayoutChoice` — mirror a kernel or session enum, and the MIRROR is what is hand-maintained: the two enums declare themselves and their `ALL` in one declaration (**Closed vocabularies are declared once**, below), so no membership list here can fall behind its own enum (the placement editor's `MATE_KINDS`, a deliberately partial mirror of `VarKind`, lives beside the tool in `placement`). A kernel vocabulary this crate offers WHOLE is not mirrored at all: the boolean form draws one button per entry of `topo::BooleanOp::ALL` and writes only the labels, at an exhaustive match, a body seat holding a split picked in the graph does the same over `select::SplitHalf::ALL` (`split_half_label`, declared in `tree` because an empty half's readout names the half with the same word), and the profile editor's step list does the same over `profile::Verb::ALL` (its phrase for each, `sketch::verb_phrase`, an exhaustive match), `profile::ArcMode::ALL` and `profile::TargetKind::ALL`, editing the kernel's own `Step` rather than a copy of it. `FieldWriting` — how one field is written: the unit `props::rendering_unit` gives a dimension in a notation, at `props::drag_tick`'s tick for it — mirrors nothing and is a product decision on its own (how much of a unit one pixel of drag is worth). Both are decisions the toolkit does not make, which is what puts them here rather than in `app` |
+| `spaces` | Where a body stands, in words: `Stands`, and the line per copy the Properties list (Where a body stands is said one way, below) |
 | `drafts` | `Drafts`, `ProfileEdit`, `RowEdit` and `CommitFault`: the in-flight form state (`ProfileEdit` is a committed profile's program held as written, which the profile editor's step lists edit through each step's view at plain numbers, and `RowEdit` a change to the shape of one of its step lists), its defaults and the editor's loop templates, and its lowering of typed field values to `Expr`, `LoopProgram` and the profile-on-a-face form's `SessionOp` — the same layer as `session::author`, and today the larger half of it |
 | `frame` | The per-frame policies the viewport runs, as values: hand one the values a frame holds and it answers the same way every time, with no window, no session and no process around it — which is what makes a rule about the chrome testable at all, and why the frame loop still decides WHEN to call one and no longer decides what it MEANS. What the chrome has to say and which of its two channels says it (`Subject`, `Message`, `StatusUpdate`, `RankedVerdict`, `Badge`, the doors that build one and the two that spend one — `deliver` for a policy's `StatusUpdate`, `apply` for the ranking's `RankedVerdict`, each taking only its own type, so the compiler rejects a policy's verdict at the ranked door — though a hand-built `RankedVerdict::Show` still passes, which is `work/vnews/the-status-field-is-lent-bare-so-a-pane-can-write-around-both-doors.md`), `frame_status`'s ranking over a frame's news, the badge family including `product_badge`, the draft a refused batch leaves behind (`retype_draft`), the Checks window's rows (`check_rows`, each with its finding's offers), what a folded event stream amounts to (`folded_is_a_camera_event`, `fold_status`), and what a frame says about work outstanding (`progress`). **The charter's exclusions are the half that was missing**: a concern that reads ambient process state is a function of the machine and lives in `platform`; a concern that carries state across frames is not a function of one frame and lives in `idpass`. Both are consumed here (`cursor_status` takes an `idpass::IdStep`) and neither is decided here. This row used to say the charter argues for taking each concern out of `app` and **not** for their being one module — `work/view/frame-module-has-eight-concerns-and-no-holds-row.md` owned the split that sentence deferred, and the split is taken: the charter above is now true of what is here, so the row covers the module rather than confessing that it cannot |
 | `recourse` | **What a failure offers** — the one map from a failure to the acts its recourse names that this viewer can take (`offers`, DESIGN `[one-way.places]`, "A refusal's recourse"), by exhaustive matches over every failure kind with no catch-all arm (a lint error in the module): a check's finding, a product fault and a node's own failure, each a `Ran` only `session::Current` hands out, and only while its run is the committed document's; a refused batch; and a cancel. What it answers is `Offers`: the acts drawn beside the failure — a `Commit` (one click, one undo, its op filled from what the failure carries, so a coincidence's is `SessionOp::AssertQuieting` over the kernel's own `Quieting`), a `Lead` (the form its act is authored in, filled with what the failure determines: the assertion tool seated with an interference's pair, a refused bundle's placement editor) or an `Unoffered` act no door here takes, said in words (the tolerance, read off any run by `node_words`) — and the `Heard` leads a refusal opens as it is heard (the add-variable form on a name, a held target's placement editor). `widgets::offer_controls` is the one drawer, `Drafts::take_lead` and `take_heard` the one taker each, and `ViewerApp::perform_batch` drops a drawn offer an earlier op of its frame outran |
@@ -1580,7 +1583,8 @@ holds is the test, run against the site it has been run against.
 `perform_batch`, `sync_scene`, `apply_status`, `Pane`,
 `initial_layout` and the entry points; `pane::{viewport, features,
 graph, properties, create, view}` hold the `*_ui` functions that draw each
-pane, one module per pane; `widgets` holds the free helpers over
+pane, one module per pane, and `pane::captions` the viewport's captions of
+spaces; `widgets` holds the free helpers over
 `egui::Ui` that those panes share, and the one `app.rs` shares with them
 (`widgets::message`, below); and `gpu` holds the wgpu viewport
 renderer, which names `eframe::wgpu` and could not be a vocabulary
@@ -3029,6 +3033,17 @@ the working unit (`Notation::length`) that fits its room, at the orbit
 target's depth, and says that length (`pane::viewport::scale_bar`). A
 bar the room leaves shorter than 24 points is not drawn.
 
+**A shown space that is not the world is captioned** (`pane::captions`):
+"the space of Extrude 1, not the world", in the bearings' type and
+colour, beside the bodies drawn in it. Every space is drawn where the
+recipe stands it, so without the words a body in its own space looks
+like one in the world. A caption stands under its bodies, over them or
+to either side, and else in a corner of the view, wherever it is clear
+of every drawn body, of the other captions and of what else is written
+over the picture; where nothing is clear, the part filling the view, it
+is not drawn. It takes no pointer. A document whose shown bodies are
+all in the world has none.
+
 **A profile is drawn on the frame it is drawn on.** Its loops stand on
 its own `xy` carried by the frame its evaluation stood it on — a face's
 chart, a datum (`sketch::drawn_plane`) — and its edit preview stands
@@ -3045,6 +3060,32 @@ head turning the way the revolve's evaluated angle turns (a positive
 angle right-handed). It is a display aid: it is not picked, it is drawn
 where each drawing of the profile stands, and not at all where the
 profile's outline is hidden.
+
+### Where a body stands is said one way
+
+`spaces::Stands` is where a body stands in words: the space
+`Doc::node_space` answers, as `Doc::spoken_space` names it. Everything
+that names a space reads it: its `name` where a control names one among
+others (the View pane's headings, "Into <space>", a new datum's), and
+its `said` where the line is about where something stands, which adds
+that a space other than the world is not the world (the Properties, the
+placement editor's first row, the picture's caption).
+
+**The Properties say it under the selection's name**, for whatever
+stands in a space: "in the world", or "in the space of Extrude 1, not
+the world, with Extrude 1", naming the first few bodies the default
+picture draws there and counting the rest. For a pick it is the copy
+the ray met that is spoken of. Under that, each copy of the selected
+body has a line saying where it stands, its name a link to it; more than
+a few fold into one row. Each line is a block of the pane's hold, so
+one arriving moves no row under a resting pointer.
+
+**A placement with no label is said by what it copies**
+(`tree::spelled`, over `SpokenNode::copy`): "the copy of Extrude 1";
+"copy 2 of Extrude 1" where several copy it, numbered in the order they
+were placed, labelled ones counted, so labelling one renumbers no
+other; "the copies of Extrude 1" for a pattern. The words are the
+viewer's: the kernel's plain text keeps a placement's kind and tag.
 
 ### The placement editor commits a placement's whole bundle
 
@@ -3084,7 +3125,7 @@ Properties (`edit placement`, a mate's `remove`), a held target change
 new row of the kind its button named), or a pick on its copy in the
 picture or in the graph — by **one opening rule** (`placement::door_on`):
 a copy opens its placement, a pattern's member opens the pattern's
-placement, which the panel names as the pattern (`editing the pattern
+placement, which the panel names as the pattern (`editing the copies of
 X: 3 members, its values read i`, `PlacementEditor::prompt`), a body
 picked as itself is Place, and a split picked whole asks which half is
 the body (`PlacementEditor::awaiting_half`). **The opening pick only
@@ -3236,7 +3277,7 @@ copies until its run lands or an undo takes it out, whatever else
 changes meanwhile and whether or not the editor stays open.
 **A placement's target is its own property, and no mate changes it**
 (Ev, 2026-11-01). The editor's first row is the target ("into:
-<space>"), and re-seating it is the one edit that changes a placement's
+<space>, not the world"), and re-seating it is the one edit that changes a placement's
 target: a live change like any other, judged by the same door and
 undone as one step. The target is picked as a body (its space) or as
 the world or a new space. A mate is a constraint of one placement and

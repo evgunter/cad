@@ -1128,10 +1128,10 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
     assert_eq!(badge.tone(), frame::Tone::Actionable);
     assert_eq!(
         badge.label(),
-        "picture: Place is not drawn: pick: this node is not a node of the document this \
-         evaluation ran over. Recourse: ask about one of that document's nodes, or evaluate the \
+        "picture: copy 2 of Extrude is not drawn: pick: this node is not a node of the document \
+         this evaluation ran over. Recourse: ask about one of that document's nodes, or evaluate the \
          document the node is in",
-        "the copy, by its kind, and its build's own words; the failed copy is still not badged"
+        "the copy, by what it copies, and its build's own words; the failed copy is still not badged"
     );
 
     // The refusals that are the index's own are loud, in their own

@@ -165,8 +165,9 @@ pub use sentence::{
 };
 pub use spoken::{
     ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
-    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
-    ToldText, display_said, held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
+    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenCopy, SpokenName, SpokenNode, SpokenSpace,
+    SpokenVar, ToldText, display_said, held_by, node_kind_noun, node_text, spoken_by,
+    spoken_within, var_text,
 };
 
 pub use expr::{

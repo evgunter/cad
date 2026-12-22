@@ -1,0 +1,318 @@
+//! **Where a body stands is said wherever it is selected**
+//! (`crates/viewer/README.md`, *Where a body stands*): a body in a
+//! space that is not the world reads, unselected and selected, as one
+//! that is not in the world, and its copies are listed with where each
+//! of them stands.
+//!
+//! The document is a person's own: a straight tube placed and mated in
+//! an elbow's own space ([`viewer::test_support::tube_on_an_elbow`]),
+//! where the pair stands together and nothing stands in the world.
+
+// Panicking is a test's failure mechanism (workspace lint note).
+#![allow(clippy::expect_used)]
+#![allow(clippy::panic)]
+
+test_utils::loud_skip_marker!(
+    feature = "app",
+    row = app_lane_skipped_no_spaces_coverage_here,
+    absent = "coverage of what is said of a body's space on screen",
+);
+
+#[cfg(feature = "app")]
+mod said {
+    use crate::common;
+    use eframe::egui::{Modifiers, PointerButton as Button};
+    use pncad::document::Label;
+    use pncad::document::RecipeNodeId;
+    use viewer::app::drive::Driver;
+    use viewer::session::Selection;
+
+    /// The space of the elbow, as every line says it.
+    const ELBOWS: &str = "the space of HollowTube 1, not the world";
+
+    /// The mated pair, opened from its file (a document whose product is
+    /// empty, as a person's is until they place something), with its
+    /// elbow, its tube and the copy.
+    fn mated(label: &str) -> (Driver, [RecipeNodeId; 2], RecipeNodeId) {
+        let tol = pncad::tolerance::witness();
+        let dir = common::tempdir(label);
+        let (doc, bodies, copy) = viewer::test_support::tube_on_an_elbow(tol);
+        let path = dir.join("tube-on-an-elbow.pncad");
+        viewer::docio::save(
+            &path,
+            &doc,
+            pncad::workspace::Replaces::Overwrite,
+            &[],
+            pncad::workspace::Missing::Refuse,
+            tol,
+        )
+        .expect("the document saves");
+        let mut driver = Driver::start(dir.join("prefs.toml"), tol).expect("the app starts");
+        driver.open(&path).expect("opens");
+        driver.settle().expect("settles");
+        (driver, bodies, copy)
+    }
+
+    /// Click the picture where `node`'s body is in front, found by
+    /// walking the view: the point a person would aim at.
+    fn pick(driver: &mut Driver, node: RecipeNodeId) {
+        for row in 1..16_u8 {
+            for column in 1..16_u8 {
+                let at = driver
+                    .in_viewport(f32::from(column) / 16.0, f32::from(row) / 16.0)
+                    .expect("the view is up");
+                driver
+                    .click_at(at, Button::Primary, Modifiers::NONE, 1)
+                    .expect("clicks");
+                if driver.session().selection().seat_node() == Some(node) {
+                    return;
+                }
+            }
+        }
+        panic!("nothing of {node:?} is in the picture");
+    }
+
+    /// Select `node` where the recipe graph draws its box.
+    fn choose(driver: &mut Driver, node: RecipeNodeId, name: &str) {
+        for nth in 0.. {
+            driver
+                .click(name, nth)
+                .unwrap_or_else(|why| panic!("no box named {name} selects it: {why}"));
+            if driver.session().selection() == &Selection::Node(node) {
+                return;
+            }
+        }
+    }
+
+    /// **The elbow, the tube's copy and the placement, each selected from
+    /// the picture and from the graph, say where they stand**: the space
+    /// of the elbow, that it is not the world, and what else is there;
+    /// and the copy is said by the body it copies. The elbow and the tube
+    /// list their copies' standing.
+    ///
+    /// *Breaks if* the line is not drawn, reads a placement's source
+    /// instead of the copy selected, or calls the copy by its kind.
+    #[test]
+    fn a_selected_body_says_the_space_it_stands_in() {
+        let (mut driver, [elbow, tube], copy) = mated("spaces-selected");
+        let with_the_copy = format!("in {ELBOWS}, with the copy of HollowTube 2");
+        let with_the_elbow = format!("in {ELBOWS}, with HollowTube 1");
+        let copys = format!("the copy of HollowTube 2 is in {ELBOWS}");
+
+        pick(&mut driver, elbow);
+        assert!(driver.shows(&with_the_copy), "{}", driver.dump());
+        pick(&mut driver, copy);
+        assert!(driver.shows(&with_the_elbow), "{}", driver.dump());
+
+        choose(&mut driver, elbow, "HollowTube 1");
+        assert!(driver.shows(&with_the_copy), "{}", driver.dump());
+        choose(&mut driver, copy, "the copy of HollowTube 2");
+        assert!(driver.shows(&with_the_elbow), "{}", driver.dump());
+        choose(&mut driver, tube, "HollowTube 2");
+        assert!(driver.shows(&copys), "{}", driver.dump());
+        assert!(
+            !driver.shows("Place"),
+            "no placement is said by its kind: {}",
+            driver.dump()
+        );
+
+        let link = driver
+            .screen()
+            .iter()
+            .find(|run| run.text == copys && run.visible().is_some())
+            .and_then(|run| run.at("HollowTube 2 is"))
+            .expect("the copy's line is drawn, its name first");
+        driver
+            .click_at(link, Button::Primary, Modifiers::NONE, 1)
+            .expect("follows");
+        assert_eq!(
+            driver.session().selection(),
+            &Selection::Node(copy),
+            "a copy's line is the way to it: clicked {link:?}: {}",
+            driver.dump()
+        );
+        driver.click("edit placement", 0).expect("the editor opens");
+        // Off the pane, whose hold keeps the row clicked under the
+        // pointer and the editor's head above the fold.
+        let away = driver.in_viewport(0.02, 0.02).expect("the view");
+        driver.rest_at(away);
+        assert!(
+            driver.shows(&format!("into: {ELBOWS}")),
+            "{}",
+            driver.dump()
+        );
+    }
+
+    /// Where the space's caption is painted in the view.
+    fn caption(driver: &Driver, text: &str) -> Option<eframe::egui::Rect> {
+        let view = driver.viewport().expect("the view is up");
+        driver
+            .screen()
+            .iter()
+            .filter(|run| run.text == text)
+            .filter_map(viewer::app::drive::Landed::visible)
+            .find(|at| view.contains_rect(*at))
+    }
+
+    /// **The picture captions the elbow's space, off the pair**: nothing
+    /// is hit under the caption, and a turned view keeps it so. With
+    /// both bodies hidden there is none.
+    ///
+    /// *Breaks if* no caption is drawn, it covers a body, or it outlives
+    /// what it captions.
+    #[test]
+    fn the_picture_captions_a_space_that_is_not_the_world() {
+        let (mut driver, bodies, copy) = mated("spaces-caption");
+        for turn in 0..3 {
+            let at = caption(&driver, ELBOWS)
+                .unwrap_or_else(|| panic!("turn {turn}: captioned: {}", driver.dump()));
+            for x in [at.left(), at.center().x, at.right()] {
+                for y in [at.top(), at.bottom()] {
+                    driver
+                        .click_at(
+                            eframe::egui::pos2(x, y),
+                            Button::Primary,
+                            Modifiers::NONE,
+                            1,
+                        )
+                        .expect("clicks");
+                    assert_eq!(
+                        driver.session().selection(),
+                        &Selection::None,
+                        "turn {turn}: nothing of the part is under the caption at {at:?}"
+                    );
+                }
+            }
+            let from = driver.in_viewport(0.9, 0.5).expect("the view");
+            let to = driver.in_viewport(0.7, 0.4).expect("the view");
+            driver
+                .drag(from, to, Button::Secondary, Modifiers::NONE, 6)
+                .expect("orbits");
+        }
+        for node in [bodies[0], copy] {
+            if driver.session().selection() != &Selection::Node(node) {
+                let name = viewer::tree::spelled(&driver.session().doc().spoken(node));
+                choose(&mut driver, node, &name);
+            }
+            if !driver.shows("shown in viewport") {
+                driver.click("Display", 0).expect("the fold opens");
+            }
+            driver.click("shown in viewport", 0).expect("hides");
+        }
+        assert_eq!(caption(&driver, ELBOWS), None, "{}", driver.dump());
+    }
+
+    /// **A document standing whole in the world draws no caption**, and
+    /// its bodies say `in the world` with nothing after it.
+    ///
+    /// *Breaks if* the world is captioned, or its other bodies are
+    /// listed.
+    #[test]
+    fn a_document_in_the_world_is_drawn_as_it_was() {
+        let tol = pncad::tolerance::witness();
+        let (doc, _, copies) = viewer::test_support::two_blocks_apart(tol);
+        let mut driver = Driver::start_on(
+            common::tempdir("spaces-world").join("prefs.toml"),
+            tol,
+            Some(doc),
+        )
+        .expect("the app starts");
+        driver.settle().expect("settles");
+        let view = driver.viewport().expect("the view is up");
+        let written: Vec<&str> = driver
+            .screen()
+            .iter()
+            .filter(|run| run.visible().is_some_and(|at| view.contains_rect(at)))
+            .map(|run| run.text.as_str())
+            .filter(|text| text.contains("world") || text.contains("space"))
+            .collect();
+        assert_eq!(written, Vec::<&str>::new(), "nothing is captioned");
+        pick(&mut driver, copies[0]);
+        assert!(driver.shows("in the world"), "{}", driver.dump());
+    }
+
+    /// **Two copies of one body are told apart, and a label is kept**:
+    /// the copies are `copy 1 of` and `copy 2 of` it, in the order they
+    /// were placed, and labelling the first renumbers neither.
+    ///
+    /// *Breaks if* two copies read alike, or a placement's label gives
+    /// way to what it copies.
+    #[test]
+    fn two_copies_of_one_body_are_told_apart() {
+        use pncad::document::{DocEdit, Node, Operand, VarId, stand};
+        let tol = pncad::tolerance::witness();
+        let (doc, [_, tube], first) = viewer::test_support::tube_on_an_elbow(tol);
+        let (doc, second) = viewer::test_support::inserted(
+            &doc,
+            Node::place(
+                pncad::document::BodyRead::plain(Operand::Node(tube)),
+                Operand::Var(VarId::WORLD),
+                stand().bundle(),
+            ),
+            tol,
+        );
+        let said = |doc: &pncad::document::Doc<_>| {
+            [first, second].map(|copy| viewer::tree::spelled(&doc.spoken(copy)))
+        };
+        assert_eq!(
+            said(&doc),
+            ["copy 1 of HollowTube 2", "copy 2 of HollowTube 2"]
+        );
+        let lines: Vec<String> = viewer::spaces::copies(&doc, tube)
+            .iter()
+            .map(|(_, line)| viewer::tree::said(line))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                format!("copy 1 of HollowTube 2 is in {ELBOWS}"),
+                "copy 2 of HollowTube 2 is in the world".to_owned(),
+            ]
+        );
+        let (doc, _) = viewer::test_support::edited(
+            &doc,
+            DocEdit::SetLabel {
+                node: first,
+                label: Some(Label::new("Inlet").expect("a label")),
+            },
+            tol,
+        );
+        assert_eq!(said(&doc), ["Inlet", "copy 2 of HollowTube 2"]);
+    }
+
+    /// **The graph marks a construction's own space** as it marks a
+    /// `new_space()`: the elbow's box marks what is placed into its
+    /// space, and that marks the elbow.
+    ///
+    /// *Breaks if* only a `new_space()` has members, or a construction
+    /// is counted a member of the space it mints.
+    #[test]
+    fn the_graph_marks_what_stands_in_a_constructions_own_space() {
+        use pncad::document::{Node, Operand, stand};
+        use viewer::graph::{Cone, RecipeGraph};
+        let tol = pncad::tolerance::witness();
+        let (doc, [elbow, tube], copy) = viewer::test_support::tube_on_an_elbow(tol);
+        let space = doc.node_space(elbow).expect("the elbow is in a space");
+        let (doc, loose) = viewer::test_support::inserted(
+            &doc,
+            Node::place(
+                pncad::document::BodyRead::plain(Operand::Node(tube)),
+                Operand::Var(space),
+                stand().bundle(),
+            ),
+            tol,
+        );
+        let graph = RecipeGraph::of(&doc, None, &viewer::parts::PartFiles::Unscanned);
+        assert_eq!(graph.members_of(elbow), [copy, loose]);
+        assert_eq!(graph.space_of(copy), Some(elbow));
+        assert_eq!(graph.space_of(elbow), None, "the elbow is not in itself");
+        assert_eq!(
+            graph.space_of(tube),
+            None,
+            "the tube, unplaced, is in its own"
+        );
+        assert_eq!(graph.around_node(elbow).cone_of(loose), Some(Cone::Space));
+        assert_eq!(graph.around_node(loose).cone_of(elbow), Some(Cone::Space));
+        assert_eq!(graph.around_node(copy).cone_of(elbow), Some(Cone::Space));
+    }
+}

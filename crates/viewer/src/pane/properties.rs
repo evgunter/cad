@@ -55,6 +55,13 @@ pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
 /// The width of the selected node's name, which is its label field.
 const LABEL_FIELD_WIDTH: f32 = 160.0;
 
+/// The room between a label field's edge and its text.
+const LABEL_FIELD_MARGIN: egui::Margin = egui::Margin::symmetric(4, 2);
+
+/// How many of a body's copies are listed under its name before they
+/// fold into one row that opens them.
+const COPIES_LISTED: usize = 4;
+
 /// What the inspector says of a selected variable, whose row is where
 /// it is edited.
 pub(crate) const VARIABLE_EDITED_BELOW: &str =
@@ -89,6 +96,7 @@ impl ViewerBehavior<'_> {
         // its Delete.
         let standing = self.session.standing();
         super::hold::block(ui, "name", |ui| self.standing_ui(ui, &standing));
+        self.stands_ui(ui);
         // Under the node's name, above everything that edits it: what
         // its run said, the one place a failure is put into words.
         // Its status draws each of its pieces as a block of its own
@@ -172,6 +180,44 @@ impl ViewerBehavior<'_> {
         }
         let selection = self.session.selection().clone();
         super::hold::settle(ui, &selection);
+    }
+
+    /// **Where the selected body stands, and where each of its copies
+    /// does** ([`crate::spaces`]), in a fixed place under its name. Each
+    /// copy's line names the copy as a link to it. The lines are blocks
+    /// of their own: what shares the space changes when the document
+    /// does, under a pointer that rests on a row below.
+    fn stands_ui(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.doc();
+        let node = self
+            .session
+            .selection()
+            .seat_node()
+            .filter(|&node| doc.node(node).is_some());
+        let line = node.and_then(|node| {
+            let stands = crate::spaces::Stands::of(doc, node)?;
+            Some(stands.line(doc, &self.toggles.groups, node))
+        });
+        let copies = node.map_or_else(Vec::new, |node| crate::spaces::copies(doc, node));
+        let mut followed = super::hold::block(ui, "stands", |ui| {
+            line.and_then(|line| crate::widgets::sentence(ui, &line, doc, None))
+        });
+        let mut listed = |ui: &mut egui::Ui| {
+            for (copy, said) in &copies {
+                let at = super::hold::block(ui, ("copy stands", copy), |ui| {
+                    crate::widgets::sentence(ui, said, doc, None)
+                });
+                followed = followed.take().or(at);
+            }
+        };
+        if copies.len() > COPIES_LISTED {
+            egui::CollapsingHeader::new(format!("{} copies", copies.len()))
+                .id_salt("copies stand")
+                .show(ui, listed);
+        } else {
+            listed(ui);
+        }
+        self.ops.extend(followed.map(SessionOp::Follow));
     }
 
     /// **The Variables pane**: the document's variables, each its own
@@ -829,12 +875,26 @@ impl ViewerBehavior<'_> {
         };
         let hover = crate::tree::node_label(doc, node, self.session.part_files());
         let hover = format!("{}\n{hover}", crate::tree::node_hover(&spoken));
+        let name = crate::tree::spelled(&spoken);
+        let edit = egui::TextEdit::singleline(&mut text)
+            .font(egui::TextStyle::Heading)
+            .margin(LABEL_FIELD_MARGIN);
+        // As wide as the name it holds needs, in the pane: a copy's is a
+        // phrase, and it is read here whole.
+        let written = ui
+            .painter()
+            .layout_no_wrap(
+                name.clone(),
+                egui::TextStyle::Heading.resolve(ui.style()),
+                egui::Color32::PLACEHOLDER,
+            )
+            .size()
+            .x;
+        let room = ui.available_width() - LABEL_FIELD_MARGIN.sum().x;
         let response = ui
             .add(
-                egui::TextEdit::singleline(&mut text)
-                    .hint_text(egui::RichText::new(crate::tree::spelled(&spoken)).heading())
-                    .font(egui::TextStyle::Heading)
-                    .desired_width(LABEL_FIELD_WIDTH),
+                edit.hint_text(egui::RichText::new(name).heading())
+                    .desired_width((written + 1.0).min(room).max(LABEL_FIELD_WIDTH)),
             )
             .on_hover_text(hover);
         if response.changed() {

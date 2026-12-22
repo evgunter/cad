@@ -794,12 +794,31 @@ pub fn var_hover(var: &pncad::document::SpokenVar) -> String {
 }
 
 /// **A node as the viewer names it** (GUI-DESIGN G4): its label alone,
-/// or its kind where it has none; never its tag, which its hover gives
+/// or, where it has none, a placement by what it copies ([`the_copy`])
+/// and any other node by its kind; never its tag, which its hover gives
 /// ([`node_hover`]).
 pub fn spelled(node: &SpokenNode) -> String {
-    match node.label() {
-        Some(label) => label.as_str().to_owned(),
+    if let Some(label) = node.label() {
+        return label.as_str().to_owned();
+    }
+    match node.copy() {
+        Some(copy) => the_copy(copy),
         None => node.kind().unwrap_or(UNKNOWN_KIND).to_owned(),
+    }
+}
+
+/// **A placement with no label, by what it copies**: `the copy of
+/// Extrude 1`; `copy 2 of Extrude 1` where others copy it too, counted
+/// in the order they were placed; and a pattern as the set it is, `the
+/// copies of Extrude 1`.
+fn the_copy(copy: &pncad::document::SpokenCopy) -> String {
+    let piece = if copy.is_piece() { "a piece of " } else { "" };
+    let of = format!("{piece}{}", spelled(copy.of()));
+    match (copy.which(), copy.is_family()) {
+        (None, false) => format!("the copy of {of}"),
+        (Some(which), false) => format!("copy {which} of {of}"),
+        (None, true) => format!("the copies of {of}"),
+        (Some(which), true) => format!("copy set {which} of {of}"),
     }
 }
 
@@ -2317,9 +2336,12 @@ mod picked_name {
         };
         let evaluation = evaluated(&doc);
         let by = crate::frame::landed_speaker(Some((&doc, &evaluation)));
-        // Each node by its kind (GUI-DESIGN G4): the copies read alike
-        // in a line, and their names' hovers tell them apart.
-        let cap = |_copy: RecipeNodeId| "the end cap of Extrude, on Place".to_owned();
+        // Each copy by which copy it is (GUI-DESIGN G4).
+        let which = [place, second];
+        let cap = |copy: RecipeNodeId| {
+            let at = which.iter().position(|&held| held == copy).expect("a copy") + 1;
+            format!("the end cap of Extrude, on copy {at} of Extrude")
+        };
         let mut mirror = crate::combine::MirrorTool::new();
         mirror.pick_plane(&doc, cap_on(place));
         let mut editor = crate::placement::PlacementEditor::new();

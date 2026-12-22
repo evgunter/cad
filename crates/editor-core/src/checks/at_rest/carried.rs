@@ -147,7 +147,12 @@ impl<B> PartRow<B> {
     /// A row `doc` carried up from its parts by `route`: its first
     /// instance is `doc`'s, said as `doc` holds it, and is the next
     /// hop of the document instantiating `doc`.
-    pub(crate) fn below<P>(doc: &Doc<P>, route: Route, body: B, held: Arc<HeldNodes>) -> Self {
+    pub(crate) fn below<P: crate::ProfilePayload>(
+        doc: &Doc<P>,
+        route: Route,
+        body: B,
+        held: Arc<HeldNodes>,
+    ) -> Self {
         Self {
             of: route.of,
             via: core::iter::once(RouteHop {

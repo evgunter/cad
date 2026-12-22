@@ -323,7 +323,7 @@ fn says_on_copy(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: RecipeNodeI
     )
     .iter()
     .any(|offer| {
-        offer.said.contains("placed copy") && offer.op == SessionOp::Follow(Selection::Node(body))
+        offer.said.contains(" alone") && offer.op == SessionOp::Follow(Selection::Node(body))
     })
 }
 
@@ -737,7 +737,7 @@ fn designer_as_worked_example() {
         pncad::geom_core::Tol::witness(),
     );
     assert!(
-        offers.iter().any(|offer| offer.said.contains("placed copy")
+        offers.iter().any(|offer| offer.said.contains(" alone")
             && offer.op == SessionOp::Follow(Selection::Node(bracket))),
         "on the placed copy, with a way to B: {offers:?}"
     );
@@ -1061,12 +1061,12 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         .find(|offer| matches!(offer.op, SessionOp::RepointPlacements { .. }))
         .expect("the button");
         assert!(
-            offer.label.starts_with("Re-point the copy "),
+            offer.label.starts_with("Re-point copy 2 of "),
             "{}",
             offer.label
         );
         assert!(
-            offer.said.starts_with("the copy ") && offer.said.contains(" copies "),
+            offer.said.starts_with("copy 2 of ") && offer.said.contains(" copies "),
             "{}",
             offer.said
         );
@@ -1076,7 +1076,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         let c1_source = doc.copied_read(c1).expect("C1's source");
         let withheld = session.repoint_button(c1_source, Some(u));
         assert!(
-            withheld.label.starts_with("Re-point the copy "),
+            withheld.label.starts_with("Re-point copy 1 of "),
             "gesture={gesture}: {}",
             withheld.label
         );
@@ -1863,8 +1863,7 @@ fn on_this_copy_at_depth_and_through_member_copies() {
             pncad::geom_core::Tol::witness(),
         );
         let ok = offers.iter().any(|offer| {
-            offer.said.contains("placed copy")
-                && offer.op == SessionOp::Follow(Selection::Node(body))
+            offer.said.contains(" alone") && offer.op == SessionOp::Follow(Selection::Node(body))
         });
         if !ok || viewer::world::built_on_copy(doc, n).map(|(c, _)| c) != Some(c2) {
             bad.push(format!(
@@ -1881,10 +1880,7 @@ fn on_this_copy_at_depth_and_through_member_copies() {
                 id,
                 pncad::geom_core::Tol::witness(),
             );
-            if !offers
-                .iter()
-                .any(|offer| offer.said.contains("placed copy"))
-            {
+            if !offers.iter().any(|offer| offer.said.contains(" alone")) {
                 bad.push(format!("profile {id:?}: {offers:?}"));
             }
         }

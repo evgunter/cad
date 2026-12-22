@@ -819,11 +819,10 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
     assert_eq!(
         tool_row.said,
         format!(
-            "the copy {} copies {}, which this body is built on",
-            viewer::tree::said(&pncad::document::sentence!(by.node(tool_copy))),
+            "the copy of {} copies a body this one is built on",
             viewer::tree::said(&pncad::document::sentence!(by.read(t)))
         ),
-        "the tool's row names its copy and the body it copies"
+        "the tool's row names its copy by the body it copies, once"
     );
 
     let out = session.perform(tool_row.op.clone());
