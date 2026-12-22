@@ -2,14 +2,11 @@
 id: tier3-never-checks-a-planar-loop-is-simple
 kind: issue
 title: tier 3 never checks a planar loop is simple - a section face whose loop runs through its own vertex passes every tier
-status: parked
-blocked_on: [9726]
+status: spec
 opened: 2026-10-01
 priority: P1
 cost: M
-design: true
-branch: restfront/planar-loop-simple
-pr: 9602
+branch: restfront/loop-crossing
 ---
 
 
@@ -157,3 +154,56 @@ and periodic edges) and the payload-rung row for its
 Whatever option lands has to treat pairs that share an end first (skip
 line–line pairs, and conic pairs sharing both ends), or the escalations
 above recur.
+
+## The recommendation (2026-12-21)
+
+Designer fork `restfront-loop-simple` (two designers, three rounds; fork-log row on the `[ev]` PR). Agreed:
+
+- **Tier 3 refuses a crossing, and only that.** It reads crossing against touch from the face's sectors at every self-meeting of the surface boundary: `pinch_corner_errors`' reading, extended to a vertex on an edge's interior, two vertices on two keys, tangent interiors and shared runs.
+- **Touches go to the gate.** Tier 3 hands each touch to the gate by the coincidence path (`census::unbacked`) and keeps no fact of it.
+- **Undecided readings.** It refuses, undecided, an unreadable sector at a decided meeting, and (as today's means) a pair that shares no end whose meeting it cannot decide. Curved pairs sharing an end get the crossing reading only.
+- **Distance is not tier 3's.** Nearness of parts that do not meet is the embedding question's.
+
+`[topology.tiers]`' "its cycles are simple and disjoint" is re-worded on the PR. Ev is asked a second question: may two loops of one face touch? The split there is between one representation for a point touch, a touch between loops on the same terms as one within a loop, and neither. Ev's answer (2026-12-21): yes to the first question. The second is still open and is asked on its own PR; nothing below depends on it.
+
+## Spec (2026-12-22)
+
+The rule is DESIGN `[topology.tiers]`, "one region per face", as PR 9726
+words it. This section is what the unit builds; it replaces the
+Acceptance and the Options above.
+
+- **The arm.** At every place a planar face's surface boundary meets
+  itself other than at the vertex joining two consecutive edges, tier 3
+  reads the face's sectors. Overlapping sectors refuse, typed, naming
+  the face and the two parts. Sectors that lie apart are a touch. The
+  places: a vertex on an edge's interior, two vertices at one place
+  (one point key or two), two interiors tangent at a point, and a run
+  two edges share. Two interiors crossing transversally always refuse.
+- **One reading.** The sector test has one home: `pinch_corner_errors`'
+  reading is extended or lifted, never copied. The pair search starts
+  from `54c359eddd` (`crates/topo/src/loop_simple.rs` on
+  `restfront/planar-loop-simple`), which reads pairs through
+  `geom_brep::curve_pair::meet`.
+- **A touch is handed to the gate** on the path a coincidence takes
+  (`census::unbacked`), and tier 3 keeps no fact of it.
+- **Undecided** refuses, typed: a meeting whose sectors cannot be read,
+  and (today's means) two parts sharing no end where whether they meet
+  is undecided. Parts that share an end are read for a crossing alone;
+  they never escalate for being near each other at that end.
+- **Rows.** The cone section above refuses at tier 3 with no record in
+  hand. Each recorded self-touch in the 2026-12-19 census still
+  finishes. An unrecorded touch refuses at the gate and passes tier 3.
+  A recorded crossing refuses at tier 3. One row per place in the list
+  above, both verdicts.
+- **What goes red is the finding.** A door that leaves a same-face
+  touch unrecorded is that door's defect: fix it if the fix is local,
+  or else file it on its program and say so in the PR. Never weaken the
+  arm for it, and never disable the row.
+- **Files with the PR**: the residue (spiric, NURBS and periodic edges,
+  and the curved-face half if `validate-tier3-curved-boundary-containment`
+  does not hold it); the loop and ring escalations retiring together
+  once the embedding question runs in `finish`; the extrude height gate
+  admitting exactly `K·ε` against "more than K·ε apart".
+
+Review tier: single FULL review. It is a new refusal on ordinary faces,
+where a wrong reading refuses valid bodies.
