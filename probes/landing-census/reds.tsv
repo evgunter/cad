@@ -1,0 +1,100 @@
+class	set	test	red legs	refusal	face (and shared edge) kinds	why, for a/c/d	the same test with the gate logged and passed	legs seen passing on main	red legs count
+a	slow (9689)	geom-brep pcurve_cache::circle_lane_rows::a_cone_sections_form_stays_within_its_bound	default	text only	pending	random-seed fuzz; main holds an open row for it (both nightlies happened to pass)	-	1	1
+a	slow (9689)	topo boolean::refusal_routes::offer_rows::every_withdrawn_tolerance_stays_withdrawn	default	text only	pending	red on both main nightlies at default	FAIL	0	1
+a	slow (9689)	topo boolean::section_cert::square_search::the_square_wall_arm_agrees_with_the_traced_section	default	text only	pending	red on both main nightlies at default	FAIL	0	1
+b	kernel	step-import build::tests::the_folded_lid_imports_whole_where_the_file_tells_its_lids_apart	1e-6	Departure	pending		-	1	1
+b	kernel	step-import::all a_smooth_join_imports_by_the_must_carry_rule::thin_tangent_joins_round_trip	1e-6	Departure at Edge	Plane Plane Line		PASS	1	1
+b	kernel	step-import::all chart_singularity_vertex::every_chart_singularity_a_file_puts_in_a_face_imports_as_a_vertex_of_it	default/1e-6/1e-12	Budget/Pairs ; Departure at Edge	pending		-	3	3
+b	kernel	step-import::all poles_inside_a_seam_region::a_flipped_sphere_face_is_named_by_its_regions_side	default/1e-6/1e-12	Budget/Pairs ; Departure at Edge	pending		-	3	3
+b	kernel	step-import::all poles_inside_a_seam_region::a_side_cut_ball_holding_its_poles_inside_its_faces_imports_and_measures	default/1e-6/1e-12	Budget/Pairs ; Departure at Edge	pending		-	3	3
+b	kernel	step-import::all poles_inside_a_seam_region::the_cover_census_reads_a_seam_region_holding_a_wrap_tip	default/1e-6/1e-12	Budget/Pairs ; Departure at Edge	pending		-	3	3
+b	kernel	step-import::all poles_inside_a_seam_region::the_side_cut_ball_flipped_whole_names_each_face_by_its_side_and_its_pole	default/1e-6/1e-12	Budget/Pairs ; Departure at Edge	pending		-	3	3
+b	kernel	sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest	default/1e-6/1e-12	BoundaryCrossesItselfUndecided/Curved	pending		PASS	3	3
+b	kernel	sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid	default/1e-6/1e-12	SelfContactUnread/FaceFace	Plane Sphere; Sphere Plane		PASS	3	3
+b	kernel	sweep::all a_closed_conic_in_the_partners_face::review3_a_meeting_off_the_carrier_says_so	default	Budget/Pairs	pending		-	1	1
+b	kernel	sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_plane_face_divides_it	default/1e-6/1e-12	SelfContactUnread/EdgeCurve	Circle Circle		PASS	3	3
+b	kernel	sweep::all a_curved_keel_in_the_plane::the_keels_side_grafted_reversed_refuses_its_wedges_at_the_gate	default/1e-6/1e-12	SelfContactUnread/EdgeCurve	Circle Circle		PASS	3	3
+b	kernel	sweep::all a_cylinder_split_just_off_its_rim_vertex::at_1e_12_the_sliver_builds_and_its_wall_stops_at_its_floor	1e-12	Budget/Pairs	pending		-	1	1
+b	kernel	sweep::all a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta::a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta	1e-12	Departure at Edge	pending		-	1	1
+b	kernel	sweep::all a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed	default/1e-6/1e-12	Departure at Vertex	Plane Cylinder Circle; Plane Plane		PASS	3	3
+b	kernel	sweep::all a_long_bound_beside_a_short_arm::a_boss_poking_out_of_a_hole	default/1e-12	EmbeddingUncertified	Plane Plane		PASS	2	2
+b	kernel	sweep::all a_minted_vertex_on_a_curved_face::a_difference_leaving_a_cusp_beside_a_tangent_box_builds	default/1e-6/1e-12	Departure at Vertex ; Budget/Pairs	pending		-	3	3
+b	kernel	sweep::all a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling::a_plane_grazing_a_convex_cones_short_ruling_reads_the_ruling	1e-12	Departure at Edge	pending		-	1	1
+b	kernel	sweep::all a_plane_moved_to_a_cone_apex::a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts	1e-6	Budget/Pairs	Cone Plane		PASS	1	1
+b	kernel	sweep::all a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume	default/1e-6/1e-12	text only	pending		-	3	3
+b	kernel	sweep::all a_ruling_lying_on_a_wall::a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face	default/1e-6/1e-12	Departure at Vertex	Cylinder Cylinder		PASS	3	3
+b	kernel	sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound	default/1e-6/1e-12	Departure at Vertex ; Budget/Pairs	pending		-	3	3
+b	kernel	sweep::all a_split_through_a_wrap_edges_vertex::a_plane_tangent_to_a_two_arc_holes_rim_splits_sound	default/1e-6/1e-12	Departure at Vertex ; Budget/Pairs	pending		-	3	3
+b	kernel	sweep::all a_tangent_joint_on_near_concentric_carriers::a_cusp_whose_walls_part_definitely_builds_legal	default/1e-6/1e-12	Budget/Pairs	pending		-	3	3
+b	kernel	sweep::all a_tangent_joint_on_near_concentric_carriers::a_joint_at_a_crossing_builds_a_corner	default/1e-6/1e-12	Budget/Pairs	pending		-	3	3
+b	kernel	sweep::all an_aimed_ray_from_far_reads_a_split_side_right::a_seam_split_at_a_grazing_tilt_refuses_its_vertex_as_the_kernels_limit	default	Departure at Vertex	Plane Plane		PASS	1	1
+b	kernel	sweep::all an_arc_tangent_at_a_boolean_vertex::a_round_tilted_to_bend_its_arc_out_of_the_slab_answers	default/1e-6/1e-12	Departure at Edge	Plane Cylinder Circle		PASS	3	3
+b	kernel	sweep::all an_arc_tangent_at_a_boolean_vertex::a_tilted_dipping_round_meets_the_slab_in_its_closed_form	default/1e-6/1e-12	Departure at Vertex ; Budget/Pairs	pending		-	3	3
+b	kernel	sweep::all band_turn_overrun_fillet::a_fillet_turn_builds_at_the_chamfers_band_and_escalates_in_its_own	1e-12	Departure	pending		-	1	1
+b	kernel	sweep::all curved_notch_pinch::the_curved_notch_less_a_corner_pinch_meshes	default/1e-6/1e-12	Departure at Vertex	Cylinder Plane		PASS	3	3
+b	kernel	sweep::all face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes	default/1e-6/1e-12	SelfContactUnread/EdgeMeetingTangent	Plane Plane		FAIL	3	3
+b	kernel	sweep::all face_face_touch::a_cut_reads_the_records_its_tools_solids_hold	default/1e-6/1e-12	SelfContactUnread/EdgeMeetingTangent	Line Circle		PASS	3	3
+b	kernel	sweep::all face_face_touch::a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it	default/1e-6/1e-12	SelfContactUnread/EdgeMeetingTangent	Line Circle		PASS	3	3
+b	kernel	sweep::all join_pierce_runs_sweep::a_near_tangent_two_run_pierce_builds_with_edges_in_band_only_at_its_copies	default/1e-12	text only	pending		-	2	2
+b	kernel	sweep::all join_pierce_runs_sweep::the_outer_lane_prefers_a_clean_arc_at_an_exact_tie	default/1e-6/1e-12	EmbeddingUncertified	Plane Plane		PASS	3	3
+b	kernel	sweep::all near_tangent_pierce_poses::the_edge_and_twin_witnesses_build	1e-12	text only	pending		-	1	1
+b	kernel	sweep::all reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers	1e-12	Departure at Edge	pending		-	1	1
+b	kernel	sweep::all reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt	1e-12	Departure at Edge	pending		-	1	1
+b	kernel	sweep::all seam_siblings_flipped_together::a_chain_of_three_siblings_reads_one_side	default/1e-6/1e-12	Budget/Pairs	pending		-	2	3
+b	kernel	sweep::all seam_siblings_flipped_together::a_flip_of_one_seam_sibling_is_named_by_the_regions_side	default/1e-6/1e-12	Budget/Pairs	pending		-	2	3
+b	kernel	sweep::all seam_siblings_flipped_together::seam_siblings_flipped_together_are_refused_by_name	default/1e-6/1e-12	Budget/Pairs	pending		-	2	3
+b	kernel	sweep::all section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits	default/1e-12	Departure at Edge	pending		-	2	2
+b	kernel	sweep::all section_end_poses::along_the_miss_the_vertex_and_its_section_end_read_one_offset	default/1e-12	Departure at Vertex ; Departure at Edge	Plane Plane		PASS	2	2
+b	kernel	sweep::all sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges	default/1e-6/1e-12	Budget/Pairs	pending		-	2	3
+b	kernel	sweep::all shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows	default/1e-6/1e-12	Budget/Pairs	pending		-	2	3
+b	kernel	sweep::all the_door_reads_seam_regions_as_tier_3_does::a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did	default/1e-6/1e-12	text only	pending		-	2	3
+b	kernel	sweep::all the_door_reads_seam_regions_as_tier_3_does::an_over_cover_whose_region_encodes_its_side_is_refused_by_the_census	default/1e-6/1e-12	Budget/Pairs	pending		-	2	3
+b	kernel	sweep::all the_football_revolves::a_horn_reached_at_its_cusp_from_one_side_is_a_needle_tip	default/1e-6/1e-12	SecondOrder	Plane Spindle Circle		PASS	2	3
+b	kernel	sweep::all the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below	default/1e-6/1e-12	SecondOrder	Plane Spindle Circle; Spindle Plane Circle		PASS	2	3
+b	kernel	sweep::all the_football_revolves::a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn	default/1e-6/1e-12	Departure at Vertex	Plane Plane		PASS	2	3
+b	kernel	sweep::all the_football_revolves::a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it	default/1e-6/1e-12	SecondOrder at Edge	Plane Spindle Circle		PASS	2	3
+b	kernel	sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row	1e-6	Budget/Pairs	Plane Spindle		-	0	1
+b	kernel	sweep::all the_football_revolves::the_wide_apples_and_the_lower_needle_mesh_and_measure	default/1e-6/1e-12	SecondOrder	Spindle Plane Circle		PASS	2	3
+b	kernel	topo boolean::holdings_rows::a_face_parted_after_a_substitution_holds_the_tile_only_where_it_lies	default/1e-6/1e-12	text only	Plane Line		PASS	1	3
+b	kernel	topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_at_the_slits_tip_builds	default/1e-6/1e-12	Budget/Pairs	Cone Plane		PASS	2	3
+b	kernel	topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds	default/1e-6/1e-12	Budget/Pairs	Cone Plane		PASS	2	3
+b	kernel	topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::the_cone_carries_the_ruling_as_a_slit_to_its_apex	default/1e-6/1e-12	Budget/Pairs	Cone Plane		PASS	2	3
+b	kernel	topo::all contact9_side_codes::a_near_coincident_pair_at_a_corner_refuses_typed	1e-12	Budget/Pairs	pending		-	1	1
+b	kernel	topo::all contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex	default/1e-12	Departure	Plane Plane Line		PASS	2	2
+b	kernel	topo::all contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex	default/1e-12	Departure	Plane Plane Line		PASS	1	2
+b	kernel	topo::all three_solids_on_one_line::the_plate_joins_an_edge_lying_in_a_face_as_one_body	default/1e-6/1e-12	Departure at Vertex ; Departure at Edge	Plane Plane		PASS	2	3
+b	slow (9689)	sweep::all a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume	default	EmbeddingUncertified	pending		-	1	1
+b	slow (9689)	sweep::all a_near_right_angle_drum_pair::the_filed_turn_builds_at_its_sliced_volume_at_the_default_band	default	EmbeddingUncertified	pending		-	1	1
+b	slow (9689)	sweep::all a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row	default	Departure at Edge	pending		-	1	1
+b	slow (9689)	sweep::all a_reflex_corner_on_a_cells_side::the_notched_half_donut_is_embedded_at_f64	default	Departure at Edge	pending		-	1	1
+b	slow (9689)	sweep::all band_turn_overrun_fillet_model::a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_at_interval_and_one_past_its_trim_is_clear	default	Departure at Edge	Plane Cylinder Circle		PASS	0	1
+b	slow (9689)	sweep::all self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded	default	Budget/Pairs	pending		-	1	1
+b	slow (9689)	sweep::all self_intersection_proves_injectivity::a_flat_cone_on_its_base_is_never_told_it_crosses	default	Budget/Pairs	pending		-	1	1
+b	slow (9689)	sweep::all self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned	default	Budget/Pairs	pending		-	1	1
+b	slow (9689)	sweep::all self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone	default	Departure at Edge	Torus Torus Circle		PASS	1	1
+b	slow (9689)	sweep::all self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame	default	Departure at Edge	Torus Torus Circle		PASS	1	1
+b	slow (9689)	sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses	default	Departure at Vertex	Cylinder Cylinder		-	1	1
+b	slow (9689)	sweep::all sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op	default	Departure at Vertex	Cylinder Cylinder; Cylinder Plane		-	1	1
+b	slow (9689)	sweep::all sheets_part_on_slanted_rims::the_bodies_at_the_slanted_rims_touch_read_right_point_by_point	default	text only	Cylinder Plane		PASS	1	1
+b	slow (9689)	sweep::all sheets_part_on_slanted_rims::two_slanted_rims_tangent_on_the_ruling_build_at_their_touch	default	Departure at Vertex	Cylinder Plane		PASS	1	1
+b	slow (9689)	sweep::all verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume	default	EmbeddingUncertified	pending		-	1	1
+b	slow (9689)	sweep::all verbs_germarms2::the_fenced_poses_keep_their_own_outcomes	default	EmbeddingUncertified	pending		-	1	1
+b	slow (9689)	sweep::all verbs_germarms2::the_steinmetz_pair_answers_identically_under_a_rigid_re_pose	default	Departure at Edge	pending		-	1	1
+b	slow (9689)	sweep::all verbs_germarms2::the_steinmetz_seams_are_tangent_at_the_sections_pinch_points	default	Departure at Edge	pending		-	1	1
+c	kernel	sweep::all a_profile_swept_along_a_chain_is_one_body::a_chain_whose_legs_meet_refuses_at_its_finish	default/1e-6/1e-12	pinned-red row passed	Plane Plane	the body crosses itself; pinned_red row says it flips the day the finish refuses	PASS	3	3
+c	kernel	sweep::all review_blend_k_rk_probes::the_tilt_along_the_short_chord_leaves_every_rim_transverse	default/1e-6/1e-12	BoundaryMeetsItself	Plane Plane; Plane Plane Line Line	opposite long walls 0.8156 ε apart (1.1022·1.1/√(1.1²+1)), under ε	PASS	2	3
+c	kernel	sweep::all self_intersection_proves_injectivity::the_plate_built_far_off_the_origin_is_told_a_finding_at_interval	1e-12	BoundaryCrossesItselfUndecided/PieceInBand	pending	the fixture touches itself (its sibling row pins "crosses"); its helper finishes it first	-	1	1
+c	kernel	topo finish::standing_tests::a_finding_stands_as_its_ending_reads	default/1e-6/1e-12	BoundaryMeetsItself	pending	the gate's own finding: its ending and its standing disagree	FAIL	2	3
+c	kernel	topo::all a_doubled_line_does_not_revert::a_sliver_corner_refuses_unrecorded_on_one_line_and_finishes_at_an_in_band_angle	default/1e-6/1e-12	Uncertified/Sliver	Plane Plane Line Line	refused Sliver in band (7.5 ε at 15 ε/30°) where the row expects Tier3; needs a ruling, then a re-pin	PASS	2	3
+c	kernel	topo::all a_doubled_line_does_not_revert::bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds	default/1e-6/1e-12	Budget/Pairs	Plane Plane	main refuses this op too, Escalated{LineEdges} (4 ε gap); the finish now refuses it first	PASS	2	3
+c	kernel	topo::all a_face_inside_an_edges_wedge_refuses_at_tier_3_prime::the_keel_in_the_floor_refuses_at_tier_3_prime	default/1e-6/1e-12	BoundaryMeetsItself	Plane Plane	the V tip lies in the floor unrecorded; its row expects a refusal at 3′, and the finish now refuses first	PASS	2	3
+c	kernel	topo::all the_fin_crown_winds_as_a_solid::the_fin_crown_is_a_solid_where_the_old_crown_crossed_itself	default/1e-12	text only	Plane Plane Line	the row asserts the gate passes the old crown, which it shows crossing itself	PASS	2	2
+c	slow (9689)	geom-brep curve_pair::ladder_rows::the_ladders_in_box_slice_reads_every_pose_rightly	default	text only	pending	poses listed as refusing now answer; a list to re-pin	-	1	1
+c	slow (9689)	geom-core::all certified_endpoint_census::every_production_endpoint_read_is_counted_and_dispositioned	default	text only	pending	an endpoint-read count	-	1	1
+c	slow (9689)	sweep::all a_wall_against_itself_at_its_collapsed_side::a_loft_turning_past_a_full_turn_crosses_itself	default	text only	Plane Nurbs	the row asserts the loft crosses itself; the finish refuses it first	PASS	1	1
+c	slow (9689)	sweep::all self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds	default	BoundaryMeetsItself	Plane Plane	the fixture is a crossing body, finished by its helper	PASS	1	1
+c	slow (9689)	topo revolved_notch_bodies::at_f64::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold	default	BoundaryMeetsItself	Plane Plane	the 0.03-band notch, which main's own ask proves crossing, is finished by the fixture	PASS	1	1
+c	slow (9689)	topo revolved_notch_bodies::at_interval::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold	default	BoundaryMeetsItself	Plane Plane	the 0.03-band notch, which main's own ask proves crossing, is finished by the fixture	PASS	1	1
+c	slow (9689)	topo::all recourse_roster::every_decided_name_has_its_door_and_every_site_is_read	default	text only	pending	a roster line owed for a const; no body	FAIL	1	1
+d	kernel	sweep::all bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window	default/1e-12	Budget/Pairs	pending	the row tolerates two tier-3 refusals on main; settled by whether the refused lune finishes with the gate passing	-	2	2
+d	kernel	sweep::all review_blend_k_rk_probes::a_tilted_sketch_plane_moves_nothing	default/1e-6/1e-12	Budget/RunCuts	pending	caps f·K·ε apart, 1e-9 over the band edge. Settled by the ruling its row asks for	-	2	3

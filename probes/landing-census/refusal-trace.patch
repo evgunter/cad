@@ -1,0 +1,173 @@
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 2a2b3dcee8..3d36b87119 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -21711,6 +21711,7 @@ fn first_order(
+     };
+     let plane = |p: &Piece<'_>| matches!(p.surface, Surface::Plane { .. });
+     if (walled(x, &ex) || walled(y, &ey)) && !plane(x) && !plane(y) {
++        exit_note("wall-image-no-plane", x, y, None);
+         return Outcome::Refuse(EngineRefusal::Uncertified {
+             a: x.face,
+             b: y.face,
+@@ -21762,12 +21763,12 @@ fn first_order(
+             EndExit::Certify => Outcome::Certified {
+                 corner: read_a_corner(&px, &py),
+             },
+-            EndExit::Split => Outcome::Split {
++            EndExit::Split => { exit_note("end-second-order-split", x, y, Some((&px, &py))); Outcome::Split {
+                 arm: CertificateArm::SecondOrder,
+                 shared: SharedCell::Edge(edge),
+                 refine: Refine::read((x, &ex, &px), (y, &ey, &py)),
+-            },
+-            EndExit::Refuse => refused,
++            } }
++            EndExit::Refuse => { exit_note("end-second-order-refuse", x, y, Some((&px, &py))); refused }
+         };
+     }
+     // One face's carrier, the other departing it: a separator only
+@@ -21840,6 +21841,7 @@ fn first_order(
+                         });
+                     }
+                     Err(Held::Unread) => {
++                        exit_note("turn-unread", x, y, None);
+                         return Outcome::Refuse(EngineRefusal::Uncertified {
+                             a: x.face,
+                             b: y.face,
+@@ -21889,6 +21891,7 @@ fn first_order(
+         && stuck_together((x, &at_x), (y, &at_y), near)
+     {
+         let Some(v) = lens(x, y, near, band) else {
++            exit_note("stuck-together-no-lens", x, y, Some((&px, &py)));
+             return Outcome::Refuse(EngineRefusal::Uncertified {
+                 a: x.face,
+                 b: y.face,
+@@ -21916,12 +21919,12 @@ fn first_order(
+                 shared,
+                 refine: None,
+             },
+-            Pencil::Unread => Outcome::Refuse(EngineRefusal::Uncertified {
++            Pencil::Unread => { exit_note("lens-pencil-unread", x, y, Some((&px, &py))); Outcome::Refuse(EngineRefusal::Uncertified {
+                 a: x.face,
+                 b: y.face,
+                 shared,
+                 arm: CertificateArm::SecondOrder,
+-            }),
++            }) }
+         };
+     }
+     let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
+@@ -21934,6 +21937,7 @@ fn first_order(
+         if let Some(corner) = seamed() {
+             return Outcome::Certified { corner };
+         }
++        exit_note("unpresented", x, y, Some((&px, &py)));
+         return Outcome::Split {
+             arm: CertificateArm::Departure,
+             shared,
+@@ -22059,6 +22063,7 @@ fn first_order(
+     if let Some(corner) = seamed() {
+         return Outcome::Certified { corner };
+     }
++    exit_note("no-separator", x, y, None);
+     Outcome::Split {
+         arm: CertificateArm::Departure,
+         shared,
+@@ -74355,3 +74360,32 @@ mod where_it_meets_rows {
+         );
+     }
+ }
++
++// MEASUREMENT ONLY: the departure arm's non-certifying exits, counted per
++// face pair, with the last cell pair each was read on.
++pub(crate) type ExitKey = (FaceKey, FaceKey, &'static str, &'static str, &'static str);
++pub(crate) static EXITS: std::sync::Mutex<std::collections::BTreeMap<ExitKey, (u64, [f64; 8], [usize; 4])>> =
++    std::sync::Mutex::new(std::collections::BTreeMap::new());
++fn exit_note(
++    site: &'static str,
++    x: &Piece<'_>,
++    y: &Piece<'_>,
++    read: Option<(&Result<Presentation<'_>, Unpresented>, &Result<Presentation<'_>, Unpresented>)>,
++) {
++    let word = |p: &Result<Presentation<'_>, Unpresented>| match p {
++        Ok(_) => "ok",
++        Err(Unpresented::Structural(_)) => "Structural",
++        Err(Unpresented::Collapsed(_)) => "Collapsed",
++        Err(Unpresented::Local(None)) => "Local",
++        Err(Unpresented::Local(Some(_))) => "LocalAxis",
++    };
++    let (a, b) = read.map_or(("ok", "ok"), |(a, b)| (word(a), word(b)));
++    let cell = [x.u.0, x.u.1, x.v.0, x.v.1, y.u.0, y.u.1, y.v.0, y.v.1];
++    let held = [x.local.edges.len(), x.local.vertices.len(), y.local.edges.len(), y.local.vertices.len()];
++    if let Ok(mut m) = EXITS.lock() {
++        let e = m.entry((x.face, y.face, site, a, b)).or_insert((0, cell, held));
++        e.0 += 1;
++        e.1 = cell;
++        e.2 = held;
++    }
++}
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index d6d82244e6..654a7c4960 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -12782,7 +12782,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+                 solid_embedding_finding(&geometric, faces, asked, band)
+             })
+             .collect();
+-        if findings.is_empty() {
++        measure_log(body, &findings);
++        if findings.is_empty() || std::env::var_os("CAD_GATE_PASS").is_some() {
+             Ok(())
+         } else {
+             Err(findings)
+@@ -23133,3 +23134,50 @@ pub(crate) mod offset_read_tally {
+         TALLY.with(|t| t.replace((0, 0)))
+     }
+ }
++
++// MEASUREMENT ONLY: one line per finding of the at-rest gate, with the kinds
++// of the faces and edges it names, appended to $CAD_GATE_LOG.
++fn measure_log<T: geom_core::Real>(body: &Body<T>, findings: &[ValidationError]) {
++    use std::io::Write as _;
++    let Some(path) = std::env::var_os("CAD_GATE_LOG") else { return };
++    let exits = crate::injective::EXITS.lock().map(|mut m| std::mem::take(&mut *m)).unwrap_or_default();
++    for finding in findings {
++        let mut text = format!("{finding:?}");
++        for ((a, b, site, x, y), (n, cell, held)) in &exits {
++            let (ka, kb) = (format!("{a:?}"), format!("{b:?}"));
++            if text.contains(&ka) && text.contains(&kb) {
++                text.push_str(&format!(" @@ {site} {ka}:{x} {kb}:{y} n={n} cell={cell:?} holds={held:?}"));
++            }
++        }
++        let mut cells = Vec::new();
++        for (key, _) in body.faces() {
++            let name = format!("{key:?}");
++            if text.contains(&name) {
++                let kind = body.face_surface(key).map_or("none".to_owned(), |s| format!("{:?}", s.kind()));
++                cells.push(format!("{name}={kind}"));
++            }
++        }
++        for (key, _) in body.edges() {
++            let name = format!("{key:?}");
++            if text.contains(&name) {
++                let kind = body
++                    .edge(key)
++                    .and_then(|e| e.certified())
++                    .map_or("none".to_owned(), |c| format!("{:?}", c.carrier().kind()));
++                cells.push(format!("{name}={kind}"));
++            }
++        }
++        let test = std::env::var("NEXTEST_TEST_NAME").unwrap_or_default();
++        let bin = std::env::var("NEXTEST_BINARY_ID").unwrap_or_default();
++        let line = format!(
++            "{bin}\t{test}\t{}\t{}\t{}\t{}\n",
++            std::any::type_name::<T>(),
++            body.faces().count(),
++            cells.join(" "),
++            text.replace('\n', " ")
++        );
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
++            let _ = f.write_all(line.as_bytes());
++        }
++    }
++}
