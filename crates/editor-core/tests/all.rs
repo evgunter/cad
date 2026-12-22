@@ -1085,7 +1085,7 @@ mod review_binders_delta;
 mod review_delta_dump;
 #[path = "review_gather_records.rs"]
 mod review_gather_records;
-#[path = "zz_sweep.rs"]
-mod zz_sweep;
 #[path = "zz_hist.rs"]
 mod zz_hist;
+#[path = "zz_sweep.rs"]
+mod zz_sweep;
