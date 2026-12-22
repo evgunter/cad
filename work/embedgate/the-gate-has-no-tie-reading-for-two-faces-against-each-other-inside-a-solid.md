@@ -74,3 +74,26 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - that `sweep_self_touch_points` reads the link where a touch line arrives.
 - **To check:**
   - `keeping(&u.body, ff_only)` finishes Ok on the two-solid union `u` without either cap-circle edge–face record. If the census's search for touches between solids lets an unrecorded curved point touch through, that is a row of its own.
+
+## What is on the gate already, and what is left (2026-12-22, at `9053a00a6d`)
+
+| The spec's part | State |
+|---|---|
+| The crossing unit's point name | Built, but not general: `rest_facts::TiePoint` has `Vertex` and `Meeting` alone. The touch line's cap-circle end needs a third, which the curved edge–face point row adds |
+| The cylinder widening: a circle rim cut | Built (PR 9562): `PointTies::cuts` on a plane or a cylinder |
+| The cylinder widening: a ruling slit | **Not built.** `boundary_of` reads a slit on a plane alone |
+| `confirm_face_pair` returning a typed reading | Not built: it returns findings only |
+| The side fact in `TangentVerdict::Touch` | Not built: it carries a margin and no sign |
+| `RecordTies::touches`, the two-face slit, the five refusals | Not built |
+| The end at the tangent point (0, 2, 0.6) | Its tie waits on the tangent-meeting row |
+
+**The order holds**: the curved edge–face point, then this unit. Without the point tied, the pair of the plate's face and the rod's wall also refuses `Sliver`, naming the cap circle: its distance to the plate is asked as a part that meets nothing the two share.
+
+**Against main's DESIGN**, re-read 2026-12-22. I found nothing in the spec it contradicts. Three sentences written since 2026-12-15 bear on it:
+- "at the gate tier 3′ confirms each record and reads the sides at every tie … and the verdict keeps where the tie lies and how the sheets leave it": the side fact's home, as the spec has it.
+- "Where tier 3 has not read a tangency of the body, the question refuses": the two faces leave the line tangent along its whole length, so the tie is granted only with its side fact decided.
+- A certified pair's proof is gated by no length: the relative curvature's size is decided once, in the side fact, and the question reads signs and depths.
+
+**The spec's two "Not verified" items:**
+- *Whether `second_order_edge` and `departure` accept a two-use rim shared across two faces*: still open, to be probed before building.
+- *Whether the sides reading reads the link where a touch line arrives*: it does not. At (0, 2, 0.6) the link refuses `Curved(Unreadable)`, with the floor read as horns or not. The two faces' sectors lie on each other along the line, so they have to be cut at it.

@@ -120,6 +120,6 @@ Before the order-two reading, ask DESIGN's own condition for the proof's tangenc
 
 **The reading exists on that branch** (`de82a6ea16`, unfinished): `injective::tangent_edges` reads an edge's ray off the other face's surface at the vertex, levered at the pair's extent, and `unread_tangency` refuses `EngineRefusal::TangencyUnread { vertex, edge }`. A ray decided off the partner's surface is off its corner, which is all the pinned wedge needs, each way round.
 
-What it does not give: a ray in the partner's plane but decided outside its corner. `inside_corner` tells that at `f64` only, to choose between refusing and splitting, and certifies nothing. The build leaves such a pair refused.
+What it does not give: a ray in the partner's plane but decided outside its corner. `inside_corner` tells that at `f64` only, to choose between refusing and splitting, and certifies nothing. The build leaves such a pair refused. **That is a limit: the body can be valid.**
 
 The bend check still owes a witness that goes red without it, or a unit row.
