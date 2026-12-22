@@ -749,7 +749,7 @@ fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
                 Operand::Node(family),
                 vec![pncad::document::Formula::count(1)],
             ),
-            tool: plane.into(),
+            tool: plane,
         },
         Tol::witness(),
     );
