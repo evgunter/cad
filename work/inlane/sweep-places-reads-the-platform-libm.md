@@ -80,4 +80,4 @@ One swept body moved: the swept elbow. Of its nine stations, station
 three ε rows, and were re-baselined. The old digests come back with the
 old call. sweep's and profile's own goldens do not see the elbow's
 mesh. Nothing holds the line in place for future
-code: `work/ciw/an-inherent-f64-transcendental-has-no-gate.md`.
+code: `work/vigil/an-inherent-f64-transcendental-has-no-gate.md`.
