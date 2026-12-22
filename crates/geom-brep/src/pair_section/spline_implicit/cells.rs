@@ -312,7 +312,8 @@ pub(super) struct Enclosure<'a> {
     reader: Reader<'a>,
     /// The witness `carrier(mid)`, enclosed.
     witness: Point3<Interval>,
-    /// Each window's span of the carrier, in the windows' order.
+    /// Each window's parameter range on the carrier (a run of its
+    /// spans, [`crate::ssi::certify::chart_tube`]), in the windows' order.
     spans: Vec<(f64, f64)>,
     /// Which windows are a node's box.
     node_windows: Vec<bool>,
@@ -387,7 +388,7 @@ impl<'a> Enclosure<'a> {
             let whole = crate::ssi::one_arc::meet(w.rect, domain).ok_or(CarryError::Desync(
                 "a window of a certified chart tube lies off the wall's knot rectangle",
             ))?;
-            // The carrier point at the middle of the window's span.
+            // The carrier point at the middle of the window's parameter range.
             #[allow(
                 clippy::cast_possible_truncation,
                 clippy::cast_sign_loss,
@@ -495,8 +496,8 @@ impl<'a> Enclosure<'a> {
     /// # Errors
     ///
     /// A desync where a window not a node's box holds no cell, though
-    /// limb 3 puts a piece of the arc in it, or where no window's span
-    /// holds the witness; [`CarryRefusal::PadShort`] where the limb-2
+    /// limb 3 puts a piece of the arc in it, or where no window's
+    /// parameter range holds the witness; [`CarryRefusal::PadShort`] where the limb-2
     /// bound is no number; [`CarryRefusal::TubeUnread`] where the
     /// witness or a cell's image does not read.
     pub(super) fn carried(

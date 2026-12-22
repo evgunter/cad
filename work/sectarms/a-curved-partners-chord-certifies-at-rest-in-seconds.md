@@ -103,7 +103,11 @@ at ε 1e-12 (`ci-tour`, opt 1) the teapot's recipe evaluation probed 496
 tubes over 341 682 windows (about 690 a tube, `one_arc` 2615 s of
 3671 s); with runs, 5 328 windows, `one_arc` 77 s, the evaluation 409 s,
 the same call counts. The tour walk at 1e-12 went from 4993 s to 1378 s
-locally, its output byte-identical.
+locally (built at `c7fecb6`), its output identical once the output
+directory's path is normalised; a walk of the PR's head `67bb83b` took
+1540 s under load about 5, its output identical too. No verdict moved on
+the tour; that is an observation, not a property, since a run's window
+can prove where per-span windows refused as well as the other way.
 
 The first remedy still stands. Counted by a hash of the support
 (carrier, interval, band) at each `certify_branch` over a second, the

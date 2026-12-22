@@ -689,7 +689,8 @@ struct CarrierEnd {
     /// The slice's direction in the chart.
     e: (f64, f64),
     /// A chart direction pointing back along the carrier from its end:
-    /// its tangent at its end span's middle.
+    /// its tangent at its end window's middle (a run's, or the end
+    /// span's).
     tau: (f64, f64),
     /// The carrier's point there, enclosed.
     at: Box3,
@@ -866,7 +867,7 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
         return Err(Shortfall::Undecided);
     };
     let n = windows.len() - 1;
-    // The tangent at a span's middle is `e⊥` turned back: `(e.1, −e.0)`.
+    // The tangent at a window's middle is `e⊥` turned back: `(e.1, −e.0)`.
     let back = |e: (f64, f64), sense: f64| (sense * e.1, -sense * e.0);
     let carrier_ends = [
         (
@@ -2632,8 +2633,15 @@ mod tests {
         pts: &[(f64, f64)],
         pad: f64,
     ) -> Vec<(super::ChartWindow, (f64, f64))> {
-        chart_tube(pc, (pad, pad), [None, None])
-            .unwrap()
+        let windows = chart_tube(pc, (pad, pad), [None, None]).unwrap();
+        // One window per segment: a pad that let spans hull would pair
+        // a run with its first segment's direction.
+        assert_eq!(
+            windows.len(),
+            pts.len() - 1,
+            "a window per segment at this pad"
+        );
+        windows
             .into_iter()
             .zip(pts.windows(2))
             .map(|(w, p)| {

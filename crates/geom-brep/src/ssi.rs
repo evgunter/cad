@@ -2030,9 +2030,10 @@ pub enum TubeDegeneracy {
     /// A narrower window lies inside this one, where the stretch bound
     /// is zero as well.
     WallConstantAcrossLocus,
-    /// The pcurve's tangent at a span midpoint is zero or not finite, so
-    /// it names no direction to read the wall across. The tangent is the
-    /// pcurve's alone, whatever the pad.
+    /// The pcurve's tangent at one of its span midpoints is zero or not
+    /// finite, so it names no direction to read the wall across. The
+    /// span midpoints are the pcurve's alone, whatever the pad, and the
+    /// probe reads every one at every rung.
     PcurveTangentUnusable,
 }
 
