@@ -1,7 +1,7 @@
 ---
 id: a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it
 kind: issue
-title: Two faces that share a vertex alone: the certificate's walk beside their vertex ends, and the gate's untied span and slit rows and main's slotted pyramid are refused
+title: Two faces that share a vertex alone: the certificate's walk beside their vertex ends, and the gate's untied span and slit rows are refused on the pair budget
 status: open
 opened: 2026-12-21
 priority: P1
@@ -140,10 +140,11 @@ walks today is the pair budget. They sit in the slow set.
   (`posed_pyramid_at`, `crates/topo/src/test_support_meeting.rs:798`) is
   refused by the whole-body ask.
 - **At the default ε and 1e-9** the refusal is immediate and named,
-  `Uncertified { 3v1, 6v1, Vertex(9v1), Departure }`: `first_order`'s
-  "stuck together, no lens" arm (`crates/topo/src/injective.rs`, the
-  `lens(..)` refusal). It takes 5–6 s (dev). At 1e-6 the row passes, in
-  0.9 s.
+  `Uncertified { 3v1, 6v1, Vertex(9v1), Departure }`: the front lateral
+  face against the slot's end face, the needle, whose corner at the apex
+  `sign_on` never reads zero, so the walk reaches the depth floor
+  (`the-gates-whole-body-ask-cannot-certify-the-slotted-pyramid-at-the-default-eps`,
+  Cause). It takes 5–6 s (dev). At 1e-6 the row passes, in 0.9 s.
 - **At 1e-12, two causes, stacked.**
   1. `injective::where_it_meets`, which `shown_to_cross` asks on each
      routed Split, halved to the parameter's last bit. The signed
@@ -201,20 +202,22 @@ Readings (local, CI's build settings, each row alone, at the default ε,
 
 | row | default | 1e-12 | 1e-9 | 1e-6 |
 |---|---|---|---|---|
-| the slotted pyramid, refused at its finish (passes at 1e-6) | 1.4 s | 37.6 s | 1.8 s | 0.3 s |
+| the slotted pyramid (certified but at 1e-12, PR 9747; read in the topo crate's parallel pass) | 2.8 s | 50.1 s | 2.4 s | 0.4 s |
 | `a_recorded_slit_is_shared_and_only_there` | 11.1 s | 13.7 s | 13.6 s | 11.6 s |
 | `a_recorded_span_is_shared_and_only_there` | 25.6 s | 26.5 s | 30.8 s | 29.1 s |
 | `a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else` | 24.4 s | 29.5 s | 30.5 s | 56.3 s |
 | `two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only` | 23.9 s | 30.2 s | 31.5 s | 27.4 s |
 
-The pyramid refuses at 1e-12 on the depth floor, at the default ε and
-1e-9 on `first_order`'s "stuck together, no lens" arm; the four rows on the
-pair budget. All five sit in the slow set, pinned refused and never told
-they cross.
+The pyramid is certified at every ε but 1e-12, where it is allowed to
+refuse on the depth floor
+(`work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`); the four
+rows are refused on the pair budget, pinned refused and never told they
+cross. All five sit in the slow set.
 The drums row keeps its typed refusal at every leg.
 
-Why the whole-body ask cannot certify a slotted pyramid at the default ε
-is its own row,
-`work/embedgate/the-gates-whole-body-ask-cannot-certify-the-slotted-pyramid-at-the-default-eps.md`.
-The fixture stays as it is: it is main's valid body, and the gate refusing
-it is a landing blocker.
+Why the whole-body ask could not certify a slotted pyramid at the default
+ε is its own row,
+`work/embedgate/the-gates-whole-body-ask-cannot-certify-the-slotted-pyramid-at-the-default-eps.md`,
+and its 1e-12 leg is
+`work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`. The fixture
+stays as it is: it is main's valid body.

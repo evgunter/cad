@@ -18308,9 +18308,11 @@ mod vertex_alone_rows {
     ///   ([`Shared::as_near`] dropping the vertex).
     ///
     /// On the gate the body is certified at its finish at every ε but
-    /// `1e-12`, where its slot, ten bands wide, opens at `2e-10` a unit and
-    /// the walk ends at the depth floor: there the row pins that it is
-    /// refused, never told it crosses, and asks no pair. At every other leg
+    /// `1e-12`, where its slot, ten bands half-width (twenty wide), opens at
+    /// `2e-10` a unit and the walk ends at the depth floor
+    /// (`work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`): there
+    /// the row allows a refusal, holds it to the uncertified finding, never
+    /// told it crosses, and asks no pair. At every other leg
     /// the finish certifies it, the pairs above are asked, and the row is
     /// red if the finish refuses.
     #[test]
