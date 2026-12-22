@@ -1686,7 +1686,7 @@ impl ViewerBehavior<'_> {
                 for (kind, label) in MATE_KINDS {
                     if ui.selectable_label(row.kind() == kind, label).clicked() {
                         edited.focus(at);
-                        edited.choose_kind(at, kind);
+                        edited.choose_kind(at, kind, self.session.landed_pair());
                     }
                 }
             });
@@ -1752,6 +1752,11 @@ impl ViewerBehavior<'_> {
         }
         let by = frame::landed_speaker(self.session.landed_pair());
         mate_picks_row(ui, tool, at, by, &self.theme, self.session.doc(), self.ops);
+        super::hold::block(ui, ("mate let go", at), |ui| {
+            if let Some(let_go) = tool.let_go(at) {
+                crate::widgets::message_toned(ui, let_go, &self.theme, Tone::Actionable);
+            }
+        });
         super::hold::block(ui, ("mate incomplete", at), |ui| {
             if tool.incomplete(at) {
                 crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);

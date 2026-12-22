@@ -11920,17 +11920,128 @@ mod properties_pane_tests {
             );
         }
 
-        /// **A kind change that empties a row's seats says so**: the
-        /// landed plane mate's two flat faces read no axis.
+        /// **A kind change says on the row which picks the new kind
+        /// cannot read and what to pick instead, until each side it
+        /// emptied is picked again**, its seats waiting meanwhile; and
+        /// one whose picks the new kind reads keeps them and lands.
+        ///
+        /// Red if a loaded mate's faces are dropped where a direction
+        /// reads them, dropped with nothing said where an axis does not,
+        /// or the sentence outlives the side it is about.
         #[test]
-        fn a_kind_change_says_which_picks_the_new_kind_cannot_read() {
+        fn a_kind_change_says_what_the_new_kind_cannot_read_and_keeps_what_it_can() {
+            use crate::placement::{MateSeat, WAITING_FOR_A_PICK};
+            use pncad::document::MateSide;
             let mut mated = Mated::new();
-            mated.click("axis", 0);
-            let painted = mated.painted();
-            assert!(
-                painted.iter().any(|(run, _)| run.contains("flat faces")),
-                "the row says the faces it let go: {painted:?}"
+            let bundle = |mated: &Mated| {
+                let doc = mated.driven.app.session.committed_doc();
+                crate::session::held_bundle(doc, mated.copies[1])
+                    .iter()
+                    .filter_map(|c| c.mate())
+                    .map(|mate| editor_core::mate::pin::side_kind(doc, &mate.on))
+                    .collect::<Vec<_>>()
+            };
+            mated.click("direction", 0);
+            mated.driven.quiet();
+            assert_eq!(
+                bundle(&mated),
+                [Some(VarKind::Direction)],
+                "a direction reads both flat faces: the change lands"
             );
+
+            mated.click("axis", 0);
+            let said = |mated: &mut Mated| -> Vec<String> {
+                mated
+                    .driven
+                    .quiet()
+                    .into_iter()
+                    .map(|(run, _)| run)
+                    .filter(|run| run.contains("cannot read") || run.contains(WAITING_FOR_A_PICK))
+                    .collect()
+            };
+            assert_eq!(
+                said(&mut mated),
+                [
+                    "on: waiting for a pick; to: waiting for a pick",
+                    "an axis mate cannot read the two flat faces it held: pick a cylindrical, \
+                     conical or ring-shaped face, or a straight or round edge for each side",
+                ]
+            );
+            assert_eq!(
+                bundle(&mated),
+                [Some(VarKind::Direction)],
+                "held until both sides are picked"
+            );
+            // The row was focused by the kind click: both picks go to it.
+            let edge = |mated: &Mated, at: usize| {
+                let index = mated.driven.on_screen();
+                let node = mated.copies[at];
+                let id = *index.edges_in(node, 0).first().expect("a block has edges");
+                Selection::Edge(crate::session::EdgeSelection {
+                    name: index.edge_name_of(id).expect("named").clone(),
+                    node,
+                    body: 0,
+                })
+            };
+            let (on, to) = (edge(&mated, 1), edge(&mated, 0));
+            mated.driven.click_through(vec![on]);
+            let left = said(&mut mated);
+            assert!(
+                left.len() == 2
+                    && left[0].ends_with("; to: waiting for a pick")
+                    && left[1].starts_with(
+                        "an axis mate cannot read the flat face `to` held: pick a cylindrical"
+                    )
+                    && left[1].ends_with("edge for `to`"),
+                "the picked side is no longer said: {left:?}"
+            );
+            mated.driven.click_through(vec![to, Selection::None]);
+            assert_eq!(said(&mut mated), [""; 0], "both sides picked");
+            assert_eq!(bundle(&mated), [Some(VarKind::Axis)], "and it lands");
+            assert!(
+                mated.editor().rows()[0]
+                    .side(MateSide::To)
+                    .seat(MateSeat::One)
+                    .is_none(),
+                "loaded again as written"
+            );
+        }
+
+        /// **What a kind change adds to a row and takes from it moves
+        /// nothing under a resting pointer**: the offset line leaves and
+        /// the sentence arrives above `add a mate` with the pointer on it.
+        ///
+        /// Red if either line is drawn outside a hold block.
+        #[test]
+        fn a_kind_changes_sentence_moves_nothing_under_a_resting_pointer() {
+            let mut mated = Mated::new();
+            let add = |painted: &[(String, egui::Rect)]| Driven::only(painted, "add a mate");
+            let rekind = |mated: &mut Mated, kind| {
+                let app = &mut mated.driven.app;
+                let landed = app.session.landed_pair();
+                app.tools
+                    .placement_mut()
+                    .expect("open")
+                    .choose_kind(0, kind, landed);
+            };
+            let was = add(&mated.painted());
+            rekind(&mut mated, VarKind::Axis);
+            let away = add(&mated.painted());
+            assert!(
+                (away.y - was.y).abs() > 5.0,
+                "premise: with the pointer away the button moves: {was:?} {away:?}"
+            );
+            mated.reopen();
+            let was = add(&mated.painted());
+            mated.driven.hovered(was);
+            rekind(&mut mated, VarKind::Axis);
+            for frame in 0..3 {
+                let now = add(&mated.driven.frame(vec![egui::Event::PointerMoved(was)]));
+                assert!(
+                    (now.y - was.y).abs() < 1.0,
+                    "frame {frame}: the button stays under the pointer: {was:?} {now:?}"
+                );
+            }
         }
     }
 

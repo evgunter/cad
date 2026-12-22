@@ -191,6 +191,12 @@ failure-output = "immediate-final"
 #    1.34 s  viewer::all drive::document_name_and_checks_window::every_floating_window_is_built_through_its_door
 #    1.05 s  viewer app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile
 #    0.90 s  viewer app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back
+# The placement editor's mate rows, each clicked through the app over a
+# landed mate (local debug runs):
+#    2.16 s  viewer app::properties_pane_tests::mate_rows::any_control_in_a_mate_row_focuses_it
+#    1.62 s  viewer app::properties_pane_tests::mate_rows::a_mate_row_is_removed_and_put_back_by_its_button
+#    1.23 s  viewer app::properties_pane_tests::mate_rows::a_kind_change_says_what_the_new_kind_cannot_read_and_keeps_what_it_can
+#    0.76 s  viewer app::properties_pane_tests::mate_rows::a_kind_changes_sentence_moves_nothing_under_a_resting_pointer
 # Eight collinear sites through every op, and every order of the flush
 # partner's fold onto the edge contact (PR 7782's hosted run):
 #    0.29 s  topo::all review_m3_pr55::e_eight_collinear_sites
@@ -1812,7 +1818,7 @@ not (
   (binary_id(viewer::all) & test(=tree_badges::a_placements_constraint_rows_are_its_bundle)) |
   (binary_id(viewer::all) & (test(=drive::document_name_and_checks_window::escape_putting_back_refused_text_leaves_checks_open) | test(=drive::document_name_and_checks_window::escape_abandoning_a_value_drag_leaves_checks_open) | test(=drive::document_name_and_checks_window::escape_during_an_orbit_leaves_checks_open) | test(=drive::document_name_and_checks_window::every_escape_read_is_the_escape_modules))) |
   (binary_id(viewer::all) & test(=drive::document_name_and_checks_window::every_floating_window_is_built_through_its_door)) |
-  (binary_id(viewer) & (test(=app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile) | test(=app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back))) |
+  (binary_id(viewer) & (test(=app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile) | test(=app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back) | test(=app::properties_pane_tests::mate_rows::any_control_in_a_mate_row_focuses_it) | test(=app::properties_pane_tests::mate_rows::a_mate_row_is_removed_and_put_back_by_its_button) | test(=app::properties_pane_tests::mate_rows::a_kind_change_says_what_the_new_kind_cannot_read_and_keeps_what_it_can) | test(=app::properties_pane_tests::mate_rows::a_kind_changes_sentence_moves_nothing_under_a_resting_pointer))) |
   (binary_id(viewer::all) & (test(=failure_site::a_folds_accumulated_shell_lights_its_members_faces) | test(=failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader))) |
   (binary_id(editor-core::all) & (test(=a_stated_bound_is_a_size_that_builds::on_holed_plates) | test(=a_stated_bound_is_a_size_that_builds::on_two_edge_requests) | test(=a_stated_bound_is_a_size_that_builds::a_stated_bound_is_near_the_largest_size_that_builds) | test(=a_stated_bound_is_a_size_that_builds::on_a_spike) | test(=a_stated_bound_is_a_size_that_builds::on_a_parallelogram) | test(=a_stated_bound_is_a_size_that_builds::on_a_plate) | test(=a_stated_bound_is_a_size_that_builds::on_an_l) | test(=a_stated_bound_is_a_size_that_builds::on_a_building_sized_plate) | test(=a_stated_bound_is_a_size_that_builds::a_refused_blends_verdicts_are_the_ones_its_own_size_took))) |
   (binary_id(editor-core::all) & (test(=a_failure_is_one_value::the_size_told_in_inches_types_back_and_builds) | test(=a_failure_is_one_value::a_size_just_under_the_stated_bound_passes_on_a_parallelogram) | test(=a_failure_is_one_value::an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit))) |

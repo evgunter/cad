@@ -365,7 +365,7 @@ fn new_axis_opens_its_editor_and_each_step_undoes_alone() {
     let mut tool = tool;
     let doc = session.doc();
     let copy = copy_of(doc, block);
-    tool.choose_kind(0, VarKind::Plane);
+    tool.choose_kind(0, VarKind::Plane, None);
     let states = session.history().len();
     assert!(
         tool.pick(session.doc(), cap(block, copy, CapEnd::End))
