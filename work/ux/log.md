@@ -2860,3 +2860,10 @@ designers each (protocol e4f7f90fbd).
 **Triage.** The eight unranked rows are banded. One is P1:
 `an-unclosed-chain-of-filleted-sides-draws-nothing`, because the
 viewport stays empty while a person writes an ordinary rounded outline.
+
+**`ux/unclosed-chain` dispatched** on
+`an-unclosed-chain-of-filleted-sides-draws-nothing` (P1). My ruling on
+the row's open choice, which is easy to change later: the preview draws
+the sides and fillets that are fully written, runs the last side to its
+written anchor untrimmed, and draws neither the pending fillet nor the
+missing close.

@@ -2,10 +2,11 @@
 id: an-unclosed-chain-of-filleted-sides-draws-nothing
 kind: issue
 title: An unclosed chain of filleted sides, its last fillet pending, previews as a refusal and draws nothing
-status: open
+status: dispatched
 opened: 2026-12-14
 priority: P1
 cost: M
+branch: ux/unclosed-chain
 ---
 
 A profile written side by side (each side `at` a point, `head at angle`,
