@@ -1455,7 +1455,7 @@ fn germ_facing(lean: f64) -> Result<(), BooleanError> {
     let (p1, p2) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
     let g1 = germ(Vec3::new(lean, 1.0, 0.0).normalize());
     let g2 = germ(Vec3::new(-1.0, 0.0, 0.0));
-    super::super::join::germs_face_each_other(None, &g1, &g2, p1, p2, band()).map(|_| ())
+    super::super::join::germs_face_each_other(&g1, &g2, p1, p2, band()).map(|_| ())
 }
 
 /// The membership tie on two prisms' shared side plane `x = 1`, each

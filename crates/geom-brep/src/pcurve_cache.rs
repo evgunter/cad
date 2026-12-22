@@ -2821,6 +2821,12 @@ pub enum PcurveCertifyError {
         /// What the classifier saw of its value.
         margin: geom_core::MarginDiag,
     },
+    /// The wall's image of the locus stopped before there was an image
+    /// to certify: where on the carrier, why, and the length the reading
+    /// turned on ([`crate::WallImageStop`]). A carrier off its wall, two
+    /// sheets of the wall the tolerance does not tell apart, or a seam
+    /// the image does not cross yet.
+    WallImage(crate::WallImageStop),
     /// The fitted lane's SSI certificate, or its image producer,
     /// refused structurally, **flattened to its actionable parts** rather
     /// than nested whole: which limb, why, the number measured, and the
@@ -3066,6 +3072,10 @@ impl PcurveCertifyError {
                  certificate limb exceeded ε (limb residual {margin:e} m)",
                 limb.name()
             ),
+            Self::WallImage(stop) => write!(
+                f,
+                "pcurve certification: the wall's image of the locus stopped — {stop}"
+            ),
             Self::CarrierDomain(refusal) => {
                 write!(f, "pcurve certification: {}", refusal.payload())
             }
@@ -3227,6 +3237,16 @@ impl PcurveCertifyError {
                 PcurveCheck::MapResidual,
                 RefusedArm::SignCertain(Some(*margin)),
             ),
+            // A carrier off its wall is limb 1's decided refusal, as the
+            // certificate's own is; an ambiguous branch and a seam end
+            // as the SSI door ends them.
+            Self::WallImage(crate::WallImageStop::OffWall { margin, .. }) => {
+                Decision::Ssi(crate::ssi::SsiError::CertificateLimb {
+                    limb: SsiLimb::OnLocus,
+                    margin: *margin,
+                })
+            }
+            Self::WallImage(stop) => Decision::Ssi(crate::ssi::SsiError::WallImage(*stop)),
             Self::FittedLimb { limb, margin } => {
                 match PcurveCheck::of_fitted_limb(*limb) {
                     Some(check) => Decision::Check(check, RefusedArm::SignCertain(Some(*margin))),
@@ -3858,13 +3878,9 @@ impl<T: Real> PcurveCertificate<T> {
 }
 
 /// The image producer's body, shared by every certifying scalar
-/// ([`crate::FittedLane::general_image`]).
-///
-/// The `edge_nurbs` schedule with no per-sample hook: the transversality
-/// sweep the adopt path runs there is a statement about the PLANE
-/// operand, which is the edge certificate's and not the row's. The image
-/// is `edge_nurbs::general_chart_image`'s: the degree-1 image the edge
-/// certificate reads, climbed where its measured miss asks.
+/// ([`crate::FittedLane::general_image`]): the one image of a carrier on
+/// a wall ([`crate::carrier_image::carrier_image`]), which the edge
+/// certificate and the trace read too.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: a body of the fitted door, reached only through
 // FittedLane::certified
 pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
@@ -3873,69 +3889,53 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
     wall: &NurbsSurface<T>,
     band: Band,
 ) -> Result<NurbsCurve2<f64>, PcurveCertifyError> {
-    use crate::edge_nurbs::PlaneNurbsRefusal as P;
-    // The image spans the carrier's certificate span, the edge
-    // certificate's rule (`carrier_span`).
-    let eval = |t| carrier.eval(t);
-    let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
-    let schedule = crate::edge_nurbs::Schedule::new(&eval, domain, ends);
-    let (t0, t1) = schedule.domain();
-    let certificate = |what, ending| PcurveCertifyError::FittedCertificate {
-        limb: None,
-        what,
-        magnitude: None,
-        ending,
-    };
-    let image = crate::edge_nurbs::general_chart_image(schedule, wall, band, |_, _| Ok(()));
-    #[cfg(test)]
-    let image = match mutants::general_image_class_gate(carrier) {
-        Some(false) => crate::edge_nurbs::chart_image(schedule, wall, |_, _| Ok(())),
-        Some(true) | None => image,
-    };
-    image.map_err(|e| match e {
-        P::FootPointInconclusive {
-            sample,
-            last_distance,
-        } => PcurveCertifyError::FittedCertificate {
+    crate::carrier_image::carrier_image(carrier, params, wall, band)
+        .map_err(crate::carrier_image::ImageRefusal::into_lane)
+}
+
+/// The image's refusal, in the mint's vocabulary
+/// ([`crate::carrier_image::ImageRefusal::into_lane`]).
+impl crate::carrier_image::ImageLane for PcurveCertifyError {
+    fn carrier_domain(refusal: crate::edge_nurbs::CarrierDomainRefusal) -> Self {
+        Self::CarrierDomain(refusal)
+    }
+    // The mint names a foot by its parameter, as the trace does.
+    fn foot(t: f64, _node: u32, last_distance: f64) -> Self {
+        Self::FittedCertificate {
             limb: Some(SsiLimb::OnLocus),
-            what: "a foot point of the chart-image schedule would not converge, so this \
-                   locus has no derived image to certify",
-            // The parameter the schedule projected at, not the sample
-            // index dressed up as one.
-            magnitude: Some(FittedMagnitude::LastFootDistance {
-                t: crate::certify::schedule_param(
-                    t0,
-                    t1,
-                    sample,
-                    crate::edge_nurbs::PXN_FIT_SAMPLES,
-                ),
-                last_distance,
-            }),
+            what: "the wall's foot path of this locus could not be followed, so it has no \
+                   derived image to certify",
+            magnitude: Some(FittedMagnitude::LastFootDistance { t, last_distance }),
             ending: FittedEnding::FootUnsettled,
-        },
-        // Only the degree-1 rung's fit reaches here (a climb that refuses
-        // keeps it), and a degree-1 fit at distinct parameters always
-        // solves.
-        P::PcurveFit => certificate(crate::edge_nurbs::PCURVE_FIT_REFUSAL, FittedEnding::Defect),
-        P::CarrierDomain(refusal) => PcurveCertifyError::CarrierDomain(refusal),
-        other @ (P::NotTransverse { .. }
-        | P::TransversalityEscalated { .. }
-        | P::Limb { .. }
-        | P::TubeStraddles { .. }
-        | P::TubeNotOneArc { .. }
-        | P::Escalated { .. }
-        | P::ArcRim(_)
-        | P::ReportedTransversalityPoisoned(_)
-        | P::ChartSpeed(_)
-        | P::CarrierEnclosure(_)
-        | P::Unsupported { .. }
-        | P::WrongLane { .. }
-        | P::Tube(_)
-        | P::OutsideVocabulary) => unreachable!(
-            "chart_image returns these only from its per-sample hook or the certificate, and \
-             the mint passes a no-op hook and runs no certificate: {other:?}"
-        ),
-    })
+        }
+    }
+    fn stop(stop: crate::WallImageStop) -> Self {
+        Self::WallImage(stop)
+    }
+    fn unread(read: crate::ssi::SsiError) -> Self {
+        ssi_refusal(read)
+    }
+    fn fit() -> Self {
+        Self::FittedCertificate {
+            limb: None,
+            what: crate::edge_nurbs::PCURVE_FIT_REFUSAL,
+            magnitude: None,
+            ending: FittedEnding::Defect,
+        }
+    }
+    // The image's own miss of the foot path past its cap: the lane's
+    // gap, as a certificate's refusal of the image it derived is. The
+    // sampled reading is not this door's magnitude: its limb 2 bounds
+    // the image it holds, and holds none here.
+    fn miss(_read: crate::ssi::SsiError) -> Self {
+        Self::FittedCertificate {
+            limb: Some(SsiLimb::ImageMiss),
+            what: "the derived image still missed the wall's foot path of this locus at the \
+                   cap of the chain the image takes",
+            magnitude: None,
+            ending: FittedEnding::NotYet,
+        }
+    }
 }
 
 /// The foot producer's body, shared by every certifying scalar
@@ -3945,9 +3945,10 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
 pub(crate) fn chart_foot_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     point: Point3<T>,
     wall: &NurbsSurface<T>,
-) -> Result<Point2<f64>, PcurveCertifyError> {
-    match crate::edge_nurbs::chart_foot(point, wall) {
-        Ok(foot) => Ok(foot),
+    band: Band,
+) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
+    match crate::edge_nurbs::chart_foot(point, wall, band) {
+        Ok(feet) => Ok(feet),
         Err(crate::edge_nurbs::PlaneNurbsRefusal::FootPointInconclusive {
             last_distance, ..
         }) => Err(PcurveCertifyError::FittedCertificate {
@@ -4022,6 +4023,7 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
         v_off: cross(image.v_off),
         v_sign: cross(image.v_sign),
         pole: None,
+        apex: projected::ApexEnds::of(&lifted_net, image.apex.stated),
     };
     let (lower, uncertified) = (certified_lower, uncertified_over);
     let knots = image.breaks.knots();
@@ -5681,8 +5683,12 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         E::CertificateLimb { limb, margin } => {
             return PcurveCertifyError::FittedLimb { limb, margin };
         }
-        E::UnsupportedCertificate { what } => (None, what, None, FittedEnding::NotYet),
+        E::UnsupportedCertificate { what } | E::HermiteCandidate { what } => {
+            (None, what, None, FittedEnding::NotYet)
+        }
+        E::WallImage(stop) => return PcurveCertifyError::WallImage(stop),
         E::CarrierEnclosure(refusal) => return PcurveCertifyError::CarrierEnclosure(refusal),
+        E::CarrierDomain(refusal) => return PcurveCertifyError::CarrierDomain(refusal),
         // Exhaustive BY VARIANT rather than by catch-all: a new
         // `SsiError` must be dispositioned here deliberately, and the
         // compiler is what enforces that. The hull limb raises none of
@@ -9205,12 +9211,13 @@ fn placement_terms<T: Decide>(
     }
     let (arm_u, arm_v) = chart_sup_arms_at(surface, &stored.chart_box(t0, t1));
     // A row read off a pole end is placed against the image derived off
-    // that same end, at the parameter the row stores.
-    let pole = match stored {
-        Pcurve::Projected(image) => image.pole(),
-        _ => None,
+    // that same end, at the parameter the row stores, and a row read off
+    // apex ends against the image derived off those same ends.
+    let ends = match stored {
+        Pcurve::Projected(image) => image.ends_read(),
+        _ => projected::EndsRead::Stated(SingularEnds::default()),
     };
-    let derived = chart_image(carrier, Some((t0, t1)), pole, surface, band)?;
+    let derived = chart_image(carrier, Some((t0, t1)), ends, surface, band)?;
     let at = stored.eval(t0);
     let past_half = |d: T, period: Option<Period<T>>| match period {
         Some(p) => (d.abs() - p.half()).max(T::zero()),
@@ -12357,7 +12364,13 @@ pub fn chart_pcurve<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Pcurve<T>, PcurveCertifyError> {
-    chart_image(carrier, None, None, surface, band)
+    chart_image(
+        carrier,
+        None,
+        projected::EndsRead::Stated(SingularEnds::default()),
+        surface,
+        band,
+    )
 }
 
 /// [`chart_pcurve`] for an edge over `[t0, t1]`: the same image for
@@ -12376,15 +12389,23 @@ pub fn chart_pcurve_over<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Pcurve<T>, PcurveCertifyError> {
-    chart_image(carrier, Some((t0, t1)), None, surface, band)
+    chart_image(
+        carrier,
+        Some((t0, t1)),
+        projected::EndsRead::Stated(SingularEnds::default()),
+        surface,
+        band,
+    )
 }
 
 /// [`chart_pcurve_over`] for an edge whose producer states which of its
 /// ends lie on the chart's singular set (`ends`, decided where the loop
 /// walk decides those ends' joints): a conic's projected image on a sphere
 /// reads its azimuth at a pole end off the reduced radial
-/// ([`projected::PoleEnd`], [`PoleEnd::stated`]). Every other image is
-/// [`chart_pcurve_over`]'s.
+/// ([`projected::PoleEnd`], [`PoleEnd::stated`]), and a spline carrier's
+/// on a cone at each end on the apex off its end span's reduced radial
+/// (`projected`'s module docs, "An end on the apex"). Every other image
+/// is [`chart_pcurve_over`]'s.
 ///
 /// # Errors
 ///
@@ -12400,7 +12421,7 @@ pub fn chart_pcurve_over_ends<T: Decide>(
     chart_image(
         carrier,
         Some((t0, t1)),
-        PoleEnd::stated(ends, (t0, t1)),
+        projected::EndsRead::Stated(ends),
         surface,
         band,
     )
@@ -12409,7 +12430,7 @@ pub fn chart_pcurve_over_ends<T: Decide>(
 fn chart_image<T: Decide>(
     carrier: &Curve3<T>,
     span: Option<(T, T)>,
-    pole: Option<PoleEnd<T>>,
+    ends: projected::EndsRead<T>,
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Pcurve<T>, PcurveCertifyError> {
@@ -12444,7 +12465,7 @@ fn chart_image<T: Decide>(
                 ),
             );
         }
-        return projected::project(carrier, span, surface, band)
+        return projected::project_ending(carrier, span, ends, surface, band)
             .map(|image| Pcurve::Projected(Box::new(image)))
             .map_err(|refused| {
                 general_lane_refusal(refused, LaneImage::Projected, carrier, surface)
@@ -12460,7 +12481,7 @@ fn chart_image<T: Decide>(
         // with the class reading's cause where it was in band.
         Err(Underived::General { shown, undecided }) => match undecided {
             _ if projected::has_lane(carrier, surface) => {
-                projected::project_ending(carrier, span, pole, surface, band)
+                projected::project_ending(carrier, span, ends, surface, band)
                     .map(|image| Pcurve::Projected(Box::new(image)))
                     .map_err(|refused| {
                         general_lane_refusal(refused, LaneImage::Projected, carrier, surface)
@@ -12485,8 +12506,8 @@ fn chart_image<T: Decide>(
 /// - a conic's or a line's projected image ([`chart_pcurve_over`]), on
 ///   its sector, its metre conversion's lever or its envelope;
 /// - a `General` image on a spline chart (`topo`'s mint, at
-///   `general_image_lane`'s rung: the degree-1 image, or the
-///   finer one its measured miss climbed to), on any bound of its miss
+///   `general_image_lane`'s: the carrier's one image on the wall), on
+///   any bound of its miss
 ///   ([`LaneImage::General`]).
 ///
 /// Read by the doors that certify an image they just derived (the
@@ -16263,10 +16284,16 @@ mod analytic_image_rows;
 mod analytic_net_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
+mod apex_end_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod bisected_reads_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod by_turn_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod carrier_image_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod circle_lane_rows;
@@ -16284,9 +16311,6 @@ mod cylinder_line_rows;
 mod ellipse_lane_rows;
 #[cfg(test)]
 mod frame_cost;
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
-mod general_climb_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod harmonic_sup_rows;

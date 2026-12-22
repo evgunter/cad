@@ -82,6 +82,10 @@ fn builds_or_stops_past_the_join(
     }
 }
 
+/// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`), where
+/// a result's volume stops at `ε = 1e-12` on a carried arc's image.
+const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
+
 /// The balls' radius.
 const BALL_RADIUS: f64 = 0.25;
 
@@ -167,10 +171,11 @@ fn ball_row_guard(what: &str, eps: f64) -> Option<f64> {
 /// lane does not integrate
 /// (`work/quad/a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane.md`).
 ///
-/// At `ε = 1e-12` every run stops at the chord's certificate instead: the
-/// lane's image of the arc on the wall misses its foot path by more than
-/// that ε
-/// (`work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung.md`).
+/// At `ε = 1e-12` the chord certifies, and the unions and the prism less
+/// the ball stop at their own volume instead, by name: the carried arc's
+/// image holds more knot spans than the trimmed quadrature lane measures a
+/// face under ([`SPAN_LIMIT`]). The other two stop at the wall's two-edge
+/// piece, as at every ε.
 ///
 /// Each measured run's enclosure is guarded at four times its
 /// [`BALL_ROW_PAD`], so the bracket cannot widen far and still pass.
@@ -222,11 +227,13 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
         ] {
             let what = format!("{what}: {op}");
             let run = run(x, y, t);
-            if t.eps() == 1e-12 {
-                let refusal = run.expect_err("the chord stops at its certificate");
+            if t.eps() == 1e-12 && volume.is_some() {
+                let refusal = run.expect_err("the result stops at its volume");
                 assert!(
-                    chord_certificate(&refusal).is_some() && stops_past_the_join(&refusal, t),
-                    "{what}: the chord's image stops it: {refusal:?}"
+                    matches!(&refusal, BooleanError::ResultInvalid { findings }
+                        if format!("{findings:?}").contains(SPAN_LIMIT)),
+                    "{what}: at ε = 1e-12 the run stops at its result's volume, on its arc's \
+                     image: {refusal:?}"
                 );
                 continue;
             }
@@ -294,8 +301,10 @@ fn two_edge_spline_trim(e: &BooleanError) -> bool {
 /// of radius `0.21` about `(0.3, 0.95, 0.2)` cuts a wall in two rim arcs
 /// about a rung apart. What the row holds is where each run stops, in
 /// union, subtract and swapped union: past the carry, the join and the
-/// inside/outside test, built, or stopped at the result's checks or at
-/// `ε = 1e-12` at the chord's certificate (`builds_or_stops_past_the_join`). That each arc's
+/// inside/outside test, built, or stopped at the result's checks
+/// (`builds_or_stops_past_the_join`). At `ε = 1e-12` each stops at its
+/// result's volume, by name: the carried arc's image holds more knot
+/// spans than the trimmed quadrature lane measures a face under. That each arc's
 /// sites are read in its own cells is `geom-brep`'s to show
 /// (`pair_section::spline_implicit::cells::rows`); a run that read a
 /// site on both arcs would abort in the join, before either stop.
@@ -322,6 +331,16 @@ fn a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join()
         ("prism ∖ ball", topo::subtract(&prism, &ball, t)),
         ("ball ∪ prism", topo::union(&ball, &prism, t)),
     ] {
+        if t.eps() == 1e-12 {
+            assert!(
+                matches!(&run, Err(BooleanError::ResultInvalid { findings })
+                    if format!("{findings:?}").contains(SPAN_LIMIT)),
+                "{what}: at ε = 1e-12 the run stops at its result's volume, on its arc's \
+                 image: {:?}",
+                run.map(|_| ())
+            );
+            continue;
+        }
         builds_or_stops_past_the_join(what, run, t);
     }
 }
@@ -393,8 +412,9 @@ fn every_op_builds_and_its_volumes_agree(
 /// operation builds a valid body whose volumes agree: the union and the
 /// common part together are the two operands, the differences each
 /// operand less the common part. Across the
-/// flared wall the plane × spline certificate refuses the chord, its own
-/// image missing it (at `ε = 1e-6`, its hull value escalating first).
+/// flared wall the plane × spline certificate holds the chord, on the
+/// wall's image of the arc built on the arc's own knots, and the union
+/// builds or stops past the join (`builds_or_stops_past_the_join`).
 ///
 /// Red against: a carried chord refused on a planar face; the join
 /// reading a plane × spline germ through a frame.
@@ -433,21 +453,10 @@ fn a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs() {
         t,
     );
     let flared = brick((-0.25, 0.35), (-1.3, -0.8), (0.75, 1.25));
-    let refusal = topo::union(&prism, &flared, t).expect_err("the plane × spline lane refuses");
-    // At `ε = 1e-6` the lane's hull value escalates before its image is
-    // read; at every other row the image misses the chord.
-    let read = match chord_certificate(&refusal) {
-        Some(geom_brep::CertifyError::Escalated {
-            check: geom_brep::CertCheck::PlaneNurbsHullValue,
-            ..
-        }) => t.eps() == 1e-6,
-        Some(geom_brep::CertifyError::PlaneNurbs(_)) => t.eps() != 1e-6,
-        _ => false,
-    };
-    assert!(
-        read,
-        "the flared wall: the join mints the carried chord, which the plane × spline lane \
-         reads: {refusal:?}"
+    builds_or_stops_past_the_join(
+        "the flared wall's brick",
+        topo::union(&prism, &flared, t),
+        t,
     );
 }
 

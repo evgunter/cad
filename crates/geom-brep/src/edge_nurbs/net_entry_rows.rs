@@ -12,8 +12,10 @@
 //!   (`plane_nurbs_incidence`), the residual lane (`plane_nurbs_limbs`,
 //!   through `residual_nurbs_limbs`) and the pair lane
 //!   (`nurbs_pair_limbs`, both images entered together).
-//! - Off the wall (`off` a thousand ε) the incidence lane refuses at a
-//!   limb.
+//! - Off the wall (`off` a thousand ε) the wall has no image of the
+//!   ruling, so the incidence lane refuses at the image's stop, off the
+//!   wall at the distance it measured (`carrier_image`), before any net
+//!   is entered.
 //!
 //! Built with `PCERT_RADIAL_PAIR_MUTANT=net-entry-unchecked` (the
 //! incidence lane admits its image with its limbs read as zero, the
@@ -26,7 +28,6 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::test_support::fixture_lever;
-use geom_core::test_support::upper;
 use geom_core::{Band, Bounds, Certifies, Interval, Point3, Real, Tol, Vec3};
 
 use super::{
@@ -251,14 +252,16 @@ macro_rules! rows {
             let f = fixture::<T>(off);
             let params = (T::zero(), T::one());
             match plane_nurbs_incidence(&f.carrier, params, &f.plane, &f.wall, None, band()) {
-                Err(PlaneNurbsRefusal::Limb { margin, .. }) => assert!(
-                    upper(margin) >= 0.5 * off,
-                    "at {}: the measured miss: {:e}",
+                Err(PlaneNurbsRefusal::WallImage(crate::WallImageStop::OffWall {
+                    distance,
+                    ..
+                })) => assert!(
+                    distance >= 0.5 * off,
+                    "at {}: the measured distance: {distance:e}",
                     T::NAME,
-                    upper(margin)
                 ),
                 other => panic!(
-                    "at {}: a ruling {off:e} m off the wall refuses at a limb: {other:?}",
+                    "at {}: a ruling {off:e} m off the wall has no image on it: {other:?}",
                     T::NAME
                 ),
             }
