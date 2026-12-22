@@ -239,6 +239,7 @@ fn run(label: &str, s: &Section, u0s: &[f64]) -> (Vec<String>, (f64, f64)) {
                     pad_u,
                     pad_v,
                     nodes,
+                    layout,
                 } = l.tube
                 else {
                     panic!("a plane × NURBS tube is a chart tube")
@@ -248,6 +249,7 @@ fn run(label: &str, s: &Section, u0s: &[f64]) -> (Vec<String>, (f64, f64)) {
                     pad_u: pad_u.lo(),
                     pad_v: pad_v.lo(),
                     nodes,
+                    layout,
                 };
                 bad.extend(read("Interval", u0, speed_ratios(tube, sampled)));
             }

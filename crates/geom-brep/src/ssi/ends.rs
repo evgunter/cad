@@ -839,7 +839,10 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// until the span at the end is no longer against the domain than
     /// that chord is against the arc's chart length.
     ///
-    /// Limb 3 encloses the transverse gradient over each span's window.
+    /// Limb 3 encloses the transverse gradient over each window of its
+    /// tube, a run of spans whose hull stays within its graded pad
+    /// ([`super::certify::chart_tube`]), so a window is no narrower than
+    /// its widest span and a run no wider than a span its pad would hold.
     /// Near a node that is about the Hessian times the window's distance
     /// from the node, and its spread about the Hessian times the window's
     /// width, so one span from the side to the box straddles wherever the

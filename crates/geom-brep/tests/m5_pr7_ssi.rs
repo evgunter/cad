@@ -1078,7 +1078,7 @@ fn shape_iii_the_wall_cut_certifies_all_three_limbs_and_refuses_a_corrupted_pcur
     // cell holding a locus point can never be excluded, so with no tube
     // banked it reaches the floor and the sweep refuses before this
     // line — `Ok` with one branch IS the statement that
-    // `chart_tube_windows` banked a rectangle and `UvRect::contained_in`
+    // `chart_tube` banked a rectangle and `UvRect::contained_in`
     // consumed it. The chart lane's tube arm has no
     // degraded-but-still-`Ok` regime, so an assertion here would
     // document rather than test.
@@ -1633,12 +1633,12 @@ fn an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_doma
 /// **What is new here is not the shared floor arm** — that is one
 /// generic `sweep`, exercised by all three rows above. It is
 /// `SweepDuty::accounts` running against a NON-empty chart tube set:
-/// `UvRect::contained_in`, over the rectangles `chart_tube_windows` builds.
+/// `UvRect::contained_in`, over the rectangles `chart_tube` builds.
 /// Every other chart row reaches that predicate only in the direction
 /// where accepting MORE cells keeps the run green — an
 /// over-permissive containment turns cells nobody proved anything
 /// about into "accounted", which is the silent completeness claim
-/// `chart_tube_windows`' own doc warns about, and before this row no
+/// `chart_tube`'s own doc warns about, and before this row no
 /// assertion in the workspace went red when it did.
 ///
 /// **The asymmetry, stated like for like.** Each lane's accounting

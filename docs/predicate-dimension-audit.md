@@ -815,8 +815,8 @@ which is what actually moves the number.
 | chart_region.rs (M9-2) | chart_region_collinear_overlap | shared-span length of collinear segments (difference of metre projections) | m | OK (new in M9-2) |
 | chart_region.rs (M9-2) | chart_region_cross_order | same-edge crossing-pair advance-fraction difference (dimensionless) × the edge's own length — the crossing points' separation along the boundary (the clip walk's order certificate, union fix U2) | m | OK (new in M9-2 fix pass) |
 | chart_region.rs (M9-2) | chart_region_orientation / chart_region_area | signed loop shoelace 2A (m²) / perimeter — the loop's (resp. intersection region's) mean width, through the same `Margin::over_lever` door as `split_section_area` two dimensions up (separate accumulators — the reasons are at `chart_region.rs`'s area margin) | m | OK (new in M9-2) |
-| chart_region.rs (`matched_area`) | chart_region_matched_gap | the greatest distance between two metred outer polygons' vertices, matched under one rotation; it bounds the distance between matched edges along their whole length, the polygons' edges being straight chart segments. Zero is one region to within the band, whose area `chart_region_area` then reads on the two regions' mean width less this gap | m | OK |
-| chart_region.rs (`overlap_of_regions`) | chart_region_shared | the reader door's question (`geom_core::k_stats::read_in_turn`): whether two trims share an area, answered by the first of the matched rotations and the region walk that reads it. It carries no margin of its own; an escalation under it carries the first undecided reading's | — | OK |
+| chart_region.rs (`matched_area`) | chart_region_match_route | the distance between one pair of matched vertices of two metred polygons: whether their rotation is worth reading to its end (F58). The pair's reading is `chart_region_area` on the two regions' mean width, less their rings, less the greatest such distance | m | F58 |
+| chart_region.rs (`shared_area`) | chart_region_shared | the reader door's question (`geom_core::k_stats::read_in_turn`): whether two trims share an area, answered by the first of the matched rotations, the region walk and the interior witness that reads it. It carries no margin of its own; an escalation under it carries the first undecided reading's | — | OK |
 | chart_region.rs | chart_region_arm_inf | a chart lever arm — metres per chart unit, gated as a length (the collapsed-arm idiom, `pcurve_interval_meter`'s shape) | m | OK. The arm is a certified LOWER stretch bound (`certified_arms`), which is the side a positive-extent claim needs: an over-stated arm would inflate the metred region and certify a sliver, so the sup bounds (`geom_brep::chart_stretch_sup`) are deliberately not reachable from this lane. Definite-positive walks on; a collapsed arm is `ArmUnbounded`; an in-band arm escalates |
 | chart_region.rs (M9-2, `seam_span_over`) | chart_region_seam_span | the pair's azimuth hull against one turn through the turn rule (`Period::turn`'s row) at `Exact(r)`; `Over` refuses (the margin is the headroom, the negation of the excess it was) | m | OK (new in M9-2) |
 | chart_region.rs (`wrap_band`, `cyl_wrap_whole`) | chart_region_cyl_wrap_forward / chart_region_cyl_wrap | the rectangle's azimuth span from its least to its greatest corner (ordered by the exact reads) at `r`, through `Extent::forward` (a span not forward is no band); then that span against one turn through the turn rule (`Period::turn`'s row) at `Exact(r)`; `Whole` is a full wrap (the margin is the headroom, the negation of the excess it was) | m | OK |
@@ -2569,6 +2569,28 @@ Flagged, NOT fixed here (dispositions):
     path went on and limb 1 later answered, and under limb 1's own
     name (which it carried before) it would count an `f64` sample of
     the path as limb 1's reading.
+
+- **F58** (added by BOXFINISH's chart-region-tilt unit, PR 9751)
+  `chart_region_match_route` — `topo/src/chart_region.rs`
+  `matched_area`: whether a rotation of two trims' vertices is passed
+  over at a pair of matched vertices, unless the two are decided one
+  point. What
+  keeps it off the logged doors is that **no outcome is a reading, only
+  which reading is tried**:
+  - A rotation passed over leaves the pair to the region walk and the
+    interior witness, which read any pair.
+  - One read on is decided on its own width, which pays for the greatest
+    distance between its vertices (`chart_region_area`, a reading of the
+    pair behind the reader door). That bound holds at any distance, so no
+    area claimed rests on the pick.
+  - Logged, it would leave one entry a vertex; and an in-band one would
+    leave an escalation on a pair the next reading answers.
+
+  **Carried as `k_stats::unlogged("F58", ..)`** on the run's band: a
+  distance past the band and an undecided one both pass the rotation
+  over. Its K samples still reach the sink under its name. Not a
+  `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move.
 
   **Carried as `k_stats::check_unlogged(.., "F57")`**, read at `f64`
   (the distance is the best iterate's, an `f64` reading; it enters no

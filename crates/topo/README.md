@@ -186,7 +186,11 @@ side clears only
   within twice the zero threshold of those edges, inside the pads: a
   block in a plate's reflex notch, its base in the plate top's plane
   and its walls standing on it, which no direction or depth parts, or
-- where the pair meets, by the touch analysis, which reads planar faces,
+- where the pair meets, by reading each meeting's sides: along one line
+  between planar faces by tier 3′'s wedge reading (two coincident edges,
+  an edge lying in a face) where no sheet it levers at an edge's length
+  runs shorter than that, and otherwise by the touch analysis, which
+  reads planar faces,
   and a sphere or cylinder face holding the touch point strictly inside
   it, with nothing else of its solid there, as its carrier's side
   (`topo::link`'s `Round`) against the other solid's planar link: any
@@ -210,8 +214,10 @@ rest of the ring is Open.
 
 A record licenses a coincidence, never a side. Every meeting between
 two solids — found unrecorded by a sweep, named by a record, or backed by
-a recorded face pair — is read by the one touch analysis, and the pair
-clears only when each meeting reads Rest. A touch at a point is read
+a recorded face pair — is read for sides, along one line between planar
+faces by tier 3′'s wedge reading where every sheet it levers runs at
+least the edge's length, and elsewhere by the one touch analysis, and
+the pair clears only when each meeting reads Rest. A touch at a point is read
 once for the solid pair and the point, each side the solid's link there
 — every face of it at a vertex on the point's keys, or tied to the
 point by a record or a finding — and every meeting at the point shares
@@ -1551,8 +1557,10 @@ crossing the pair is asked about: `SameOpposite` is `OppositeSides`, `SameOrient
 `SameSide`, and two distinct planes answer for nothing. The census reads sides in three
 other places. Along one line it reads them by one wedge reading: two
 coincident edges' material wedges (pass 5, `line_wedges`, the reading
-the Boolean's result gate takes too), and an edge lying in a face of its
-own solid, planar or curved (pass 4, `edge_in_own_face`), each edge's
+the Boolean's result gate takes too, and arm 2 for two solids' unrecorded
+pair), and an edge lying in a face (`edge_in_face_sides`: pass 4 for a
+face of its own solid, planar or curved; arm 2 for a planar face of
+another solid), each edge's
 wedge from its two faces' sheets at a point, a direction strictly inside
 it by tier 3's pinch-corner reading under names of its own, and a face
 as the straight wedge its tangent plane makes. Against a planar face,
@@ -1562,9 +1570,16 @@ read as its chord across the edge (`FaceSector::chord`): the wedge
 reading would take such a face's side from its tangent at the edge's
 length, where the arc may already have bent back across the plane, and
 the chord reading takes it at the face's own lever. A wall on a curved
-face's tangent plane refuses in band. The other two places read through the touch analysis's `rest` module: arm 2's
-touches between two solids (`TouchSite::verdict`, by `rest::judge`);
-and every point where one
+face's tangent plane refuses in band. Between two solids, a line touch
+with a face that is not planar is not read by the wedge reading: the
+touch analysis refuses it, as the exclusion step says. Nor is one where
+a sheet the reading levers at an edge's length, a wall's or the face's,
+runs shorter than that length: a sign read past the sheet's own end
+could decide a touch the geometry leaves in band, so the touch analysis
+reads it at its own scale (`TouchSite::along_a_line`). The other two
+places read through the touch analysis's `rest` module: arm 2's touches
+between two solids at a point (`TouchSite::verdict_at`, by
+`rest::judge`); and every point where one
 solid touches itself, its whole link there (`sweep_self_touch_points`,
 by `rest::one_material`), a link holding a curved face, a face with a
 curved edge held at its corner, a planar face with a spline edge, or a

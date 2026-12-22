@@ -428,6 +428,24 @@ enum EndsPlace {
     Past(Decided),
 }
 
+/// Which side of the span's ends a point at neither lies.
+#[derive(Clone, Copy, PartialEq)]
+enum ApartPlace {
+    /// Inside the span.
+    Inside,
+    /// Past an end of it.
+    Past,
+}
+
+impl From<ApartPlace> for Place {
+    fn from(at: ApartPlace) -> Self {
+        match at {
+            ApartPlace::Inside => Self::Inside,
+            ApartPlace::Past => Self::Past,
+        }
+    }
+}
+
 /// The chords' answer (module docs, "The end rule").
 enum EndRule {
     /// At this end, by its chord, decided zero.
@@ -872,10 +890,12 @@ impl<'a, T: Decide> Span<'a, T> {
         let foot = self.foot(q, near, band);
         let place = match self.ends_read(q, band) {
             Some(EndRule::At(which, _)) => Ok(Place::End(which)),
-            Some(EndRule::Apart(chords)) => {
-                self.place_apart(&foot, Some(chords), near, band, &mut walk)
-            }
-            None => self.place_apart(&foot, None, near, band, &mut walk),
+            Some(EndRule::Apart(chords)) => self
+                .place_apart(&foot, Some(chords), near, band, &mut walk)
+                .map(Place::from),
+            None => self
+                .place_apart(&foot, None, near, band, &mut walk)
+                .map(Place::from),
         };
         walk.done();
         place
@@ -1373,16 +1393,16 @@ impl<'a, T: Decide> Span<'a, T> {
         near: T,
         band: Band,
         walk: &mut Walk,
-    ) -> Result<Place, CarrierRefusal>
+    ) -> Result<ApartPlace, CarrierRefusal>
     where
         T: geom::StoresFoot,
     {
         let (q, t) = (foot.point(), self.branch(foot.seed()));
         let Some(chords) = chords else {
             return Ok(if self.far_inside(foot, near, band, walk) {
-                Place::Past
+                ApartPlace::Past
             } else {
-                Place::Inside
+                ApartPlace::Inside
             });
         };
         let held = foot
@@ -1399,18 +1419,18 @@ impl<'a, T: Decide> Span<'a, T> {
                 }
             }
             None => match self.past_side(t, chords, band)? {
-                None if self.far_inside(foot, near, band, walk) => return Ok(Place::Past),
-                None => return Ok(Place::Inside),
+                None if self.far_inside(foot, near, band, walk) => return Ok(ApartPlace::Past),
+                None => return Ok(ApartPlace::Inside),
                 Some((chord, _)) => chord,
             },
         };
         if foot.nearest().is_some() {
-            return Ok(Place::Past);
+            return Ok(ApartPlace::Past);
         }
         let cleared = walk.of(self, q, band);
         walk.rests();
         match cleared? {
-            Clearance::Clear => Ok(Place::Past),
+            Clearance::Clear => Ok(ApartPlace::Past),
             // A kept piece reading zero is no `On`: its reading is the
             // lower bound `|C(m) − q| − ℓ` on `q`'s distance from the
             // piece, so zero puts `q` within `z + 2ℓ` of it, past the
@@ -1606,21 +1626,20 @@ impl<'a, T: Decide> Span<'a, T> {
         // Past the span is an answer the carrier's reading does not
         // decide: its escalation is superseded. A decided `On` is spliced,
         // since `AtFoot::On` carries it.
-        if matches!(place, Ok(Place::Past)) && on.is_err() {
+        if matches!(place, Ok(ApartPlace::Past)) && on.is_err() {
             k_stats::splice_superseded(carrier);
         } else {
             k_stats::splice(carrier);
         }
         Ok(match place {
-            Ok(Place::End(which)) => Reading::End(which),
-            Ok(Place::Inside) => {
+            Ok(ApartPlace::Inside) => {
                 let (t, margin) = on.map_err(SpanRefusal::Carrier)?;
                 Reading::On {
                     t: self.branch(t),
                     margin,
                 }
             }
-            Ok(Place::Past) => Reading::Off(OffBy::Span {
+            Ok(ApartPlace::Past) => Reading::Off(OffBy::Span {
                 carrier: if on.is_ok() {
                     AtFoot::On
                 } else {

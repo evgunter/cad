@@ -27,3 +27,7 @@ a chord and no count of decisions, and `CornerArm::of`'s asserts.
 not by what they read, and a row that logs a corner alike at `f64` and over
 a box. Carrying it always would double every corner reading, so the cost is
 to be measured first.
+
+**Check it before the switch's deletion**
+(`delete-the-box-scalar-sweep-leaf-switch`): it parts the lanes the way
+`placed_at` did, once every `⊔`'s census runs at both.
