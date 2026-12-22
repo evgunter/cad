@@ -51,7 +51,7 @@
 # type. A test may hand a door its stated scale.
 #
 # WHAT IT DOES NOT HOLD, which review and the residue row
-# (`work/oneround/lever-doors-pinned-sites-await-a-geometry-read.md`)
+# (`work/lever/lever-doors-pinned-sites-await-a-geometry-read.md`)
 # carry:
 #  - a WRAPPER: a `pub fn` in a counted file that takes a number or a
 #    point and hands it to its counted site is callable from any file,

@@ -704,10 +704,10 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
 /// which make their read points from the one lever handed in
 /// ([`crate::certify`]'s residual × NURBS lane and its tube,
 /// `edge_nurbs`, and `topo`'s `replace_face::corner_arm` into the
-/// spline section lane: `work/oneround/spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter.md`),
+/// spline section lane: `work/lever/spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter.md`),
 /// and [`crate::conic_bend`]'s departure, whose bound packs a direction
 /// with its lever
-/// (`work/oneround/sector-bounds-pack-a-direction-and-its-lever-into-one-vector.md`).
+/// (`work/lever/sector-bounds-pack-a-direction-and-its-lever-into-one-vector.md`).
 ///
 /// A reading of a whole-edge datum that acts on its Zero and only
 /// refuses on a definite sign levers at [`edge_extent_sup`]: an arm
@@ -1163,7 +1163,7 @@ impl<T: Real> EdgeReach<T> {
     /// reach placed at their point ([`crate::sector_shape::CornerArm`] and
     /// the wedge doors) and do not come through here; a reader that builds
     /// one here instead is a seam, and names itself as one
-    /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
+    /// (`work/lever/the-bound-side-reading-takes-the-departure-record.md`).
     #[must_use]
     pub fn outside_the_arm(self) -> LeverBounds<T> {
         self.bounds
