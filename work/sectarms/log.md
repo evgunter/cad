@@ -1680,3 +1680,14 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 ## 2026-12-22 01:11Z — PR 7537 merged
 
 - Merged at e162b73d6e (merge commit 15aa795a0c). Every job was green except the 1e-12 tour walk, which was still running; per the ruling, I did not wait for it, as the previous head 6ba3217 had a green walk. The teacost lane's stacked PR retargets to main.
+
+## 2026-12-22 ~01:30Z — teacost hand-back; PR 9744 to review
+
+- PR 9744 (`sectarms/teapot-tour-cost`, head 67bb83b010, based on main):
+  - Change: `chart_tube` hulls runs of spans within their pad, taking 341,682 windows down to 5,328.
+  - Local 1e-12 tour walk: 7537 head 4993 s → 1378 s; main is 1273 s.
+  - Verdicts: stdout byte-identical.
+  - Hosted CI: green.
+  - Remainder: the teapot is +150 s over main, mostly validating and meshing a body main refuses to build. The 25-min bar is out of reach of main too (see the ciw item). "Certify once per support" is recorded, not built.
+- README C2 sentence: provenance is PR 3683, unreviewed, no `[ev]`, so not ratified. In any case the change describes the mechanism, not the decision. Not a fork.
+- Dispatched a Fable review (brief `review-9744.md`, scratch `rev9744/`).
