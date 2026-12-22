@@ -610,38 +610,39 @@ fn no_public_door_carries_over_a_body_no_gate_read() {
     );
 }
 
-/// **A `⊔` grafted through a map that is no proper motion derives, and
-/// refuses as a finish of the image does**: `RigidMotion::map_scalar`
-/// carries a point inversion as a motion (`x -> -x`,
-/// `work/boxfinish/rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion.md`).
-/// Carried, the arrival's verdict would stand on a reflected image with
-/// its ties' sides unswapped; the gate reads the frame's handedness, ends
-/// the carry, and derives, refusing each moved plane's datum.
+/// **A point inversion at `f64` is no motion, so a `⊔` refuses to graft
+/// through it**: `RigidMotion::map_scalar(|x| -x)` once carried the
+/// inversion as a motion
+/// (`work/boxfinish/rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion.md`).
+/// At `f64` the image is now measured as every rigid image is, and a
+/// determinant of `−1` is past any squaring's reach, so the frame is
+/// poison. The graft refuses at the session box (the moved image is no
+/// finite number), before any carry is read. The gate's own handedness
+/// read stays pinned at `Interval`, where a box of reflections is carried
+/// as given (`a_gather_through_a_box_of_reflections_is_not_carried`).
 #[test]
-fn a_gather_through_an_inversion_derives_and_refuses_its_image() {
+fn a_gather_through_an_inversion_refuses_its_poisoned_image() {
     let tol = Tol::witness();
     let a = fin((1.0, 2.0), (1.0, 2.0), (1.0, 2.0));
     let inversion = RigidMotion::<f64>::identity().map_scalar(|x| -x);
+    for axis in [inversion.u(), inversion.v(), inversion.w()] {
+        let c = axis.get();
+        assert!(
+            c.x.is_nan() && c.y.is_nan() && c.z.is_nan(),
+            "the inversion is poison: {inversion:?}"
+        );
+    }
     let mut assembled = topo::Assembled::<f64>::new();
     assembled
         .graft_finished(&a, None, tol)
         .expect("the arrival grafts");
-    assembled
+    let refused = assembled
         .graft_finished(&a, Some(inversion), tol)
-        .expect("the inverted image grafts: it is finite and in the box");
+        .expect_err("a graft through a poisoned motion refuses");
+    let text = format!("{refused:?}");
     assert!(
-        !assembled.carries_its_arrivals(),
-        "an arrival moved by a map that is no proper motion is not carried"
-    );
-    let refused = topo::finish_assembled(assembled, tol)
-        .map(|_| ())
-        .expect_err("the gate derives the inverted image and refuses it");
-    assert!(
-        refused
-            .as_slice()
-            .iter()
-            .any(|f| matches!(f, topo::ValidationError::PoisonedSurfaceDatum { .. })),
-        "refused on the image's surface data, as a finish of it is: {refused:?}"
+        text.contains("SessionBoxUncovered") && text.contains("NonFinite"),
+        "refused at the session box, the moved image no finite number: {text}"
     );
 }
 

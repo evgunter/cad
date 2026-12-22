@@ -306,7 +306,9 @@ fn refused_direction(e: UnitVec3Error, input: FrameInput) -> FrameError {
 /// Evaluation order (fixed, D9): `aim = target − eye`; the aim length
 /// is decided; `ẑ = aim / |aim|`; `perp = roll_reference × ẑ`; then
 /// `RigidMotion::from_aim`'s order, which decides `perp`'s length,
-/// divides by it, and crosses.
+/// squares it against the aim, crosses, and stores the frame through
+/// the keep (so it is within the mint invariant's `8u` of a rotation at
+/// every roll, however near the aim).
 ///
 /// # Errors
 ///

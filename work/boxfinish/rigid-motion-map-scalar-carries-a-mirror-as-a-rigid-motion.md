@@ -99,3 +99,14 @@ closure is not measured. (gather-carries lane)
     could be deleted with the type then holding the fact. Its callers
     that need anything but a lift are not measured.
   (gather-carries lane)
+- 2026-12-20: closed at `f64` by PR 9031's fix pass 5 (no frame stored except
+  through the keep). `map_scalar` between `f64` scalars now measures its
+  image as every rigid image is (`measured_frame`), so `identity().map_scalar(|x| -x)`
+  is a poisoned frame, and a graft through it refuses at the session box.
+  The row is restated as
+  `a_gather_carries_its_finished_members_verdicts::a_gather_through_an_inversion_refuses_its_poisoned_image`.
+  Open still at enclosure scalars: there `map_scalar` carries each entry as
+  given, so a box of reflections (`four_joints().map_scalar(|x| -x)` at
+  `Interval`) is typed as a motion, and the gate's handedness guard is what
+  keeps it out of the carry
+  (`a_gather_through_a_box_of_reflections_is_not_carried`). (oneround lane)
