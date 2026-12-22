@@ -5551,3 +5551,4 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - **Tier: dual, letter M.** It changes what every sweep door returns at the box scalars, and it is hard to undo once readers rely on finished leaves. Both reviewers run on Opus while Fable is out (Ev, PR 9698), so there is no draw and no row (`docs/REVIEWER-COMPARE-PROTOCOL.md` rule 12).
 - **Not an `[ev]` question:** DESIGN's exception names the deletion row as its end, on Ev's ruling in PR 6371.
 - **Process:** the second-reviewer experiment has concluded on main, and the reviewer comparison replaces it (`docs/REVIEWER-COMPARE-PROTOCOL.md`). It governs review dispatch from here.
+- 2026-12-22 21:55Z: 9751's impl is archived. Its 43 `boxfinish/probe-crtilt-*` branches stay on origin: the git proxy refuses ref deletion (HTTP 403) from a cloud session. Nothing on them is needed.
