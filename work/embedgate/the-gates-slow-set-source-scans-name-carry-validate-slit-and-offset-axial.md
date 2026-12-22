@@ -31,11 +31,13 @@ run never reads them.
    three is on main (`git grep` on `origin/main`): they are the gate's
    own.
 2. `live::tests::production_reads_an_edges_curve_only_through_the_view`
-   (`crates/topo/src/live.rs:2526`) names three raw `get_curve_geom(`
+   (`crates/topo/src/live.rs:2526`) named three raw `get_curve_geom(`
    reads:
    - `crates/topo/src/boolean/slit.rs:3438` (`disc_loop`). This read is
      not on main.
-   - `crates/topo/src/carry.rs:167` (`curve`). `carry.rs` is gate-only.
+   - `carry.rs` was the third: its `curve` read the arena raw. It is gone
+     (2026-12-22, `embedgate/carry-one-source`): `carry::stored_of` reads the
+     curve through the edge's view, and the row no longer names `carry.rs`.
    - `crates/topo/src/census.rs:6841` (`curved_edge_at`). This one is
      on main too, at `:6854`, and
      `work/green/main-red-the-edge-curve-view-census-finds-census-and-tied-vertex-reading-the-arena-raw.md`
@@ -57,7 +59,7 @@ held by
 
 ## Done when
 
-- The gate-only reads (items 1 and 2's `slit.rs` and `carry.rs`) go
+- The gate-only reads (item 1's, and item 2's `slit.rs`) go
   through `FaceView` and `EdgeView`, or are listed as readers that report
   their own miss, each with its reason.
 - `offset_axial.rs`'s fold is read on main. If it is red there too, it
