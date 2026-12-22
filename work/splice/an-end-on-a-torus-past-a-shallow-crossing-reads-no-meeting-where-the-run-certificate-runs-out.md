@@ -41,3 +41,5 @@ The instances:
 On the 864-arc battery, the 13 rows that answered 0 meetings at a start on the surface now refuse, and no row answers 0 meetings there. `curve_face::slack_end_rows::a_root_beside_the_start_meets_there_or_refuses` holds R2's `near_villarceau` arcs, 1e-4 to 1e-2 m past the crossing, to a meeting or a refusal, judged by the exact oracle's distance.
 
 **The gap-band half is still open.** A run whose end the band reads in its gap is still read off, as the two-valued reading read it (the comment at that arm of `carrier_distance::run_within_reading` names this issue). So the 17 gap-band rows keep main's answer. Whether such an end is owed a meeting, a refusal or neither is the open question in "What would close it" (b).
+
+Tier: dual (letter M). Logic across every curve × face door, and a refusal class Ev ruled on; the second reviewer runs only if the first raises a MAJOR (SECOND-REVIEWER-PROTOCOL).
