@@ -452,3 +452,111 @@ fn p11_a_part_beside_a_boxed_run() {
         }
     }
 }
+
+/// The aimed draws of `p6` at `Interval`, every cut an enclosure `w` wide:
+/// what is settled beside a run is each crossing owed and no other.
+#[test]
+fn p12_aimed_cuts_at_interval() {
+    use geom_core::{Interval, Real};
+    let shard: u64 = std::env::var("PROBE_SHARD").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let n: usize = std::env::var("PROBE_N").ok().and_then(|s| s.parse().ok()).unwrap_or(100);
+    let mut rng = fuzz::Rng::from_seed(0x1200 + shard);
+    let f = Interval::from_f64;
+    let (mut ok, mut err, mut lost, mut faux) = (0, 0, 0, 0);
+    for k in 0..n {
+        let near = [[0.0, 0.0], [3.0, 2.0], [-2.0, 2.0], [1.0, 0.0]];
+        let ctl: Vec<[f64; 3]> = near.iter().map(|&[x, y]| [x + rng.range(-0.25, 0.25), y + rng.range(-0.25, 0.25), 0.0]).collect();
+        let c = spline(3, ctl.clone(), vec![1.0; 4]);
+        let (mut s, mut t) = (0.067, 0.933);
+        for _ in 0..60 {
+            let ((p, u), (q, v)) = (c.ders1(s), c.ders1(t));
+            let (g, det) = (q - p, u.x * v.y - u.y * v.x);
+            (s, t) = (s + (g.x * v.y - g.y * v.x) / det, t + (g.x * u.y - g.y * u.x) / det);
+        }
+        if !((0.0..1.0).contains(&s) && (0.0..1.0).contains(&t) && (s - t).abs() > 0.1 && (c.eval(s) - c.eval(t)).norm() < 1e-12) {
+            continue;
+        }
+        let aimed = k % 2 == 0;
+        let end = |rng: &mut fuzz::Rng| match rng.below(4) {
+            0 => 0.0,
+            1 => 1.0,
+            2 => rng.unit(),
+            _ if aimed => [s, t][rng.below(2)],
+            _ => rng.unit(),
+        };
+        let mut cut = || loop {
+            let (x, y) = (end(&mut rng), end(&mut rng));
+            if (x - y).abs() > 0.02 {
+                return (x.min(y), x.max(y));
+            }
+        };
+        let (sa, sb) = (cut(), cut());
+        let w = [0.0, 1e-16, 1e-13][k % 3];
+        let wide = |x: f64| if x == 0.0 || x == 1.0 { f(x) } else { Interval::from_bounds(x - w, x + w) };
+        let make = || {
+            let knots = Knots::from(KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap()).fixture_at(Interval::from_f64);
+            let pts = ctl.iter().map(|&[x, y, z]| Point3::new(f(x), f(y), f(z))).collect();
+            Curve3::Nurbs(Arc::new(NurbsCurve3::new(knots, pts, vec![f(1.0); 4]).unwrap()))
+        };
+        let (cc, dd) = (make(), make());
+        let (a, b) = (Span::new(&cc, (wide(sa.0), wide(sa.1))), Span::new(&dd, (wide(sb.0), wide(sb.1))));
+        let m = meet(&a, &b, band());
+        let mid = |x: Interval| geom_core::bracket_mid(geom_core::Decide::enclosure_probe(x).unwrap());
+        let (shared, all, settled) = match &m {
+            Ok(m) => (m.shared.is_some(), &m.beside, true),
+            Err(r) => (r.shared.is_some(), &r.beside, false),
+        };
+        let read: Vec<(f64, f64)> = all.iter().map(|m| (mid(a.at(m.on_a)), mid(b.at(m.on_b)))).collect();
+        let pts: Vec<(f64, f64)> = m.as_ref().map_or(Vec::new(), |m| m.points.iter().map(|m| (mid(a.at(m.on_a)), mid(b.at(m.on_b)))).collect());
+        let (lo, hi) = (sa.0.max(sb.0), sa.1.min(sb.1));
+        let owed: Vec<_> = [(s, t), (t, s)].into_iter().filter(|&(x, y)| sa.0 <= x && x <= sa.1 && sb.0 <= y && y <= sb.1 && !(shared && lo <= x.min(y) && x.max(y) <= hi)).collect();
+        let false_ones = read.iter().filter(|r| ![(s, t), (t, s)].iter().any(|o| (o.0 - r.0).abs() + (o.1 - r.1).abs() < 1e-6)).count();
+        let miss = if settled { owed.iter().filter(|o| !read.iter().chain(&pts).any(|r| (c.eval(r.0) - c.eval(o.0)).norm() < 1e-7)).count() } else { 0 };
+        if settled { ok += 1 } else { err += 1 }
+        lost += miss;
+        faux += false_ones;
+        let why = m.as_ref().err().map(|r| { let f = format!("{:?}", r.fault); f.split("predicate: ").nth(1).map_or(f.clone(), str::to_owned).chars().take(60).collect::<String>() });
+        println!("I{k:05} aimed={aimed} w={w:e} settled={settled} shared={shared} overlap={} why={why:?} lost={miss} false={false_ones} sa={sa:?} sb={sb:?} read={read:?} owed={owed:?}", hi > lo);
+    }
+    println!("ITOTAL ok={ok} err={err} lost={lost} false={faux}");
+}
+
+/// Two spans of one bent rail end to end at `0.4`, no run in it: over a box,
+/// and at `Interval` with the cut enclosed.
+#[test]
+fn p13_abutting_spans_of_a_bent_rail() {
+    use geom_core::sym::{ParamSymbol, with_session_retry};
+    use geom_core::{Interval, Real, Sym, SymBudget, SymRetry, SymRules};
+    fn bent<T: geom::StoresFoot>(p: T) -> Curve3<T> {
+        let f = T::from_f64;
+        let knots = Knots::from(KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap()).fixture_at(T::from_f64);
+        let ctl = vec![Point3::new(p, f(0.0), f(0.0)), Point3::new(f(0.5), f(0.4), f(0.5)), Point3::new(f(1.0), f(0.0), f(1.0))];
+        Curve3::Nurbs(Arc::new(NurbsCurve3::new(knots, ctl, vec![f(1.0); 3]).unwrap()))
+    }
+    fn say<T: geom::StoresFoot>(m: Result<Meetings<T>, MeetRefusal<T>>) -> String {
+        match m {
+            Ok(m) => format!("OK n={}", m.points.len()),
+            Err(r) => {
+                let f = format!("{:?}", r.fault);
+                format!("ERR {} n={}", f.split("predicate: ").nth(1).unwrap_or(&f), r.found.len())
+            }
+        }
+    }
+    type B = Sym<Interval>;
+    for half in [0.0, 1e-9, 0.01] {
+        let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+        let (out, _) = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), || {
+            let p: B = Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(0.5 - half, 0.5 + half), 0.5 - half, 0.5 + half);
+            let f = B::from_f64;
+            let (a, b) = (bent(p), bent(p));
+            say(meet(&Span::new(&a, (f(0.0), f(0.4))), &Span::new(&b, (f(0.4), f(1.0))), band()))
+        });
+        println!("P13 box half={half:e}: {out}");
+    }
+    for w in [0.0, 1e-16, 1e-13, 1e-12] {
+        let f = Interval::from_f64;
+        let cut = Interval::from_bounds(0.4 - w, 0.4 + w);
+        let (a, b) = (bent(f(0.5)), bent(f(0.5)));
+        println!("P13 interval w={w:e}: {}", say(meet(&Span::new(&a, (f(0.0), cut)), &Span::new(&b, (cut, f(1.0))), band())));
+    }
+}
