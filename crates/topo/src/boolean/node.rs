@@ -1644,11 +1644,7 @@ mod crossing_rows {
                     )
                 }
             };
-            let key = verdict
-                .split_whitespace()
-                .next()
-                .unwrap_or("")
-                .to_owned()
+            let key = verdict.split_whitespace().next().unwrap_or("").to_owned()
                 + if verdict.starts_with("ERR") {
                     verdict.split_whitespace().nth(2).unwrap_or("")
                 } else {
@@ -1755,8 +1751,12 @@ mod crossing_rows {
         let rs = [0.05, 0.2, 0.5, 3.0];
         let psis = [0.0, 0.3, -0.6, 1.0, 1.3, -1.45];
         p_run("rods", eps, 240, 97, &|i| {
-            let (alpha, t, r, psi): (f64, f64, f64, f64) =
-                (alphas[i % 5], ts[(i / 5) % 2], rs[(i / 10) % 4], psis[(i / 40) % 6]);
+            let (alpha, t, r, psi): (f64, f64, f64, f64) = (
+                alphas[i % 5],
+                ts[(i / 5) % 2],
+                rs[(i / 10) % 4],
+                psis[(i / 40) % 6],
+            );
             let (p, n, e, g) = p_frame(alpha, t);
             (
                 format!("rod a={alpha:.3} t={t} r={r} psi={psi}"),

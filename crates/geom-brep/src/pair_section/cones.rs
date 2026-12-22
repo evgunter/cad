@@ -1485,7 +1485,8 @@ mod crossing_rows {
     fn probe_f1_mutants() {
         let red = |m: u32| {
             crate::PROBE_MUT.store(m, core::sync::atomic::Ordering::Relaxed);
-            let r = std::panic::catch_unwind(a_crossings_side_is_read_on_its_decided_sagitta).is_err();
+            let r =
+                std::panic::catch_unwind(a_crossings_side_is_read_on_its_decided_sagitta).is_err();
             crate::PROBE_MUT.store(0, core::sync::atomic::Ordering::Relaxed);
             r
         };
@@ -1493,7 +1494,14 @@ mod crossing_rows {
         panic!(
             "[probe-report] F1 side row red under: none={} levered(k/2,L)={} levered(k,L)={} \
              sagitta(2k)={} sagitta(k/2)={}; band zero {:e} escalate {:e} K {}",
-            got[0], got[1], got[2], got[3], got[4], band().zero(), band().escalate(), band().k()
+            got[0],
+            got[1],
+            got[2],
+            got[3],
+            got[4],
+            band().zero(),
+            band().escalate(),
+            band().k()
         );
     }
 }
