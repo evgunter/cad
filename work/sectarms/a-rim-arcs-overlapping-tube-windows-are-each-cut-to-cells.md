@@ -88,3 +88,13 @@ time, debug, the same box):
 15.5–16.5 s on the branch; `cells::rows::the_work_bound_grows_with_the_sections_first_reading`
 4.0–4.7 s and 7.2–8.9 s. Imaging each stretch of tube once is worth
 that much more now.
+
+## Windows over runs of spans (2026-12-21, PR 9744)
+
+`chart_tube` now hulls consecutive spans into one window while the run's
+hull stays within its pad, so on an arc of many spans short against the
+rung the windows no longer overlap span by span: one window covers what
+several did. Spans wider than their pad are windows alone, as before, so
+an arc whose spans are coarse still overlaps as described above. Not
+re-measured on the rows in the table.
+
