@@ -776,8 +776,8 @@ pub fn given(
     let point = |at: Point3<f64>| map.map_or(at, |map| map.transform_point(at));
     let turn = |dir: Vec3<f64>| map.map_or(dir, |map| map.transform_vec(dir));
     let pose = |kind| {
-        // standing-read: admitted — draws what a hovered or seated entity gives; one that does
-        // not read gives nothing to draw, and the placement states the refusal on its row
+        // One that does not read gives nothing to draw, and the placement states the refusal
+        // on its row.
         pncad::select::entity_pose(eval, at, name, kind, tol)
             .ok()
             .flatten()
