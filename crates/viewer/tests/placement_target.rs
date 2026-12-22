@@ -680,11 +680,9 @@ fn the_faults_offer_on_a_mated_copy_lands_and_keeps_its_mate() {
 
 /// **Several bodies outside the world are answered by one press**: the
 /// product reads copies 1 and 2, both moved into the bolt's space, so
-/// moving either alone leaves the other; and, with a plate in the world
-/// after it, copy 2 alone outside and mated.
+/// moving either alone leaves the other.
 ///
-/// Red if a stray is offered alone, or if what the product read in the
-/// world is dropped or placed again.
+/// Red if a stray is offered alone, or neither is.
 #[test]
 fn the_faults_offer_brings_every_stray_at_once() {
     let tol = Tol::witness();
@@ -710,7 +708,16 @@ fn the_faults_offer_brings_every_stray_at_once() {
         matches!(&labels[..], [label] if label.starts_with("Place copies of ")),
         "one offer for both: {labels:?}"
     );
+}
 
+/// **What the product reads in the world stays as it is**: copy 2,
+/// moved out of the world and mated, is read beside a plate in it. The
+/// one offer reads copy 2's copy in copy 2's place, before the plate.
+///
+/// Red if the plate is dropped, placed again or moved in the order.
+#[test]
+fn the_faults_offer_keeps_what_the_product_reads_in_the_world() {
+    let tol = Tol::witness();
     let mut session = common::inline_without_door(Doc::empty_derived("target-mixed", tol), tol);
     let bolt = common::xy_box_in(&mut session, BOLT);
     let plate = common::xy_box_in(&mut session, PLATE);
@@ -723,12 +730,16 @@ fn the_faults_offer_brings_every_stray_at_once() {
     let in_world = viewer::world::product_reads(session.committed_doc())[1];
     mated_away(&mut session, bolt, [c2, c1], home);
     outside_the_world(&session);
-    assert_eq!(every_offer_lands(&mut session).len(), 1);
     let [press] = &viewer::test_support::product_commits(session.current())[..] else {
         panic!("one offer")
     };
     assert!(session.perform(press.op.clone()).refusal.is_none());
     session.pump();
+    assert!(
+        session.product_fault().is_none(),
+        "{:?}",
+        session.product_fault()
+    );
     let doc = session.committed_doc();
     let [copy] = doc.placements_of(c2)[..] else {
         panic!("one copy of copy 2")
