@@ -151,8 +151,9 @@ const CRATE_SLIDE: f64 = 0.2;
 /// The point the stand swings about, in the turntable's own
 /// coordinates: the centre of the shelf's plan, on the floor.
 const PIVOT: [f64; 3] = [SHELF_LENGTH / 2.0, SHELF_DEPTH / 2.0, 0.0];
-/// The three swings the scene edits the turntable to, in degrees.
-const SWINGS: [f64; 3] = [30.0, 60.0, 90.0];
+/// The three swings the scene edits the turntable to, in degrees, each
+/// with the stop that renders the bench at it.
+const SWINGS: [(f64, &str); 3] = [(30.0, "bench"), (60.0, "bench60"), (90.0, "bench90")];
 
 /// Where the shelf's underside meets each post, in SHELF coordinates
 /// — the two seating points the stand's mates are authored against.
@@ -1206,35 +1207,35 @@ fn stand_scene(ws: &Workspace, stand: &Stand, bench: &Bench, tol: Tol) -> Evalua
 /// The bench's material: two posts, a shelf and a crate.
 const BENCH_VOLUME: f64 = 2.0 * POST_VOLUME + SHELF_VOLUME + CRATE_VOLUME;
 
-/// The stop that renders the bench at its `i`th swing of [`SWINGS`].
-fn bench_stop(i: usize) -> &'static str {
-    match i {
-        0 => "bench",
-        1 => "bench60",
-        _ => "bench90",
-    }
+/// One swing of the bench, checked and ready to render.
+struct Pose {
+    degrees: f64,
+    /// The stop that renders it.
+    name: &'static str,
+    /// The product at rest in the world, its STEP file the document's.
+    body: SceneBody,
+    /// What the swing's evaluation recomputed and reused.
+    counters: String,
 }
 
 /// **The three poses**: one `SetVarValue` on `swing` each, every
 /// evaluation fed the one before it as its memo.
 ///
 /// A swing re-runs the four instances the turntable places, and
-/// nothing else. Each pose is checked against the chain composed here,
-/// its volume
-/// against the bench's material, and its at-rest check is run again,
-/// and its product is written as the STEP file of the stop [`bench_stop`]
-/// names.
+/// nothing else. Each pose is checked against the chain composed here
+/// and its volume against the bench's material, and its at-rest check
+/// is run again.
 fn poses(
     ws: &Workspace,
     stand: &Stand,
     bench: &Bench,
     authored: Evaluation<f64>,
     tol: Tol,
-) -> Vec<(f64, AtRest, String, String)> {
+) -> Vec<Pose> {
     let mut doc = bench.doc.clone();
     let mut prior = authored;
     let mut out = Vec::new();
-    for (i, degrees) in SWINGS.into_iter().enumerate() {
+    for (degrees, name) in SWINGS {
         edit(
             &mut doc,
             &DocEdit::SetVarValue {
@@ -1306,8 +1307,13 @@ fn poses(
             "a swing moves material and makes none: {BENCH_VOLUME} m^3, measured {volume}"
         );
         let gate = at_rest(&doc, &ev, tol);
-        let step = crate::product_step(bench_stop(i), &doc, &ev, tol);
-        out.push((degrees, gate, step, counters));
+        out.push(Pose {
+            degrees,
+            name,
+            body: SceneBody::at_rest(name, [0.55, 0.44, 0.30], gate.body, gate.contacts)
+                .of_product(&doc, &ev, tol),
+            counters,
+        });
         prior = ev;
     }
     out
@@ -2381,18 +2387,23 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
     posed
         .into_iter()
         .enumerate()
-        .map(|(i, (degrees, gate, step, counters))| {
-            let name = bench_stop(i);
-            let mut bodies = vec![
-                SceneBody::at_rest(name, [0.55, 0.44, 0.30], gate.body, gate.contacts)
-                    .with_step(step),
-            ];
-            let montage = i == 0;
-            let (caption, story, ops, note) = if montage {
-                bodies.extend(layout_body.take());
-                (
-                    format!("the bench — on a turntable at {degrees} deg, and flat-packed"),
-                    "the bench on its turntable at the first swing, and beside it the post and \
+        .map(
+            |(
+                i,
+                Pose {
+                    degrees,
+                    name,
+                    body,
+                    counters,
+                },
+            )| {
+                let mut bodies = vec![body];
+                let montage = i == 0;
+                let (caption, story, ops, note) = if montage {
+                    bodies.extend(layout_body.take());
+                    (
+                        format!("the bench — on a turntable at {degrees} deg, and flat-packed"),
+                        "the bench on its turntable at the first swing, and beside it the post and \
                      shelf documents laid out for shipping: ONE post instance patterned TWICE \
                      plus the shelf, nothing touching, which is A5's disjoint half where the \
                      at-rest check finds nothing at all. The bench: an ASSEMBLY document — two \
@@ -2401,7 +2412,7 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
                      pin turning on a TURNTABLE whose swing is a document parameter — and a \
                      crate resting on the shelf's top face, set where it stands by values \
                      and placed on the shelf",
-                    "post.pncad + shelf.pncad + crate.pncad -> \
+                        "post.pncad + shelf.pncad + crate.pncad -> \
                      InstantiatePart (values on the world's axes, turned about the turntable's \
                      axis by swing) + InstantiatePart x2 -> SetConstraints x2 (a Rest, plane on \
                      flipped plane, and its slide x, slide y and spin, the whole bundle of the \
@@ -2413,37 +2424,38 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
                      Place x2 of its members \
                      (values, a rotated pose) + InstantiatePart (values, a translated \
                      pose) -> A10 product gather -> assemble",
-                    format!(
-                        "{}. FLAT-PACKED: 3 solids, V = {:.6} m^3; every product entity \
+                        format!(
+                            "{}. FLAT-PACKED: 3 solids, V = {:.6} m^3; every product entity \
                          answers to a member-qualified name (the family's Member(k) over \
                          the part's own)",
+                            assembled(&counters),
+                            2.0 * POST_VOLUME + SHELF_VOLUME
+                        ),
+                    )
+                } else {
+                    (
+                        format!("the bench — on a turntable at {degrees} deg"),
+                        bench_story,
+                        bench_ops,
                         assembled(&counters),
-                        2.0 * POST_VOLUME + SHELF_VOLUME
-                    ),
-                )
-            } else {
-                (
-                    format!("the bench — on a turntable at {degrees} deg"),
-                    bench_story,
-                    bench_ops,
-                    assembled(&counters),
-                )
-            };
-            TourStop {
-                name,
-                caption,
-                montage,
-                story,
-                ops,
-                delta: 4e-3,
-                note: Some(note),
-                view: View {
-                    elev: 22.0,
-                    azim: -60.0,
-                    up: 'z',
-                },
-                bodies,
-            }
-        })
+                    )
+                };
+                TourStop {
+                    name,
+                    caption,
+                    montage,
+                    story,
+                    ops,
+                    delta: 4e-3,
+                    note: Some(note),
+                    view: View {
+                        elev: 22.0,
+                        azim: -60.0,
+                        up: 'z',
+                    },
+                    bodies,
+                }
+            },
+        )
         .collect()
 }

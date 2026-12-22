@@ -283,22 +283,15 @@ impl SceneBody {
     /// **This body is `node`'s value in `ev`**, so its STEP file leaves
     /// through the document's own door ([`node_step`]) rather than the
     /// body writer.
-    fn of_node(self, ev: &Evaluation<f64>, node: RecipeNodeId, tol: Tol) -> Self {
-        let step = node_step(&self.name, ev, node, tol);
-        self.with_step(step)
+    fn of_node(mut self, ev: &Evaluation<f64>, node: RecipeNodeId, tol: Tol) -> Self {
+        self.step = Some(node_step(&self.name, ev, node, tol));
+        self
     }
 
     /// **This body is `doc`'s product in `ev`**, so its STEP file is
     /// the whole document's ([`product_step`]).
-    fn of_product(self, doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> Self {
-        let step = product_step(&self.name, doc, ev, tol);
-        self.with_step(step)
-    }
-
-    /// The body, its STEP file the text a document door wrote for it
-    /// under this body's name.
-    fn with_step(mut self, step: String) -> Self {
-        self.step = Some(step);
+    fn of_product(mut self, doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> Self {
+        self.step = Some(product_step(&self.name, doc, ev, tol));
         self
     }
 }
@@ -453,9 +446,9 @@ pub fn step_round_trip(label: &str, body: &Body<f64>, tol: Tol) -> StepRoundTrip
     read_back(label, &text, &finished, tol)
 }
 
-/// The re-import of `text`, the STEP file `exported` was written as,
-/// held to [`step_round_trip`]'s claims: for a file a document door
-/// wrote.
+/// **The re-import of `text`**, a STEP file written for `exported`,
+/// held to the same claims as [`step_round_trip`]. For a file that a
+/// document door wrote.
 pub fn read_back(label: &str, text: &str, exported: &AtRestBody<f64>, tol: Tol) -> StepRoundTrip {
     let back = match pncad::step_import::import_step(text, &Default::default(), tol) {
         Ok(pncad::step_import::StepImport::Solid { body, .. }) => body,
@@ -751,11 +744,23 @@ fn run_body(
     let doc = match &sb.step {
         None => written,
         Some(document) => {
-            assert!(
-                *document == written,
-                "{label}: the document's STEP door and the body writer write different \
-                 files for the same body"
-            );
+            if *document != written {
+                let first = document
+                    .lines()
+                    .zip(written.lines())
+                    .enumerate()
+                    .find(|(_, (d, w))| d != w)
+                    .map_or_else(
+                        || "one file is the other's prefix".to_owned(),
+                        |(n, (d, w))| format!("line {}: door `{d}`, writer `{w}`", n + 1),
+                    );
+                panic!(
+                    "{label}: the document's STEP door and the body writer write different \
+                     files for the same body ({} and {} bytes; {first})",
+                    document.len(),
+                    written.len()
+                );
+            }
             document.clone()
         }
     };

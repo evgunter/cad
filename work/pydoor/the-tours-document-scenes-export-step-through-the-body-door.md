@@ -44,10 +44,9 @@ The tour's document scenes write their STEP through the document's
 door. A scene body that is a node's value says so
 (`SceneBody::of_node`, `demos/tour/src/lib.rs`), and its file is
 `pncad::export::step_for_node`'s: `bracket`, `diefillet`, `diepips`,
-`diecomposed`, `teapotvessel`/`teapotlid` (and the unjoined fallback's
-`teapotspout`/`teapothandle`), `impeller6/8/12`, `heatsink5/7/9`,
-`clevis`. The assembly's bodies are its documents' products
-(`SceneBody::of_product`, and `product_step` for the three swings), so
+`diecomposed`, the teapot's vessel and lid, `impeller6/8/12`,
+`heatsink5/7/9`, `clevis`. The assembly's bodies are its documents'
+products (`SceneBody::of_product`), so
 `bench`, `bench60`, `bench90` and `benchlayout` are
 `export_document_step`'s. The sealed teapot's round trip exports through
 `step_for_node` too (`node_step`, `read_back`). Kernel-verb scenes keep
@@ -55,14 +54,16 @@ the body writer. No document scene is refused by the door.
 
 `run_body` pins it: for a document body it also writes the body through
 `step_export::step_string` and asserts the two files are the same bytes,
-in every tour walk (CI's eps 1e-12 walk, the nightly's default and 1e-6
-walks). Every node scene matched first time. The assembly's four did
+in every tour walk (CI's eps 1e-12 walk; the nightly's default, 1e-6
+and 1e-12 walks). This pins what a scene shows against what its door
+exports, not the writer itself: both sides end in the same
+`step_string`. Every node scene matched first time. The assembly's four did
 not: the scene had read `product_recorded(..).body`, which is in the
 gather's frame, so the three swings rendered and exported one pose. The
 scene now composes the product into the world
 (`pncad::export::product_body_in_space`), the files match, and the bench
 renders move (the PR's `[render]` commit). The library half, that
-`product_named` hands out a frame-less body, is
+`product` and `product_named` hand out a frame-less body, is
 `work/borders/product-named-hands-back-a-body-in-a-frame-it-does-not-name.md`.
 
 Sweep (`step_string`/`step_round_trip` in `demos/`, then every scene
