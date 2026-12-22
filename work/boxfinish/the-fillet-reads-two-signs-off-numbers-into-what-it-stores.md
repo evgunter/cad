@@ -2,11 +2,13 @@
 id: the-fillet-reads-two-signs-off-numbers-into-what-it-stores
 kind: issue
 title: The fillet reads two signs off numbers into what it stores: tangent_point's copysign(rho) and the line×line setback's half_tan.abs()
-status: parked
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
-blocked_on: [a-retrying-drives-ladder-closes-no-decision-on-main]
+blocked_on: []
+closed: 2026-12-13
+pr: 9119
 ---
 
 
@@ -65,3 +67,33 @@ site 2: the line×line setback no longer takes `half_tan.abs()`. Site
 branch. It is handed to that lane's fix pass as one item (the same
 file and the same gate); if the lane says it is not its ground, this
 row opens again for site 1 alone.
+
+## Closed (2026-12-13, PR 9119)
+
+Site 1: `Leg::tangent_point`'s circular arm is `arc.center + spoke ·
+(arc.radius / spoke.norm())`. The sign it used to read off ρ is the
+`fillet_enclosing_carrier` gate's verdict, "not Negative" (the enclosing
+class refuses first), taken as the literal: the spoke as it points.
+Site 2 went with the same PR: the setback is `σ·r·tan(φ/2)`.
+
+The closing tests:
+- `sugar::tests::a_tangent_point_is_the_same_at_either_sign_of_an_offset_radius_in_band`:
+  one blend centre, ρ a quarter ε above and below zero, the same stored
+  bits. Red with the `copysign(ρ)` restored.
+- `recorded_directions::a_line_line_fillets_radials_are_its_legs_directors_turned`:
+  over a box on the side and the radius, no trimmed end's form holds
+  an `abs`.
+
+Not taken: a typed refusal at a ρ decided Zero. Measured on the
+branch: grid A authors radii equal to its carriers' (`r = 0.05·m`
+against `R ∈ {0.15, 0.2, 0.4}`), so ρ is exactly 0 at about one corner
+in eight, and refusing those as `OffsetLeverTooShort` turns 1530 of
+its 10694 `NoCornerOfPair` envelopes into whole-path refusals and
+moves five recourse censuses (`fillet_overrun_nearest_fit`,
+`fillet_radius_at_anchor`, both `review_fillet_overrun_nearest_fit`
+probes, `review_fillet_attr_r2_probes`). The same point at either sign
+is the row's first closing condition and moves none of them. The
+measured spoke's length is still a root over a box, so the `Radius`
+arrival's extended end reads on its carrier to a decision, not as a
+form (`each_arc_verbs_stored_arc_is_exact_over_a_box` keeps its
+exception, with the reason corrected).

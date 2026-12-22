@@ -78,8 +78,8 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     let (base, base_trail) = trail(|| class(&c, (0.0, TAU), &s, band));
     let dual = <Dual64 as Real>::from_f64;
     let (cd, sd) = (
-        c.map_scalar(geom_core::lift::Embed),
-        s.map_scalar(geom_core::lift::Embed),
+        c.fixture_at(geom_core::lift::Embed),
+        s.fixture_at(geom_core::lift::Embed),
     );
     let (at_dual, dual_trail) = trail(|| class(&cd, (dual(0.0), dual(TAU)), &sd, band));
     assert_eq!(base, "Lies", "the base pose");
@@ -93,9 +93,9 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     );
     let iv = <Interval as Real>::from_f64;
     let at_interval = class(
-        &c.map_scalar(geom_core::lift::Embed),
+        &c.fixture_at(geom_core::lift::Embed),
         (iv(0.0), iv(TAU)),
-        &s.map_scalar(geom_core::lift::Embed),
+        &s.fixture_at(geom_core::lift::Embed),
         band,
     );
     assert_eq!(at_interval, "Lies", "at Interval");
@@ -200,8 +200,8 @@ fn a_thin_rings_villarceau_circle_lies_on_its_torus() {
     assert_eq!(class(&c, (0.0, TAU), &s, band), "Lies", "f64");
     let iv = <Interval as Real>::from_f64;
     let (ci, si) = (
-        c.map_scalar(geom_core::lift::Embed),
-        s.map_scalar(geom_core::lift::Embed),
+        c.fixture_at(geom_core::lift::Embed),
+        s.fixture_at(geom_core::lift::Embed),
     );
     assert_eq!(
         class(&ci, (iv(0.0), iv(TAU)), &si, band),
@@ -333,13 +333,17 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
     const OUT: &str = "torus × outer equator";
     const IN: &str = "torus × inner equator";
     const SPHERE: &str = "sphere × tilted great circle";
-    const EQ: &[&str] = &[OUT, IN];
+    const SMALL: &str = "sphere × small circle";
+    const PLANE: &str = "plane × circle";
+    const MERIDIAN: &str = "torus × meridian";
     // (placement, [kept at f64, at Interval], [neither at f64, at Interval])
     let rows: [Needed; 9] = [
         ((origin, 5.0, 0.012), [&[], &[]], [&[], &[]]),
+        // The outer equator's enclosure answers alone: the carrier net
+        // expands the circle about each node from the polynomial along it.
         (
             (origin, 200.0, 0.3),
-            [&[OUT, IN, SPHERE], &[OUT, IN, SPHERE]],
+            [&[IN, SPHERE], &[IN, SPHERE]],
             [&[], &[]],
         ),
         (
@@ -352,45 +356,41 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         // stage reads it; at `Interval` neither reads its outer equator.
         (
             (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3),
-            [
-                &[OUT, IN, "sphere × small circle", SPHERE],
-                &[IN, "sphere × small circle", SPHERE, "plane × circle"],
-            ],
-            [&["torus × meridian"], &[OUT, "torus × meridian"]],
+            [&[OUT, IN, SMALL, SPHERE], &[IN, SMALL, SPHERE, PLANE]],
+            [&[MERIDIAN], &[OUT, MERIDIAN]],
         ),
         (
             (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005),
             [&[SPHERE], &[SPHERE]],
             [&[], &[]],
         ),
+        // At `Interval` the plane's circle stalls alone too: the carrier
+        // net's interval expansion about each node is wider there.
         (
             (origin, 450.0, 1e-4),
-            [
-                &[OUT, IN, "sphere × small circle", SPHERE],
-                &[OUT, IN, "sphere × small circle", SPHERE],
-            ],
+            [&[OUT, IN, SMALL, SPHERE], &[OUT, IN, SMALL, SPHERE, PLANE]],
             [&[], &[]],
         ),
         (
             (origin, 90.0, 0.9),
             [
-                &["torus × coaxial", "torus × meridian"],
-                &["torus × coaxial", "torus × meridian"],
+                &["torus × coaxial", MERIDIAN],
+                &["torus × coaxial", MERIDIAN],
             ],
             [&[], &[]],
         ),
         (
             (Vec3::new(5000.0, -5000.0, 5000.0), 1000.0, 1e-5),
-            [
-                &[OUT, IN, "sphere × small circle", SPHERE, "plane × circle"],
-                &["sphere × small circle", SPHERE],
-            ],
-            [&[], &[OUT, IN, "plane × circle"]],
+            [&[OUT, IN, SMALL, SPHERE, PLANE], &[SMALL, SPHERE]],
+            [&[], &[OUT, IN, PLANE]],
         ),
+        // Twenty kilometres out the equators' enclosures answer alone, at
+        // `Interval` too, where neither stage read them before the
+        // carrier net expanded a circle from the polynomial along it.
         (
             (Vec3::new(2e4, 2e4, 0.0), 300.0, 1e-5),
-            [&[OUT, IN, SPHERE], &[SPHERE, "plane × circle"]],
-            [&[], EQ],
+            [&[SPHERE], &[SPHERE, PLANE]],
+            [&[], &[]],
         ),
     ];
     let iv = <Interval as Real>::from_f64;
@@ -398,8 +398,8 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         let mut found: [[Vec<&str>; 2]; 2] = Default::default();
         for (label, c, s, p) in needed(o, k, thinness) {
             let (ci, si, pi) = (
-                c.map_scalar(geom_core::lift::Embed),
-                s.map_scalar(geom_core::lift::Embed),
+                c.fixture_at(geom_core::lift::Embed),
+                s.fixture_at(geom_core::lift::Embed),
                 (iv(p.0), iv(p.1)),
             );
             let readings = [
@@ -451,6 +451,8 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
 
 /// The reader's third stage alone: limb 2's enclosure on the carrier
 /// locus, decided.
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader: the rows reading limb 2 alone
+// at the reader's bound
 fn enclosure<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     c: &Curve3<T>,
     p: (T, T),

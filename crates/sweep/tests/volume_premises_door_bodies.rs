@@ -1,6 +1,7 @@
 //! **The walk's own sums stand for the closed form run again on bodies
 //! the doors build, on moved copies of them, and under a kept
-//! certificate** (`topo::props`' `walked_closed_form`), and a wall whose
+//! certificate** (`topo::props`' `Round::certify` at an enclosing
+//! scalar), and a wall whose
 //! radius is not its rims' never reads a volume it does not have. The
 //! review rows of `volume_premises_over_a_box.rs`'s change, kept; each
 //! prints what it measured.
@@ -185,7 +186,8 @@ fn compare<T: CertifiedPolicy + CertifiedBounds>(
 
 /// **Bit-equality on door-built bodies and on moved copies of them.**
 /// A moved `Sym<Interval>` copy anchors its faces where the `Interval`
-/// lift does (`Sym`'s `chosen_point` is the value channel's): before,
+/// lift does (the slide reads `Sym`'s place off its value channel,
+/// [`geom_brep::surface_anchored_at`]): before,
 /// three of its faces walked a wider box than they lifted.
 #[test]
 fn walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies() {

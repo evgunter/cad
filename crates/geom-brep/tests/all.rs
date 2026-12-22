@@ -54,14 +54,28 @@ mod shared;
 
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
+#[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]
+mod a_conic_images_channels_are_checked_before_they_are_read;
+#[path = "a_duals_edge_door_reads_no_stated_image.rs"]
+mod a_duals_edge_door_reads_no_stated_image;
+#[path = "a_far_sections_chart_image_is_read_from_its_stored_point.rs"]
+mod a_far_sections_chart_image_is_read_from_its_stored_point;
+#[path = "a_plane_against_a_cone_is_built_on_the_section_value.rs"]
+mod a_plane_against_a_cone_is_built_on_the_section_value;
 #[path = "a_plane_against_a_torus_routes_as_its_pose_reads.rs"]
 mod a_plane_against_a_torus_routes_as_its_pose_reads;
+#[path = "a_plane_is_read_wherever_it_is_stated.rs"]
+mod a_plane_is_read_wherever_it_is_stated;
 #[path = "a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever.rs"]
 mod a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever;
+#[path = "a_plane_torus_closed_pose_is_built_on_the_section_value.rs"]
+mod a_plane_torus_closed_pose_is_built_on_the_section_value;
 #[path = "a_shared_row_is_certified_per_wall.rs"]
 mod a_shared_row_is_certified_per_wall;
 #[path = "a_thin_lemons_volume_keeps_its_digits.rs"]
 mod a_thin_lemons_volume_keeps_its_digits;
+#[path = "a_touch_identity_is_zero_only_where_every_member_is_on_both_operands.rs"]
+mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
 #[path = "an_iso_family_reads_the_edges_span.rs"]
 mod an_iso_family_reads_the_edges_span;
 #[path = "an_iso_image_holds_its_line.rs"]
@@ -173,6 +187,8 @@ mod offb_r1_probes;
 mod onb_wall_frame_interval;
 #[path = "onpair_plane_nurbs.rs"]
 mod onpair_plane_nurbs;
+#[path = "pads_at_the_least_eps.rs"]
+mod pads_at_the_least_eps;
 #[path = "pair_section.rs"]
 mod pair_section;
 #[path = "patch_distance_sup_fuzz.rs"]
@@ -199,10 +215,14 @@ mod props_cone_ring;
 mod props_cone_vector_area;
 #[path = "props_sphere_circle_loop.rs"]
 mod props_sphere_circle_loop;
+#[path = "props_sphere_pole_arc.rs"]
+mod props_sphere_pole_arc;
 #[path = "props_sphere_pole_side.rs"]
 mod props_sphere_pole_side;
 #[path = "r2_probe_sphere_polar.rs"]
 mod r2_probe_sphere_polar;
+#[path = "review_two_doors_1.rs"]
+mod review_two_doors_1;
 #[path = "section_acceleration_review.rs"]
 mod section_acceleration_review;
 #[path = "section_bounds.rs"]
@@ -312,6 +332,8 @@ mod s81_one_rim_level_rule;
 mod sketch_segment_restriction;
 #[path = "span_meter_dim_twins.rs"]
 mod span_meter_dim_twins;
+#[path = "spans_of_one_spline.rs"]
+mod spans_of_one_spline;
 #[path = "sphere_torus_ssi.rs"]
 mod sphere_torus_ssi;
 #[path = "spline_pair_any_carrier.rs"]
@@ -320,6 +342,8 @@ mod spline_pair_any_carrier;
 mod spline_pair_arc_rim;
 #[path = "ssi_limb3_one_arc.rs"]
 mod ssi_limb3_one_arc;
+#[path = "stopped_foot_rows.rs"]
+mod stopped_foot_rows;
 #[path = "stored_span_winding_bound.rs"]
 mod stored_span_winding_bound;
 
@@ -383,6 +407,8 @@ mod pcurve_spiric;
 mod r2_mesh7_door_probes;
 #[path = "span_reach_hunt.rs"]
 mod span_reach_hunt;
+#[path = "sphere_loop_junctions.rs"]
+mod sphere_loop_junctions;
 #[path = "tangent_gap_hull_reads_the_signed_separation.rs"]
 mod tangent_gap_hull_reads_the_signed_separation;
 #[path = "tangent_witness_reads_limb_2.rs"]

@@ -39,7 +39,7 @@ fn plane_plane_blend_on_a_right_dihedral_is_the_quarter_cylinder() {
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
     let Surface::Cylinder { frame, radius, .. } = b.surface else {
         panic!("a plane–plane blend is a cylinder");
     };
@@ -79,7 +79,7 @@ fn plane_plane_setback_is_r_times_tan_half_the_normal_angle() {
             Convexity::Convex,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .minted(geom_core::Tol::witness());
+        .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
         let want = r * (phi / 2.0).tan();
         assert!(
             (b.trim_a.1 - want).abs() < 1e-12,
@@ -106,7 +106,7 @@ fn a_concave_chain_rolls_the_ball_on_the_other_side_and_reverses_sense() {
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
     let concave = plane_plane_blend(
         Point3::new(0.0, 0.0, 0.0),
         geom_core::UnitVec3::exact_z(),
@@ -116,7 +116,7 @@ fn a_concave_chain_rolls_the_ball_on_the_other_side_and_reverses_sense() {
         Convexity::Concave,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
     let (
         Surface::Cylinder {
             frame: cylinder_frame_2,
@@ -133,8 +133,11 @@ fn a_concave_chain_rolls_the_ball_on_the_other_side_and_reverses_sense() {
     let oc = cylinder_frame_2.origin();
     let ok = cylinder_frame.origin();
     assert!((oc.x - r).abs() < 1e-15 && (ok.x + r).abs() < 1e-15);
-    assert!(blend_sense(Convexity::Convex));
-    assert!(!blend_sense(Convexity::Concave));
+    assert_eq!(blend_sense(Convexity::Convex), geom_brep::FaceSense::ALONG);
+    assert_eq!(
+        blend_sense(Convexity::Concave),
+        geom_brep::FaceSense::AGAINST
+    );
 }
 
 /// The corner ball of the box corner at the origin (solid `x,y,z > 0`)
@@ -200,7 +203,7 @@ fn the_corner_ball_centre_lies_on_every_incident_cylinder_axis() {
             Convexity::Convex,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .minted(geom_core::Tol::witness());
+        .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
         let Surface::Cylinder {
             frame: carrier_frame,
             radius,
@@ -235,12 +238,12 @@ fn plane_sphere_blend_is_the_rim_torus_and_it_widens_the_flat_face() {
         big_r,
         geom_core::Size::fixture(r),
         // The pip's dimple: material OUTSIDE the ball.
-        false,
+        geom_brep::FaceSense::AGAINST,
         // A CONVEX chain: the ball rests on the material side of both.
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
     let h = c + r;
     let s = ((big_r + r).powi(2) - h * h).sqrt();
     let a = (big_r * big_r - c * c).sqrt();
@@ -305,12 +308,12 @@ fn plane_sphere_blend_takes_the_inner_offset_against_a_convex_sphere() {
         Point3::new(0.0, 0.0, 0.0),
         big_r,
         geom_core::Size::fixture(r),
-        true,
+        geom_brep::FaceSense::ALONG,
         // A CONVEX chain: the ball rests on the material side of both.
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
     let h = r;
     let s = ((big_r - r).powi(2) - h * h).sqrt();
     assert!(s < big_r, "s = {s} must fall inside the rim radius {big_r}");
@@ -381,7 +384,7 @@ fn plane_sphere_blend_radii_hold_near_the_pole() {
         Point3::new(0.0, 0.0, c),
         big_r,
         geom_core::Size::fixture(r),
-        false,
+        geom_brep::FaceSense::AGAINST,
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
@@ -437,12 +440,12 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
         big_r,
         geom_core::Size::fixture(r),
         // The pip's dimple: material OUTSIDE the ball.
-        false,
+        geom_brep::FaceSense::AGAINST,
         // A CONVEX chain: the ball rests on the material side of both.
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
     for (support, trim, want) in [
         (&plane, &b.trim_a.0, 1.0 / r),
         (&sphere, &b.trim_b.0, 1.0 / big_r + 1.0 / r),
@@ -473,17 +476,17 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
     }
 }
 
-/// **A band cylinder's radius is minted where its arm was decided**:
-/// the post-battery mint decides the ball's radius positive on the band
-/// the arm was regulated on and states the cylinder at it. A radius in
-/// the band never reaches the mint: predicate 3 decides the straight
-/// spine's margin, the radius itself, on the same band first, and
-/// escalates (as predicate 1 does on any request the doors admit).
+/// **A band cylinder's radius is decided once, by predicate 3, and the
+/// mint states it**: regulating a straight spine decides the ball's
+/// radius positive as the band cylinder's (`blend_cylinder_radius`), and
+/// the post-battery mint states the cylinder at that radius, bit for
+/// bit. A radius in the band never reaches the mint: it escalates there
+/// (as predicate 1 does on any request the doors admit).
 ///
-/// Mutant: `ArmRecord::regulated` stating a cylinder without its
-/// straight decision lets the in-band record through to the mint.
+/// Mutant: predicate 3's straight arm deciding on `Band::least()` in
+/// place of the run's band lets the in-band record regulate.
 #[test]
-fn a_band_cylinders_radius_is_minted_on_the_band_it_was_decided_on() {
+fn a_band_cylinders_radius_is_decided_once_by_predicate_3_and_minted_as_decided() {
     use sweep::blend::arms::Unregulated;
     let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
     let record = |r: f64| {
@@ -511,7 +514,7 @@ fn a_band_cylinders_radius_is_minted_on_the_band_it_was_decided_on() {
     let in_band = 0.5 * (band.zero() + band.escalate());
     match record(in_band).regulated(band) {
         Err(Unregulated::Escalated(source)) => {
-            assert_eq!(source.predicate, Some("fillet3_spine_regularity"));
+            assert_eq!(source.predicate, Some("blend_cylinder_radius"));
             assert_eq!(source.band, band);
         }
         other => panic!("a radius in the band is not regulated: {other:?}"),
@@ -541,7 +544,7 @@ fn a_torus_mints_only_from_its_own_records_token() {
             Point3::new(0.3, -0.2, -0.05),
             0.09,
             geom_core::Size::fixture(r),
-            false,
+            geom_brep::FaceSense::AGAINST,
             Convexity::Convex,
             band,
         )

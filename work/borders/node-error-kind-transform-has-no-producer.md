@@ -38,3 +38,12 @@ stays: it is `transform_rigid`'s and `mirror_body`'s, the mirror's
 `Mirror` arm, and the STEP reader's `Placement`.
 
 Moved from WIREREST to BORDERS on 2026-11-20, by `git mv`, when WIREREST merged into BORDERS: WIREREST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BORDERS carries.
+
+**A motion refuses in two more ways (2026-12-14, PR 9225).** A motion
+that squares a line's direction now derives that line's net rows again
+at the finished door, and completion's refusal of one reaches the tree
+as `NodeErrorKind::NotFinished` beside the session box. Its map also
+refuses an image it cannot restate (`topo::TransformError::Unrestated`),
+which `MoveError::under_a_motion` turns into `ValidationError::Unmovable`
+like the map's other refusals. Neither constructs
+`NodeErrorKind::Transform`, so this row's finding stands.

@@ -2,11 +2,13 @@
 id: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
 kind: issue
 title: a Dual (Replay) finish runs tier 2 only, so it admits a body the f64 finish of the same structure refuses, and a consumer can be asked to build on it
-status: parked
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: H
-blocked_on: [the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel]
+branch: boxfinish/replay-switch
+pr: 9610
+closed: 2026-12-20
 ---
 
 
@@ -431,6 +433,72 @@ Where the two cuts differed, and what I took: the door's value views ride the do
   - Copy-out: mean 5.2 ms per body (24.8 edges), about 0.11 of a plain build per dual build. Edge certification is most of it.
   - A plain build spends 0.37 of its time in its own finishes.
   - So a dual build at one slot ≈ dual arithmetic 0.47 (the probe's) + copy-out 0.11 + base gates 0.37 ≈ 0.95 of a plain build, with the record still beside it until the request unit. Measure that sum against the undertaking (a request within 1.1 to 1.5 plain builds).
-- **`topo::copy_out::CopyOutError`'s standing is the switch's to state.** It has no `Display` and no recourse yet: the switch decides what a finish says when its copy refuses, and gives the error its words then.
+- **`topo::copy_out::CopyOutError` already has words, an ending and a classification**, through the piece sort unit's `MassPropsError::BaseUncopied`. Each arm is rendered in `MassPropsError`'s rendering, read per case by `validate::classify_mass_props`, and reaches point containment as `PointInSolidError::BaseUncopied`, or as `PendingFace` / `CorruptFace` where the copy stopped on a face pending its surface or a row with no carrier (`CopyOutError::stopped_on`). The copy is of the whole body, so a dual refuses a solid for such a face of any solid of its body, where `f64`'s walk refuses only for a face of the selection (`work/dualfinish/a-duals-point-containment-refuses-a-solid-for-a-face-of-another-solid-of-its-body.md`). `CopyOutError` itself still has no `Display`. The switch decides what a finish says when its copy refuses, and should start from those words.
 - **A copy's spline payload sharing is per call.** Two bodies that share one payload hold two after each is copied out. `chart_region::declared_chart` compares payload addresses across two bodies, which is harmless while only a finish reads a copy. A door that relates two copies has to copy them in one call, or compare payloads by content.
 - **How to compare a copy.** Certificate-kind fields compare against the plain body's own copy (`topo::copy_out` module doc).
+
+**From the bare-fields unit (PR 9108), for the switch's review.** A
+dual's edge door (`topo::policy_lane::minting_attach` /
+`minting_reattach`) runs `EdgeCurve::mint` alone, checks 1 and 2. The
+base's door also runs checks 3 to 6 (`run_checks`). DL3 puts that
+refusal at the node's finish, which is this unit's copy-out. The review
+also tries to falsify that a document whose base refuses an edge at
+checks 3 to 6 refuses at the dual's finish, at `Dual64` and at an
+`Interval` base. The row that waits on it is
+`a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`.
+
+## 2026-12-13: the piece sort's copy per role read (from `the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel`)
+
+A dual reads a role its rays leave undecided at its base (`AtRestPolicy::roles_at_base`). Each such read copies the whole body out, re-certifying every edge and chart row of it, for one shell's sign, and nothing memoises the copy across one Boolean's selections. Measured by that unit's reviewer (best of 5, opt-0):
+
+- `far brick ∪ needle` builds in 17–18 ms, against 11.4 ms with no copy. That is 6 copy-outs per Boolean, 5 of them of the same 6-face operand.
+- With a 9-brick far body: 302 ms against 263 ms.
+
+The switch removes it: one copy per finish, read by the base's own passes. No memo was built in that unit.
+
+## Closed (2026-12-19): the switch (PR 9610)
+
+No body at a dual is finished. `AtRestPolicy for Dual`'s finished and
+leaf types are `topo::OverBase`: the base scalar's finished body or
+leaf, with the dual body beside it. `finish`, `finish_assembled`,
+`leaf` and `take` copy out (`topo::copy_out`) and run the base's own; at
+an `Interval` base the copy is the base's leaf and its taker finishes.
+The census, the flush, the records and the move are the base's; the
+session box a placement or a graft asks is asked of the base, by type
+(`FinishedBody::asked_at` and `placed_image`, no default; the pub door
+`session_box_at` bounded on a scalar with no tangent; the edge door's
+box read on the value). A refused copy reads as the base validator's
+finding for the record it stopped on, one of the findings the base's
+gate names of that defect (`CopyOutError::finding`). `Replay` is a box
+scalar's leaf only.
+
+- The split rim and the inside-out brick refuse at `Dual64` and
+  `Dual<Interval>` as at their base, finding for finding. The edge door
+  refuses a brick built at z = 1e30 at every scalar, so the far brick
+  is reached by a move, which refuses as the base's move does (`topo`
+  `over_base::rows`). A body past the box with its edges inside (a cone
+  cap's apex) reaches the base gate's box check at a dual's finish
+  (`over_base_delta_rows`).
+- An edge the base's door refuses at checks 3 to 6 refuses at the dual's
+  finish; `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`
+  closed with it, and the riding move row too.
+- Node for node, over the corpus and four refusing documents, a dual
+  build bound to no record stands where its plain build stands, its
+  refusals compared whole (`editor-core`
+  `a_dual_builds_gate_refuses_where_its_record_does`); the finish gate's
+  checks are held at `topo` on raw bodies, one row per check a mutant
+  of the dual finish skips.
+- Finishes: a dual build runs every finish its plain build runs, at an
+  `f64` and an `Interval` base, but for two pinned exceptions, filed:
+  `a-duals-gather-derives-the-verdicts-its-finished-arrivals-hold` and
+  `a-dual-build-of-a-traced-profile-runs-a-whole-nominal-build-inside-itself`.
+- Not done here, filed:
+  `a-duals-role-read-copies-its-operand-out-though-the-operands-finish-holds-the-base`
+  (the piece sort's copy per read) and
+  `a-finished-body-hands-its-dual-body-to-every-reader-through-deref`.
+- Cost at one slot, over the corpus: the ratio of totals read 1.17 to
+  1.26 plain builds over boxes and loads (per document 0.79 to 1.83);
+  the tour's stack-ups are not measured
+  (`the-tours-stackup-cost-at-the-switch-is-not-measured`). The request
+  unit (`a-sensitivity-request-is-one-gated-build-and-the-record-goes`)
+  is next.

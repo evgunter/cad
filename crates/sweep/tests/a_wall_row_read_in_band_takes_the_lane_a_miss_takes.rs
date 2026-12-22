@@ -104,7 +104,7 @@ fn a_seam_in_the_band_takes_its_general_image<
         );
         let at_joint = carrier.eval(t0).x.lo() > 2.5;
         let got = derived(&lifted, h);
-        let general = matches!(got, Ok(Pcurve::General(_)));
+        let general = topo::test_support::refused_in_band(&got);
         let foot = matches!(got, Ok(Pcurve::IsoLine { .. }));
         assert!(
             if at_joint { foot } else { general },
@@ -158,10 +158,18 @@ fn a_rim_in_the_band_takes_its_general_image<
             "{h:?}: the pick reads in band, at {}",
             T::NAME
         );
+        // The bottom rim, in band of the moved wall, takes the general
+        // lane and is refused in band where it is derived; the top rim,
+        // inside the moved wall, takes its admitted General image.
         let got = derived(&near, h);
+        let lane = if height(h) > bottom {
+            matches!(got, Ok(Pcurve::General(_)))
+        } else {
+            topo::test_support::refused_in_band(&got)
+        };
         assert!(
-            matches!(got, Ok(Pcurve::General(_))),
-            "{h:?}: a rim in the band takes its General image, at {}: {got:?}",
+            lane,
+            "{h:?}: a rim in the band takes the general lane, at {}: {got:?}",
             T::NAME
         );
         let got = derived(&off, h);

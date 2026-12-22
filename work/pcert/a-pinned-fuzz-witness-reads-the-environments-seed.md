@@ -34,3 +34,14 @@ So the witness is a draw, and the environment's seed replaces the draw it was pi
 ## Done when
 
 A row that asserts a pinned witness draws from its own fixed seed whatever the environment says (the env override is for the counterexample searches beside it), or the witness is written down as a static fixture (`docs/prompts/implementer-discipline.md` §8: a witness you can write down is not searched for).
+
+## Note (2026-12-14, CONIC orchestrator, measured while settling PR 9238)
+
+`a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses` is now red at
+ε 1e-12 with `CAD_FUZZ_SEED` unset, on main alone (56d8856e91, the default
+nextest profile, `projected.rs:316`, the message above). It is in the slow
+set, which hosted CI runs at the default ε only, so no CI leg runs it at
+1e-12 and the table's "unset: both green" no longer holds for it. Its
+companion `a_line_near_a_ruling_pinned_where_the_frame_cost_refuses` is
+still green there. `projected.rs` is unchanged since e31690767a (2026-12-03),
+so the draw it pins moved under it.

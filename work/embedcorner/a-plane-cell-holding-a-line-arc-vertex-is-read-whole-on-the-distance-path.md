@@ -2,11 +2,12 @@
 id: a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path
 kind: issue
 title: A plane face's cell holding a vertex where a line meets an arc has no part on the distance path, so it is read whole against a partner across crossing carriers and the pair halves to the depth floor
-status: parked
+status: closed
 opened: 2026-12-10
+closed: 2026-12-12
 priority: P1
 cost: M
-blocked_on: [a-plane-corner-is-read-whatever-the-pair-shares]
+refs: [a-plane-corner-is-read-whatever-the-pair-shares]
 ---
 
 
@@ -110,3 +111,35 @@ Three designers weighed this row together with its two siblings (`analysis/desig
 Forms 2 and 3 meet a question for Ev once presented: an edge leaving a vertex tangent into another face's corner, and whether tier 3 keeps that as a fact. It goes to Ev after `embedcorner/crosses-trace` traces the 20 Plane/Cylinder `Crosses` at d ≈ 2.28e-10.
 
 **Row 1** (`…-read-whole-on-the-distance-path`): stale on main. Neither box witness refuses on a budget now. `join2_r1_probes` is re-measured in `a-plane-corner-is-read-whatever-the-pair-shares`'s lane.
+
+## Re-measured, and closed (2026-12-12, EMBEDCORNER lane corner-unshared)
+
+Measured locally on `embedcorner/corner-unshared-probe` (MEASUREMENT ONLY), with EMBEDWALK's gate log cherry-picked onto EMBED's `embed/corner-order-up` (`42d8d1c18d`, the base) and onto the unit `a-plane-corner-is-read-whatever-the-pair-shares` stacked on it (the head), at the default ε.
+
+**Nothing refuses here on either side.** No Budget refusal in the witnesses is this row's:
+- `join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound`: 213 asks. It refuses no `Budget` on the base or the head: 177 Embedded, 2 Crosses (`9v1/10v1`, Plane/Cylinder), 18 `Departure` at an edge and 16 at a vertex, the same ask for ask on both.
+- `a_box_along_the_junction_turned`: 10 `Budget(Depth)` asks. `a_box_along_the_junction_at_rest`: 12. All are Plane/Cylinder pairs. A per-ask counter of the unit's readings shows none of them reads a line corner the pair does not share.
+- The witnesses named above (`6v3/12v5` turned; `2v1/5v1`, `4v1/8v3`, `6v1/8v3` on `join2_r1`) refuse on neither side.
+
+**The unit gives this cell its part.** A plane cell holding a line, an arc and their vertex with nothing shared is now presented. It is read from the line, the arc decided onto the line's face side at its order of contact, with no zero (`OnShared::Nothing`). `plane_part_corners` then cuts it to the line's face side.
+
+The distance path reads it:
+| test | asks | parts read | refused |
+|---|---:|---:|---:|
+| `join2_r1` | 213 | 128 | 586 |
+| inflection ruling | 454 | 82 | 1280 |
+| at rest | 352 | 32 | 0 |
+| turned | 352 | 32 | 0 |
+
+No verdict moved: the 1,371 asks across the four tests are identical, ask for ask.
+
+**Left open.** Cutting the part by the arc as well (the meet of the edges' face sides) waits for a measured witness, as the unit's row says. None is known.
+
+**The refused line reads, by cause (2026-12-13, PR 9076's fix pass).** The unit's counters show the line reading refusing far more than it reads. Broken down on `embedcorner/corner-unshared-probe` (MEASUREMENT ONLY), the refusals fall into these classes:
+- a horn, the arc leaving along the line's own ray (PR 9069's reading);
+- a reflex corner, the curve falling off the line at first order;
+- a cell too large to hold the curve's rise over its reach;
+- 8 bend-away straight corners (`a-straight-corner-bending-off-its-lines-face-side-is-read-by-nothing-where-the-line-is-unshared`);
+- 4 far corners.
+
+**None is this row's geometry**: a straight angle whose arc bends onto the line's face side and is not held at order two refuses 0 times. The closure stands.

@@ -4138,7 +4138,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "insert_node", "rebind", "remove_constraint",
                 "rename_var",
                 "set_bound_shape",
-                "set_constraints", "set_label", "set_loft_sections",
+                "set_constraints", "set_drawn_on", "set_label", "set_loft_sections",
                 "set_members",
                 "set_param", "set_program",
                 "set_tolerance", "set_var_distribution", "set_var_unit",

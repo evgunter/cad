@@ -9,8 +9,9 @@
 //! treated one of four ways ([`face_walk`]):
 //!
 //! - dropped where a component of `F`, enclosed over the piece by the
-//!   two charts' first-order boxes ([`NurbsBoxes::rect_box`]), is
-//!   zero-free;
+//!   two charts' boxes ([`NurbsBoxes::rect_box_unless`]: the first-order
+//!   box, met with the wall's points over the piece where that box alone
+//!   leaves the component's zero open), is zero-free;
 //! - kept where the Krawczyk operator of `F` restricted to the face maps
 //!   the piece strictly into its own interior: exactly one solution,
 //!   enclosed by the image;
@@ -29,9 +30,9 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
 use geom_core::{Bounds, CertifiedBounds, Interval, Point2};
 
-use super::enclose::{Box3, NurbsBoxes, UvWindow, refused_box};
+use super::enclose::{Box3, NurbsBoxes, RectRead, UvWindow, refused_box};
 use super::exhaust::UvRect;
-use super::one_arc::{EXIT_CUT, EXIT_DEPTH, EXIT_PIECES, Shortfall};
+use super::one_arc::{self, EXIT_CUT, EXIT_DEPTH, EXIT_PIECES, Shortfall};
 use super::section::sign;
 use crate::krawczyk::{det3, inverse3};
 
@@ -166,13 +167,35 @@ impl<'a, T: CertifiedBounds> PairBoxes<'a, T> {
 
     /// An enclosure of `F = S₁ − S₂` over `x`, per component.
     pub(crate) fn residual(&self, x: Box4) -> [Interval; 3] {
-        let a = x
-            .window_a()
-            .map_or_else(refused_box, |w| self.a.rect_box(w));
-        let b = x
-            .window_b()
-            .map_or_else(refused_box, |w| self.b.rect_box(w));
-        [a.x - b.x, a.y - b.y, a.z - b.z]
+        self.residual_unless(x, |_| false)
+    }
+
+    /// [`PairBoxes::residual`] for a reader that decides on it: read on
+    /// the walls' first-order boxes where `decides` takes that reading
+    /// ([`NurbsBoxes::rect_box_unless`]).
+    pub(crate) fn residual_unless(
+        &self,
+        x: Box4,
+        decides: impl Fn(&[Interval; 3]) -> bool,
+    ) -> [Interval; 3] {
+        let (a, b) = (
+            x.window_a().map(|w| self.a.rect_read(w)),
+            x.window_b().map(|w| self.b.rect_read(w)),
+        );
+        // Each wall's first-order box, or (`met`) its met box.
+        let gap = |met: bool| {
+            let read = |r: &Option<RectRead<'_, '_, T>>| {
+                r.as_ref()
+                    .map_or_else(refused_box, |r| if met { r.met() } else { r.first() })
+            };
+            let (a, b) = (read(&a), read(&b));
+            [a.x - b.x, a.y - b.y, a.z - b.z]
+        };
+        let first = gap(false);
+        if decides(&first) {
+            return first;
+        }
+        gap(true)
     }
 
     /// An enclosure of `F`'s Jacobian over `x`: column `j` is `∂F/∂xⱼ`,
@@ -387,25 +410,15 @@ fn image<T: CertifiedBounds>(
     Some(k_box)
 }
 
-/// The most times [`narrow`] applies the operator.
-const NARROWINGS: u32 = 64;
-
-/// The root box `q` on the face held at `k`, narrowed: met with its
-/// Krawczyk image ([`image`]) until the meet stops shrinking. The image
-/// holds every solution in `q`, so each meet holds the one `q` does.
+/// The root box `q` on the face held at `k`, narrowed by its Krawczyk
+/// image ([`image`], [`one_arc::narrow`]).
 fn narrow<T: CertifiedBounds>(pair: &PairBoxes<'_, T>, (q, k): (Box4, usize)) -> Box4 {
     let free = free_of(k);
-    let mut q = q;
-    for _ in 0..NARROWINGS {
-        let Some(next) = image(pair, q, free, pair.jacobian(q)).and_then(|i| i.meet(q)) else {
-            return q;
-        };
-        if next == q {
-            return q;
-        }
-        q = next;
-    }
-    q
+    one_arc::narrow(
+        q,
+        |q| image(pair, q, free, pair.jacobian(q))?.meet(q),
+        |a, b| a == b,
+    )
 }
 
 /// The three coordinates a face held at `k` leaves free.
@@ -437,7 +450,12 @@ fn face_walk<T: CertifiedBounds>(
         return Err(None);
     }
     let walked = bisect_within([(x, 0u32)], pieces, |(x, depth)| {
-        if pair.residual(x).iter().any(|c| sign(*c).is_some()) || covered(x, skip) {
+        if pair
+            .residual_unless(x, |r| r.iter().any(|c| sign(*c).is_some()))
+            .iter()
+            .any(|c| sign(*c).is_some())
+            || covered(x, skip)
+        {
             return Step::Settled;
         }
         match krawczyk(pair, x, free) {
@@ -1103,8 +1121,9 @@ fn unreadable(wall: usize, e: super::SsiError) -> RowUnreadable {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 pub(in crate::ssi) mod tests {
     use geom::NurbsSurface;
+    use geom_core::scalar_map::Included as _;
     use geom_core::spline::KnotVector;
-    use geom_core::{CertifiedBounds, Interval, Point3, Real};
+    use geom_core::{CertifiedBounds, Point3};
 
     use super::super::ChartedNurbs;
     use super::super::one_arc::Shortfall;
@@ -1168,8 +1187,8 @@ pub(in crate::ssi) mod tests {
     fn an_end_on_a_domain_side_is_reached_by_the_root_there() {
         let (a, b) = walls();
         let (ia, ib) = (
-            a.map_scalar(<Interval as Real>::from_f64),
-            b.map_scalar(<Interval as Real>::from_f64),
+            a.included::<geom_core::Interval>(),
+            b.included::<geom_core::Interval>(),
         );
         let ends = [([0.5, 0.0, 0.5, 0.25], 3), ([0.5, 1.0, 0.5, 0.75], 3)];
         for eps in [1e-6, 1e-9, 1e-12] {
@@ -1295,7 +1314,7 @@ pub(in crate::ssi) mod tests {
         )
         .unwrap();
         let at = |v: Interval| {
-            line.map_scalar(|x| {
+            line.fixture_at(|x| {
                 if x == MARK {
                     v
                 } else {

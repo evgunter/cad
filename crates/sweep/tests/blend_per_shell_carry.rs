@@ -423,7 +423,7 @@ fn the_sealed_island_request_builds_at_every_pose() {
 fn an_empty_request_returns_the_body_whatever_it_holds() {
     let empty = fillet_edges(
         &sweep::test_support::at_rest(&Body::<f64>::new(), tol()),
-        &[],
+        &[] as &[sweep::blend::Meet],
         0.1,
         tol(),
     )
@@ -432,8 +432,13 @@ fn an_empty_request_returns_the_body_whatever_it_holds() {
     assert!(empty.shells.is_empty());
 
     let body = two_boxes();
-    let out = fillet_edges(&sweep::test_support::at_rest(&body, tol()), &[], 0.1, tol())
-        .expect("nothing to carve");
+    let out = fillet_edges(
+        &sweep::test_support::at_rest(&body, tol()),
+        &[] as &[sweep::blend::Meet],
+        0.1,
+        tol(),
+    )
+    .expect("nothing to carve");
     assert!(out.shells.is_empty());
     for (shell, _) in body.shells() {
         assert_eq!(snapshot(&body, shell), snapshot(&out.body, shell));

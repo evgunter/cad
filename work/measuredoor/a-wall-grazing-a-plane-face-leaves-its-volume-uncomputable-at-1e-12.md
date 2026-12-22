@@ -46,3 +46,7 @@ subtraction with the tool first. The row now pins that, and its
 names no longer appears; whether it closes is MEASUREDOOR's call. The
 general class (a junction charging its ends' enclosure width as gap) is
 `work/nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude.md`.
+
+## 2026-12-15 — red at the default ε too
+
+The delta review of PR 9386 (HELDRECORDS) ran this test at the default ε on that PR's head and on its merge base: it was red on both. The pose is β 79.9, φ 89.9, the union. It refuses `Escalated Coincidence(Section, Moot)` at `curve_carrier_straddle`. The test is `sweep a_pierce_held_in_a_curved_face::a_tool_face_grazing_the_holding_face_decides_or_refuses_and_never_ships_a_wrong_body`. So "at the default ε every op builds" above no longer holds on main.

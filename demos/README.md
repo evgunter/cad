@@ -112,8 +112,9 @@ scene means as its product; nothing else is product. One still does not denote
 the part its scene is about. `plate.pncad` places a blank slab, because the
 study's document never subtracts its holes: it reads the web off the hole
 extrudes. The cut plate places its cut part and has it as its product, but it
-is a live wall: the certified drive certifies no box of it, and what refuses
-it is not yet measured
+is not the study's document: the certified drive certifies a box of it at
+`1e-9` of the study, with the study's own web, but none of the real study's 512
+leaves
 (`work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`).
 `chain.pncad` places its four bars and five pins, nine copies of two extrudes;
 the check registry reports separation findings over them, because no mate
@@ -157,7 +158,10 @@ vocabulary (`PLANE`, `CYLINDRICAL_`, `CONICAL_`, `SPHERICAL_`,
 is an **exact native entity**: a cylinder leaves as a cylinder, never as
 a spline approximation of one. The tour fails loud if a body it expects
 to export does not, and the STEP-lane montage draws every exported body
-from its own AP214 file.
+from its own AP214 file. A body that is a recipe document's value leaves
+through the document's export door (`pncad::export::step_for_node`, or
+`export_document_step` for an assembly's product), and the tour asserts
+that the body writer, handed the same body, writes the same file.
 
 `same_sense = .F.` marks a concave ANALYTIC wall, whose chart has a
 canonical normal the wall may oppose. A NURBS wall's description is

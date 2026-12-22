@@ -183,7 +183,7 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
         // At `Interval`, one station as a point and as two boxes, on a
         // third of the trials.
         if trial % 3 == 0 {
-            let lifted = c.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+            let lifted = c.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let ispan = (Interval::from_f64(span.0), Interval::from_f64(span.1));
             let at = stations[trial % stations.len()];
             for pad in [0.0, 1e-9, 0.3 * far] {

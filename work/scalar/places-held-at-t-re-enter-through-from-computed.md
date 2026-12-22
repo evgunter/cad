@@ -20,5 +20,27 @@ A place (DL5.2's second row) is handed to the evaluator as an `f64` and never he
 - `geom_brep::pair_section` `witness`: a tube run's window a foot is searched in (2); `polished`'s Newton iterates (2 of its 3 calls; the third, the kept value, is on `stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door`).
 - `geom_brep::curve_pair::polish::pair_held`: a Gauss–Newton iterate re-centred at an enclosure scalar (2). Bounded `Decide`, so a `Dual<Interval>` takes a zero tangent there.
 - `topo::link` `Link::lowest_on` and `Round::lowest_on`: a closed-form root at `T` read down to its point and re-entered (2). Reached by a dual; the comment's envelope argument is what makes a zero tangent right for the least, and the place belongs on the value channel.
+- `geom_brep::edge_nurbs::measured_foot`: a chart foot the plane x NURBS image's normal sine is read at, and its nodes; it stores nothing (2). Moved here from `stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door`, whose design fork sorted it a place. Bounded `Real`.
 
 Cost: M. Each moves to a place-taking evaluator (`geom/src/places.rs`) or reads on the value channel, as `a-place-is-an-f64-argument-answered-on-the-value-channel` did for its sites.
+
+**2026-12-20 (`boxfinish/place-node`, PR 9653).** A place the code
+chose now has a method of its own, `Real::from_place`: at `Sym` a node
+that the read door takes at its number. A value found by iteration
+stays `from_computed`, an unknown to every read (DL5.2's re-worded
+row, E12). Each site's destination by that rule, from its marker:
+
+- **found, stays opaque:** `curve_pair/polish.rs` `pair_held` (a
+  Gauss-Newton iterate); `dihedral_side.rs` `foot_normal` (a foot);
+  `edge_nurbs.rs` `measured_foot` (a chart foot);
+  `geom/src/curves/projection.rs` and `surfaces/projection.rs`
+  `project_from_seed` and `iterate_at` (Newton iterates); `link.rs`
+  `Link::lowest_on` / `Round::lowest_on` (a closed-form root read down
+  to its point: the model's quantity, so no place).
+- **chosen, `from_place` once held off `T`:** `certify.rs` `run_checks`
+  (a row piece's ends, a bracketing place); `pair_section.rs`
+  `witness` (a tube run's window ends); `on_carrier.rs` `at_a_point`
+  (an undefined angle's chosen parameter, the bracket's middle).
+  Each still needs its reader checked against the condition a place's
+  reader answers for: the decision's sign must not depend on which
+  place was chosen.

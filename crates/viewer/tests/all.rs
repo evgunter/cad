@@ -179,6 +179,8 @@ mod part_product_carried;
 mod part_product_review;
 #[path = "path_authoring.rs"]
 mod path_authoring;
+#[path = "pattern_member_pick.rs"]
+mod pattern_member_pick;
 #[path = "pick3_acceptance.rs"]
 mod pick3_acceptance;
 #[path = "pick_windows.rs"]

@@ -181,9 +181,9 @@ use crate::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use crate::distribution::Distribution;
 use crate::doc::{Doc, FreeVar};
 use crate::drive::{
-    BudgetKind, DriveConfig, DriveMemos, DriveRefusal, FlipEvidence, LeafVerdict, RefusalReason,
-    SymbolicDials, VerdictVector, VerdictVectorKey, certifying_vector, classify, does_not_build,
-    witness_build,
+    BudgetKind, Deciding, DriveConfig, DriveMemos, DriveRefusal, FlipEvidence, LeafVerdict,
+    RefusalReason, SymbolicDials, Unsplit, VerdictVector, VerdictVectorKey, certifying_vector,
+    classify, does_not_build, witness_build,
 };
 use crate::edit::{DocEdit, EditError, apply};
 use crate::eval::Evaluation;
@@ -557,11 +557,9 @@ impl CertifiedRange {
     }
 
     /// `nominal + offset`, rounded toward the nominal: the exact sum's
-    /// rounding error (Knuth's two-sum) says which way it went.
+    /// rounding error says which way it went.
     fn inward(&self, offset: f64) -> f64 {
-        let sum = self.nominal + offset;
-        let back = sum - self.nominal;
-        let error = (self.nominal - (sum - back)) + (offset - back);
+        let (sum, error) = geom_core::exact::two_sum(self.nominal, offset);
         if offset > 0.0 && error < 0.0 {
             sum.next_down()
         } else if offset < 0.0 && error > 0.0 {
@@ -1451,17 +1449,11 @@ impl RangeSearch {
             LeafVerdict::Refused(RefusalReason::FlipCrossing { flipped }) => flip(cell, flipped),
             LeafVerdict::Refused(reason) => Ground::Floor(reason),
             // A deciding node that reads nothing of the axis is not
-            // settled by halving it, at any depth (as in `drive`).
-            LeafVerdict::Bisect {
-                deciding,
-                unsettled,
-            } if !self.reads_axis.contains(&deciding) => {
-                Ground::Floor(RefusalReason::ReadsNoVariable {
-                    node: deciding,
-                    unsettled,
-                })
+            // settled by halving it, at any depth.
+            LeafVerdict::Bisect(deciding) if !self.reads_axis.contains(&deciding.node) => {
+                Ground::Floor(Unsplit::Unread.refusal(deciding))
             }
-            LeafVerdict::Bisect { .. } => halves(cell, axis, self.budget.max_depth),
+            LeafVerdict::Bisect(deciding) => halves(cell, axis, self.budget.max_depth, deciding),
         })
     }
 }
@@ -1503,13 +1495,14 @@ fn flip(cell: &Cell, flipped: Box<FlipEvidence>) -> Ground {
 }
 
 /// What an undecided interval becomes: its halves, nearer first, or the
-/// floor that forbids halving it.
-fn halves(cell: &Cell, axis: BoxAxis, max_depth: u32) -> Ground {
+/// floor that forbids halving it, refused at `deciding`.
+fn halves(cell: &Cell, axis: BoxAxis, max_depth: u32, deciding: Deciding) -> Ground {
+    let floor = |kind| Ground::Floor(Unsplit::Budget(kind).refusal(deciding));
     if cell.depth >= max_depth {
-        return Ground::Floor(RefusalReason::Budget(BudgetKind::Depth { max_depth }));
+        return floor(BudgetKind::Depth { max_depth });
     }
     let Some([(lo, mid), (_, hi)]) = axis.halves() else {
-        return Ground::Floor(RefusalReason::Budget(BudgetKind::Resolution));
+        return floor(BudgetKind::Resolution);
     };
     let half = |near, far| Cell {
         near,
@@ -1546,6 +1539,22 @@ mod tests {
 
     fn node(n: u64) -> RecipeNodeId {
         RecipeNodeId::new(0, n)
+    }
+
+    /// The deciding node every undecided interval here stopped on.
+    fn stopped() -> Deciding {
+        Deciding {
+            node: node(7),
+            unsettled: crate::drive::Unsettled::Undecided,
+        }
+    }
+
+    /// The floor `kind` sets, stopped on [`stopped`].
+    fn budget(kind: BudgetKind) -> RefusalReason {
+        RefusalReason::Budget {
+            kind,
+            stopped_on: Some(stopped()),
+        }
     }
 
     /// A flip evidence naming one turned choice at a node with the two
@@ -1591,12 +1600,12 @@ mod tests {
     fn undecided(depth: u32, near: f64, far: f64) -> Cell {
         let c = at_depth(depth, near, far, Ground::Unreached);
         let (lo, hi) = c.span();
-        let ground = halves(&c, BoxAxis::Varying { lo, hi }, 64);
+        let ground = halves(&c, BoxAxis::Varying { lo, hi }, 64, stopped());
         Cell { ground, ..c }
     }
 
     fn depth_floor() -> Ground {
-        Ground::Floor(RefusalReason::Budget(BudgetKind::Depth { max_depth: 3 }))
+        Ground::Floor(budget(BudgetKind::Depth { max_depth: 3 }))
     }
 
     fn row(cells: Vec<Cell>) -> Side {
@@ -1680,7 +1689,7 @@ mod tests {
         assert_eq!(gap.past(), 1.0);
         assert_eq!(
             *gap.reason(),
-            Unproven::Floor(RefusalReason::Budget(BudgetKind::Depth { max_depth: 3 }))
+            Unproven::Floor(budget(BudgetKind::Depth { max_depth: 3 }))
         );
         assert!(!gap.more_time_helps(), "nothing is left to do on this side");
     }
@@ -1765,14 +1774,14 @@ mod tests {
         assert_eq!(near.depth, 1);
         let axis = BoxAxis::Varying { lo: -0.5, hi: 0.0 };
         assert_eq!(
-            halves(near, axis, 1),
-            Ground::Floor(RefusalReason::Budget(BudgetKind::Depth { max_depth: 1 }))
+            halves(near, axis, 1, stopped()),
+            Ground::Floor(budget(BudgetKind::Depth { max_depth: 1 }))
         );
         let next = 1.0 + f64::EPSILON;
         let tiny = cell(1.0, next, Ground::Unreached);
         assert_eq!(
-            halves(&tiny, BoxAxis::Varying { lo: 1.0, hi: next }, 64),
-            Ground::Floor(RefusalReason::Budget(BudgetKind::Resolution))
+            halves(&tiny, BoxAxis::Varying { lo: 1.0, hi: next }, 64, stopped()),
+            Ground::Floor(budget(BudgetKind::Resolution))
         );
     }
 
@@ -1898,7 +1907,7 @@ mod tests {
     fn a_parted_interval_is_undecided_for_good_and_never_a_difference() {
         let parted = RefusalReason::Parted {
             node: node(7),
-            step: 3,
+            at: crate::resolve::PartedAt::Choices(crate::resolve::Parting::Step { step: 3 }),
         };
         let side = row(vec![cell(0.0, 0.5, Ground::Floor(parted.clone()))]).answer(4);
         assert!(

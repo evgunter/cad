@@ -37,3 +37,32 @@ across another). This row's shape on a torus, at depth 10 rather than 0;
 why it is reached that deep is not traced. The wedge fix (PR 8302)
 does not move them.
 
+
+## 2026-12-15: a gate-landing blocker (from `embedchart/spiric-exit`, PR 9422)
+
+This row's shape is now an **EMBEDGATE gate-landing blocker**. The
+witness is
+`sweep::all a_coaxial_kiss_along_a_circle::a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form`.
+It shows only once PR 9422's `Form::Cap` lands. Before that, the same
+fixture refuses earlier, on its plane cap against the torus
+(`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`).
+
+Measured on main + `embedgate/gate` + PR 9422 (dev, local). The
+fixture's cut (`less`, the torus `(2, ½)` less the notch box) refuses
+`EmbeddingUncertified { Budget { Pairs { max_cell_pairs: 65536 } }, a: 3v1, b: 4v1 }`
+in about 200 s, against 15 s for the earlier refusal.
+
+- **The pair.** `3v1 × 4v1` is torus against torus, the torus's two
+  faces across the two closed parallels they share (edges `3v1`, `4v1`).
+- **Where the budget goes.** Of the run's 36.9k `first_order` calls,
+  36.6k are this pair, every one `Split`.
+- **Why it never resolves.** `3v1` is `Structural(Edge)` on those
+  parallels at `present_chart_in`'s `Unplaced::NoSheet`. The notch's
+  spiric rows leave the face's extent unknown, so its parallels have no
+  sheet. With the partner presented, nothing types the pair stuck, so it
+  splits until the query's budget runs out rather than refusing at once.
+
+**Reproducer.** Main `c220d095d1` merged with `embedgate/gate`
+`0d02075ee8` and `embedchart/spiric-exit` `fe55bce926` (whose
+`Form::Cap` code is PR 9422's as merged), then run
+`cargo nextest run -p sweep --test all -E 'test(a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form)'`.

@@ -165,7 +165,8 @@ fn pick_edge(
 fn metered_lever(body: &Body<f64>, edge: EdgeKey) -> Option<f64> {
     let req = BlendRequest {
         body,
-        edges: vec![edge],
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![edge]),
         size: geom_core::Size::fixture(0.01),
     };
     run_battery(&req, band())
@@ -295,19 +296,20 @@ fn straight_edges_meter_bit_identically_to_the_endpoint_chord() {
         assert_eq!(edges.len(), 12, "a prism has twelve edges");
         let req = BlendRequest {
             body: &body,
-            edges: edges.clone(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture((w.min(h).min(d)) * 0.1),
         };
         let verdict = run_battery(&req, band()).expect("a prism's edges all resolve");
         for chain in &verdict.chains {
             for link in chain.links() {
-                let want = endpoint_chord(&body, link.edge);
+                let want = endpoint_chord(&body, link.edge());
                 assert_eq!(
                     link.arm_len.length().to_bits(),
                     want.to_bits(),
                     "straight edge {:?}: metered {} is not bit-identical to the endpoint \
                      chord {want} (w={w} h={h} d={d})",
-                    link.edge,
+                    link.edge(),
                     link.arm_len.length()
                 );
             }
@@ -425,7 +427,8 @@ fn co_surface_seams_read_smooth_while_transverse_rims_do_not() {
         let verdict = run_battery(
             &BlendRequest {
                 body: &transverse,
-                edges: vec![rim],
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(vec![rim]),
                 size: geom_core::Size::fixture(r * 0.02),
             },
             band(),
@@ -458,7 +461,8 @@ fn closed_rims_decide_both_convexity_signs_at_diameter_levers() {
         let link = run_battery(
             &BlendRequest {
                 body: &body,
-                edges: vec![rim],
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(vec![rim]),
                 size: geom_core::Size::fixture(r * 0.02),
             },
             band(),
@@ -499,7 +503,8 @@ fn closed_rims_decide_both_convexity_signs_at_diameter_levers() {
         let link = run_battery(
             &BlendRequest {
                 body: &boss,
-                edges: vec![root],
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(vec![root]),
                 size: geom_core::Size::fixture(rim_r * 0.02),
             },
             band(),

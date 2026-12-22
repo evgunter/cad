@@ -641,9 +641,10 @@ type Rows<T> = BTreeMap<(DocRef, u64), Result<PartValue<T>, PartFault>>;
 /// its admission admitted ([`Self::enter`]). A running evaluation reads the [`Reached`]
 /// table the pass hands over, never this.
 pub(crate) struct PartStore<'a, T: topo::AtRestPolicy + Decide> {
-    /// The symbolic record of each part run this store made, in the
-    /// order run: the replay's receipt counts each once.
-    pub(crate) built: Vec<Arc<geom_core::sym::NodeRecord>>,
+    /// The symbolic record of each part run this store made, under the
+    /// reference it ran, in the order run: the replay's receipt counts
+    /// each once.
+    pub(crate) built: Vec<(DocRef, Arc<geom_core::sym::NodeRecord>)>,
     resolver: Option<&'a Arc<dyn PartResolver>>,
     /// The ambient ε these rows were produced at, by bits — half the
     /// key, hoisted because it is constant within one store.
@@ -742,8 +743,9 @@ pub(crate) struct Entry<T: topo::AtRestPolicy + Decide> {
     /// How many referenced documents the pass evaluated, at every
     /// depth.
     pub evaluations: usize,
-    /// The symbolic record of each part run made, in the order run.
-    pub built: Vec<Arc<geom_core::sym::NodeRecord>>,
+    /// The symbolic record of each part run made, under the reference
+    /// it ran, in the order run.
+    pub built: Vec<(DocRef, Arc<geom_core::sym::NodeRecord>)>,
 }
 
 impl<T: super::EvalScalar> PartStore<'_, T> {
@@ -1048,7 +1050,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                 )
             });
             let record = Arc::new(record);
-            self.built.push(Arc::clone(&record));
+            self.built.push((current.doc_ref, Arc::clone(&record)));
             let value = value.map(|mut value| {
                 value.sym = record;
                 value

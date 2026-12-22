@@ -1,28 +1,99 @@
 //! **A function read over a piece of its parameter**, from its jet at
 //! the piece's middle: the one home of the Taylor bound the root walks
-//! read ([`Taylor`]), and of the bisection that places one sign change
+//! read ([`Taylor`]), and of the bisection that closes on one sign change
 //! inside a piece ([`sign_change`]).
 
-use geom_core::{Real, Rounded};
+use geom_core::{Decide, Indeterminate, Real, Rounded, Sign};
 
-/// The bisection steps that close on a sign change in its piece: enough
-/// to reach the scalar's resolution from a sixteenth of a turn, or from
-/// any piece of a unit span.
-pub(crate) const BISECTIONS: u32 = 64;
+/// The most halvings a bisection takes: past the 1100 or so an `f64`
+/// bracket of normal parameters needs to close on adjacent scalars from
+/// any finite width. Each loop stops first, where its middle is no
+/// longer strictly between its ends.
+pub(crate) const HALVINGS: u32 = 1100;
 
-/// **The bracket about `g`'s one sign change on `(l, r)`**, halved
-/// [`BISECTIONS`] times: to two adjacent scalars.
-pub(crate) fn sign_change<T: Real>(g: &impl Fn(T) -> T, l: T, r: T) -> (T, T) {
-    let two = T::from_f64(2.0);
-    let (mut lo, mut hi) = (l, r);
-    let at_lo = g(l);
-    for _ in 0..BISECTIONS {
-        let c = (lo + hi) / two;
-        let product = g(c) * at_lo;
-        lo = product.select_le_zero(lo, c);
-        hi = product.select_le_zero(c, hi);
+/// A bisection's middle against its ends, by exact order.
+const SIGN_CHANGE_ORDER: &str = "piece_sign_change_order";
+
+/// **What a bisection reads at a parameter** ([`sign_change`]): the side
+/// of the change it is proved on, a proved zero, or no side proved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Side {
+    /// The bracket's start's side.
+    Start,
+    /// The other side.
+    End,
+    /// Zero: the change itself.
+    Zero,
+    /// Neither side proved (an enclosure that straddles zero).
+    Unproved,
+}
+
+impl Side {
+    /// A proved sign's side, `start` being the sign at the bracket's
+    /// start.
+    pub(crate) fn of(read: Result<Sign, Indeterminate>, start: Sign) -> Self {
+        match read {
+            Ok(Sign::Zero) => Self::Zero,
+            Ok(sign) if sign == start => Self::Start,
+            Ok(_) => Self::End,
+            Err(_) => Self::Unproved,
+        }
     }
-    (lo, hi)
+}
+
+/// **The bracket about one sign change on `(l, r)`**, `side` reading the
+/// side each parameter is proved on. Halved while the middle is strictly
+/// between the ends by exact order (`f64`: until they are adjacent), the
+/// part that holds the change kept; a middle proved zero is read as the
+/// far side, so the bracket's second end may be the zero itself.
+/// Where a middle's side is not proved (an enclosure scalar's straddle),
+/// each end is then moved towards it alone, as far as a parameter proved
+/// on its own side: the two ends are each a parameter read on one side,
+/// never a hull, and every member's change lies between them.
+pub(crate) fn sign_change<T: Decide>(side: &impl Fn(T) -> Side, (l, r): (T, T)) -> (T, T) {
+    let between = |a: T, b: T| {
+        let c = geom_core::mid_param(a, b);
+        let ahead = |x: T, y: T| {
+            matches!(
+                geom_core::k_stats::param_order(SIGN_CHANGE_ORDER, y, x),
+                Ok(Sign::Positive)
+            )
+        };
+        (ahead(a, c) && ahead(c, b)).then_some(c)
+    };
+    let (mut lo, mut hi) = (l, r);
+    let mut gap = None;
+    for _ in 0..HALVINGS {
+        let Some(c) = between(lo, hi) else {
+            break;
+        };
+        match side(c) {
+            Side::Start => lo = c,
+            Side::End | Side::Zero => hi = c,
+            Side::Unproved => {
+                gap = Some(c);
+                break;
+            }
+        }
+    }
+    let Some(gap) = gap else {
+        return (lo, hi);
+    };
+    let (mut a, mut b) = (lo, gap);
+    for _ in 0..HALVINGS {
+        let Some(c) = between(a, b) else { break };
+        if side(c) == Side::Start { a = c } else { b = c }
+    }
+    let (mut c, mut d) = (gap, hi);
+    for _ in 0..HALVINGS {
+        let Some(m) = between(c, d) else { break };
+        if matches!(side(m), Side::End | Side::Zero) {
+            d = m
+        } else {
+            c = m
+        }
+    }
+    (a, d)
 }
 
 /// **Bounds on `f`, `f′` and `f″` over the piece of half-width `w`**
@@ -71,8 +142,28 @@ impl<T: Real> Taylor<T> {
     /// [`Taylor`] of the jet `jet` (`N` from 3 to 5 terms) and the bound
     /// `top` on the next derivative, over half-width `w`.
     pub(crate) fn over<const N: usize>(jet: [Rounded<T>; N], top: T, w: T) -> Self {
+        Self::of::<N>(
+            core::array::from_fn(|k| jet[k].magnitude()),
+            [jet[0].room(), jet[1].room()],
+            top,
+            w,
+        )
+    }
+
+    /// [`Taylor`] of the jet's values as read, `jet`, claiming nothing
+    /// about their rounding: each term's magnitude is its value's, and
+    /// the least `|f|` and `|f′|` start from those values. A search at
+    /// `f64` proves which root a number stands for, not how near it lies
+    /// (`crates/geom-core/README.md` DL5.2).
+    pub(crate) fn of_values<const N: usize>(jet: [T; N], top: T, w: T) -> Self {
+        let magnitude: [T; N] = core::array::from_fn(|k| jet[k].abs());
+        Self::of(magnitude, [magnitude[0], magnitude[1]], top, w)
+    }
+
+    /// [`Taylor`] of each term's bound on its magnitude, `magnitude`, and
+    /// the least the first two can be, `room`.
+    fn of<const N: usize>(magnitude: [T; N], room: [T; 2], top: T, w: T) -> Self {
         const { assert!(N >= 3 && N <= 5, "a jet of three to five terms") };
-        let magnitude: [T; N] = core::array::from_fn(|k| jet[k].magnitude());
         // The bound on `|f⁽ʲ⁾|` over the piece: its terms from `j` on.
         let swing = |j: usize, from: usize| {
             let tail = (from..N).fold(None, |sum: Option<T>, k| {
@@ -86,9 +177,9 @@ impl<T: Real> Taylor<T> {
         let turn = swing(1, 2);
         let drift = swing(2, 3);
         Self {
-            least: jet[0].room() - fall,
+            least: room[0] - fall,
             most: magnitude[0] + fall,
-            least_slope: jet[1].room() - turn,
+            least_slope: room[1] - turn,
             most_slope: magnitude[1] + turn,
             most_bend: magnitude[2] + drift,
             bend_drift: drift,
@@ -184,12 +275,26 @@ mod tests {
         );
     }
 
-    /// **The sign change is closed to adjacent scalars.** `g = t − 0.3`
-    /// on `(0, 1)`: the bracket holds `0.3` and is at most one ulp wide.
+    /// **The sign change is closed to adjacent scalars, wherever it
+    /// stands.** `g = t − c` on `(0, 1)`, `c` from `0.3` down to
+    /// `10⁻³⁰⁰`: the bracket holds `c` and its ends are adjacent `f64`s,
+    /// past the 64 halvings a fixed count would stop at.
     #[test]
     fn the_sign_change_closes_to_adjacent_scalars() {
-        let (lo, hi) = sign_change(&|t: f64| t - 0.3, 0.0, 1.0);
-        assert!(lo <= 0.3 && 0.3 <= hi, "({lo}, {hi}) holds the root");
-        assert!(hi - lo <= f64::EPSILON, "({lo}, {hi}) is closed");
+        for c in [0.3, 1e-5, 1e-30, 1e-300] {
+            let side = |t: f64| {
+                let sign = if t < c {
+                    Sign::Negative
+                } else if t > c {
+                    Sign::Positive
+                } else {
+                    Sign::Zero
+                };
+                super::Side::of(Ok(sign), Sign::Negative)
+            };
+            let (lo, hi) = sign_change(&side, (0.0, 1.0));
+            assert!(lo <= c && c <= hi, "({lo:e}, {hi:e}) holds {c:e}");
+            assert!(hi == lo.next_up(), "({lo:e}, {hi:e}) is closed");
+        }
     }
 }

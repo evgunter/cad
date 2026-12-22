@@ -501,7 +501,8 @@ pub fn smooth_reading(
     let band = Band::linear(tol).expect("the run's band");
     let req = BlendRequest {
         body,
-        edges: vec![edge],
+        records: &topo::ContactRecords::default(),
+        meets: crate::blend::Meet::edges(vec![edge]),
         size: geom_core::Size::fixture(size),
     };
     let verdict =
@@ -554,7 +555,8 @@ pub fn all_links(body: &Body<f64>, tol: Tol) -> Vec<Link<f64>> {
     let verdict = run_battery(
         &BlendRequest {
             body,
-            edges,
+            records: &topo::ContactRecords::default(),
+            meets: crate::blend::Meet::edges(edges),
             size: geom_core::Size::fixture(R),
         },
         Band::linear(tol).unwrap(),
@@ -565,7 +567,7 @@ pub fn all_links(body: &Body<f64>, tol: Tol) -> Vec<Link<f64>> {
         .iter()
         .flat_map(|c| c.links().cloned())
         .collect();
-    links.sort_by_key(|l| l.edge);
+    links.sort_by_key(|l| l.edge());
     links
 }
 
@@ -1382,7 +1384,7 @@ pub fn lift_sections<T: Real>(sections: &[Section]) -> Vec<Section<ProfileLoop<T
         .iter()
         .map(|s| {
             s.iter()
-                .map(|lp| lp.map_scalar(geom_core::test_support::fixture::<T>))
+                .map(|lp| lp.fixture_at(geom_core::test_support::fixture::<T>))
                 .collect()
         })
         .collect()
@@ -2806,10 +2808,10 @@ pub fn assert_full_revolve_rim(arcs: &[EdgeKey], name: &str) {
     );
 }
 
-/// **A bare arm's record, minted as the battery mints it**: predicate 3
-/// run on its own spine and ball at `tol`'s band, then the one
-/// post-battery mint ([`crate::blend::arms::Regulated::mint`]) on its token. For rows that
-/// read a bare arm's band as an entity.
+/// **A bare arm's record, minted as the battery mints it for a `kind`
+/// request**: predicate 3's step at `tol`'s band ([`regulated`]), then
+/// the one post-battery mint ([`crate::blend::arms::Regulated::mint`]).
+/// For rows that read a bare arm's band as an entity.
 ///
 /// # Panics
 ///
@@ -2818,46 +2820,43 @@ pub fn assert_full_revolve_rim(arcs: &[EdgeKey], name: &str) {
 #[must_use]
 pub fn minted_arm<E: core::fmt::Debug>(
     record: Result<ArmRecord<f64>, E>,
+    kind: crate::blend::BlendKind,
     tol: Tol,
 ) -> crate::blend::EdgeBlend<f64> {
     let record = record.unwrap_or_else(|e| panic!("the arm states its record, got {e:?}"));
     let band = Band::linear(tol).expect("the run's band");
-    regulated(record, band)
+    regulated(record, kind, band)
         .mint()
         .unwrap_or_else(|e| panic!("the band mints, got {e:?}"))
 }
 
-/// **`record` as predicate 3 decides it on `band`**
-/// ([`ArmRecord::regulated`]): a rolling ball's band asked
-/// [`crate::blend::battery::spine_regularity`] on its own spine and ball,
-/// any other band asked nothing.
+/// **`record` as predicate 3's step takes it for a `kind` request on
+/// `band`** ([`ArmRecord::regulated_as`]), as the battery asks it.
 ///
 /// # Panics
 ///
-/// Where predicate 3 refuses the spine.
+/// Where predicate 3 refuses the spine, or `kind` is not the band's.
 #[must_use]
-pub fn regulated(record: ArmRecord<f64>, band: Band) -> crate::blend::arms::Regulated<f64> {
-    if record.band.ball().is_some() {
-        record
-            .regulated(band)
-            .unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e:?}"))
-    } else {
-        record
-            .ruled(band)
-            .unwrap_or_else(|e| panic!("a chamfer's band is ruled, got {e:?}"))
-    }
+pub fn regulated(
+    record: ArmRecord<f64>,
+    kind: crate::blend::BlendKind,
+    band: Band,
+) -> crate::blend::arms::Regulated<f64> {
+    record
+        .regulated_as(kind, band)
+        .unwrap_or_else(|e| panic!("predicate 3 regulates the record, got {e:?}"))
 }
 
 /// **[`minted_arm`] as a method**: a bare arm's record minted as the
 /// battery mints it, at the caller's `tol`.
 pub trait Minted {
     /// The minted band.
-    fn minted(self, tol: Tol) -> crate::blend::EdgeBlend<f64>;
+    fn minted(self, kind: crate::blend::BlendKind, tol: Tol) -> crate::blend::EdgeBlend<f64>;
 }
 
 impl<E: core::fmt::Debug> Minted for Result<ArmRecord<f64>, E> {
-    fn minted(self, tol: Tol) -> crate::blend::EdgeBlend<f64> {
-        minted_arm(self, tol)
+    fn minted(self, kind: crate::blend::BlendKind, tol: Tol) -> crate::blend::EdgeBlend<f64> {
+        minted_arm(self, kind, tol)
     }
 }
 

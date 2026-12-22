@@ -162,10 +162,12 @@ fn kinds() -> Vec<(&'static str, Pcurve<f64>, f64, f64)> {
             Pcurve::FocalSection(FocalImage {
                 u0: 0.7,
                 t0: 0.375,
-                v0: 2.5,
-                va: -0.75,
-                vb: 0.125,
-                vl: -1.0,
+                second: geom_brep::Channel::Free {
+                    c: 2.5,
+                    a: -0.75,
+                    b: 0.125,
+                    l: -1.0,
+                },
                 beta: 0.3,
                 sense: -1.0,
             }),
@@ -457,21 +459,20 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
     let band = Band::linear(Tol::witness()).unwrap();
     let mut arena: SlotMap<SurfaceKey, Surface<f64>> = SlotMap::with_key();
     let key = arena.insert(plane(Vec3::unit_z()));
+    let circle = Curve3::circle(
+        Point3::new(0.3, 0.4, 0.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
     let cases: Vec<PlaneCase> = vec![
         (
             "Harmonic",
-            Pcurve::free_harmonic(
-                Point2::new(0.3, 0.4),
-                Vec2::new(1.0, 0.0),
-                Vec2::new(0.0, 1.0),
-                Vec2::new(0.0, 0.0),
-            ),
-            Curve3::circle(
-                Point3::new(0.3, 0.4, 0.0),
-                Vec3::unit_z(),
-                geom_core::Size::fixture(1.0),
-                Vec3::unit_x(),
-            ),
+            // A conic's plane image is its heights along the chart's
+            // axes, minted from the circle.
+            geom_brep::chart_pcurve(&circle, &plane(Vec3::unit_z()), band)
+                .expect("a circle's plane image"),
+            circle.clone(),
             0.2,
             1.4,
         ),

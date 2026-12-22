@@ -2,13 +2,15 @@
 id: rounding-pads-on-well-conditioned-formulas-are-deleted
 kind: unit
 title: Rounding pads on formulas that are already well conditioned are deleted: sixty sites in pair_section, curve_pair, implicit, props, geom, solid_contain and profile
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/pads-deleted
 refs: [8299]
+closed: 2026-12-15
+pr: 9010
 ---
 
 
@@ -53,3 +55,27 @@ No door is added to `running` and no formula moves into one.
 M. A single FULL review on Fable 5.2: each deletion rests on a
 conditioning argument a reader has to check, and the lane's battery is
 the evidence for what moved.
+
+## What did not go (PR 9010, its fix pass)
+
+Struck from the sixty: the ten sites of
+`world-difference-chains-exceed-the-admission-floor-at-the-diagonal`
+(~~`torus::sphere_gap`~~, ~~the coaxial tube's rounding share~~,
+~~`RuledCylinders`' discriminant and slope~~, ~~`cones::against_sphere`~~,
+~~`cone_torus::apex_on_torus`~~, ~~`circle_torus::meridian`~~,
+~~`seg::segment_clear_of_circle`~~, ~~`solid_contain`'s torus root
+slack~~ and ~~`reach_margin`'s incidence pad~~), which keep main's
+charge; ~~`implicit::circle_sphere_harmonic`'s chain~~, ~~`window`'s
+`along_b` terms~~ and ~~`carrier_speed::DEFECT_ROUNDING`~~, which are
+not pads; ~~`reach_margin`'s `terms` charge~~ (germ's far-centre
+residual); and the census's `b` sites and `gap`'s far-centre group
+(`site-rounding-charges-owed-a-re-posing`, "Corrections to the census").
+What went: the ruled cone's discriminant and slope widens, `Cell::new`'s
+hair, `level_on`'s centre charge, the `up` lifts and `up` itself,
+`circle_roots`' angle charge, `CEILING_PAD`, `end_slack`'s factor,
+`seg::end_clear_of_circle`'s charge, and the bracket's floor (now a seed
+from the window).
+
+## Closed
+
+Merged as PR 9010 on 2026-12-15. The row was left open on the tracker by an oversight and closed on 2026-12-18 (found by the definite-sign re-scoping).

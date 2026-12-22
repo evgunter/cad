@@ -53,3 +53,15 @@ census goes red again on the next move either way.
 Each of the six reads asks by name or carries its argument in the
 roster's note, and the note's "unargued" clause and this citation are
 gone.
+
+## `sweep/critical.rs`'s four argued (2026-12-14)
+
+The per-cell critical-point decision
+(`the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`, stage
+1) rewrote `sweep/critical.rs`'s `decide` and replaced `grown` by
+`region`. `decide`'s 4 reads and `region`'s 8 read the ends of the box
+`ssi::node::isolate` contracted to, whose ends are a certified bracket's
+(`krawczyk_split` asks `is_certified()` of the image before it meets it
+with the box), and of squares `range` builds from two `f64` ends; the
+roster's note carries that argument. `hessian_over`'s 2 in `ssi/node.rs`
+are what is left.

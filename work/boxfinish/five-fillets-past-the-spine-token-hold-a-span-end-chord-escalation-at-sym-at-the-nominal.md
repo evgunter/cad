@@ -26,11 +26,13 @@ build at `Sym<Interval>` with the fillet node holding a
 - The margin is `[0, 1.06e-9]` to `[0, 3.18e-9]`: a distance clamped at
   zero whose enclosure reaches past the band's zero (1e-9).
 - `f64` decides it.
-- Plain `Interval` builds the same node holding `chart_singularity_nearer`
-  instead, which `Sym` decides.
+- Plain `Interval` built the same node holding a
+  `chart_singularity_nearer` escalation instead, which `Sym` decides.
+  Since PR 9112 that order is read outside the log (ledger row F53), so
+  it escalates at no scalar; what plain `Interval` holds there now was
+  not measured again.
 
-So both box lanes leave these five undecided at the nominal, on
-different predicates. A drive over them has no deciding leaf.
+So the box lanes left these five undecided at the nominal. A drive over them has no deciding leaf.
 
 **Not measured**: the read site of `curve_pair_span_end_chord` on these
 documents (`geom-brep` `curve_face/plane_crossing.rs` names the

@@ -20,7 +20,7 @@ use crate::{BinaryOptions, StlError, facets};
 /// write time.
 pub(crate) const DEFAULT_HEADER: &str = "binary STL; CAD kernel tessellation export";
 
-/// Writes `mesh` as binary STL: the 80-byte header from
+/// Writes `mesh`, which passed [`mesh::read_bounds`], as binary STL: the 80-byte header from
 /// [`BinaryOptions::header`], the little-endian `u32` triangle count, then
 /// per triangle the f32 normal, three f32 vertices, and a zero `u16`
 /// attribute byte count. All multi-byte values are written with
@@ -30,13 +30,13 @@ pub(crate) const DEFAULT_HEADER: &str = "binary STL; CAD kernel tessellation exp
 ///
 /// # Errors
 ///
-/// [`StlError`] — a degenerate triangle (no honest normal), a corrupt
-/// index, a triangle count exceeding `u32`, or an I/O failure.
+/// [`StlError`] — a degenerate triangle (no honest normal), a triangle
+/// count exceeding `u32`, or an I/O failure.
 /// **Nothing about the header**: a
 /// [`BinaryHeader`](crate::BinaryHeader) that exists already fits the
 /// field and already does not sniff.
 pub fn write_binary(
-    mesh: &mesh::Mesh,
+    mesh: &mesh::Bounds<'_>,
     options: &BinaryOptions,
     out: &mut impl Write,
 ) -> Result<(), StlError> {

@@ -21,6 +21,16 @@ use super::cross::{PlaceWhy, place};
 use super::{MeetingKind, OnSpan, Pose, cross};
 use crate::curve_pair::{Span, SpanEnd};
 
+/// A plane's run read as the end rule reads one, its certificate's
+/// `false` as decided off (the plane rows' runs are clear either way).
+fn on_or_off(on: bool) -> super::carrier_distance::RunReading {
+    if on {
+        super::carrier_distance::RunReading::On
+    } else {
+        super::carrier_distance::RunReading::Off
+    }
+}
+
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
@@ -176,7 +186,7 @@ fn an_end_the_object_stands_off_owns_no_root_in_its_chords_gap() {
     let c = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
     let span = Span::new(&c, (0.0, 1.0));
     let plane = (Point3::new((k() + 0.5) * eps(), 0.0, 0.0), Vec3::unit_x());
-    let on = |run| run_on_plane(plane, &c, run, band());
+    let on = |run| on_or_off(run_on_plane(plane, &c, run, band()));
     let placed = place(&span, &[(k() - 0.5) * eps()], &[], &on, band());
     assert!(placed.meetings.is_empty(), "{:?}", placed.meetings);
     assert!(
@@ -215,7 +225,7 @@ fn the_roots_at_one_end_are_one_meeting_by_the_run() {
             Vec3::unit_y(),
         ),
     };
-    let on = |run| run_on(&plane, &c, run, band());
+    let on = |run| super::carrier_distance::run_reading(&plane, &c, run, band());
     for roots in [
         [0.5 * k() * eps(), far],
         [0.5 * eps(), far],
@@ -249,7 +259,7 @@ fn a_root_on_a_span_on_the_surface_from_end_to_end_is_no_ends() {
     );
     let span = Span::new(&c, (0.0, 20.0 * k() * eps()));
     let plane = plane_z();
-    let on = |run| run_on(&plane, &c, run, band());
+    let on = |run| super::carrier_distance::run_reading(&plane, &c, run, band());
     let root = 10.0 * k() * eps();
     let placed = place(&span, &[root], &[], &on, band());
     assert!(
@@ -460,4 +470,102 @@ fn a_run_near_a_medial_axis_is_read_by_its_whole_reach() {
     let small = sphere(radius);
     assert!(run_on(&small, &c, (-0.4 * eps(), 0.4 * eps()), band()));
     assert!(!run_on(&small, &c, (-1.5 * eps(), 1.5 * eps()), band()));
+}
+
+/// **A spiric root stated a turn off its span is placed in it**
+/// (`place`, which names each root about the span's middle on every
+/// periodic carrier): on a spiric oval over `(5, 7)`, a span astride the
+/// seam, the roots `6.5 − 2π` and `5.5` are both inside, and each meeting
+/// is named on the span. Red where only a conic's roots are named about
+/// the middle: the spiric's first root stays a turn below the span.
+#[test]
+fn a_spiric_root_stated_a_turn_off_its_span_is_placed_in_it() {
+    use core::f64::consts::TAU;
+    let c = Curve3::spiric(
+        Point3::origin(),
+        Vec3::unit_z(),
+        Vec3::unit_x(),
+        geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+        0.6,
+        band(),
+    )
+    .unwrap();
+    let span = Span::new(&c, (5.0, 7.0));
+    let placed = place(
+        &span,
+        &[6.5 - TAU, 5.5],
+        &[],
+        &|_| super::carrier_distance::RunReading::Off,
+        band(),
+    );
+    assert_eq!(
+        placed.meetings.len(),
+        2,
+        "both roots meet the span: {:?}",
+        placed.meetings
+    );
+    assert!(
+        placed.meetings.iter().all(|(t, _)| (5.0..=7.0).contains(t)),
+        "a meeting named off the span: {:?}",
+        placed.meetings
+    );
+}
+
+/// **A line's run from its root to an end on a plane is read at the end,
+/// whatever the root's enclosure** (`carrier_distance::line_run_from_a_root`):
+/// at `Interval`, a plane tilted off every axis but `y`, its frame's zero
+/// data widened by `0.05ε` either way, and a line starting `0.5ε` above it
+/// that leaves it at a slope of `100ε`, so it crosses the plane `5·10⁻³`
+/// along and its root is enclosed over a stretch of about `10⁻³`. The
+/// offset is affine along the line and zero at the root, so the start's
+/// own offset, decided in the band's zero, bounds the run: one meeting,
+/// the start's by its run. Red where the run is read along its pieces from
+/// the root's enclosure, whose offset the tilted normal reads over
+/// micrometres (asserted below as the pieces' reading): the run is not
+/// joined, and the root, its chord to the start past the band, is an
+/// inside crossing.
+#[test]
+fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
+    use geom_core::{Bounds, Interval};
+    let fat = 0.05 * eps();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let widened = |x: f64| {
+        if x == 0.0 {
+            Interval::from_bounds(-fat, fat)
+        } else {
+            point(x)
+        }
+    };
+    let n = Vec3::new(0.6, 0.0, 0.8);
+    let u = Vec3::new(0.8, 0.0, -0.6);
+    let plane = Surface::Plane {
+        frame: Frame::new(Point3::origin(), n, u),
+    };
+    let slope = 100.0 * eps();
+    let line = Curve3::line(
+        Point3::origin() + n * (0.5 * eps()),
+        UnitVec3::squared(u * (1.0 - slope * slope).sqrt() - n * slope),
+    );
+    let surface = plane.fixture_at(geom_core::lift::Stated(&widened));
+    let carrier = line.fixture_at(geom_core::lift::Stated(&point));
+    let span = Span::new(&carrier, (point(0.0), point(1.0)));
+    let got = cross(&span, &surface, band()).unwrap();
+    let [meeting] = got.meetings.as_slice() else {
+        panic!("one meeting: {:?}", got.meetings);
+    };
+    let OnSpan::Joined { end, run, .. } = meeting.on_span else {
+        panic!("the start's by its run: {:?}", meeting.on_span);
+    };
+    assert_eq!(end, SpanEnd::Start);
+    let (root, _) = meeting.place.solved().unwrap();
+    let (lo, hi) = (root.lo(), root.hi());
+    assert!(
+        hi - lo > 1e-4 && lo < 5e-3 && 5e-3 < hi,
+        "the root's enclosure holds the crossing over a long stretch: [{lo}, {hi}]"
+    );
+    assert!(
+        super::carrier_distance::run_reading(&surface, &carrier, (root, point(0.0)), band())
+            != super::carrier_distance::RunReading::On,
+        "the run's pieces read from the root's enclosure do not certify it: run {run:?}"
+    );
 }

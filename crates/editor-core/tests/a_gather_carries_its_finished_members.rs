@@ -22,7 +22,7 @@ use editor_core::{
     LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarName,
     evaluate,
 };
-use geom_core::{Interval, Sym, SymBudget, Tol};
+use geom_core::{Interval, Sym, Tol};
 
 /// A block: a square of half-side 5 mm about `(cx, 0)`, extruded 1 cm.
 fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
@@ -161,36 +161,27 @@ fn held<T: topo::AtRestPolicy + geom_core::Decide>(
 }
 
 /// **A product of finished members under a boxed joint is taken
-/// finished at both box scalars**, and the product's census gathers it
+/// finished at `Sym<Interval>`**, and the product's census gathers it
 /// too. The `⊔` is its scalar's leaf (the switch), and its taker's gate
 /// carries the copies' tier 3 (`topo::Assembled::carries_its_arrivals`);
 /// before it carried, that gate derived the graft's tier 3 from values,
-/// refusing on the turned endpoints at plain `Interval`.
+/// refusing on the turned endpoints at plain `Interval` (which no longer
+/// binds a box of width, ERROR-DESIGN E1).
 #[test]
-fn a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars() {
+fn a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_pair() {
     let tol = Tol::witness();
     let (doc, gather) = product(true, -0.03);
     let opts = over_the_box(&doc);
-    let ev: Evaluation<Interval> = evaluate(&doc, None, &CancelToken::new(), &opts, tol);
-    held(&ev, gather)
-        .finished(tol)
-        .expect("Interval: the taker finishes the `⊔` by carrying");
-    // The census's own questions between the copies are its own, read
-    // over the box; what is pinned is that its gather finishes.
-    editor_core::product_recorded(&doc, &ev, tol)
-        .unwrap_or_else(|e| panic!("Interval: the product's census gathers: {e:?}"));
-    let budget = SymBudget {
-        max_terms: 4096,
-        max_degree: 128,
-    };
-    let (finished, _) = geom_core::sym::with_session(budget, || {
+    fixture::in_session(|| {
         let ev: Evaluation<Sym<Interval>> = evaluate(&doc, None, &CancelToken::new(), &opts, tol);
-        held(&ev, gather).finished(tol).is_ok()
+        held(&ev, gather)
+            .finished(tol)
+            .expect("Sym<Interval>: the taker finishes the `⊔` by carrying");
+        // The census's own questions between the copies are its own, read
+        // over the box; what is pinned is that its gather finishes.
+        editor_core::product_recorded(&doc, &ev, tol)
+            .unwrap_or_else(|e| panic!("Sym<Interval>: the product's census gathers: {e:?}"));
     });
-    assert!(
-        finished,
-        "Sym<Interval>: the taker finishes the `⊔` by carrying"
-    );
 }
 
 /// **A product of sweeps is gathered as data while the switch lives**:
@@ -200,16 +191,17 @@ fn a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars
 fn a_product_of_sweeps_is_finished_whole_while_their_leaves_are_not_finished() {
     let tol = Tol::witness();
     let (doc, gather) = product(false, -0.03);
-    let ev: Evaluation<Interval> =
-        evaluate(&doc, None, &CancelToken::new(), &over_the_box(&doc), tol);
-    let body = held(&ev, gather);
+    let is_leaf = fixture::in_session(|| {
+        let ev: Evaluation<Sym<Interval>> =
+            evaluate(&doc, None, &CancelToken::new(), &over_the_box(&doc), tol);
+        matches!(held(&ev, gather), Held::Leaf(_))
+    });
     // The switch's state, read off its own type: whether a box scalar's
     // taker finishes its leaf.
-    let tier_2 = <Interval as topo::AtRestPolicy>::TAKE_FINISHES;
+    let tier_2 = <Sym<Interval> as topo::AtRestPolicy>::TAKE_FINISHES;
     assert_eq!(
-        matches!(body, Held::Leaf(_)),
-        tier_2,
-        "Interval: a gather of sweeps is a leaf exactly while the box scalars' leaf is tier 2"
+        is_leaf, tier_2,
+        "Sym<Interval>: a gather of sweeps is a leaf exactly while the box scalars' leaf is tier 2"
     );
     #[cfg(debug_assertions)]
     if tier_2 {
@@ -355,31 +347,64 @@ fn two_copies_in_one_place_are_found_overlapping_at_f64() {
     );
 }
 
-/// **What the census reads between carried members at plain `Interval`
-/// over the joint's box: undecided, in one place and apart alike.** The
-/// gather carries both copies finished; the census between them reads its
-/// residuals over the turned copy's box and escalates whether the copies
-/// overlap or stand 6 cm apart, so at this scalar it tells neither from
-/// the other (`work/boxfinish/the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart.md`).
+/// **What the census reads between carried members at `Sym<Interval>`
+/// over the joint's box: the overlap in one place, and nothing apart.**
+/// The gather carries both copies finished; the census between them
+/// reads its residuals over the turned copy's box. With the read door
+/// open (the shipped session) a margin definite at every member of the
+/// box is read on its expression, where the box's parameter cancels as
+/// in every member: with the copies in one place the census names their
+/// faces' interference (`SameSideInterference`), as it does at `f64`,
+/// beside findings it leaves undecided, and with them 6 cm apart it
+/// finds nothing. With the door shut each margin is read on its value,
+/// which reads the turned copy's box twice, and the census holds only
+/// undecided findings in both places, so it tells neither from the other
+/// (`work/boxfinish/the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart.md`).
+/// Red with the door shut in the shipped session.
 #[test]
-fn at_interval_the_census_between_carried_members_reads_undecided_in_one_place_and_apart() {
+fn at_the_pair_the_census_between_carried_members_finds_the_overlap_in_one_place_and_none_apart() {
     let tol = Tol::witness();
-    for (what, at_rest) in [("in one place", 0.03), ("apart", -0.03)] {
-        let (doc, _) = product(true, at_rest);
-        let ev: Evaluation<Interval> =
-            evaluate(&doc, None, &CancelToken::new(), &over_the_box(&doc), tol);
-        let census = editor_core::product_recorded(&doc, &ev, tol)
-            .map(|p| p.census)
-            .unwrap_or_else(|e| panic!("{what}: the product gathers: {e:?}"));
-        assert!(
-            !census.is_empty()
-                && census.iter().all(|f| matches!(
-                    f,
-                    topo::ValidationError::CensusEscalated { .. }
-                        | topo::ValidationError::CensusUndecidable { .. }
-                )),
-            "{what}: the census escalates and finds nothing definite: {census:?}"
-        );
+    let dials = editor_core::drive::SymbolicDials::default();
+    let mut shut = dials.rules;
+    shut.read_door = false;
+    let undecided = |f: &topo::ValidationError| {
+        matches!(
+            f,
+            topo::ValidationError::CensusEscalated { .. }
+                | topo::ValidationError::CensusUndecidable { .. }
+        )
+    };
+    for (door, rules) in [("open", dials.rules), ("shut", shut)] {
+        for (what, at_rest) in [("in one place", 0.03), ("apart", -0.03)] {
+            let (doc, _) = product(true, at_rest);
+            let census =
+                geom_core::sym::with_session_retry(dials.budget(), rules, dials.retry, || {
+                    let ev: Evaluation<Sym<Interval>> =
+                        evaluate(&doc, None, &CancelToken::new(), &over_the_box(&doc), tol);
+                    editor_core::product_recorded(&doc, &ev, tol).map(|p| p.census)
+                })
+                .0
+                .unwrap_or_else(|e| panic!("door {door}, {what}: the product gathers: {e:?}"));
+            let definite: Vec<_> = census.iter().filter(|f| !undecided(f)).collect();
+            match (door, what) {
+                ("open", "in one place") => assert!(
+                    !definite.is_empty()
+                        && definite.iter().all(|f| matches!(
+                            f,
+                            topo::ValidationError::SameSideInterference { .. }
+                        )),
+                    "door open, {what}: the census names the copies' interference: {census:?}"
+                ),
+                ("open", _) => assert!(
+                    census.is_empty(),
+                    "door open, {what}: the census finds nothing: {census:?}"
+                ),
+                _ => assert!(
+                    !census.is_empty() && definite.is_empty(),
+                    "door shut, {what}: the census escalates and finds nothing definite: {census:?}"
+                ),
+            }
+        }
     }
 }
 

@@ -162,7 +162,7 @@ fn parse<T: Decide>(surface: &Surface<f64>, spec: &Spec) -> Result<(), PropsErro
         .zip(0..)
         .map(|((e, a, b), i)| {
             topo::edge(
-                e.map_scalar(geom_core::lift::Stated(T::from_f64)),
+                e.fixture_at(geom_core::lift::Stated(T::from_f64)),
                 *a,
                 *b,
                 i,
@@ -170,7 +170,7 @@ fn parse<T: Decide>(surface: &Surface<f64>, spec: &Spec) -> Result<(), PropsErro
             )
         })
         .collect();
-    require_iso_rectangle(&surface.map_scalar(geom_core::lift::Embed), &edges, band())
+    require_iso_rectangle(&surface.fixture_at(geom_core::lift::Embed), &edges, band())
 }
 
 /// `spec` parses to `want` at `f64` and at the interval scalar.
@@ -422,7 +422,7 @@ fn a_cone_sector_through_its_apex_measures() {
             "the sector's iso parse at {scalar}"
         );
         assert_eq!(
-            curved_face_loops(&surface, &[&edges], true, band()).map(|_| ()),
+            curved_face_loops(&surface, &[&edges], geom_brep::FaceSense::ALONG, band()).map(|_| ()),
             Ok(()),
             "the sector's flux at {scalar}"
         );
