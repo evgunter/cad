@@ -1063,3 +1063,356 @@ fn a_ball_on_the_cones_axis_is_no_node_pairs_desync_in_every_order() {
         tol,
     );
 }
+
+// ---- review probe (probe branch only; never merged) ----
+
+fn probe_init(eps: f64) -> Tol {
+    geom_core::Tolerance::init(geom_core::Tolerance::with_eps(eps)).unwrap();
+    Tol::witness()
+}
+
+/// A cone like `K`: apex `(0, h, 0)`, opening along `−y`, seam on `−z`.
+fn probe_k(h: f64, alpha: f64, tol: Tol) -> (AtRestBody<f64>, Convex) {
+    cone(
+        Point3::new(0.0, h, 0.0),
+        -Vec3::unit_y(),
+        h,
+        alpha,
+        FRAC_PI_2,
+        tol,
+    )
+}
+
+/// The point of that cone's side on `+x` at axial distance `s` from the
+/// apex, its outward normal and its generator.
+fn probe_tangency(h: f64, alpha: f64, s: f64) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
+    (
+        Point3::new(s * alpha.tan(), h - s, 0.0),
+        Vec3::new(alpha.cos(), alpha.sin(), 0.0),
+        Vec3::new(alpha.sin(), -alpha.cos(), 0.0),
+    )
+}
+
+fn probe_rod_pose(
+    (h, alpha, s): (f64, f64, f64),
+    (r, theta, half, shift): (f64, f64, f64, f64),
+    motion: Option<Affine3<f64>>,
+    tol: Tol,
+) -> Pose {
+    let (q, n, g) = probe_tangency(h, alpha, s);
+    let axis = Vec3::unit_z() * theta.cos() + g * theta.sin();
+    let (kb, kc) = probe_k(h, alpha, tol);
+    let (rb, rc) = rod(q - n * r + axis * shift, axis, half, r, 2.5, tol);
+    let m = motion.unwrap_or_else(Affine3::identity);
+    Pose {
+        k: (place(&kb, &m, "K moved", tol), kc.moved(&m)),
+        other: (place(&rb, &m, "the rod moved", tol), rc.moved(&m)),
+        along: m.transform_vec(axis),
+        at: m.transform_point(q),
+        normal: m.transform_vec(n),
+        answers_partner: true,
+    }
+}
+
+fn probe_cone_pose(beta: f64, l: f64, psi: f64, tol: Tol) -> Pose {
+    let (q, n, g) = tangency();
+    let u = Vec3::unit_z() * psi.cos() + g * psi.sin();
+    let axis = u * beta.cos() - n * beta.sin();
+    let height = (1.0 + l) * beta.cos() + 2.3 * beta.sin() + 0.3;
+    Pose {
+        k: k(tol),
+        other: cone(q - u * l, axis, height, beta, 2.5, tol),
+        along: axis,
+        at: q,
+        normal: n,
+        answers_partner: false,
+    }
+}
+
+fn probe_ball_pose(r: f64, tol: Tol) -> Pose {
+    let (q, n, _) = tangency();
+    let centre = q - n * r;
+    Pose {
+        k: k(tol),
+        other: (
+            finished(
+                "the ball",
+                ball_poled_z(r, centre - Point3::origin(), tol),
+                tol,
+            ),
+            Convex::Ball { centre, r },
+        ),
+        along: Vec3::unit_z(),
+        at: q,
+        normal: n,
+        answers_partner: true,
+    }
+}
+
+fn probe_pose(which: u8, tol: Tol) -> Pose {
+    let a = 0.5f64.atan();
+    match which {
+        2 => probe_rod_pose((2.0, a, 1.0), (0.35, -0.3, 1.2, 0.0), None, tol),
+        3 => probe_rod_pose((2.0, a, 0.6), (0.08, 1.25, 0.9, 0.0), None, tol),
+        4 => probe_rod_pose((1.0, 1.0, 0.5), (0.3, 0.3, 1.2, 0.0), None, tol),
+        5 => probe_cone_pose(0.25, 1.5, -0.3, tol),
+        6 => probe_rod_pose(
+            (2.0, a, 1.0),
+            (0.2, -0.3, 1.0, 0.0),
+            Some(
+                Affine3::translation(Vec3::new(-0.4, 0.1, 0.2))
+                    * Affine3::rotation_about_axis(
+                        Point3::origin(),
+                        Vec3::new(-0.3, 1.0, 0.5),
+                        2.1,
+                    ),
+            ),
+            tol,
+        ),
+        7 => probe_rod_pose((2.0, a, 2.0), (0.2, 0.0, 1.0, 0.0), None, tol),
+        8 => probe_rod_pose((2.0, a, 2.0), (0.2, 0.6, 1.0, 0.0), None, tol),
+        9 => probe_rod_pose((2.0, a, 1.0), (0.2, 0.0, 1.0, 1.0), None, tol),
+        10 => probe_rod_pose((2.0, a, 2.0 - 1e-6), (0.2, 0.0, 1.0, 0.0), None, tol),
+        11 => probe_rod_pose((2.0, a, 2.0 - 1e-3), (0.2, 0.0, 1.0, 0.0), None, tol),
+        12 => probe_ball_pose(0.6, tol),
+        13 => probe_ball_pose(2.0, tol),
+        _ => rod_pose(0.0, None, tol),
+    }
+}
+
+/// The runs named, each read to a verdict line and none panicking.
+fn probe_runs(what: &str, pose: &Pose, runs: &[(&str, &str)], tol: Tol, out: &mut Vec<String>) {
+    let (kc, oc) = (pose.k.1, pose.other.1);
+    let fine = meet_volume(&kc, &oc, pose.along, 400);
+    let error = (fine - meet_volume(&kc, &oc, pose.along, 200)).abs();
+    let mut points = about_node(&kc, &oc, pose.at, pose.normal);
+    let about = points.len();
+    points.extend(kc.inside());
+    points.extend(oc.inside());
+    let ((ca, ra), (cb, rb)) = (kc.bound(), oc.bound());
+    let r = ra.max(rb);
+    let (lo, hi) = (
+        Point3::new(ca.x.min(cb.x), ca.y.min(cb.y), ca.z.min(cb.z)) - Vec3::new(r, r, r),
+        Point3::new(ca.x.max(cb.x), ca.y.max(cb.y), ca.z.max(cb.z)) + Vec3::new(r, r, r),
+    );
+    points.extend(crate::common::solid_truth::grid(lo, hi, 5));
+    for &(name, op) in runs {
+        let ((a, ac), (b, bc)) = if name == "K first" {
+            ((&pose.k.0, kc), (&pose.other.0, oc))
+        } else {
+            ((&pose.other.0, oc), (&pose.k.0, kc))
+        };
+        let label = format!("{what}, {name}, {op}");
+        let t0 = std::time::Instant::now();
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match op {
+            "∪" => topo::union(a, b, tol),
+            "∩" => topo::intersect(a, b, tol),
+            _ => topo::subtract(a, b, tol),
+        }));
+        let (v_want, truth): (f64, Box<Depth>) = match op {
+            "∪" => (
+                ac.volume() + bc.volume() - fine,
+                Box::new(move |p| ac.depth(p).max(bc.depth(p))),
+            ),
+            "∩" => (fine, Box::new(move |p| ac.depth(p).min(bc.depth(p)))),
+            _ => (
+                ac.volume() - fine,
+                Box::new(move |p| ac.depth(p).min(-bc.depth(p))),
+            ),
+        };
+        let verdict = match run {
+            Err(_) => "PANICKED in the boolean".to_owned(),
+            Ok(Err(e)) => {
+                let s = format!("{e:?}");
+                format!(
+                    "REFUSED{} {}",
+                    if kernel_invariant(&e) { "-DEFECT" } else { "" },
+                    s.chars().take(320).collect::<String>()
+                )
+            }
+            Ok(Ok(res)) => {
+                let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let Some(built) = res.body() else {
+                        return "BUILT-NO-MATERIAL".to_owned();
+                    };
+                    let body = &built.body;
+                    let tier3 = topo::validate_geometric(body, tol)
+                        .map(|_| ())
+                        .map_err(|e| format!("{e:?}"));
+                    let (v, pad) = measure(&label, body);
+                    let off = (v - v_want).abs() > pad + 4.0 * error;
+                    let got = answers(body, &*truth, (&kc, &oc), (&points, about), tol);
+                    let ok = !off && got.wrong.is_empty() && tier3.is_ok();
+                    format!(
+                        "BUILT-{} tier3={tier3:?} V={v} pad={pad:e} want={v_want} err={error:e} \
+                         dV={:e} asked={} unanswered={} among={:?} near={:?} near_in={} \
+                         near_out={} wrong={} {:?}",
+                        if ok { "OK" } else { "WRONG" },
+                        v - v_want,
+                        got.asked,
+                        got.unanswered,
+                        got.among,
+                        got.among_near,
+                        got.near_in,
+                        got.near_out,
+                        got.wrong.len(),
+                        &got.wrong[..got.wrong.len().min(4)]
+                    )
+                }));
+                checked.unwrap_or_else(|_| "BUILT-then-CHECK-PANICKED".to_owned())
+            }
+        };
+        let line = format!(
+            "[probe] {label} | {:.0}s | {verdict}",
+            t0.elapsed().as_secs_f64()
+        );
+        println!("{line}");
+        out.push(line);
+    }
+}
+
+const PROBE_ALL: [(&str, &str); 6] = [
+    ("K first", "∪"),
+    ("K first", "∩"),
+    ("K first", "∖"),
+    ("K second", "∪"),
+    ("K second", "∩"),
+    ("K second", "∖"),
+];
+const PROBE_TWO: [(&str, &str); 2] = [("K first", "∪"), ("K second", "∖")];
+const PROBE_THREE: [(&str, &str); 3] = [("K first", "∪"), ("K first", "∩"), ("K second", "∖")];
+
+fn probe_go(name: &str, which: &[u8], eps: f64, runs: &[(&str, &str)], mutant: u32) {
+    let tol = probe_init(eps);
+    let mut out = Vec::new();
+    for &w in which {
+        let pose = probe_pose(w, tol);
+        geom_brep::PROBE_MUT.store(mutant, core::sync::atomic::Ordering::Relaxed);
+        probe_runs(
+            &format!("{name} (pose {w}, eps {eps:e}, mutant {mutant})"),
+            &pose,
+            runs,
+            tol,
+            &mut out,
+        );
+        geom_brep::PROBE_MUT.store(0, core::sync::atomic::Ordering::Relaxed);
+    }
+    panic!("[probe-report] {name}\n{}", out.join("\n"));
+}
+
+#[test]
+fn probe_s_base() {
+    probe_go("base", &[0], 1e-9, &PROBE_TWO, 0);
+}
+#[test]
+fn probe_s_mut10() {
+    probe_go("mutant arcs opposite", &[0], 1e-9, &PROBE_TWO, 10);
+}
+#[test]
+fn probe_s_mut11() {
+    probe_go("mutant node nudged", &[0], 1e-9, &PROBE_TWO, 11);
+}
+#[test]
+fn probe_s_mut16() {
+    probe_go("mutant one run", &[0], 1e-9, &PROBE_TWO, 16);
+}
+#[test]
+fn probe_s_mut17() {
+    probe_go("mutant line-1 ray sense", &[0], 1e-9, &PROBE_TWO, 17);
+}
+#[test]
+fn probe_s_mut19() {
+    probe_go("mutant arcs adjacent", &[0], 1e-9, &PROBE_TWO, 19);
+}
+#[test]
+fn probe_s_p2_1e9() {
+    probe_go("rod r.35 th-.3", &[2], 1e-9, &PROBE_ALL, 0);
+}
+#[test]
+fn probe_s_p3_1e9() {
+    probe_go("rod r.08 th1.25 s.6", &[3], 1e-9, &PROBE_ALL, 0);
+}
+#[test]
+fn probe_s_p4_1e9() {
+    probe_go("wide cone, rod r.3 th.3", &[4], 1e-9, &PROBE_ALL, 0);
+}
+#[test]
+fn probe_s_p5_1e9() {
+    probe_go("narrow cone .25", &[5], 1e-9, &PROBE_ALL, 0);
+}
+#[test]
+fn probe_s_p6_1e9() {
+    probe_go("moved rod th-.3", &[6], 1e-9, &PROBE_ALL, 0);
+}
+#[test]
+fn probe_s_p2_1e6() {
+    probe_go("rod r.35 th-.3", &[2], 1e-6, &PROBE_ALL, 0);
+}
+#[test]
+fn probe_s_p3_1e6() {
+    probe_go("rod r.08 th1.25 s.6", &[3], 1e-6, &PROBE_ALL, 0);
+}
+#[test]
+fn probe_s_p4_1e6() {
+    probe_go("wide cone, rod r.3 th.3", &[4], 1e-6, &PROBE_ALL, 0);
+}
+#[test]
+fn probe_s_p5_1e6() {
+    probe_go("narrow cone .25", &[5], 1e-6, &PROBE_ALL, 0);
+}
+#[test]
+fn probe_s_p6_1e6() {
+    probe_go("moved rod th-.3", &[6], 1e-6, &PROBE_ALL, 0);
+}
+#[test]
+fn probe_s_p2_1e12() {
+    probe_go("rod r.35 th-.3", &[2], 1e-12, &PROBE_TWO, 0);
+}
+#[test]
+fn probe_s_p4_1e12() {
+    probe_go(
+        "wide cone, rod r.3 th.3",
+        &[4],
+        1e-12,
+        &[("K first", "∪")],
+        0,
+    );
+}
+#[test]
+fn probe_s_rim_z() {
+    probe_go(
+        "node on K's base rim, rod along z",
+        &[7],
+        1e-9,
+        &PROBE_THREE,
+        0,
+    );
+}
+#[test]
+fn probe_s_rim_turned() {
+    probe_go(
+        "node on K's base rim, rod at 0.6",
+        &[8],
+        1e-9,
+        &PROBE_TWO,
+        0,
+    );
+}
+#[test]
+fn probe_s_end_rim() {
+    probe_go("node on the rod's end rim", &[9], 1e-9, &PROBE_THREE, 0);
+}
+#[test]
+fn probe_s_near_rim() {
+    probe_go(
+        "node 1e-6 and 1e-3 from K's base rim",
+        &[10, 11],
+        1e-9,
+        &PROBE_TWO,
+        0,
+    );
+}
+#[test]
+fn probe_s_balls() {
+    probe_go("balls R .6 and 2", &[12, 13], 1e-9, &PROBE_TWO, 0);
+}
