@@ -77,7 +77,7 @@ pub(super) struct FinishOut<T: geom_core::Real> {
 pub(super) fn kept_side(op: BooleanOp, operand: Operand) -> SideCode {
     match (op, operand) {
         (BooleanOp::Union, _) => SideCode::Out,
-        (BooleanOp::Intersect, _) => SideCode::In,
+        (BooleanOp::Intersect, _) => SideCode::Out,
         (BooleanOp::Subtract, Operand::A) => SideCode::Out,
         (BooleanOp::Subtract, Operand::B) => SideCode::In,
     }
