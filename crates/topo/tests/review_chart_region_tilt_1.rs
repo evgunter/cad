@@ -43,3 +43,47 @@ fn a_full_wall_pair_logs_alike_at_a_zero_width_box() {
     }
     assert!(parted.is_empty(), "{parted:?}");
 }
+
+/// Two flush tops, B longer than A by `g`: the walk meets a shared
+/// boundary and the interior witness answers.
+macro_rules! flush {
+    ($t:ty, $label:expr, $len:expr) => {{
+        use geom_core::{Point3, Real};
+        let make = |l: $t| {
+            let mut b = Body::<$t>::new();
+            let at = |x: f64, y: f64, z: f64| {
+                let p = Point3::new(x, y, z).map(<$t>::from_f64);
+                Point3::new(if x == 0.0 { p.x } else { l }, p.y, p.z)
+            };
+            let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+            let ops = topo::test_support::prism_ops(&mut b, &square, (0.0, 1.0), at, topo::test_support::FaceGeometry::Certified, Tol::witness());
+            (b, ops.seed.face)
+        };
+        let ((a, fa), (b, fb)) = (make(<$t>::from_f64(1.0)), make($len));
+        let bracket = Bracket::open();
+        let got = glued_pair_overlap(&a, fa, &b, fb, CarrierPremise::Decided, Band::linear(Tol::witness()).unwrap());
+        let log = bracket.finish();
+        let v: Vec<String> = log.verdicts.iter().map(|v| format!("{}:{:?}", v.predicate, v.sign)).collect();
+        let e: Vec<String> = log.escalations.iter().map(|e| format!("{:?}", e.source.predicate)).collect();
+        println!("PROBE {}: {got:?} n={} escalations={e:?}", $label, v.len());
+        let r: Read = (format!("{got:?}"), v, e);
+        r
+    }};
+}
+
+#[test]
+fn a_flush_pair_the_witness_answers_certifies_over_a_box() {
+    let nominal = flush!(f64, "f64 g=1e-3", 1.0 + 1e-3);
+    let mut bad = Vec::new();
+    for (lo, hi) in [(5e-4, 1.5e-3), (0.0, 2e-3), (5e-9, 2e-3)] {
+        let budget = geom_core::sym::SymBudget { max_terms: 256, max_degree: 16 };
+        let (s, _) = geom_core::sym::with_session(budget, || {
+            let l = Sym::param_over(
+                geom_core::sym::ParamSymbol::new(test_utils::symbol_id("review_9751_len")),
+                Interval::from_bounds(1.0 + lo, 1.0 + hi), 1.0 + lo, 1.0 + hi);
+            flush!(Sym<Interval>, format!("Sym g in [{lo:e},{hi:e}]"), l)
+        });
+        if s != nominal { bad.push(format!("[{lo:e},{hi:e}] {} n={} vs {} esc={:?}", s.0, s.1.len(), nominal.1.len(), s.2)); }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}

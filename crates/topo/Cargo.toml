@@ -123,3 +123,7 @@ topo = { path = ".", features = ["sweep-testing", "test-support"] }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "review_tilt"
+path = "tests/review_chart_region_tilt_1.rs"
