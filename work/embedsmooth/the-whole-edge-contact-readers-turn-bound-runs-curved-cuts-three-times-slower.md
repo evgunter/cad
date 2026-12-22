@@ -37,4 +37,4 @@ Twelve stack samples of the donut row at `cee484d9fd`, taken over half a minute,
 
 ## What it costs main
 
-The nightly's 1e-12 legs stop at their 105-minute budget: on 12-22 shards 1, 2 and 5 of 5 stopped with 2,936 of 5,014, 2,982 of 5,006 and 2,954 of 4,983 tests run, so some 6,100 rows went unread at that ε, and each leg reports the rows it was running as failed (seven of them were filed as reds). On 12-19 every 1e-12 leg finished. PR 9610's and PR 9656's reds aside, this is most of what grew between those nights.
+The nightly's 1e-12 legs stop at their 105-minute budget: on 12-22 shards 1, 2 and 5 of 5 stopped with 2,936 of 5,014, 2,982 of 5,006 and 2,954 of 4,983 tests run, so some 6,100 rows went unread at that ε, and each leg reports the rows it was running as failed (seven of them were filed as reds). On 12-19 every 1e-12 leg finished. This is not the whole of what grew: on 12-20, before this merge, shards 2 and 3 of 5 already stopped at the budget (3,383 of 4,897 and 4,062 of 4,913 run), on SCALAR's `every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled` and on what grew between 12-19 and 12-20.
