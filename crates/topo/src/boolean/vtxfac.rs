@@ -2453,7 +2453,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     // are opposed A's turn is B's reversed, so each run starts at the
     // germ it ends at in B's, the tree's facing names A's start as it
     // names B's, and the run lies in B's material.
-    let run_side = if normals_agree {
+    let run_side = if !normals_agree {
         NewVertexSide::Above
     } else {
         NewVertexSide::Below
@@ -2565,7 +2565,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 piercing: Operand::A,
                 point,
                 normal: ring_normal,
-                strut_side: NewVertexSide::Below,
+                strut_side: NewVertexSide::Above,
                 runs: run_germs
                     .iter()
                     .enumerate()
@@ -3431,7 +3431,7 @@ pub(super) fn node_runs<T: geom_core::Real>(
     // `i` to ray `i + 1`.
     let run = |i: usize| {
         let (x, y) = (i, (i + 1) % 4);
-        if b_along { (y, x) } else { (x, y) }
+        if !b_along { (y, x) } else { (x, y) }
     };
     node_run_sectors(node, a_along).map(run)
 }
