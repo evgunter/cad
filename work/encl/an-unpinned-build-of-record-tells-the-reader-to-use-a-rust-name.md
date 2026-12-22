@@ -9,8 +9,10 @@ opened: 2026-12-22
 
 `BindingViolation`'s `Unpinned { refusal: None }` arm
 (`crates/editor-core/src/stackup.rs:355`) says "evaluate it with
-`EvalOptions::pin`". That is a Rust name, and the sentence also reaches
-readers who hold no Rust (Python's `str()` of the refusal). It is the one
+`EvalOptions::pin`". That is a Rust name in a
+sentence a person reads. Today only Rust callers reach it (`pncad`
+re-exports the sensitivity driver; the Python bindings and the viewer do
+not name it), so nobody without the Rust API sees it yet. It is the one
 string literal a grep for `Recourse` and `…Config::` / `…Options::` finds
 in `crates/*/src`; a name spliced in through a format argument would not
 be found that way.

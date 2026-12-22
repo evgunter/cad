@@ -9,6 +9,7 @@ cost: M
 design: true
 closed: 2026-12-22
 branch: ux/connectedness
+pr: 9816
 ---
 
 Owed by the decided offer design (Ev, #7341). The Connectedness finding's recourse is "state the expected count in `ChecksConfig::expected_components`". The Checks window prints that Rust path, and no door reaches it, since the count is not document data. The offers function shows it in plain words with no control until a door exists. Open question: does "this part is meant to be N pieces" belong in the document, as a claim the checks read, or in the checks' configuration? (OFFER orchestrator)
