@@ -210,6 +210,27 @@ pub(crate) fn tube_ladder(extent: f64, band: Band) -> impl Iterator<Item = f64> 
 /// `CurveCertData::with_breaks`).
 pub const SSI_CERT_SPANS: usize = 32;
 
+/// **How a chart tube's chain is laid over its pcurve's spans**
+/// ([`SsiTube::Chart`], [`chart_tube`]): the layout that proved the
+/// certificate, which every reader rebuilds, so the region proved is
+/// the region banked.
+///
+/// Limb 3 lays [`ChartLayout::Runs`] first, the cheaper chain, and lays
+/// [`ChartLayout::Spans`] where a refusal the layout can change answers
+/// on runs ([`chart_ladder`], and the spline × implicit carry through
+/// [`chart_reproved_per_span`]): a run's axis-aligned window over a
+/// sloped run reaches farther sideways than its spans' windows do, so a
+/// neighbouring arc or the partner's band can meet it where it meets no
+/// span's window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChartLayout {
+    /// One window per run of consecutive spans whose hull stays within
+    /// its graded pad ([`RUN_EXTENT_PADS`]).
+    Runs,
+    /// One window per span.
+    Spans,
+}
+
 /// The region limb 3 proved one-arc-ness over, by the kind of tube
 /// that proved it.
 ///
@@ -258,6 +279,9 @@ pub enum SsiTube<T> {
         /// the end that the node's own reading holds, the chain's last
         /// box ([`chart_tube`]); `None` at any other end.
         nodes: [Option<(f64, f64)>; 2],
+        /// How the chain is laid over the pcurve's spans: the layout
+        /// that proved it, which every reader rebuilds ([`chart_tube`]).
+        layout: ChartLayout,
     },
     /// The two-chart arm (NURBS × NURBS): a per-span chain of ℝ⁴ boxes,
     /// each the product of the two pcurves' span windows, padded per
@@ -309,11 +333,13 @@ impl<T> SsiTube<T> {
                 pad_u,
                 pad_v,
                 nodes,
+                layout,
             } => SsiTube::Chart {
                 rung: f(rung),
                 pad_u: f(pad_u),
                 pad_v: f(pad_v),
                 nodes,
+                layout,
             },
             Self::TwoChart { rung, pad_a, pad_b } => SsiTube::TwoChart {
                 rung: f(rung),
@@ -2428,6 +2454,7 @@ pub(crate) fn chart_tube<T: geom_core::CertifiedBounds>(
     pcurve: &NurbsCurve2<T>,
     pad: (f64, f64),
     nodes: NodeHalves,
+    layout: ChartLayout,
 ) -> Option<Vec<ChartWindow>> {
     let hulls = span_hulls(pcurve)?;
     let at = |end: usize| pcurve_end(pcurve, &hulls, end);
@@ -2493,7 +2520,7 @@ pub(crate) fn chart_tube<T: geom_core::CertifiedBounds>(
         let (mut hull, mut ends) = (hulls[k].hull, hulls[k].ends);
         let mut pads = padded(hull);
         let mut m = k + 1;
-        while m < n && node_at(m).is_none() {
+        while layout == ChartLayout::Runs && m < n && node_at(m).is_none() {
             let grown = hull.join(hulls[m].hull);
             let p = padded(grown);
             if grown.u.1 - grown.u.0 > RUN_EXTENT_PADS * p.0
@@ -2675,13 +2702,13 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
     pcurve: &NurbsCurve2<T>,
     boxes: &NurbsBoxes<'_, T>,
     phi: impl Into<ChartPhi<'p>>,
-    (rung, pad, nodes): (f64, (f64, f64), NodeHalves),
+    (rung, pad, nodes, layout): (f64, (f64, f64), NodeHalves, ChartLayout),
     (ends, band): ([Box3; 2], Band),
 ) -> Result<Option<Rung>, SsiError> {
     #[cfg(test)]
     tests::CHART_PROBES.with(|n| n.set(n.get() + 1));
     let phi = phi.into();
-    let Some(windows) = chart_tube(pcurve, pad, nodes) else {
+    let Some(windows) = chart_tube(pcurve, pad, nodes, layout) else {
         return Ok(None);
     };
     // `chart_tube` has read every span's hull, so this reads.
@@ -2701,6 +2728,7 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
         pad_u: pad.0,
         pad_v: pad.1,
         nodes,
+        layout,
     };
     let mut worst: Option<Clearance> = None;
     let mut probed = Vec::with_capacity(windows.len());
@@ -3279,6 +3307,113 @@ impl core::fmt::Display for OneArcRefusal {
 ///
 /// A narrower rung is the more specific reading of the same carrier, so
 /// it speaks over every wider one.
+/// **The chart arm's ladder, runs first** ([`ChartLayout`]): limb 3's
+/// ladder ([`limb_three`]) over the chain laid as runs of spans, and
+/// where that refuses with a refusal the layout can change
+/// ([`layout_can_change`]), the whole ladder again over a window per
+/// span, whose answer, proof or refusal, is the certificate's. A rung
+/// that certifies records the layout that proved it.
+fn chart_ladder<T: Decide>(
+    (widest, extent): (f64, T),
+    band: Band,
+    mut probe: impl FnMut(f64, ChartLayout) -> Result<Option<Rung>, SsiError>,
+) -> Result<(Rung, T), SsiError> {
+    match limb_three((widest, extent), band, |radius| {
+        probe(radius, ChartLayout::Runs)
+    }) {
+        Err(e) if layout_can_change(&e) => {
+            #[cfg(test)]
+            tests::LADDER_FALLBACKS.with(|n| n.set(n.get() + 1));
+            limb_three((widest, extent), band, |radius| {
+                probe(radius, ChartLayout::Spans)
+            })
+        }
+        answered => answered,
+    }
+}
+
+/// Whether a chart ladder's refusal can answer otherwise over another
+/// layout of its chain ([`chart_ladder`]). Two cannot:
+///
+/// - [`SsiError::TubeLadderEmpty`]: every rung fell below the floor,
+///   decided from the extent and the band before any chain is laid;
+/// - [`super::TubeDegeneracy::PcurveTangentUnusable`]: read at every
+///   span midpoint before any window ([`probe_tube_chart`]), so the same
+///   for any layout.
+///
+/// Every other refusal reads the windows (their margins, their one-arc
+/// walk, the clearance they leave), so a window per span may answer it.
+fn layout_can_change(e: &SsiError) -> bool {
+    !matches!(
+        e,
+        SsiError::TubeLadderEmpty { .. }
+            | SsiError::TubeDegenerate(super::TubeDegeneracy::PcurveTangentUnusable)
+    )
+}
+
+/// **A chart-lane certificate laid as runs, re-proved over a window per
+/// span** at the rung, pads and node boxes it records
+/// ([`ChartLayout`]): the chart probe ([`probe_tube_chart`]) over the
+/// wall `net` against the partner's `form`, judged as [`limb_three`]
+/// judges a rung, the certificate's tube, box count and transversality
+/// replaced by the new proof's and its first two limbs kept. The spline
+/// × implicit carry asks it where a refusal the layout can change meets
+/// an arc certified on runs.
+///
+/// `None` where the certificate is no chart tube laid as runs, the
+/// branch carries no wall pcurve, or the re-proof does not certify:
+/// the carry then refuses as it did.
+pub(crate) fn chart_reproved_per_span(
+    branch: &super::SsiBranch,
+    net: &NurbsSurface<f64>,
+    form: &super::residual::ImplicitForm,
+    extent: f64,
+    band: Band,
+) -> Option<SsiCertificate<f64>> {
+    let cert = branch.certificate;
+    let SsiTube::Chart {
+        rung,
+        pad_u,
+        pad_v,
+        nodes,
+        layout: ChartLayout::Runs,
+    } = cert.tube
+    else {
+        return None;
+    };
+    let pcurve = branch.pcurve_b.as_ref()?;
+    let (_, (t0, t1)) = crate::carrier_net::carrier_span(&branch.carrier, branch.params);
+    let ends = [t0, t1].map(|t| {
+        let p = branch.carrier.eval(t);
+        Box3 {
+            x: Interval::from_certified(p.x),
+            y: Interval::from_certified(p.y),
+            z: Interval::from_certified(p.z),
+        }
+    });
+    #[cfg(test)]
+    tests::CARRY_REPROOFS.with(|n| n.set(n.get() + 1));
+    let probed = probe_tube_chart(
+        pcurve,
+        &NurbsBoxes::new(net),
+        ChartPhi(form),
+        (rung, (pad_u, pad_v), nodes, ChartLayout::Spans),
+        (ends, band),
+    )
+    .ok()??;
+    let clearance = probed.clearance?;
+    if clearance.clear().is_none() || !matches!(probed.one_arc, Some(Ok(()))) {
+        return None;
+    }
+    let transversality = tube_transversality(clearance, extent, (probed.boxes, None), band).ok()?;
+    Some(SsiCertificate {
+        tube: probed.tube,
+        tube_transversality: transversality,
+        tube_boxes: probed.boxes,
+        ..cert
+    })
+}
+
 fn limb_three<T: Decide>(
     (widest, extent): (f64, T),
     band: Band,
@@ -3895,7 +4030,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 let form = chart_partner_form(partner)?;
                 let phi = ChartPhi(&form);
                 let nodes = node_ends(p, n, &form, band);
-                limb_three((widest, extent), band, |radius| {
+                chart_ladder((widest, extent), band, |radius, layout| {
                     // The pad per axis: the rung ÷ the operand's minted chart
                     // speed along that axis. The padded windows are the
                     // proved region and the certificate records them; the
@@ -3903,7 +4038,13 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                     // region (a window's corner can sit farther than the rung
                     // from the carrier).
                     let pad = n.speeds().pad(radius);
-                    probe_tube_chart(p, n.boxes(), phi, (radius, pad, nodes), (ends, band))
+                    probe_tube_chart(
+                        p,
+                        n.boxes(),
+                        phi,
+                        (radius, pad, nodes, layout),
+                        (ends, band),
+                    )
                 })?
             }
             (SsiOperand::Nurbs(na), SsiOperand::Nurbs(nb)) => {
@@ -4304,6 +4445,14 @@ mod tests {
     std::thread_local! {
         /// Chart-lane tube probes run on this thread (one per rung).
         pub(super) static CHART_PROBES: core::cell::Cell<usize> =
+            const { core::cell::Cell::new(0) };
+        /// Chart ladders re-run over a window per span on this thread
+        /// ([`super::chart_ladder`]).
+        pub(super) static LADDER_FALLBACKS: core::cell::Cell<usize> =
+            const { core::cell::Cell::new(0) };
+        /// Chart certificates re-proved over a window per span on this
+        /// thread ([`super::chart_reproved_per_span`]).
+        pub(super) static CARRY_REPROOFS: core::cell::Cell<usize> =
             const { core::cell::Cell::new(0) };
     }
 
@@ -4772,7 +4921,12 @@ mod tests {
                 &u_line(),
                 &NurbsBoxes::new(&unit_patch()),
                 &plane_at(on_line(), normal),
-                (0.0, (0.01, 0.01), [None, None]),
+                (
+                    0.0,
+                    (0.01, 0.01),
+                    [None, None],
+                    crate::ssi::ChartLayout::Runs,
+                ),
                 at_ends(),
             )
             .expect("the unit patch's chart is not degenerate")
@@ -4929,7 +5083,12 @@ mod tests {
                 &pcurve,
                 &NurbsBoxes::new(&unit_patch()),
                 &plane_at(on_line(), normal),
-                (0.0, (0.01, 0.01), [None, None]),
+                (
+                    0.0,
+                    (0.01, 0.01),
+                    [None, None],
+                    crate::ssi::ChartLayout::Runs,
+                ),
                 at_ends(),
             );
             assert!(
@@ -4961,7 +5120,12 @@ mod tests {
                 &u_line(),
                 &NurbsBoxes::new(&point_patch),
                 &plane_at(on_line(), normal),
-                (0.0, (0.01, 0.01), [None, None]),
+                (
+                    0.0,
+                    (0.01, 0.01),
+                    [None, None],
+                    crate::ssi::ChartLayout::Runs,
+                ),
                 at_ends(),
             );
             assert!(
@@ -5000,7 +5164,12 @@ mod tests {
                 &u_line(),
                 &NurbsBoxes::new(&ridge),
                 &plane_at(on_line(), normal),
-                (0.0, (0.01, 0.01), [None, None]),
+                (
+                    0.0,
+                    (0.01, 0.01),
+                    [None, None],
+                    crate::ssi::ChartLayout::Runs,
+                ),
                 at_ends(),
             );
             assert!(
@@ -5031,7 +5200,12 @@ mod tests {
                 &still,
                 &NurbsBoxes::new(&unit_patch()),
                 &plane_at(on_line(), normal),
-                (0.0, (0.01, 0.01), [None, None]),
+                (
+                    0.0,
+                    (0.01, 0.01),
+                    [None, None],
+                    crate::ssi::ChartLayout::Runs,
+                ),
                 at_ends(),
             );
             assert!(
@@ -5042,6 +5216,102 @@ mod tests {
                     ))
                 ),
                 "a pcurve with no tangent answered {verdict:?} instead of refusing by name"
+            );
+        }
+
+        /// **A ladder that refuses on runs at every rung is laid again
+        /// per span, and certifies there, recording the layout.** A rod
+        /// of radius 2.4 mm lying 0.69 mm over the flat unit patch along
+        /// the diagonal cuts it in two lines 4.6 mm apart; the pcurve is
+        /// one of them, 500 spans each 0.1 mm along `u`. The ladder's
+        /// rungs run from 1 cm to its floor of 1.25 mm (eight band zeros
+        /// of 0.1 mm). A window reaching past the midline between the two
+        /// lines reads a transverse gradient that changes sign there, so
+        /// the rung refuses. An axis-aligned window about a diagonal
+        /// reaches `√2·pad` across it per span, and up to `(3/√2)·pad`
+        /// about a run as long as its pad: at the floor 1.77 mm per span,
+        /// short of the midline's 2.3 mm, and 2.65 mm per run, past it. So
+        /// runs refuse at every rung, and spans certify at the floor.
+        ///
+        /// Red against: no ladder fallback (the runs' refusal stands); a
+        /// fallback that records runs.
+        #[test]
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            clippy::cast_precision_loss
+        )]
+        fn a_ladder_refusing_on_runs_certifies_per_span_and_records_it() {
+            use super::super::{ChartLayout, chart_ladder, limb_three, tests::LADDER_FALLBACKS};
+
+            let (c, r) = (0.0023_f64, 0.0024_f64);
+            let s2 = 2f64.sqrt();
+            let (bm, h) = (0.05, (r * r - c * c).sqrt());
+            let ba = bm - c * s2;
+            let rod = geom::Surface::Cylinder {
+                frame: geom::Frame::new(
+                    geom_core::Point3::new(0.0, bm, h),
+                    Vec3::new(1.0, 1.0, 0.0) * (1.0 / s2),
+                    Vec3::new(0.0, 0.0, 1.0),
+                ),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+            };
+            let form =
+                crate::ssi::certify::chart_partner_form(&rod).expect("a cylinder has a form");
+            let (u0, u1, n) = (0.40, 0.45, 500usize);
+            let us: Vec<f64> = (0..=n)
+                .map(|k| u0 + (u1 - u0) * k as f64 / n as f64)
+                .collect();
+            let mut knots = vec![0.0];
+            knots.extend(us.iter().map(|&u| (u - u0) / (u1 - u0)));
+            knots.push(1.0);
+            let pc = NurbsCurve2::new(
+                geom_core::spline::Knots::from(KnotVector::clamped(knots, 1).expect("valid knots"))
+                    .fixture_at(geom_core::Real::from_f64),
+                us.iter().map(|&u| Point2::new(iv(u), iv(u + ba))).collect(),
+                vec![geom_core::Real::one(); n + 1],
+            )
+            .expect("a pcurve a caller can build");
+            let at = |u: f64| Box3 {
+                x: Interval::from_bounds(u, u),
+                y: Interval::from_bounds(u + ba, u + ba),
+                z: Interval::from_bounds(0.0, 0.0),
+            };
+            let band = geom_core::Band::new(1e-4, 1e-3).expect("a valid band");
+            let patch = unit_patch();
+            let boxes = NurbsBoxes::new(&patch);
+            let phi = crate::ssi::enclose::ChartPhi(&form);
+            let probe = |radius: f64, layout| {
+                probe_tube_chart(
+                    &pc,
+                    &boxes,
+                    phi,
+                    (radius, (radius, radius), [None, None], layout),
+                    ([at(u0), at(u1)], band),
+                )
+            };
+            let on_runs = limb_three((0.08, 1.0f64), band, |radius| {
+                probe(radius, ChartLayout::Runs)
+            });
+            assert!(on_runs.is_err(), "runs refuse at every rung: {on_runs:?}");
+            LADDER_FALLBACKS.with(|k| k.set(0));
+            let (rung, _) = chart_ladder((0.08, 1.0f64), band, probe)
+                .expect("the ladder laid per span certifies");
+            assert_eq!(
+                LADDER_FALLBACKS.with(core::cell::Cell::get),
+                1,
+                "the fallback ran once"
+            );
+            assert!(
+                matches!(
+                    rung.tube,
+                    crate::ssi::SsiTube::Chart {
+                        layout: ChartLayout::Spans,
+                        ..
+                    }
+                ),
+                "the certificate records the layout that proved it: {:?}",
+                rung.tube
             );
         }
 
@@ -5073,7 +5343,13 @@ mod tests {
                 vec![geom_core::Real::one(); 5],
             )
             .expect("a pcurve a caller can build");
-            let runs = chart_tube(&pc, (0.25, 0.25), [None, None]).expect("certified hulls");
+            let runs = chart_tube(
+                &pc,
+                (0.25, 0.25),
+                [None, None],
+                crate::ssi::ChartLayout::Runs,
+            )
+            .expect("certified hulls");
             assert!(
                 runs.len() == 1 && runs[0].mid == 1.0,
                 "the two spans are one run, its middle on the knot: {runs:?}"
@@ -5098,7 +5374,7 @@ mod tests {
                     &pc,
                     &NurbsBoxes::new(&unit_patch()),
                     &plane_at(on_line(), normal),
-                    (0.0, (pad, pad), [None, None]),
+                    (0.0, (pad, pad), [None, None], crate::ssi::ChartLayout::Runs),
                     ([at(0.1), at(0.3)], band),
                 );
                 assert!(
@@ -5558,7 +5834,13 @@ mod tests {
         )
         .unwrap();
         let (pad_u, pad_v) = (0.125, 0.375);
-        let windows = chart_tube(&pc, (pad_u, pad_v), [None, None]).expect("certified hulls");
+        let windows = chart_tube(
+            &pc,
+            (pad_u, pad_v),
+            [None, None],
+            crate::ssi::ChartLayout::Runs,
+        )
+        .expect("certified hulls");
         assert_eq!(windows.len(), 1, "one span, one window");
         let w = windows[0];
         let got = [w.rect.u.0, w.rect.u.1, w.rect.v.0, w.rect.v.1, w.mid].map(f64::to_bits);
@@ -5595,7 +5877,13 @@ mod tests {
             vec![geom_core::Real::one(); 9],
         )
         .unwrap();
-        let wide = chart_tube(&pc, (0.25, 0.25), [None, None]).expect("certified hulls");
+        let wide = chart_tube(
+            &pc,
+            (0.25, 0.25),
+            [None, None],
+            crate::ssi::ChartLayout::Runs,
+        )
+        .expect("certified hulls");
         let ends: Vec<(f64, f64)> = wide.iter().map(|w| w.ends).collect();
         assert_eq!(
             ends,
@@ -5613,7 +5901,13 @@ mod tests {
             first.rect,
             first.mid
         );
-        let narrow = chart_tube(&pc, (0.05, 0.05), [None, None]).expect("certified hulls");
+        let narrow = chart_tube(
+            &pc,
+            (0.05, 0.05),
+            [None, None],
+            crate::ssi::ChartLayout::Runs,
+        )
+        .expect("certified hulls");
         assert_eq!(
             narrow.iter().map(|w| w.ends).collect::<Vec<_>>(),
             (0..8)
@@ -5659,7 +5953,13 @@ mod tests {
         )
         .unwrap();
         let pad = (0.5, 0.15);
-        let ws = chart_tube(&pc, pad, [None, Some((0.05, 0.05))]).expect("certified hulls");
+        let ws = chart_tube(
+            &pc,
+            pad,
+            [None, Some((0.05, 0.05))],
+            crate::ssi::ChartLayout::Runs,
+        )
+        .expect("certified hulls");
         let ends: Vec<(f64, f64)> = ws.iter().map(|w| w.ends).collect();
         let mut want = vec![(0.0, 2.0)];
         want.extend((2..9).map(|k| (f64::from(k), f64::from(k + 1))));
@@ -5748,7 +6048,7 @@ mod tests {
                 (r[3] < 0.3).then(|| (step * (1.5 + r[4]), step * (1.5 + r[5]))),
             ];
             let hulls = span_hulls(&pc).unwrap();
-            let Some(ws) = chart_tube(&pc, pad, nodes) else {
+            let Some(ws) = chart_tube(&pc, pad, nodes, crate::ssi::ChartLayout::Runs) else {
                 continue;
             };
             cases += 1;
@@ -5888,6 +6188,7 @@ mod tests {
                 pad_u,
                 pad_v,
                 nodes,
+                layout,
             } = b.certificate.tube
             else {
                 panic!(
@@ -5927,7 +6228,7 @@ mod tests {
                 pc,
                 &NurbsBoxes::new(&wall),
                 &crate::ssi::residual::ImplicitForm::of(&plane).unwrap(),
-                (rung, (pad_u, pad_v), nodes),
+                (rung, (pad_u, pad_v), nodes, layout),
                 ends,
             )
             .unwrap()
@@ -5961,7 +6262,7 @@ mod tests {
                 pc,
                 &NurbsBoxes::new(&wall),
                 &crate::ssi::residual::ImplicitForm::of(&plane).unwrap(),
-                (rung, (folded, folded), nodes),
+                (rung, (folded, folded), nodes, layout),
                 ends,
             )
             .unwrap();
@@ -5984,7 +6285,7 @@ mod tests {
             );
 
             // Accounting banks the probe's windows, bit for bit.
-            let probed: Vec<_> = chart_tube(pc, (pad_u, pad_v), [None, None])
+            let probed: Vec<_> = chart_tube(pc, (pad_u, pad_v), [None, None], layout)
                 .expect("a certified pcurve's hulls are certified")
                 .into_iter()
                 .map(|w| w.rect)

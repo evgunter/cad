@@ -1285,6 +1285,7 @@ fn hand_built(
                 pad_u: 0.01,
                 pad_v: 0.01,
                 nodes: node,
+                layout: crate::ssi::ChartLayout::Runs,
             },
             tube_transversality: 1.0,
             tube_boxes: 3,

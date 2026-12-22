@@ -13,8 +13,8 @@ use super::super::carry_rows::{band, pt, rod, rod_arcs, wall};
 use super::super::{Bracketed, SplineImplicitPose};
 use super::{Enclosure, Listed, Stand, apart, stand};
 use crate::pair_section::{
-    CarriedComponent, CarryError, CarryRefusal, ComponentEnds, ComponentShape, PadBox, PadsStop,
-    TubeRun,
+    CarriedComponent, CarryError, CarryRefusal, ClassCarrier, ComponentEnds, ComponentShape,
+    PadBox, PadsStop, TubeRun,
 };
 use crate::ssi::enclose::Box3;
 use crate::ssi::residual::ImplicitForm;
@@ -68,6 +68,47 @@ fn rects(arcs: &[Listed<'_>]) -> Vec<crate::ssi::exhaust::UvRect> {
 /// The arc's component, carried.
 fn carried(arc: &Listed<'_>, b: &SsiBranch) -> CarriedComponent<f64> {
     cells(arc).carried(b, open()).expect("the arc carries")
+}
+
+/// The two lines carried through the section's carry
+/// ([`super::super::carried_section`], with its fallback), and the
+/// branches as the carry left them; panics on a line that does not
+/// carry, or one whose carried certificate is not its branch's.
+fn carried_lines(
+    net: &NurbsSurface<f64>,
+    partner: Bracketed<'_>,
+    lines: [SsiBranch; 2],
+    band: Band,
+    what: &str,
+) -> (Vec<SsiBranch>, Vec<CarriedComponent<f64>>) {
+    let mut read: Vec<_> = lines
+        .into_iter()
+        .map(|b| (b, open(), Ok([None, None])))
+        .collect();
+    let carried = super::super::carried_section(&mut read, net, partner, (1.0, band));
+    let comps: Vec<CarriedComponent<f64>> = carried
+        .into_iter()
+        .map(|(c, _)| match c {
+            ClassCarrier::Fitted(arc) => match *arc {
+                Ok(c) => c,
+                Err(e) => panic!("{what}: the arcs are carried: {e:?}"),
+            },
+            other => panic!("{what}: a line is no fitted arc: {other:?}"),
+        })
+        .collect();
+    let branches: Vec<SsiBranch> = read.into_iter().map(|(b, _, _)| b).collect();
+    for (b, c) in branches.iter().zip(&comps) {
+        let layout = |t: SsiTube<f64>| match t {
+            SsiTube::Chart { layout, .. } => Some(layout),
+            _ => None,
+        };
+        assert_eq!(
+            c.certificate.map(|k| layout(k.tube)),
+            Some(layout(b.certificate.tube)),
+            "{what}: the carried arc reads its branch's certificate"
+        );
+    }
+    (branches, comps)
 }
 
 /// The stop each arc's `PadsMeet` names; panics on an arc that stands
@@ -134,6 +175,7 @@ fn hand_built(
                 pad_u: rung,
                 pad_v: rung,
                 nodes,
+                layout: crate::ssi::ChartLayout::Runs,
             },
             tube_transversality: 1.0,
             tube_boxes: 1,
@@ -703,18 +745,14 @@ fn two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own() {
                 .map(|i| f64::from(i) / f64::from(spans))
                 .collect();
             let ys = [0.5 - half, 0.5 + half];
-            let lines = ys.map(|y| line(y, slope, &inner, rung, [None, None]));
-            let mut arcs: Vec<Listed<'_>> = lines
-                .iter()
-                .map(|b| Listed::arc(Enclosure::first(b, &net, partner, [None, None], band())))
-                .collect();
             let what = format!("rung {rung}, {gap_rungs} rungs apart");
-            let meets = apart(&mut arcs, band());
-            assert!(
-                meets.iter().all(Option::is_none),
-                "{what}: the arcs are carried: {meets:?}"
+            let (_, comps) = carried_lines(
+                &net,
+                partner,
+                ys.map(|y| line(y, slope, &inner, rung, [None, None])),
+                band(),
+                &what,
             );
-            let comps = [carried(&arcs[0], &lines[0]), carried(&arcs[1], &lines[1])];
             for (k, y) in ys.into_iter().enumerate() {
                 for i in 0..=40 {
                     let u = f64::from(i) / 40.0;
@@ -733,6 +771,79 @@ fn two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own() {
                 }
             }
         }
+    }
+}
+
+/// **Two arcs whose run windows meet in the band are re-proved per span
+/// and carried** (the carry fallback): the pose of
+/// [`two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own`]
+/// at a rung of `0.005` and 1.1 rungs apart, at a band escalating at
+/// `1e-5`. Each line's spans are half a rung, so its chain laid as runs
+/// holds two spans a window, and an axis-aligned window over a sloped
+/// run reaches `pad + slope·(run + pad)` across the line: its far corner
+/// stands 6.8e-6 of the other line, inside the escalation, where the
+/// partner's zero set keeps its cells, so the two arcs' cells meet
+/// however they are halved (`PadsMeet`). A window per span stops 1.3e-4
+/// short. The carry re-proves each line per span by the chart probe,
+/// records it, and carries both.
+///
+/// Red against: no carry fallback (the arcs refuse `PadsMeet`); a
+/// fallback that relabels without recording the layout the cells read.
+#[test]
+fn two_arcs_whose_run_windows_meet_in_the_band_are_reproved_per_span_and_carried() {
+    let net = flat();
+    let (slope, rung, gap_rungs) = (0.05f64, 0.005, 1.1);
+    let across = slope.hypot(1.0);
+    let half = 0.5 * gap_rungs * rung * across;
+    let (chord, radius) = (half / across, half / across / 0.92);
+    let p = Surface::Cylinder {
+        frame: geom::Frame::new(
+            pt(0.0, 0.5, (radius * radius - chord * chord).sqrt()),
+            Vec3::new(1.0, slope, 0.0).normalize(),
+            Vec3::unit_z(),
+        ),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+    };
+    let form = ImplicitForm::of(&p).expect("a cylinder has a form");
+    let partner = Bracketed {
+        surface: &p,
+        form: &form,
+    };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let spans = (2.0 / rung).ceil() as u32;
+    let inner: Vec<f64> = (1..spans)
+        .map(|i| f64::from(i) / f64::from(spans))
+        .collect();
+    let ys = [0.5 - half, 0.5 + half];
+    let lines = || ys.map(|y| line(y, slope, &inner, rung, [None, None]));
+    let band = band_escalating(1e-5);
+    let on_runs = lines();
+    let mut arcs: Vec<Listed<'_>> = on_runs
+        .iter()
+        .map(|b| Listed::arc(Enclosure::first(b, &net, partner, [None, None], band)))
+        .collect();
+    let meets = apart(&mut arcs, band);
+    assert!(
+        meets
+            .iter()
+            .all(|m| matches!(m, Some(CarryRefusal::PadsMeet { .. }))),
+        "laid as runs, the arcs' cells meet in the band: {meets:?}"
+    );
+    let (branches, _) = carried_lines(&net, partner, lines(), band, "re-proved per span");
+    for b in &branches {
+        assert!(
+            matches!(
+                b.certificate.tube,
+                SsiTube::Chart {
+                    layout: crate::ssi::ChartLayout::Spans,
+                    pad_u,
+                    pad_v,
+                    ..
+                } if pad_u == rung && pad_v == rung
+            ),
+            "each line is re-proved per span at its recorded pads: {:?}",
+            b.certificate.tube
+        );
     }
 }
 
