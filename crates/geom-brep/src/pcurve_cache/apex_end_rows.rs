@@ -852,3 +852,68 @@ fn zz_probe_d_rate_box_without_the_apex_guard() {
     }
     panic!("PROBE-D\n{out}");
 }
+
+/// REVIEW PROBE: the apex control moved along the axis inside the band.
+#[test]
+fn zz_probe_e_an_apex_control_moved_along_the_axis() {
+    let mut out = String::new();
+    for oblique in [false, true] {
+        for frac in [0.1, 0.5] {
+            for dir in [1.0, -1.0] {
+                let s = cone(0.5_f64.atan(), oblique);
+                let base = carrier(&s, Ends::Leaving, 1.0, 0.4, 0.7);
+                let Curve3::Nurbs(net) = &base else {
+                    unreachable!()
+                };
+                let (o, e) = projected::chart_frame(&s).unwrap();
+                let delta = frac * band().zero();
+                let mut points = net.control().to_vec();
+                points[0] = o + e[2] * (dir * delta);
+                let moved =
+                    NurbsCurve3::new(net.knot_values().clone(), points, net.weights().to_vec())
+                        .unwrap();
+                let c = Curve3::Nurbs(Arc::new(moved));
+                for mutant in [0_u8, 2] {
+                    projected::PROBE_MUTANT.store(mutant, core::sync::atomic::Ordering::Relaxed);
+                    let got = probe_certified(
+                        &c,
+                        &s,
+                        Ends::Leaving.stated(),
+                        (0.0, 1.0),
+                        |x| x,
+                        Some(crate::FittedLane::<f64>::certified()),
+                    );
+                    let head = format!(
+                        "oblique {oblique} δ {frac}·zero ({delta:e}) dir {dir} mutant {mutant}"
+                    );
+                    match got {
+                        Err(err) => out += &format!("{head}: REFUSED {}\n", short(&err)),
+                        Ok((image, cert)) => {
+                            let envelope = cert.certificate().limbs().1;
+                            let p = Pcurve::Projected(Box::new(image));
+                            let mut worst = (0.0_f64, 0.0_f64);
+                            for k in 0..=70 {
+                                let t = if k == 0 { 0.0 } else { 0.5_f64.powi(k) };
+                                let q = p.eval(t);
+                                let miss = s.eval(q.x, q.y).distance(c.eval(t));
+                                if miss > worst.0 {
+                                    worst = (miss, t);
+                                }
+                            }
+                            let flag = if worst.0 > envelope {
+                                "  <-- PAST ENVELOPE"
+                            } else {
+                                ""
+                            };
+                            out += &format!(
+                                "{head}: CERTIFIED envelope {envelope:e}, worst miss {:e} at t {:e}{flag}\n",
+                                worst.0, worst.1
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    panic!("PROBE-E zero {:e}\n{out}", band().zero());
+}
