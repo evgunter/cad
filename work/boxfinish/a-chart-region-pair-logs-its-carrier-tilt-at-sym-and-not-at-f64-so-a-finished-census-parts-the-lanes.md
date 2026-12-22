@@ -6,6 +6,7 @@ status: dispatched
 opened: 2026-12-06
 priority: P1
 branch: boxfinish/chart-region-tilt-lanes
+pr: 9751
 ---
 
 Found by the gather-carries lane (BOXFINISH, PR 7723), measured on main
