@@ -111,6 +111,8 @@ pub mod seatclass;
 pub mod seats;
 pub mod session;
 pub mod shelltool;
+#[cfg(test)]
+mod review_unclosed_chain;
 pub mod sketch;
 pub mod theme;
 pub mod tools;
