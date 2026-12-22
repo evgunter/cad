@@ -24,7 +24,7 @@
 //! `Interval`; check 4 once charged that frame's distance from its
 //! Gram–Schmidt twin, levered by the radius, and the envelope escalated.
 //! No term charges it now: the chart's frame is read as the rotation it
-//! holds, at `Interval` the enclosure of it (`geom::Frame::map_scalar`).
+//! holds, at `Interval` the enclosure of it (its inclusion, `geom_core::scalar_map::Included`).
 //! The cells certify, so the grid reads 54 certifying at 1e-9 where the
 //! census pins 51: the move this row pins red while STRUT's row stays open
 //! (`work/pcert/pcurve-envelope-escalates-at-interval-on-a-wide-arc.md`).

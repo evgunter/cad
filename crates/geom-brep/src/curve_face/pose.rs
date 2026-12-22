@@ -962,9 +962,11 @@ fn plane<T: ScalarLanes>(
 /// **A line against a plane** over the run `(t0, t1)`: the axis-parallel
 /// rung on its drift `|d·n̂|·run` ([`axis_drift`]), then its offset at the
 /// run's middle ([`axis_offset`]: on the plane, for the reader, or
-/// apart); past it, its one root. A drift in its gap answers `Apart`
-/// where the offset reads the run clear of the plane all along it, and
-/// escalates otherwise.
+/// apart); past it, its one root. The offset is affine along the line, so
+/// `at_mid ± half_drift` are its two ends' offsets and bound it all along
+/// the run: a drift in its gap answers as that offset reads, `Apart`
+/// where the run is clear of the plane all along it and on the plane
+/// where both ends are within the zero, and escalates otherwise.
 fn plane_line<T: ScalarLanes>(
     span: &Span<'_, T>,
     line: geom::Line<T>,
@@ -983,8 +985,9 @@ fn plane_line<T: ScalarLanes>(
     let at_mid = geom::plane_offset(origin, normal, line.origin + line.dir.get() * mid);
     let run = (t1 - t0).abs();
     let half_drift = lead.abs() * run / T::from_f64(2.0);
-    // A drift in its gap does not part a line from a plane it stands
-    // clear of all along the run: the offset rung reads it apart first.
+    // A drift in its gap neither parts a line from a plane it stands
+    // clear of all along the run nor from one it lies within the zero of:
+    // the offset rung reads it.
     let parallel = match axis_drift(
         Margin::metered(run, geom_core::InfSpeed::new(lead.abs())),
         band,
@@ -993,6 +996,7 @@ fn plane_line<T: ScalarLanes>(
         Err(diag) => {
             return match axis_offset(at_mid, half_drift, band) {
                 Ok(Constant::Apart) => Ok(Pose::Apart),
+                Ok(Constant::Lies(_)) => on_surface(span, surface, band),
                 _ => Err(PoseRefusal::in_band(PoseRung::AxisParallel)(diag)),
             };
         }

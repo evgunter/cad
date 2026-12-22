@@ -69,3 +69,17 @@ the reverse. Not measured: the straddle wants a cone face whose own
 reach differs from the surface pair's by enough to cross the band. The
 plane × torus fix's shape applies: the chords take the held reading
 instead of asking again.
+
+## Within one Boolean, after plane × cone went on the value (SECTCONE, 2026-12-18)
+
+`sectcone/plane-cone-on-the-value` reads the Boolean's plane × cone pair
+on the section value (`geom_brep::pair_section`, `PlaneConePose`), over
+the operation's region ball, levered at `region.lever_from(apex)`.
+`FrameExtent::Cone`, `surface_pair_reach`, `SectionTable::plane_cone` and
+`cone_frame_rows` are gone; the far-frustum row moved nowhere, since the
+lever it pinned (the face's own reach) no longer serves the Boolean. The
+glue door's lever is now the region ball's reach from the apex, the span
+convention's shape. The chords (`chord_join::section_reach`'s cone arm,
+`bool_planar_chord_spec`) still read `plane_cone_section` at the divided
+face's reach, so the straddle above stands between the held value and the
+chord, as `a-plane-cone-chord-reads-its-pair-beside-the-held-reading` says.

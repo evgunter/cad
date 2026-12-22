@@ -108,6 +108,8 @@ mod a_rim_moved_down_a_chain_keeps_its_arm;
 mod a_rotation_squares_a_line_direction_how_often;
 #[path = "a_slit_tip_at_a_cone_apex_reads_its_full_turn.rs"]
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
+#[path = "a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs"]
+mod a_sliver_whose_wall_closes_a_lens_at_one_vertex;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
 #[path = "a_split_along_an_edge_copies_it_onto_both_sides.rs"]
@@ -420,6 +422,8 @@ mod surgery_carries_records;
 mod the_given_channel_is_the_nary_doors_own;
 #[path = "two_long_tops_beside_a_wall.rs"]
 mod two_long_tops_beside_a_wall;
+#[path = "two_solids_whose_material_overlaps.rs"]
+mod two_solids_whose_material_overlaps;
 #[path = "union_flush_onto_edge_contact.rs"]
 mod union_flush_onto_edge_contact;
 #[path = "vertex_on_edge_records.rs"]
@@ -463,6 +467,8 @@ mod lane2_r2_probes;
 #[path = "replace_face_band_probes.rs"]
 mod replace_face_band_probes;
 
+#[path = "a_boxed_rod_on_a_plane_touches_at_sym.rs"]
+mod a_boxed_rod_on_a_plane_touches_at_sym;
 #[path = "a_corner_flat_at_its_short_bounds.rs"]
 mod a_corner_flat_at_its_short_bounds;
 #[path = "a_gather_carries_its_finished_members_verdicts.rs"]
@@ -479,6 +485,8 @@ mod a_ring_crossed_along_its_line_places_its_germs_apart;
 mod a_ring_crossed_at_its_vertices_is_divided_or_refused;
 #[path = "a_seamless_pipe_cut_by_an_oblique_plane_measures.rs"]
 mod a_seamless_pipe_cut_by_an_oblique_plane_measures;
+#[path = "a_seamless_spline_tube_reads_its_sense.rs"]
+mod a_seamless_spline_tube_reads_its_sense;
 #[path = "a_vertex_read_again_classes_every_edge.rs"]
 mod a_vertex_read_again_classes_every_edge;
 #[path = "a_vertex_read_by_two_sector_passes.rs"]

@@ -45,8 +45,8 @@ fn a_rounded_unit_axis_at_a_far_placement_is_never_under_its_residual() {
     );
     let lift = |x: f64| Interval::from_f64(x);
     let (si, ci) = (
-        cyl.map_scalar(geom_core::lift::Stated(&lift)),
-        ruling.map_scalar(geom_core::lift::Stated(lift)),
+        cyl.fixture_at(geom_core::lift::Stated(&lift)),
+        ruling.fixture_at(geom_core::lift::Stated(lift)),
     );
     let by_incidence = |lane: &str, e: &PcurveCertifyError| {
         assert!(
@@ -108,7 +108,7 @@ fn a_rounded_unit_axis_at_a_far_placement_is_never_under_its_residual() {
 /// session box. At
 /// `f64` the lemma reads the stored axes as
 /// the rotation they hold; at `Interval` each frame is the enclosure of
-/// its rotation (`map_scalar`). The row pins:
+/// its rotation (its inclusion). The row pins:
 ///
 /// - the rim on the chart: the `f64` lane certifies at every ε row, at ε
 ///   1e-12 with an envelope of `7.1e-13`. An envelope that also charges the
@@ -165,7 +165,7 @@ fn a_rim_far_up_a_composed_frames_axis_is_never_contradicted_between_lanes() {
     let rim = |r: f64| Curve3::Circle(geom::Circle::new(at(lever), geom_core::Size::fixture(r)));
     let embed = geom_core::lift::Embed;
     let iv = <Interval as Real>::from_f64;
-    let si = cyl.map_scalar(embed);
+    let si = cyl.fixture_at(embed);
     let tau = core::f64::consts::TAU;
     let f64_lane = |c: &Curve3<f64>| {
         chart_pcurve(c, &cyl, band())
@@ -173,7 +173,7 @@ fn a_rim_far_up_a_composed_frames_axis_is_never_contradicted_between_lanes() {
             .map(|cache| cache.certificate().envelope)
     };
     let interval_lane = |c: &Curve3<f64>| {
-        let ci = c.map_scalar(embed);
+        let ci = c.fixture_at(embed);
         chart_pcurve(&ci, &si, band())
             .and_then(|p| PcurveCache::certify(p, iv(0.0), iv(tau), &ci, &si, band()))
             .map(|cache| cache.certificate().envelope.hi())

@@ -14,7 +14,7 @@
 //! squared with no decision ([`Frame::new`], [`RigidMotion::squared`]).
 //! [`Frame::moved`] is its image under a motion. At another scalar it
 //! is carried within one witness kind and re-minted across kinds
-//! ([`Frame::map_scalar`]). Under an improper map its image is
+//! (`Frame`'s walk). Under an improper map its image is
 //! [`Frame::reflected`], one axis reversed to keep it right-handed; which
 //! one is a per-kind rule (a conic's axis, a plane's outward normal),
 //! stated where the map is applied.
@@ -265,14 +265,22 @@ impl<T: Real> Frame<T> {
         Self::of_motion(&self.motion.carried_by(*motion))
     }
 
-    /// **The same placement at another scalar** ([`RigidMotion::map_scalar`]):
-    /// within one witness kind its entries carried through `f` as they
-    /// are; from `f64` to `Interval` read as the enclosure of its polar
-    /// factor. No read carries a frame into `Dual` or `Sym` from another
-    /// scalar.
+    /// **The same placement at another scalar**, by a record map's walk
+    /// (its motion's, [`geom_core::scalar_map::MapScalar`]): within one
+    /// witness kind its entries carried as they are; from `f64` to
+    /// `Interval` read as the enclosure of its polar factor. No walk
+    /// carries a frame into `Dual` or `Sym` from another scalar.
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> Frame<U> {
-        Frame::of_motion(&self.motion.map_scalar(f))
+    pub(crate) fn walk<W: geom_core::lift::Walk<T>>(&self, w: &W) -> Frame<W::To> {
+        Frame::of_motion(&geom_core::scalar_map::MapScalar::walked(&self.motion, w))
+    }
+
+    /// **A test's fixture placement built at `U`**, every entry through
+    /// `f` ([`Self::walk`]): test builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> Frame<U> {
+        self.walk(&geom_core::lift::Stated(f))
     }
 
     /// **The `f64` placement this one's value channel holds**
@@ -284,6 +292,16 @@ impl<T: Real> Frame<T> {
         T: geom_core::spline::SpanLocate,
     {
         Some(Frame::of_motion(&self.motion.point_value()?))
+    }
+}
+
+impl Frame<f64> {
+    /// **The placement whose every `−0` entry reads `+0`**
+    /// ([`RigidMotion::signed_zeros_folded`]): the same frame, carried at
+    /// `f64` and never squared again, for a reader that compares bits.
+    #[must_use]
+    pub fn signed_zeros_folded(&self) -> Self {
+        Self::of_motion(&self.motion.signed_zeros_folded())
     }
 }
 
@@ -327,6 +345,7 @@ pub fn plane_offset<T: Real>(origin: Point3<T>, normal: Vec3<T>, q: Point3<T>) -
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
     use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 
     use super::Frame;
@@ -494,7 +513,7 @@ mod tests {
     /// **At an enclosure scalar every mint can hold the rotation it
     /// stands for**: for each mint path the enclosure passes [`can_hold_a_rotation`],
     /// read exactly with no pad. The paths: the polar read of an `f64`
-    /// frame (`map_scalar`), a stated frame squared (`Frame::new`), a turn
+    /// frame (a walk), a stated frame squared (`Frame::new`), a turn
     /// by a boxed angle, a composition, an inverse, the turn helpers and a
     /// reversal. Red where the polar read is replaced by the stated
     /// entries as points, which a frame rounded at `f64` is not.
@@ -509,7 +528,7 @@ mod tests {
             );
         };
         let f = tilted();
-        holds("polar read", &f.map_scalar(Interval::from_f64));
+        holds("polar read", &f.included::<geom_core::Interval>());
         let o = Point3::origin().map(Interval::from_f64);
         let lift = |v: Vec3<f64>| v.map(Interval::from_f64);
         let boxed = Frame::new(

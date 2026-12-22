@@ -55,6 +55,87 @@ pub fn corners<T: Real>(err: &PathError<T>) -> &[CornerRefusal<T>] {
     }
 }
 
+/// **The largest radius a near-half-turn refusal names**, where the
+/// refusal has such an entry (`CornerReason::NearHalfTurn`): `Some(None)`
+/// where it names none.
+pub fn half_turn_radius<T: Real>(err: &PathError<T>) -> Option<Option<f64>> {
+    corners(err).iter().find_map(|c| match &c.reason {
+        CornerReason::NearHalfTurn { radius, .. } => Some(radius.as_ref().map(|named| {
+            let (profile::HalfTurnRadius::LargestThatFits(told)
+            | profile::HalfTurnRadius::AtMost(told)) = named;
+            // The number the sentence prints, as a person types it back.
+            let shown = geom_core::Tell::told_in(told, geom_core::Notation::CANONICAL).to_string();
+            shown
+                .split_whitespace()
+                .next()
+                .and_then(|n| n.parse::<f64>().ok())
+                .unwrap_or_else(|| panic!("a number in metres: {shown}"))
+        })),
+        _ => None,
+    })
+}
+
+/// **What the half-turn class takes from grid A at this ε row**:
+/// `(incoming, outgoing, refusals)`, its anchor-fit entries by side and
+/// the authorings that built and now refuse. At ε = 1e-12 a fillet
+/// within about 23° of a half turn refuses `NearHalfTurn`
+/// (`fillet_half_turn`); at the wider rows the run's rounding reach
+/// covers every grid-A corner. Pinned per row, measured on the commit
+/// that adds the class.
+pub fn grid_a_half_turn() -> (usize, usize, usize) {
+    match format!("{:e}", tol().eps()).as_str() {
+        "1e-12" => (HALF_TURN_IN, HALF_TURN_OUT, HALF_TURN_REFUSALS),
+        _ => (0, 0, 0),
+    }
+}
+
+/// Grid A's anchor-fit entries the half-turn class takes at 1e-12, on
+/// the incoming and the outgoing leg, and the authorings it newly
+/// refuses ([`grid_a_half_turn`]).
+const HALF_TURN_IN: usize = 23;
+const HALF_TURN_OUT: usize = 35;
+const HALF_TURN_REFUSALS: usize = 27;
+
+/// **A request followed through the half-turn class**: the request at
+/// radius `r`; where its fillet turns so nearly a half turn that the
+/// run's rounding reach does not place it (`CornerReason::NearHalfTurn`:
+/// at ε = 1e-12, within about 23° of a half turn), the refusal's two
+/// levers in turn: the largest radius it names, which the decided-tangent
+/// arm builds where the legs hold it, then a radius well below, `r`
+/// halved until the fillet turns clear of the half turn.
+pub fn through_the_half_turn<B>(
+    r: f64,
+    mut build: impl FnMut(f64) -> Result<B, PathError<f64>>,
+) -> Result<B, PathError<f64>> {
+    let first = build(r);
+    let Err(e) = &first else { return first };
+    let Some(largest) = half_turn_radius(e) else {
+        return first;
+    };
+    if let Some(largest) = largest
+        && let Ok(built) = build(largest)
+    {
+        return Ok(built);
+    }
+    let mut below = 0.5 * r;
+    for _ in 0..8 {
+        match build(below) {
+            Err(e) if half_turn_radius(&e).is_some() => below *= 0.5,
+            built => return built,
+        }
+    }
+    build(below)
+}
+
+/// **A radius just under an existence bound**, `0.99·bound`, followed
+/// through the half-turn class ([`through_the_half_turn`]).
+pub fn below_the_bound<B>(
+    bound: f64,
+    build: impl FnMut(f64) -> Result<B, PathError<f64>>,
+) -> Result<B, PathError<f64>> {
+    through_the_half_turn(0.99 * bound, build)
+}
+
 /// **Which corners the refusal is about, exactly.**
 ///
 /// Asserts the envelope's LENGTH and each entry's point, in the order
@@ -258,7 +339,7 @@ pub fn lift<T: Real>(p: &Profile<f64>) -> Profile<T> {
         SketchPlane::xy(),
         p.loops
             .iter()
-            .map(|lp| lp.map_scalar(T::from_f64))
+            .map(|lp| lp.fixture_at(T::from_f64))
             .collect(),
     )
 }
@@ -288,7 +369,7 @@ pub fn replayed<T: profile::ArcCarrierScalar>(
         let (rec, structure) = profile::replay_recording(&program, tol())
             .unwrap_or_else(|e| panic!("loop {li} replays at f64: {e:?}"));
         let lifted: Vec<profile::Step<T>> =
-            program.iter().map(|s| s.map_scalar(T::from_f64)).collect();
+            program.iter().map(|s| s.fixture_at(T::from_f64)).collect();
         guided.push(
             profile::replay_guided(&lifted, &structure, tol())
                 .unwrap_or_else(|e| panic!("loop {li} replays guided: {e:?}")),
@@ -313,12 +394,12 @@ pub fn plane_at<T: geom_core::Decide>(plane: SketchPlane<f64>) -> SketchPlane<T>
 }
 
 /// Replays a recorded `f64` program at `T`, at the suite tolerance: each
-/// step lifted through `Step::map_scalar(T::from_f64)`, the exact
+/// step lifted through `Step`'s walk, the exact
 /// embedding.
 pub fn try_replay_at<T: profile::ArcCarrierScalar>(
     program: &[profile::Step<f64>],
 ) -> Result<ConstructedLoop<T>, profile::ReplayError<T>> {
-    let lifted: Vec<profile::Step<T>> = program.iter().map(|s| s.map_scalar(T::from_f64)).collect();
+    let lifted: Vec<profile::Step<T>> = program.iter().map(|s| s.fixture_at(T::from_f64)).collect();
     profile::replay(&lifted, tol())
 }
 

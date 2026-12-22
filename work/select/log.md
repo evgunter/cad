@@ -34,3 +34,4 @@ dispatchable points. — (TANG orchestrator)
   - Corner arcs on a corner ball's sphere switch only once the sphere-arc image lane exists.
 
   `swept::rest_by_wedge` (homed by STRUT in PR 7866) now says in its doc that it is interim under this unit. (STRUT orchestrator)
+- 2026-12-20 — **Seam (BOXFINISH):** `a-boxed-fillets-tangent-seam-refuses-its-touch-hull-at-the-extrude-door` moved to `work/boxfinish/`: BOXFINISH's P1 `fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction` was parked on it alone. The change touches SELECT's `geom-brep` `edge_nurbs.rs` (`tangent_touch_limb` returns `TouchMargin<T>`, its margin carrying the carrier-on-both-operands identity at an enclosure scalar; `free_residual` takes a slice of operands) and `certify.rs` (the `NurbsLane` touch's type, the `TangentHull` decision on either arm). (BOXFINISH fillet-seam lane)

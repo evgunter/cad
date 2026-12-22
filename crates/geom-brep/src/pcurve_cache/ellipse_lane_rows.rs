@@ -733,9 +733,9 @@ fn an_ellipses_projected_envelope_covers_its_residual() {
         let (Ok(image), Ok(image_i)) = (
             projected::project(&carrier, Some((t0, t1)), &surface, b),
             projected::project(
-                &carrier.map_scalar(geom_core::lift::Stated(f)),
+                &carrier.fixture_at(geom_core::lift::Stated(f)),
                 Some((f(t0), f(t1))),
-                &surface.map_scalar(geom_core::lift::Stated(&f)),
+                &surface.fixture_at(geom_core::lift::Stated(&f)),
                 b,
             ),
         ) else {
@@ -791,9 +791,9 @@ fn the_search_as_rows() {
         let (Ok(image), Ok(image_i)) = (
             projected::project(&carrier, Some((t0, t1)), &surface, band()),
             projected::project(
-                &carrier.map_scalar(geom_core::lift::Stated(f)),
+                &carrier.fixture_at(geom_core::lift::Stated(f)),
                 Some((f(t0), f(t1))),
-                &surface.map_scalar(geom_core::lift::Stated(&f)),
+                &surface.fixture_at(geom_core::lift::Stated(&f)),
                 band(),
             ),
         ) else {
@@ -978,8 +978,8 @@ fn the_extremes_are_covered_at_their_50_digit_distance() {
         )
         .unwrap_or_else(|e| panic!("{what}: the envelope reads: {e:?}"));
         let (ci, si) = (
-            carrier.map_scalar(geom_core::lift::Stated(f)),
-            surface.map_scalar(geom_core::lift::Stated(&f)),
+            carrier.fixture_at(geom_core::lift::Stated(f)),
+            surface.fixture_at(geom_core::lift::Stated(&f)),
         );
         let pi = projected::project(&ci, Some((f(t0), f(t1))), &si, b)
             .unwrap_or_else(|e| panic!("{what}: projects at Interval: {e:?}"));
@@ -1027,7 +1027,7 @@ macro_rules! certify_on_the_unit_sphere {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         }
-        .map_scalar(geom_core::lift::Embed);
+        .fixture_at(geom_core::lift::Embed);
         let mut surfaces: slotmap::SlotMap<SurfaceKey, Surface<$t>> = slotmap::SlotMap::with_key();
         let key = surfaces.insert(sphere);
         let (t0, t1) = (<$t>::from_f64(0.3), <$t>::from_f64(2.5));

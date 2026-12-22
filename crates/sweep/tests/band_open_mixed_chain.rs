@@ -164,14 +164,16 @@ pub(crate) fn assert_shared_row_unadmitted(what: &str, e: &BlendError) {
 
 /// **A slanted section admitted, then its touch escalating, at `Interval`
 /// at the tightest ε**: the turned L-plate's section certifies as the
-/// shared row of its two bands, on its faces' stored charts, and its
-/// touch reading lands in band (`shared_row_touch`)
+/// shared row of its two bands, on its faces' stored charts, and the
+/// edge's touch reading lands in band (the one contact reader's
+/// [`geom_brep::contact::CONTACT_TOUCH`])
 /// (`work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`).
 /// A refusal of the shared row itself, the outcome before the charts were
 /// read as their frames' rotations, is a move back and fails here.
 pub(crate) fn assert_shared_row_touch_unsettled(what: &str, e: &BlendError) {
+    let touch = format!("predicate: Some({:?})", geom_brep::contact::CONTACT_TOUCH);
     assert!(
-        format!("{e:?}").contains("predicate: Some(\"shared_row_touch\")"),
+        format!("{e:?}").contains(&touch),
         "{what}: the shared row admits and its touch reading lands in band: {e:?}"
     );
 }

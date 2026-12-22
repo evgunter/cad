@@ -60,6 +60,7 @@
 
 use geom::Curve3;
 use geom_core::interval::Interval;
+use geom_core::scalar_map::Included;
 use geom_core::spline::{KnotVector, SpanLocate};
 use geom_core::{Bounds, CertifiedBounds, Point3, Real, Vec3};
 
@@ -111,7 +112,7 @@ impl Harmonic {
                 let m = Interval::from_f64(geom::mid_param(a, b));
                 // At `Interval` each value encloses the jet of the curve
                 // the frame means, the polar factor of its stored axes
-                // (`geom::Frame::map_scalar`); the first-order `error` beside it
+                // (its inclusion, `geom_core::scalar_map::Included`); the first-order `error` beside it
                 // carries the stored axes' skew from it, which a frame
                 // does not mean, so it is read nowhere here.
                 let jets = coords.map(|c| c.jet_at(m));
@@ -164,15 +165,7 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
     let vc = |v: Vec3<Interval>| frame.map_or(v, |f| f.vector(v));
     match carrier {
         Curve3::Circle(_) | Curve3::Ellipse(_) => {
-            let lifted = match carrier {
-                Curve3::Circle(c) => {
-                    Curve3::Circle(c.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Certified))
-                }
-                Curve3::Ellipse(e) => Curve3::Ellipse(
-                    e.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Certified),
-                ),
-                _ => return None,
-            };
+            let lifted = geom_core::scalar_map::Reads::read_brackets(carrier);
             let position = lifted.conic()?.position();
             let (origin, axes) = frame.map_or_else(
                 || {
@@ -196,10 +189,10 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
             // The axes at the enclosure scalar as the frame's lift there
-            // gives them (`Frame::map_scalar`): the rotation the stated
+            // gives them (`Frame`'s walk): the rotation the stated
             // frame names, enclosed, as the conic arm reads its axes.
             let center = frame.origin();
-            let lifted = frame.map_scalar(i);
+            let lifted = geom_core::scalar_map::Reads::read_brackets(frame);
             let (axis, u_ref) = (lifted.axis(), lifted.u_ref());
             let (minor, offset) = (i(minor_radius), i(*offset));
             Some(Harmonic::Spiric(Box::new(Placed {
@@ -643,8 +636,7 @@ impl CarrierNet {
             .map(|i| Point3::new(self.coords[0][i], self.coords[1][i], self.coords[2][i]))
             .collect();
         geom::NurbsCurve3::new(
-            geom_core::spline::Knots::from(self.knots.clone())
-                .lift(|k| Interval::from_bounds(k, k)),
+            geom_core::spline::Knots::from(self.knots.clone()).included::<Interval>(),
             control,
             self.weights
                 .iter()
@@ -999,6 +991,7 @@ fn enclosing_net<T: CertifiedBounds>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
     /// **The basis memo keys on certification** (the dual review's
     /// MINOR on its key). A spiric whose major radius does not certify
     /// (`Trv`, a domain violation upstream) with the same bracket ends as
@@ -1151,11 +1144,7 @@ mod tests {
             },
         ];
         for carrier in carriers {
-            let h = harmonic(
-                &carrier.map_scalar::<geom_core::Interval>(geom_core::lift::Embed),
-                None,
-            )
-            .unwrap();
+            let h = harmonic(&carrier.included::<geom_core::Interval>(), None).unwrap();
             for (a, b) in [(0.0, 0.19), (0.4, 0.61), (2.9, 3.1), (0.4, 0.61)] {
                 let got: Vec<Vec<(u64, u64)>> = span_bernstein(&h, a, b, ORDER)
                     .iter()
@@ -1172,6 +1161,7 @@ mod tests {
 
     use super::{CarrierEnclosureRefusal, carrier_net, enclosing_net};
     use geom::Curve3;
+    use geom_core::exact::Expansion;
     use geom_core::interval::Interval;
     use geom_core::{Bounds, Point3, Real, Vec3};
 
@@ -1359,6 +1349,56 @@ mod tests {
         }
     }
 
+    /// **A wide carrier's net holds every carrier its brackets hold**
+    /// (PR 9104's review): a circle at `Interval` whose radius is a
+    /// bracket 0.2 wide. Its net ([`super::carrier_net`], through the
+    /// conic's bracket read) holds, inside the hull of its controls, the
+    /// points of the circles at both ends of the radius. Red under a
+    /// bracket read that answers each bracket's middle: the net is then
+    /// the middle circle's alone, and the wider circle's points leave it.
+    #[test]
+    fn a_wide_carriers_net_holds_every_carrier_its_brackets_hold() {
+        let stated = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(0.75),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        // Every number its point, the radius its bracket.
+        let wide: Curve3<Interval> = stated.fixture_at(geom_core::lift::Stated(|x: f64| {
+            if x == 0.75 {
+                Interval::from_bounds(0.65, 0.85)
+            } else {
+                Interval::from_f64(x)
+            }
+        }));
+        let net = super::carrier_net(&wide, (0.0, 1.0), &[]).unwrap();
+        let (_, _, coords) = net.operand();
+        let hull: Vec<(f64, f64)> = coords
+            .iter()
+            .map(|c| {
+                c.iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+                        (lo.min(x.lo()), hi.max(x.hi()))
+                    })
+            })
+            .collect();
+        for radius in [0.65, 0.85] {
+            for j in 0..=20 {
+                let t = f64::from(j) / 20.0;
+                let p = [radius * t.cos(), radius * t.sin(), 0.0];
+                for (d, (lo, hi)) in hull.iter().enumerate() {
+                    let slack = 8.0 * f64::EPSILON;
+                    assert!(
+                        lo - slack <= p[d] && p[d] <= hi + slack,
+                        "radius {radius} at t = {t}, channel {d}: {} outside [{lo}, {hi}]",
+                        p[d]
+                    );
+                }
+            }
+        }
+    }
+
     /// On uneven spans the joint control must hold both neighbours' end:
     /// a two-radian span's end control is wide by its remainder, a
     /// thousandth-wide span's start is tight, and either one alone
@@ -1486,51 +1526,14 @@ mod tests {
         assert_eq!(net.operand().0.control_count(), 2 * super::ORDER + 1);
     }
 
-    /// An exact sum of doubles as a nonoverlapping expansion, by
-    /// error-free transformations (`TwoSum`).
-    fn grow(expansion: &mut Vec<f64>, x: f64) {
-        let mut q = x;
-        let mut out = Vec::with_capacity(expansion.len() + 1);
-        for &e in expansion.iter() {
-            let s = q + e;
-            let bv = s - q;
-            let err = (q - (s - bv)) + (e - bv);
-            if err != 0.0 {
-                out.push(err);
-            }
-            q = s;
-        }
-        out.push(q);
-        *expansion = out;
+    /// The sign of an expansion's exact value: its last component's.
+    fn sign(x: &Expansion) -> f64 {
+        x.components().last().map_or(0.0, |c| c.signum())
     }
 
-    /// The sign of an expansion's exact value: its most significant
-    /// nonzero component's.
-    fn sign(expansion: &[f64]) -> f64 {
-        expansion
-            .iter()
-            .rev()
-            .copied()
-            .find(|&x| x != 0.0)
-            .map_or(0.0, f64::signum)
-    }
-
-    /// `(p − o)·e` exactly, for differences `p − o` that are exact
-    /// (Sterbenz), as an expansion: each product split by `fma`.
-    fn exact_framed(p: Point3<f64>, o: Point3<f64>, e: Vec3<f64>) -> Vec<f64> {
-        let d = [p.x - o.x, p.y - o.y, p.z - o.z];
-        assert!(
-            (d[0] + o.x == p.x) && (d[1] + o.y == p.y) && (d[2] + o.z == p.z),
-            "the differences are exact"
-        );
-        let mut sum = Vec::new();
-        for (di, ei) in d.into_iter().zip([e.x, e.y, e.z]) {
-            let hi = di * ei;
-            let lo = di.mul_add(ei, -hi);
-            grow(&mut sum, hi);
-            grow(&mut sum, lo);
-        }
-        sum
+    /// `(p − o)·e`, exactly.
+    fn exact_framed(p: Point3<f64>, o: Point3<f64>, e: Vec3<f64>) -> Expansion {
+        Expansion::difference_dot([p.x, p.y, p.z], [o.x, o.y, o.z], [e.x, e.y, e.z])
     }
 
     /// **A spline framed at an operand is enclosed.** Its controls sit
@@ -1575,14 +1578,14 @@ mod tests {
                 let d = *p - o;
                 let rounded = d.x * e.x + d.y * e.y + d.z * e.z;
                 let mut off = exact.clone();
-                grow(&mut off, -rounded);
+                off.add(-rounded);
                 if sign(&off) != 0.0 {
                     rounded_off += 1;
                 }
                 let enclosure = coords[c][i];
                 let (mut below, mut above) = (exact.clone(), exact.clone());
-                grow(&mut below, -enclosure.lo());
-                grow(&mut above, -enclosure.hi());
+                below.add(-enclosure.lo());
+                above.add(-enclosure.hi());
                 assert!(
                     sign(&below) >= 0.0 && sign(&above) <= 0.0,
                     "control {i}, channel {c}: [{}, {}] misses the exact framed value",

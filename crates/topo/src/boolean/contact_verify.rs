@@ -59,7 +59,6 @@ use geom_brep::{
     CERT_SAMPLES, PairSide, schedule_param, tangent_certificate_lane, tangent_jet,
     tangent_span_bounds,
 };
-use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Sign};
 
 use crate::body::Body;
@@ -319,6 +318,8 @@ pub struct TouchReach<T: geom_core::Real> {
     pub(in crate::boolean) whole: geom_core::Lever<T>,
     /// How far both faces run off the locus, decided.
     pub(in crate::boolean) across: geom_brep::SharedRun<T>,
+    /// How far both run on each side of it, where the faces' runs read.
+    pub(in crate::boolean) sides: Option<super::RunSides<T>>,
 }
 
 /// **The arm the table's second order reads at** ([`table_extent`]).
@@ -326,8 +327,10 @@ pub struct TouchReach<T: geom_core::Real> {
 enum SecondArm<T: geom_core::Real> {
     /// A sagitta levered at this length off the locus.
     Beside(geom_core::Lever<T>),
-    /// The faces meet only on the locus: no second order is read, and
-    /// the pair holds its tangency on the first-order readings.
+    /// No second order along the locus is read, and the pair holds its
+    /// tangency on the first-order readings: the faces' run off it is
+    /// Zero, or their interiors share no length of it and cross it at a
+    /// point (`SharedRun::NoLength`).
     LocusOnly,
     /// The faces' run off the locus is in the band: the second order
     /// reads in band.
@@ -375,6 +378,9 @@ fn table_extent<T: Decide>(
                 )
             }
         },
+        // Faces that share no length of the locus cross it at a point:
+        // no second order along it is read.
+        geom_brep::SharedRun::NoLength => (SecondArm::LocusOnly, None),
         geom_brep::SharedRun::InBand(diag) => (SecondArm::Sliver(diag), None),
         geom_brep::SharedRun::Straddles => return Err(Uncertified::RunStraddles),
         geom_brep::SharedRun::Unread(_) => return Err(Uncertified::RunUnread),
@@ -471,6 +477,10 @@ enum Claim {
 /// the band is the certificate not reaching the span
 /// ([`Uncertified::SagUnreached`]).
 #[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the table's near end read with its far end: superseded where the two agree, spliced where a refusal rests on both"
+)]
 fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
     sense1: bool,
@@ -547,6 +557,10 @@ fn same_answer(a: &TangentVerdict, b: &TangentVerdict) -> bool {
 
 /// [`tangent_table`] at one arm of its second order: its passes, the
 /// witness between samples, and its verdict.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: one arm's pass of the second order, superseded where the drift alone answers, spliced where the pass is the answer"
+)]
 fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
     (s1, sense1): (&geom::Surface<T>, bool),
     (s2, sense2): (&geom::Surface<T>, bool),
@@ -675,13 +689,14 @@ fn span_witness<T: Decide + crate::props::AtRestPolicy>(
     let touch = lane
         .tangent_touch(carrier, params, sides, band)
         .map_err(unread)?;
-    match geom_core::k_stats::decide_magnitude_reported(
-        "contact_tangent_touch",
-        Margin::of(touch),
-        band,
-    ) {
-        Ok((Magnitude::Zero, margin)) => Ok(margin),
-        Ok((Magnitude::Positive, _)) => Err(TangentVerdict::NotCertifiable(
+    // The separation is signed (`ε₁d₁ + ε₂d₂`): either sign past the
+    // band is a gap the witness does not close.
+    match touch.decide("contact_tangent_touch", band) {
+        Ok(Decided {
+            sign: Sign::Zero,
+            margin,
+        }) => Ok(margin),
+        Ok(Decided { .. }) => Err(TangentVerdict::NotCertifiable(
             Uncertified::WitnessUnbounded,
         )),
         Err(diag) => Err(TangentVerdict::InBand(diag)),
@@ -718,6 +733,10 @@ const SECOND_ORDER: &str = "contact_tangent_second_order";
 /// over `[t0, t1]`, `drift` its certified curvature drift between
 /// samples. Answers whether the outward normals agree along the locus.
 #[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the second and first orders and the sag arm, each held until the pass knows which one its outcome rests on"
+)]
 fn tangent_pass<T: Decide>(
     (s1, sense1): (&geom::Surface<T>, bool),
     (s2, sense2): (&geom::Surface<T>, bool),

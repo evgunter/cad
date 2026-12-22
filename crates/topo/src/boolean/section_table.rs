@@ -17,21 +17,16 @@
 //!   the guard's, not the table's;
 //! - the germ mint ([`super::join::germ_branch`]), which takes a site's
 //!   component, its foot's on the carried section;
-//! - the join's matcher, which takes a site's foot on its component,
-//!   once per germ ([`SectionTable::germ_foot`]), keyed by the germ's
-//!   operand, its half-edge and the pair it was read on.
+//! - the join's matcher, which takes a site's foot once per germ
+//!   ([`SectionTable::germ_foot`]): on its component of the carried
+//!   section, or on the closed conic of the conic edge the germ runs
+//!   along; keyed by the germ's operand, its half-edge and the pair it
+//!   was read on, and held with the lane that read it ([`FootLane`]).
 //!
-//! It also holds each plane×cone surface pair whose faces' boxes meet,
-//! read once at the glue door at the surface pair's reach (taken over
-//! every met face pair on it, `join::surface_pair_reach`), not one
-//! face's: the pair's frame or its apex line pair
-//! ([`SectionTable::plane_cone`]). The germ mint and the join's frame
-//! read take it. The value does not build the pair
-//! ([`geom_brep::pair_section::serves`]), so no section of it is held
-//! among the sections, and the two maps never hold one pair. A pair the
-//! value reads elsewhere in its pose (a closed form, or none) is held in
-//! neither, and only its key is kept ([`SectionTable::read_elsewhere`]),
-//! so a reader can tell it from a pair no door read.
+//! A pair the value reads elsewhere in its pose (a closed form, or
+//! none) is held among neither its sections nor its refusals, and only
+//! its key is kept ([`SectionTable::read_elsewhere`]), so a reader can
+//! tell it from a pair no door read.
 //!
 //! A pair the value classifies without a march is classified when the
 //! table is built; a spline wall against an implicit partner is held
@@ -151,19 +146,22 @@ pub(crate) struct GermFoot<T: Real> {
     pub(crate) up: bool,
 }
 
-/// **A plane×cone pair's two lines through the cone's apex**
-/// ([`SectionTable::plane_cone`]): the apex, the lines' directions in
-/// the order `geom_brep::plane_cone_section` returns them, and the
-/// lever its decisions were read at. Each direction is a ruling of the
-/// cone's stored frame read as its rotation (`PlaneConeSection::ApexLinePair`), unit to
-/// rounding and never the zero vector, so a reader takes it as a line's
-/// direction with no decision.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ApexLines<T: Real> {
-    pub(crate) apex: geom_core::Point3<T>,
-    pub(crate) dirs: [geom_core::UnitVec3<T>; 2],
-    pub(crate) lever: geom_core::Lever<T>,
+/// **Which lane read a germ's foot** ([`SectionTable::germ_foot`]): the
+/// carried lane, on a component of the pair's carried section, or the
+/// edge lane, on the closed conic of the conic edge the germ runs along
+/// (`join::edge_foot`). A germ rides one lane, so a foot held from one
+/// and asked by the other is a desync, never the other lane's answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::boolean) enum FootLane {
+    /// A component of the pair's carried section.
+    Carried,
+    /// The closed conic of a conic edge.
+    Edge,
 }
+
+/// A germ's foot as the cache holds it: the lane that read it, and its
+/// reading.
+type HeldFoot<T> = (FootLane, Result<GermFoot<T>, FootRefusal>);
 
 /// Why a germ has no place on its section.
 #[derive(Clone, Debug)]
@@ -193,20 +191,15 @@ pub(crate) struct SectionTable<T: crate::props::AtRestPolicy> {
     pairs: BTreeMap<PairKey, Held<T>>,
     lane: Option<T::SsiLane>,
     region: Option<ExtentBall<T>>,
-    feet: RefCell<BTreeMap<FootKey, Result<GermFoot<T>, FootRefusal>>>,
+    feet: RefCell<BTreeMap<FootKey, HeldFoot<T>>>,
     /// Whether a glue door read the table ([`Self::reader`]), not a
     /// sweep-only door's empty one (`Default`).
     at_a_door: bool,
-    plane_cone: BTreeMap<PairKey, PlaneCone<T>>,
     /// The pairs the reader asked whose section the value reads
     /// elsewhere ([`geom_brep::SectionRead::Elsewhere`]): held nowhere
     /// above, and no desync ([`Self::read_elsewhere`]).
     elsewhere: BTreeSet<PairKey>,
 }
-
-/// A plane×cone pair's reading at the glue door: its section as the
-/// join takes it, or the reading's refusal.
-pub(super) type PlaneCone<T> = Result<super::join::PkSection<T>, super::join::FrameError>;
 
 /// **The table's one reader**: it reads pairs into a table at the band
 /// it was made with, so one table holds one band
@@ -225,7 +218,6 @@ impl<T: crate::props::AtRestPolicy> Default for SectionTable<T> {
             region: None,
             feet: RefCell::new(BTreeMap::new()),
             at_a_door: false,
-            plane_cone: BTreeMap::new(),
             elsewhere: BTreeSet::new(),
         }
     }
@@ -294,20 +286,6 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
                     band,
                 )
             });
-    }
-
-    /// **Holds surface `ka` of A against `kb` of B, a plane×cone pair**,
-    /// read by `read` on the pair's first offer and kept for the
-    /// operation ([`SectionTable::plane_cone`]).
-    pub(super) fn read_plane_cone(
-        &mut self,
-        (ka, kb): (SurfaceKey, SurfaceKey),
-        read: impl FnOnce() -> PlaneCone<T>,
-    ) {
-        self.table
-            .plane_cone
-            .entry(PairKey { a: ka, b: kb })
-            .or_insert_with(read);
     }
 
     /// The table read.
@@ -474,60 +452,38 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
     /// on the first ask and held for the operation: a germ's site and
     /// direction do not move while the join matches, so every candidate
     /// pairing reads the one answer. Held by operand, half-edge and pair
-    /// ([`FootKey`]).
+    /// ([`FootKey`]), with the lane that read it ([`FootLane`]): a foot
+    /// asked by another lane than the one that read it is
+    /// [`FootRefusal::Desync`], so one lane never reads another's foot.
     ///
     /// # Panics
     ///
     /// Where `a`'s or `b`'s face, a germ's face the join reads, does not
     /// resolve ([`Self::key`]).
-    pub(crate) fn germ_foot(
+    pub(in crate::boolean) fn germ_foot(
         &self,
         (side, he): (Operand, HalfEdgeKey),
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),
-        read: impl FnOnce() -> Result<GermFoot<T>, FootRefusal>,
+        (lane, read): (FootLane, impl FnOnce() -> Result<GermFoot<T>, FootRefusal>),
     ) -> Result<GermFoot<T>, FootRefusal> {
         let key = FootKey {
             side,
             he,
             pair: Self::key(a, b),
         };
-        if let Some(held) = self.feet.borrow().get(&key) {
-            return held.clone();
+        if let Some((held_by, held)) = self.feet.borrow().get(&key) {
+            return if *held_by == lane {
+                held.clone()
+            } else {
+                Err(FootRefusal::Desync(
+                    "a germ's foot read on one lane was asked by the other",
+                ))
+            };
         }
         let answer = read();
-        self.feet.borrow_mut().insert(key, answer.clone());
+        self.feet.borrow_mut().insert(key, (lane, answer.clone()));
         answer
-    }
-
-    /// **A plane×cone pair's one reading** (module docs): A's face
-    /// `a`'s surface against B's `b`'s, as the glue door read it, its
-    /// frame, its apex line pair or its refusal. `None` where the door
-    /// held no reading of the pair: a pair whose boxes do not meet (no
-    /// germ lies on it), one whose reach does not read (the join reads it
-    /// face by face, and refuses there), or a table no glue door built (a
-    /// sweep-only door's, a row's). A stale face key panics, as at every
-    /// reader of the table.
-    pub(super) fn plane_cone(
-        &self,
-        a: (&Body<T>, FaceKey),
-        b: (&Body<T>, FaceKey),
-    ) -> Option<&PlaneCone<T>> {
-        self.plane_cone.get(&Self::key(a, b))
-    }
-
-    /// A table holding the one plane×cone reading `reading` for A's face
-    /// `a` against B's `b`, for rows.
-    #[cfg(test)]
-    pub(super) fn holding_plane_cone(
-        a: (&Body<T>, FaceKey),
-        b: (&Body<T>, FaceKey),
-        reading: PlaneCone<T>,
-    ) -> Self {
-        let mut table = Self::default();
-        let key = Self::key(a, b);
-        table.plane_cone.insert(key, reading);
-        table
     }
 
     fn entry(&self, a: (&Body<T>, FaceKey), b: (&Body<T>, FaceKey)) -> Option<&Held<T>> {
@@ -562,7 +518,7 @@ pub(crate) enum Uncarried<'t> {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    use super::{FootRefusal, SectionTable};
+    use super::{FootLane, FootRefusal, SectionTable};
     use crate::boolean::Operand;
     use crate::entity::HalfEdgeKey;
 
@@ -590,9 +546,12 @@ mod tests {
         let (a, fa, ga) = twins();
         let (b, fb, _) = twins();
         let foot = |side, (fa, fb), what| {
-            table.germ_foot((side, he), (&a, fa), (&b, fb), || {
-                Err(FootRefusal::Desync(what))
-            })
+            table.germ_foot(
+                (side, he),
+                (&a, fa),
+                (&b, fb),
+                (FootLane::Carried, || Err(FootRefusal::Desync(what))),
+            )
         };
         assert!(matches!(
             foot(Operand::A, (fa, fb), "A's"),
@@ -615,5 +574,41 @@ mod tests {
             ),
             "a second ask reads the held answer"
         );
+    }
+
+    /// **A germ's foot is the lane's that read it**: a foot the carried
+    /// lane read and the edge lane asks for is a desync, never the
+    /// carried lane's answer, and the carried lane still reads its own.
+    /// (Red on a cache that serves any lane the held foot.)
+    #[test]
+    fn a_foot_read_on_one_lane_is_a_desync_on_the_other() {
+        let table = SectionTable::<f64>::default();
+        let he = HalfEdgeKey::default();
+        let (a, fa, _) = twins();
+        let (b, fb, _) = twins();
+        let foot = |lane, what| {
+            table.germ_foot(
+                (Operand::A, he),
+                (&a, fa),
+                (&b, fb),
+                (lane, || Err(FootRefusal::Desync(what))),
+            )
+        };
+        assert!(matches!(
+            foot(FootLane::Carried, "carried"),
+            Err(FootRefusal::Desync("carried"))
+        ));
+        let edge = foot(FootLane::Edge, "edge");
+        assert!(
+            matches!(
+                edge,
+                Err(FootRefusal::Desync(what)) if what != "carried" && what != "edge"
+            ),
+            "the edge lane asked the carried lane's foot: {edge:?}"
+        );
+        assert!(matches!(
+            foot(FootLane::Carried, "again"),
+            Err(FootRefusal::Desync("carried"))
+        ));
     }
 }

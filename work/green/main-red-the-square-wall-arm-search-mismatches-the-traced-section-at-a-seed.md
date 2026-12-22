@@ -103,3 +103,23 @@ Another seed red on main (2026-12-12, ONEROUND PR 9031's slow set, run 489200189
 And `CAD_FUZZ_SEED=0xe4ca0d63dceee613` (2026-12-12, PR 9031's second slow set, run 48922818001): one mismatch, a strip crossing at a tube circle's top (R 27.88, r 6.071, tilt 0), `Tangent("section_torus_square_wall_fold_half")`. Replayed red on `origin/main` `f4e31c25f8`.
 
 Two more seeds, 2026-12-18 (ONEROUND, PR 9031 at `d54f9ad9a9`): `CAD_FUZZ_SEED=0x093f7c988ee751b3 CAD_FUZZ_EFFORT=1` (the hosted slow set, run 50363150550) gives 1 mismatch, and `CAD_FUZZ_SEED=0x6fc8b8c8b6deab1e CAD_FUZZ_EFFORT=1` (a local slow-job run) gives 2. Each replays red on clean main `71ff35a37c` with the same count. And `CAD_FUZZ_SEED=0xc4bb7bc77bb290d1 CAD_FUZZ_EFFORT=1` (PR 9031 at `70823886a1`, a local slow-job run): 1 mismatch, red on clean main `8beac7043f` with the same count. And `CAD_FUZZ_SEED=0x396016c1d78389ad CAD_FUZZ_EFFORT=1` (PR 9031's hosted slow set at `a56458d7f2`, run 50387660173): 3 mismatches, red on clean main `8beac7043f` with the same count. And `CAD_FUZZ_SEED=0x767bcdd1799112b2 CAD_FUZZ_EFFORT=1` (PR 9031's hosted slow set at `106b1caa67`, run 50392117656): 4 mismatches, red on clean main `8beac7043f` and on `59a5012296` with the same count.
+
+## 2026-12-20 — another seed (SECTCONE PR 9603's slow set)
+
+`CAD_FUZZ_SEED=0x2fd268734349318a CAD_FUZZ_EFFORT=1` gives one mismatch, "a strip crossing at a tube circle's top", R 0.69726204137724, r 0.2629759376527413, tilt 0, read `R-tan` at `Degeneracy` (`Tangent("section_torus_square_wall_fold_half")`). PR 9603's head reports it (CI run 50653915259), and main `12dd46912b` reports it identically with the seed pinned (hosted probe run 50659590374). PR 9603 touches `section_cert.rs` only in a comment, which is why the slow set ran the row.
+
+## 2026-12-21 — two more seeds red on main (SECTCONE PR 9603's fix pass)
+
+PR 9603's slow set drew `CAD_FUZZ_SEED=0x15496010e9e6ac17` (CI run 50699572416: R 74.81, r 62.64) and `0x20e2695cd63e8c68` (CI run 50704432542: R 4.786, r 4.461), one mismatch each, a strip crossing at a tube circle's top, `Tangent("section_torus_square_wall_fold_half")`. Each replays identically on main `770cfd773d` with the seed pinned (hosted probe runs 50703323281 and 50710205834). The PR does not touch `section_cert`.
+
+## 2026-12-21 — another seed red on main (SECTCONE PR 9603's second fix pass)
+
+PR 9603's slow set drew `CAD_FUZZ_SEED=0x99f909ef73689c02` (CI run 50728748111 on `15e176eb27`): three mismatches, each a strip crossing at a tube circle's top read `R-tan` at `Degeneracy` (`Tangent("section_torus_square_wall_fold_half")`; R 0.0988, 0.0349 and 0.355). Main `d51faef84e` gives the identical three with the seed pinned (hosted probe run 50731492824). The PR does not touch the torus arm.
+
+## 2026-12-21 — another seed (COINCIDE PR 9730's slow set)
+
+PR 9730's slow set drew `CAD_FUZZ_SEED=0x341bd62af119a3d1 CAD_FUZZ_EFFORT=1` (CI run 50773451762 on `939586d62a`): one mismatch, a strip crossing at a tube circle's top read `R-tan` at `Degeneracy { tangent: 0.0538, top: 3.92e-10 }` (`Tangent("section_torus_square_wall_fold_half")`; R 50.91, r 28.20, tilt 0). The PR adds one read beside topo's face-pair verdict and does not reach the square arm; the change filter selected the row for the topo diff.
+
+And `CAD_FUZZ_SEED=0x6381b32d48a339c9 CAD_FUZZ_EFFORT=1` (2026-12-21, the same PR's slow set, CI run 50777262882 on `561076c6de`): two mismatches, each a strip crossing at a tube circle's top read `R-tan` at `Degeneracy` (`Tangent("section_torus_square_wall_fold_half")`): R 0.5715, r 0.4294, tilt 0 (`tangent: 0.00317, top: 1.42e-9`), and R 0.2231, r 0.01227, tilt 1.5e-15 (`tangent: 0.00181, top: 6.81e-9`).
+
+And `CAD_FUZZ_SEED=0xad6d5e272826cb10 CAD_FUZZ_EFFORT=1` (2026-12-21, the same PR's slow set, CI run 50802341624 on `8b7603fe14`): one mismatch, a strip crossing at a tube circle's top read `R-tan` at `Degeneracy { tangent: 0.00223, top: 7.81e-10 }` (`Tangent("section_torus_square_wall_fold_half")`; R 0.3634, r 0.2658, tilt 0).

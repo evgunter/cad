@@ -402,9 +402,16 @@ fn a_depth_too_small_is_not_decided_and_never_a_bound() {
     let hi = starved.hi();
     assert!(hi.end().is_none(), "a starved side has no end: {hi:?}");
     let gap = hi.not_decided().expect("the starved side is undecided");
-    assert_eq!(
-        *gap.reason(),
-        Unproven::Floor(RefusalReason::Budget(BudgetKind::Depth { max_depth: 1 }))
+    assert!(
+        matches!(
+            gap.reason(),
+            Unproven::Floor(RefusalReason::Budget {
+                kind: BudgetKind::Depth { max_depth: 1 },
+                stopped_on: Some(_),
+            })
+        ),
+        "{:?}",
+        gap.reason()
     );
     assert!(!gap.more_time_helps());
     assert!(
@@ -885,13 +892,21 @@ fn plate() -> (ProfileDoc, RangeField, RangeSeed) {
 }
 
 /// **The directed search proves a non-empty interval on the corpus
-/// plate's `hole_r` within a replay cap under which the level-by-level
-/// drive certifies nothing.** The plate certifies only at about `ε/4`
-/// (an arc rim's endpoint pinning), which is 2⁷ halvings of this seed:
-/// about 2·7 replays towards the current value, and 2⁷ leaves across
-/// the whole seed.
+/// plate's `hole_r` within a replay cap, and the level-by-level drive
+/// certifies the same seed under it.** Through the read door the plate
+/// certifies the whole seed in one leaf, so on this document the cap
+/// separates nothing: both prove every seed up to `1e-3` in one replay
+/// and both stop at a parting from `3e-3`
+/// (`work/boxfinish/the-directed-search-has-no-document-where-it-proves-what-the-level-drive-cannot.md`).
+///
+/// [`PLATE_DEPTH`] and [`PLATE_CAP`] do not bind here (one replay, one
+/// leaf). The search where a bound binds is tested by
+/// [`a_depth_too_small_is_not_decided_and_never_a_bound`] (the depth),
+/// [`stopping_after_n_steps_keeps_what_was_proven`] (the steps) and
+/// [`one_side_does_not_starve_the_other`] (a cap under which the widest
+/// work goes first).
 #[test]
-fn the_directed_search_proves_ground_on_the_plate_the_level_drive_cannot() {
+fn the_directed_search_and_the_level_drive_prove_the_plates_seed_alike() {
     let (doc, field, seed) = plate();
     let config = budget(PLATE_DEPTH, PLATE_CAP);
     let stop = editor_core::Stop::default();
@@ -922,10 +937,10 @@ fn the_directed_search_proves_ground_on_the_plate_the_level_drive_cannot() {
     let verdict = editor_core::drive::drive(&derived.doc, &analyzed, &level, &stop, tol())
         .expect("the plate builds");
     assert!(
-        verdict.certified().is_empty(),
-        "the level drive certified {} of {} leaves under the cap, so the cap separates nothing",
+        verdict.refused().is_empty() && verdict.certified().len() == 1,
+        "the level drive certifies the seed whole: {} certified, {} refused",
         verdict.certified().len(),
-        verdict.certified().len() + verdict.refused().len()
+        verdict.refused().len()
     );
 }
 

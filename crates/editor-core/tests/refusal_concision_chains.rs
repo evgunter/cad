@@ -852,7 +852,7 @@ mod kernel {
             JunctionTurnWithinTolerance, JunctionCusp, CuspDoublesBackOverLeg,
             SeamTurnWithinTolerance, SeamArrivalOffDirection,
             SeamArrivalLeverTooShort, ContinuationTargetOffRay, NoCornerForFillet,
-            NoCornerOfPair, FilletOffsetLeverTooShort, FilletArcFlattenedInStorage,
+            NoCornerOfPair, FilletArcFlattenedInStorage,
             FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
             SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
             NonpositiveCircleRadius, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
@@ -918,7 +918,8 @@ mod kernel {
             SectionInvariant, SectionUnwalked, SectionUnarmed, RunImageNotYet,
             SingularTurn, RunImageIncidence, RingIslandUnread, DegeneratePath,
             RunEdgeCarrierUnsupported,
-            TangentChordEscalated, TangentChordBendEscalated, TangentChordRefuted,
+            TangentChordEscalated, TangentChordBendEscalated, TangentChordUnspanned,
+            TangentChordRefuted,
             SectionCrossings, SectionDepartureGrazes, SectionArcTangent,
         ];
     }
@@ -959,7 +960,7 @@ mod kernel {
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
-            ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
+            DeclaredLineCollapses, DeclaredLineBeyondRange, ReanchorInconclusive, NurbsLaneUnsupported, TogetherNonPlanar,
             TogetherPartialSet, TogetherCorner, TogetherChartMixed,
             TogetherFaceRepeated, TogetherEdgeDisagreement, TogetherAxialUnsupported,
             TogetherNotAxial, TogetherAxialCorner, TogetherAxialEdge, TogetherConicArc,
@@ -2849,6 +2850,10 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 J::TangentChordBendEscalated { face, diag: diag() },
             ),
             (
+                "TangentChordUnspanned",
+                J::TangentChordUnspanned { face, diag: diag() },
+            ),
+            (
                 "TangentChordRefuted",
                 J::TangentChordRefuted {
                     face,
@@ -4694,16 +4699,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "FilletOffsetLeverTooShort",
-            P::FilletOffsetLeverTooShort {
-                side: FilletLeg::Incoming,
-                carrier_radius: l(0.2),
-                offset_radius: l(0.3),
-                least_lever: l(1e-12),
-                margin: l(1e-3),
-            },
-        ),
-        (
             "FilletArcFlattenedInStorage",
             P::FilletArcFlattenedInStorage {
                 turn: a(1e-9),
@@ -5087,7 +5082,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (EscalatedAt::Door, Gate::FilletCornerArm),
         (EscalatedAt::Door, Gate::FilletLegReach),
         (EscalatedAt::Door, Gate::FilletLegFit),
-        (EscalatedAt::Door, Gate::FilletOffsetLever),
         (EscalatedAt::Door, Gate::FilletEnclosingCarrier),
         (EscalatedAt::Door, Gate::PathContinuationTargetOffset),
         (EscalatedAt::Door, Gate::PathSeamArrivalTurn),
@@ -6647,6 +6641,11 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
             (
                 "ReanchorCollapse",
                 R::ReanchorCollapse { edge, offset: -1.0 },
+            ),
+            ("DeclaredLineCollapses", R::DeclaredLineCollapses { edge }),
+            (
+                "DeclaredLineBeyondRange",
+                R::DeclaredLineBeyondRange { edge },
             ),
             (
                 "ReanchorInconclusive",

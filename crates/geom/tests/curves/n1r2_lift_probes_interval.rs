@@ -2,12 +2,13 @@
 //! described NURBS encloses the f64 evaluation (value, first and second
 //! derivative, normal) with widths consistent with an exact structural
 //! map; the placeholder and poison posture at Interval and
-//! Dual<Interval>; the composition `map_scalar(from_f64).map_scalar
+//! Dual<Interval>; the composition `the walk(from_f64).the walk
 //! (Dual::constant)` is the hand re-spelling, bit for bit.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::curves::n1r2_fixtures;
+use geom_core::scalar_map::Included as _;
 
 use std::sync::Arc;
 
@@ -28,7 +29,7 @@ fn n1r2_curve_interval_lift_encloses_source_on_adversarial_nets() {
     let mut worst = 0.0f64;
     for (name, c) in curves3() {
         let e = Curve3::Nurbs(Arc::new(c.clone()));
-        let ei: Curve3<Interval> = e.map_scalar(geom_core::lift::Embed);
+        let ei: Curve3<Interval> = e.fixture_at(geom_core::lift::Embed);
         for t in params(c.knots_f64_interim()) {
             let ti = Interval::from_f64(t);
             for (label, li, s) in [
@@ -76,7 +77,7 @@ impl IntoVecI for geom_core::Vec3<Interval> {
 #[test]
 fn n1r2_curve2_interval_lift_encloses_source() {
     for (name, c) in curves2() {
-        let ci = c.map_scalar(Interval::from_f64);
+        let ci = c.included::<geom_core::Interval>();
         for t in params(c.knots_f64_interim()) {
             let p = ci.eval(Interval::from_f64(t));
             let q = c.eval(t);
@@ -93,7 +94,7 @@ fn n1r2_curve2_interval_lift_encloses_source() {
 fn n1r2_surface_interval_lift_encloses_source_on_adversarial_nets() {
     for (name, s) in surfaces() {
         let e = Surface::Nurbs(Arc::new(s.clone()));
-        let ei: Surface<Interval> = e.map_scalar(geom_core::lift::Embed);
+        let ei: Surface<Interval> = e.fixture_at(geom_core::lift::Embed);
         assert!(matches!(&ei, Surface::Nurbs(_)), "{name}");
         for u in params(s.knots_u_f64_interim()) {
             for v in params(s.knots_v_f64_interim()) {
@@ -150,8 +151,8 @@ fn n1r2_surface_interval_lift_encloses_source_on_adversarial_nets() {
 fn n1r2_placeholder_and_poison_at_interval_and_dual_interval() {
     let c: Curve3<f64> = geom::test_support::poisoned_nurbs_segment();
     let cdi = c
-        .map_scalar(geom_core::lift::Embed)
-        .map_scalar(geom_core::lift::Stated(Dual::constant));
+        .fixture_at(geom_core::lift::Embed)
+        .fixture_at(geom_core::lift::Stated(Dual::constant));
     assert!(
         cdi.eval(Dual::variable(Interval::from_f64(0.5)))
             .x
@@ -169,7 +170,7 @@ fn n1r2_placeholder_and_poison_at_interval_and_dual_interval() {
         .collect();
     control[4] = Point3::new(f64::NAN, f64::NAN, f64::NAN);
     let c = NurbsCurve3::new(knots, control, vec![1.0, 2.0, 0.5, 1.0, 1.0]).unwrap();
-    let ci = c.map_scalar(Interval::from_f64);
+    let ci = c.included::<geom_core::Interval>();
     let p = ci.eval(Interval::from_f64(0.1));
     let q = c.eval(0.1);
     assert!(contains(p.x, q.x) && width_ok(p.x, q.x, 1e-12));
@@ -179,8 +180,9 @@ fn n1r2_placeholder_and_poison_at_interval_and_dual_interval() {
 #[test]
 fn n1r2_composed_lift_is_the_hand_re_spelling_bit_for_bit() {
     for (name, c) in curves3() {
-        let composed: NurbsCurve3<Dual<Interval>> =
-            c.map_scalar(Interval::from_f64).map_scalar(Dual::constant);
+        let composed: NurbsCurve3<Dual<Interval>> = c
+            .included::<geom_core::Interval>()
+            .fixture_at(Dual::constant);
         let ctrl = c
             .control()
             .iter()
@@ -194,7 +196,7 @@ fn n1r2_composed_lift_is_the_hand_re_spelling_bit_for_bit() {
             .collect();
         let lift = |x: f64| Dual::constant(Interval::from_f64(x));
         let hand: NurbsCurve3<Dual<Interval>> = NurbsCurve3::new(
-            c.knot_values().lift(lift),
+            c.knot_values().fixture_at(lift),
             ctrl,
             c.weights().iter().map(|w| lift(*w)).collect(),
         )
@@ -229,8 +231,8 @@ fn n1r2_composed_lift_is_the_hand_re_spelling_bit_for_bit() {
         // And the enum composition equals the direct payload composition.
         let e = Curve3::Nurbs(Arc::new(c.clone()));
         let ec: Curve3<Dual<Interval>> = e
-            .map_scalar(geom_core::lift::Embed)
-            .map_scalar(geom_core::lift::Stated(Dual::constant));
+            .fixture_at(geom_core::lift::Embed)
+            .fixture_at(geom_core::lift::Stated(Dual::constant));
         let t = Dual::variable(Interval::from_f64(0.31));
         let a = ec.eval(t);
         let b = composed.eval(t);

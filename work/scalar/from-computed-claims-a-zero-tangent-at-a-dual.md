@@ -46,3 +46,8 @@ On `[ev]` PR 9223, Ev on the zero tangent a dual reads through `from_computed`: 
 - Every other case is this row's end state: `from_computed` called only by the solved-value door, which cannot run at a dual, and by the place step, at scalars with no tangent.
 - On main at the time, 85 calls were still owed, across 15 rows, and `scripts/gates/from-computed-sites.sh` marks each one.
 - **Owed by this row once the last owed call goes:** the dual's `from_computed` has no caller. Take it off the dual by type, or failing that make it refuse loudly, so no new caller can bring a zero tangent back.
+
+**2026-12-20 (`boxfinish/place-node`).** The place step no longer calls
+`from_computed`: it calls `Real::from_place`, whose dual impl also
+claims a zero tangent (a place moves with nothing), so the end state
+above is `from_computed` called only by the solved-value door.

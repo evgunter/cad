@@ -1040,9 +1040,14 @@ fn x_is(cell: &str) -> topo::Operand {
 /// read through the node and the caps refuse as one plane. At the
 /// default ε every cell escalates; at 1e-6 and 1e-12 the cells as built
 /// refuse as one plane and the re-posed ones escalate. With every seam at
-/// the nodes the rod's seam meets the end's rim within the band first, and
-/// every cell escalates `Crossing(OnEdge)` on a margin it read. Never a
-/// margin read from a line that is not there.
+/// the nodes the rod's seam meets the end's rim within the band, on a run
+/// along the cap's plane to the seam's end: that end's meeting (C5's end
+/// rule), so every cell reads on to the caps and refuses as one plane. Since PR
+/// 9336 built C5's end rule (agree or escalate, `[ev]` PR 9359), at
+/// 1e-12 with the seams off the nodes the three cells as built with the
+/// rod first escalate `Crossing(OnEdge)` on the end's chord in the band
+/// instead (`curve_pair_span_end_chord`, margin `1.0002e-12` against the
+/// `1e-12` zero). Never a margin read from a line that is not there.
 #[test]
 fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
     let tol = Tol::witness();
@@ -1072,18 +1077,26 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
         let near = rod_y_cut(half, 0.3 * zero, true, phi());
         for (cell, r) in every_op(&end_at(half, phi()), &near) {
             let read = match &r {
-                Err(topo::BooleanError::Escalated { decision, diag }) => {
-                    let want = if seams {
-                        topo::BooleanDecision::Crossing(topo::CrossingDecision::OnEdge)
-                    } else {
-                        topo::BooleanDecision::VertexOnVertex
-                    };
-                    *decision == want && !format!("{diag:?}").contains("Invalid")
+                Err(topo::BooleanError::Escalated { decision, diag }) if !seams => {
+                    let on_edge = topo::BooleanDecision::Crossing(topo::CrossingDecision::OnEdge);
+                    let want = topo::BooleanDecision::VertexOnVertex;
+                    let said = format!("{diag:?}");
+                    // Since PR 9336 (C5's end rule), at 1e-12 the three
+                    // cells as built with the rod first (`y ∪ x`, `y ∩ x`,
+                    // `y ∖ x`), their seams off the nodes, read the rod's end
+                    // chord in the band first and escalate on it.
+                    let end_chord = !seams
+                        && tol.eps() == 1e-12
+                        && ["as built, y ∪ x", "as built, y ∩ x", "as built, y ∖ x"]
+                            .contains(&cell.as_str())
+                        && *decision == on_edge
+                        && said.contains("curve_pair_span_end_chord");
+                    (*decision == want || end_chord) && !said.contains("Invalid")
                 }
                 Err(topo::BooleanError::NodeUnbuilt {
                     why: topo::NodeWhy::CoplanarCaps,
                     ..
-                }) => !seams,
+                }) => true,
                 _ => false,
             };
             assert!(
@@ -1133,11 +1146,18 @@ fn a_corner_at_a_node_refuses_by_name() {
 /// within the band of the foot's rim, and the sweep raises whichever it
 /// reads first. With the foot first every cell escalates
 /// `VertexOnVertex`; with the rod first every cell builds. With every
-/// seam at the nodes the rod's seam meets the foot's rim within the band
-/// first, and every cell escalates `Crossing(OnEdge)` in either order.
+/// seam at the nodes the rod's seam meets the foot's rim within the band,
+/// on a run along the foot's rim plane to the seam's end: that end's
+/// meeting (C5's end rule), and every cell builds in either order, the
+/// volumes those the rod first builds with its seams off the nodes.
 /// Pinned as found.
 #[test]
 fn the_steep_foot_off_the_node_answers_by_operand_order() {
+    fn volume(b: &impl topo::FinishedBody<Scalar = f64>) -> (f64, f64) {
+        let tol = Tol::witness();
+        let m = topo::mass_properties(b, tol, topo::test_support::pinned_resolution(tol)).unwrap();
+        (m.enclosure.volume, m.enclosure.volume_pad)
+    }
     let tol = Tol::witness();
     let zero = geom_core::Band::linear(tol).unwrap().zero();
     let lift = geom_core::Affine3::from_parts(
@@ -1152,35 +1172,57 @@ fn the_steep_foot_off_the_node_answers_by_operand_order() {
     let lifted = || {
         topo::transform_rigid(&steep_foot(), &geom_core::test_support::rigid(&lift, tol)).unwrap()
     };
+    let built = |op: &str, r: Result<BooleanResult<f64>, topo::BooleanError>| match r {
+        Ok(BooleanResult::Body(out)) => volume(&out.body),
+        other => panic!("{op}: builds, got {other:?}"),
+    };
+    let alike = |what: &str, (a, pa): (f64, f64), (b, pb): (f64, f64)| {
+        assert!(
+            (a - b).abs() <= pa + pb + 1e-9,
+            "{what}: {a} ± {pa} against {b} ± {pb}"
+        );
+    };
     let (x, y) = as_extruded(|| (fin(lifted()), fin(oblique_rod())));
-    for (op, r) in [
+    let (foot, rod) = (volume(&x), volume(&y));
+    let extruded = [
         ("foot ∪ rod", topo::union(&x, &y, tol)),
         ("rod ∪ foot", topo::union(&y, &x, tol)),
         ("foot ∩ rod", topo::intersect(&x, &y, tol)),
         ("rod ∩ foot", topo::intersect(&y, &x, tol)),
         ("foot ∖ rod", topo::subtract(&x, &y, tol)),
         ("rod ∖ foot", topo::subtract(&y, &x, tol)),
-    ] {
-        assert!(
-            matches!(
-                r,
-                Err(topo::BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Crossing(topo::CrossingDecision::OnEdge),
-                    ..
-                })
-            ),
-            "{op}, as extruded: escalates the seam's crossing, got {r:?}"
-        );
-    }
+    ]
+    .map(|(op, r)| (op, built(&format!("{op}, as extruded"), r)));
+    // The volumes are one body's: union and intersection add to the two
+    // operands, and each difference is an operand less the intersection.
+    let [(_, union), _, (_, common), _, (_, foot_less), (_, rod_less)] = extruded;
+    alike(
+        "union and intersection, as extruded, against foot and rod",
+        (union.0 + common.0, union.1 + common.1),
+        (foot.0 + rod.0, foot.1 + rod.1),
+    );
+    alike(
+        "foot ∖ rod and foot ∩ rod against the foot, as extruded",
+        (foot_less.0 + common.0, foot_less.1 + common.1),
+        foot,
+    );
+    alike(
+        "rod ∖ foot and foot ∩ rod against the rod, as extruded",
+        (rod_less.0 + common.0, rod_less.1 + common.1),
+        rod,
+    );
     let (x, y) = (fin(lifted()), fin(oblique_rod()));
-    for (op, r, foot_first) in [
+    for (k, (op, r, foot_first)) in [
         ("foot ∪ rod", topo::union(&x, &y, tol), true),
         ("rod ∪ foot", topo::union(&y, &x, tol), false),
         ("foot ∩ rod", topo::intersect(&x, &y, tol), true),
         ("rod ∩ foot", topo::intersect(&y, &x, tol), false),
         ("foot ∖ rod", topo::subtract(&x, &y, tol), true),
         ("rod ∖ foot", topo::subtract(&y, &x, tol), false),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         if foot_first {
             assert!(
                 matches!(
@@ -1193,10 +1235,9 @@ fn the_steep_foot_off_the_node_answers_by_operand_order() {
                 "{op}: the foot first escalates, got {r:?}"
             );
         } else {
-            assert!(
-                matches!(r, Ok(BooleanResult::Body(_))),
-                "{op}: the rod first builds, got {r:?}"
-            );
+            // The rod first builds the volumes built as extruded.
+            let (_, as_extruded) = extruded[k];
+            alike(op, built(&format!("{op}: the rod first"), r), as_extruded);
         }
     }
 }
