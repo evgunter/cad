@@ -3150,3 +3150,12 @@ Decided here, because each is easy to change and plain to see:
 
 Class, for any test of a turned view: the right button pans and the middle one
 orbits. A test that drags with the right button has turned nothing.
+
+**23:14Z. PR 9798 merged (P0).** A still frame with failures on screen takes
+one pass, so egui's red warning no longer covers New, Open, Save and Undo.
+Ev's own document did loop on main, with one failure in a narrow window; the
+reviewer found the windows and they are tests now. After the review only
+tests were added. Merged on the lane's own gate, listed in the PR body,
+because the hosted queue is hours long; the hosted run is read when it lands.
+What the review found beyond the P0 (which failures get a callout depends on
+the window you came from) is the follow-up on `ux/callouts-measured-first`.
