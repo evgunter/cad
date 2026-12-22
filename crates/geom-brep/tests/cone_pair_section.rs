@@ -3198,6 +3198,160 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     pin_moved("the grazing poses", got, &pinned);
 }
 
+/// REVIEW PROBE: a string cut to `n` characters.
+fn review_short(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+/// REVIEW PROBE: a panic's text.
+fn review_panic(e: Box<dyn std::any::Any + Send>) -> String {
+    e.downcast_ref::<String>()
+        .cloned()
+        .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+        .unwrap_or_else(|| "a panic of another type".to_owned())
+}
+
+/// REVIEW PROBE: one pose read whole.
+fn review_pose(
+    what: &str,
+    (a, b): (&Surface<f64>, &Surface<f64>),
+    region: ExtentBall<f64>,
+) -> String {
+    use core::sync::atomic::Ordering::Relaxed;
+    let mut out = String::new();
+    let section = match read(a, b, region) {
+        Ok(SectionRead::Built(section)) => section,
+        Err(SectionError::Escalated(_)) => return format!("{what}: read in band\n"),
+        other => {
+            return format!(
+                "{what}: read: {}\n",
+                review_short(&format!("{other:?}"), 400)
+            );
+        }
+    };
+    let Some(listed) = section.counted() else {
+        return format!("{what}: not counted\n");
+    };
+    let listed = listed.to_vec();
+    for (k, l) in listed.iter().enumerate() {
+        out += &format!(
+            "{what}: listed {k}: cut ends {:?} witness {:?}\n",
+            l.cut_ends.map(|e| e.map(|q| [q.x, q.y, q.z])),
+            l.witness.map(|q| [q.x, q.y, q.z])
+        );
+    }
+    let shadow = || {
+        geom_brep::pair_section::REVIEW_SHADOW
+            .iter()
+            .map(|c| c.load(Relaxed))
+            .collect::<Vec<_>>()
+    };
+    let before = shadow();
+    match section.carry(Some(SsiLane::marched()), band()) {
+        Ok(carried) => {
+            let near = |c: &geom_brep::CarriedComponent<f64>, x: Point3<f64>| {
+                let (t0, t1) = c.span;
+                (0..=4096)
+                    .map(|k| (c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 4096.0) - x).norm())
+                    .fold(f64::INFINITY, f64::min)
+            };
+            for (j, c) in carried.components().iter().enumerate() {
+                let (s, e) = (c.carrier.eval(c.span.0), c.carrier.eval(c.span.1));
+                out += &format!(
+                    "{what}: carried {j}: from {:?} to {:?} pad {:e}\n",
+                    [s.x, s.y, s.z],
+                    [e.x, e.y, e.z],
+                    c.pad
+                );
+                for (k, l) in listed.iter().enumerate() {
+                    let ends = l.cut_ends.map(|e| e.map(|q| near(c, q)));
+                    let w = l.witness.map(|q| near(c, q));
+                    out += &format!(
+                        "{what}:   listed {k} off carried {j}: cut ends {ends:?} witness {w:?}\n"
+                    );
+                }
+            }
+        }
+        Err(e) => {
+            out += &format!(
+                "{what}: carry: {}\n",
+                review_short(&format!("{e:?}"), 600)
+            );
+        }
+    }
+    out += &format!("{what}: shadow {before:?} -> {:?}\n", shadow());
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        graze_outcome(what, (a, b), region)
+    }));
+    out += &match outcome {
+        Ok(s) => format!("{what}: outcome: {}\n", review_short(&s, 600)),
+        Err(e) => format!(
+            "{what}: outcome PANIC: {}\n",
+            review_short(&review_panic(e), 600)
+        ),
+    };
+    out
+}
+
+/// REVIEW PROBE: balls that cut a short arc between two grazing
+/// crossings of the bite's loop, its two cut ends and its witness within
+/// a pad of the long arc's ends.
+#[test]
+fn zz_review_short_arcs_between_two_grazes() {
+    let bite = cylinder(p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
+    let k = unit_cone();
+    let mut out = String::new();
+    for (what, centre, r) in [
+        ("L06", p(0.0, 1.35355, 2.1293), 1.297_204_349),
+        ("L10a", p(0.0, 1.35164, 2.12404), 1.291_615_592),
+        ("L10b", p(0.0, 1.35164, 2.12404), 1.291_619_117),
+        ("L15a", p(0.0, 1.34804, 2.11414), 1.281_093_332),
+        ("L15b", p(0.0, 1.34804, 2.11414), 1.281_113_734),
+        ("L15c", p(0.0, 1.34804, 2.11414), 1.281_130_735),
+        ("T10", p(0.0, -0.3353, 1.26987), 1.729_261_603),
+        ("T15", p(0.0, -0.32007, 1.27093), 1.714_021_285),
+    ] {
+        let region = ExtentBall::fixture(centre, r);
+        for (order, pair) in [("", (&k, &bite)), (" partner first", (&bite, &k))] {
+            let what = format!("{what}{order}");
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                review_pose(&what, pair, region)
+            }));
+            out += &match got {
+                Ok(s) => s,
+                Err(e) => format!(
+                    "{what}: PANIC: {}\n",
+                    review_short(&review_panic(e), 600)
+                ),
+            };
+        }
+    }
+    panic!("REVIEW-REPORT at zero {:e}\n{out}", band().zero());
+}
+
+/// REVIEW PROBE: the grazing row under each mutant of `ended_by`.
+#[test]
+fn zz_review_row_mutants() {
+    use core::sync::atomic::Ordering::Relaxed;
+    if band().zero() <= 1e-10 {
+        return;
+    }
+    let mut out = String::new();
+    for m in 0..=7u8 {
+        geom_brep::pair_section::REVIEW_MUTANT.store(m, Relaxed);
+        let got = std::panic::catch_unwind(a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc);
+        geom_brep::pair_section::REVIEW_MUTANT.store(0, Relaxed);
+        out += &match got {
+            Ok(()) => format!("row mutant {m}: green\n"),
+            Err(e) => format!(
+                "row mutant {m}: RED: {}\n",
+                review_short(&review_panic(e), 3000)
+            ),
+        };
+    }
+    panic!("REVIEW-REPORT at zero {:e}\n{out}", band().zero());
+}
+
 /// **The value decides at `Interval` as it does at `f64`**, on certified
 /// enclosures: the bite's one loop (the two-sheet sweep), the outside
 /// touch's point (the double root's ceiling), the apex touch's point and

@@ -110,6 +110,20 @@ use crate::ExtentBall;
 use crate::intersect::{SectionError, route};
 use crate::ssi::{BranchEnd, SsiCertificate, SsiDomain, SsiError};
 
+/// REVIEW PROBE: the mutant `ended_by` reads as (0: none).
+pub static REVIEW_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+/// REVIEW PROBE: the shadow's counts: base ok and the same here, base
+/// ok and different here, base err and ok here, base err and err here.
+pub static REVIEW_SHADOW: [core::sync::atomic::AtomicUsize; 4] = [
+    core::sync::atomic::AtomicUsize::new(0),
+    core::sync::atomic::AtomicUsize::new(0),
+    core::sync::atomic::AtomicUsize::new(0),
+    core::sync::atomic::AtomicUsize::new(0),
+];
+fn review_mutant() -> u8 {
+    REVIEW_MUTANT.load(core::sync::atomic::Ordering::Relaxed)
+}
+
 pub mod closed_door;
 pub mod cone_torus;
 pub mod cones;
@@ -2439,7 +2453,23 @@ impl<T: Decide> PairSection<T> {
         let mut owner: Vec<Option<usize>> = vec![None; branches.len()];
         for &i in &general {
             if let Some(ends) = listed[i].cut_ends {
-                let j = Self::ended_by(&branches, ends, listed[i].witness, band)?;
+                let now = Self::ended_by(&branches, ends, listed[i].witness, band);
+                if review_mutant() == 0 {
+                    let (was, _dropped) =
+                        geom_core::k_stats::detached(|| Self::ended_by_main(&branches, ends, band));
+                    let slot = match (&was, &now) {
+                        (Ok(a), Ok(b)) if a == b => 0,
+                        (Ok(_), _) => 1,
+                        (Err(_), Ok(_)) => 2,
+                        (Err(_), Err(_)) => 3,
+                    };
+                    REVIEW_SHADOW[slot].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                    assert!(
+                        slot != 1,
+                        "REVIEW SHADOW: the base read {was:?}, this head {now:?}"
+                    );
+                }
+                let j = now?;
                 if owner[j].is_some() {
                     return Err(CarryError::Desync(
                         "two listed components' cut ends end one branch",
@@ -2566,6 +2596,91 @@ impl<T: Decide> PairSection<T> {
             .collect()
     }
 
+    /// REVIEW PROBE: the base reading, verbatim.
+    fn ended_by_main(
+        branches: &[CarriedComponent<T>],
+        ends: [Point3<T>; 2],
+        band: Band,
+    ) -> Result<usize, CarryError>
+    where
+        T: geom::StoresFoot,
+    {
+        let mut at = [(0, false); 2];
+        for (slot, &p) in at.iter_mut().zip(&ends) {
+            let mut on = None;
+            for (j, b) in branches.iter().enumerate() {
+                if !b.holds(p, band)? {
+                    continue;
+                }
+                if on.is_some() {
+                    return Err(CarryError::Desync(
+                        "a listed cut end lies on two of the march's branches",
+                    ));
+                }
+                if b.closed() {
+                    return Err(CarryError::Desync(
+                        "a listed cut end lies on a closed branch",
+                    ));
+                }
+                // Which end: the nearer of the carrier's two ends, decided;
+                // a tie in the band escalates.
+                let (start, end) = (b.carrier.eval(b.span.0), b.carrier.eval(b.span.1));
+                let side = geom_core::k_stats::decide_reported(
+                    "carry_cut_end_side",
+                    Margin::of((p - end).norm() - (p - start).norm()),
+                    band,
+                )
+                .map_err(CarryError::Escalated)?;
+                let at_start = match side.sign {
+                    Sign::Positive => true,
+                    Sign::Negative => false,
+                    Sign::Zero => {
+                        return Err(CarryError::Escalated(geom_core::k_stats::gate_rejection(
+                            "carry_cut_end_side",
+                            side,
+                            band,
+                            geom_core::SizedPass::NonZero,
+                        )));
+                    }
+                };
+                // And the branch ends there: its end stands within the
+                // band, padded by the branch's pad, of the cut end. A
+                // branch that runs on past the cut end is not its arc's.
+                let padded = band
+                    .padded(b.pad)
+                    .map_err(|_| CarryError::Desync(TUBE_PADS_NO_BAND))?;
+                let there = if at_start { start } else { end };
+                let gap = geom_core::k_stats::decide_reported(
+                    "carry_cut_end_at_end",
+                    Margin::of((p - there).norm()),
+                    padded,
+                )
+                .map_err(CarryError::Escalated)?;
+                if gap.sign != Sign::Zero {
+                    return Err(CarryError::Desync(
+                        "a listed cut end lies on its branch, not at the branch's end",
+                    ));
+                }
+                on = Some((j, at_start));
+            }
+            *slot = on.ok_or(CarryError::Desync(
+                "a listed cut end lies on no branch the march found",
+            ))?;
+        }
+        let [(j, first), (k, second)] = at;
+        if j != k {
+            return Err(CarryError::Desync(
+                "a listed component's two cut ends lie on two branches",
+            ));
+        }
+        if first == second {
+            return Err(CarryError::Desync(
+                "a listed component's two cut ends lie at one end of its branch",
+            ));
+        }
+        Ok(j)
+    }
+
     /// **The one branch a listed component's two cut ends end**: the one
     /// branch that holds both cut ends ([`CarriedComponent::witness`]) and,
     /// where more than one does, the component's `witness` too; an open
@@ -2614,11 +2729,20 @@ impl<T: Decide> PairSection<T> {
                 ));
             }
         }
+        let m = review_mutant();
+        if m == 1 && held.iter().any(|h| h.len() > 1) {
+            return Err(CarryError::Desync(
+                "a listed cut end lies on two of the march's branches",
+            ));
+        }
         let mut on: Vec<usize> = held[0]
             .iter()
             .copied()
-            .filter(|j| held[1].contains(j))
+            .filter(|j| m == 5 || held[1].contains(j))
             .collect();
+        if m == 2 {
+            on.truncate(1);
+        }
         if on.is_empty() {
             return Err(CarryError::Desync(
                 "a listed component's two cut ends lie on two branches",
@@ -2633,22 +2757,39 @@ impl<T: Decide> PairSection<T> {
                     pads: [branches[on[0]].pad, branches[on[1]].pad],
                 })
             };
+            if m == 3 {
+                return Err(unread(&on));
+            }
             let Some(w) = witness else {
+                if m == 6 {
+                    REVIEW_MUTANT.store(2, core::sync::atomic::Ordering::Relaxed);
+                    let out = Self::ended_by(branches, ends, witness, band);
+                    REVIEW_MUTANT.store(6, core::sync::atomic::Ordering::Relaxed);
+                    return out;
+                }
                 return Err(unread(&on));
             };
             let mut by_witness = Vec::new();
             for &j in &on {
-                if branches[j].holds(w, band)? {
+                if branches[j].holds(w, band)? != (m == 4) {
                     by_witness.push(j);
                 }
             }
             match by_witness[..] {
+                [] if m == 7 => on.truncate(1),
                 [] => {
                     return Err(CarryError::Desync(
                         "no branch holding a listed component's two cut ends holds its witness",
                     ));
                 }
                 [_] => on = by_witness,
+                _ if m == 8 => on = vec![by_witness[0]],
+                _ if m == 9 => {
+                    return Err(CarryError::Refused(CarryRefusal::CutEndsOnTwoArcs {
+                        ends: [[0.0; 3]; 2],
+                        pads: [branches[on[0]].pad, branches[on[0]].pad],
+                    }));
+                }
                 _ => return Err(unread(&by_witness)),
             }
         }
@@ -7288,5 +7429,47 @@ mod ended_by_rows {
             read(&a, [p(1.0, 0.0), p(0.99, 0.0)]),
             Err(CarryError::Desync(_))
         ));
+    }
+    /// REVIEW PROBE: each unit row under each mutant, and three arcs.
+    #[test]
+    fn zz_review_unit_mutants() {
+        use core::sync::atomic::Ordering::Relaxed;
+        let rows: [(&str, fn()); 3] = [
+            ("witness", a_tie_at_both_cut_ends_is_read_by_the_witness),
+            ("other", a_tie_at_one_cut_end_is_read_by_the_other),
+            ("desync", cut_ends_no_one_branch_ends_desync),
+        ];
+        let mut out = String::new();
+        for m in 0..=9u8 {
+            for (name, row) in rows {
+                super::REVIEW_MUTANT.store(m, Relaxed);
+                let red = std::panic::catch_unwind(row).is_err();
+                super::REVIEW_MUTANT.store(0, Relaxed);
+                out += &format!("unit mutant {m} {name}: {}\n", if red { "RED" } else { "green" });
+            }
+        }
+        // Three arcs alongside: `A`, `B` 0.03 above and `C` 0.03 below,
+        // their pads told apart.
+        let mut three = alongside();
+        three.push(arc(p(1.0, -0.03), Vec3::new(-1.0, 0.0, 0.0), 1.0));
+        three[0].pad = 0.051;
+        three[1].pad = 0.052;
+        three[2].pad = 0.053;
+        for (what, witness) in [
+            ("A's middle", Some(p(0.5, 0.0))),
+            ("B's middle", Some(p(0.5, 0.03))),
+            ("C's middle", Some(p(0.5, -0.03))),
+            ("by an end, on all", Some(p(0.04, 0.0))),
+            ("by an end, on A and C", Some(p(0.04, -0.035))),
+            ("none", None),
+        ] {
+            out += &format!("three arcs, witness {what}: {:?}\n", ended_by(&three, witness));
+        }
+        let rev: Vec<_> = three.iter().rev().cloned().collect();
+        out += &format!(
+            "three arcs reversed, witness by an end on A and C: {:?}\n",
+            ended_by(&rev, Some(p(0.04, -0.035)))
+        );
+        panic!("REVIEW-REPORT\n{out}");
     }
 }
