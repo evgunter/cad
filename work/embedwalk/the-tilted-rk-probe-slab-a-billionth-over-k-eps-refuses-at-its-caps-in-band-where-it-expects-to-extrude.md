@@ -2,10 +2,13 @@
 id: the-tilted-rk-probe-slab-a-billionth-over-k-eps-refuses-at-its-caps-in-band-where-it-expects-to-extrude
 kind: issue
 title: The tilted RK probe's slab, a billionth over Kε thick, refuses BandGap at its caps on the gate where the probe expects the extrude to pass
-status: open
+status: closed
 opened: 2026-12-15
 priority: P1
 cost: E
+closed: 2026-12-22
+pr: 0
+branch: embedwalk/rk-probe-margin
 refs: [a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk]
 ---
 
@@ -42,3 +45,23 @@ Whether the probe builds its slab further over the edge (its own
 which a tilted frame does not hold at the embedding's precision), or
 expects the band's refusal for this pose. The test is a gate-landing
 blocker until one of these is chosen.
+
+## Resolution (2026-12-22)
+
+The tilted slab is built further over the edge, by `TILTED_ROUNDING` =
+1.2e-14 m on its height (`review_blend_k_rk_probes.rs`). The bracket's
+lower end above falls 3.0e-15 m short of the height built, and the
+margin is four times that. It is a length and not a fraction of ε,
+because the rounding is the frame's coordinates'. The untilted poses
+and every assertion are unchanged.
+
+Swept on `embedgate/gate` `9053a00a6d` (runs 51150680035 at ε = 1e-9,
+51150709724 at 1e-6), the two poses tilted across the short chord, K =
+1.1 and 1.3, extrude and validate at every margin tried from 4e-15 m
+up, and refuse at 1e-15 m and below. On that gate the refusal had moved
+from the caps' `BandGap` to `Budget`, on `1v1`/`3v1` or on the caps.
+
+`a_tilted_sketch_plane_moves_nothing` stays red on the gate at its third
+pose, the tilt along the short chord. That is not the caps and no height
+clears it: the `xy` plane refuses the same pose the same way. It is
+`the-rk-probes-tilt-along-the-short-chord-stands-its-long-walls-within-eps-so-the-gate-refuses-the-extrude`.
