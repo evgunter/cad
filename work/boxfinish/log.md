@@ -5348,3 +5348,14 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - Out to a fresh Opus impl, `session_013QoYWU2QM497mHN3L5WYC7`, on branch `boxfinish/chart-region-tilt-lanes`.
 - The deletion impl is archived.
 - Note: the deletion branch also edits the CHARTTAIL row (P1, a trace). The resumed deletion takes main's moved copy when it merges.
+
+**2026-12-22 05:20Z — Census walk, step 1. A+B go; the fork goes to F1 under C5, without Ev or designers.**
+- **The walk is bounded but impractical.** It needs about 68 walks a census, an estimated 10 min and 40–50 GB at `Sym<Interval>`, against 0.5 s at f64.
+- **What grows:** the session's per-node tables. The cost sits in the foot search before bisection: `at_place` enters an f64 place as an unknown, so up to 48 widening brackets climb the ladder each time.
+- **The fix:**
+  - A: the held end is read as `T` holds it;
+  - B: witnesses keep their own parameter, the closed-form side is read first, and a contiguous run gives one seed.
+  - Prototype on boxed rail × line: 12.3 s / 1.27 GB → 0.31 s / 35 MB, with the same answer.
+  - B lands only if no f64 suite turns a hit into an escalation.
+- **The fork: what two coincident spline rails read as.** C5 already answers it: a meeting may be "a shared run … one curve over both spans", and a stretch holding more than one meeting escalates. So today's `EdgeEdgeCross` at f64 is off the clause, and F1 (equal basis, control points within the zero band → one run) is the current means. Its soundness is a convex combination of the control-point differences. Not a design fork. F2 drops meetings; F3 keeps the off-clause answer.
+- Residue to file: reversed or re-knotted copies.
