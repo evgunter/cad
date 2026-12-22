@@ -134,8 +134,8 @@ pub struct Meeting<T: geom_core::Real> {
 /// What [`meet`] found (C5's stretch rule, `crates/geom-brep/README.md`).
 #[derive(Clone, Debug)]
 pub struct Meetings<T: geom_core::Real> {
-    /// `Some` where the pose read the carriers as one curve: the spans'
-    /// meeting is then the shared run of that curve. `points` are the
+    /// `Some` where the pose, or the walk's reading of two splines, read
+    /// the carriers as one curve: the spans' meeting is then the shared run of that curve. `points` are the
     /// run's witnesses that read on both spans; none read on both where
     /// the spans share no run of the curve, which is `Some` with no
     /// points.
@@ -1106,6 +1106,8 @@ mod meet_oracle;
 mod meet_rows;
 #[cfg(test)]
 mod one_curve_rows;
+#[cfg(test)]
+mod one_spline_rows;
 #[cfg(test)]
 mod order_rows;
 #[cfg(test)]

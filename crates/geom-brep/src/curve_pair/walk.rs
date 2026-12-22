@@ -3,6 +3,14 @@
 //! on the rest. It reads any two carriers through their rate bounds
 //! alone ([`geom::carrier_speed`]).
 //!
+//! **One spline, first.** Two splines on one basis whose control points
+//! agree within the band are one curve ([`one_spline`]), and spans of it
+//! that overlap share a run ([`one_spline_run`]): the walk's reading of
+//! C5's shared run, as the pose's one-curve reading is the conics'. No
+//! piece of such a pair clears, so the bisection would spend its budget.
+//! Copies of one curve on two nets (reversed, or with a knot inserted) are
+//! not read so, and spend it.
+//!
 //! **Ends first, then candidates.** Each span's ends are read against
 //! the other span at each of their feet there. Then each span's middle,
 //! and the points halfway between one span's end and the feet of the
@@ -262,17 +270,20 @@ fn stops<T: Decide>(row: &'static str, reach: T, floor: Option<T>, band: Band) -
     }
 }
 
-/// The middles of the pieces of `span` that `q` may rest on, on the
-/// carrier's point walk ([`Curve3::point_walk`]): halved until each is
-/// decided clear of `q` or its reach stops at the band. Every point of the
-/// span within the band of `q` lies in a kept piece. It reads only the
-/// carrier's greatest speed, so it never refuses for want of a least one.
+/// The pieces of `span` that `q` may rest on, on the carrier's point walk
+/// ([`Curve3::point_walk`]), halved until each is decided clear of `q` or
+/// its reach stops at the band: the middle of the first piece of each run
+/// of kept pieces, adjacent end to end. Every point of the span within the
+/// band of `q` lies in a kept piece, and a run is one stretch of them, so
+/// its pieces seed one foot. It reads only the carrier's greatest speed, so
+/// it never refuses for want of a least one.
 fn near_pieces<T: Decide>(
     span: &Span<'_, T>,
     q: Point3<T>,
     band: Band,
 ) -> Result<Vec<T>, geom_core::bisect::Exhausted> {
     let mut out = Vec::new();
+    let mut run_end = None;
     span.carrier().point_walk(
         q,
         span.params(),
@@ -287,7 +298,12 @@ fn near_pieces<T: Decide>(
                 return PieceStep::Settled;
             }
             if stops("curve_pair_walk_foot_piece", p.reach, None, band) {
-                out.push(p.mid);
+                // The walk hands its pieces on in parameter order, two
+                // adjacent ones the one cut between them.
+                if !run_end.is_some_and(|end| same(end, p.span.0)) {
+                    out.push(p.mid);
+                }
+                run_end = Some(p.span.1);
                 return PieceStep::Settled;
             }
             PieceStep::Halve
@@ -314,7 +330,9 @@ fn feet<T: Decide>(
 
 /// `q` read on `a` at each of `ta` and on `b` at each of `tb`: on a span
 /// where one parameter puts it there; off it where every one decides it
-/// off; held otherwise.
+/// off; held otherwise. An Off on either span is the answer
+/// ([`super::both`]), so the span whose carrier has a closed form is read
+/// first and the other only where the first is no Off.
 fn read_both<T: geom::StoresFoot>(
     (a, ta): (&Span<'_, T>, &[T]),
     (b, tb): (&Span<'_, T>, &[T]),
@@ -332,7 +350,17 @@ fn read_both<T: geom::StoresFoot>(
         }
         held.map_or(Ok(None), Err)
     };
-    super::both(side(a, ta), side(b, tb))
+    let closed = |s: &Span<'_, T>| s.carrier().clearance(q).is_some();
+    let b_first = closed(b) && !closed(a);
+    let first = if b_first { side(b, tb) } else { side(a, ta) };
+    if matches!(first, Ok(None)) {
+        return Ok(None);
+    }
+    if b_first {
+        super::both(side(a, ta), first)
+    } else {
+        super::both(first, side(b, tb))
+    }
 }
 
 /// The feet of `q` on `r`'s carrier ([`feet`]'s seeds, each polished to
@@ -594,16 +622,21 @@ fn pieces_apart<T: Decide>(
     })
 }
 
+/// A witness point, whether the first span is the one it was read on, and
+/// its parameter there.
+type Witness<T> = (Point3<T>, bool, T);
+
 /// **The witness points** (module docs): each span's middle, and the
 /// points halfway between each of its ends and the feet on it of the
-/// other span's ends.
+/// other span's ends, each with its span (`true` the first) and its
+/// parameter there.
 fn witnesses<T: geom::StoresFoot>(
     ra: &Read<'_, '_, T>,
     rb: &Read<'_, '_, T>,
     band: Band,
-) -> Result<Vec<Point3<T>>, geom_core::bisect::Exhausted> {
+) -> Result<Vec<Witness<T>>, geom_core::bisect::Exhausted> {
     let mut points = Vec::new();
-    for (r, other) in [(ra, rb), (rb, ra)] {
+    for (r, other, first) in [(ra, rb, true), (rb, ra, false)] {
         let mut ends = Vec::new();
         for (_, q) in other.span.ends() {
             ends.extend(polished_feet(r, q, band)?);
@@ -612,7 +645,7 @@ fn witnesses<T: geom::StoresFoot>(
             r.span
                 .witness_params(ends)
                 .into_iter()
-                .map(|t| r.curve().eval(t)),
+                .map(|t| (r.curve().eval(t), first, t)),
         );
     }
     Ok(points)
@@ -627,6 +660,93 @@ fn floor<T: Decide>(a: &Read<'_, '_, T>, b: &Read<'_, '_, T>, band: Band) -> T {
     )
 }
 
+/// **Whether two splines are one curve at one parametrization**, read on
+/// their nets: one knot vector, equal weights, and every pair of control
+/// points within the band's zero (`curve_pair_walk_one_spline`).
+///
+/// **Why the net decides it.** On one basis with one set of weights
+/// `wᵢ > 0`, `C(t) − D(t) = Σ Rᵢ(t)·(Pᵢ − Qᵢ)` with the rational basis
+/// `Rᵢ(t) = Nᵢ(t)·wᵢ / Σ Nⱼ(t)·wⱼ`, which is non-negative and sums to one.
+/// So `|C(t) − D(t)| ≤ maxᵢ |Pᵢ − Qᵢ|` at every `t`: the two curves stay
+/// within the largest distance of their control points of each other, at
+/// one parameter. The converse does not hold (one curve has many nets), so
+/// a `false` claims nothing and the walk reads the pair.
+///
+/// # Errors
+///
+/// The band's escalation, where no control point is decided off its
+/// partner and one is not decided on it.
+fn one_spline<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, band: Band) -> Result<bool, MeetFault> {
+    let (Curve3::Nurbs(p), Curve3::Nurbs(q)) = (a, b) else {
+        return Ok(false);
+    };
+    let equal = |x: &[T], y: &[T]| x.len() == y.len() && x.iter().zip(y).all(|(&s, &t)| same(s, t));
+    if p.knot_values().degree() != q.knot_values().degree()
+        || p.control().len() != q.control().len()
+        || !equal(p.knot_values().values(), q.knot_values().values())
+        || !equal(p.weights(), q.weights())
+    {
+        return Ok(false);
+    }
+    let mut undecided = None;
+    for (&u, &v) in p.control().iter().zip(q.control()) {
+        match decide("curve_pair_walk_one_spline", Margin::norm3(u - v), band) {
+            Ok(Sign::Zero) => {}
+            Ok(Sign::Positive | Sign::Negative) => return Ok(false),
+            Err(diag) => undecided = undecided.or(Some(diag)),
+        }
+    }
+    undecided.map_or(Ok(true), |diag| Err(diag.into()))
+}
+
+/// **The shared run of two spans of one spline** ([`one_spline`]), read at
+/// the witness parameters both spans name alike: each span's middle, and
+/// the points halfway between its ends and the other's. A witness is the
+/// pair `(t, t)`, read as that pair ([`Found::read_pair`]), with no foot:
+/// at an enclosure a foot is a number a search found, and the two copies'
+/// difference there is no identity.
+///
+/// `None`, and the walk reads the pair, where the carriers are not one
+/// spline or no witness lies inside both spans: a spline may cross itself,
+/// which no conic does, so two spans of one spline that share no run may
+/// still meet.
+///
+/// # Errors
+///
+/// [`one_spline`]'s.
+fn one_spline_run<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> Result<Option<Found<T>>, MeetFault> {
+    if !one_spline(a.carrier(), b.carrier(), band)? {
+        return Ok(None);
+    }
+    let mut run = Found::default();
+    for (own, other) in [(a, b), (b, a)] {
+        for t in own.witness_params(other.ends().map(|(t, _)| t)) {
+            let candidate = super::Candidate {
+                point: a.carrier().eval(t),
+                ta: t,
+                tb: t,
+                bound: None,
+            };
+            let places = (
+                super::PlaceRead::of(a, t, band),
+                super::PlaceRead::of(b, t, band),
+            );
+            run.read_pair(a, b, candidate, places, band);
+        }
+    }
+    let inside = run.points.iter().any(|m| {
+        matches!(
+            (m.on_a, m.on_b),
+            (super::Hit::On { .. }, super::Hit::On { .. })
+        )
+    });
+    Ok((inside || !run.held.is_empty()).then_some(run))
+}
+
 /// **The meetings of `a` and `b` by the walk** (module docs).
 ///
 /// # Errors
@@ -639,6 +759,9 @@ pub(super) fn meet<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    if let Some(run) = one_spline_run(a, b, band)? {
+        return run.finish(a, b, Some(super::Sense::Same), band);
+    }
     let (ra, rb) = (Read::of(a), Read::of(b));
     let mut found = Found::default();
     let exhausted = |found: Found<T>| MeetRefusal {
@@ -668,10 +791,13 @@ pub(super) fn meet<T: geom::StoresFoot>(
     let Ok(points) = witnesses(&ra, &rb, band) else {
         return Err(exhausted(found));
     };
-    for q in points {
-        let (Ok(ta), Ok(tb)) = (feet(&ra, q, band), feet(&rb, q, band)) else {
+    for (q, first, t) in points {
+        // A witness names its parameter on its own span.
+        let Ok(feet) = feet(if first { &rb } else { &ra }, q, band) else {
             return Err(exhausted(found));
         };
+        let own = vec![t];
+        let (ta, tb) = if first { (own, feet) } else { (feet, own) };
         found.offer(q, || read_both((a, &ta), (b, &tb), q, band), band);
     }
     let floor = Some(floor(&ra, &rb, band));
@@ -1339,6 +1465,43 @@ mod tests {
         assert!(recorded.verdicts.is_empty() && recorded.escalations.is_empty());
     }
 
+    /// **A run of kept pieces seeds one foot**: on a cubic that crosses
+    /// itself, a point of one pass alone has one seed, and the crossing
+    /// has two, one for each pass, for the kept pieces about it are two
+    /// runs. Red where each kept piece seeds a foot of its own (several
+    /// for either), and where one run is taken for all (one for the
+    /// crossing).
+    #[test]
+    fn a_run_of_kept_pieces_seeds_one_foot() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let c = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(
+                    vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+                    3,
+                )
+                .unwrap(),
+                vec![
+                    Point3::new(0.0, 0.0, 0.0),
+                    Point3::new(3.0, 2.0, 0.0),
+                    Point3::new(-2.0, 2.0, 0.0),
+                    Point3::new(1.0, 0.0, 0.0),
+                ],
+                vec![1.0; 4],
+            )
+            .unwrap(),
+        ));
+        let span = Span::new(&c, (0.0, 1.0));
+        let seeds = |q| super::feet(&Read::of(&span), q, band).unwrap();
+        // `x(t) − ½ = (2t − 1)·(8t² − 8t + ½)`: the passes cross where the
+        // second factor vanishes.
+        let crossing = 0.5 - 0.1875f64.sqrt();
+        for (t, passes) in [(0.3, 1), (crossing, 2)] {
+            let at = seeds(c.eval(t));
+            assert_eq!(at.len(), passes, "t = {t}: seeds {at:?}");
+        }
+    }
+
     /// **The walk's witnesses stand on polished feet.** A quadratic spline
     /// ending at the origin, which no closed form inverts, and a segment
     /// leaving that end square to it: the joint of a lofted wall. The feet
@@ -1367,7 +1530,11 @@ mod tests {
         ));
         let edge = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_y());
         let (a, b) = (Span::new(&spline, (0.0, 1.0)), Span::new(&edge, (0.0, 1.0)));
-        let points = witnesses(&Read::of(&a), &Read::of(&b), band).unwrap();
+        let points: Vec<_> = witnesses(&Read::of(&a), &Read::of(&b), band)
+            .unwrap()
+            .into_iter()
+            .map(|(q, _, _)| q)
+            .collect();
         let off =
             |q: &Point3<f64>| decide("test_witness", Margin::norm3(*q - Point3::origin()), band);
         assert!(
