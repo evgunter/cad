@@ -2,8 +2,9 @@
 id: a-trimmed-face-windowed-at-a-round-recomputes-its-area-at-that-round
 kind: issue
 title: The trimmed lane takes its area once at a call's first round, so a one-round window recomputes it at that round's chords: sign walks pay 66 s where the schedule pays 2.4 s, and the width differs from the schedule's
-status: open
+status: closed
 opened: 2026-10-22
+closed: 2026-12-22
 priority: P2
 cost: M
 ---
@@ -47,3 +48,9 @@ round 0's cost on the slab wall). Holding the area across windows
 remains the fix. The read still grows with the chord count (every chord
 keeps a column), so the windowed width still differs from the
 schedule's.
+
+## Closed (2026-12-22, PR PR2NUM)
+
+The area is per-face state (Ev's decision on PR 9765). `climb_area` reads it at levels `ℓ = 0, 1, …`, where level ℓ is the polygon at `IMAGE_INIT_PIECES · 2^ℓ` pieces an image. That piece count is a function of the level, not of the round, so the area no longer depends on which round a window enters at. It climbs only until its decision settles (`area_settles`: the extent gate's decision, or a middle within 3 of its ends), or until a finer polygon would remove under `FLOOR_SHARE` of the width, or until the budget runs out. Each read is charged through `Run::charge_entry`. The result is returned on `LaneRun::held` as a `HeldArea`. topo keeps it in `FaceState::Quad { held, .. }` (`FaceRun::held`), and a batch walk resumes the face with `FaceRead::Resume(window, held)`. A held settled area is reused with no read, and `next_cost` charges a resuming caller nothing for it.
+
+The pin is `the_area_is_the_faces_not_the_windows`. On the (2, 2) 1:40:1 face, a whole-schedule call, a fresh one-round window at round 3, and a window handed the schedule's held area all read the same area to the bit, and the resumed window spends less than the fresh one.
