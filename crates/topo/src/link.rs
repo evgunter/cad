@@ -331,8 +331,11 @@ pub(crate) mod metric {
             let (sr, sx) = (r.spread(side), x.spread(side));
             let own = T::one() / sx;
             let lesser = vx.norm() * sr;
-            let at = if !geom_core::structure_nonzero(lesser) {
+            let at = if lesser.point_value() == Some(0.0) {
                 own
+            } else if !geom_core::structure_nonzero(lesser) {
+                // `lesser·0`: a refused reach leaves a refused offset.
+                own + lesser * T::zero()
             } else {
                 (vr.norm() / lesser).min(own)
             };
