@@ -606,7 +606,7 @@ fn parallel<T: Decide>(
 ) -> Result<bool, PrimitiveRefusal> {
     // Unsourced lever: [`arm`], each operand's stored reach summed with their reference
     // points' separation; the union's read needs each `Carrier` to hold its region
-    // (`work/oneround/stored-reach-scalars-a-union-cannot-be-read-from.md`).
+    // (`work/lever/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     geom_brep::directions_parallel(
         what,
         u.get(),
@@ -1151,7 +1151,7 @@ fn face_pose<T: Decide>(
     let (a, b) = (posed(outer)?, posed(inner)?);
     // Unsourced lever: [`arm`], each operand's stored reach summed with their reference
     // points' separation; the union's read needs each `Carrier` to hold its region
-    // (`work/oneround/stored-reach-scalars-a-union-cannot-be-read-from.md`).
+    // (`work/lever/stored-reach-scalars-a-union-cannot-be-read-from.md`).
     let lever = geom_core::Lever::unsourced(arm(outer, inner));
     let (first, second) = match (outer, inner) {
         (Carrier::Sphere { .. } | Carrier::Cylinder { .. }, Carrier::Plane { .. }) => {

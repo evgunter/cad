@@ -880,6 +880,12 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// as an opposed plane mate where it wrote a flip on its side, so the
 /// placement's mint preimage moved, and with it the ids the full
 /// vector's rows name. No verdict row moved.
+///
+/// The keys move, and not the filter, as each crate's decided names
+/// become its closed enums' keys (PR 9460's step 2): the key hashes the
+/// name each row was decided under, and no verdict moves with it. PR
+/// 9538 renamed geom-core's rows, so the neck's keys moved, its
+/// placement being checked rigid; `plain_distance` decides none of them.
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();

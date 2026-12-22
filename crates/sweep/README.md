@@ -279,8 +279,42 @@ caps are one plane facing one way across each axis edge, so the revolve
 ends with the merge that makes them one cap (`docs/DESIGN.md`, maximal
 faces), reported on its key bundle: the axis edges lie inside that cap,
 and a meridian that meets its twin at a pole is joined to it.
-Loft builds one wall per corresponding segment pair: across sections
-nothing declares two walls one surface, and the station pins the ruling.
+**A loft's correspondence is written on the loft.** Which point of one
+section joins which point of the next is information the sections do
+not hold, so the loft states it, as its **match**, and the kernel never
+supplies one. A match is stored as the rule, so it follows an edit to a
+profile. It yields the loft's **struts**: a strut is one seam, through
+one point of each section, and one wall runs between consecutive
+struts, loop by loop. Every vertex of every section, a joint between
+two runs whether or not the outline turns there, lies on a strut.
+Across sections nothing declares two walls one surface, and the station
+pins the ruling. A match that does not decide the walls refuses, naming
+the sections as the author sees them and a match that would build.
+Loops pair outer to outer and holes in written order (Ev, PR 3102), and
+different hole counts refuse.
+
+Today's means are three matches.
+- `in_order`: strut k passes through vertex k of every loop, counted
+  from each loop's written start (Ev, PR 3102), so a written start
+  carries a twist. It needs the same number of vertices on every
+  section, and at least one.
+- `wrap`: two points correspond where one plane touches both sections
+  with both on one side of it. For sections in parallel planes these
+  are the points where the two outlines face the same way. So a
+  straight side meets a point or a parallel side, and a corner fans
+  over the stretch of the other outline that faces its range of
+  directions. Between two sections the body is their convex hull, and
+  every wall is developable. It reads no written start and no centre.
+  It needs convex outlines, it refuses where the band does not decide
+  whether two sides are parallel, and today it refuses sections in
+  planes that are not parallel.
+- `struts`: the author's own list. Each end is a vertex, a station, or
+  a side and a fraction along it by arc length.
+
+What is not built: a loft holds no match yet. It pairs the sections'
+pieces in written order and refuses unequal counts
+(`work/loftmatch/plan.md`).
+
 The skin writes an arc wider than the sub-arc ceiling (about 95.6°) as
 rational-quadratic sub-arcs joined at a double knot, and the compatible
 net carries every section's joints in every row, so a segment's skinned
