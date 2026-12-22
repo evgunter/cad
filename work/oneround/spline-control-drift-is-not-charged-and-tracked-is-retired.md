@@ -2,13 +2,15 @@
 id: spline-control-drift-is-not-charged-and-tracked-is-retired
 kind: unit
 title: A spline cut is a convex blend of exact control data and charges no drift: Tracked and its doors are retired
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/spline-drift
 refs: [8299, 7652]
+closed: 2026-12-18
+pr: 9012
 ---
 
 
@@ -49,3 +51,7 @@ moves.
 M. A single FULL review on Fable 5.2: the bit-identity of the shared
 step and the enclosure that must not be deleted with the charges are
 claims a reader has to check by running, not by reading.
+
+## Closed
+
+Merged as PR 9012 on 2026-12-18 (merge `b775245944`, head `39b0fb0e19`), over main's `enclosure_mints` red (held by SPLICE). The review's three MAJORs were fixed with rows; the delta read approved. Two points at ε 2.5e-13 newly refuse; they lie 1.04ε and 1.78ε off the exact chart, so the head is right, and that ε is below PR 9580's least.
