@@ -3683,13 +3683,10 @@ fn check_registry_tags_are_stable() {
     assert_eq!(
         check_evidence_tag(&CheckEvidence::Connectedness {
             actual: 2,
-            expected: 1
+            expected: 1,
+            quieting: None,
         }),
         "connectedness"
-    );
-    assert_eq!(
-        check_evidence_tag(&CheckEvidence::StaleExpectation { expected: 1 }),
-        "stale_expectation"
     );
     assert_eq!(
         check_evidence_tag(&CheckEvidence::AtRest {
@@ -3766,10 +3763,10 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
         &E::Connectedness {
             actual: 2,
             expected: 1,
+            quieting: None,
         },
         &["actual", "expected"],
     );
-    carries(&E::StaleExpectation { expected: 1 }, &["expected"]);
 
     // The two arms that hold another door's refusal: its sentence and
     // its own word, which is the half a caller branches on.

@@ -70,7 +70,7 @@ pub(crate) const ALLOWED_LABELS: &[(&str, &str)] = &[
     // the placement it ran on, by its tag.
     ("Check/", "check at-rest"),
     ("Check/", "check connectedness"),
-    ("Check/", "placement 000000000004 output 0"),
+    ("Check/", "operation 000000000004"),
     // The mate solve names the constraint it refused (`constraint #9 of
     // node 7: …`).
     ("Mate/", "constraint #9 of node 000000000007"),
@@ -6808,7 +6808,7 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
         CheckFinding {
             check: CheckId::Connectedness,
             subject: editor_core::FindingSubject::Output {
-                placement: RecipeNodeId::new(0, tagged(4)),
+                node: RecipeNodeId::new(0, tagged(4)),
                 output_ix: 0,
             },
             evidence,
@@ -6816,7 +6816,7 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
         }
         .to_string()
     };
-    let head = "check connectedness: placement 000000000004 output 0: ";
+    let head = "check connectedness: operation 000000000004: ";
     if (tol.eps() - 1e-9).abs() < 1e-15 {
         use geom_core::Dual64;
         use topo::AtRestPolicy as _;
@@ -6916,7 +6916,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     let finding = |check, evidence| CheckFinding {
         check,
         subject: editor_core::FindingSubject::Output {
-            placement: RecipeNodeId::new(0, tagged(4)),
+            node: RecipeNodeId::new(0, tagged(4)),
             output_ix: 0,
         },
         evidence,
@@ -6930,6 +6930,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                 E::Connectedness {
                     actual: 2,
                     expected: 1,
+                    quieting: None,
                 },
             ),
         ),
@@ -6995,10 +6996,6 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                     },
                 },
             ),
-        ),
-        (
-            "StaleExpectation",
-            finding(CheckId::Connectedness, E::StaleExpectation { expected: 2 }),
         ),
         (
             "Interference(bounded)",

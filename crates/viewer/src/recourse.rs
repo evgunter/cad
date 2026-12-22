@@ -359,14 +359,13 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
                     SessionOp::AddToProduct { node, body: None },
                 )
             }),
-        // Each names an edit no one door makes (the geometry, the
-        // expectation, a kernel capability), is answered in a part's
+        // Each names an edit no one door makes (the geometry, a kernel
+        // capability), is answered in a part's
         // document, or is the assertion above.
         CheckEvidence::Connectedness { .. }
         | CheckEvidence::Escalated { .. }
         | CheckEvidence::Unsupported { .. }
         | CheckEvidence::NotAtRest { .. }
-        | CheckEvidence::StaleExpectation { .. }
         | CheckEvidence::UnprovenCoincidence { .. }
         | CheckEvidence::Interference { .. }
         | CheckEvidence::CarriedInterference { .. }

@@ -553,7 +553,8 @@ pub use editor_core::{
 };
 // What a finding's assertion recourse determines, as data: the
 // `Quieting` an unproven coincidence carries (a `Gap` or `Distance`
-// over two `QuietingRef`s, `= 0`, with the edits that author it), and
+// over two `QuietingRef`s, `= 0`) or a count of pieces does (`solids`
+// of one, `= n`), with the edits that author it, and
 // the `OpposedPair` of faces an interference's quieting `Gap` is
 // written over.
 pub use editor_core::{CarriedAssertion, OpposedPair, Quieting, QuietingRef};
@@ -595,7 +596,7 @@ pub use editor_core::{PinMultiplicity, PinSites, UpdateError, mixed_pins, update
 // or evaluation); `enforce_checks` is the one refusing path, and the
 // CALLER chooses where to gate on it. Deliberately NOT in the prelude
 // (prelude membership is corpus-measured).
-// `subject_body` resolves a placement-output finding's (placement, output_ix) attribution
+// `subject_body` resolves a finding's (node, output_ix) attribution
 // back to the flagged body and the declarations its producer minted
 // for it, in the same evaluation.
 // `run_checks_on` is the registry over a `Subject` the caller gathered

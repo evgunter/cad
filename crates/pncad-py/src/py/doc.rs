@@ -1696,8 +1696,8 @@ impl Doc {
     /// **Author the assertion a check carries** (`CheckEvidence.quieting`),
     /// as one action: a split's unnamed tool named first (a variable two
     /// readers share is named), the measure, whose insert mints each
-    /// reference's selection and pose, then the assertion, `= 0` over its
-    /// output; all land or none does. Answers the assertion's id, the
+    /// reference's selection and pose, then the assertion holding its
+    /// output to the claim's bound; all land or none does. Answers the assertion's id, the
     /// node the quieted finding names.
     ///
     /// `quieting` must be one the checks of this document found; one of

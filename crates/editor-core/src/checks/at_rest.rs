@@ -552,7 +552,7 @@ impl Saying {
         kind: Option<crate::VarKind>,
     ) -> bool {
         let posed = match &r.0 {
-            Reference::Read(_) => true,
+            Reference::Read(_) | Reference::Body(_) => true,
             Reference::Entity { pose, .. } => *pose == kind,
         };
         posed && cell_of(doc, r, at).reads(doc, &self.cells[i])
@@ -736,7 +736,9 @@ fn cell_of<P: crate::ProfilePayload>(
     at: &crate::names::MemberAt,
 ) -> RowCell {
     match &r.0 {
-        Reference::Read(var) => RowCell::Tool(*var),
+        // A body is no cell of a row: it is read as a tool, which a row's
+        // cell is never one of by a body's variable.
+        Reference::Read(var) | Reference::Body(var) => RowCell::Tool(*var),
         Reference::Entity { read, name, .. } => {
             RowCell::Entity(*read, member_name(doc, *read, name, at))
         }
@@ -1018,13 +1020,15 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
 }
 
 /// **The assertion in `doc` that already says `claim`**, verdict
-/// aside: a `Claim::Value` relating a measure of `claim`'s verb to zero
-/// by its relation, whose two references read, in order, as
-/// `claim`'s ([`reference()`]). `None` where none does.
+/// aside: a `Claim::Value` relating a measure of `claim`'s verb to its
+/// bound by its relation, whose references read, in order, as `claim`'s
+/// ([`reference()`]; a counted body as itself, or as its own member of a
+/// family, [`counted()`]). `None` where none does.
 pub(crate) fn asserted<P: crate::ProfilePayload>(
     doc: &Doc<P>,
     claim: &Quieting,
 ) -> Option<RecipeNodeId> {
+    use crate::measure::MeasureReads;
     doc.ids().into_iter().find(|&id| {
         let Some(Node::Assertion(crate::measure::Claim::Value {
             value,
@@ -1040,22 +1044,36 @@ pub(crate) fn asserted<P: crate::ProfilePayload>(
         let Some(Node::Measure { primitive }) = doc.node(measure) else {
             return false;
         };
-        let crate::measure::MeasureReads::Pair {
-            measure: verb,
-            refs: [&a, &b],
-        } = primitive.reads()
-        else {
-            return false;
-        };
-        let [ra, rb] = claim.references();
-        verb == claim.measure()
-            && *relation == Quieting::RELATION
-            && doc.var(*bound).is_some_and(
+        let bounded = match primitive.reads() {
+            MeasureReads::Pair { .. } => doc.var(*bound).is_some_and(
                 |var| matches!(var.def(), crate::var::VarDef::Defined(zero) if zero.is_zero()),
-            )
-            && reference(doc, a).contains(ra)
-            && reference(doc, b).contains(rb)
+            ),
+            MeasureReads::Solids { .. } => {
+                crate::expr::eval_var_count(*bound, &doc.var_env::<f64>())
+                    == Ok(i64::from(claim.bound()))
+            }
+        };
+        let reads = |(&var, r): (&VarId, &QuietingRef)| match primitive.reads() {
+            MeasureReads::Pair { .. } => reference(doc, var).contains(r),
+            MeasureReads::Solids { .. } => counted(doc, var) == Some(r.read()),
+        };
+        primitive.kind() == claim.measure()
+            && *relation == Quieting::RELATION
+            && bounded
+            && primitive
+                .refs()
+                .into_iter()
+                .zip(claim.references())
+                .all(reads)
     })
+}
+
+/// **The variable whose body a measure's read `var` counts, member for
+/// member**: the body read plainly, or a family read at its binder's own
+/// key ([`Doc::reads_own_member`]). `None` for one member of a family.
+fn counted<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Option<VarId> {
+    let read = doc.through_sources(var);
+    (!read.is_indexed() || doc.reads_own_member(&read)).then_some(read.read)
 }
 
 /// **The name a selection holds, as the member at `at` reads it**: the

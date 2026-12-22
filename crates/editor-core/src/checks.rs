@@ -34,8 +34,9 @@
 //!   "the caller turned me off" and "the data would not let me look"
 //!   are two answers and only the first is reversible by changing the
 //!   configuration.
-//! - **Deterministic order** (D9): a body check's findings follow the
-//!   placements' document order; the unused check's are its operations
+//! - **Deterministic order** (D9): the connectedness check's findings
+//!   follow the bodies it counts, each `⊔`'s arrivals in document order and
+//!   then the product; the unused check's are its operations
 //!   then its variables, each in id order; the unproven-coincidence check's
 //!   follow evaluation order, then each node's decision order; the
 //!   at-rest check's follow the gathers' order, the product first and
@@ -49,13 +50,12 @@
 
 use crate::say;
 use crate::sentence;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use core::fmt;
 
 use geom_core::{BandError, CertifiedBounds, Decide, Tol};
-use topo::{AtRestPolicy, ContactRecords, ShellClassifyError, ShellRole, classify_shells};
+use topo::{AtRestPolicy, ContactRecords, ShellClassifyError};
 
 use crate::doc::Doc;
 use crate::eval::{Evaluation, NodeStanding};
@@ -63,16 +63,19 @@ use crate::node::RecipeNodeId;
 use crate::product;
 
 pub mod at_rest;
+mod pieces;
 pub mod quieting;
 
 /// The closed set of checks. A new check = a new variant; every match
 /// over this enum is a site the compiler then walks you to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum CheckId {
-    /// The connectedness check (I1(0b)): a body at rest with more (or
-    /// fewer) disconnected components than expected. Components are
-    /// counted as `Outer` shells ([`topo::classify_shells`]); internal
-    /// voids are boundary, not components, and are never counted.
+    /// The connectedness check (I1(0b)): an operation that leaves a `⊔`'s
+    /// arrival or the product in more separate pieces than the document
+    /// states. A piece is a solid, bounded by one `Outer` shell
+    /// ([`topo::classify_shells`]); internal voids are boundary, not
+    /// pieces, and are never counted. What the document states is read off
+    /// the recipe (`mod@pieces`), never supplied to a run.
     Connectedness,
     /// The `unproven-coincidence` lint (D10): a coincidence an
     /// operation decided from values that the door
@@ -144,7 +147,7 @@ impl CheckId {
     ///
     /// The one definition of that, and the reason the registry can
     /// decide whether to gather AT ALL before it does: connectedness
-    /// reads the evaluation per placement and needs no product, so a run
+    /// reads the evaluation and needs no gathered product, so a run
     /// with only connectedness enabled has nothing to gather for.
     pub fn reads_subject(self) -> bool {
         match self {
@@ -234,13 +237,9 @@ impl Advisory {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChecksConfig {
     /// [`CheckId::Connectedness`]'s severity. Default `Warn` (the
-    /// I1(0b) charter).
+    /// I1(0b) charter). A count that is meant is said in the document,
+    /// `assert(solids(x) = n)`, which quiets the finding.
     pub connectedness: Severity,
-    /// The expected component count per subject, keyed by
-    /// `(placement, output_ix)`; a missing key means 1. This is the
-    /// resident's acknowledgment mechanism: a deliberately disjoint
-    /// body is EXPECTED disjoint, stated as data, and stays clean.
-    pub expected_components: BTreeMap<(RecipeNodeId, u32), u32>,
     /// [`CheckId::UnprovenCoincidence`]'s severity — [`Advisory`], so
     /// `Error` is unrepresentable. An assertion quiets a row, an
     /// operation's or an at-rest one, under [`mod@at_rest`]'s contact rule,
@@ -268,7 +267,6 @@ impl Default for ChecksConfig {
     fn default() -> Self {
         Self {
             connectedness: Severity::Warn,
-            expected_components: BTreeMap::new(),
             unproven_coincidence: Advisory::Warn,
             at_rest: Severity::Warn,
             unused: Advisory::Warn,
@@ -309,15 +307,18 @@ impl ChecksConfig {
 /// The typed evidence of one finding.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CheckEvidence {
-    /// The component count disagrees with the expectation. Exact: the
-    /// count is a count of definitely-`Outer` shells, compared with
-    /// `!=` — no ε anywhere in the comparison.
+    /// An operation built more separate pieces than its inputs state.
+    /// Exact: a count of solids against a count, no ε in the comparison.
     Connectedness {
-        /// Components found (`Outer` shells; voids never counted).
+        /// The pieces it built (voids never counted).
         actual: u32,
-        /// Components expected ([`ChecksConfig::expected_components`],
-        /// default 1).
+        /// The pieces its inputs state, always fewer.
         expected: u32,
+        /// The assertion that would say the count is meant,
+        /// `solids(x) = actual`. `None` for a member of a family whose
+        /// members count differently, which one claim cannot say; its
+        /// finding never refuses ([`Self::never_refuses`]).
+        quieting: Option<quieting::Quieting>,
     },
     /// A shell's orientation could not be read (an in-band or zero
     /// signed volume, or a volume bracket straddling zero): the component
@@ -342,18 +343,6 @@ pub enum CheckEvidence {
     NotAtRest {
         /// The finish's findings on the subject, verbatim.
         errors: Vec<topo::ValidationError>,
-    },
-    /// An expectation with no subject: `expected_components` carries
-    /// an entry at this `(placement, output_ix)` and no evaluated subject
-    /// consumed it — the body vanished (a boolean may have consumed
-    /// the whole part) or the key names no placement output. Expectations
-    /// are two-directional: an entry that binds nothing is stale, not
-    /// silently ignored. (The DEFAULT expectation — no entry — binds
-    /// only existing subjects: a placement whose copy legitimately
-    /// holds no body, with nothing stated about it, stays clean.)
-    StaleExpectation {
-        /// The entry's stated component count.
-        expected: u32,
     },
     /// A coincidence the finding's node decided from values that the
     /// door does not prove structural ([`crate::coincide::prove`]).
@@ -430,7 +419,8 @@ impl CheckEvidence {
 
     /// **Whether this finding is outside what the document can yet say**
     /// (CHECKS DS6): a pair the census could not look at
-    /// ([`Self::could_not_look`]), an overlap no assertion could quiet
+    /// ([`Self::could_not_look`]), a count of pieces no one assertion could
+    /// say, an overlap no assertion could quiet
     /// ([`at_rest::InterferenceFinding::quieting`]): one the kernel
     /// could not intersect, or one whose bounding faces offer no pair an
     /// assertion the quieting rule accepts could be written over; or a
@@ -441,7 +431,9 @@ impl CheckEvidence {
     #[must_use]
     pub fn never_refuses(&self) -> bool {
         match self {
-            Self::UnprovenCoincidence { quieting, .. } => quieting.is_none(),
+            Self::UnprovenCoincidence { quieting, .. } | Self::Connectedness { quieting, .. } => {
+                quieting.is_none()
+            }
             Self::Interference { finding } => finding.quieting.is_none(),
             Self::CarriedInterference { finding } => finding.finding.quieting.is_none(),
             Self::CarriedCoincidence { finding } => finding.finding.evidence.never_refuses(),
@@ -467,19 +459,19 @@ pub struct CheckFinding {
     pub quiet: Option<RecipeNodeId>,
 }
 
-/// **What a finding is about.** A body check's subject is a
-/// body-denoting placement output; the unproven-coincidence check's is the
+/// **What a finding is about.** The connectedness check's subject is a
+/// body of an operation's value; the unproven-coincidence check's is the
 /// node that decided the row, placement or not, which denotes no one body;
 /// the unused check's is an operation or a named variable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FindingSubject {
-    /// A placement output, named as `(placement, output_ix)`, which
-    /// [`subject_body`] resolves.
+    /// A body of an operation's value, named as `(node, output_ix)`,
+    /// which [`subject_body`] resolves.
     Output {
-        /// The placement whose value carries the subject body.
-        placement: RecipeNodeId,
-        /// Which output body of that placement's value (0 for a single
-        /// body).
+        /// The operation whose value carries the subject body.
+        node: RecipeNodeId,
+        /// Which body of that value: 0 for a single body, a split's half
+        /// by its port, a family's member by its place.
         output_ix: u32,
     },
     /// A node of the document, placement or not.
@@ -529,8 +521,8 @@ fn copy_said(
 
 // One story, one recourse, in one place, through the document layer's
 // one sink ([`crate::finding`]), each placement said by the speaker the
-// finding is said by. The subject is the finding's (placement, output)
-// attribution. Five arms end in a recourse the story already
+// finding is said by. The subject is the finding's (node, output)
+// attribution. Four arms end in a recourse the story already
 // carries, so `recourse` answers "" ("already told") there:
 // - Unsupported forwards its payload's `Display`, recourse included.
 // - Escalated renders the refusal's data view,
@@ -538,10 +530,9 @@ fn copy_said(
 //   neither of which a document user can act on), then the shell-role
 //   decision's ending read at rest ([`ShellClassifyError::recourse`]):
 //   the checks window reads a body at rest.
-// - StaleExpectation's pinned prose ends in its own ". Recourse:".
 // - CarriedInterference and CarriedCoincidence end in the part's
 //   recourse, naming the part, since only the part can act on it.
-// And a quiet finding, interference or coincidence, carried or not,
+// And a quiet finding, a count, an interference or a coincidence, carried or not,
 // offers nothing: an assertion already says it.
 impl crate::finding::Finding for SaidFinding<'_> {
     fn subject(&self, f: &mut crate::Sentence) -> fmt::Result {
@@ -634,21 +625,44 @@ fn interference_recourse(
     }
 }
 
+/// **What to do about an operation that comes out in more than `expected`
+/// pieces**: the edit, and the assertion that says the count is meant,
+/// only where the finding carries it.
+fn pieces_recourse(
+    expected: u32,
+    claim: Option<&quieting::Quieting>,
+    by: crate::spoken::Speaker<'_>,
+) -> crate::Sentence {
+    let whole = match expected {
+        1 => crate::Sentence::from("one piece"),
+        n => sentence!(format_args!("{n} pieces")),
+    };
+    let edit = sentence!(
+        "Recourse: change it, or a body it is made from, so that it comes out in ",
+        whole
+    );
+    match claim {
+        Some(claim) => sentence!(
+            edit,
+            ", or, if the pieces are meant, assert ",
+            claim.said(by)
+        ),
+        None => edit,
+    }
+}
+
 impl SaidFinding<'_> {
     /// What the finding is about, by the speaker.
     fn about(&self, f: &mut crate::Sentence) -> fmt::Result {
         let Self(finding, by) = *self;
         match finding.subject {
             FindingSubject::Node(node) => say!(f, by.node_as(node, "node")),
-            FindingSubject::Output {
-                placement,
-                output_ix,
-            } => {
-                say!(
-                    f,
-                    by.node_as(placement, "placement"),
-                    format_args!(" output {output_ix}")
-                )
+            FindingSubject::Output { node, output_ix } => {
+                say!(f, by.node_as(node, "operation"))?;
+                match output_ix {
+                    0 => Ok(()),
+                    ix => write!(f, " output {ix}"),
+                }
             }
             FindingSubject::Census { read } | FindingSubject::Var(read) => {
                 say!(f, by.read(read))
@@ -663,9 +677,11 @@ impl SaidFinding<'_> {
     fn evidence_story(&self, f: &mut crate::Sentence) -> fmt::Result {
         let Self(finding, by) = *self;
         match &finding.evidence {
-            CheckEvidence::Connectedness { actual, expected } => write!(
+            CheckEvidence::Connectedness {
+                actual, expected, ..
+            } => write!(
                 f,
-                "{actual} disconnected component(s) where {expected} was expected"
+                "comes out in {actual} separate pieces, where what it is made from states {expected}"
             ),
             CheckEvidence::Escalated { source } => {
                 write!(f, "the component count is unknowable: {}", source.payload())?;
@@ -703,13 +719,6 @@ impl SaidFinding<'_> {
                     rest.len()
                 ),
             },
-            CheckEvidence::StaleExpectation { expected } => write!(
-                f,
-                "an expectation of {expected} component(s) has no subject: the body \
-                 vanished (a boolean may have consumed the part) or the key names no \
-                 placement output. Recourse: remove the ChecksConfig::expected_components \
-                 entry, or fix the placement"
-            ),
             CheckEvidence::UnprovenCoincidence {
                 row,
                 residual,
@@ -794,18 +803,18 @@ impl SaidFinding<'_> {
         let by = self.1;
         let told = crate::Sentence::from;
         match &self.0.evidence {
-            CheckEvidence::Connectedness { .. } => told(
-                "Recourse: a stray component usually means a boolean that missed its operand \
-                 or an instance placed nowhere; if it is deliberate, state the expected count \
-                 in ChecksConfig::expected_components",
-            ),
             // A quiet finding is one an assertion already says: it
             // offers nothing.
-            CheckEvidence::Interference { .. } | CheckEvidence::UnprovenCoincidence { .. }
+            CheckEvidence::Connectedness { .. }
+            | CheckEvidence::Interference { .. }
+            | CheckEvidence::UnprovenCoincidence { .. }
                 if !self.0.is_loud() =>
             {
                 told("")
             }
+            CheckEvidence::Connectedness {
+                expected, quieting, ..
+            } => pieces_recourse(*expected, quieting.as_ref(), by),
             CheckEvidence::Interference { finding } => {
                 interference_recourse(finding.quieting.as_ref(), by)
             }
@@ -819,8 +828,7 @@ impl SaidFinding<'_> {
             // The first finding's own sentence carries its recourse.
             CheckEvidence::NotAtRest { .. }
             | CheckEvidence::Escalated { .. }
-            | CheckEvidence::Unsupported { .. }
-            | CheckEvidence::StaleExpectation { .. } => told(""),
+            | CheckEvidence::Unsupported { .. } => told(""),
             // The kernel's verdict, the gather's refusal and the part's
             // row each end in their own recourse.
             CheckEvidence::AtRest { .. } => told(""),
@@ -948,7 +956,8 @@ impl crate::spoken::Say for CheckFinding {
 /// **The assertion a loud finding carries** ([`CheckFinding::carried_assertion`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CarriedAssertion<'a> {
-    /// An unproven coincidence's claim, authored whole.
+    /// An unproven coincidence's or a count of pieces' claim, authored
+    /// whole.
     Claim(&'a quieting::Quieting),
     /// An interference's opposed pair, a `Gap` over which, its bound
     /// the author's, quiets it.
@@ -963,8 +972,8 @@ impl CheckFinding {
     }
 
     /// **The assertion this finding carries**, the one source of
-    /// whether it offers one: a loud unproven coincidence's claim or a
-    /// loud interference's pair. `None` for a quiet finding (an
+    /// whether it offers one: a loud unproven coincidence's claim, a loud
+    /// count of pieces' or a loud interference's pair. `None` for a quiet finding (an
     /// assertion already says it), for one that carries none, and for a
     /// part's carried finding, which is answered in the part.
     #[must_use]
@@ -973,17 +982,16 @@ impl CheckFinding {
             return None;
         }
         match &self.evidence {
-            CheckEvidence::UnprovenCoincidence { quieting, .. } => {
+            CheckEvidence::UnprovenCoincidence { quieting, .. }
+            | CheckEvidence::Connectedness { quieting, .. } => {
                 quieting.as_ref().map(CarriedAssertion::Claim)
             }
             CheckEvidence::Interference { finding } => {
                 finding.quieting.as_ref().map(CarriedAssertion::Pair)
             }
-            CheckEvidence::Connectedness { .. }
-            | CheckEvidence::Escalated { .. }
+            CheckEvidence::Escalated { .. }
             | CheckEvidence::Unsupported { .. }
             | CheckEvidence::NotAtRest { .. }
-            | CheckEvidence::StaleExpectation { .. }
             | CheckEvidence::CarriedInterference { .. }
             | CheckEvidence::CarriedCoincidence { .. }
             | CheckEvidence::AtRest { .. }
@@ -994,7 +1002,8 @@ impl CheckFinding {
     /// **The finding's sentence beside a control that authors the
     /// assertion it carries**, said by `by`: its recourse names every
     /// act but that assertion, which the control is
-    /// ([`CheckEvidence::UnprovenCoincidence`]'s `quieting`,
+    /// ([`CheckEvidence::UnprovenCoincidence`]'s and
+    /// [`CheckEvidence::Connectedness`]'s `quieting`,
     /// [`at_rest::InterferenceFinding::quieting`]). A finding that
     /// carries none is said whole.
     #[must_use]
@@ -1033,6 +1042,9 @@ impl crate::finding::Finding for BesideItsAssertion<'_> {
                 Some(CarriedAssertion::Claim(_)),
                 CheckEvidence::UnprovenCoincidence { recourse, .. },
             ) => recourse.words_beside_its_claim(by),
+            (Some(CarriedAssertion::Claim(_)), CheckEvidence::Connectedness { expected, .. }) => {
+                pieces_recourse(*expected, None, by)
+            }
             (Some(CarriedAssertion::Pair(_)), _) => interference_recourse(None, by),
             (Some(CarriedAssertion::Claim(_)) | None, _) => self.0.recourse(),
         }
@@ -1066,9 +1078,10 @@ pub struct ChecksReport {
     /// form speaks from ([`ChecksReport::spoken`]).
     pub document: crate::DocumentId,
     /// Findings in deterministic order (D9): each resident's own
-    /// findings by placement-list position then output index, residents in
-    /// registry order. NOT one global sort — placement 5's connectedness
-    /// finding precedes placement 1's at-rest finding, because each
+    /// findings in the order it reads its subjects, residents in
+    /// registry order. NOT one global sort — a late operation's
+    /// connectedness finding precedes an early one's at-rest finding,
+    /// because each
     /// resident appends its own pass in sequence, and the coincidence
     /// door's are settled into the place its pass holds
     /// ([`ChecksReport::settle`]).
@@ -1175,10 +1188,10 @@ impl ChecksReport {
 /// not that a check fired.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ChecksError {
-    /// A placement has no value in this evaluation, and its standing says
-    /// why and where the repair is — the [`crate::product()`] posture:
-    /// checks are defined over placements that evaluated, and a report over
-    /// a partial evaluation would claim more than was checked.
+    /// A body the connectedness check counts, a `⊔`'s arrival or the
+    /// product, has no value in this evaluation, and its standing says why
+    /// and where the repair is — the [`crate::product()`] posture: a report
+    /// over a partial evaluation would claim more than was checked.
     Placement(NodeStanding),
     /// The run's tolerance cannot form a band.
     Band {
@@ -1242,7 +1255,7 @@ impl crate::spoken::Say for ChecksError {
                 say!(
                     f,
                     "checks: ",
-                    crate::spoken::Said(&standing.of_placement(), by)
+                    crate::spoken::Said(&standing.of_counted(), by)
                 )
             }
             Self::Band { error } => write!(f, "checks: {error}"),
@@ -1431,31 +1444,20 @@ impl<T: topo::AtRestPolicy + Decide> Subject<'_, T> {
 /// nothing — the evaluation is read, never rebuilt (DS3 by
 /// construction).
 ///
-/// Subjects are the body-denoting outputs of `doc.copies()`, each
-/// checked per `(placement, output_ix)`. For the connectedness check, the
-/// component count of a subject is its number of definitely-`Outer`
-/// shells ([`topo::classify_shells`]) — an internal void is boundary,
-/// not a component, at every tolerance row — compared EXACTLY (`!=`)
-/// against the expectation. Every subject is a finished body, as the
-/// door that built it returned it; a shell the door cannot
-/// classify surfaces as its own typed finding
-/// ([`CheckEvidence::Escalated`] / [`CheckEvidence::Unsupported`]). Neither
-/// is a silent skip.
-///
-/// Expectations are TWO-DIRECTIONAL: every
-/// [`ChecksConfig::expected_components`] entry must be consumed by a
-/// subject, and an entry no subject consumed — a vanished body (a
-/// boolean's honest ∅ result denotes zero subjects), a dead placement, a
-/// mistyped key — is its own finding
-/// ([`CheckEvidence::StaleExpectation`], appended after the subject
-/// findings in key order). The DEFAULT expectation binds only
-/// existing subjects: a legitimately empty result with nothing stated
-/// about it stays clean.
+/// The connectedness check counts each `⊔`'s arrivals and the product: a
+/// piece is a solid, and an internal void is boundary, not a piece, at
+/// every tolerance row. Each is compared EXACTLY against what the document
+/// states of it, and the finding sits at the earliest operation that builds
+/// more. A count that is meant is said in the document,
+/// `assert(solids(x) = n)`, and its finding is then quiet, naming the
+/// assertion ([`CheckFinding::quiet`]). A body with a shell the door cannot
+/// classify is its own typed finding ([`CheckEvidence::Escalated`] /
+/// [`CheckEvidence::Unsupported`]), never a silent skip.
 ///
 /// # Errors
 ///
-/// [`ChecksError`] — an evaluation of another document, a placement without
-/// a value in `ev`, a band the tolerance cannot form, or a document
+/// [`ChecksError`] — an evaluation of another document, a counted body
+/// without a value in `ev`, a band the tolerance cannot form, or a document
 /// whose placements do not gather into a product for a resident that reads
 /// one. These mean the checks could not run at all; a check that ran
 /// and disagreed is a FINDING, not an error. [`ChecksError::Canceled`]
@@ -1504,8 +1506,8 @@ pub fn run_checks<
 /// [`Subject::Product`] must have been gathered from that same
 /// document. Both go through [`crate::ident::mispaired`], the one
 /// predicate that spells the comparison, before any resident runs —
-/// because a resident reading `doc.copies()` against a foreign `ev`
-/// finds a value for every placement and reports about the wrong geometry.
+/// because a resident reading `doc` against a foreign `ev` finds a value
+/// for every node and reports about the wrong geometry.
 ///
 /// # Errors
 ///
@@ -1580,7 +1582,7 @@ pub fn run_checks_at_rest_on<
     if cfg.severity(CheckId::Connectedness) == Severity::Off {
         report.skipped.push(CheckId::Connectedness);
     } else {
-        connectedness(doc, ev, cfg, tol, &mut report)?;
+        report.findings.extend(pieces::connectedness(doc, ev, tol)?);
     }
     if cfg.severity(CheckId::Unused) == Severity::Off {
         report.skipped.push(CheckId::Unused);
@@ -1964,129 +1966,6 @@ fn door_findings<P: crate::ProfilePayload>(
     Ok(findings)
 }
 
-/// The connectedness resident's own pass (I1(0b)) — [`run_checks`]'s
-/// body before the registry grew a second resident, moved out
-/// unchanged so each resident is independently `Off`-able.
-// bounds: checks — 2026-08-29, the advisory-check registry: connectedness, the check the registry's
-// doors run
-fn connectedness<P: crate::ProfilePayload, T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
-    doc: &Doc<P>,
-    ev: &Evaluation<T>,
-    cfg: &ChecksConfig,
-    tol: Tol,
-    report: &mut ChecksReport,
-) -> Result<(), ChecksError> {
-    // Entries not yet consumed by a subject; whatever remains after
-    // the walk is stale (an expectation with no subject).
-    let mut unconsumed = cfg.expected_components.clone();
-    for placement in doc.copies() {
-        let Some(sources) = product::node_sources(ev, placement).map_err(ChecksError::Placement)?
-        else {
-            continue;
-        };
-        for (output_ix, body, _contacts, _rows) in sources {
-            unconsumed.remove(&(placement, output_ix));
-            // The shell door takes a finished body: a box scalar's leaf
-            // is taken here (`Held::finished`), and one that does not
-            // finish is this output's finding; the walk goes on.
-            let finished = match body.holding().finished(tol) {
-                Ok(finished) => finished,
-                Err(findings) => {
-                    report.findings.push(CheckFinding {
-                        check: CheckId::Connectedness,
-                        subject: FindingSubject::Output {
-                            placement,
-                            output_ix,
-                        },
-                        evidence: CheckEvidence::NotAtRest {
-                            errors: findings.as_slice().to_vec(),
-                        },
-                        quiet: None,
-                    });
-                    continue;
-                }
-            };
-            match classify_shells(&*finished, tol) {
-                Ok(classes) => {
-                    let outer = classes
-                        .iter()
-                        .filter(|c| c.role == ShellRole::Outer)
-                        .count();
-                    // A shell count past u32 is a kernel-bug state
-                    // (no input reaches it), not an input state.
-                    let actual = u32::try_from(outer)
-                        .unwrap_or_else(|_| unreachable!("shell count {outer} exceeds u32"));
-                    let expected = cfg
-                        .expected_components
-                        .get(&(placement, output_ix))
-                        .copied()
-                        .unwrap_or(1);
-                    if actual != expected {
-                        report.findings.push(CheckFinding {
-                            check: CheckId::Connectedness,
-                            subject: FindingSubject::Output {
-                                placement,
-                                output_ix,
-                            },
-                            evidence: CheckEvidence::Connectedness { actual, expected },
-                            quiet: None,
-                        });
-                    }
-                }
-                Err(ShellClassifyError::Band { error }) => {
-                    return Err(ChecksError::Band { error });
-                }
-                Err(
-                    source @ (ShellClassifyError::Escalated { .. }
-                    | ShellClassifyError::ZeroVolume { .. }
-                    | ShellClassifyError::Straddles { .. }
-                    | ShellClassifyError::RayInBand { .. }
-                    | ShellClassifyError::Corner { .. }),
-                ) => {
-                    report.findings.push(CheckFinding {
-                        check: CheckId::Connectedness,
-                        subject: FindingSubject::Output {
-                            placement,
-                            output_ix,
-                        },
-                        evidence: CheckEvidence::Escalated { source },
-                        quiet: None,
-                    });
-                }
-                Err(
-                    source @ (ShellClassifyError::Props { .. }
-                    | ShellClassifyError::Ray { .. }
-                    | ShellClassifyError::SignUnresolved { .. }),
-                ) => {
-                    report.findings.push(CheckFinding {
-                        check: CheckId::Connectedness,
-                        subject: FindingSubject::Output {
-                            placement,
-                            output_ix,
-                        },
-                        evidence: CheckEvidence::Unsupported { source },
-                        quiet: None,
-                    });
-                }
-            }
-        }
-    }
-    // The reverse direction: every stated expectation must have found
-    // its subject. BTreeMap iteration = key order (deterministic, D9).
-    for ((placement, output_ix), expected) in unconsumed {
-        report.findings.push(CheckFinding {
-            check: CheckId::Connectedness,
-            subject: FindingSubject::Output {
-                placement,
-                output_ix,
-            },
-            evidence: CheckEvidence::StaleExpectation { expected },
-            quiet: None,
-        });
-    }
-    Ok(())
-}
-
 /// The `unused` check: [`Doc::unused`]'s tips, its operations then its
 /// variables, each operation with the outputs the person named, which
 /// its finding speaks for. A part's are the part's, and none is
@@ -2210,12 +2089,10 @@ fn at_rest<P: crate::ProfilePayload, T: at_rest::LocalizeLane>(
 }
 
 /// The door from a finding's attribution back to its subject: the body
-/// at `(placement, output_ix)` in this evaluation, AND the declared contact
-/// records that body carries — the same enumeration the connectedness
-/// resident walks, so a [`CheckFinding`]'s attribution always resolves
-/// against the evaluation it was produced from. `None` when the placement has no
-/// value, denotes no body, or has no output at that index (exactly the
-/// attributions a [`CheckEvidence::StaleExpectation`] finding names).
+/// at `(node, output_ix)` in this evaluation ([`FindingSubject::Output`]),
+/// AND the declared contact records that body carries. `None` when the node
+/// has no value, denotes no body, or has no body at that index, and for a
+/// family of splits, whose halves are no one list of bodies.
 ///
 /// The two halves travel TOGETHER because a body without its
 /// declarations is a different subject from the one the check flagged.
@@ -2236,10 +2113,10 @@ fn at_rest<P: crate::ProfilePayload, T: at_rest::LocalizeLane>(
 /// rather than this door's silent narrowing.
 pub fn subject_body<T: topo::AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
-    placement: RecipeNodeId,
+    node: RecipeNodeId,
     output_ix: u32,
 ) -> Option<(crate::eval::Framed<T>, Arc<ContactRecords>)> {
-    let sources = product::node_sources(ev, placement).ok()??;
+    let sources = product::node_sources(ev, node).ok()??;
     sources
         .into_iter()
         .find(|(ix, _, _, _)| *ix == output_ix)
@@ -2289,11 +2166,18 @@ mod tests {
     use super::{CheckEvidence, RecipeNodeId, Subject};
 
     /// A stand-in finding, told apart by its count.
-    fn finding(check: super::CheckId, expected: u32) -> super::CheckFinding {
+    fn finding(check: super::CheckId, count: u32) -> super::CheckFinding {
         super::CheckFinding {
             check,
             subject: super::FindingSubject::Node(RecipeNodeId::new(0, 7)),
-            evidence: CheckEvidence::StaleExpectation { expected },
+            evidence: CheckEvidence::Connectedness {
+                actual: count + 1,
+                expected: count,
+                quieting: Some(super::quieting::Quieting::pieces(
+                    crate::VarId::WORLD,
+                    count + 1,
+                )),
+            },
             quiet: None,
         }
     }

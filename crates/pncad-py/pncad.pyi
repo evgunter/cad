@@ -7521,8 +7521,8 @@ class QuietingRef:
     """One reference of a `Quieting`'s measure, as the measure reads it:
     the entity `name` names in the body `read` reads, read as that cell
     or as the pose `pose` read off it; or, with no `name`, the variable
-    `read` itself (the plane a split cuts with). Equal where all three
-    are."""
+    `read` itself (the plane a split cuts with, or a body counted). Equal
+    where all three are."""
 
     @property
     def read(self) -> Var:
@@ -7543,22 +7543,29 @@ class QuietingRef:
     def __hash__(self) -> int: ...
 
 class Quieting:
-    """The assertion that would quiet an unproven coincidence:
-    `measure(references) = 0`, a `gap` or a `distance` over the row's
-    two cells as that measure reads them, in the document the checks ran
-    over. The kernel mints it only where the rule that decides which
-    holding assertion quiets the row takes it, so the row is quiet once
-    `Doc.assert_quieting` has authored it. `str()` is the claim in words.
+    """The assertion that would quiet a finding, in the document the
+    checks ran over: `measure(references) = 0`, a `gap` or a `distance`
+    over an unproven coincidence's two cells as that measure reads them,
+    or `solids(body) = bound` over a body in more pieces than the document
+    states. The kernel mints it only where the rule that decides which
+    holding assertion quiets the finding takes it, so the finding is quiet
+    once `Doc.assert_quieting` has authored it. `str()` is the claim in words.
     Equal where the claim and the document are."""
 
     @property
     def measure(self) -> str:
-        """The measure related to zero: `gap` or `distance`."""
+        """The measure related to `bound`: `gap`, `distance` or
+        `solids`."""
 
     @property
-    def references(self) -> tuple[QuietingRef, QuietingRef]:
-        """The measure's two references, in its order: a `gap`'s outer
-        then inner."""
+    def bound(self) -> int:
+        """What the measure equals: a `solids`' count, and 0 for a `gap`
+        or a `distance`."""
+
+    @property
+    def references(self) -> tuple[QuietingRef, ...]:
+        """The measure's references, in its order: a `gap`'s outer then
+        inner, a `distance`'s two, or a `solids`' one body."""
 
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
@@ -7984,12 +7991,9 @@ class ChecksConfig:
     ambient state, nothing persisted. A knob not given is the kernel's
     `ChecksConfig::default()`'s.
 
-    `expected_components` is the connectedness resident's
-    acknowledgment record — `(placement, output_ix, expected)` triples,
-    keyed by the same pair a finding is attributed to. A list, not a
-    dict, because a node/index pair is not a Python key (the
-    `SplitOutcome.node_map` spelling); a subject stated twice is
-    refused rather than silently resolved last-wins.
+    A body meant to be in several pieces is said in the document, by the
+    assertion `solids(x) = n` the finding carries
+    (`CheckEvidence.quieting`), never per run.
 
     Two of the knobs are `Advisory` rather than `Severity`, which is
     DS6's waiver rule made static: neither `unproven_coincidence` nor
@@ -8001,7 +8005,6 @@ class ChecksConfig:
     def __init__(
         self,
         connectedness: Optional[Severity] = None,
-        expected_components: Optional[list[tuple[NodeId, int, int]]] = None,
         unproven_coincidence: Optional[Advisory] = None,
         at_rest: Optional[Severity] = None,
         unused: Optional[Advisory] = None,
@@ -8014,9 +8017,6 @@ class ChecksConfig:
     def at_rest(self) -> Severity: ...
     @property
     def unused(self) -> Advisory: ...
-    @property
-    def expected_components(self) -> list[tuple[NodeId, int, int]]:
-        """The stated expectations, ascending by subject."""
 
     def severity(self, check: CheckId) -> Severity:
         """This configuration's severity for `check` — the widening an
@@ -8029,8 +8029,9 @@ class CheckEvidence:
     payload rides as attributes, `None` where the arm does not carry
     one — read `err.actual` without branching first.
 
-    `connectedness` (`actual`, `expected`) — the count disagreed,
-    compared exactly, with no epsilon anywhere in it. `escalated` /
+    `connectedness` (`actual`, `expected`, `quieting`) — an operation
+    built more separate pieces than its inputs state, compared exactly,
+    with no epsilon anywhere in it. `escalated` /
     `unsupported` (`reason`, `inner_variant`) — a shell's orientation
     read could not be decided at this tolerance, or a face is outside
     the flux inventory, so the count is UNKNOWABLE and says so rather
@@ -8041,8 +8042,6 @@ class CheckEvidence:
     validation, so its shells are not classified and the count is not
     read; `reason` and `inner_variant` are the validator's first finding,
     in `ValidationError`'s vocabulary.
-    `stale_expectation` (`expected`) — an
-    expectation no subject consumed.
 
     `unused` (no payload) — the finding's subject is used by nothing:
     not the product, not an assertion, and nothing reads it.
@@ -8091,10 +8090,11 @@ class CheckEvidence:
     def restated(self) -> Optional[list[Coincidence]]: ...
     @property
     def quieting(self) -> Optional[Quieting]:
-        """The assertion that would quiet an unproven coincidence, on
-        `unproven_coincidence` alone, and `None` where no assertion says
-        the row: then the finding names the construction alone and
-        `enforce_checks` refuses it at no severity."""
+        """The assertion that would quiet the finding, on
+        `unproven_coincidence` and `connectedness`, and `None` where no
+        assertion says it (a family whose members count differently):
+        then the finding names the edit alone and `enforce_checks`
+        refuses it at no severity."""
 
     @property
     def interference(self) -> Optional[InterferenceFinding]: ...
@@ -8154,9 +8154,10 @@ class Coincidence:
     def residual(self) -> Optional[str]: ...
 
 class CheckFinding:
-    """One finding of one check on one subject: a copy a placement
-    defines, attributed as `(placement, output_ix)`,
-    a node of the document (`node`) — the node that decided an unproven
+    """One finding of one check on one subject: a body of an operation's
+    value, attributed as `(node, output_ix)` — the earliest operation
+    that leaves a body in more pieces than the document states — a node
+    of the document (`node` alone) — the node that decided an unproven
     coincidence — two copies the at-rest census found touching with no
     mate between them (`copies`), or the body a census at rest was
     taken over (`census`: a `⊔`'s output, or the body the product slot
@@ -8175,16 +8176,14 @@ class CheckFinding:
     @property
     def check(self) -> CheckId: ...
     @property
-    def placement(self) -> NodeId | None:
-        """The placement whose value carries the subject body; `None` for
-        any other subject."""
-    @property
     def output_ix(self) -> int | None:
-        """Which output body of that placement's value; `None` for any other
-        subject."""
+        """Which body of `node`'s value a `Connectedness` finding is about:
+        0 for a single body, a split's half by its port, a family's member
+        by its place. `None` for any other subject."""
     @property
     def node(self) -> NodeId | None:
-        """The node the finding is about, placement or not; `None` for any
+        """The node the finding is about: the operation whose body is in
+        pieces, or the one that decided a coincidence. `None` for any
         other subject."""
     @property
     def census(self) -> Var | None:
@@ -8227,9 +8226,9 @@ class ChecksReport:
 
     @property
     def findings(self) -> list[CheckFinding]:
-        """Deterministic order: each resident's own pass by placement
-        order then output index, residents in registry order. NOT
-        one global sort."""
+        """Deterministic order: each resident's own pass in the order it
+        reads its subjects, residents in registry order. NOT one global
+        sort."""
 
     @property
     def skipped(self) -> list[CheckId]:
@@ -8250,14 +8249,9 @@ def run_checks(
     `enforce_checks` is the only door that turns one into a refusal.
 
     `evaluation` must be an evaluation OF `doc` that ran to completion:
-    subjects are the copies the document's placements define, so a
-    placement that failed or was poisoned refuses `placement_without_value`
-    rather than reporting over a partial evaluation.
-
-    Expectations are TWO-DIRECTIONAL — an `expected_components` entry
-    no subject consumed (a vanished body, a dead placement, a mistyped key)
-    comes back as a `stale_expectation` finding, because a stale
-    acknowledgment must not read as "checked and fine".
+    the bodies counted are each `⊔`'s arrivals and the product, so one
+    that failed or was poisoned refuses `placement_without_value` rather
+    than reporting over a partial evaluation.
 
     Raises ChecksError, typed, when the checks could not RUN. A check
     that ran and disagreed is a finding, never an exception."""
@@ -8279,15 +8273,13 @@ def enforce_checks(
     in report order."""
 
 def subject_body(
-    evaluation: Evaluation, placement: NodeId, output_ix: int
+    evaluation: Evaluation, node: NodeId, output_ix: int
 ) -> Optional[Body]:
     """The body a finding's attribution names, in this evaluation.
 
-    Walks the same enumeration `run_checks` does, so a finding
-    produced from this evaluation always resolves. `None` where the
-    placement has no value, denotes no body, or has no output at that index
-    — exactly the attributions a `stale_expectation` finding names,
-    which is what makes that `None` an answer and not a failure.
+    `None` where the node has no value, denotes no body, or has no body at
+    that index, and for a family of splits, whose halves are no one list
+    of bodies.
 
     The body carries the declarations its producer minted for it, the
     same ones `Value.body` captures — so a subject reached through an

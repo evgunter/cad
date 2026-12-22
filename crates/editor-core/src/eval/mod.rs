@@ -765,11 +765,10 @@ impl NodeStanding {
         }
     }
 
-    /// The standing of a placement, as a door whose subjects are the
-    /// document's placements states it under its own stage word:
-    /// `placement`, then the standing.
-    pub(crate) fn of_placement(self) -> SubjectStanding {
-        SubjectStanding("placement", self)
+    /// The standing of a body the connectedness check counts, as the
+    /// checks state it: `a counted body:`, then the standing.
+    pub(crate) fn of_counted(self) -> SubjectStanding {
+        SubjectStanding("a counted body:", self)
     }
 
     /// The standing of the node the product slot reads, as the gather
@@ -779,7 +778,7 @@ impl NodeStanding {
     }
 }
 
-/// [`NodeStanding::of_placement`]'s and [`NodeStanding::of_read`]'s
+/// [`NodeStanding::of_counted`]'s and [`NodeStanding::of_read`]'s
 /// rendering: the one sentence for a subject with no value.
 pub(crate) struct SubjectStanding(&'static str, NodeStanding);
 

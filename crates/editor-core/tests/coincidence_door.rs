@@ -2466,8 +2466,8 @@ fn two_copies_meeting_by_the_same_face_are_not_one_construction() {
 /// **The door enters a report one way.** On a filleted corpus document,
 /// the registry split at rest reads the door pending and holds none of
 /// its findings; its job, run and settled, gives back the synchronous
-/// report exactly, findings in the same places. An expectation about a
-/// subject the document lacks is a connectedness finding, which the
+/// report exactly, findings in the same places. A body in more pieces
+/// than the document states is a connectedness finding, which the
 /// registry runs before the door: it stays first in both reports. Reds
 /// if the door's findings go anywhere but after the residents before it.
 #[test]
@@ -2476,13 +2476,21 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
         .into_iter()
         .find(|cd| cd.name == "die_composed")
         .expect("a corpus document");
-    let ev = run(&cd.doc);
     let tol = Tol::witness();
-    let mut cfg = ChecksConfig::default();
-    cfg.expected_components.insert((ev.order[0], 99), 1);
-    let gathered = editor_core::product_recorded(&cd.doc, &ev, tol).expect("the product gathers");
+    let (doc, a) = block(cd.doc, (50.0, 51.0), (50.0, 51.0), 1.0);
+    let (doc, b) = block_on(doc, a, (60.0, 61.0), (50.0, 51.0), 0.0, 1.0);
+    let (doc, apart) = insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
+        },
+    );
+    let (doc, _) = crate::fixture::place(doc, apart);
+    let ev = run(&doc);
+    let cfg = ChecksConfig::default();
+    let gathered = editor_core::product_recorded(&doc, &ev, tol).expect("the product gathers");
     let sync = editor_core::run_checks_on(
-        &cd.doc,
+        &doc,
         &ev,
         editor_core::Subject::Product(&gathered),
         &cfg,
@@ -2497,10 +2505,10 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
     assert_eq!(
         sync.findings.iter().map(|f| f.check).collect::<Vec<_>>()[..2],
         [CheckId::Connectedness, CheckId::UnprovenCoincidence],
-        "the stale expectation, then the composed die's unproven row: {sync}"
+        "the two blocks apart, then the composed die's unproven row: {sync}"
     );
     let (mut at_rest, job) = editor_core::run_checks_at_rest_on(
-        &cd.doc,
+        &doc,
         &ev,
         editor_core::Subject::Product(&gathered),
         &cfg,
@@ -2517,7 +2525,7 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
     );
     let job = job.expect("a row asks for the door");
     at_rest.settle(
-        job.run(&cd.doc, &editor_core::Stop::default())
+        job.run(&doc, &editor_core::Stop::default())
             .expect("an uncanceled door"),
     );
     assert_eq!(at_rest, sync);

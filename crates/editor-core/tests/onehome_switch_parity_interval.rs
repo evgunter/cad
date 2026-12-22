@@ -179,7 +179,7 @@ fn placements_body(
             .findings
             .iter()
             .filter(|f| {
-                matches!(f.subject, editor_core::FindingSubject::Output { placement: p, .. } if p == placement)
+                matches!(f.subject, editor_core::FindingSubject::Output { node, .. } if node == placement)
             })
             .map(|f| &f.evidence)
             .collect();

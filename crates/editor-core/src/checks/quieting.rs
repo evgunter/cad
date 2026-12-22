@@ -1,17 +1,18 @@
 //! **What a finding's assertion recourse determines, as data**
 //! (DESIGN `[one-way.places]`, "A refusal's recourse"): the assertion
-//! that would quiet an unproven coincidence ([`Quieting`]), and the two
-//! faces a `Gap` that would quiet an interference is written over
+//! that would quiet an unproven coincidence or a body in more pieces than
+//! the document states ([`Quieting`]), and the two faces a `Gap` that would quiet an interference is written over
 //! ([`OpposedPair`]). Each is minted by the quieting rule that later
-//! reads the authored assertion: the first by `at_rest::quieting`, which
-//! keeps only what `at_rest::quiet_row` takes, the second by
+//! reads the authored assertion: a coincidence's by `at_rest::quieting`,
+//! which keeps only what `at_rest::quiet_row` takes, a count's by the
+//! connectedness check's walk (`checks::pieces`), the second by
 //! `at_rest::could_quiet`, which asks `at_rest::gap_assertions` and
 //! `at_rest::quiet_verdicts`. The finding's recourse is worded from it.
 
 use crate::Formula;
 use crate::doc::Doc;
 use crate::edit::{DocEdit, EditError, Recorded, Recording};
-use crate::measure::{AssertionRelation, Claim, MeasurePrimitive, PairMeasure};
+use crate::measure::{AssertionRelation, Claim, MeasurePrimitive, MeasureVerb, PairMeasure};
 use crate::names::StableName;
 use crate::node::Node;
 use crate::operand::{BodyRead, Operand};
@@ -61,6 +62,9 @@ pub(crate) enum Reference {
     /// A variable read as it is: the plane, or the frame read as its xy
     /// plane, a split cuts with.
     Read(VarId),
+    /// The body a variable holds, whole: a member of it where a binder
+    /// yields it.
+    Body(VarId),
 }
 
 impl QuietingRef {
@@ -75,61 +79,74 @@ impl QuietingRef {
         Self(Reference::Read(var))
     }
 
+    /// The body `var` holds.
+    pub(crate) fn body(var: VarId) -> Self {
+        Self(Reference::Body(var))
+    }
+
     /// **The variable the reference reads**: the body read its cell is
-    /// named in, or the variable read as it is.
+    /// named in, the body counted, or the variable read as it is.
     #[must_use]
     pub fn read(&self) -> VarId {
         match &self.0 {
-            Reference::Entity { read, .. } | Reference::Read(read) => *read,
+            Reference::Entity { read, .. } | Reference::Read(read) | Reference::Body(read) => *read,
         }
     }
 
     /// The cell's name in [`Self::read`]'s table, `None` for a variable
-    /// read as it is.
+    /// read as it is and for a body.
     #[must_use]
     pub fn name(&self) -> Option<&StableName> {
         match &self.0 {
             Reference::Entity { name, .. } => Some(name),
-            Reference::Read(_) => None,
+            Reference::Read(_) | Reference::Body(_) => None,
         }
     }
 
     /// The kind of the pose read off the cell, `None` for the cell
-    /// itself and for a variable read as it is.
+    /// itself, for a variable read as it is and for a body.
     #[must_use]
     pub fn pose(&self) -> Option<VarKind> {
         match &self.0 {
             Reference::Entity { pose, .. } => *pose,
-            Reference::Read(_) => None,
+            Reference::Read(_) | Reference::Body(_) => None,
         }
     }
 
     /// The reference as an author writes it at a measure's seat in
     /// `doc`: a selection of the one name in the body read, a pose
-    /// defined off that selection, or the variable. A body a binder
+    /// defined off that selection, the body, or the variable. A body a binder
     /// yields is read at the binder's own key, `xs[k]`: the measure stands
     /// in the binder and reads its member (D10 `[repetition]`); any other
     /// body is read plainly.
     #[must_use]
     pub fn operand<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> Operand {
         use crate::pose::PoseDef;
+        let body = |read: VarId| BodyRead {
+            read: Operand::Var(read),
+            at: doc
+                .yielding(read)
+                .map(|binder| {
+                    doc.binder_indices(binder)
+                        .into_iter()
+                        .map(|index| Formula::var(index, crate::Dimension::Count))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        };
         match &self.0 {
             Reference::Read(var) => Operand::Var(*var),
+            Reference::Body(read) => {
+                let of = body(*read);
+                if of.is_indexed() {
+                    Operand::source(of)
+                } else {
+                    of.read
+                }
+            }
             Reference::Entity { read, name, pose } => {
-                let at = doc
-                    .yielding(*read)
-                    .map(|binder| {
-                        doc.binder_indices(binder)
-                            .into_iter()
-                            .map(|index| Formula::var(index, crate::Dimension::Count))
-                            .collect()
-                    })
-                    .unwrap_or_default();
                 let of = Operand::Select {
-                    body: Box::new(BodyRead {
-                        read: Operand::Var(*read),
-                        at,
-                    }),
+                    body: Box::new(body(*read)),
                     names: vec![name.clone()],
                 };
                 let pose = match pose {
@@ -148,57 +165,81 @@ impl QuietingRef {
     }
 }
 
-/// **The assertion that would quiet an unproven coincidence** (D10
-/// `[assertions.quiet]`): `measure(references) = 0`. The kernel mints it
-/// only where the rule that decides which holding assertion quiets a row
-/// (`at_rest::quiet_row`) reads it as the row's cells, so authoring
-/// [`Self::edits`] quiets the row it was minted for.
+/// **The assertion that would quiet a finding** (D10
+/// `[assertions.quiet]`), a measure related to its bound:
+/// `measure(references) = 0` for an unproven coincidence, and
+/// `solids(x) = n` for a body in more pieces than the document states.
+/// The kernel mints it only where the rule that decides which holding
+/// assertion quiets the finding (`at_rest::quiet_row`; the connectedness
+/// check's walk) reads it as the row's cells, or as the body, so
+/// authoring [`Self::edits`] quiets the finding it was minted for.
 ///
 /// Its parts are read, never written: no other crate can build one, so
 /// a value of it is the one the rule minted.
 ///
 /// ```compile_fail,E0451
-/// fn forge(r: [editor_core::QuietingRef; 2]) -> editor_core::Quieting {
+/// fn forge(r: editor_core::QuietingRef) -> editor_core::Quieting {
 ///     editor_core::Quieting {
-///         measure: editor_core::PairMeasure::Gap,
-///         references: r,
+///         measured: editor_core::MeasurePrimitive::Solids { of: r },
+///         bound: 2,
 ///     }
 /// }
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Quieting {
-    measure: PairMeasure,
-    references: [QuietingRef; 2],
+    measured: MeasurePrimitive<QuietingRef>,
+    /// The bound, in the measure's dimension: a count of pieces, else
+    /// zero.
+    bound: u32,
 }
 
 impl Quieting {
     /// The assertion `measure(references) = 0`, as the mint writes it.
     pub(crate) fn minted(measure: PairMeasure, references: [QuietingRef; 2]) -> Self {
+        let [a, b] = references;
         Self {
-            measure,
-            references,
+            measured: measure.over(a, b),
+            bound: 0,
         }
     }
 
-    /// The measure related to zero: a `Gap`, its references outer then
-    /// inner, or a `Distance`.
-    #[must_use]
-    pub fn measure(&self) -> PairMeasure {
-        self.measure
+    /// The assertion that the body `of` holds is `pieces` solids.
+    pub(crate) fn pieces(of: VarId, pieces: u32) -> Self {
+        Self {
+            measured: MeasurePrimitive::Solids {
+                of: QuietingRef::body(of),
+            },
+            bound: pieces,
+        }
     }
 
-    /// Its two references, in the measure's order.
+    /// The measure related to its bound: a `Gap`, its references outer
+    /// then inner, a `Distance`, or a count of solids.
     #[must_use]
-    pub fn references(&self) -> &[QuietingRef; 2] {
-        &self.references
+    pub fn measure(&self) -> MeasureVerb {
+        self.measured.kind()
+    }
+
+    /// Its references, in the measure's order: two for a `Gap` or a
+    /// `Distance`, the one body for a count.
+    #[must_use]
+    pub fn references(&self) -> Vec<&QuietingRef> {
+        self.measured.refs()
+    }
+
+    /// What the measure is held to: the pieces a count of solids says, and
+    /// zero for any other measure.
+    #[must_use]
+    pub fn bound(&self) -> u32 {
+        self.bound
     }
 
     /// The relation the claim holds its measure to its bound by.
     pub const RELATION: AssertionRelation = AssertionRelation::Equal;
 
     /// **The assertion in `doc` that already says this claim**, its
-    /// verdict aside: the measure of this verb over the two references,
-    /// in order, related to zero. `None` where no assertion does, which
+    /// verdict aside: the measure of this verb over the references, in
+    /// order, held to this bound. `None` where no assertion does, which
     /// is when authoring [`Self::edits`] adds one.
     #[must_use]
     pub fn held_in<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> Option<crate::RecipeNodeId> {
@@ -209,19 +250,22 @@ impl Quieting {
     /// `doc` ([`QuietingRef::operand`]).
     #[must_use]
     pub fn primitive<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> MeasurePrimitive<Operand> {
-        let [a, b] = &self.references;
-        let (a, b) = (a.operand(doc), b.operand(doc));
-        self.measure.over(a, b)
+        self.measured.map(|r| r.operand(doc))
     }
 
-    /// The claim over the measure's output `value`: `value = 0`, at the
-    /// measure's dimension.
+    /// The claim over the measure's output `value`: `value` equals the
+    /// bound, at the measure's dimension.
     #[must_use]
     pub fn claim(&self, value: VarId) -> Claim<Formula> {
-        let dimension = self.measure.dim();
+        let dimension = self.measured.dim();
         Claim::Value {
             value: Formula::var(value, dimension),
-            bound: Formula::zero(dimension),
+            bound: match self.measure() {
+                MeasureVerb::Solids => Formula::count(i64::from(self.bound)),
+                MeasureVerb::Gap | MeasureVerb::Distance | MeasureVerb::Angle => {
+                    Formula::zero(dimension)
+                }
+            },
             relation: Self::RELATION,
         }
     }
@@ -260,7 +304,7 @@ impl Quieting {
         &self,
         action: &mut Recording<'_, P>,
     ) -> Result<crate::RecipeNodeId, EditError> {
-        for reference in &self.references {
+        for reference in self.references() {
             let Reference::Read(var) = &reference.0 else {
                 continue;
             };
@@ -283,7 +327,8 @@ impl Quieting {
 
     /// The claim in words, each reference as `by` speaks it, a cell by
     /// its name and a split's unnamed tool by the name [`Self::edits`]
-    /// gives it: `Gap(the end cap of …, the start cap of …) = 0`.
+    /// gives it: `Gap(the end cap of …, the start cap of …) = 0`,
+    /// `solids(Subtract 1) = 2`.
     #[must_use]
     pub fn said(&self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
         let reference = |r: &QuietingRef| match &r.0 {
@@ -291,6 +336,7 @@ impl Quieting {
                 || by.read(*var),
                 |name| crate::Sentence::from(name.as_str()),
             ),
+            Reference::Body(var) => by.read(*var),
             Reference::Entity { name, pose, .. } => {
                 let pose = match pose {
                     None => "",
@@ -301,14 +347,20 @@ impl Quieting {
                 crate::sentence!(pose, by.name(name))
             }
         };
-        // The measure as a claim spells it: the verb, capitalized.
-        let measure = match self.measure {
-            PairMeasure::Gap => "Gap",
-            PairMeasure::Distance => "Distance",
-            PairMeasure::Angle => "Angle",
+        // The measure as a claim spells it: a pair's verb, capitalized.
+        let measure = match self.measure() {
+            MeasureVerb::Gap => "Gap",
+            MeasureVerb::Distance => "Distance",
+            MeasureVerb::Angle => "Angle",
+            MeasureVerb::Solids => "solids",
         };
-        let [a, b] = &self.references;
-        crate::sentence!(measure, "(", reference(a), ", ", reference(b), ") = 0")
+        let references = self.references().into_iter().map(reference);
+        crate::sentence!(
+            measure,
+            "(",
+            crate::Sentence::joined(references, ", "),
+            format_args!(") = {}", self.bound)
+        )
     }
 }
 
@@ -360,7 +412,7 @@ impl OpposedPair {
     pub fn said(&self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
         let face = |r: &QuietingRef| match &r.0 {
             Reference::Entity { name, .. } => crate::sentence!(by.name(name)),
-            Reference::Read(var) => by.read(*var),
+            Reference::Read(var) | Reference::Body(var) => by.read(*var),
         };
         let [outer, inner] = &self.references;
         crate::sentence!(face(outer), " and ", face(inner))
