@@ -2867,3 +2867,50 @@ the row's open choice, which is easy to change later: the preview draws
 the sides and fillets that are fully written, runs the last side to its
 written anchor untrimmed, and draws neither the pending fillet nor the
 missing close.
+
+## 2026-12-22 (evening) — four questions with Ev, two more lanes
+
+**9153, rewritten after rounds 5 to 7.** Settled: a deliberate count is an
+assertion; no automatic re-target. Two questions: a one-press assertion on
+the piece-count finding, and whether the Boolean tool places or moves an
+operand only by a button that names it. My original decision 3 (moving an
+operand by itself) was wrong: PR 6600 had already ruled it out, and I had
+not read that before asking. My 12-13 ruling that an intersection takes a
+click whole is withdrawn too.
+
+**9154, rewritten after rounds 4 and 5.** Ev asked for no special implicit
+behaviour for circles. The answer is a third stated match, `wrap`: join
+the points where one plane touches both outlines from the same side. The
+build is kernel work, so it left for a program of its own,
+`work/loftmatch`, opened by that PR.
+
+**9782, new: the Properties pane edits one thing at a time.** The two
+designers crossed twice on two linked details (whether a healthy selected
+node is named under an open tool, and what the pane shows when Place
+closes) and both left them to me. Taken: not named, and the selection
+stands. With the two together, the tool's close button already reaches the
+last thing clicked in one press, so a second button would repeat it. I
+also took "leaving a tool drops unfinished picks and says so" without
+asking, though both designers would have asked it: setting a tool aside
+can be added later on top, and the loss is seen the first time it happens.
+
+**9783, new: two bodies mated together enter the world as one group.** The
+designers agree after two rounds. What settled it is that a slide is
+measured from its target's axes, so re-seating a mate onto a world copy
+changes what the written number means. How a space is shown was mine to
+settle and is `nothing-says-which-space-a-body-stands-in`.
+
+**Filed and dispatched**, since none of it waits on an answer:
+`ux/one-reader` (`the-profile-on-a-face-form-and-a-tool-read-one-click-together`,
+then `five-creations-leave-the-selection-on-what-they-read`) and
+`ux/spaces-said` (`nothing-says-which-space-a-body-stands-in`). Single
+review each: the first changes who reads a click, the second is words and
+marks.
+
+**A process slip.** A designer's report was once saved to `ux/briefs` as
+the raw transcript record, with a model name in it (commit c9bc0642e5).
+The tip is clean, and the designers read only the tip. The saver now picks
+the decoded copy.
+
+**For whoever keeps the fork log:** two rows in it are numbered 261 (PR
+6600's among them).
