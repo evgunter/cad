@@ -3303,7 +3303,7 @@ const APEX_GRADE: u32 = 60;
 /// The share of the band's zero an apex part's reach is cut down to by
 /// [`apex_cuts`]' schedule: the part is then bounded whole
 /// ([`apex_reading`]).
-const APEX_SHARE: f64 = 1.0 / 64.0;
+const APEX_SHARE: f64 = 1.0 / 8.0;
 
 /// **The cuts that grade a net's apex end spans toward the apex**, for
 /// check 4 of an image with an apex end (module docs, "An end on the
@@ -3400,7 +3400,7 @@ pub(super) fn apex_pole_for_rows<T: Decide>(
     twin: &Surface<T>,
     band: Band,
 ) -> Result<T, PcurveCertifyError> {
-    apex_reading(image, net, hull, window, twin, T::zero(), band).map(|read| read.pole)
+    apex_reading(image, (net, net), hull, window, twin, band).map(|read| read.pole)
 }
 
 /// What [`apex_reading`] reads of an image with an apex end.
@@ -3410,9 +3410,10 @@ struct ApexRead<T> {
     /// The least radial floor of the stored carrier over the parts off
     /// the apex.
     rho_floor: T,
-    /// The largest `(|s| + d)/(ρ − d)` over the parts off the apex: the
-    /// cone's Lipschitz bound there is `1 + ratio·sin α`.
-    ratio: T,
+    /// The raw fidelity through the cone's Lipschitz bound, part by part
+    /// off the apex: the largest `(1 + sin α·(|s| + d)/(ρ − d))·d`, each
+    /// part's `d` its own controls' gap from the twin's.
+    fidelity: T,
     /// The pole term: how far reading the azimuth off `G` moves the
     /// image's point off `N(ξ)` on the parts off the apex.
     pole: T,
@@ -3432,15 +3433,16 @@ struct ApexRead<T> {
 ///   there. It is the Incidence term's share, beside the frame term the
 ///   envelope adds for `S` against `Ŝ`.
 /// - **Every other part** reads its incidence as any net's does
-///   ([`net_incidence_past`]), and its Lipschitz ratio `(|s|_max + d)/(ρ_min −
-///   d)` (`|s|_max = ρ_max sin α + |z|_max cos α`), `ρ_min − d` decided
-///   positive. The image's azimuth there is `G`'s direction on an end
+///   ([`net_incidence_past`]), and its fidelity through the cone's
+///   Lipschitz bound `1 + sin α·(|s|_max + d)/(ρ_min − d)` (`|s|_max = ρ_max
+///   sin α + |z|_max cos α`), `ρ_min − d` decided positive, `d` the stored
+///   net's distance from the twin's over the part's own controls. The image's azimuth there is `G`'s direction on an end
 ///   span and the carrier's radial elsewhere. On an end span `s·G/W =
 ///   r − q` with `q = w_e·R_e·B_e(s)/W(s)`, so `|q| ≤ |R_e|·w_e/w_min`,
 ///   `R_e` the stored net's apex control's radial part (zero at a true
 ///   apex end, rounding there), and the image's point is within
-///   `|s|·sin α·2|q|/ρ ≤ 2|q|·ratio·sin α` of `N(ξ)`: the pole term,
-///   charged as fidelity.
+///   `|s|·sin α·2|q|/ρ ≤ 2|q|·ratio·sin α` of `N(ξ)` (`ratio` the largest
+///   `(|s|_max + d)/(ρ_min − d)`): the pole term, charged as fidelity.
 ///
 /// # Errors
 ///
@@ -3452,11 +3454,10 @@ struct ApexRead<T> {
 #[allow(clippy::too_many_arguments)]
 fn apex_reading<T: Decide>(
     image: &ProjectedImage<T>,
-    net: &NurbsCurve3<T>,
+    (net, twin_net): (&NurbsCurve3<T>, &NurbsCurve3<T>),
     hull: &ProjectedHull,
     (t0, t1): (T, T),
     twin: &Surface<T>,
-    d: T,
     band: Band,
 ) -> Result<ApexRead<T>, PcurveCertifyError> {
     let refuse = |why| PcurveCertifyError::ImageMismatch {
@@ -3477,6 +3478,26 @@ fn apex_reading<T: Decide>(
             "an apex end of the image is not the edge's end at the net's domain end",
         ));
     }
+    // The stored net's distance from the twin's over each part: the
+    // largest gap of a control whose support meets the part (the
+    // partition of unity), so a part by the apex reads its own controls'
+    // rounding, not the far controls' ([`net_fidelity`]'s, part by part).
+    let gaps: Vec<T> = net
+        .control()
+        .iter()
+        .zip(twin_net.control())
+        .map(|(q, p)| q.distance(*p))
+        .collect();
+    let (knots, degree) = (
+        net.knots_f64_interim().knots(),
+        net.knots_f64_interim().degree(),
+    );
+    let gap_over = |(a, b): (f64, f64)| {
+        gaps.iter()
+            .enumerate()
+            .filter(|&(i, _)| knots[i] < b && knots[i + degree + 1] > a)
+            .fold(T::zero(), |m, (_, &g)| m.max(g))
+    };
     let window = window_of(hull, (t0, t1))?.parts;
     let apex: Vec<usize> = window
         .clone()
@@ -3493,6 +3514,7 @@ fn apex_reading<T: Decide>(
             return Err(refuse("an apex part's reach is not certified"));
         }
         let reach = part_reach_of::<T>(span);
+        let d = gap_over(span.range);
         let v = image.v_off.abs() + image.v_sign.abs() * (reach + d) * (sin.abs() + cos.abs());
         incidence = incidence.max(v + reach);
     }
@@ -3502,16 +3524,17 @@ fn apex_reading<T: Decide>(
         (t0, t1),
         image.chart.locus(),
         twin,
-        d,
+        gap_over((d0, d1)),
         band,
         false,
         &apex,
         true,
     )?;
     let (s, c) = (half_angle.sin().abs(), half_angle.cos().abs());
-    let mut ratio = T::zero();
+    let (mut ratio, mut fidelity) = (T::zero(), T::zero());
     for j in window.filter(|j| !apex.contains(j)) {
         let span = &hull.spans[j];
+        let d = gap_over(span.range);
         let (_, far) = abs_z(span.z);
         // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — apex_reading:
         //   a span bound as a T operand
@@ -3533,7 +3556,9 @@ fn apex_reading<T: Decide>(
                 sample: u32::try_from(j).unwrap_or(u32::MAX),
             },
         )?;
-        ratio = ratio.max((rho_hi * s + z_hi * c + d) / floor);
+        let part = (rho_hi * s + z_hi * c + d) / floor;
+        ratio = ratio.max(part);
+        fidelity = fidelity.max((T::one() + part * s) * d);
     }
     // ---- The pole term: the apex controls' radial parts. ----
     let w = net.weights();
@@ -3553,7 +3578,7 @@ fn apex_reading<T: Decide>(
     Ok(ApexRead {
         incidence: incidence.max(rest),
         rho_floor,
-        ratio,
+        fidelity,
         pole: T::from_f64(2.0) * miss * ratio * s,
     })
 }
@@ -4233,8 +4258,8 @@ pub(super) fn projected_envelope<T: Decide>(
         ));
     };
     let met: Vec<usize> = (lo..=hi).collect();
-    // An image with an apex end: the Lipschitz ratio of its parts off the
-    // apex and its pole term ([`apex_reading`]).
+    // An image with an apex end: its fidelity through the Lipschitz bound
+    // over the parts off the apex, and its pole term ([`apex_reading`]).
     let mut apex_ratio: Option<(T, T)> = None;
     // ---- Incidence, raw fidelity and the radial floor. ----
     let (incidence, d, rho_floor) = match (&image.carrier, carrier) {
@@ -4252,8 +4277,8 @@ pub(super) fn projected_envelope<T: Decide>(
                     net_incidence(&hull, (t0, t1), image.chart.locus(), &twin, d, band, false)?;
                 (incidence, d, rho_floor)
             } else {
-                let read = apex_reading(image, net, &hull, (t0, t1), &twin, d, band)?;
-                apex_ratio = Some((read.ratio, read.pole));
+                let read = apex_reading(image, (net, &twin_net), &hull, (t0, t1), &twin, band)?;
+                apex_ratio = Some((read.fidelity, read.pole));
                 (read.incidence, d, read.rho_floor)
             }
         }
@@ -4404,10 +4429,12 @@ pub(super) fn projected_envelope<T: Decide>(
             (radius.get() / reach(radius.get() - incidence - d)?).max(T::one())
         }
         Surface::Sphere { radius, .. } => radius.get() / reach(radius.get() - incidence - d)?,
-        Surface::Cone { half_angle, .. } => match apex_ratio {
-            Some((ratio, _)) => T::one() + ratio * half_angle.sin().abs(),
-            None => T::one() + (boxed.v_reach() + d) * half_angle.sin().abs() / reach(rho_floor)?,
-        },
+        // An image with an apex end reads its fidelity part by part
+        // ([`apex_reading`]).
+        Surface::Cone { .. } if apex_ratio.is_some() => T::zero(),
+        Surface::Cone { half_angle, .. } => {
+            T::one() + (boxed.v_reach() + d) * half_angle.sin().abs() / reach(rho_floor)?
+        }
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
@@ -4425,8 +4452,8 @@ pub(super) fn projected_envelope<T: Decide>(
         }
     };
     terms.add(EnvelopeTerm::Fidelity, lipschitz * d);
-    if let Some((_, pole)) = apex_ratio {
-        terms.add(EnvelopeTerm::Fidelity, pole);
+    if let Some((fidelity, pole)) = apex_ratio {
+        terms.add(EnvelopeTerm::Fidelity, fidelity + pole);
     }
     if let Some(pole) = image.pole {
         terms.add(

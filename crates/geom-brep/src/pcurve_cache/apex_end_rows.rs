@@ -79,7 +79,8 @@ fn bezier(a: &[f64]) -> Vec<f64> {
 
 /// The carrier (module docs) on `surface`'s nappe `sigma`, radial part
 /// turned by `phi`, scale `c`, as a net refined at knots graded toward
-/// its apex ends.
+/// its apex ends: to `10⁻⁶` at scale `0.7`, to `10⁻³` on a carrier inside
+/// the band's few thousand zeros of the apex ([`cases`]).
 fn carrier(surface: &Surface<f64>, ends: Ends, sigma: f64, phi: f64, c: f64) -> Curve3<f64> {
     let Surface::Cone { half_angle, .. } = *surface else {
         unreachable!("the rows' chart is a cone")
@@ -137,7 +138,9 @@ fn carrier(surface: &Surface<f64>, ends: Ends, sigma: f64, phi: f64, c: f64) -> 
     let graded = [
         1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9,
     ];
-    let mut add: Vec<f64> = graded.to_vec();
+    let first = if c < 0.1 { 1e-3 } else { 1e-6 };
+    let graded: Vec<f64> = graded.into_iter().filter(|&k| k >= first).collect();
+    let mut add = graded.clone();
     add.extend(graded.iter().rev().map(|k| 1.0 - k).filter(|k| *k > 0.9));
     add.sort_by(f64::total_cmp);
     add.dedup();
@@ -145,7 +148,11 @@ fn carrier(surface: &Surface<f64>, ends: Ends, sigma: f64, phi: f64, c: f64) -> 
 }
 
 /// Every carrier the rows read: each end kind on each nappe, turned to
-/// two azimuths, on a cone of three half-angles at rest and turned.
+/// two azimuths, on a cone of three half-angles at rest and turned, at
+/// two scales: `0.7`, and `2000` band zeros, small enough that the pieces
+/// by the apex lie within the band of the axis at any ε (the march's
+/// arcs at the default ε have spans that short). The small carrier's
+/// tangent at the apex stands at its coordinates' rounding.
 fn cases() -> Vec<(String, Curve3<f64>, Surface<f64>, Ends)> {
     let mut out = Vec::new();
     for oblique in [false, true] {
@@ -153,13 +160,13 @@ fn cases() -> Vec<(String, Curve3<f64>, Surface<f64>, Ends)> {
             let s = cone(alpha, oblique);
             for ends in [Ends::Both, Ends::Leaving, Ends::Arriving] {
                 for sigma in [1.0, -1.0] {
-                    for phi in [0.4, 2.9] {
+                    for (phi, scale) in [(0.4, 0.7), (2.9, 0.7), (2.9, 2000.0 * band().zero())] {
                         out.push((
                             format!(
-                                "{ends:?}, σ {sigma}, φ₀ {phi}, α {alpha:.3}, {}",
+                                "{ends:?}, σ {sigma}, φ₀ {phi}, scale {scale:e}, α {alpha:.3}, {}",
                                 if oblique { "turned" } else { "at rest" }
                             ),
-                            carrier(&s, ends, sigma, phi, 0.7),
+                            carrier(&s, ends, sigma, phi, scale),
                             s.clone(),
                             ends,
                         ));
@@ -204,7 +211,8 @@ fn certified<T: Decide + geom_core::Certifies + geom_core::CertifiedBounds>(
 /// at two azimuths, on cones of three half-angles at rest and turned off
 /// every axis with the apex moved: the image reads the stated ends
 /// (`ProjectedImage::apex`) and certifies against the cone alone, at
-/// `f64` and at `Interval`. Red under each mutant of the module docs: the
+/// `f64` and at `Interval`, at a scale of the carrier and at one inside
+/// the band of the apex. Red under each mutant of the module docs: the
 /// azimuth read off the carrier's own radial at an apex end (the
 /// derivation refuses the end piece's sector), the apex part read as any
 /// part (its lever refuses), and the levers or the sector decided on
@@ -254,7 +262,8 @@ fn a_net_ending_at_a_cones_apex_with_no_end_stated_stops_at_the_apex() {
 /// `S(u, 0)` is the apex whatever `u`, and `u` is the azimuth of the
 /// carrier's tangent leaving the apex, or its tangent reversed arriving
 /// (an independent oracle, spelled here from the carrier's derivative
-/// in the chart frame, read on the image's own branch). Near the end the
+/// in the chart frame, read on the image's own branch, where the tangent
+/// stands above its coordinates' rounding). Near the end the
 /// image's point is within the envelope of the carrier's (sampled
 /// geometrically toward the apex).
 #[test]
@@ -287,8 +296,9 @@ fn the_image_at_an_apex_end_is_its_limit_along_the_edge() {
             let want = (sigma * d.dot(e[1])).atan2(sigma * d.dot(e[0]));
             let off = (p.x - want).rem_euclid(core::f64::consts::TAU);
             let off = off.min(core::f64::consts::TAU - off);
+            // The small carrier's tangent is at its coordinates' rounding.
             assert!(
-                off < 1e-9,
+                d.norm() < 1e-3 || off < 1e-9,
                 "{name} at {at}: u = {} is the tangent's azimuth {want}",
                 p.x
             );
@@ -319,8 +329,8 @@ fn image_nappe<T: Real>(pcurve: &Pcurve<T>) -> crate::offset::Nappe {
 
 /// **The pole term bounds the azimuth's move off the carrier's radial.**
 /// A leaving net whose apex control is moved off the apex along the
-/// cone's radial by `δ` (a producer's apex control within its band, not
-/// at it): the image still reads `G`, which drops that control, so at
+/// cone's radial by `δ`, a tenth of the band's zero (a producer's apex
+/// control within its band, not at it): the image still reads `G`, which drops that control, so at
 /// each sample its point stands off `N(ξ)`, the chart's foot of the
 /// carrier read through its own radial, by up to about `δ`. The pole
 /// term `apex_reading` charges is at least every sampled distance (red if
@@ -335,7 +345,7 @@ fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
         unreachable!("the carrier is a net")
     };
     let (o, e) = projected::chart_frame(&s).unwrap();
-    let delta = 1e-11;
+    let delta = 0.1 * band().zero();
     let mut points = net.control().to_vec();
     points[0] = o + e[0] * delta;
     let moved = NurbsCurve3::new(
