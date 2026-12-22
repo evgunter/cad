@@ -594,8 +594,8 @@ fn the_pair_read(
         };
     }
     let built = built.expect("a build that does not panic returns its body");
-    let geometric = match crate::geometric(&built.body, tol()) {
-        Ok(geometric) => geometric,
+    let (geometric, near) = match geometric_but_self_near(&built.body) {
+        Ok(read) => read,
         Err(errors)
             if errors
                 .iter()
@@ -606,17 +606,28 @@ fn the_pair_read(
         Err(errors) => panic!("tier 3 passes the body or finds a scaffold: {errors:?}"),
     };
     let pair = vec![built.faces["A"], built.faces["B"]];
-    Ok(crate::clearance::embedded(
-        &geometric,
-        pair,
-        Band::linear(tol()).unwrap(),
-        budgets(),
-    ))
+    let report =
+        crate::clearance::embedded(&geometric, pair, Band::linear(tol()).unwrap(), budgets());
+    assert!(
+        near.is_empty() || !matches!(report.verdict, Embedding::Embedded),
+        "{SCALAR}: embedded, and tier 3 refuses it: {near:?}"
+    );
+    Ok(report)
+}
+
+/// Tier 3's facts on `body`, with what its self-meeting arm finds: a
+/// far corner within the band of `A` stands so over an edge of an end
+/// wall it is a corner of, and that arm refuses it before the door is
+/// asked ([`crate::validate::ConstructionFacts::geometric_but_self_near`]).
+fn geometric_but_self_near(
+    body: &crate::Body<T>,
+) -> Result<(crate::Geometric<'_, T>, Vec<crate::ValidationError>), Vec<crate::ValidationError>> {
+    crate::validate::ConstructionFacts::geometric_but_self_near(body, tol())
 }
 
 /// What the verdict door tells the pair `A`, `B` of `built`, which builds.
 fn the_pair_asked(built: &Built) -> crate::clearance::EmbeddingReport {
-    let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the body");
+    let (geometric, _) = geometric_but_self_near(&built.body).expect("tier 3 passes the body");
     let pair = vec![built.faces["A"], built.faces["B"]];
     crate::clearance::embedded(&geometric, pair, Band::linear(tol()).unwrap(), budgets())
 }

@@ -7203,9 +7203,13 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    and nested in its outer loop ([`ValidationError::RingMeetsOuter`]
 ///    and its siblings), no two rings meeting
 ///    ([`ValidationError::RingMeetsRing`]) or nested
-///    ([`ValidationError::RingInsideRing`]), and every corner a slice of
+///    ([`ValidationError::RingInsideRing`]), every corner a slice of
 ///    its face where a loop passes one point key twice
-///    ([`ValidationError::PinchCornerCrossed`]).
+///    ([`ValidationError::PinchCornerCrossed`]), and on a plane no loop
+///    crossing itself anywhere else
+///    ([`ValidationError::LoopCrossesItself`], [`crate::loop_crossing`]).
+///    A loop touching itself is no finding here: it is handed to the
+///    at-rest gate, which asks for its contact record.
 /// 10. **One piece per solid** (solids with more than one shell,
 ///     behind a clean check 7): exactly one `Outer` shell
 ///     ([`ValidationError::SolidOuterShells`] for two or more), and the
@@ -7306,6 +7310,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   - on a plane, the loops that walk cannot read at a point — a NURBS
 ///     edge on the loop read against, or a `Spiric` edge every ray from
 ///     the point was abandoned on;
+///   - a loop crossing itself away from a shared point key off a plane,
+///     and along a `Spiric`, NURBS or periodic edge
+///     (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`);
 ///   - check 9's CONTACT half off a plane and on an `Ellipse`, `Spiric`
 ///     or NURBS edge, where a ring crossing its outer loop at a point no
 ///     vertex carries is not seen;
@@ -7632,33 +7639,78 @@ pub trait ConstructionFacts: geom_core::Real {
         body: &Body<Self>,
         tol: Tol,
     ) -> Result<crate::Geometric<'_, Self>, Vec<ValidationError>>;
+
+    /// **Tier 3's facts on a body its self-meeting arm alone refuses**
+    /// (check 9, [`crate::loop_crossing`]), with that arm's findings, none
+    /// where tier 3 passes the body. The arm keeps no fact, so the facts
+    /// are whole. For a row that asks the embedding question of a face
+    /// standing within the band of itself, which tier 3 refuses first.
+    ///
+    /// # Errors
+    ///
+    /// The battery's findings, where any is not that arm's.
+    fn geometric_but_self_near(
+        body: &Body<Self>,
+        tol: Tol,
+    ) -> Result<(crate::Geometric<'_, Self>, Vec<ValidationError>), Vec<ValidationError>>;
 }
+
+/// The battery's findings on `body` and the facts it kept, check 7 not
+/// made, or a gate's before it.
+#[cfg(any(test, feature = "test-support"))]
+type Battery<T> = Result<(Vec<ValidationError>, crate::Tier3Facts<T>), Vec<ValidationError>>;
 
 /// [`ConstructionFacts`] at each scalar it names.
 #[cfg(any(test, feature = "test-support"))]
 macro_rules! construction_facts {
+    (@battery $t:ty, $body:expr, $tol:expr) => {
+        (|| -> Battery<$t> {
+            validate_closed($body)?;
+            let band =
+                Band::linear($tol).map_err(|error| vec![ValidationError::Band { error }])?;
+            crate::session_box::in_session_box($body, band)?;
+            let mut facts = crate::Tier3Facts::default();
+            let mut handed = crate::rest_facts::Coincidences::default();
+            let (errors, _) = tier3_local_checks_marked(
+                $body,
+                &mut slotmap::SecondaryMap::new(),
+                &mut facts,
+                &mut handed,
+                $tol,
+                PlusVCheck::NotMade,
+                <$t as crate::props::AtRestPolicy>::offset_fit_lane(),
+            );
+            handed.left_to_the_gate();
+            Ok((errors, facts))
+        })()
+    };
     ($($t:ty),*) => {$(
         impl ConstructionFacts for $t {
+            fn geometric_but_self_near(
+                body: &Body<$t>,
+                tol: Tol,
+            ) -> Result<(crate::Geometric<'_, $t>, Vec<ValidationError>), Vec<ValidationError>>
+            {
+                let (errors, facts) = construction_facts!(@battery $t, body, tol)?;
+                let own = errors.iter().all(|e| {
+                    matches!(
+                        e,
+                        ValidationError::LoopCrossesItself { .. }
+                            | ValidationError::LoopSelfMeetingUndecided { .. }
+                    )
+                });
+                if own {
+                    Ok((crate::Geometric::new(body, std::sync::Arc::new(facts)), errors))
+                } else {
+                    Err(errors)
+                }
+            }
+
             fn geometric_but_mergeable(
                 body: &Body<$t>,
                 tol: Tol,
             ) -> Result<crate::Geometric<'_, $t>, Vec<ValidationError>> {
-                validate_closed(body)?;
-                let band =
-                    Band::linear(tol).map_err(|error| vec![ValidationError::Band { error }])?;
-                crate::session_box::in_session_box(body, band)?;
-                let mut marks = slotmap::SecondaryMap::new();
-                let mut facts = crate::Tier3Facts::default();
-                let mut handed = crate::rest_facts::Coincidences::default();
-                let (errors, _) = tier3_local_checks_marked(
-                    body,
-                    &mut marks,
-                    &mut facts,
-                    &mut handed,
-                    tol,
-                    PlusVCheck::NotMade,
-                    <$t as crate::props::AtRestPolicy>::offset_fit_lane(),
-                );
+                let (errors, facts) = construction_facts!(@battery $t, body, tol)?;
                 let mut at: Vec<crate::EdgeKey> = errors
                     .iter()
                     .filter_map(|e| match e {
@@ -7669,7 +7721,6 @@ macro_rules! construction_facts {
                 let mut want = crate::test_support::glued_edges(body, tol);
                 at.sort();
                 want.sort();
-                handed.left_to_the_gate();
                 if at.len() == errors.len() && at == want {
                     Ok(crate::Geometric::new(body, std::sync::Arc::new(facts)))
                 } else {
@@ -10036,7 +10087,9 @@ pub(crate) fn tier3_local_checks_marked<
 
     // ------------------------------------------------------------------
     // Tier 3, check 9: ring-vs-outer disjointness, then NESTING, then
-    // ring-vs-ring disjointness and nesting, and the corners at a pinch.
+    // ring-vs-ring disjointness and nesting, the corners at a pinch, and
+    // on a plane each loop against itself (`crate::loop_crossing`, which
+    // states its places, its instrument and its residue).
     // A ring is the statement "this face's region has a hole strictly
     // inside it", and that statement has two halves. A ring that
     // stands on the outer loop — sharing a vertex position with it,
@@ -10621,10 +10674,9 @@ fn pinch_corner_errors<T: geom::StoresFoot>(
 
 /// **Check 9's self-meeting arm on one planar face** of outward normal
 /// `nrm` ([`crate::loop_crossing`]): each of its loops read against
-/// itself, one refusal per loop, each touch handed on. A face check 6 or
-/// the corner arm refused is not read again: an inside-out face's sectors
-/// are the complements of its true ones, and a loop crossing itself at a
-/// pinch is refused there.
+/// itself, one refusal per loop, each touch handed on. A face check 6
+/// refused is not read: an inside-out face's sectors are the complements
+/// of its true ones.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: check 9's broad phase over one loop's
 // edges (argued beside topo::census in geom-core real.rs)
 fn loop_crossing_errors<T: geom::StoresFoot + geom_core::Bounds>(
@@ -11032,6 +11084,15 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
         }
     }
 
+    /// Whether both sides leave vertices on one point key.
+    fn one_point_key(&self, x: &SectorSide<T>, y: &SectorSide<T>) -> bool {
+        let key = |side: &SectorSide<T>| match side.from {
+            SideFrom::Vertex(v) => self.body.get_vertex(v).map(|v| v.point),
+            SideFrom::Inside(_) => None,
+        };
+        key(x).is_some() && key(x) == key(y)
+    }
+
     /// **What a sector reading reads of two sides `x`, `y` leaving one
     /// place** ([`RayPair`]), about the face's normal `nrm`: apart where
     /// they leave along two rays ([`crate::tied_vertex::tied`]). At one
@@ -11040,8 +11101,10 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
     /// it. At two places, ordered by the tie read here
     /// ([`crate::tied_vertex::read_tie`]), or along one curve where their
     /// edges overlap on it. Otherwise unread, and so read at first order:
-    /// two straight sides, a coincidence at one vertex, a side with no
-    /// carrier.
+    /// two straight sides, a coincidence at one vertex, two vertices on one
+    /// point key
+    /// (`work/restfront/the-corner-slice-arm-is-silent-on-cones-nurbs-faces-and-first-order-ties.md`),
+    /// a side with no carrier.
     ///
     /// # Errors
     ///
@@ -11071,7 +11134,9 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
         };
         let vertex = match (x.from, y.from) {
             (SideFrom::Vertex(vx), SideFrom::Vertex(vy)) if vx == vy => vx,
-            _ if tie::both_straight(&lx, &ly) => return Ok(RayPair::Unread),
+            _ if tie::both_straight(&lx, &ly) || self.one_point_key(x, y) => {
+                return Ok(RayPair::Unread);
+            }
             _ => {
                 return match tie::read_tie(&lx, &ly, None, band) {
                     Ok(found) => turned(&found),
@@ -16922,12 +16987,14 @@ mod tests {
     }
 
     /// The faces and vertices check 9 names on `body`, every word a
-    /// `PinchCornerCrossed`.
+    /// `PinchCornerCrossed` but the self-meeting arm's
+    /// (`loop_crossing_rows`), away from the pinch.
     fn crossed_corners(body: &Body<f64>, tol: Tol) -> Vec<(FaceKey, VertexKey)> {
         let mut got: Vec<(FaceKey, VertexKey)> = check_9_words(body, tol)
             .into_iter()
-            .map(|e| match e {
-                ValidationError::PinchCornerCrossed { face, vertex, .. } => (face, vertex),
+            .filter_map(|e| match e {
+                ValidationError::PinchCornerCrossed { face, vertex, .. } => Some((face, vertex)),
+                ValidationError::LoopCrossesItself { .. } => None,
                 other => panic!("only crossed corners: {other:?}"),
             })
             .collect();

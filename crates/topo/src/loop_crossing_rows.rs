@@ -354,7 +354,7 @@ fn the_cone_sections_loop_through_its_own_vertex() {
     ] {
         let lunes = |y: f64| {
             sheet(
-                &[(a, 0.0), (-a, 0.0), (0.0, y)],
+                &[(a, 0.0), (-a, 0.0), (0.0, y), (0.5 * a, -4.0), (a, -4.0)],
                 &[(0, carrier.clone(), (0.0, PI))],
             )
         };

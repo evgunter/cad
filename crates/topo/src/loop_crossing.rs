@@ -328,9 +328,8 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
                     (refusal.found, refusal.shared)
                 }
             };
-        if let (Some(sense), Some(first)) = (shared, points.first())
-            && self.share_a_run(a, b)
-        {
+        let run = shared.is_some() && self.share_a_run(a, b);
+        if let (true, Some(sense), Some(first)) = (run, shared, points.first()) {
             // The face's half-disc lies on one side of each run as the
             // loop runs it.
             if (a.forward == b.forward) == (sense == Sense::Same) {
@@ -339,7 +338,11 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             let [a, b] = crate::census::ordered(a.edge, b.edge);
             self.touch(CensusContact::EdgeEdgeOverlap { a, b }, first.point);
         }
-        points.iter().find_map(|m| self.meeting(a, b, m))
+        points
+            .iter()
+            // A point of the run inside both edges is no meeting of its own.
+            .filter(|m| !(run && matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }))))
+            .find_map(|m| self.meeting(a, b, m))
     }
 
     /// Whether two edges read as one curve run along each other for a

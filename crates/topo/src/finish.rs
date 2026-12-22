@@ -3219,6 +3219,18 @@ pub(crate) mod standing_tests {
             "TiedVertexUnread/Narrow(Zero)",
             "two sides within the zero of each other: no act reads a lune that narrow yet",
         ),
+        (
+            "LoopSelfMeetingUndecided/Tied/CurveAlike",
+            "two parts of a boundary that curve alike, as the tie's",
+        ),
+        (
+            "LoopSelfMeetingUndecided/Tied/Narrow(Zero)",
+            "two parts within the zero of each other, as the tie's",
+        ),
+        (
+            "LoopSelfMeetingUndecided/Unsided",
+            "a part no direction is read out of yet; parted, nothing asks",
+        ),
     ];
 
     /// Whether `pattern` names the sample `name`: one of its `/`
