@@ -11146,12 +11146,23 @@ mod properties_pane_tests {
         let tubes: Vec<String> = (0..4)
             .map(|i| format!("a hollow elbow tube, the long way round {i}"))
             .collect();
+        let uneven = [
+            "the left bracket",
+            "Fillet",
+            "elbow two",
+            "a hollow elbow tube, long way round",
+            "the left bracket",
+        ]
+        .map(str::to_owned);
         for (fillets, docked, names, windows) in [
             (0, 1, &[][..], &[(1280.0, 800.0), (600.0, 400.0)][..]),
             (1, 1, &[], &[(1280.0, 800.0), (600.0, 800.0)]),
             (2, 3, &[], &[(1280.0, 800.0), (800.0, 500.0)]),
             (4, 4, &elbows, OVERFULL),
             (3, 1, &tubes, OVERFULL),
+            // Naming one failure in the overflow line leaves room for it
+            // and not for another, and naming that one the same.
+            (3, 2, &uneven, &[(1131.1, 526.1)]),
         ] {
             let mut driven = failing(WINDOW, fillets, docked);
             label_failures(&mut driven, names);

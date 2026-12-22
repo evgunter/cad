@@ -606,6 +606,17 @@ fn measure(
     last.is_none_or(|last| last.of != of) && (drawn - placed).length() > 0.5
 }
 
+/// **The callouts the overflow line says, over one picture**: `of`
+/// names all their places are chosen from but the line's own size. The
+/// line's size depends on which it names, and which it names on the room
+/// its size leaves, so over one `of` a callout it has said stays in it:
+/// the set only grows, and so comes to rest.
+#[derive(Clone, Debug)]
+struct Overflowed {
+    of: egui::Id,
+    nodes: Vec<RecipeNodeId>,
+}
+
 /// The label of the control that puts a callout away.
 const PUT_AWAY: &str = "×";
 
@@ -626,12 +637,14 @@ fn crosses(leader: [egui::Pos2; 2], rect: egui::Rect) -> bool {
 }
 
 /// **What a callout asks of the layout** ([`place_callouts`]): its
-/// measured size, and the point on the picture it stands over, `None`
-/// for one docked at the viewport's top edge.
+/// measured size, the point on the picture it stands over, `None` for
+/// one docked at the viewport's top edge, and whether it is said in the
+/// overflow line already ([`Overflowed`]), so it is given no place.
 #[derive(Clone, Copy, Debug)]
 struct CalloutWanted {
     size: egui::Vec2,
     anchor: Option<egui::Pos2>,
+    overflowed: bool,
 }
 
 /// **Where each callout stands, none over another**: one pass over the
@@ -690,6 +703,9 @@ fn place_callouts(
     // callout placed later stands off them as it stands off a callout.
     let mut leaders: Vec<[egui::Pos2; 2]> = Vec::new();
     for i in order {
+        if wanted[i].overflowed {
+            continue;
+        }
         let want = desired[i];
         let anchor = wanted[i].anchor;
         let free = |r: &egui::Rect, taken: &[egui::Rect]| {
@@ -2220,7 +2236,8 @@ impl ViewerBehavior<'_> {
     /// over an anchor; those with no room are said in one line, "and 2
     /// more failures:", naming each failed node as a link to it. A size
     /// is laid out from the words and a width no measurement sets, and is
-    /// measured once per change of either ([`measure`]). Each
+    /// measured once per change of either ([`measure`]); what the line
+    /// names comes to rest too ([`Overflowed`]). Each
     /// can be put away until its failure changes. Every word is the
     /// failure value's, its offers the frame's failed row's
     /// ([`ViewerBehavior::failed_rows`]).
@@ -2304,6 +2321,7 @@ impl ViewerBehavior<'_> {
             wanted.push(CalloutWanted {
                 size: measured(&ctx, id).unwrap_or(CALLOUT_UNMEASURED),
                 anchor,
+                overflowed: false,
             });
             shown.push((*node, row, failure, line, id));
         }
@@ -2331,7 +2349,37 @@ impl ViewerBehavior<'_> {
                 ),
                 size,
             );
+            let of = egui::Id::new((
+                laid_out,
+                [rect.min, rect.max].map(|at| [at.x.to_bits(), at.y.to_bits()]),
+                shown
+                    .iter()
+                    .zip(&wanted)
+                    .map(|((node, ..), want)| {
+                        (
+                            *node,
+                            [want.size.x.to_bits(), want.size.y.to_bits()],
+                            want.anchor.map(|at| [at.x.to_bits(), at.y.to_bits()]),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            ));
+            let kept = overflow_id.with("said");
+            let said = ctx
+                .data(|data| data.get_temp::<Overflowed>(kept))
+                .filter(|said| said.of == of)
+                .map_or_else(Vec::new, |said| said.nodes);
+            for ((node, ..), want) in shown.iter().zip(&mut wanted) {
+                want.overflowed = said.contains(node);
+            }
             places = place_callouts(rect, &wanted, &[corner]);
+            let nodes = shown
+                .iter()
+                .zip(&places)
+                .filter(|(_, place)| place.is_none())
+                .map(|((node, ..), _)| *node)
+                .collect();
+            ctx.data_mut(|data| data.insert_temp(kept, Overflowed { of, nodes }));
             overflow_at = Some(corner);
         }
         // Draw: each callout where it was placed, its leader to the rect
@@ -6270,6 +6318,7 @@ mod callout_leader_tests {
                         CALLOUT_WIDTH.min(window.x - 40.0),
                         80.0 + 90.0 * seeded.next(),
                     ),
+                    overflowed: false,
                     anchor: (seeded.next() > 0.15).then(|| {
                         egui::pos2(
                             20.0 + (window.x - 40.0) * seeded.next(),
