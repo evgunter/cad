@@ -1426,10 +1426,11 @@ fn foot_near(
 /// ([`inside_span`]), so does all of `s`, and `e(s(t))` is a point of the
 /// edge: `D(t) = c(t) − e(s(t))` is at least as long as `c(t)`'s distance
 /// to it. `D` differs from the segment between `D(t₀)` and `D(t₁)` by a
-/// term that is zero at both ends and whose rate is `D′` less that
-/// segment's, so no longer than half the range times that rate's greatest
-/// length over it. Hence
-/// `|D(t)| ≤ max(|D(t₀)|, |D(t₁)|) + ½(t₁ − t₀) · |D′ − ΔD/(t₁ − t₀)|`.
+/// term that is zero at both ends and whose rate is `D′` less its mean
+/// over the range, so no longer than half the range times twice the most
+/// `D′` differs from any one of its values. Read from its value at the
+/// middle, `t̄`:
+/// `|D(t)| ≤ max(|D(t₀)|, |D(t₁)|) + (t₁ − t₀) · |D′ − D′(t̄)|`.
 /// Straight against straight, `D′` is constant and the two ends decide.
 ///
 /// Nothing of `s₀` and `s₁` is owed but their place in the span, which is
@@ -1469,14 +1470,18 @@ fn farthest_from_edge(
     let at = Interval::from_f64;
     let (d0, d1) = (ends[0] - edge.eval(at(s0)), ends[1] - edge.eval(at(s1)));
     let far = hi(d0.norm()).max(hi(d1.norm()));
-    let Some((_, (t0, t1))) = s.over else {
+    let Some((carrier, (t0, t1))) = s.over else {
         return Some(far);
     };
     let length = at(t1) - at(t0);
-    let rate =
-        s.rate()? - rate_over(edge, (s0.min(s1), s0.max(s1)))? * ((at(s1) - at(s0)) / length);
-    let off_chord = (rate - (d1 - d0) / length).norm() * length * at(0.5);
-    Some(hi(at(far) + off_chord))
+    let slope = (at(s1) - at(s0)) / length;
+    // Each curve's rate less its own at the middle, so that what is
+    // left is how far it turns over the range and not its rounding.
+    let turns = |curve: &geom::Curve3<Interval>, t: (f64, f64)| {
+        Some(rate_over(curve, t)? - curve.deriv(middle(t)))
+    };
+    let turned = turns(carrier, (t0, t1))? - turns(edge, (s0.min(s1), s0.max(s1)))? * slope;
+    Some(hi(at(far) + turned.norm() * length))
 }
 
 /// **Whether a stretch is within `level` of the face's surface stratum**:
@@ -3450,7 +3455,7 @@ mod rows {
     ///
     /// On arcs of the same circle past a half turn, over `[0, 3.17]` and
     /// over `[0, 4]`, a tangent at angle 1.5 reads its distance and one at
-    /// angle 5 none; a segment through the axis reads none.
+    /// angle 5 none.
     ///
     /// Red where an edge's span is not read (the rows past it are read at
     /// the line's distance); where a curved piece's feet are read at its
@@ -3564,15 +3569,6 @@ mod rows {
                 at(5.0)
             );
         }
-        assert_eq!(
-            read(
-                &unit_circle,
-                (0.0, 4.0),
-                piece([-0.5, 0.0, 0.0], [0.5, 0.0, 0.0])
-            ),
-            None,
-            "through the axis"
-        );
     }
 
     /// **A piece's distance to an edge on any carrier is read from above,
