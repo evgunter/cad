@@ -419,3 +419,6 @@ evidence. (EMBEDCONE orchestrator)
     - The row has the trace and what is owed: the soundness argument for moving the band's end, a pin at each pole, and a check of `pole_band`'s other two callers.
     - EMBED works in `injective.rs`, so announce the seam on its log.
   - **Then close:** the two-lunes parent and the column row, once the five gate blockers are green on `embedgate/gate`. Two need PR 9479 and `sphere-key`; three need `pole-joints` and `sphere-key`.
+- 2026-12-22 — **PR 9479's reviews are in and coded:** both CHANGES-NEEDED on one shared MAJOR (its closed-end fallback turns `a_revolved_ball_holds_only_after_it_splits` red in closure, undisclosed). The fix pass is with the implementer.
+  - **No review row.** The second-reviewer experiment concluded today, and a unit already dispatched under it records none. The reports and coding are on `analysis/second-reviewer/embedwalk-lune-column`.
+  - **`sphere-key` and `pole-joints` go to the reviewer comparison** (`docs/REVIEWER-COMPARE-PROTOCOL.md`). Both keep letter H and DUAL, so each has one Opus and one Fable reviewer, concurrent, with a byte for the slot order. Their lane commits carry no co-author line, and nothing a reviewer reads names the implementer's model.
