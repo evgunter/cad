@@ -28,6 +28,22 @@ fn pv(x: f64, y: f64, bulge: f64) -> (Point2<f64>, f64) {
     (Point2::new(x, y), bulge)
 }
 
+/// Whether the revolve door refused a turn at the frustum's cone rim,
+/// past the kernel's limit.
+fn at_the_kernel_limit(e: &sweep::RevolveError) -> bool {
+    matches!(
+        e,
+        sweep::RevolveError::Op {
+            source: topo::EulerOpError::DescriptionUncertified {
+                error: CertifyError::AnalyticRung3(AnalyticRung3Refusal::KernelLimit { .. }),
+                ..
+            },
+        }
+    )
+}
+
+const PART_TURNS: [f64; 3] = [1.1, 3.0, -2.3];
+
 #[test]
 fn a_part_turn_of_a_spindle_capped_frustum_finishes_with_its_share_of_the_volume() {
     let tol = Tol::witness();
@@ -38,20 +54,35 @@ fn a_part_turn_of_a_spindle_capped_frustum_finishes_with_its_share_of_the_volume
         pv(200.0, 200.0, 0.8 * t8),
         pv(0.0, 320.0, 0.0),
     ];
-    // At 1e-12 the frustum's cone rim is past the kernel's limit and the
-    // revolve door refuses every turn of it at home.
+    // At 1e-12 the frustum's cone rim is past the kernel's limit, and the
+    // revolve door refuses every turn of it at home, each part turn as
+    // the full turn.
     let full = match try_revolved_about_y_at(profile.clone(), Revolution::Full, tol) {
         Ok(body) => body,
-        Err(sweep::RevolveError::Op {
-            source:
-                topo::EulerOpError::DescriptionUncertified {
-                    error: CertifyError::AnalyticRung3(AnalyticRung3Refusal::KernelLimit { .. }),
-                    ..
-                },
-        }) => {
+        Err(e) if at_the_kernel_limit(&e) => {
+            let wrong: Vec<String> = PART_TURNS
+                .iter()
+                .filter_map(|&angle| {
+                    match try_revolved_about_y_at(profile.clone(), Revolution::Partial(angle), tol)
+                    {
+                        Err(e) if at_the_kernel_limit(&e) => None,
+                        other => Some(format!(
+                            "the part turn through {angle} rad: {:?}",
+                            other.map(|_| "revolves")
+                        )),
+                    }
+                })
+                .collect();
+            assert!(
+                wrong.is_empty(),
+                "ε = {}: the full turn is refused at the kernel's limit, and each part \
+                 turn is refused as it is:\n{}",
+                tol.eps(),
+                wrong.join("\n")
+            );
             test_utils::vacuity::stood_down(
                 &format!("ε = {}", tol.eps()),
-                "the frustum's cone rim is past the kernel's limit, so no turn of it revolves",
+                "every turn is refused at the cone rim's kernel limit, so none finishes",
             );
             return;
         }
@@ -61,7 +92,7 @@ fn a_part_turn_of_a_spindle_capped_frustum_finishes_with_its_share_of_the_volume
     let whole = topo::test_support::pinned_volume("the full turn", &full, tol);
     let width = 2.0 * topo::test_support::pinned_len(tol) * whole.surface_area;
     let mut failures = Vec::new();
-    for angle in [1.1, 3.0, -2.3] {
+    for angle in PART_TURNS {
         let what = format!("the part turn through {angle} rad");
         let body = match try_revolved_about_y_at(profile.clone(), Revolution::Partial(angle), tol) {
             Ok(body) => body,
