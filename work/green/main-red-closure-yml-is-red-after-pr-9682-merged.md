@@ -2,9 +2,10 @@
 id: main-red-closure-yml-is-red-after-pr-9682-merged
 kind: issue
 title: main red: closure.yml is red after PR 9682 merged (editor-core a_loft_with_pinned_corners_is_named_whole)
-status: open
+status: closed
 opened: 2026-12-20
 priority: P1
+closed: 2026-12-22
 ---
 
 
@@ -25,3 +26,5 @@ Failing tests:
 
 Done when: each is green on main, or pinned on a row that owns it, and
 the cause is traced to PR 9682 or to a merge beside it.
+
+**Closed 2026-12-22 (GREEN orchestrator):** PR 9682 merged into `embedgate/gate`, not main. The pull_request run used that branch's workflow and reporter, which then lacked PR 9575's base check, so it filed a main red. The same eight tests were already found green on main for PR 9545 (PR 9574). `embedgate/gate` now carries PR 9575.

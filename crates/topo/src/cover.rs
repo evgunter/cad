@@ -2845,7 +2845,11 @@ mod chart_window_slack_rows {
                     .expect("inside the guard");
                 assert!(w.v.is_none(), "{}: a cylinder reads no v", $lane);
                 let u = w.u.expect("a cylinder reads its u");
-                let bracket = |x: $T| CertifiedEnclosure::certified_bracket(x).expect("certified");
+                let bracket = |x: $T| {
+                    CertifiedEnclosure::certified_bracket(x)
+                        .expect("certified")
+                        .pair()
+                };
                 let (inner_lo, inner_hi) = (bracket(u.lo).1, bracket(u.hi).0);
                 for k in 0..=64 {
                     let d = reach * f64::from(k) / 64.0;

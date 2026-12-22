@@ -423,15 +423,19 @@ pub fn min_bound(a: f64, b: f64) -> f64 {
 /// The upper end of an enclosure, `NaN` when it is refused: an upper
 /// bound on the value, or no bound at all. Asked by name because a
 /// refused enclosure carries ordinary endpoints.
+// sole-bounds: payload — an enclosure's upper end as an outward f64 bound, `NaN` when refused, and
+// stop
 #[must_use]
-pub fn certified_hi(x: Interval) -> f64 {
+pub fn certified_hi<T: crate::Bounds>(x: T) -> f64 {
     x.ends().map_or(f64::NAN, crate::Ends::hi)
 }
 
 /// The lower end of an enclosure, `NaN` when it is refused:
 /// [`certified_hi`]'s other side.
+// sole-bounds: payload — an enclosure's lower end as an outward f64 bound, `NaN` when refused, and
+// stop
 #[must_use]
-pub fn certified_lo(x: Interval) -> f64 {
+pub fn certified_lo<T: crate::Bounds>(x: T) -> f64 {
     x.ends().map_or(f64::NAN, crate::Ends::lo)
 }
 

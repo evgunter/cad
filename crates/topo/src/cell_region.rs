@@ -586,7 +586,7 @@ impl StopError {
         };
         let pin = Interval::from_certified(T::held(curve.certificate()).max_residual);
         match geom_core::CertifiedEnclosure::certified_bracket(pin) {
-            Some((_, hi)) if hi.is_finite() => Self::Certified(miss + hi.abs()),
+            Some(pin) if pin.hi().is_finite() => Self::Certified(miss + pin.hi().abs()),
             _ => Self::Band,
         }
     }
@@ -617,7 +617,7 @@ fn stop_clear(
         StopError::Band => ball.clear_as(row, floor, band),
         StopError::Certified(miss) => {
             geom_core::CertifiedEnclosure::certified_bracket(floor - ball.reach)
-                .is_some_and(|(lo, _)| lo > miss)
+                .is_some_and(|clear| clear.lo() > miss)
         }
     }
 }
