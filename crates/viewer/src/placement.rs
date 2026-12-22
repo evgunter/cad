@@ -1449,8 +1449,8 @@ struct PlaceDraft {
     loaded_rows: Vec<MateRow>,
     typed: Vec<(Coord, Formula)>,
     /// The row picks go to: none when the editor opens, so a pick starts
-    /// a new row; a row the person clicks, or the new row a pick or
-    /// `add a mate` started.
+    /// a new row; a row the person touches, or the new row a pick or
+    /// `add a mate` started. Never a struck one.
     active: Option<usize>,
     /// Whether `active` was clicked while a change landed: the landing
     /// keeps that focus where its row survives ([`PlacementEditor::landed`]).
@@ -1492,6 +1492,13 @@ impl PlaceDraft {
 }
 
 impl PlaceDraft {
+    /// No row focused where the focused one is struck out.
+    fn unfocus_struck(&mut self) {
+        self.active = self
+            .active
+            .filter(|&at| self.rows.get(at).is_some_and(|row| !row.struck));
+    }
+
     /// Whether the rows, the numbers or the struck values differ from
     /// what was loaded.
     fn differs_in_rows(&self) -> bool {
@@ -3164,10 +3171,11 @@ impl PlacementEditor {
     }
 
     /// Make row `row` the one picks go to: re-seating a loaded mate
-    /// starts here.
+    /// starts here. A row struck out takes no pick, so it is never
+    /// focused.
     pub fn focus(&mut self, row: usize) {
         if let Some(draft) = self.draft.as_mut()
-            && row < draft.rows.len()
+            && draft.rows.get(row).is_some_and(|mate| !mate.struck)
         {
             draft.active = Some(row);
             draft.focused_while_landing = draft.offer.landing().is_some();
@@ -3197,7 +3205,10 @@ impl PlacementEditor {
         self.make(None, Change::Offset(row, by));
     }
 
-    /// Strike row `row` out, or take the stroke off.
+    /// **Strike row `row` out, or put it back.** Struck, it takes no
+    /// pick: where it was the focused row, none is, and the next pick
+    /// starts a mate. Put back, it is the focused row, as any row the
+    /// person touches is.
     pub fn strike(&mut self, row: usize, struck: bool) {
         self.make(None, Change::Strike(row, struck));
     }
@@ -3340,6 +3351,10 @@ impl PlacementEditor {
                     return false;
                 };
                 row.struck = struck;
+                if !struck {
+                    draft.active = Some(at);
+                }
+                draft.unfocus_struck();
             }
             Change::StrikeReading(reading) => {
                 for at in reading {
@@ -3355,6 +3370,7 @@ impl PlacementEditor {
                         Reading::Value(_) => {}
                     }
                 }
+                draft.unfocus_struck();
             }
             Change::Type(coord, by) => {
                 draft.typed.retain(|(c, _)| *c != coord);
@@ -3643,10 +3659,12 @@ impl PlacementEditor {
     /// made over it at the row it named. A change on a row the landing
     /// dropped is not made, and is said: the answer.
     ///
-    /// A row the landing wrote is a loaded mate now and is not focused,
-    /// so the next pick starts a row; a focused incomplete row stays
-    /// focused, as do a row focused while the change landed and a
-    /// datum's row, every pick of which fills its far side.
+    /// A new row the landing wrote is a loaded mate now and is not
+    /// focused, so the next pick starts a row. A focused row stays
+    /// focused where it was a loaded mate already (the person clicked
+    /// it, to change it), is incomplete, or was focused while the change
+    /// landed, as does a datum's row, every pick of which fills its far
+    /// side.
     #[must_use = "a change the landing could not make is said by its event"]
     pub fn landed(&mut self, doc: &Doc<ProfileProgram>) -> Vec<PlacementEvent> {
         let Some(draft) = self.draft.as_mut() else {
@@ -3674,7 +3692,10 @@ impl PlacementEditor {
             })
             .collect();
         let focused = draft.active;
-        let kept_focus = datum || draft.focused_while_landing;
+        let was_loaded = focused
+            .and_then(|at| draft.rows.get(at))
+            .is_some_and(|row| row.loaded.is_some());
+        let kept_focus = datum || draft.focused_while_landing || was_loaded;
         let placement = draft.door.placement;
         if !self.reload(doc, placement) {
             return Vec::new();

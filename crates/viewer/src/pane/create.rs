@@ -321,6 +321,24 @@ pub(crate) fn mate_picks_row(
     );
 }
 
+/// **The frame a mate row is drawn in**: outlined and tinted for the
+/// `focused` row, the one the next pick fills, and unpainted for any
+/// other. Its margin and its stroke's width are one for both, so
+/// focusing a row moves nothing.
+pub(crate) fn mate_row_frame(ui: &egui::Ui, focused: bool) -> egui::Frame {
+    let visuals = ui.visuals();
+    let (fill, stroke) = if focused {
+        (visuals.faint_bg_color, visuals.selection.stroke.color)
+    } else {
+        (egui::Color32::TRANSPARENT, egui::Color32::TRANSPARENT)
+    };
+    egui::Frame::NONE
+        .inner_margin(4)
+        .corner_radius(2)
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0, stroke))
+}
+
 /// **A held-picks line, drawn**: a sentence in the advisory voice,
 /// each node it names a link, a node `on_screen` does not hold in
 /// words with its tag on hover (G4); a click on a link selects.
@@ -1334,7 +1352,6 @@ impl ViewerBehavior<'_> {
         // Before any field is drawn: text typed under another draft is
         // never shown or committed on this one's rows.
         self.drafts.sync_placement_door(tool.door());
-        let by = frame::landed_speaker(self.session.landed_pair());
         let mut edited = tool.clone();
         // What it is doing changes as it is used: a hold block of its own.
         super::hold::block(ui, "tool_prompt", |ui| {
@@ -1395,74 +1412,17 @@ impl ViewerBehavior<'_> {
             .map(|(doc, ev)| tool.off_target(doc, ev))
             .unwrap_or_default();
         for (at, row) in tool.rows().iter().enumerate() {
-            ui.horizontal(|ui| {
-                if ui
-                    .radio(tool.active() == Some(at), format!("mate {}", at + 1))
-                    .clicked()
-                {
-                    edited.focus(at);
-                }
-                for (kind, label) in MATE_KINDS {
-                    if ui.selectable_label(row.kind() == kind, label).clicked() {
-                        edited.choose_kind(at, kind);
-                    }
-                }
+            let drawn = mate_row_frame(ui, tool.active() == Some(at)).show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                self.mate_row_ui(ui, &tool, &mut edited, (at, row), &off_target);
             });
-            ui.horizontal(|ui| {
-                if let Some(senses) = crate::placement::senses(row.kind()) {
-                    for (label, flip) in senses {
-                        if ui.radio(row.flip() == flip, label).clicked() {
-                            edited.set_sense(at, flip);
-                        }
-                    }
-                }
-                let mut struck = row.struck();
-                if ui.checkbox(&mut struck, "struck out").changed() {
-                    edited.strike(at, struck);
-                }
-            });
-            if let Some(door) = tool.door()
-                && let Some(change) = mate_offset_row(
-                    ui,
-                    self.session.committed_doc(),
-                    self.session
-                        .landed_pair()
-                        .map(|(doc, _)| (doc, *self.notation)),
-                    door.placement,
-                    row,
-                    at,
-                    &mut self.drafts.mate_offset_edits,
-                )
+            // A click anywhere in the row, on a control of it or between
+            // them, focuses it.
+            if ui.rect_contains_pointer(drawn.response.rect)
+                && ui.input(|input| input.pointer.primary_clicked())
             {
-                match change {
-                    Ok(by) => edited.set_offset(at, by),
-                    Err(error) => self
-                        .notices
-                        .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
-                }
+                edited.focus(at);
             }
-            mate_picks_row(ui, &tool, at, by, &self.theme, self.session.doc(), self.ops);
-            // What the row's picks and the landed run say of it arrive
-            // and leave on their own: each a hold block, keyed by its row.
-            super::hold::block(ui, ("mate incomplete", at), |ui| {
-                if tool.incomplete(at) {
-                    crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
-                }
-            });
-            super::hold::block(ui, ("mate off target", at), |ui| {
-                if let Some(&(_, space)) = off_target
-                    .iter()
-                    .find(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
-                {
-                    self.off_target_row(
-                        ui,
-                        &tool,
-                        &mut edited,
-                        &format!("mate {}'s to", at + 1),
-                        space,
-                    );
-                }
-            });
         }
         // A loaded value along a direction or about an axis reads its
         // space too, and is marked the same way.
@@ -1680,6 +1640,93 @@ impl ViewerBehavior<'_> {
             *open = edited;
         }
         ui.separator();
+    }
+
+    /// **One mate row of the placement editor**, `row` at `at` in the
+    /// draft: its kind; its sense and its stroke; its offset; its picks;
+    /// and what the draft says of it. Each line a hold block of its own
+    /// (`pane::hold`), keyed by the row: a line that arrives or leaves
+    /// moves nothing under a resting pointer. A control that changes the
+    /// row focuses it, however it is worked.
+    fn mate_row_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        tool: &PlacementEditor,
+        edited: &mut PlacementEditor,
+        (at, row): (usize, &crate::placement::MateRow),
+        off_target: &[(crate::placement::Reading, pncad::document::VarId)],
+    ) {
+        super::hold::block(ui, ("mate kind", at), |ui| {
+            ui.horizontal(|ui| {
+                ui.label(format!("mate {}", at + 1));
+                for (kind, label) in MATE_KINDS {
+                    if ui.selectable_label(row.kind() == kind, label).clicked() {
+                        edited.focus(at);
+                        edited.choose_kind(at, kind);
+                    }
+                }
+            });
+        });
+        super::hold::block(ui, ("mate sense", at), |ui| {
+            ui.horizontal(|ui| {
+                if let Some(senses) = crate::placement::senses(row.kind()) {
+                    for (label, flip) in senses {
+                        if ui.radio(row.flip() == flip, label).clicked() {
+                            edited.focus(at);
+                            edited.set_sense(at, flip);
+                        }
+                    }
+                }
+                let mut struck = row.struck();
+                if ui.checkbox(&mut struck, "struck out").changed() {
+                    edited.strike(at, struck);
+                }
+            });
+        });
+        if let Some(door) = tool.door() {
+            let edits = &mut self.drafts.mate_offset_edits;
+            let change = super::hold::block(ui, ("mate offset", at), |ui| {
+                mate_offset_row(
+                    ui,
+                    self.session.committed_doc(),
+                    self.session
+                        .landed_pair()
+                        .map(|(doc, _)| (doc, *self.notation)),
+                    door.placement,
+                    row,
+                    at,
+                    edits,
+                )
+            });
+            // Text typed and not yet committed: the row being typed in is
+            // the one the person is on. A commit focuses nothing: the
+            // click that made it may be on another row.
+            if edits.iter().any(|(key, _)| *key == (door.placement, at)) {
+                edited.focus(at);
+            }
+            match change {
+                None => {}
+                Some(Ok(by)) => edited.set_offset(at, by),
+                Some(Err(error)) => self
+                    .notices
+                    .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
+            }
+        }
+        let by = frame::landed_speaker(self.session.landed_pair());
+        mate_picks_row(ui, tool, at, by, &self.theme, self.session.doc(), self.ops);
+        super::hold::block(ui, ("mate incomplete", at), |ui| {
+            if tool.incomplete(at) {
+                crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
+            }
+        });
+        super::hold::block(ui, ("mate off target", at), |ui| {
+            if let Some(&(_, space)) = off_target
+                .iter()
+                .find(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
+            {
+                self.off_target_row(ui, tool, edited, &format!("mate {}'s to", at + 1), space);
+            }
+        });
     }
 
     /// **What a Place asks before it is made** ([`crate::placement::PlaceAsk`],
