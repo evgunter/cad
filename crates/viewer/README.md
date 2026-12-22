@@ -3370,6 +3370,35 @@ placed into the world by the identity bundle and that copy added. A
 fresh body therefore reports `unused` (D10 `[operations]`), with this
 door as its recourse.
 
+**Whether a document is a part is said before it matters.** A saved
+document can be added as a part exactly when its product slot reads a
+body: nothing stands in for an empty slot (D10 `[operations]`,
+"nothing is derived from which bodies go unread"), and nothing joins
+it unasked. The fact is said in both windows. In the part's own, the
+toolbar always carries the product as one entry of text, as it always
+carries `checks:`: "product: Extrude 1", a link to that node, or
+"product: none — this document exports nothing and cannot be added as
+a part". It is never a finding and never red; where the product is
+broken (it reads a body that is gone, say), the toolbar's red
+`product:` fault badge stands in its place, as it does today. Its
+hover says what the product is (what **Add part…** puts into another
+document, and what export writes) and, while it reads none, where the
+act is: select a body and press **Add to the product**. In the other document, the **Add part**
+chooser lists the other documents in its folder by file name (the
+open document is not listed, and a document's id shows on hover
+only). A document whose product is empty stays listed, greyed, with
+its reason in plain view ("pin.pncad has no product: open it and add
+a body to its product") and **Open pin.pncad** beside it. Picking it is
+refused with that same refusal before any node is made, and **Accept
+updated version** is refused the same way onto a version whose
+product is empty. Before the document is first saved, **Add part…** is
+greyed, its hover saying "parts are added from the folder this
+document is saved in: save it first". An instance is labelled after
+its part, counted as a kind is (`pin 1`, `pin 2`), and its kind word
+is **Instance**. A fault in the part's product is said in the host as
+the part's: "the part has no product. Recourse: open the part and add
+a body to its product."
+
 **A mate beyond the pin refuses, typed.** The edit door reads the
 bundle's families and measures nothing, so a draft whose mates fix an
 equation twice is refused where it is authored
