@@ -10,6 +10,7 @@
    - viewer: clippy with `--features app --all-targets`, `cargo nextest run --profile ci -p viewer --features app`, its slow step, and the wasm32 clippy;
    - any other job the filter turns on (python, demos, mesh budget and so on).
    Split what doesn't share a build and run it side by side, as far as the machine has room.
+   **Set `RUST_MIN_STACK=8388608`** in the shell that runs the tests, as `ci.yml` does. Without it several `editor-core` tests abort on a stack overflow, and an abort is easy to miss in a long run. The `env` lines `ci.yml` writes to `$GITHUB_ENV` in a step count as the job's `env` too.
 4. **Write it in the PR body** under "Local gate": the head, each job with what passed and failed, anything you could not run and why, and each red with the row that holds it. If something can't run here, say so; don't leave it out.
 5. **Don't poll the hosted run, and don't wait for it.** Don't dispatch `probe.yml` or `ci.yml`. Send me your report and end your turn. I read the hosted run when it lands and send you any red that is yours.
 6. **Push less often.** Every push queues three more runs. Commit as you like, and push when the head is worth reviewing, or to keep work safe.
