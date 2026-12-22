@@ -161,8 +161,13 @@ const IN_BAND: [&str; 10] = [
 ///   held by the meeting there;
 /// - a refusal's meetings are pairs of points in the band of each other;
 /// - a refusal is one of [`IN_BAND`]'s or the piece budget's, the nets' only
-///   where the spans share parameters and the lift is in the band's gap; and
-///   under half of the runs refuse.
+///   where the spans share parameters and the lift is in the band's gap,
+///   where nothing else answers;
+/// - of the pairs that share a run, and of those that share no parameters
+///   and whose copies are not in the band's gap, over half settle. Of the
+///   first, up to a quarter of a run's draws refuse, most of them cut in the
+///   band's gap beside a crossing; a refusal on a listed reading that spreads
+///   to a class shows here.
 ///
 /// Red where the parts beside a run go unread, where a part that comes back
 /// to its cut's point is read there as the cut alone, and where the nets are
@@ -180,7 +185,9 @@ const IN_BAND: [&str; 10] = [
 fn two_spans_of_one_net_are_read_as_the_grid_finds_them() {
     let band = Band::new(1e-9, 1e-8).unwrap();
     let mut rng = fuzz::start("one_spline_spans");
-    let (mut besides, mut runs, mut refused) = (0, 0, 0);
+    let mut besides = 0;
+    // The reads of each class, and those refused: a run, and apart.
+    let mut classes = [(0, 0); 2];
     for draw in 0..fuzz::scaled(200) {
         let (d, control) = net(&mut rng, draw % 2 == 0);
         let weight = |rng: &mut Rng| {
@@ -262,11 +269,21 @@ fn two_spans_of_one_net_are_read_as_the_grid_finds_them() {
                 assert!(gap < 1e-8, "{label}: a meeting at ({s}, {t}), gap {gap:e}");
             }
             besides += claimed.len();
-            runs += usize::from(shared);
+            let class = match (shared, hi < lo && lift != 5e-9) {
+                (true, _) => Some(0),
+                (false, true) => Some(1),
+                (false, false) => None,
+            };
+            if let Some(class) = class {
+                classes[class].0 += 1;
+                classes[class].1 += usize::from(met.is_err());
+            }
+            let between = hi - lo > 1e-3 && lift == 5e-9;
             let near = |&(s, t): &Run, &(x, y): &Run| (x - s).abs() < 1e-5 && (y - t).abs() < 1e-5;
             let one_point = |m: &Run, c: &Run| (a.eval(m.0) - a.eval(c.0)).norm() < 1e-8;
             match &met {
                 Ok(_) => {
+                    assert!(!between, "{label}: settled with copies in the band's gap");
                     let inside = |t: f64, (lo, hi): Run| lo <= t && t <= hi;
                     if !shared && read.iter().any(|&(s, t)| !inside(s, sa) || !inside(t, sb)) {
                         continue;
@@ -294,7 +311,6 @@ fn two_spans_of_one_net_are_read_as_the_grid_finds_them() {
                     }
                 }
                 Err(r) => {
-                    refused += usize::from(shared);
                     let predicate = match &r.fault {
                         MeetFault::Escalated(diag) => diag.predicate,
                         MeetFault::Unsettled(Unsettled::Exhausted) => None,
@@ -305,6 +321,7 @@ fn two_spans_of_one_net_are_read_as_the_grid_finds_them() {
                         "{label}: refused on {predicate:?}"
                     );
                     let by_net = predicate == Some("curve_pair_walk_one_spline");
+                    assert!(by_net || !between, "{label}: refused on {predicate:?}");
                     assert!(
                         !by_net || (hi > lo && lift == 5e-9),
                         "{label}: refused by the nets"
@@ -313,6 +330,11 @@ fn two_spans_of_one_net_are_read_as_the_grid_finds_them() {
             }
         }
     }
-    println!("{besides} meetings beside {runs} runs, {refused} of them refused");
-    assert!(refused * 2 < runs, "{refused} of {runs} runs refused");
+    println!("{besides} meetings beside a run; read, refused: {classes:?}");
+    for (read, refused) in classes {
+        assert!(
+            refused * 2 < read,
+            "{refused} of {read} refused: {classes:?}"
+        );
+    }
 }

@@ -5843,6 +5843,41 @@ pub(crate) mod winding_arm_tests {
             .unwrap();
     }
 
+    /// Two triangles on `z = 0`, each a shell of its own with one side a
+    /// span of `cubic`, a non-rational cubic spline in that plane: the body,
+    /// the two sides, and the face each triangle's loop bounds.
+    pub(crate) fn two_sides_of(
+        cubic: &geom::Curve3<f64>,
+        spans: [(f64, f64); 2],
+        tol: Tol,
+    ) -> (Body<f64>, [crate::entity::EdgeKey; 2], [FaceKey; 2]) {
+        let net = cubic.whole_net().unwrap();
+        let control = net.control().iter();
+        let image = geom::NurbsCurve2::new(
+            net.knot_values().clone(),
+            control.map(|p| geom_core::Point2::new(p.x, p.y)).collect(),
+            vec![1.0; net.control().len()],
+        )
+        .unwrap();
+        let mut body = Body::<f64>::new();
+        let made = spans.map(|(t0, t1)| {
+            let (a, b) = (cubic.eval(t0), cubic.eval(t1));
+            let apex = Point3::new(0.5, -2.0, 0.0);
+            let (l, surface, side) = tri_into(&mut body, [a, b, apex], tol);
+            let image =
+                geom_brep::pcurve_cache::Pcurve::General(std::sync::Arc::new(image.clone()));
+            let spec = EdgeCurveSpec {
+                description: EdgeDescriptionSpec::chart_image(surface, image),
+                carrier: cubic.clone(),
+                param_start: t0,
+                param_end: t1,
+            };
+            body.set_edge_curve(side, spec, tol).unwrap();
+            (side, body.get_loop(l).unwrap().face)
+        });
+        (body, made.map(|m| m.0), made.map(|m| m.1))
+    }
+
     /// Two shells on `z = 0`: the crescent `(2,0) → (0,2) → (1.2,1.2)`
     /// with its first edge the rational quarter circle
     /// ([`fit_a_nurbs_quarter`]), and a triangle of lines beside it. The

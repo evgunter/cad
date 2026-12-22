@@ -78,8 +78,9 @@ pub enum CarryRefusal {
     /// drawn from a divided cell's images, could not be read: the
     /// census's confirm pass escalated, or has no lane for the pair; or,
     /// for two minted edges, the one reading of the pair names no one
-    /// point where they meet (they meet at two or more, or the reading
-    /// did not settle that its one meeting is all of them).
+    /// point or run as all of their meeting (they meet at two or more
+    /// points, or at one beside a run they share, or the reading did not
+    /// settle that what it found is all of it).
     Unread {
         /// The record's index in the input's list.
         record: u32,
@@ -1097,7 +1098,13 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                     .map_err(|_: EdgesUnread| unread_pair())?;
                                 match read.meeting {
                                     EdgesMeeting::Nowhere => continue,
-                                    EdgesMeeting::Along(_) => {}
+                                    EdgesMeeting::Along { alone: true, .. } => {}
+                                    // A run is structure to land on; what
+                                    // is beside it is a minted meeting no
+                                    // landing here names.
+                                    EdgesMeeting::Along { alone: false, .. } => {
+                                        return Err(unread_pair());
+                                    }
                                     EdgesMeeting::Point(met) => meeting = Some(met),
                                 }
                             }

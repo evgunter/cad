@@ -13552,7 +13552,9 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
     match edges_meet(body, geo, (a, b), band) {
         Ok(read) => match read.meeting {
             EdgesMeeting::Nowhere => errors.push(stale),
-            EdgesMeeting::Along(run) if reading == Reading::Sides => {
+            // The run's sides, whatever lies beside it: a crossing there is
+            // read for its meeting alone, as any crossing is.
+            EdgesMeeting::Along { run, .. } if reading == Reading::Sides => {
                 let [x, y] = read.edges;
                 match run {
                     Run::Lines(span) => {
@@ -13568,7 +13570,7 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
                     }
                 }
             }
-            EdgesMeeting::Along(_) | EdgesMeeting::Point(_) => {}
+            EdgesMeeting::Along { .. } | EdgesMeeting::Point(_) => {}
         },
         // Meeting at more than one point, or at a point the reading
         // could not show is the only one: the interiors meet, which is
@@ -13804,8 +13806,10 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
 /// # Errors
 ///
 /// [`EdgesUnread::Finding`] for a decision that escalated or an edge the
-/// lanes do not read; [`EdgesUnread::NotOne`] where the interiors meet at more than one
-/// point, or at points the reading did not settle are all of them.
+/// lanes do not read; [`EdgesUnread::NotOne`] where the interiors share no
+/// run and meet at more than one point, or at points the reading did not
+/// settle are all of them. A run with a meeting beside it is
+/// [`EdgesMeeting::Along`], not `alone`.
 fn edges_meet<T: geom::StoresFoot>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -13840,7 +13844,10 @@ fn edges_meet<T: geom::StoresFoot>(
                 #[cfg(not(any(test, feature = "test-support")))]
                 scalar: core::marker::PhantomData,
             })),
-            Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along(Run::Lines(span))),
+            Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along {
+                run: Run::Lines(span),
+                alone: true,
+            }),
             Some(None) => read(EdgesMeeting::Nowhere),
             None => Err(finding(errors)),
         };
@@ -13849,7 +13856,15 @@ fn edges_meet<T: geom::StoresFoot>(
         None => Err(finding(errors)),
         Some((mut all, settled)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
-            Some(m) if m.overlap => read(EdgesMeeting::Along(Run::Curved(all.swap_remove(0)))),
+            // The run is listed first, by each of its witnesses, and what
+            // lies beside it after.
+            Some(m) if m.overlap => {
+                let alone = settled && all.iter().all(|m| m.overlap);
+                read(EdgesMeeting::Along {
+                    run: Run::Curved(all.swap_remove(0)),
+                    alone,
+                })
+            }
             Some(_) if settled && all.len() == 1 => {
                 let m = all.swap_remove(0);
                 read(EdgesMeeting::Point(PointMeeting {
@@ -13880,7 +13895,15 @@ pub(crate) enum EdgesMeeting<T: Real> {
     /// Nowhere: the census reads them apart, or an edge is dead.
     Nowhere,
     /// Along a run of one line or one curve.
-    Along(Run<T>),
+    Along {
+        /// The run.
+        run: Run<T>,
+        /// Whether the run is all of their meeting. `false` where they also
+        /// meet at a point beside it (one spline's crossing of itself), or
+        /// where the reading did not settle that they do not: a reader that
+        /// answers for the whole of the pair's meeting does not answer.
+        alone: bool,
+    },
     /// At exactly one point.
     Point(PointMeeting<T>),
 }
@@ -20927,13 +20950,91 @@ mod tests {
             };
             assert!(p0.z == q0.z, "both run one way, so on one net");
             let read = edges_meet(&body, &snapshot(&body), (a, b), band()).unwrap();
-            assert!(matches!(read.meeting, EdgesMeeting::Along(_)), "the pair's");
+            assert!(
+                matches!(read.meeting, EdgesMeeting::Along { alone: true, .. }),
+                "the pair's"
+            );
             assert!(curved_overlap(&body, a, b, band()).is_some(), "a tie's");
             let pad = crate::boxes::sweep_pad(band());
             let boxed = |e| crate::boxes::edge_box(&body, e, pad);
             let named = curved_overlaps(&body, band(), boxed);
             let named: Vec<_> = named.into_iter().map(|(edges, _)| edges).collect();
             assert_eq!(named, vec![crate::census::ordered(a, b)], "∖'s");
+        }
+
+        /// **∖ refuses a part holding two spline edges along one curve**, the
+        /// check whole: a brick less two cubes inside it that meet along one
+        /// vertical edge, each one's edge there one degree-1 spline. Red where
+        /// the meeting reader reads no run of the two.
+        #[test]
+        fn a_part_with_two_spline_edges_along_one_curve_is_not_subtracted() {
+            use geom::{Curve3, NurbsCurve3};
+            use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+            use geom_core::spline::{KnotVector, Knots};
+            let tol = Tol::witness();
+            let cube = |at: (f64, f64)| {
+                crate::test_support_fixtures::brick::<f64>(at, at, (0.0, 1.0), tol)
+            };
+            let mut body = cube((0.0, 1.0));
+            let other = cube((1.0, 2.0));
+            crate::instance::graft_disjoint(&mut body, &other).unwrap();
+            let shared: Vec<_> = body
+                .edges()
+                .filter_map(|(k, e)| {
+                    let (v0, v1) = body.edge_vertices(k)?;
+                    let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                    let (p0, p1): (Point3<f64>, Point3<f64>) = (p(v0), p(v1));
+                    [p0, p1]
+                        .iter()
+                        .all(|q| q.x == 1.0 && q.y == 1.0)
+                        .then_some((k, e.he_plus, e.he_minus, p0, p1))
+                })
+                .collect();
+            for &(key, plus, minus, q0, q1) in &shared {
+                let surface = |he| {
+                    let f = body.face_of_half_edge(he).unwrap();
+                    body.get_face(f).unwrap().surface
+                };
+                let pair = SurfacePair::new(surface(plus), surface(minus));
+                let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+                let spline =
+                    NurbsCurve3::new(Knots::from(knots), vec![q0, q1], vec![1.0; 2]).unwrap();
+                let spec = EdgeCurveSpec {
+                    description: EdgeDescriptionSpec::Intersection {
+                        pair,
+                        selector: geom_brep::CurveSelector::Witness(q0.lerp(q1, 0.5)),
+                    },
+                    carrier: Curve3::Nurbs(std::sync::Arc::new(spline)),
+                    param_start: 0.0,
+                    param_end: 1.0,
+                };
+                body.set_edge_curve(key, spec, tol).unwrap();
+            }
+            assert_eq!(shared.len(), 2, "an edge of each cube");
+            // The check whole: a brick less the two cubes, inside it.
+            use crate::test_support::finished;
+            let brick = crate::test_support_fixtures::brick::<f64>(
+                (-1.0, 3.0),
+                (-1.0, 3.0),
+                (-1.0, 2.0),
+                tol,
+            );
+            let cut = crate::subtract(
+                &finished("the brick", brick, tol),
+                &finished("the cubes", body, tol),
+                tol,
+            );
+            let said = cut.map(drop);
+            assert!(
+                matches!(
+                    said,
+                    Err(crate::BooleanError::Revert {
+                        source: crate::RevertError::CoincidentArcs { .. },
+                        ..
+                    })
+                ),
+                "∖ whole: {said:?}"
+            );
         }
 
         /// **A spline boundary edge is read by the walk.** The cap of
@@ -26641,7 +26742,7 @@ mod edges_meet_rows {
         match read {
             Ok(read) => match read.meeting {
                 EdgesMeeting::Nowhere => "nowhere".into(),
-                EdgesMeeting::Along(_) => "along".into(),
+                EdgesMeeting::Along { .. } => "along".into(),
                 EdgesMeeting::Point(met) => {
                     let [x, y] = read.edges.map(&names);
                     format!("point at {:?} of {x} and {y}", met.point)
@@ -26756,6 +26857,86 @@ mod edges_meet_rows {
             holds(&on_x, 0.067) && holds(&on_y, 0.933),
             "{on_x:?} {on_y:?}"
         );
+    }
+
+    /// **A crossing beside a run is read with the run, and neither hides the
+    /// other.** Two triangles in one plane, one side of each a span of one
+    /// self-crossing cubic: the two sides share a run and cross beside it.
+    /// The pair reads as a run that is not all of their meeting; a record of
+    /// it still has the run's two wedges read; and a record of the two faces,
+    /// carried through a division of each into its spline side, refuses to
+    /// land on the pair as on a run, for the crossing is a minted meeting no
+    /// record backs. A copy cut so that the crossing's two parameters are on
+    /// the run reads the run alone, and lands. Red where the crossing is
+    /// dropped after the run, and where a run with a crossing beside it is
+    /// read as no one point and its wedges go unread.
+    #[test]
+    fn a_crossing_beside_a_run_hides_neither() {
+        use super::{Reading, Run, ValidationError, confirm_edge_edge, curved_overlap_sides};
+        use crate::boolean::Cell;
+        use crate::props::AtRestPolicy;
+        let tol = Tol::witness();
+        for (spans, alone) in [([(0.0, 0.6), (0.4, 1.0)], false), ([(0.2, 0.7); 2], true)] {
+            let (body, sides, faces) =
+                crate::merge_faces::winding_arm_tests::two_sides_of(&looped(), spans, tol);
+            let [a, b] = sides;
+            let geo = snapshot(&body);
+            let read = edges_meet(&body, &geo, (a, b), band()).unwrap();
+            let EdgesMeeting::Along {
+                run: Run::Curved(run),
+                alone: said,
+            } = read.meeting
+            else {
+                panic!("{spans:?}: a run")
+            };
+            assert_eq!(said, alone, "{spans:?}: whether the run is all of it");
+
+            let [x, y] = read.edges;
+            let wedges = curved_overlap_sides(&body, (x, y), &run, band());
+            assert!(
+                matches!(
+                    wedges,
+                    Some(
+                        ValidationError::CoincidentWedgesOverlap { .. }
+                            | ValidationError::CoincidentWedgesOverlapUndecided { .. }
+                    )
+                ),
+                "{spans:?}: two sides on one curve in one plane: {wedges:?}"
+            );
+            let mut said = Vec::new();
+            confirm_edge_edge(&body, &geo, (a, b), (band(), Reading::Sides), &mut said);
+            assert_eq!(said, Vec::from_iter(wedges), "{spans:?}: the run's wedges");
+
+            let into = |side| {
+                crate::Fate::Divided(crate::Division {
+                    pieces: vec![],
+                    minted: vec![Cell::Edge(side)],
+                    removed: vec![],
+                })
+            };
+            let lineage = crate::Lineage::new()
+                .with(Cell::Face(faces[0]), into(a))
+                .unwrap()
+                .with(Cell::Face(faces[1]), into(b))
+                .unwrap();
+            let records: crate::boolean::ContactRecords = [crate::coincidence::Cited::new(
+                crate::boolean::Contact::new(&body, Cell::Face(faces[0]), Cell::Face(faces[1]))
+                    .unwrap(),
+                crate::coincidence::Cites::decided(0),
+            )]
+            .into_iter()
+            .collect();
+            let region = <f64 as AtRestPolicy>::region_lane();
+            let carried = records.carried_through(0, &lineage, &body, band(), region);
+            if alone {
+                assert!(carried.is_ok(), "{spans:?}: lands: {carried:?}");
+            } else {
+                assert!(
+                    matches!(carried, Err(crate::CarryRefusal::Unread { record: 0, .. })),
+                    "{spans:?}: the crossing is not lost: {carried:?}"
+                );
+            }
+        }
     }
 
     /// **The reading names exactly one interior meeting, or refuses.** A
