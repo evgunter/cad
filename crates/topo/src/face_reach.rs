@@ -60,9 +60,10 @@ pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// [`geom_brep::InsideRefused`]: a point decided in the face that its
-/// cover does not hold (two readings of one face that disagree), or one
-/// that is not a number.
+/// [`geom_brep::InsideRefused`]: a point decided in the face that stands
+/// past the band off its cover (two readings of one face that disagree),
+/// or one that, or whose gap, is not a number. A gap the band does not
+/// decide past it hulls the region with the point.
 ///
 /// # Panics
 ///

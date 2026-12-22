@@ -18,6 +18,7 @@ use crate::face_normal::{face_plane, seated_carrier_desc};
 mod verdict;
 use verdict::Over;
 pub(in crate::boolean) use verdict::{CarrierUse, OneCarrierGlue};
+pub(crate) use verdict::{FaceReading, SharedArea};
 pub use verdict::{PairVerdict, SameCarrier};
 
 /// **The one flush-pair door**: the carrier ladder for a single
@@ -73,9 +74,9 @@ pub enum PairUnread {
     /// around it does not read.
     Extent(PairSide),
     /// Two of the door's own readings of one face disagree: a point the
-    /// placement door decided inside `face` (on `side`) stands off the
-    /// face's cover, which holds every point of the face
-    /// ([`geom_brep::InsideRefused`]), or is not a number. A body in
+    /// placement door decided inside `face` (on `side`) stands past the
+    /// band off the face's cover, which holds every point of the face
+    /// ([`geom_brep::InsideRefused`]), or it or its gap is not a number. A body in
     /// mid-operation can hold such a face (one whose sense and loop
     /// disagree), so this is refused, not a panic.
     InsideDisagrees {
@@ -92,10 +93,11 @@ pub enum PairUnread {
 /// ([`PairUnread::InsideDisagrees`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum InsideGap {
-    /// The gap from the cover to the point is decided past the band.
+    /// The gap from the cover to the point is decided past the band: the
+    /// one gap that is evidence the readings disagree.
     Past,
-    /// The gap is in band.
-    InBand,
+    /// The gap is not a number.
+    GapNotANumber,
     /// The point is not a number.
     NotAPoint,
 }
@@ -106,7 +108,7 @@ impl InsideGap {
         match refused {
             geom_brep::InsideRefused::NotAPoint(_) => Self::NotAPoint,
             geom_brep::InsideRefused::OffCover { gap: Ok(_), .. } => Self::Past,
-            geom_brep::InsideRefused::OffCover { gap: Err(_), .. } => Self::InBand,
+            geom_brep::InsideRefused::OffCover { gap: Err(_), .. } => Self::GapNotANumber,
         }
     }
 }
@@ -272,6 +274,30 @@ pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     verdict::read((a, fa), (b, fb), &Over::Pair, band)
+}
+
+/// **[`SharedArea`] of two faces of one body or two**: the face-pair
+/// door's reading face by face, for a reader whose question is the area
+/// the two faces share (the census's planar pair arm). Read after
+/// [`carrier_pair_decided`] answered [`PairVerdict::Two`], which stops at
+/// the first point past the band: the second face's reading is paid only
+/// here.
+///
+/// # Errors
+///
+/// As [`carrier_pair_relation`].
+///
+/// # Panics
+///
+/// As [`carrier_pair_relation`].
+pub(crate) fn carrier_pair_shared_area<T: geom_brep::ScalarLanes>(
+    a: &Body<T>,
+    fa: FaceKey,
+    b: &Body<T>,
+    fb: FaceKey,
+    band: Band,
+) -> Result<SharedArea, PairUnread> {
+    verdict::shared_area((Seat::own(a), fa), (Seat::own(b), fb), band)
 }
 
 /// **The glue's reading of a one-carrier pair**: [`carrier_pair_decided`]

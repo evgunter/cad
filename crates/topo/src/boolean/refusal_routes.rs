@@ -3459,6 +3459,47 @@ pub(in crate::boolean) mod tests {
         );
     }
 
+    /// **A point inside the bent half, in band off its cover, answers**:
+    /// the bent half's own corner stands in band off its re-described
+    /// plane, so the point the placement door decides inside the half,
+    /// on that plane, stands in band off the half's cover. That gap is no
+    /// evidence two readings of the face disagree: the region is the hull
+    /// of the cover and the point, and the door answers the pair in band
+    /// with a point inside each face known, not refused. (Tier 3 escalates
+    /// that corner, `PlanarFaceEscalated`; the door reads the pair as any
+    /// reader meets it, mid-operation too.) Red where a gap in band
+    /// refuses ([`crate::boolean::PairUnread::InsideDisagrees`]).
+    #[test]
+    fn a_point_inside_the_bent_half_in_band_off_its_cover_answers() {
+        let b = band();
+        let mid = (b.zero() + b.escalate()) / 2.0;
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let (body, half) = top_split_redescribed_face(|p0, along, diagonal| {
+            let theta = mid / (diagonal / 2.0);
+            crate::Surface::Plane {
+                frame: geom::Frame::new(
+                    p0,
+                    up * theta.cos() + along.cross(up) * theta.sin(),
+                    along,
+                ),
+            }
+        });
+        let (fa, fb) = crate::readback::edge_sides(&body, the_diagonal(&body, half))
+            .expect("a live edge")
+            .faces();
+        let read = crate::boolean::carrier_pair_decided(&body, fa, &body, fb, b);
+        assert!(
+            matches!(
+                read,
+                Ok(Err(geom_brep::CarrierEqError::Undecided {
+                    coincidence: geom_brep::CoincidenceMeasure::Undecided(_),
+                    ..
+                }))
+            ),
+            "in band, a point inside each face known: {read:?}"
+        );
+    }
+
     /// **A slit passes check 12 and the gate**: the split top's half
     /// re-described on its own plane facing down. One plane, opposed:
     /// the merge's test reads the pair as no continuation (a slit is two

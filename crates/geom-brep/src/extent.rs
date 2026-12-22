@@ -2303,22 +2303,22 @@ impl<T: Real> Reach<T> {
     }
 }
 
-/// The predicate a point decided inside a face is decided on its
-/// face's cover under, where it stands outside the cover
+/// The predicate under which a point decided inside a face is asked
+/// whether it stands past the band off its face's cover
 /// ([`Reach::with_inside`]): the gap from the cover to the point.
 pub const INSIDE_ON_COVER: &str = "reach_inside_on_cover";
 
 /// **Why a point decided inside a face is not known on its region**
 /// ([`Reach::with_inside`]): two readings of one face disagree, or the
-/// point is not a number.
+/// point, or its gap to the cover, is not a number.
 #[derive(Clone, Copy, Debug)]
 pub enum InsideRefused<T: Real> {
     /// A coordinate of the point is not a finite number.
     NotAPoint(Point3<T>),
     /// The point stands off the face's cover: the placement door put it
     /// in the face, and the cover, which holds every point of the face,
-    /// does not hold it. `gap` is the gap from the cover to the point,
-    /// decided past the band (`Ok`, its margin) or in band (`Err`).
+    /// does not hold it. `gap` is the gap from the cover to the point:
+    /// decided past the band (`Ok`, its margin), or not a number (`Err`).
     OffCover {
         /// The point, with how it was placed.
         point: InsidePoint<T>,
@@ -2332,12 +2332,16 @@ impl<T: geom_core::Decide> Reach<T> {
     /// a point of the face's carrier decided to lie in the face
     /// ([`InsidePoint`]), appended to a [`Self::Region`]'s known points.
     /// A point decided in a face lies in that face's cover, which holds
-    /// every point of the face; where the cover's distance to it is not
-    /// nothing, the gap is decided under [`INSIDE_ON_COVER`]. A gap the
-    /// band decides Zero is the two readings' rounding, and the cover is
-    /// hulled with the point; a gap past the band or in band is two
-    /// readings of one face that disagree, and is refused. Any other
-    /// reach holds no region and is returned as it is.
+    /// every point of the face. The gap from the cover to the point is
+    /// asked one thing only, under [`INSIDE_ON_COVER`]: whether it is
+    /// evidence that two of our readings of one face disagree. Only a gap
+    /// decided past the band is that evidence, and is refused. In every
+    /// other case the region is the hull of the cover and the point: the
+    /// hull holds both, so every claim made over it is sound whichever way
+    /// the gap falls, and nothing is concluded from the gap. A gap that is
+    /// not a number is refused too. A point the cover already holds needs
+    /// no hull, and no question is asked of it. Any other reach holds no
+    /// region and is returned as it is.
     ///
     /// What this does not catch: a point the placement door put in the
     /// face's complement that happens to lie inside the cover. A face
@@ -2346,8 +2350,9 @@ impl<T: geom_core::Decide> Reach<T> {
     ///
     /// # Errors
     ///
-    /// [`InsideRefused`], at the first point that is not a number or
-    /// that stands off the cover.
+    /// [`InsideRefused`], at the first point that is not a number, or
+    /// whose gap to the cover is decided past the band or is not a
+    /// number.
     pub fn with_inside(
         &self,
         inside: &[InsidePoint<T>],
@@ -2362,31 +2367,32 @@ impl<T: geom_core::Decide> Reach<T> {
                 return Err(InsideRefused::NotAPoint(at));
             }
             let (gap, _) = region.cover.distance_range(&Site::Point(at));
-            // NO-DECISION: an exact test that the cover's own distance bound is nothing, read at no tolerance; a positive gap is decided below.
+            // NO-DECISION: an exact test that the cover already holds the point (its distance bound is nothing), read at no tolerance: no hull is needed and no question asked; any other gap is asked below.
             if gap
                 .sign_within(Band::least())
                 .is_ok_and(|d| d.sign != geom_core::Sign::Positive)
             {
                 continue;
             }
+            // One test: decided past the band refuses, else hull.
             match geom_core::k_stats::decide_reported(
                 INSIDE_ON_COVER,
                 geom_core::Margin::of(gap),
                 band,
             ) {
-                Ok(d) if d.sign == geom_core::Sign::Zero => {}
-                Ok(d) => {
+                Ok(d) if d.sign == geom_core::Sign::Positive => {
                     return Err(InsideRefused::OffCover {
                         point: *point,
                         gap: Ok(d.margin),
                     });
                 }
-                Err(diag) => {
+                Err(diag) if diag.margin.is_invalid() => {
                     return Err(InsideRefused::OffCover {
                         point: *point,
                         gap: Err(diag),
                     });
                 }
+                Ok(_) | Err(_) => {}
             }
         }
         let known = region
@@ -3049,7 +3055,7 @@ mod tests {
     /// with no region is returned unchanged; a point that is not a
     /// finite number is refused.
     #[test]
-    fn a_point_inside_a_face_agrees_with_its_cover_or_is_refused() {
+    fn a_point_inside_a_face_is_refused_only_past_the_band_off_its_cover() {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let eps = band.zero();
         let at = |x: f64| Point3::new(x, 0.0, 0.0);
@@ -3070,12 +3076,13 @@ mod tests {
             matches!(off, Err(InsideRefused::OffCover { point, gap: Ok(_) }) if point.point().x == 5.0),
             "{off:?}"
         );
+        // A gap in band is no evidence the readings disagree: the region
+        // is the hull, which holds both, and nothing is concluded from the
+        // gap. Red where a gap in band refuses.
         let edge = 0.5 * (band.zero() + band.escalate());
-        let in_band = reach.with_inside(&[point(1.0 + edge)], band);
-        assert!(
-            matches!(in_band, Err(InsideRefused::OffCover { gap: Err(_), .. })),
-            "{in_band:?}"
-        );
+        let in_band = reach.with_inside(&[point(1.0 + edge)], band).unwrap();
+        let aabb = in_band.region().unwrap().held().aabb(0.0);
+        assert!(aabb.max_x >= 1.0 + edge, "hulled with the point: {aabb:?}");
         assert!(matches!(
             Reach::fixture(at(0.0), 1.0).with_inside(&[point(5.0)], band),
             Ok(Reach::Measured { .. })

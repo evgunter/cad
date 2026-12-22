@@ -633,7 +633,9 @@ fn carrier_verdict(
         return Some(Err(CarrierFail::Frame));
     };
     let over_ball = || match topo::boolean::seated_planes_over_ball((a_in, fa), (b_in, fb), band) {
-        Ok(Some(Ok(geom_brep::CarrierVerdict::Holds { relation, margin }))) if relation == wanted => {
+        Ok(Some(Ok(geom_brep::CarrierVerdict::Holds { relation, margin })))
+            if relation == wanted =>
+        {
             Some(margin)
         }
         _ => None,

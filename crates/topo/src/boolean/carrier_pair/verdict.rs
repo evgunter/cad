@@ -598,6 +598,10 @@ fn claims<T: ScalarLanes>(
     Ok((every, in_band))
 }
 
+/// What [`inside_pass`] answers: each seat held again over its widened
+/// regions, and, face by face, whether any point inside it is known.
+type InsideRead<T> = ([Held<T>; 2], [Vec<bool>; 2]);
+
 /// **The inside pass**: the points of each face's carrier decided to lie
 /// in the face, known on its region too
 /// ([`crate::face_reach::face_region_inside`]), each seat held again
@@ -607,13 +611,13 @@ fn claims<T: ScalarLanes>(
 /// # Errors
 ///
 /// [`PairUnread::InsideDisagrees`] where a point placed inside a face
-/// stands off the face's own cover.
+/// stands past the band off the face's own cover.
 fn inside_pass<T: ScalarLanes>(
     seats: [Seat<'_, T>; 2],
     sides: &[ReadSide<T>; 2],
     held: &[Held<T>; 2],
     band: Band,
-) -> Result<([Held<T>; 2], [Vec<bool>; 2]), PairUnread> {
+) -> Result<InsideRead<T>, PairUnread> {
     let mut known_inside = [Vec::new(), Vec::new()];
     let mut inside = Vec::with_capacity(2);
     for (s_ix, ((seat, side), seat_held)) in seats.into_iter().zip(sides).zip(held).enumerate() {
@@ -688,6 +692,149 @@ fn held<T: ScalarLanes>(
         faces,
         against,
     })
+}
+
+/// **One face's own reading against the other's carrier, over its
+/// region** ([`SharedArea::Unparted`]): the All door's claim of every
+/// point Zero, or the in-band reading it refused on.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum FaceReading {
+    /// Every point of the face decided Zero from the other's carrier: the
+    /// claim's margin.
+    Zero(MarginDiag),
+    /// The face's reading in band.
+    InBand(Indeterminate),
+}
+
+/// **The face-pair door's reading of two faces, face by face, for a
+/// reader whose question is the area the two faces share**
+/// ([`shared_area`]). The shared area is part of each face, so a point
+/// past the band on one face alone shows two carriers somewhere on that
+/// face, not over the shared area.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum SharedArea {
+    /// Each face holds a known point decided past the band from the
+    /// other's carrier.
+    EachParted,
+    /// No known point of one face, on its boundary or decided inside it
+    /// (the first such face), stands past the band from the other's carrier: nothing shows
+    /// two carriers over the area the faces share, whatever the other
+    /// face does elsewhere. With that face's own reading, and the two
+    /// carriers' orientation (its refusal where it is undecided).
+    Unparted {
+        /// Its own reading over its region.
+        reading: FaceReading,
+        /// The two descriptions' orientation.
+        relation: Result<CarrierRelation, CarrierEqError>,
+    },
+    /// Two carriers of two kinds, which no reading compares.
+    TwoKinds,
+}
+
+/// **[`SharedArea`] of two faces**, each read from its seat: each face
+/// held against the other's carrier over its own region, as [`read`]
+/// holds it; a face is parted where a known point of its boundary, or
+/// else a point decided inside it
+/// ([`crate::face_reach::face_region_inside`]), is decided past the band
+/// by the Some door ([`some_point_as`]). Read only by a reader whose
+/// question is the shared area, after [`read`] answered
+/// [`PairVerdict::Two`]: [`read`] stops at the first point past the band,
+/// so the second face's reading is paid here alone.
+///
+/// # Errors
+///
+/// [`PairUnread`], as [`read`].
+///
+/// # Panics
+///
+/// As [`read`].
+pub(super) fn shared_area<T: ScalarLanes>(
+    (a, fa): (Seat<'_, T>, FaceKey),
+    (b, fb): (Seat<'_, T>, FaceKey),
+    band: Band,
+) -> Result<SharedArea, PairUnread> {
+    let (ca, cb) = seated_carriers((a, fa), (b, fb))?;
+    let held = [
+        held((a, PairSide::First, &[fa].into()), (b, fb), band)?,
+        held((b, PairSide::Second, &[fb].into()), (a, fa), band)?,
+    ];
+    if ca.kind() != cb.kind() {
+        return Ok(SharedArea::TwoKinds);
+    }
+    let parted = |seat: &Held<T>, reach: &Reach<T>| {
+        reach
+            .known()
+            .iter()
+            .any(|&point| some_point_as(reach, point, &seat.against, PAIR_SOME_POINT, band).is_ok())
+    };
+    for ((seat, face), seat_held) in [(a, fa), (b, fb)].into_iter().zip(&held) {
+        let (on, reach) = seat_held
+            .faces
+            .first()
+            .unwrap_or_else(|| unreachable!("each seat reads its decided face"));
+        if parted(seat_held, reach) {
+            continue;
+        }
+        let inside = crate::face_reach::face_region_inside(seat.body(), face, reach, band)
+            .map_err(|refused| PairUnread::InsideDisagrees {
+                side: seat_held.blame,
+                face,
+                gap: super::InsideGap::of(&refused),
+            })?;
+        if parted(seat_held, &inside.region) {
+            continue;
+        }
+        let reading = match all_points_between(
+            &inside.region,
+            on,
+            &seat_held.against,
+            PAIR_EVERY_POINT,
+            band,
+        ) {
+            Ok(All::Zero(claim)) => FaceReading::Zero(claim.margin()),
+            Err(AllRefused::InBand(diag)) => FaceReading::InBand(diag),
+            Ok(All::Nonzero(_)) => inside
+                .region
+                .known()
+                .iter()
+                .find_map(|&point| {
+                    match some_point_as(
+                        &inside.region,
+                        point,
+                        &seat_held.against,
+                        PAIR_SOME_POINT,
+                        band,
+                    ) {
+                        Err(SomeRefused::InBand(diag)) => Some(FaceReading::InBand(diag)),
+                        _ => None,
+                    }
+                })
+                .unwrap_or_else(|| {
+                    unreachable!(
+                        "a face decided past the band at every point has no point read past the \
+                         band or in band: a bound over the face's cover and a reading at a point \
+                         of it miss by more than the band, so one is wrong, or the face stands off \
+                         its own carrier"
+                    )
+                }),
+            Err(AllRefused::Disjoint(gap)) => unreachable!(
+                "a face's cover range and its tilt bound against the other seat's carrier miss by \
+                 {gap:?}: each bounds every point of the face, so one bound is wrong, or the face \
+                 stands off its own carrier"
+            ),
+            Err(AllRefused::NoRegion | AllRefused::NoBound) => {
+                return Err(PairUnread::Extent(seat_held.blame));
+            }
+        };
+        let arm = held[0].faces.first().map_or_else(
+            || unreachable!("each seat reads its decided face"),
+            |(_, reach)| reach.ball().lever(),
+        );
+        let relation = geom_brep::carrier_eq::carrier_orientation(&ca, &cb, arm, band)
+            .unwrap_or_else(|| unreachable!("two descriptions of one kind"));
+        return Ok(SharedArea::Unparted { reading, relation });
+    }
+    Ok(SharedArea::EachParted)
 }
 
 /// **A point known on a face read, past the band from the other seat's

@@ -156,7 +156,9 @@ fn the_bicylinder_built_by_hand_is_a_finished_body() {
         .map(|e| match e {
             crate::ValidationError::CurvedSenseInverted { face } => Ok(*face),
             crate::ValidationError::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
-                crate::merge_faces::MergeCoplanarError::PairInsideDisagrees { face, .. } => Ok(*face),
+                crate::merge_faces::MergeCoplanarError::PairInsideDisagrees { face, .. } => {
+                    Ok(*face)
+                }
                 other => Err(format!("{other:?}")),
             },
             other => Err(format!("{other:?}")),
@@ -366,7 +368,10 @@ fn top_inside_lies_in_it(profile: &[(f64, f64)]) {
     assert!(!inside.is_empty(), "a point is known inside {profile:?}");
     for &(q, _) in &inside {
         assert!((q.z - 1.0).abs() < 1e-12, "{q:?}");
-        assert!(in_polygon(profile, q.x, q.y), "minted outside the face: {q:?}");
+        assert!(
+            in_polygon(profile, q.x, q.y),
+            "minted outside the face: {q:?}"
+        );
     }
 }
 
@@ -376,7 +381,14 @@ fn top_inside_lies_in_it(profile: &[(f64, f64)]) {
 /// a narrow gap.
 #[test]
 fn points_inside_plane_faces_that_are_not_convex_lie_in_them() {
-    top_inside_lies_in_it(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)]);
+    top_inside_lies_in_it(&[
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 2.0),
+        (0.0, 2.0),
+    ]);
     top_inside_lies_in_it(&[
         (0.0, 0.0),
         (3.0, 0.0),
@@ -410,7 +422,10 @@ fn points_inside_a_holed_top_avoid_the_hole() {
     assert!(!inside.is_empty(), "a point is known inside the holed top");
     for &(q, _) in &inside {
         assert!((q.z - 2.0).abs() < 1e-12, "{q:?}");
-        assert!((0.0..=3.0).contains(&q.x) && (0.0..=2.0).contains(&q.y), "{q:?}");
+        assert!(
+            (0.0..=3.0).contains(&q.x) && (0.0..=2.0).contains(&q.y),
+            "{q:?}"
+        );
         assert!(
             !((1.0..=2.0).contains(&q.x) && (0.5..=1.5).contains(&q.y)),
             "minted in the hole: {q:?}"
@@ -437,7 +452,10 @@ fn points_inside_a_wall_across_the_seam_lie_in_it() {
         );
         crate::test_support_fixtures::set_sheet_sense(&mut a, fa, geom_brep::FaceSense::ALONG, tol);
         let inside = crate::face_reach::inside_points_of(&a, fa, inside_band());
-        assert!(!inside.is_empty(), "a point is known inside the wall over ({u0}, {u1})");
+        assert!(
+            !inside.is_empty(),
+            "a point is known inside the wall over ({u0}, {u1})"
+        );
         for &(q, _) in &inside {
             let mut u = q.y.atan2(q.x);
             if u < u0 - 1e-12 {
@@ -445,7 +463,10 @@ fn points_inside_a_wall_across_the_seam_lie_in_it() {
             }
             assert!((q.x.hypot(q.y) - 1.0).abs() < 1e-9, "{q:?}");
             assert!((-0.5..=0.5).contains(&q.z), "{q:?}");
-            assert!(u >= u0 - 1e-12 && u <= u1 + 1e-12, "minted off the wall: {q:?} at u {u}");
+            assert!(
+                u >= u0 - 1e-12 && u <= u1 + 1e-12,
+                "minted off the wall: {q:?} at u {u}"
+            );
         }
     }
 }

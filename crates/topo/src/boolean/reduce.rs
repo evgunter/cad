@@ -904,9 +904,9 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
         },
         UnmergedReading::Unread(ContinuationUnread::Disagrees(..)) => BooleanError::InvalidInput {
             operand,
-            what: "a point the placement door decided inside a face stands off the face's own \
-                   cover, so two readings of the face disagree and whether it continues its \
-                   neighbour's carrier is unread",
+            what: "a point the placement door decided inside a face stands past the band off \
+                   the face's own cover, so two readings of the face disagree and whether it \
+                   continues its neighbour's carrier is unread",
         },
         UnmergedReading::Refused(error) => error.into(),
     })

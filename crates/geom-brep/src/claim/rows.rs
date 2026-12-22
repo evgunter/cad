@@ -1241,8 +1241,15 @@ fn a_torus_moved_past_the_band_proves_no_all_zero() {
         ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
     };
     let (_, meridian) = circle(p(2.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 0.5);
-    let got = between(&meridian, &torus(Point3::origin()), &torus(p(0.0, 0.0, 20.0 * eps)));
-    assert!(!matches!(got, Ok(All::Zero(_))), "the circle's top stands 20ε off: {got:?}");
+    let got = between(
+        &meridian,
+        &torus(Point3::origin()),
+        &torus(p(0.0, 0.0, 20.0 * eps)),
+    );
+    assert!(
+        !matches!(got, Ok(All::Zero(_))),
+        "the circle's top stands 20ε off: {got:?}"
+    );
 }
 
 /// **Two spheres' tilt is widened by their centres' separation.** The
@@ -1260,7 +1267,10 @@ fn two_spheres_apart_by_their_centres_prove_no_all_zero() {
         &sphere(Point3::origin(), 1.0),
         &sphere(p(20.0 * eps, 0.0, 0.0), 1.0),
     );
-    assert!(!matches!(got, Ok(All::Zero(_))), "the equator's ends stand 20ε off: {got:?}");
+    assert!(
+        !matches!(got, Ok(All::Zero(_))),
+        "the equator's ends stand 20ε off: {got:?}"
+    );
 }
 
 /// **Two cones' tilt moves at their half-angles' difference.** A ruling
@@ -1284,5 +1294,8 @@ fn two_cones_apart_by_their_half_angles_prove_no_all_zero() {
         p(100.0 * alpha.sin(), 0.0, 100.0 * alpha.cos()),
     );
     let got = between(&ruling, &cone(alpha), &cone(alpha + 20.0 * eps / 100.0));
-    assert!(!matches!(got, Ok(All::Zero(_))), "the far end stands 20ε inside: {got:?}");
+    assert!(
+        !matches!(got, Ok(All::Zero(_))),
+        "the far end stands 20ε inside: {got:?}"
+    );
 }

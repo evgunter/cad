@@ -14,12 +14,12 @@
 use geom_brep::{CarrierEqError, CarrierRelation, FaceSense};
 use geom_core::{Band, Point3, Tol};
 use topo::boolean::carrier_pair_relation;
-use topo::test_support::{
-    CylFrame, cyl_wall_sheet, face_facing, mapped_cube, set_sheet_sense,
-};
+use topo::test_support::{CylFrame, cyl_wall_sheet, face_facing, mapped_cube, set_sheet_sense};
 
 /// The door's answer, as a word.
-fn word(r: &Result<Result<CarrierRelation, CarrierEqError>, topo::boolean::PairUnread>) -> &'static str {
+fn word(
+    r: &Result<Result<CarrierRelation, CarrierEqError>, topo::boolean::PairUnread>,
+) -> &'static str {
     match r {
         Ok(Ok(CarrierRelation::Distinct)) => "two",
         Ok(Ok(_)) => "one",
@@ -32,7 +32,11 @@ fn word(r: &Result<Result<CarrierRelation, CarrierEqError>, topo::boolean::PairU
 fn cubes(k: f64, band: Band, tol: Tol) -> &'static str {
     let theta = k * band.zero();
     let (s, c) = theta.sin_cos();
-    let lower = topo::test_support::finished("lower", mapped_cube(|x, y, z| Point3::new(x, y, z), tol), tol);
+    let lower = topo::test_support::finished(
+        "lower",
+        mapped_cube(Point3::new, tol),
+        tol,
+    );
     let upper = topo::test_support::finished(
         "upper",
         mapped_cube(
@@ -57,10 +61,22 @@ fn cylinders(k: f64, band: Band, tol: Tol) -> &'static str {
     let half = core::f64::consts::FRAC_PI_2;
     let theta = k * band.zero();
     let mut a = topo::Body::<f64>::new();
-    let fa = cyl_wall_sheet(&mut a, CylFrame::canonical(1.0), (-half, half), (-0.5, 0.5), tol);
+    let fa = cyl_wall_sheet(
+        &mut a,
+        CylFrame::canonical(1.0),
+        (-half, half),
+        (-0.5, 0.5),
+        tol,
+    );
     set_sheet_sense(&mut a, fa, FaceSense::ALONG, tol);
     let mut b = topo::Body::<f64>::new();
-    let fb = cyl_wall_sheet(&mut b, CylFrame::tilted(1.0, theta), (-half, half), (-0.5, 0.5), tol);
+    let fb = cyl_wall_sheet(
+        &mut b,
+        CylFrame::tilted(1.0, theta),
+        (-half, half),
+        (-0.5, 0.5),
+        tol,
+    );
     set_sheet_sense(&mut b, fb, !FaceSense::ALONG, tol);
     word(&carrier_pair_relation(&a, fa, &b, fb, band))
 }
@@ -80,9 +96,16 @@ fn the_door_on_turned_cubes_and_tilted_cylinders_at_each_eps() {
         k if k <= 19.0 => "in band",
         _ => "two",
     };
-    for k in [0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 9.0, 10.0, 14.0, 15.0, 19.0, 20.0, 21.0, 30.0, 100.0] {
+    for k in [
+        0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 9.0, 10.0, 14.0, 15.0, 19.0, 20.0, 21.0, 30.0, 100.0,
+    ] {
         let (c, y) = (cubes(k, band, tol), cylinders(k, band, tol));
-        assert_eq!(y, want(k), "the cylinders at k = {k}, ε = {:e}", band.zero());
+        assert_eq!(
+            y,
+            want(k),
+            "the cylinders at k = {k}, ε = {:e}",
+            band.zero()
+        );
         if k == 20.0 {
             assert!(matches!(c, "in band" | "two"), "the cubes at k = 20: {c}");
         } else {

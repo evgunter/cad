@@ -520,11 +520,12 @@ pub enum MergeCoplanarError {
         /// The boundary's in-band reading.
         diag: Indeterminate,
     },
-    /// A point the placement door decided inside `face` stands off the
-    /// face's own cover (or is not a number): two readings of one face
-    /// disagree ([`crate::boolean::PairUnread::InsideDisagrees`]), so its
-    /// carrier is not compared with its neighbour's. A face whose sense
-    /// and loops disagree is one such body (the inside-out bicylinder,
+    /// A point the placement door decided inside `face` stands past the
+    /// band off the face's own cover (or it or its gap is not a number):
+    /// two readings of one face disagree
+    /// ([`crate::boolean::PairUnread::InsideDisagrees`]), so its carrier
+    /// is not compared with its neighbour's. A face whose sense and loops
+    /// disagree is one such body (the inside-out bicylinder,
     /// `node_probe_rows`); on a body the gate passes it is a kernel
     /// defect.
     PairInsideDisagrees {
@@ -994,8 +995,8 @@ pub(crate) enum ContinuationUnread {
     /// The face whose consumed extent does not read, so the pair has
     /// no reach to settle its margins over.
     Extent(FaceKey),
-    /// The face a point placed inside of stands off its own cover
-    /// ([`crate::boolean::PairUnread::InsideDisagrees`]).
+    /// The face a point placed inside of stands past the band off its own
+    /// cover ([`crate::boolean::PairUnread::InsideDisagrees`]).
     Disagrees(FaceKey, crate::boolean::InsideGap),
 }
 
@@ -1428,10 +1429,10 @@ impl MergeCoplanarError {
             Self::PairInsideDisagrees { face, gap } => write!(
                 f,
                 "merge_coplanar_faces: a point the placement door decided inside face {face} \
-                 stands off the face's own cover ({gap:?}), so two readings of the face disagree \
-                 and its carrier is not compared with its neighbour's. A face whose sense and \
-                 loops disagree (its material on the side its sense does not say) is one such \
-                 body; on a body the gate passes, this is a kernel defect"
+                 stands past the band off the face's own cover ({gap:?}), so two readings of the \
+                 face disagree and its carrier is not compared with its neighbour's. A face \
+                 whose sense and loops disagree (its material on the side its sense does not \
+                 say) is one such body; on a body the gate passes, this is a kernel defect"
             ),
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {
                 OutlineVerdict::SeveralPositive { loops } => write!(

@@ -41,7 +41,11 @@ M = {
     'torus_tilt_without_its_width': [('claim', "width: crate::TorusDisplacement::of(data(f1, r1), data(f2, r2)).upper,", "width: zero,")],
     'range_over_far_from_the_site_alone': [('claim', "            .from\n            .iter()\n", "            .from\n            .iter()\n            .take(1)\n")],
     # A1: a point that stands off its face's cover is taken as known.
-    'inside_off_cover_taken': [('extent', "                Ok(d) if d.sign == geom_core::Sign::Zero => {}", "                Ok(_) | Err(_) => {}")],
+    'inside_off_cover_taken': [('extent', "                Ok(d) if d.sign == geom_core::Sign::Positive => {", "                Ok(d) if d.sign == geom_core::Sign::Positive && false => {")],
+    # A1: a gap in band refuses (the withdrawn rule).
+    # A8: every two-carrier pair read on a face's own reading.
+    'census_every_two_unparted': [('verdict', "        if parted(seat_held, reach) {", "        if false {"), ('verdict', "        if parted(seat_held, &inside.region) {", "        if false {")],
+    'inside_in_band_refused': [('extent', "                Err(diag) if diag.margin.is_invalid() => {", "                Err(diag) => {")],
 }
 TOPO = 'test(/carrier_pair|glued_pair|contact9|a_definite_sign|a_face_a_hundred|wedge_flush|refusal_routes|merge_faces|offer_rows|splitting::gate_reads|node_probe|face_pair_door_classes|tier3|review_m2_pr3|side_reader_aims|a_ring_on_a_sphere/)'
 def run(args):

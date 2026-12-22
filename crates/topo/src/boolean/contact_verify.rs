@@ -120,8 +120,8 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
                 },
                 super::carrier_pair::PairUnread::InsideDisagrees { .. } => {
                     ContactRefusal::NotCertifiable {
-                        what: "a point placed inside a recorded face stands off the face's own \
-                               cover: two readings of the face disagree",
+                        what: "a point placed inside a recorded face stands past the band off \
+                               the face's own cover: two readings of the face disagree",
                         reach: crate::contact::ContactReach::Unread,
                     }
                 }
