@@ -2329,3 +2329,9 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **Noted for the wiring**: a slab under K·ε + ε thick may have side edges with no rest at all, which the clause refuses. The wiring's lane answers for that row.
 - **RESTFRONT's PR 9727** keeps a reader of the run machinery (check 4), so the second part of PR 8537 and `tier-3-keeps-no-run-for-the-embedding-question` are re-scoped against it before anything is deleted.
 - **Out**: the edge stratum; PR 9827's two reviews; PR 9814's fix pass; the crossing search; the rest ask's wiring; the moving corner and round hole re-measure.
+
+## 2026-12-22 23:55Z — the moving corner and the round hole measured again (orchestrator)
+
+- **The round hole's 20 asks all embed** on main since PR 9706, each under 0.3 s. Its row is closed.
+- **The moving V-notch still refuses 17 of 18**, and not mainly for the reason its row gave. At every member the pair is certified on one face's own plane. Over the family that reading loses its correlation, and the cone frame then fails as well.
+- **No design yet.** The V-notch is made up. The at-rest gate would pose 339 asks of this kind in editor-core's tests and only the round hole's were run, so the lane runs the rest first.
