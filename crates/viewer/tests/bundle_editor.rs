@@ -11,10 +11,9 @@
 use crate::common;
 
 use common::asm;
-use pncad::document::pose::PoseDef;
 use pncad::document::{
-    Constraint, ConstraintKind, Coord, Dimension, Frame, MateRef, Node, Operand, RecipeNodeId,
-    SlotId, TargetAxis, Value, VarKind, VarName,
+    Coord, Dimension, Frame, MateRef, Node, Operand, RecipeNodeId, SlotId, TargetAxis, VarKind,
+    VarName,
 };
 use pncad::geom_core::Tol;
 use viewer::placement::{
@@ -242,49 +241,7 @@ fn a_bundle_whose_copy_would_not_stand_is_refused() {
         ),
         "the editor proposes no point off a flat face: {unread:?}"
     );
-    // The rest's bundle, each face read as a point instead.
-    let op = {
-        let rest = common::proposed(&session, &tool, rest()).expect("the rest proposes");
-        let SessionOp::SetBundle {
-            placement,
-            base,
-            target,
-            constraints,
-        } = rest.op()
-        else {
-            panic!("the editor writes a bundle")
-        };
-        let as_point = |read: &mut Operand| match read {
-            Operand::Pose(def) => {
-                let PoseDef::Plane { face } = &**def else {
-                    panic!("a face's plane: {def:?}")
-                };
-                *read = Operand::Pose(Box::new(PoseDef::Point { of: face.clone() }));
-            }
-            other => panic!("a face's plane: {other:?}"),
-        };
-        let mut mate = constraints
-            .iter()
-            .find_map(|c| c.mate().cloned())
-            .expect("the rest's mate");
-        as_point(&mut mate.on.read);
-        as_point(&mut mate.to.read);
-        mate.sensed = None;
-        let spins = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z].map(|axis| {
-            ConstraintKind::Value(Value {
-                coord: Coord::Spin(Some(axis)),
-                by: pncad::document::Formula::literal(0.0, Dimension::Angle).expect("zero radians"),
-            })
-        });
-        let constraints =
-            Constraint::numbered(std::iter::once(ConstraintKind::Mate(mate)).chain(spins));
-        SessionOp::SetBundle {
-            placement,
-            base,
-            target,
-            constraints,
-        }
-    };
+    let op = common::points_off_flat_faces(&session, &tool);
     let verdict = session.bundle_door(&op);
     assert!(
         matches!(&verdict, Err(Refusal::PlacementFails { fault: Some(fault) })
