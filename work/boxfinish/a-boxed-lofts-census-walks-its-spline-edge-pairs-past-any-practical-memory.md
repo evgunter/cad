@@ -7,6 +7,7 @@ opened: 2026-12-22
 priority: P1
 cost: H
 branch: boxfinish/boxed-loft-census-walk
+pr: 9750
 ---
 
 Found by the switch's deletion (`delete-the-box-scalar-sweep-leaf-switch`, measured on
