@@ -713,10 +713,10 @@ impl BoundaryRefusal {
     }
 }
 
-/// **Whether two spans share a run of positive length**: the meeting
-/// reader read them as one curve, and a witness of the run lies strictly inside the
-/// first span. Spans on one curve that share only an end (the rest of a
-/// rim's circle) have witnesses at that end alone.
+/// **Whether two spans share a run of positive length**: the meeting reader
+/// read them as one curve, and a witness of the run lies strictly inside the
+/// first span. Spans on one curve that share only an end (the rest of a rim's
+/// circle) have witnesses at that end alone.
 #[must_use]
 pub fn shares_a_run<T: geom_core::Real>(met: &Meetings<T>) -> bool {
     met.shared.is_some() && met.points.iter().any(|m| matches!(m.on_a, Hit::On { .. }))
