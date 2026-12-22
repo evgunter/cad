@@ -220,6 +220,10 @@ pub enum FootSearch {
     },
 }
 
+/// The carrier's point and first derivative at an end of the held
+/// interval ([`Reads::end`]).
+pub type EndJet<'a, V> = &'a dyn Fn(HeldEnd) -> (Point3<V>, Vec3<V>);
+
 /// **What the search reads of a carrier**, at places on the value
 /// channel ([`search`]).
 pub struct Reads<'a, V: Real> {
@@ -238,7 +242,7 @@ pub struct Reads<'a, V: Real> {
     /// own end defines reads its residual there identically zero, which a
     /// place, an unknown of its own, never does. `None` where the caller
     /// holds its ends as places.
-    pub end: Option<&'a dyn Fn(HeldEnd) -> (Point3<V>, Vec3<V>)>,
+    pub end: Option<EndJet<'a, V>>,
 }
 
 /// **`f` handed the reads of `carrier`** ([`Reads`]): its jet, its speed

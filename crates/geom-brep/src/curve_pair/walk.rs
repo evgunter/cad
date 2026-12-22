@@ -107,7 +107,7 @@
 //! bound and the bend. A spline end has no closed-form clearance, so its
 //! run arm does not read.
 
-use geom::{Curve3, ParamSide, PieceStep};
+use geom::{Curve3, CurveKind, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{Pick, choose, decide};
 use geom_core::{Band, Decide, Margin, Point3, Sign, SupSpeed, Vec3};
@@ -677,7 +677,10 @@ fn floor<T: Decide>(a: &Read<'_, '_, T>, b: &Read<'_, '_, T>, band: Band) -> T {
 /// The band's escalation, where no control point is decided off its
 /// partner and one is not decided on it.
 fn one_spline<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, band: Band) -> Result<bool, MeetFault> {
-    let (Curve3::Nurbs(p), Curve3::Nurbs(q)) = (a, b) else {
+    if (a.kind(), b.kind()) != (CurveKind::Nurbs, CurveKind::Nurbs) {
+        return Ok(false);
+    }
+    let (Some(p), Some(q)) = (a.whole_net(), b.whole_net()) else {
         return Ok(false);
     };
     let equal = |x: &[T], y: &[T]| x.len() == y.len() && x.iter().zip(y).all(|(&s, &t)| same(s, t));
@@ -688,15 +691,17 @@ fn one_spline<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, band: Band) -> Result<boo
     {
         return Ok(false);
     }
-    let mut undecided = None;
-    for (&u, &v) in p.control().iter().zip(q.control()) {
-        match decide("curve_pair_walk_one_spline", Margin::norm3(u - v), band) {
-            Ok(Sign::Zero) => {}
-            Ok(Sign::Positive | Sign::Negative) => return Ok(false),
-            Err(diag) => undecided = undecided.or(Some(diag)),
+    let apart = || p.control().iter().zip(q.control()).map(|(&u, &v)| u - v);
+    let row = "curve_pair_walk_one_spline";
+    if apart().any(|d| surely(row, d.norm(), band, Sign::Positive)) {
+        return Ok(false);
+    }
+    for d in apart() {
+        if decide(row, Margin::norm3(d), band)? != Sign::Zero {
+            return Ok(false);
         }
     }
-    undecided.map_or(Ok(true), |diag| Err(diag.into()))
+    Ok(true)
 }
 
 /// **The shared run of two spans of one spline** ([`one_spline`]), read at
