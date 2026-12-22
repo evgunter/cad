@@ -144,8 +144,9 @@ combination with the privacy of its two consumers, argued at its doc.
 
 ## Reading a bracket where nothing certifies (DUAL-DESIGN DL5)
 
-A *bracket read* is `Bounds::lo`/`hi`: it turns a scalar `T` into an
-`f64`, and so drops whatever else the scalar carries, a dual's tangent
+A *bracket read* is `Bounds::ends`: it turns a scalar `T` into the two
+`f64` ends of its bracket, or a refusal where the value was not defined
+on its whole box, and so drops whatever else the scalar carries, a dual's tangent
 or `Sym`'s symbols. A *lane door* is a bound that keeps such a scalar
 out (`CertifiedBounds`). *Re-entry* is a computed `f64` turned back
 into a `T`. Three clauses say when each is right, and every other
@@ -153,7 +154,7 @@ statement of them (`real.rs`, `dual.rs`, the bounds census) cites
 these and restates neither.
 
 **DL5.1 — the read.** At a dual a bracket read returns the base
-scalar's bracket, bit for bit. A read that is legitimate at the base
+scalar's answer, the ends bit for bit or the refusal. A read that is legitimate at the base
 scalar therefore needs no lane door, provided the `f64` it yields
 never re-enters `T`. That `f64` ends one of two ways:
 

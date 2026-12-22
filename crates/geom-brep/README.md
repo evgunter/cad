@@ -2233,10 +2233,12 @@ so certification arithmetic is IEEE-754's correctly rounded operations —
 `geom_core::Interval` — the evaluation scalar itself, a newtype over
 `interval-transcendentals`' `DInterval`, outward-rounded where the
 operation is inexact, always compiled, MIT-clean. Its refusal is the
-backend's decoration (`dec < Def`), read as `!is_certified()`: a bracket
-that may not certify carries ordinary endpoints, so a consumer asks the
-refusal by name, and the certification doors refuse it whatever its
-endpoints say. The doors are the `Certification` trait's
+backend's decoration (`dec < Def`). A bracket that may not certify still
+holds ordinary endpoints, so the read of its ends answers the refusal:
+`Bounds::ends` gives the ends of a value that certifies and nothing
+otherwise, and the certification doors refuse the rest whatever their
+endpoints say. The one read that hands out the ends of a value that does
+not certify (`unasked_ends`) carries its reason at each use. The doors are the `Certification` trait's
 (`geom_core::interval::certification`), sealed to `Interval` and
 imported by name: a file that imports them has no `Real` in its
 production code, so a value typed `Interval` there reaches neither
@@ -2249,7 +2251,7 @@ only through `Interval::from_certified` — inherent, since the crossing
 is written where a lane scalar is held — which carries the certified
 door's verdict as a `Def`/`Trv` cap on the decoration. No copyleft
 dependency exists in any build configuration. Certification code reads
-brackets through `Bounds` and asks admission through
+ends through `Bounds::ends` and asks admission through
 `CertifiedEnclosure`.
 
 **C10 — One deterministic AABB tree, conservative-superset contract.**
