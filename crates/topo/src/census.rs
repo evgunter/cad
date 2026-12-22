@@ -20394,6 +20394,81 @@ mod tests {
             assert_eq!(named, vec![crate::census::ordered(a, b)], "∖'s");
         }
 
+        /// **∖ refuses a part holding two spline edges along one curve**, the
+        /// check whole: a brick less two cubes inside it that meet along one
+        /// vertical edge, each one's edge there one degree-1 spline. Red where
+        /// the meeting reader reads no run of the two.
+        #[test]
+        fn a_part_with_two_spline_edges_along_one_curve_is_not_subtracted() {
+            use geom::{Curve3, NurbsCurve3};
+            use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+            use geom_core::spline::{KnotVector, Knots};
+            let tol = Tol::witness();
+            let cube = |at: (f64, f64)| {
+                crate::test_support_fixtures::brick::<f64>(at, at, (0.0, 1.0), tol)
+            };
+            let mut body = cube((0.0, 1.0));
+            let other = cube((1.0, 2.0));
+            crate::instance::graft_disjoint(&mut body, &other).unwrap();
+            let shared: Vec<_> = body
+                .edges()
+                .filter_map(|(k, e)| {
+                    let (v0, v1) = body.edge_vertices(k)?;
+                    let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                    let (p0, p1): (Point3<f64>, Point3<f64>) = (p(v0), p(v1));
+                    [p0, p1]
+                        .iter()
+                        .all(|q| q.x == 1.0 && q.y == 1.0)
+                        .then_some((k, e.he_plus, e.he_minus, p0, p1))
+                })
+                .collect();
+            for &(key, plus, minus, q0, q1) in &shared {
+                let surface = |he| {
+                    let f = body.face_of_half_edge(he).unwrap();
+                    body.get_face(f).unwrap().surface
+                };
+                let pair = SurfacePair::new(surface(plus), surface(minus));
+                let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+                let spline =
+                    NurbsCurve3::new(Knots::from(knots), vec![q0, q1], vec![1.0; 2]).unwrap();
+                let spec = EdgeCurveSpec {
+                    description: EdgeDescriptionSpec::Intersection {
+                        pair,
+                        selector: geom_brep::CurveSelector::Witness(q0.lerp(q1, 0.5)),
+                    },
+                    carrier: Curve3::Nurbs(std::sync::Arc::new(spline)),
+                    param_start: 0.0,
+                    param_end: 1.0,
+                };
+                body.set_edge_curve(key, spec, tol).unwrap();
+            }
+            assert_eq!(shared.len(), 2, "an edge of each cube");
+            // The check whole: a brick less the two cubes, inside it.
+            use crate::test_support::finished;
+            let brick = crate::test_support_fixtures::brick::<f64>(
+                (-1.0, 3.0),
+                (-1.0, 3.0),
+                (-1.0, 2.0),
+                tol,
+            );
+            let cut = crate::subtract(
+                &finished("the brick", brick, tol),
+                &finished("the cubes", body, tol),
+                tol,
+            );
+            let said = cut.map(drop);
+            assert!(
+                matches!(
+                    said,
+                    Err(crate::BooleanError::Revert {
+                        source: crate::RevertError::CoincidentArcs { .. },
+                        ..
+                    })
+                ),
+                "∖ whole: {said:?}"
+            );
+        }
+
         /// **A spline boundary edge is read by the walk.** The cap of
         /// [`a_crossing_is_cut_where_both_ends_lie_definitely_across`],
         /// its side at `x = 0.3` re-carried as a degree-1 spline along the
