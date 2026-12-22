@@ -2455,9 +2455,7 @@ fn a_gathers_finish_logs_alike_over_a_box() {
             let held = ev.result(gather).expect("the gather evaluates");
             let escalations = held.escalations().expect("the gather holds a record");
             assert!(escalations.is_empty(), "{escalations:?}");
-            held.verdicts()
-                .expect("the gather holds a record")
-                .to_vec()
+            held.verdicts().expect("the gather holds a record").to_vec()
         }};
     }
     let witness = recorded!(f64, &b.opts);
