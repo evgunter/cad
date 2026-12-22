@@ -3129,3 +3129,24 @@ Also ruled: a selection that stands in no space is read as nothing selected
 when a datum asks where it goes, so New plane works after an assertion. A
 number typed on a focused field's first frame is kept; it was dropped because
 "open this field with its text selected" was written twice.
+
+**23:06Z. 9818's review adjudicated** (two MAJORs). The space that is said was
+right in all 59 generated documents; the caption and the names were not.
+Decided here, because each is easy to change and plain to see:
+
+- A caption has one place, under what it captions, or it is not drawn. The
+  placer that took the first free place of eight jumped 400 to 700 points
+  while orbiting.
+- It is drawn only where the picture shows more than one body and they don't
+  all stand in the world. Before, every new document was captioned from its
+  first body, which reads as a mistake.
+- "In its own space, not in the world"; "in the space of X, not in the world".
+  "The space of X" is the one form, 9153's button included.
+- A pattern is "the pattern of X", not "the copies of X".
+- What a placement copies is data in the document; the words are the viewer's,
+  from one index per document. In the document layer they made saying a
+  document quadratic, on every frame (134 ms idle at 150 copies against 56,
+  debug build).
+
+Class, for any test of a turned view: the right button pans and the middle one
+orbits. A test that drags with the right button has turned nothing.
