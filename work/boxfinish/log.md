@@ -4993,3 +4993,12 @@ Both sessions are archived.
 - Its NOTE: mutant C (`uncovered` zeroed) is caught only by an Interval row in the slow set, so the nightly catches it and the PR gate does not. That gap predates this pass and was accepted.
 - Row `a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it` closed.
 - No experiment row: reviews were dispatched during the Fable outage (protocol clause 12).
+
+**2026-12-21 23:50Z — PR 9742 lands.** I read the text pass at 726117620e: renames and docs only, and true.
+- No plane check was restored, with the reason stated: a touch's offset from the plane can pass k·ε through its cell's own offset with nothing wrong.
+- The row and the claimed CENSUSREAD row are closed.
+- No experiment row: Opus review during the Fable outage, clause 12.
+
+**2026-12-22 01:20Z — PR 9731 lands.** I read the shortened texts at 2e0c43dbb7: they keep the cause and the recourse, and closure is green.
+- The slow set's two reds are main's, held by GREEN and annotated on the PR.
+- Row closed. No experiment row: Opus review during the Fable outage, clause 12.
