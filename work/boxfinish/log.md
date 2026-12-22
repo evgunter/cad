@@ -5327,3 +5327,8 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - corpus finishes 372 → 318, with the cause being named;
   - one node-record red open;
   - the moved-`⊔` parting is fixed by the deletion.
+
+**2026-12-22 04:20Z — The census walk is out.** The row is `a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory` (P1, cost H), filed on the deletion branch.
+- Dispatched to a fresh Opus implementer, `session_013QoYWUVGsR8j2Xj5nivhvV`, branch `boxfinish/boxed-loft-census-walk`, working off main.
+- The brief: measure under a memory cap and report before fixing; fix at the cause, with no cap and no timeout; any semantic choice comes back as a fork.
+- The deletion implementer finishes step 1 into the deletion row and hands over.
