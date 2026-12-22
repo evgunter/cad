@@ -1560,3 +1560,214 @@ mod pattern_member_pick {
         );
     }
 }
+
+/// **One editor reads a click, and what one lets go is said**: the
+/// profile-on-a-face form beside the tools, and the drafts an editor
+/// holds as it closes.
+#[cfg(feature = "app")]
+mod one_reader {
+    use crate::common;
+    use viewer::app::drive::Driver;
+    use viewer::session::Selection;
+
+    fn plate(label: &str) -> Driver {
+        let tol = pncad::tolerance::witness();
+        let (plate, _) = viewer::scene::plate_with_hole(tol).expect("the plate authors");
+        let mut d = Driver::start_on(common::tempdir(label).join("prefs.toml"), tol, Some(plate))
+            .expect("the app starts");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        d
+    }
+
+    fn click(d: &mut Driver, label: &str) {
+        d.click(label, 0)
+            .unwrap_or_else(|why| panic!("{label:?} clicked: {why}\n{}", d.dump()));
+        d.settle().expect("settles");
+    }
+
+    /// A click on the plate's top face, beside its hole.
+    fn pick_the_face(d: &mut Driver) {
+        let at = d.in_viewport(0.35, 0.5).expect("the viewport");
+        d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        d.settle().expect("settles");
+        assert!(
+            matches!(d.session().selection(), Selection::Face(_)),
+            "the premise: a face is picked: {:?}",
+            d.session().selection()
+        );
+    }
+
+    /// The form's own commit, painted only while it is open.
+    const FORM: &str = "New profile on a face";
+    /// The boolean tool's.
+    const BOOLEAN: &str = "Commit boolean";
+
+    /// The Place tool on the plate's copy, holding a mate with one side
+    /// picked: a change the document does not hold.
+    fn a_half_made_mate(label: &str) -> Driver {
+        let mut d = plate(label);
+        click(&mut d, "Assemble");
+        click(&mut d, "Place…");
+        pick_the_face(&mut d);
+        pick_the_face(&mut d);
+        let dump = d.dump();
+        assert!(
+            dump.contains("; to: none picked"),
+            "the premise: a mate with one side picked: {dump}"
+        );
+        d
+    }
+
+    /// **The form and a tool are never open together**, whichever is
+    /// opened second, so one face click reaches one of them. Goes red if
+    /// either door stops closing the other's editor.
+    #[test]
+    fn the_on_face_form_and_a_tool_never_read_one_click() {
+        let mut d = plate("one-reader-form-and-tool");
+        click(&mut d, "Add");
+        click(&mut d, "New profile on a face…");
+        assert!(d.shows(FORM), "the premise: the form is open");
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        assert!(d.shows(BOOLEAN), "the tool opened: {}", d.dump());
+        assert!(!d.shows(FORM), "and closed the form: {}", d.dump());
+        pick_the_face(&mut d);
+        assert!(d.dump().contains("member 1: Place"), "{}", d.dump());
+
+        click(&mut d, "Add");
+        click(&mut d, "New profile on a face…");
+        assert!(d.shows(FORM), "the form opened: {}", d.dump());
+        assert!(!d.shows(BOOLEAN), "and closed the tool: {}", d.dump());
+    }
+
+    /// **A placement's held change is said when another tool opens over
+    /// it.**
+    #[test]
+    fn a_held_placement_change_is_said_when_another_tool_opens() {
+        let mut d = a_half_made_mate("one-reader-tool-over-place");
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        let dump = d.dump();
+        assert!(d.shows(BOOLEAN), "the premise: the tool opened: {dump}");
+        assert!(
+            dump.contains("the changes pending in the placement editor were discarded"),
+            "{dump}"
+        );
+    }
+
+    /// **The Place tool's way out reads Close, and says what goes**: its
+    /// landed mates stay, so nothing is canceled; a change it holds is
+    /// said on the button's hover before the click and on the line after.
+    #[test]
+    fn the_place_tool_closes_and_says_what_it_let_go() {
+        let mut d = a_half_made_mate("one-reader-close-place");
+        assert!(!d.shows("Cancel"), "{}", d.dump());
+        d.hover("Close", 0).expect("the way out");
+        assert!(
+            d.dump().contains("the changes pending here are discarded"),
+            "the hover says what goes: {}",
+            d.dump()
+        );
+        click(&mut d, "Close");
+        let dump = d.dump();
+        assert!(!dump.contains("editing the placement"), "closed: {dump}");
+        assert!(
+            dump.contains("the changes pending in the placement editor were discarded"),
+            "{dump}"
+        );
+    }
+
+    /// **Closed holding nothing, the Place tool says nothing**: on the
+    /// hover or on the line.
+    #[test]
+    fn the_place_tool_closed_holding_nothing_says_nothing() {
+        let mut d = plate("one-reader-close-place-quiet");
+        click(&mut d, "Assemble");
+        click(&mut d, "Place…");
+        pick_the_face(&mut d);
+        d.hover("Close", 0).expect("the way out");
+        assert!(!d.dump().contains("discarded"), "{}", d.dump());
+        click(&mut d, "Close");
+        assert!(!d.dump().contains("discarded"), "{}", d.dump());
+    }
+
+    /// **An unfinished outline is let go of, and said, when a pick of
+    /// the tool "Draw on…" opened moves the selection off its profile**:
+    /// it stands while its profile is still the selection, the tool open
+    /// or not.
+    #[test]
+    fn an_unfinished_outline_left_for_draw_on_is_said() {
+        let mut d = plate("one-reader-draw-on");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Add path loop");
+        click(&mut d, "pick a verb");
+        click(&mut d, "start at");
+        d.click("☰", 0).expect("the row's menu");
+        d.settle().expect("settles");
+        click(&mut d, "Insert step after");
+        click(&mut d, "pick a verb");
+        click(&mut d, "line to");
+        let dump = d.dump();
+        assert!(dump.contains("pending"), "the premise: a held draft: {dump}");
+        click(&mut d, "Draw on…");
+        let dump = d.dump();
+        assert!(
+            dump.contains("Start") && !dump.contains("discarded"),
+            "the draft stands while its profile is selected: {dump}"
+        );
+        pick_the_face(&mut d);
+        let dump = d.dump();
+        assert!(
+            dump.contains("the changes pending in the profile editor were discarded"),
+            "{dump}"
+        );
+    }
+
+    /// **A committed blend's size takes the cursor**: Commit blend
+    /// selects the blend, and the next thing typed is its size.
+    #[test]
+    fn a_committed_blends_size_is_typed_over() {
+        let mut d = plate("one-reader-blend-size");
+        click(&mut d, "Reshape");
+        click(&mut d, "Blend tool…");
+        // The first edge of the plate a scan of the picture meets.
+        let picked = (5..95).any(|i| {
+            let at = d
+                .in_viewport(0.35, i as f32 / 100.0)
+                .expect("the viewport");
+            d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+                .expect("clicked");
+            d.settle().expect("settles");
+            matches!(d.session().selection(), Selection::Edge(_))
+        });
+        assert!(picked, "the premise: an edge is picked: {}", d.dump());
+        click(&mut d, "Commit blend");
+        let Selection::Node(blend) = *d.session().selection() else {
+            panic!("the blend is selected: {:?}", d.session().selection())
+        };
+        assert!(
+            matches!(
+                d.session().doc().node(blend),
+                Some(pncad::document::Node::Fillet { .. })
+            ),
+            "the blend is selected"
+        );
+        d.type_text("0.3 mm").expect("the size has the cursor");
+        d.key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("entered");
+        d.settle().expect("settles");
+        let size = viewer::props::slot_literal(
+            d.session().doc(),
+            blend,
+            pncad::document::SlotId::Radius,
+        )
+        .expect("a literal size");
+        assert!(
+            (size - 0.0003).abs() < 1e-12,
+            "the typed size replaced the default: {size}"
+        );
+    }
+}
