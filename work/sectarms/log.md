@@ -1800,3 +1800,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - The cut-plate red is PR 9734 (sectcone), commit d4f2c1ec498: conic germs ordered by foot on the carrier, via `closed_loop`'s `reads` and `curve_carrier_gap` over a `Sym<Interval>` study box.
   - Filed as `work/sectcone/the-cut-plate-join-asks-a-point-on-carrier-question-over-a-study-box.md`. Not ours to fix.
   - Wall 3 lead passed to the fix lane: `carrier_image` is cubic with near-coincident breaks, so short spans give a short control-polygon advance, which is the `piece_monotone` margin.
+  - Both items landed on main via tracker-only PR https://github.com/evgunter/cad/pull/9760 (merge 71d5de3c2c9). It is docs-only and lint-clean, so I merged it without CI.
