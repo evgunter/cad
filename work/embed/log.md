@@ -2294,6 +2294,11 @@ still calls the bar less the ring untraced — the carrier moves it.
 
 - 2026-12-21 — **Seam (RESTFRONT):** RESTFRONT's design fork on check 4's wedge meter (`check-4-levers-a-wedge-at-the-farther-faces-run-…`, `check-4s-fold-reads-a-crease-…`) is weighing whether check 4 levers an edge's angle at the narrower face's run across the edge. If it lands that way, check 4 becomes a reader of the run machinery `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question` (PR 8537, `embed/no-run-gate`) deletes as serving only the question (`BoundaryStations::run_from*`, `Facts.edge_runs`, the `spanned` raise). The fork has not reported in full; before deleting those, check its state on `work/restfront/log.md`. (RESTFRONT orchestrator)
 
+## 2026-12-22 — the rest head's placement finished (orchestrator)
+
+- **PR 9713**: the first reviewer's delta check closed at 4ed2a9380a, with no MAJOR or MINOR left. Two of its four NOTEs are fixed on the PR (`witness`'s doc, one cell of the projection-width row's table).
+  - The other two are left as they are. The pyramid row's stand-down sits on an exact float equality at s·ε = 1e-15, ten times over the first red. And the placement's premise is strict to the last bit: a piece read at its own height must allow for that height's rounding.
+
 ## 2026-12-22 — the moving corner's part 2 merged; the one search within a solid approved (orchestrator)
 
 - **PR 9706** (the moving corner, part 2) merged 2026-12-21 04:08Z.
@@ -2306,3 +2311,11 @@ still calls the bar less the ring untraced — the carrier moves it.
   - The strata's fix pass is running, on the placement's head.
 - **The second-reviewer experiment concluded on 2026-12-22.** Both units' reviews were dispatched under it, so they finish as drawn and record no row in either experiment (`docs/doc-ledger/second-reviewer-experiment-concludes.md`). The next unit draws under `docs/REVIEWER-COMPARE-PROTOCOL.md`.
 - Usage was out from about 06:50Z on the 21st to 20:06Z on the 22nd. The two lanes cut off by it were resumed in the same sessions.
+
+## 2026-12-22 21:45Z — the endpoint census and the rest head's placement merged; five lanes out (orchestrator)
+
+- **PR 9786**: the certified-endpoint census dispositions 34 new reads and is green again. None was unsafe. `dotted_to` is safe only through its callers: P3 `dotted-to-hands-jet-along-a-rectangle-whose-decoration-it-drops`.
+- **PR 9713** (the rest head's placement) merged on local results, listed in its body, because the hosted queue had not reached it.
+- **The thin slab (main red)**: the refusals are right and the test is wrong. At `h = 1` the wall's far edge stands exactly K·ε from the cap, where `[topology.tiers]` asks for more than the band, so rounding decides each pose. The lane repairs the test on `embed/thin-slab-trace`. Review tier: single, FULL, letter S, because it moves expected verdicts.
+- **Out**: PR 9718's fix pass; the crossing search; the stuck junction; the rest ask's wiring (`embed/rest-ask-wired`, on PR 9718); the moving corner and the round hole measured again (`embed/moving-corner-remeasure`).
+- **Tracker**: `placement-decides-at-the-trims-certified-error-in-both-steps` closed (PR 9642 built it). The sphere against a torus waits on the stuck junction alone. `tier-3-keeps-no-run-for-the-embedding-question` is to be re-scoped against RESTFRONT's check 4.
