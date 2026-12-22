@@ -142,8 +142,7 @@ use super::{
     BernsteinSpans, ComposeError, CurveCertData, bern_mul_row, binom_row, to_bezier_spans_extra,
 };
 use crate::interval::certification::Certification;
-use crate::interval::{Interval, div_up, max_bound, norm_sq, norm_sup};
-use crate::real::Bounds;
+use crate::interval::{Interval, certified_hi, certified_lo, div_up, max_bound, norm_sq, norm_sup};
 
 // ---------------------------------------------------------------------
 // Data-in: the surface's structure + control net, in certification form
@@ -527,15 +526,19 @@ pub fn coefficient_norm_bound(num: [&[Interval]; 3], den: &[Interval]) -> f64 {
     if num.iter().any(|row| row.len() != den.len()) {
         return f64::NAN;
     }
-    let positive = den.iter().all(|d| d.is_certified() && d.lo() > 0.0);
-    let negative = den.iter().all(|d| d.is_certified() && d.hi() < 0.0);
+    let positive = den.iter().all(|&d| certified_lo(d) > 0.0);
+    let negative = den.iter().all(|&d| certified_hi(d) < 0.0);
     if !(positive || negative) {
         return f64::NAN;
     }
     den.iter()
         .enumerate()
         .map(|(k, d)| {
-            let floor = if positive { d.lo() } else { -d.hi() };
+            let floor = if positive {
+                certified_lo(*d)
+            } else {
+                -certified_hi(*d)
+            };
             div_up(norm_sup(&[num[0][k], num[1][k], num[2][k]]), floor)
         })
         .reduce(max_bound)
@@ -669,8 +672,7 @@ pub fn surface_curve_residual(
     // channel by it, laundering the refusal out of the SURFACE's
     // coefficients (the carrier's own would still carry it).
     let center: [f64; 3] = core::array::from_fn(|d| {
-        let c = carrier.coords[d][0];
-        if !c.is_certified() { f64::NAN } else { c.lo() }
+        certified_lo(carrier.coords[d][0])
     });
 
     // Homogeneous channels on the shared breaks, the weight channel

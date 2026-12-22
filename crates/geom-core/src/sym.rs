@@ -5841,7 +5841,7 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
         crate::Interval::from_certified(self)
     }
 
-    fn certified_bracket(self) -> Option<(f64, f64)> {
+    fn certified_bracket(self) -> Option<crate::Ends> {
         self.own_number().certified_bracket()
     }
 

@@ -89,8 +89,8 @@ impl ParamRange {
     /// ([`CertifiedEnclosure::certified_bracket`]): a NaI, an empty
     /// enclosure and a `Trv` one all refuse.
     pub fn certified(x: Interval) -> Option<Self> {
-        let (lo, hi) = x.certified_bracket()?;
-        Self::new(lo, hi)
+        let x = x.certified_bracket()?;
+        Self::new(x.lo(), x.hi())
     }
 
     /// The lower end.

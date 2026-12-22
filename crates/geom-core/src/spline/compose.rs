@@ -215,7 +215,7 @@ impl<'a> CurveCertData<'a> {
                 n.iter()
                     .zip(w)
                     .try_fold(None, |acc: Option<Interval>, (n, w)| {
-                        (w.lo() > 0.0).then(|| {
+                        w.ends().is_some_and(|w| w.lo() > 0.0).then(|| {
                             let ratio = *n / *w;
                             Some(acc.map_or(ratio, |a| Interval::hull(a, ratio)))
                         })
@@ -1346,11 +1346,11 @@ fn torus_by_span(
 }
 
 /// A bracket's middle: the `f64` control data a span's torus pose is read
-/// from ([`TorusPose::of`]). The pose's anchor is built from it, and the
+/// from ([`TorusPose::of`]), NaN where it has none. The pose's anchor is built from it, and the
 /// form is the same polynomial whichever pose and anchor are read.
 fn mid(x: Interval) -> f64 {
-    use crate::real::Bounds;
-    crate::mid_param(x.lo(), x.hi())
+    use crate::SpanLocate as _;
+    x.middle().unwrap_or(f64::NAN)
 }
 
 /// The exact-rational oracle the containment rows below compare against,

@@ -1033,7 +1033,9 @@ impl RingRefinement {
 /// licence of a rational net's hulls. The one spelling of that guard.
 #[must_use]
 pub fn certainly_positive(weights: &[Interval]) -> bool {
-    weights.iter().all(|w| w.is_certified() && w.lo() > 0.0)
+    weights
+        .iter()
+        .all(|w| w.ends().is_some_and(|w| w.lo() > 0.0))
 }
 
 /// A refined homogeneous channel `w·x` read back as `x`: the quotient by

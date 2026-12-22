@@ -195,7 +195,9 @@ pub trait SpanLocate: sealed::Sealed + Real {
     }
 
     /// The one `f64` this value locates by, or `None` when it is no
-    /// single point: poison, or an enclosure wider than a point.
+    /// single point: poison, an enclosure that does not certify (its ends
+    /// may meet where the value has none, as `√[−1, 0] = [0, 0]`'s do), or
+    /// one wider than a point.
     ///
     /// This is how knot values held in the scalar give the `f64` knot
     /// vector its value channel ([`super::Knots::new`]): the read the
@@ -313,14 +315,15 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// positivity a structure decision asks of a value (C6), such as a
     /// chord that is not empty or a parameter step that ascends. At a
     /// point scalar it is `value_channel() > 0.0`, so poison answers
-    /// `false`. At `Interval` it reads the bracket, as the locator does:
-    /// a wide value answers by its lower end. The wrappers answer by
+    /// `false`. At `Interval` a wide value answers by its lower end, and
+    /// one that does not certify answers `false`. The wrappers answer by
     /// their value part.
     ///
     /// `false` is "not every value", not "no value": a caller that
     /// branches on it rather than refusing tells a point or poison
     /// apart from a wide value first, since a wide value's members may
-    /// take both branches.
+    /// take both branches, and an answer it gives on the false branch
+    /// carries the value's refusal.
     fn structure_positive(self) -> bool {
         self.value_channel() > 0.0
     }

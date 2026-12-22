@@ -149,7 +149,7 @@ fn a_domain_clamp_refuses_on_the_decoration_in_a_default_build() {
         "the certified door refuses the same enclosure"
     );
     assert_eq!(
-        Interval::from_bounds(1.0, 4.0).sqrt().certified_bracket(),
+        Interval::from_bounds(1.0, 4.0).sqrt().certified_bracket().map(geom_core::Ends::pair),
         Some((1.0, 2.0)),
         "an in-domain sqrt certifies its exact bracket"
     );

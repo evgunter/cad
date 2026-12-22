@@ -402,7 +402,7 @@ pub fn norm_sup(v: &[Interval; 3]) -> f64 {
 #[must_use]
 pub fn div_down(num: f64, den: f64) -> f64 {
     let q = Interval::from_bounds(num, num) / Interval::from_bounds(den, den);
-    if q.is_certified() { q.lo() } else { num / den }
+    q.ends().map_or(num / den, crate::Ends::lo)
 }
 
 /// The larger of two `f64` bounds, `NaN` if either is: [`Real::max`] at
@@ -442,7 +442,7 @@ pub fn certified_lo(x: Interval) -> f64 {
 #[must_use]
 pub fn div_up(num: f64, den: f64) -> f64 {
     let q = Interval::from_bounds(num, num) / Interval::from_bounds(den, den);
-    if q.is_certified() { q.hi() } else { num / den }
+    q.ends().map_or(num / den, crate::Ends::hi)
 }
 
 /// `a + b` rounded UP — an upper bound on the real sum, which is what a
@@ -453,7 +453,7 @@ pub fn div_up(num: f64, den: f64) -> f64 {
 #[must_use]
 pub fn add_up(a: f64, b: f64) -> f64 {
     let s = Interval::from_bounds(a, a) + Interval::from_bounds(b, b);
-    if s.is_certified() { s.hi() } else { a + b }
+    s.ends().map_or(a + b, crate::Ends::hi)
 }
 
 impl Interval {
@@ -659,12 +659,10 @@ impl Real for Interval {
     fn register_equal(self, other: Self, _tol: Tol) -> crate::sym::SymRegistration {
         use crate::real::CertifiedEnclosure as _;
         use crate::sym::SymRegistration;
-        let (Some((a_lo, a_hi)), Some((b_lo, b_hi))) =
-            (self.certified_bracket(), other.certified_bracket())
-        else {
+        let Some((a, b)) = self.certified_bracket().zip(other.certified_bracket()) else {
             return SymRegistration::Unwitnessed;
         };
-        if a_hi >= b_lo && b_hi >= a_lo {
+        if a.hi() >= b.lo() && b.hi() >= a.lo() {
             SymRegistration::Witnessed
         } else {
             SymRegistration::Contradicted
@@ -766,7 +764,9 @@ impl Real for Interval {
             .iter()
             .flatten()
             .fold(Self::zero(), |acc, &x| acc + x.powi(2));
-        let eta = Real::sqrt(frobenius).hi();
+        // Every entry's width is formed from `η` and the row sums, so a
+        // refused entry anywhere refuses them all.
+        let eta = certified_hi(Real::sqrt(frobenius));
         let [u, v, w] = m;
         let cross = [
             u[1] * v[2] - u[2] * v[1],
@@ -774,7 +774,7 @@ impl Real for Interval {
             u[0] * v[1] - u[1] * v[0],
         ];
         let det = dot(cross, w);
-        if !(eta < 0.5 && det.lo() > 0.0) {
+        if !(eta < 0.5 && certified_lo(det) > 0.0) {
             let poison = Self::from_bounds(f64::NAN, f64::NAN);
             return Some([[poison; 3]; 3]);
         }
@@ -792,7 +792,7 @@ impl Real for Interval {
         // `(M·G)` column `j` is `Σₗ M_l · G_lj`, `M_l` column `l`.
         Some(core::array::from_fn(|j| {
             core::array::from_fn(|r| {
-                let rho = (lever * reach[r] * sums[j]).hi();
+                let rho = certified_hi(lever * reach[r] * sums[j]);
                 match (&gram, exact) {
                     // `m[j][r] − ½ Σₗ m[l][r]·g[l][j]`, exact: `−½·m` is
                     // exact (a power of two), and every product and sum an
@@ -940,7 +940,7 @@ impl Real for Interval {
         };
         let [big_a, big_b, d] = parts.map(|e| enclose_expansion(&e, 0.0));
         let rise = (big_a.powi(2) + big_b.powi(2)).sqrt() + d.abs();
-        if !(rise.is_certified() && Bounds::lo(rise) > 0.0) {
+        if !(certified_lo(rise) > 0.0) {
             return plain();
         }
         enclose_expansion(&squares, 0.0) / rise
@@ -951,7 +951,8 @@ impl Real for Interval {
     /// and `η ≥ |g|`, `v/|v| = v·(1 + g)^(−1/2) = v − ½·g·v + v·Σₖ₌₂ cₖgᵏ`,
     /// so each component `vᵢ` lies within `ρᵢ = |vᵢ|·(3/8)·η²/(1 − η)` of
     /// `(v − ½·g·v)ᵢ`, answered so with outward rounding (a zero component
-    /// stays zero); poisoned where `η` is not below one half.
+    /// stays zero); poisoned where `η` is not below one half, or a component
+    /// does not certify.
     ///
     /// Stated as points (a direction lifted from `f64`), `g` and each
     /// `vᵢ − ½·g·vᵢ` are exact expansions enclosed once, as in
@@ -970,7 +971,7 @@ impl Real for Interval {
             Some(gram) => enclose_expansion(gram, 0.0),
             None => v[0].powi(2) + v[1].powi(2) + v[2].powi(2) - Self::one(),
         };
-        let eta = Real::abs(g).hi();
+        let eta = certified_hi(Real::abs(g));
         if eta.is_nan() || eta >= 0.5 {
             return Some([Self::from_bounds(f64::NAN, f64::NAN); 3]);
         }
@@ -979,7 +980,7 @@ impl Real for Interval {
         let half = Self::from_f64(0.5);
         Some(core::array::from_fn(|i| {
             let x = v[i];
-            let rho = (Real::abs(x) * lever).hi();
+            let rho = certified_hi(Real::abs(x) * lever);
             match (&gram, exact) {
                 (Some(gram), Some(a)) => {
                     let mut w = crate::exact::Expansion::default();
@@ -1321,8 +1322,8 @@ impl crate::real::CertifiedEnclosure for Interval {
         None
     }
 
-    fn certified_bracket(self) -> Option<(f64, f64)> {
-        self.is_certified().then(|| (self.0.lo(), self.0.hi()))
+    fn certified_bracket(self) -> Option<crate::Ends> {
+        self.ends()
     }
 
     fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(record: C) -> C {
@@ -1445,8 +1446,7 @@ impl crate::spline::SpanLocate for Interval {
     }
 
     fn point_value(self) -> Option<f64> {
-        let (lo, hi) = (Bounds::lo(self), Bounds::hi(self));
-        (lo == hi && !lo.is_nan()).then_some(lo)
+        self.ends()?.point()
     }
 
     fn structure_bracket(self) -> Option<(f64, f64)> {
@@ -1455,7 +1455,7 @@ impl crate::spline::SpanLocate for Interval {
     }
 
     fn structure_positive(self) -> bool {
-        Bounds::lo(self) > 0.0 && !self.is_poison()
+        self.ends().is_some_and(|x| x.lo() > 0.0)
     }
 
     fn plain_constant(self) -> Option<f64> {
@@ -1512,7 +1512,7 @@ impl crate::spline::SpanLocate for Interval {
 impl Decide for Interval {
     fn enclosure_probe(self) -> Option<(f64, f64)> {
         use crate::real::CertifiedEnclosure as _;
-        self.certified_bracket()
+        self.certified_bracket().map(crate::Ends::pair)
     }
 
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {

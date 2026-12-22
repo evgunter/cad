@@ -1568,7 +1568,7 @@ fn stands_within(cell: Cell, other: &FaceRead<'_>, region: &mut Regions<'_>, ban
             .map(|turn| (lo + turn, hi + turn))
             .find(|&(lo, hi)| r0 <= lo && hi <= r1)
     };
-    let (Some(u), Some(v)) = (within(u, root.u), within(v, root.v)) else {
+    let (Some(u), Some(v)) = (within(u.pair(), root.u), within(v.pair(), root.v)) else {
         return f64::INFINITY;
     };
     if region.ask(other, (other.cell_on)(u, v)) != CellRegion::Inside {

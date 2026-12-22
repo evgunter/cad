@@ -3379,13 +3379,12 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         chart: &geom::NurbsSurface<T>,
     ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
         fn point<T: geom_core::CertifiedBounds>(x: T) -> f64 {
-            match x.certified_bracket() {
-                Some((lo, hi)) if lo == hi => lo,
-                _ => f64::NAN,
-            }
+            x.certified_bracket()
+                .and_then(geom_core::Ends::point)
+                .unwrap_or(f64::NAN)
         }
         fn above<T: geom_core::CertifiedBounds>(x: T) -> f64 {
-            x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi)
+            x.certified_bracket().map_or(f64::NAN, geom_core::Ends::hi)
         }
         Ok((
             crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::certified_points(chart))?,
@@ -3422,8 +3421,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         windows: &[crate::pcurve_cache::ChartWindow<T>],
         resolution: crate::offset_meters::CellResolution,
     ) -> Option<f64> {
-        let below = |x: T| x.certified_bracket().map_or(f64::NAN, |(lo, _)| lo);
-        let above = |x: T| x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi);
+        let below = |x: T| x.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo);
+        let above = |x: T| x.certified_bracket().map_or(f64::NAN, geom_core::Ends::hi);
         let hulls: Vec<_> = windows
             .iter()
             .map(|w| {

@@ -818,7 +818,7 @@ pub(crate) fn along_side<T: CertifiedBounds>(
             pcurve.control().iter().all(|p| {
                 read(p)
                     .certified_bracket()
-                    .is_some_and(|(lo, hi)| (lo - side).abs() <= h && (hi - side).abs() <= h)
+                    .is_some_and(|x| (x.lo() - side).abs() <= h && (x.hi() - side).abs() <= h)
             })
         })
     };

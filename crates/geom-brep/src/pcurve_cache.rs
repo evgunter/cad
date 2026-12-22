@@ -4487,7 +4487,9 @@ mod span_memo {
         let scalars = |k: &mut Vec<u64>, tag: u64, xs: &[Interval]| {
             k.extend([tag, len(xs.len())]);
             for x in xs {
-                let (lo, hi) = x.certified_bracket().unwrap_or((f64::NAN, f64::NAN));
+                let (lo, hi) = x
+                    .certified_bracket()
+                    .map_or((f64::NAN, f64::NAN), geom_core::Ends::pair);
                 k.extend([lo.to_bits(), hi.to_bits()]);
             }
         };
@@ -4990,7 +4992,7 @@ mod limb2_memo {
     /// NaN where it does not certify.
     fn end<T: CertifiedBounds>(x: T, hi: bool) -> f64 {
         x.certified_bracket()
-            .map_or(f64::NAN, |(lo, up)| if hi { up } else { lo })
+            .map_or(f64::NAN, |x| if hi { x.hi() } else { x.lo() })
     }
 
     /// A net's knot structure and every number it holds
@@ -19316,13 +19318,13 @@ mod limb2_memo_rows {
                 cuts,
             };
             let knots = n.knot_values().runs().flat_map(|(k, m)| {
-                core::iter::repeat_n(k.certified_bracket().map_or(f64::NAN, |(lo, _)| lo), m)
+                core::iter::repeat_n(k.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo), m)
             });
             let knots = KnotVector::clamped(knots.collect(), n.knot_values().degree()).unwrap();
             let weights: Vec<f64> = n
                 .weights()
                 .iter()
-                .map(|w| w.certified_bracket().map_or(f64::NAN, |(lo, _)| lo))
+                .map(|w| w.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo))
                 .collect();
             let channel = (&knots, &weights[..]);
             let computed = core::cell::Cell::new(false);

@@ -2513,14 +2513,14 @@ pub mod bounds_allowlist {
 pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// The bracket, or `None` if this value carries a domain violation.
     ///
-    /// `Some([lo, hi])` promises both things at once: the pair brackets
+    /// `Some` of the [`Ends`](crate::Ends) promises both things at once: they bracket
     /// every real the value stands for **and** the computation behind it
     /// was defined on the whole input box. `None` is the refusal, and it
     /// is a refusal rather than a NaN bracket on purpose — NaN would be
     /// indistinguishable from arithmetic poison and would travel silently
     /// through `f64` combinators (`f64::max` returns the non-NaN operand),
     /// whereas a `None` the caller must destructure cannot be ignored.
-    fn certified_bracket(self) -> Option<(f64, f64)>;
+    fn certified_bracket(self) -> Option<crate::Ends>;
 
     /// **This value's bracket, read as an `Interval`** (the lanes' bracket
     /// read, [`crate::scalar_map::Reads::read_brackets`]): at `f64` the
@@ -2790,8 +2790,8 @@ impl CertifiedEnclosure for f64 {
         None
     }
 
-    fn certified_bracket(self) -> Option<(f64, f64)> {
-        (!self.is_nan()).then_some((self, self))
+    fn certified_bracket(self) -> Option<crate::Ends> {
+        self.ends()
     }
 
     fn carried<C: Clone + Debug + Send + Sync + 'static>(record: C) -> C {

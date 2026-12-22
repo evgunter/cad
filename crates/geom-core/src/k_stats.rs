@@ -3117,7 +3117,7 @@ impl crate::real::CertifiedEnclosure for Probe {
         None
     }
 
-    fn certified_bracket(self) -> Option<(f64, f64)> {
+    fn certified_bracket(self) -> Option<crate::Ends> {
         crate::real::CertifiedEnclosure::certified_bracket(self.0)
     }
 

@@ -431,7 +431,7 @@ impl<T: Decide> Azimuth<T> {
             }
             let window = (reference - T::pi()).enclosure_hull(reference + T::pi());
             debug_assert!(!window.is_poison(), "an enclosure's window is no poison");
-            return window;
+            return self.carried(window);
         }
         let read = unlogged("F31", || {
             stable_azimuth_as(
@@ -445,6 +445,18 @@ impl<T: Decide> Azimuth<T> {
         Period::angle().near(read, reference)
     }
 
+    /// `answer`, an undirected reading's, as refused as the direction it
+    /// is read for: at points, itself; otherwise with a zero of the
+    /// components' own added, which moves no bound and carries their
+    /// refusal.
+    fn carried(self, answer: T) -> T {
+        if self.y.point_value().is_some() && self.x.point_value().is_some() {
+            answer
+        } else {
+            answer + (self.y + self.x) * T::zero()
+        }
+    }
+
     fn read_in_as(self, window: Window, row: &'static str, band: Band) -> T {
         // Poison first, as `near` reads it: a NaN or infinite component
         // names no direction, so it reads no angle rather than the chart's
@@ -454,7 +466,7 @@ impl<T: Decide> Azimuth<T> {
             return T::from_f64(f64::NAN);
         }
         if self.is_undirected() {
-            return T::zero();
+            return self.carried(T::zero());
         }
         match window {
             Window::Angle | Window::Latitude => {

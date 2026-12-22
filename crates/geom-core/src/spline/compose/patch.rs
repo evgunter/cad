@@ -162,6 +162,7 @@ impl PatchSpans {
     /// and where a product along a direction does not certify.
     pub fn cell_norm_inf(channels: [&Self; 3], su: usize, sv: usize) -> f64 {
         use crate::real::Bounds as _;
+        use crate::SpanLocate as _;
         let [a, b, c] = channels;
         if !a.aligned(b) || !a.aligned(c) || a.degree() != b.degree() || a.degree() != c.degree() {
             return f64::NAN;
@@ -181,7 +182,7 @@ impl PatchSpans {
         }
         let mids: Vec<[f64; 3]> = (0..na.len())
             .map(|k| {
-                core::array::from_fn(|i| crate::mid_param(blocks[i][k].lo(), blocks[i][k].hi()))
+                core::array::from_fn(|i| blocks[i][k].middle().unwrap_or(f64::NAN))
             })
             .collect();
         let dot = |p: &[f64; 3], q: &[f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
@@ -193,16 +194,16 @@ impl PatchSpans {
             let mut lo = f64::INFINITY;
             for ((x, y), z) in blocks[0].iter().zip(blocks[1]).zip(blocks[2]) {
                 let p = *x * n_iv[0] + *y * n_iv[1] + *z * n_iv[2];
-                if !p.is_certified() {
-                    // A product that does not certify reads nothing: the
-                    // whole reading refuses rather than skip it.
+                // A product that does not certify reads nothing: the
+                // whole reading refuses rather than skip it.
+                let Some(p) = p.ends() else {
                     return f64::NAN;
-                }
+                };
                 lo = lo.min(p.lo());
             }
-            if !len.is_certified() {
+            let Some(len) = len.ends() else {
                 return f64::NAN;
-            }
+            };
             let hi = len.hi();
             if lo > 0.0 && hi > 0.0 && hi.is_finite() {
                 crate::interval::div_down(lo, hi)
@@ -534,7 +535,7 @@ impl PatchSpans {
         let mut out = Vec::with_capacity(nw.len());
         for k in 0..nw.len() {
             let w = nw[k];
-            if !(w.is_certified() && w.lo() > 0.0) {
+            if !w.ends().is_some_and(|w| w.lo() > 0.0) {
                 return None;
             }
             out.push((crate::Vec3::new(na[k] / w, nb[k] / w, nc[k] / w), w));
@@ -578,7 +579,7 @@ impl PatchComposite {
         }
         let mut acc = Interval::refused();
         for (k, (nk, dk)) in n.iter().zip(d).enumerate() {
-            if !(dk.is_certified() && dk.lo() > 0.0) {
+            if !dk.ends().is_some_and(|d| d.lo() > 0.0) {
                 return Interval::refused();
             }
             let ratio = *nk / *dk;

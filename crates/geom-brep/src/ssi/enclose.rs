@@ -325,7 +325,7 @@ impl Box3 {
 /// is sound — it is only an entirely-negative radius that is refused.
 fn pad_interval<T: CertifiedEnclosure>(r: T) -> Interval {
     match r.certified_bracket() {
-        Some((_, hi)) => Interval::from_bounds(-hi, hi),
+        Some(r) => Interval::from_bounds(-r.hi(), r.hi()),
         None => Interval::refused(),
     }
 }
@@ -1818,7 +1818,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         let smooth = |k: &Knots<T>, r: ParamRange| {
             k.crease_values().iter().all(|c| {
                 c.certified_bracket()
-                    .is_some_and(|(lo, hi)| hi <= r.start() || lo >= r.end())
+                    .is_some_and(|c| c.hi() <= r.start() || c.lo() >= r.end())
             })
         };
         smooth(self.surface.knot_values_u(), w.u) && smooth(self.surface.knot_values_v(), w.v)
@@ -1832,7 +1832,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             r.start() == r.end()
                 && k.crease_values().iter().any(|c| {
                     c.certified_bracket()
-                        .is_none_or(|(lo, hi)| lo <= r.start() && r.start() <= hi)
+                        .is_none_or(|c| c.lo() <= r.start() && r.start() <= c.hi())
                 })
         };
         on(self.surface.knot_values_u(), w.u) || on(self.surface.knot_values_v(), w.v)

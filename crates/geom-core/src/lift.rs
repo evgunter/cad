@@ -26,7 +26,7 @@
 #[cfg(any(test, feature = "test-support"))]
 use crate::real::CertifiedBounds;
 use crate::real::{Bounds, CertifiedEnclosure};
-use crate::{Interval, Real};
+use crate::{Ends, Interval, Real};
 
 pub(crate) mod sealed {
     pub trait Sealed {}
@@ -143,15 +143,15 @@ impl sealed::Sealed for LowerEnd {}
 // positive, crosses only as a size, and a straddle has no image
 impl<T: Bounds> TryLift<T, f64> for LowerEnd {
     fn try_of(&self, x: T) -> Option<f64> {
-        let (lo, hi) = (x.lo(), x.hi());
-        (!lo.is_nan() && !(lo <= 0.0 && hi > 0.0)).then_some(lo)
+        x.ends()
+            .filter(|x| !(x.lo() <= 0.0 && x.hi() > 0.0))
+            .map(Ends::lo)
     }
 }
 
 impl<T: CertifiedEnclosure> TryLift<T, f64> for CertifiedPoint {
     fn try_of(&self, x: T) -> Option<f64> {
-        x.certified_bracket()
-            .and_then(|(lo, hi)| (lo == hi && !lo.is_nan()).then_some(lo))
+        x.certified_bracket().and_then(Ends::point)
     }
 }
 
@@ -271,7 +271,7 @@ impl sealed::Sealed for LowerEnds {}
 // sole-bounds: payload — a number's lower end as an f64, the stated rims' read at a point scalar
 impl<T: Bounds> Lift<T, f64> for LowerEnds {
     fn of(&self, x: T) -> f64 {
-        x.lo()
+        x.ends().map_or(f64::NAN, Ends::lo)
     }
 }
 
@@ -295,8 +295,7 @@ impl sealed::Sealed for Middles {}
 
 impl<T: crate::SpanLocate> Lift<T, f64> for Middles {
     fn of(&self, x: T) -> f64 {
-        x.structure_bracket()
-            .map_or(f64::NAN, crate::param::bracket_mid)
+        x.middle().unwrap_or(f64::NAN)
     }
 }
 
