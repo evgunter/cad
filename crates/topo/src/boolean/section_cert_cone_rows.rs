@@ -687,9 +687,9 @@ fn a_witness_on_a_plane_carrier_places_in_it() {
 /// **A witness off a plane face's carrier breaks the section's premise.**
 /// The witness is held on its carriers in band, so the plane door places
 /// a point's projection with no on-plane decision: `1 cm` above the top
-/// it would read `In`. The held point's own check stops it in a debug
-/// build, as at every held planar site; a release build has no check
-/// there, so this row runs in debug alone.
+/// it would read `In`. The held point's own check stops it, as at every
+/// held planar site, where debug assertions are on (the workspace's
+/// release profile keeps them), so the row runs only in those builds.
 #[cfg(debug_assertions)]
 #[test]
 #[should_panic(expected = "(read in band) reads")]

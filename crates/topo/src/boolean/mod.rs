@@ -288,6 +288,7 @@ pub(in crate::boolean) use carrier_pair::{CarrierUse, OneCarrierGlue};
 pub use carrier_pair::{
     PairUnread, PairVerdict, SameCarrier, carrier_pair_arm, carrier_pair_decided,
     carrier_pair_relation, cylinder_pair_data, flush_pair_relation, seated_pair_decided,
+    seated_planes_over_ball,
 };
 pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{
@@ -363,9 +364,11 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         }
         // The coincidences these names decide.
         "bool_vertex_face_side" => Coincide::VertexOnFace.subject(),
-        reduce::factored_crossing::FACTORED_PLANE_SIDE => Coincide::VertexOnCurvedFace.subject(),
+        reduce::factored_crossing::FACTORED_PLANE_SIDE
+        | reduce::factored_crossing::FACTORED_END_ON_PARTNER => {
+            Coincide::VertexOnCurvedFace.subject()
+        }
         reduce::factored_crossing::FACTORED_IN_BISECTOR => Coincide::EdgeOnCurvedFace.subject(),
-        reduce::PLANE_END_TANGENCY => Coincide::EdgeOnPlane.subject(),
         crate::vertex_section::VERTEX_SECTION_SIDE => Coincide::VertexOnSection.subject(),
         crate::vertex_section::VERTEX_SECTION_SINE
         | crate::vertex_section::VERTEX_SECTION_SINE_STRADDLE => {
@@ -4601,7 +4604,7 @@ pub enum BooleanError {
     ///   germ frame ([`BooleanError::GermFrameUnsupported`]).
     ///
     ///   **A wider dispatch sits beside it and must not be confused
-    ///   with it.** `join::pair_section_frame` — the pair-general
+    ///   with it.** `join::pair_section_straight` — the pair-general
     ///   SECTION-FRAME dispatch — names the plane×plane and the two
     ///   cones through one apex; every pair the section value builds is
     ///   matched on its section (`boolean::section_table`), not on a
@@ -4772,7 +4775,7 @@ pub enum BooleanError {
     /// surfaces: the section value lists each branch with no carrier, so
     /// the pair's germs ride the plane wall lane, and a germ whose frame
     /// the join reads is refused there, as the carry refuses the branch
-    /// (`join::face_pair_section_loops`, `join::section_unbuilt`).
+    /// (`join::face_pair_straight`, `join::section_unbuilt`).
     ///
     /// A limit: a section not built (row 2).
     GermSectionOpenConic {
@@ -4841,7 +4844,7 @@ pub enum BooleanError {
     /// join does not pick one by scan order. A precision limit (row
     /// 1(b)): the two lie within the band's zero along the germ line
     /// (`bool_join_nearest`, `bool_join_foot_travel`,
-    /// `bool_join_arc_travel`), so a tighter tolerance may part them.
+    /// `bool_join_line_travel`), so a tighter tolerance may part them.
     JoinPartnersTied,
     /// **Two germs' nearest pairs are decided equally near**, in a round
     /// where committing either first can move the matching
