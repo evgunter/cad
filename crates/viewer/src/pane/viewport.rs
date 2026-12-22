@@ -1181,6 +1181,21 @@ mod composed {
                 );
             }
         }
+        if let (Some(editor), Some(eval)) = (editor, session.evaluation()) {
+            let offered = session.hover().and_then(|over| editor.offered(over));
+            for pair in pairs.iter().chain(&offered) {
+                if let Some(gives) = pair.gives {
+                    edges.given[pair.role as usize].extend(marks::given(
+                        index,
+                        display,
+                        eval,
+                        session.tol(),
+                        &pair.what,
+                        gives,
+                    ));
+                }
+            }
+        }
         Composed { highlight, edges }
     }
 }

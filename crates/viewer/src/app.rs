@@ -20917,8 +20917,12 @@ mod properties_pane_tests {
             );
             assert_eq!(
                 held_at(&mut driven, RIGHT_CORNER),
-                [EdgeLane::PairFirst, EdgeLane::PairSecond],
-                "the corner is in the point's role, over the axis ending on it"
+                [
+                    EdgeLane::GivenSecond,
+                    EdgeLane::PairFirst,
+                    EdgeLane::PairSecond
+                ],
+                "the corner and its point are in the point's role, over the axis ending on it"
             );
         }
 
@@ -21138,6 +21142,186 @@ mod properties_pane_tests {
                 "{:?}",
                 driven.app.session.hover()
             );
+        }
+
+        /// The ring's spine radius, metres.
+        const RING: f64 = 0.02;
+
+        /// The ring's tube radius, metres.
+        const TUBE: f64 = 0.005;
+
+        /// **The placement editor open on a ring tube's copy, a fresh mate row
+        /// of `kind` focused.** The ring stands about the world's z axis.
+        fn ringing(kind: VarKind) -> Driven {
+            let tol = pncad::tolerance::witness();
+            let doc = pncad::document::Doc::empty_derived("ring", tol);
+            let (doc, ring) = crate::test_support::inserted(
+                &doc,
+                pncad::document::Node::Tube {
+                    major_radius: crate::test_support::len(RING),
+                    window: pncad::document::TubeWindow::Full,
+                    minor_radius: crate::test_support::len(TUBE),
+                },
+                tol,
+            );
+            let (doc, copy) = crate::test_support::placed(&doc, ring, tol);
+            let mut session = crate::session::DocSession::inline(doc, tol);
+            session.pump();
+            let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+            driven.quiet();
+            driven.app.tools.open(crate::tools::ToolKind::Place);
+            driven.select(Selection::Node(copy));
+            editor(&mut driven).add_mate(kind);
+            driven.quiet();
+            driven
+        }
+
+        /// A point on the top of the ring's tube, off its seams, on the side
+        /// the panels leave in view.
+        const RING_TOP: [f64; 3] = [RING * 0.96, RING * 0.28, TUBE];
+
+        /// The middle of the right block's top.
+        const RIGHT_TOP: [f64; 3] = [
+            RIGHT + CLEARANCE_SIDE / 2.0,
+            CLEARANCE_SIDE / 2.0,
+            CLEARANCE_HEIGHT,
+        ];
+
+        /// Hover where `world` is drawn, and what `lane` then holds.
+        fn drawn_over(driven: &mut Driven, world: [f64; 3], lane: EdgeLane) -> Vec<[f64; 3]> {
+            let at = window_pos_of(driven, world);
+            driven.hovered(at);
+            in_lane(driven, lane)
+        }
+
+        fn in_lane(driven: &Driven, lane: EdgeLane) -> Vec<[f64; 3]> {
+            let marks = driven.marks();
+            let ends = marks.edges().lane(lane).to_vec();
+            ends.iter().map(|end| end.map(f64::from)).collect()
+        }
+
+        /// **Hovering a ring's face draws the ring's own centre axis, past
+        /// both sides of it, before the click.**
+        ///
+        /// *Red if* the hover lights the face alone, or the line drawn is the
+        /// tube's own axis under the cursor (it is then off z).
+        #[test]
+        fn hovering_a_round_face_draws_the_axis_the_pick_would_give() {
+            let mut driven = ringing(VarKind::Axis);
+            let line = drawn_over(&mut driven, RING_TOP, EdgeLane::GivenFirst);
+            let [a, b] = line.as_slice() else {
+                panic!("one line: {line:?}");
+            };
+            for end in [a, b] {
+                assert!(
+                    end[0].hypot(end[1]) < RING * 1.0e-4,
+                    "on the ring's axis: {end:?}"
+                );
+            }
+            assert!(
+                a[2].min(b[2]) < -TUBE && a[2].max(b[2]) > TUBE,
+                "past both sides of the ring: {line:?}"
+            );
+        }
+
+        /// **A pick that would fill no seat draws nothing it would give**: a
+        /// ring has no plane.
+        ///
+        /// *Red if* the hover draws an entity's own axis whatever the kind.
+        #[test]
+        fn hovering_what_the_kind_does_not_read_draws_nothing_given() {
+            let mut driven = ringing(VarKind::Plane);
+            let given = drawn_over(&mut driven, RING_TOP, EdgeLane::GivenFirst);
+            assert!(
+                matches!(driven.app.session.hover(), Some(Hovered::Face(_))),
+                "the premise: the ring is hovered"
+            );
+            assert_eq!(given, Vec::<[f64; 3]>::new());
+        }
+
+        /// **Hovering a flat face under a plane mate draws a circle round it,
+        /// in its plane, and its normal standing out of the part.**
+        ///
+        /// *Red if* the plane is drawn on another face's, or its normal into
+        /// the solid.
+        #[test]
+        fn hovering_a_flat_face_draws_its_plane() {
+            let mut driven = siding(VarKind::Plane);
+            let given = drawn_over(&mut driven, RIGHT_TOP, EdgeLane::GivenFirst);
+            let flat = |end: &[f64; 3]| (end[2] - CLEARANCE_HEIGHT).abs() < CLEARANCE_SIDE * 1.0e-4;
+            let off: Vec<_> = given.iter().filter(|end| !flat(end)).collect();
+            let [tip] = off.as_slice() else {
+                panic!("the normal's tip alone is off the plane: {off:?}");
+            };
+            assert!(tip[2] > CLEARANCE_HEIGHT, "out of the part: {tip:?}");
+            assert!(
+                given
+                    .iter()
+                    .any(|end| end[0] > RIGHT + CLEARANCE_SIDE * 1.1),
+                "the circle goes round the face"
+            );
+        }
+
+        /// **Hovering a corner under a point mate draws the point.**
+        ///
+        /// *Red if* a vertex gives nothing, or is drawn as a line.
+        #[test]
+        fn hovering_a_corner_draws_its_point() {
+            let mut driven = siding(VarKind::Point);
+            let given = drawn_over(&mut driven, RIGHT_CORNER, EdgeLane::GivenSecond);
+            let [a, b] = given.as_slice() else {
+                panic!("one dot: {given:?}");
+            };
+            assert_eq!(a, b, "a leg of no length");
+            assert!((a[0] - RIGHT_CORNER[0]).abs() < CLEARANCE_SIDE * 1.0e-4);
+        }
+
+        /// **A seated row keeps drawing what its seat reads, in the pair's
+        /// colour**, with the pointer elsewhere.
+        ///
+        /// *Red if* the axis is drawn under the cursor alone.
+        #[test]
+        fn a_seated_row_keeps_drawing_the_axis_it_reads() {
+            let mut driven = ringing(VarKind::Axis);
+            click_on(&mut driven, RING_TOP);
+            driven.select(Selection::None);
+            driven.hovered(egui::Pos2::ZERO);
+            assert!(
+                driven.app.session.hover().is_none(),
+                "the premise: nothing is hovered"
+            );
+            let line = in_lane(&driven, EdgeLane::GivenFirst);
+            assert!(
+                line.len() == 2 && line.iter().all(|end| end[0].hypot(end[1]) < RING * 1.0e-4),
+                "the ring's axis: {line:?}"
+            );
+            // Another row in focus holds no seat to draw, and nothing is hovered.
+            editor(&mut driven).add_mate(VarKind::Plane);
+            driven.quiet();
+            assert_eq!(in_lane(&driven, EdgeLane::GivenFirst).len(), 0);
+        }
+
+        /// **Each kind's button says in its hover what the joint does.**
+        ///
+        /// *Red if* a kind's button has no hover, or two say the same.
+        #[test]
+        fn each_mate_kinds_button_says_what_the_joint_does() {
+            let mut driven = siding(VarKind::Plane);
+            let quiet = driven.quiet();
+            for (kind, label) in crate::placement::MATE_KINDS {
+                let does = crate::placement::kind_does(kind);
+                let (_, rect) = quiet
+                    .iter()
+                    .filter(|(run, _)| run == label)
+                    .min_by(|(_, a), (_, b)| a.top().total_cmp(&b.top()))
+                    .unwrap_or_else(|| panic!("a button says {label:?}"));
+                // Off the last button first, whose own hover is still up.
+                driven.hovered(egui::Pos2::ZERO);
+                let said = driven.hovered(rect.center());
+                let joined: Vec<&str> = said.iter().map(|(run, _)| run.as_str()).collect();
+                let joined = joined.join(" ").replace('\n', " ");
+                assert!(joined.contains(does), "{label}'s hover: {joined}");
+            }
         }
     }
 

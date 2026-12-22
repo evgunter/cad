@@ -1592,7 +1592,10 @@ impl ViewerBehavior<'_> {
                     edited.focus(at);
                 }
                 for (kind, label) in MATE_KINDS {
-                    if ui.selectable_label(row.kind() == kind, label).clicked() {
+                    let button = ui
+                        .selectable_label(row.kind() == kind, label)
+                        .on_hover_text(crate::placement::kind_does(kind));
+                    if button.clicked() {
                         edited.choose_kind(at, kind);
                     }
                 }

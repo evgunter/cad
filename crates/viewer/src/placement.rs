@@ -147,10 +147,10 @@ use std::sync::Arc;
 type Coord = pncad::document::Coord<Operand>;
 use pncad::select::{EntityKind, Resolution};
 
-use crate::marks::{PairRole, Paired, Referent};
+use crate::marks::{Gives, PairRole, Paired, Referent};
 use crate::pickindex::{PickKinds, PickedKind};
 use crate::session::select::resolves;
-use crate::session::{EdgeSelection, FaceSelection, Refusal, SessionOp, VertexSelection};
+use crate::session::{EdgeSelection, FaceSelection, Hovered, Refusal, SessionOp, VertexSelection};
 use crate::session::{PlaceTarget, PlacementBase};
 use crate::tree::{DrawnBody, HeldPick, PickedEntity};
 use crate::vocab::partial_mirror;
@@ -419,6 +419,16 @@ impl MateReading {
         }
     }
 
+    /// What the reading takes of the entity.
+    fn gives(self) -> Gives {
+        match (self.role, self.pose) {
+            (Some(_), _) => Gives::Direction,
+            (None, ReadPose::Plane) => Gives::Plane,
+            (None, ReadPose::Axis) => Gives::Axis,
+            (None, ReadPose::Point) => Gives::Point,
+        }
+    }
+
     /// The seat the pose's one read sits at, as the kernel states it.
     fn seat(self) -> SlotKind {
         match self.def(Operand::Var(VarId::WORLD)).reads().first() {
@@ -483,6 +493,17 @@ fn datum_role(kind: VarKind) -> Option<Option<pose::PoseRole>> {
         VarKind::Axis => Some(Some(pose::PoseRole::Z)),
         VarKind::Point => Some(Some(pose::PoseRole::Origin)),
         VarKind::Frame => Some(None),
+        _ => None,
+    }
+}
+
+/// **What a mate of `kind` takes of a datum** ([`datum_role`]); `None`
+/// for a frame, which its square already is.
+fn datum_gives(kind: VarKind) -> Option<Gives> {
+    match datum_role(kind)?? {
+        pose::PoseRole::Xy => Some(Gives::Plane),
+        pose::PoseRole::Z => Some(Gives::Axis),
+        pose::PoseRole::Origin => Some(Gives::Point),
         _ => None,
     }
 }
@@ -833,6 +854,28 @@ fn seat_asks(kind: VarKind, seat: MateSeat) -> &'static str {
     }
 }
 
+/// **What a mate of `kind` does to the two things it joins**, as the
+/// kind's button says it on hover.
+#[must_use]
+pub fn kind_does(kind: VarKind) -> &'static str {
+    match kind {
+        VarKind::Plane => {
+            "faces flush, or face to face: the part still slides and turns in that plane"
+        }
+        VarKind::Axis => {
+            "same axis, as a tube on a rod: the part still slides along it and turns about it"
+        }
+        VarKind::Point => "two points together, as a ball in a socket: the part still turns freely",
+        VarKind::Direction => {
+            "two directions lined up: the part still slides anywhere and turns about them"
+        }
+        VarKind::Frame => {
+            "same axis, and a point off it: two tubes butted end to end, with nothing left to move"
+        }
+        _ => "",
+    }
+}
+
 /// The role what `seat` of a mate of `kind` reads fills on the picture:
 /// a point the second, any other read the first.
 fn seat_pair(kind: VarKind, seat: MateSeat) -> PairRole {
@@ -983,26 +1026,31 @@ impl SeatReads {
         }
     }
 
-    /// **What the picture lights for the read, in `role`**: each entity on
-    /// its body and each datum read whole; of a frame through an axis and
-    /// a point, the point in the point's own role.
-    fn pairs(&self, role: PairRole, out: &mut Vec<Paired>) {
+    /// **What the picture lights for the read, in `role`, a seat taking
+    /// `gives` of it**: each entity on its body and each datum read whole;
+    /// of a frame through an axis and a point, each in its own role and
+    /// giving its own. Of any other construction the parts are lit and
+    /// what they give is not drawn: the pose is none of theirs.
+    fn pairs(&self, role: PairRole, gives: Option<Gives>, out: &mut Vec<Paired>) {
         match self {
             Self::Entities(names, Some(on)) => out.extend(names.iter().map(|name| Paired {
                 role,
                 what: Referent::Entity(name.clone(), *on),
+                gives,
             })),
             Self::Node(node) => out.push(Paired {
                 role,
                 what: Referent::Datum(*node),
+                gives,
             }),
             Self::Built(built, parts) => {
                 for (at, part) in parts.iter().enumerate() {
-                    let role = match (built, at) {
-                        (Built::Through, 1) => PairRole::Second,
-                        _ => role,
+                    let (role, gives) = match (built, at) {
+                        (Built::Through, 0) => (role, Some(Gives::Axis)),
+                        (Built::Through, _) => (PairRole::Second, Some(Gives::Point)),
+                        _ => (role, None),
                     };
-                    part.pairs(role, out);
+                    part.pairs(role, gives, out);
                 }
             }
             Self::Entities(_, None) | Self::Var(_) | Self::Unsaid => {}
@@ -3030,6 +3078,40 @@ impl PlacementEditor {
             .collect()
     }
 
+    /// **What a click on `over` would give the seat it fills**, in that
+    /// seat's role: the entity and what the focused row's kind takes of
+    /// it, or the kind a new row would have where none is focused. `None` where the click fills no
+    /// seat: no placement is open, it chooses the target, or no seat of
+    /// the kind reads it.
+    #[must_use]
+    pub fn offered(&self, over: &Hovered) -> Option<Paired> {
+        if self.draft.is_none() || self.picking_target {
+            return None;
+        }
+        let kind = self.active_kind();
+        let pick = match over {
+            Hovered::Face(face) => MatePick::from(face.clone()),
+            Hovered::Edge(edge) => MatePick::from(edge.clone()),
+            Hovered::Vertex(vertex) => MatePick::from(vertex.clone()),
+            Hovered::Datum(node) => {
+                return Some(Paired {
+                    role: seat_pair(kind, MateSeat::One),
+                    what: Referent::Datum(*node),
+                    gives: Some(datum_gives(kind)?),
+                });
+            }
+            Hovered::Profile(_) => return None,
+        };
+        let (seat, reading) = MateSeat::of(kind)
+            .iter()
+            .find_map(|&seat| Some((seat, MateReading::of(kind, seat, pick.entity())?)))?;
+        Some(Paired {
+            role: seat_pair(kind, seat),
+            what: Referent::Entity(pick.name().clone(), pick.on()),
+            gives: Some(reading.gives()),
+        })
+    }
+
     /// **The drawn vertices the focused row's empty point seats could
     /// take**: of `vertices`, those on a side with a seat that holds
     /// nothing and reads a vertex ([`MateReading::of`]). None while no
@@ -4070,20 +4152,39 @@ impl PlacementEditor {
     fn lights(&self, row: usize, seat: Option<MateSeat>, read: &SeatRead<'_>) -> Vec<Paired> {
         let kind = self.rows().get(row).map_or(self.kind, MateRow::kind);
         let role = seat_pair(kind, seat.unwrap_or(MateSeat::One));
-        let one = |what| vec![Paired { role, what }];
+        let gives = |entity| {
+            MateReading::of(kind, seat.unwrap_or(MateSeat::One), entity).map(MateReading::gives)
+        };
+        let datum = |node| {
+            vec![Paired {
+                role,
+                what: Referent::Datum(node),
+                gives: datum_gives(kind),
+            }]
+        };
         match read {
             SeatRead::Nothing => Vec::new(),
             SeatRead::OwnFrame => self
                 .door()
-                .map_or_else(Vec::new, |door| one(Referent::Datum(door.placement))),
-            SeatRead::Datum(node, _) => one(Referent::Datum(*node)),
+                .map_or_else(Vec::new, |door| datum(door.placement)),
+            SeatRead::Datum(node, _) => datum(*node),
             SeatRead::Picked(pick) => {
                 let pick = pick.pick();
-                one(Referent::Entity(pick.name().clone(), pick.on()))
+                vec![Paired {
+                    role,
+                    what: Referent::Entity(pick.name().clone(), pick.on()),
+                    gives: gives(pick.entity()),
+                }]
             }
             SeatRead::Written(reads) => {
                 let mut out = Vec::new();
-                reads.pairs(role, &mut out);
+                let whole = match reads {
+                    SeatReads::Entities(names, _) => {
+                        names.first().and_then(|name| gives(name.kind))
+                    }
+                    _ => datum_gives(kind),
+                };
+                reads.pairs(role, whole, &mut out);
                 out
             }
         }

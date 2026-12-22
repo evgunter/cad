@@ -791,6 +791,34 @@ pub(crate) fn read_off_cell<T: crate::mate::SolveScalar + geom_brep::ScalarLanes
     })
 }
 
+/// **The pose `kind` the entity `key` of `framed`'s body gives**, in the
+/// body's space: [`read_off_body`]'s answer, `None` where it refuses or
+/// where no definition of `kind` reads an entity of `key`'s kind.
+pub(crate) fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    framed: &crate::eval::Framed<T>,
+    key: names::EntityKey,
+    kind: VarKind,
+    tol: Tol,
+) -> Option<PoseValue<T>> {
+    let read = match kind {
+        K::Plane => PoseDef::<(), ()>::Plane { face: () },
+        K::Axis => PoseDef::Axis { of: () },
+        K::Point => PoseDef::Point { of: () },
+        _ => return None,
+    };
+    let admitted = read
+        .reads()
+        .iter()
+        .all(|(_, _, _, seat)| seat.selection_kind(key.kind()).is_some());
+    if !admitted {
+        return None;
+    }
+    let b = band(tol).ok()?;
+    let value = read_off_body(framed.body(), key, kind, b).ok()?;
+    let frame = framed.frame().clone();
+    Posed { value, frame }.in_its_space(b).ok()
+}
+
 /// [`read_off`]'s read of the entity `key` of `body`, in the body's
 /// coordinates.
 fn read_off_body<T: crate::mate::SolveScalar>(

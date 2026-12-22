@@ -1893,39 +1893,54 @@ impl PickIndex {
     }
 
     /// **Where the patch `id` is drawn**: the mean of its triangles'
-    /// corners, under the display map its part is drawn with
-    /// ([`Self::scene_marked`]) — the point a failure's callout stands
-    /// on ([`crate::marks::SiteMark::anchors`]). `None` for an id no
-    /// drawn part carries.
+    /// corners ([`Self::patch_corners`]) — the point a failure's callout
+    /// stands on ([`crate::marks::SiteMark::anchors`]). `None` for an id
+    /// no drawn part carries.
     pub fn patch_centre(&self, id: u32, display: &DisplayView) -> Option<Point3<f64>> {
-        let part = self.parts.iter().find(|part| {
-            !display.hides(part.node(), part.body())
-                && self
-                    .patches
-                    .in_target(part.node(), part.body())
-                    .contains(&id)
-        })?;
-        let ids = self.patches.in_target(part.node(), part.body());
-        let index = ids.iter().position(|&at| at == id)?;
-        let mesh = part.mesh();
-        let corners: Vec<Point3<f64>> = mesh
-            .patches
-            .get(index)?
-            .triangles
-            .iter()
-            .flatten()
-            .filter_map(|&i| mesh.positions.get(i as usize).copied())
-            .collect();
-        let n = corners.len() as f64;
-        let sum = corners.iter().fold([0.0; 3], |acc, p| {
-            [acc[0] + p.x, acc[1] + p.y, acc[2] + p.z]
+        mean(&self.patch_corners(id, display))
+    }
+
+    /// **The corners of the patch `id`'s triangles, where they are
+    /// drawn**, each as often as a triangle has it: under the display map
+    /// its part is drawn with ([`Self::scene_marked`]). Empty for an id no
+    /// drawn part carries.
+    pub fn patch_corners(&self, id: u32, display: &DisplayView) -> Vec<Point3<f64>> {
+        let found = self.parts.iter().find_map(|part| {
+            if display.hides(part.node(), part.body()) {
+                return None;
+            }
+            let ids = self.patches.in_target(part.node(), part.body());
+            Some((part, ids.iter().position(|&at| at == id)?))
         });
-        let centre = Point3::new(sum[0] / n, sum[1] / n, sum[2] / n);
-        let map = crate::scene::composed(
-            display.space_frame(part.node()).map(|frame| frame.affine()),
-            crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
-        );
-        (!corners.is_empty()).then(|| map.map_or(centre, |map| map.transform_point(centre)))
+        let Some((part, at)) = found else {
+            return Vec::new();
+        };
+        let mesh = part.mesh();
+        let drawn = placement(display, part);
+        mesh.patches
+            .get(at)
+            .into_iter()
+            .flat_map(|patch| patch.triangles.iter().flatten())
+            .filter_map(|&i| mesh.positions.get(i as usize).copied())
+            .map(drawn)
+            .collect()
+    }
+
+    /// **Every point of the drawn body `(node, body)`'s mesh, where it is
+    /// drawn**; empty where the picture does not draw it.
+    pub fn body_points(
+        &self,
+        node: RecipeNodeId,
+        body: u32,
+        display: &DisplayView,
+    ) -> Vec<Point3<f64>> {
+        if display.hides(node, body) {
+            return Vec::new();
+        }
+        self.part_of(node, body).map_or_else(Vec::new, |part| {
+            let drawn = placement(display, part);
+            part.mesh().positions.iter().map(|&at| drawn(at)).collect()
+        })
     }
 
     /// The nearest face a ray meets, as a stable name.
@@ -3228,6 +3243,15 @@ struct Candidate {
     segment: usize,
     pixel: [f64; 2],
     ends: [Point3<f64>; 2],
+}
+
+/// The mean of `points`; `None` of none.
+pub(crate) fn mean(points: &[Point3<f64>]) -> Option<Point3<f64>> {
+    let n = points.len() as f64;
+    let sum = points.iter().fold([0.0; 3], |acc, p| {
+        [acc[0] + p.x, acc[1] + p.y, acc[2] + p.z]
+    });
+    (!points.is_empty()).then(|| Point3::new(sum[0] / n, sum[1] / n, sum[2] / n))
 }
 
 /// Where a drawn part's geometry actually lands: its own coordinates,

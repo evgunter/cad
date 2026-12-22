@@ -23,6 +23,12 @@
 //!   are lit by the role each fills ([`Paired`], [`PairRole`]), one mark
 //!   on both bodies, and the vertices the next pick may name are dots
 //!   ([`Held::candidates`]);
+//! - [`given`] — **the plane, axis or point an entity gives the seat
+//!   that reads it** ([`Gives`]), drawn beside the entity: a cylinder's
+//!   wall lights as a wall, and what a mate takes of it is a line no part
+//!   of the wall. The pose is the evaluator's own read
+//!   ([`pncad::select::entity_pose`]), so what is drawn is what the mate
+//!   would equate;
 //! - [`stand_in_said`] — what a hover over a stand-in says: the node
 //!   with no value it stands in for. The stand-in's own tint is the
 //!   scene's (`SceneMesh::FLAG_STAND_IN`, read off
@@ -78,9 +84,13 @@
 
 use std::collections::BTreeSet;
 
+use editor_core::At;
 use editor_core::names::{CarriedAs, SegOrigin, VerbatimEdge, origin, verbatim_edge};
-use pncad::document::{Doc, Node, ProfileProgram, RecipeNodeId, StepId, VarId};
-use pncad::geom_core::Point3;
+use pncad::document::pose::PoseValue;
+use pncad::document::{
+    Doc, Evaluation, Node, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
+};
+use pncad::geom_core::{Point3, Real, Tol, Vec3};
 use pncad::prelude::{NameOrigin, ProfileEdgeRef, RoleSeg, StableName, attribute};
 
 use crate::display::DisplayView;
@@ -549,6 +559,23 @@ pub struct Paired {
     pub role: PairRole,
     /// What fills it.
     pub what: Referent,
+    /// What the role takes of it, drawn beside it ([`given`]); `None`
+    /// where it is taken whole.
+    pub gives: Option<Gives>,
+}
+
+/// **What a seat takes of the entity it reads.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gives {
+    /// A flat face's plane.
+    Plane,
+    /// A round face's or an edge's axis.
+    Axis,
+    /// A vertex, or a round face's or a circle's centre.
+    Point,
+    /// A flat face's normal, or a round face's or an edge's axis,
+    /// wherever it stands.
+    Direction,
 }
 
 /// **The picks a form or a tool HOLDS**: the second source of marks
@@ -663,7 +690,7 @@ pub fn compose(
     };
     let mut pair_faces = [[IdMap::NOTHING; PAIR_FACES]; PairRole::ALL.len()];
     let mut pair_legs = [const { Vec::new() }; PairRole::ALL.len()];
-    for Paired { role, what } in held.pairs {
+    for Paired { role, what, .. } in held.pairs {
         let at = *role as usize;
         let drawn = lit(index, display, what);
         pair_legs[at].extend(drawn.legs);
@@ -701,6 +728,167 @@ pub fn compose(
         ..edge_overlay(index, display, selection, hover)
     };
     (highlight, edges)
+}
+
+/// How many sides the circle of a plane is drawn with.
+const CIRCLE_SIDES: usize = 64;
+
+/// How far past the body an axis is drawn at each end, as a share of the
+/// body's reach along it and across it: enough that the axis of a solid
+/// part stands clear of it.
+const AXIS_OVERSHOOT: f64 = 0.25;
+
+/// **The plane, axis or point `what` gives a seat that takes `gives` of
+/// it, as legs** where the picture draws the body it is on: a plane as a
+/// circle round the face with its normal standing off it, an axis as a line
+/// past both ends of the body, a point as a dot, a direction as the line
+/// it runs along. Empty where `what` gives none, which the seat's read
+/// then refuses, and where the picture does not draw it.
+///
+/// `eval` is the evaluation `index` was built from.
+#[must_use]
+pub fn given(
+    index: &PickIndex,
+    display: &DisplayView,
+    eval: &Evaluation<f64>,
+    tol: Tol,
+    what: &Referent,
+    gives: Gives,
+) -> Vec<[f32; 3]> {
+    let (name, on) = match what {
+        Referent::Datum(node) => {
+            return datum_given(&index.drawn_outline(*node, display), gives);
+        }
+        Referent::Entity(name, on) => (name, *on),
+    };
+    let (node, body) = (on.node(), on.body());
+    // The variable the body is read through: a split's halves are two,
+    // each with names of its own.
+    let named = eval.named_outputs(node);
+    let at = match named.as_slice() {
+        [_] | [] => At::Node(node),
+        several => match several.get(body as usize) {
+            Some(&var) => At::Read(var),
+            None => return Vec::new(),
+        },
+    };
+    let map = display.display_map(node);
+    let point = |at: Point3<f64>| map.map_or(at, |map| map.transform_point(at));
+    let turn = |dir: Vec3<f64>| map.map_or(dir, |map| map.transform_vec(dir));
+    let pose = |kind| {
+        // standing-read: admitted — draws what a hovered or seated entity gives; one that does
+        // not read gives nothing to draw, and the placement states the refusal on its row
+        pncad::select::entity_pose(eval, at, name, kind, tol)
+            .ok()
+            .flatten()
+    };
+    let flat = || match pose(VarKind::Plane)? {
+        PoseValue::Plane { normal, .. } => Some(turn(normal.get())),
+        _ => None,
+    };
+    let line = || match pose(VarKind::Axis)? {
+        PoseValue::Axis(line) => Some((point(line.foot()), turn(line.dir().get()))),
+        _ => None,
+    };
+    let corners = || {
+        let (name, node, body) = (name.clone(), node, body);
+        drawn_patch(index, display, &FaceSelection { name, node, body })
+            .map_or_else(Vec::new, |id| index.patch_corners(id, display))
+    };
+    let axis = || {
+        line().map_or_else(Vec::new, |(foot, dir)| {
+            axis_legs(foot, dir, &index.body_points(node, body, display))
+        })
+    };
+    match gives {
+        Gives::Plane => flat().map_or_else(Vec::new, |normal| plane_legs(&corners(), normal, true)),
+        Gives::Axis => axis(),
+        Gives::Point => match pose(VarKind::Point) {
+            Some(PoseValue::Point { position }) if !display.hides(node, body) => {
+                dot(point(position))
+            }
+            _ => Vec::new(),
+        },
+        Gives::Direction => {
+            flat().map_or_else(axis, |normal| plane_legs(&corners(), normal, false))
+        }
+    }
+}
+
+/// [`given`] of a datum, off its drawing
+/// ([`crate::sketch::ShownDatum`]): its square, its x and y axes, and its
+/// z axis from its origin.
+fn datum_given(drawing: &[Vec<Point3<f64>>], gives: Gives) -> Vec<[f32; 3]> {
+    let (Some(square), Some([origin, tip])) = (
+        drawing.first(),
+        drawing
+            .last()
+            .and_then(|z| <[Point3<f64>; 2]>::try_from(z.as_slice()).ok()),
+    ) else {
+        return Vec::new();
+    };
+    match gives {
+        Gives::Plane => plane_legs(square, (tip - origin) * (1.0 / (tip - origin).norm()), true),
+        Gives::Axis | Gives::Direction => {
+            LegLane::of_polyline(&[origin - (tip - origin), tip + (tip - origin)]).into_segments()
+        }
+        Gives::Point => dot(origin),
+    }
+}
+
+/// A point as a leg of no length, which the renderer draws as a dot.
+fn dot(at: Point3<f64>) -> Vec<[f32; 3]> {
+    LegLane::of_polyline(&[at, at]).into_segments()
+}
+
+/// `normal` standing off the mean of `corners`, as long as they reach
+/// from it, and with `rim` the circle of that reach square to it.
+fn plane_legs(corners: &[Point3<f64>], normal: Vec3<f64>, rim: bool) -> Vec<[f32; 3]> {
+    let Some(centre) = crate::pickindex::mean(corners) else {
+        return Vec::new();
+    };
+    let reach = corners
+        .iter()
+        .map(|&at| (at - centre).norm())
+        .fold(0.0, f64::max);
+    let mut lane = LegLane::default();
+    if rim {
+        // Any direction off the normal turns to one in the plane.
+        let off = if normal.x.abs() < 0.5 {
+            Vec3::new(1.0, 0.0, 0.0)
+        } else {
+            Vec3::new(0.0, 1.0, 0.0)
+        };
+        let u = normal.cross(off);
+        let u = u * (reach / u.norm());
+        let v = normal.cross(u);
+        let round: Vec<Point3<f64>> = (0..=CIRCLE_SIDES)
+            .map(|i| {
+                let turn = core::f64::consts::TAU * i as f64 / CIRCLE_SIDES as f64;
+                centre + u * Real::cos(turn) + v * Real::sin(turn)
+            })
+            .collect();
+        lane.polyline(&round);
+    }
+    lane.leg(centre, centre + normal * reach);
+    lane.into_segments()
+}
+
+/// The line through `foot` along `dir`, past both ends of `body` by
+/// [`AXIS_OVERSHOOT`] of its reach.
+fn axis_legs(foot: Point3<f64>, dir: Vec3<f64>, body: &[Point3<f64>]) -> Vec<[f32; 3]> {
+    let (mut low, mut high, mut across) = (f64::INFINITY, f64::NEG_INFINITY, 0.0_f64);
+    for &at in body {
+        let along = (at - foot).dot(dir);
+        low = low.min(along);
+        high = high.max(along);
+        across = across.max(((at - foot) - dir * along).norm());
+    }
+    if low > high {
+        return Vec::new();
+    }
+    let past = (high - low).max(across) * AXIS_OVERSHOOT;
+    LegLane::of_polyline(&[foot + dir * (low - past), foot + dir * (high + past)]).into_segments()
 }
 
 /// What a [`Referent`] lights: a patch, or legs.
@@ -883,6 +1071,10 @@ pub struct EdgeOverlay {
     /// **The vertices the next pick may name** ([`Held::candidates`]),
     /// each a leg of no length: a dot (`crate::gpu`).
     pub candidates: Vec<[f32; 3]>,
+    /// **What each role takes of the entities lit in it** ([`given`]), and
+    /// what the next pick would give it, a lane per role in
+    /// [`PairRole::ALL`]'s order.
+    pub given: [Vec<[f32; 3]>; PairRole::ALL.len()],
     /// **Segments that are not in the document at all**: the
     /// wireframe of something a form is composing, in the same
     /// line-list shape as the marks above.
@@ -953,6 +1145,8 @@ vocabulary! {
     ///   under the marks: they are choices, and a mark is a choice made.
     /// - A pair's roles are over a held set, the point over the axis it
     ///   may lie on, so both seats of a frame mate show where they meet.
+    /// - What a role takes is under the entity it is taken of, whose
+    ///   mark is the wider.
     /// - The marks of a pick are last, in [`Held`]'s precedence: a mark
     ///   is the answer to "which one is that", and it is worthless where
     ///   something else covers it.
@@ -970,6 +1164,10 @@ vocabulary! {
         Site,
         /// [`EdgeOverlay::held`].
         Held,
+        /// [`EdgeOverlay::given`] of [`PairRole::First`].
+        GivenFirst,
+        /// [`EdgeOverlay::given`] of [`PairRole::Second`].
+        GivenSecond,
         /// [`EdgeOverlay::candidates`].
         Candidate,
         /// [`EdgeOverlay::pairs`] of [`PairRole::First`].
@@ -1012,6 +1210,8 @@ impl EdgeOverlay {
             EdgeLane::Preview => &self.preview,
             EdgeLane::Site => &self.site,
             EdgeLane::Held => &self.held,
+            EdgeLane::GivenFirst => &self.given[PairRole::First as usize],
+            EdgeLane::GivenSecond => &self.given[PairRole::Second as usize],
             EdgeLane::Candidate => &self.candidates,
             EdgeLane::PairFirst => &self.pairs[PairRole::First as usize],
             EdgeLane::PairSecond => &self.pairs[PairRole::Second as usize],
@@ -1037,6 +1237,8 @@ impl EdgeOverlay {
             | EdgeLane::Construction
             | EdgeLane::Preview
             | EdgeLane::Site
+            | EdgeLane::GivenFirst
+            | EdgeLane::GivenSecond
             | EdgeLane::Candidate
             | EdgeLane::PairFirst
             | EdgeLane::PairSecond => false,
@@ -1148,6 +1350,7 @@ pub fn edge_overlay(
         held_probed: false,
         pairs: Default::default(),
         candidates: Vec::new(),
+        given: Default::default(),
         preview: Vec::new(),
         construction: Vec::new(),
         profiles: Vec::new(),

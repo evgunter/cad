@@ -234,7 +234,9 @@ struct Uniforms {
     /// **Each edge lane's style**, indexed by the lane's code
     /// ([`lane_code`]): half the line's width in physical pixels in
     /// `x`, its opacity in `y`, its hollow fraction in `z`
-    /// ([`LaneStyle::hollow`]); `w` is padding.
+    /// ([`LaneStyle::hollow`]), and in `w` half its dot's side
+    /// where it shows through the solid, else zero
+    /// ([`LaneStyle::through`]).
     ///
     /// Per lane because the lanes are not equally loud on purpose
     /// ([`lane_style`]), and in physical pixels because the width is
@@ -400,9 +402,11 @@ fn lane_colour_wgsl(lane: EdgeLane) -> &'static str {
         EdgeLane::Selected => "tint(base, uniforms.selected)",
         EdgeLane::Hovered => "tint(base, uniforms.hovered)",
         EdgeLane::Held => "tint(base, uniforms.held)",
-        EdgeLane::PairFirst => "tint(base, uniforms.pair[0])",
+        EdgeLane::PairFirst | EdgeLane::GivenFirst => "tint(base, uniforms.pair[0])",
         // A candidate is what the point seat may take, in its mark.
-        EdgeLane::PairSecond | EdgeLane::Candidate => "tint(base, uniforms.pair[1])",
+        EdgeLane::PairSecond | EdgeLane::GivenSecond | EdgeLane::Candidate => {
+            "tint(base, uniforms.pair[1])"
+        }
         EdgeLane::Site => "tint(base, uniforms.site)",
         // A failed profile's loops stand in for what it did not make,
         // in the mark a stand-in body wears, over the same base.
@@ -463,6 +467,11 @@ struct LaneStyle {
     /// left undrawn, in `[0, 1)`: `0` is a solid line, and anything
     /// above draws two rails with a gap between them.
     hollow: f32,
+    /// For a lane that shows through the solid, as an axis inside its
+    /// part must, half the side of the dot a segment with no length on
+    /// screen is, in POINTS: such a lane's line is too thin for a dot of
+    /// its own width to be seen. `None` for a lane the solid hides.
+    through: Option<f32>,
 }
 
 /// **Half the width of a mark, a profile or a preview, in POINTS** —
@@ -511,6 +520,15 @@ const PAIR_EDGE_HALF_WIDTH_POINTS: f32 = 2.5;
 /// enough that the corners of a small part stay apart.
 const CANDIDATE_HALF_WIDTH_POINTS: f32 = 3.0;
 
+/// **Half the width of what a seat takes of an entity, in points**
+/// ([`crate::marks::given`]): thinner than any mark, since it is no part
+/// of the body.
+const GIVEN_HALF_WIDTH_POINTS: f32 = 0.75;
+
+/// **Half the side of the dot a given point is, in points**, and of the
+/// one a given axis seen end-on is ([`LaneStyle::through`]).
+const GIVEN_POINT_HALF_WIDTH_POINTS: f32 = 3.0;
+
 /// How much of a held edge's width is the gap between its rails.
 const HELD_EDGE_HOLLOW: f32 = 0.5;
 
@@ -547,33 +565,45 @@ const _: () = assert!(
 /// failure's site is wider still, a solid band the picks are drawn
 /// inside ([`SITE_EDGE_HALF_WIDTH_POINTS`]). A pair's first role is
 /// hollow and its second solid, so the two are told apart without their
-/// colours (`crate::marks::PairRole`).
+/// colours (`crate::marks::PairRole`). What a seat takes of an entity is
+/// a thin line shown through the solid ([`GIVEN_HALF_WIDTH_POINTS`]).
 fn lane_style(lane: EdgeLane) -> LaneStyle {
     match lane {
         EdgeLane::Held => LaneStyle {
             half_width_points: HELD_EDGE_HALF_WIDTH_POINTS,
             opacity: 1.0,
             hollow: HELD_EDGE_HOLLOW,
+            through: None,
         },
         EdgeLane::PairFirst => LaneStyle {
             half_width_points: PAIR_EDGE_HALF_WIDTH_POINTS,
             opacity: 1.0,
             hollow: HELD_EDGE_HOLLOW,
+            through: None,
         },
         EdgeLane::PairSecond => LaneStyle {
             half_width_points: PAIR_EDGE_HALF_WIDTH_POINTS,
             opacity: 1.0,
             hollow: 0.0,
+            through: None,
         },
         EdgeLane::Candidate => LaneStyle {
             half_width_points: CANDIDATE_HALF_WIDTH_POINTS,
             opacity: 1.0,
             hollow: 0.0,
+            through: None,
+        },
+        EdgeLane::GivenFirst | EdgeLane::GivenSecond => LaneStyle {
+            half_width_points: GIVEN_HALF_WIDTH_POINTS,
+            opacity: 1.0,
+            hollow: 0.0,
+            through: Some(GIVEN_POINT_HALF_WIDTH_POINTS),
         },
         EdgeLane::Site => LaneStyle {
             half_width_points: SITE_EDGE_HALF_WIDTH_POINTS,
             opacity: 1.0,
             hollow: 0.0,
+            through: None,
         },
         EdgeLane::Profile
         | EdgeLane::StandIn
@@ -584,6 +614,7 @@ fn lane_style(lane: EdgeLane) -> LaneStyle {
             half_width_points: EDGE_MARK_HALF_WIDTH_POINTS,
             opacity: 1.0,
             hollow: 0.0,
+            through: None,
         },
     }
 }
@@ -1613,7 +1644,7 @@ impl ViewportCallback {
                     style.half_width_points * self.pixels_per_point,
                     style.opacity,
                     style.hollow,
-                    0.0,
+                    style.through.unwrap_or(0.0) * self.pixels_per_point,
                 ]
             }),
         }
@@ -1787,7 +1818,8 @@ struct Uniforms {
     // Rust `Uniforms`.
     screen: vec4<f32>,
     // Per edge lane, by lane code: half width in physical pixels (x),
-    // opacity (y) and hollow fraction (z).
+    // opacity (y), hollow fraction (z) and, for a lane shown through the
+    // solid, half its dot's side in physical pixels (w; else 0).
     edge_lanes: array<vec4<f32>, {{EDGE_LANES}}>,
 };
 
@@ -2003,9 +2035,14 @@ fn vs_edge(
     // divide the rasterizer is about to apply — which is what makes
     // the width constant on screen rather than in world units.
     let lane = mark & {{EDGE_LANE_MASK}}u;
-    let offset = (normal * side + direction * outward) * uniforms.edge_lanes[lane].x / half_viewport;
+    let through = uniforms.edge_lanes[lane].w;
+    let half_width = select(uniforms.edge_lanes[lane].x, through, outward != 0.0 && through > 0.0);
+    let offset = (normal * side + direction * outward) * half_width / half_viewport;
     var out: EdgeOut;
-    out.clip_position = vec4<f32>(clip.xy + offset * clip.w, clip.z, clip.w);
+    // A lane shown through the solid lies on the near plane, which in
+    // reversed depth is z = w.
+    let depth = select(clip.z, clip.w, through > 0.0);
+    out.clip_position = vec4<f32>(clip.xy + offset * clip.w, depth, clip.w);
     out.mark = mark;
     out.across = vec2<f32>(side * clip.w, clip.w);
     return out;
@@ -2239,6 +2276,20 @@ mod tests {
         );
     }
 
+    /// **What a seat takes of an entity shows through the solid, and
+    /// nothing else does**: an axis stands inside the part it is the axis
+    /// of.
+    ///
+    /// *Red if* a given lane is hidden by its own body, or a mark on a
+    /// body is drawn through it.
+    #[test]
+    fn what_a_seat_takes_alone_shows_through_the_solid() {
+        for lane in EdgeLane::DRAW_ORDER {
+            let given = matches!(lane, EdgeLane::GivenFirst | EdgeLane::GivenSecond);
+            assert_eq!(lane_style(lane).through.is_some(), given, "{lane:?}");
+        }
+    }
+
     /// **A failure's site is a band a pick shows inside**: wider than
     /// the hovered and selected marks drawn over it, so a picked site
     /// edge reads as picked down its middle and the site shows either
@@ -2301,6 +2352,7 @@ mod tests {
             hovered_probed: false,
             held: segment(3.0),
             candidates: segment(3.25),
+            given: [segment(3.1), segment(3.2)],
             pairs: [segment(3.5), segment(3.75)],
             held_refused: None,
             held_probed: false,

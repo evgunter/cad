@@ -2926,6 +2926,18 @@ leaves its entity in the seat's mark and not in the selection's. The
 mark is a list of entities, each with its role (`marks::Paired`), and
 knows nothing of mates.
 
+**What a relation takes of an entity is drawn beside it**
+(`marks::given`): a mate equates a plane, an axis, a point or a
+direction, which no part of the body is, so lighting a tube's wall does
+not say which axis it reads. A plane is a circle round its face with the
+normal standing off it, an axis a line past both ends of the body, a
+point a dot, each thin and seen through the solid. The pose drawn is the
+evaluator's own read of the entity (`pncad::select::entity_pose`), so
+the line is the one the mate equates: a ring's or an elbow's wall gives
+the axis the whole ring turns about, and the tube's own axis at one end
+is its end rim's. It is drawn in its role's mark, for a seated entity
+and, before the click, for the one under the cursor.
+
 A failed profile stands in the same way, as the loops it writes: they
 are drawn where the document puts them, in the stand-in mark, as far as
 they got where a step itself failed, with the failing place lit and the
@@ -3120,7 +3132,12 @@ in words; an empty seat says what fills it (`point: pick a corner or the
 end of an edge`). **The focused row's seats are lit on their bodies**
 (`PlacementEditor::pairs`): what `on` and `to` read at one seat in one
 mark, a point in the other, so what is brought together wears one
-colour on both bodies ("What the picture shows"). While a focused row
+colour on both bodies ("What the picture shows"), with the plane, axis
+or point each gives drawn beside it. **Hovering an entity draws what a
+click on it would give** (`PlacementEditor::offered`), under the focused
+row's kind or, with none focused, the kind a new row would have; an
+entity the kind does not read draws nothing. A kind's button says in its
+hover what the joint does (`placement::kind_does`). While a focused row
 has an empty seat a vertex can fill, the vertices of that seat's side
 are drawn as dots (`PlacementEditor::point_candidates`) and picked from
 `SEAT_VERTEX_PICK_RADIUS_PX`. **Each change is offered live**: a pick seated, a kind or

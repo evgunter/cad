@@ -304,6 +304,39 @@ pub fn edge_frame<T: topo::AtRestPolicy + Decide>(
     read(ev, at.into(), name, readback::edge_pose)
 }
 
+/// **Which plane, axis or point does the entity I selected give?** —
+/// what a pose definition of `kind` reading it alone
+/// ([`crate::pose::PoseDef::Plane`], [`crate::pose::PoseDef::Axis`],
+/// [`crate::pose::PoseDef::Point`]) evaluates to, by the evaluator's own
+/// read, in the space of the variable `at` names. `None` where the
+/// entity gives no such pose: a face on a curved carrier has no plane,
+/// a plane no axis.
+///
+/// What an authoring surface shows of a pick before it is written: the
+/// pose drawn is the pose the written definition has.
+///
+/// # Errors
+///
+/// As [`face_frame`], for a name of any kind but a whole body's.
+pub fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    ev: &Evaluation<T>,
+    at: impl Into<crate::At>,
+    name: &StableName,
+    kind: crate::VarKind,
+    tol: geom_core::Tol,
+) -> Result<Option<crate::pose::PoseValue<T>>, InterrogateError> {
+    let (var, table) = table_at(ev, at)?;
+    let keyed = match name.kind {
+        EntityKind::Face => key_in::<topo::FaceKey>(table, name).map(|(i, k)| (i, k.entity())),
+        EntityKind::Edge => key_in::<topo::EdgeKey>(table, name).map(|(i, k)| (i, k.entity())),
+        EntityKind::Vertex => key_in::<topo::VertexKey>(table, name).map(|(i, k)| (i, k.entity())),
+        EntityKind::Body => return Err(InterrogateError::WholeBody),
+    };
+    let (index, key) = keyed.map_err(|refusal| refusal.at(name.kind))?;
+    let body = ev.read_body(var, index)??;
+    Ok(crate::eval::entity_pose(body, key, kind, tol))
+}
+
 /// **What kind of carrier is the edge I selected?** — the named
 /// edge's [`CurveKind`] tag, as of THIS evaluation, through the same
 /// node ladder [`edge_frame`] walks, and [`face_carrier_kind`]'s
