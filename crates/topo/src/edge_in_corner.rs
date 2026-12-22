@@ -103,7 +103,7 @@ fn along<T: geom_brep::ScalarLanes>(
     (vertex, (face, out, back)): (VertexKey, Corner),
     side: &Leaving<T>,
     band: Band,
-) -> Option<Result<EdgeAlongFace<T>, TieRefused>> {
+) -> Option<Result<EdgeAlongFace, TieRefused>> {
     let bounds = |he| body.face_of_half_edge(he) == Some(face);
     if bounds(side.he) || crate::validate::mate(body, side.he).is_some_and(bounds) {
         return None;
@@ -159,7 +159,7 @@ pub(crate) fn read<T: Decide>(
     (face, normal, section): (FaceKey, geom_core::Vec3<T>, T),
     (arm, reach): (Lever<T>, Lever<T>),
     band: Band,
-) -> Result<EdgeAlongFace<T>, TieRefused> {
+) -> Result<EdgeAlongFace, TieRefused> {
     let kappa_rel = side.bend.dot(normal) - section;
     if !geom_core::Real::is_bounded(kappa_rel) {
         return Err(TieRefused::Unread);
@@ -174,15 +174,12 @@ pub(crate) fn read<T: Decide>(
         band,
     );
     match decided.map(|d| d.sign) {
-        Ok(Sign::Positive | Sign::Negative) => Ok(EdgeAlongFace {
+        Ok(sign @ (Sign::Positive | Sign::Negative)) => Ok(EdgeAlongFace {
             side: side.he,
             edge: side.edge,
             from_start: side.from_start(),
             face,
-            ray: side.dir,
-            normal,
-            kappa_rel,
-            arm,
+            outward: sign == Sign::Positive,
         }),
         Ok(Sign::Zero) => Err(TieRefused::Narrow(TieGap::Zero)),
         Err(diag) => Err(TieRefused::InBand(diag)),
@@ -208,7 +205,7 @@ mod rows {
     use crate::tied_vertex::{Leaving, TieGap, TieRefused, leaving};
     use crate::{Body, EdgeAlongFace, Tier3Facts};
     use geom_core::interval::Interval;
-    use geom_core::{Band, Bounds, Lever, Point3, Tol, Vec3};
+    use geom_core::{Band, Lever, Point3, Tol, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -239,7 +236,7 @@ mod rows {
         dir: [f64; 3],
         bend: [f64; 3],
         extent: f64,
-    ) -> Option<Result<EdgeAlongFace<T>, TieRefused>> {
+    ) -> Option<Result<EdgeAlongFace, TieRefused>> {
         fn built<T: crate::props::AtRestPolicy>(x: f64) -> Body<T> {
             crate::test_support_fixtures::brick::<T>(
                 (0.0, x),
@@ -299,26 +296,22 @@ mod rows {
     const INSIDE: [f64; 3] = [1.0, 1.0, 0.0];
 
     /// **An edge along the floor inside its corner is decided off it,
-    /// whichever side it bends to**: kept with `κ_rel` toward the floor's
-    /// outward normal `−z`, its sign the side. At both scalars. Red if the
-    /// reading drops the sign or reads about another normal.
+    /// whichever side it bends to**: kept with its side, about the floor's
+    /// outward normal `−z`. At both scalars. Red if the reading drops the
+    /// sign or reads about another normal.
     #[test]
     fn an_edge_bending_clear_of_the_face_is_kept_with_its_side() {
-        fn at<T: crate::props::AtRestPolicy>(what: &str, ends: impl Fn(T) -> [f64; 2]) {
-            for kappa in [2.0, -2.0] {
-                let got = read::<T>(1.0, INSIDE, [0.0, 0.0, kappa], 1.0);
+        fn at<T: crate::props::AtRestPolicy>(what: &str) {
+            for up in [2.0, -2.0] {
+                let got = read::<T>(1.0, INSIDE, [0.0, 0.0, up], 1.0);
                 let Some(Ok(fact)) = got else {
-                    panic!("{what}, κ {kappa}: {got:?}");
+                    panic!("{what}, bend {up}: {got:?}");
                 };
-                let read = ends(fact.kappa_rel());
-                assert!(
-                    read.iter().all(|end| (end + kappa).abs() < 1e-9),
-                    "{what}: {read:?}"
-                );
+                assert_eq!(fact.outward(), up < 0.0, "{what}, bend {up}");
             }
         }
-        at::<f64>("f64", |x| [x, x]);
-        at::<Interval>("interval", |x| [x.lo(), x.hi()]);
+        at::<f64>("f64");
+        at::<Interval>("interval");
     }
 
     /// **An edge off the face, outside the corner, or along its rim is not

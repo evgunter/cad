@@ -167,6 +167,15 @@ fn quartic(dip: f64) -> Edge {
     }
 }
 
+/// The quartic `z = x⁴/100`, flat to third order at the origin.
+fn flat_at_the_vertex() -> Edge {
+    Edge {
+        degree: 4,
+        interior: Vec::new(),
+        heights: vec![0.0, 0.0, 0.0, 0.0, 2.56],
+    }
+}
+
 /// The parabola through the origin and `(end, at_end)`, with
 /// `(x − end)²/10` added past `x = end`: a hug of the floor `end` long that
 /// bends one way throughout.
@@ -390,6 +399,26 @@ fn a_blade_whose_edge_bends_clear_of_the_floor_passes_tier_3() {
         matches!(
             errors.as_slice(),
             [topo::ValidationError::EmbeddingUncertified { .. }]
+        ),
+        "{errors:?}"
+    );
+}
+
+/// **A blade whose edge parts from the floor only past second order is
+/// refused by tier 3**: `z = x⁴/100`, whose bend at the vertex is zero and
+/// which stands 2.56 m clear at its end. The proof reads orders one and two
+/// (`docs/DESIGN.md` `[topology.tiers]`), so the side is not decided there.
+/// Red if tier 3 passes an edge along a face with no fact of it.
+#[test]
+fn a_blade_that_parts_past_second_order_is_refused_by_tier_3() {
+    let errors = refused(flat_at_the_vertex());
+    assert!(
+        matches!(
+            errors.as_slice(),
+            [topo::ValidationError::EdgeAlongFaceUnread {
+                cause: topo::TieRefused::Narrow(topo::TieGap::Zero),
+                ..
+            }]
         ),
         "{errors:?}"
     );

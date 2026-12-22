@@ -32,16 +32,18 @@ A no-tie edge lying within 0.0001 ε of a face for 3 m from the shared vertex is
 
 ## Fixed (2026-12-22, `embedgate/edge-in-a-corner`)
 
-`crates/topo/src/edge_in_corner.rs`, run after the tied vertices, reads each edge leaving a vertex against each face with a corner there that the edge does not bound. It keeps an `EdgeAlongFace` (`Tier3Facts::edges_along`) where the bend is decided, and refuses `EdgeAlongFaceUnread { vertex, edge, face, cause }` where it is not.
+`crates/topo/src/edge_in_corner.rs`, run after the tied vertices, reads each edge leaving a vertex against each face with a corner there that the edge does not bound. It keeps an `EdgeAlongFace` (`Tier3Facts::edges_along`) where the bend is decided, and refuses `EdgeAlongFaceUnread { vertex, edge, face, cause }` where it is not. The fact holds the edge, the face and the side, no arm and no run, as Ev approved on `[ev]` PR 9070.
 
 - **Whether the edge is tangent** is the sine of its ray off the face's tangent plane, at the edge's own extent. A corner's short side does not shorten that lever: levered there, an edge at 5° beside a side a few ε long read as tangent.
 - **Its bend** is the edge's curvature toward the face's normal less the face's section along the ray, as a sagitta at the shortest of the edge's extent and the corner's two sides', from below and from above.
 - **An edge lying on the face** over its span is a coincidence, not a tangency: nothing is kept and nothing refused, and the gate reads its record.
 
-Rows: both signs kept, the hug refused at zero and in band (`edge_in_corner::rows`, both scalars); the flat hugger at `1e-4` ε and 0.3 ε over 3 m refused as an imported body, and the quartic blade kept (`crates/step-import/tests/a_blade_over_a_floor.rs`). The blade's curvature at the vertex is `1.8 + 2·dip/9`, not zero, so tier 3 decides it; its dip 3 m on is the embedding question's.
+Rows: both signs kept, the hug refused at zero and in band (`edge_in_corner::rows`, both scalars); the flat hugger at `1e-4` ε and 0.3 ε over 3 m refused as an imported body, the quartic blade kept, and the blade `z = x⁴/100`, whose bend at the vertex is zero, refused (`crates/step-import/tests/a_blade_over_a_floor.rs`). The blade's curvature at the vertex is `1.8 + 2·dip/9`, not zero, so tier 3 decides it; its dip 3 m on is the embedding question's.
 
 **Bodies that change verdict** (topo and sweep suites): the tongues hung half a band over their floor (`near_run_bodies`) and the tongue dipped half a band through it (`tongue_rows`). Each was already refused by the embedding question. Their closing edges never leave the band of a face, so tier 3 now refuses them first; the rows ask the question on the facts tier 3 kept.
 
 **Not read, each left to the gate to refuse for want of a fact:** a face with no normal at the vertex, a spline face (no certified bend), a corner whose own two sides' order was refused, and an edge of another vertex on the same point.
 
-**Still open here:** the gate's reading held to the fact, wired by whichever of this and `embedgate/pinned-two-face-pair` lands second. DESIGN's fourth kind, two faces at a vertex, is read at its rims alone: where two corners overlap, an edge of one runs inside the other's corner or along its rim, so an undecided rim refuses (here or as a tie). The directions of the sector between the rims are not read.
+**A wrong-way bend is not reported as a finding**, which PR 9070 also approved. Whether the edge's material wedge faces the other face the wrong way says the two cross only where nothing lies between them at the vertex, and a thin sheet between is a valid body. It is kept on the older row `a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`.
+
+**Still open here:** the gate's reading held to the fact, wired by whichever of this and `embedgate/pinned-two-face-pair` lands second. DESIGN's fourth kind, two faces at a vertex, is read at its rims alone: where two corners overlap, an edge of one runs inside the other's corner or along its rim, so an undecided rim refuses (here or as a tie). The directions of the sector between the rims are not read (`two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`).

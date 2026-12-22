@@ -3555,7 +3555,7 @@ const ALONG_FACE: SizedDecision = SizedDecision {
 /// **The ending of an edge along a face not decided**
 /// ([`ValidationError::EdgeAlongFaceUnread`]): a bend in band as
 /// [`ALONG_FACE`] gives it, a curvature that did not read a defect, and an
-/// edge that stays within the zero of the face its move, unbuilt.
+/// edge whose bend is zero its move.
 fn along_face_end(cause: &crate::TieRefused) -> geom_brep::recourse::End<'_> {
     use geom_brep::recourse::End;
     match cause {
@@ -6036,8 +6036,8 @@ impl ValidationError {
                 crate::TieRefused::CurveAlike | crate::TieRefused::Narrow(crate::TieGap::Zero) => {
                     write!(
                         f,
-                        "an edge leaves a vertex along a face and stays within the tolerance of it, \
-                     without lying on it, so what lies between them is too thin to build. {}",
+                        "an edge leaves a vertex along a face, and its curvature there does not \
+                         say which side of the face it goes to. {}",
                         at_rest(along_face_end(cause))
                     )
                 }

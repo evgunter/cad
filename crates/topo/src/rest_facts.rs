@@ -95,23 +95,19 @@ pub struct TiedVertex<T: geom_core::Real> {
 
 /// **An edge that leaves a vertex along a face, inside the face's corner
 /// there, decided off it one order down** (`[topology.tiers]`, "an edge
-/// and a face at a vertex"): at a distance `s` along [`Self::ray`] the edge
-/// stands `κ_rel·s²/2` off the face toward its outward normal, that sagitta
-/// decided past the band at [`Self::arm`]. A tie of its own kind, beside
-/// [`TiedVertex`]'s two edges.
+/// and a face at a vertex"). A tie of its own kind, beside
+/// [`TiedVertex`]'s two edges. It holds the side alone: how far the two run
+/// within the band of each other is the embedding question's distances'.
 #[derive(Clone, Copy, Debug)]
-pub struct EdgeAlongFace<T: geom_core::Real> {
+pub struct EdgeAlongFace {
     pub(crate) side: HalfEdgeKey,
     pub(crate) edge: EdgeKey,
     pub(crate) from_start: bool,
     pub(crate) face: FaceKey,
-    pub(crate) ray: geom_core::Vec3<T>,
-    pub(crate) normal: geom_core::Vec3<T>,
-    pub(crate) kappa_rel: T,
-    pub(crate) arm: Lever<T>,
+    pub(crate) outward: bool,
 }
 
-impl<T: geom_core::Real> EdgeAlongFace<T> {
+impl EdgeAlongFace {
     /// The half-edge leaving the vertex.
     #[must_use]
     pub fn side(&self) -> HalfEdgeKey {
@@ -136,31 +132,10 @@ impl<T: geom_core::Real> EdgeAlongFace<T> {
         self.face
     }
 
-    /// The edge's unit direction out of the vertex.
+    /// Whether the edge bends off the face's outer side, else in behind it.
     #[must_use]
-    pub fn ray(&self) -> geom_core::Vec3<T> {
-        self.ray
-    }
-
-    /// The face's outward unit normal at the vertex.
-    #[must_use]
-    pub fn normal(&self) -> geom_core::Vec3<T> {
-        self.normal
-    }
-
-    /// The edge's curvature toward [`Self::normal`] less the face's own
-    /// along the ray: positive where the edge bends off the face's outer
-    /// side, negative where it bends in behind it.
-    #[must_use]
-    pub fn kappa_rel(&self) -> T {
-        self.kappa_rel
-    }
-
-    /// The arm it was decided at: the shortest of the edge's extent and
-    /// the corner's two sides', from below.
-    #[must_use]
-    pub fn arm(&self) -> Lever<T> {
-        self.arm
+    pub fn outward(&self) -> bool {
+        self.outward
     }
 }
 
@@ -263,7 +238,7 @@ pub struct Tier3Facts<T: geom_core::Real> {
     vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Lever<T>>>,
     singular: SecondaryMap<FaceKey, Vec<VertexKey>>,
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
-    edges_along: SecondaryMap<VertexKey, Vec<EdgeAlongFace<T>>>,
+    edges_along: SecondaryMap<VertexKey, Vec<EdgeAlongFace>>,
     /// **Each plane face's line edges check 5 read on its plane**
     /// (`crate::validate::edge_on_plane`): each within ε of the plane over
     /// its span, at every member at the body's scalar.
@@ -638,7 +613,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.ties[vertex].push(tie);
     }
 
-    pub(crate) fn keep_edge_along(&mut self, vertex: VertexKey, fact: EdgeAlongFace<T>) {
+    pub(crate) fn keep_edge_along(&mut self, vertex: VertexKey, fact: EdgeAlongFace) {
         if !self.edges_along.contains_key(vertex) {
             self.edges_along.insert(vertex, Vec::new());
         }
@@ -860,8 +835,6 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         }
         for (_, facts) in &mut moved.edges_along {
             for fact in facts {
-                fact.ray = map.transform_vec(fact.ray);
-                fact.normal = map.transform_vec(fact.normal);
                 fact.side = crate::validate::mate(body, fact.side).ok_or(
                     crate::TransformError::Corrupt {
                         found: "an edge along a face with no mate",
@@ -892,18 +865,12 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 }
             }
         }
-        for (_, facts) in &mut turned.edges_along {
-            for fact in facts {
-                fact.ray = map.transform_vec(fact.ray);
-                fact.normal = map.transform_vec(fact.normal);
-            }
-        }
         turned
     }
 
     /// The edges that leave `vertex` along a face, inside its corner.
     #[must_use]
-    pub fn edges_along(&self, vertex: VertexKey) -> &[EdgeAlongFace<T>] {
+    pub fn edges_along(&self, vertex: VertexKey) -> &[EdgeAlongFace] {
         self.edges_along.get(vertex).map_or(&[], Vec::as_slice)
     }
 
