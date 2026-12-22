@@ -2,13 +2,11 @@
 id: check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band
 kind: issue
 title: check 4's fold reads a crease where a face curves back inside the band
-status: parked
-blocked_on: [9727]
+status: spec
 opened: 2026-11-22
 priority: P1
 cost: H
-design: true
-branch: restfront/check4-meter-ev
+branch: restfront/check4-meter
 ---
 
 ## Finding
@@ -68,3 +66,9 @@ by θ = ε/r". The run is computed in tier 3; whether the embedding
 question keeps reading a kept run is PR 8537's. Measured consequence:
 `restfront/check4-tangent-measure`, and the program log's entry of
 this date.
+
+## Spec (2026-12-22)
+
+One unit with
+`check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease`,
+which holds the spec for both. Ev approved the meter on PR 9727.

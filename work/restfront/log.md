@@ -403,3 +403,13 @@ on its own `[ev]` PR. The loop-simple row is specced on
 `restfront/loop-crossing`. Ev asked for the PRs merged and left it to
 me whether to implement; the sitting resumes for the two P1 units the
 answers release, since both build straight on this sitting's forks.
+
+PR 9727: yes to both questions. The two check-4 rows are one unit,
+`restfront/check4-meter`; question 2 is specced on HONEONE's row. Ev
+added that both "seem to follow directly from 'geometry has to be
+correct to within epsilon'", and were a design question only because
+means had been written as rules. That is so of `[tolerance.epsilon]`,
+which lists each lever arm as what "every angular predicate uses", and
+of `crates/geom-core/README.md`'s list of a lever's sources. An `[ev]`
+PR marks them as today's means, so the next lever is the owning
+program's to correct and not a fork.
