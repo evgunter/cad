@@ -114,6 +114,8 @@ mod chart_singularity_sweep;
 mod closed_form_limb2;
 #[path = "cone_torus_pose.rs"]
 mod cone_torus_pose;
+#[path = "review_census_walk_1.rs"]
+mod review_census_walk_1;
 
 #[path = "axis_rows_read_as_one_sum.rs"]
 mod axis_rows_read_as_one_sum;
