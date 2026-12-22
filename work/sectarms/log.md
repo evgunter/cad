@@ -1701,3 +1701,13 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - M3: slips in the body and tracker text.
   - Docs that still say "per span" (S1).
 - Ruling: fix M1 to M3, N1, S1 to S4, S6, S7 and N3. Leave N2, S5, S8 to S10, and N4 (main-red, tracked). Resumed teacost (brief `fix-9744-r1.md`). I merge on my own read plus CI.
+
+## 2026-12-22 ~05:15Z — 9744 fix pass one back; a 1e-6 regression; fix pass two
+
+- Fix pass one, head e36910875b. Changes:
+  - M1: the terminal refusal now reads the tangents at every span midpoint, which do not depend on the pad. A window whose middle is unusable reads its nearest span midpoint instead.
+  - M2: two rows that check both axes, graded padding near nodes and random polylines. Each of the three mutations goes red.
+  - The text fixes and the doc sweep.
+  Hosted CI is green.
+- The lane found a regression. `cells::rows::two_arcs_a_rung_and_a_tenth_apart…` is red at 1e-6 on the PR, from its first head, and green on main: `PadsMeet` at the work bound. This is the review's N2 actually happening. It is in the slow set, so per-PR CI does not run it at 1e-6.
+- Ruling: not a contract change, and no constant tuning. Lay runs first; when a reader that can differ refuses, fall back to per-span windows, with the layout recorded on the certificate so every reader rebuilds the chain that proved. That makes it accepted by construction, like 9425. The lane explains the mechanism first, adds a row and a mutation, and re-walks at 1e-12. Brief `fix-9744-r2.md`.
