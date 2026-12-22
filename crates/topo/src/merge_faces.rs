@@ -5844,28 +5844,30 @@ pub(crate) mod winding_arm_tests {
     }
 
     /// Two triangles on `z = 0`, each a shell of its own with one side a
-    /// span of `cubic`, a non-rational cubic spline in that plane: the body,
-    /// the two sides, and the face each triangle's loop bounds.
-    pub(crate) fn two_sides_of(
-        cubic: &geom::Curve3<f64>,
+    /// span of one cubic, which crosses itself at about `0.067` and `0.933`:
+    /// the body, the two sides, and the face each triangle's loop bounds.
+    pub(crate) fn two_sides_on_a_looped_cubic(
         spans: [(f64, f64); 2],
         tol: Tol,
     ) -> (Body<f64>, [crate::entity::EdgeKey; 2], [FaceKey; 2]) {
-        let net = cubic.whole_net().unwrap();
-        let control = net.control().iter();
-        let image = geom::NurbsCurve2::new(
-            net.knot_values().clone(),
-            control.map(|p| geom_core::Point2::new(p.x, p.y)).collect(),
-            vec![1.0; net.control().len()],
-        )
-        .unwrap();
+        let knots = || {
+            let ends = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+            geom_core::spline::KnotVector::clamped(ends, 3).unwrap()
+        };
+        let control = [[0.0, 0.0], [3.0, 2.0], [-2.0, 2.0], [1.0, 0.0]];
+        let net = control.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec();
+        let cubic = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots(), net, vec![1.0; 4]).unwrap(),
+        ));
+        let net = control.map(|[x, y]| geom_core::Point2::new(x, y)).to_vec();
+        let image =
+            std::sync::Arc::new(geom::NurbsCurve2::new(knots(), net, vec![1.0; 4]).unwrap());
         let mut body = Body::<f64>::new();
         let made = spans.map(|(t0, t1)| {
             let (a, b) = (cubic.eval(t0), cubic.eval(t1));
             let apex = Point3::new(0.5, -2.0, 0.0);
             let (l, surface, side) = tri_into(&mut body, [a, b, apex], tol);
-            let image =
-                geom_brep::pcurve_cache::Pcurve::General(std::sync::Arc::new(image.clone()));
+            let image = geom_brep::pcurve_cache::Pcurve::General(image.clone());
             let spec = EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart_image(surface, image),
                 carrier: cubic.clone(),
