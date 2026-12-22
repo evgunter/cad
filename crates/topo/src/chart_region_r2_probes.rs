@@ -538,3 +538,158 @@ fn probe_all_vertices_on_the_other_boundary_never_answers_empty() {
     println!("corner-anchored subset => {got3:?}");
     assert!(!matches!(got3, Ok(ChartOverlap::Empty)), "{got3:?}");
 }
+
+mod review2_tilt {
+    use super::*;
+    use crate::test_support_fixtures::unit_cyl_sheet;
+    use geom_core::{Interval, Tol};
+
+    fn wall(u: (f64, f64), z: (f64, f64)) -> (Body<f64>, FaceKey) {
+        let mut body = Body::<f64>::new();
+        let (face, _) = unit_cyl_sheet(
+            &mut body,
+            None,
+            u,
+            z,
+            geom_brep::FaceSense::ALONG,
+            Tol::witness(),
+        );
+        crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
+        (body, face)
+    }
+
+    /// Two bit-equal cylinders under two keys, over azimuth windows.
+    #[test]
+    fn r2_tilt_cylinder_windows_table() {
+        let t = core::f64::consts::TAU;
+        let p = core::f64::consts::PI;
+        for (name, a, za, b, zb) in [
+            ("same", (0.2, 1.2), (0.0, 1.0), (0.2, 1.2), (0.0, 1.0)),
+            ("inside", (0.2, 1.2), (0.0, 1.0), (0.4, 0.9), (0.2, 0.7)),
+            ("cross", (0.2, 1.2), (0.0, 1.0), (0.7, 1.9), (0.2, 1.7)),
+            ("flush", (0.2, 1.2), (0.0, 1.0), (0.2, 1.2), (0.0, 0.5)),
+            ("apart", (0.2, 1.2), (0.0, 1.0), (2.0, 3.0), (0.0, 1.0)),
+            (
+                "apart axially",
+                (0.2, 1.2),
+                (0.0, 1.0),
+                (0.2, 1.2),
+                (2.0, 3.0),
+            ),
+            ("halves", (0.0, p), (0.0, 1.0), (p, t), (0.0, 1.0)),
+            (
+                "quarters opposite",
+                (0.0, p / 2.0),
+                (0.0, 1.0),
+                (p, 1.5 * p),
+                (0.0, 1.0),
+            ),
+            (
+                "quarters beside, the seam between",
+                (0.0, p / 2.0),
+                (0.0, 1.0),
+                (1.5 * p, t),
+                (0.0, 1.0),
+            ),
+            (
+                "quarters beside, no seam",
+                (0.0, p / 2.0),
+                (0.0, 1.0),
+                (0.5 * p, p),
+                (0.0, 1.0),
+            ),
+            (
+                "far windows, past pi",
+                (0.1, 0.4),
+                (0.0, 1.0),
+                (5.0, 6.0),
+                (0.0, 1.0),
+            ),
+            (
+                "three quarters",
+                (0.0, 1.5 * p),
+                (0.0, 1.0),
+                (0.0, 1.5 * p),
+                (0.0, 1.0),
+            ),
+        ] {
+            let ((ba, fa), (bb, fb)) = (wall(a, za), wall(b, zb));
+            for premise in [CarrierPremise::Decided, CarrierPremise::InBand] {
+                let got = glued_pair_overlap(&ba, fa, &bb, fb, premise, band());
+                println!(
+                    "WIN {name} {premise:?}: {:?}",
+                    got.map_err(|e| format!("{e:?}").chars().take(60).collect::<String>())
+                );
+            }
+        }
+    }
+
+    fn ngon<T: Decide + Bounds>(
+        n: usize,
+        cx: f64,
+        w: f64,
+        mk: impl Fn(f64, f64) -> T,
+    ) -> ScaledFace<T> {
+        let outer: Vec<Point2<T>> = (0..n)
+            .map(|i| {
+                let t = core::f64::consts::TAU * i as f64 / n as f64;
+                Point2::new(mk(cx + t.cos(), w), mk(t.sin(), w))
+            })
+            .collect();
+        let (outer_2a, outer_p) = loop_measures(&outer);
+        ScaledFace {
+            outer,
+            outer_2a,
+            outer_p,
+            rings: vec![],
+        }
+    }
+
+    #[test]
+    fn r2_tilt_cost() {
+        for n in [4usize, 32, 128, 256] {
+            for cx in [0.0, 0.5, 5.0] {
+                let (a, b) = (ngon(n, 0.0, 0.0, |x, _| x), ngon(n, cx, 0.0, |x, _| x));
+                let t = std::time::Instant::now();
+                let got = overlap_of_regions(&a, &b, false, band());
+                let f = t.elapsed();
+                let mk = |x: f64, w: f64| Interval::from_bounds(x - w, x + w);
+                let (a, b) = (ngon(n, 0.0, 1e-12, mk), ngon(n, cx, 1e-12, mk));
+                let t = std::time::Instant::now();
+                let goti = overlap_of_regions(&a, &b, false, band());
+                println!(
+                    "COST n={n} cx={cx}: f64 {f:?} {:?}; interval {:?} {:?}",
+                    got.is_ok(),
+                    t.elapsed(),
+                    goti.is_ok()
+                );
+            }
+        }
+    }
+
+    /// A box's own width against the band: where the matched gap is
+    /// undecided over the box and decided at f64.
+    #[test]
+    fn r2_tilt_width_sweep() {
+        for w in [1e-12, 1e-10, 3e-10, 5e-10, 1e-9, 3e-9, 1e-8] {
+            let mk = |x: f64, w: f64| Interval::from_bounds(x - w, x + w);
+            let sq = |w: f64| {
+                let outer: Vec<_> = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+                    .map(|(x, y)| Point2::new(mk(x, w), mk(y, w)))
+                    .to_vec();
+                let (outer_2a, outer_p) = loop_measures(&outer);
+                ScaledFace {
+                    outer,
+                    outer_2a,
+                    outer_p,
+                    rings: vec![],
+                }
+            };
+            let got = overlap_of_regions(&sq(w), &sq(w), false, band());
+            println!(
+                "WIDTH {w:e}: {:?}",
+                got.map_err(|e| format!("{e:?}").chars().take(90).collect::<String>())
+            );
+        }
+    }
+}
