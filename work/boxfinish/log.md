@@ -4987,3 +4987,10 @@ Both sessions are archived.
 - Class, logged: "a list recorded for one conditional reader" is how M1 escaped a sweep shaped for `Err`-as-absence. The fix pass looks at `FacePairs.apart` and `pass.held`.
 - The review met two `coincidence_door` slow rows red with the PR's changes switched off. The fix pass checks them on main and files them if unnamed.
 - Fix list: `probe/briefs/fix-same-side-overlap-undecided.md` @ `66c541f5ca`. The reviewer holds for the delta read.
+
+**2026-12-22 01:55Z — PR 9719 lands.** I read the last pass at d348f89a75.
+- The plate row now holds the read door's enclosure of the sum through a test-only door (`volume_role_door_reading`), with each box's outcome pinned at three ε. Both bracket mutants red it.
+- `Round::own_sum` is factored out of `certify` with the same logic. `Rederived`'s unreachable arm states its reason (DESIGN row 4).
+- D3 filed on QUAD: `the-honesty-pad-widens-to-nearest-so-its-bracket-can-end-inside-the-sum` (P3).
+- The slow set's red is main's endpoint census drift, held on EMBED's `main-red-the-endpoint-census-reads-injective-at-450-and-185-and-sym-rs-unlisted`, plus `along.rs` (2, 2). Annotated on the PR.
+- Both rows were closed on the branch. No experiment row: Opus reviews during the Fable outage, clause 12.
