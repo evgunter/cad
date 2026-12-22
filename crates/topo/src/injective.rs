@@ -270,6 +270,19 @@
 //! which holds `ψ` wherever the step lies ([`Psi::corner_value`]). No
 //! separator reads a corner by membership.
 //!
+//! **At a collapsed side, one order down.** Where two cells of one
+//! spline face leave its collapsed side in one heading and part only as
+//! they bend, the plane through the side's point parts them by their
+//! bends ([`parted_at_collapse_two`]). A cell whose heading off that plane
+//! holds zero at the side may stand on the other side of it beside the
+//! vertex by up to its depth, decided within ε on its own: each cell is
+//! held to its own side, so the two depths are never summed. A meeting
+//! of the two cells within their depths of the plane, beside the vertex,
+//! goes unread. Where a cell, or the hull of two, is one-to-one at its
+//! collapsed side one order down ([`monotone_blown_two`]), it may meet
+//! itself within the fold's reach of the side's point, decided within ε:
+//! a coincidence inside that ball goes unread.
+//!
 //! A plane concedes the band on a shared edge it holds only to the band
 //! ([`Banded`]): a second shared line whose direction's enclosure may
 //! be, and is not shown to be, the one the plane is built along, and a
@@ -414,19 +427,29 @@ pub(crate) const SELF_INTERSECTION_MONOTONE: &str = "self_intersection_monotone"
 /// through the side's point, `D·n`, the order-one rate at which the cell
 /// leaves the plane from the vertex, read for its sign alone.
 pub(crate) const SELF_INTERSECTION_COLLAPSE_SIDE: &str = "self_intersection_collapse_side";
-/// The refusal site of a collapsed side whose rulings leave it in one
-/// heading ([`one_heading_at_collapse`], [`unturned_at_collapse`]): how
-/// far two of the chart's rulings part across the face's run from the
-/// side's vertex, `sin θ × run`, a length (m), decided against the band.
-/// It only refuses: in band and undecided both refuse the pair
-/// [`EngineRefusal::RulingsWithinBand`], and nothing it reads certifies.
-pub(crate) const SELF_INTERSECTION_COLLAPSE_ONE_HEADING: &str =
-    "self_intersection_collapse_one_heading";
-/// The refusal site's first gate ([`rulings_one`]): the dot product of
-/// `S_t` at two points of a collapsed side, read for its sign alone, so
-/// that two rulings leaving the side opposite ways are never read as one
-/// heading.
-pub(crate) const SELF_INTERSECTION_COLLAPSE_ONE_WAY: &str = "self_intersection_collapse_one_way";
+/// The funnel site of two cells parted at a collapsed side at order two
+/// ([`parted_at_collapse_two`]): the second partial across the side,
+/// `S_tt`, over a cell grown to the side, against a unit `n` square to
+/// the side's heading, `S_tt·n`, the bend with which the cell leaves the
+/// plane through the side's point, read for its sign alone.
+pub(crate) const SELF_INTERSECTION_COLLAPSE_BEND: &str = "self_intersection_collapse_bend";
+/// The funnel site of the depth conceded where two cells are parted at a
+/// collapsed side at order two ([`parted_at_collapse_two`]): each cell's
+/// `max|S_t·n|² ÷ (2·min|S_tt·n|)`, the side's heading off the plane at
+/// the side and the cell's bend over it, metres (DESIGN's depth, through
+/// [`crate::order_two::depth_within`]). Only a definite `Zero` concedes it.
+pub(crate) const SELF_INTERSECTION_COLLAPSE_DEPTH: &str = "self_intersection_collapse_depth";
+/// The funnel site of the monotone arm at a collapsed side one order down
+/// ([`monotone_blown_two`]): `β`, the determinant of the hulls of `S_t`
+/// and `½·S_ttr` over the rectangle grown to the side, both read along
+/// `t`, projected on a plane, read for its sign alone.
+pub(crate) const SELF_INTERSECTION_COLLAPSE_MONOTONE_TWO: &str =
+    "self_intersection_collapse_monotone_two";
+/// The funnel site of the fold conceded beside a collapsed side's point
+/// ([`monotone_blown_two`]): `ρ = t₀·sup|S_t|`, how far from
+/// the point two points the order-two turn does not part may lie, metres.
+/// Only a definite `Zero` concedes it.
+pub(crate) const SELF_INTERSECTION_COLLAPSE_FOLD: &str = "self_intersection_collapse_fold";
 /// The funnel site of the monotone arm at a collapsed side
 /// ([`monotone_blown`]): the turn, the determinant of the hulls of `S_t`
 /// and `S_tr` over the rectangle grown to the side, projected on a plane,
@@ -1747,9 +1770,12 @@ pub(crate) fn certify_self(
 ) -> Outcome {
     // Before the departure, which reads no collapsed side: past it such
     // a pair would split at every depth. Certified only where a plane
-    // through the side's point parts the two cells off it
-    // ([`parted_at_collapse`]), so a crossing near the vertex is not
-    // hidden by reading the vertex as shared; elsewhere split, or refused.
+    // through the side's point parts the two cells off it, at first order
+    // or by their bends ([`parted_at_collapse`], [`parted_at_collapse_two`]),
+    // or the face is one-to-one over the two cells' hull but within a
+    // fold's reach of that point ([`monotone_blown_two`]), so a crossing
+    // near the vertex is not hidden by reading the vertex as shared;
+    // elsewhere split, or refused.
     let collapsed = x.boundary.collapsed();
     if let Some(&v) = near.vertices.iter().find(|v| collapsed.contains(v)) {
         let refused = Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -1766,7 +1792,12 @@ pub(crate) fn certify_self(
         let Some(end) = collapse_end(x.surface, x.boundary, v, band) else {
             return refused;
         };
-        if parted_at_collapse(x.surface, x.rect(), y.rect(), &end) {
+        if parted_at_collapse(x.surface, x.rect(), y.rect(), &end)
+            || parted_at_collapse_two(x.surface, x.rect(), y.rect(), &end, band)
+            // One-to-one over the two cells' hull, grown to the side, but
+            // within a fold's reach of `x`: the two meet only there.
+            || monotone_blown_two(x.surface, hull_of(x.rect(), y.rect()), &end, band)
+        {
             return Outcome::Certified { corner: false };
         }
         if [x.rect(), y.rect()]
@@ -1774,15 +1805,6 @@ pub(crate) fn certify_self(
             .any(|r| unled_at_collapse(x.surface, r, &end))
         {
             return refused;
-        }
-        if extent_of(x, y, near).is_some_and(|run| {
-            one_heading_at_collapse(x.surface, x.rect(), y.rect(), &end, run, band)
-        }) {
-            return Outcome::Refuse(EngineRefusal::RulingsWithinBand {
-                face: x.face,
-                side: Which::First,
-                vertex: v,
-            });
         }
         return Outcome::Split {
             arm: CertificateArm::CollapsedSide,
@@ -1861,6 +1883,23 @@ fn blown_jet(
     rect: ((f64, f64), (f64, f64)),
     end: &SingularEnd,
 ) -> Option<(Vec3<Interval>, Vec3<Interval>)> {
+    let rect = grown_to_side(rect, end)?;
+    let (su, sv, suv) = rect_jet(surface, rect.0, rect.1);
+    Some((
+        match end.0.axis() {
+            Axis::U => su,
+            Axis::V => sv,
+        },
+        suv,
+    ))
+}
+
+/// `rect` grown along `t` to the collapsed side, `None` where it lies
+/// past the side ([`blown_jet`]).
+fn grown_to_side(
+    rect: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+) -> Option<((f64, f64), (f64, f64))> {
     let axis = end.0.axis();
     let (lo, hi) = axis.of(rect);
     let line = side_line(end);
@@ -1868,18 +1907,219 @@ fn blown_jet(
     if grown.0 >= grown.1 {
         return None;
     }
-    let rect = match axis {
+    Some(match axis {
         Axis::U => (grown, rect.1),
         Axis::V => (rect.0, grown),
+    })
+}
+
+/// **The blow-up one order down, over `rect` grown to the collapsed
+/// side**: `(h, S_tt)`, enclosed, with `h` the side's heading `S_t` at the
+/// side over `rect`'s reach along it, and `S_tt` the second partial
+/// across the side over the grown rectangle, each off the chart's
+/// restricted nets ([`geom_brep::ssi::enclose::rect_second_jet`], which
+/// hulls every knot cell the rectangle meets and narrows with it).
+///
+/// Asked only where the grown rectangle meets no knot along `t` but the
+/// side's own, so `S_t` is smooth along every segment from the side and
+/// Taylor's theorem holds on it: a knot across the side's direction may
+/// break `S_t`, and the order-two expansion with it. Along the side a
+/// knot is no matter, since every reading expands along `t` at a fixed
+/// `r`. `None` where `rect` lies past the side, or its grown rectangle
+/// meets a knot along `t`, or the chart is no spline net.
+///
+/// `h` is oriented along `t`, away from the side: on a high side it is
+/// the chart's `−S_u` (or `−S_v`). `S_tt` is even in that sign, so it is
+/// the chart's own.
+fn bent_jet(
+    surface: &Surface<Interval>,
+    rect: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+) -> Option<(Vec3<Interval>, Vec3<Interval>)> {
+    // Reached only past `collapse_end`, a spline net's own gate.
+    let net = surface.spline_chart()?;
+    let grown = grown_to_side(rect, end)?;
+    let axis = end.0.axis();
+    let along = axis.other().of(rect);
+    let line = side_line(end);
+    if !in_side_span(net, grown, end) {
+        return None;
+    }
+    let jet = |u, v| geom_brep::ssi::enclose::rect_second_jet(net, u, v);
+    let side = match axis {
+        Axis::U => jet((line, line), along)?,
+        Axis::V => jet(along, (line, line))?,
     };
-    let (su, sv, suv) = rect_jet(surface, rect.0, rect.1);
-    Some((
-        match axis {
-            Axis::U => su,
-            Axis::V => sv,
-        },
-        suv,
-    ))
+    let over = jet(grown.0, grown.1)?;
+    let (h, tt) = match axis {
+        Axis::U => (side.du, over.duu),
+        Axis::V => (side.dv, over.dvv),
+    };
+    Some((if end.0.low() { h } else { -h }, tt))
+}
+
+/// Whether `grown`, a rectangle grown to the collapsed side, meets no
+/// knot along `t` but the side's own: it lies in the knot span next to
+/// the side, where every segment from the side is smooth ([`bent_jet`],
+/// [`turned_jet`]).
+fn in_side_span(
+    net: &geom::NurbsSurface<Interval>,
+    grown: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+) -> bool {
+    let axis = end.0.axis();
+    let across = axis.of(grown);
+    let line = side_line(end);
+    let knots = match axis {
+        Axis::U => net.knot_values_u(),
+        Axis::V => net.knot_values_v(),
+    };
+    let far = if end.0.low() { across.1 } else { across.0 };
+    knots.values().iter().all(|k| {
+        if end.0.low() {
+            k.hi() <= line || far <= k.lo()
+        } else {
+            line <= k.lo() || k.hi() <= far
+        }
+    })
+}
+
+/// **The blow-up's turn one order down, over `rect` grown to the
+/// collapsed side**: `A`, `g` and `F` ([`Turned`]), enclosed. `A` holds `S_t` over
+/// the grown rectangle ([`rect_jet`]'s restricted net), `g` holds
+/// `S_tr` on the side line over `rect`'s reach along it, and `F` holds
+/// `½·S_ttr` over the grown rectangle
+/// ([`geom_brep::ssi::enclose::rect_third_mixed`]). Asked only where the grown
+/// rectangle lies in the knot span next to the side ([`in_side_span`]).
+///
+/// `S_t` comes from [`rect_jet`] over the grown rectangle, which bounds
+/// a first partial tighter (it meets the quotient-slope bound), and `S_tr`
+/// from [`geom_brep::ssi::enclose::rect_second_jet`] on the side line, a
+/// rectangle of no width that `rect_jet` does not read.
+///
+/// **Each is read along `t`, away from the side.** On a high side
+/// `t = side − u` (or `− v`), so `S_t` and `S_tr`, odd in `t`, are the
+/// chart's own negated, while `S_ttr`, even in it, is the chart's own.
+/// [`monotone_blown_two`]'s `α = det[A, g]` is then even in the side's
+/// sign and its `β = det[A, F]` odd: read in the chart's own partials, the
+/// two would part on a high side, and a fold there would read as none.
+fn turned_jet(
+    surface: &Surface<Interval>,
+    rect: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+) -> Option<Turned> {
+    let net = surface.spline_chart()?;
+    let grown = grown_to_side(rect, end)?;
+    if !in_side_span(net, grown, end) {
+        return None;
+    }
+    let axis = end.0.axis();
+    let along = axis.other().of(rect);
+    let line = side_line(end);
+    let (su, sv, _) = rect_jet(surface, grown.0, grown.1);
+    let side = match axis {
+        Axis::U => geom_brep::ssi::enclose::rect_second_jet(net, (line, line), along)?,
+        Axis::V => geom_brep::ssi::enclose::rect_second_jet(net, along, (line, line))?,
+    };
+    let [uuv, uvv] = geom_brep::ssi::enclose::rect_third_mixed(net, grown.0, grown.1)?;
+    let (st, str_, sttr) = match axis {
+        Axis::U => (su, side.duv, uuv),
+        Axis::V => (sv, side.duv, uvv),
+    };
+    let along_t = |x: Vec3<Interval>| if end.0.low() { x } else { -x };
+    Some(Turned {
+        a: along_t(st),
+        g: along_t(str_),
+        f: sttr * at(0.5),
+    })
+}
+
+/// What [`turned_jet`] reads, each along `t`.
+struct Turned {
+    /// The hull of `S_t` over the grown rectangle.
+    a: Vec3<Interval>,
+    /// The hull of `S_tr` on the side line.
+    g: Vec3<Interval>,
+    /// The hull of `½·S_ttr` over the grown rectangle.
+    f: Vec3<Interval>,
+}
+
+/// **A spline face one-to-one over `rect` at its collapsed side but
+/// within a fold's reach of the side's point, read one order down**:
+/// where the side's rulings leave it in one heading, so `S_tr` holds zero
+/// along the side and [`monotone_blown`]'s turn cannot be signed, the turn
+/// is read at the next power of `t`.
+///
+/// The proof extends [`monotone_blown`]'s. For `p = (t₁, r₁)` and
+/// `q = (t₂, r₂)` in the grown rectangle with `t₂ ≥ t₁` (swap them if
+/// not), along `(t₁, r₁) → (t₂, r₁) → (t₂, r₂)`, which stays in it,
+/// `S(p) − S(q) = Δt·Ā + Δr·S̄_r(t₂)`, `Ā` an average of `S_t` in `A`'s
+/// hull. `S_r` is zero on the side, whose image is `x`, so along `t` at a
+/// fixed `r`, on a segment in the knot span next to the side,
+/// `S_r = t·g + t²·F`, with `g = S_tr` at the side and
+/// `F = ∫₀¹ (1 − τ)·S_ttr(τt, r) dτ` in `½·hull(S_ttr)`. So
+/// `S̄_r(t₂) = t₂·(ḡ + t₂·F̄)`, and projected on a plane `(c, e)`
+/// `P(S(p) − S(q)) = [P Ā, P(ḡ + t₂·F̄)]·(Δt, t₂·Δr)`, whose determinant
+/// is `α + t₂·β`, `α = det[PĀ, Pḡ]` and `β = det[PĀ, PF̄]`, each held by
+/// its enclosure over the hulls. With `β` decided positive
+/// ([`SELF_INTERSECTION_COLLAPSE_MONOTONE_TWO`]; `e` is taken along `F`'s
+/// part square to `c`, so a decided `β` is positive),
+/// `α + t₂β ≥ lo(α) + t₂·lo(β) > 0` for every `t₂ > t₀`,
+/// `t₀ = max(0, −lo(α))/lo(β)`. There `S(p) = S(q)` forces `Δt = 0` and
+/// `t₂·Δr = 0`, so `p = q`. Every other coincidence has both points at
+/// `t ≤ t₀`: their images lie within `ρ = t₀·sup|A|` of `x`, since
+/// `|S − x| = t·|D|` with `D` an average of `S_t`. That is the fold's reach, decided within
+/// ε ([`SELF_INTERSECTION_COLLAPSE_FOLD`]) and conceded.
+///
+/// **The licence.** DESIGN `[topology.tiers]` admits "a **distance**,
+/// decided within ε where the proof concedes it beside what the cells
+/// share", and the cells share `x`, the side's point: every point of the
+/// conceded coincidences is within `ρ` of it. `ρ` is in metres, and no
+/// length the walk chose gates the proof or multiplies a rate in it: `t₀`
+/// is a ratio of the reading's own operands, `α/β`, which carries one
+/// `[t]`, and `sup|A|` carries `m/[t]`. It is not capped at the cell's
+/// extent across the side: where that is below `t₀` the determinant proves
+/// nothing, and a cap would certify the cell for lying within ε of `x`, a
+/// length the walk chose. So `ρ` is invariant under any
+/// reparametrisation of `t` and of `r`, and scales with the body as a
+/// length. `α` is the order-one turn, zero to within the stored data on a
+/// wall whose rulings leave in one heading, and `β` the order-two turn;
+/// the order counts the power of `t` in `S_r`, not DESIGN's order of
+/// contact.
+///
+/// `c` is `A`'s middle heading and `e` the part of `F`'s middle square to
+/// it, choices the sign then decides; any plane is sound. Read along `t`
+/// on either side ([`turned_jet`]).
+fn monotone_blown_two(
+    surface: &Surface<Interval>,
+    rect: ((f64, f64), (f64, f64)),
+    end: &SingularEnd,
+    band: Band,
+) -> bool {
+    let Some(Turned { a, g, f }) = turned_jet(surface, rect, end) else {
+        return false;
+    };
+    let certified = |v: Vec3<Interval>| [v.x, v.y, v.z].iter().all(|c| c.is_certified());
+    if !(certified(a) && certified(g) && certified(f)) {
+        return false;
+    }
+    let Some(c) = unit(vmid(a)) else {
+        return false;
+    };
+    let Some(e) = unit(perp(vmid(f), c)) else {
+        return false;
+    };
+    let (c, e) = (lift(c), lift(e));
+    let det = |x: Vec3<Interval>, y: Vec3<Interval>| x.dot(c) * y.dot(e) - x.dot(e) * y.dot(c);
+    let (alpha, beta) = (det(a, g), det(a, f));
+    // `e` is taken along `F`'s part square to `c`, so `β` is positive
+    // wherever it is decided: the sign the reading asks for.
+    if enclosure_sign_as(beta, SELF_INTERSECTION_COLLAPSE_MONOTONE_TWO) != Some(Sign::Positive) {
+        return false;
+    }
+    let t0 = at((-alpha.lo()).max(0.0)) / at(beta.lo());
+    let reach = at(t0.hi()) * at(a.norm().hi());
+    zero_as(SELF_INTERSECTION_COLLAPSE_FOLD, reach, band)
 }
 
 /// **Two cells of one spline face parted at its collapsed side** but at
@@ -1914,159 +2154,94 @@ fn parted_at_collapse(
         && enclosure_sign_as(dy.dot(n), SELF_INTERSECTION_COLLAPSE_SIDE) == Some(Sign::Negative)
 }
 
-/// **Two cells leave the collapsed side in one heading, within the
-/// band**: their reaches along the side are apart, and the chart's
-/// rulings at seven side points across the stretch the two span (each
-/// reach's middle and ends, and the middle of the gap between them) leave
-/// the side in headings that, levered at the face's run from the side's
-/// vertex, part by less than the band ([`rulings_one`]).
+/// **Two cells of one spline face parted at its collapsed side at order
+/// two**, where they leave it in one heading and part only as they bend:
+/// the plane through `x` square to a unit `n` has the two cells' bends
+/// `S_tt·n` strictly on its two sides ([`SELF_INTERSECTION_COLLAPSE_BEND`]),
+/// and each cell's depth off it is decided within ε
+/// ([`SELF_INTERSECTION_COLLAPSE_DEPTH`]).
 ///
-/// What it decides. [`parted_at_collapse`] certifies a pair only where its
-/// two hulls of `D`, each holding `S_t` at every point of its cell grown
-/// to the side ([`blown_jet`]), are certified on the two strict sides of
-/// one plane through the side's point. Every pair of smaller cells split
-/// from `x` and `y` that holds two of those side points has `S_t` at each
-/// in its two hulls. Where the headings there are exactly one, no plane
-/// has them on two strict sides, and no depth certifies. This reading does
-/// not show that: it decides, within the band, that the rulings part by
-/// less than ε across the face's run, a linearisation of their parting
-/// over that run. So a small face with a small nonzero angle between two
-/// headings may refuse here where a deeper walk would have certified it,
-/// and lose a build. It never certifies wrongly: it only refuses, with a
-/// variant of its own ([`EngineRefusal::RulingsWithinBand`]), a refusal
-/// and not a finding.
+/// The proof. `f = (S − x)·n` is a height in metres. Along a segment of
+/// either cell, grown to the side, from the side at a fixed `r`, `f` is
+/// zero at the side, whose image is `x` (the blow-up's order-zero
+/// reading, [`collapse_end`]), with first derivative `h(r)·n` there,
+/// `h = S_t` at the side. Taylor's theorem, on a segment that meets no
+/// knot along `t` ([`bent_jet`]), puts `f(t) ≥ (h·n)·t + m·t²/2` with `m`
+/// the least of `S_tt·n` over the grown cell, whose least over `t ≥ 0` is
+/// `−(h·n)²/(2m)`: DESIGN `[topology.tiers]`'s depth, "(the largest first
+/// derivative on what is shared)² ÷ (2 × the least second derivative over
+/// the piece)". So off the side `f` stands above minus the one cell's
+/// depth and below the other's, and the two cells meet only at `x` or
+/// within their depths of the plane: the order-one heading off the plane,
+/// zero only to within the stored data, is "how far they could carry the
+/// piece across the separator", decided within ε and conceded. Each
+/// cell's depth is decided on its own and never summed with the other's:
+/// each cell is held to its own side of the plane, and the depth is how
+/// far it may stand past it. Both cells' points within the depths are
+/// also beside `x`: over the first, `f` below the other's depth bounds
+/// `t`. A cell whose heading is decided off the plane on its bend's side
+/// concedes nothing, since `f` is then positive off the side; one whose
+/// heading is decided off it on the other side is not read at this order
+/// (its first order, not zero, parts nothing), as [`bends_onto_face`]
+/// reads none.
 ///
-/// What it stands in for. Where faces leave along a common tangent
-/// direction, DESIGN `[topology.tiers]` has tier 3 read the side "one
-/// order down", and "an order is not enough where its derivative's
-/// enclosure holds zero at a point of what is shared … The next order is
-/// then read". The blow-up reads a collapsed side to first order only,
-/// `S_r = t·D_r`; the order past it is not built (`work/embedgate/a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate.md`). Unread, such a
-/// pair splits until "the walk's budgets refuse it", as DESIGN says of a
-/// pair neither certified nor shown to cross: ten minutes of work at the
-/// gate's bound on the pinned joint that found it. This refusal ends it
-/// at once instead. DESIGN records no early band refusal of this class
-/// (`work/embedgate/early-band-refusals-the-design-does-not-record.md`).
+/// `n` is the [`bisector`] across the two cells' middle bends, square to
+/// the first cell's middle heading: a choice the signs then decide, and
+/// any `n` is sound. The function is a height in metres already, so the
+/// depth is read at one metre per unit.
 ///
-/// A refusal at a cell pair ends the walk, so it can mask a crossing
-/// elsewhere in the body that a deeper walk would have found (`work/embedcorner/a-depth-0-typed-refusal-ends-the-walk-before-a-crossing-elsewhere-is-reached.md`).
-///
-/// Such a wall's rulings part at second order: a ruled wall between two
-/// arcs tangent at a pinned point, each tangent the other's, `S_tr` zero
-/// along the side up to the rounding of its stored net.
-fn one_heading_at_collapse(
+/// Asked where [`parted_at_collapse`] has not held: the rulings leave the
+/// side in one heading, so no plane has the first order's hulls on two
+/// strict sides, and the next order is read, as DESIGN's order two is
+/// (`work/embedgate/a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate.md`).
+fn parted_at_collapse_two(
     surface: &Surface<Interval>,
     x: ((f64, f64), (f64, f64)),
     y: ((f64, f64), (f64, f64)),
     end: &SingularEnd,
-    run: Lever<Interval>,
     band: Band,
 ) -> bool {
-    let axis = end.0.axis();
-    let (a, b) = (axis.other().of(x), axis.other().of(y));
-    if !(a.1 < b.0 || b.1 < a.0) {
-        return false;
-    }
-    let (lo, hi) = if a.1 < b.0 { (a, b) } else { (b, a) };
-    let span = [
-        geom::mid_param(a.0, a.1),
-        geom::mid_param(b.0, b.1),
-        lo.0,
-        lo.1,
-        geom::mid_param(lo.1, hi.0),
-        hi.0,
-        hi.1,
-    ];
-    rulings_one(surface, end, &span, run, band)
-}
-
-/// **One cell's rulings leave its collapsed side in one heading, within
-/// the band**: [`rulings_one`] at three side points, the middle and the
-/// two ends of `rect`'s reach along the side.
-///
-/// What it decides. [`monotone_blown`] certifies a cell only where `turn`,
-/// the determinant of its hulls of `S_t` and `S_tr` over the cell grown to
-/// the side, projected on a plane, is certified one sign. Where `S_t`
-/// points exactly one way across the reach, `S_tr` is zero along it, and
-/// no depth certifies. As [`one_heading_at_collapse`] does, this reading
-/// decides that within the band, a linearisation over the face's run, and
-/// reads `S_tr` nowhere raw; it may lose a build on a small face, never
-/// certifies, and refuses [`EngineRefusal::RulingsWithinBand`]. It stands
-/// in for the same unbuilt second-order reading, and can mask a crossing
-/// elsewhere in the same way.
-fn unturned_at_collapse(
-    surface: &Surface<Interval>,
-    rect: ((f64, f64), (f64, f64)),
-    end: &SingularEnd,
-    run: Lever<Interval>,
-    band: Band,
-) -> bool {
-    let along = end.0.axis().other().of(rect);
-    along.0 < along.1
-        && rulings_one(
-            surface,
-            end,
-            &[geom::mid_param(along.0, along.1), along.0, along.1],
-            run,
-            band,
-        )
-}
-
-/// **The chart's rulings at the side points `span` leave its collapsed
-/// side in one heading, within the band**: against the first, `S_t` at
-/// each other side point is decided one way, its dot product positive
-/// ([`SELF_INTERSECTION_COLLAPSE_ONE_WAY`]), and the distance the two
-/// rulings part across the face's `run` from the side's vertex,
-/// `sin θ × run`, is not decided apart from zero at the band
-/// ([`SELF_INTERSECTION_COLLAPSE_ONE_HEADING`]): in band and undecided
-/// both read as one heading, since the reading only refuses.
-///
-/// It samples the points it is given and no others: rulings that turn
-/// away and back between two samples are read as one heading. The pair's
-/// seven points include the gap between the two reaches, so a wall
-/// wrapped past a full turn, whose rulings a turn apart share a heading
-/// but turn through every other one between, is not read as one.
-///
-/// The quantity decided against ε is a length: `sin θ`, the angle between
-/// two headings, levered by `run`, the face's run from the side's vertex
-/// as tier 3 kept it ([`vertex_run`]; for a pair, [`extent_of`]'s: the
-/// least over `near.vertices` of the lesser of the two faces' runs). So the band compares lengths with lengths, as the
-/// certified pair's own distance readings do. DESIGN `[topology.tiers]`
-/// binds a certified pair to multiply no rate by a length; this reading
-/// is in no certificate, and refuses only.
-fn rulings_one(
-    surface: &Surface<Interval>,
-    end: &SingularEnd,
-    span: &[f64],
-    run: Lever<Interval>,
-    band: Band,
-) -> bool {
-    let Some((&r, rest)) = span.split_first() else {
+    let (Some((hx, bx)), Some((hy, by))) = (bent_jet(surface, x, end), bent_jet(surface, y, end))
+    else {
         return false;
     };
-    let da = side_heading(surface, end, r);
-    rest.iter().all(|&r_| {
-        let db = side_heading(surface, end, r_);
-        if enclosure_sign_as(da.dot(db), SELF_INTERSECTION_COLLAPSE_ONE_WAY) != Some(Sign::Positive)
-        {
-            return false;
-        }
-        let sin = da.cross(db).norm() / (da.norm() * db.norm());
-        definite_as(
-            SELF_INTERSECTION_COLLAPSE_ONE_HEADING,
-            Margin::levered(sin, run),
-            band,
-        )
-        .is_none()
-    })
+    let Some(n) = unit(vmid(hx)).and_then(|h| bisector(vmid(bx), vmid(by), h)) else {
+        return false;
+    };
+    let n = lift(n);
+    let bends = (bx.dot(n), -by.dot(n));
+    [(hx.dot(n), bends.0), (-hy.dot(n), bends.1)]
+        .into_iter()
+        .all(|(rate, bend)| conceded_at_collapse(rate, bend, band))
 }
 
-/// `S_t` at the collapsed side, at `r` along it.
-fn side_heading(surface: &Surface<Interval>, end: &SingularEnd, r: f64) -> Vec3<Interval> {
-    let t = side_line(end);
-    match end.0.axis() {
-        Axis::U => surface.point_jet(t, r).du,
-        Axis::V => surface.point_jet(r, t).dv,
+/// One cell's half of [`parted_at_collapse_two`], oriented so its side of
+/// the plane is positive: its bend decided positive
+/// ([`SELF_INTERSECTION_COLLAPSE_BEND`]), and its heading off the plane at
+/// the side either decided positive, the order-one reading
+/// ([`SELF_INTERSECTION_COLLAPSE_SIDE`]), or holding zero there with its
+/// depth decided within ε; decided negative, it is not read.
+fn conceded_at_collapse(rate: Interval, bend: Interval, band: Band) -> bool {
+    if !(rate.is_certified() && bend.is_certified()) {
+        return false;
+    }
+    if enclosure_sign_as(bend, SELF_INTERSECTION_COLLAPSE_BEND) != Some(Sign::Positive) {
+        return false;
+    }
+    match enclosure_sign_as(rate, SELF_INTERSECTION_COLLAPSE_SIDE) {
+        Some(Sign::Positive) => true,
+        // Decided off the plane the other way: no order-two reading.
+        Some(Sign::Negative) => false,
+        // Holding zero at the side, `depth_within`'s premise; `bend.lo()`
+        // is the bend's least magnitude, oriented positive.
+        Some(Sign::Zero) | None => crate::order_two::depth_within(
+            SELF_INTERSECTION_COLLAPSE_DEPTH,
+            rate,
+            bend.lo(),
+            1.0,
+            band,
+        )
+        .is_some(),
     }
 }
 
@@ -2152,9 +2327,7 @@ fn monotone_blown(
 /// the two cells share bars it. `Certified` where it holds at one;
 /// `CollapsedChart` naming the vertex where the chart leaves that side
 /// at no first order at `rect`'s middle ([`unled_at_collapse`]);
-/// `RulingsWithinBand` naming it where the chart's rulings across
-/// `rect`'s reach leave the side within the band of one heading
-/// ([`unturned_at_collapse`]); `None` where `rect` reaches no such side,
+/// `None` where `rect` reaches no such side,
 /// or none decides, and the pair is split as before.
 pub(crate) fn monotone_at_collapse(
     surface: &Surface<Interval>,
@@ -2171,19 +2344,11 @@ pub(crate) fn monotone_at_collapse(
     });
     let mut refused = None;
     for (v, end) in reached {
-        if monotone_blown(surface, rect, &end) {
+        if monotone_blown(surface, rect, &end) || monotone_blown_two(surface, rect, &end, band) {
             return Some(Outcome::Certified { corner: false });
         }
         if unled_at_collapse(surface, rect, &end) {
             refused.get_or_insert(Outcome::Refuse(EngineRefusal::CollapsedChart {
-                face,
-                side: Which::First,
-                vertex: v,
-            }));
-        } else if vertex_run(b, v)
-            .is_some_and(|run| unturned_at_collapse(surface, rect, &end, run, band))
-        {
-            refused.get_or_insert(Outcome::Refuse(EngineRefusal::RulingsWithinBand {
                 face,
                 side: Which::First,
                 vertex: v,
@@ -3375,10 +3540,13 @@ fn plane_corner_value(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side)) -> Opt
 }
 
 fn is_zero(x: Interval, band: Band) -> bool {
-    matches!(
-        decide(SELF_INTERSECTION_ON_SHARED, Margin::of(x), band),
-        Ok(Sign::Zero)
-    )
+    zero_as(SELF_INTERSECTION_ON_SHARED, x, band)
+}
+
+/// `x`, a distance in metres, decided within ε at `site`: a definite
+/// `Zero`; in band or undecided, not.
+fn zero_as(site: &'static str, x: Interval, band: Band) -> bool {
+    matches!(decide(site, Margin::of(x), band), Ok(Sign::Zero))
 }
 
 fn flip(s: Sign) -> Sign {
@@ -42599,25 +42767,44 @@ mod presentation_rows {
         profile: &[f64],
         fan: &[Point3<Interval>],
     ) -> (Surface<Interval>, Boundary) {
+        let rows: Vec<Vec<Point3<Interval>>> = profile
+            .iter()
+            .map(|&k| fan.iter().map(|p| p.map(|c| c * iv0(k))).collect())
+            .collect();
+        collapse_net(side, &[0.0, 1.0], &rows)
+    }
+
+    /// **A spline wall collapsing its side `side` to the origin from its
+    /// control rows**, vertex 3: `rows[a][b]` the control point `a` rows
+    /// across from the side and `b`-th along it, the first row all the
+    /// origin, over the knots `across` (clamped, interior knots as given)
+    /// and piecewise linear along the side, one point per knot. Its loop
+    /// is the two regular sides' corners, vertices 1 and 2, with no edge
+    /// on the side.
+    fn collapse_net(
+        side: Side,
+        across: &[f64],
+        rows: &[Vec<Point3<Interval>>],
+    ) -> (Surface<Interval>, Boundary) {
         let tip = pt3(0.0, 0.0, 0.0);
-        let deg = profile.len() - 1;
-        let n = fan.len();
+        let count = rows.len();
+        let deg = count + 1 - across.len();
+        let n = rows[0].len();
         let along: Vec<f64> = (0..n).map(|k| k as f64 / (n - 1) as f64).collect();
-        let scaled = |p: Point3<Interval>, k: usize| p.map(|c| c * iv0(profile[k]));
-        let row = |a: usize, b: usize| scaled(fan[b], if side.low() { a } else { deg - a });
+        let row = |a: usize, b: usize| rows[if side.low() { a } else { count - 1 - a }][b];
         let control: Vec<Point3<Interval>> = match side.axis() {
-            Axis::U => (0..=deg)
+            Axis::U => (0..count)
                 .flat_map(|a| (0..n).map(move |b| (a, b)))
                 .map(|(a, b)| row(a, b))
                 .collect(),
             Axis::V => (0..n)
-                .flat_map(|b| (0..=deg).map(move |a| (a, b)))
+                .flat_map(|b| (0..count).map(move |a| (a, b)))
                 .map(|(a, b)| row(a, b))
                 .collect(),
         };
         let (knots, degrees) = match side.axis() {
-            Axis::U => ([&[0.0, 1.0][..], &along[..]], [deg, 1]),
-            Axis::V => ([&along[..], &[0.0, 1.0][..]], [1, deg]),
+            Axis::U => ([across, &along[..]], [deg, 1]),
+            Axis::V => ([&along[..], across], [1, deg]),
         };
         let on = |c: (f64, f64)| side.axis().of(c) == if side.low() { 0.0 } else { 1.0 };
         let mut regular = [1, 2].into_iter();
@@ -42625,7 +42812,7 @@ mod presentation_rows {
             .into_iter()
             .map(|c| (c, if on(c) { 3 } else { 0 }))
             .collect();
-        // The regular corners in loop order take 1 and 2 at `fan`'s ends.
+        // The regular corners in loop order take 1 and 2 at the rows' ends.
         let corners: Vec<((f64, f64), u64)> = corners
             .into_iter()
             .map(|(c, k)| (c, if k == 3 { 3 } else { regular.next().unwrap() }))
@@ -42637,7 +42824,7 @@ mod presentation_rows {
             } else {
                 n - 1
             };
-            scaled(fan[b], deg)
+            rows[count - 1][b]
         };
         net_face_of_degree(
             degrees,
@@ -42736,25 +42923,446 @@ mod presentation_rows {
         }
     }
 
-    /// The collapsed side's end and the face's run from its vertex, as the
-    /// two readings at the side take them.
-    fn side_and_run(s: &Surface<Interval>, b: &Boundary) -> (SingularEnd, Lever<Interval>) {
-        let end = collapse_end(s, b, vertex(3), band()).expect("the side's end");
-        let run = vertex_run(b, vertex(3)).expect("the face's run from the tip");
-        (end, run)
+    /// **A wall that leaves its collapsed side in one heading `h` and bends
+    /// off it through `bends`**: `S = t·(h + φ·G(r)) + t²·G(r)`, `t` across
+    /// the side from it, `G` running through `bends` piecewise linearly
+    /// along the side, so `S_t` at the side is `h + φ·G` and `S_tt` is
+    /// `2G`. At `φ = 0` its rulings leave the side in the one heading `h`
+    /// and part only at second order, as the pinned joint's wall does.
+    fn bent_net(
+        side: Side,
+        h: Vec3<f64>,
+        bends: &[Vec3<f64>],
+        tilt: f64,
+    ) -> (Surface<Interval>, Boundary) {
+        let p = |v: Vec3<f64>| pt3(v.x, v.y, v.z);
+        let heading = |g: Vec3<f64>| h + g * tilt;
+        let rows = vec![
+            vec![pt3(0.0, 0.0, 0.0); bends.len()],
+            bends.iter().map(|&g| p(heading(g) * 0.5)).collect(),
+            bends.iter().map(|&g| p(heading(g) + g)).collect(),
+        ];
+        collapse_net(side, &[0.0, 1.0], &rows)
     }
 
-    /// **A wall whose rulings leave its collapsed side in one heading
-    /// refuses `RulingsWithinBand` there, through each reading**: a fan of
-    /// one heading at three lengths, on each of the four sides. Every pair
-    /// of cells reaching the side apart along it refuses by
-    /// [`one_heading_at_collapse`], and every pair that meets by
-    /// [`unturned_at_collapse`] through [`monotone_at_collapse`]. Red if
-    /// either reading is dropped from its arm (the pair then splits, the
-    /// cell answers `None`), or if it refuses `CollapsedChart`, whose causes
-    /// are certain.
+    /// A bend fan turning a quarter turn square to the heading `x`.
+    fn quarter_bends() -> [Vec3<f64>; 3] {
+        [
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, 1.0, 1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ]
+    }
+
+    /// **A wall whose rulings part only at second order is parted at its
+    /// collapsed side** ([`parted_at_collapse_two`]), on each of the four
+    /// sides: one heading `x` and bends turning a quarter turn square to
+    /// it. At depth 3 every pair of cells reaching the side apart along it
+    /// is not parted at first order ([`parted_at_collapse`]: its hulls of
+    /// `D` share the heading), is parted at second order, and
+    /// `certify_self` certifies it. Red if the reading is dropped from
+    /// `certify_self` (the pair then splits), or if it
+    /// reads `S_t` where it reads `S_tt`.
     #[test]
-    fn a_wall_whose_rulings_leave_its_side_in_one_heading_refuses_within_band() {
+    fn a_wall_whose_rulings_part_at_second_order_is_parted_at_its_collapsed_side() {
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let (s, b) = bent_net(side, Vec3::new(1.0, 0.0, 0.0), &quarter_bends(), 0.0);
+            let end = collapse_end(&s, &b, vertex(3), band()).expect("the side's end");
+            let depth = 3;
+            let m = 1usize << depth;
+            for i in 0..m {
+                for j in i + 2..m {
+                    let (x, y) = (at_side(side, depth, i), at_side(side, depth, j));
+                    assert!(
+                        !parted_at_collapse(&s, x, y, &end),
+                        "{side:?}: cells {i} and {j} share their heading at first order"
+                    );
+                    assert!(
+                        parted_at_collapse_two(&s, x, y, &end, band()),
+                        "{side:?}: cells {i} and {j} part at second order"
+                    );
+                    let got = self_pair(&s, &b, x, y);
+                    assert!(
+                        matches!(got, Outcome::Certified { .. }),
+                        "{side:?}: cells {i} and {j} are certified: {got:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **The order-two parting reads each cell's heading along `t`**: the
+    /// quarter-turn wall with its heading tilted by `φ = √ε` along each
+    /// point's bend, or against it, on each of the four sides. The plane is
+    /// square to the first cell's middle heading, so that cell's heading
+    /// off it holds zero, and its depth, about `0.1 ε` here, is conceded.
+    /// The second cell's heading is decided off the plane: on its bend's
+    /// side where the tilt is along the bends, and the pair is parted; on
+    /// the other side where it is against them, and the pair is not read.
+    /// Red if a heading decided on the bend's side is not read so (the tilt
+    /// along then concedes the second cell a depth past the band), or if
+    /// the heading is not taken along `t` on a high side (the tilt along
+    /// then reads against there). The depth past the band is pinned on
+    /// enclosures (`a_cells_heading_holding_zero_concedes_only_a_depth_within_the_band`).
+    #[test]
+    fn the_order_two_parting_reads_each_cells_heading_along_t() {
+        let tilt = Tol::witness().eps().sqrt();
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            for (phi, parted) in [(tilt, true), (-tilt, false)] {
+                let (s, b) = bent_net(side, Vec3::new(1.0, 0.0, 0.0), &quarter_bends(), phi);
+                let end = collapse_end(&s, &b, vertex(3), band()).expect("the side's end");
+                let depth = 3;
+                let m = 1usize << depth;
+                for i in 0..m {
+                    for j in i + 2..m {
+                        let (x, y) = (at_side(side, depth, i), at_side(side, depth, j));
+                        assert_eq!(
+                            parted_at_collapse_two(&s, x, y, &end, band()),
+                            parted,
+                            "{side:?}, tilt {phi}: cells {i} and {j} parted {parted}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A cell's heading holding zero at the side concedes only a depth
+    /// within the band** ([`conceded_at_collapse`]): a bend of `1` and a
+    /// heading enclosure `±r` holding zero, at `r²/2` a tenth of ε and
+    /// ten times the band's upper end. Within ε it is conceded; past the
+    /// band it is not. A heading decided positive needs no depth however
+    /// large, one decided negative is not read, and a bend not decided
+    /// positive reads nothing, whatever the heading. A bend enclosed over
+    /// `[1, 10⁶]` is read at its least magnitude, `1`: on the second cell,
+    /// oriented positive, that is `−hi(S_tt·n)`. An operand that is not
+    /// certified reads nothing. Red if the depth is not decided, or not read
+    /// where the heading holds zero, if the bend's sign is not read, or if
+    /// the bend is read at its far end.
+    #[test]
+    fn a_cells_heading_holding_zero_concedes_only_a_depth_within_the_band() {
+        let b = band();
+        let (eps, upper) = (b.zero(), b.escalate());
+        let pm = |r: f64| Interval::from_bounds(-r, r);
+        let bend = at(1.0);
+        assert!(conceded_at_collapse(pm((0.2 * eps).sqrt()), bend, b));
+        assert!(!conceded_at_collapse(pm((20.0 * upper).sqrt()), bend, b));
+        assert!(conceded_at_collapse(at(1.0), bend, b));
+        assert!(!conceded_at_collapse(at(-1e-3), bend, b));
+        assert!(!conceded_at_collapse(
+            pm(0.0),
+            Interval::from_bounds(-1.0, 1.0),
+            b
+        ));
+        assert!(!conceded_at_collapse(
+            at(1.0),
+            Interval::from_bounds(-1.0, 1.0),
+            b
+        ));
+        // The bend's least magnitude, not its far end: read at the far end
+        // the depth would be within ε, and conceded.
+        let wide = Interval::from_bounds(1.0, 1e6);
+        assert!(!conceded_at_collapse(pm((20.0 * upper).sqrt()), wide, b));
+        // An operand that is not certified reads nothing.
+        let refused = geom_core::test_support::refused_point(1.0);
+        assert!(!conceded_at_collapse(at(1.0), refused, b));
+        assert!(!conceded_at_collapse(refused, bend, b));
+    }
+
+    /// **A wall whose bends fold back is not parted where they overlap**:
+    /// bends turning from `y` to `z` and back to `(0, 1, 0.2)`, so the
+    /// second half's bends retrace the first's and the wall meets itself
+    /// ([`parted_at_collapse_two`]). At depth 3 a pair of cells apart along
+    /// the side is not parted where their bends' angle ranges overlap, and
+    /// is where the ranges are more than 0.3 rad apart; the loop meets pairs
+    /// of both kinds. The margin is the plane's, not the hull's: `S_tt = 2G`
+    /// is constant across the side, but [`bisector`] sets the plane midway
+    /// between the two cells' middle bends, which falls inside the wider
+    /// cell where their angular widths differ (cells 2 and 4 are 0.019 rad
+    /// apart, yet the plane at about 1.23 rad lies in cell 2's
+    /// `[0.785, 1.249]`).
+    #[test]
+    fn a_wall_whose_bends_fold_back_is_not_parted_where_they_overlap() {
+        let bends = [
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.0, 1.0, 0.2),
+        ];
+        let angle = |r: f64| {
+            let g = if r <= 0.5 {
+                bends[0] + (bends[1] - bends[0]) * (2.0 * r)
+            } else {
+                bends[1] + (bends[2] - bends[1]) * (2.0 * r - 1.0)
+            };
+            g.z.atan2(g.y)
+        };
+        let side = Side::XLo;
+        let (s, b) = bent_net(side, Vec3::new(1.0, 0.0, 0.0), &bends, 0.0);
+        let end = collapse_end(&s, &b, vertex(3), band()).expect("the side's end");
+        let depth = 3;
+        let m = 1usize << depth;
+        let range = |k: usize| {
+            let h = 1.0 / m as f64;
+            let (a, c) = (angle(k as f64 * h), angle((k + 1) as f64 * h));
+            (a.min(c), a.max(c))
+        };
+        let (mut overlap, mut apart) = (0, 0);
+        for i in 0..m {
+            for j in i + 2..m {
+                let (a, c) = (range(i), range(j));
+                let (x, y) = (at_side(side, depth, i), at_side(side, depth, j));
+                let parted = parted_at_collapse_two(&s, x, y, &end, band());
+                if a.1 >= c.0 && c.1 >= a.0 {
+                    overlap += 1;
+                    assert!(
+                        !parted,
+                        "cells {i} and {j} whose bends overlap are not parted"
+                    );
+                } else if a.1 + 0.3 < c.0 || c.1 + 0.3 < a.0 {
+                    apart += 1;
+                    assert!(
+                        parted,
+                        "cells {i} and {j} whose bends are well apart are parted"
+                    );
+                }
+            }
+        }
+        assert!(
+            overlap > 0 && apart > 0,
+            "the loop meets both kinds of pair"
+        );
+    }
+
+    /// **The order-two reading reads no cell grown across a knot along
+    /// `t`** ([`bent_jet`]): a wall of degree 2 across its collapsed side
+    /// with a knot at `0.5` there. A cell within the knot span next to the
+    /// side is read; one reaching past the knot, grown to the side, is not,
+    /// since Taylor's theorem from the side does not hold across a knot, at
+    /// either reading ([`bent_jet`], [`turned_jet`]). Red if the span is not
+    /// checked at either.
+    #[test]
+    fn the_order_two_reading_reads_no_cell_grown_across_a_knot() {
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let rows: Vec<Vec<Point3<Interval>>> = [0.0, 0.25, 0.75, 1.0]
+                .iter()
+                .map(|&k| vec![pt3(k, 0.0, k * k), pt3(k, k, k * k)])
+                .collect();
+            let (s, b) = collapse_net(side, &[0.0, 0.5, 1.0], &rows);
+            let end = collapse_end(&s, &b, vertex(3), band()).expect("the side's end");
+            let inside = at_side(side, 2, 0);
+            assert!(
+                bent_jet(&s, inside, &end).is_some() && turned_jet(&s, inside, &end).is_some(),
+                "{side:?}: a cell inside the first span is read, at both readings"
+            );
+            let across = match side.axis() {
+                Axis::U => ((0.4, 0.6), (0.0, 0.25)),
+                Axis::V => ((0.0, 0.25), (0.4, 0.6)),
+            };
+            assert!(
+                bent_jet(&s, across, &end).is_none() && turned_jet(&s, across, &end).is_none(),
+                "{side:?}: a cell across the knot is not read, at either reading"
+            );
+        }
+    }
+
+    /// **A planar lune at its collapsed side is certified by its turn one
+    /// order down alone** ([`monotone_blown_two`]): one heading `x` and
+    /// bends `y`, `2y` along the side, so the wall is the plane's
+    /// `(t, κ(r)·t²)`, its bends one heading but their size turning, on
+    /// each of the four sides. At depth 3 no pair apart along the side is
+    /// parted by a plane at either order, the hull of each such pair is
+    /// one-to-one at order two, and `certify_self` certifies it; no pair
+    /// that meets is one-to-one at first order, and every one is through
+    /// [`monotone_at_collapse`]. Red if the order-two turn is dropped from
+    /// either arm.
+    #[test]
+    fn a_planar_lune_at_its_collapsed_side_is_certified_by_its_turn_alone() {
+        let bends = [Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 2.0, 0.0)];
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let (s, b) = bent_net(side, Vec3::new(1.0, 0.0, 0.0), &bends, 0.0);
+            let end = collapse_end(&s, &b, vertex(3), band()).expect("the side's end");
+            let depth = 3;
+            let m = 1usize << depth;
+            for i in 0..m {
+                for j in i + 2..m {
+                    let (x, y) = (at_side(side, depth, i), at_side(side, depth, j));
+                    assert!(
+                        !parted_at_collapse(&s, x, y, &end)
+                            && !parted_at_collapse_two(&s, x, y, &end, band()),
+                        "{side:?}: cells {i} and {j} share their heading and their bends' heading"
+                    );
+                    assert!(
+                        monotone_blown_two(&s, hull_of(x, y), &end, band()),
+                        "{side:?}: cells {i} and {j}'s hull is one-to-one at order two"
+                    );
+                    let got = self_pair(&s, &b, x, y);
+                    assert!(
+                        matches!(got, Outcome::Certified { .. }),
+                        "{side:?}: cells {i} and {j} are certified: {got:?}"
+                    );
+                }
+                if i + 1 < m {
+                    let h = hull_of(at_side(side, depth, i), at_side(side, depth, i + 1));
+                    assert!(!monotone_blown(&s, h, &end), "{side:?}: not at first order");
+                    let got = monotone_at_collapse(&s, &b, FaceKey::default(), h, band());
+                    assert!(
+                        matches!(got, Some(Outcome::Certified { .. })),
+                        "{side:?}: cells {i} and {} meeting are one-to-one: {got:?}",
+                        i + 1
+                    );
+                }
+            }
+        }
+    }
+
+    /// **The turn one order down concedes only a fold within the band**
+    /// ([`monotone_blown_two`]): the planar lune with its heading tilted by
+    /// `φ = ±1000 ε` along its bends, on each of the four sides, read over
+    /// two cells that meet at depth 2. The order-one turn `α` is then `φ`
+    /// and the order-two turn `β` is `1`. Tilted along, `α` is of `β`'s
+    /// sign and nothing is conceded: one-to-one. Tilted against, the wall
+    /// folds within `t < |φ|` of the side, and the fold's reach, about
+    /// `1000 ε`, is past the band: not one-to-one. Red if the fold's reach
+    /// is not decided (the tilt against then certifies), or if `S_t` and
+    /// `S_tr` are not read along `t` on a high side (there the two tilts
+    /// then trade places). The same with the bends' order reversed, `2y`
+    /// to `y`, whose turn `S_ttr` heads the other way: the wall's `y` is
+    /// `κ(r)·t·(φ + t)`, which folds at `t = −φ` whichever way `κ` runs,
+    /// so the fold is the tilt's alone.
+    #[test]
+    fn the_turn_one_order_down_concedes_only_a_fold_within_the_band() {
+        let (y, y2) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 2.0, 0.0));
+        let tilt = 1e3 * Tol::witness().eps();
+        for bends in [[y, y2], [y2, y]] {
+            for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+                for (phi, one) in [(tilt, true), (-tilt, false)] {
+                    let (s, b) = bent_net(side, Vec3::new(1.0, 0.0, 0.0), &bends, phi);
+                    let end = collapse_end(&s, &b, vertex(3), band()).expect("the side's end");
+                    let h = hull_of(at_side(side, 2, 1), at_side(side, 2, 2));
+                    assert_eq!(
+                        monotone_blown_two(&s, h, &end, band()),
+                        one,
+                        "{side:?}, bends {bends:?}, tilt {phi}: one-to-one {one}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **The fold's reach is read in full, near the band**
+    /// ([`monotone_blown_two`]): the planar lune with its heading three
+    /// metres per unit, so `|S_t|` is not one, tilted against its bends by
+    /// a `φ` set so the fold's reach `ρ = t₀·sup|S_t|` is a stated multiple
+    /// of ε, read over the hull of the two depth-1 cells at the side, on
+    /// each of the four sides. There `α` holds `[−3.6, −2.4]·|φ|`, `β`
+    /// holds `[2.4, 3.6]` and `|S_t|` holds `[3, 3.61]`, so `ρ ≈ 5.41·|φ|`.
+    /// At `ρ = 0.8 ε` it is conceded; at `ρ = 1.1 ε`, inside the band, it
+    /// is not. Red if the reach is read low: `F` read without its `½`
+    /// (`ρ` halves), `sup|S_t|` dropped (`ρ/3.6`) or read at its least
+    /// (`ρ/1.2`), or `α` read at its upper end (`ρ/1.5`), each of which
+    /// concedes the reach at `1.1 ε`.
+    /// **The fold's reach is not capped at the cell's extent across the
+    /// side** ([`monotone_blown_two`]): the planar lune with `|S_t|` of
+    /// three, tilted against its bends so `t₀ ≈ |φ|` and the reach
+    /// `ρ ≈ 3·|φ|` is ten times the band's upper end, read over a cell whose
+    /// extent across the side is a tenth of ε over `sup|S_t|`, on each of the
+    /// four sides. The determinant proves nothing at `t` below `t₀`, which
+    /// is all of the cell, so it is not one-to-one. Red if the reach is
+    /// capped at the cell's extent, `min(t₀, t_far)·sup|S_t|`, which is then
+    /// within ε and conceded: the cell would be certified for lying within
+    /// ε of the side's point, a length the walk chose.
+    #[test]
+    fn the_folds_reach_is_not_capped_at_the_cells_extent() {
+        let (y, y2) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 2.0, 0.0));
+        let (zero, escalate) = (band().zero(), band().escalate());
+        let far = 0.1 * zero / 3.61;
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let phi = -10.0 * escalate / 3.0;
+            let (s, b) = bent_net(side, Vec3::new(3.0, 0.0, 0.0), &[y, y2], phi);
+            let end = collapse_end(&s, &b, vertex(3), band()).expect("the side's end");
+            let across = if side.low() {
+                (0.0, far)
+            } else {
+                (1.0 - far, 1.0)
+            };
+            let rect = match side.axis() {
+                Axis::U => (across, (0.0, 0.5)),
+                Axis::V => ((0.0, 0.5), across),
+            };
+            assert!(
+                !monotone_blown_two(&s, rect, &end, band()),
+                "{side:?}: a fold reaching past the cell is not conceded for the cell's extent"
+            );
+        }
+    }
+
+    #[test]
+    fn the_folds_reach_is_read_in_full_near_the_band() {
+        let (y, y2) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 2.0, 0.0));
+        let zero = band().zero();
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            for (reach, one) in [(0.8, true), (1.1, false)] {
+                let phi = -reach * zero / 5.41;
+                let (s, b) = bent_net(side, Vec3::new(3.0, 0.0, 0.0), &[y, y2], phi);
+                let end = collapse_end(&s, &b, vertex(3), band()).expect("the side's end");
+                let h = hull_of(at_side(side, 1, 0), at_side(side, 1, 1));
+                assert_eq!(
+                    monotone_blown_two(&s, h, &end, band()),
+                    one,
+                    "{side:?}: a reach of {reach} ε conceded {one}"
+                );
+            }
+        }
+    }
+
+    /// **Bends turning past a half turn are parted by a plane and by no
+    /// turn** ([`parted_at_collapse_two`] alone): one heading `x` and bends
+    /// round three sides of a square square to it, `y`, `z`, `−y`, `−z`,
+    /// so the bends' turn along the side holds no one sign over the whole
+    /// side. The first and last cells at depth 3, their bends about 120°
+    /// apart, are parted by the plane through their bisector; their hull is
+    /// not one-to-one at order two. Red if the plane's reading is dropped
+    /// (the pair then splits).
+    #[test]
+    fn bends_turning_past_a_half_turn_are_parted_by_a_plane_and_by_no_turn() {
+        let bends = [
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.0, -1.0, 0.0),
+            Vec3::new(0.0, 0.0, -1.0),
+        ];
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let (s, b) = bent_net(side, Vec3::new(1.0, 0.0, 0.0), &bends, 0.0);
+            let end = collapse_end(&s, &b, vertex(3), band()).expect("the side's end");
+            let (x, y) = (at_side(side, 3, 0), at_side(side, 3, 7));
+            assert!(
+                !monotone_blown_two(&s, hull_of(x, y), &end, band()),
+                "{side:?}: no turn of one sign over the whole side"
+            );
+            assert!(
+                parted_at_collapse_two(&s, x, y, &end, band()),
+                "{side:?}: the plane parts the two"
+            );
+            let got = self_pair(&s, &b, x, y);
+            assert!(
+                matches!(got, Outcome::Certified { .. }),
+                "{side:?}: the two are certified: {got:?}"
+            );
+        }
+    }
+
+    /// **A wall whose rulings leave its collapsed side in one heading and
+    /// do not bend there is split, not refused, at depth 2**: a fan of one
+    /// heading at three lengths, ruled straight off the side, on each of
+    /// the four sides. No reading certifies it
+    /// (the rulings share a heading and `S_tt` is zero), and no refusal
+    /// before the walk's budget ends it, since a refusal there must lose
+    /// no certificate a deeper walk would make: every pair of cells apart
+    /// along the side splits, and every pair that meets answers `None`
+    /// from [`monotone_at_collapse`]. Red if an early refusal of the
+    /// rulings' heading comes back.
+    #[test]
+    fn a_wall_whose_rulings_leave_its_side_in_one_heading_splits_at_depth_two() {
         let fan = [pt3(1.0, 0.5, 0.2), pt3(1.5, 0.75, 0.3), pt3(2.0, 1.0, 0.4)];
         for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
             let (s, b) = blown_net(side, &[0.0, 1.0], &fan);
@@ -42764,147 +43372,27 @@ mod presentation_rows {
                 for j in i + 2..m {
                     let got = self_pair(&s, &b, at_side(side, depth, i), at_side(side, depth, j));
                     assert!(
-                        matches!(got, Outcome::Refuse(EngineRefusal::RulingsWithinBand { vertex: v, .. }) if v == vertex(3)),
-                        "{side:?}: cells {i} and {j} apart along the side refuse within band: {got:?}"
+                        matches!(
+                            got,
+                            Outcome::Split {
+                                arm: CertificateArm::CollapsedSide,
+                                ..
+                            }
+                        ),
+                        "{side:?}: cells {i} and {j} apart along the side split: {got:?}"
                     );
                 }
                 if i + 1 < m {
                     let h = hull_of(at_side(side, depth, i), at_side(side, depth, i + 1));
                     let got = monotone_at_collapse(&s, &b, FaceKey::default(), h, band());
                     assert!(
-                        matches!(got, Some(Outcome::Refuse(EngineRefusal::RulingsWithinBand { vertex: v, .. })) if v == vertex(3)),
-                        "{side:?}: cells {i} and {} meeting at the side refuse within band: {got:?}",
+                        got.is_none(),
+                        "{side:?}: cells {i} and {} meeting at the side are left to split: {got:?}",
                         i + 1
                     );
                 }
             }
         }
-    }
-
-    /// **Headings apart past the band across the face's run never fire
-    /// either reading**: the turning fan the blow-up certifies, and a fan
-    /// whose headings turn by `16 000 ε` radians across the side. Its
-    /// nearest two samples, a sixteenth of the side apart, part by about
-    /// `1000 ε` across its unit run, a hundred times the band's upper end
-    /// at the default K. At depth 3 neither
-    /// [`one_heading_at_collapse`] on any pair apart along the side nor
-    /// [`unturned_at_collapse`] on any cell at it reads one heading. Red if
-    /// the reading decides the angle rather than the parting, or refuses
-    /// within some multiple of the band.
-    #[test]
-    fn headings_apart_past_the_band_never_read_as_one() {
-        let fans = [
-            [pt3(1.0, 0.0, 0.0), pt3(1.0, 0.5, 0.2), pt3(1.0, 1.0, 0.6)],
-            {
-                let turn = 1.6e4 * Tol::witness().eps();
-                [
-                    pt3(1.0, 0.0, 0.0),
-                    pt3(1.0, 0.5 * turn, 0.0),
-                    pt3(1.0, turn, 0.0),
-                ]
-            },
-        ];
-        for fan in &fans {
-            for side in [Side::XLo, Side::YHi] {
-                let (s, b) = blown_net(side, &[0.0, 1.0], fan);
-                let (end, run) = side_and_run(&s, &b);
-                let depth = 3;
-                let m = 1usize << depth;
-                for i in 0..m {
-                    let x = at_side(side, depth, i);
-                    assert!(
-                        !unturned_at_collapse(&s, x, &end, run, band()),
-                        "{side:?} {fan:?}: cell {i} is not one heading"
-                    );
-                    for j in i + 2..m {
-                        let y = at_side(side, depth, j);
-                        assert!(
-                            !one_heading_at_collapse(&s, x, y, &end, run, band()),
-                            "{side:?} {fan:?}: cells {i} and {j} are not one heading"
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    /// **The reading decides the rulings' parting, not their angle**: one
-    /// unit fan turning by `θ` across the side, read at a stated run.
-    /// Turning by `1000 ε` at a run of 1e-4 parts its rulings by at most
-    /// `0.1 ε`, within the band: one heading. Turning by `ε` at a run of
-    /// 1e4 parts its nearest samples by over `1000 ε`, past the band: not
-    /// one heading, though the angle is within ε. Red if the angle is
-    /// decided bare, without the run as its lever: the first then reads
-    /// apart (its nearest samples' angle is over `100 ε`), the second one
-    /// heading.
-    #[test]
-    fn the_reading_decides_the_rulings_parting_across_the_run_not_their_angle() {
-        let eps = Tol::witness().eps();
-        let side = Side::XLo;
-        for (turn, run, one) in [(1e3 * eps, 1e-4, true), (eps, 1e4, false)] {
-            let fan = [
-                pt3(1.0, 0.0, 0.0),
-                pt3(1.0, 0.5 * turn, 0.0),
-                pt3(1.0, turn, 0.0),
-            ];
-            let (s, b) = blown_net(side, &[0.0, 1.0], &fan);
-            let (end, _) = side_and_run(&s, &b);
-            let run = geom_core::test_support::fixture_lever(at(run));
-            let (x, y) = (at_side(side, 2, 0), at_side(side, 2, 3));
-            assert_eq!(
-                one_heading_at_collapse(&s, x, y, &end, run, band()),
-                one,
-                "turning by {turn} across a run of {run:?}: one heading {one}"
-            );
-            assert_eq!(
-                unturned_at_collapse(&s, at_side(side, 0, 0), &end, run, band()),
-                one,
-                "the whole side, turning by {turn} across a run of {run:?}: one heading {one}"
-            );
-        }
-    }
-
-    /// **A wall wrapped past a full turn is not read as one heading**: a
-    /// flat fan turning once round, held at heading `(1, 0)` over the first
-    /// and last quarters of the side and turning through every other
-    /// heading between. The two quarter cells' rulings share a heading at
-    /// their middles and ends, but the gap between them turns through the
-    /// opposite one, so [`one_heading_at_collapse`] does not fire; nor does
-    /// [`unturned_at_collapse`] on the whole side, whose middle heads
-    /// opposite its ends. Red if the reading samples only the cells' own
-    /// reaches.
-    #[test]
-    fn a_wall_wrapped_past_a_full_turn_is_not_read_as_one_heading() {
-        let turn = core::f64::consts::TAU;
-        let angles = [
-            0.0,
-            0.0,
-            0.0,
-            turn / 4.0,
-            turn / 2.0,
-            3.0 * turn / 4.0,
-            turn,
-            turn,
-            turn,
-        ];
-        let fan: Vec<Point3<Interval>> =
-            angles.iter().map(|&a| pt3(a.cos(), a.sin(), 0.0)).collect();
-        let side = Side::XLo;
-        let (s, b) = blown_net(side, &[0.0, 1.0], &fan);
-        let (end, run) = side_and_run(&s, &b);
-        let (first, last) = (at_side(side, 2, 0), at_side(side, 2, 3));
-        assert!(
-            !one_heading_at_collapse(&s, first, last, &end, run, band()),
-            "the two quarters a turn apart are not one heading"
-        );
-        assert!(
-            rulings_one(&s, &end, &[0.125, 0.875, 0.0, 0.25, 0.75, 1.0], run, band()),
-            "the quarters' own points do read one heading: the gap is what tells them apart"
-        );
-        assert!(
-            !unturned_at_collapse(&s, at_side(side, 0, 0), &end, run, band()),
-            "the whole side is not one heading"
-        );
     }
 
     /// **A wall folding back through itself at its collapsed side is

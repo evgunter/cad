@@ -2777,14 +2777,6 @@ fn embedding_refusals(face: FaceKey) -> Vec<(&'static str, crate::clearance::Eng
             },
         ),
         (
-            "RulingsWithinBand",
-            R::RulingsWithinBand {
-                face,
-                side: Which::First,
-                vertex: VertexKey::default(),
-            },
-        ),
-        (
             "TurnContradicted",
             R::TurnContradicted {
                 a: face,
