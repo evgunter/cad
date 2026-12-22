@@ -1842,3 +1842,14 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - The refusal zone is narrow: at most 1 of 309 `topo` strict crossings and 9 of 9,678 in `sweep`, before the point answers.
   - The boundary pass costs 35 µs to 2 ms per member in an unoptimised build. A release measurement is owed before landing.
 - **Filed by the lane:** `work/cpair/a-straight-spline-against-a-line-exhausts-the-walk-at-interval.md`. It is not a blocker under (a)–(d).
+
+## 2026-12-22 22:26Z — the reviewer comparison replaces the second-reviewer experiment; PR 9771's first review dispatched
+
+- **Protocol.** Ev concluded the second-reviewer experiment on 2026-12-22 (`docs/doc-ledger/second-reviewer-experiment-concludes.md`). Dual-tier units now enter the reviewer comparison (`docs/REVIEWER-COMPARE-PROTOCOL.md`, `a1a39cc344c`):
+  - Draws go on `analysis/reviewer-compare/` branches, and rows go in `docs/reviewer-compare-log/rows/`.
+  - Implementer commits carry no `Co-Authored-By` trailer. `briefs/implementer-common.md` now says so (`c38f885ba04`), and the live lanes are told.
+  - **9245**'s reviews were dispatched under the old experiment, so they finish as drawn and record no row in either experiment.
+- **PR 9771** (the recorded end, re-scoped):
+  - CI green on `139dc4cb93b`, with only its `gate ok` summary queued.
+  - The first review is dispatched on that frozen head (letter M, sequential, FULL; letter and tier logged at 19:17Z before the draw). The brief is `briefs/review-a-recorded-end-is-crosss-meeting.md`. The draw is on `analysis/reviewer-compare/scalar-recorded-end`.
+  - **Exposure:** two pushed implementer commits carry the harness trailer. They are not rewritten; the PR body will note it, and the row flags it.
