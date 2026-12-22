@@ -8,6 +8,7 @@ closed: 2026-12-22
 priority: P1
 cost: M
 branch: honeone/arm-two-reads-the-wedges
+pr: 9748
 refs: [an-edge-on-face-overlap-is-certified-from-its-bounds-without-its-record, touch-sites-read-no-side-for-an-edge-on-a-ruled-face]
 ---
 
