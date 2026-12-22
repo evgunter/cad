@@ -3086,3 +3086,16 @@ click would do, asked of the same function. My choices, easy to change:
 - an axis has an arrowhead, so an upside-down landing can be seen before it
   happens;
 - a line inside a solid is not dimmed: an axis nearly always is one.
+
+**22:33Z. Three more PRs out for review:** 9815 (one click feeds one tool; a
+creation selects what it made), 9816 (the connectedness check counts what the
+document says is separate, 9153's decision 1) and 9818 (a body says which
+space it stands in). 9818 rewords GUI-DESIGN G4's naming sentence, which Ev
+gave on PR 8961: a node with no label is said by what tells a reader which
+one it is, today a placement's source and otherwise its kind. "A placement is
+named by what it copies" was in the body Ev approved on PR 9783, so the text
+lands with the change. The one-reader lane goes on to 9782's build.
+
+A software graphics device installs in one command
+(`apt-get install -y mesa-vulkan-drivers`), so the four graphics rows lanes
+had listed as "no adapter" run locally. `briefs/local-gate.md` says so.
