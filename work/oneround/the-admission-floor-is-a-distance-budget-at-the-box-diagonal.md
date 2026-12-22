@@ -26,6 +26,10 @@ Ev approved `[ev]` PR 9580 on 2026-12-18 ("this plan sounds good!"). The unit bu
   A class of (b) that refuses geometry someone is likely to write naturally goes back to Ev first (Ev's word on PR 8299, 2026-12-12).
 - **Rows at the least ε.** Rows and CI jobs that run at ε = 1e-12 move to an admitted ε. The tightest admitted ε replaces them, chosen once and named in one place.
 
+## Tier
+
+H; a dual review under `docs/SECOND-REVIEWER-PROTOCOL.md` (the kernel's one rounding constant, a new refusal at every session-box door, and the least ε moved across the test tree). Written 2026-12-19 at the review's dispatch, from the cost letter H set when the row was filed.
+
 ## Not in this unit
 
 - The ten charged sites. Each loses its charge in its own unit, shown inside by its family test.

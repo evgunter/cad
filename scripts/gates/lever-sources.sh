@@ -2,7 +2,7 @@
 # lever-sources.sh — a verdict's lever arm names its source. ONE home;
 # ci.yml's `lint` job runs every gate in this directory.
 #
-# THE RULE (`crates/geom-core/README.md`, "Float rounding", ratified on
+# THE RULE (`crates/geom-core/README.md`, "Levers and extents", ratified on
 # PR 6329): `Margin::levered` takes a `geom_core::Lever`, built from a
 # read of the consumed extent (`geom_brep::Reach` and its ball payload
 # `ExtentBall`), a curvature arm, or the session box.

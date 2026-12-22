@@ -16,7 +16,7 @@
 //! definite sign at that lever, which is not shown sound: two faces long
 //! along the axis a tilt turns about read apart with every point of each
 //! within the band of the other
-//! (`work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
+//! (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //!
 //! This module holds the verdict, that reading, the verdict's use and
 //! what the glue records of a pair glued one carrier
