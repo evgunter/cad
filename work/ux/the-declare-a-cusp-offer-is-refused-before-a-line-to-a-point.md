@@ -5,7 +5,7 @@ title: a failed profile's 'declare a cusp here' is refused when the next step is
 status: open
 opened: 2026-12-22
 priority: P2
-cost: S
+cost: E
 ---
 
 
@@ -27,8 +27,7 @@ The offer is `lever_offer`'s `FailureLever::DeclareCusp` arm, whose edit
 `declare_cusp` (`crates/viewer/src/sketch.rs`) writes `.cusp()` before
 the step that reverses and keeps that step as it was. After a cusp the
 path has a direction, so a step to a point (`ProgramStep::LineTo`) may
-not follow. The template a new polygon loop starts from is written in
-those steps, so this is the ordinary way to reach the failure.
+not follow.
 
 ## Fix
 
