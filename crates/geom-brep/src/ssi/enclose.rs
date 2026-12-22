@@ -1941,7 +1941,9 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// **Each knot cell `w` touches, read and hulled**: `read` on every
     /// nonempty cell `w` meets, with the cut that keeps `w`'s part of it,
     /// and the readings folded by `merge`. The one cut rule of
-    /// [`Self::jet`] and [`Self::third_mixed`]. `None` for a rectangle not
+    /// [`Self::jet`] and [`Self::third_mixed`]; [`Self::fold_cells_where`]
+    /// and `geom`'s `NurbsSurface::rect_jet` and `rect_enclosure`
+    /// (`clip_to_span`) still cut by rules of their own. `None` for a rectangle not
     /// inside the knot rectangle (no reading here clamps it), or where
     /// `read` refuses a cell; `None` too where no cell is touched.
     fn hull_cells<R>(
@@ -5832,9 +5834,11 @@ pub(super) mod tests {
     /// **The third-order mixed partials over a closed rectangle hold the
     /// wall's at every point of it** ([`rect_third_mixed`]), on the first
     /// varied net, the rational wall, the two-span patch and the
-    /// equal-then-unequal patch (rational and polynomial cells both), over each of [`JET_WINDOWS`]: `S_uuv` and
-    /// `S_uvv` from `ders3`'s `f64` jet at a 5 × 5 grid of samples lie in
-    /// the enclosure up to their own rounding. An inverted window reads
+    /// equal-then-unequal patch (rational and polynomial cells both), over
+    /// each of [`JET_WINDOWS`] and [`LINE_WINDOWS`] (lines on the domain's
+    /// edges and on an interior knot): `S_uuv` and `S_uvv` from `ders3`'s
+    /// `f64` jet at a 5 × 5 grid of samples lie in the enclosure within 64
+    /// ulps of their size. An inverted window reads
     /// nothing. Red if a channel reads the other's net, if the quotient
     /// rule drops a term on a rational cell, or if a cut keeps the wrong
     /// part.
@@ -5875,7 +5879,8 @@ pub(super) mod tests {
     /// **The public door is the boxes' second-order jet and holds the
     /// wall's jet** ([`rect_second_jet`]): on the rational wall, the
     /// two-span patch and the equal-then-unequal patch, over each of
-    /// [`JET_WINDOWS`], windows of no width on an axis among them, the door
+    /// [`JET_WINDOWS`] and [`LINE_WINDOWS`], windows of no width on an axis
+    /// among them, the door
     /// reads [`NurbsBoxes::jet`] at [`JetOrder::Second`] bit for bit, and
     /// holds `ders`' jet at every sample. An inverted window reads nothing.
     /// Red if the door reads another order, or a window other than the one

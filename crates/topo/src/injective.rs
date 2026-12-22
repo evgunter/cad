@@ -42679,10 +42679,13 @@ mod presentation_rows {
     /// second half's bends retrace the first's and the wall meets itself
     /// ([`parted_at_collapse_two`]). At depth 3 a pair of cells apart along
     /// the side is not parted where their bends' angle ranges overlap, and
-    /// is where the ranges are more than 0.3 rad apart (nearer, a cell's
-    /// hull of `S_tt` over its whole extent across the side may still
-    /// straddle the plane at this depth); the loop meets pairs of both
-    /// kinds.
+    /// is where the ranges are more than 0.3 rad apart; the loop meets pairs
+    /// of both kinds. The margin is the plane's, not the hull's: `S_tt = 2G`
+    /// is constant across the side, but [`bisector`] sets the plane midway
+    /// between the two cells' middle bends, which falls inside the wider
+    /// cell where their angular widths differ (cells 2 and 4 are 0.019 rad
+    /// apart, yet the plane at about 1.23 rad lies in cell 2's
+    /// `[0.785, 1.249]`).
     #[test]
     fn a_wall_whose_bends_fold_back_is_not_parted_where_they_overlap() {
         let bends = [
@@ -42863,6 +42866,41 @@ mod presentation_rows {
     /// (`ρ` halves), `sup|S_t|` dropped (`ρ/3.6`) or read at its least
     /// (`ρ/1.2`), or `α` read at its upper end (`ρ/1.5`), each of which
     /// concedes the reach at `1.1 ε`.
+    /// **The fold's reach is not capped at the cell's extent across the
+    /// side** ([`monotone_blown_two`]): the planar lune with `|S_t|` of
+    /// three, tilted against its bends so `t₀ ≈ |φ|` and the reach
+    /// `ρ ≈ 3·|φ|` is ten times the band's upper end, read over a cell whose
+    /// extent across the side is a tenth of ε over `sup|S_t|`, on each of the
+    /// four sides. The determinant proves nothing at `t` below `t₀`, which
+    /// is all of the cell, so it is not one-to-one. Red if the reach is
+    /// capped at the cell's extent, `min(t₀, t_far)·sup|S_t|`, which is then
+    /// within ε and conceded: the cell would be certified for lying within
+    /// ε of the side's point, a length the walk chose.
+    #[test]
+    fn the_folds_reach_is_not_capped_at_the_cells_extent() {
+        let (y, y2) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 2.0, 0.0));
+        let (zero, escalate) = (band().zero(), band().escalate());
+        let far = 0.1 * zero / 3.61;
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let phi = -10.0 * escalate / 3.0;
+            let (s, b) = bent_net(side, Vec3::new(3.0, 0.0, 0.0), &[y, y2], phi);
+            let end = collapse_end(&s, &b, vertex(3), band()).expect("the side's end");
+            let across = if side.low() {
+                (0.0, far)
+            } else {
+                (1.0 - far, 1.0)
+            };
+            let rect = match side.axis() {
+                Axis::U => (across, (0.0, 0.5)),
+                Axis::V => ((0.0, 0.5), across),
+            };
+            assert!(
+                !monotone_blown_two(&s, rect, &end, band()),
+                "{side:?}: a fold reaching past the cell is not conceded for the cell's extent"
+            );
+        }
+    }
+
     #[test]
     fn the_folds_reach_is_read_in_full_near_the_band() {
         let (y, y2) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 2.0, 0.0));
