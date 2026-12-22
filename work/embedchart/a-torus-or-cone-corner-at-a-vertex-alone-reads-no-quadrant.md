@@ -94,3 +94,24 @@ The two-cones refusals include 4 and 2 `Uncertified { Departure }` at a
 vertex the pair shares alone (`9v1`, `11v1`, `1v1`). They are not stamped,
 so whether they are this row's corner or the apex is not known. The
 row's torus and sphere halves still have no witness.
+
+## The sphere's line-and-curve corner (2026-12-22, `embedgate/oblique-trihedron-departure`)
+
+CLOSED for the sphere's corner of a coordinate line and a curve.
+`line_quadrant_chart` admits a sphere to `vertex_corner_in`, and
+`quadrant` asks `chart_regular` of the quadrant's reach, so a sphere's
+quadrant is read only where its reach is decided off the poles. On a
+sphere a corner is admitted only where `present_vertex_corner`'s side
+test decides it convex (`convex_on_sphere`), so a reflex or undecided
+corner stays unread in every chart and `unread_corners` types it
+`Structural`, as before. The witness is the oblique trihedron's fillet
+(`work/embedgate/the-oblique-trihedron-fillet-at-the-dual-scalar-is-refused-departure-on-the-merge.md`):
+a corner sphere's seam meridian against a general circle, at a vertex it
+shares alone with the face it touches.
+
+Still open:
+- **A sphere's corner of two curves** (`curves_corner`). `quadrant_chart`
+  still admits a plane and a cylinder only, so `curves_corner` does not
+  read a sphere. In practice most such corners are read anyway, on the
+  pose where one of the two circles is a coordinate line.
+- **The torus's and the cone's halves**, as above.

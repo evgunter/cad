@@ -7,6 +7,7 @@ opened: 2026-12-21
 priority: P1
 cost: M
 branch: embedgate/oblique-trihedron-departure
+refs: [a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant]
 ---
 
 
@@ -145,3 +146,38 @@ patches are `scratch/oblique-trihedron/merged-gate-probe.patch` (on
 3. **Read such a pair off tier 3's facts at the vertex**: the faces'
    sectors at `v` are apart in their common tangent plane, by the faces
    held between them. A new arm.
+
+## Fix
+
+Ruled local (2026-12-22): this is no missing reading.
+`vertex_corner_in` / `present_vertex_corner` already read a corner of one
+line and one curve at a vertex shared alone. What refused the sphere's was
+`quadrant_chart`, a surface-kind match admitting a plane and a cylinder
+(`work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`,
+which says the reading "is sound on any chart regular over R"). PR 9557's
+routing stands.
+
+- `line_quadrant_chart` admits a sphere for the line-and-curve corner
+  only. `curves_corner` keeps `quadrant_chart`, a plane and a cylinder.
+- `quadrant` asks `chart_regular` of its reach. A sphere's quadrant is
+  read only where its latitudes are decided strictly inside each pole
+  latitude's enclosure. A reach up to a pole is left to a smaller cell.
+- On a sphere a corner is admitted only where `present_vertex_corner`'s
+  side test decides it convex (`vertex_side`, `convex_on_sphere`), in
+  `vertex_corner_in` itself. A reflex corner, or one whose side is
+  undecided, stays unread in every chart, the stored one and every pose,
+  so `unread_corners` types it `Structural` as before. A sphere's poses
+  carry no pose's own `Structural` (`present_posed`), so without this
+  filter a reflex corner's stored `Structural` was lost to a pose's
+  `Local`.
+
+What it reads:
+- Pair A's sphere side is presented at 20v1 as `Zero::Point` in the cells
+  about it. The dual row and its `f64` twin finish.
+- With A's routing put back to the pre-merge gate's
+  (`&& sh.shares_edge()`), pair B certifies too. Both rows pass in both
+  modes (dev: 23.4 s and 40.8 s plain, 19.6 s and 36.7 s swapped).
+- A cell that holds the vertex and none of the face, across the seam, is
+  presented as its quadrant at the vertex. That is a superset of the
+  face's part of the cell, which is empty: read loosely, as the
+  cylinder's periodic axis is, never as a piece off the vertex.
