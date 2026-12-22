@@ -2,11 +2,12 @@
 id: main-red-three-revalue-rows-move-off-their-pins-on-eb7d6574d6
 kind: issue
 title: Main red: revalue_corpus's boss_union and plate_param apart-to-parting rows and cut_cylinder read off their pins on eb7d6574d6
-status: open
+status: closed
 opened: 2026-12-19
 priority: P2
 cost: M
 refs: [8457]
+closed: 2026-12-22
 ---
 
 

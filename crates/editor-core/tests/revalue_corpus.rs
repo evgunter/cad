@@ -577,11 +577,24 @@ fn holds_until_parting(
 /// `7464 → 7542` checks (the ask off reads main's pin, from SYM's re-pin
 /// with PR 9136's axial gate,
 /// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
+/// The end rule then read a run's two ends before its pieces (PR 9591):
+/// 3 more `curve_face_end_run_at` decisions in step. A path's reach of a
+/// line (PR 9083) added 8 `path_line_reach` decisions in step. The
+/// coordinate order that picks which of two stored vertices to read
+/// about (PR 9529, `topo::props`' `first_by_coordinates`) records its
+/// signs as checks: where two vertices tie in `x` at `p0` it reads their
+/// `y` too, and at `p1` it does not, so the check streams part there and
+/// 3563 checks are paired, not 7542
+/// (`work/onecopy/the-pair-section-placement-records-unnamed-samples-at-probe.md`
+/// owes such a read no record). Then one reader decided each edge's
+/// contact class (PR 9514): 330 `contact_crossing` and 180
+/// `contact_touch` decisions in step, net of the readings it replaced,
+/// 505 more compared and 498 more checks.
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (3345, 7542),
+        (3861, 4061),
         PerRow {
             at_1e6: 1951,
             at_1e9: 1989,
@@ -620,6 +633,13 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// (choice or check) of the step that certifies the edge: measured, 51 of
 /// the boss's asks before the parting are choices and 42 checks, where
 /// the plate's split 78 and 78.
+/// The end rule then read a run's two ends before its pieces (PR 9591):
+/// 3 more `curve_face_end_run_at` decisions in step. A path's reach of a
+/// line (PR 9083) added 4 `path_line_reach` decisions, and the
+/// coordinate order of PR 9529 5 checks. Then one reader decided each
+/// edge's contact class (PR 9514): 213 `contact_crossing` and 120
+/// `contact_touch` decisions in step, net of the readings it replaced,
+/// 336 more compared and 690 more checks.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // 1462 until a point's distance from a wall read the rationalized
@@ -629,7 +649,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2626, 4084),
+        (2969, 4779),
         PerRow {
             at_1e6: 1414,
             at_1e9: 1406,
@@ -693,7 +713,10 @@ rows! {
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
 /// The in-step comparison's count includes the session box's ask of
 /// each certified edge: 2569 compared, 2537 before certification asked
-/// it (PR 7272; main's tip reads 2537).
+/// it (PR 7272; main's tip reads 2537). The end rule's reading of a
+/// run's two ends (PR 9591) added 2 `curve_face_end_run_at` decisions,
+/// and the contact reader (PR 9514) 296 `contact_crossing` and 208
+/// `contact_touch`, net of what it replaced: 3081 compared.
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -702,7 +725,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 2569,",
+            "compared: 3081,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],

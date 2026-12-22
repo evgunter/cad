@@ -2,9 +2,10 @@
 id: main-red-a-rim-offset-inside-the-zero-band-refuses-its-union-at-pr-9591
 kind: issue
 title: Main red (slow set): a rim offset inside the zero band refuses its union on an arc–cylinder root since PR 9591
-status: open
+status: closed
 opened: 2026-12-20
 priority: P1
+closed: 2026-12-22
 ---
 
 
