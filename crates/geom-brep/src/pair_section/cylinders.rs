@@ -779,8 +779,14 @@ fn bisector_nodes<T: Decide>(
     for (i, side) in [(0, T::one()), (1, -T::one())] {
         let n_hat = normal * (T::zero() - side);
         let point = points[i];
-        // Each wall's outward radial there, `r`-long, is `r·n̂` to within
-        // the band: the walls agree on the node's normal.
+        if against(Occupant::point(point)) == RegionPlacement::Outside {
+            continue;
+        }
+        // At a node the section lists, each wall's outward radial, `r`-long,
+        // is `r·n̂` to within the band: the walls agree on the normal the
+        // node carries. A node the region does not hold is read nowhere, and
+        // where the axes meet at a hair's angle it stands far past the
+        // region, its coordinates rounding by more than the band.
         debug_assert!(
             pose.lines.iter().zip(pose.radii).all(|(line, r)| {
                 (line.offset(point) - n_hat * r.abs())
@@ -790,9 +796,6 @@ fn bisector_nodes<T: Decide>(
             }),
             "both walls' outward radials at a bisector node are its common normal"
         );
-        if against(Occupant::point(point)) == RegionPlacement::Outside {
-            continue;
-        }
         index[i] = Some(nodes.len());
         nodes.push(SectionNode {
             point,

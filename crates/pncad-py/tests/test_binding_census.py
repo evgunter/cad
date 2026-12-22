@@ -4110,6 +4110,8 @@ MEMBERS_BOUND_AS = {
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingInsideRing": "ValidationFinding.variant",
+    "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
     "ValidationError::PinchCornerEscalated": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",

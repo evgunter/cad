@@ -1356,8 +1356,8 @@ mod pre_filter_tests {
             u_ref: -Vec3::unit_z(),
         };
         let face = cyl_wall_sheet(&mut body, frame, (-0.5, 0.5), (0.5, 3.5), tol);
-        set_sheet_sense(&mut body, face, true, tol);
-        let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense).collect();
+        set_sheet_sense(&mut body, face, geom_brep::FaceSense::ALONG, tol);
+        let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense.same_sense()).collect();
         assert!(
             senses.len() == 2 && senses[0] != senses[1],
             "a sheet is two faces of opposite senses: {senses:?}"

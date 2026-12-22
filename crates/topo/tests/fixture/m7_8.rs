@@ -55,7 +55,7 @@ where
             cube.mefs[1].face,
             topo::construction::FaceSurface::New {
                 surface: nurbs_wall::<T>(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

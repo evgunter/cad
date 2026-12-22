@@ -322,6 +322,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::EssentialCyclesUnpaired { .. }
         | ValidationError::RingMeetsRing { .. }
         | ValidationError::RingPairContactEscalated { .. }
+        | ValidationError::RingInsideRing { .. }
+        | ValidationError::RingPairNestingUndecided { .. }
         | ValidationError::PinchCornerCrossed { .. }
         | ValidationError::PinchCornerEscalated { .. }
         | ValidationError::TiedVertexUnread { .. }

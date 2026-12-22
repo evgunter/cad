@@ -806,7 +806,7 @@ impl crate::spoken::Say for ClearanceRefusal {
             }
             Self::RecordedContact { a, b } => write!(
                 f,
-                "the body records a contact between {a:?} and {b:?}, so its boundary meets \
+                "the body records a contact between {a} and {b}, so its boundary meets \
                  itself there by declaration and the injectivity question is not asked"
             ),
             Self::Stopped(stopped) => write!(f, "the leaf's replay stopped: {stopped}"),
@@ -960,8 +960,8 @@ impl crate::spoken::Say for SelectionRefusal {
                 for (n, c) in candidates.iter().enumerate() {
                     let sep = if n == 0 { "" } else { ", " };
                     match c.key.face() {
-                        Some(k) => write!(f, "{sep}face {k:?} of body {}", c.body)?,
-                        None => write!(f, "{sep}{:?} of body {}", c.key, c.body)?,
+                        Some(k) => write!(f, "{sep}face {k} of body {}", c.body)?,
+                        None => write!(f, "{sep}{} of body {}", c.key, c.body)?,
                     }
                 }
                 write!(

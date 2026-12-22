@@ -150,6 +150,8 @@ pub fn census_finding_solids<T: Real>(
         | E::EssentialCyclesUnpaired { .. }
         | E::RingMeetsRing { .. }
         | E::RingPairContactEscalated { .. }
+        | E::RingInsideRing { .. }
+        | E::RingPairNestingUndecided { .. }
         | E::PinchCornerCrossed { .. }
         | E::PinchCornerEscalated { .. }
         | E::TiedVertexUnread { .. }

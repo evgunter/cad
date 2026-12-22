@@ -190,9 +190,9 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     );
     Ok(tangent_locus_relation(
         face_a.expect_described(),
-        face_a.sense(),
+        face_a.sense().same_sense(),
         face_b.expect_described(),
-        face_b.sense(),
+        face_b.sense().same_sense(),
         carrier,
         t0,
         t1,
@@ -612,7 +612,10 @@ fn tangent_pass<T: Decide>(
             s1,
             s2,
             p,
-            [sense1, sense2],
+            [
+                geom_brep::FaceSense::of_same_sense(sense1),
+                geom_brep::FaceSense::of_same_sense(sense2),
+            ],
             extent,
             band,
         )
@@ -750,8 +753,13 @@ fn tangent_pass<T: Decide>(
                 sign: Sign::Positive,
                 ..
             }) if claim == Claim::Contact => {
-                let crescent =
-                    Margin::sagitta(geom_brep::material_kappa_rel(jet.kappa_rel, sense1), arm);
+                let crescent = Margin::sagitta(
+                    geom_brep::material_kappa_rel(
+                        jet.kappa_rel,
+                        geom_brep::FaceSense::of_same_sense(sense1),
+                    ),
+                    arm,
+                );
                 match crate::validate::decide_reported("contact_tangent_overlap", crescent, band) {
                     Ok(Decided {
                         sign: Sign::Negative,
@@ -818,8 +826,9 @@ fn touching<T: Decide>(
     sense2: bool,
     band: Band,
 ) -> Result<T, Unsettled> {
-    let height = |r: T, sense: bool| if sense { r } else { -r };
-    let separation = height(r1, sense1) + height(r2, sense2);
+    let height = |r: T, sense: geom_brep::FaceSense| sense.signed(r);
+    let separation = height(r1, geom_brep::FaceSense::of_same_sense(sense1))
+        + height(r2, geom_brep::FaceSense::of_same_sense(sense2));
     match crate::validate::decide_reported("contact_tangent_gap", Margin::of(separation), band) {
         Ok(Decided {
             sign: Sign::Zero, ..
@@ -1495,7 +1504,7 @@ mod tests {
         // across the plane's normal, in the circle's normal plane.
         let across = |t: f64| {
             let (p, tau) = circle.ders1(t);
-            geom_brep::implicit_outward_normal(&first, true, p)
+            geom_brep::implicit_outward_normal(&first, geom_brep::FaceSense::ALONG, p)
                 .vec()
                 .dot(tau.cross(m).normalize())
         };
@@ -1551,9 +1560,9 @@ mod tests {
             assert!(parallel(&read) || neutral, "started at {t0}: {read:?}");
         }
         let p = circle.eval(opposed + tau / 8.0);
-        let dot = geom_brep::implicit_outward_normal(&first, true, p)
+        let dot = geom_brep::implicit_outward_normal(&first, geom_brep::FaceSense::ALONG, p)
             .vec()
-            .dot(geom_brep::implicit_outward_normal(&second, true, p).vec());
+            .dot(geom_brep::implicit_outward_normal(&second, geom_brep::FaceSense::ALONG, p).vec());
         assert!(
             dot > 0.1,
             "the next station reads the normals aligned: {dot}"

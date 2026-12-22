@@ -300,9 +300,12 @@ impl<T: Real> core::fmt::Display for IsoRowError<T> {
                 };
                 write!(
                     f,
-                    "iso_boundary_row: {name} = {at:?} is interior to the chart's {name} domain \
-                     {domain:?} — only a boundary row has a domain-end float to re-state the \
-                     description at"
+                    "iso_boundary_row: {name} = {at} is interior to the chart's {name} domain \
+                     [{lo}, {hi}] — only a boundary row has a domain-end float to re-state the \
+                     description at",
+                    at = geom_core::prose::computed(at, geom_core::Dimension::Dimensionless),
+                    lo = geom_core::Readable(domain.0),
+                    hi = geom_core::Readable(domain.1),
                 )
             }
             Self::Structure { source } => write!(
@@ -318,9 +321,10 @@ impl<T: Real> core::fmt::Display for IsoRowError<T> {
                 .fmt(f),
             Self::WeightsNotSeparable { control_counts } => write!(
                 f,
-                "interior_iso_u: the {control_counts:?} weight net varies along both u and v, \
+                "interior_iso_u: the ({}, {}) weight net varies along both u and v, \
                  so the collapsed row's weights are computed rather than structure and no \
-                 carrier can share its rational space"
+                 carrier can share its rational space",
+                control_counts.0, control_counts.1
             ),
         }
     }

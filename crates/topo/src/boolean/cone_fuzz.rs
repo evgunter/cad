@@ -430,7 +430,7 @@ fn bool_sectors(cone: &[Sector]) -> Vec<BoolSector<f64>> {
                 face: FaceKey::from(key(1000 + s.face)),
                 at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                     v(s.normal),
-                    true,
+                    geom_brep::FaceSense::ALONG,
                 )),
                 arm: geom_core::test_support::fixture_lever(s.arm),
                 bend: crate::bound_side::FaceBend::Plane,
@@ -674,7 +674,7 @@ fn probe_sector(far: [f64; 3]) -> BoolSector<f64> {
         face: FaceKey::from(slotmap::KeyData::from_ffi((1 << 32) | 99_999)),
         at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
             Vec3::new(1.0, 0.0, 0.0),
-            true,
+            geom_brep::FaceSense::ALONG,
         )),
         arm: geom_core::test_support::fixture_lever(1.0),
         bend: crate::bound_side::FaceBend::Plane,
@@ -741,7 +741,7 @@ fn read_edge(
     // The touched face is a plane, against which the probe's straight
     // bound reads its far point's side: the side given to the cone.
     let datum = touched.map(|(n, _)| crate::boolean::vtxfac::PierceDatum {
-        normal: OutwardNormal::from_chart(n, true),
+        normal: OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
         bend: crate::bound_side::FaceBend::Plane,
         lever: crate::boolean::sectors::PierceLever::Everywhere(
             crate::boolean::sectors::NO_CURVATURE(),
@@ -1536,7 +1536,10 @@ fn drawn(corners: &[Corner], bounds: Bounds) -> (Vec<BoolSector<f64>>, Vec<Vec<S
                 start_reach,
                 end_reach,
                 face: FaceKey::from(key(1000 + s.face)),
-                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(normal, true)),
+                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                    normal,
+                    geom_brep::FaceSense::ALONG,
+                )),
                 arm: geom_core::test_support::fixture_lever(s.arm),
                 bend: crate::bound_side::FaceBend::Plane,
             });
@@ -3441,7 +3444,7 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
                 Sign::Negative
             };
             let datum = crate::bound_side::FaceDatum::of_face(
-                OutwardNormal::from_chart(Vec3::from_array(n), true),
+                OutwardNormal::from_chart(Vec3::from_array(n), geom_brep::FaceSense::ALONG),
                 crate::bound_side::FaceBend::Plane,
                 NO_CURVATURE(),
             );

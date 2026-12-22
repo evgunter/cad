@@ -1308,13 +1308,15 @@ impl core::fmt::Display for SsiError {
             ),
             Self::SeedOutsideTube { state } => write!(
                 f,
-                "ssi: the branch certified from the seed settled at {state:?} does not hold it \
-                 in its uniqueness tube"
+                "ssi: the branch certified from the seed settled at {} does not hold it \
+                 in its uniqueness tube",
+                geom_core::prose::List(&state.map(geom_core::Readable))
             ),
             Self::SeedOutsideChartTube { state } => write!(
                 f,
-                "ssi: the branch certified from the seed settled at {state:?} on the wall does \
-                 not hold it in its uniqueness tube"
+                "ssi: the branch certified from the seed settled at {} on the wall does \
+                 not hold it in its uniqueness tube",
+                geom_core::prose::List(&state.map(geom_core::Readable))
             ),
             Self::ChartSpeed(r) => write!(f, "ssi: {}", r.what()),
             Self::TubeDegenerate(d) => write!(f, "ssi: {}", d.what()),

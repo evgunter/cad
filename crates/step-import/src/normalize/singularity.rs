@@ -340,7 +340,7 @@ fn scan(solid: &SolidSpec, fi: usize, read: &Read) -> Result<Option<Action>, Ste
         solid.surface_of(face),
         &views,
         &images,
-        face.sense,
+        geom_brep::FaceSense::of_same_sense(face.sense),
         read.band(),
     )
     .into_iter()
@@ -471,8 +471,14 @@ fn holds(
     };
     let images = image_edges(solid, fi);
     let views: Vec<&[LoopEdge<f64>]> = images.iter().map(Vec::as_slice).collect();
-    home::holds(&surface, &views, face.sense, singularity, read.band())
-        .map_err(|why| read.unread(why, face.id))
+    home::holds(
+        &surface,
+        &views,
+        geom_brep::FaceSense::of_same_sense(face.sense),
+        singularity,
+        read.band(),
+    )
+    .map_err(|why| read.unread(why, face.id))
 }
 
 /// The nappe face `fi`'s outer loop runs on, `±1`, read off its walk

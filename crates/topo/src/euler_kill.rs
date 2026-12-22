@@ -279,7 +279,7 @@
 //! # fn run() -> Result<(), topo::EulerOpError> {
 //! let tol = Tol::witness();
 //! let mut body = Body::<f64>::new();
-//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true)?;
+//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)?;
 //! let seg = body.mev_line(
 //!     MevSite::Lone { r#loop: seed.r#loop },
 //!     Point3::new(1.0, 0.0, 0.0),
@@ -2054,7 +2054,7 @@ impl<T: Decide> Body<T> {
     pub(crate) fn mfkrh_plug(
         &mut self,
         ring: LoopKey,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> Result<MfkrhCreated, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -2112,7 +2112,9 @@ mod tests {
     #[test]
     fn kvfs_inverts_mvfs_to_the_empty_body() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 2.0, 3.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(1.0, 2.0, 3.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let result = body.kvfs(seed.solid).unwrap();
         assert_eq!(validate(&body), Ok(()));
 
@@ -2147,7 +2149,7 @@ mod tests {
         // canonical form.
         let (mut body, _, _) = segment();
         let before = canonical_form(&body);
-        let seed = body.mvfs(p(9.0), true).unwrap();
+        let seed = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         body.kvfs(seed.solid).unwrap();
         assert_eq!(validate(&body), Ok(()));
         assert_eq!(canonical_form(&body), before);
@@ -2197,7 +2199,7 @@ mod tests {
         // Extra shell, raw-built: a legal multi-shell solid, which
         // `kvfs` still refuses because it unmakes the seed shell only.
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let extra = body.add_shell(
             Shell {
                 faces: vec![],
@@ -2216,7 +2218,7 @@ mod tests {
         );
         // A ring on the single face (raw-built empty ring).
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let point = body.add_point(p(1.0));
         let vertex = body.add_vertex(
             Vertex {
@@ -2249,7 +2251,7 @@ mod tests {
         let (mut body, seed, seg) = segment();
         let skeletal = {
             let mut fresh = Body::<f64>::new();
-            fresh.mvfs(p(0.0), true).unwrap();
+            fresh.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
             canonical_form(&fresh)
         };
         let before = arena_snapshot(&body);
@@ -2372,7 +2374,7 @@ mod tests {
     /// `[a+, b+, c+, d+]`.
     fn four_spoke_star() -> (Body<f64>, MvfsCreated, [MevCreated; 4]) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let a = body
             .mev_line(
                 MevSite::Lone {
@@ -2453,7 +2455,7 @@ mod tests {
         // vertex): he_plus and he_minus land in different loops; kev
         // must unsplice each from its own loop.
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -2778,7 +2780,9 @@ mod tests {
         // is a live surface — another solid's face's — so what refuses
         // is whose it is, not that it does not resolve.
         let (mut body, seg, strut, _other) = two_member_merge();
-        let elsewhere = body.mvfs(Point3::new(9.0, 9.0, 9.0), true).unwrap();
+        let elsewhere = body
+            .mvfs(Point3::new(9.0, 9.0, 9.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let own = body
             .get_face(body.face_of_half_edge(seg.he_plus).unwrap())
             .unwrap()
@@ -3171,7 +3175,7 @@ mod tests {
     #[test]
     fn kev_rejects_self_loops_and_stale_arguments() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let circ = body
             .mef_chord(
                 MefSite::Lone {
@@ -3376,7 +3380,7 @@ mod tests {
     #[test]
     fn kef_lone_inverse_restores_the_empty_loop() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let before = canonical_form(&body);
         let before_counts = arena_snapshot(&body);
         let circ = body
@@ -3474,7 +3478,7 @@ mod tests {
         edge_data.he_minus = he2;
         let face = body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer,
                 rings: vec![ring],
@@ -3597,7 +3601,9 @@ mod tests {
         // is an empty loop — and the body validates.
         let (mut body, split, kill) = pillow_with_empty_ring();
         let before_counts = arena_snapshot(&body);
-        let created = body.mfkrh_plug(kill.ring, true).unwrap();
+        let created = body
+            .mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert_eq!(validate(&body), Ok(()));
 
         // E–P vector (0, 0, +1, −1, −1, 0): +1 face, +1 surface, all
@@ -3643,7 +3649,9 @@ mod tests {
     fn mfkrh_then_kfmrh_roundtrips() {
         let (mut body, split, kill) = pillow_with_empty_ring();
         let before = canonical_form(&body);
-        let created = body.mfkrh_plug(kill.ring, true).unwrap();
+        let created = body
+            .mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         let plug = body.kfmrh(split.face, created.face).unwrap();
         assert_eq!(validate(&body), Ok(()));
         assert_eq!(plug.ring, kill.ring);
@@ -3661,7 +3669,9 @@ mod tests {
         let mut body = t.body;
         let before = canonical_form(&body);
         let bottom_face = t.box_mefs[0].face;
-        let created = body.mfkrh_plug(t.plug.ring, true).unwrap();
+        let created = body
+            .mfkrh_plug(t.plug.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert_eq!(validate(&body), Ok(()));
         // Euler–Poincaré at genus 0 with one ring left (the hole's top
         // rim): v − e + f − r = 16 − 24 + 11 − 1 = 2 = 2(1 − 0).
@@ -3683,7 +3693,10 @@ mod tests {
         assert_err_deep_unchanged(
             &mut body,
             &EulerOpError::RingIsOuter { r#loop: outer },
-            |b| b.mfkrh_plug(outer, true).unwrap_err(),
+            |b| {
+                b.mfkrh_plug(outer, geom_brep::FaceSense::ALONG)
+                    .unwrap_err()
+            },
         );
         assert_err_deep_unchanged(
             &mut body,
@@ -3691,7 +3704,10 @@ mod tests {
                 role: "ring",
                 key: EntityId::Loop(LoopKey::default()),
             }),
-            |b| b.mfkrh_plug(LoopKey::default(), true).unwrap_err(),
+            |b| {
+                b.mfkrh_plug(LoopKey::default(), geom_brep::FaceSense::ALONG)
+                    .unwrap_err()
+            },
         );
     }
 
@@ -3712,7 +3728,7 @@ mod tests {
                     kill.ring,
                     crate::construction::FaceSurface::Shared {
                         key: stale,
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                 )
                 .unwrap_err()
@@ -4021,7 +4037,9 @@ mod tests {
         // `x`. The `start(m)`-side write, `next(he)`, is last and wins.
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let lone = MevSite::Lone {
             r#loop: seed.r#loop,
         };
@@ -4228,7 +4246,7 @@ mod tests {
         // circle's loop keeps the dead mate as its anchor.
         let tol = Tol::witness();
         let mut body = Body::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -4238,7 +4256,7 @@ mod tests {
                 tol,
             )
             .unwrap();
-        let other = body.mvfs(p(5.0), true).unwrap();
+        let other = body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         let circle = body
             .mef_chord(
                 MefSite::Lone {
@@ -4312,7 +4330,7 @@ mod tests {
         // emptying there, but `x` is already another loop's lone vertex.
         let tol = Tol::witness();
         let mut body = Body::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -4322,7 +4340,7 @@ mod tests {
                 tol,
             )
             .unwrap();
-        let other = body.mvfs(p(5.0), true).unwrap();
+        let other = body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         body.get_half_edge_mut(seg.he_plus).unwrap().start = other.vertex;
         let premise = format!("where loop {:?} is already empty", other.r#loop);
         let torn = [premise.as_str(), ROW_FOUR];
@@ -4338,7 +4356,7 @@ mod tests {
         // surviving loop at `x`, which leaves `v` held by no loop.
         let tol = Tol::witness();
         let mut body = Body::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let circle = body
             .mef_chord(
                 MefSite::Lone {
@@ -4347,7 +4365,7 @@ mod tests {
                 tol,
             )
             .unwrap();
-        let other = body.mvfs(p(5.0), true).unwrap();
+        let other = body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         let (he, m) = (circle.he_plus, circle.he_minus);
         assert_eq!(body.mate(he), Some(m));
         body.get_half_edge_mut(m).unwrap().start = other.vertex;
@@ -4416,7 +4434,7 @@ mod tests {
     /// lone solid.
     fn segment_beside_a_lone_solid() -> (Body<f64>, HalfEdgeKey, MvfsCreated) {
         let (mut body, _, seg) = segment();
-        let lone = body.mvfs(p(5.0), true).unwrap();
+        let lone = body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         (body, seg.he_plus, lone)
     }
 

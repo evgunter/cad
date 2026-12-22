@@ -795,17 +795,16 @@ const REFUSAL_FIELDS: &[&str] = &["node:", "name:", "\""];
 /// **The universal is not asserted here, because a sample cannot hold
 /// it.** One of `Refusal`'s arms is `Edit`, which forwards a whole
 /// second vocabulary, so what decides the rendering is the payload's
-/// variant one level down — `crates/pncad-py/src/
-/// prose_census.rs` states exactly that failure mode, and a roster
-/// that picks its own samples excludes the failing mode by
-/// construction. The two vocabulary-wide halves live elsewhere, and
+/// variant one level down, and a roster that picks its own samples
+/// excludes the failing mode by construction. The two vocabulary-wide halves live elsewhere, and
 /// are named here so this row is not read as holding them:
 ///
 /// * **that every arm renders at all** is the compiler's
 ///   (`crates/viewer/README.md`, *A policy over an enum names every
 ///   variant*), which is why there is no `Refusal::ALL` to walk.
 /// * **that no rendering carries the field-brace fingerprint** is
-///   `prose_census`'s, a census over SITES rather than samples.
+///   `scripts/gates/prose-no-debug.sh`'s: no renderer formats with
+///   `Debug`, read at every SITE rather than sampled.
 ///
 /// The shape asserted below is F6's, through the one door that holds
 /// it ([`test_utils::f6::assert_f6`]): no brace, no `Debug` field

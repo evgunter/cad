@@ -81,7 +81,7 @@ pub fn moves_inward<T: Real>(body: &Body<T>, charts: Vec<Vec<FaceKey>>, t: T) ->
             let sense = body.get_face(faces[0]).expect("a live face").sense;
             ChartMove {
                 faces,
-                distance: if sense { -t } else { t },
+                distance: sense.signed(-t),
             }
         })
         .collect()

@@ -648,9 +648,9 @@ impl End {
 
 /// **A face's boundary, lifted**: its sense, its edges with their chart
 /// images, its vertices, and its own extent in its chart.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Boundary {
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
     pub(crate) edges: Vec<Rim>,
     pub(crate) vertices: BTreeMap<VertexKey, Point3<Interval>>,
     /// **The hull of the face's outer loop on each chart axis**, `[u, v]`:
@@ -767,6 +767,26 @@ pub(crate) struct Boundary {
     /// reaches no reading that asks one): a reading that asks then
     /// decides nothing.
     pub(crate) facts: Option<Facts>,
+}
+
+/// The empty boundary a row builds from: no edges, no extent, and the
+/// reversed sense the `bool` field defaulted to before it was a
+/// [`geom_brep::FaceSense`].
+impl Default for Boundary {
+    fn default() -> Self {
+        Self {
+            sense: geom_brep::FaceSense::AGAINST,
+            edges: Vec::new(),
+            vertices: BTreeMap::new(),
+            extent: None,
+            unmet: None,
+            loops: [None, None],
+            closes: false,
+            corners: Vec::new(),
+            outer: None,
+            facts: None,
+        }
+    }
 }
 
 /// **Tier 3's facts on one face, as the question reads them**
@@ -3628,7 +3648,7 @@ impl<'a> Presented<'a> {
     /// the shared edge or on the unshared one beyond it, and a plane's
     /// normal is one along both, so it is the face's normal on the shared
     /// edge either way.
-    fn shared_normal(&self, sense: bool) -> Option<Vec3<f64>> {
+    fn shared_normal(&self, sense: geom_brep::FaceSense) -> Option<Vec3<f64>> {
         let (u, v) = match &self.zero {
             // An open side's middle may be the face's interior past the
             // shared edge's end, a point of no shared edge: the cusp is
@@ -19776,7 +19796,7 @@ fn first_order(
     if classes.iter().all(|(_, class)| class.is_none())
         && let Some(shared) = qxs.iter().find_map(|qx| {
             qys.iter()
-                .find_map(|qy| cusp(x, near, qx, qy, y.boundary.sense, band))
+                .find_map(|qy| cusp(x, near, qx, qy, y.boundary.sense.same_sense(), band))
         })
     {
         return Outcome::Cusp { shared };
@@ -22072,7 +22092,7 @@ fn cusp(
         return None;
     };
     let nx = px.shared_normal(x.boundary.sense)?;
-    let ny = py.shared_normal(y_sense)?;
+    let ny = py.shared_normal(geom_brep::FaceSense::of_same_sense(y_sense))?;
     let gap = lift(nx + ny).norm() * x.ball.reach();
     if !matches!(
         decide(SELF_INTERSECTION_CUSP, Margin::of(gap), band),
@@ -22905,7 +22925,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: BTreeMap::new(),
             extent: Some([(BETA, top), (0.0, 1.0)]),
@@ -23077,7 +23097,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::U, 0.0, (0.0, 0.0), (0.0, 1.0)),
                 rim(2, [2, 3], Axis::V, 1.0, (TURN, 1.0), (half, 1.0)),
@@ -23146,7 +23166,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None, v],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 1], Axis::V, 0.0, (0.0, 0.0), (TURN, 0.0)),
                 rim(2, [2, 2], Axis::V, 1.1, (TURN, 1.1), (0.0, 1.1)),
@@ -23188,7 +23208,7 @@ mod presentation_rows {
             loops: [None, Some(v)],
             closes,
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim(1, [1, 1], Axis::V, rim_v, (0.0, rim_v), (TURN, rim_v))],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, TURN), v]),
@@ -23340,7 +23360,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: BTreeMap::new(),
             extent: Some(extent),
@@ -23754,7 +23774,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None, Some((rim_v, rim_v))],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![rim(1, [1, 1], Axis::V, rim_v, (TURN, rim_v), (0.0, rim_v))],
                 vertices: BTreeMap::new(),
                 extent: Some([(0.0, TURN), (rim_v, rim_v)]),
@@ -23778,7 +23798,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (2.0, 0.0)),
                 rim(2, [2, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, 0.5)),
@@ -23836,7 +23856,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::U, 1.5, (1.5, 1.0), (1.5, 0.0)),
                 rim(2, [2, 3], Axis::V, 0.0, (1.0, 0.0), (2.0, 0.0)),
@@ -23873,7 +23893,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::U, h, (h, 0.5), (h, 3.0)),
                 rim(2, [2, 3], Axis::V, 3.0, (h, 3.0), (q, 3.0)),
@@ -23911,7 +23931,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::V, -1.0, (1.0, -1.0), (2.0, -1.0)),
                 rim(2, [2, 3], Axis::U, 2.0, (2.0, -1.0), (2.0, -0.5)),
@@ -23998,7 +24018,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::V, 0.0, (1.0, 0.0), (3.0, 0.0)),
                 rim(2, [2, 3], Axis::U, 3.0, (3.0, 0.0), (3.0, 1.0)),
@@ -24117,7 +24137,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim(1, [3, 3], Axis::V, 1.0, (TURN, 1.0), (0.0, 1.0))],
             vertices: vertices.clone(),
             extent: Some([(0.0, TURN), (0.0, 1.0)]),
@@ -24141,7 +24161,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, 1.0)),
                 rim(2, [3, 4], Axis::V, 1.0, (2.0, 1.0), (1.0, 1.0)),
@@ -24181,7 +24201,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim(1, [3, 3], Axis::V, 1.0, (TURN, 1.0), (0.0, 1.0))],
             vertices: BTreeMap::from([
                 (vertex(3), Point3::new(iv0(1.0), iv0(0.0), iv0(1.0))),
@@ -24237,7 +24257,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: Vec::new(),
                 vertices: BTreeMap::from([(vertex(3), Point3::new(iv0(1.0), iv0(0.0), iv0(z)))]),
                 extent: Some([(1.0, 2.0), (0.0, 0.0)]),
@@ -24267,7 +24287,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 1], Axis::V, 0.5, (0.0, 0.5), (TURN, 0.5)),
                 rim(2, [2, 2], Axis::V, 1.0, (TURN, 1.0), (0.0, 1.0)),
@@ -24310,7 +24330,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: Vec::new(),
             vertices: BTreeMap::new(),
             extent: Some([(0.0, TURN), (0.0, 0.0)]),
@@ -24337,7 +24357,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::U, 1.0, (1.0, 0.2), (1.0, 0.8)),
                 rim(2, [3, 4], Axis::U, 1.5, (1.5, 0.8), (1.5, 0.2)),
@@ -24392,7 +24412,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::U, 1.0, (1.0, 1.0), (1.0, 0.5)),
                 rim(2, [3, 4], Axis::U, w, (w, 0.5), (w, 1.0)),
@@ -24425,7 +24445,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: Vec::new(),
             vertices: BTreeMap::new(),
             extent: Some([(-6.18, -0.05), (0.0, 1.0)]),
@@ -24461,12 +24481,20 @@ mod presentation_rows {
             curve: None,
         };
         assert_eq!(
-            face_side(&up, iso(Axis::U, 1.0), PolygonOrientation::of_face(true)),
+            face_side(
+                &up,
+                iso(Axis::U, 1.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)
+            ),
             Some(-1.0),
             "v rising at u = 1: face below u"
         );
         assert_eq!(
-            face_side(&up, iso(Axis::U, 1.0), PolygonOrientation::of_face(false)),
+            face_side(
+                &up,
+                iso(Axis::U, 1.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::AGAINST)
+            ),
             Some(1.0),
             "clockwise"
         );
@@ -24477,7 +24505,11 @@ mod presentation_rows {
             curve: None,
         };
         assert_eq!(
-            face_side(&east, iso(Axis::V, 0.0), PolygonOrientation::of_face(true)),
+            face_side(
+                &east,
+                iso(Axis::V, 0.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)
+            ),
             Some(1.0),
             "u rising at v = 0: face above v"
         );
@@ -24486,7 +24518,11 @@ mod presentation_rows {
             ..east
         };
         assert_eq!(
-            face_side(&back, iso(Axis::V, 0.0), PolygonOrientation::of_face(true)),
+            face_side(
+                &back,
+                iso(Axis::V, 0.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)
+            ),
             Some(-1.0),
             "run backward"
         );
@@ -24497,7 +24533,11 @@ mod presentation_rows {
             curve: None,
         };
         assert_eq!(
-            face_side(&flat, iso(Axis::V, 0.0), PolygonOrientation::of_face(true)),
+            face_side(
+                &flat,
+                iso(Axis::V, 0.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)
+            ),
             None,
             "no direction, no side"
         );
@@ -24524,7 +24564,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: BTreeMap::new(),
             extent: Some([(1.0, 2.0), (0.0, 1.0)]),
@@ -24805,7 +24845,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (2.0, 0.0)),
                 rim(2, [2, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, 0.5)),
@@ -24944,7 +24984,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(10, [10, 11], Axis::U, 1.0, (1.0, 0.0), (1.0, 0.5)),
                 rim(11, [11, 12], Axis::U, 1.0, (1.0, 0.6), (1.0, 1.0)),
@@ -25027,7 +25067,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, keys[0]], Axis::V, 0.5, (0.2, 0.5), (ends[0], 0.5)),
                 rim(2, [keys[1], 2], Axis::V, line, (ends[1], line), (0.8, line)),
@@ -25183,7 +25223,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 9], Axis::U, 0.5, (0.5, -0.5), (0.5, 0.0)),
                 rim(2, [9, 2], Axis::U, 1.0, (1.0, 0.0), (1.0, 0.5)),
@@ -25355,7 +25395,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [7, 5], Axis::U, 0.5, (0.5, 0.8), (0.5, 0.5)),
                 rim(2, [5, 6], Axis::V, 0.5, (0.5, 0.5), (0.52, 0.5)),
@@ -25404,7 +25444,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 3], Axis::V, 0.5, (0.2, 0.5), (0.5, 0.5)),
                 rim(2, [3, 4], Axis::U, 0.5, (0.5, 0.5), (0.5, 0.3)),
@@ -25544,7 +25584,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 5], Axis::V, 0.5, (0.5, 0.5), (1.0, 0.5)),
                 rim(2, [5, 2], Axis::V, 0.5, (0.0, 0.5), (0.3, 0.5)),
@@ -25578,7 +25618,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 5], Axis::V, 0.5, (5.5, 0.5), (TURN, 0.5)),
                 rim(2, [5, 2], Axis::V, 0.5, (4e-15, 0.5), (0.7, 0.5)),
@@ -25775,7 +25815,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 iso_rim(1, [1, 5], Axis::U, (0.0, 0.0), (0.0, 0.35)),
                 iso_rim(2, [2, 5], Axis::U, (0.0, 0.5), (0.0, 0.35)),
@@ -26129,7 +26169,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
                 stated: None,
                 key: edge(1),
@@ -26214,7 +26254,7 @@ mod presentation_rows {
         let x = geom_core::UnitVec3::<Interval>::exact_x();
         // Forward: (0, 4) to the vertex at the origin to (4, 0), the
         // first quadrant on its left.
-        let corner = |forward: bool, sense: bool| {
+        let corner = |forward: bool, sense: geom_brep::FaceSense| {
             Boundary {
                 closes: false,
                 unmet: None,
@@ -26255,8 +26295,8 @@ mod presentation_rows {
         let (wedge, opposite) = ((0.5, 1.0), (-1.0, -0.5));
         assert_eq!(
             (
-                read(&corner(true, true), wedge),
-                read(&corner(true, true), opposite)
+                read(&corner(true, geom_brep::FaceSense::ALONG), wedge),
+                read(&corner(true, geom_brep::FaceSense::ALONG), opposite)
             ),
             ("presented", "vacuous"),
             "the convex corner is its quadrant"
@@ -26267,8 +26307,14 @@ mod presentation_rows {
         ] {
             assert_eq!(
                 (
-                    read(&corner(forward, sense), wedge),
-                    read(&corner(forward, sense), opposite)
+                    read(
+                        &corner(forward, geom_brep::FaceSense::of_same_sense(sense)),
+                        wedge
+                    ),
+                    read(
+                        &corner(forward, geom_brep::FaceSense::of_same_sense(sense)),
+                        opposite
+                    )
                 ),
                 ("vacuous", "presented"),
                 "{what}: the reflex corner is the other three quadrants"
@@ -26323,7 +26369,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![rim(k2, d2, false), rim(k1, d1, true)],
                 // The far ends too: the faces' reach from the vertex is
                 // read off their vertices.
@@ -26608,7 +26654,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: (0..4).map(|i| rim(keys[i], dirs[i], i % 2 == 1)).collect(),
                 vertices,
                 extent: None,
@@ -26719,7 +26765,7 @@ mod presentation_rows {
                 b.outer = Some(vec![(2, false), (3, true), (0, false), (1, true)]);
             }),
             ("reversed", |b| {
-                b.sense = false;
+                b.sense = geom_brep::FaceSense::AGAINST;
                 for r in &mut b.edges {
                     r.uses[0].plus = !r.uses[0].plus;
                 }
@@ -27166,7 +27212,7 @@ mod presentation_rows {
                     unmet: None,
                     loops: [None; 2],
                     corners: Vec::new(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                     edges: vec![f.1.edges[1].clone()],
                     vertices: BTreeMap::from([
                         (vertex(1), origin()),
@@ -27531,7 +27577,7 @@ mod presentation_rows {
         phi: f64,
         shared: usize,
         mirrored: bool,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> [(Surface<Interval>, Boundary); 2] {
         let key = [2, 1][shared];
         let d = [heading(theta.to_degrees()), PX][shared];
@@ -27541,7 +27587,7 @@ mod presentation_rows {
         let far = std::array::from_fn(|i| theta.cos() * d[i] + theta.sin() * w[i]);
         let f = acute_sector(PZ, PX, heading(theta.to_degrees()), (1, 2), mirrored);
         let g = acute_sector(n, d, far, (key, 9), mirrored);
-        let turned = |s| if sense { s } else { reversed(s) };
+        let turned = |s| if sense.same_sense() { s } else { reversed(s) };
         [turned(f), turned(g)]
     }
 
@@ -27607,7 +27653,7 @@ mod presentation_rows {
                             core::f64::consts::FRAC_PI_2,
                             shared,
                             mirrored,
-                            sense,
+                            geom_brep::FaceSense::of_same_sense(sense),
                         );
                         for got in acute_departure(&faces, &[(shared, 1)]) {
                             assert_eq!(
@@ -27834,7 +27880,7 @@ mod presentation_rows {
         let (theta, phi) = (1e-4, 0.5_f64);
         let local = both_rims_and_vertex_1();
         for shared in [0, 1] {
-            let [f, g] = acute_fold(theta, phi, shared, false, true);
+            let [f, g] = acute_fold(theta, phi, shared, false, geom_brep::FaceSense::ALONG);
             let about = (-0.5, 0.5);
             let (x, y) = (
                 cell_keyed(1, &f, &local, about, about),
@@ -29682,7 +29728,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: sides.iter().map(rim).collect(),
             vertices: BTreeMap::new(),
             extent: None,
@@ -31246,7 +31292,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: rims,
             vertices: BTreeMap::from([(vertex(1), origin())]),
             extent: None,
@@ -31364,7 +31410,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             // The far ends too: the departure is levered at the faces'
             // reach from the shared vertex.
@@ -31849,7 +31895,7 @@ mod presentation_rows {
                     unmet: None,
                     loops: [None; 2],
                     corners: Vec::new(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                     edges: vec![arc(2, [12, 1], t0 - 0.5, t0), arc(3, [1, 13], t0, t0 + 0.5)],
                     vertices: BTreeMap::from([
                         (vertex(1), origin()),
@@ -32243,7 +32289,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![arc(20, [1, 2], (0.0, 0.3)), arc(18, [2, 3], (0.3, 2.0))],
             vertices: BTreeMap::from([(vertex(2), on_cyl(0.3, 1.0))]),
             extent: Some([(0.0, 2.0), if above { (1.0, 2.0) } else { (0.0, 1.0) }]),
@@ -32427,7 +32473,7 @@ mod presentation_rows {
     /// **A disk** of radius `r` on [`floor`], its one rim a closed circle
     /// from `u_ref = start` run forward (`plus`) or backward; `sense`
     /// the face's.
-    fn disk(r: f64, start: Vec3<Interval>, plus: bool, sense: bool) -> Boundary {
+    fn disk(r: f64, start: Vec3<Interval>, plus: bool, sense: geom_brep::FaceSense) -> Boundary {
         Boundary {
             closes: false,
             unmet: None,
@@ -32492,7 +32538,7 @@ mod presentation_rows {
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
         let minus_x = Vec3::new(iv0(-1.0), iv0(0.0), iv0(0.0));
         for (start, what) in [(x, "join at +x"), (minus_x, "join at -x")] {
-            let b = disk(0.7, start, true, true);
+            let b = disk(0.7, start, true, geom_brep::FaceSense::ALONG);
             for (u, v) in [
                 ((-0.7, -0.697), (-0.0014, 0.0)),
                 ((0.697, 0.7), (-0.0014, 0.0014)),
@@ -32545,9 +32591,21 @@ mod presentation_rows {
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
         let cell = ((0.69, 0.71), (0.1, 0.11));
         let side = |plus, sense| zero_on_disk(&disk(0.7, x, plus, sense), cell.0, cell.1);
-        assert_eq!(side(true, true), Some(Side::XHi), "inside the circle");
-        assert_eq!(side(false, true), Some(Side::XLo), "the rim run backward");
-        assert_eq!(side(true, false), Some(Side::XLo), "the sense flipped");
+        assert_eq!(
+            side(true, geom_brep::FaceSense::ALONG),
+            Some(Side::XHi),
+            "inside the circle"
+        );
+        assert_eq!(
+            side(false, geom_brep::FaceSense::ALONG),
+            Some(Side::XLo),
+            "the rim run backward"
+        );
+        assert_eq!(
+            side(true, geom_brep::FaceSense::AGAINST),
+            Some(Side::XLo),
+            "the sense flipped"
+        );
     }
 
     /// **A plane face's part of a cell beside its curved rim stops at the
@@ -32567,7 +32625,12 @@ mod presentation_rows {
     fn a_plane_part_beside_a_curved_rim_stops_at_the_curve() {
         let s = floor();
         let r: f64 = 0.7;
-        let b = disk(r, Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)), true, true);
+        let b = disk(
+            r,
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            true,
+            geom_brep::FaceSense::ALONG,
+        );
         let part = |u: (f64, f64), v: (f64, f64)| {
             let local = Local::of(&b, chart_ball(&s, u, v), band());
             assert_eq!(local.edges, vec![0], "the rim is in reach of {u:?} × {v:?}");
@@ -32801,7 +32864,7 @@ mod presentation_rows {
             edges: vec![(0, 0)],
             vertices: Vec::new(),
         };
-        let disk_b = disk(0.7, x, true, true);
+        let disk_b = disk(0.7, x, true, geom_brep::FaceSense::ALONG);
         let pair = |twin: &Boundary| {
             let [a, b] = [(&disk_b, face(1)), (twin, face(2))].map(|(boundary, face)| Piece {
                 face,
@@ -32815,12 +32878,12 @@ mod presentation_rows {
             });
             certify_pair(&a, &b, &near, band())
         };
-        let lamina = pair(&disk(0.7, x, false, false));
+        let lamina = pair(&disk(0.7, x, false, geom_brep::FaceSense::AGAINST));
         assert!(
             matches!(lamina, Outcome::Cusp { shared: SharedCell::Edge(e) } if e == edge(1)),
             "the folded rim is a cusp: {lamina:?}"
         );
-        let annulus = pair(&disk(0.7, x, false, true));
+        let annulus = pair(&disk(0.7, x, false, geom_brep::FaceSense::ALONG));
         assert!(
             matches!(annulus, Outcome::Certified { .. }),
             "across the rim the pair certifies: {annulus:?}"
@@ -32865,7 +32928,7 @@ mod presentation_rows {
                 BESIDE_CELL,
             ),
         ] {
-            let b = disk(0.35, x, plus, true);
+            let b = disk(0.35, x, plus, geom_brep::FaceSense::ALONG);
             assert_eq!(
                 zero_on_disk(&b, u, v),
                 Some(side),
@@ -32905,7 +32968,7 @@ mod presentation_rows {
         let r = 0.7_f64;
         let mut asked = 0;
         for (plus, sense) in [(true, true), (false, true), (true, false), (false, false)] {
-            let b = disk(r, x, plus, sense);
+            let b = disk(r, x, plus, geom_brep::FaceSense::of_same_sense(sense));
             let inside = plus == sense;
             for k in 0..97 {
                 let th = f64::from(k) * TURN / 97.0 + 0.013;
@@ -32967,7 +33030,10 @@ mod presentation_rows {
             edges: vec![(0, 0)],
             vertices: Vec::new(),
         };
-        let (disc, annulus) = (disk(0.35, x, true, true), disk(0.35, x, false, true));
+        let (disc, annulus) = (
+            disk(0.35, x, true, geom_brep::FaceSense::ALONG),
+            disk(0.35, x, false, geom_brep::FaceSense::ALONG),
+        );
         let piece = |boundary, face, (u, v)| Piece {
             face,
             surface: &s,
@@ -33007,12 +33073,12 @@ mod presentation_rows {
             (from.0 - 0.725_f64).hypot(from.1) > reach,
             "the line is clear of the cell's ball, {reach} about its centre"
         );
-        let alone = on_disk(&disk(0.7, x, true, true), u, v);
+        let alone = on_disk(&disk(0.7, x, true, geom_brep::FaceSense::ALONG), u, v);
         assert!(
             matches!(alone, Read::Of(..)),
             "without the line, the cell is read by the rim: {alone:?}"
         );
-        let mut b = disk(0.7, x, true, true);
+        let mut b = disk(0.7, x, true, geom_brep::FaceSense::ALONG);
         b.edges.push(segment(30, [5, 6], from, to));
         let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
         b.vertices.insert(vertex(5), p(from));
@@ -33109,7 +33175,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![poisoned_segment(1, [1, 2], (0.0, 0.0), 4.0)],
             vertices: BTreeMap::new(),
             extent: None,
@@ -33132,7 +33198,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 segment(2, [2, 1], (0.0, 4.0), (0.0, 0.0)),
                 poisoned_segment(3, [1, 3], (0.0, 0.0), 4.0),
@@ -33328,7 +33394,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: [arc, other].into_iter().chain(extra).collect(),
             vertices,
             extent: None,
@@ -35064,7 +35130,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, ruling],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(1.0, 0.5)),
@@ -35210,7 +35276,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![curve, iso],
                 vertices: BTreeMap::from([
                     (vertex(1), on(0.6, 0.5)),
@@ -35312,7 +35378,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![first.clone(), second.clone()],
                 vertices: BTreeMap::from([
                     (vertex(1), on(0.5, 0.5)),
@@ -35384,7 +35450,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![first.clone(), second.clone()],
             vertices: BTreeMap::from([
                 (vertex(1), on(0.5, 0.5)),
@@ -35544,7 +35610,7 @@ mod presentation_rows {
     #[test]
     fn a_line_tangent_to_the_arc_is_one_run_with_it_where_the_arc_bends_off_its_side() {
         let mut b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
-        b.sense = false;
+        b.sense = geom_brep::FaceSense::AGAINST;
         let cell = ((0.98, 1.02), (-0.02, 0.02));
         let (side, t, along, past, run) =
             run_about(&b, 1, cell.0, cell.1).expect("a run, the line shared");
@@ -35650,7 +35716,7 @@ mod presentation_rows {
             "the part is cut to the line's face side, short of the cell's u = 1.02: {corners:?}"
         );
         let mut away = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
-        away.sense = false;
+        away.sense = geom_brep::FaceSense::AGAINST;
         let piece = piece_on(&s, &away, &local, 1);
         for vertices in [vec![vertex(1)], vec![]] {
             let got = read(present_plane(&piece, &[], &vertices, band()));
@@ -35720,7 +35786,7 @@ mod presentation_rows {
             (false, 1, true),
         ] {
             let mut b = quarter(inside.clone(), Vec::new());
-            b.sense = sense;
+            b.sense = geom_brep::FaceSense::of_same_sense(sense);
             let s = floor();
             let local = both_arcs();
             let piece = Piece {
@@ -36091,7 +36157,7 @@ mod presentation_rows {
     #[test]
     fn a_planes_line_edge_tangent_to_an_arc_bending_off_its_side_is_one_run() {
         let mut tangent = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
-        tangent.sense = false;
+        tangent.sense = geom_brep::FaceSense::AGAINST;
         assert!(
             run_about(&tangent, 1, (0.98, 1.02), (-0.02, 0.02)).is_some(),
             "the tangent join at (1, 0) is one run: {:?}",
@@ -36181,7 +36247,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![upper, lower],
             vertices: BTreeMap::from([(vertex(1), p(1.0)), (vertex(2), p(-1.0))]),
             extent: None,
@@ -37131,7 +37197,7 @@ mod presentation_rows {
                 closes: false,
                 unmet: None,
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![
                     line(10, [3, 1], (1.0, -1.0), (0.0, 1.0)),
                     line(11, [1, 4], (1.0, 0.0), far),
@@ -37218,7 +37284,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges,
                 vertices: BTreeMap::from([
                     (vertex(1), on_cyl(1.0, 0.5)),
@@ -37631,7 +37697,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![e, o],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(1.0, 0.5)),
@@ -38175,7 +38241,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![arc, segment(20, [2, 1], w, (1.0, 0.0))],
             vertices: BTreeMap::from([(vertex(1), p(1.0, 0.0)), (vertex(2), p(w.0, w.1))]),
             extent: None,
@@ -38292,7 +38358,7 @@ mod presentation_rows {
             }
         }
         let mut outside = quarter(segment(20, [3, 1], (2.0, 0.0), (1.0, 0.0)), Vec::new());
-        outside.sense = false;
+        outside.sense = geom_brep::FaceSense::AGAINST;
         let beyond = |px: f64, py: f64| px * px + py * py > 1.0 && py > 0.0 && px < 2.0;
         for &h in &[0.002, 0.01, 0.03, 0.08, 0.15, 0.3, 0.45, 0.6] {
             for &(ou, ov) in &[
@@ -38591,7 +38657,7 @@ mod presentation_rows {
             "the straight join at (1, 0), read from the line: {straight:?}"
         );
         let mut outside = reflex;
-        outside.sense = false;
+        outside.sense = geom_brep::FaceSense::AGAINST;
         assert!(
             matches!(
                 at_vertex_alone(&outside, (0.98, 1.02), (-0.02, 0.02)),
@@ -38657,7 +38723,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: inside,
+            sense: geom_brep::FaceSense::of_same_sense(inside),
             edges: vec![arc, segment(20, [2, 1], (-1.0, 0.0), (1.0, 0.0))],
             vertices: BTreeMap::from([(vertex(1), p(1.0)), (vertex(2), p(-1.0))]),
             extent: None,
@@ -38743,7 +38809,7 @@ mod presentation_rows {
             "the narrow lean about the vertex: {near:?}"
         );
         let mut outside = quarter(segment(20, [3, 1], (2.0, 0.0), (1.0, 0.0)), Vec::new());
-        outside.sense = false;
+        outside.sense = geom_brep::FaceSense::AGAINST;
         let small = lean(&outside, (0.98, 1.02), (-0.02, 0.02));
         assert!(
             small.is_some_and(|l| (l - 1.0 / 16.0).abs() < 1e-12),
@@ -38773,7 +38839,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (q, 0.0)),
                 rim(2, [2, 3], Axis::U, q, (q, 0.0), (q, q)),
@@ -38909,7 +38975,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: points.iter().map(|&(k, p)| (vertex(k), p)).collect(),
             extent,
@@ -39421,7 +39487,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::V, 0.0, (0.0, 0.0), (1.0, 0.0)),
                 rim(2, [2, 3], Axis::U, 1.0, (1.0, 0.0), (1.0, 1.0)),
@@ -39715,7 +39781,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 outer: None,
                 edges: vec![
                     rim(1, [1, 1], Axis::V, 1.0, (0.0, 1.0), (TURN, 1.0)),
@@ -39788,7 +39854,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             outer: None,
             edges: vec![rim(1, [1, 1], Axis::V, 1.0, (0.0, 1.0), (TURN, 1.0))],
             vertices: BTreeMap::from([
@@ -39838,7 +39904,7 @@ mod presentation_rows {
         let sphere = octant().0;
         let lone = |z: f64, v: (f64, f64)| {
             Boundary {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 vertices: BTreeMap::from([(
                     vertex(3),
                     Point3::new(iv0((1.0 - z * z).sqrt()), iv0(0.0), iv0(z)),
@@ -39916,7 +39982,7 @@ mod presentation_rows {
     /// `u ∈ [0, 1]`: what [`face_extent`] reads of a singular point.
     fn lone(p: Point3<Interval>, v: (f64, f64)) -> Boundary {
         Boundary {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             vertices: BTreeMap::from([(vertex(3), p)]),
             extent: Some([(0.0, 1.0), v]),
             ..Boundary::default()
@@ -40133,7 +40199,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 outer: None,
                 edges: vec![
                     rim(1, [9, 3], Axis::U, 2.0, (2.0, lo), (2.0, 1.0)),
@@ -40297,7 +40363,7 @@ mod presentation_rows {
         let s = floor();
         let b = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), Vec::new());
         let mut twin = b.clone();
-        twin.sense = false;
+        twin.sense = geom_brep::FaceSense::AGAINST;
         for e in &mut twin.edges {
             for u in &mut e.uses {
                 u.plus = !u.plus;
@@ -40405,7 +40471,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: [ruling, other].into_iter().chain(extra).collect(),
             vertices,
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
@@ -40813,7 +40879,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, rim_line],
             vertices: BTreeMap::from([
                 (vertex(1), s.point_eval(0.0, 0.0)),
@@ -41019,7 +41085,7 @@ mod presentation_rows {
         let mut out = Vec::new();
         for (sense, shared) in [(true, 0), (true, 1), (false, 0), (false, 1)] {
             let mut b = quarter(other.clone(), Vec::new());
-            b.sense = sense;
+            b.sense = geom_brep::FaceSense::of_same_sense(sense);
             let s = floor();
             let local = both_arcs();
             let piece = Piece {
@@ -42679,7 +42745,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![section.clone(), o.clone(), o2],
                 vertices: BTreeMap::from([
                     (vertex(1), on_cyl(1.0, 0.5)),
@@ -43133,7 +43199,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: [read, other].into_iter().chain(extra).collect(),
             vertices: BTreeMap::from([(vertex(1), on_cyl(1.0, 0.5))]),
             extent: None,
@@ -43530,7 +43596,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, wall],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.5)),
@@ -43651,7 +43717,13 @@ mod presentation_rows {
     /// parallel: a helix or a weave, which no analytic carrier holds, so
     /// its 3-D arc is [`harmonic_rim`]'s, out of reach, and [`only`] sees
     /// its ends where they are.
-    fn vertex_quadrant(n: u64, up: bool, left: bool, sense: bool, curve: Option<Rim>) -> Boundary {
+    fn vertex_quadrant(
+        n: u64,
+        up: bool,
+        left: bool,
+        sense: geom_brep::FaceSense,
+        curve: Option<Rim>,
+    ) -> Boundary {
         let dv = if up { 1.0 } else { -1.0 };
         let du = if left { 1.0 } else { -1.0 };
         let ruling = Rim {
@@ -43765,7 +43837,7 @@ mod presentation_rows {
             }
         };
         let about = ((0.98, 1.02), (0.48, 0.52));
-        let convex = vertex_quadrant(10, true, true, true, None);
+        let convex = vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, None);
         for (cell, what) in [
             (about, "about the vertex"),
             (((0.97, 0.995), (0.5, 0.52)), "short of it, inside"),
@@ -43776,7 +43848,7 @@ mod presentation_rows {
                 "{what}: the quadrant's corner is the zero: {got:?}"
             );
         }
-        let reflex = vertex_quadrant(10, true, false, true, None);
+        let reflex = vertex_quadrant(10, true, false, geom_brep::FaceSense::ALONG, None);
         assert_eq!(
             at_vertex(&reflex, about).err(),
             Some(Read::Structural),
@@ -43790,7 +43862,7 @@ mod presentation_rows {
             harmonic([0.0, 0.499], 1.0, (0.0, 0.0, 0.001)),
             (1.0 - TURN - 0.3, 1.0),
         );
-        let wound = vertex_quadrant(10, true, true, true, Some(helix));
+        let wound = vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, Some(helix));
         assert!(
             matches!(
                 at_vertex(&convex, ((0.98, 1.02), (0.49, 0.52))),
@@ -43822,7 +43894,7 @@ mod presentation_rows {
             },
             (0.0, 20.0),
         );
-        let woven = vertex_quadrant(10, true, true, true, Some(weave));
+        let woven = vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, Some(weave));
         assert_eq!(
             at_vertex(&woven, ((0.98, 1.02), (0.48, 0.515))).err(),
             Some(Read::Local),
@@ -43851,9 +43923,9 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let cell = ((0.98, 1.02), (0.48, 0.52));
-        let above = vertex_quadrant(10, true, true, true, None);
-        let across = vertex_quadrant(20, false, false, true, None);
-        let beside = vertex_quadrant(30, false, true, false, None);
+        let above = vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, None);
+        let across = vertex_quadrant(20, false, false, geom_brep::FaceSense::ALONG, None);
+        let beside = vertex_quadrant(30, false, true, geom_brep::FaceSense::AGAINST, None);
         let a = quadrant_piece(&s, &above, &local, 1, cell);
         for (other, n, parts, what) in [
             (&across, 2, true, "diagonally opposite"),
@@ -43898,7 +43970,13 @@ mod presentation_rows {
             (true, false, false),
             (false, true, false),
         ] {
-            let b = vertex_quadrant(10, up, left, sense, None);
+            let b = vertex_quadrant(
+                10,
+                up,
+                left,
+                geom_brep::FaceSense::of_same_sense(sense),
+                None,
+            );
             let beyond = if left { (1.0, 1.02) } else { (0.98, 1.0) };
             let short = if up { (0.46, 0.49) } else { (0.51, 0.54) };
             for (cell, mirrored_y, reach, what) in [
@@ -43952,8 +44030,8 @@ mod presentation_rows {
             edges: Vec::new(),
             vertices: vec![vertex(1)],
         };
-        let above = vertex_quadrant(10, true, true, true, None);
-        let across = vertex_quadrant(20, false, false, true, None);
+        let above = vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, None);
+        let across = vertex_quadrant(20, false, false, geom_brep::FaceSense::ALONG, None);
         let a = quadrant_piece(&s, &above, &local, 1, ((1.0, 1.02), (0.48, 0.52)));
         let b = quadrant_piece(&s, &across, &local, 2, ((0.98, 1.02), (0.48, 0.52)));
         let got = certify_pair(&a, &b, &near, band());
@@ -44029,7 +44107,7 @@ mod presentation_rows {
     /// other three: the sector's reflex complement. Edge keys `n + 1` to
     /// `n + 4` are `P₊, P₋, Q₊, Q₋` whichever face holds them, so two
     /// faces holding one arc hold one edge.
-    fn node_sector(n: u64, sector: Sector, sense: bool) -> Boundary {
+    fn node_sector(n: u64, sector: Sector, sense: geom_brep::FaceSense) -> Boundary {
         let k = 1.0 / 1f64.cos();
         let p_plus = |plus| node_arc(n + 1, [1, 2], k, (1.0, 1.5), plus);
         let p_minus = |plus| node_arc(n + 2, [3, 1], k, (0.5, 1.0), plus);
@@ -44088,7 +44166,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 node_arc(11, [1, 6], -k, (1.0, far), true),
                 node_arc(12, [1, 6], k, (1.0, far), false),
@@ -44140,7 +44218,7 @@ mod presentation_rows {
         };
         for sector in [Sector::Right, Sector::Top, Sector::Left, Sector::Bottom] {
             for (sense, what) in [(true, "the sector"), (false, "its complement")] {
-                let b = node_sector(10, sector, sense);
+                let b = node_sector(10, sector, geom_brep::FaceSense::of_same_sense(sense));
                 let piece = quadrant_piece(&s, &b, &local, 1, NODE_CELL);
                 let got = present_chart(&piece, &[], &[vertex(1)], band());
                 if sense {
@@ -44170,7 +44248,7 @@ mod presentation_rows {
             },
             (0.0, 3.0),
         );
-        let mut woven = node_sector(10, Sector::Right, true);
+        let mut woven = node_sector(10, Sector::Right, geom_brep::FaceSense::ALONG);
         woven.edges[0] = weave;
         let far = 0.48 + 0.02 * 3f64.cos() - 0.03;
         woven.vertices.insert(vertex(4), on_cyl(1.03, far));
@@ -44207,7 +44285,10 @@ mod presentation_rows {
             (Sector::Left, Sector::Right, ((1.0, 1.03), (0.5, 0.53))),
             (Sector::Bottom, Sector::Top, ((1.0, 1.03), (0.5, 0.53))),
         ] {
-            let (bx, by) = (node_sector(10, first, true), node_sector(20, second, true));
+            let (bx, by) = (
+                node_sector(10, first, geom_brep::FaceSense::ALONG),
+                node_sector(20, second, geom_brep::FaceSense::ALONG),
+            );
             let x = quadrant_piece(&s, &bx, &local, 1, cell);
             let y = quadrant_piece(&s, &by, &local, 2, NODE_CELL);
             let thin = read(present_chart(&x, &[], &[vertex(1)], band()));
@@ -44260,7 +44341,10 @@ mod presentation_rows {
                 "right's complement holds left",
             ),
         ] {
-            let (bx, by) = (node_sector(10, first, sense), node_sector(20, second, true));
+            let (bx, by) = (
+                node_sector(10, first, geom_brep::FaceSense::of_same_sense(sense)),
+                node_sector(20, second, geom_brep::FaceSense::ALONG),
+            );
             let x = quadrant_piece(&s, &bx, &local, 1, NODE_CELL);
             let y = quadrant_piece(&s, &by, &local, 2, NODE_CELL);
             let got = certify_pair(&x, &y, &near, band());
@@ -44289,8 +44373,8 @@ mod presentation_rows {
             vertices: vec![vertex(1)],
         };
         let (right, top) = (
-            node_sector(10, Sector::Right, true),
-            node_sector(10, Sector::Top, true),
+            node_sector(10, Sector::Right, geom_brep::FaceSense::ALONG),
+            node_sector(10, Sector::Top, geom_brep::FaceSense::ALONG),
         );
         // `P₊` is the right sector's second edge and the top's first.
         let x = quadrant_piece(&s, &right, &local, 1, NODE_CELL);
@@ -44312,7 +44396,7 @@ mod presentation_rows {
             matches!(got, Outcome::Certified { .. }),
             "right and top across P₊: {got:?}"
         );
-        let complement = node_sector(10, Sector::Right, false);
+        let complement = node_sector(10, Sector::Right, geom_brep::FaceSense::AGAINST);
         let z = quadrant_piece(&s, &complement, &local, 1, NODE_CELL);
         assert_eq!(
             read(present_chart(&z, &[1], &[vertex(1)], band())),
@@ -44327,7 +44411,7 @@ mod presentation_rows {
                 node_arc(12, [3, 1], k, (0.5, 1.0), false),
             ],
             facts: None,
-            ..node_sector(10, Sector::Right, true)
+            ..node_sector(10, Sector::Right, geom_brep::FaceSense::ALONG)
         }
         .with_runs();
         let w = quadrant_piece(&s, &below, &local, 2, NODE_CELL);
@@ -44366,7 +44450,7 @@ mod presentation_rows {
             },
             (0.5, 1.0),
         );
-        let mut b = node_sector(10, Sector::Top, true);
+        let mut b = node_sector(10, Sector::Top, geom_brep::FaceSense::ALONG);
         b.edges = vec![node_arc(11, [1, 2], k, (1.0, 1.5), true), joint];
         b.vertices.insert(
             vertex(5),
@@ -44464,14 +44548,14 @@ mod presentation_rows {
             },
             (1.0, 1.5),
         );
-        let mut by = node_sector(20, Sector::Top, true);
+        let mut by = node_sector(20, Sector::Top, geom_brep::FaceSense::ALONG);
         by.edges[0] = level;
         by.vertices.insert(
             vertex(6),
             on_cyl(1.5, c + alpha * 1.5f64.cos() + beta * 1.5f64.sin()),
         );
         let by = by.with_runs().with_vertex_runs(&[vertex(1)]);
-        let bx = node_sector(10, Sector::Right, true);
+        let bx = node_sector(10, Sector::Right, geom_brep::FaceSense::ALONG);
         let x = quadrant_piece(&s, &bx, &local, 1, NODE_CELL);
         let y = quadrant_piece(&s, &by, &local, 2, NODE_CELL);
         let got = certify_pair(&x, &y, &near, band());
@@ -44529,7 +44613,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![line(d2, n + 2, false), line(d1, n + 1, true)],
             vertices: BTreeMap::from([
                 (vertex(key), o),
@@ -44948,7 +45032,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![parallel, curve],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(1.0, 0.5)),
@@ -45019,7 +45103,7 @@ mod presentation_rows {
             ),
             radius: geom::Radius::fixture(iv0(r), geom_core::Tol::witness()),
         };
-        let mut b = vertex_quadrant(10, true, true, true, None);
+        let mut b = vertex_quadrant(10, true, true, geom_brep::FaceSense::ALONG, None);
         let thin = |p: Point3<Interval>| Point3::new(p.x * iv0(r), p.y * iv0(r), p.z);
         for p in b.vertices.values_mut() {
             *p = thin(*p);
@@ -45108,7 +45192,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim_line, curve],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(1.0, 0.5)),
@@ -45203,7 +45287,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![rim_line, into, on],
                 vertices: BTreeMap::from([
                     (vertex(1), on_cyl(0.0, 0.0)),
@@ -45302,7 +45386,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, rim_line],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.5)),
@@ -45377,7 +45461,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, next],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.5)),
@@ -45444,7 +45528,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, next],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.5)),
@@ -45749,7 +45833,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![arc, ruling],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.0)),
@@ -46062,7 +46146,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
                 stated: None,
                 key: edge(1),
@@ -46139,7 +46223,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![Rim {
                 stated: None,
                 key: edge(1),
@@ -46193,7 +46277,7 @@ mod presentation_rows {
     #[test]
     fn another_edge_in_reach_of_the_widened_rectangle_refuses() {
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
-        let mut b = disk(0.7, x, true, true);
+        let mut b = disk(0.7, x, true, geom_brep::FaceSense::ALONG);
         let lip = |u: f64| Point3::new(iv0(u), iv0(0.6985), iv0(0.0));
         b.edges.push(Rim {
             stated: None,
@@ -46276,7 +46360,7 @@ mod presentation_rows {
     fn a_separator_the_curve_is_off_reads_no_zero_along_it() {
         let s = floor();
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
-        let (c, off) = rim_cell(&disk(0.7, x, true, true), &s);
+        let (c, off) = rim_cell(&disk(0.7, x, true, geom_brep::FaceSense::ALONG), &s);
         let v = c.psi(&off).expect("a carrier reads");
         assert!(
             !is_zero(v, band()) && v.hi() >= 0.009,
@@ -46294,7 +46378,12 @@ mod presentation_rows {
     #[test]
     fn a_curve_is_zero_where_its_separator_lists_its_edge() {
         let s = floor();
-        let b = disk(0.7, Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)), true, true);
+        let b = disk(
+            0.7,
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            true,
+            geom_brep::FaceSense::ALONG,
+        );
         let local = Local {
             edges: vec![0],
             vertices: Vec::new(),
@@ -46519,7 +46608,7 @@ mod presentation_rows {
         let s = Interval::from_bounds(-w, w);
         let d = Vec3::new(iv0(1.0), s, iv0(0.0));
         let line = Curve3::line(origin(), geom_core::UnitVec3::chord(d).0);
-        let face = |sense: bool| {
+        let face = |sense: geom_brep::FaceSense| {
             Boundary {
                 closes: false,
                 unmet: None,
@@ -46563,7 +46652,12 @@ mod presentation_rows {
                 d,
             ),
         };
-        (floor, wall, face(true), face(false))
+        (
+            floor,
+            wall,
+            face(geom_brep::FaceSense::ALONG),
+            face(geom_brep::FaceSense::AGAINST),
+        )
     }
 
     /// **A plane through a line edge that turns with the parameter holds
@@ -48636,7 +48730,11 @@ mod presentation_rows {
     }
 
     /// The torus face of `rims`, its vertices at `points`.
-    fn walled(rims: Vec<Rim>, points: &[(u64, Point3<Interval>)], sense: bool) -> Boundary {
+    fn walled(
+        rims: Vec<Rim>,
+        points: &[(u64, Point3<Interval>)],
+        sense: geom_brep::FaceSense,
+    ) -> Boundary {
         Boundary {
             closes: false,
             unmet: None,
@@ -48653,7 +48751,7 @@ mod presentation_rows {
     }
 
     /// The face whose boundary is the whole spiric, closed at `t = 0`.
-    fn spiric_face(plus: bool, sense: bool) -> Boundary {
+    fn spiric_face(plus: bool, sense: geom_brep::FaceSense) -> Boundary {
         walled(
             vec![wall_rim(1, [1, 1], (0.0, TURN), plus)],
             &[(1, on_ring(g(0.0), 0.0))],
@@ -48732,13 +48830,21 @@ mod presentation_rows {
             ))
         };
         assert_eq!(
-            side(true, true),
+            side(true, geom_brep::FaceSense::ALONG),
             Some(Side::XHi),
             "inside the oval's azimuth"
         );
-        assert_eq!(side(false, true), Some(Side::XLo), "the edge run backward");
-        assert_eq!(side(true, false), Some(Side::XLo), "the sense flipped");
-        let b = spiric_face(true, true);
+        assert_eq!(
+            side(false, geom_brep::FaceSense::ALONG),
+            Some(Side::XLo),
+            "the edge run backward"
+        );
+        assert_eq!(
+            side(true, geom_brep::FaceSense::AGAINST),
+            Some(Side::XLo),
+            "the sense flipped"
+        );
+        let b = spiric_face(true, geom_brep::FaceSense::ALONG);
         let Ok(Presentation::Of(q)) = on_wall(&s, &b, &local, (&[0], &[]), beside) else {
             panic!("presented beside the curve");
         };
@@ -48767,7 +48873,7 @@ mod presentation_rows {
         let b = walled(
             vec![wall_rim(1, [1, 2], (0.5, 1.5), true)],
             &[(1, on_ring(g(0.5), 0.5)), (2, on_ring(g(1.5), 1.5))],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         let cell = |t: f64| ((g(t) - 0.02, g(t) - 0.01), (t - 0.05, t + 0.05));
         assert!(
@@ -48795,7 +48901,7 @@ mod presentation_rows {
         assert!(matches!(
             on_wall(
                 &s,
-                &spiric_face(true, true),
+                &spiric_face(true, geom_brep::FaceSense::ALONG),
                 &local,
                 (&[0], &[]),
                 ((-3.2, 3.2), (0.95, 1.05))
@@ -48814,7 +48920,7 @@ mod presentation_rows {
         let s = ring(2.0);
         let um = g(1.0) - 0.001;
         let meridian = meridian(2, [2, 3], um, (0.5, 1.5));
-        let mut b = spiric_face(true, true);
+        let mut b = spiric_face(true, geom_brep::FaceSense::ALONG);
         b.edges.push(meridian);
         b.vertices.insert(vertex(2), on_ring(um, 0.5));
         b.vertices.insert(vertex(3), on_ring(um, 1.5));
@@ -48824,7 +48930,7 @@ mod presentation_rows {
             on_wall(&s, &b, &local, (&[0], &[]), cell),
             Err(Unpresented::Local(_))
         ));
-        let alone = spiric_face(true, true);
+        let alone = spiric_face(true, geom_brep::FaceSense::ALONG);
         assert!(
             matches!(
                 on_wall(&s, &alone, &local, (&[0], &[]), cell),
@@ -48905,7 +49011,7 @@ mod presentation_rows {
     /// [`ring`]`(major)`.
     fn wall_side(major: f64) -> Box<Curved> {
         let s = ring(major);
-        let (b, local) = (spiric_face(true, true), only_edge());
+        let (b, local) = (spiric_face(true, geom_brep::FaceSense::ALONG), only_edge());
         let cell = ((g(1.0) - 0.02, g(1.0) - 0.01), (0.2, 2.8));
         let Ok(Presentation::Of(q)) = on_wall(&s, &b, &local, (&[0], &[]), cell) else {
             panic!("presented");
@@ -48975,7 +49081,7 @@ mod presentation_rows {
                 Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
             ),
         };
-        let mut b = spiric_face(false, true);
+        let mut b = spiric_face(false, geom_brep::FaceSense::ALONG);
         b.edges[0].uses[0].curve = None;
         (plane, b)
     }
@@ -48983,7 +49089,10 @@ mod presentation_rows {
     /// [`certify_pair_in`] of a cap cell and a torus cell `cell` of
     /// [`spiric_face`], across the rim.
     fn across_the_wall(cell: ((f64, f64), (f64, f64))) -> Outcome {
-        let ((plane, cap), (torus, wall_face)) = (cap(), (ring(2.0), spiric_face(true, true)));
+        let ((plane, cap), (torus, wall_face)) = (
+            cap(),
+            (ring(2.0), spiric_face(true, geom_brep::FaceSense::ALONG)),
+        );
         let local = only_edge();
         let near = Near {
             edges: vec![(0, 0)],
@@ -49100,7 +49209,7 @@ mod presentation_rows {
                 (2, on_ring(g(2.0), 2.0)),
                 (3, on_ring(g(1.0) + du, at)),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (0.5, 2.5)]);
         b
@@ -49278,7 +49387,7 @@ mod presentation_rows {
                     .chain(extra)
                     .collect(),
                 &[(1, on_ring(g(1.0), 1.0))],
-                true,
+                geom_brep::FaceSense::ALONG,
             )
         };
         let meridian = with(meridian(2, [1, 3], g(1.0), (1.0, 1.5)), Vec::new());
@@ -49538,7 +49647,7 @@ mod presentation_rows {
                 (2, on_ring(g(2.0), 2.0)),
                 (3, far),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (-0.5, 2.5)]);
         b
@@ -49768,7 +49877,7 @@ mod presentation_rows {
                 (2, on_ring(g(pi + 2.8), pi + 2.8)),
                 (3, on_ring(g(pi - 2.8), pi - 2.8)),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(pi) - pi, g(pi) + pi), (0.0, TURN)]);
         let narrow = ((g(pi) - 0.01, g(pi) + 0.01), (pi - 0.01, pi + 0.01));
@@ -49942,7 +50051,7 @@ mod presentation_rows {
                 true,
             );
             let mut b = walls_corner(other, far);
-            b.sense = sense;
+            b.sense = geom_brep::FaceSense::of_same_sense(sense);
             let got = on_wall(&s, &b, &local, (&[0], &[vertex(1)]), cell);
             assert_eq!(
                 curve_run(&got),
@@ -49964,7 +50073,7 @@ mod presentation_rows {
             true,
         );
         let mut b = walls_corner(other, far);
-        b.sense = true;
+        b.sense = geom_brep::FaceSense::ALONG;
         b
     }
 
@@ -50192,7 +50301,7 @@ mod presentation_rows {
         /// The torus face outside the bar at its corner `V = (w, y_e, w)`
         /// (vertex 1): the end square's arc to `V′ = (w, y_e, −w)`
         /// (vertex 2) and the side's.
-        pub(super) fn notched(e_plus: bool, o_plus: bool, sense: bool) -> Boundary {
+        pub(super) fn notched(e_plus: bool, o_plus: bool, sense: geom_brep::FaceSense) -> Boundary {
             let (a, b) = (tv(), 2.0 * core::f64::consts::PI - tv());
             let mut f = walled(
                 vec![
@@ -50215,7 +50324,11 @@ mod presentation_rows {
 
         /// The end square's face inside the tube at `V`: the spiric and
         /// the square's edge `x = w` down from `V`.
-        pub(super) fn square_face(e_plus: bool, l_plus: bool, sense: bool) -> Boundary {
+        pub(super) fn square_face(
+            e_plus: bool,
+            l_plus: bool,
+            sense: geom_brep::FaceSense,
+        ) -> Boundary {
             let (a, b) = (tv(), 2.0 * core::f64::consts::PI - tv());
             let at = |t: f64| {
                 let rho = R + MINOR * t.cos();
@@ -50286,8 +50399,8 @@ mod presentation_rows {
         let plane = fat::square();
         let local = at_the_corner();
         let none = FacePoses::default();
-        let b = fat::notched(false, false, false);
-        let pb = fat::square_face(false, false, false);
+        let b = fat::notched(false, false, geom_brep::FaceSense::AGAINST);
+        let pb = fat::square_face(false, false, geom_brep::FaceSense::AGAINST);
         let (u, v) = (fat::ye().atan2(fat::W), fat::tv());
         let (d, w) = (0.01, 0.001);
         let x = Piece {
@@ -50344,7 +50457,7 @@ mod presentation_rows {
         let s = ring(2.0);
         let local = at_the_corner();
         let mut b = notch_corner();
-        b.sense = false;
+        b.sense = geom_brep::FaceSense::AGAINST;
         let piece = notch_piece(&s, &b, &local);
         assert!(present_notch(&piece, &[0], &[vertex(1)], band()).is_none());
     }
@@ -50401,7 +50514,7 @@ mod presentation_rows {
                 (2, on_ring(g(1.0), 1.0)),
                 (3, far),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(0.0) - 0.6, g(0.0) + 0.6), (-0.5, 1.5)]);
         let cell = ((g(0.0) - 0.01, g(0.0) + 0.01), (-0.01, 0.01));
@@ -50445,7 +50558,7 @@ mod presentation_rows {
                 (2, on_ring(g(pi - 0.03), pi - 0.03)),
                 (3, far),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
         let cell = ((g(tv) - 2e-4, g(tv) + 1e-4), (tv - 0.01, tv + 0.01));
@@ -50489,7 +50602,7 @@ mod presentation_rows {
                 (2, on_ring(g(pi - 0.03), pi - 0.03)),
                 (3, far),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(tv) - 0.6, g(tv) + 0.6), (tv - 0.5, pi + 1.0)]);
         let read = |top: f64| {
@@ -50648,7 +50761,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![Rim {
                     stated: None,
                     key: edge(1),
@@ -50746,7 +50859,7 @@ mod presentation_rows {
                 (2, on_ring(g(2.0), 2.0)),
                 (3, on_ring(g(1.0), 0.5)),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (0.4, 2.5)]);
         let local = at_the_corner();
@@ -50801,7 +50914,7 @@ mod presentation_rows {
                 (2, on_ring(g(4.0), 4.0)),
                 (3, on_ring(g(0.0) - 0.5, 0.0)),
             ],
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         b.extent = Some([(g(0.0) - 0.6, g(0.0) + 0.6), (-0.1, 4.1)]);
         let s = ring(2.0);
@@ -50826,8 +50939,8 @@ mod presentation_rows {
     /// is split instead.
     #[test]
     fn a_spiric_shared_by_two_tori_refuses_at_once() {
-        let (s, b) = (ring(2.0), spiric_face(true, true));
-        let twin = spiric_face(false, false);
+        let (s, b) = (ring(2.0), spiric_face(true, geom_brep::FaceSense::ALONG));
+        let twin = spiric_face(false, geom_brep::FaceSense::AGAINST);
         let local = only_edge();
         let near = Near {
             edges: vec![(0, 0)],
@@ -50952,7 +51065,7 @@ mod presentation_rows {
     fn a_refused_separator_bounds_nothing_along_a_curve() {
         let s = floor();
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
-        let (c, _) = rim_cell(&disk(0.7, x, true, true), &s);
+        let (c, _) = rim_cell(&disk(0.7, x, true, geom_brep::FaceSense::ALONG), &s);
         let cylinder = |r| {
             Psi::Carrier(Implicit::Cylinder {
                 o: origin(),
@@ -50988,7 +51101,7 @@ mod presentation_rows {
                 unmet: None,
                 loops: [None; 2],
                 corners: Vec::new(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: vec![Rim {
                     stated: None,
                     key: edge(1),
@@ -51309,7 +51422,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![crest, meridian],
             vertices: BTreeMap::from([
                 (vertex(1), on_torus(1.0, -half)),
@@ -51561,7 +51674,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![segment(1, [1, 2], (0.0, 0.0), (1.0, 0.0))],
             vertices: BTreeMap::new(),
             extent: None,
@@ -51624,7 +51737,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 segment(1, [2, 1], (1.0, 0.0), (0.0, 0.0)),
                 segment(2, [1, 3], (0.0, 0.0), (0.0, 1.0)),
@@ -51724,7 +51837,7 @@ mod presentation_rows {
             loops: [None; 2],
             corners: Vec::new(),
             outer: None,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![upper, small, back],
             vertices: BTreeMap::from([
                 (vertex(1), p(1.0, 0.0)),
@@ -51951,7 +52064,7 @@ mod presentation_rows {
             loops: [None; 2],
             corners: Vec::new(),
             outer: None,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![upper, next, segment(20, [3, 2], end, far)],
             vertices: BTreeMap::from([
                 (vertex(1), p((1.0, 0.0))),
@@ -52499,7 +52612,7 @@ mod presentation_rows {
             loops: [None; 2],
             corners: Vec::new(),
             outer: None,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![arc, inner],
             vertices: BTreeMap::from([
                 (vertex(1), p(vx, vy)),
@@ -53167,7 +53280,7 @@ mod presentation_rows {
     #[test]
     fn the_graph_runs_on_along_an_arc_the_cell_reaches_at_the_vertex_alone() {
         let mut b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
-        b.sense = false;
+        b.sense = geom_brep::FaceSense::AGAINST;
         let s = floor();
         let local = both_arcs();
         let x = Piece {
@@ -53783,7 +53896,7 @@ mod presentation_rows {
             loops: [None; 2],
             corners: Vec::new(),
             outer: None,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, rim_line],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.5)),
@@ -54080,7 +54193,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 rim(1, [1, 2], Axis::U, 0.0, (0.0, 0.0), (0.0, 1.0)),
                 rim(
@@ -54131,7 +54244,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 unread(1, [1, 2], line(apex, p0), false),
                 unread(4, [1, 4], line(apex, q), true),
@@ -54258,7 +54371,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![seam, ring],
             vertices: BTreeMap::from([(vertex(1), origin()), (vertex(2), p0)]),
             extent: Some([(0.0, TURN), (0.0, 1.0)]),
@@ -54366,7 +54479,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: !mirror,
+            sense: geom_brep::FaceSense::of_same_sense(!mirror),
             edges: vec![
                 rim(1, [1, 2], Axis::U, u_sh, (u_sh, 0.0), (u_sh, vr)),
                 rim(2, [1, 3], Axis::U, u_far, (u_far, 0.0), (u_far, vr)),
@@ -54411,7 +54524,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: !(mirror ^ replane),
+            sense: geom_brep::FaceSense::of_same_sense(!(mirror ^ replane)),
             edges: vec![
                 unread(1, [1, 2], line(apex, p0), false),
                 unread(4, [1, 4], line(apex, q), true),
@@ -54510,7 +54623,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: BTreeMap::new(),
             extent: None,
@@ -55011,7 +55124,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![ruling, parallel],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(1.0, 0.5)),
@@ -55245,7 +55358,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim((10, (1, 2)), first), rim((11, (2, 1)), second)],
             vertices: BTreeMap::from([(vertex(1), one), (vertex(2), two)]),
             extent: None,
@@ -55457,7 +55570,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![arc(10, 2, small), arc(11, 3, great)],
             vertices: BTreeMap::from([
                 (vertex(1), p(0.6, 0.0, 0.8)),
@@ -56313,7 +56426,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 circle_rim(
                     1,
@@ -56440,7 +56553,7 @@ mod posed_rows {
             closes: false,
             unmet: None,
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: verts
                 .iter()
@@ -57098,7 +57211,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![circle_rim(
                 1,
                 [1, 1],
@@ -57267,7 +57380,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 outer,
                 line(5, [6, 1], 0.0, (far, near)),
@@ -57625,7 +57738,7 @@ mod posed_rows {
     #[test]
     fn a_face_whose_bounded_side_in_a_pose_is_not_it_is_granted_no_extent() {
         let b = Boundary {
-            sense: false,
+            sense: geom_brep::FaceSense::AGAINST,
             ..triangle()
         }
         .with_runs();
@@ -57644,7 +57757,7 @@ mod posed_rows {
 
     /// The cap `x ≥ A` (`sense`) or `x ≤ A` (`!sense`): one face of the
     /// circle `x = A` alone, a whole turn from the vertex `(A, s, 0)`.
-    fn x_cap(sense: bool) -> Boundary {
+    fn x_cap(sense: geom_brep::FaceSense) -> Boundary {
         let s = across(A);
         let e = s.atan2(A);
         Boundary {
@@ -57681,7 +57794,7 @@ mod posed_rows {
         for (sense, towards) in [(true, 1.0), (false, -1.0)] {
             let p = on_sphere([towards, 0.1, 0.1]);
             assert_eq!(
-                holding(&x_cap(sense), p),
+                holding(&x_cap(geom_brep::FaceSense::of_same_sense(sense)), p),
                 vec![None],
                 "the cap, sense {sense}"
             );
@@ -57704,7 +57817,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 circle_rim(1, [1, 2], x_circle(), (tx, TURN - tx), flat.clone()),
                 circle_rim(
@@ -57851,7 +57964,7 @@ mod posed_rows {
     /// parallels `z = h` and `z = h + d` (the stored chart's), closed by the
     /// circle `x = A` and the meridian `y = 0`. `sense` picks the band or
     /// its complement.
-    fn band_between_parallels(h: f64, d: f64, sense: bool) -> Boundary {
+    fn band_between_parallels(h: f64, d: f64, sense: geom_brep::FaceSense) -> Boundary {
         let r = |z: f64| (1.0 - z * z).sqrt();
         let (r0, r1) = (r(h), r(h + d));
         let (y2, y3) = ((r0 * r0 - A * A).sqrt(), (r1 * r1 - A * A).sqrt());
@@ -57933,7 +58046,7 @@ mod posed_rows {
     #[test]
     fn a_face_thinner_than_its_rows_chords_is_granted_no_extent() {
         for sense in [true, false] {
-            let b = band_between_parallels(0.3, 1e-6, sense);
+            let b = band_between_parallels(0.3, 1e-6, geom_brep::FaceSense::of_same_sense(sense));
             assert_eq!(
                 holding(&b, on_sphere([0.9, 0.1, 0.3])),
                 vec![None],
@@ -57976,7 +58089,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 circle_rim(
                     1,
@@ -58087,7 +58200,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 circle_rim(
                     1,
@@ -58160,7 +58273,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 circle_rim(
                     1,
@@ -58397,7 +58510,12 @@ mod posed_rows {
     /// where `sense`, so the face lies west of the meridian, and convex
     /// where the circle arrives turning toward it: `de > 0` exactly where
     /// `sense`.
-    fn meridian_corner(phi: f64, lat: f64, (de, dn): (f64, f64), sense: bool) -> Boundary {
+    fn meridian_corner(
+        phi: f64,
+        lat: f64,
+        (de, dn): (f64, f64),
+        sense: geom_brep::FaceSense,
+    ) -> Boundary {
         let (sp, cp) = phi.sin_cos();
         let (sl, cl) = lat.sin_cos();
         let p = [cp * cl, sp * cl, sl];
@@ -58473,7 +58591,12 @@ mod posed_rows {
             for de in [1.0, -1.0] {
                 for dn in [0.4, -0.4] {
                     for sense in [true, false] {
-                        let b = meridian_corner(phi, lat, (de, dn), sense);
+                        let b = meridian_corner(
+                            phi,
+                            lat,
+                            (de, dn),
+                            geom_brep::FaceSense::of_same_sense(sense),
+                        );
                         let convex = (de > 0.0) == sense;
                         let cell = ((phi - 0.03, phi + 0.02), (lat - 0.02, lat + 0.03));
                         let face = if sense { Side::XHi } else { Side::XLo };
@@ -58541,7 +58664,7 @@ mod posed_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 circle_rim(
                     1,
@@ -58905,7 +59028,7 @@ mod margin_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: edges
                 .iter()
                 .map(|&(k, arc, ends)| Rim {
@@ -59072,7 +59195,7 @@ mod margin_reach_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: vertices.iter().map(|&(k, p)| (key(k), pa(p))).collect(),
             extent: None,
@@ -59351,7 +59474,7 @@ mod margin_reach_rows {
                 (5, [0.5, phi.cos(), phi.sin()]),
             ],
         ));
-        y.sense = false;
+        y.sense = geom_brep::FaceSense::AGAINST;
         let (sx, sy) = (floor(), folded(phi));
         // The fold's edge, by its place in each boundary's list.
         let fold = usize::from(second == Second::Before);
@@ -60979,7 +61102,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 line_rim(10, [2, 1], Axis::U, top, corner),
                 section_rim(11, [1, 3], &moved, (ta, tb)),
@@ -61146,7 +61269,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 line_rim(10, [1, 2], Axis::V, corner, end),
                 section_rim(11, [3, 1], &image, (ta, tb)),
@@ -61226,7 +61349,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 line_rim(10, [1, 2], Axis::V, corner, end),
                 section_rim(11, [1, 3], &image, (ta, tb)),
@@ -61279,7 +61402,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 bare(
                     edge(20),
@@ -61359,7 +61482,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 line_rim(10, [1, 2], Axis::V, corner, end),
                 section_rim(11, [3, 1], &image, (ta, tb)),
@@ -61425,7 +61548,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 line_rim(10, [2, 1], Axis::V, start, corner),
                 section_rim(11, [1, 3], &image, (ta, tb)),
@@ -61491,7 +61614,7 @@ mod focal_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![
                 line_rim(10, [2, 1], Axis::V, start, corner),
                 line_rim(11, [1, 3], Axis::U, corner, f),
@@ -63951,7 +64074,7 @@ mod lens_reading_rows {
             kept.entry(key(k)).or_default().push(t);
         }
         let boundary: &'static Boundary = Box::leak(Box::new(Boundary {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: vertices.iter().map(|&(k, x)| (key(k), xy(x))).collect(),
             extent: None,
@@ -64172,7 +64295,7 @@ mod lens_reading_rows {
             arm: fixture_lever(iv0(0.5)),
         };
         let boundary = Boundary {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges,
             vertices: [
                 (10, (-1.0, 0.0)),
@@ -64802,7 +64925,7 @@ mod crease_rows {
         };
         let on = |rims: Vec<Rim>| {
             let b = Boundary {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: rims,
                 vertices: BTreeMap::new(),
                 extent: None,
@@ -64831,7 +64954,7 @@ mod crease_rows {
         other.edges = [key(1), key(4)];
         let on_other = |rims: Vec<Rim>| {
             let b = Boundary {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 edges: rims,
                 vertices: BTreeMap::new(),
                 extent: None,
@@ -64970,7 +65093,7 @@ mod crease_rows {
             "a turn and 10⁻³: not G1"
         );
         let b = |delta: f64| Boundary {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![rim(delta)],
             vertices: BTreeMap::new(),
             extent: None,
@@ -65084,7 +65207,7 @@ mod crease_rows {
             }],
         };
         let b = |r: Rim| Boundary {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![r],
             vertices: BTreeMap::new(),
             extent: None,

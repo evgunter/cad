@@ -2512,7 +2512,7 @@ mod bisector_rows {
             face: FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
                 Vec3::new(0.0, 0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             bend: crate::bound_side::FaceBend::Plane,
             // The departures' metering arm, which this reading does not use.
@@ -2623,7 +2623,9 @@ mod tip_count_rows {
         let lift = |&(x, y): &(f64, f64)| Point3::new(x, y, 0.0).map(T::from_f64);
         let outer = [(-5.0, -5.0), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)];
         let mut body = Body::<T>::new();
-        let seed = body.mvfs(lift(&outer[0]), true).unwrap();
+        let seed = body
+            .mvfs(lift(&outer[0]), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let first = body
             .mev_line(
                 MevSite::Lone {
