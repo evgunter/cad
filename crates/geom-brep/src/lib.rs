@@ -55,6 +55,8 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 pub mod carrier_eq;
+mod carrier_image;
+pub use carrier_image::{AMBIGUOUS_BRANCH_ENDING, WallImageStop};
 mod carrier_net;
 pub mod carrier_pose;
 pub mod carrier_resolution;
