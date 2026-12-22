@@ -37,7 +37,7 @@ Rows you can lift are in `briefs/face-pair-fix-rows.md` on this branch.
 
 **A7. The known-point fence lost ground.** It now passes three calls the base caught: a turbofish (`Reach::<T>::of_face_region(`), an alias (`use … Reach as R`), and a free function after an impl block, which it credits to the impl. Each gets a selftest case that fails on today's script. Where the owner cannot be read, the fence reports the call.
 
-**A5. The census asks about the area two faces share (added 2026-12-22).** The merge of PR 9731's rows showed two opposed pairs losing their finding: the door decides `Two` from a corner of one face that lies outside the area the two share, and `door_one` skipped the pair.
+**A8. The census asks about the area two faces share (added 2026-12-22).** The merge of PR 9731's rows showed two opposed pairs losing their finding: the door decides `Two` from a corner of one face that lies outside the area the two share, and `door_one` skipped the pair.
 - The rule: the shared area is part of each face, so `Two` answers for it only where each face has a known point decided off the other's plane. Where one face has none, the pair is read by `undecided_carriers`.
 - Not every `Two` goes to the sink reading: that reports a wedge resting on a floor by its edge as thin.
 - Not reached by the rule: crossed planks in band over the crossing and past the band at both far ends. The lane prints what the whole census says there, on main and on the branch.
