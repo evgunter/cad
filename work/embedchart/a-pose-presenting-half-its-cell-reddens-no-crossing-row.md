@@ -21,3 +21,7 @@ The review's own probe (`review_probes::posed_cell_holds_every_sampled_point_acr
 ## What a fix needs
 
 A crossing row whose crossing lies in one azimuth half of the pose's rectangle, so that each half-mutant certifies it. That takes a partner which shares a cell with the sphere face beside its posed circle, and meets the face along a pose meridian, or at a point off the circle, rather than along a parallel. No surface of revolution about the pose's axis does that: a plane, cylinder or cone through the circle meets the sphere in parallels. A tilted plane through a vertex of the face, crossing it along a great circle through the pose's axis, is one candidate. Red under each of M4L and M4U.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+Shape only, not re-measured: a missing guard. Its witness is a mutant on a review branch, not a failing case on main, so it was not re-run.

@@ -120,6 +120,13 @@ geom_core::decisions! {
         /// parallel planes' normals, read at the file's band: the axis lies
         /// between the two where its sides differ.
         SnapSide,
+        /// Whether a built spline carrier's end projects to a foot on it, so
+        /// that the end is cut at the foot's parameter.
+        SplineEnd,
+        /// Whether a spline projection's best iterate reads as a foot on the
+        /// point at the file's band, so that its parameter is read as the
+        /// foot's.
+        SplineFoot,
         /// Whether a spline the kernel holds reads as the straight MAP its chord
         /// parameterizes affinely (metres, its Greville hull): Zero reads it.
         StraightMap,

@@ -105,3 +105,13 @@ at a vertex a split parts it from. At ε = 1e-12 the same walk is what
 the base cut's `Interval` twin makes in six legs (the wall stuck along
 the shared section edge against the cut cap presented; 13,536 to 34,096
 splits).
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+CHANGED: the census witnesses no longer reach the walk. Through the
+census door of `embedchart/run-junction-measure-final` `a9195069a8` (clearance.rs and validate.rs only), dev opt-level 1, on `embedchart/p2-triage-measure`, `f64`:
+`reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt`
+is 28 E / 0 R (the row had 4 solids refused `Uncertified { Departure }`),
+and `reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces`
+is 594 E / 0 R (the row had 2). The rowless bare walk the finding is about
+has no fixture, so it was not re-measured.

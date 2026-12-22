@@ -11,7 +11,7 @@
 //!   inclusion–exclusion, every op that builds implying one shared
 //!   `V(O ∩ B)`. `V(O)` is the operand's closed form where it has one
 //!   (its measure holds it), and otherwise its measure. Every body is
-//!   measured at [`RESOLUTION`], its bracket held within the band, and
+//!   measured at `op_census::resolution`, its bracket held within the band, and
 //!   each reading is held to its oracle within the band beyond the
 //!   brackets on both sides;
 //! - a placement marked to build builds every op;
@@ -54,8 +54,8 @@ use geom_core::Tol;
 use topo::AtRestBody;
 
 use crate::common::op_census::{
-    Run, assert_one_meet, band, kernel_invariant, measure, names_its_own_face, result_volume,
-    six_runs,
+    COARSE, PARTS, Rows, Run, Stops, Unmeasured, assert_one_meet, at_1e_12, band, kernel_invariant,
+    measure, names_its_own_face, result_volume, runs,
 };
 use crate::common::torus_walls::vessel_cavity;
 use sweep::test_support::{finished, loft_prism, lofted_cylinder};
@@ -128,16 +128,25 @@ fn cut(name: &'static str, brick: Box3, builds: bool) -> Placement {
     }
 }
 
-/// Runs the four ops in both orders against each placement and holds
-/// each outcome to its oracle; returns the census lines. `V(O)` is the
-/// operand's closed form where it has one, which its measure holds, and
-/// otherwise its measure.
+/// Runs the four ops in both orders against each placement `rows` runs
+/// ([`Rows::ops_of`] of `"{name} / {placement}"`) and holds each outcome
+/// to its oracle; returns the census lines. `V(O)` is the operand's
+/// closed form where it has one, which its measure holds, and otherwise
+/// its measure. `operand` builds the operand, and runs only where the
+/// row runs a placement.
 fn census(
     name: &str,
-    operand: &AtRestBody<f64>,
+    operand: impl FnOnce() -> AtRestBody<f64>,
     closed_form: Option<f64>,
     placements: &[Placement],
+    (pins, rows): (&Unmeasured, &Rows),
 ) -> Vec<String> {
+    let case = |p: &Placement| format!("{name} / {}", p.name);
+    if placements.iter().all(|p| rows.ops_of(&case(p)).is_empty()) {
+        return Vec::new();
+    }
+    // Built here, after the row is known to run one of its placements.
+    let operand = &operand();
     let tol = Tol::witness();
     let (measured, measured_pad) = measure(&format!("{name}: the operand"), operand);
     // `V(O)` and its bracket's half-width.
@@ -156,6 +165,11 @@ fn census(
     };
     let mut lines = Vec::new();
     for p in placements {
+        let ops = rows.ops_of(&case(p));
+        if ops.is_empty() {
+            continue;
+        }
+        pins.ran(&case(p));
         let (x, y, z) = p.brick;
         let brick = finished("the brick", brick_with_fresh_keys::<f64>(x, y, z, tol), tol);
         assert!(
@@ -170,7 +184,7 @@ fn census(
             pair,
             keep,
             got,
-        } in six_runs(operand, &brick)
+        } in runs(&case(p), operand, &brick, ops)
         {
             let line = format!("{name} / {} / {op}: ", p.name);
             match got {
@@ -186,7 +200,12 @@ fn census(
                     lines.push(format!("{line}refuses {e:?}"));
                 }
                 Ok(result) => {
-                    let (got, got_pad) = result_volume(&format!("{line}the result"), &result);
+                    let Some((got, got_pad)) =
+                        result_volume(&format!("{line}the result"), &result, pins)
+                    else {
+                        lines.push(format!("{line}builds, not measured to its band at this ε"));
+                        continue;
+                    };
                     match p.oracle {
                         Oracle::Known(of) => {
                             let want = of(v, vb)[keep.slot()];
@@ -211,14 +230,13 @@ fn census(
     lines
 }
 
-fn loft_prism_census() -> Vec<String> {
+fn loft_prism_census(pins: (&Unmeasured, &Rows)) -> Vec<String> {
     // The prism's box is `[−1.375, 1.375] × [−1, 1] × [0, 2]`; its
     // section at `z ∈ [0.5, 1.5]` holds `[−1, 1]²`.
     let tol = Tol::witness();
-    let prism = finished("the loft prism", loft_prism(tol), tol);
     census(
         "loft prism",
-        &prism,
+        || finished("the loft prism", loft_prism(tol), tol),
         Some(9.0),
         &[
             far(((5.0, 6.0), (5.0, 6.0), (5.0, 6.0)), true),
@@ -235,17 +253,17 @@ fn loft_prism_census() -> Vec<String> {
                 false,
             ),
         ],
+        pins,
     )
 }
 
-fn lofted_cylinder_census() -> Vec<String> {
+fn lofted_cylinder_census(pins: (&Unmeasured, &Rows)) -> Vec<String> {
     // The unit-radius lofted cylinder, `z ∈ [0, 2]`.
     let tol = Tol::witness();
     let v = core::f64::consts::PI * 2.0;
-    let cylinder = finished("the lofted cylinder", lofted_cylinder(2.0, tol), tol);
     census(
         "lofted cylinder",
-        &cylinder,
+        || finished("the lofted cylinder", lofted_cylinder(2.0, tol), tol),
         Some(v),
         &[
             far(((5.0, 6.0), (5.0, 6.0), (5.0, 6.0)), true),
@@ -257,6 +275,7 @@ fn lofted_cylinder_census() -> Vec<String> {
                 false,
             ),
         ],
+        pins,
     )
 }
 
@@ -273,11 +292,10 @@ fn cavity() -> AtRestBody<f64> {
 /// plane `y = 0.3672`; the torus band (centre `y = 0.125`, radii 0.0938
 /// and 0.0703) over `y ∈ [0.0703, 0.1797]`, whose rims on the cut planes
 /// are the two spirics. Every cut stands clear of the band.
-fn cavity_census() -> Vec<String> {
-    let cavity = cavity();
+fn cavity_census(pins: (&Unmeasured, &Rows)) -> Vec<String> {
     census(
         "vessel cavity",
-        &cavity,
+        cavity,
         None,
         &[
             far(((5.0, 6.0), (5.0, 6.0), (5.0, 6.0)), true),
@@ -294,17 +312,121 @@ fn cavity_census() -> Vec<String> {
                 true,
             ),
         ],
+        pins,
     )
 }
 
-#[test]
-fn no_spline_or_spiric_operand_builds_wrong() {
-    let mut lines = loft_prism_census();
-    lines.extend(lofted_cylinder_census());
-    lines.extend(cavity_census());
+/// **The results this census builds and cannot measure to its band**
+/// ([`Unmeasured`]): the slab through the lofted cylinder's wall, less the
+/// cylinder (`B∖O`), at the 1e-6 row, where ε is the finest resolution
+/// the row measures to. It reads within its own bracket of its oracle
+/// (± 1.6e-6 against a band of 1e-6). The other five results of the case
+/// measure within their band there (± 2.8e-6 against 6.8e-6 for the
+/// union, ± 9.8e-7 against 1e-6 for the meet), and are held to it
+/// ([`Stops::InBand`]).
+const UNMEASURED: &[(&str, &[f64], Stops)] = &[
+    (
+        "lofted cylinder / slab through the wall / O∪B",
+        COARSE,
+        Stops::InBand,
+    ),
+    (
+        "lofted cylinder / slab through the wall / B∪O",
+        COARSE,
+        Stops::InBand,
+    ),
+    (
+        "lofted cylinder / slab through the wall / O∖B",
+        COARSE,
+        Stops::InBand,
+    ),
+    (
+        "lofted cylinder / slab through the wall / O∩B",
+        COARSE,
+        Stops::InBand,
+    ),
+    (
+        "lofted cylinder / slab through the wall / B∩O",
+        COARSE,
+        Stops::InBand,
+    ),
+    (
+        "lofted cylinder / slab through the wall / B∖O",
+        COARSE,
+        Stops::Wide,
+    ),
+];
+
+/// The census's dearest case, run as [`PARTS`] in rows of its own: the
+/// lofted cylinder's results that keep its trimmed spline wall, measured
+/// to the resolution, cost minutes each.
+const DEAREST: &str = "lofted cylinder / slab through the wall";
+
+/// The census's cases and ops that `rows` runs ([`Rows`]), with the pins
+/// of those cases all read.
+fn all_three(rows: &Rows) {
+    let pins = Unmeasured::new(UNMEASURED);
+    let mut lines = loft_prism_census((&pins, rows));
+    lines.extend(lofted_cylinder_census((&pins, rows)));
+    lines.extend(cavity_census((&pins, rows)));
+    pins.all_read_of(rows);
     for line in &lines {
         println!("{line}");
     }
+}
+
+/// The cases that run one op per row at ε 1e-12 ([`at_1e_12`]):
+/// [`DEAREST`], whose ops take about a minute and three quarters each
+/// there, and the loft prism's slab, whose ops build or refuse in
+/// seconds at the default ε and take twenty to thirty seconds each at
+/// 1e-12; together, twelve ops of theirs would take a light row of
+/// about thirteen minutes, where without them it takes seconds
+/// (`work/sectarms/the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12.md`).
+const DEAR_AT_1E_12: [&str; 2] = [DEAREST, "loft prism / slab through the walls"];
+
+/// Every op of every placement of the three operands but [`DEAREST`] (at
+/// ε 1e-12, but [`DEAR_AT_1E_12`]).
+#[test]
+fn no_spline_or_spiric_operand_builds_wrong() {
+    let except: &'static [&'static str] = if at_1e_12() {
+        &DEAR_AT_1E_12
+    } else {
+        &[DEAREST]
+    };
+    all_three(&Rows::Cases { whole: &[], except });
+}
+
+/// [`DEAREST`], one row per part ([`PARTS`]), but at ε 1e-12, where
+/// [`a_slab_through_the_lofted_cylinders_wall_at_1e_12`] runs it.
+mod a_slab_through_the_lofted_cylinders_wall {
+    use super::{DEAREST, PARTS, Rows, all_three, at_1e_12};
+    fn part(ops: &'static [&'static str]) {
+        if !at_1e_12() {
+            all_three(&Rows::Part { case: DEAREST, ops });
+        }
+    }
+    #[test]
+    fn o_union_b() {
+        part(PARTS[0]);
+    }
+    #[test]
+    fn b_union_o() {
+        part(PARTS[1]);
+    }
+    #[test]
+    fn o_less_b() {
+        part(PARTS[2]);
+    }
+    #[test]
+    fn b_meet_o_and_b_less_o() {
+        part(PARTS[3]);
+    }
+}
+
+crate::common::op_census::one_op_rows! {
+    all_three;
+    a_slab_through_the_lofted_cylinders_wall_at_1e_12 => super::DEAR_AT_1E_12[0];
+    a_slab_through_the_loft_prisms_walls_at_1e_12 => super::DEAR_AT_1E_12[1];
 }
 
 /// **A poke into the cavity's torus band builds**: the brick's wall

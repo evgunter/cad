@@ -273,7 +273,7 @@ fn normal_at<T: Decide>(
         )),
         Some(chart) => {
             let lane = lane.ok_or(SideEscalation::NoLane(role))?;
-            let foot = lane.surface_foot(chart, p);
+            let foot = lane.surface_foot(chart, p, band);
             foot_normal(chart, face.sense, role, p, reach, foot, band)
         }
     }
@@ -287,13 +287,27 @@ fn foot_normal<T: Decide>(
     role: SideRole,
     p: Point3<T>,
     reach: Lever<T>,
-    foot: Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive>,
+    foot: Result<
+        crate::stopped_foot::Foot<geom::SurfaceProjection<T>>,
+        geom::SurfaceProjectionRun<T>,
+    >,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), SideEscalation> {
-    let foot = foot.map_err(|e| SideEscalation::FootInconclusive {
-        role,
-        last_distance: e.last_distance,
+    // A run that is no foot, whose best iterate's distance is in band:
+    // whether the point is on the carrier is a size the tolerance cannot
+    // decide, as for a foot.
+    let foot = foot.map_err(|e| {
+        match e.best.map(|best| {
+            crate::dihedral::decide_reported("dihedral_side_foot", Margin::of(best.distance), band)
+        }) {
+            Some(Err(diag)) => SideEscalation::FootUndecided { role, diag },
+            _ => SideEscalation::FootInconclusive {
+                role,
+                last_distance: crate::stopped_foot::best_distance(&e),
+            },
+        }
     })?;
+    let foot = foot.iterate();
     // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_normal: a foot
     //   the side's normal is read at, to decide; a place held at T
     let uv = (T::from_computed(foot.u), T::from_computed(foot.v));
@@ -365,13 +379,15 @@ pub fn chart_point_normal<T: Decide>(
 /// (`the_step_to_a_chart_place_is_this_files_own` pins both). What it
 /// means at each scalar the bound admits is what `geom::places`' step
 /// means: the number itself at `f64` and the probe, the point `[x, x]`
-/// at `Interval`, its own unknown at `Sym`. No dual meets the bound.
-/// The bound is `Real<Value = T>`, "no tangent transport" and nothing
-/// more, as every place step's is: the step decides nothing.
+/// at `Interval`, its own unknown at `Sym` (`Real::from_computed`): every
+/// caller hands the in-trim foot a cell walk kept for a moving point,
+/// which stands in for each member's own foot, so the expression does
+/// not read it at its number (DL5.2). No dual meets the bound. The bound
+/// is `Real<Value = T>`, "no tangent transport" and nothing more: the
+/// step decides nothing.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
-    // from_computed: place-step — dihedral_side::at_place: a chart point a placement chose, stepped
-    //   inside chart_point_normal_at, which exists only at a scalar with no tangent (T:
-    //   Decide<Value = T>)
+    // from_computed: found — dihedral_side::at_place: the in-trim foot a cell walk kept for a
+    //   point, read at and never held
     T::from_computed(x)
 }
 
@@ -1223,7 +1239,7 @@ mod tests {
         )
         .unwrap();
         let seeded = |x: f64| Dual64::new(x, 1e3 * (0.37 - x) * (0.9 + x));
-        let dual = chart.map_scalar(seeded);
+        let dual = chart.fixture_at(seeded);
         let (normal, arm): (OutwardNormal<f64>, Lever<f64>) = chart_point_normal_at(
             &dual.value_view(),
             crate::FaceSense::ALONG,

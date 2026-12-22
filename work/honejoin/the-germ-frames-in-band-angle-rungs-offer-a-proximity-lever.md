@@ -49,3 +49,16 @@ plumbing, so the two may land together.
 ## Slate triage (2026-10-26, CLEAVE)
 
 - Moved to HONEJOIN (`work/honejoin/`) by `git mv`, id and body unchanged: whose charter is the curved and chord join's residue. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
+
+**2026-12-17 (SECTCONE, `sectcone/judge-7354-moves`).** A second public
+door now reaches `pc_axis_plane_parallel`. Since PR 7354 reads the
+plane × cylinder section over the operation's region, the
+`sweep::section_end_poses` Boolean row's wall-tilt poses (the wall face
+`x = 1 + dd` turned `t` about the axis) refuse `Escalated {
+Coincidence(Section, Moot) }` on that rung at the wall face × cylinder
+pair, margin ≈ 2.03·t (the tilt levered across the region), and end in
+`MEET`: at ε = 1e-9, `t = 1e-9`, both `dd` = -5e-8 and -1e-6 in both
+orders; at ε = 1e-6, `t = 1e-6`, the `ba` order of `dd` = -5e-5 and
+-0.001 (probe runs 49991823472, 49991826934). The row's `WALL_FIRST`
+table holds those poses, so a rung of its own with a turn for its lever
+moves them there.

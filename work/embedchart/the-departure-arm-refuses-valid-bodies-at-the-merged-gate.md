@@ -2,8 +2,7 @@
 id: the-departure-arm-refuses-valid-bodies-at-the-merged-gate
 kind: issue
 title: The departure arm refuses about 320 valid bodies at the at-rest gate on the merged head (edge and vertex)
-status: parked
-blocked_on: [a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure]
+status: open
 opened: 2026-12-06
 priority: P0
 cost: H
@@ -126,3 +125,7 @@ concave creases between a cylinder and a plane beside the seam's vertex,
 filed as
 `a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure`.
 
+
+## Trigger fired (2026-12-19)
+
+The row this was parked on, `a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure`, closed with PR 9516 (EMBEDCORNER). Opened for the re-measure the park asked for; not re-measured yet.

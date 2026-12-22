@@ -46,6 +46,19 @@ pub enum EntityKey {
     Vertex(VertexKey),
 }
 
+/// The key as a sentence names it: `the body`, or the entity's kind
+/// and its arena key, `face 3v1`.
+impl core::fmt::Display for EntityKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Body => f.write_str("the body"),
+            Self::Face(k) => write!(f, "face {k}"),
+            Self::Edge(k) => write!(f, "edge {k}"),
+            Self::Vertex(k) => write!(f, "vertex {k}"),
+        }
+    }
+}
+
 impl EntityKey {
     /// The entity kind this key denotes.
     pub fn kind(self) -> EntityKind {

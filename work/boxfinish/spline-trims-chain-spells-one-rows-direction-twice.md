@@ -2,11 +2,10 @@
 id: spline-trims-chain-spells-one-rows-direction-twice
 kind: issue
 title: spline_trim's chain reads one row's direction twice: LiftedRow::plus for its ends and walks_forward for its pieces
-status: parked
+status: open
 opened: 2026-11-23
 priority: P3
 cost: E
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 

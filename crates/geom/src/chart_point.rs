@@ -69,9 +69,9 @@ impl core::fmt::Display for NoClosedInverse {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "a {:?} surface has no closed-form chart inversion, so a point has no chart \
+            "a {} surface has no closed-form chart inversion, so a point has no chart \
              coordinates read off it",
-            self.kind
+            self.kind.word()
         )
     }
 }

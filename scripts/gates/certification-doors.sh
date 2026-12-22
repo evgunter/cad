@@ -234,6 +234,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/props/spiric.rs
   crates/geom-brep/src/props/taylor.rs
   crates/geom-brep/src/ssi/boundary.rs
+  crates/geom-brep/src/ssi/crossing.rs
   crates/geom-brep/src/ssi/enclose.rs
   crates/geom-brep/src/ssi/exhaust.rs
   crates/geom-brep/src/ssi/four.rs
@@ -249,7 +250,6 @@ CERT_IMPORTERS=(
   crates/geom-core/src/spline/net.rs
   crates/geom-core/src/sym/signed.rs
   crates/geom/src/curves/second_derivative.rs
-  crates/mesh/src/chords.rs
   crates/mesh/src/nurbs_cert.rs
   crates/step-import/src/on_built.rs
   crates/step-import/src/recognize_curve.rs

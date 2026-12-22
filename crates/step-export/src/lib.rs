@@ -283,11 +283,10 @@ pub enum StepExportError {
         /// The carrier variant's name.
         kind: &'static str,
     },
-    /// An edge is M3 null-edge scaffolding (no carrier by type): the
-    /// body is mid-surgery — tier 2 refuses such bodies at rest, and
-    /// so does export.
-    NullScaffoldEdge {
-        /// The scaffolding edge.
+    /// An edge has no carrier (by type): the body is mid-surgery —
+    /// tier 2 refuses such bodies at rest, and so does export.
+    NoCarrierEdge {
+        /// The carrier-less edge.
         edge: EdgeKey,
     },
     /// A loop is the empty-loop degenerate state (a lone vertex, no
@@ -348,7 +347,7 @@ impl StepExportError {
             ),
             Self::UnsupportedSurface { face, kind } => write!(
                 f,
-                "step export: face {face:?}'s surface ({kind}) has no printer in the \
+                "step export: face {face}'s surface ({kind}) has no printer in the \
                  analytic subset (every elementary surface prints, and a DESCRIBED \
                  NURBS surface prints as B_SPLINE_SURFACE_WITH_KNOTS; what refuses \
                  is a face whose surface is still pending, a mid-surgery fact, \
@@ -357,17 +356,17 @@ impl StepExportError {
             ),
             Self::UnsupportedCurve { edge, kind } => write!(
                 f,
-                "step export: edge {edge:?}'s carrier ({kind}) cannot be printed in the \
+                "step export: edge {edge}'s carrier ({kind}) cannot be printed in the \
                  analytic subset"
             ),
-            Self::NullScaffoldEdge { edge } => write!(
+            Self::NoCarrierEdge { edge } => write!(
                 f,
-                "step export: edge {edge:?} is null-edge scaffolding — the body is \
-                 mid-surgery (tier 2 refuses null entities at rest)"
+                "step export: edge {edge} has no carrier — the body is \
+                 mid-surgery (tier 2 refuses carrier-less edges at rest)"
             ),
             Self::EmptyLoop { loop_ } => write!(
                 f,
-                "step export: loop {loop_:?} is an empty loop (lone vertex) — not part \
+                "step export: loop {loop_} is an empty loop (lone vertex) — not part \
                  of any finished solid's boundary"
             ),
             Self::NothingToExport => {

@@ -527,3 +527,50 @@ fn union_sound(a: &Body<f64>, b: &Body<f64>, want: f64, what: &str) {
         assert!(line.starts_with("OK SOUND"), "{what}, {pose}: {line}");
     }
 }
+
+/// **A lens cell whose plane side its enclosure leaves undecided is
+/// split, never refused at once**: the family's re-posed pose at
+/// `h = 2`, seams turned 45°. Every solid of its four operations is
+/// asked the injectivity question alone. In two of them, cell pairs at
+/// depth 10 hold a node of the two walls' lens. Those cells reach about
+/// 0.64 and 0.75 of the radius, far past the ball the pencil concedes
+/// (5.5e-5), and reach no other boundary. Over cells that wide, each
+/// arc plane's rate across its arc straddles zero, so the pencil reads
+/// no side. A smaller cell holding the node decides it, so the pencil
+/// answers `Smaller` and the walk splits. Every solid is `Embedded`.
+/// Red if the pencil answers an undecided side `Unread`: those two
+/// solids then refuse `SecondOrder` at the node.
+#[test]
+fn a_lens_cell_whose_plane_side_is_undecided_is_split_not_refused() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let (a, b) = seams_off_the_pinch(2.0, 45.0_f64.to_radians());
+    let (a, b) = (
+        finished("operand A", repose(&a), tol),
+        finished("operand B", repose(&b), tol),
+    );
+    for (op, got) in [
+        ("∪", topo::union(&a, &b, tol)),
+        ("∩", topo::intersect(&a, &b, tol)),
+        ("A∖B", topo::subtract(&a, &b, tol)),
+        ("B∖A", topo::subtract(&b, &a, tol)),
+    ] {
+        let Ok(topo::BooleanResult::Body(res)) = got else {
+            panic!("{op}: the pose builds, got {got:?}");
+        };
+        let of = res.body.geometric();
+        for (solid, _) in of.body().solids() {
+            let faces = of.body().faces_of_solid(solid).unwrap_or_default();
+            let budgets = Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+            };
+            let verdict = embedded(&of, faces, band, budgets).verdict;
+            assert!(
+                matches!(verdict, Embedding::Embedded),
+                "{op}, {solid:?}: embedded, got {verdict:?}"
+            );
+        }
+    }
+}

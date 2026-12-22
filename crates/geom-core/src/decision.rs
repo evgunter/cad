@@ -109,9 +109,10 @@ impl<D: Decision> Escalation<D> {
 
 impl<D: Decision> fmt::Debug for Escalation<D> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { source, decision } = self;
         f.debug_struct("Escalation")
-            .field("decision", &self.decision)
-            .field("source", &self.source)
+            .field("decision", decision)
+            .field("source", source)
             .finish()
     }
 }

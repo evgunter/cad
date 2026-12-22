@@ -931,7 +931,7 @@ fn served_pair(
     region: &geom_brep::Reach<f64>,
     extent: geom_brep::LeverBounds<f64>,
     (file, eps_band): (FileBand, geom_core::Band),
-    elsewhere: impl FnOnce(geom_brep::ClosedDoor<f64>) -> Result<Chosen, StepImportError>,
+    elsewhere: impl FnOnce(geom_brep::ClosedDoor) -> Result<Chosen, StepImportError>,
 ) -> Result<Chosen, StepImportError> {
     let ball = Some(region.ball());
     let classified =
@@ -1398,7 +1398,7 @@ fn running_with(
 ) -> Result<Curve3<f64>, StepImportError> {
     let half = geom::mid_param(spec.t0, spec.t1);
     let (mid, tangent) = spec.carrier.ders1(half);
-    let Some(at) = param_at(&built, mid) else {
+    let Some(at) = param_at(&built, mid, file.band()) else {
         return Err(unbuilt(
             file,
             id,
@@ -1440,8 +1440,10 @@ fn spline_end_param(
             return Ok(end);
         }
     }
-    n.project_from_seed(p, seed)
-        .map(|f| f.t)
+    // The end is cut at its foot's parameter, so the foot is read on
+    // the point: its distance decides zero at the file's band too.
+    geom_brep::stopped_foot::foot_on(n.project_from_seed(p, seed), band, Reading::SplineEnd)
+        .map(|f| f.iterate().t)
         .map_err(|_| StepImportError::Topology {
             id,
             what: "a built spline carrier whose end does not project onto it",
@@ -1449,12 +1451,24 @@ fn spline_end_param(
 }
 
 /// The parameter of `p`'s foot on `c`: the closed-form inverse of an
-/// analytic carrier, the projection of a spline one ([`spline_foot`]).
-fn param_at(c: &Curve3<f64>, p: Point3<f64>) -> Option<f64> {
+/// analytic carrier, the projection of a spline one read at `band`
+/// ([`spline_param`]).
+fn param_at(c: &Curve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f64> {
     match c {
-        Curve3::Nurbs(n) => spline_foot(n, p).map(|(t, _)| t),
+        Curve3::Nurbs(n) => spline_param(n, p, band),
         _ => c.param_near(p, 0.0),
     }
+}
+
+/// **The parameter of `p`'s foot on a spline carrier**, read at `band`
+/// as a foot on the point ([`geom_brep::stopped_foot::foot_on`]). A
+/// parameter is structure later reads build on (a sense, a span, a
+/// root's seed), so an iterate the band does not place on the point is
+/// no foot.
+fn spline_param(n: &geom::NurbsCurve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f64> {
+    geom_brep::stopped_foot::foot_on(n.project(p), band, Reading::SplineFoot)
+        .ok()
+        .map(|f| f.iterate().t)
 }
 
 /// **The printed edge, `printed` over `(t0, t1)`, as a span of
@@ -1465,8 +1479,9 @@ fn param_at(c: &Curve3<f64>, p: Point3<f64>) -> Option<f64> {
 fn span_on(
     carrier: &Curve3<f64>,
     (printed, (t0, t1)): (&Curve3<f64>, (f64, f64)),
+    band: geom_core::Band,
 ) -> Option<(f64, f64)> {
-    let foot = |t: f64| param_at(carrier, printed.eval(t));
+    let foot = |t: f64| param_at(carrier, printed.eval(t), band);
     let (a, b) = (foot(t0)?, foot(t1)?);
     let middle = foot(geom::mid_param(t0, t1))?;
     let (lo, hi) = (a.min(b), a.max(b));
@@ -1486,17 +1501,21 @@ fn span_on(
 /// `p`'s distance from `c`, at its foot.
 fn gap_to(c: &Curve3<f64>, p: Point3<f64>) -> f64 {
     match c {
-        Curve3::Nurbs(n) => spline_foot(n, p).map_or(f64::INFINITY, |(_, d)| d),
+        Curve3::Nurbs(n) => spline_gap(n, p).unwrap_or(f64::INFINITY),
         _ => c
             .param_near(p, 0.0)
             .map_or(f64::INFINITY, |t| c.eval(t).distance(p)),
     }
 }
 
-/// **`p`'s foot on a spline carrier**, its parameter and distance: the
-/// projection ([`geom::NurbsCurve3::project`]).
-fn spline_foot(n: &geom::NurbsCurve3<f64>, p: Point3<f64>) -> Option<(f64, f64)> {
-    n.project(p).ok().map(|f| (f.t, f.distance))
+/// **`p`'s distance from a spline carrier**: the projection run's best
+/// iterate's ([`geom::NurbsCurve3::project`]), whatever stopped it, a
+/// point of the carrier, so it bounds `p`'s distance from above. Every
+/// caller decides it at the file's band, where a Zero is sound on an
+/// upper bound and any other reading refuses, as a run with no iterate
+/// does.
+fn spline_gap(n: &geom::NurbsCurve3<f64>, p: Point3<f64>) -> Option<f64> {
+    n.project(p).best.map(|f| f.distance)
 }
 
 /// The farthest of the printed carrier's ends, quarters and middle from
@@ -1785,7 +1804,7 @@ fn cap_row(
 /// cosine of their tangents there, read at the file's band.
 fn runs_along(iso: &geom::NurbsCurve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool {
     let (mid, tangent) = spec.carrier.ders1(geom::mid_param(spec.t0, spec.t1));
-    spline_foot(iso, mid).is_some_and(|(t, _)| {
+    spline_param(iso, mid, file.band()).is_some_and(|t| {
         let along = iso.deriv(t);
         let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
         decide(Reading::BuiltSense, Margin::of(cosine), file.band())
@@ -2323,7 +2342,9 @@ fn build_vertices(
         // surface around it.
         let unplaced = || around.iter().filter(|(v, _)| !built.contains_key(*v));
         let free = unplaced()
-            .find_map(|(&v, (edges, _))| footed(chosen, edges, solid.vertices[&v]).map(|p| (v, p)))
+            .find_map(|(&v, (edges, _))| {
+                footed(chosen, edges, solid.vertices[&v], file.band()).map(|p| (v, p))
+            })
             .or_else(|| {
                 unplaced().find_map(|(&v, (_, faces))| {
                     one_surface_around(solid, faces)
@@ -2520,7 +2541,8 @@ fn rooted(
             // here), and a valid file's printed edge stands within its
             // tolerance of the carrier it is read on.
             let printed_edge = (&spec.carrier, (spec.t0, spec.t1));
-            let edge = span_on(carrier, printed_edge).map_or(printed_edge, |span| (carrier, span));
+            let edge =
+                span_on(carrier, printed_edge, band).map_or(printed_edge, |span| (carrier, span));
             let at = || format!("face #{}'s surface along edge #{e}", solid.faces[f].id);
             match root_read(root_on(surface, carrier, printed, edge, band), at) {
                 RootRead::At(point) => return Ok(Rooted::At(point)),
@@ -2605,7 +2627,7 @@ fn root_on(
 ) -> Result<Result<Point3<f64>, topo::CornerVerdict<f64>>, geom_core::Indeterminate> {
     let mut verdict = None;
     let root = |p: Point3<f64>| -> Result<Option<Point3<f64>>, geom_core::Indeterminate> {
-        let Some(seed) = param_at(carrier, p) else {
+        let Some(seed) = param_at(carrier, p, band) else {
             return Ok(None);
         };
         Ok(
@@ -2630,6 +2652,7 @@ fn footed(
     chosen: &BTreeMap<u64, Chosen>,
     edges: &[u64],
     printed: Point3<f64>,
+    band: geom_core::Band,
 ) -> Option<Point3<f64>> {
     let by_rank = edges
         .iter()
@@ -2637,7 +2660,7 @@ fn footed(
         .chain(edges.iter().filter(|e| !chosen[*e].intrinsic));
     by_rank
         .into_iter()
-        .find_map(|e| settled_foot(chosen[e].carrier.as_ref()?, printed))
+        .find_map(|e| settled_foot(chosen[e].carrier.as_ref()?, printed, band))
 }
 
 /// How many times [`settled`] re-reads before it reads the cycle it has
@@ -2680,8 +2703,12 @@ fn settled(
 }
 
 /// The foot of `printed` on `c`, settled ([`settled`]).
-fn settled_foot(c: &Curve3<f64>, printed: Point3<f64>) -> Option<Point3<f64>> {
-    let foot = |p: Point3<f64>| Ok(param_at(c, p).map(|t| c.eval(t)));
+fn settled_foot(
+    c: &Curve3<f64>,
+    printed: Point3<f64>,
+    band: geom_core::Band,
+) -> Option<Point3<f64>> {
+    let foot = |p: Point3<f64>| Ok(param_at(c, p, band).map(|t| c.eval(t)));
     settled(printed, foot).ok().flatten()
 }
 
@@ -2833,7 +2860,7 @@ mod tests {
             let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
             Curve3::Nurbs(std::sync::Arc::new(
                 geom::NurbsCurve3::new(
-                    geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                    geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                     vec![
                         Point3::new(-1.0, 0.0, z[0]),
                         Point3::new(0.0, 0.0, z[1]),
@@ -2895,7 +2922,7 @@ mod tests {
             let z = [-0.1, 0.2, 0.2, end];
             Curve3::Nurbs(std::sync::Arc::new(
                 geom::NurbsCurve3::new(
-                    geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                    geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                     (0..4u8)
                         .map(|i| Point3::new(f64::from(i) / 3.0, 0.0, z[usize::from(i)]))
                         .collect(),
@@ -4050,7 +4077,7 @@ mod tests {
             )
             .unwrap(),
         ));
-        let span = span_on(&line, (&printed, (0.0, 1.0))).unwrap();
+        let span = span_on(&line, (&printed, (0.0, 1.0)), band).unwrap();
         assert!(
             (span.0 + 1.0).abs() < 1e-9 && (span.1 - 1.0).abs() < 1e-9,
             "the edge read on the line: {span:?}"

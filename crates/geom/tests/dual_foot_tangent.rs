@@ -27,7 +27,7 @@
 //! | quantity | true | `Dual64` reported |
 //! |---|---|---|
 //! | `d(foot.x)/ds`, curve and surface | `0` | `1` |
-//! //! | `d(distance)/ds` | `0` | `0` — right, and only on the cosine exit |
+//! //! | `d(distance)/ds` | `0` | `0` — right, and only where the residual along the line was zero (the cosine exit then) |
 //!
 //! **A fixer loses the red-test workflow.** To reproduce those numbers
 //! now, loosen `impl<T: CertifiedBounds>` back to `impl<T: Bounds>` in
@@ -57,7 +57,7 @@ fn sliding_line<T: SpanLocate>(shift: T) -> NurbsCurve3<T> {
     ];
     let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     NurbsCurve3::new(
-        Knots::from(knots).lift(geom_core::Real::from_f64),
+        Knots::from(knots).fixture_at(geom_core::Real::from_f64),
         control,
         vec![Real::one(); 2],
     )
@@ -73,8 +73,8 @@ fn sliding_patch<T: SpanLocate>(shift: T) -> NurbsSurface<T> {
     let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     NurbsSurface::new(
-        Knots::from(ku).lift(geom_core::Real::from_f64),
-        Knots::from(kv).lift(geom_core::Real::from_f64),
+        Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+        Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         control,
         vec![Real::one(); 4],
     )
@@ -113,6 +113,7 @@ fn the_true_curve_foot_and_distance_derivatives_are_zero() {
     let at = |s: f64| {
         sliding_line::<f64>(s)
             .project(Point3::new(1.0, 1.0, 0.0))
+            .best
             .unwrap()
     };
     let (lo, hi) = (at(-H), at(H));
@@ -142,6 +143,7 @@ fn the_true_surface_foot_and_distance_derivatives_are_zero() {
     let at = |s: f64| {
         sliding_patch::<f64>(s)
             .project(Point3::new(1.0, 0.5, 1.0))
+            .best
             .unwrap()
     };
     let (lo, hi) = (at(-H), at(H));

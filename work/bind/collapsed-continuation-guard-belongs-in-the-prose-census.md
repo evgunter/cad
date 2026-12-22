@@ -130,3 +130,5 @@ evidence, still `open`, and no part of its question is answered for
 you except where this note says Ev answered it.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+- 2026-12-17: `prose_census` is deleted (PR 9505 point 2); the gate that replaced it is `scripts/gates/prose-no-debug.sh`, a lexical gate in `scripts/gates/`, which is where this guard would go now.

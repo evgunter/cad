@@ -175,7 +175,7 @@ pub enum BooleanResultKind {
 /// bits ([`AtRestPolicy::finish`]) and which holds the result's contact
 /// records ([`Self::contacts`]): at a certifying scalar an
 /// [`AtRestBody`](crate::AtRestBody) whose gate confirmed each, at a dual
-/// a [`crate::Replay`] that passed tier 2 alone and carries no verdict.
+/// the base's over the result copied out ([`crate::OverBase`]).
 #[derive(Debug)]
 pub struct BooleanBody<T: AtRestPolicy> {
     /// The result body: one solid per piece of material
@@ -1355,7 +1355,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         vertex_map = fused_through(&vertex_map, &rep.vertex_merges);
     }
     let views = [&KeyView::Direct, &KeyView::Graft(&fin.graft)];
-    super::zip::share_points(&mut body, &points, &PointOwners::of(views))?;
+    super::zip::share_points(&mut body, &points, &PointOwners::of(views), tol)?;
     // A pinch keeps one vertex per cone, so lumps that met only there
     // share no edge: each connected piece of a shell becomes a shell.
     let shells: Vec<crate::entity::ShellKey> = body
@@ -1407,7 +1407,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     )?;
     let mut read_back = ReadBack::new(|c| output_input_end(c, &ledger, views, &desc, [a, b]));
     coincidences.extend(join_rows(&class_zeros, &read_back));
-    share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
+    share_recorded_points(&mut body, (&contacts, &coincidences), views, tol)?;
     let (parted, contacts) = super::slit::part_riders(
         &mut body,
         &contacts,
@@ -2299,6 +2299,7 @@ fn walk_certify_refusal(error: &geom_brep::PcurveCertifyError) -> WalkRefusal {
         | C::ResidualExceeded { .. }
         | C::MissLocated { .. }
         | C::FittedLimb { .. }
+        | C::WallImage(_)
         | C::FittedEscalated { .. }
         | C::Escalated { .. }
         | C::Band(_) => WalkRefusal::Unread,
@@ -2552,7 +2553,20 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         return Ok(Err(SectionRefusal::LoneVertex));
     }
     let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
-    let held = sections.held((a, fa.face), (b, fb.face));
+    // Plane × cone is held for the join (its germs ride the carried
+    // lane), and certified on the certificate's own cone × plane
+    // classifier, which reads no apex offset
+    // (`section_cert::cone_pair`): the value's touch at an apex in band of
+    // the plane is no component count the certificate can clear with no
+    // crossing event.
+    let plane_cone = matches!(
+        (fa.surface.kind(), fb.surface.kind()),
+        (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone)
+            | (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane)
+    );
+    let held = sections
+        .held((a, fa.face), (b, fb.face))
+        .filter(|_| !plane_cone);
     // A spline pair is read here, with the rows and corners its faces
     // share handed in; the glue door's table never holds one
     // (`glue::section_door`), and one held would be read with none of
@@ -4109,7 +4123,8 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// The boolean's refusal for an undecided seam reading: the seam's
-/// first-order arm or wedge, by rung, or its second-order bend. The
+/// first-order arm or wedge, by rung, or its second-order bend; a span
+/// no bound carries is a limit of the kernel. The
 /// boolean's decision reads the rung and the margin alone, so no
 /// [`geom_brep::LeverEscalation`] is rebuilt from the two: the arm's
 /// verdict is the gate's to mint.
@@ -4126,6 +4141,7 @@ pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> Boolea
     match escalation.rung() {
         geom_brep::MustCarryRung::Arm => lever(geom_brep::LeverRung::Arm),
         geom_brep::MustCarryRung::Wedge => lever(geom_brep::LeverRung::Reading),
+        geom_brep::MustCarryRung::Span => BooleanError::SeamUnspanned { diag },
         geom_brep::MustCarryRung::Bend => BooleanError::Escalated {
             decision: BooleanDecision::SeamJet,
             diag,
@@ -5630,14 +5646,15 @@ fn carried_vertices<T: Real>(
 /// # Errors
 ///
 /// As [`record_classes`] and `zip::share_points`.
-fn share_recorded_points<T: Decide>(
+fn share_recorded_points<T: Decide + AtRestPolicy>(
     body: &mut Body<T>,
     (contacts, coincidences): (&ContactRecords, &[crate::Coincidence]),
     views: [&KeyView<'_>; 2],
-    band: Band,
+    tol: Tol,
 ) -> Result<(), BooleanError> {
+    let band = Band::linear(tol)?;
     let classes = record_classes(body, contacts, coincidences, band)?;
-    super::zip::share_points(body, &classes, &PointOwners::of(views))
+    super::zip::share_points(body, &classes, &PointOwners::of(views), tol)
 }
 
 /// **Which operand's point each of the result's point keys holds**:
@@ -7378,7 +7395,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let face_box = |body: &Body<T>, f| Some(crate::boxes::face_box(body, f, pad, band));
     crate::finish::fed(&mut body, Some(held.contacts), tol, |body| {
         // cover-reader: refuses — the cylinder-face arm clears a face box against the ball's extent before refusing by kind: a bigger box refuses an operation whose faces never meet
-        crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box))
+        crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box), None)
     })
     .map_err(|fed| match fed {
         crate::finish::Fed::NotFinished(findings) => BooleanError::ResultInvalid { findings },
@@ -9249,7 +9266,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 output_input_end(c, &ledger, views, &desc, [a_pristine, b_pristine])
             });
             coincidences.extend(join_rows(&class_zeros, &read_back));
-            share_recorded_points(&mut body, (&contacts, &coincidences), views, band)?;
+            share_recorded_points(&mut body, (&contacts, &coincidences), views, tol)?;
             let (parted, contacts) = super::slit::part_riders(
                 &mut body,
                 &contacts,
@@ -9639,7 +9656,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         &mut body,
         (&contacts, &coincidences),
         [&a_view, &b_view],
-        band,
+        tol,
     )?;
     let body = gate(
         body,
@@ -9727,6 +9744,34 @@ mod gate_finding_set_rows;
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    /// **∖ refuses a part holding two spline edges along one curve**, the
+    /// check whole: a brick less two cubes inside it that meet along one
+    /// vertical edge, each one's edge there one degree-1 spline. Red where
+    /// the meeting reader reads no run of the two.
+    #[test]
+    fn a_part_with_two_spline_edges_along_one_curve_is_not_subtracted() {
+        use crate::test_support_fixtures::{brick, two_cubes_on_one_spline_edge};
+        let tol = geom_core::Tol::witness();
+        let (cubes, _) = two_cubes_on_one_spline_edge(tol);
+        let around = brick::<f64>((-1.0, 3.0), (-1.0, 3.0), (-1.0, 2.0), tol);
+        let said = crate::subtract(
+            &finished("the brick", around, tol),
+            &finished("the cubes", cubes, tol),
+            tol,
+        )
+        .map(drop);
+        assert!(
+            matches!(
+                said,
+                Err(crate::BooleanError::Revert {
+                    source: crate::RevertError::CoincidentArcs { .. },
+                    ..
+                })
+            ),
+            "∖ whole: {said:?}"
+        );
+    }
 
     /// **The loop walk reads a carrier decided off its chart as torn, and
     /// one read in band at a pose as unread** (D3): only a definite miss
@@ -11585,7 +11630,7 @@ mod tests {
         let undescribed = |payload: &str, ending: &str| {
             (
                 format!(
-                    "merge_coplanar_faces: kept face {face:?}'s boundary edge {edge:?} cannot \
+                    "merge_coplanar_faces: kept face {face}'s boundary edge {edge} cannot \
                      be re-described against the two faces it now lies between: its two faces' \
                      intersection does not certify on its curve ({payload}). The body is \
                      untouched. {ending}"
