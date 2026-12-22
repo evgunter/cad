@@ -1,0 +1,95 @@
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index 3eaa42c959..4fe281313f 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -3578,6 +3578,7 @@ where
+                 if !near.is_empty() {
+                     Some((near, la, lb, false, false))
+                 } else if !same
++                    && (std::env::var_os("PROBE_SHARES").is_none() || sh.shares_edge())
+                     && !{
+                         let region = &mut self.region;
+                         let mut off = |side_b: bool, p: (f64, f64)| {
+@@ -3753,6 +3754,11 @@ where
+                             })
+                         };
+                         if let Err(stop) = split {
++                            if std::env::var_os("PROBE_OT").is_some() {
++                                let t = |s: String| s.chars().take(700).collect::<String>();
++                                eprintln!("OT floor {:?}x{:?} arm {arm:?} shared {shared:?} depth {} routed/alone {:?} a=({:?},{:?}) b=({:?},{:?})", x.face, y.face, pair.depth, near.as_ref().map(|n| (n.3, n.4)), pair.a.u, pair.a.v, pair.b.u, pair.b.v);
++                                let _ = t;
++                            }
+                             return self.refuse_below(match stop {
+                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
+                                     a: x.face,
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index fb655c97c8..4555dab8e6 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -10755,13 +10755,26 @@ fn unread_corners(
+                     || beside_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
+                     || far_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
+             };
+-            on_shared(&v)
++            let out = on_shared(&v)
+                 && at_v.len() > 1
+                 && at_v.iter().any(curved)
+                 && !reads(piece.surface, b, piece.whole)
+                 && poses
+                     .iter()
+-                    .all(|p| at_its_pole(p.boundary, &at_v) || !reads(p.surface, p.boundary, false))
++                    .all(|p| at_its_pole(p.boundary, &at_v) || !reads(p.surface, p.boundary, false));
++            if out && std::env::var_os("PROBE_OT").is_some() && [String::from("FaceKey(14v7)"), String::from("FaceKey(1v5)")].contains(&format!("{:?}", piece.face)) {
++                eprintln!("UC face {:?} v {v:?} cell=({:?},{:?}) whole={} at_v={at_v:?} poses={}", piece.face, piece.u, piece.v, piece.whole, poses.len());
++                for &w in &at_v {
++                    if let Some(e) = b.edges.get(w) {
++                        eprintln!("   wall {w} key {:?} ends {:?} curved={} uses={:?} arc={:?}", e.key, e.ends, is_curved(piece.surface, e), e.uses.iter().map(|u| (u.plus, u.image, u.iso)).collect::<Vec<_>>(), e.arc.as_ref().map(|(c, sp)| (format!("{c:?}").chars().take(300).collect::<String>(), sp)));
++                    }
++                }
++                eprintln!("   own: lines={} corner={} beside={} far={}", lines(b, &at_v), corner_read(piece.surface, b, piece.whole, &at_v, near_edges, near_vertices, v, band), beside_read(piece.surface, b, piece.whole, &at_v, near_edges, near_vertices, v, band), far_read(piece.surface, b, piece.whole, &at_v, near_edges, near_vertices, v, band));
++                for p in poses {
++                    eprintln!("   pose: pole={} lines={} corner={}", at_its_pole(p.boundary, &at_v), lines(p.boundary, &at_v), corner_read(p.surface, p.boundary, false, &at_v, near_edges, near_vertices, v, band));
++                }
++            }
++            out
+         })
+         .collect()
+ }
+@@ -21768,6 +21781,9 @@ fn first_order(
+     let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
+     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
+     let seamed = || seam_parted(x, y, (&px, &py), &classes, extent, band);
++    if probe_ot(x, y) {
++        eprintln!("FO {:?}x{:?} px_ok={} py_ok={} px_err={:?} py_err={:?} x.uv=({:?},{:?}) y.uv=({:?},{:?}) near={:?}\n  X {}\n  Y {}", x.face, y.face, px.is_ok(), py.is_ok(), px.as_ref().err(), py.as_ref().err(), x.u, x.v, y.u, y.v, near, format!("{:?}", x.surface).chars().take(600).collect::<String>(), format!("{:?}", y.surface).chars().take(600).collect::<String>());
++    }
+     let (Ok(px), Ok(py)) = (&px, &py) else {
+         if notched() {
+             return Outcome::Certified { corner: true };
+@@ -21956,6 +21972,14 @@ fn pieces_parted(
+     extent: Option<Lever<Interval>>,
+     band: Band,
+ ) -> bool {
++    if probe_ot(x, y) {
++        let seps = planes_through(x, y, near, qx, qy);
++        eprintln!("PP {:?}x{:?} zx={:?} zy={:?} nseps={} near={:?}", x.face, y.face, qx.zero, qy.zero, seps.len(), near);
++        for (psi, on) in &seps {
++            eprintln!("   sep n={:?} on={:?} sx={:?} sy={:?} apart={}", psi.linear(), on.vertices, sign_on(psi, Some(on), qx, Some(qy), band), sign_on(psi, Some(on), qy, Some(qx), band), read_apart(qx, qy, (psi.clone(), on.clone()), extent, band));
++        }
++        eprintln!("   graphs={} tied={}", graphs_part(x, y, near, qx, qy, extent, band), tied_apart(x, y, near, qx, qy, band));
++    }
+     planes_through(x, y, near, qx, qy)
+         .into_iter()
+         .any(|sep| read_apart(qx, qy, sep, extent, band))
+@@ -73893,3 +73917,12 @@ mod where_it_meets_rows {
+         );
+     }
+ }
++
++fn probe_ot(x: &Piece<'_>, y: &Piece<'_>) -> bool {
++    let want = std::env::var("PROBE_PAIR").unwrap_or_else(|_| "7v1,14v7".into());
++    let mut w = want.split(',');
++    let (a, b) = (w.next().unwrap_or(""), w.next().unwrap_or(""));
++    std::env::var_os("PROBE_OT").is_some()
++        && format!("{:?}", x.face) == format!("FaceKey({a})")
++        && format!("{:?}", y.face) == format!("FaceKey({b})")
++}
