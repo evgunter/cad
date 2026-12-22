@@ -3,8 +3,8 @@
 # every generic item names `Certifies`.
 # ONE home for the FILE LIST; ci.yml's `lint` job runs every gate in this directory.
 #
-# THE RULE IS NOT HERE. `crates/geom-core/README.md`, "Reading a bracket
-# where nothing certifies", DL5.3: code that certifies is closed to a
+# THE RULE IS NOT HERE. `crates/geom-core/README.md`, "Numbers in and out
+# of a scalar", DL5.3: code that certifies is closed to a
 # dual by type, on its interior as well as at its doors, and "in a file
 # listed as certification code, a generic item without `Certifies` fails
 # the gate". The trait is `geom_core::Certifies` (`real.rs`): sealed, no

@@ -2,13 +2,10 @@
 id: import-one-record-joins-or-refuses-by-the-files-order-and-moves-other-facing-faces-unread
 kind: issue
 title: Import's one-record stage joins or refuses by the file's order, and moves a joined record's other-facing faces unread
-status: parked
+status: open
 opened: 2026-12-04
 priority: P1
 cost: M
-design: true
-pr: 8221
-blocked_on: [8221]
 ---
 
 
@@ -29,3 +26,12 @@ Filed by the ONEROUND orchestrator on 2026-12-04, from two designers weighing wh
 - Finding 4 by a run: two posts on one base with tops 5ε apart build, export, and are refused by import (`Ambiguous { reading: "step_one_record", gap: 4.999999969612645e-9 }`); the tops share no edge and no vertex. At 0 and 0.5ε the tops are joined onto one record, at 50ε kept as two. An import tolerance below the run's ε does not change the band; 2e-9 still refuses; 1e-8 and wider joins the tops, one post moved by 5e-9.
 - The tracked corpus (119 STEP files; 110 reach the one-record stage): no file takes an in-band reading on any pair of same-facing records of one solid, read or skipped by the loop, at ε = 1e-9, 1e-6 or 1e-12. So findings 1 and 2 (an outcome that turns on the file's order) are met by no tracked file; they are reached by texts written for the purpose. The nearest pair is a factor of 2 past its band's upper edge (`wild/adafruit/931_OLED_128x32_I2C.step`).
 - Not measured: the 7 files refusing before the stage; a round-surface twin of the posts body; files outside the repo.
+
+## Un-parked (2026-12-22)
+
+PR 8221 merged on 2026-12-15 with both decisions answered by Ev, so no
+design question is open: import forms its sets first and keeps by the rule in
+the file's order, and an undecided pair on faces that share no edge stays two
+records. That PR changed text only. On main `one_record` and
+`one_round_record` (`crates/step-import/src/one_record.rs`) still stop at the
+first Zero and refuse an in-band pair, so the build is what is left.
