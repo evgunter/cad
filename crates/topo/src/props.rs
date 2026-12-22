@@ -5957,7 +5957,6 @@ fn far_from(
     c_g: Point3<Interval>,
     c: Point3<Interval>,
 ) -> bool {
-    use geom_core::Bounds as _;
     let lever =
         |p: Point3<Interval>, x: Point3<Interval>, plane: Option<geom_core::Vec3<Interval>>| {
             plane.map_or_else(|| p.distance_squared(x), |n| (p - x).dot(n).powi(2))
