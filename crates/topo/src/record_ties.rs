@@ -513,16 +513,18 @@ fn block_at<T: geom_core::Decide + crate::AtRestPolicy>(
 /// and a bar through the pyramids' bases join them into one solid, clear
 /// of the apexes. United by the Boolean, each apex's record carried in.
 fn apexes_on_a_face(xs: &[f64]) -> AtRestBody<f64> {
-    let [_, tied] = apexes_at::<f64>(3, xs);
+    let [_, tied] = apexes_at::<f64>(3, xs, united);
     tied
 }
 
 /// [`apexes_on_a_face`] at a scalar of its own, each pyramid of `n`
 /// sides, beside the box, post and bar united before any pyramid.
-fn apexes_at<T>(n: usize, xs: &[f64]) -> [T::Finished; 2]
-where
-    T: geom_core::Decide + geom_core::Bounds + crate::AtRestPolicy,
-{
+/// `unite` is [`united`] at that scalar.
+fn apexes_at<T: geom_core::Decide + crate::AtRestPolicy>(
+    n: usize,
+    xs: &[f64],
+    unite: fn(&T::Finished, &T::Finished) -> T::Finished,
+) -> [T::Finished; 2] {
     let pyramid = |x: f64| {
         let base: Vec<[f64; 3]> = (0..n)
             .map(|i| {
@@ -540,8 +542,8 @@ where
         )
         .expect("a pyramid finishes")
     };
-    let bare = united(
-        &united(
+    let bare = unite(
+        &unite(
             &block_at::<T>((0.0, 1.0), (-1.0, 0.0), (-1.0, 0.0)),
             &block_at::<T>((0.9, 1.3), (-0.6, -0.4), (-0.5, 0.6)),
         ),
@@ -549,7 +551,7 @@ where
     );
     let tied = xs
         .iter()
-        .fold(bare.clone(), |body, &x| united(&body, &pyramid(x)));
+        .fold(bare.clone(), |body, &x| unite(&body, &pyramid(x)));
     [bare, tied]
 }
 
@@ -3586,7 +3588,7 @@ fn assert_its_tie_is_not_carried<T: geom_core::Decide + crate::AtRestPolicy>(
 #[test]
 fn an_answer_given_beside_a_tie_is_not_carried_to_a_body_without_it() {
     for n in [4, 5] {
-        let [bare, held] = apexes_at::<f64>(n, &[0.5]);
+        let [bare, held] = apexes_at::<f64>(n, &[0.5], united);
         assert_its_tie_is_not_carried::<f64>(
             &format!("{n} sides"),
             &held,
@@ -3633,7 +3635,7 @@ fn an_answer_given_beside_a_tie_is_not_carried_to_a_body_without_it() {
 /// [`assert_its_tie_is_not_carried`] at `Interval`, the four-sided apex.
 #[test]
 fn an_answer_given_beside_a_tie_is_not_carried_at_interval() {
-    let [_, held] = apexes_at::<geom_core::Interval>(4, &[0.5]);
+    let [_, held] = apexes_at::<geom_core::Interval>(4, &[0.5], united);
     let off = held.faces().count() - 5;
     assert_its_tie_is_not_carried::<geom_core::Interval>("4 sides, Interval", &held, off);
 }
