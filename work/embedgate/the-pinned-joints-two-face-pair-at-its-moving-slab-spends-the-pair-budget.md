@@ -62,7 +62,26 @@ In every row the face leaves the edge to the same side the edge bends to, so the
 
 **The exits differ.** `2v1 × 7v1` splits to the depth floor (last cell at depth 79, `Depth { max_cell_depth: 40 }`). The two caps refuse at once: each is presented by a curve run on past the vertex, `stuck` calls both stuck there, and `first_order` refuses them before any separator but the carriers is tried.
 
-**Not known:** whether another pair refuses once these certify. No run has got past them.
+## With both prototypes, all three pins build (local, 2026-12-22; no code kept)
+
+**No other pair refuses on these three bodies.** A second throwaway prototype signs a face off a cap's plane at a vertex the two share alone: order one across the edge, order two along it, at both edges where the cap has two. With it and the first prototype on, each pin passes with every assertion it makes:
+
+| Pin | Before | With both prototypes |
+|---|---|---|
+| `a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one` | refuses, about 250 s | passes, about 2 s |
+| `a_full_turns_pinned_vertex_builds` | refuses | passes, 2.6 s |
+| `a_pinned_sub_arc_joint_builds_as_a_pinned_corner` | refuses | passes, 4.3 s |
+
+They pass at ε = 1e-6 and 1e-12 too.
+
+**Measured with these checks skipped:** the test that the two rates part at the band, in both prototypes and, at the vertex, also where a face is signed at order one; and the check of a cap's side against tier 3's turn. So this shows that no further reading is missing for these pins. It is not evidence that the readings are sound.
+
+**The second arc has to be read over the cell, not over its edge.** A cap's cell at the vertex holds parts of two arcs. A first run read the second arc over its whole edge, and the full turn still refused: that arc is a quarter turn, and its bend off the plane falls to zero at the far end. Read over the part a cell of that size can hold, it certifies at the first cells. `Curved::next` carries the whole edge's parameters today, so a real reading has to clip them.
+
+**The other `pinned_corners` tests:** 29 were run with both prototypes on, all but the `half_disc_turned` rows.
+- At the default ε all 29 pass. `an_elbow_reads_alike_from_every_spelling` was run alone, in 313 s, and takes 315 s without the prototypes.
+- At 1e-6, 28 pass, and that elbow test was stopped by the run's time limit.
+- At 1e-12, 26 pass, the elbow test was stopped the same way, and two fail. `a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns` and `a_circle_elbows_pinched_wall_is_embedded` fail there without the prototypes as well (`work/embedwalk/a-tilted-circle-elbows-cap-against-its-wall-refuses-departure-at-1e-12` names the first).
 
 ## Spec for weighing: order two in the two-face separators
 
@@ -86,7 +105,7 @@ Let `ψ = n·(p − q)` with `n` unit, a height in metres, and `g = ψ∘Φ` ove
 `g(t, b) = ∫₀ᵇ∫₀ᵗ g_tb ≥ b·(−γt + m·t²/2) ≥ −b·γ²/(2m)`.
 The conceded depth is `B·γ²/(2m)`, `B` the cell's reach in `b`.
 
-**C. An edge tangent to the separator at a shared vertex** (`7v1` off the cap's plane; one cap off the other's). The face leaves the edge at order one, `g_b > 0` over the cell. Along the edge, `γ` is from the first derivative at the vertex and `m` from the second over the edge's piece. Then `g(t, b) ≥ g(t, 0) ≥ −γ²/(2m)`: DESIGN's depth again, read along the edge. Both signs must be the same. Where the vertex is inside the presented curve, both edges at it are read, each on its own image.
+**C. An edge tangent to the separator at a shared vertex** (`7v1` off the cap's plane; one cap off the other's). The face leaves the edge at order one, `g_b > 0` over the cell. Along the edge, `γ` is from the first derivative at the vertex and `m` from the second over the edge's piece. Then `g(t, b) ≥ g(t, 0) ≥ −γ²/(2m)`: DESIGN's depth again, read along the edge. Both signs must be the same. Where the vertex is inside the presented curve, both edges at it are read, each on its own image and over the part the cell can hold, not the whole edge.
 
 In each, off what is shared and outside the conceded depth, `g` has one strict sign. Each depth is decided within ε on its own through `order_two::depth_within`.
 
@@ -153,10 +172,10 @@ I recommend 1. It matches the ruling, and PR 9743's readings already certify at 
 
 ### Rows it owes
 
-- The three pins build, or refuse at a pair this spec does not cover, which is then named.
+- The three pins build, as they do under the prototypes.
 - Each reading on a low and on a high collapsed side. `S_ttb` keeps its sign when `t` is reversed, and `S_tb` does not.
 - For A and B, a wall that crosses the shared arc's plane beside the apex. For C, an edge that bends to one side while its face leaves to the other. All refuse.
 - For B, a depth just under and just over ε, moved by the cell's reach in `b`, so that a reading that drops `B` goes red.
-- For C on a cap, two arcs at the vertex that bend to opposite sides. It refuses.
+- For C on a cap, two arcs at the vertex that bend to opposite sides. It refuses. And a second arc of a quarter turn, which goes red if the arc is read over its whole edge.
 - A body whose tied edges stay within the band to their far ends. It refuses `Sliver`.
 - The census before and after: nothing moves from built to refused.
