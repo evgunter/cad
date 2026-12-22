@@ -6,7 +6,7 @@ dimensionless reading (`Margin::levered(x, arm)` = `x·arm`, `Margin::sagitta(k,
 = `k·arm²/2`), or min'd into `folded_lever_arm` (`min(curvature arms, reach)`,
 dihedral.rs:1173; `LeverBounds::min` keeps each bound's direction, extent.rs:734).
 A longer arm leaves Zero sooner. The bound owed follows `crates/geom-core/README.md`,
-"Float rounding", the lever bullet: a decision that acts only on a definite sign (its
+"A verdict's lever arm": a decision that acts only on a definite sign (its
 Zero refuses or escalates) is owed the bound **from below**; one that acts on its Zero
 is owed the bound **from above**; one that acts on every sign is owed **both** (decide
 at each, act only where they agree). *Gate* marks a decision on the arm's own length
