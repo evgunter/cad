@@ -2,10 +2,11 @@
 id: the-join-mints-no-node-at-a-cone-faces-crossing-tangency
 kind: issue
 title: The join mints no node at a crossing tangency on a cone face, so a rod crossing-tangent to a cone body refuses NodeUnbuilt
-status: open
+status: dispatched
 opened: 2026-12-17
 priority: P1
 cost: M
+branch: sectcone/crossing-node
 ---
 
 
