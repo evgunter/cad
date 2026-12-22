@@ -1335,8 +1335,12 @@ fn crossing_side<T: Decide>(
     lever: geom_core::Lever<T>,
     band: Band,
 ) -> Result<PairSide, SectionError> {
-    match geom_core::k_stats::decide(CROSSING_SIDE, Margin::sagitta(curvature, lever), band)
-        .map_err(SectionError::Escalated)?
+    match geom_core::k_stats::decide(
+        CROSSING_SIDE,
+        Margin::levered(curvature * T::from_f64(0.5), lever),
+        band,
+    )
+    .map_err(SectionError::Escalated)?
     {
         Sign::Positive => Ok(cone),
         Sign::Negative => Ok(cone.other()),
