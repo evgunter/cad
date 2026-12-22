@@ -5404,3 +5404,19 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - `NurbsCurve3::same_values` replaces the hand-rolled compare.
 - **Reviewer 2 ran the deletion's two hanging rows on a scratch merge of this head:** both pass, in 14.5 s and 8.1 s, under 8 GB.
 - **Class (log line):** a consumer that drops `points` once `shared` is set loses whatever a run sits beside. Any new carrier of a meeting kind needs every consumer re-read, not only the producer.
+
+**2026-12-22 09:40Z — PR 9751 (chart-region tilt) is up; dual Opus FULL review dispatched.**
+- **Head:** a8aa063c2a, gate green. The bolted ⊔ logs alike at f64 and the box over ±1e-9.
+- **Its claims:** no f64 answer changed (12,060 ci-profile tests under a scratch comparison), no count pin moved, and msolve14 is green on the branch.
+- **Self-flagged for review:**
+  - B reads matched rotations and the region walk as one question through `read_in_turn`, so an answered pair logs one `chart_region_shared` and the walk's own rows leave the node;
+  - B's vertex-gap bound rests on the trim inventory being straight-only;
+  - C logs chords for a point off the carrier, and one row's expectation changed.
+- **Reviewers:**
+  - `session_013QoYWVDrTr6Tui5Fe6kjc3`: B's log shape, and D moving no count pin (which looks suspicious, since D should add f64 reads); residual lane splits.
+  - `session_013QoYWXGmdShcYrXtFk2Lov`: B's bound, A's losses, C; the editor-core FAILs and the SIGKILL checked on main; msolve14 run on a scratch merge into the deletion branch.
+- **Filed by the impl:**
+  - GREEN `main-red-the-north-star-audit-cannot-name-a-tour-stop-in-assembly-rs`;
+  - BOXFINISH P2s: the sphere/cone/torus chart authority, `wrap_band` and `pcurve_entry` reading point enclosures, and `Origin::gap_to`'s `same_point` gate.
+- **BOXFINISH's own main red, found by this impl:** PR 9731 added `OPPOSED_SINK_CORNER` (census.rs:8447) with no roster carrier, so `topo` `recourse_roster::every_decided_name_has_its_door_and_every_site_is_read` (slow) is red. The 9751 impl takes it as a small separate PR while its review runs.
+- **Class (log line):** a const decided through `k_stats` in a new unit needs its roster carrier in the same PR. The fast set does not run the roster, so 9731's review missed it.
