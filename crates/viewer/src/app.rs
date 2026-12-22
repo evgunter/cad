@@ -11181,6 +11181,85 @@ mod properties_pane_tests {
         );
     }
 
+    /// **The offer on a product copy mated in another space, clicked,
+    /// answers the fault**: the plate's product copy moved into the
+    /// plate's own space and rested on the plate itself there. The one
+    /// offer painted is clicked; the fault is gone, no placement editor
+    /// opens, and the mate stands as it was.
+    ///
+    /// Red if the click is held (`TargetHeld`): the fault stays and the
+    /// editor opens.
+    #[test]
+    fn a_mated_strays_painted_offer_answers_the_fault() {
+        use pncad::document::{Mate, MateSense, Operand, Sensed, VarId, pose};
+        use pncad::prelude::CapEnd;
+        let copy = placement();
+        let plane = |of: Operand| Operand::Pose(Box::new(pose::PoseDef::Plane { face: of }));
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            let tol = pncad::tolerance::witness();
+            let mate = Mate {
+                on: plane(Operand::select(
+                    Operand::Node(extrude()),
+                    vec![cap_of(CapEnd::Start).name],
+                ))
+                .into(),
+                to: plane(Operand::select(
+                    Operand::Node(extrude()),
+                    vec![cap_of(CapEnd::End).name],
+                ))
+                .into(),
+                sensed: Some(Sensed::new(MateSense::Opposed)),
+            };
+            let (doc, _) = crate::test_support::mated(
+                app.session.committed_doc(),
+                copy,
+                mate,
+                Vec::new(),
+                tol,
+            );
+            app.session = crate::session::DocSession::inline(doc, tol);
+            app.session.pump();
+        });
+        driven.settle();
+        assert!(
+            matches!(
+                driven.app.session.product_fault(),
+                Some(pncad::document::ProductError::ProductOutsideWorld { .. })
+            ),
+            "the premise: {:?}",
+            driven.app.session.product_fault()
+        );
+        let held = crate::session::held_placement(driven.app.session.committed_doc(), copy);
+        let offers = crate::test_support::product_commits(driven.app.session.current());
+        let [crate::recourse::Commit { label, .. }] = &offers[..] else {
+            panic!("the fault offers one act: {offers:?}")
+        };
+        driven.click(label);
+        driven.settle();
+        assert!(
+            driven.app.session.product_fault().is_none(),
+            "{label} leaves the fault: {:?}",
+            driven.app.session.product_fault()
+        );
+        assert!(
+            driven.app.tools.open_kind().is_none(),
+            "nothing is left for the person to finish"
+        );
+        let doc = driven.app.session.committed_doc();
+        assert_eq!(
+            crate::session::held_placement(doc, copy),
+            held,
+            "the mate stands as it was"
+        );
+        assert_eq!(
+            crate::world::product_reads(doc)
+                .into_iter()
+                .map(|var| doc.space_of(var))
+                .collect::<Vec<_>>(),
+            [Some(VarId::WORLD)]
+        );
+    }
+
     /// **Where the run reading `said` was painted on the line opened by
     /// `seat`**: the graph names the same nodes, so a link is found by the
     /// line it is on.

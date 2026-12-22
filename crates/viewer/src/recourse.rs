@@ -33,9 +33,10 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use pncad::document::{
-    CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, FailureLever, LeverRefusal,
+    CarriedAssertion, CheckEvidence, CheckFinding, Doc, DocumentId, FailureLever, LeverRefusal,
     MateFault, NodeError, NodeErrorKind, OpposedPair, ParseError, ProductError, ProductErrorKind,
-    RecipeNodeId, ResolveFault, SlotId, Speaker, StoodBy, VarName, pose,
+    ProfileProgram, RecipeNodeId, ResolveFault, SlotId, Speaker, StoodBy, VarId, VarKind, VarName,
+    pose,
 };
 use pncad::workspace::WorkspaceError;
 
@@ -289,6 +290,10 @@ impl<'a> Ran<'a> {
 /// The label of the control that adds a body to the product.
 pub const ADD_TO_THE_PRODUCT: &str = "Add to the product";
 
+/// The label of the control that adds a copy of a body to the product,
+/// the body left where it is.
+pub const ADD_A_COPY_TO_THE_PRODUCT: &str = "Add a copy to the product";
+
 /// **The name the pin's recourse gives the accept**
 /// (`pncad::workspace::NOT_HELD_RECOURSE`, "record the \"accept
 /// updated version\" edit"), which the control's label begins with, so
@@ -353,11 +358,14 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
             .filter(|&node| {
                 crate::world::has_a_body_to_add(doc, current.run_standing(), node, None)
             })
-            .map(|node| {
-                Offer::commit(
+            .map(|node| match held_copy(doc, node) {
+                Some(copy) => {
+                    Offer::commit(ADD_A_COPY_TO_THE_PRODUCT, copy_into_product(vec![copy]))
+                }
+                None => Offer::commit(
                     ADD_TO_THE_PRODUCT,
                     SessionOp::AddToProduct { node, body: None },
-                )
+                ),
             }),
         // Each names an edit no one door makes (the geometry, the
         // expectation, a kernel capability), is answered in a part's
@@ -380,13 +388,12 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
 /// reading a body that is gone, **Add to the product** on each body
 /// the picture draws outside the product that has one to add
 /// ([`crate::world::has_a_body_to_add`]: a failed node has none); for a
-/// slot reading a copy outside the world, the same door on each such
-/// copy it can move back ([`crate::world::movable_into_world`]).
+/// slot reading bodies outside the world, the one act that answers it
+/// ([`into_the_world`]). Each lands when pressed: a copy whose move the
+/// door would hold in its editor ([`held_copy`]) is copied instead.
 fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
     let doc = current.doc();
     let by = Speaker::of(doc);
-    let add =
-        |label: String, node| Offer::commit(label, SessionOp::AddToProduct { node, body: None });
     match fault.kind() {
         ProductErrorKind::StrandedProduct => {
             let picture = crate::world::Picture::of(doc, current.run_standing());
@@ -398,30 +405,21 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                     crate::world::has_a_body_to_add(doc, current.run_standing(), node, None)
                 })
                 .map(|node| {
-                    add(
-                        format!(
-                            "Add {} to the product",
-                            crate::tree::said(&pncad::document::sentence!(by.node(node)))
+                    let named = crate::tree::said(&pncad::document::sentence!(by.node(node)));
+                    match held_copy(doc, node) {
+                        Some(copy) => Offer::commit(
+                            format!("Add a copy of {named} to the product"),
+                            copy_into_product(vec![copy]),
                         ),
-                        node,
-                    )
+                        None => Offer::commit(
+                            format!("Add {named} to the product"),
+                            SessionOp::AddToProduct { node, body: None },
+                        ),
+                    }
                 })
                 .collect()
         }
-        ProductErrorKind::ProductOutsideWorld => crate::world::product_reads(doc)
-            .into_iter()
-            .filter_map(|var| doc.operation_of(var))
-            .filter(|&node| crate::world::movable_into_world(doc, node).is_some())
-            .map(|node| {
-                add(
-                    format!(
-                        "Move {} into the world",
-                        crate::tree::said(&pncad::document::sentence!(by.node(node)))
-                    ),
-                    node,
-                )
-            })
-            .collect(),
+        ProductErrorKind::ProductOutsideWorld => into_the_world(current).into_iter().collect(),
         // A slot that reads nothing is no fault (`frame::badge_site`):
         // it draws no badge for offers to stand beside, and the bodies a
         // new document has made are offered to the product in the
@@ -438,6 +436,67 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
         | ProductErrorKind::Graft
         | ProductErrorKind::ProductInvalid
         | ProductErrorKind::ContactLineage => Vec::new(),
+    }
+}
+
+/// The copy `node` defines, where the product door would move it into
+/// the world and its own constraints hold that move in its editor.
+fn held_copy(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<VarId> {
+    crate::world::movable_into_world(doc, node)
+        .filter(|_| crate::session::holds_its_space(doc, node))
+}
+
+fn copy_into_product(bodies: Vec<VarId>) -> SessionOp {
+    SessionOp::CopyIntoProduct { bodies }
+}
+
+/// **The one act that brings what the product reads into the world**:
+/// the move of the one copy outside it, where nothing but the product
+/// reads that copy and its own constraints do not read the space it
+/// leaves; else a copy of each body outside it, which moves none of them
+/// and so leaves every mate as it is. `None` where one of them is a
+/// family, which no one placement copies, or has no value: that
+/// node's own failure is what to answer first.
+fn into_the_world(current: Current<'_>) -> Option<Offer> {
+    let doc = current.doc();
+    let mut outside: Vec<(RecipeNodeId, VarId)> = Vec::new();
+    for var in crate::world::product_reads(doc) {
+        if doc.space_of(var) == Some(VarId::WORLD) || outside.iter().any(|&(_, held)| held == var) {
+            continue;
+        }
+        let node = doc.operation_of(var)?;
+        if current.run_standing().lacks(node) || doc.var(var)?.kind() != VarKind::Body {
+            return None;
+        }
+        outside.push((node, var));
+    }
+    let by = Speaker::of(doc);
+    let named = pncad::document::Sentence::joined(
+        outside
+            .iter()
+            .map(|&(node, _)| pncad::document::sentence!(by.node(node))),
+        " and ",
+    );
+    let named = crate::tree::said(&named);
+    match outside[..] {
+        [] => None,
+        [(node, _)]
+            if crate::world::movable_into_world(doc, node).is_some()
+                && !crate::session::holds_its_space(doc, node) =>
+        {
+            Some(Offer::commit(
+                format!("Move {named} into the world"),
+                SessionOp::AddToProduct { node, body: None },
+            ))
+        }
+        [(_, var)] => Some(Offer::commit(
+            format!("Place a copy of {named} into the world"),
+            copy_into_product(vec![var]),
+        )),
+        _ => Some(Offer::commit(
+            format!("Place copies of {named} into the world"),
+            copy_into_product(outside.into_iter().map(|(_, var)| var).collect()),
+        )),
     }
 }
 

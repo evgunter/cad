@@ -1310,6 +1310,21 @@ pub enum SessionOp {
         /// outputs (a split's halves); `None` for a graph box.
         body: Option<u32>,
     },
+    /// **Copy bodies into the product where they stand**: each of
+    /// `bodies` placed into the world by the identity bundle (one in the
+    /// world is read as it is), and the product reading that copy in the
+    /// body's place, or beside what it reads. The bodies keep their own
+    /// placements, so a mated copy keeps its mate
+    /// ([`SessionOp::AddToProduct`] holds the move of one). One action,
+    /// one undo. The act of the failures whose bodies the product door
+    /// would hold or bring in one at a time
+    /// ([`crate::recourse::offers`]). A body the product reads in the
+    /// world is refused ([`super::Refusal::InTheProduct`]), and so is
+    /// one the landed run gave no value ([`super::Refusal::NoValue`]).
+    CopyIntoProduct {
+        /// The bodies, in the order their copies are made.
+        bodies: Vec<pncad::document::VarId>,
+    },
     /// **Redefine the source `source` as a read of `onto`** (Ev, PR 6353
     /// and PR 6581: `bracket = F`): the explicit step a feature on a body
     /// picked as itself offers, one per source
@@ -1647,6 +1662,7 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::CopyIntoProduct { .. }
             | Self::RepointPlacements { .. }
             | Self::CreateLabelled { .. } => false,
         }
@@ -1750,6 +1766,7 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::CopyIntoProduct { .. }
             | Self::RepointPlacements { .. }
             | Self::CreateLabelled { .. } => None,
         }
@@ -1998,6 +2015,7 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::CopyIntoProduct { .. }
             | Self::RepointPlacements { .. } => false,
             // A labelled creation is its creation, labelled.
             Self::CreateLabelled { creation, .. } => creation.op().permitted_during_value_gesture(),
@@ -2149,6 +2167,7 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::CopyIntoProduct { .. }
             | Self::RepointPlacements { .. } => true,
             Self::CreateLabelled { creation, .. } => creation.op().permitted_during_free_move(),
         }
@@ -2246,6 +2265,7 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::CopyIntoProduct { .. }
             | Self::RepointPlacements { .. } => false,
         }
     }
@@ -2339,6 +2359,7 @@ impl SessionOp {
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
+            | Self::CopyIntoProduct { .. }
             | Self::RepointPlacements { .. } => false,
             Self::CreateLabelled { creation, .. } => creation.op().replaces_the_document(),
         }
