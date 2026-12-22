@@ -1118,6 +1118,28 @@ pub fn glued_pair_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
     premise: CarrierPremise,
     band: Band,
 ) -> Result<ChartOverlap, ChartRegionError> {
+    let (new, rn) = geom_core::k_stats::detached(|| glued_new(body_a, face_a, body_b, face_b, premise, band));
+    let (old, ro) = geom_core::k_stats::detached(|| crate::chart_region_old::glued_pair_overlap(body_a, face_a, body_b, face_b,
+        match premise { CarrierPremise::Decided => crate::chart_region_old::CarrierPremise::Decided, CarrierPremise::InBand => crate::chart_region_old::CarrierPremise::InBand }, band));
+    if std::env::var_os("T_AB").is_some() { geom_core::k_stats::splice(ro); return new; }
+    let k = |r: String| r.split(['{']).next().unwrap().to_string();
+    let (n, o) = (k(format!("{new:?}")), k(format!("{old:?}")));
+    let kind = format!("{:?}", face_surface(body_a, face_a).ok().map(|s| s.kind()));
+    let (en, eo) = (rn.recorded().escalations.len(), ro.recorded().escalations.len());
+    assert!(n == o, "ANSWER MOVED {} {kind} {premise:?} old={old:?} new={new:?}", core::any::type_name::<T>());
+    assert!(en <= eo, "ESCALATION ADDED {} {kind} {premise:?} {eo} -> {en} both={new:?} {:?}", core::any::type_name::<T>(), rn.recorded().escalations);
+    geom_core::k_stats::splice(rn);
+    new
+}
+
+#[allow(clippy::all)] fn glued_new<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body_a: &Body<T>,
+    face_a: FaceKey,
+    body_b: &Body<T>,
+    face_b: FaceKey,
+    premise: CarrierPremise,
+    band: Band,
+) -> Result<ChartOverlap, ChartRegionError> {
     // INVARIANT: a shared trim boundary is what a FLUSH seat is made of,
     // and it is not by itself an undecidable area. The region walk cannot
     // build intersection pieces across a collinear boundary overlap and
