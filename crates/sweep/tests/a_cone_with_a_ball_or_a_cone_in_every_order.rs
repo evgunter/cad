@@ -428,7 +428,14 @@ const TUBE_SILENT: &str = "Join(BooleanJoin(Euler(DescriptionUncertified { edge:
 /// run's ε: [`PINNED`], but [`TUBE_SILENT`]'s pose at 1e-12.
 fn apex_pins(what: &str, tol: Tol) -> [&'static str; 6] {
     if what == "the ball within one face, mirrored, moved" && tol.eps() <= 1e-12 {
-        [TUBE_SILENT, TUBE_SILENT, TUBE_SILENT, "built", "built", "built"]
+        [
+            TUBE_SILENT,
+            TUBE_SILENT,
+            TUBE_SILENT,
+            "built",
+            "built",
+            "built",
+        ]
     } else {
         PINNED
     }
