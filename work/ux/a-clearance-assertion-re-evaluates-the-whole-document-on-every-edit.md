@@ -48,3 +48,28 @@ settle this test; the first also helps the first run after opening a file.
 
 The test itself can be cheaper before that: take the clearance sample last, or
 on a scene of its own, since no other creation needs it in the document.
+
+## What `ux/certify-cone` found and did
+
+The certify job now runs `evaluate_reads` over the clearance assertions, starting from the last job that finished (`ClearanceMemo`).
+
+**A second cost the finding did not name.** Beside the interval run, a document with a clearance assertion was evaluated whole again in `f64`, from nothing, to verify the clearance on. That run is held to the same nodes and starts from the last one too.
+
+**The page, after an edit.** The certify job's time in a release build on one thread, a native build and not wasm, for a block with a clearance on itself, then a fillet, a chamfer and a shell of that block:
+
+| Edit | Before | After |
+|---|---|---|
+| to a node the assertion does not read | BEFORE_UNREAD | under 1 ms |
+| to the block it reads | BEFORE_READ | 6 ms |
+
+An edit the assertion does read costs what it reads: a clearance over filleted bodies still evaluates those fillets at `Interval`, on the browser's one thread.
+
+**The test was slow for two reasons, and this row named one.**
+
+| `every_creation_labelled…` | Plain debug, as the nightly builds it | Libraries at opt level 1 |
+|---|---|---|
+| on main | 1051 s | not run |
+| with the certify job fixed | 760 s | 167 s |
+| and its mirrors on a scene of their own | 17 s | 3.3 s |
+
+What was left was the coincidence door, which replays the whole document at every landing once a mirror across its own body's face is in it: `work/coincide/the-landing-door-replays-nodes-its-asking-rows-do-not-read.md`. Moving the clearance sample would have changed nothing, so the mirrors moved instead.
