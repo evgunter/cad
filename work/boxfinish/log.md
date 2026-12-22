@@ -5332,3 +5332,19 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - Dispatched to a fresh Opus implementer, `session_013QoYWUVGsR8j2Xj5nivhvV`, branch `boxfinish/boxed-loft-census-walk`, working off main.
 - The brief: measure under a memory cap and report before fixing; fix at the cause, with no cap and no timeout; any semantic choice comes back as a fork.
 - The deletion implementer finishes step 1 into the deletion row and hands over.
+
+**2026-12-22 04:55Z — Switch deletion step 1 is in the row (6919d0f687); a second blocker is out.**
+- **Figures:**
+  - the tour's first drive takes 38–39 s on main and 55 s with the deletion, with the same certification (211 leaves, 94.9069%);
+  - corpus finishes fall 372 → 318, of which 52 are gathers of sweeps now carrying their verdicts;
+  - the node-record red is a fixture change, not a defect.
+- **Unsettled, for the resumed unit:**
+  - five reds that are green on main have no named cause: m10_10, m10_3, m10_sym_profile ×2, revalue_declared_tangency. Not to be re-cut until named;
+  - about eight count pins are inferred, not traced;
+  - the m10_6 golden is not diffed;
+  - shards died, and mutants, the tour export and pncad-py are unrun.
+- **Second blocker:** CHARTTAIL's `a-chart-region-pair-logs-its-carrier-tilt-at-sym-and-not-at-f64-so-a-finished-census-parts-the-lanes`. It goes live with the deletion: msolve14's range search proves no ground.
+  - Claimed into BOXFINISH as P1.
+  - Out to a fresh Opus impl, `session_013QoYWU2QM497mHN3L5WYC7`, on branch `boxfinish/chart-region-tilt-lanes`.
+- The deletion impl is archived.
+- Note: the deletion branch also edits the CHARTTAIL row (P1, a trace). The resumed deletion takes main's moved copy when it merges.
