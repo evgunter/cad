@@ -1358,6 +1358,11 @@ failure-output = "immediate-final"
 #    1.16 s  editor-core::all m10_5_clearance_interval::a_lofts_walls_have_windows_and_its_boundary_is_injective
 #    0.90 s  editor-core::all onehome_switch_parity_interval::a_union_of_a_block_and_a_boxed_loft_evaluates
 #    0.84 s  editor-core::all onehome_switch_parity_interval::a_boxed_lofts_placements_finish_at_the_walks_take
+#   19.0 s  editor-core::all a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal (run 51028666880)
+#   12.0 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them (run 51098971175)
+#    0.31 s  geom-brep::all spans_of_one_spline::two_boxed_rails_over_spans_apart_are_read_apart (run 51028666880, alone)
+#    8.4 s  geom-brep::all spans_of_one_spline::a_crossing_where_the_run_ends_is_not_lost_over_a_box (the same run)
+#    4.2 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures (the same run)
 #    0.58 s  editor-core::all docm2_part_interval::a7_the_corpus_document_evaluates_over_a_widened_height
 #    0.40 s  editor-core::all lib_g17_r2_probes::p5_the_pairs_witness_reports_the_declared_end_of_a_parameter_over_a_box_of_width
 #    0.37 s  editor-core::all msolve14_run_scalar::a2_a_box_on_a_value_encloses_the_mated_part
@@ -1930,6 +1935,11 @@ not (
   (binary_id(geom::all) & test(=curves_piece_coverage_meter::a_stall_in_any_piece_refuses_at_any_scale)) |
   (binary_id(sweep::all) & (test(=join_pierce_strut_facing::two_out_runs_at_the_corner_build_in_every_op) | test(=band_turn_overrun_oracles::generic_hexahedra_build_and_fill_at_the_clip_oracle) | test(=blend_dual_tangent::the_blend_size_tangent_matches_central_differences))) |
   (binary_id(editor-core::all) & test(=onehome_switch_parity_interval::a_slab_placed_then_unioned_certifies_in_one_leaf)) |
+  (binary_id(geom-brep::all) & test(=spans_of_one_spline::two_boxed_rails_over_spans_apart_are_read_apart)) |
+  (binary_id(geom-brep::all) & test(=spans_of_one_spline::a_crossing_where_the_run_ends_is_not_lost_over_a_box)) |
+  (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_alike_over_enclosures)) |
+  (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them)) |
+  (binary_id(editor-core::all) & test(=a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal)) |
   (binary_id(sweep::all) & (test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_at_the_certified_scalar) | test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_through_point_maps) | test(=a_ring_on_a_cone_face::the_overlap_is_its_grid_integral))) |
   (binary_id(mesh::all) & test(=probe_review::z1_fixtures_still_tessellate_with_the_falsifier_gated_out)) |
   (binary_id(sweep::all) & (test(=pinned_corners_at_the_loft_door::a_circle_elbows_pinched_wall_is_embedded) | test(=pinned_corners_at_the_loft_door::an_elbow_reads_alike_from_every_spelling) | test(=pinned_corners_at_the_loft_door::a_tight_bend_tube_sweeps_from_any_start_unless_a_ruled_crease_turns) | test(=bool6_per_slab_stacking::a_planar_arc_spine_lofts_past_pi) | test(=bool6r1_probes::the_straddle_set_builds_and_the_sampling_wall_refuses) | test(=pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns) | test(=pinned_corners_at_the_loft_door::a_d_turned_about_its_carriers_tangent_off_the_arc_builds) | test(=bool6_per_slab_stacking::a_spine_curled_past_pi_still_faces_out_everywhere) | test(=m7_skin_integral::a_rational_section_on_a_curved_path_meters_at_the_span_meter) | test(=m7_skin_integral::a_rational_section_on_a_curved_path_faces_out_along_the_turn) | test(=bool6_r2_probes::r2_a_spine_past_a_full_turn_builds_a_self_overlapping_body) | test(=bool6r1_probes::the_fold_mints_two_loft_stacking_verdicts_per_slab) | test(=pinned_corners_at_the_loft_door::a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_cap) | test(=turning_orientation::a_torsion_bearing_path_sweep_faces_out_along_the_twist) | test(=bool6_per_slab_stacking::the_remaining_wall_is_per_slab_turn_pi) | test(=turning_orientation::the_inflecting_duct_is_one_solid_whatever_the_start_frames_roll) | test(=pinned_corners_at_the_loft_door::an_elbow_whose_planes_meet_outside_the_circle_builds_from_any_start) | test(=loft_v_is_the_section_set::a_loft_with_holes_is_the_same_under_every_spelling_and_its_holes_do_not_move_v))) |

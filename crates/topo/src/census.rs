@@ -6191,6 +6191,8 @@ fn meetings<T: geom::StoresFoot>(
             format_args!("edge {:?} against boundary edge {:?}", e.key, side.key),
         )
     })?;
+    // The segment is a line, which meets no curve beside a run of itself
+    // ([`geom_brep::curve_pair::Meetings::beside`]).
     if met.shared.is_some() {
         return Ok(Vec::new());
     }
@@ -13550,7 +13552,9 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
     match edges_meet(body, geo, (a, b), band) {
         Ok(read) => match read.meeting {
             EdgesMeeting::Nowhere => errors.push(stale),
-            EdgesMeeting::Along(run) if reading == Reading::Sides => {
+            // The run's sides, whatever lies beside it: a crossing there is
+            // read for its meeting alone, as any crossing is.
+            EdgesMeeting::Along { run, .. } if reading == Reading::Sides => {
                 let [x, y] = read.edges;
                 match run {
                     Run::Lines(span) => {
@@ -13566,7 +13570,7 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
                     }
                 }
             }
-            EdgesMeeting::Along(_) | EdgesMeeting::Point(_) => {}
+            EdgesMeeting::Along { .. } | EdgesMeeting::Point(_) => {}
         },
         // Meeting at more than one point, or at a point the reading
         // could not show is the only one: the interiors meet, which is
@@ -13802,8 +13806,10 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
 /// # Errors
 ///
 /// [`EdgesUnread::Finding`] for a decision that escalated or an edge the
-/// lanes do not read; [`EdgesUnread::NotOne`] where the interiors meet at more than one
-/// point, or at points the reading did not settle are all of them.
+/// lanes do not read; [`EdgesUnread::NotOne`] where the interiors share no
+/// run and meet at more than one point, or at points the reading did not
+/// settle are all of them. A run with a meeting beside it is
+/// [`EdgesMeeting::Along`], not `alone`.
 fn edges_meet<T: geom::StoresFoot>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -13838,7 +13844,10 @@ fn edges_meet<T: geom::StoresFoot>(
                 #[cfg(not(any(test, feature = "test-support")))]
                 scalar: core::marker::PhantomData,
             })),
-            Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along(Run::Lines(span))),
+            Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along {
+                run: Run::Lines(span),
+                alone: true,
+            }),
             Some(None) => read(EdgesMeeting::Nowhere),
             None => Err(finding(errors)),
         };
@@ -13847,7 +13856,15 @@ fn edges_meet<T: geom::StoresFoot>(
         None => Err(finding(errors)),
         Some((mut all, settled)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
-            Some(m) if m.overlap => read(EdgesMeeting::Along(Run::Curved(all.swap_remove(0)))),
+            // The run is listed first, by each of its witnesses, and what
+            // lies beside it after.
+            Some(m) if m.overlap => {
+                let alone = settled && all.iter().all(|m| m.overlap);
+                read(EdgesMeeting::Along {
+                    run: Run::Curved(all.swap_remove(0)),
+                    alone,
+                })
+            }
             Some(_) if settled && all.len() == 1 => {
                 let m = all.swap_remove(0);
                 read(EdgesMeeting::Point(PointMeeting {
@@ -13878,7 +13895,15 @@ pub(crate) enum EdgesMeeting<T: Real> {
     /// Nowhere: the census reads them apart, or an edge is dead.
     Nowhere,
     /// Along a run of one line or one curve.
-    Along(Run<T>),
+    Along {
+        /// The run.
+        run: Run<T>,
+        /// Whether the run is all of their meeting. `false` where they also
+        /// meet at a point beside it (one spline's crossing of itself), or
+        /// where the reading did not settle that they do not: a reader that
+        /// answers for the whole of the pair's meeting does not answer.
+        alone: bool,
+    },
     /// At exactly one point.
     Point(PointMeeting<T>),
 }
@@ -14756,6 +14781,20 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// The parameters `met`, the meetings of `x` and `y`, cuts each at: every
+/// meeting's, a shared run's witness and those beside the run included. A
+/// cut inside a run only parts it in two, and one left out would leave a
+/// piece whose middle does not speak for it.
+fn cuts_of<T: Decide>(
+    met: &geom_brep::curve_pair::Meetings<T>,
+    x: &CarrierSpan<'_, T>,
+    y: &CarrierSpan<'_, T>,
+) -> (Vec<T>, Vec<T>) {
+    (met.points.iter().chain(&met.beside))
+        .map(|m| (x.at(m.on_a), y.at(m.on_b)))
+        .unzip()
+}
+
 /// **Whether two faces on one carrier, facing as `facing` says, share
 /// interior**, for faces whose boundaries carry arcs or lie on a curved
 /// carrier (Door 1 decided the carrier Zero, or the two lie on one
@@ -14839,10 +14878,9 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
             let (x, y) = x.joined_with(y, band);
             match curved::meet_unlogged(&x, &y, band) {
                 Ok(met) => {
-                    for m in &met.points {
-                        cuts_a[i].push(x.at(m.on_a));
-                        cuts_b[j].push(y.at(m.on_b));
-                    }
+                    let (on_x, on_y) = cuts_of(&met, &x, &y);
+                    cuts_a[i].extend(on_x);
+                    cuts_b[j].extend(on_y);
                     if met.shared.is_some() {
                         // A shared run's ends are the ends of either span
                         // that lie on the other: each is a cut.
@@ -20855,6 +20893,34 @@ mod tests {
             assert!(cuts.len() == 1 && close(cuts[0].0, 0.1), "{cuts:?}");
         }
 
+        /// **Two spline edges along one curve are an overlap to every reader
+        /// of one.** Two unit cubes meeting along one vertical edge, each
+        /// one's edge there re-carried as the same degree-1 spline: the
+        /// pair's reading is `Along`, and [`curved_overlap`], which a tied
+        /// vertex asks, and [`curved_overlaps`], which ∖ refuses an operand
+        /// on (`CoincidentArcs`), each name the pair. Red where the meeting
+        /// reader reads the two as crossing at a point.
+        ///
+        /// [`curved_overlap`]: crate::census::curved_overlap
+        /// [`curved_overlaps`]: crate::census::curved_overlaps
+        #[test]
+        fn two_spline_edges_along_one_curve_are_an_overlap_to_every_reader() {
+            use crate::census::{EdgesMeeting, curved_overlap, curved_overlaps, edges_meet};
+            let (body, [a, b]) =
+                crate::test_support_fixtures::two_cubes_on_one_spline_edge(Tol::witness());
+            let read = edges_meet(&body, &snapshot(&body), (a, b), band()).unwrap();
+            assert!(
+                matches!(read.meeting, EdgesMeeting::Along { alone: true, .. }),
+                "the pair's"
+            );
+            assert!(curved_overlap(&body, a, b, band()).is_some(), "a tie's");
+            let pad = crate::boxes::sweep_pad(band());
+            let boxed = |e| crate::boxes::edge_box(&body, e, pad);
+            let named = curved_overlaps(&body, band(), boxed);
+            let named: Vec<_> = named.into_iter().map(|(edges, _)| edges).collect();
+            assert_eq!(named, vec![crate::census::ordered(a, b)], "∖'s");
+        }
+
         /// **A spline boundary edge is read by the walk.** The cap of
         /// [`a_crossing_is_cut_where_both_ends_lie_definitely_across`],
         /// its side at `x = 0.3` re-carried as a degree-1 spline along the
@@ -26560,7 +26626,7 @@ mod edges_meet_rows {
         match read {
             Ok(read) => match read.meeting {
                 EdgesMeeting::Nowhere => "nowhere".into(),
-                EdgesMeeting::Along(_) => "along".into(),
+                EdgesMeeting::Along { .. } => "along".into(),
                 EdgesMeeting::Point(met) => {
                     let [x, y] = read.edges.map(&names);
                     format!("point at {:?} of {x} and {y}", met.point)
@@ -26640,6 +26706,40 @@ mod edges_meet_rows {
             f[0].starts_with("point"),
             "the unit edge and the short one cross: {}",
             f[0]
+        );
+    }
+
+    /// A cubic that crosses itself, at about `0.067` and `0.933`.
+    fn looped() -> geom::Curve3<f64> {
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let control = [[0.0, 0.0], [3.0, 2.0], [-2.0, 2.0], [1.0, 0.0]];
+        geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(knots, 3).unwrap(),
+                control.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec(),
+                vec![1.0; 4],
+            )
+            .unwrap(),
+        ))
+    }
+
+    /// **A crossing beside a shared run cuts both boundaries**: two spans of
+    /// the self-crossing cubic that share a run are cut at the crossing's
+    /// two parameters too. Red where a run's pair is cut at its witness
+    /// alone.
+    #[test]
+    fn a_crossing_beside_a_shared_run_is_a_cut() {
+        let (c, d) = (looped(), looped());
+        let (x, y) = (
+            super::CarrierSpan::new(&c, (0.0, 0.6)),
+            super::CarrierSpan::new(&d, (0.4, 1.0)),
+        );
+        let met = geom_brep::curve_pair::meet(&x, &y, band()).unwrap();
+        let (on_x, on_y) = super::cuts_of(&met, &x, &y);
+        let holds = |cuts: &[f64], t: f64| cuts.iter().any(|c| (c - t).abs() < 1e-3);
+        assert!(
+            holds(&on_x, 0.067) && holds(&on_y, 0.933),
+            "{on_x:?} {on_y:?}"
         );
     }
 

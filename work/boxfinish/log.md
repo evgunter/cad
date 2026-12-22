@@ -5381,3 +5381,4 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - `a-foot-inside-a-boxed-spline-is-proved-no-nearer-than-the-boxs-width` (P2, design, turns on DL5.2).
 - **Reviewers:** `session_013QoYWUrt9CAj2n7fWEbwZ5` (emphasis: F1's and A's soundness) and `session_013QoYWY2d7GMsjDVNudRbtu` (B's walk, the cost mechanism, and the deletion's two hanging rows run on a scratch merge).
 - **Inherited reds, checked against main's probe run 50996024969:** all 8 sweep reds and the pncad north-star audit are red on main too. Six sweep loft rows had no live row, so I filed `work/green/main-red-six-sweep-loft-rows-are-red-on-main-at-5d6d276dc2` (P1, GREEN). Its cause is untraced.
+- 2026-12-22: closed `a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory` (PR 9750 at 7259fae716). Both deletion rows pass on the merge, at 13.5 s and 7.6 s. All gates and the closure tests are green.

@@ -332,6 +332,8 @@ mod s81_one_rim_level_rule;
 mod sketch_segment_restriction;
 #[path = "span_meter_dim_twins.rs"]
 mod span_meter_dim_twins;
+#[path = "spans_of_one_spline.rs"]
+mod spans_of_one_spline;
 #[path = "sphere_torus_ssi.rs"]
 mod sphere_torus_ssi;
 #[path = "spline_pair_any_carrier.rs"]
