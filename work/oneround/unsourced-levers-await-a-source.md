@@ -156,3 +156,5 @@ Corrections to family 1's sums and arc lengths and to family 5, each checked in 
 ## Evidence (2026-11-23, ORBIT `orbit/one-sphere-escape-cut`, PR 7602)
 
 The `topo::boolean::ops` entry above (`SphereRecut` holds `arm` alone) is gone: `SphereRecut` and its lever are deleted with the re-chart.
+
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `boolean::join` `off_conic_slack` is gone.

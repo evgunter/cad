@@ -4402,10 +4402,11 @@ fn germ_branch<T: crate::props::AtRestPolicy>(
 
 /// A germ as the join reads it: its unit direction alone. Its lean
 /// stays here, since the join's readings of it (`bool_join_facing`
-/// against a chord along its own line, `rotational_sense` against its
-/// conic's radius) decide at their full magnitude, the chord's length or
-/// the radius: a face line's turn `α` (up to `δ / sin φ`) moves them by
-/// `α²/2` of it, not by `α`.
+/// against a chord along its own line, `bool_join_foot_heading` and
+/// `bool_join_edge_heading` against its carrier's tangent) decide at
+/// their full magnitude, the chord's length or the carrier's scale: a
+/// face line's turn `α` (up to `δ / sin φ`) moves them by `α²/2` of it,
+/// not by `α`.
 fn half_germ<T: geom_core::Real>(
     he: HalfEdgeKey,
     ((faces, loci), line, branch): Germ<T>,
