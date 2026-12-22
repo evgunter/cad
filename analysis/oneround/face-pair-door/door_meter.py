@@ -5,7 +5,9 @@ product code), on top of the claim-types meter
 predicate `face_pair_door` by its outcome (One, Two, TwoKinds, InBand,
 Escalated, Outside, Unread, and, where the checkout has
 `CoincidenceMeasure::Unread`, Unread_inside: in band with no point known
-inside either face), in the same per-process files. The base's
+inside the quoted face; where it has `PairUnread::InsideDisagrees`,
+InsideDisagrees: a point placed inside a face stands off the face's own
+cover), in the same per-process files. The base's
 `PairVerdict::Apart` counts as Two. Usage: door_meter.py <checkout>"""
 import os
 import sys
@@ -16,7 +18,10 @@ p = root + '/crates/geom-core/src/k_stats.rs'
 s = open(p).read()
 assert 'mod ct_meter {' in s, "apply the claim-types meter first"
 s = s.replace('mod ct_meter {', 'pub mod ct_meter {', 1)
-s = s.replace('    pub(super) fn note(', '    pub fn note(', 1)
+# The meter's own `note`: the first one inside `ct_meter` (another module
+# of k_stats.rs has a `pub(super) fn note(` of its own, above it).
+at = s.index('pub mod ct_meter {')
+s = s[:at] + s[at:].replace('    pub(super) fn note(', '    pub fn note(', 1)
 open(p, 'w').write(s)
 p = root + '/crates/topo/src/boolean/carrier_pair/verdict.rs'
 s = open(p).read()
@@ -30,6 +35,10 @@ inside = (
     '                coincidence: geom_brep::CoincidenceMeasure::Unread(_), ..\n'
     '            })) => "Unread_inside",\n'
     if '    Unread(' in eq else ''
+)
+disagrees = (
+    '            Err(PairUnread::InsideDisagrees { .. }) => "InsideDisagrees",\n'
+    if 'InsideDisagrees {' in open(root + '/crates/topo/src/boolean/carrier_pair.rs').read() else ''
 )
 s += f'''
 /// METER (not product code): the door's outcome per call.
@@ -50,7 +59,7 @@ pub(super) fn read<T: ScalarLanes>(
             Ok(Err(CarrierEqError::Escalated {{ .. }})) => "Escalated",
             Err(PairUnread::OutsideInventory) => "Outside",
             Err(PairUnread::Extent(_)) => "Unread",
-        }},
+{disagrees}        }},
     );
     out
 }}
