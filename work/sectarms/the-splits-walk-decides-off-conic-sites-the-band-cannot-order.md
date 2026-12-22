@@ -53,3 +53,5 @@ The walk decides its gaps against the sites' off-conic slack, as
 `travel` does, or reads them some other way that is not moved by it,
 so the pair above escalates rather than read as a crossing case; the
 disabled red is lifted.
+
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `off_conic_slack` and `bool_join_arc_clear` are gone: the boolean's germs along a conic edge are ordered by their feet on the edge's carrier (`join::edge_facing`), and the join's other conic pairs ride the carried lane's foot order, so a site moved across the conic moves no foot (`join::edge_foot_rows::a_site_moved_across_the_conic_keeps_its_order`). The boolean column of the table above was not re-measured; the split's walk is untouched.

@@ -61,3 +61,13 @@ scale factor is what bends them. A one-probe re-measurement should take
 this table too. `INNER_INIT_PIECES = 2`, the inner cells per leg at
 round 0, is untuned: it was set, not measured against the outer pieces.
 
+
+## A fourth probe: the area pass's cell (2026-12-15, PR 9425)
+
+`w_trimmed_area`, the weight of one cell of the trimmed lane's area
+pass (`chord_polygon_area`), was measured in a fourth probe at load 5 to
+6 (`2·(p_u + 1)·(p_v + 1)²`, its table at the claim site). PR 9425's
+review re-read the census's rational (2, 1) wall at 5.3–6.0 µs a cell at
+load 1 against the probe's 15.5–17, so the weight 24 prices that wall
+1.5–4× above its time. A one-probe re-measurement should take this
+table too.
