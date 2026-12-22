@@ -3049,3 +3049,11 @@ its only thread. Filed at P2,
 step), and two findings about words. Ruled: the pane, like the picture,
 speaks only about written steps, so the question about an unwritten close
 goes (`provisional_close`), and a chain that cannot be continued says why.
+
+**22:20Z. 9804's review: no MAJOR; the doors work byte for byte in a real
+browser.** Four ways to lose work in silence. Ruled: work is never lost
+without the person being asked first, by one function that says what would be
+lost (commits no file holds, a held draft, text a field refused). Reloading
+or closing the tab asks too. The desktop's own Open… and New… lose a
+never-saved document for good, measured by the reviewer, so that row goes to
+P1 and is the lane's next PR (`ux/ask-before-replacing`).
