@@ -331,8 +331,8 @@ pub(crate) fn corner_ring<T: geom_core::Decide>(
     at: topo::EntityId,
     band: geom_core::Band,
 ) -> Result<geom::RingTorus<T>, super::BlendError> {
-    geom::RingTorus::of_halves(tube, tube, geom::RadiusMint::TorusTube, band).map_err(
-        |not| match not {
+    geom::RingTorus::of_halves(tube, tube, geom::RadiusMint::TorusTube, band).map_err(|not| {
+        match not {
             geom::NotARingTorus::Unbounded(refusal) => super::BlendError::ComputedSize {
                 at,
                 size: ArmSize::CornerRing,
@@ -342,8 +342,8 @@ pub(crate) fn corner_ring<T: geom_core::Decide>(
                 at,
                 detail: RING_PAST_THE_BAND,
             },
-        },
-    )
+        }
+    })
 }
 
 /// **The premise a mixed corner's ring's mint stands on**: its tube and
@@ -540,14 +540,12 @@ pub(crate) fn regular_spine<T: geom_core::Decide>(
     band: geom_core::Band,
 ) -> Result<RegularSpine<T>, Unregulated<T>> {
     match spine {
-        Spine::Straight => {
-            geom::Radius::of_size(ball, geom::RadiusMint::BlendCylinder, band)
-                .map(RegularSpine::Straight)
-                .map_err(|not| match not.verdict {
-                    Ok(verdict) => Unregulated::Straight { verdict, ball },
-                    Err(source) => Unregulated::Escalated(source),
-                })
-        }
+        Spine::Straight => geom::Radius::of_size(ball, geom::RadiusMint::BlendCylinder, band)
+            .map(RegularSpine::Straight)
+            .map_err(|not| match not.verdict {
+                Ok(verdict) => Unregulated::Straight { verdict, ball },
+                Err(source) => Unregulated::Escalated(source),
+            }),
         Spine::Circle(s) => geom::SpineRegular::regular_as(
             super::BlendDecision::SpineRegularity.predicate(),
             s,

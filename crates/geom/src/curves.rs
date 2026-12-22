@@ -67,9 +67,9 @@ use crate::rows::{SpiricReader, SpiricRegimeSites};
 use std::sync::Arc;
 
 pub use compose::{ComposeError, ComposeSeam, SeamSide, compose_chain};
-pub use conic::{ConicRead, 
-    Centre, Circle, Conic, ConicPoly, Ellipse, MajorFrame, Position, arc_past, crest_roots,
-    jet_product, transcendental,
+pub use conic::{
+    Centre, Circle, Conic, ConicPoly, ConicRead, Ellipse, MajorFrame, Position, arc_past,
+    crest_roots, jet_product, transcendental,
 };
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
 use geom_core::decision::Escalation;
@@ -83,9 +83,9 @@ use geom_core::{
 use crate::azimuth::{self, Azimuth};
 use crate::frame::Frame;
 pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
-pub use on_carrier::{CarrierRead, 
-    CarrierEscalation, CarrierRefusal, Clearance, Foot, Nearest, OnCarrier, PieceRead, PieceStep,
-    PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
+pub use on_carrier::{
+    CarrierEscalation, CarrierRead, CarrierRefusal, Clearance, Foot, Nearest, OnCarrier, PieceRead,
+    PieceStep, PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
 };
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
@@ -538,7 +538,8 @@ pub fn spiric_regime<T: Decide>(
     band: Band,
 ) -> Result<SpiricRegime, Indeterminate> {
     use geom_core::k_stats::{decide, decide_across};
-    if decide(sites.off_axis(), Margin::of(offset), band).map_err(Escalation::erased)? == Sign::Zero {
+    if decide(sites.off_axis(), Margin::of(offset), band).map_err(Escalation::erased)? == Sign::Zero
+    {
         return Ok(SpiricRegime::ThroughAxis);
     }
     Ok(
@@ -547,7 +548,9 @@ pub fn spiric_regime<T: Decide>(
             (ring.major_radius() - ring.minor_radius()) - offset.abs(),
             swing,
             band,
-        ).map_err(Escalation::erased)? {
+        )
+        .map_err(Escalation::erased)?
+        {
             Sign::Positive => SpiricRegime::TwoOvals,
             Sign::Zero | Sign::Negative => SpiricRegime::PastInnerEquator,
         },

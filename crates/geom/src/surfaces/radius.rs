@@ -72,7 +72,8 @@ impl RadiusNotPositive {
                 decided,
                 band,
                 geom_core::SizedPass::Positive,
-            ).erased(),
+            )
+            .erased(),
         }
     }
 }
@@ -183,7 +184,10 @@ impl<T: Decide> Radius<T> {
                 sign: Sign::Positive,
                 ..
             }) => Ok(()),
-            verdict => Err(RadiusNotPositive { site, verdict: verdict.map_err(Escalation::erased) }),
+            verdict => Err(RadiusNotPositive {
+                site,
+                verdict: verdict.map_err(Escalation::erased),
+            }),
         }
     }
 
@@ -205,12 +209,7 @@ impl<T: Decide> Radius<T> {
     ///
     /// As [`Radius::of`].
     pub fn new(radius: T, band: Band) -> Result<Self, NotARadius> {
-        Self::of(
-            radius,
-            SizeRole::Computed,
-            RadiusMint::Convention,
-            band,
-        )
+        Self::of(radius, SizeRole::Computed, RadiusMint::Convention, band)
     }
 
     /// **The mint at the caller's or the file's own number**, under the
@@ -418,11 +417,7 @@ mod tests {
             let refused = Radius::of(-0.25_f64, SizeRole::Computed, site, b);
             let recorded = log.finish();
             assert!(minted.is_ok(), "{site:?}");
-            assert_eq!(
-                not_positive(refused, site),
-                Ok(Sign::Negative),
-                "{site:?}"
-            );
+            assert_eq!(not_positive(refused, site), Ok(Sign::Negative), "{site:?}");
             let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
             assert_eq!(rows, [site.key(), site.key()], "{site:?}");
         }

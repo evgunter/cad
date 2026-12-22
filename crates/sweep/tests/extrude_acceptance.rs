@@ -405,7 +405,10 @@ fn an_extruded_arcs_wall_mints_its_radius_under_the_conventions_row() {
         .filter(|p| geom::RadiusMint::ALL.iter().any(|m| m.key() == *p))
         .collect();
     assert!(
-        !radius_rows.is_empty() && radius_rows.iter().all(|&p| p == geom::RadiusMint::Convention.key()),
+        !radius_rows.is_empty()
+            && radius_rows
+                .iter()
+                .all(|&p| p == geom::RadiusMint::Convention.key()),
         "the wall's radius is minted as a stated one: {radius_rows:?}"
     );
 }

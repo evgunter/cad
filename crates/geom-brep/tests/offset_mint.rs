@@ -572,7 +572,13 @@ fn an_offset_torus_mints_its_ring_under_the_floor_then_the_convention() {
     let log = geom_core::k_stats::Bracket::open();
     offset_surface(&torus(2.0, 1.0), 0.25, b).expect("a ring past the band");
     let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
-    assert_eq!(rows, [geom::RadiusMint::Offset.key(), geom::RingConvention::Ring.key()]);
+    assert_eq!(
+        rows,
+        [
+            geom::RadiusMint::Offset.key(),
+            geom::RingConvention::Ring.key()
+        ]
+    );
 }
 
 /// NURBS is not closed under offset: a typed refusal that names the

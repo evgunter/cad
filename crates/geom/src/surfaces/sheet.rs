@@ -170,7 +170,10 @@ impl<T: Decide> SpindleSheet<T> {
             let verdict = geom_core::k_stats::decide_reported(end, margin, band);
             match verdict {
                 Ok(d) if passes.contains(&d.sign) => Ok(d.sign),
-                _ => Err(SpindleMiss { end, verdict: verdict.map_err(Escalation::erased) }),
+                _ => Err(SpindleMiss {
+                    end,
+                    verdict: verdict.map_err(Escalation::erased),
+                }),
             }
         };
         held(SpindleEnd::Tube, &[Positive])?;

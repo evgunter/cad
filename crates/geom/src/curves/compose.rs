@@ -469,10 +469,12 @@ fn verify_seam(
                 deviation: deviation / lever,
             });
         }
-        Err(diag) => return Err(ComposeError::SeamEscalated {
-            seam,
-            diag: diag.erased(),
-        }),
+        Err(diag) => {
+            return Err(ComposeError::SeamEscalated {
+                seam,
+                diag: diag.erased(),
+            });
+        }
     }
 
     // Co-orientation. Same door, same lever: the dot product is an

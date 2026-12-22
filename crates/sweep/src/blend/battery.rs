@@ -393,7 +393,10 @@ impl<T: Bounds> NotRegulated<T> {
                             sign,
                             margin: measured(margin),
                         };
-                        irregular(ClassifiedMargin::of(geom::RingConvention::Ring.key(), decided, band), ball)
+                        irregular(
+                            ClassifiedMargin::of(geom::RingConvention::Ring.key(), decided, band),
+                            ball,
+                        )
                     }
                 },
             },

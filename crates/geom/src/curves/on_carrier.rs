@@ -122,8 +122,8 @@
 //! escalates.
 
 use crate::curves::one_foot::FootRead;
-use geom_core::decision::Escalation;
 use geom_core::bisect::{Step, bisect};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
 use geom_core::spline::SpanLocate as _;
 use geom_core::{
@@ -283,9 +283,8 @@ impl<'c, T: Decide> Foot<'c, T> {
             });
         }
         let clear = match self.carrier.clearance(self.q) {
-            Some(lower) => {
-                decide_reported(CarrierRead::Clear, Margin::of(lower), band).map_err(Escalation::erased)
-            }
+            Some(lower) => decide_reported(CarrierRead::Clear, Margin::of(lower), band)
+                .map_err(Escalation::erased),
             None => {
                 match self.carrier.walk_kept(
                     self.q,
@@ -338,7 +337,8 @@ impl<T: Decide> Foot<'_, T> {
     /// point's reading escalates where nothing else decides it.
     fn gap_reading(&self, band: Band) -> Result<Decided, Indeterminate> {
         let Some(reach) = self.held.reach() else {
-            let gap = decide_reported(CarrierRead::Gap, Margin::of(self.gap), band).map_err(Escalation::erased)?;
+            let gap = decide_reported(CarrierRead::Gap, Margin::of(self.gap), band)
+                .map_err(Escalation::erased)?;
             if gap.sign != Sign::Zero {
                 return Ok(gap);
             }
@@ -347,14 +347,16 @@ impl<T: Decide> Foot<'_, T> {
                 gap,
                 band,
                 geom_core::SizedPass::NonZero,
-            ).erased());
+            )
+            .erased());
         };
         let reach = if super::one_foot::mutant("on-without-reach") {
             0.0
         } else {
             reach
         };
-        decide_reported(CarrierRead::Gap, Margin::of(self.gap).less(-reach), band).map_err(Escalation::erased)
+        decide_reported(CarrierRead::Gap, Margin::of(self.gap).less(-reach), band)
+            .map_err(Escalation::erased)
     }
 
     /// **The foot settled again from a piece the Off's walk keeps**
@@ -1158,11 +1160,9 @@ impl<T: Decide> Curve3<T> {
         let near = self
             .point_walk(q, (t0, t1), hi, |p| {
                 let clear = match clear {
-                    Clear::Point => decide_reported(
-                        CarrierRead::PieceClear,
-                        Margin::of(p.gap - p.reach),
-                        band,
-                    ),
+                    Clear::Point => {
+                        decide_reported(CarrierRead::PieceClear, Margin::of(p.gap - p.reach), band)
+                    }
                     Clear::Ball(radius) => decide_reported(
                         CarrierRead::PieceClearBy,
                         Margin::of(p.gap - p.reach - radius),
@@ -1189,7 +1189,10 @@ impl<T: Decide> Curve3<T> {
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;
         Ok(match near {
-            Some((mid, clear)) => (Clearance::Near(clear.map_err(Escalation::erased)), Some(kept(mid))),
+            Some((mid, clear)) => (
+                Clearance::Near(clear.map_err(Escalation::erased)),
+                Some(kept(mid)),
+            ),
             None => (Clearance::Clear, None),
         })
     }

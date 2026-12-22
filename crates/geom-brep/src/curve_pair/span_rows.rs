@@ -708,7 +708,8 @@ fn a_standings_ending_is_its_rows() {
         geom_core::Margin::of(0.5 * (band().zero() + band().escalate())),
         band(),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .erased();
     for (standing, ending, words) in [
         (
             Refusal::Margin(diag),
@@ -778,7 +779,8 @@ fn a_point_on_span_refusal_stands_as_its_carrier_refusal() {
         geom_core::Margin::of(0.5 * (band().zero() + band().escalate())),
         band(),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .erased();
     for (refused, standing) in [
         (
             CarrierRefusal::Escalated(CarrierEscalation::InBand(diag)),
