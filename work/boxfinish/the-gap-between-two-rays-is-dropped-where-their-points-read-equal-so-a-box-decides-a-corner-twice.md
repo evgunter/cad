@@ -2,10 +2,11 @@
 id: the-gap-between-two-rays-is-dropped-where-their-points-read-equal-so-a-box-decides-a-corner-twice
 kind: issue
 title: extent::Origin::gap_to drops the gap where two rays' points read equal, so f64 decides a side once where a box decides it off its gap twice
-status: open
+status: dispatched
 opened: 2026-12-22
-priority: P2
+priority: P1
 cost: M
+branch: boxfinish/a-corners-gap-asks-alike
 ---
 
 Found by the chart-region-tilt unit's sweep (PR 9751). Read from the code,
