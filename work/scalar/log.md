@@ -1854,7 +1854,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - The first review is dispatched on that frozen head (letter M, sequential, FULL; letter and tier logged at 19:17Z before the draw). The brief is `briefs/review-a-recorded-end-is-crosss-meeting.md`. The draw is on `analysis/reviewer-compare/scalar-recorded-end`.
   - **Exposure:** two pushed implementer commits carry the harness trailer. They are not rewritten; the PR body will note it, and the row flags it.
 
-## 2026-12-22 23:25Z — PR 9771's first review in; fix pass sent
+## 2026-12-22 23:22Z — PR 9771's first review in; fix pass sent
 
 - **Verdict:** APPROVE-WITH-FIXES, with 2 MAJOR, 4 MINOR and 2 NOTE.
   - The core reading holds: an end read ON is the end's meeting, gap ends are untouched, and the run holds one root.
