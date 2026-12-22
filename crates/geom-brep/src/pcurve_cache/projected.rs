@@ -2294,6 +2294,17 @@ pub(crate) enum Locus {
     Nappe(Nappe),
 }
 
+impl Locus {
+    /// Limb 2's memo keys' word for the locus.
+    pub(super) fn key(self) -> u64 {
+        match self {
+            Self::Carrier => 0,
+            Self::Nappe(Nappe::Opening) => 1,
+            Self::Nappe(Nappe::Mirror) => 2,
+        }
+    }
+}
+
 /// A face's locus on its chart: on a cone the nappe a carrier whose
 /// middle sits at height `mid` in the chart frame lies on
 /// ([`chart_at`]'s), on every other analytic chart its carrier.
