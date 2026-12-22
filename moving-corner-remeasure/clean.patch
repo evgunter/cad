@@ -1,0 +1,364 @@
+diff --git a/crates/editor-core/tests/witness_premises_rows.rs b/crates/editor-core/tests/witness_premises_rows.rs
+index dabbdfb65..90b4ace4e 100644
+--- a/crates/editor-core/tests/witness_premises_rows.rs
++++ b/crates/editor-core/tests/witness_premises_rows.rs
+@@ -310,6 +310,105 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
+     }
+ }
+ 
++/// SCRATCH (embed/round-hole-notch-measure): the notched square driven at
++/// depth 0 over each offset range in `CAD_LEAVES` (`lo:hi,lo:hi,…`), one
++/// leaf each, the gate's embedding ask logged (`CAD_GATE_LOG`).
++#[test]
++#[ignore]
++fn scratch_notch_leaves() {
++    use crate::fixture::{Recorder, len};
++    use editor_core::{Formula, LoopProgram, Node, ProfileProgram};
++    let mut r = Recorder::new();
++    r.push(DocEdit::DeclareVar {
++        name: VarName::from_static("height"),
++        def: editor_core::VarDecl::Free(FreeVar::continuous(Dimension::Length, -0.125)),
++    });
++    let height = Formula::named(VarName::from_static("height"), Dimension::Length);
++    let p = r.insert(Node::Profile(ProfileProgram {
++        loops: vec![
++            LoopProgram::polygon_expr([
++                [len(0.0), len(0.0)],
++                [len(0.5), height],
++                [len(1.0), len(0.0)],
++                [len(1.0), len(1.0)],
++                [len(0.0), len(1.0)],
++            ]),
++            LoopProgram::Circle {
++                centre: [len(0.5), len(0.625)],
++                radius: len(0.125),
++            },
++        ],
++        ids: Vec::new(),
++        on: None,
++    }));
++    let block = r.insert(Node::Extrude {
++        profile: p.into(),
++        distance: len(1.0),
++    });
++    // A taker, as the plate has: a body no node takes is finished off
++    // the node's log at `f64` and never at a leaf, so its mass
++    // properties' decisions reach neither vector (measured: without the
++    // union this row is green with the lifted pass logged too).
++    let tab_p = r.insert(Node::Profile(ProfileProgram {
++        loops: vec![
++            LoopProgram::polygon([(0.75, 0.75), (1.25, 0.75), (1.25, 1.25), (0.75, 1.25)])
++                .expect("finite tab corners"),
++        ],
++        ids: Vec::new(),
++        on: None,
++    }));
++    let tab = r.insert(Node::Extrude {
++        profile: tab_p.into(),
++        distance: len(0.5),
++    });
++    let placed = r.against(
++        block,
++        tab,
++        &editor_core::Frame::translation([0.0, 0.0, 0.25]),
++    );
++    r.insert(Node::Union {
++        members: editor_core::Bodies::spelled(vec![block.into(), placed.into()]),
++    });
++    let doc = r.doc;
++    let leaves = std::env::var("CAD_LEAVES").expect("CAD_LEAVES");
++    for range in leaves.split(',') {
++        let (lo, hi) = range.split_once(':').unwrap();
++        let (lo, hi): (f64, f64) = (lo.parse().unwrap(), hi.parse().unwrap());
++        // `lo`, `hi`: the height itself; the nominal set at `lo`.
++        let at = apply(
++            &doc,
++            &DocEdit::DefineVar {
++                var: VarName::from_static("height").into(),
++                def: editor_core::VarDecl::Free(FreeVar::continuous(Dimension::Length, lo)),
++                fresh: Vec::new(),
++            },
++            Tol::witness(),
++        )
++        .expect("DefineVar does not refuse")
++        .doc;
++        let field = RangeField::Param(at.var_named("height").unwrap());
++        let derived = derive(&at, &field, RangeSeed { lo: 0.0, hi: hi - lo }, tol()).expect("admitted");
++        let analyzed = analyzed_box(&derived.doc, &AnalysisPolicy::default());
++        let level = DriveConfig {
++            max_depth: 0,
++            ..DriveConfig::default()
++        };
++        let t0 = std::time::Instant::now();
++        let v = editor_core::drive::drive(&derived.doc, &analyzed, &level, &editor_core::Stop::default(), tol());
++        let line = format!(
++            "LEAF\t{lo}\t{hi}\t{:.2}s\t{}",
++            t0.elapsed().as_secs_f64(),
++            v.as_ref().map(|v| format!("{} certified, {} refused", v.certified().len(), v.refused().len())).unwrap_or_else(|e| format!("{e:?}").chars().take(100).collect())
++        );
++        if let Some(path) = std::env::var_os("CAD_DOCBOX_OUT") {
++            use std::io::Write as _;
++            let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
++            writeln!(f, "scratch\t{line}").unwrap();
++        }
++    }
++}
++
++
+ /// **A flip on a body with a curved face is still refused, named**: a
+ /// unit square whose bottom side carries a vertex at a parameter height
+ /// (convex below zero, a notch above), with a round hole, extruded. The
+diff --git a/crates/sweep/tests/all.rs b/crates/sweep/tests/all.rs
+index 57a60036a..093416c36 100644
+--- a/crates/sweep/tests/all.rs
++++ b/crates/sweep/tests/all.rs
+@@ -1577,6 +1577,8 @@ mod a_near_right_angle_drum_pair;
+ mod a_revolved_wall_arc_join_reads_its_reach;
+ #[path = "a_seam_inside_a_face_is_no_boundary_of_it.rs"]
+ mod a_seam_inside_a_face_is_no_boundary_of_it;
++#[path = "review_notch_over_a_box.rs"]
++mod review_notch_over_a_box;
+ #[path = "a_slab_over_a_box_is_embedded.rs"]
+ mod a_slab_over_a_box_is_embedded;
+ #[path = "an_aimed_ray_from_far_reads_a_split_side_right.rs"]
+diff --git a/crates/sweep/tests/review_notch_over_a_box.rs b/crates/sweep/tests/review_notch_over_a_box.rs
+new file mode 100644
+index 000000000..d6ae0a9ef
+--- /dev/null
++++ b/crates/sweep/tests/review_notch_over_a_box.rs
+@@ -0,0 +1,209 @@
++//! Review probes of PR 9639 (the pair chart): prisms over a box whose
++//! plane faces touch or cross at SOME member of the family. None may read
++//! `Embedded`. The profile is a plate `[0, 3] × [0, 2]` with a V notch cut
++//! from its top edge; the notch's tip moves over the box.
++
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++
++use geom_core::{Band, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol};
++use profile::{Profile, RawLoop, Segment, SketchPlane};
++use sweep::{ExtrudeSide, Extrusion, extrude};
++use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
++
++type Boxed = Sym<Interval>;
++
++#[derive(Clone, Copy, Debug)]
++enum Tip {
++    /// `(1.5, t)`: the tip comes down on the base edge's middle.
++    Down,
++    /// `(3 − t, t)`: the tip runs into the plate's corner `(3, 0)`.
++    Corner,
++    /// `(3 − t, 1)`: the tip runs into the right edge's middle.
++    Right,
++}
++
++fn budget() -> SymBudget {
++    SymBudget {
++        max_terms: 64,
++        max_degree: 8,
++    }
++}
++
++/// What the pipeline says of the notched plate whose tip's `t` is over
++/// `[lo, hi]`: the stage that refused it, or the embedding verdict.
++fn verdict(tip: Tip, lo: f64, hi: f64, pairs: usize) -> String {
++    let tol = Tol::witness();
++    let band = Band::linear(tol).unwrap();
++    geom_core::sym::with_session(budget(), || {
++        let c = Boxed::from_f64;
++        let t = Sym::param_over(
++            ParamSymbol::new(test_utils::symbol_id("review_notch_tip")),
++            Interval::from_bounds(lo, hi),
++            lo,
++            hi,
++        );
++        let at = |x: f64, y: f64| Point2::new(c(x), c(y));
++        let tip_at = match tip {
++            Tip::Down => Point2::new(c(1.5), t),
++            Tip::Corner => Point2::new(c(3.0) - t, t),
++            Tip::Right => Point2::new(c(3.0) - t, c(1.0)),
++        };
++        let outline = RawLoop::new([
++            (at(0.0, 0.0), Segment::Line),
++            (at(3.0, 0.0), Segment::Line),
++            (at(3.0, 2.0), Segment::Line),
++            (at(2.0, 2.0), Segment::Line),
++            (tip_at, Segment::Line),
++            (at(1.0, 2.0), Segment::Line),
++            (at(0.0, 2.0), Segment::Line),
++        ]);
++        let profile = match Profile::new(SketchPlane::<Boxed>::xy(), vec![outline]).validate(tol) {
++            Ok(p) => p,
++            Err(e) => return format!("profile refused: {e:?}").chars().take(160).collect(),
++        };
++        let body = match extrude(
++            &profile,
++            Extrusion::Distance {
++                depth: c(1.0),
++                side: ExtrudeSide::Along,
++            },
++            tol,
++        ) {
++            Ok(b) => b.body.into_body(),
++            Err(e) => return format!("extrude refused: {e:?}").chars().take(160).collect(),
++        };
++        let geometric = match topo::geometric(&body, tol) {
++            Ok(g) => g,
++            Err(e) => return format!("tier 3 refused: {e:?}").chars().take(160).collect(),
++        };
++        let faces = body.faces().map(|(k, _)| k).collect();
++        let budgets = Budgets {
++            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
++            max_cell_pairs: pairs,
++        };
++        let report = embedded(&geometric, faces, band, budgets);
++        if std::env::var_os("NOTCH_TIP").is_some() {
++            println!("RECEIPT {:?}", report.receipt);
++        }
++        match report.verdict {
++            Embedding::Embedded => "EMBEDDED".to_string(),
++            other => format!("{other:?}").chars().take(400).collect(),
++        }
++    })
++    .0
++}
++
++/// The families: each holds a member whose tip touches (`t = 0`), stands
++/// inside the band (`t` a few ε), or has passed through (`t < 0`).
++#[test]
++fn review_a_notch_that_touches_at_some_member_is_never_embedded() {
++    let mut wrong = Vec::new();
++    for tip in [Tip::Down, Tip::Corner, Tip::Right] {
++        for (lo, hi) in [
++            (0.0, 0.2),
++            (3e-9, 0.2),
++            (-0.1, 0.1),
++            (-1e-3, 0.2),
++            (0.0, 1e-3),
++            (-2e-9, 0.05),
++        ] {
++            let start = std::time::Instant::now();
++            let got = verdict(tip, lo, hi, 16_384);
++            println!("{tip:?} t in [{lo}, {hi}]: {got}  ({:.1?})", start.elapsed());
++            if got == "EMBEDDED" {
++                wrong.push((tip, lo, hi));
++            }
++        }
++    }
++    assert!(wrong.is_empty(), "Embedded over a family with a touching member: {wrong:?}");
++}
++
++/// The controls: the tip clear of everything at every member. Printed,
++/// not asserted: what the pair chart certifies of a moving corner.
++#[test]
++fn review_a_notch_clear_at_every_member_is_reported() {
++    for tip in [Tip::Down, Tip::Corner, Tip::Right] {
++        for (lo, hi) in [(0.5, 0.5 + 1e-3)] {
++            let start = std::time::Instant::now();
++            let got = verdict(tip, lo, hi, 65_536);
++            println!("control {tip:?} t in [{lo}, {hi}]: {got}  ({:.1?})", start.elapsed());
++        }
++    }
++}
++
++/// The slab whose depth reaches the band, or zero, at one end of the box.
++#[test]
++fn review_a_slab_whose_depth_reaches_the_band_is_never_embedded() {
++    let tol = Tol::witness();
++    let band = Band::linear(tol).unwrap();
++    let mut wrong = Vec::new();
++    for (lo, hi) in [(5e-9, 0.2), (2e-9, 1e-3), (0.0, 0.2), (-0.1, 0.1)] {
++        let got = geom_core::sym::with_session(budget(), || {
++            let at = |x: f64, y: f64| Point2::new(Boxed::from_f64(x), Boxed::from_f64(y));
++            let square = RawLoop::new([
++                (at(0.0, 0.0), Segment::Line),
++                (at(1.0, 0.0), Segment::Line),
++                (at(1.0, 1.0), Segment::Line),
++                (at(0.0, 1.0), Segment::Line),
++            ]);
++            let profile = Profile::new(SketchPlane::<Boxed>::xy(), vec![square])
++                .validate(tol)
++                .expect("the square validates");
++            let depth = Sym::param_over(
++                ParamSymbol::new(test_utils::symbol_id("review_thin_slab_depth")),
++                Interval::from_bounds(lo, hi),
++                lo,
++                hi,
++            );
++            let body = match extrude(
++                &profile,
++                Extrusion::Distance {
++                    depth,
++                    side: ExtrudeSide::Along,
++                },
++                tol,
++            ) {
++                Ok(b) => b.body.into_body(),
++                Err(e) => return format!("extrude refused: {e:?}").chars().take(160).collect(),
++            };
++            let geometric = match topo::geometric(&body, tol) {
++                Ok(g) => g,
++                Err(e) => return format!("tier 3 refused: {e:?}").chars().take(160).collect::<String>(),
++            };
++            let faces = body.faces().map(|(k, _)| k).collect();
++            let budgets = Budgets {
++                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
++                max_cell_pairs: 16_384,
++            };
++            match embedded(&geometric, faces, band, budgets).verdict {
++                Embedding::Embedded => "EMBEDDED".to_string(),
++                other => format!("{other:?}").chars().take(160).collect(),
++            }
++        })
++        .0;
++        println!("slab depth in [{lo}, {hi}]: {got}");
++        if got == "EMBEDDED" {
++            wrong.push((lo, hi));
++        }
++    }
++    assert!(wrong.is_empty(), "Embedded over a slab family with a flat member: {wrong:?}");
++}
++
++/// SCRATCH (moving-corner scope measure): one family, from `NOTCH_TIP`
++/// (Down, Corner, Right), `NOTCH_LO`, `NOTCH_HI`, with the probe's counts.
++#[test]
++fn scratch_notch_family() {
++    let Ok(tip) = std::env::var("NOTCH_TIP") else { return };
++    let tip = match tip.as_str() {
++        "Down" => Tip::Down,
++        "Corner" => Tip::Corner,
++        _ => Tip::Right,
++    };
++    let lo: f64 = std::env::var("NOTCH_LO").unwrap().parse().unwrap();
++    let hi: f64 = std::env::var("NOTCH_HI").unwrap().parse().unwrap();
++    let start = std::time::Instant::now();
++    let pairs = std::env::var("NOTCH_PAIRS").map_or(65_536, |p| p.parse().unwrap());
++    let got = verdict(tip, lo, hi, pairs);
++    let dt = start.elapsed();
++    println!("NOTCH {tip:?} [{lo}, {hi}]: {got} ({dt:.1?})");
++}
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index dd5f3bcb9..f39017be4 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -12570,6 +12570,21 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+         if !read.refused.is_empty() {
+             return Err(read.refused);
+         }
++        if let (Some(path), true) = (std::env::var_os("CAD_DOCBOX_OUT"), records.is_empty())
++            && let Ok(g) = crate::geometric(&body, tol)
++        {
++            use std::io::Write as _;
++            let solids: Vec<_> = body.solids().map(|(k, _)| k).collect();
++            for solid in solids {
++                let faces = body.faces_of_solid(solid).unwrap_or_default();
++                let t0 = std::time::Instant::now();
++                let r = crate::clearance::embedded(&g, faces, band, crate::clearance::Budgets { max_cell_depth: crate::clearance::DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 65_536 });
++                let dt = t0.elapsed().as_secs_f64();
++                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
++                    let _ = f.write_all(format!("clean\tGATE\t{}\t{dt:.2}s\t{:?}\t{:?}\n", std::any::type_name::<T>(), r.verdict, r.receipt).as_bytes());
++                }
++            }
++        }
+         let bar = Bar::of_gate(records.is_empty(), &read);
+         Ok(Self {
+             body,

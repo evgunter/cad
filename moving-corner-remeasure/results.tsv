@@ -1,0 +1,1415 @@
+run	tip	lo	hi	verdict	splits	time	wall_s
+clean, 65536	Down	0.45	0.55	Pairs 1v1/6v1	65504	5.2s	5.18
+clean, 65536	Down	0.4	0.6	BandGap 1v1/7v1	65504	11.2s	11.26
+clean, 65536	Down	0.5	0.55	Embedded	198	228.8ms	0.24
+clean, 65536	Down	0.45	0.5	Pairs 2v1/7v1	65506	9.3s	9.33
+clean, 65536	Down	0.5	0.6	Pairs 1v1/6v1	65504	4.3s	4.36
+clean, 65536	Corner	0.45	0.55	Pairs 1v1/7v1	65502	4.2s	4.2
+clean, 65536	Corner	0.4	0.6	BandGap 1v1/6v1	65500	6.4s	6.46
+clean, 65536	Corner	0.45	0.5	Pairs 1v1/7v1	65505	4.1s	4.07
+clean, 65536	Corner	0.5	0.55	Pairs 2v1/6v1	65505	4.1s	4.12
+clean, 65536	Corner	0.4	0.5	Pairs 1v1/6v1	65502	4.0s	4.0
+clean, 65536	Corner	0.5	0.6	Pairs 1v1/6v1	65502	5.7s	5.68
+clean, 65536	Right	0.4	0.6	BandGap 2v1/7v1	65501	6.5s	6.49
+clean, 65536	Right	0.5	0.55	Pairs 2v1/7v1	65505	6.1s	6.14
+clean, 65536	Down	0.4	0.5	killed (memory)	None		43.56
+clean, 65536	Right	0.45	0.55	killed (memory)	None		35.98
+clean, 65536	Right	0.45	0.5	killed (memory)	None		37.79
+clean, 65536	Right	0.4	0.5	killed (memory)	None		41.5
+clean, 65536	Right	0.5	0.6	killed (memory)	None		38.93
+clean, members	Down	0.45	0.45	Embedded	53	506.1ms	0.53
+clean, members	Down	0.475	0.475	Embedded	53	552.0ms	0.58
+clean, members	Down	0.4	0.4	Embedded	53	565.6ms	0.6
+clean, members	Down	0.5	0.5	Embedded	53	534.5ms	0.57
+clean, members	Down	0.55	0.55	Embedded	53	556.9ms	0.59
+clean, members	Down	0.525	0.525	Embedded	53	566.9ms	0.61
+clean, members	Down	0.6	0.6	Embedded	61	597.1ms	0.65
+clean, members	Corner	0.45	0.45	Embedded	55	597.8ms	0.64
+clean, members	Corner	0.4	0.4	Embedded	55	624.4ms	0.66
+clean, members	Corner	0.475	0.475	Embedded	55	594.6ms	0.63
+clean, members	Corner	0.5	0.5	Embedded	55	649.0ms	0.68
+clean, members	Corner	0.525	0.525	Embedded	55	647.7ms	0.68
+clean, members	Right	0.4	0.4	Embedded	65	523.5ms	0.54
+clean, members	Corner	0.55	0.55	Embedded	55	668.0ms	0.7
+clean, members	Corner	0.6	0.6	Embedded	59	587.2ms	0.62
+clean, members	Right	0.45	0.45	Embedded	65	645.1ms	0.68
+clean, members	Right	0.475	0.475	Embedded	65	607.8ms	0.65
+clean, members	Right	0.5	0.5	Embedded	65	651.7ms	0.69
+clean, members	Right	0.525	0.525	Embedded	65	569.3ms	0.6
+clean, members	Right	0.55	0.55	Embedded	65	592.7ms	0.62
+clean, members	Right	0.6	0.6	Embedded	65	640.2ms	0.67
+clean, members	Down	0.4999	0.4999	Embedded	53	445.4ms	0.47
+clean, members	Down	0.49995	0.49995	Embedded	53	547.5ms	0.57
+clean, members	Down	0.5025	0.5025	Embedded	53	587.0ms	0.62
+clean, members	Down	0.50375	0.50375	Embedded	53	649.3ms	0.68
+clean, members	Down	0.505	0.505	Embedded	53	643.0ms	0.66
+clean, members	Down	0.499998	0.499998	Embedded	53	612.1ms	0.64
+clean, members	Down	0.499999	0.499999	Embedded	53	212.9ms	0.22
+clean, members	Down	0.500002	0.500002	Embedded	53	180.5ms	0.19
+clean, members	Down	0.4999985	0.4999985	Embedded	53	664.9ms	0.7
+clean, members	Right	0.56	0.56	Embedded	65	343.7ms	0.36
+clean, members	Down	0.500001	0.500001	Embedded	53	645.2ms	0.67
+clean, members	Right	0.562498	0.562498	Embedded	65	411.6ms	0.44
+clean, members	Right	0.56125	0.56125	Embedded	65	677.0ms	0.73
+clean, members	Right	0.5625	0.5625	Embedded	65	545.4ms	0.57
+clean, members	Right	0.562499	0.562499	Embedded	65	207.9ms	0.23
+clean, map 8192	Down	0.405	0.415	Embedded	104	150.2ms	0.16
+clean, map 8192	Down	0.4075	0.4125	Embedded	102	318.4ms	0.36
+clean, map 8192	Down	0.4025	0.4175	Embedded	104	240.4ms	0.25
+clean, map 8192	Down	0.4	0.42	Embedded	104	220.7ms	0.24
+clean, map 8192	Down	0.395	0.425	Embedded	140	250.6ms	0.26
+clean, map 8192	Down	0.39	0.43	Embedded	146	365.3ms	0.38
+clean, map 8192	Down	0.4175	0.4225	Embedded	102	145.2ms	0.16
+clean, map 8192	Down	0.415	0.425	Embedded	104	169.0ms	0.18
+clean, map 8192	Down	0.4125	0.4275	Embedded	104	256.9ms	0.27
+clean, map 8192	Down	0.41	0.43	Embedded	104	413.7ms	0.44
+clean, map 8192	Down	0.405	0.435	Embedded	140	240.2ms	0.26
+clean, map 8192	Down	0.4	0.44	Embedded	164	182.9ms	0.19
+clean, map 8192	Down	0.38	0.44	Pairs 2v1/7v1	8162	2.1s	2.15
+clean, map 8192	Down	0.4275	0.4325	Embedded	104	429.3ms	0.45
+clean, map 8192	Down	0.425	0.435	Embedded	104	142.3ms	0.15
+clean, map 8192	Down	0.4225	0.4375	Embedded	104	215.0ms	0.23
+clean, map 8192	Down	0.42	0.44	Embedded	104	253.8ms	0.27
+clean, map 8192	Down	0.415	0.445	Embedded	140	166.1ms	0.18
+clean, map 8192	Down	0.39	0.45	Pairs 1v1/7v1	8162	2.0s	2.06
+clean, map 8192	Down	0.4	0.46	Pairs 1v1/7v1	8162	1.5s	1.47
+clean, map 8192	Down	0.4375	0.4425	Embedded	104	383.2ms	0.4
+clean, map 8192	Down	0.41	0.45	Pairs 1v1/7v1	8162	2.5s	2.49
+clean, map 8192	Down	0.435	0.445	Embedded	104	186.2ms	0.2
+clean, map 8192	Down	0.43	0.45	Embedded	104	169.0ms	0.18
+clean, map 8192	Down	0.4325	0.4475	Embedded	104	189.2ms	0.2
+clean, map 8192	Down	0.425	0.455	Embedded	140	162.5ms	0.18
+clean, map 8192	Down	0.41	0.47	Pairs 2v1/7v1	8162	955.9ms	0.97
+clean, map 8192	Down	0.4475	0.4525	Embedded	104	148.7ms	0.16
+clean, map 8192	Down	0.445	0.455	Embedded	104	177.8ms	0.19
+clean, map 8192	Down	0.4425	0.4575	Embedded	104	193.6ms	0.2
+clean, map 8192	Down	0.44	0.46	Embedded	104	160.6ms	0.17
+clean, map 8192	Down	0.42	0.46	Pairs 1v1/7v1	8162	2.3s	2.28
+clean, map 8192	Down	0.435	0.465	Pairs 1v1/7v1	8162	2.5s	2.49
+clean, map 8192	Down	0.43	0.47	Pairs 2v1/7v1	8162	2.1s	2.09
+clean, map 8192	Down	0.4575	0.4625	Embedded	104	235.1ms	0.25
+clean, map 8192	Down	0.455	0.465	Embedded	104	171.5ms	0.18
+clean, map 8192	Down	0.4525	0.4675	Embedded	104	243.4ms	0.26
+clean, map 8192	Down	0.45	0.47	Embedded	104	128.3ms	0.14
+clean, map 8192	Down	0.42	0.48	Pairs 1v1/7v1	8162	1.3s	1.29
+clean, map 8192	Down	0.445	0.475	Pairs 1v1/7v1	8162	1.2s	1.25
+clean, map 8192	Down	0.44	0.48	Pairs 1v1/7v1	8162	1.6s	1.63
+clean, map 8192	Down	0.4675	0.4725	Embedded	104	168.1ms	0.18
+clean, map 8192	Down	0.465	0.475	Embedded	104	247.9ms	0.26
+clean, map 8192	Down	0.4625	0.4775	Embedded	104	178.0ms	0.19
+clean, map 8192	Down	0.43	0.49	Pairs 1v1/6v1	8162	1.4s	1.45
+clean, map 8192	Down	0.455	0.485	Pairs 1v1/7v1	8162	1.2s	1.17
+clean, map 8192	Down	0.45	0.49	Pairs 2v1/7v1	8162	1.2s	1.22
+clean, map 8192	Down	0.46	0.48	Pairs 1v1/7v1	8162	2.6s	2.63
+clean, map 8192	Down	0.4775	0.4825	Embedded	104	158.5ms	0.17
+clean, map 8192	Down	0.475	0.485	Embedded	104	161.5ms	0.17
+clean, map 8192	Down	0.44	0.5	Pairs 2v1/7v1	8162	853.0ms	0.86
+clean, map 8192	Down	0.4725	0.4875	Pairs 1v1/7v1	8162	1.6s	1.6
+clean, map 8192	Down	0.47	0.49	Pairs 1v1/6v1	8162	1.3s	1.32
+clean, map 8192	Down	0.465	0.495	Pairs 2v1/6v1	8162	851.7ms	0.86
+clean, map 8192	Down	0.46	0.5	Pairs 1v1/6v1	8162	1.0s	1.05
+clean, map 8192	Down	0.4875	0.4925	Embedded	104	146.9ms	0.16
+clean, map 8192	Down	0.45	0.51	Pairs 2v1/6v1	8162	834.0ms	0.84
+clean, map 8192	Down	0.4825	0.4975	Pairs 1v1/7v1	8162	951.6ms	0.96
+clean, map 8192	Down	0.48	0.5	Pairs 2v1/7v1	8162	1.0s	1.02
+clean, map 8192	Down	0.485	0.495	Pairs 1v1/6v1	8162	2.9s	2.87
+clean, map 8192	Down	0.475	0.505	Pairs 1v1/6v1	8162	991.9ms	1.0
+clean, map 8192	Down	0.47	0.51	Pairs 2v1/7v1	8162	813.4ms	0.82
+clean, map 8192	Down	0.4975	0.5025	Embedded	108	186.8ms	0.2
+clean, map 8192	Down	0.495	0.505	Embedded	108	154.2ms	0.16
+clean, map 8192	Down	0.4925	0.5075	Embedded	108	131.1ms	0.14
+clean, map 8192	Down	0.46	0.52	Pairs 2v1/6v1	8162	792.4ms	0.8
+clean, map 8192	Down	0.49	0.51	Embedded	108	153.1ms	0.16
+clean, map 8192	Down	0.485	0.515	Embedded	156	162.4ms	0.17
+clean, map 8192	Down	0.48	0.52	Embedded	194	164.1ms	0.17
+clean, map 8192	Down	0.47	0.53	Embedded	215	170.8ms	0.18
+clean, map 8192	Down	0.5075	0.5125	Pairs 2v1/7v1	8162	4.4s	4.37
+clean, map 8192	Down	0.5025	0.5175	Embedded	108	128.0ms	0.14
+clean, map 8192	Down	0.5	0.52	Embedded	108	185.3ms	0.2
+clean, map 8192	Down	0.495	0.525	Embedded	156	166.5ms	0.18
+clean, map 8192	Down	0.49	0.53	Embedded	194	163.9ms	0.17
+clean, map 8192	Down	0.48	0.54	Embedded	228	191.9ms	0.2
+clean, map 8192	Down	0.5175	0.5225	Embedded	86	212.0ms	0.22
+clean, map 8192	Down	0.505	0.515	killed (memory)	None		7.59
+clean, map 8192	Down	0.515	0.525	Pairs 2v1/7v1	8162	5.8s	5.84
+clean, map 8192	Down	0.5125	0.5275	killed (memory)	None		9.27
+clean, map 8192	Down	0.505	0.535	Embedded	156	146.5ms	0.16
+clean, map 8192	Down	0.5	0.54	Embedded	194	144.9ms	0.16
+clean, map 8192	Down	0.49	0.55	Embedded	228	184.4ms	0.19
+clean, map 8192	Down	0.5275	0.5325	Embedded	84	170.9ms	0.18
+clean, map 8192	Down	0.525	0.535	Embedded	87	165.8ms	0.18
+clean, map 8192	Down	0.5225	0.5375	Pairs 2v1/7v1	8162	3.2s	3.19
+clean, map 8192	Down	0.51	0.53	killed (memory)	None		10.57
+clean, map 8192	Down	0.52	0.54	Pairs 1v1/6v1	8162	1.6s	1.61
+clean, map 8192	Down	0.51	0.55	Embedded	184	371.8ms	0.4
+clean, map 8192	Down	0.5	0.56	Embedded	238	358.2ms	0.37
+clean, map 8192	Down	0.5375	0.5425	Embedded	84	260.6ms	0.29
+clean, map 8192	Down	0.535	0.545	Embedded	86	271.6ms	0.29
+clean, map 8192	Down	0.515	0.545	killed (memory)	None		10.59
+clean, map 8192	Down	0.5325	0.5475	killed (memory)	None		9.34
+clean, map 8192	Down	0.53	0.55	Pairs 2v1/7v1	8162	1.2s	1.26
+clean, map 8192	Down	0.525	0.555	killed (memory)	None		7.54
+clean, map 8192	Down	0.51	0.57	Embedded	242	177.3ms	0.19
+clean, map 8192	Down	0.5475	0.5525	Embedded	84	157.7ms	0.17
+clean, map 8192	Down	0.545	0.555	Embedded	84	160.7ms	0.17
+clean, map 8192	Down	0.5425	0.5575	Embedded	86	157.4ms	0.17
+clean, map 8192	Down	0.52	0.56	killed (memory)	None		8.44
+clean, map 8192	Down	0.535	0.565	Pairs 1v1/6v1	8162	1.1s	1.13
+clean, map 8192	Down	0.53	0.57	Pairs 2v1/7v1	8162	1.6s	1.61
+clean, map 8192	Down	0.52	0.58	Embedded	241	223.5ms	0.24
+clean, map 8192	Down	0.5575	0.5625	Embedded	84	128.2ms	0.14
+clean, map 8192	Down	0.555	0.565	Embedded	84	325.7ms	0.35
+clean, map 8192	Down	0.5525	0.5675	Embedded	86	152.5ms	0.16
+clean, map 8192	Down	0.55	0.57	Embedded	87	292.2ms	0.3
+clean, map 8192	Down	0.545	0.575	Pairs 2v1/7v1	8162	1.7s	1.73
+clean, map 8192	Down	0.54	0.58	Pairs 1v1/7v1	8162	1.4s	1.46
+clean, map 8192	Down	0.54	0.56	killed (memory)	None		14.5
+clean, map 8192	Down	0.5675	0.5725	Embedded	84	195.8ms	0.21
+clean, map 8192	Down	0.565	0.575	Embedded	84	264.2ms	0.29
+clean, map 8192	Down	0.5625	0.5775	Embedded	86	288.6ms	0.31
+clean, map 8192	Down	0.56	0.58	Embedded	86	437.4ms	0.46
+clean, map 8192	Down	0.53	0.59	killed (memory)	None		14.12
+clean, map 8192	Down	0.55	0.59	Pairs 2v1/7v1	8162	2.7s	2.7
+clean, map 8192	Down	0.555	0.585	killed (memory)	None		13.68
+clean, map 8192	Down	0.5775	0.5825	Embedded	84	154.3ms	0.16
+clean, map 8192	Down	0.575	0.585	Embedded	84	205.3ms	0.22
+clean, map 8192	Down	0.5725	0.5875	Embedded	84	313.8ms	0.33
+clean, map 8192	Down	0.57	0.59	Embedded	86	305.9ms	0.34
+clean, map 8192	Down	0.54	0.6	killed (memory)	None		12.47
+clean, map 8192	Down	0.56	0.6	Pairs 1v1/7v1	8162	1.9s	1.9
+clean, map 8192	Down	0.565	0.595	killed (memory)	None		12.5
+clean, map 8192	Down	0.5875	0.5925	Embedded	84	355.8ms	0.38
+clean, map 8192	Down	0.585	0.595	Embedded	84	302.1ms	0.32
+clean, map 8192	Down	0.5825	0.5975	Embedded	84	149.0ms	0.16
+clean, map 8192	Down	0.58	0.6	Embedded	86	339.7ms	0.37
+clean, map 8192	Down	0.575	0.605	Embedded	125	355.3ms	0.38
+clean, map 8192	Down	0.55	0.61	killed (memory)	None		13.93
+clean, map 8192	Down	0.57	0.61	killed (memory)	None		12.25
+clean, map 8192	Corner	0.4075	0.4125	Embedded	274	394.7ms	0.42
+clean, map 8192	Corner	0.405	0.415	Embedded	442	174.4ms	0.18
+clean, map 8192	Down	0.56	0.62	killed (memory)	None		12.57
+clean, map 8192	Corner	0.4025	0.4175	killed (memory)	None		13.63
+clean, map 8192	Corner	0.395	0.425	Pairs 1v1/6v1	8161	1.1s	1.09
+clean, map 8192	Corner	0.39	0.43	Pairs 1v1/7v1	8161	1.1s	1.08
+clean, map 8192	Corner	0.38	0.44	Pairs 1v1/6v1	8158	1.4s	1.43
+clean, map 8192	Corner	0.4175	0.4225	Embedded	286	301.9ms	0.31
+clean, map 8192	Corner	0.415	0.425	Pairs 1v1/7v1	8161	1.9s	1.86
+clean, map 8192	Corner	0.4	0.42	killed (memory)	None		15.65
+clean, map 8192	Corner	0.4125	0.4275	killed (memory)	None		13.31
+clean, map 8192	Corner	0.41	0.43	killed (memory)	None		11.31
+clean, map 8192	Corner	0.4	0.44	Pairs 2v1/6v1	8161	1.2s	1.25
+clean, map 8192	Corner	0.39	0.45	Pairs 1v1/6v1	8160	999.8ms	1.02
+clean, map 8192	Corner	0.4275	0.4325	Embedded	346	404.9ms	0.43
+clean, map 8192	Corner	0.425	0.435	Pairs 1v1/7v1	8161	1.7s	1.75
+clean, map 8192	Corner	0.4225	0.4375	Pairs 2v1/7v1	8161	2.0s	2.0
+clean, map 8192	Corner	0.42	0.44	Pairs 1v1/7v1	8161	2.2s	2.22
+clean, map 8192	Corner	0.405	0.435	killed (memory)	None		12.17
+clean, map 8192	Corner	0.41	0.45	Pairs 2v1/6v1	8161	1.3s	1.3
+clean, map 8192	Corner	0.4	0.46	Pairs 1v1/6v1	8160	1.2s	1.25
+clean, map 8192	Corner	0.4375	0.4425	Embedded	172	488.7ms	0.51
+clean, map 8192	Corner	0.435	0.445	Embedded	200	407.5ms	0.43
+clean, map 8192	Corner	0.4325	0.4475	Pairs 2v1/6v1	8161	2.3s	2.36
+clean, map 8192	Corner	0.43	0.45	Pairs 2v1/6v1	8161	2.4s	2.45
+clean, map 8192	Corner	0.415	0.445	killed (memory)	None		12.59
+clean, map 8192	Corner	0.42	0.46	Pairs 1v1/7v1	8161	959.6ms	0.98
+clean, map 8192	Corner	0.41	0.47	Pairs 1v1/6v1	8160	1.0s	1.06
+clean, map 8192	Corner	0.4475	0.4525	Embedded	172	411.4ms	0.43
+clean, map 8192	Corner	0.445	0.455	Embedded	192	333.5ms	0.35
+clean, map 8192	Corner	0.4425	0.4575	Pairs 1v1/7v1	8161	1.8s	1.79
+clean, map 8192	Corner	0.44	0.46	Pairs 2v1/6v1	8161	2.3s	2.35
+clean, map 8192	Corner	0.435	0.465	Pairs 2v1/7v1	8161	1.2s	1.24
+clean, map 8192	Corner	0.43	0.47	Pairs 1v1/7v1	8161	952.1ms	0.96
+clean, map 8192	Corner	0.42	0.48	Pairs 1v1/6v1	8160	1.0s	1.02
+clean, map 8192	Corner	0.425	0.455	killed (memory)	None		13.24
+clean, map 8192	Corner	0.455	0.465	Embedded	194	255.9ms	0.28
+clean, map 8192	Corner	0.4575	0.4625	Embedded	172	292.4ms	0.31
+clean, map 8192	Corner	0.4525	0.4675	Embedded	305	286.8ms	0.3
+clean, map 8192	Corner	0.45	0.47	Pairs 2v1/6v1	8161	2.2s	2.22
+clean, map 8192	Corner	0.44	0.48	Pairs 2v1/6v1	8161	797.4ms	0.81
+clean, map 8192	Corner	0.43	0.49	Pairs 1v1/7v1	8160	894.5ms	0.91
+clean, map 8192	Corner	0.4675	0.4725	Embedded	172	214.4ms	0.23
+clean, map 8192	Corner	0.465	0.475	Embedded	202	236.7ms	0.25
+clean, map 8192	Corner	0.4625	0.4775	Embedded	326	346.4ms	0.36
+clean, map 8192	Corner	0.46	0.48	Pairs 1v1/7v1	8161	1.7s	1.72
+clean, map 8192	Corner	0.445	0.475	killed (memory)	None		13.49
+clean, map 8192	Corner	0.45	0.49	Pairs 2v1/6v1	8161	900.2ms	0.93
+clean, map 8192	Corner	0.44	0.5	Pairs 1v1/6v1	8160	1.1s	1.08
+clean, map 8192	Corner	0.4775	0.4825	Embedded	196	425.6ms	0.45
+clean, map 8192	Corner	0.475	0.485	Embedded	202	373.2ms	0.4
+clean, map 8192	Corner	0.4725	0.4875	Embedded	517	271.3ms	0.28
+clean, map 8192	Corner	0.47	0.49	Pairs 2v1/6v1	8161	2.8s	2.83
+clean, map 8192	Corner	0.455	0.485	killed (memory)	None		14.37
+clean, map 8192	Corner	0.465	0.495	killed (memory)	None		13.33
+clean, map 8192	Corner	0.45	0.51	Pairs 1v1/6v1	8160	1.0s	1.05
+clean, map 8192	Corner	0.4875	0.4925	Embedded	194	416.3ms	0.43
+clean, map 8192	Corner	0.46	0.5	killed (memory)	None		14.11
+clean, map 8192	Corner	0.485	0.495	Embedded	248	502.2ms	0.52
+clean, map 8192	Corner	0.4825	0.4975	Embedded	570	414.3ms	0.43
+clean, map 8192	Corner	0.48	0.5	Pairs 2v1/7v1	8161	2.5s	2.53
+clean, map 8192	Corner	0.47	0.51	Pairs 2v1/7v1	8161	1.5s	1.5
+clean, map 8192	Corner	0.46	0.52	Pairs 1v1/6v1	8160	1.4s	1.48
+clean, map 8192	Corner	0.4975	0.5025	Embedded	210	508.8ms	0.54
+clean, map 8192	Corner	0.495	0.505	Embedded	354	347.6ms	0.36
+clean, map 8192	Corner	0.4925	0.5075	Pairs 1v1/7v1	8161	1.6s	1.58
+clean, map 8192	Corner	0.49	0.51	Pairs 2v1/6v1	8161	2.6s	2.59
+clean, map 8192	Corner	0.485	0.515	Pairs 2v1/7v1	8161	1.3s	1.31
+clean, map 8192	Corner	0.48	0.52	Pairs 2v1/7v1	8161	1.1s	1.17
+clean, map 8192	Corner	0.475	0.505	killed (memory)	None		13.42
+clean, map 8192	Corner	0.47	0.53	Pairs 1v1/6v1	8160	829.1ms	0.84
+clean, map 8192	Corner	0.5075	0.5125	Embedded	210	442.7ms	0.47
+clean, map 8192	Corner	0.505	0.515	Embedded	387	528.8ms	0.55
+clean, map 8192	Corner	0.5025	0.5175	Pairs 1v1/7v1	8161	1.9s	1.89
+clean, map 8192	Corner	0.5	0.52	Pairs 2v1/6v1	8161	2.5s	2.52
+clean, map 8192	Corner	0.495	0.525	Pairs 1v1/6v1	8161	1.3s	1.32
+clean, map 8192	Corner	0.49	0.53	Pairs 2v1/7v1	8161	1.5s	1.5
+clean, map 8192	Corner	0.5175	0.5225	Embedded	210	502.6ms	0.52
+clean, map 8192	Corner	0.48	0.54	Pairs 1v1/6v1	8160	1.6s	1.64
+clean, map 8192	Corner	0.5125	0.5275	Pairs 1v1/7v1	8161	2.0s	1.98
+clean, map 8192	Corner	0.515	0.525	Pairs 1v1/7v1	8161	2.2s	2.23
+clean, map 8192	Corner	0.505	0.535	Pairs 2v1/7v1	8161	984.0ms	1.0
+clean, map 8192	Corner	0.5	0.54	Pairs 2v1/6v1	8161	1.7s	1.71
+clean, map 8192	Corner	0.49	0.55	Pairs 1v1/6v1	8160	1.1s	1.15
+clean, map 8192	Corner	0.5275	0.5325	Embedded	202	240.9ms	0.25
+clean, map 8192	Corner	0.525	0.535	Embedded	236	239.6ms	0.26
+clean, map 8192	Corner	0.5225	0.5375	Embedded	274	293.3ms	0.31
+clean, map 8192	Corner	0.52	0.54	Pairs 2v1/7v1	8161	2.1s	2.14
+clean, map 8192	Corner	0.515	0.545	Pairs 2v1/7v1	8161	1.3s	1.34
+clean, map 8192	Corner	0.51	0.55	Pairs 2v1/6v1	8161	1.4s	1.47
+clean, map 8192	Corner	0.5	0.56	Pairs 1v1/6v1	8160	1.8s	1.78
+clean, map 8192	Corner	0.5375	0.5425	Embedded	192	472.4ms	0.5
+clean, map 8192	Corner	0.51	0.53	killed (memory)	None		14.26
+clean, map 8192	Corner	0.5325	0.5475	Embedded	287	395.4ms	0.41
+clean, map 8192	Corner	0.53	0.55	Pairs 2v1/6v1	8161	2.4s	2.44
+clean, map 8192	Corner	0.535	0.545	killed (memory)	None		12.78
+clean, map 8192	Corner	0.52	0.56	Pairs 2v1/6v1	8161	1.4s	1.44
+clean, map 8192	Corner	0.51	0.57	Pairs 1v1/6v1	8160	1.6s	1.6
+clean, map 8192	Corner	0.5475	0.5525	Embedded	190	165.7ms	0.18
+clean, map 8192	Corner	0.525	0.555	killed (memory)	None		13.59
+clean, map 8192	Corner	0.545	0.555	killed (memory)	None		14.53
+clean, map 8192	Corner	0.54	0.56	Pairs 1v1/7v1	8161	2.5s	2.56
+clean, map 8192	Corner	0.5425	0.5575	killed (memory)	None		15.02
+clean, map 8192	Corner	0.535	0.565	Pairs 1v1/7v1	8161	1.3s	1.31
+clean, map 8192	Corner	0.53	0.57	Pairs 2v1/6v1	8161	1.4s	1.45
+clean, map 8192	Corner	0.52	0.58	Pairs 1v1/6v1	8160	1.2s	1.17
+clean, map 8192	Corner	0.5575	0.5625	Embedded	196	594.1ms	0.63
+clean, map 8192	Corner	0.555	0.565	Embedded	246	681.8ms	0.71
+clean, map 8192	Corner	0.5525	0.5675	killed (memory)	None		13.32
+clean, map 8192	Corner	0.545	0.575	Pairs 1v1/6v1	8161	1.0s	1.04
+clean, map 8192	Corner	0.55	0.57	killed (memory)	None		14.14
+clean, map 8192	Corner	0.54	0.58	Pairs 2v1/6v1	8161	1.1s	1.12
+clean, map 8192	Corner	0.5675	0.5725	Embedded	196	343.2ms	0.37
+clean, map 8192	Corner	0.53	0.59	Pairs 1v1/6v1	8160	1.4s	1.39
+clean, map 8192	Corner	0.565	0.575	Embedded	246	480.4ms	0.5
+clean, map 8192	Corner	0.5625	0.5775	Embedded	325	556.5ms	0.57
+clean, map 8192	Corner	0.555	0.585	Pairs 1v1/6v1	8161	1.3s	1.33
+clean, map 8192	Corner	0.55	0.59	Pairs 1v1/7v1	8161	1.3s	1.31
+clean, map 8192	Corner	0.54	0.6	Pairs 1v1/6v1	8160	1.2s	1.27
+clean, map 8192	Corner	0.5775	0.5825	Embedded	196	458.8ms	0.48
+clean, map 8192	Corner	0.575	0.585	Embedded	242	224.5ms	0.24
+clean, map 8192	Corner	0.5725	0.5875	Embedded	319	520.1ms	0.54
+clean, map 8192	Corner	0.57	0.59	Pairs 2v1/6v1	8161	2.4s	2.46
+clean, map 8192	Corner	0.56	0.58	killed (memory)	None		14.63
+clean, map 8192	Corner	0.56	0.6	Pairs 2v1/6v1	8161	1.7s	1.74
+clean, map 8192	Corner	0.55	0.61	Pairs 1v1/7v1	8160	1.1s	1.16
+clean, map 8192	Corner	0.5875	0.5925	Embedded	228	246.9ms	0.26
+clean, map 8192	Corner	0.585	0.595	Embedded	266	436.8ms	0.45
+clean, map 8192	Corner	0.5825	0.5975	Embedded	326	357.6ms	0.39
+clean, map 8192	Corner	0.58	0.6	Pairs 2v1/6v1	8161	3.4s	3.4
+clean, map 8192	Corner	0.565	0.595	killed (memory)	None		15.99
+clean, map 8192	Corner	0.57	0.61	Pairs 2v1/6v1	8161	1.3s	1.28
+clean, map 8192	Corner	0.56	0.62	Pairs 1v1/7v1	8161	1.7s	1.77
+clean, map 8192	Right	0.4075	0.4125	Embedded	128	384.7ms	0.41
+clean, map 8192	Right	0.405	0.415	Embedded	137	394.0ms	0.41
+clean, map 8192	Right	0.4025	0.4175	Embedded	225	387.0ms	0.41
+clean, map 8192	Corner	0.575	0.605	killed (memory)	None		14.11
+clean, map 8192	Right	0.4	0.42	killed (memory)	None		13.53
+clean, map 8192	Right	0.39	0.43	Pairs 2v1/7v1	8161	1.7s	1.68
+clean, map 8192	Right	0.38	0.44	Pairs 2v1/7v1	8161	1.7s	1.71
+clean, map 8192	Right	0.4175	0.4225	Embedded	128	463.1ms	0.49
+clean, map 8192	Right	0.415	0.425	Embedded	128	304.2ms	0.32
+clean, map 8192	Right	0.4125	0.4275	Embedded	212	194.2ms	0.2
+clean, map 8192	Right	0.395	0.425	killed (memory)	None		14.16
+clean, map 8192	Right	0.41	0.43	killed (memory)	None		14.48
+clean, map 8192	Right	0.405	0.435	killed (memory)	None		12.31
+clean, map 8192	Right	0.39	0.45	Pairs 1v1/6v1	8161	1.5s	1.49
+clean, map 8192	Right	0.4275	0.4325	Embedded	128	211.4ms	0.22
+clean, map 8192	Right	0.425	0.435	Embedded	128	288.1ms	0.3
+clean, map 8192	Right	0.4225	0.4375	Embedded	213	430.0ms	0.45
+clean, map 8192	Right	0.42	0.44	Embedded	260	204.7ms	0.22
+clean, map 8192	Right	0.4	0.44	killed (memory)	None		12.81
+clean, map 8192	Right	0.415	0.445	killed (memory)	None		14.19
+clean, map 8192	Right	0.4	0.46	Pairs 1v1/6v1	8161	1.4s	1.45
+clean, map 8192	Right	0.4375	0.4425	Embedded	120	234.1ms	0.25
+clean, map 8192	Right	0.435	0.445	Embedded	206	276.3ms	0.3
+clean, map 8192	Right	0.4325	0.4475	Embedded	214	242.1ms	0.27
+clean, map 8192	Right	0.43	0.45	Pairs 2v1/7v1	8161	1.2s	1.22
+clean, map 8192	Right	0.425	0.455	Pairs 1v1/7v1	8161	1.8s	1.87
+clean, map 8192	Right	0.41	0.45	killed (memory)	None		14.51
+clean, map 8192	Right	0.41	0.47	Pairs 2v1/7v1	8161	1.2s	1.21
+clean, map 8192	Right	0.4475	0.4525	Embedded	120	137.6ms	0.15
+clean, map 8192	Right	0.445	0.455	Embedded	204	486.6ms	0.52
+clean, map 8192	Right	0.4425	0.4575	Embedded	242	360.6ms	0.38
+clean, map 8192	Right	0.44	0.46	Embedded	293	252.5ms	0.27
+clean, map 8192	Right	0.435	0.465	Pairs 1v1/7v1	8161	2.2s	2.23
+clean, map 8192	Right	0.42	0.46	killed (memory)	None		13.86
+clean, map 8192	Right	0.42	0.48	Pairs 2v1/7v1	8161	1.1s	1.1
+clean, map 8192	Right	0.4575	0.4625	Embedded	120	602.1ms	0.63
+clean, map 8192	Right	0.455	0.465	Embedded	210	352.7ms	0.38
+clean, map 8192	Right	0.4525	0.4675	Embedded	240	355.1ms	0.38
+clean, map 8192	Right	0.45	0.47	Embedded	263	465.9ms	0.49
+clean, map 8192	Right	0.445	0.475	Pairs 1v1/6v1	8161	2.7s	2.72
+clean, map 8192	Right	0.43	0.47	killed (memory)	None		14.83
+clean, map 8192	Right	0.43	0.49	killed (memory)	None		13.64
+clean, map 8192	Right	0.4675	0.4725	Embedded	120	482.5ms	0.51
+clean, map 8192	Right	0.465	0.475	Embedded	202	518.4ms	0.54
+clean, map 8192	Right	0.44	0.48	killed (memory)	None		17.97
+clean, map 8192	Right	0.4625	0.4775	Embedded	232	332.7ms	0.36
+clean, map 8192	Right	0.46	0.48	Embedded	261	263.8ms	0.28
+clean, map 8192	Right	0.455	0.485	Pairs 1v1/6v1	8161	2.7s	2.75
+clean, map 8192	Right	0.45	0.49	killed (memory)	None		17.13
+clean, map 8192	Right	0.4775	0.4825	Embedded	128	400.7ms	0.42
+clean, map 8192	Right	0.475	0.485	Embedded	210	264.4ms	0.28
+clean, map 8192	Right	0.4725	0.4875	Embedded	242	319.6ms	0.34
+clean, map 8192	Right	0.44	0.5	killed (memory)	None		15.53
+clean, map 8192	Right	0.47	0.49	Embedded	264	219.4ms	0.23
+clean, map 8192	Right	0.465	0.495	Pairs 1v1/6v1	8161	2.8s	2.78
+clean, map 8192	Right	0.46	0.5	killed (memory)	None		14.31
+clean, map 8192	Right	0.4875	0.4925	Embedded	128	252.0ms	0.27
+clean, map 8192	Right	0.485	0.495	Embedded	214	571.1ms	0.6
+clean, map 8192	Right	0.4825	0.4975	Embedded	331	379.4ms	0.39
+clean, map 8192	Right	0.48	0.5	Pairs 1v1/7v1	8161	2.0s	2.06
+clean, map 8192	Right	0.45	0.51	killed (memory)	None		16.3
+clean, map 8192	Right	0.475	0.505	Pairs 1v1/7v1	8161	2.9s	2.91
+clean, map 8192	Right	0.47	0.51	killed (memory)	None		13.36
+clean, map 8192	Right	0.4975	0.5025	Embedded	280	332.1ms	0.35
+clean, map 8192	Right	0.495	0.505	Embedded	304	150.7ms	0.16
+clean, map 8192	Right	0.4925	0.5075	Embedded	344	179.2ms	0.19
+clean, map 8192	Right	0.49	0.51	Embedded	463	196.4ms	0.21
+clean, map 8192	Right	0.46	0.52	killed (memory)	None		14.58
+clean, map 8192	Right	0.485	0.515	Pairs 1v1/7v1	8161	2.5s	2.55
+clean, map 8192	Right	0.47	0.53	Pairs 2v1/7v1	8161	1.3s	1.28
+clean, map 8192	Right	0.5075	0.5125	Embedded	294	409.1ms	0.43
+clean, map 8192	Right	0.48	0.52	Pairs 1v1/7v1	8161	2.4s	2.45
+clean, map 8192	Right	0.505	0.515	Embedded	325	152.7ms	0.16
+clean, map 8192	Right	0.5025	0.5175	Embedded	422	180.9ms	0.2
+clean, map 8192	Right	0.495	0.525	Pairs 2v1/7v1	8161	1.7s	1.74
+clean, map 8192	Right	0.5	0.52	Pairs 1v1/7v1	8161	2.9s	2.91
+clean, map 8192	Right	0.48	0.54	Pairs 1v1/6v1	8161	1.3s	1.28
+clean, map 8192	Right	0.5175	0.5225	Embedded	284	194.0ms	0.2
+clean, map 8192	Right	0.515	0.525	Embedded	297	274.2ms	0.29
+clean, map 8192	Right	0.49	0.53	Pairs 2v1/7v1	8161	2.9s	2.94
+clean, map 8192	Right	0.5125	0.5275	Embedded	415	222.8ms	0.23
+clean, map 8192	Right	0.51	0.53	Pairs 2v1/7v1	8161	1.8s	1.83
+clean, map 8192	Right	0.505	0.535	Pairs 1v1/7v1	8161	2.0s	2.05
+clean, map 8192	Right	0.49	0.55	Pairs 1v1/7v1	8161	1.4s	1.39
+clean, map 8192	Right	0.5275	0.5325	Embedded	340	553.3ms	0.57
+clean, map 8192	Right	0.525	0.535	Embedded	469	239.0ms	0.25
+clean, map 8192	Right	0.5225	0.5375	Pairs 1v1/7v1	8161	1.4s	1.45
+clean, map 8192	Right	0.52	0.54	Pairs 2v1/7v1	8161	2.3s	2.3
+clean, map 8192	Right	0.515	0.545	Pairs 1v1/7v1	8161	2.6s	2.66
+clean, map 8192	Right	0.5	0.54	killed (memory)	None		14.54
+clean, map 8192	Right	0.5	0.56	Pairs 1v1/6v1	8161	1.3s	1.31
+clean, map 8192	Right	0.5375	0.5425	Embedded	399	503.8ms	0.53
+clean, map 8192	Right	0.535	0.545	Pairs 1v1/7v1	8161	2.7s	2.68
+clean, map 8192	Right	0.5325	0.5475	Pairs 1v1/7v1	8161	1.6s	1.57
+clean, map 8192	Right	0.51	0.55	killed (memory)	None		14.07
+clean, map 8192	Right	0.53	0.55	Pairs 2v1/7v1	8161	2.4s	2.46
+clean, map 8192	Right	0.525	0.555	Pairs 2v1/6v1	8161	1.8s	1.84
+clean, map 8192	Right	0.51	0.57	Pairs 1v1/6v1	8161	1.4s	1.39
+clean, map 8192	Right	0.5475	0.5525	Pairs 2v1/7v1	8161	5.4s	5.43
+clean, map 8192	Right	0.545	0.555	Pairs 1v1/7v1	8161	1.4s	1.45
+clean, map 8192	Right	0.5425	0.5575	Pairs 1v1/7v1	8161	2.4s	2.45
+clean, map 8192	Right	0.54	0.56	Pairs 2v1/7v1	8161	1.9s	1.89
+clean, map 8192	Right	0.52	0.56	killed (memory)	None		16.12
+clean, map 8192	Right	0.535	0.565	Pairs 2v1/7v1	8161	2.2s	2.26
+clean, map 8192	Right	0.52	0.58	killed (memory)	None		12.19
+clean, map 8192	Right	0.53	0.57	killed (memory)	None		15.58
+clean, map 8192	Right	0.555	0.565	Embedded	272	434.6ms	0.46
+clean, map 8192	Right	0.5525	0.5675	Embedded	198	392.2ms	0.41
+clean, map 8192	Right	0.55	0.57	Embedded	216	210.7ms	0.22
+clean, map 8192	Right	0.5575	0.5625	Pairs 2v1/7v1	8161	5.0s	5.0
+clean, map 8192	Right	0.545	0.575	Pairs 2v1/7v1	8161	1.9s	1.93
+clean, map 8192	Right	0.54	0.58	Pairs 2v1/7v1	8161	2.1s	2.13
+clean, map 8192	Right	0.5675	0.5725	Embedded	212	392.0ms	0.41
+clean, map 8192	Right	0.565	0.575	Pairs 2v1/7v1	8161	9.8s	9.8
+clean, map 8192	Right	0.5625	0.5775	Pairs 2v1/7v1	8161	2.3s	2.35
+clean, map 8192	Right	0.53	0.59	killed (memory)	None		14.65
+clean, map 8192	Right	0.555	0.585	Embedded	375	341.2ms	0.35
+clean, map 8192	Right	0.56	0.58	Pairs 1v1/7v1	8161	2.3s	2.29
+clean, map 8192	Right	0.54	0.6	Pairs 1v1/7v1	8161	1.0s	1.07
+clean, map 8192	Right	0.5775	0.5825	Embedded	182	373.9ms	0.4
+clean, map 8192	Right	0.55	0.59	Pairs 1v1/6v1	8161	2.8s	2.8
+clean, map 8192	Right	0.575	0.585	Embedded	178	266.5ms	0.28
+clean, map 8192	Right	0.57	0.59	Pairs 1v1/7v1	8161	3.4s	3.42
+clean, map 8192	Right	0.565	0.595	Pairs 1v1/7v1	8161	2.3s	2.28
+clean, map 8192	Right	0.5725	0.5875	Pairs 2v1/7v1	8161	6.6s	6.63
+clean, map 8192	Right	0.55	0.61	Pairs 1v1/7v1	8161	1.3s	1.38
+clean, map 8192	Right	0.56	0.6	Pairs 2v1/7v1	8161	2.6s	2.59
+clean, map 8192	Right	0.5875	0.5925	Embedded	168	462.1ms	0.49
+clean, map 8192	Right	0.5825	0.5975	Embedded	174	248.4ms	0.26
+clean, map 8192	Right	0.585	0.595	Embedded	174	469.8ms	0.49
+clean, map 8192	Right	0.575	0.605	Pairs 1v1/7v1	8161	2.9s	2.9
+clean, map 8192	Right	0.58	0.6	Pairs 2v1/7v1	8161	3.0s	2.98
+clean, map 8192	Right	0.56	0.62	Pairs 1v1/7v1	8161	1.4s	1.42
+clean, map 8192	Right	0.57	0.61	Pairs 1v1/6v1	8161	2.3s	2.29
+clean, tiles 0.0025, 8192	Down	0.4025	0.405	Embedded	100	560.4ms	0.59
+clean, tiles 0.0025, 8192	Down	0.4	0.4025	Embedded	100	634.6ms	0.69
+clean, tiles 0.0025, 8192	Down	0.405	0.4075	Embedded	100	656.2ms	0.69
+clean, tiles 0.0025, 8192	Down	0.4075	0.41	Embedded	100	585.4ms	0.62
+clean, tiles 0.0025, 8192	Down	0.41	0.4125	Embedded	100	632.3ms	0.67
+clean, tiles 0.0025, 8192	Down	0.415	0.4175	Embedded	100	205.5ms	0.22
+clean, tiles 0.0025, 8192	Down	0.4125	0.415	Embedded	100	864.7ms	0.9
+clean, tiles 0.0025, 8192	Down	0.4175	0.42	Embedded	100	632.7ms	0.66
+clean, tiles 0.0025, 8192	Down	0.4225	0.425	Embedded	102	553.5ms	0.6
+clean, tiles 0.0025, 8192	Down	0.42	0.4225	Embedded	102	764.5ms	0.78
+clean, tiles 0.0025, 8192	Down	0.425	0.4275	Embedded	102	530.5ms	0.56
+clean, tiles 0.0025, 8192	Down	0.4275	0.43	Embedded	102	668.1ms	0.71
+clean, tiles 0.0025, 8192	Down	0.43	0.4325	Embedded	102	643.7ms	0.7
+clean, tiles 0.0025, 8192	Down	0.4325	0.435	Embedded	102	817.9ms	0.86
+clean, tiles 0.0025, 8192	Down	0.435	0.4375	Embedded	104	680.1ms	0.71
+clean, tiles 0.0025, 8192	Down	0.4375	0.44	Embedded	104	690.1ms	0.73
+clean, tiles 0.0025, 8192	Down	0.4425	0.445	Embedded	104	589.8ms	0.62
+clean, tiles 0.0025, 8192	Down	0.44	0.4425	Embedded	104	803.7ms	0.84
+clean, tiles 0.0025, 8192	Down	0.445	0.4475	Embedded	104	591.8ms	0.63
+clean, tiles 0.0025, 8192	Down	0.45	0.4525	Embedded	104	448.3ms	0.48
+clean, tiles 0.0025, 8192	Down	0.4525	0.455	Embedded	104	465.0ms	0.48
+clean, tiles 0.0025, 8192	Down	0.455	0.4575	Embedded	104	193.8ms	0.21
+clean, tiles 0.0025, 8192	Down	0.4475	0.45	Embedded	104	766.5ms	0.8
+clean, tiles 0.0025, 8192	Down	0.4575	0.46	Embedded	104	552.5ms	0.59
+clean, tiles 0.0025, 8192	Down	0.46	0.4625	Embedded	104	451.9ms	0.48
+clean, tiles 0.0025, 8192	Down	0.4625	0.465	Embedded	104	621.2ms	0.66
+clean, tiles 0.0025, 8192	Down	0.465	0.4675	Embedded	104	577.5ms	0.61
+clean, tiles 0.0025, 8192	Down	0.4675	0.47	Embedded	104	594.3ms	0.64
+clean, tiles 0.0025, 8192	Down	0.47	0.4725	Embedded	104	644.6ms	0.67
+clean, tiles 0.0025, 8192	Down	0.4725	0.475	Embedded	104	564.2ms	0.58
+clean, tiles 0.0025, 8192	Down	0.475	0.4775	Embedded	104	596.5ms	0.64
+clean, tiles 0.0025, 8192	Down	0.4775	0.48	Embedded	104	647.4ms	0.69
+clean, tiles 0.0025, 8192	Down	0.48	0.4825	Embedded	104	642.3ms	0.68
+clean, tiles 0.0025, 8192	Down	0.4825	0.485	Embedded	104	641.5ms	0.67
+clean, tiles 0.0025, 8192	Down	0.49	0.4925	Embedded	104	240.9ms	0.26
+clean, tiles 0.0025, 8192	Down	0.485	0.4875	Embedded	104	636.6ms	0.67
+clean, tiles 0.0025, 8192	Down	0.4875	0.49	Embedded	104	628.3ms	0.66
+clean, tiles 0.0025, 8192	Down	0.4925	0.495	Embedded	104	711.7ms	0.75
+clean, tiles 0.0025, 8192	Down	0.5	0.5025	Embedded	108	533.8ms	0.56
+clean, tiles 0.0025, 8192	Down	0.4975	0.5	Pairs 1v1/6v1	8162	13.1s	13.1
+clean, tiles 0.0025, 8192	Down	0.5025	0.505	Pairs 2v1/7v1	8162	15.2s	15.22
+clean, tiles 0.0025, 8192	Down	0.5075	0.51	Embedded	86	410.7ms	0.44
+clean, tiles 0.0025, 8192	Down	0.51	0.5125	Embedded	86	680.7ms	0.71
+clean, tiles 0.0025, 8192	Down	0.5125	0.515	Embedded	84	528.2ms	0.56
+clean, tiles 0.0025, 8192	Down	0.495	0.4975	Pairs 1v1/7v1	8162	18.6s	18.68
+clean, tiles 0.0025, 8192	Down	0.515	0.5175	Embedded	84	659.3ms	0.7
+clean, tiles 0.0025, 8192	Down	0.5175	0.52	Embedded	84	613.6ms	0.65
+clean, tiles 0.0025, 8192	Down	0.52	0.5225	Embedded	84	652.4ms	0.68
+clean, tiles 0.0025, 8192	Down	0.5225	0.525	Embedded	84	595.6ms	0.63
+clean, tiles 0.0025, 8192	Down	0.525	0.5275	Embedded	84	420.0ms	0.45
+clean, tiles 0.0025, 8192	Down	0.5275	0.53	Embedded	84	405.2ms	0.44
+clean, tiles 0.0025, 8192	Down	0.53	0.5325	Embedded	84	575.2ms	0.6
+clean, tiles 0.0025, 8192	Down	0.5325	0.535	Embedded	84	636.7ms	0.67
+clean, tiles 0.0025, 8192	Down	0.535	0.5375	Embedded	84	708.3ms	0.74
+clean, tiles 0.0025, 8192	Down	0.5375	0.54	Embedded	84	649.1ms	0.68
+clean, tiles 0.0025, 8192	Down	0.54	0.5425	Embedded	84	592.1ms	0.62
+clean, tiles 0.0025, 8192	Down	0.5425	0.545	Embedded	84	535.6ms	0.56
+clean, tiles 0.0025, 8192	Down	0.545	0.5475	Embedded	84	583.1ms	0.61
+clean, tiles 0.0025, 8192	Down	0.5475	0.55	Embedded	84	653.7ms	0.69
+clean, tiles 0.0025, 8192	Down	0.55	0.5525	Embedded	84	647.7ms	0.68
+clean, tiles 0.0025, 8192	Down	0.5525	0.555	Embedded	84	537.8ms	0.57
+clean, tiles 0.0025, 8192	Down	0.555	0.5575	Embedded	84	658.6ms	0.69
+clean, tiles 0.0025, 8192	Down	0.5575	0.56	Embedded	84	593.5ms	0.62
+clean, tiles 0.0025, 8192	Down	0.56	0.5625	Embedded	84	559.7ms	0.58
+clean, tiles 0.0025, 8192	Down	0.5625	0.565	Embedded	84	472.2ms	0.51
+clean, tiles 0.0025, 8192	Down	0.565	0.5675	Embedded	84	500.4ms	0.54
+clean, tiles 0.0025, 8192	Down	0.5675	0.57	Embedded	84	640.5ms	0.68
+clean, tiles 0.0025, 8192	Down	0.57	0.5725	Embedded	84	570.9ms	0.6
+clean, tiles 0.0025, 8192	Down	0.5725	0.575	Embedded	84	656.2ms	0.69
+clean, tiles 0.0025, 8192	Down	0.575	0.5775	Embedded	84	567.6ms	0.6
+clean, tiles 0.0025, 8192	Down	0.5775	0.58	Embedded	84	602.8ms	0.64
+clean, tiles 0.0025, 8192	Down	0.58	0.5825	Embedded	84	635.2ms	0.68
+clean, tiles 0.0025, 8192	Down	0.5825	0.585	Embedded	84	602.0ms	0.63
+clean, tiles 0.0025, 8192	Down	0.585	0.5875	Embedded	84	588.5ms	0.62
+clean, tiles 0.0025, 8192	Down	0.5875	0.59	Embedded	84	582.7ms	0.63
+clean, tiles 0.0025, 8192	Down	0.59	0.5925	Embedded	84	434.9ms	0.46
+clean, tiles 0.0025, 8192	Down	0.595	0.5975	Embedded	84	565.0ms	0.58
+clean, tiles 0.0025, 8192	Down	0.5925	0.595	Embedded	84	622.0ms	0.65
+clean, tiles 0.0025, 8192	Down	0.5975	0.6	Embedded	84	636.8ms	0.65
+clean, tiles 0.0025, 8192	Corner	0.4	0.4025	Embedded	246	625.3ms	0.65
+clean, tiles 0.0025, 8192	Corner	0.405	0.4075	Embedded	246	621.6ms	0.65
+clean, tiles 0.0025, 8192	Corner	0.4025	0.405	Embedded	246	657.9ms	0.69
+clean, tiles 0.0025, 8192	Corner	0.4075	0.41	Embedded	264	581.8ms	0.62
+clean, tiles 0.0025, 8192	Corner	0.41	0.4125	Embedded	288	736.7ms	0.76
+clean, tiles 0.0025, 8192	Corner	0.4125	0.415	Embedded	288	709.7ms	0.74
+clean, tiles 0.0025, 8192	Corner	0.415	0.4175	Embedded	290	821.2ms	0.86
+clean, tiles 0.0025, 8192	Corner	0.4175	0.42	Embedded	292	576.7ms	0.6
+clean, tiles 0.0025, 8192	Corner	0.4225	0.425	Embedded	308	275.7ms	0.29
+clean, tiles 0.0025, 8192	Corner	0.42	0.4225	Embedded	308	760.7ms	0.8
+clean, tiles 0.0025, 8192	Corner	0.425	0.4275	Embedded	308	240.7ms	0.25
+clean, tiles 0.0025, 8192	Corner	0.43	0.4325	Embedded	314	386.0ms	0.41
+clean, tiles 0.0025, 8192	Corner	0.4275	0.43	Embedded	304	680.5ms	0.7
+clean, tiles 0.0025, 8192	Corner	0.435	0.4375	Embedded	306	419.8ms	0.44
+clean, tiles 0.0025, 8192	Corner	0.4375	0.44	Embedded	182	246.4ms	0.26
+clean, tiles 0.0025, 8192	Corner	0.4325	0.435	Embedded	304	952.8ms	0.98
+clean, tiles 0.0025, 8192	Corner	0.4425	0.445	Embedded	182	218.6ms	0.23
+clean, tiles 0.0025, 8192	Corner	0.44	0.4425	Embedded	182	433.6ms	0.46
+clean, tiles 0.0025, 8192	Corner	0.445	0.4475	Embedded	182	469.9ms	0.5
+clean, tiles 0.0025, 8192	Corner	0.4475	0.45	Embedded	182	338.9ms	0.36
+clean, tiles 0.0025, 8192	Corner	0.45	0.4525	Embedded	182	654.9ms	0.68
+clean, tiles 0.0025, 8192	Corner	0.4525	0.455	Embedded	182	655.4ms	0.69
+clean, tiles 0.0025, 8192	Corner	0.455	0.4575	Embedded	182	618.0ms	0.65
+clean, tiles 0.0025, 8192	Corner	0.4575	0.46	Embedded	182	692.2ms	0.72
+clean, tiles 0.0025, 8192	Corner	0.4625	0.465	Embedded	182	576.9ms	0.61
+clean, tiles 0.0025, 8192	Corner	0.46	0.4625	Embedded	182	774.5ms	0.81
+clean, tiles 0.0025, 8192	Corner	0.465	0.4675	Embedded	182	582.6ms	0.61
+clean, tiles 0.0025, 8192	Corner	0.4675	0.47	Embedded	188	573.2ms	0.61
+clean, tiles 0.0025, 8192	Corner	0.47	0.4725	Embedded	188	610.6ms	0.65
+clean, tiles 0.0025, 8192	Corner	0.4725	0.475	Embedded	188	592.7ms	0.62
+clean, tiles 0.0025, 8192	Down	0.505	0.5075	killed (memory)	None		25.11
+clean, tiles 0.0025, 8192	Corner	0.475	0.4775	Embedded	184	644.1ms	0.68
+clean, tiles 0.0025, 8192	Corner	0.4775	0.48	Embedded	184	713.8ms	0.76
+clean, tiles 0.0025, 8192	Corner	0.48	0.4825	Embedded	184	364.4ms	0.39
+clean, tiles 0.0025, 8192	Corner	0.4875	0.49	Embedded	184	488.2ms	0.52
+clean, tiles 0.0025, 8192	Corner	0.4825	0.485	Embedded	184	773.9ms	0.82
+clean, tiles 0.0025, 8192	Corner	0.485	0.4875	Embedded	184	692.0ms	0.72
+clean, tiles 0.0025, 8192	Corner	0.49	0.4925	Embedded	196	352.4ms	0.37
+clean, tiles 0.0025, 8192	Corner	0.4925	0.495	Embedded	196	663.1ms	0.69
+clean, tiles 0.0025, 8192	Corner	0.495	0.4975	Embedded	196	663.2ms	0.69
+clean, tiles 0.0025, 8192	Corner	0.4975	0.5	Embedded	212	632.3ms	0.66
+clean, tiles 0.0025, 8192	Corner	0.5	0.5025	Embedded	212	556.9ms	0.59
+clean, tiles 0.0025, 8192	Corner	0.5025	0.505	Embedded	212	576.8ms	0.6
+clean, tiles 0.0025, 8192	Corner	0.505	0.5075	Embedded	212	511.7ms	0.53
+clean, tiles 0.0025, 8192	Corner	0.51	0.5125	Embedded	212	669.9ms	0.7
+clean, tiles 0.0025, 8192	Corner	0.5075	0.51	Embedded	212	768.1ms	0.79
+clean, tiles 0.0025, 8192	Corner	0.5125	0.515	Embedded	208	621.0ms	0.66
+clean, tiles 0.0025, 8192	Corner	0.515	0.5175	Embedded	208	594.1ms	0.63
+clean, tiles 0.0025, 8192	Corner	0.5175	0.52	Embedded	202	672.4ms	0.71
+clean, tiles 0.0025, 8192	Corner	0.52	0.5225	Embedded	198	626.9ms	0.66
+clean, tiles 0.0025, 8192	Corner	0.5275	0.53	Embedded	192	534.2ms	0.57
+clean, tiles 0.0025, 8192	Corner	0.5225	0.525	Embedded	192	775.0ms	0.81
+clean, tiles 0.0025, 8192	Corner	0.525	0.5275	Embedded	192	740.1ms	0.78
+clean, tiles 0.0025, 8192	Corner	0.53	0.5325	Embedded	192	620.0ms	0.63
+clean, tiles 0.0025, 8192	Corner	0.5325	0.535	Embedded	192	557.4ms	0.6
+clean, tiles 0.0025, 8192	Corner	0.535	0.5375	Embedded	192	551.7ms	0.59
+clean, tiles 0.0025, 8192	Corner	0.5375	0.54	Embedded	192	463.4ms	0.48
+clean, tiles 0.0025, 8192	Corner	0.54	0.5425	Embedded	192	473.0ms	0.5
+clean, tiles 0.0025, 8192	Corner	0.5425	0.545	Embedded	192	605.7ms	0.64
+clean, tiles 0.0025, 8192	Corner	0.5475	0.55	Embedded	192	578.9ms	0.61
+clean, tiles 0.0025, 8192	Corner	0.545	0.5475	Embedded	192	693.9ms	0.73
+clean, tiles 0.0025, 8192	Corner	0.55	0.5525	Embedded	192	608.2ms	0.63
+clean, tiles 0.0025, 8192	Corner	0.555	0.5575	Embedded	200	525.7ms	0.55
+clean, tiles 0.0025, 8192	Corner	0.5525	0.555	Embedded	192	611.8ms	0.64
+clean, tiles 0.0025, 8192	Corner	0.5575	0.56	Embedded	200	694.2ms	0.72
+clean, tiles 0.0025, 8192	Corner	0.5625	0.565	Embedded	200	613.4ms	0.65
+clean, tiles 0.0025, 8192	Corner	0.56	0.5625	Embedded	200	723.0ms	0.76
+clean, tiles 0.0025, 8192	Corner	0.565	0.5675	Embedded	200	774.3ms	0.82
+clean, tiles 0.0025, 8192	Corner	0.57	0.5725	Embedded	200	634.8ms	0.68
+clean, tiles 0.0025, 8192	Corner	0.5675	0.57	Embedded	200	777.7ms	0.81
+clean, tiles 0.0025, 8192	Corner	0.5725	0.575	Embedded	200	568.9ms	0.6
+clean, tiles 0.0025, 8192	Corner	0.575	0.5775	Embedded	200	613.2ms	0.63
+clean, tiles 0.0025, 8192	Corner	0.5775	0.58	Embedded	200	694.2ms	0.72
+clean, tiles 0.0025, 8192	Corner	0.58	0.5825	Embedded	218	606.5ms	0.64
+clean, tiles 0.0025, 8192	Corner	0.5825	0.585	Embedded	218	800.5ms	0.83
+clean, tiles 0.0025, 8192	Corner	0.585	0.5875	Embedded	212	658.2ms	0.69
+clean, tiles 0.0025, 8192	Corner	0.5875	0.59	Embedded	220	726.4ms	0.76
+clean, tiles 0.0025, 8192	Corner	0.59	0.5925	Embedded	220	641.5ms	0.67
+clean, tiles 0.0025, 8192	Corner	0.5925	0.595	Embedded	216	754.6ms	0.78
+clean, tiles 0.0025, 8192	Corner	0.595	0.5975	Embedded	218	498.8ms	0.52
+clean, tiles 0.0025, 8192	Right	0.4	0.4025	Embedded	128	244.4ms	0.27
+clean, tiles 0.0025, 8192	Corner	0.5975	0.6	Embedded	218	643.2ms	0.68
+clean, tiles 0.0025, 8192	Right	0.405	0.4075	Embedded	128	371.7ms	0.39
+clean, tiles 0.0025, 8192	Right	0.4025	0.405	Embedded	128	729.0ms	0.75
+clean, tiles 0.0025, 8192	Right	0.4075	0.41	Embedded	128	636.8ms	0.67
+clean, tiles 0.0025, 8192	Right	0.41	0.4125	Embedded	120	685.7ms	0.72
+clean, tiles 0.0025, 8192	Right	0.4125	0.415	Embedded	120	625.7ms	0.66
+clean, tiles 0.0025, 8192	Right	0.415	0.4175	Embedded	120	540.3ms	0.58
+clean, tiles 0.0025, 8192	Right	0.4175	0.42	Embedded	120	632.3ms	0.67
+clean, tiles 0.0025, 8192	Right	0.42	0.4225	Embedded	120	669.1ms	0.7
+clean, tiles 0.0025, 8192	Right	0.4225	0.425	Embedded	120	682.9ms	0.71
+clean, tiles 0.0025, 8192	Right	0.425	0.4275	Embedded	120	653.5ms	0.68
+clean, tiles 0.0025, 8192	Right	0.4275	0.43	Embedded	120	656.3ms	0.69
+clean, tiles 0.0025, 8192	Right	0.43	0.4325	Embedded	120	713.9ms	0.76
+clean, tiles 0.0025, 8192	Right	0.4325	0.435	Embedded	120	615.0ms	0.65
+clean, tiles 0.0025, 8192	Right	0.435	0.4375	Embedded	120	652.7ms	0.69
+clean, tiles 0.0025, 8192	Right	0.4375	0.44	Embedded	120	597.6ms	0.64
+clean, tiles 0.0025, 8192	Right	0.44	0.4425	Embedded	120	585.2ms	0.62
+clean, tiles 0.0025, 8192	Right	0.4425	0.445	Embedded	120	455.6ms	0.49
+clean, tiles 0.0025, 8192	Right	0.445	0.4475	Embedded	120	482.7ms	0.51
+clean, tiles 0.0025, 8192	Right	0.45	0.4525	Embedded	120	522.9ms	0.56
+clean, tiles 0.0025, 8192	Right	0.4475	0.45	Embedded	120	669.7ms	0.7
+clean, tiles 0.0025, 8192	Right	0.4525	0.455	Embedded	120	503.0ms	0.53
+clean, tiles 0.0025, 8192	Right	0.455	0.4575	Embedded	120	740.4ms	0.78
+clean, tiles 0.0025, 8192	Right	0.4575	0.46	Embedded	120	665.0ms	0.72
+clean, tiles 0.0025, 8192	Right	0.46	0.4625	Embedded	120	477.9ms	0.5
+clean, tiles 0.0025, 8192	Right	0.4675	0.47	Embedded	120	268.8ms	0.29
+clean, tiles 0.0025, 8192	Right	0.4625	0.465	Embedded	120	583.2ms	0.62
+clean, tiles 0.0025, 8192	Right	0.465	0.4675	Embedded	120	704.0ms	0.74
+clean, tiles 0.0025, 8192	Right	0.47	0.4725	Embedded	120	772.3ms	0.8
+clean, tiles 0.0025, 8192	Right	0.4725	0.475	Embedded	120	597.9ms	0.63
+clean, tiles 0.0025, 8192	Right	0.475	0.4775	Embedded	120	722.8ms	0.75
+clean, tiles 0.0025, 8192	Right	0.4775	0.48	Embedded	120	440.2ms	0.47
+clean, tiles 0.0025, 8192	Right	0.48	0.4825	Embedded	120	645.1ms	0.68
+clean, tiles 0.0025, 8192	Right	0.485	0.4875	Embedded	128	303.4ms	0.32
+clean, tiles 0.0025, 8192	Right	0.4825	0.485	Embedded	120	591.3ms	0.63
+clean, tiles 0.0025, 8192	Right	0.49	0.4925	Embedded	128	346.2ms	0.36
+clean, tiles 0.0025, 8192	Right	0.4875	0.49	Embedded	128	609.2ms	0.63
+clean, tiles 0.0025, 8192	Right	0.4925	0.495	Embedded	128	612.6ms	0.64
+clean, tiles 0.0025, 8192	Right	0.495	0.4975	Embedded	156	658.0ms	0.7
+clean, tiles 0.0025, 8192	Right	0.4975	0.5	Embedded	158	610.6ms	0.65
+clean, tiles 0.0025, 8192	Right	0.5	0.5025	Embedded	176	379.3ms	0.43
+clean, tiles 0.0025, 8192	Right	0.5025	0.505	Embedded	170	600.8ms	0.62
+clean, tiles 0.0025, 8192	Right	0.505	0.5075	Embedded	170	608.9ms	0.65
+clean, tiles 0.0025, 8192	Right	0.5075	0.51	Embedded	170	669.8ms	0.71
+clean, tiles 0.0025, 8192	Right	0.51	0.5125	Embedded	170	612.1ms	0.65
+clean, tiles 0.0025, 8192	Right	0.5125	0.515	Embedded	170	637.2ms	0.67
+clean, tiles 0.0025, 8192	Right	0.515	0.5175	Embedded	170	707.2ms	0.74
+clean, tiles 0.0025, 8192	Right	0.5175	0.52	Embedded	170	663.1ms	0.69
+clean, tiles 0.0025, 8192	Right	0.5225	0.525	Embedded	170	442.9ms	0.47
+clean, tiles 0.0025, 8192	Right	0.52	0.5225	Embedded	170	650.7ms	0.68
+clean, tiles 0.0025, 8192	Right	0.525	0.5275	Embedded	274	668.6ms	0.69
+clean, tiles 0.0025, 8192	Right	0.53	0.5325	Embedded	288	665.5ms	0.7
+clean, tiles 0.0025, 8192	Right	0.5275	0.53	Embedded	274	767.8ms	0.81
+clean, tiles 0.0025, 8192	Right	0.5325	0.535	Embedded	320	809.7ms	0.84
+clean, tiles 0.0025, 8192	Right	0.535	0.5375	Embedded	338	800.2ms	0.82
+clean, tiles 0.0025, 8192	Right	0.5375	0.54	Embedded	338	811.9ms	0.83
+clean, tiles 0.0025, 8192	Right	0.5425	0.545	Embedded	338	592.7ms	0.62
+clean, tiles 0.0025, 8192	Right	0.54	0.5425	Embedded	346	825.1ms	0.85
+clean, tiles 0.0025, 8192	Right	0.545	0.5475	Embedded	356	679.5ms	0.71
+clean, tiles 0.0025, 8192	Right	0.5475	0.55	Embedded	408	747.7ms	0.79
+clean, tiles 0.0025, 8192	Right	0.55	0.5525	Embedded	452	842.3ms	0.87
+clean, tiles 0.0025, 8192	Right	0.5525	0.555	Embedded	432	729.9ms	0.76
+clean, tiles 0.0025, 8192	Right	0.5575	0.56	Pairs 1v1/7v1	8161	9.3s	9.28
+clean, tiles 0.0025, 8192	Right	0.56	0.5625	Pairs 2v1/7v1	8161	9.9s	9.92
+clean, tiles 0.0025, 8192	Right	0.555	0.5575	Pairs 2v1/7v1	8161	10.6s	10.59
+clean, tiles 0.0025, 8192	Right	0.565	0.5675	Embedded	220	690.6ms	0.72
+clean, tiles 0.0025, 8192	Right	0.5675	0.57	Embedded	182	540.6ms	0.57
+clean, tiles 0.0025, 8192	Right	0.57	0.5725	Embedded	176	536.5ms	0.56
+clean, tiles 0.0025, 8192	Right	0.5725	0.575	Embedded	176	503.6ms	0.53
+clean, tiles 0.0025, 8192	Right	0.575	0.5775	Embedded	176	493.7ms	0.52
+clean, tiles 0.0025, 8192	Right	0.5775	0.58	Embedded	176	430.5ms	0.45
+clean, tiles 0.0025, 8192	Right	0.58	0.5825	Embedded	176	381.4ms	0.41
+clean, tiles 0.0025, 8192	Right	0.5825	0.585	Embedded	176	554.1ms	0.58
+clean, tiles 0.0025, 8192	Right	0.585	0.5875	Embedded	168	658.4ms	0.7
+clean, tiles 0.0025, 8192	Right	0.5875	0.59	Embedded	164	536.7ms	0.57
+clean, tiles 0.0025, 8192	Right	0.5925	0.595	Embedded	164	234.1ms	0.26
+clean, tiles 0.0025, 8192	Right	0.59	0.5925	Embedded	164	855.6ms	0.89
+clean, tiles 0.0025, 8192	Right	0.595	0.5975	Embedded	164	373.3ms	0.4
+clean, tiles 0.0025, 8192	Right	0.5975	0.6	Embedded	164	431.3ms	0.46
+clean, tiles 0.0025, 8192	Right	0.5625	0.565	Pairs 1v1/7v1	8161	10.3s	10.29
+clean, tiles 0.001 (partial), 8192	Down	0.401	0.402	Embedded	100	362.3ms	0.38
+clean, tiles 0.001 (partial), 8192	Down	0.4	0.401	Embedded	100	396.3ms	0.44
+clean, tiles 0.001 (partial), 8192	Down	0.402	0.403	Embedded	100	483.2ms	0.55
+clean, tiles 0.001 (partial), 8192	Down	0.403	0.404	Embedded	100	387.3ms	0.42
+clean, tiles 0.001 (partial), 8192	Down	0.404	0.405	Embedded	100	362.3ms	0.39
+clean, tiles 0.001 (partial), 8192	Down	0.407	0.408	Embedded	100	173.5ms	0.18
+clean, tiles 0.001 (partial), 8192	Down	0.405	0.406	Embedded	100	713.3ms	0.74
+clean, tiles 0.001 (partial), 8192	Down	0.406	0.407	Embedded	100	557.4ms	0.58
+clean, tiles 0.001 (partial), 8192	Down	0.408	0.409	Embedded	100	454.3ms	0.47
+clean, tiles 0.001 (partial), 8192	Down	0.409	0.41	Embedded	100	684.6ms	0.72
+clean, tiles 0.001 (partial), 8192	Down	0.411	0.412	Embedded	100	524.8ms	0.56
+clean, tiles 0.001 (partial), 8192	Down	0.41	0.411	Embedded	100	635.4ms	0.68
+clean, tiles 0.001 (partial), 8192	Down	0.413	0.414	Embedded	100	466.7ms	0.49
+clean, tiles 0.001 (partial), 8192	Down	0.412	0.413	Embedded	100	800.6ms	0.85
+clean, tiles 0.001 (partial), 8192	Down	0.414	0.415	Embedded	100	788.3ms	0.83
+clean, tiles 0.001 (partial), 8192	Down	0.415	0.416	Embedded	100	556.4ms	0.58
+clean, tiles 0.001 (partial), 8192	Down	0.416	0.417	Embedded	100	675.7ms	0.71
+clean, tiles 0.001 (partial), 8192	Down	0.417	0.418	Embedded	100	763.3ms	0.82
+clean, tiles 0.001 (partial), 8192	Down	0.418	0.419	Embedded	100	706.6ms	0.75
+clean, tiles 0.001 (partial), 8192	Down	0.419	0.42	Embedded	100	675.7ms	0.72
+clean, tiles 0.001 (partial), 8192	Down	0.421	0.422	Embedded	100	566.3ms	0.6
+clean, tiles 0.001 (partial), 8192	Down	0.42	0.421	Embedded	100	781.6ms	0.83
+clean, tiles 0.001 (partial), 8192	Down	0.423	0.424	Embedded	100	328.1ms	0.35
+clean, tiles 0.001 (partial), 8192	Down	0.422	0.423	Embedded	100	853.3ms	0.89
+clean, tiles 0.001 (partial), 8192	Down	0.424	0.425	Embedded	100	794.3ms	0.83
+clean, tiles 0.001 (partial), 8192	Down	0.425	0.426	Embedded	100	719.4ms	0.77
+clean, tiles 0.001 (partial), 8192	Down	0.426	0.427	Embedded	100	610.9ms	0.64
+clean, tiles 0.001 (partial), 8192	Down	0.427	0.428	Embedded	100	765.7ms	0.81
+clean, tiles 0.001 (partial), 8192	Down	0.428	0.429	Embedded	100	716.0ms	0.74
+clean, tiles 0.001 (partial), 8192	Down	0.429	0.43	Embedded	100	530.9ms	0.56
+clean, tiles 0.001 (partial), 8192	Down	0.431	0.432	Embedded	100	613.5ms	0.65
+clean, tiles 0.001 (partial), 8192	Down	0.43	0.431	Embedded	100	757.8ms	0.8
+clean, tiles 0.001 (partial), 8192	Down	0.432	0.433	Embedded	100	743.7ms	0.79
+clean, tiles 0.001 (partial), 8192	Down	0.434	0.435	Embedded	102	738.7ms	0.77
+clean, tiles 0.001 (partial), 8192	Down	0.433	0.434	Embedded	100	774.2ms	0.8
+clean, tiles 0.001 (partial), 8192	Down	0.435	0.436	Embedded	102	795.6ms	0.83
+clean, tiles 0.001 (partial), 8192	Down	0.437	0.438	Embedded	102	708.4ms	0.74
+clean, tiles 0.001 (partial), 8192	Down	0.436	0.437	Embedded	102	817.6ms	0.86
+clean, tiles 0.001 (partial), 8192	Down	0.438	0.439	Embedded	102	711.9ms	0.74
+clean, tiles 0.001 (partial), 8192	Down	0.439	0.44	Embedded	102	769.0ms	0.81
+clean, tiles 0.001 (partial), 8192	Down	0.44	0.441	Embedded	104	741.2ms	0.77
+clean, tiles 0.001 (partial), 8192	Down	0.441	0.442	Embedded	104	636.5ms	0.67
+clean, tiles 0.001 (partial), 8192	Down	0.442	0.443	Embedded	104	730.2ms	0.78
+clean, tiles 0.001 (partial), 8192	Down	0.443	0.444	Embedded	104	732.0ms	0.76
+clean, tiles 0.001 (partial), 8192	Down	0.444	0.445	Embedded	104	745.3ms	0.78
+clean, tiles 0.001 (partial), 8192	Down	0.447	0.448	Embedded	104	607.7ms	0.64
+clean, tiles 0.001 (partial), 8192	Down	0.445	0.446	Embedded	104	853.5ms	0.89
+clean, tiles 0.001 (partial), 8192	Down	0.446	0.447	Embedded	104	829.7ms	0.87
+clean, tiles 0.001 (partial), 8192	Down	0.448	0.449	Embedded	104	599.8ms	0.63
+clean, tiles 0.001 (partial), 8192	Down	0.449	0.45	Embedded	104	719.6ms	0.75
+clean, tiles 0.001 (partial), 8192	Down	0.45	0.451	Embedded	104	904.1ms	0.93
+clean, tiles 0.001 (partial), 8192	Down	0.451	0.452	Embedded	104	776.2ms	0.8
+clean, tiles 0.001 (partial), 8192	Down	0.452	0.453	Embedded	104	621.3ms	0.65
+clean, tiles 0.001 (partial), 8192	Down	0.453	0.454	Embedded	104	464.8ms	0.51
+clean, tiles 0.001 (partial), 8192	Down	0.454	0.455	Embedded	104	687.8ms	0.75
+clean, tiles 0.001 (partial), 8192	Down	0.456	0.457	Embedded	104	560.5ms	0.61
+clean, tiles 0.001 (partial), 8192	Down	0.455	0.456	Embedded	104	677.8ms	0.7
+clean, tiles 0.001 (partial), 8192	Down	0.458	0.459	Embedded	104	524.5ms	0.56
+clean, tiles 0.001 (partial), 8192	Down	0.459	0.46	Embedded	104	517.2ms	0.54
+clean, tiles 0.001 (partial), 8192	Down	0.457	0.458	Embedded	104	696.8ms	0.75
+clean, tiles 0.001 (partial), 8192	Down	0.461	0.462	Embedded	104	549.0ms	0.59
+clean, tiles 0.001 (partial), 8192	Down	0.46	0.461	Embedded	104	652.1ms	0.7
+clean, tiles 0.001 (partial), 8192	Down	0.462	0.463	Embedded	104	605.6ms	0.65
+clean, tiles 0.001 (partial), 8192	Down	0.463	0.464	Embedded	104	639.7ms	0.69
+clean, tiles 0.001 (partial), 8192	Down	0.464	0.465	Embedded	104	561.0ms	0.59
+clean, tiles 0.001 (partial), 8192	Down	0.465	0.466	Embedded	104	649.7ms	0.68
+clean, tiles 0.001 (partial), 8192	Down	0.467	0.468	Embedded	104	478.8ms	0.5
+clean, tiles 0.001 (partial), 8192	Down	0.466	0.467	Embedded	104	721.0ms	0.76
+clean, tiles 0.001 (partial), 8192	Down	0.468	0.469	Embedded	104	656.5ms	0.69
+clean, tiles 0.001 (partial), 8192	Down	0.469	0.47	Embedded	104	651.3ms	0.69
+clean, tiles 0.001 (partial), 8192	Down	0.471	0.472	Embedded	104	651.1ms	0.67
+clean, tiles 0.001 (partial), 8192	Down	0.47	0.471	Embedded	104	749.5ms	0.79
+clean, tiles 0.001 (partial), 8192	Down	0.472	0.473	Embedded	104	748.1ms	0.78
+clean, tiles 0.001 (partial), 8192	Down	0.473	0.474	Embedded	104	733.7ms	0.76
+clean, tiles 0.001 (partial), 8192	Down	0.474	0.475	Embedded	104	724.4ms	0.77
+clean, tiles 0.001 (partial), 8192	Down	0.475	0.476	Embedded	104	687.0ms	0.73
+clean, tiles 0.001 (partial), 8192	Down	0.476	0.477	Embedded	104	638.0ms	0.67
+clean, tiles 0.001 (partial), 8192	Down	0.477	0.478	Embedded	104	645.5ms	0.67
+clean, tiles 0.001 (partial), 8192	Down	0.478	0.479	Embedded	104	796.1ms	0.83
+clean, tiles 0.001 (partial), 8192	Down	0.48	0.481	Embedded	104	544.3ms	0.56
+clean, tiles 0.001 (partial), 8192	Down	0.479	0.48	Embedded	104	848.2ms	0.88
+clean, tiles 0.001 (partial), 8192	Down	0.481	0.482	Embedded	104	485.1ms	0.54
+clean, tiles 0.001 (partial), 8192	Down	0.482	0.483	Embedded	104	667.5ms	0.7
+clean, tiles 0.001 (partial), 8192	Down	0.483	0.484	Embedded	104	776.0ms	0.83
+clean, tiles 0.001 (partial), 8192	Down	0.484	0.485	Embedded	104	862.7ms	0.92
+clean, tiles 0.001 (partial), 8192	Down	0.485	0.486	Embedded	104	870.3ms	0.91
+clean, tiles 0.001 (partial), 8192	Down	0.486	0.487	Embedded	104	490.9ms	0.53
+clean, tiles 0.001 (partial), 8192	Down	0.487	0.488	Embedded	104	656.8ms	0.7
+clean, tiles 0.001 (partial), 8192	Down	0.488	0.489	Embedded	104	623.0ms	0.67
+clean, tiles 0.001 (partial), 8192	Down	0.489	0.49	Embedded	104	827.0ms	0.86
+clean, tiles 0.001 (partial), 8192	Down	0.491	0.492	Embedded	104	592.8ms	0.6
+clean, tiles 0.001 (partial), 8192	Down	0.49	0.491	Embedded	104	797.1ms	0.84
+clean, tiles 0.001 (partial), 8192	Down	0.492	0.493	Embedded	104	765.8ms	0.82
+clean, tiles 0.001 (partial), 8192	Down	0.493	0.494	Embedded	104	824.5ms	0.88
+clean, tiles 0.001 (partial), 8192	Down	0.494	0.495	Embedded	104	868.6ms	0.89
+clean, tiles 0.001 (partial), 8192	Down	0.495	0.496	Embedded	104	666.0ms	0.71
+clean, tiles 0.001 (partial), 8192	Down	0.496	0.497	Embedded	104	603.5ms	0.66
+clean, tiles 0.001 (partial), 8192	Down	0.497	0.498	Embedded	104	888.7ms	0.94
+clean, tiles 0.001 (partial), 8192	Down	0.5	0.501	Embedded	108	677.4ms	0.71
+clean, tiles 0.001 (partial), 8192	Down	0.499	0.5	Pairs 1v1/7v1	8162	14.4s	14.45
+clean, tiles 0.001 (partial), 8192	Down	0.501	0.502	Pairs 2v1/7v1	8162	20.0s	20.05
+clean, tiles 0.001 (partial), 8192	Down	0.503	0.504	Embedded	86	603.8ms	0.64
+clean, tiles 0.001 (partial), 8192	Down	0.504	0.505	Embedded	86	612.7ms	0.64
+clean, tiles 0.001 (partial), 8192	Down	0.505	0.506	Embedded	84	611.7ms	0.65
+clean, tiles 0.001 (partial), 8192	Down	0.506	0.507	Embedded	84	712.0ms	0.74
+clean, tiles 0.001 (partial), 8192	Down	0.507	0.508	Embedded	84	706.7ms	0.74
+clean, tiles 0.001 (partial), 8192	Down	0.508	0.509	Embedded	84	743.0ms	0.78
+clean, tiles 0.001 (partial), 8192	Down	0.498	0.499	Pairs 1v1/7v1	8162	26.1s	26.1
+clean, tiles 0.001 (partial), 8192	Down	0.509	0.51	Embedded	84	751.5ms	0.79
+clean, tiles 0.001 (partial), 8192	Down	0.51	0.511	Embedded	84	778.0ms	0.81
+clean, tiles 0.001 (partial), 8192	Down	0.511	0.512	Embedded	84	744.7ms	0.78
+clean, tiles 0.001 (partial), 8192	Down	0.512	0.513	Embedded	84	800.1ms	0.83
+clean, tiles 0.001 (partial), 8192	Down	0.513	0.514	Embedded	84	749.8ms	0.78
+clean, tiles 0.001 (partial), 8192	Down	0.514	0.515	Embedded	84	718.7ms	0.76
+clean, tiles 0.001 (partial), 8192	Down	0.515	0.516	Embedded	84	718.3ms	0.75
+clean, tiles 0.001 (partial), 8192	Down	0.516	0.517	Embedded	84	728.8ms	0.76
+clean, tiles 0.001 (partial), 8192	Down	0.517	0.518	Embedded	84	699.5ms	0.74
+clean, tiles 0.001 (partial), 8192	Down	0.518	0.519	Embedded	84	683.7ms	0.73
+clean, tiles 0.001 (partial), 8192	Down	0.519	0.52	Embedded	84	711.6ms	0.75
+clean, tiles 0.001 (partial), 8192	Down	0.52	0.521	Embedded	84	725.2ms	0.75
+clean, tiles 0.001 (partial), 8192	Down	0.521	0.522	Embedded	84	690.5ms	0.73
+clean, tiles 0.001 (partial), 8192	Down	0.522	0.523	Embedded	84	660.5ms	0.68
+clean, tiles 0.001 (partial), 8192	Down	0.523	0.524	Embedded	84	700.5ms	0.74
+clean, tiles 0.001 (partial), 8192	Down	0.524	0.525	Embedded	84	696.5ms	0.72
+clean, tiles 0.001 (partial), 8192	Down	0.525	0.526	Embedded	84	625.9ms	0.66
+clean, tiles 0.001 (partial), 8192	Down	0.526	0.527	Embedded	84	623.0ms	0.64
+clean, tiles 0.001 (partial), 8192	Down	0.527	0.528	Embedded	84	607.4ms	0.65
+clean, tiles 0.001 (partial), 8192	Down	0.528	0.529	Embedded	84	513.2ms	0.54
+clean, tiles 0.001 (partial), 8192	Down	0.529	0.53	Embedded	84	580.7ms	0.61
+clean, tiles 0.001 (partial), 8192	Down	0.53	0.531	Embedded	84	567.0ms	0.61
+clean, tiles 0.001 (partial), 8192	Down	0.531	0.532	Embedded	84	573.0ms	0.6
+clean, tiles 0.001 (partial), 8192	Down	0.532	0.533	Embedded	84	623.3ms	0.66
+clean, tiles 0.001 (partial), 8192	Down	0.533	0.534	Embedded	84	725.3ms	0.77
+clean, tiles 0.001 (partial), 8192	Down	0.534	0.535	Embedded	84	640.9ms	0.68
+clean, tiles 0.001 (partial), 8192	Down	0.536	0.537	Embedded	84	475.7ms	0.49
+clean, tiles 0.001 (partial), 8192	Down	0.535	0.536	Embedded	84	974.2ms	1.03
+clean, tiles 0.001 (partial), 8192	Down	0.537	0.538	Embedded	84	497.6ms	0.54
+clean, tiles 0.001 (partial), 8192	Down	0.538	0.539	Embedded	84	622.7ms	0.68
+clean, tiles 0.001 (partial), 8192	Down	0.539	0.54	Embedded	84	695.3ms	0.74
+clean, tiles 0.001 (partial), 8192	Down	0.54	0.541	Embedded	84	455.5ms	0.5
+clean, tiles 0.001 (partial), 8192	Down	0.541	0.542	Embedded	84	680.6ms	0.74
+clean, tiles 0.001 (partial), 8192	Down	0.542	0.543	Embedded	84	821.9ms	0.86
+clean, tiles 0.001 (partial), 8192	Down	0.543	0.544	Embedded	84	746.6ms	0.79
+clean, tiles 0.001 (partial), 8192	Down	0.544	0.545	Embedded	84	898.1ms	0.93
+clean, tiles 0.001 (partial), 8192	Down	0.545	0.546	Embedded	84	768.9ms	0.83
+clean, tiles 0.001 (partial), 8192	Down	0.546	0.547	Embedded	84	769.0ms	0.82
+clean, tiles 0.001 (partial), 8192	Down	0.547	0.548	Embedded	84	677.8ms	0.72
+clean, tiles 0.001 (partial), 8192	Down	0.548	0.549	Embedded	84	736.7ms	0.78
+clean, tiles 0.001 (partial), 8192	Down	0.549	0.55	Embedded	84	771.7ms	0.81
+clean, tiles 0.001 (partial), 8192	Down	0.55	0.551	Embedded	84	805.9ms	0.86
+clean, tiles 0.001 (partial), 8192	Down	0.551	0.552	Embedded	84	773.4ms	0.84
+clean, tiles 0.001 (partial), 8192	Down	0.552	0.553	Embedded	84	622.6ms	0.67
+clean, tiles 0.001 (partial), 8192	Down	0.553	0.554	Embedded	84	770.7ms	0.82
+clean, tiles 0.001 (partial), 8192	Down	0.554	0.555	Embedded	84	826.7ms	0.87
+clean, tiles 0.001 (partial), 8192	Down	0.555	0.556	Embedded	84	759.4ms	0.82
+clean, tiles 0.001 (partial), 8192	Down	0.556	0.557	Embedded	84	730.2ms	0.78
+clean, tiles 0.001 (partial), 8192	Down	0.557	0.558	Embedded	84	686.7ms	0.74
+clean, tiles 0.001 (partial), 8192	Down	0.558	0.559	Embedded	84	715.2ms	0.77
+clean, tiles 0.001 (partial), 8192	Down	0.559	0.56	Embedded	84	778.4ms	0.82
+clean, tiles 0.001 (partial), 8192	Down	0.502	0.503	timeout	None		30.37
+clean, tiles 0.001 (partial), 8192	Down	0.56	0.561	Embedded	84	820.2ms	0.85
+clean, tiles 0.001 (partial), 8192	Down	0.561	0.562	Embedded	84	787.7ms	0.83
+clean, tiles 0.001 (partial), 8192	Down	0.562	0.563	Embedded	84	809.1ms	0.84
+clean, tiles 0.001 (partial), 8192	Down	0.563	0.564	Embedded	84	797.8ms	0.85
+clean, tiles 0.001 (partial), 8192	Down	0.564	0.565	Embedded	84	784.0ms	0.82
+clean, tiles 0.001 (partial), 8192	Down	0.565	0.566	Embedded	84	749.9ms	0.83
+clean, tiles 0.001 (partial), 8192	Down	0.566	0.567	Embedded	84	804.9ms	0.87
+clean, tiles 0.001 (partial), 8192	Down	0.567	0.568	Embedded	84	841.9ms	0.89
+clean, tiles 0.001 (partial), 8192	Down	0.568	0.569	Embedded	84	795.2ms	0.84
+clean, tiles 0.001 (partial), 8192	Down	0.569	0.57	Embedded	84	698.9ms	0.75
+clean, tiles 0.001 (partial), 8192	Down	0.57	0.571	Embedded	84	855.0ms	0.88
+clean, tiles 0.001 (partial), 8192	Down	0.571	0.572	Embedded	84	835.2ms	0.88
+clean, tiles 0.001 (partial), 8192	Down	0.572	0.573	Embedded	84	729.0ms	0.76
+clean, tiles 0.001 (partial), 8192	Down	0.573	0.574	Embedded	84	785.1ms	0.82
+clean, tiles 0.001 (partial), 8192	Down	0.574	0.575	Embedded	84	745.3ms	0.81
+clean, tiles 0.001 (partial), 8192	Down	0.575	0.576	Embedded	84	683.9ms	0.73
+clean, tiles 0.001 (partial), 8192	Down	0.576	0.577	Embedded	84	398.7ms	0.43
+clean, tiles 0.001 (partial), 8192	Down	0.577	0.578	Embedded	84	556.6ms	0.58
+clean, tiles 0.001 (partial), 8192	Down	0.578	0.579	Embedded	84	556.1ms	0.59
+clean, tiles 0.001 (partial), 8192	Down	0.579	0.58	Embedded	84	566.9ms	0.59
+clean, tiles 0.001 (partial), 8192	Down	0.58	0.581	Embedded	84	484.5ms	0.5
+clean, tiles 0.001 (partial), 8192	Down	0.581	0.582	Embedded	84	604.1ms	0.64
+clean, tiles 0.001 (partial), 8192	Down	0.582	0.583	Embedded	84	452.2ms	0.47
+clean, tiles 0.001 (partial), 8192	Down	0.585	0.586	Embedded	84	181.1ms	0.19
+clean, tiles 0.001 (partial), 8192	Down	0.584	0.585	Embedded	84	560.4ms	0.59
+clean, tiles 0.001 (partial), 8192	Down	0.583	0.584	Embedded	84	896.2ms	0.93
+clean, tiles 0.001 (partial), 8192	Down	0.586	0.587	Embedded	84	498.6ms	0.53
+clean, tiles 0.001 (partial), 8192	Down	0.587	0.588	Embedded	84	532.1ms	0.55
+clean, tiles 0.001 (partial), 8192	Down	0.588	0.589	Embedded	84	431.2ms	0.47
+clean, tiles 0.001 (partial), 8192	Down	0.591	0.592	Embedded	84	344.6ms	0.39
+clean, tiles 0.001 (partial), 8192	Down	0.589	0.59	Embedded	84	794.0ms	0.87
+clean, tiles 0.001 (partial), 8192	Down	0.59	0.591	Embedded	84	645.2ms	0.68
+clean, tiles 0.001 (partial), 8192	Down	0.592	0.593	Embedded	84	470.7ms	0.52
+clean, tiles 0.001 (partial), 8192	Down	0.593	0.594	Embedded	84	438.5ms	0.48
+clean, tiles 0.001 (partial), 8192	Down	0.594	0.595	Embedded	84	752.7ms	0.79
+clean, tiles 0.001 (partial), 8192	Down	0.595	0.596	Embedded	84	467.4ms	0.5
+clean, tiles 0.001 (partial), 8192	Down	0.596	0.597	Embedded	84	643.3ms	0.67
+clean, tiles 0.001 (partial), 8192	Down	0.597	0.598	Embedded	84	488.5ms	0.53
+clean, tiles 0.001 (partial), 8192	Down	0.598	0.599	Embedded	84	661.0ms	0.69
+clean, tiles 0.001 (partial), 8192	Down	0.599	0.6	Embedded	84	657.5ms	0.69
+clean, tiles 0.001 (partial), 8192	Corner	0.4	0.401	Embedded	248	869.9ms	0.9
+clean, tiles 0.001 (partial), 8192	Corner	0.401	0.402	Embedded	248	789.6ms	0.81
+clean, tiles 0.001 (partial), 8192	Corner	0.402	0.403	Embedded	248	684.5ms	0.71
+clean, tiles 0.001 (partial), 8192	Corner	0.404	0.405	Embedded	258	450.8ms	0.48
+clean, tiles 0.001 (partial), 8192	Corner	0.403	0.404	Embedded	258	687.0ms	0.72
+clean, tiles 0.001 (partial), 8192	Corner	0.405	0.406	Embedded	256	695.0ms	0.72
+clean, tiles 0.001 (partial), 8192	Corner	0.406	0.407	Embedded	258	361.6ms	0.4
+clean, tiles 0.001 (partial), 8192	Corner	0.407	0.408	Embedded	254	666.5ms	0.7
+clean, tiles 0.001 (partial), 8192	Corner	0.408	0.409	Embedded	254	600.4ms	0.62
+clean, tiles 0.001 (partial), 8192	Corner	0.409	0.41	Embedded	254	575.7ms	0.6
+clean, tiles 0.001 (partial), 8192	Corner	0.41	0.411	Embedded	254	770.4ms	0.81
+clean, tiles 0.001 (partial), 8192	Corner	0.412	0.413	Embedded	282	632.9ms	0.66
+clean, tiles 0.001 (partial), 8192	Corner	0.411	0.412	Embedded	262	829.6ms	0.85
+clean, tiles 0.001 (partial), 8192	Corner	0.413	0.414	Embedded	282	550.1ms	0.58
+clean, tiles 0.001 (partial), 8192	Corner	0.415	0.416	Embedded	288	589.0ms	0.62
+clean, tiles 0.001 (partial), 8192	Corner	0.414	0.415	Embedded	282	796.3ms	0.82
+clean, tiles 0.001 (partial), 8192	Corner	0.416	0.417	Embedded	288	461.4ms	0.48
+clean, tiles 0.001 (partial), 8192	Corner	0.417	0.418	Embedded	292	504.1ms	0.52
+clean, tiles 0.001 (partial), 8192	Corner	0.418	0.419	Embedded	304	689.4ms	0.72
+clean, tiles 0.001 (partial), 8192	Corner	0.42	0.421	Embedded	296	546.4ms	0.56
+clean, tiles 0.001 (partial), 8192	Corner	0.419	0.42	Embedded	306	818.1ms	0.84
+clean, tiles 0.001 (partial), 8192	Corner	0.421	0.422	Embedded	296	815.7ms	0.84
+clean, tiles 0.001 (partial), 8192	Corner	0.423	0.424	Embedded	286	731.7ms	0.77
+clean, tiles 0.001 (partial), 8192	Corner	0.422	0.423	Embedded	290	853.7ms	0.89
+clean, tiles 0.001 (partial), 8192	Corner	0.424	0.425	Embedded	286	624.5ms	0.65
+clean, tiles 0.001 (partial), 8192	Corner	0.427	0.428	Embedded	286	312.5ms	0.33
+clean, tiles 0.001 (partial), 8192	Corner	0.425	0.426	Embedded	286	737.9ms	0.77
+clean, tiles 0.001 (partial), 8192	Corner	0.426	0.427	Embedded	286	831.1ms	0.86
+clean, tiles 0.001 (partial), 8192	Corner	0.429	0.43	Embedded	288	531.0ms	0.57
+clean, tiles 0.001 (partial), 8192	Corner	0.428	0.429	Embedded	286	854.4ms	0.88
+clean, tiles 0.001 (partial), 8192	Corner	0.43	0.431	Embedded	288	846.4ms	0.87
+clean, tiles 0.001 (partial), 8192	Corner	0.431	0.432	Embedded	292	652.0ms	0.67
+clean, tiles 0.001 (partial), 8192	Corner	0.432	0.433	Embedded	300	924.9ms	0.96
+clean, tiles 0.001 (partial), 8192	Corner	0.433	0.434	Embedded	300	679.6ms	0.72
+clean, tiles 0.001 (partial), 8192	Corner	0.434	0.435	Embedded	300	868.2ms	0.91
+clean, tiles 0.001 (partial), 8192	Corner	0.436	0.437	Embedded	316	459.9ms	0.49
+clean, tiles 0.001 (partial), 8192	Corner	0.437	0.438	Embedded	182	322.1ms	0.36
+clean, tiles 0.001 (partial), 8192	Corner	0.435	0.436	Embedded	316	776.1ms	0.82
+clean, tiles 0.001 (partial), 8192	Corner	0.439	0.44	Embedded	182	522.7ms	0.54
+clean, tiles 0.001 (partial), 8192	Corner	0.438	0.439	Embedded	182	831.0ms	0.86
+clean, tiles 0.001 (partial), 8192	Corner	0.44	0.441	Embedded	182	683.1ms	0.72
+clean, tiles 0.001 (partial), 8192	Corner	0.441	0.442	Embedded	182	443.4ms	0.47
+clean, tiles 0.001 (partial), 8192	Corner	0.442	0.443	Embedded	182	502.9ms	0.54
+clean, tiles 0.001 (partial), 8192	Corner	0.443	0.444	Embedded	182	658.0ms	0.7
+clean, tiles 0.001 (partial), 8192	Corner	0.445	0.446	Embedded	182	488.7ms	0.51
+clean, tiles 0.001 (partial), 8192	Corner	0.444	0.445	Embedded	182	860.4ms	0.9
+clean, tiles 0.001 (partial), 8192	Corner	0.446	0.447	Embedded	182	713.0ms	0.75
+clean, tiles 0.001 (partial), 8192	Corner	0.447	0.448	Embedded	182	602.4ms	0.64
+clean, tiles 0.001 (partial), 8192	Corner	0.448	0.449	Embedded	182	656.9ms	0.7
+clean, tiles 0.001 (partial), 8192	Corner	0.449	0.45	Embedded	182	547.1ms	0.57
+clean, tiles 0.001 (partial), 8192	Corner	0.45	0.451	Embedded	182	621.2ms	0.66
+clean, tiles 0.001 (partial), 8192	Corner	0.452	0.453	Embedded	182	401.0ms	0.43
+clean, tiles 0.001 (partial), 8192	Corner	0.451	0.452	Embedded	182	649.9ms	0.67
+clean, tiles 0.001 (partial), 8192	Corner	0.453	0.454	Embedded	182	488.5ms	0.51
+clean, tiles 0.001 (partial), 8192	Corner	0.455	0.456	Embedded	182	413.4ms	0.43
+clean, tiles 0.001 (partial), 8192	Corner	0.454	0.455	Embedded	182	435.5ms	0.45
+clean, tiles 0.001 (partial), 8192	Corner	0.457	0.458	Embedded	182	281.3ms	0.3
+clean, tiles 0.001 (partial), 8192	Corner	0.456	0.457	Embedded	182	508.2ms	0.53
+clean, tiles 0.001 (partial), 8192	Corner	0.458	0.459	Embedded	182	658.6ms	0.68
+clean, tiles 0.001 (partial), 8192	Corner	0.459	0.46	Embedded	182	461.5ms	0.49
+clean, tiles 0.001 (partial), 8192	Corner	0.46	0.461	Embedded	182	604.7ms	0.62
+clean, tiles 0.001 (partial), 8192	Corner	0.461	0.462	Embedded	182	330.2ms	0.35
+clean, tiles 0.001 (partial), 8192	Corner	0.462	0.463	Embedded	182	407.4ms	0.44
+clean, tiles 0.001 (partial), 8192	Corner	0.464	0.465	Embedded	188	216.3ms	0.23
+clean, tiles 0.001 (partial), 8192	Corner	0.463	0.464	Embedded	182	540.2ms	0.56
+clean, tiles 0.001 (partial), 8192	Corner	0.466	0.467	Embedded	188	227.4ms	0.24
+clean, tiles 0.001 (partial), 8192	Corner	0.468	0.469	Embedded	184	217.2ms	0.25
+clean, tiles 0.001 (partial), 8192	Corner	0.469	0.47	Embedded	184	184.5ms	0.2
+clean, tiles 0.001 (partial), 8192	Corner	0.467	0.468	Embedded	184	516.6ms	0.54
+clean, tiles 0.001 (partial), 8192	Corner	0.465	0.466	Embedded	188	814.9ms	0.83
+clean, tiles 0.001 (partial), 8192	Corner	0.472	0.473	Embedded	184	440.3ms	0.46
+clean, tiles 0.001 (partial), 8192	Corner	0.47	0.471	Embedded	184	654.6ms	0.68
+clean, tiles 0.001 (partial), 8192	Corner	0.471	0.472	Embedded	184	632.9ms	0.66
+clean, tiles 0.001 (partial), 8192	Corner	0.473	0.474	Embedded	184	583.3ms	0.62
+clean, tiles 0.001 (partial), 8192	Corner	0.475	0.476	Embedded	184	545.7ms	0.58
+clean, tiles 0.001 (partial), 8192	Corner	0.474	0.475	Embedded	184	786.2ms	0.82
+clean, tiles 0.001 (partial), 8192	Corner	0.476	0.477	Embedded	184	678.9ms	0.7
+clean, tiles 0.001 (partial), 8192	Corner	0.477	0.478	Embedded	184	784.2ms	0.81
+clean, tiles 0.001 (partial), 8192	Corner	0.478	0.479	Embedded	184	681.2ms	0.71
+clean, tiles 0.001 (partial), 8192	Corner	0.48	0.481	Embedded	184	376.5ms	0.42
+clean, tiles 0.001 (partial), 8192	Corner	0.479	0.48	Embedded	184	761.6ms	0.78
+clean, tiles 0.001 (partial), 8192	Corner	0.481	0.482	Embedded	184	573.1ms	0.62
+clean, tiles 0.001 (partial), 8192	Corner	0.482	0.483	Embedded	184	528.1ms	0.55
+clean, tiles 0.001 (partial), 8192	Corner	0.484	0.485	Embedded	184	397.6ms	0.43
+clean, tiles 0.001 (partial), 8192	Corner	0.483	0.484	Embedded	184	658.1ms	0.71
+clean, tiles 0.001 (partial), 8192	Corner	0.485	0.486	Embedded	184	601.6ms	0.63
+clean, tiles 0.001 (partial), 8192	Corner	0.486	0.487	Embedded	184	725.8ms	0.77
+clean, tiles 0.001 (partial), 8192	Corner	0.487	0.488	Embedded	184	668.6ms	0.71
+clean, tiles 0.001 (partial), 8192	Corner	0.488	0.489	Embedded	184	709.9ms	0.75
+clean, tiles 0.001 (partial), 8192	Corner	0.49	0.491	Embedded	184	668.9ms	0.71
+clean, tiles 0.001 (partial), 8192	Corner	0.489	0.49	Embedded	184	855.2ms	0.88
+clean, tiles 0.001 (partial), 8192	Corner	0.491	0.492	Embedded	184	439.7ms	0.46
+clean, tiles 0.001 (partial), 8192	Corner	0.493	0.494	Embedded	184	642.0ms	0.67
+clean, tiles 0.001 (partial), 8192	Corner	0.492	0.493	Embedded	184	796.3ms	0.83
+clean, tiles 0.001 (partial), 8192	Corner	0.494	0.495	Embedded	184	801.2ms	0.83
+clean, tiles 0.001 (partial), 8192	Corner	0.495	0.496	Embedded	184	609.4ms	0.63
+clean, tiles 0.001 (partial), 8192	Corner	0.496	0.497	Embedded	196	819.8ms	0.86
+clean, tiles 0.001 (partial), 8192	Corner	0.497	0.498	Embedded	196	820.8ms	0.86
+clean, tiles 0.001 (partial), 8192	Corner	0.498	0.499	Embedded	196	833.7ms	0.86
+clean, tiles 0.001 (partial), 8192	Corner	0.499	0.5	Embedded	212	619.8ms	0.65
+clean, tiles 0.001 (partial), 8192	Corner	0.5	0.501	Embedded	212	833.8ms	0.86
+clean, tiles 0.001 (partial), 8192	Corner	0.502	0.503	Embedded	212	701.7ms	0.73
+clean, tiles 0.001 (partial), 8192	Corner	0.501	0.502	Embedded	212	994.8ms	1.01
+clean, tiles 0.001 (partial), 8192	Corner	0.503	0.504	Embedded	212	651.2ms	0.69
+clean, tiles 0.001 (partial), 8192	Corner	0.504	0.505	Embedded	212	704.9ms	0.74
+clean, tiles 0.001 (partial), 8192	Corner	0.506	0.507	Embedded	208	436.7ms	0.47
+clean, tiles 0.001 (partial), 8192	Corner	0.505	0.506	Embedded	208	904.6ms	0.94
+clean, tiles 0.001 (partial), 8192	Corner	0.508	0.509	Embedded	198	593.5ms	0.62
+clean, tiles 0.001 (partial), 8192	Corner	0.507	0.508	Embedded	202	686.5ms	0.72
+clean, tiles 0.001 (partial), 8192	Corner	0.509	0.51	Embedded	192	633.0ms	0.66
+clean, tiles 0.001 (partial), 8192	Corner	0.511	0.512	Embedded	192	620.6ms	0.65
+clean, tiles 0.001 (partial), 8192	Corner	0.51	0.511	Embedded	192	882.1ms	0.91
+clean, tiles 0.001 (partial), 8192	Corner	0.512	0.513	Embedded	192	717.2ms	0.75
+clean, tiles 0.001 (partial), 8192	Corner	0.514	0.515	Embedded	192	566.5ms	0.6
+clean, tiles 0.001 (partial), 8192	Corner	0.513	0.514	Embedded	192	1.0s	1.07
+clean, tiles 0.001 (partial), 8192	Corner	0.515	0.516	Embedded	192	626.3ms	0.67
+clean, tiles 0.001 (partial), 8192	Corner	0.516	0.517	Embedded	192	705.1ms	0.74
+clean, tiles 0.001 (partial), 8192	Corner	0.517	0.518	Embedded	192	674.9ms	0.71
+clean, tiles 0.001 (partial), 8192	Corner	0.518	0.519	Embedded	192	711.2ms	0.74
+clean, tiles 0.001 (partial), 8192	Corner	0.52	0.521	Embedded	192	615.4ms	0.65
+clean, tiles 0.001 (partial), 8192	Corner	0.519	0.52	Embedded	192	877.4ms	0.91
+clean, tiles 0.001 (partial), 8192	Corner	0.521	0.522	Embedded	192	697.8ms	0.74
+clean, tiles 0.001 (partial), 8192	Corner	0.523	0.524	Embedded	192	625.1ms	0.67
+clean, tiles 0.001 (partial), 8192	Corner	0.522	0.523	Embedded	192	692.9ms	0.72
+clean, tiles 0.001 (partial), 8192	Corner	0.524	0.525	Embedded	192	554.3ms	0.58
+clean, tiles 0.001 (partial), 8192	Corner	0.525	0.526	Embedded	192	475.5ms	0.5
+clean, tiles 0.001 (partial), 8192	Corner	0.526	0.527	Embedded	192	541.0ms	0.58
+clean, tiles 0.001 (partial), 8192	Corner	0.527	0.528	Embedded	192	627.6ms	0.66
+clean, tiles 0.001 (partial), 8192	Corner	0.528	0.529	Embedded	192	459.1ms	0.48
+clean, tiles 0.001 (partial), 8192	Corner	0.529	0.53	Embedded	192	423.6ms	0.46
+clean, tiles 0.001 (partial), 8192	Corner	0.53	0.531	Embedded	192	555.2ms	0.58
+clean, tiles 0.001 (partial), 8192	Corner	0.531	0.532	Embedded	192	615.2ms	0.65
+clean, tiles 0.001 (partial), 8192	Corner	0.532	0.533	Embedded	192	740.3ms	0.77
+clean, tiles 0.001 (partial), 8192	Corner	0.533	0.534	Embedded	192	586.3ms	0.62
+clean, tiles 0.001 (partial), 8192	Corner	0.535	0.536	Embedded	192	490.9ms	0.52
+clean, tiles 0.001 (partial), 8192	Corner	0.534	0.535	Embedded	192	714.3ms	0.76
+clean, tiles 0.001 (partial), 8192	Corner	0.536	0.537	Embedded	192	608.8ms	0.65
+clean, tiles 0.001 (partial), 8192	Corner	0.537	0.538	Embedded	192	716.8ms	0.75
+clean, tiles 0.001 (partial), 8192	Corner	0.538	0.539	Embedded	192	706.9ms	0.74
+clean, tiles 0.001 (partial), 8192	Corner	0.539	0.54	Embedded	192	721.7ms	0.77
+clean, tiles 0.001 (partial), 8192	Corner	0.54	0.541	Embedded	192	671.8ms	0.72
+clean, tiles 0.001 (partial), 8192	Corner	0.541	0.542	Embedded	192	677.2ms	0.71
+clean, tiles 0.001 (partial), 8192	Corner	0.542	0.543	Embedded	192	605.2ms	0.63
+clean, tiles 0.001 (partial), 8192	Corner	0.543	0.544	Embedded	192	698.6ms	0.73
+clean, tiles 0.001 (partial), 8192	Corner	0.544	0.545	Embedded	192	675.2ms	0.72
+clean, tiles 0.001 (partial), 8192	Corner	0.545	0.546	Embedded	192	582.0ms	0.61
+clean, tiles 0.001 (partial), 8192	Corner	0.547	0.548	Embedded	192	539.0ms	0.58
+clean, tiles 0.001 (partial), 8192	Corner	0.548	0.549	Embedded	192	550.4ms	0.59
+clean, tiles 0.001 (partial), 8192	Corner	0.546	0.547	Embedded	192	768.8ms	0.81
+clean, tiles 0.001 (partial), 8192	Corner	0.549	0.55	Embedded	192	662.5ms	0.69
+clean, tiles 0.001 (partial), 8192	Corner	0.55	0.551	Embedded	192	637.9ms	0.67
+clean, tiles 0.001 (partial), 8192	Corner	0.551	0.552	Embedded	192	711.6ms	0.74
+clean, tiles 0.001 (partial), 8192	Corner	0.554	0.555	Embedded	192	311.6ms	0.32
+clean, tiles 0.001 (partial), 8192	Corner	0.553	0.554	Embedded	192	670.1ms	0.71
+clean, tiles 0.001 (partial), 8192	Corner	0.552	0.553	Embedded	192	766.1ms	0.79
+clean, tiles 0.001 (partial), 8192	Corner	0.555	0.556	Embedded	192	422.0ms	0.45
+clean, tiles 0.001 (partial), 8192	Corner	0.556	0.557	Embedded	192	724.1ms	0.75
+clean, tiles 0.001 (partial), 8192	Corner	0.557	0.558	Embedded	192	706.6ms	0.74
+clean, tiles 0.001 (partial), 8192	Corner	0.558	0.559	Embedded	200	702.7ms	0.73
+clean, tiles 0.001 (partial), 8192	Corner	0.561	0.562	Embedded	200	273.2ms	0.3
+clean, tiles 0.001 (partial), 8192	Corner	0.559	0.56	Embedded	200	694.9ms	0.73
+clean, tiles 0.001 (partial), 8192	Corner	0.56	0.561	Embedded	200	789.3ms	0.82
+clean, tiles 0.001 (partial), 8192	Corner	0.562	0.563	Embedded	200	377.8ms	0.41
+clean, tiles 0.001 (partial), 8192	Corner	0.564	0.565	Embedded	200	462.2ms	0.5
+clean, tiles 0.001 (partial), 8192	Corner	0.563	0.564	Embedded	200	690.2ms	0.73
+clean, tiles 0.001 (partial), 8192	Corner	0.565	0.566	Embedded	200	768.0ms	0.8
+clean, tiles 0.001 (partial), 8192	Corner	0.566	0.567	Embedded	200	528.7ms	0.56
+clean, tiles 0.001 (partial), 8192	Corner	0.567	0.568	Embedded	200	673.8ms	0.7
+clean, tiles 0.001 (partial), 8192	Corner	0.568	0.569	Embedded	200	518.5ms	0.54
+clean, tiles 0.001 (partial), 8192	Corner	0.569	0.57	Embedded	200	736.8ms	0.77
+clean, tiles 0.001 (partial), 8192	Corner	0.57	0.571	Embedded	200	660.4ms	0.69
+clean, tiles 0.001 (partial), 8192	Corner	0.571	0.572	Embedded	200	768.5ms	0.8
+clean, tiles 0.001 (partial), 8192	Corner	0.572	0.573	Embedded	200	567.1ms	0.59
+clean, near a cut, 8192	Down	0.4975	0.4985	Embedded	104	619.7ms	0.67
+clean, near a cut, 8192	Down	0.4999	0.5	Pairs 2v1/7v1	8162	9.2s	9.22
+clean, near a cut, 8192	Down	0.4995	0.5	Pairs 1v1/7v1	8162	11.8s	11.84
+clean, near a cut, 8192	Down	0.5	0.5005	Embedded	108	532.3ms	0.56
+clean, near a cut, 8192	Down	0.4985	0.4995	Pairs 2v1/7v1	8162	14.1s	14.13
+clean, near a cut, 8192	Down	0.503	0.5035	Embedded	84	521.7ms	0.54
+clean, near a cut, 8192	Down	0.5035	0.5037	Embedded	84	391.4ms	0.43
+clean, near a cut, 8192	Down	0.505	0.5055	Embedded	84	311.9ms	0.34
+clean, near a cut, 8192	Right	0.555	0.556	Embedded	464	614.4ms	0.63
+clean, near a cut, 8192	Right	0.5595	0.5605	Embedded	688	942.0ms	0.97
+clean, near a cut, 8192	Right	0.562	0.563	Embedded	184	517.6ms	0.54
+clean, near a cut, 8192	Right	0.5624	0.5626	Embedded	184	606.4ms	0.64
+clean, near a cut, 8192	Down	0.499	0.4995	Pairs 1v1/7v1	8162	17.4s	17.41
+clean, near a cut, 8192	Down	0.501	0.5015	killed (memory)	None		17.06
+clean, gap ratio, 8192	Down	0.49875	0.499	Embedded	104	300.7ms	0.32
+clean, gap ratio, 8192	Down	0.49999875	0.499999	Embedded	104	206.5ms	0.22
+clean, gap ratio, 8192	Down	0.499998	0.499999	Uncertified 1v1/7v1	250	505.8ms	0.53
+clean, gap ratio, 8192	Down	0.499995	0.499999	Uncertified 2v1/7v1	513	583.8ms	0.61
+clean, gap ratio, 8192	Down	0.501	0.50125	Embedded	86	358.2ms	0.38
+clean, gap ratio, 8192	Down	0.495	0.499	Pairs 1v1/6v1	8162	10.0s	10.01
+clean, gap ratio, 8192	Down	0.501	0.505	Embedded	108	495.5ms	0.52
+clean, gap ratio, 8192	Down	0.500001	0.50000125	Embedded	86	648.0ms	0.68
+clean, gap ratio, 8192	Down	0.500001	0.500002	Uncertified 1v1/6v1	672	1.2s	1.21
+clean, gap ratio, 8192	Down	0.500001	0.500005	Embedded	108	533.1ms	0.56
+clean, gap ratio, 8192	Right	0.56125	0.5615	Embedded	568	624.8ms	0.65
+clean, gap ratio, 8192	Down	0.501	0.502	Pairs 2v1/7v1	8162	13.8s	13.78
+clean, gap ratio, 8192	Down	0.498	0.499	Pairs 1v1/7v1	8162	17.9s	17.98
+clean, gap ratio, 8192	Right	0.56249875	0.562499	Uncertified 1v1/6v1	1154	1.6s	1.61
+clean, gap ratio, 8192	Right	0.562498	0.562499	Uncertified 1v1/7v1	1242	1.9s	1.92
+clean, gap ratio, 8192	Right	0.562495	0.562499	Uncertified 1v1/7v1	1473	2.1s	2.13
+clean, gap ratio, 8192	Corner	0.49875	0.499	Embedded	184	521.3ms	0.55
+clean, gap ratio, 8192	Corner	0.498	0.499	Embedded	196	362.1ms	0.38
+clean, gap ratio, 8192	Right	0.5605	0.5615	Pairs 1v1/7v1	8161	11.3s	11.33
+clean, gap ratio, 8192	Right	0.5575	0.5615	Pairs 1v1/6v1	8161	9.4s	9.46
+clean, gap ratio, 8192	Corner	0.495	0.499	Embedded	194	707.5ms	0.74
+clean, gap ratio, 8192	Corner	0.49999875	0.499999	Embedded	184	708.2ms	0.74
+clean, gap ratio, 8192	Corner	0.499995	0.499999	Embedded	196	573.3ms	0.61
+clean, gap ratio, 8192	Corner	0.499998	0.499999	Embedded	196	607.0ms	0.63
+clean, bracket ends, 8192	Corner	0.4942687	0.5057313	Pairs 2v1/7v1	8161	2.8s	2.82
+clean, bracket ends, 8192	Corner	0.494015	0.505985	Pairs 1v1/7v1	8161	3.0s	2.98
+clean, bracket ends, 8192	Down	0.47027	0.52973	Embedded	215	499.2ms	0.53
+clean, bracket ends, 8192	Right	0.489489	0.510511	Embedded	467	527.1ms	0.55
+clean, bracket ends, 8192	Down	0.467579	0.532421	Pairs 1v1/7v1	8162	3.5s	3.51
+clean, bracket ends, 8192	Right	0.489023	0.510977	Pairs 2v1/7v1	8161	3.1s	3.1
+clean, bracket ends, 8192	Corner	0.4672384	0.4827616	Embedded	700	554.8ms	0.57
+clean, bracket ends, 8192	Right	0.460765	0.489235	Embedded	395	613.2ms	0.64
+clean, bracket ends, 8192	Corner	0.4668948	0.4831052	Pairs 1v1/7v1	8161	3.0s	3.07
+clean, bracket ends, 8192	Right	0.460135	0.489865	Pairs 2v1/6v1	8161	3.6s	3.64
+clean, bracket ends, 8192	Down	0.4678826	0.4821174	Embedded	1440	3.3s	3.29
+clean, bracket ends, 8192	Right	0.519015	0.530985	Embedded	346	591.4ms	0.62
+clean, bracket ends, 8192	Right	0.51875	0.53125	Pairs 2v1/7v1	8161	3.1s	3.12
+clean, bracket ends, 8192	Corner	0.5203849	0.5296151	Embedded	220	547.6ms	0.57
+clean, bracket ends, 8192	Corner	0.5201806	0.5298194	Pairs 1v1/7v1	8161	3.3s	3.27
+clean, bracket ends, 8192	Corner	0.4449672	0.4550328	Embedded	194	426.2ms	0.45
+clean, bracket ends, 8192	Corner	0.4447444	0.4552556	Pairs 1v1/7v1	8161	3.4s	3.4
+clean, bracket ends, 8192	Down	0.4675675	0.4824325	Pairs 1v1/7v1	8162	14.4s	14.4
+clean, bracket ends, 8192	Down	0.435765	0.464235	Pairs 1v1/7v1	8162	4.9s	4.91
+clean, bracket ends, 8192	Right	0.439934	0.460066	Embedded	297	528.8ms	0.55
+clean, bracket ends, 8192	Down	0.436369	0.463631	Embedded	4623	7.8s	7.79
+clean, bracket ends, 8192	Down	0.5407698	0.5592302	Embedded	101	418.0ms	0.44
+clean, bracket ends, 8192	Right	0.439489	0.460511	Pairs 1v1/7v1	8161	2.6s	2.58
+clean, bracket ends, 8192	Corner	0.5451806	0.5548194	Embedded	246	574.8ms	0.6
+clean, bracket ends, 8192	Down	0.5403612	0.5596388	killed (memory)	None		40.92
+clean, bracket ends, 8192	Corner	0.5449672	0.5550328	killed (memory)	None		40.85
+clean, bracket ends, 8192	Right	0.547884	0.552116	Embedded	1407	2.1s	2.16
+clean, bracket ends, 8192	Right	0.5477903	0.5522097	Pairs 1v1/7v1	8161	4.5s	4.56
+probe, bisection, 65536	Down	0.5	0.55	Embedded	198	268.0ms	0.28
+probe, bisection, 65536	Down	0.45	0.55	Pairs 1v1/6v1	65504	5.1s	5.08
+probe, bisection, 65536	Corner	0.45	0.55	Pairs 1v1/7v1	65502	5.7s	5.72
+probe, bisection, 65536	Corner	0.45	0.5	Pairs 1v1/7v1	65505	6.0s	5.98
+probe, bisection, 65536	Corner	0.5	0.55	Pairs 2v1/6v1	65505	5.1s	5.11
+probe, bisection, 65536	Down	0.45	0.5	Pairs 2v1/7v1	65506	11.5s	11.56
+probe, bisection, 65536	Right	0.5	0.55	Pairs 2v1/7v1	65505	7.7s	7.71
+probe, bisection, 65536	Down	0.4	0.6	BandGap 1v1/7v1	65504	10.6s	10.64
+probe, bisection, 65536	Down	0.5	0.6	Pairs 1v1/6v1	65504	5.8s	5.79
+probe, bisection, 65536	Corner	0.4	0.6	BandGap 1v1/6v1	65500	6.9s	6.88
+probe, bisection, 65536	Corner	0.4	0.5	Pairs 1v1/6v1	65502	5.6s	5.62
+probe, bisection, 65536	Corner	0.5	0.6	Pairs 1v1/6v1	65502	4.8s	4.81
+probe, bisection, 65536	Down	0.49375	0.50625	Embedded	108	349.7ms	0.36
+probe, bisection, 65536	Down	0.4875	0.5125	Embedded	124	349.6ms	0.37
+probe, bisection, 65536	Down	0.496875	0.503125	Embedded	108	184.0ms	0.2
+probe, bisection, 65536	Corner	0.4875	0.5125	Pairs 1v1/6v1	65505	11.4s	11.47
+probe, bisection, 65536	Corner	0.496875	0.503125	Embedded	210	171.1ms	0.18
+probe, bisection, 65536	Corner	0.49375	0.50625	Pairs 1v1/7v1	65505	19.9s	19.87
+probe, bisection, 65536	Right	0.49375	0.50625	Embedded	333	221.7ms	0.23
+probe, bisection, 65536	Right	0.496875	0.503125	Embedded	280	227.3ms	0.24
+probe, bisection, 65536	Right	0.4875	0.5125	Pairs 1v1/7v1	65505	11.2s	11.24
+probe, bisection, 65536	Down	0.475	0.525	Embedded	205	218.9ms	0.23
+probe, bisection, 65536	Corner	0.4955805826	0.5044194174	Embedded	226	209.7ms	0.22
+probe, bisection, 65536	Corner	0.4947443974	0.5052556026	Embedded	358	184.5ms	0.2
+probe, bisection, 65536	Corner	0.4942687247	0.5057312753	Embedded	18591	4.4s	4.42
+probe, bisection, 65536	Down	0.4646446609	0.5353553391	Pairs 1v1/7v1	65506	17.8s	17.84
+probe, bisection, 65536	Down	0.4702698221	0.5297301779	Embedded	215	165.8ms	0.18
+probe, bisection, 65536	Corner	0.4940149795	0.5059850205	Pairs 1v1/7v1	65505	20.7s	20.71
+probe, bisection, 65536	Right	0.4911611652	0.5088388348	Embedded	342	251.4ms	0.27
+probe, bisection, 65536	Right	0.4894887948	0.5105112052	Embedded	467	264.6ms	0.28
+probe, bisection, 65536	Down	0.4675790111	0.5324209889	Pairs 1v1/7v1	65506	10.4s	10.44
+probe, bisection, 65536	Down	0.4625	0.4875	Pairs 1v1/6v1	65506	6.9s	6.92
+probe, bisection, 65536	Down	0.46875	0.48125	Embedded	104	216.0ms	0.23
+probe, bisection, 65536	Down	0.4	0.5	killed (memory)	None		83.67
+probe, bisection, 65536	Right	0.4885374495	0.5114625505	Pairs 2v1/7v1	65505	22.5s	22.56
+probe, bisection, 65536	Right	0.489023424	0.510976576	Pairs 2v1/7v1	65505	33.2s	33.24
+probe, bisection, 65536	Corner	0.4625	0.4875	Pairs 1v1/6v1	65505	12.8s	12.78
+probe, bisection, 65536	Corner	0.46875	0.48125	Embedded	293	291.1ms	0.32
+probe, bisection, 65536	Down	0.4661611652	0.4838388348	Pairs 1v1/7v1	65506	63.7s	63.79
+probe, bisection, 65536	Corner	0.4661611652	0.4838388348	Pairs 1v1/6v1	65505	16.8s	16.8
+probe, bisection, 65536	Corner	0.4675674555	0.4824325445	Embedded	500	348.5ms	0.37
+probe, bisection, 65536	Right	0.5	0.6	killed (memory)	None		77.97
+probe, bisection, 65536	Corner	0.4668947528	0.4831052472	Pairs 2v1/7v1	65505	13.0s	12.99
+probe, bisection, 65536	Corner	0.4672383887	0.4827616113	Embedded	700	334.1ms	0.35
+probe, bisection, 65536	Right	0.4625	0.4875	Embedded	309	212.6ms	0.23
+probe, bisection, 65536	Right	0.4	0.6	BandGap 2v1/7v1	65501	5.4s	5.43
+probe, bisection, 65536	Right	0.4573223305	0.4926776695	Pairs 1v1/6v1	65505	19.8s	19.79
+probe, bisection, 65536	Right	0.4601349111	0.4898650889	Pairs 1v1/6v1	65505	20.2s	20.2
+probe, bisection, 65536	Right	0.4613686533	0.4886313467	Embedded	358	510.9ms	0.54
+probe, bisection, 65536	Right	0.4607651421	0.4892348579	Embedded	395	413.5ms	0.44
+probe, bisection, 65536	Down	0.4675674555	0.4824325445	Pairs 1v1/7v1	65506	72.0s	72.09
+probe, bisection, 65536	Down	0.4681843267	0.4818156733	Embedded	764	689.8ms	0.71
+probe, bisection, 65536	Down	0.467882571	0.482117429	Embedded	1440	1.5s	1.5
+probe, bisection, 65536	Corner	0.5125	0.5375	Pairs 1v1/6v1	65505	16.9s	16.94
+probe, bisection, 65536	Right	0.5125	0.5375	Pairs 2v1/7v1	65505	13.6s	13.58
+probe, bisection, 65536	Right	0.45	0.55	killed (memory)	None		63.82
+probe, bisection, 65536	Corner	0.51875	0.53125	Pairs 1v1/7v1	65505	9.8s	9.87
+probe, bisection, 65536	Corner	0.521875	0.528125	Embedded	210	236.9ms	0.25
+probe, bisection, 65536	Corner	0.5205805826	0.5294194174	Embedded	212	251.7ms	0.27
+probe, bisection, 65536	Right	0.51875	0.53125	Pairs 2v1/7v1	65505	21.8s	21.85
+probe, bisection, 65536	Right	0.521875	0.528125	Embedded	285	233.2ms	0.25
+probe, bisection, 65536	Right	0.5205805826	0.5294194174	Embedded	292	434.5ms	0.45
+probe, bisection, 65536	Right	0.5197443974	0.5302556026	Embedded	314	436.6ms	0.45
+probe, bisection, 65536	Right	0.5192687247	0.5307312753	Embedded	326	367.5ms	0.39
+probe, bisection, 65536	Right	0.5190149795	0.5309850205	Embedded	346	402.2ms	0.42
+probe, bisection, 65536	Corner	0.5197443974	0.5302556026	Pairs 1v1/7v1	65505	29.0s	29.0
+probe, bisection, 65536	Down	0.425	0.475	Pairs 1v1/7v1	65506	13.0s	12.97
+probe, bisection, 65536	Down	0.4375	0.4625	Embedded	112	144.0ms	0.16
+probe, bisection, 65536	Down	0.4323223305	0.4676776695	Pairs 2v1/7v1	65506	24.1s	24.16
+probe, bisection, 65536	Corner	0.5201805912	0.5298194088	Pairs 2v1/7v1	65505	31.3s	31.31
+probe, bisection, 65536	Corner	0.5203849183	0.5296150817	Embedded	220	284.3ms	0.3
+probe, bisection, 65536	Corner	0.425	0.475	Pairs 1v1/7v1	65504	4.5s	4.5
+probe, bisection, 65536	Right	0.45	0.5	killed (memory)	None		74.6
+probe, bisection, 65536	Corner	0.4375	0.4625	killed (memory)	None		17.85
+probe, bisection, 65536	Corner	0.44375	0.45625	Pairs 1v1/7v1	65505	8.9s	8.88
+probe, bisection, 65536	Corner	0.446875	0.453125	Embedded	172	190.0ms	0.2
+probe, bisection, 65536	Corner	0.4455805826	0.4544194174	Embedded	186	180.1ms	0.19
+probe, bisection, 65536	Down	0.4351349111	0.4648650889	Pairs 1v1/7v1	65506	38.7s	38.73
+probe, bisection, 65536	Down	0.4363686533	0.4636313467	Embedded	4623	2.8s	2.84
+probe, bisection, 65536	Corner	0.4447443974	0.4552556026	Pairs 1v1/7v1	65505	13.0s	13.0
+probe, bisection, 65536	Corner	0.4451805912	0.4548194088	Embedded	192	160.5ms	0.17
+probe, bisection, 65536	Corner	0.4449672177	0.4550327823	Embedded	194	196.0ms	0.21
+probe, bisection, 65536	Right	0.425	0.475	killed (memory)	None		28.01
+probe, bisection, 65536	Right	0.4	0.5	killed (memory)	None		77.59
+probe, bisection, 65536	Right	0.4375	0.4625	Pairs 2v1/6v1	65505	19.2s	19.25
+probe, bisection, 65536	Right	0.44375	0.45625	Embedded	212	447.6ms	0.47
+probe, bisection, 65536	Right	0.4411611652	0.4588388348	Embedded	254	261.6ms	0.28
+probe, bisection, 65536	Down	0.4357651421	0.4642348579	Pairs 1v1/7v1	65506	73.0s	73.02
+probe, bisection, 65536	Right	0.4394887948	0.4605112052	Pairs 1v1/7v1	65505	27.6s	27.65
+probe, bisection, 65536	Right	0.4403611823	0.4596388177	Embedded	289	202.5ms	0.21
+probe, bisection, 65536	Right	0.4399344354	0.4600655646	Embedded	293	233.5ms	0.25
+probe, bisection, 65536	Down	0.525	0.575	killed (memory)	None		21.99
+probe, bisection, 65536	Corner	0.525	0.575	killed (memory)	None		20.75
+probe, bisection, 65536	Corner	0.5375	0.5625	Pairs 1v1/6v1	65505	12.2s	12.24
+probe, bisection, 65536	Down	0.5375	0.5625	Pairs 1v1/7v1	65506	28.1s	28.16
+probe, bisection, 65536	Down	0.54375	0.55625	Embedded	86	138.5ms	0.15
+probe, bisection, 65536	Down	0.5411611652	0.5588388348	Embedded	95	157.9ms	0.17
+probe, bisection, 65536	Down	0.5394887948	0.5605112052	killed (memory)	None		21.81
+probe, bisection, 65536	Corner	0.54375	0.55625	killed (memory)	None		27.09
+probe, bisection, 65536	Corner	0.546875	0.553125	Embedded	206	598.6ms	0.63
+probe, bisection, 65536	Corner	0.5455805826	0.5544194174	Embedded	222	459.1ms	0.49
+probe, bisection, 65536	Corner	0.5447443974	0.5552556026	killed (memory)	None		24.32
+probe, bisection, 65536	Corner	0.5451805912	0.5548194088	Embedded	246	343.9ms	0.36
+probe, bisection, 65536	Down	0.5403611823	0.5596388177	killed (memory)	None		29.89
+probe, bisection, 65536	Down	0.5407698366	0.5592301634	Embedded	101	142.4ms	0.15
+probe, bisection, 65536	Right	0.525	0.575	Pairs 2v1/7v1	65505	8.9s	8.92
+probe, bisection, 65536	Right	0.5375	0.5625	Pairs 2v1/7v1	65505	9.4s	9.44
+probe, bisection, 65536	Corner	0.5449672177	0.5550327823	killed (memory)	None		22.76
+probe, bisection, 65536	Right	0.54375	0.55625	Pairs 1v1/7v1	65505	8.9s	8.94
+probe, bisection, 65536	Right	0.546875	0.553125	Pairs 1v1/7v1	65505	28.7s	28.7
+probe, bisection, 65536	Right	0.5484375	0.5515625	Embedded	434	190.3ms	0.2
+probe, bisection, 65536	Right	0.5477902913	0.5522097087	Pairs 1v1/7v1	65505	27.2s	27.22
+probe, bisection, 65536	Right	0.5481418639	0.5518581361	Embedded	516	272.9ms	0.3
+probe, bisection, 65536	Right	0.5479736882	0.5520263118	Embedded	659	305.0ms	0.32
+probe, bisection, 65536	Right	0.5478839757	0.5521160243	Embedded	1409	934.6ms	0.95
+clean, map again 65536	Down	0.38	0.44	Pairs 2v1/7v1	65506	19.7s	19.74
+clean, map again 65536	Down	0.39	0.45	Pairs 1v1/7v1	65506	21.0s	21.02
+clean, map again 65536	Down	0.4	0.46	Pairs 1v1/7v1	65506	20.7s	20.75
+clean, map again 65536	Down	0.42	0.46	Pairs 2v1/7v1	65506	33.1s	33.12
+clean, map again 65536	Down	0.41	0.45	timeout	None		60.22
+clean, map again 65536	Down	0.41	0.47	Pairs 2v1/7v1	65506	14.0s	13.98
+clean, map again 65536	Down	0.43	0.47	Pairs 2v1/7v1	65506	21.3s	21.37
+clean, map again 65536	Down	0.42	0.48	Pairs 2v1/6v1	65506	9.9s	9.96
+clean, map again 65536	Down	0.435	0.465	Pairs 1v1/7v1	65506	51.9s	51.91
+clean, map again 65536	Down	0.445	0.475	Pairs 2v1/7v1	65506	13.0s	13.06
+clean, map again 65536	Down	0.43	0.49	Pairs 1v1/7v1	65506	14.3s	14.34
+clean, map again 65536	Down	0.44	0.48	Pairs 1v1/7v1	65506	18.8s	18.79
+clean, map again 65536	Down	0.455	0.485	Pairs 1v1/7v1	65506	13.6s	13.68
+clean, map again 65536	Down	0.45	0.49	Pairs 1v1/6v1	65506	18.7s	18.75
+clean, map again 65536	Down	0.44	0.5	Pairs 1v1/7v1	65506	13.7s	13.71
+clean, map again 65536	Down	0.46	0.48	timeout	None		60.17
+clean, map again 65536	Down	0.47	0.49	Pairs 1v1/7v1	65506	31.9s	31.92
+clean, map again 65536	Down	0.465	0.495	Pairs 2v1/7v1	65506	14.7s	14.68
+clean, map again 65536	Down	0.4725	0.4875	timeout	None		60.16
+clean, map again 65536	Down	0.46	0.5	Pairs 1v1/7v1	65506	13.6s	13.66
+clean, map again 65536	Down	0.45	0.51	Pairs 1v1/6v1	65506	14.9s	14.92
+clean, map again 65536	Down	0.4825	0.4975	Pairs 2v1/6v1	65506	25.1s	25.13
+clean, map again 65536	Down	0.48	0.5	Pairs 1v1/6v1	65506	15.0s	15.02
+clean, map again 65536	Down	0.475	0.505	Pairs 1v1/7v1	65506	13.4s	13.45
+clean, map again 65536	Down	0.485	0.495	timeout	None		60.14
+clean, map again 65536	Down	0.47	0.51	Pairs 1v1/6v1	65506	13.5s	13.54
+clean, map again 65536	Down	0.46	0.52	Pairs 2v1/7v1	65506	12.7s	12.77
+clean, map again 65536	Down	0.5075	0.5125	timeout	None		60.09
+clean, map again 65536	Down	0.515	0.525	timeout	None		60.11
+clean, map again 65536	Down	0.52	0.54	Pairs 1v1/7v1	65506	23.4s	23.4
+clean, map again 65536	Down	0.5225	0.5375	timeout	None		60.12
+clean, map again 65536	Down	0.535	0.565	Pairs 1v1/7v1	65506	12.1s	12.11
+clean, map again 65536	Down	0.53	0.57	Pairs 1v1/6v1	65506	11.0s	11.05
+clean, map again 65536	Down	0.53	0.55	timeout	None		60.12
+clean, map again 65536	Down	0.54	0.58	Pairs 1v1/7v1	65506	12.5s	12.51
+clean, map again 65536	Down	0.545	0.575	Pairs 1v1/7v1	65506	15.4s	15.38
+clean, map again 65536	Down	0.55	0.59	Pairs 1v1/7v1	65506	12.7s	12.72
+clean, map again 65536	Down	0.56	0.6	Pairs 1v1/7v1	65506	15.4s	15.46
+clean, map again 65536	Corner	0.395	0.425	Pairs 1v1/7v1	65505	7.3s	7.29
+clean, map again 65536	Corner	0.39	0.43	Pairs 2v1/6v1	65505	6.5s	6.5
+clean, map again 65536	Corner	0.38	0.44	Pairs 1v1/7v1	65502	6.9s	6.87
+clean, map again 65536	Corner	0.4	0.44	Pairs 2v1/6v1	65505	7.2s	7.19
+clean, map again 65536	Corner	0.39	0.45	Pairs 1v1/7v1	65504	7.4s	7.41
+clean, map again 65536	Corner	0.415	0.425	Pairs 2v1/7v1	65505	36.6s	36.64
+clean, map again 65536	Corner	0.4225	0.4375	Pairs 1v1/7v1	65505	16.0s	15.99
+clean, map again 65536	Corner	0.425	0.435	Pairs 2v1/7v1	65505	39.7s	39.72
+clean, map again 65536	Corner	0.41	0.45	Pairs 2v1/6v1	65505	8.0s	7.99
+clean, map again 65536	Corner	0.42	0.44	Pairs 1v1/7v1	65505	16.4s	16.38
+clean, map again 65536	Corner	0.4	0.46	Pairs 1v1/7v1	65504	6.2s	6.2
+clean, map again 65536	Corner	0.4325	0.4475	Pairs 1v1/6v1	65505	12.4s	12.45
+clean, map again 65536	Corner	0.43	0.45	Pairs 1v1/7v1	65505	15.9s	15.92
+clean, map again 65536	Corner	0.42	0.46	Pairs 2v1/6v1	65505	7.4s	7.44
+clean, map again 65536	Corner	0.41	0.47	Pairs 1v1/7v1	65504	6.3s	6.31
+clean, map again 65536	Corner	0.4425	0.4575	Pairs 1v1/6v1	65505	14.2s	14.22
+clean, map again 65536	Corner	0.435	0.465	Pairs 1v1/7v1	65505	7.3s	7.29
+clean, map again 65536	Corner	0.44	0.46	Pairs 1v1/7v1	65505	16.7s	16.71
+clean, map again 65536	Corner	0.43	0.47	Pairs 2v1/6v1	65505	7.4s	7.43
+clean, map again 65536	Corner	0.42	0.48	Pairs 2v1/6v1	65504	6.8s	6.79
+clean, map again 65536	Corner	0.44	0.48	Pairs 2v1/7v1	65505	7.0s	7.0
+clean, map again 65536	Corner	0.43	0.49	Pairs 1v1/7v1	65504	7.3s	7.31
+clean, map again 65536	Corner	0.45	0.47	Pairs 1v1/7v1	65505	16.5s	16.55
+clean, map again 65536	Corner	0.45	0.49	Pairs 2v1/7v1	65505	6.8s	6.79
+clean, map again 65536	Corner	0.46	0.48	Pairs 1v1/7v1	65505	16.2s	16.22
+clean, map again 65536	Corner	0.44	0.5	Pairs 1v1/7v1	65504	8.0s	7.97
+clean, map again 65536	Corner	0.45	0.51	Pairs 2v1/6v1	65504	8.0s	8.07
+clean, map again 65536	Corner	0.47	0.49	Pairs 1v1/7v1	65505	15.8s	15.85
+clean, map again 65536	Corner	0.47	0.51	Pairs 2v1/6v1	65505	7.6s	7.63
+clean, map again 65536	Corner	0.48	0.5	Pairs 2v1/6v1	65505	15.7s	15.75
+clean, map again 65536	Corner	0.46	0.52	Pairs 2v1/6v1	65504	7.8s	7.79
+clean, map again 65536	Corner	0.4925	0.5075	Pairs 2v1/7v1	65505	14.0s	14.0
+clean, map again 65536	Corner	0.485	0.515	Pairs 1v1/7v1	65505	6.5s	6.53
+clean, map again 65536	Corner	0.49	0.51	Pairs 1v1/7v1	65505	17.2s	17.24
+clean, map again 65536	Corner	0.48	0.52	Pairs 2v1/7v1	65505	8.0s	8.08
+clean, map again 65536	Corner	0.47	0.53	Pairs 1v1/7v1	65504	11.1s	11.14
+clean, map again 65536	Corner	0.5025	0.5175	Pairs 2v1/7v1	65505	16.0s	15.99
+clean, map again 65536	Corner	0.495	0.525	Pairs 1v1/7v1	65505	9.1s	9.12
+clean, map again 65536	Corner	0.5	0.52	Pairs 1v1/7v1	65505	18.2s	18.21
+clean, map again 65536	Corner	0.48	0.54	Pairs 1v1/7v1	65504	6.9s	6.92
+clean, map again 65536	Corner	0.49	0.53	Pairs 2v1/7v1	65505	7.9s	7.96
+clean, map again 65536	Corner	0.5125	0.5275	Pairs 2v1/7v1	65505	14.9s	14.91
+clean, map again 65536	Corner	0.505	0.535	Pairs 1v1/7v1	65505	9.3s	9.32
+clean, map again 65536	Corner	0.5	0.54	Pairs 2v1/7v1	65505	8.0s	8.07
+clean, map again 65536	Corner	0.49	0.55	Pairs 1v1/7v1	65504	8.3s	8.29
+clean, map again 65536	Corner	0.515	0.525	Pairs 1v1/7v1	65505	42.3s	42.29
+clean, map again 65536	Corner	0.515	0.545	Pairs 1v1/7v1	65505	7.8s	7.85
+clean, map again 65536	Corner	0.51	0.55	Pairs 2v1/7v1	65505	8.4s	8.45
+clean, map again 65536	Corner	0.52	0.54	Pairs 2v1/6v1	65505	20.7s	20.68
+clean, map again 65536	Corner	0.5	0.56	Pairs 1v1/7v1	65504	8.0s	8.03
+clean, map again 65536	Corner	0.52	0.56	Pairs 2v1/7v1	65505	8.4s	8.41
+clean, map again 65536	Corner	0.53	0.55	Pairs 1v1/7v1	65505	17.9s	17.92
+clean, map again 65536	Corner	0.51	0.57	Pairs 1v1/7v1	65504	7.0s	7.0
+clean, map again 65536	Corner	0.535	0.565	Pairs 1v1/7v1	65505	8.5s	8.57
+clean, map again 65536	Corner	0.54	0.56	Pairs 1v1/7v1	65505	17.0s	17.01
+clean, map again 65536	Corner	0.53	0.57	Pairs 2v1/7v1	65505	7.9s	7.91
+clean, map again 65536	Corner	0.52	0.58	Pairs 1v1/7v1	65504	5.4s	5.45
+clean, map again 65536	Corner	0.545	0.575	Pairs 1v1/7v1	65505	7.8s	7.85
+clean, map again 65536	Corner	0.54	0.58	Pairs 2v1/7v1	65505	6.9s	6.96
+clean, map again 65536	Corner	0.53	0.59	Pairs 2v1/6v1	65504	7.2s	7.19
+clean, map again 65536	Corner	0.555	0.585	Pairs 1v1/7v1	65505	9.7s	9.69
+clean, map again 65536	Corner	0.55	0.59	Pairs 2v1/7v1	65505	7.7s	7.7
+clean, map again 65536	Corner	0.54	0.6	Pairs 1v1/7v1	65504	8.6s	8.67
+clean, map again 65536	Corner	0.56	0.6	Pairs 2v1/7v1	65505	8.5s	8.56
+clean, map again 65536	Corner	0.57	0.59	Pairs 1v1/6v1	65505	18.9s	18.91
+clean, map again 65536	Corner	0.55	0.61	Pairs 2v1/6v1	65504	6.7s	6.71
+clean, map again 65536	Corner	0.57	0.61	Pairs 2v1/7v1	65505	6.7s	6.7
+clean, map again 65536	Corner	0.58	0.6	Pairs 1v1/6v1	65505	14.8s	14.85
+clean, map again 65536	Corner	0.56	0.62	Pairs 2v1/6v1	65505	5.7s	5.75
+clean, map again 65536	Right	0.38	0.44	Pairs 2v1/7v1	65505	7.9s	7.9
+clean, map again 65536	Right	0.39	0.43	Pairs 2v1/7v1	65505	13.1s	13.11
+clean, map again 65536	Right	0.39	0.45	Pairs 2v1/7v1	65505	8.5s	8.55
+clean, map again 65536	Right	0.4	0.46	Pairs 2v1/7v1	65505	9.2s	9.19
+clean, map again 65536	Right	0.425	0.455	Pairs 2v1/7v1	65505	24.0s	23.98
+clean, map again 65536	Right	0.41	0.47	Pairs 2v1/7v1	65505	9.2s	9.2
+clean, map again 65536	Right	0.43	0.45	Pairs 2v1/7v1	65505	47.6s	47.61
+clean, map again 65536	Right	0.42	0.48	Pairs 2v1/7v1	65505	9.6s	9.67
+clean, map again 65536	Right	0.435	0.465	Pairs 2v1/7v1	65505	20.1s	20.13
+clean, map again 65536	Right	0.445	0.475	Pairs 2v1/6v1	65505	27.5s	27.52
+clean, map again 65536	Right	0.455	0.485	Pairs 2v1/6v1	65505	27.6s	27.58
+clean, map again 65536	Right	0.465	0.495	Pairs 1v1/7v1	65505	22.8s	22.88
+clean, map again 65536	Right	0.475	0.505	Pairs 2v1/7v1	65505	20.6s	20.62
+clean, map again 65536	Right	0.48	0.5	Pairs 1v1/7v1	65505	44.6s	44.61
+clean, map again 65536	Right	0.485	0.515	Pairs 1v1/7v1	65505	17.3s	17.36
+clean, map again 65536	Right	0.48	0.52	Pairs 2v1/7v1	65505	21.8s	21.88
+clean, map again 65536	Right	0.47	0.53	Pairs 1v1/6v1	65505	10.7s	10.68
+clean, map again 65536	Right	0.5	0.52	Pairs 1v1/7v1	65505	20.8s	20.81
+clean, map again 65536	Right	0.495	0.525	Pairs 2v1/7v1	65505	21.7s	21.68
+clean, map again 65536	Right	0.48	0.54	Pairs 1v1/6v1	65505	10.0s	10.04
+clean, map again 65536	Right	0.49	0.53	Pairs 1v1/7v1	65505	22.3s	22.33
+clean, map again 65536	Right	0.51	0.53	Pairs 2v1/7v1	65505	20.5s	20.5
+clean, map again 65536	Right	0.505	0.535	Pairs 1v1/7v1	65505	20.6s	20.61
+clean, map again 65536	Right	0.49	0.55	Pairs 1v1/6v1	65505	11.1s	11.09
+clean, map again 65536	Right	0.52	0.54	Pairs 2v1/7v1	65505	19.0s	18.98
+clean, map again 65536	Right	0.5225	0.5375	Pairs 2v1/7v1	65505	36.1s	36.16
+clean, map again 65536	Right	0.515	0.545	Pairs 2v1/7v1	65505	20.3s	20.28
+clean, map again 65536	Right	0.5	0.56	Pairs 2v1/7v1	65505	15.6s	15.65
+clean, map again 65536	Right	0.5325	0.5475	Pairs 1v1/7v1	65505	20.2s	20.29
+clean, map again 65536	Right	0.53	0.55	Pairs 1v1/6v1	65505	18.6s	18.67
+clean, map again 65536	Right	0.535	0.545	timeout	None		60.13
+clean, map again 65536	Right	0.525	0.555	Pairs 2v1/7v1	65505	19.0s	19.04
+clean, map again 65536	Right	0.51	0.57	Pairs 2v1/7v1	65505	14.3s	14.36
+clean, map again 65536	Right	0.545	0.555	Pairs 2v1/7v1	65505	42.3s	42.37
+clean, map again 65536	Right	0.5475	0.5525	timeout	None		60.11
+clean, map again 65536	Right	0.5425	0.5575	Pairs 2v1/7v1	65505	19.3s	19.32
+clean, map again 65536	Right	0.54	0.56	Pairs 1v1/7v1	65505	21.5s	21.53
+clean, map again 65536	Right	0.535	0.565	Pairs 1v1/7v1	65505	19.7s	19.7
+clean, map again 65536	Right	0.545	0.575	Pairs 1v1/7v1	65505	19.1s	19.12
+clean, map again 65536	Right	0.54	0.58	Pairs 1v1/7v1	65505	26.4s	26.41
+clean, map again 65536	Right	0.5575	0.5625	timeout	None		60.11
+clean, map again 65536	Right	0.565	0.575	timeout	None		60.16
+clean, map again 65536	Right	0.5625	0.5775	timeout	None		60.1
+clean, map again 65536	Right	0.55	0.59	Pairs 2v1/6v1	65505	14.3s	14.28
+clean, map again 65536	Right	0.54	0.6	Pairs 1v1/7v1	65505	6.0s	6.05
+clean, map again 65536	Right	0.56	0.58	Pairs 1v1/7v1	65505	46.0s	46.07
+clean, map again 65536	Right	0.5725	0.5875	timeout	None		60.16
+clean, map again 65536	Right	0.565	0.595	Pairs 1v1/7v1	65505	13.9s	13.9
+clean, map again 65536	Right	0.57	0.59	timeout	None		60.16
+clean, map again 65536	Right	0.55	0.61	Pairs 1v1/7v1	65505	5.0s	5.06
+clean, map again 65536	Right	0.56	0.6	Pairs 1v1/7v1	65505	11.5s	11.5
+clean, map again 65536	Right	0.575	0.605	Pairs 1v1/7v1	65505	14.7s	14.75
+clean, map again 65536	Right	0.57	0.61	Pairs 2v1/6v1	65505	11.6s	11.65
+clean, map again 65536	Right	0.56	0.62	Pairs 1v1/7v1	65505	5.9s	5.95
+clean, map again 65536	Right	0.58	0.6	Pairs 2v1/7v1	65505	54.7s	54.78
+clean, nested families 65536	Down	0.4688	0.53	Embedded	237	518.3ms	0.54
+clean, nested families 65536	Down	0.501	0.505	Embedded	108	441.8ms	0.46
+clean, nested families 65536	Down	0.4688	0.4999	Pairs 1v1/7v1	65506	19.4s	19.4
+clean, nested families 65536	Down	0.501	0.502	Pairs 2v1/7v1	65506	55.1s	55.1
+clean, bracket end 65536	Corner	0.4942687	0.5057313	Embedded	18621	5.0s	5.06
