@@ -2,7 +2,7 @@
 id: the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget
 kind: issue
 title: The pinned joint at v-degree 1, its self pairs certified at order two, spends the pair budget on a two-face pair beside the moving slab's collapsed side
-status: open
+status: dispatched
 opened: 2026-12-21
 priority: P1
 refs: [a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate, a-pinned-sub-arc-joint-loft-is-refused-at-rest-on-the-gate, a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it]
