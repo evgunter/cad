@@ -2422,8 +2422,8 @@ at that distance.
   another point takes `(lever − from) + offset`, never a rounded
   absolute coordinate. Every reader of a face's measure takes it,
   planar and curved, at every scalar (current means: `props::planar_face`,
-  the arms of `props::curved`, `topo`'s `props::closed_form_of` and
-  `props::rounding_bound`, `props::quad_lane::planar_face_about`,
+  the arms of `props::curved`, `topo`'s `props::closed_form_of`,
+  `props::quad_lane::planar_face_about`,
   `plane_cap`, `polygon_face_about` and the carried faces' vector
   area).
 - **`[geom-brep.face-anchored.closed]` A loop is read closed through
@@ -2489,9 +2489,6 @@ at that distance.
   cylinder pair at the foot of its extent's centre
   (`carrier_eq::at_consumed_extent`). A face's measure reads no datum
   at a lever (`.shape`), so it needs no re-anchoring.
-- **`[geom-brep.face-anchored.bound]`** `topo`'s `props::rounding_bound`
-  levers each face's terms from the face's own extent: no term reads a
-  datum beyond it.
 
 The guards are `topo`'s
 `sliding_every_record_along_its_symmetry_moves_no_reading` (every plane

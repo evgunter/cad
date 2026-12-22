@@ -516,14 +516,12 @@ impl Question {
 impl Settle {
     /// The volume's sign: `verdict` is `"outer"` for a positive volume
     /// and `"void"` for a negative one. Recorded under
-    /// `py_measure_sign` (the walk's sums) and `py_measure_sign_exact`
-    /// (the interval re-derivation).
+    /// `py_measure_sign_exact`.
     #[staticmethod]
     fn sign() -> Self {
-        Self(topo::Settle::Sign(topo::SignNames {
-            walk: topo::RoleNames::one("py_measure_sign"),
-            certified: topo::RoleNames::one("py_measure_sign_exact"),
-        }))
+        Self(topo::Settle::Sign {
+            name: "py_measure_sign_exact",
+        })
     }
 
     /// The volume at most `bound` (m³): `verdict` is whether it holds.
@@ -588,7 +586,7 @@ impl Settle {
 
     fn __repr__(&self) -> String {
         match self.0 {
-            topo::Settle::Sign(_) => "Settle.sign()".to_owned(),
+            topo::Settle::Sign { .. } => "Settle.sign()".to_owned(),
             topo::Settle::AtMost { bound, .. } => format!("Settle.at_most({})", py_float(bound)),
             topo::Settle::AtLeast { bound, .. } => {
                 format!("Settle.at_least({})", py_float(bound))

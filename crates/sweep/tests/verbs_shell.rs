@@ -152,7 +152,7 @@ const VALIDATOR_SHARED: &[&str] = &[
     "bool_point_in_solid_beside",
     "bool_point_in_solid_advance",
     "bool_point_in_solid_order",
-    "bool_point_in_solid_infinity",
+    "bool_point_in_solid_infinity_enclosure",
 ];
 
 #[test]

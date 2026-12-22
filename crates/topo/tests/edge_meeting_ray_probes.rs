@@ -167,7 +167,7 @@ fn probe_needles_point_in_solid() {
             let volume = log
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == "bool_point_in_solid_infinity")
+                .filter(|v| v.predicate == "bool_point_in_solid_infinity_enclosure")
                 .count();
             println!(
                 "EMR pis eps={e:e} m={m} {name}: {} | in band on {} rows {in_band:?} | aimed verdicts {aimed} | volume verdicts {volume}",

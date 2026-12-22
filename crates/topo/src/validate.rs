@@ -1888,9 +1888,8 @@ pub enum ValidationError {
     },
     /// Tier 3, check 7 — **the sign is unresolved** by a limit of how the
     /// volume was measured, not by the body ([`crate::props::SignLimit`]):
-    /// a face kept its world-origin width, a curved face's quadrature ran
-    /// out still open, or a dual, whose lane holds no values, read its
-    /// sums within their stated rounding. A capability limit. Escalated rather than
+    /// a face kept its world-origin width, or a curved face's quadrature
+    /// ran out still open. A capability limit. Escalated rather than
     /// exempted: exempting it would pass an inside-out body whose
     /// enclosure is merely wide (escalate-never-guess, D4 paragraph 3).
     VolumeSignUnresolved {
@@ -8238,23 +8237,12 @@ impl crate::side_reader::VolumeRefusal for WalkUnread {
     }
 }
 
-/// Check 7's names: the bracket's high end under `positive_volume`, the
-/// refusal this check has always made, and its low end under
-/// `positive_volume_enclosure`, whether the sign is already certain.
-pub(crate) const PLUS_V: crate::props::RoleNames = crate::rows::PLUS_V;
-
-/// Check 7's certified sign, at every scalar that certifies, whichever
-/// read certifies it ([`crate::props::Round::certify`]): at a scalar that
-/// rounds, the interval re-derivation, which reads the exact value of the
-/// stored geometry; at one whose sums are enclosures, the walk's own sum.
-pub(crate) const PLUS_V_EXACT: crate::props::RoleNames =
-    crate::props::RoleNames::one("positive_volume_exact");
-
-/// Check 7's predicate: the volume's sign, under its names.
-pub(crate) const PLUS_V_SIGN: crate::props::SignNames = crate::props::SignNames {
-    walk: PLUS_V,
-    certified: PLUS_V_EXACT,
-};
+/// Check 7's predicate: the volume's sign, under its name at every scalar
+/// ([`crate::props::Round::certify`]): at one that rounds, the interval
+/// re-derivation, which reads the exact value of the stored geometry; at
+/// one whose sums are enclosures, the walk's own sum; at a dual, its
+/// base's.
+pub(crate) const PLUS_V_SIGN: &str = "positive_volume_exact";
 
 /// **Check 7's verdict off the role walk** ([`crate::props::role_walk`]):
 /// a positive volume passes, a negative one refuses; where the walk
@@ -14055,8 +14043,7 @@ mod tests {
     /// schedule runs out**: a sign undecided about the body itself keeps
     /// its escalation for check 7's refusal, and one left unresolved by a
     /// limit of the measurement — a face's world-origin width, a
-    /// quadrature still open at its last round, a dual's stated
-    /// rounding — is [`ValidationError::VolumeSignUnresolved`] with that
+    /// quadrature still open at its last round — is [`ValidationError::VolumeSignUnresolved`] with that
     /// limit, ending as a capability limit and never as a defect. Pinned
     /// here because no shipped surface kind reaches the world-origin arm
     /// now that every face is taken about a vertex of the body
@@ -14078,7 +14065,7 @@ mod tests {
         use crate::props::SignLimit;
         let unread = |v: f64| match crate::props::read_sign(
             crate::props::SignReading::exact(v, 1.0),
-            PLUS_V,
+            PLUS_V_SIGN,
         ) {
             crate::props::RoleRead::Unread(unread) => unread,
             crate::props::RoleRead::Decided(role) => panic!("{v:e} read {role:?}"),
@@ -14114,11 +14101,7 @@ mod tests {
             ),
             "zero"
         );
-        for limit in [
-            SignLimit::WorldOrigin,
-            SignLimit::Quadrature,
-            SignLimit::Scalar,
-        ] {
+        for limit in [SignLimit::WorldOrigin, SignLimit::Quadrature] {
             assert!(
                 matches!(
                     at_target(Certified::Unresolved(unread(0.0), limit)),

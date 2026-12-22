@@ -2124,7 +2124,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "VolumeSignUnresolved".to_owned(),
         ValidationError::VolumeSignUnresolved {
             solid,
-            limit: crate::props::SignLimit::Scalar,
+            limit: crate::props::SignLimit::WorldOrigin,
             volume: Some((-1e-9, 1e-9)),
         },
     ));

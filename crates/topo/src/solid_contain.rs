@@ -199,8 +199,9 @@
 //!   and `In` for a complement ([`missed_side`]). A ray aimed from beyond
 //!   the selection at a face, 10° off its normal, reads it off its count
 //!   on the rows above; only where no
-//!   face offers an aim that reads, **`bool_point_in_solid_infinity`**,
-//!   the selection's signed volume scaled to a length (`V/A`), does.
+//!   face offers an aim that reads,
+//!   **`bool_point_in_solid_infinity_enclosure`**, the sign of the
+//!   selection's volume, does.
 //! - **`bool_point_past_every_reach`**: where the ray test has no arm for
 //!   a face of the selection, or a spline face's trim does not read in
 //!   its chart, how far `q` stands past the hull of every
@@ -5162,14 +5163,10 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
         }
         e => volume_refusal(e, faces[0], measure, degenerate),
     };
-    let names = crate::props::SignNames {
-        walk: AT_INFINITY,
-        certified: AT_INFINITY_ENCLOSURE,
-    };
-    let role = match crate::props::role_at_base(body, faces, band, tol, names) {
+    let role = match crate::props::role_at_base(body, faces, band, tol, AT_INFINITY) {
         Some(role) => role,
         None => {
-            crate::props::role_walk(body, faces, band, tol, lane, names)
+            crate::props::role_walk(body, faces, band, tol, lane, AT_INFINITY)
                 .map_err(refused)?
                 .0
         }
@@ -5291,13 +5288,8 @@ fn unread_refusal(unread: &crate::props::RoleUnread, first: FaceKey) -> PointInS
     }
 }
 
-/// The side-at-infinity decision's names on the walk's sums.
-const AT_INFINITY: crate::props::RoleNames =
-    crate::props::RoleNames::one("bool_point_in_solid_infinity");
-
-/// The side-at-infinity decision's name on the interval re-derivation.
-const AT_INFINITY_ENCLOSURE: crate::props::RoleNames =
-    crate::props::RoleNames::one("bool_point_in_solid_infinity_enclosure");
+/// The side-at-infinity decision's name.
+const AT_INFINITY: &str = "bool_point_in_solid_infinity_enclosure";
 
 /// **A face holding the point answers past a face read in band**
 /// ([`point_in_faces`]'s pre-pass climbs its faces): `OnBoundary` is the
@@ -5490,8 +5482,8 @@ mod volume_refusal_rows {
     #[test]
     fn an_undecided_read_is_a_zero_volume_only_where_its_reading_says_zero() {
         let first = FaceKey::default();
-        for (what, walk, certified, read) in rows() {
-            let got = unread_refusal(&unread(walk, certified), first);
+        for (what, off, read) in rows() {
+            let got = unread_refusal(&unread(off), first);
             match read {
                 Read::Zero => assert_eq!(got, PointInSolidError::ZeroVolumeBody, "{what}"),
                 Read::HoldsZero => assert!(

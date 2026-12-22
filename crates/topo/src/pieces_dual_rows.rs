@@ -60,7 +60,7 @@ fn sort<T: Decide + AtRestPolicy>(body: &mut Body<T>) -> Result<(), PieceSortErr
 fn base_reads_a_shell<T: Decide + AtRestPolicy>(body: &Body<T>) {
     if !crate::test_support_fixtures::base_alone_reads_a_shell(body, tol()) {
         test_utils::vacuity::stood_down(
-            "every shell's rays or the dual's own sums read its role at this ε",
+            "a ray reads every shell's role at this ε",
             "the row is a witness only where a role is its base's alone",
         );
     }
