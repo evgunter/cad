@@ -19,15 +19,27 @@
 //! Evaluated raw, each term has magnitude ~|p|² and the sum cancels to
 //! ~(loop area): for a feature of extent 1 m at offset 1e8 m, the
 //! terms are ~1e16 and f64 keeps ~none of the ~1e0 result — the normal
-//! is noise. Subtracting the loop centroid first makes each term
-//! ~extent², eliminating the cancellation entirely:
+//! is noise. Subtracting a point of the loop first makes each term
+//! ~extent², eliminating the cancellation entirely. The point is the
+//! first vertex `p₀`, a datum, not the centroid: the sum is the same real
+//! about any point, and about a vertex each difference `pᵢ − p₀` is read
+//! off the data alone, where about the centroid it carries the centroid's
+//! own rounding into every term:
 //!
-//! `c = (Σ pᵢ)/n`, `N = Σ (pᵢ − c) × (pᵢ₊₁ − c)`, normal = `N/|N|`.
+//! `N = Σ (pᵢ − p₀) × (pᵢ₊₁ − p₀)`, normal = `N/|N|`.
 //!
-//! The plane's origin is the centroid `c` (on the plane whenever the
-//! vertices are — the mean of points within ε of a plane is within ε of
-//! it); `u_ref` is the caller's reference direction with its component
-//! along the normal removed, normalized.
+//! That matters where `N` is small against its terms: a needle, a sliver
+//! triangle two bands wide, has `|N|` about its width while its terms are
+//! about one, and about the centroid a component that is zero in the
+//! reals keeps the centroid's rounding, which normalizing by `|N|` widens
+//! to about `1e-6` of the normal at the interval lane; about `p₀` it is
+//! read zero (the slotted pyramid's needle at ε = `1e-12`,
+//! `work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`).
+//!
+//! The plane's origin is the centroid `c = (Σ pᵢ)/n` (on the plane
+//! whenever the vertices are — the mean of points within ε of a plane is
+//! within ε of it); `u_ref` is the caller's reference direction with its
+//! component along the normal removed, normalized.
 //!
 //! **This module picks no reference.** The caller holds an in-plane
 //! direction from its own construction (a fixture's first edge) and
@@ -142,8 +154,9 @@ impl std::error::Error for NewellError {}
 /// band.
 ///
 /// Evaluation order (fixed, D9): centroid as the left-to-right sum of
-/// the points' coordinates divided by n; the cross-sum left-to-right
-/// over consecutive pairs, wrapping at the end; normalize; residuals in
+/// the points' coordinates divided by n; the cross-sum about the first
+/// vertex, left-to-right over the consecutive pairs of the rest (the
+/// terms holding the first vertex are zero); normalize; residuals in
 /// vertex order.
 ///
 /// # Errors
@@ -169,11 +182,12 @@ pub fn newell_plane<T: Decide>(
         sum = sum + (*p - Point3::origin());
     }
     let centroid = Point3::origin() + sum / n;
-    // The translated cross-sum.
+    // The cross-sum about the first vertex (module docs): a fan from it,
+    // each difference read off the data alone.
+    let first = points[0];
     let mut normal_sum = Vec3::zero();
-    for (i, p) in points.iter().enumerate() {
-        let next = points[(i + 1) % points.len()];
-        normal_sum = normal_sum + (*p - centroid).cross(next - centroid);
+    for pair in points[1..].windows(2) {
+        normal_sum = normal_sum + (pair[0] - first).cross(pair[1] - first);
     }
     let normal = normal_sum.normalize();
     let along = normal.dot(u_ref);
@@ -204,6 +218,46 @@ mod tests {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A needle's normal is read tight at the interval lane**: the
+    /// triangle `(½, −s, 0)`, `(½, s, 0)`, `(0, 0, 1)` with `s = 1e-10`,
+    /// two bands wide at ε = `1e-12`, charted along its short base. Its
+    /// normal is `(2, 0, 1)/√5`; about the first vertex its `y` reads zero
+    /// within `1e-15`, and its chart's first axis is the base's direction
+    /// as tightly. About the centroid the `y` kept the centroid's rounding,
+    /// normalized by the needle's `|N| ≈ 2s`, about `±1.3e-6`. Red if the
+    /// cross-sum is taken about an inexact point.
+    #[test]
+    fn a_needles_normal_is_read_tight_at_the_interval_lane() {
+        use geom_core::{Bounds as _, Interval, Real as _};
+        let s = 1e-10;
+        let at = |x: f64, y: f64, z: f64| {
+            Point3::new(
+                Interval::from_f64(x),
+                Interval::from_f64(y),
+                Interval::from_f64(z),
+            )
+        };
+        let pts = [at(0.5, -s, 0.0), at(0.5, s, 0.0), at(0.0, 0.0, 1.0)];
+        let Surface::Plane { frame } = newell_plane(&pts, pts[1] - pts[0], band()).unwrap() else {
+            panic!("a plane")
+        };
+        let width = |x: Interval| x.hi() - x.lo();
+        let (n, u) = (frame.axis(), frame.u_ref());
+        assert!(
+            width(n.y) <= 1e-15 && n.y.lo() <= 0.0 && 0.0 <= n.y.hi(),
+            "the normal's y: {n:?}"
+        );
+        let r5 = 5.0_f64.sqrt();
+        assert!(
+            (n.x.lo() - 2.0 / r5).abs() < 1e-12 && (n.z.lo() - 1.0 / r5).abs() < 1e-12,
+            "{n:?}"
+        );
+        assert!(
+            width(u.x) <= 1e-15 && width(u.z) <= 1e-15 && (u.y.lo() - 1.0).abs() < 1e-12,
+            "the chart's axis: {u:?}"
+        );
     }
 
     #[test]
