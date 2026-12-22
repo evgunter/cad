@@ -19,7 +19,7 @@ use crate::input::{self, PickAction, PointerButton, ViewportEvent, ViewportSize}
 use crate::marks;
 use crate::narrowing::Narrow;
 use crate::pickcache;
-use crate::pickindex::{PickIndex, PictureKey};
+use crate::pickindex::{Aim, PickIndex, PictureKey};
 use crate::screen::{self, view_of};
 use crate::session::SessionOp;
 use crate::sketch::{self, PreviewLoop, TIP_MARK_PX, heading};
@@ -1132,36 +1132,30 @@ mod composed {
                 edges: EdgeOverlay::default(),
             };
         };
-        // One tool is open at a time, so the placement editor's active
-        // row's two held faces, the mirror's or the split's plane and
-        // the assertion tool's face seats share these two slots.
-        // The placement editor's edge and vertex picks are drawn as geometry.
-        let mate = tools
-            .placement()
-            .map(crate::placement::PlacementEditor::active_picks);
+        // One tool is open at a time, so the mirror's or the split's
+        // plane and the assertion tool's face seats share these two
+        // slots.
         let plane = tools
             .mirror()
             .and_then(crate::combine::MirrorTool::face)
             .or_else(|| tools.split().and_then(crate::combine::SplitTool::face));
-        let [a, b] = match (mate, plane, tools.assertion()) {
-            (Some(picks), _, _) => picks.map(|pick| pick.and_then(|held| held.pick().face())),
-            (None, Some(plane), _) => [Some(plane), None],
-            (None, None, Some(tool)) => [tool.face(0), tool.face(1)],
-            (None, None, None) => [None, None],
+        let [a, b] = match (plane, tools.assertion()) {
+            (Some(plane), _) => [Some(plane), None],
+            (None, Some(tool)) => [tool.face(0), tool.face(1)],
+            (None, None) => [None, None],
         };
-        let entities = mate.map_or([None, None], |picks| {
-            picks.map(|pick| match pick.map(crate::tree::HeldPick::pick) {
-                Some(crate::placement::MatePick::Edge(edge)) => Some(marks::HeldEntity::Edge(edge)),
-                Some(crate::placement::MatePick::Vertex(vertex)) => {
-                    Some(marks::HeldEntity::Vertex(vertex))
-                }
-                Some(crate::placement::MatePick::Face(_)) | None => None,
-            })
+        let editor = tools.placement();
+        let pairs = editor
+            .and_then(|editor| Some(editor.pairs(editor.active()?)))
+            .unwrap_or_default();
+        let candidates = editor.map_or_else(Vec::new, |editor| {
+            editor.point_candidates(session.doc(), index.drawn_vertices(display))
         });
         let held = marks::Held {
             faces: [drafts.marked_face(create_drawn), a, b],
             edges: tools.blend().and_then(crate::blend::BlendTool::held_edges),
-            entities,
+            pairs: &pairs,
+            candidates: &candidates,
         };
         let (mut highlight, mut edges) =
             marks::compose(index, display, session.selection(), session.hover(), &held);
@@ -1747,13 +1741,25 @@ impl ViewerBehavior<'_> {
         // Read before the loop spends `actions`: whether a pick action
         // below asks the ray at this frame's cursor, and so words its
         // refusal itself ([`cursor_news`] reads it).
+        // The vertices the focused seat asks for, the ones `frame_marks`
+        // draws as dots.
+        let asked = match (on_screen, self.tools.placement()) {
+            (Some(index), Some(editor)) => {
+                editor.point_candidates(self.session.doc(), index.drawn_vertices(&display))
+            }
+            _ => Vec::new(),
+        };
+        let aim = Aim {
+            kinds,
+            vertices: &asked,
+        };
         let ray_asked = cursor_px.is_some_and(|cursor| ray_asked_at(&actions, step, cursor));
         if let (Some(index), Some((doc, eval))) = (on_screen, self.session.landed_pair()) {
             for action in actions {
                 if skips_the_ray(action, step) {
                     continue;
                 }
-                let op = index.op_under(eval, self.camera, viewport, action, &display, kinds);
+                let op = index.op_under(eval, self.camera, viewport, action, &display, aim);
                 // **A click on the edited profile is also a click on one
                 // of its steps**, read on the frame it is made from the
                 // segment the pick chose, or not at all: the editor

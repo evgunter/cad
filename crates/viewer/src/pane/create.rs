@@ -5,8 +5,8 @@
 
 use eframe::egui;
 use pncad::document::{
-    DimensionError, DocumentId, Formula, Node, RecipeNodeId, Said, Sentence, Speaker, TracePassage,
-    TraceSense,
+    DimensionError, DocumentId, Formula, MateSide, Node, RecipeNodeId, Said, Sentence, Speaker,
+    TracePassage, TraceSense,
 };
 use pncad::quantity::WrittenLength;
 use pncad::select::SplitHalf;
@@ -18,8 +18,9 @@ use crate::combine::{AssertionMeasure, BooleanTool, PatternOutputChoice};
 use crate::drafts::{CommitFault, Drafts};
 use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
 use crate::frame::{self, Tone};
+use crate::marks::{PairRole, Referent};
 use crate::parts::{PartChooser, PartEntry};
-use crate::placement::{MATE_KINDS, PlacementEditor};
+use crate::placement::{MATE_KINDS, PlacementEditor, SeatHolds, SeatSaid};
 use crate::props::{Notation, WorkingNotation as _};
 use crate::seats::{EdgeRole, NONE_PICKED, Seat, Seats, open_pick, seat_line};
 use crate::session::{Creation, NodeKindWanted, PlaceTarget, Selection, SessionOp, admits};
@@ -299,9 +300,15 @@ pub(crate) fn boolean_prompt(op: BooleanOp) -> &'static str {
     }
 }
 
-/// **A mate row's held picks, drawn** — [`PlacementEditor::line`], the seated
-/// tools' line over the row's seats, in the same voice as
-/// [`seats_row`].
+/// **A mate row's seats, drawn** ([`PlacementEditor::seats`]): a line per
+/// side, each seat its word and a swatch of the mark the picture lights
+/// it in ([`pair_swatch`]), its whole address the hover's; an empty seat
+/// says what fills it. A datum, and a read with nothing to light, are
+/// said in words beside, a node in them a link.
+///
+/// The swatch is faint while the row is not the focused one, whose seats
+/// are the ones lit. A hold block of its own, as every held-picks line is
+/// ([`picks_line_ui`]).
 pub(crate) fn mate_picks_row(
     ui: &mut egui::Ui,
     tool: &PlacementEditor,
@@ -311,14 +318,193 @@ pub(crate) fn mate_picks_row(
     on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
     ops: &mut Vec<SessionOp>,
 ) {
-    picks_line_ui(
-        ui,
-        ("mate", row),
-        &tool.line(row, by),
-        on_screen,
-        theme,
-        ops,
-    );
+    let seats = tool.seats(row, by);
+    let focused = tool.active() == Some(row);
+    super::hold::block(ui, ("tool_picks", ("mate", row)), |ui| {
+        for side in [MateSide::On, MateSide::To] {
+            ui.horizontal_wrapped(|ui| {
+                crate::widgets::message_toned(
+                    ui,
+                    format!("{}:", side.name()),
+                    theme,
+                    Tone::Advisory,
+                );
+                for seat in seats.iter().filter(|seat| seat.side == side) {
+                    seat_ui(ui, seat, focused, theme, on_screen, ops);
+                }
+            });
+        }
+    });
+}
+
+/// One seat of [`mate_picks_row`].
+fn seat_ui(
+    ui: &mut egui::Ui,
+    seat: &SeatSaid,
+    focused: bool,
+    theme: &Theme,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ops: &mut Vec<SessionOp>,
+) {
+    let word = |ui: &mut egui::Ui, text: &str| {
+        crate::widgets::message_toned(ui, text.to_owned(), theme, Tone::Advisory)
+    };
+    let (address, lights) = match &seat.holds {
+        SeatHolds::Nothing(asks) => {
+            let asked = match seat.word {
+                Some(name) => format!("{name}: {asks}"),
+                None => (*asks).to_owned(),
+            };
+            word(ui, &asked);
+            return;
+        }
+        SeatHolds::This(address, lights) => (address, lights),
+    };
+    let mut hover = address.to_string();
+    if !focused && !lights.is_empty() {
+        hover.push_str("\nlit on the bodies while this mate is the one picks go to");
+    }
+    if let Some(name) = seat.word {
+        word(ui, name).on_hover_text(&hover);
+    }
+    let mut drawn = Vec::new();
+    for pair in lights {
+        let shape = (pair.role, SwatchShape::of(&pair.what));
+        if !drawn.contains(&shape) {
+            drawn.push(shape);
+            pair_swatch(ui, theme, shape, focused).on_hover_text(&hover);
+        }
+    }
+    let in_words = lights
+        .iter()
+        .all(|pair| matches!(pair.what, Referent::Datum(_)));
+    if in_words {
+        let followed =
+            crate::widgets::sentence(ui, address, on_screen, Some((theme, Tone::Advisory)));
+        ops.extend(followed.map(SessionOp::Follow));
+    }
+}
+
+/// What a swatch is a picture of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SwatchShape {
+    Face,
+    Edge,
+    Vertex,
+    Datum,
+}
+
+impl SwatchShape {
+    fn of(what: &Referent) -> Self {
+        use pncad::prelude::EntityKind as E;
+        match what {
+            Referent::Datum(_) => Self::Datum,
+            Referent::Entity(name, _) => match name.kind {
+                E::Face | E::Body => Self::Face,
+                E::Edge => Self::Edge,
+                E::Vertex => Self::Vertex,
+            },
+        }
+    }
+}
+
+/// **A swatch of a pair's mark**: the role's colour in the shape the
+/// picture lights the entity in (`crate::gpu`): a patch striped or
+/// dotted, a line railed or solid, a cross on a dot, a datum's square.
+fn pair_swatch(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    (role, shape): (PairRole, SwatchShape),
+    lit: bool,
+) -> egui::Response {
+    let side = ui.text_style_height(&egui::TextStyle::Body);
+    let wide = match shape {
+        SwatchShape::Face | SwatchShape::Edge => side * 1.6,
+        SwatchShape::Vertex | SwatchShape::Datum => side,
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(wide, side), egui::Sense::hover());
+    let faint = if lit { 1.0 } else { 0.35 };
+    let mark = theme.pair[role as usize];
+    let ink = crate::app::chrome(mark.over(theme.body).unwrap_or(mark.tint)).gamma_multiply(faint);
+    let body = crate::app::chrome(theme.body).gamma_multiply(faint);
+    let painter = ui.painter_at(rect);
+    let rect = rect.shrink(1.0);
+    let at = rect.center();
+    let line = |from: egui::Pos2, to: egui::Pos2, width: f32| {
+        painter.line_segment([from, to], egui::Stroke::new(width, ink));
+    };
+    let first = role == PairRole::First;
+    match shape {
+        SwatchShape::Face => {
+            painter.rect_filled(rect, 2.0, body);
+            let inside = painter.with_clip_rect(rect);
+            let step = 6.0;
+            if first {
+                let mut x = rect.left() - rect.height();
+                while x < rect.right() {
+                    inside.line_segment(
+                        [
+                            egui::pos2(x, rect.top()),
+                            egui::pos2(x + rect.height(), rect.bottom()),
+                        ],
+                        egui::Stroke::new(step * 0.47, ink),
+                    );
+                    x += step;
+                }
+            } else {
+                let mut x = rect.left() + step / 2.0;
+                while x < rect.right() {
+                    let mut y = rect.top() + step / 2.0;
+                    while y < rect.bottom() {
+                        inside.circle_filled(egui::pos2(x, y), step * 0.36, ink);
+                        y += step;
+                    }
+                    x += step;
+                }
+            }
+            painter.rect_stroke(
+                rect,
+                2.0,
+                egui::Stroke::new(1.0, ink),
+                egui::StrokeKind::Inside,
+            );
+        }
+        SwatchShape::Edge => {
+            let along = |y: f32, width: f32| {
+                line(
+                    egui::pos2(rect.left(), y),
+                    egui::pos2(rect.right(), y),
+                    width,
+                );
+            };
+            if first {
+                along(at.y - 1.9, 1.25);
+                along(at.y + 1.9, 1.25);
+            } else {
+                along(at.y, 5.0);
+            }
+        }
+        SwatchShape::Vertex => {
+            let arm = rect.height() / 2.0;
+            for dir in [egui::vec2(arm, 0.0), egui::vec2(0.0, arm)] {
+                line(at - dir, at + dir, 1.5);
+            }
+            painter.rect_filled(
+                egui::Rect::from_center_size(at, egui::Vec2::splat(5.0)),
+                0.0,
+                ink,
+            );
+        }
+        SwatchShape::Datum => {
+            painter.rect_stroke(
+                rect,
+                0.0,
+                egui::Stroke::new(if first { 1.25 } else { 3.0 }, ink),
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
+    response
 }
 
 /// **A held-picks line, drawn**: a sentence in the advisory voice,

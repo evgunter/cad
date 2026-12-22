@@ -493,6 +493,48 @@ fn a_site_edge_is_told_from_the_pick_lanes() {
     }
 }
 
+/// What binds each of a palette's two pair marks: every state and layer
+/// it can lie beside ([`site_against`]), a site, the lines the picture
+/// draws of profiles, the ground, and the other mark of the pair.
+fn pair_separations(theme: &Theme) -> Vec<(f64, String)> {
+    let [first, second] = theme.pair;
+    let mut out = Vec::new();
+    for (role, mark) in [("the first", first), ("the second", second)] {
+        let beside = site_against(theme)
+            .into_iter()
+            .chain([("a failure's site".to_string(), vec![theme.site])]);
+        for (other, marks) in beside {
+            let (worst, at) = cvd::worst_layered_separation(theme, &[mark], &marks);
+            out.push((worst, format!("{role} from {other}, {at}")));
+        }
+        let (worst, at) = cvd::worst_mark_line_separation(theme, mark);
+        out.push((worst, format!("{role}'s line from {at}")));
+        let (worst, at) = cvd::mark_against_ground(theme, mark);
+        out.push((worst, format!("{role} from the ground, {at}")));
+    }
+    let (worst, at) = cvd::worst_layered_separation(theme, &[first], &[second]);
+    out.push((worst, format!("the first from the second, {at}")));
+    out
+}
+
+/// **A pair's two marks are told from each other and from everything
+/// they are drawn beside**, in every palette, under the vision types the
+/// palette's own claim covers, across the shading range. Otherwise an
+/// entity a mate names reads as selected, or as the other role.
+#[test]
+fn a_pairs_marks_are_told_from_each_other_and_from_the_rest() {
+    for theme in Theme::ALL {
+        for (worst, at) in pair_separations(theme) {
+            assert!(
+                worst >= cvd::MIN_SEPARATION,
+                "{}: a pair's mark is only {worst:.4} apart, {at}, under the {:.4} bar",
+                theme.name,
+                cvd::MIN_SEPARATION,
+            );
+        }
+    }
+}
+
 /// **A committed profile is told from the preview drawn over it, by
 /// colour, in every palette and under every dichromacy the suite
 /// simulates.**
@@ -890,6 +932,25 @@ mod cvd {
 
     /// The closest `line` comes to the preview and to each of `lines`,
     /// under every vision type in [`KINDS`].
+    /// The worst separation of an edge drawn in `mark` from the other
+    /// lines of the picture, and what binds.
+    pub(super) fn worst_mark_line_separation(theme: &Theme, mark: Mark) -> (f64, String) {
+        let line = mark.over(theme.body);
+        assert!(
+            line.is_some(),
+            "{}: the mark does not composite",
+            theme.name
+        );
+        worst_line_separation(
+            theme,
+            line.unwrap_or(theme.body),
+            &[
+                ("a committed profile", theme.profile),
+                ("a construction", theme.construction),
+            ],
+        )
+    }
+
     fn worst_line_separation(
         theme: &Theme,
         line: Rgba8,
@@ -1033,6 +1094,36 @@ mod cvd {
 
     /// The closest any two of a theme's swatches come, over every
     /// vision type and across the shading range, with the pair named.
+    /// The worst separation of the body under `mark` from the ground,
+    /// across the shading range, and what binds.
+    pub(super) fn mark_against_ground(theme: &Theme, mark: Mark) -> (f64, String) {
+        let [r, g, b] = linear(theme.ground);
+        let ground = Color::new(f64::from(r), f64::from(g), f64::from(b));
+        let composited = mark.over(theme.body);
+        assert!(
+            composited.is_some(),
+            "{}: the mark does not composite",
+            theme.name
+        );
+        let [r, g, b] = linear(composited.unwrap_or(theme.body));
+        let ambient = f64::from(theme.ambient.get());
+        let mut worst = (f64::INFINITY, String::new());
+        for shade in [ambient, ambient + (1.0 - ambient) * 0.5, 1.0] {
+            let drawn = Color::new(
+                f64::from(r) * shade,
+                f64::from(g) * shade,
+                f64::from(b) * shade,
+            );
+            for kind in kinds_of(theme) {
+                let d = distance(seen(ground, *kind), seen(drawn, *kind));
+                if d < worst.0 {
+                    worst = (d, format!("under {} at shade {shade:.2}", name_of(*kind)));
+                }
+            }
+        }
+        worst
+    }
+
     pub(super) fn worst_separation(theme: &Theme) -> (f64, String) {
         let ambient = f64::from(theme.ambient.get());
         // The shading term's floor, midpoint and ceiling. Three

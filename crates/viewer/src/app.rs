@@ -12422,11 +12422,12 @@ mod properties_pane_tests {
             Selection::None,
         ]);
         let on = |driven: &Driven| {
-            driven
-                .app
-                .tools
-                .placement()
-                .and_then(|tool| tool.active_picks()[0].cloned())
+            driven.app.tools.placement().and_then(|tool| {
+                tool.rows()[tool.active()?]
+                    .side(pncad::document::MateSide::On)
+                    .pick(crate::placement::MateSeat::One)
+                    .cloned()
+            })
         };
         assert_eq!(
             on(&driven),
@@ -13488,7 +13489,12 @@ mod properties_pane_tests {
                 .app
                 .tools
                 .placement()
-                .is_some_and(|tool| tool.active_picks()[0].is_some()),
+                .is_some_and(|tool| tool.active().is_some_and(|row| {
+                    tool.rows()[row]
+                        .side(pncad::document::MateSide::On)
+                        .pick(crate::placement::MateSeat::One)
+                        .is_some()
+                })),
             "the survival step kept the pick"
         );
         // The run that would land the rename is held, so the frames are
@@ -20781,6 +20787,8 @@ mod properties_pane_tests {
             "a click on the old right side selects nothing"
         );
     }
+
+    mod mate_marks;
 
     /// **Picks on a profile's outline**: where an outline is picked,
     /// and where a body, an edge or a tool's rule takes the click

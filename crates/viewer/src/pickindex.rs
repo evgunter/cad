@@ -318,6 +318,33 @@ pub const EDGE_PICK_RADIUS_PX: f64 = 6.0;
 /// edge already won ([`PickKinds::WithVertices`]).
 pub const VERTEX_PICK_RADIUS_PX: f64 = EDGE_PICK_RADIUS_PX;
 
+/// **How close a cursor must come to a vertex the open seat asks for**
+/// ([`Aim::vertices`]), in physical pixels: wider than the edge radius,
+/// because such a vertex is drawn and is what the pick is for, and
+/// reached with no body behind the cursor. Narrowed on a short edge
+/// ([`PickIndex::hovered_for`]), whose middle stays pickable.
+pub const SEAT_VERTEX_PICK_RADIUS_PX: f64 = 16.0;
+
+/// **What a cursor may answer**: the kinds the open tool admits, and
+/// the vertices its empty seat asks for, each picked from further off
+/// ([`SEAT_VERTEX_PICK_RADIUS_PX`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Aim<'a> {
+    /// The kinds admitted.
+    pub kinds: PickKinds,
+    /// The vertices asked for; none for a rule that asks for none.
+    pub vertices: &'a [VertexSelection],
+}
+
+impl From<PickKinds> for Aim<'_> {
+    fn from(kinds: PickKinds) -> Self {
+        Self {
+            kinds,
+            vertices: &[],
+        }
+    }
+}
+
 /// The GPU id-buffer's alphabet: a bijection between the u32 an
 /// offscreen pass can write into a pixel and the [`PatchId`] it names.
 ///
@@ -1532,29 +1559,67 @@ impl PickIndex {
         })
     }
 
-    /// **A vertex selection's mark, as legs**: three short legs crossing
-    /// at the vertex where its (node, body) draws it, along the axes of
-    /// the space it is drawn in, carried through the display's probe
-    /// frame — empty where the part is hidden or draws no vertex of
-    /// that name. The edge mark's rule ([`PickIndex::edge_polyline_for`])
-    /// for an entity with no extent of its own.
+    /// **Every vertex the picture draws**, by the body it is on: none of
+    /// a hidden part's.
+    pub fn drawn_vertices<'a>(
+        &'a self,
+        display: &'a DisplayView,
+    ) -> impl Iterator<Item = VertexSelection> + 'a {
+        self.vertices
+            .marks
+            .keys()
+            .filter(|(node, body, _)| !display.hides(*node, *body))
+            .map(|(node, body, name)| VertexSelection {
+                name: name.clone(),
+                node: *node,
+                body: *body,
+            })
+    }
+
+    /// **Where the picture draws a vertex**, carried through the
+    /// display's probe frame; `None` where the part is hidden or draws no
+    /// vertex of that name.
+    pub fn vertex_at_for(
+        &self,
+        vertex: &VertexSelection,
+        display: &DisplayView,
+    ) -> Option<Point3<f64>> {
+        self.drawn_vertex(vertex, display)
+            .map(|(part, at, _)| placement(display, part)(at))
+    }
+
+    /// `vertex`'s part, its position there and its mark's arm, where the
+    /// picture draws it.
+    fn drawn_vertex(
+        &self,
+        vertex: &VertexSelection,
+        display: &DisplayView,
+    ) -> Option<(&NodePick, Point3<f64>, f64)> {
+        let VertexSelection { name, node, body } = vertex;
+        if display.hides(*node, *body) {
+            return None;
+        }
+        let part = self.part_of(*node, *body)?;
+        let &(at, arm) = self.vertices.marks.get(&(*node, *body, name.clone()))?;
+        Some((part, at, arm))
+    }
+
+    /// **A vertex selection's mark, as legs**: a leg of no length at the
+    /// vertex, which the renderer draws as a dot, then three short legs
+    /// crossing there, along the axes of the space it is drawn in — empty
+    /// where the picture draws no such vertex
+    /// ([`PickIndex::vertex_at_for`]).
     pub fn vertex_legs_for(
         &self,
         vertex: &VertexSelection,
         display: &DisplayView,
     ) -> Vec<[Point3<f64>; 2]> {
-        let VertexSelection { name, node, body } = vertex;
-        if display.hides(*node, *body) {
-            return Vec::new();
-        }
-        let (Some(part), Some(&(at, arm))) = (
-            self.part_of(*node, *body),
-            self.vertices.marks.get(&(*node, *body, name.clone())),
-        ) else {
+        let Some((part, at, arm)) = self.drawn_vertex(vertex, display) else {
             return Vec::new();
         };
         let place = placement(display, part);
         [
+            pncad::geom_core::Vec3::new(0.0, 0.0, 0.0),
             pncad::geom_core::Vec3::new(arm, 0.0, 0.0),
             pncad::geom_core::Vec3::new(0.0, arm, 0.0),
             pncad::geom_core::Vec3::new(0.0, 0.0, arm),
@@ -2412,6 +2477,12 @@ impl PickIndex {
     /// cursor means — and so a tool that needs one kind narrows the
     /// rule ([`PickKinds`]) instead of re-deciding it.
     ///
+    /// **A vertex the aim asks for comes first**: the nearest one the
+    /// solid does not hide, within [`SEAT_VERTEX_PICK_RADIUS_PX`] over a
+    /// face or over nothing; where an edge wins the cursor, within a
+    /// third of its drawn length, so the edge keeps its middle; where a
+    /// datum's square does, within [`VERTEX_PICK_RADIUS_PX`].
+    ///
     /// **This is where the tie costs an answer**, and only
     /// after the priority rule has run: an edge within the radius is
     /// what the cursor means whether or not the faces behind it tie,
@@ -2423,15 +2494,16 @@ impl PickIndex {
     /// As [`PickIndex::edge_at_for`], plus
     /// [`HitTestError::Ambiguous`] for a cursor whose answer is a
     /// face the door will not name.
-    pub fn hovered_for(
+    pub fn hovered_for<'a>(
         &self,
         eval: &Evaluation<f64>,
         camera: &Camera,
         viewport: ViewportSize,
         cursor: [f64; 2],
         display: &DisplayView,
-        kinds: PickKinds,
+        aim: impl Into<Aim<'a>>,
     ) -> Result<Option<Hovered>, PickError> {
+        let Aim { kinds, vertices } = aim.into();
         let front = self.seed(eval, camera, viewport, cursor, display)?;
         let lines = Lines {
             front: &front,
@@ -2439,10 +2511,23 @@ impl PickIndex {
             outlines: kinds.admits(PickedKind::Profile),
             datums: kinds.admits(PickedKind::Datum),
         };
-        if front.is_empty() && !lines.outlines && !lines.datums {
-            return Ok(None);
+        let near = if front.is_empty() && !lines.outlines && !lines.datums {
+            None
+        } else {
+            self.near(eval, camera, viewport, cursor, display, lines)?
+        };
+        let reach = match &near {
+            None => SEAT_VERTEX_PICK_RADIUS_PX,
+            Some(Near::Edge(edge)) => (self.span_px(camera, viewport, display, edge)? / 3.0)
+                .clamp(VERTEX_PICK_RADIUS_PX, SEAT_VERTEX_PICK_RADIUS_PX),
+            Some(Near::Profile(_) | Near::Datum(_)) => VERTEX_PICK_RADIUS_PX,
+        };
+        if let Some(vertex) =
+            self.vertex_within(eval, camera, viewport, cursor, display, (vertices, reach))?
+        {
+            return Ok(Some(Hovered::Vertex(vertex)));
         }
-        match self.near(eval, camera, viewport, cursor, display, lines)? {
+        match near {
             Some(Near::Edge(edge)) => {
                 if kinds.admits(PickedKind::Vertex)
                     && let Some(vertex) =
@@ -2498,6 +2583,86 @@ impl PickIndex {
             &DisplayView::none(),
             PickKinds::Any,
         )
+    }
+
+    /// **How long `edge` is drawn**, in pixels along its polyline: the
+    /// legs with both ends on a pixel.
+    fn span_px(
+        &self,
+        camera: &Camera,
+        viewport: ViewportSize,
+        display: &DisplayView,
+        edge: &EdgePick,
+    ) -> Result<f64, PickError> {
+        let Some(aspect) = viewport.aspect() else {
+            return Ok(0.0);
+        };
+        let pixels = self
+            .edge_polyline_for(edge.id(), display)
+            .into_iter()
+            .map(|at| pixel_of(camera, viewport, aspect, at, (edge.node, edge.body)))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(pixels
+            .windows(2)
+            .filter_map(|leg| match leg {
+                [Some(a), Some(b)] => Some(libm::hypot(b[0] - a[0], b[1] - a[1])),
+                _ => None,
+            })
+            .sum())
+    }
+
+    /// **The nearest of `vertices` within `reach` pixels of the cursor
+    /// that the solid does not hide**, the earlier in the list at a tie.
+    fn vertex_within(
+        &self,
+        eval: &Evaluation<f64>,
+        camera: &Camera,
+        viewport: ViewportSize,
+        cursor: [f64; 2],
+        display: &DisplayView,
+        (vertices, reach): (&[VertexSelection], f64),
+    ) -> Result<Option<VertexSelection>, PickError> {
+        let Some(aspect) = viewport.aspect() else {
+            return Ok(None);
+        };
+        let mut near = Vec::new();
+        for vertex in vertices {
+            let Some((part, at, _)) = self.drawn_vertex(vertex, display) else {
+                continue;
+            };
+            let on = (vertex.node, vertex.body);
+            let drawn = placement(display, part)(at);
+            let Some(pixel) = pixel_of(camera, viewport, aspect, drawn, on)? else {
+                continue;
+            };
+            let distance = libm::hypot(pixel[0] - cursor[0], pixel[1] - cursor[1]);
+            if distance <= reach {
+                near.push((distance, pixel, vertex, part, at));
+            }
+        }
+        near.sort_by(|(a, ..), (b, ..)| a.total_cmp(b));
+        for (_, pixel, vertex, part, point) in near {
+            let ray =
+                camera
+                    .ray_through(pixel, viewport)
+                    .map_err(|error| PickError::Projection {
+                        node: vertex.node,
+                        body: Some(vertex.body),
+                        error,
+                    })?;
+            let mark = Mark {
+                on: Some(drawn_target(display, part)),
+                point,
+            };
+            // standing-read: admitted — the occlusion probe's read; the same argument as
+            // `pick_face`'s above
+            if mark_in_front(eval, &self.drawn_targets(display), &ray, &mark)
+                .map_err(PickError::HitTest)?
+            {
+                return Ok(Some(vertex.clone()));
+            }
+        }
+        Ok(None)
     }
 
     /// **The end of `edge` within [`VERTEX_PICK_RADIUS_PX`] of the
@@ -2897,7 +3062,7 @@ impl PickIndex {
     /// the whole cursor path with hide, free-move and an open tool's
     /// needs applied, which is the one the application drives.
     ///
-    /// `kinds` is the caller's half of the priority rule and reaches
+    /// `aim` is the caller's half of the priority rule and reaches
     /// it through [`PickIndex::hovered_for`], the one door that
     /// decides which entity a cursor means; see [`PickKinds`] for why
     /// a tool gets a say.
@@ -2905,20 +3070,20 @@ impl PickIndex {
     /// # Errors
     ///
     /// As [`PickIndex::op_for`].
-    pub fn op_under(
+    pub fn op_under<'a>(
         &self,
         eval: &Evaluation<f64>,
         camera: &Camera,
         viewport: ViewportSize,
         action: PickAction,
         display: &DisplayView,
-        kinds: PickKinds,
+        aim: impl Into<Aim<'a>>,
     ) -> Result<SessionOp, PickError> {
         let cursor = match action {
             PickAction::ClearHover => return Ok(SessionOp::Hover(None)),
             PickAction::Hover(cursor) | PickAction::Select(cursor) => cursor,
         };
-        let hovered = self.hovered_for(eval, camera, viewport, cursor, display, kinds)?;
+        let hovered = self.hovered_for(eval, camera, viewport, cursor, display, aim)?;
         Ok(match action {
             PickAction::Hover(_) => SessionOp::Hover(hovered),
             // select-pick: admitted — the viewport pick itself
@@ -3032,6 +3197,25 @@ fn chord_mark<'a>(
         on: Some(drawn_target(display, part)),
         point: a + (b - a) * s,
     }
+}
+
+/// **Where a drawn point of `(node, body)` lands on the viewport**, in
+/// physical pixels; `None` on or behind the eye plane.
+fn pixel_of(
+    camera: &Camera,
+    viewport: ViewportSize,
+    aspect: f64,
+    at: Point3<f64>,
+    (node, body): (RecipeNodeId, u32),
+) -> Result<Option<[f64; 2]>, PickError> {
+    Ok(camera
+        .project(at, aspect)
+        .map_err(|error| PickError::Projection {
+            node,
+            body: Some(body),
+            error,
+        })?
+        .and_then(|ndc| viewport.cursor_of([ndc[0], ndc[1]])))
 }
 
 /// The best drawn edge segment a cursor found so far: how near it

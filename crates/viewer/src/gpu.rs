@@ -92,7 +92,7 @@ use eframe::wgpu;
 
 use crate::camera::cursor_projection;
 use crate::idpass::{IdChannel, IdReply, ReadbackFault};
-use crate::marks::{EdgeLane, EdgeOverlay};
+use crate::marks::{EdgeLane, EdgeOverlay, PairRole};
 use crate::pane::viewport::Composed;
 use crate::pickindex::IdMap;
 use crate::scene::SceneMesh;
@@ -167,6 +167,9 @@ struct Uniforms {
     /// The held faces' ids ([`crate::marks::Highlight::held`]), one
     /// lane per slot and `IdMap::NOTHING` in every lane past them.
     held_ids: [u32; 4],
+    /// The faces each pair role lights ([`crate::marks::Highlight::pairs`]),
+    /// a lane per role, `IdMap::NOTHING` past the ones lit.
+    pair_ids: [[u32; crate::marks::PAIR_FACES]; PairRole::ALL.len()],
     /// The highlight marks: tint in `xyz`, mix strength in `w`.
     ///
     /// **Uniform lanes, not WGSL `const`s, and that is the whole
@@ -200,6 +203,9 @@ struct Uniforms {
     /// by the shaded pass's held stripes and the edge pass's held
     /// lane, so the two cannot come out different colours.
     held: [f32; 4],
+    /// Each pair role's mark (`Theme::pair`), read by the shaded pass and
+    /// the edge pass both; see [`Uniforms::selected`].
+    pair: [[f32; 4]; PairRole::ALL.len()],
     /// **A committed profile's colour**, linear in `xyz`; `w` is
     /// padding and the shader does not read it.
     ///
@@ -215,8 +221,9 @@ struct Uniforms {
     /// **What the passes need to measure the screen**: the viewport's
     /// size in physical pixels (`xy`), which the edge pass reads, and
     /// the width of one of a held face's stripes in physical pixels
-    /// (`z`, [`HELD_STRIPE_POINTS`]), which the shaded pass reads; `w`
-    /// is padding.
+    /// (`z`, [`HELD_STRIPE_POINTS`]), which the shaded pass reads; the
+    /// size of a point in physical pixels (`w`), which a pair's stripes
+    /// and dots are laid out in.
     ///
     /// A uniform lane rather than a shader constant for the reason
     /// the marks are lanes: the pane is resized by dragging a
@@ -393,6 +400,9 @@ fn lane_colour_wgsl(lane: EdgeLane) -> &'static str {
         EdgeLane::Selected => "tint(base, uniforms.selected)",
         EdgeLane::Hovered => "tint(base, uniforms.hovered)",
         EdgeLane::Held => "tint(base, uniforms.held)",
+        EdgeLane::PairFirst => "tint(base, uniforms.pair[0])",
+        // A candidate is what the point seat may take, in its mark.
+        EdgeLane::PairSecond | EdgeLane::Candidate => "tint(base, uniforms.pair[1])",
         EdgeLane::Site => "tint(base, uniforms.site)",
         // A failed profile's loops stand in for what it did not make,
         // in the mark a stand-in body wears, over the same base.
@@ -491,6 +501,16 @@ const HELD_EDGE_HALF_WIDTH_POINTS: f32 = 2.0;
 /// side (`crate::marks::EdgeLane`).
 const SITE_EDGE_HALF_WIDTH_POINTS: f32 = 3.0;
 
+/// **Half the width of a pair's line, in points**: wider than a pick's
+/// mark, which is drawn over it, so a hovered edge that is already a
+/// seat still shows its role either side.
+const PAIR_EDGE_HALF_WIDTH_POINTS: f32 = 2.5;
+
+/// **Half the side of the dot a candidate vertex is, in points**
+/// ([`crate::marks::Held::candidates`]): big enough to aim at, and small
+/// enough that the corners of a small part stay apart.
+const CANDIDATE_HALF_WIDTH_POINTS: f32 = 3.0;
+
 /// How much of a held edge's width is the gap between its rails.
 const HELD_EDGE_HOLLOW: f32 = 0.5;
 
@@ -519,13 +539,30 @@ const _: () = assert!(
 /// it crossed, and a profile's colour is what says which lane it is in.
 /// The held mark is wider and hollow (`crate::marks::Held`); a
 /// failure's site is wider still, a solid band the picks are drawn
-/// inside ([`SITE_EDGE_HALF_WIDTH_POINTS`]).
+/// inside ([`SITE_EDGE_HALF_WIDTH_POINTS`]). A pair's first role is
+/// hollow and its second solid, so the two are told apart without their
+/// colours (`crate::marks::PairRole`).
 fn lane_style(lane: EdgeLane) -> LaneStyle {
     match lane {
         EdgeLane::Held => LaneStyle {
             half_width_points: HELD_EDGE_HALF_WIDTH_POINTS,
             opacity: 1.0,
             hollow: HELD_EDGE_HOLLOW,
+        },
+        EdgeLane::PairFirst => LaneStyle {
+            half_width_points: PAIR_EDGE_HALF_WIDTH_POINTS,
+            opacity: 1.0,
+            hollow: HELD_EDGE_HOLLOW,
+        },
+        EdgeLane::PairSecond => LaneStyle {
+            half_width_points: PAIR_EDGE_HALF_WIDTH_POINTS,
+            opacity: 1.0,
+            hollow: 0.0,
+        },
+        EdgeLane::Candidate => LaneStyle {
+            half_width_points: CANDIDATE_HALF_WIDTH_POINTS,
+            opacity: 1.0,
+            hollow: 0.0,
         },
         EdgeLane::Site => LaneStyle {
             half_width_points: SITE_EDGE_HALF_WIDTH_POINTS,
@@ -933,6 +970,7 @@ impl ViewportRenderer {
                 base_color: [0.0; 4],
                 highlight: [0; 4],
                 held_ids: [0; 4],
+                pair_ids: Default::default(),
                 selected: [0.0; 4],
                 hovered: [0.0; 4],
                 probe: [0.0; 4],
@@ -941,6 +979,7 @@ impl ViewportRenderer {
                 stand_in: [0.0; 4],
                 site: [0.0; 4],
                 held: [0.0; 4],
+                pair: Default::default(),
                 profile: [0.0; 4],
                 construction: [0.0; 4],
                 screen: [0.0; 4],
@@ -1538,6 +1577,7 @@ impl ViewportCallback {
                 }
                 lanes
             },
+            pair_ids: highlight.pairs,
             selected: mark_lane(self.theme.selected),
             hovered: mark_lane(self.theme.hovered),
             probe: mark_lane(self.theme.probe),
@@ -1546,6 +1586,7 @@ impl ViewportCallback {
             stand_in: mark_lane(self.theme.stand_in),
             site: mark_lane(self.theme.site),
             held: mark_lane(self.theme.held()),
+            pair: self.theme.pair.map(mark_lane),
             profile: {
                 let [r, g, b] = crate::theme::linear(self.theme.profile);
                 [r, g, b, 0.0]
@@ -1558,7 +1599,7 @@ impl ViewportCallback {
                 self.viewport_px[0],
                 self.viewport_px[1],
                 HELD_STRIPE_POINTS * self.pixels_per_point,
-                0.0,
+                self.pixels_per_point,
             ],
             edge_lanes: EdgeLane::DRAW_ORDER.map(|lane| {
                 let style = lane_style(lane);
@@ -1718,6 +1759,8 @@ struct Uniforms {
     highlight: vec4<u32>,
     // The held faces' ids, NOTHING in an unused lane.
     held_ids: vec4<u32>,
+    // The faces a pair's two roles light, NOTHING past them.
+    pair_ids: array<vec4<u32>, 2>,
     // Each mark: tint in xyz, mix strength in w. See the Rust
     // `Uniforms` for why these are lanes rather than consts.
     selected: vec4<f32>,
@@ -1728,12 +1771,14 @@ struct Uniforms {
     stand_in: vec4<f32>,
     site: vec4<f32>,
     held: vec4<f32>,
+    pair: array<vec4<f32>, 2>,
     // A committed profile's colour, in xyz; w is padding.
     profile: vec4<f32>,
     // The construction colour, in xyz; w is padding.
     construction: vec4<f32>,
     // Viewport size in physical pixels (xy), a held face's stripe
-    // width in physical pixels (z). See the Rust `Uniforms`.
+    // width in physical pixels (z), a point's size in them (w). See the
+    // Rust `Uniforms`.
     screen: vec4<f32>,
     // Per edge lane, by lane code: half width in physical pixels (x),
     // opacity (y) and hollow fraction (z).
@@ -1787,6 +1832,20 @@ fn tint(base: vec3<f32>, mark: vec4<f32>) -> vec3<f32> {
 fn held_stripe(pixel: vec2<f32>) -> bool {
     let width = max(uniforms.screen.z, 1.0);
     return fract((pixel.x + pixel.y) / (2.0 * width)) < 0.5;
+}
+
+// Whether a pixel is in the pattern of a pair's first role: a band the
+// other way from a held face's, twice as wide as the gap beside it.
+fn pair_stripe(pixel: vec2<f32>) -> bool {
+    let period = max(9.0 * uniforms.screen.w, 3.0);
+    return fract((pixel.x - pixel.y) / period) < 0.667;
+}
+
+// Whether a pixel is in the pattern of a pair's second role: round dots
+// on a square grid.
+fn pair_dot(pixel: vec2<f32>) -> bool {
+    let period = max(9.0 * uniforms.screen.w, 3.0);
+    return length(fract(pixel / period) - vec2<f32>(0.5)) < 0.36;
 }
 
 // Whether this pass owes the sRGB encode — see `shader_source`, which
@@ -1849,6 +1908,14 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         base = tint(base, uniforms.selected);
     } else if (in.id != 0u && (in.id == uniforms.highlight.y || in.id == uniforms.highlight.w)) {
         base = tint(base, uniforms.hovered);
+    } else if (in.id != 0u && any(uniforms.pair_ids[0] == vec4<u32>(in.id))) {
+        if (pair_stripe(in.clip_position.xy)) {
+            base = tint(base, uniforms.pair[0]);
+        }
+    } else if (in.id != 0u && any(uniforms.pair_ids[1] == vec4<u32>(in.id))) {
+        if (pair_dot(in.clip_position.xy)) {
+            base = tint(base, uniforms.pair[1]);
+        }
     } else if (in.id != 0u && any(uniforms.held_ids == vec4<u32>(in.id))
         && held_stripe(in.clip_position.xy)) {
         base = tint(base, uniforms.held);
@@ -1911,22 +1978,26 @@ fn vs_edge(
     let span = length(along);
     // A segment with no screen extent (seen exactly end-on, or a
     // degenerate chord) has no direction to take a normal from. It is
-    // widened along x, which draws a square dot at the point the
+    // widened both ways, which draws a square dot at the point the
     // segment collapsed to — the honest picture of a mark with no
-    // length, and never a NaN.
+    // length, and never a NaN. A vertex's mark is one on purpose.
+    let end = (corner & 1u) != 0u;
     var direction = vec2<f32>(1.0, 0.0);
+    var outward = 0.0;
     if (span > 1.0e-6) {
         direction = along / span;
+    } else {
+        outward = select(-1.0, 1.0, end);
     }
     let normal = vec2<f32>(-direction.y, direction.x);
     let side = select(1.0, -1.0, (corner & 2u) != 0u);
-    let clip = select(clip_a, clip_b, (corner & 1u) != 0u);
+    let clip = select(clip_a, clip_b, end);
     // Pixels back to clip space: an NDC offset is a pixel offset over
     // the half viewport, and multiplying by w undoes the perspective
     // divide the rasterizer is about to apply — which is what makes
     // the width constant on screen rather than in world units.
     let lane = mark & {{EDGE_LANE_MASK}}u;
-    let offset = normal * side * uniforms.edge_lanes[lane].x / half_viewport;
+    let offset = (normal * side + direction * outward) * uniforms.edge_lanes[lane].x / half_viewport;
     var out: EdgeOut;
     out.clip_position = vec4<f32>(clip.xy + offset * clip.w, clip.z, clip.w);
     out.mark = mark;
@@ -2199,6 +2270,8 @@ mod tests {
             selected_probed: true,
             hovered_probed: false,
             held: segment(3.0),
+            candidates: segment(3.25),
+            pairs: [segment(3.5), segment(3.75)],
             held_refused: None,
             held_probed: false,
             site: segment(2.5),
@@ -2208,7 +2281,10 @@ mod tests {
             stand_ins: segment(1.25),
         };
         let (positions, marks) = edge_vertices(&overlay);
-        assert_eq!(positions.len(), 8 * QUAD_CORNERS.len());
+        assert_eq!(
+            positions.len(),
+            EdgeLane::DRAW_ORDER.len() * QUAD_CORNERS.len()
+        );
         assert_eq!(marks.len(), positions.len());
         let codes: Vec<u32> = marks.iter().map(|word| word & EDGE_LANE_MASK).collect();
         assert!(
@@ -2389,6 +2465,16 @@ mod tests {
                 ("stand-in", block.stand_in[3], theme.stand_in.strength.get()),
                 ("site", block.site[3], theme.site.strength.get()),
                 ("held", block.held[3], theme.held().strength.get()),
+                (
+                    "pair's first",
+                    block.pair[0][3],
+                    theme.pair[0].strength.get(),
+                ),
+                (
+                    "pair's second",
+                    block.pair[1][3],
+                    theme.pair[1].strength.get(),
+                ),
             ];
             for (which, lane, stated) in weights {
                 assert!(
