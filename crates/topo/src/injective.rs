@@ -6074,7 +6074,9 @@ fn line_on_side(line: Interval, side: Side, cell: ChartRect, hull: bool) -> bool
     // next float inside the cell, so no float lies between them.
     let inward = if side.low() { f64::INFINITY } else { f64::NEG_INFINITY };
     let adj = eq || (far && libm::nextafter(at, inward) == near);
-    p24::form3("P24_SIDE", eq, far, adj)
+    // Within: the cell's span on the axis lies inside the line's enclosure.
+    let within = eq || (far && line.lo() <= lo && hi <= line.hi());
+    p24::form4("P24_SIDE", eq, far, adj, within)
 }
 
 /// Probe r24 (probe branch only): the side and past readings' switch and prints.
@@ -6094,10 +6096,11 @@ pub(crate) mod p24 {
         };
         k(to) - k(from)
     }
-    pub(crate) fn form3(site: &str, eq: bool, far: bool, adj: bool) -> bool {
+    pub(crate) fn form4(site: &str, eq: bool, far: bool, adj: bool, within: bool) -> bool {
         match std::env::var(site).as_deref().or(std::env::var("P24_FORM").as_deref()) {
             Ok("far") => far,
             Ok("adj") => adj,
+            Ok("within") => within,
             _ => eq,
         }
     }
@@ -6475,7 +6478,9 @@ fn present_chart_in<'a>(
                 // next float from `far` into the cell.
                 let inner = if out > 0.0 { line.lo() } else { line.hi() };
                 let adj = eq || (fe && libm::nextafter(far, -out * f64::INFINITY) == inner);
-                p24::form3("P24_PAST", eq, fe, adj)
+                let (alo, ahi) = iso.held.of((piece.u, piece.v));
+                let within = eq || (fe && line.lo() <= alo && ahi <= line.hi());
+                p24::form4("P24_PAST", eq, fe, adj, within)
             };
             if past {
                 outside.push((side, line, ei));
