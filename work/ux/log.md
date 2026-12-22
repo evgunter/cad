@@ -3057,3 +3057,10 @@ lost (commits no file holds, a held draft, text a field refused). Reloading
 or closing the tab asks too. The desktop's own Open… and New… lose a
 never-saved document for good, measured by the reviewer, so that row goes to
 P1 and is the lane's next PR (`ux/ask-before-replacing`).
+
+**22:20Z. 9798's review (P0): no MAJOR, and Ev's own document does loop on
+main**, with one failure and a narrow window; the reviewer painted Ev's
+picture from it. The PR lands with that as its test. What is left has one
+cause, sizes learned by drawing, and is the lane's next PR
+(`which-failures-get-a-callout-depends-on-the-window-you-came-from`, P2):
+every size is known before anything is placed, in the same pass.
