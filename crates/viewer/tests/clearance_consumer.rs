@@ -128,6 +128,7 @@ impl Recording {
             generation: request.generation,
             answers: clearances_at_nominal(
                 &request.doc,
+                &mut pncad::analysis::ClearanceMemo::new(),
                 request.resolver,
                 &pncad::document::Stop::default(),
                 request.tol,

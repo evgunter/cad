@@ -123,8 +123,8 @@
 use std::sync::Arc;
 
 use pncad::analysis::{
-    CertifiedRange, ClearanceAnswer, RangeBudget, RangeField, RangeRefusal, RangeSearch, RangeSeed,
-    clearances_at_nominal, range,
+    CertifiedRange, ClearanceAnswer, ClearanceMemo, RangeBudget, RangeField, RangeRefusal,
+    RangeSearch, RangeSeed, clearances_at_nominal, range,
 };
 use pncad::document::{
     CancelToken, Doc, DoorFindings, DoorJob, EvalOptions, EvalOutcome, Evaluation, PartResolver,
@@ -796,8 +796,15 @@ pub struct CertifyDone {
     pub answers: Result<Vec<ClearanceAnswer>, pncad::document::Stopped>,
 }
 
-/// The certify job: the landing's document at the certifying scalar.
-fn run_certify(request: CertifyRequest, cancel: &CancelToken) -> CertifyDone {
+/// The certify job: what the landing's clearance assertions read, at the
+/// certifying scalar. `memo` is the last job that finished, which this
+/// one starts from: an edit to nothing the assertions read evaluates no
+/// node again, and a canceled job leaves nothing to start from.
+fn run_certify(
+    memo: &mut ClearanceMemo,
+    request: CertifyRequest,
+    cancel: &CancelToken,
+) -> CertifyDone {
     let CertifyRequest {
         generation,
         doc,
@@ -808,6 +815,7 @@ fn run_certify(request: CertifyRequest, cancel: &CancelToken) -> CertifyDone {
         generation,
         answers: clearances_at_nominal(
             &doc,
+            memo,
             resolver,
             &pncad::document::Stop::canceled_by(cancel),
             tol,
@@ -819,6 +827,9 @@ fn run_certify(request: CertifyRequest, cancel: &CancelToken) -> CertifyDone {
 /// included: the run reads a token between nodes, so the next edit
 /// stops it. Its own seam, because a certified sweep costs what the
 /// coincidence door costs and answers a different row.
+///
+/// Implementations own the memo ([`ClearanceMemo`]), as
+/// [`EvalService`]'s do.
 pub trait CertifyService {
     /// Ask for `request`. Cancels a job in flight and replaces any
     /// waiting one.
@@ -840,6 +851,7 @@ pub trait CertifyService {
 #[derive(Debug, Default)]
 pub struct InlineCertifier {
     pending: Option<CertifyRequest>,
+    memo: ClearanceMemo,
 }
 
 impl InlineCertifier {
@@ -859,7 +871,8 @@ impl CertifyService for InlineCertifier {
     }
 
     fn poll(&mut self) -> Option<CertifyDone> {
-        Some(run_certify(self.pending.take()?, &CancelToken::new()))
+        let request = self.pending.take()?;
+        Some(run_certify(&mut self.memo, request, &CancelToken::new()))
     }
 
     fn busy(&self) -> bool {
@@ -1130,8 +1143,8 @@ mod threaded {
     use pncad::document::CancelToken;
 
     use super::{
-        CertifyDone, CertifyRequest, CertifyService, DoorDone, DoorRequest, DoorService, EvalDone,
-        EvalRequest, EvalService, FitDone, FitRequest, FitService, IndexDone, IndexRequest,
+        CertifyDone, CertifyRequest, CertifyService, ClearanceMemo, DoorDone, DoorRequest,
+        DoorService, EvalDone, EvalRequest, EvalService, FitDone, FitRequest, FitService, IndexDone, IndexRequest,
         IndexService, PickMemo, PriorRun, RangeReport, RangeRequest, RangeService, build_index,
         run_certify, run_fit, run_once, start_range, step_range,
     };
@@ -1784,8 +1797,8 @@ mod threaded {
     }
 
     /// **A request plus the token that stops it**: [`EvalJob`]'s shape,
-    /// for its reason, for every seam whose job reads a token and keeps
-    /// nothing between jobs ([`Cancelling`]).
+    /// for its reason, for every seam whose job reads a token
+    /// ([`Cancelling`]).
     #[derive(Debug)]
     struct Tokened<R, D> {
         request: R,
@@ -1817,16 +1830,17 @@ mod threaded {
     }
 
     impl<R: core::fmt::Debug + Send + 'static, D: Send + 'static> Cancelling<R, D> {
-        /// Spawn the worker, answering each job with `run`. Nothing
-        /// survives between jobs.
-        fn spawn(
+        /// Spawn the worker, answering each job with `run`. `state`
+        /// lives on the worker thread and is what survives between jobs.
+        fn spawn<S: Send + 'static>(
             worker: Worker,
             thread_name: &str,
-            run: fn(R, &CancelToken) -> D,
+            state: S,
+            run: fn(&mut S, R, &CancelToken) -> D,
         ) -> Result<Self, SpawnError> {
             let inner =
-                Coalescing::spawn(worker, thread_name, (), move |_, job: Tokened<R, D>| {
-                    run(job.request, &job.cancel)
+                Coalescing::spawn(worker, thread_name, state, move |state, job: Tokened<R, D>| {
+                    run(state, job.request, &job.cancel)
                 })?;
             Ok(Self {
                 inner,
@@ -1892,7 +1906,8 @@ mod threaded {
                 inner: Cancelling::spawn(
                     Worker::Door,
                     "viewer-door",
-                    |request: DoorRequest, cancel| DoorDone {
+                    (),
+                    |(), request: DoorRequest, cancel| DoorDone {
                         generation: request.generation,
                         findings: request
                             .job
@@ -1931,7 +1946,8 @@ mod threaded {
     }
 
     impl ThreadCertifier {
-        /// Spawn the worker. Nothing survives between jobs.
+        /// Spawn the worker, which keeps the last finished job's run for
+        /// the next ([`run_certify`]).
         ///
         /// # Errors
         ///
@@ -1939,7 +1955,12 @@ mod threaded {
         /// clearance row would otherwise read certifying forever.
         pub fn spawn() -> Result<Self, SpawnError> {
             Ok(Self {
-                inner: Cancelling::spawn(Worker::Certify, "viewer-certify", run_certify)?,
+                inner: Cancelling::spawn(
+                    Worker::Certify,
+                    "viewer-certify",
+                    ClearanceMemo::new(),
+                    run_certify,
+                )?,
             })
         }
     }
@@ -1979,7 +2000,7 @@ mod threaded {
     /// The range job: build the witness and report it, step the search
     /// until it finishes or its token is canceled, writing every step's
     /// report to the run's cell, and answer with the last.
-    fn run_range(job: RangeJob, cancel: &CancelToken) -> RangeReport {
+    fn run_range((): &mut (), job: RangeJob, cancel: &CancelToken) -> RangeReport {
         let write = |report: RangeReport| {
             *job.latest
                 .lock()
@@ -2029,7 +2050,7 @@ mod threaded {
         /// `range?` would otherwise read proving forever.
         pub fn spawn() -> Result<Self, SpawnError> {
             Ok(Self {
-                inner: Cancelling::spawn(Worker::Range, "viewer-range", run_range)?,
+                inner: Cancelling::spawn(Worker::Range, "viewer-range", (), run_range)?,
                 current: None,
             })
         }

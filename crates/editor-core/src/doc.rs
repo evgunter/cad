@@ -4009,6 +4009,24 @@ pub(crate) fn strict_ancestors<P: crate::ProfilePayload>(
     }
 }
 
+/// `nodes`, and every node any of them depends on through its reads in
+/// `doc`: one [`walk_strict_ancestors`] over them all.
+pub(crate) fn with_ancestors<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    nodes: &[RecipeNodeId],
+) -> std::collections::BTreeSet<RecipeNodeId> {
+    let mut seen = std::collections::BTreeSet::new();
+    for &node in nodes {
+        let walked: Result<(), core::convert::Infallible> =
+            walk_strict_ancestors(doc, node, &mut seen, |_| Ok(()));
+        match walked {
+            Ok(()) => {}
+        }
+    }
+    seen.extend(nodes);
+    seen
+}
+
 /// **A loop of reads, as its refusal names it** ([`Doc::read_loop`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReadLoop {

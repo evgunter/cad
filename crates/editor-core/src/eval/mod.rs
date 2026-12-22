@@ -62,7 +62,7 @@ pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand}
 pub(crate) use topo::Seat;
 pub use wire::DirectionRefusal;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -210,6 +210,10 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// The parts this run entered and evaluated, carried for the run
     /// that names it as its prior.
     parts: parts::Carried<T>,
+    /// **The nominal `f64` evaluation this run built beside itself**, for
+    /// a clearance's verifier or a profile's traces, at a lane that is
+    /// not that evaluation: the prior of the one the next run builds.
+    rebuild: Option<Box<Evaluation<f64>>>,
     /// The resolver this run crossed the document seam with: what a
     /// replay of the same document at another scalar resolves its parts
     /// through ([`Self::resolver`]). Asserted unwind-safe: the evaluation
@@ -1643,6 +1647,7 @@ impl Evaluation<f64> {
             parts_sym: Vec::new(),
             sym_table: geom_core::sym::table(),
             parts: parts::Carried::none(),
+            rebuild: None,
             resolver: None,
         }
     }
@@ -4661,6 +4666,7 @@ pub fn evaluate_running_pass_two<T: OwnRecord>(
 ) -> Evaluation<T> {
     let mut ev = evaluate_at_descent(
         doc,
+        None,
         Prior::None,
         &CancelToken::new(),
         opts,
@@ -5361,6 +5367,7 @@ where
     let binding = RecordBinding::of(doc, record, opts, tol);
     let mut ev = evaluate_at_descent(
         doc,
+        None,
         Prior::run(prior),
         cancel,
         opts,
@@ -5388,6 +5395,7 @@ pub(crate) fn evaluate_unbound<T: BoundToRecord>(
 ) -> Evaluation<T> {
     evaluate_at_descent(
         doc,
+        None,
         Prior::run(None),
         cancel,
         opts,
@@ -5644,6 +5652,7 @@ pub(crate) fn evaluate_served<T: OwnRecord>(
     };
     evaluate_at_descent(
         doc,
+        None,
         Prior::Store(store, box_),
         cancel,
         &opts,
@@ -5690,6 +5699,7 @@ where
     counters::evaluation();
     let mut ev = evaluate_at_descent(
         doc,
+        None,
         Prior::run(prior),
         cancel,
         opts,
@@ -5702,6 +5712,76 @@ where
         ev.pin = Some(crate::persist::content_pin(doc, tol));
     }
     ev
+}
+
+/// **What some nodes of a document read, evaluated, and nothing else of
+/// it** ([`evaluate_reads`]): each of those nodes and every operation it
+/// reads, directly or through others, holds the result [`evaluate`]
+/// gives it.
+///
+/// A type of its own because it is no [`Evaluation`] of the document: a
+/// door that reads one would take the nodes left out for nodes a stopped
+/// run never reached.
+#[derive(Debug)]
+pub struct ReadEvaluation<T: topo::AtRestPolicy + Decide>(Evaluation<T>);
+
+impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
+    /// [`Evaluation::result`]; `None` also for a node nothing asked for
+    /// reads.
+    pub fn result(&self, id: RecipeNodeId) -> Option<&NodeResult<T>> {
+        self.0.result(id)
+    }
+
+    /// [`Evaluation::node_error`].
+    pub fn node_error(&self, id: RecipeNodeId) -> Option<&NodeError> {
+        self.0.node_error(id)
+    }
+
+    /// [`Evaluation::outcome`], of the nodes asked for and what they
+    /// read: a member budget is charged for those alone.
+    pub fn outcome(&self) -> EvalOutcome {
+        self.0.outcome
+    }
+
+    /// [`Evaluation::prior_refused`].
+    pub fn prior_refused(&self) -> Option<PriorRefusal> {
+        self.0.prior_refused
+    }
+}
+
+/// **[`evaluate`], of `readers` and what they read alone**: a node runs
+/// where it is a reader or a reader reads it, directly or through others
+/// ([`Doc::upstream`]). The `f64` rebuild a clearance is verified on is
+/// held to the same nodes.
+///
+/// `prior` is the memo, as [`evaluate`]'s: an earlier run of this
+/// document, whichever readers it was asked for. The rebuild's memo is
+/// the rebuild `prior` built. [`EvalOptions::pin`] records nothing here:
+/// this is no build of record.
+pub fn evaluate_reads<T>(
+    doc: &Doc<ProfileProgram>,
+    readers: &[RecipeNodeId],
+    prior: Option<&ReadEvaluation<T>>,
+    cancel: &CancelToken,
+    opts: &EvalOptions,
+    tol: Tol,
+) -> ReadEvaluation<T>
+where
+    T: OwnRecord,
+{
+    counters::evaluation();
+    let scope = crate::doc::with_ancestors(doc, readers);
+    ReadEvaluation(evaluate_at_descent(
+        doc,
+        Some(&scope),
+        Prior::run(prior.map(|prior| &prior.0)),
+        cancel,
+        opts,
+        None,
+        None,
+        PassTwo::SkippedAtF64,
+        tol,
+    ))
 }
 
 /// **Whether an `f64` lane over the nominal takes the first pass's
@@ -5741,6 +5821,7 @@ where
 {
     evaluate_at_descent(
         doc,
+        None,
         Prior::None,
         cancel,
         opts,
@@ -5765,6 +5846,7 @@ pub(crate) fn recorded_at_process_eps<P>(doc: &Doc<P>, tol: Tol) -> bool {
 )]
 fn evaluate_at_descent<T>(
     doc: &Doc<ProfileProgram>,
+    scope: Option<&BTreeSet<RecipeNodeId>>,
     prior: Prior<'_, T>,
     cancel: &CancelToken,
     opts: &EvalOptions,
@@ -5864,6 +5946,11 @@ where
     // run's (families are listed over the nominal environment either
     // way), so it runs out at the node this run runs out at.
     let asserts_clearance = T::clearance_lane().is_some() && doc_asserts_a_clearance(doc);
+    // Its memo is the rebuild the prior built.
+    let rebuilt = match prior {
+        Prior::Held(prior) => prior.rebuild.as_deref(),
+        Prior::None | Prior::Store(..) => None,
+    };
     let nominal_ev = ((doc_reads_a_trace(doc) || (asserts_clearance && opts.param_box.is_none()))
         && T::nominal_results(&results::Results::of(&BTreeMap::new()), &env, &nominal_env)
             .is_none())
@@ -5878,7 +5965,8 @@ where
         geom_core::k_stats::detached(|| {
             evaluate_at_descent::<f64>(
                 doc,
-                Prior::None,
+                scope,
+                Prior::run(rebuilt),
                 cancel,
                 &nominal_opts,
                 None,
@@ -5907,6 +5995,7 @@ where
             let ev = geom_core::k_stats::detached(|| {
                 evaluate_at_descent::<f64>(
                     doc,
+                    scope,
                     Prior::None,
                     cancel,
                     &midpoint_opts,
@@ -5938,6 +6027,19 @@ where
     // Which indices each node reaches, read once off the recipe: a node
     // reaching any is evaluated once per member of them ([`members`]).
     let chains = chains_of(doc, &sched.order);
+    // The whole document is scheduled and its indices read, and then only
+    // what `scope` holds runs: a node's place and its members are the
+    // document's, whichever of it is asked for.
+    let order: Vec<RecipeNodeId> = sched
+        .order
+        .iter()
+        .chain(&sched.unschedulable)
+        .copied()
+        .collect();
+    let sched = match scope {
+        Some(scope) => sched.within(scope),
+        None => sched,
+    };
     // **Admission**, before anything is built: every node charged, in
     // `sched.order`, its listing steps: a family its own, listed over the
     // NOMINAL environment whatever the lane (so the charge is the
@@ -6140,12 +6242,8 @@ where
         outcome = exhausted;
     }
 
-    // Cycle leftovers (unreachable through `apply`): typed refusals,
-    // appended after the schedulable order so `order` still covers
-    // every live node.
-    let mut order = sched.order;
+    // Cycle leftovers (unreachable through `apply`): typed refusals.
     for &id in &sched.unschedulable {
-        order.push(id);
         if outcome == EvalOutcome::Completed {
             nodes.insert(
                 id,
@@ -6190,6 +6288,7 @@ where
         parts_sym: entry.built,
         sym_table: geom_core::sym::table(),
         parts: entry.carried,
+        rebuild: nominal_ev.map(Box::new),
         resolver: opts.resolver.clone().map(std::panic::AssertUnwindSafe),
     }
 }
@@ -6484,6 +6583,7 @@ where
         parts_sym: Vec::new(),
         sym_table: geom_core::sym::table(),
         parts: parts::Carried::none(),
+        rebuild: None,
         resolver: opts.resolver.clone().map(std::panic::AssertUnwindSafe),
     }
 }
@@ -6776,6 +6876,7 @@ fn bookkeep<T: topo::AtRestPolicy + Decide>(
             if step.reused {
                 *reused += 1;
             } else {
+                counters::node_run();
                 *recomputed += 1;
             }
         }

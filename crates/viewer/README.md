@@ -760,7 +760,10 @@ requirement, which reads certifying. Each runs at rest on its own seam,
 keyed by the landing's generation and cancelled by the next request,
 and settles into this same value (`DocSession::settle`,
 `DocSession::certified`); an answer for a landing since replaced is
-dropped. Everything else is taken in the pair's single `land`. As one
+dropped. A certify job evaluates what the clearance assertions read and
+nothing else, and starts from the last certify job that finished, so an
+edit to nothing they read costs it no node. A canceled job leaves
+nothing to start from. Everything else is taken in the pair's single `land`. As one
 value they cannot come from different runs, which is the property
 `landed_pair` needs: it returns two of the eight, and the two it
 returns are the pair a single run answered. The gather's outcome is

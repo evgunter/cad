@@ -76,6 +76,8 @@ mod bundle_editor;
 mod camera_ops;
 #[path = "cascade_delete.rs"]
 mod cascade_delete;
+#[path = "certify_reads.rs"]
+mod certify_reads;
 #[path = "chrome_labels.rs"]
 mod chrome_labels;
 #[path = "clearance_consumer.rs"]
