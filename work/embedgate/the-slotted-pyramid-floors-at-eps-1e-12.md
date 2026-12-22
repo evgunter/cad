@@ -7,6 +7,7 @@ opened: 2026-12-22
 priority: P2
 cost: E
 branch: embedgate/pyramid-1e-12
+pr: 9759
 ---
 
 ## Finding
