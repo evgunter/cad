@@ -3021,3 +3021,16 @@ does, and it solves through the shared memo from one document.
 select like every other creation. The lane also found that a fresh size
 field took the cursor without its text selected, so typing appended, and
 fixes it in four places.
+
+**22:08Z. 9792's review: one MAJOR, a double-click that removes two mates,
+and more.** Six findings had one cause, and the ruling is a rule for the
+placement editor: changing a mate's kind is as if the person had picked the
+same things again under the new kind. The row keeps what the person gave it
+(picks, roles, sense, offset), and its seats, its waiting state and its
+sentence are derived. One function decides how an entity is read at a seat.
+A removed row's place is held until the pointer leaves it, by the rule that
+nothing moves under a resting pointer.
+
+`node_labels::every_creation_labelled_is_one_undo_whatever_door_commits_it`
+takes 986 s in the nightly's viewer job and has held up four sessions
+today. I am timing its steps to see whether a person can meet the wait.
