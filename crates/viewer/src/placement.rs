@@ -1692,7 +1692,7 @@ pub struct MateRow {
 }
 
 /// [`MateRow::key`].
-pub(crate) type RowKey = Result<ConstraintId, usize>;
+pub type RowKey = Result<ConstraintId, usize>;
 
 /// A loaded row's constraint: its id, its orientation, and the sense it
 /// was written in.
@@ -1901,7 +1901,8 @@ impl MateRow {
 
     /// **What names the row wherever it stands in its draft**: the
     /// constraint it was loaded from, or, for a new one, which it is.
-    pub(crate) fn key(&self) -> RowKey {
+    #[must_use]
+    pub fn key(&self) -> RowKey {
         self.loaded().ok_or(self.made)
     }
 
