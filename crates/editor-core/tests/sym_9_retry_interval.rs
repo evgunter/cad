@@ -418,7 +418,7 @@ const LADDER_TERMS: usize = 64;
 
 /// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (5 of
 /// them retried).
-const LADDER_THEOREMS: u64 = 1638;
+const LADDER_THEOREMS: u64 = 3140;
 
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
@@ -497,6 +497,9 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // `Zero` by the tier, and some of its forms freeze on the way
     // (`frozen` 104 -> 108, measured with the identity on and off); no
     // verdict moves.
+    // Then the pad's two extrudes finish at their own nodes, asking each
+    // edge's certification again and the checks past it: 1638 -> 3140,
+    // `retried` still 5.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,
@@ -668,8 +671,10 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// at both budgets (each touch was decided at `Interval`, outside this
 /// tally, and is now proved `Zero` at `Sym`), and at [`LADDER_TERMS`]
 /// one of its forms freezes on the way (`frozen` 20 -> 21); no verdict
-/// moves.
+/// moves. The bracket's extrudes then finish at their own nodes: 1437 ->
+/// 2717 and 2166 -> 4434 at the default budget, 1435 -> 2715 and 2168 ->
+/// 4436 at [`LADDER_TERMS`], nothing more frozen at either.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [1437, 2166, 0, 4]),
-    (LADDER_TERMS, [1435, 2168, 0, 21]),
+    (DEFAULT_SYM_MAX_TERMS, [2717, 4434, 0, 4]),
+    (LADDER_TERMS, [2715, 4436, 0, 21]),
 ];

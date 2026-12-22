@@ -297,7 +297,9 @@ fn m10_9_the_door_is_inert_on_straight_geometry() {
 /// carrier's endpoint pinnings (`carrier.eval(0) = q_from`,
 /// `carrier.eval(param_end) = q_to`) and its radial facts. The rim
 /// identity `‖q − c‖ = r` is not among them: nothing registers it, and
-/// a vertex's gap from its rim is a theorem with the door shut.
+/// a vertex's gap from its rim is a theorem with the door shut. The
+/// holes' finish certifies each carrier again at its own node, and its
+/// repeats are discharged as the build's are.
 ///
 /// Both replays certify whole, so both decide the same population and
 /// the door's whole effect is decisions moved out of `numeric`.
@@ -320,8 +322,8 @@ fn m10_9_the_plates_registrants_discharge_through_the_door() {
     );
     assert_eq!(
         open.symbolic - shut.symbolic,
-        32,
-        "the registrants discharge thirty-two decisions on the plate: {open:?} vs {shut:?}"
+        56,
+        "the registrants discharge fifty-six decisions on the plate: {open:?} vs {shut:?}"
     );
     assert_eq!(
         (open.decisions(), open.symbolic - shut.symbolic),

@@ -262,10 +262,25 @@ fn walk_ledger(name: &str, doc: &ProfileDoc, tol: Tol) -> (String, usize) {
     (ledger, largest)
 }
 
+/// **The definite margins the side reader's rays leave**, asked in a
+/// finish of the rays it aims at a curved wall: polynomials of high degree
+/// in a crossing's advance, whose forms freeze on the coefficient bound
+/// when the instrument walks them. No decision needs them (the replay's
+/// own receipt freezes nothing), so they are not the instrument's to
+/// ask here.
+const CAST_READS: [&str; 5] = [
+    "bool_wall_turn_true",
+    "curve_carrier_clear",
+    "curve_face_pose_disc",
+    "side_at_infinity_vertex",
+    "side_at_infinity_winding",
+];
+
 /// The walk ledger of one replay of `doc` at its nominal at
 /// `Sym<Interval>`, at the drive's budget, with the contradiction
-/// instrument asked over its definite decisions after it: the lines of
-/// origin `Instrument` are its walks.
+/// instrument asked over its definite decisions after it, but for the
+/// side reader's rays' ([`CAST_READS`]): the lines of origin `Instrument`
+/// are its walks.
 fn instrumented_ledger(doc: &ProfileDoc, tol: Tol) -> String {
     let (_, nominal) = boxes(doc).into_iter().next().unwrap();
     let opts = EvalOptions {
@@ -282,6 +297,10 @@ fn instrumented_ledger(doc: &ProfileDoc, tol: Tol) -> String {
             let _: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
                 evaluate(doc, None, &CancelToken::new(), &opts, tol);
         });
+        let decisions: Vec<_> = decisions
+            .into_iter()
+            .filter(|d| !CAST_READS.contains(&d.predicate))
+            .collect();
         geom_core::sym::contradiction::check(&decisions).expect("inside the session")
     });
     let ledger = take_profile().walk_ledger();
@@ -451,9 +470,10 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
     // `Plain/Report` is not a form the plain walk builds: it counts the
     // residuals rendered because they BLOCKED, and which ones block is
     // the early walk's rules' to decide. So it is the one plain line a
-    // dial may move. No set renders one on the plate: the reads that
-    // blocked without the canonical root were rim gaps, whose numerator
-    // is the zero polynomial under every dial set.
+    // dial may move. With the decision read shut the plate renders
+    // sixteen, eight a hole: check 7's reading of a rim's meridian on its
+    // wall (`props_meridian_on_surface`), a numeric zero the decision read
+    // proves. No set with it open renders one.
     let is_report = |l: &str| l.trim_start().starts_with("Plain/Report");
     let plain_lines = |ledger: &str| {
         ledger
@@ -494,10 +514,11 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
             report_calls(&ledger),
             lines.join("\n    ")
         );
-        assert!(
-            !report_calls(&ledger).is_some_and(|n| n > 0),
-            "{name}: the plain walk renders no blocked residual on the plate: {:?}",
-            report_calls(&ledger)
+        assert_eq!(
+            report_calls(&ledger).filter(|&n| n > 0),
+            (!rules.decision_read).then_some(16),
+            "{name}: the blocked residuals the plain walk renders on the plate are the holes' \
+             rim meridians, where the decision read is shut"
         );
         match &seen {
             None => seen = Some((name, lines)),

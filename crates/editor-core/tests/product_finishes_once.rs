@@ -808,7 +808,7 @@ fn a_product_in_one_shared_frame_localizes_in_it_moving_no_copy() {
 /// finished in its own frame and placed in the product's frame, once
 /// (`checks::at_rest::Operands`), and each pair hands its two to the placed
 /// door (`topo::boolean_placed`), which moves each one not in that frame,
-/// carrying its verdict, and finishes nothing. The checks run 26 finishes
+/// carrying its verdict, and finishes nothing. The checks run 25 finishes
 /// and make 7 placements (`EvalCounters::rigid_maps`), measured. *Breaks
 /// if* a copy is taken per pair: 15 placements. That the move itself is
 /// made per pair is
@@ -857,7 +857,7 @@ fn localizing_takes_each_copy_once() {
     );
     assert_eq!(
         (finishes, placed),
-        (26, 7),
+        (25, 7),
         "the checks' finishes, and the copies placed in the product's frame"
     );
 }
