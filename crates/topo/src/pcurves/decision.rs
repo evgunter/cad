@@ -1646,6 +1646,37 @@ fn apex_nappe<T: Decide>(
     }
 }
 
+/// **What arrives at a joint**: the predecessor's exit point in the
+/// chart, and whether a fit placed it. Built from the arriving image
+/// ([`Arrived::of`]), the one place a joint learns its predecessor is a
+/// fit, or from a point no image placed ([`Arrived::point`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Arrived<T: Real> {
+    exit: geom_core::Point2<T>,
+    fit: bool,
+}
+
+impl<T: Decide> Arrived<T> {
+    /// The exit of `image` at its parameter `t`, a fit's where `image` is
+    /// one ([`Pcurve::Fitted`]).
+    pub(super) fn of(image: &Pcurve<T>, t: T) -> Self {
+        let fit = matches!(image, Pcurve::Fitted(_));
+        #[cfg(test)]
+        let fit = fit && !crate::fit_mutants::arrived_fit_dropped();
+        Self {
+            exit: image.eval(t),
+            fit,
+        }
+    }
+
+    /// A point a caller states, which no fit placed: a row's own
+    /// predecessor point.
+    #[cfg(test)]
+    pub(super) fn point(exit: geom_core::Point2<T>) -> Self {
+        Self { exit, fit: false }
+    }
+}
+
 /// **The ONE decision of one joint**: the element ([`JointElement`])
 /// that carries `image`'s entry (at `entry_t`) onto `prev`, the exit of
 /// the image before it, at the joint's vertex `vertex`. Two chart
@@ -1770,37 +1801,6 @@ fn apex_nappe<T: Decide>(
 /// [`turn_element`]: super::turn_element
 /// [`validate_pcurves`]: super::validate_pcurves
 #[allow(clippy::too_many_arguments)]
-/// **What arrives at a joint**: the predecessor's exit point in the
-/// chart, and whether a fit placed it. Built from the arriving image
-/// ([`Arrived::of`]), the one place a joint learns its predecessor is a
-/// fit, or from a point no image placed ([`Arrived::point`]).
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Arrived<T: Real> {
-    exit: geom_core::Point2<T>,
-    fit: bool,
-}
-
-impl<T: Decide> Arrived<T> {
-    /// The exit of `image` at its parameter `t`, a fit's where `image` is
-    /// one ([`Pcurve::Fitted`]).
-    pub(super) fn of(image: &Pcurve<T>, t: T) -> Self {
-        let fit = matches!(image, Pcurve::Fitted(_));
-        #[cfg(test)]
-        let fit = fit && !crate::fit_mutants::arrived_fit_dropped();
-        Self {
-            exit: image.eval(t),
-            fit,
-        }
-    }
-
-    /// A point a caller states, which no fit placed: a row's own
-    /// predecessor point.
-    #[cfg(test)]
-    pub(super) fn point(exit: geom_core::Point2<T>) -> Self {
-        Self { exit, fit: false }
-    }
-}
-
 pub(super) fn decide_joint<T: Decide>(
     chart: DescribedChart<'_, T>,
     image: &Pcurve<T>,

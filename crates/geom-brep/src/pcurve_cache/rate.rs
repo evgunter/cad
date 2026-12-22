@@ -565,6 +565,7 @@ impl<T: Real> Pcurve<T> {
     /// form or a stated net; a fit is the lane's, earned at the target.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
+    #[allow(clippy::panic)] // a fixture that states a fit is the test's own fault
     pub fn fixture_at<U: Real>(&self, lift: impl geom_core::lift::Lift<T, U>) -> Pcurve<U> {
         match self.walk_or_held(&geom_core::lift::Stated(|x| lift.of(x))) {
             Ok(image) => image,

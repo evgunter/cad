@@ -417,6 +417,7 @@ mod fitted_arm_rows;
 /// `general_lane_rows` lamina's diagonal (`u = v` on the bilinear identity
 /// chart), at `f64`, a `Pcurve::Fitted` over its edge's span.
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
 pub(crate) fn fitted_row_for_tests() -> geom_brep::PcurveCache<f64> {
     let (body, [_, diagonal]) = general_lane_rows::lamina::<f64>(0.0);
     let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band");
