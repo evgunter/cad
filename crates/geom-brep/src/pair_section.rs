@@ -766,8 +766,10 @@ pub struct SectionNode<T: Real> {
     /// a sector it holds, it is read as a smooth pair's is, by the
     /// residual's sign: the cone where the partner runs inside the cone's
     /// solid on sector 0, the partner otherwise. `topo`'s vertex faces
-    /// (`vtxfac`, `above_in`) decide on it, and no cone pair reaches them
-    /// yet.
+    /// (`vtxfac`, `above_in`) decide on it: an equal cylinder pair's node
+    /// and a cone pair's crossing tangency, where the value decided it
+    /// (`ruling_crossing_side`); no apex node reaches them, and the
+    /// apex's is a label no reader decides on.
     pub above: PairSide,
 }
 
