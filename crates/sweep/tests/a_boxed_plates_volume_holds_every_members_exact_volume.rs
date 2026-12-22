@@ -1,22 +1,25 @@
-//! **Over a box, check 7's own-sum bracket holds every member's exact
-//! volume** (`topo::props`' `Round::certify` at an enclosing scalar,
-//! `VolumeSignRead::OwnSum`). The two-parameter plate, a 2 × 2 square
-//! with a circle hole of radius `r` about `(1, 1)`, extruded by `d`, is
-//! built at the symbolic box scalar; its volume `(4 − π r²)·d` is known
-//! in closed form, so the bracket the role walk reads over the box is
-//! held to the exact range of every member, not to another reading.
+//! **Over a box, the enclosure check 7 reads the plate's sign off holds
+//! every member's exact volume** (`topo::props`' `Round::own_sum`, which
+//! `Round::certify` reads at an enclosing scalar). The two-parameter
+//! plate, a 2 × 2 square with a circle hole of radius `r` about
+//! `(1, 1)`, extruded by `d`, is built at the symbolic box scalar. Its
+//! volume `(4 − π r²)·d` is known in closed form, so the read door's
+//! enclosure of the role walk's sum (`volume_role_door_reading`) is held
+//! to the exact range of every member, not to another reading. The sum's
+//! value channel, which a refusal reports, is far wider over these boxes
+//! and is not what this row holds.
 //!
-//! Boxes: the drive's own (`±h` about `r = 1/4`, `d = 1/2`), one the
+//! Boxes: two about the drive's `r = 1/4`, `d = 1/2`, one the
 //! re-derivation read loosely (`r ∈ [0.17, 0.25]`, `d ∈ [0.34, 0.42]`),
-//! a hole near the plate's sides (`r ∈ [0.90, 0.98]`) and one nearly
-//! closed (`r ∈ [0.0005, 0.02]`).
+//! a hole near the plate's sides (`r ∈ [0.90, 0.98]`), one nearly closed
+//! (`r ∈ [0.0005, 0.02]`), and one a millionth wide each way, where the
+//! enclosure clears the exact range by about `1e-11`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Interval, ParamSymbol, Point2, Sym, SymBudget, SymRules, Tol};
+use geom_core::{Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol};
 use profile::{ConstructedLoop, ConstructedProfile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::LeafBody;
-use topo::test_support::volume_role_reading;
+use topo::test_support::volume_role_door_reading;
 
 type Boxed = Sym<Interval>;
 
@@ -29,19 +32,14 @@ fn param(name: &str, lo: f64, hi: f64) -> Boxed {
     )
 }
 
-/// The plate at `(r, d)`, its role and its volume bracket.
-fn plate<
-    T: profile::ArcCarrierScalar
-        + topo::AtRestPolicy
-        + topo::CertifiedPolicy
-        + geom_core::CertifiedBounds,
->(
-    r: T,
-    d: T,
-    tol: Tol,
-) -> Result<(Option<topo::ShellRole>, (f64, f64)), String> {
-    let k = T::from_f64;
-    let square: ProfileLoop<T> = ProfileLoop::polygon([
+/// A role, and the bracket of the sum it is read off; or a refusal.
+type Reading = Result<(Option<topo::ShellRole>, Option<(f64, f64)>), String>;
+
+/// The plate at `(r, d)`: its role, and the read door's bracket of the
+/// sum the role is read off; or the refusal, led by the step that made it.
+fn plate(r: Boxed, d: Boxed, tol: Tol) -> Reading {
+    let k = Boxed::from_f64;
+    let square: ProfileLoop<Boxed> = ProfileLoop::polygon([
         Point2::new(k(0.0), k(0.0)),
         Point2::new(k(2.0), k(0.0)),
         Point2::new(k(2.0), k(2.0)),
@@ -72,13 +70,40 @@ fn plate<
     .map_err(|e| format!("extrude: {e:?}"))?
     .body
     .into_body();
-    volume_role_reading(&body, tol).map_err(|e| format!("volume: {e:?}"))
+    volume_role_door_reading(&body, tol).map_err(|e| format!("volume: {e:?}"))
 }
 
 fn exact(r: f64, d: f64) -> f64 {
     (4.0 - core::f64::consts::PI * r * r) * d
 }
 
+/// A box's outcome: the role read, or the step and the kind it refuses at.
+const OUTER: &str = "Outer";
+const RIM: &str = "extrude: SliverRim";
+const FACE: &str = "volume: Face";
+
+/// Each box, `(r, d)`, with its outcome at ε = 1e-9, 1e-6 and 1e-12.
+type Row = ((f64, f64), (f64, f64), [&'static str; 3]);
+const BOXES: [Row; 6] = [
+    ((0.09, 0.41), (0.34, 0.66), [OUTER, OUTER, OUTER]),
+    ((0.01, 0.49), (0.26, 0.74), [OUTER, RIM, FACE]),
+    ((0.17, 0.25), (0.34, 0.42), [OUTER, OUTER, OUTER]),
+    ((0.90, 0.98), (0.5, 0.6), [OUTER, OUTER, OUTER]),
+    ((0.0005, 0.02), (0.5, 0.6), [RIM, RIM, OUTER]),
+    (
+        (0.25 - 1e-6, 0.25 + 1e-6),
+        (0.5 - 1e-6, 0.5 + 1e-6),
+        [OUTER, OUTER, OUTER],
+    ),
+];
+
+/// Every box is held to its own outcome, and every one that certifies to
+/// the exact range. A box that refuses (a hole whose radius nears zero:
+/// its rim's sign at the extrude, or a wall's premise at the volume)
+/// reads no volume to hold.
+///
+/// Red where the enclosure is narrowed to half its width, or moved by
+/// `1e-9` (the millionth-wide box).
 #[test]
 fn a_boxed_plates_volume_holds_every_members_exact_volume() {
     let tol = Tol::witness();
@@ -86,61 +111,37 @@ fn a_boxed_plates_volume_holds_every_members_exact_volume() {
         max_terms: 4096,
         max_degree: 128,
     };
-    let boxes: [((f64, f64), (f64, f64)); 5] = [
-        ((0.25 - 0.16, 0.25 + 0.16), (0.5 - 0.16, 0.5 + 0.16)),
-        ((0.25 - 0.24, 0.25 + 0.24), (0.5 - 0.24, 0.5 + 0.24)),
-        ((0.17, 0.25), (0.34, 0.42)),
-        ((0.90, 0.98), (0.5, 0.6)),
-        ((0.0005, 0.02), (0.5, 0.6)),
-    ];
-    let mut certified = 0;
-    for ((r_lo, r_hi), (d_lo, d_hi)) in boxes {
+    let eps = [1e-9, 1e-6, 1e-12]
+        .iter()
+        .position(|e: &f64| e.to_bits() == tol.eps().to_bits())
+        .expect("a matrix ε");
+    let mut wrong = Vec::new();
+    for (r, d, outcomes) in BOXES {
         // The exact range: decreasing in r, increasing in d (d > 0).
-        let (v_lo, v_hi) = (exact(r_hi, d_lo), exact(r_lo, d_hi));
+        let (v_lo, v_hi) = (exact(r.1, d.0), exact(r.0, d.1));
         let read = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
-            plate(
-                param("plate_r", r_lo, r_hi),
-                param("plate_d", d_lo, d_hi),
-                tol,
-            )
+            plate(param("plate_r", r.0, r.1), param("plate_d", d.0, d.1), tol)
         })
         .0;
-        println!("r [{r_lo}, {r_hi}] d [{d_lo}, {d_hi}]: exact [{v_lo}, {v_hi}], read {read:?}");
-        let Ok((role, (lo, hi))) = read else { continue };
-        // A rounding's slack on the closed form itself.
-        let slack = 1e-12 * v_hi.abs();
-        assert!(
-            lo <= v_lo + slack && v_hi - slack <= hi,
-            "r [{r_lo}, {r_hi}] d [{d_lo}, {d_hi}]: the box's bracket [{lo}, {hi}] misses the \
-             exact range [{v_lo}, {v_hi}]"
-        );
-        // The role is the read door's sign of the walk's sum; the bracket
-        // is that sum's value channel stepped outward, which over a box
-        // may be far wider than the sign it carries (the reported range
-        // is READREACH's). An Outer role must agree with the exact range.
-        if role == Some(topo::ShellRole::Outer) {
-            certified += 1;
-            assert!(
-                v_lo > 0.0,
-                "an Outer role over an exact range that reaches zero"
-            );
-        }
-        // And each f64 member at the box's corners and middle.
-        for r in [r_lo, 0.5 * (r_lo + r_hi), r_hi] {
-            for d in [d_lo, 0.5 * (d_lo + d_hi), d_hi] {
-                let v = exact(r, d);
-                assert!(
-                    lo <= v + slack && v - slack <= hi,
-                    "member ({r}, {d}): exact {v} outside the box's [{lo}, {hi}]"
-                );
-                if let Ok((_, (m_lo, m_hi))) = plate(r, d, tol) {
-                    assert!(
-                        m_lo <= v + slack && v - slack <= m_hi,
-                        "member ({r}, {d}): its own bracket [{m_lo}, {m_hi}] misses {v}"
-                    );
-                }
+        // The closed form's own rounding.
+        let slack = 1e-12 * v_hi;
+        let expected = outcomes[eps];
+        let holds = match &read {
+            Ok((Some(topo::ShellRole::Outer), Some((lo, hi)))) => {
+                expected == OUTER && *lo <= v_lo + slack && v_hi - slack <= *hi
             }
+            Ok(_) => false,
+            Err(refusal) => expected != OUTER && refusal.starts_with(expected),
+        };
+        if !holds {
+            wrong.push(format!(
+                "r {r:?} d {d:?}, exact [{v_lo}, {v_hi}], owed {expected}: {read:?}"
+            ));
         }
     }
-    assert!(certified >= 1, "no box certified an Outer role");
+    assert!(
+        wrong.is_empty(),
+        "boxes whose certified enclosure misses a member, or whose outcome moved:\n{}",
+        wrong.join("\n")
+    );
 }

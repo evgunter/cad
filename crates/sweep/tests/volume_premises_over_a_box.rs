@@ -195,9 +195,11 @@ fn ceiling(wall: Wall) -> f64 {
 /// Red where every scalar reads the re-derivation (the closed form run
 /// again over the lifted geometry): the walk refuses
 /// `VolumeUncomputable` at `props_rim_fit` `[-0.1, 0.1]` on the
-/// cylinder. Red too where the box's bracket drops a member's volume:
-/// a sum that is not an enclosure, or a quadrature bracket read end by
-/// end where its hull is meant.
+/// cylinder.
+///
+/// The bracket held is the sum's value channel
+/// (`volume_role_reading`), not the read door's enclosure the certified
+/// sign is read off.
 #[test]
 fn a_boxed_curved_wall_reads_a_volume_that_holds_every_members() {
     let tol = Tol::witness();

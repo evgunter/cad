@@ -911,8 +911,11 @@ fn deciding_walk<T: AtRestPolicy>(
                 Some(Err(source)) => return Ask::Decided(Err(source)),
                 None => match volume_sign::<T>() {
                     VolumeSignRead::OwnSum => settled,
-                    VolumeSignRead::Rederived | VolumeSignRead::AtBase => {
-                        step(round.props().enclosure())
+                    VolumeSignRead::AtBase => step(round.props().enclosure()),
+                    VolumeSignRead::Rederived => {
+                        unreachable!(
+                            "a scalar that reads the re-derivation has one (rederived_round)"
+                        )
                     }
                 },
             },
@@ -1536,7 +1539,7 @@ pub(crate) enum VolumeSignRead {
     /// Every decision on the walk's path decided or refused, so the sum
     /// is interval arithmetic along branches every member of the box
     /// takes. Its value channel brackets each coordinate as the
-    /// re-derivation does, and is no tighter for it; what keeps a
+    /// re-derivation does, and is not reliably tighter; what keeps a
     /// parameter the faces share is the expression the symbolic tier
     /// reads through the read door, which only the walk's own sum has.
     OwnSum,
@@ -1642,6 +1645,29 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
             .map(|r| r.map(|r| (r.volume, r.area)))
     }
 
+    /// The walk's own sum as check 7 reads its sign where the scalar's
+    /// sums are enclosures ([`VolumeSignRead::OwnSum`]), and the limit a
+    /// straddle of it is unresolved by.
+    ///
+    /// A check is one verdict at every scalar, so a quadrature bracket is
+    /// read as one value, its hull; a scalar that rounds reads one value
+    /// too, the re-derivation. The bracket's pad is the quadrature's (or
+    /// its region's carry's) width, a limit of the measurement; a sum
+    /// with no pad is the certified value, whose width is the body's or
+    /// the box's.
+    fn own_sum(&self) -> (SignReading<T>, Option<SignLimit>) {
+        match self.reading() {
+            SignReading::Bracket(e) => (
+                SignReading::exact(
+                    geom_core::SpanLocate::enclosure_hull(e.volume_lo, e.volume_hi),
+                    e.surface_area,
+                ),
+                Some(SignLimit::Quadrature),
+            ),
+            exact @ SignReading::Exact { .. } => (exact, None),
+        }
+    }
+
     /// The role this round certifies, by the scalar's
     /// ([`volume_sign`]), under `certified` wherever it
     /// certifies: where its sums are enclosures, the sign of its own sum
@@ -1654,23 +1680,7 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
     pub(crate) fn certify(&self, names: RoleNames, certified: RoleNames) -> Certified {
         match volume_sign::<T>() {
             VolumeSignRead::OwnSum => {
-                // A check is one verdict at every scalar, so a quadrature
-                // bracket is read as one value, its hull; a scalar that
-                // rounds reads one value too, the re-derivation. The
-                // bracket's pad is the quadrature's (or its region's
-                // carry's) width, a limit of the measurement; a sum with
-                // no pad is the certified value, whose width is the
-                // body's or the box's.
-                let (reading, limit) = match self.reading() {
-                    SignReading::Bracket(e) => (
-                        SignReading::exact(
-                            geom_core::SpanLocate::enclosure_hull(e.volume_lo, e.volume_hi),
-                            e.surface_area,
-                        ),
-                        Some(SignLimit::Quadrature),
-                    ),
-                    exact @ SignReading::Exact { .. } => (exact, None),
-                };
+                let (reading, limit) = self.own_sum();
                 certified_of(read_sign(reading, certified), limit)
             }
             VolumeSignRead::Rederived | VolumeSignRead::AtBase => certify_role(
@@ -4610,23 +4620,8 @@ pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     body: &Body<T>,
     tol: Tol,
 ) -> Result<(Option<ShellRole>, (f64, f64)), MassPropsError> {
-    let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
-    let faces = crate::query::all_faces(body);
-    let lane = QuadLane::certified();
-    let (role, certificate) = role_walk(
-        body,
-        &faces,
-        band,
-        tol,
-        Some(lane),
-        crate::validate::PLUS_V_SIGN,
-    )?;
-    let role = match role {
-        Ok(role) => Some(role),
-        Err(RoleWalkRefusal::Refused(source)) => return Err(source),
-        Err(RoleWalkRefusal::Poisoned(_) | RoleWalkRefusal::Unread { .. }) => None,
-    };
-    let volume = match rederived_round(body, band, tol, &certificate.runs, true) {
+    let (role, certificate) = check_seven_walk(body, tol)?;
+    let volume = match rederived_round(body, certificate.band, tol, &certificate.runs, true) {
         Some(rederived) => {
             let volume = rederived?.volume;
             (geom_core::Bounds::lo(volume), geom_core::Bounds::hi(volume))
@@ -4634,6 +4629,65 @@ pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         None => certificate.outward_volume(),
     };
     Ok((role, volume))
+}
+
+/// **The value check 7 reads `body`'s sign off over a box, bracketed
+/// through the read door**: the role, and the role walk's own sum
+/// (`Round::own_sum`, the value `Round::certify` reads) as its
+/// expression's enclosure over the box
+/// ([`geom_core::CertifiedEnclosure::door_bracket`]), where
+/// [`volume_role_reading`] answers the sum's value channel. At the
+/// symbolic box scalar, the one with a door; the bracket is `None` where
+/// nothing in the sum moves or the door is shut.
+/// Test vocabulary: the rows that hold the certified reading against a
+/// box's members.
+///
+/// # Errors
+///
+/// As [`volume_role_reading`].
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+#[allow(clippy::type_complexity)]
+pub fn volume_role_door_reading(
+    body: &Body<geom_core::Sym<Interval>>,
+    tol: Tol,
+) -> Result<(Option<ShellRole>, Option<(f64, f64)>), MassPropsError> {
+    let (role, certificate) = check_seven_walk(body, tol)?;
+    let round = Round {
+        body,
+        band: certificate.band,
+        tol,
+        runs: &certificate.runs,
+    };
+    let (volume, _, _) = round.own_sum().0.ends();
+    Ok((role, geom_core::CertifiedEnclosure::door_bracket(volume)))
+}
+
+/// Check 7's role walk over `body`, finished or not, through the
+/// scalar's own lane: the role, `None` where the sign is unread, and the
+/// certificate it leaves.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::type_complexity)]
+fn check_seven_walk<T: AtRestPolicy>(
+    body: &Body<T>,
+    tol: Tol,
+) -> Result<(Option<ShellRole>, SignCertificate<'_, T>), MassPropsError> {
+    let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
+    let faces = crate::query::all_faces(body);
+    let (role, certificate) = role_walk(
+        body,
+        &faces,
+        band,
+        tol,
+        T::quad_lane(),
+        crate::validate::PLUS_V_SIGN,
+    )?;
+    let role = match role {
+        Ok(role) => Some(role),
+        Err(RoleWalkRefusal::Refused(source)) => return Err(source),
+        Err(RoleWalkRefusal::Poisoned(_) | RoleWalkRefusal::Unread { .. }) => None,
+    };
+    Ok((role, certificate))
 }
 
 /// One door [`every_door`] entered: its name, what it answered, and every
