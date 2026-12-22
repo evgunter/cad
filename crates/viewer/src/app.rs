@@ -21343,6 +21343,718 @@ mod properties_pane_tests {
                 assert!(joined.contains(does), "{label}'s hover: {joined}");
             }
         }
+
+        /// **A second reader's rows for what a pick gives** (review of PR
+        /// 9810): the lines drawn, measured against the picture's own mesh and
+        /// against what a landed mate binds.
+        mod given_reviewed {
+            use super::*;
+            use crate::marks::{Gives, Referent};
+            use crate::placement::MatePick;
+            use crate::session::{EdgeSelection, FaceSelection};
+            use crate::test_support::{inserted, len, mated, placed};
+            use pncad::document::pose::{PoseDef, PoseRole, PoseValue, RoleRead};
+            use pncad::document::{
+                Doc, Formula, LoopProgram, Mate, MateSense, Node, Operand, ProfileProgram, Sensed,
+                VarId,
+            };
+            use pncad::geom::SurfaceKind;
+            use pncad::geom_core::{Point3, Vec3};
+            use pncad::tolerance::witness;
+            use std::collections::BTreeSet;
+
+            type Program = Doc<ProfileProgram>;
+
+            fn ang(by: f64) -> Formula {
+                Formula::literal(by, pncad::document::Dimension::Angle).expect("finite")
+            }
+
+            fn profile(doc: &Program, lp: LoopProgram<Formula>) -> (Program, RecipeNodeId) {
+                inserted(
+                    doc,
+                    Node::Profile(ProfileProgram {
+                        loops: vec![lp],
+                        ids: Vec::new(),
+                        on: None,
+                    }),
+                    witness(),
+                )
+            }
+
+            /// `lp` turned a whole turn about the sketch's y axis.
+            fn turned(doc: &Program, lp: LoopProgram<Formula>) -> (Program, RecipeNodeId) {
+                let (doc, ring) = profile(doc, lp);
+                inserted(
+                    &doc,
+                    Node::Revolve {
+                        profile: ring.into(),
+                        axis_through: [len(0.0), len(0.0)],
+                        axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                        angle: ang(core::f64::consts::TAU),
+                    },
+                    witness(),
+                )
+            }
+
+            /// A spool with a cylinder, a cone and two flats.
+            fn spool(doc: &Program) -> (Program, RecipeNodeId) {
+                turned(
+                    doc,
+                    LoopProgram::polygon([
+                        (0.004, 0.0),
+                        (0.012, 0.0),
+                        (0.007, 0.01),
+                        (0.004, 0.01),
+                    ])
+                    .expect("finite"),
+                )
+            }
+
+            fn ball(doc: &Program) -> (Program, RecipeNodeId) {
+                use pncad::profile::{ArcData, Step, Target};
+                let p = pncad::geom_core::Point2::new;
+                let steps = vec![
+                    Step::At(p(0.0, -0.01)),
+                    Step::ArcTo(ArcData::Via {
+                        q: p(0.01, 0.0),
+                        target: Target::Point(p(0.0, 0.01)),
+                    }),
+                    Step::LineTo(Target::Start),
+                ];
+                let lp = crate::sketch::path_program(
+                    &steps,
+                    pncad::geom_core::Notation::CANONICAL,
+                    &|_, _| None,
+                )
+                .expect("lowers");
+                turned(doc, lp)
+            }
+
+            fn tube(doc: &Program, wall: Option<f64>) -> (Program, RecipeNodeId) {
+                let window = pncad::document::TubeWindow::Arc {
+                    t0: ang(0.0),
+                    t1: ang(core::f64::consts::FRAC_PI_2),
+                };
+                let node = match wall {
+                    Some(wall) => Node::HollowTube {
+                        major_radius: len(0.03),
+                        window,
+                        minor_radius: len(0.01),
+                        wall: len(wall),
+                    },
+                    None => Node::Tube {
+                        major_radius: len(0.03),
+                        window,
+                        minor_radius: len(0.01),
+                    },
+                };
+                inserted(doc, node, witness())
+            }
+
+            /// A slab cut by a plane tilted off its axis: ellipses.
+            fn slanted(doc: &Program) -> (Program, RecipeNodeId) {
+                let (doc, disc) =
+                    profile(doc, LoopProgram::circle(0.0, 0.0, 0.008).expect("finite"));
+                let (doc, rod) = inserted(
+                    &doc,
+                    Node::Extrude {
+                        profile: disc.into(),
+                        distance: len(0.03),
+                    },
+                    witness(),
+                );
+                let frame = editor_core::test_support::frame_on(
+                    &doc,
+                    &Operand::from(rod),
+                    &pncad::document::Frame {
+                        translation: [0.0, 0.0, 0.015],
+                        ..pncad::document::Frame::IDENTITY
+                    },
+                    witness(),
+                );
+                let through = |role| RoleRead::through(frame.clone(), role);
+                inserted(
+                    &doc,
+                    Node::Split {
+                        target: Operand::output(rod, 0).into(),
+                        tool: Operand::Pose(Box::new(PoseDef::Spin {
+                            pose: through(PoseRole::Xy),
+                            about: through(PoseRole::X),
+                            by: ang(0.5),
+                        }))
+                        .into(),
+                    },
+                    witness(),
+                )
+            }
+
+            fn mirrored(doc: &Program, of: RecipeNodeId) -> (Program, RecipeNodeId) {
+                let frame = editor_core::test_support::frame_on(
+                    doc,
+                    &Operand::output(of, 0),
+                    &pncad::document::Frame {
+                        translation: [0.04, 0.0, 0.0],
+                        ..pncad::document::Frame::IDENTITY
+                    },
+                    witness(),
+                );
+                let through = |role| RoleRead::through(frame.clone(), role);
+                inserted(
+                    doc,
+                    Node::Mirror {
+                        body: Operand::output(of, 0).into(),
+                        plane: Operand::Pose(Box::new(PoseDef::Spin {
+                            pose: through(PoseRole::Yz),
+                            about: through(PoseRole::Z),
+                            by: ang(0.4),
+                        }))
+                        .into(),
+                    },
+                    witness(),
+                )
+            }
+
+            fn copied(doc: &Program, of: RecipeNodeId) -> (Program, RecipeNodeId) {
+                let at = editor_core::Placed::unmated(editor_core::test_support::moves_at(
+                    &pncad::document::Frame {
+                        translation: [0.5, -0.3, 0.2],
+                        ..pncad::document::Frame::IDENTITY
+                    },
+                ));
+                inserted(
+                    doc,
+                    Node::place(
+                        pncad::document::BodyRead::plain(Operand::output(of, 0)),
+                        Operand::Var(VarId::WORLD),
+                        at.bundle(),
+                    ),
+                    witness(),
+                )
+            }
+
+            fn shown(doc: Program) -> Driven {
+                let mut session = crate::session::DocSession::inline(doc, witness());
+                session.pump();
+                let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+                driven.quiet();
+                driven
+            }
+
+            fn p3(at: [f32; 3]) -> Point3<f64> {
+                Point3::new(at[0].into(), at[1].into(), at[2].into())
+            }
+
+            /// Along and across the line `[a, b]` runs on.
+            fn off_line(line: &[[f32; 3]], at: Point3<f64>) -> (f64, f64) {
+                let (a, b) = (p3(line[0]), p3(line[1]));
+                let dir = (b - a) * (1.0 / (b - a).norm());
+                let along = (at - a).dot(dir);
+                (along, ((at - a) - dir * along).norm())
+            }
+
+            fn spread(of: impl Iterator<Item = f64>) -> f64 {
+                let (low, high) = of.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| {
+                    (l.min(x), h.max(x))
+                });
+                high - low
+            }
+
+            /// **Everything each drawn face and edge gives, against its own
+            /// mesh.** Answers a tally by carrier and what was wrong.
+            fn measured(driven: &Driven, slack: f64) -> (Vec<String>, Vec<String>) {
+                let index = driven.on_screen();
+                let display = driven.app.display_view();
+                let eval = driven.app.session.evaluation().expect("landed");
+                let give = |pick: MatePick, gives| {
+                    use crate::tree::PickedEntity as _;
+                    let what = Referent::Entity(pick.name().clone(), pick.on());
+                    crate::marks::given(index, &display, eval, witness(), &what, gives)
+                };
+                let bodies: BTreeSet<(RecipeNodeId, u32)> = index
+                    .drawn_vertices(&display)
+                    .map(|v| (v.node, v.body))
+                    .collect();
+                let (mut tally, mut bad) = (Vec::new(), Vec::new());
+                for &(node, body) in &bodies {
+                    for var in eval.named_outputs(node) {
+                        for name in pncad::select::all_faces(eval, var) {
+                            let face = FaceSelection {
+                                name: name.clone(),
+                                node,
+                                body,
+                            };
+                            let Some(id) = crate::marks::drawn_patch(index, &display, &face) else {
+                                continue;
+                            };
+                            // standing-read: admitted — a test names each face's carrier
+                            let kind =
+                                pncad::select::face_carrier_kind(eval, var, &name).expect("a kind");
+                            let corners = index.patch_corners(id, &display);
+                            let axis = give(face.clone().into(), Gives::Axis);
+                            let plane = give(face.clone().into(), Gives::Plane);
+                            let point = give(face.clone().into(), Gives::Point);
+                            let direction = give(face.clone().into(), Gives::Direction);
+                            tally.push(format!(
+                                "{node:?}/{body} {kind:?}: axis {} plane {} point {} direction {}",
+                                axis.len(),
+                                plane.len(),
+                                point.len(),
+                                direction.len()
+                            ));
+                            let mut fault = |said: String| {
+                                bad.push(format!("{node:?}/{body} {kind:?}: {said}"))
+                            };
+                            let axial = matches!(
+                                kind,
+                                SurfaceKind::Cylinder
+                                    | SurfaceKind::Cone
+                                    | SurfaceKind::Torus
+                                    | SurfaceKind::Spindle
+                            );
+                            if axial != (axis.len() == 2) {
+                                fault(format!("axis of {} ends", axis.len()));
+                            }
+                            if (kind == SurfaceKind::Plane) == plane.is_empty() {
+                                fault(format!("plane of {} ends", plane.len()));
+                            }
+                            if axis.len() == 2 {
+                                let at: Vec<_> =
+                                    corners.iter().map(|&c| off_line(&axis, c)).collect();
+                                match kind {
+                                    SurfaceKind::Cylinder => {
+                                        let s = spread(at.iter().map(|a| a.1));
+                                        if s > slack {
+                                            fault(format!("radius spreads {s}"));
+                                        }
+                                    }
+                                    SurfaceKind::Cone => {
+                                        let (lo, hi) = (
+                                            at.iter().min_by(|a, b| a.0.total_cmp(&b.0)).unwrap(),
+                                            at.iter().max_by(|a, b| a.0.total_cmp(&b.0)).unwrap(),
+                                        );
+                                        let k = (hi.1 - lo.1) / (hi.0 - lo.0);
+                                        let s = spread(at.iter().map(|a| a.1 - k * a.0));
+                                        if s > slack {
+                                            fault(format!("cone spreads {s}"));
+                                        }
+                                    }
+                                    _ => {
+                                        // The elbow's spine radius is 30 mm.
+                                        let [centre, _] = point.as_slice() else {
+                                            fault("a torus with no centre".to_owned());
+                                            continue;
+                                        };
+                                        let (mid, _) = off_line(&axis, p3(*centre));
+                                        let s = spread(
+                                            at.iter().map(|a| (a.1 - 0.03).hypot(a.0 - mid)),
+                                        );
+                                        if s > slack {
+                                            fault(format!("tube radius spreads {s}"));
+                                        }
+                                    }
+                                }
+                            }
+                            if let [.., base, tip] = plane.as_slice() {
+                                let n = p3(*tip) - p3(*base);
+                                let n = n * (1.0 / n.norm());
+                                let s = spread(corners.iter().map(|&c| (c - p3(*base)).dot(n)));
+                                if s > slack {
+                                    fault(format!("plane spreads {s}"));
+                                }
+                                let out = corners
+                                    .iter()
+                                    .map(|&c| (c - p3(*base)).dot(n).abs())
+                                    .fold(0.0, f64::max);
+                                if out > slack {
+                                    fault(format!("plane off its face by {out}"));
+                                }
+                                // Every flat here is an extreme of its body but
+                                // a split's cut, which is one too.
+                                let past = index
+                                    .body_points(node, body, &display)
+                                    .iter()
+                                    .map(|&c| (c - p3(*base)).dot(n))
+                                    .fold(f64::NEG_INFINITY, f64::max);
+                                if past > slack {
+                                    fault(format!("normal points into the part: {past}"));
+                                }
+                            }
+                            if let [c, _] = point.as_slice() {
+                                if kind == SurfaceKind::Sphere {
+                                    let s = spread(corners.iter().map(|&at| (at - p3(*c)).norm()));
+                                    if s > slack {
+                                        fault(format!("centre spreads {s}"));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    for &id in index.edges_in(node, body) {
+                        let Ok(name) = index.edge_name_of(id) else {
+                            continue;
+                        };
+                        let pick = EdgeSelection {
+                            name: name.clone(),
+                            node,
+                            body,
+                        };
+                        let line = index.edge_polyline_for(id, &display);
+                        let axis = give(pick.clone().into(), Gives::Axis);
+                        let point = give(pick.into(), Gives::Point);
+                        tally.push(format!(
+                            "{node:?}/{body} edge: axis {} point {}",
+                            axis.len(),
+                            point.len()
+                        ));
+                        if axis.len() != 2 {
+                            continue;
+                        }
+                        let at: Vec<_> = line.iter().map(|&c| off_line(&axis, c)).collect();
+                        let straight = at.iter().map(|a| a.1).fold(0.0, f64::max) < slack;
+                        let level = spread(at.iter().map(|a| a.0)) < slack;
+                        if !straight && !level {
+                            bad.push(format!(
+                                "{node:?}/{body} edge: neither on its axis nor square to it"
+                            ));
+                        }
+                    }
+                }
+                (tally, bad)
+            }
+
+            /// **Every pose drawn is the drawn entity's own**, for each
+            /// carrier, on a construction, a mirror of it, a copy half a metre
+            /// off, a split's two halves and a pattern's members, and each
+            /// again with its space dragged elsewhere.
+            #[test]
+            fn every_pose_drawn_fits_the_mesh_it_is_drawn_beside() {
+                use pncad::document::Frame;
+                let doc = Doc::empty_derived("given-reviewed", witness());
+                let mut faults = Vec::new();
+                let mut run = |said: &str, (doc, node): (Program, RecipeNodeId), move_it: bool| {
+                    let mut driven = shown(doc);
+                    if move_it {
+                        let frame = Frame::from_affine(pncad::geom_core::Affine3::translation(
+                            Vec3::new(0.1, 0.05, -0.02),
+                        ));
+                        for op in [
+                            SessionOp::BeginFreeMove { node },
+                            SessionOp::PreviewFreeMove { node, frame },
+                        ] {
+                            driven.app.perform_batch(vec![op]);
+                            driven.quiet();
+                        }
+                        assert!(
+                            driven.app.display_view().space_frame(node).is_some(),
+                            "{said}: the premise: the space is dragged"
+                        );
+                    }
+                    let (tally, bad) = measured(&driven, 2.0e-4);
+                    println!("== {said} (moved {move_it}): {} read", tally.len());
+                    let mut lines = tally.clone();
+                    lines.sort();
+                    lines.dedup();
+                    for line in &lines {
+                        println!("   {line}");
+                    }
+                    if tally.is_empty() {
+                        faults.push(format!("{said}: nothing read"));
+                    }
+                    faults.extend(
+                        bad.into_iter()
+                            .map(|b| format!("{said} (moved {move_it}): {b}")),
+                    );
+                };
+                for move_it in [false, true] {
+                    run("spool", spool(&doc), move_it);
+                    run("ball", ball(&doc), move_it);
+                    run("elbow", tube(&doc, None), move_it);
+                    run("slant", slanted(&doc), move_it);
+                    let (with, of) = spool(&doc);
+                    run("mirror", mirrored(&with, of), move_it);
+                    let (with, of) = tube(&doc, None);
+                    run("mirrored elbow", mirrored(&with, of), move_it);
+                    let (with, of) = spool(&doc);
+                    run(
+                        "row",
+                        crate::test_support::row_of_copies(
+                            &with,
+                            Operand::output(of, 0),
+                            3,
+                            (pncad::document::TargetAxis::X, 0.05),
+                            witness(),
+                        ),
+                        move_it,
+                    );
+                }
+                let (with, of) = spool(&doc);
+                run("copy", copied(&with, of), false);
+                let (with, of) = mirrored(&with, of);
+                run("copy of a mirror", copied(&with, of), false);
+                assert!(faults.is_empty(), "{faults:#?}");
+            }
+
+            /// **What a landed mate reads off a datum is what is drawn of it**,
+            /// for every role its kind admits, not only the one the editor
+            /// writes.
+            ///
+            /// *Red if* the drawing takes the datum's role from the row's kind.
+            #[test]
+            fn a_landed_mates_datum_side_is_drawn_through_the_role_it_reads() {
+                let mut bad = Vec::new();
+                for (kind, role, want) in [
+                    (VarKind::Axis, PoseRole::Z, Vec3::new(0.0, 0.0, 1.0)),
+                    (VarKind::Axis, PoseRole::X, Vec3::new(1.0, 0.0, 0.0)),
+                    (VarKind::Plane, PoseRole::Xy, Vec3::new(0.0, 0.0, 1.0)),
+                    (VarKind::Plane, PoseRole::Yz, Vec3::new(1.0, 0.0, 0.0)),
+                ] {
+                    let (doc, [_, block], [_, copy]) = two_blocks_apart(witness());
+                    let mut session = crate::session::DocSession::inline(doc, witness());
+                    let datum = session
+                        .perform(SessionOp::AddDatum {
+                            space: VarId::WORLD,
+                        })
+                        .made
+                        .expect("a datum");
+                    let doc = session.committed_doc().clone();
+                    let on = editor_core::test_support::frame_on(
+                        &doc,
+                        &Operand::from(block),
+                        &pncad::document::Frame::IDENTITY,
+                        witness(),
+                    );
+                    let mate = Mate::<Formula> {
+                        on: RoleRead::through(on, role),
+                        to: RoleRead::through(Operand::output(datum, 0), role),
+                        sensed: Some(Sensed::new(MateSense::Same)),
+                    };
+                    let (doc, _) = mated(&doc, copy, mate, Vec::new(), witness());
+                    let mut driven = shown(doc);
+                    driven.app.tools.open(crate::tools::ToolKind::Place);
+                    driven.select(Selection::Node(copy));
+                    let at = editor(&mut driven)
+                        .rows()
+                        .iter()
+                        .position(|row| row.loaded().is_some() && row.kind() == kind)
+                        .expect("the landed mate's row");
+                    editor(&mut driven).focus(at);
+                    driven.select(Selection::None);
+                    let pair = editor(&mut driven)
+                        .pairs(at)
+                        .into_iter()
+                        .find(|pair| pair.what == Referent::Datum(datum))
+                        .expect("the datum is lit");
+                    let Some(gives) = pair.gives else { continue };
+                    let index = driven.on_screen();
+                    let display = driven.app.display_view();
+                    let eval = driven.app.session.evaluation().expect("landed");
+                    let legs =
+                        crate::marks::given(index, &display, eval, witness(), &pair.what, gives);
+                    let [.., a, b] = legs.as_slice() else {
+                        panic!("a line")
+                    };
+                    let dir = p3(*b) - p3(*a);
+                    if dir.dot(want).abs() < 0.99 * dir.norm() {
+                        bad.push(format!("{kind:?} through {role:?} draws {dir:?}"));
+                    }
+                }
+                assert!(bad.is_empty(), "{bad:#?}");
+            }
+
+            /// **A datum being placed offers nothing of itself**: a click on
+            /// its own drawing fills no seat.
+            ///
+            /// *Red if* the hover draws a plane the click then ignores.
+            #[test]
+            fn a_datum_being_placed_offers_none_of_its_own_frame() {
+                let (doc, ..) = two_blocks_apart(witness());
+                let mut session = crate::session::DocSession::inline(doc, witness());
+                let datum = session
+                    .perform(SessionOp::AddDatum {
+                        space: VarId::WORLD,
+                    })
+                    .made
+                    .expect("a datum");
+                session.pump();
+                let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+                driven.quiet();
+                driven.app.tools.open(crate::tools::ToolKind::Place);
+                driven.select(Selection::Node(datum));
+                editor(&mut driven).add_mate(VarKind::Plane);
+                let doc = driven.app.session.doc().clone();
+                let rows = editor(&mut driven).rows().to_vec();
+                editor(&mut driven).pick_datum(&doc, datum);
+                assert_eq!(
+                    editor(&mut driven).rows(),
+                    rows,
+                    "the premise: the click seats nothing"
+                );
+                assert_eq!(
+                    editor(&mut driven).offered(&Hovered::Datum(datum)),
+                    None,
+                    "so its hover offers nothing"
+                );
+            }
+
+            /// **What each kind says on hover against what a click does**, over
+            /// each face, edge, vertex and datum: an offer drawn exactly where
+            /// the click seats something. Printed, for the report.
+            #[test]
+            fn what_a_click_seats_is_what_a_hover_offered() {
+                let mut silent = Vec::new();
+                for (kind, label) in crate::placement::MATE_KINDS {
+                    let mut driven = siding(kind);
+                    for (said, at) in [
+                        ("face", RIGHT_TOP),
+                        ("edge", RIGHT_FRONT),
+                        ("corner", RIGHT_CORNER),
+                    ] {
+                        let given: usize = {
+                            let pos = window_pos_of(&driven, at);
+                            driven.hovered(pos);
+                            [EdgeLane::GivenFirst, EdgeLane::GivenSecond]
+                                .iter()
+                                .map(|&lane| in_lane(&driven, lane).len())
+                                .sum()
+                        };
+                        let hover = driven.app.session.hover().cloned();
+                        let before = editor(&mut driven).rows().to_vec();
+                        click_on(&mut driven, at);
+                        let seated = editor(&mut driven).rows() != before;
+                        let refused = editor(&mut driven).pending().is_some();
+                        let what = match hover {
+                            Some(Hovered::Face(_)) => "face",
+                            Some(Hovered::Edge(_)) => "edge",
+                            Some(Hovered::Vertex(_)) => "vertex",
+                            Some(_) => "other",
+                            None => "nothing",
+                        };
+                        println!(
+                            "{label}: over {said} hovers {what}, draws {given}, seats {seated}, refused {refused}"
+                        );
+                        if seated != (given > 0) {
+                            silent.push(format!(
+                                "{label} over {said} ({what}): draws {given}, seats {seated}"
+                            ));
+                        }
+                        driven = siding(kind);
+                    }
+                }
+                println!("{silent:#?}");
+                assert!(
+                    silent.iter().all(|line| line.contains("draws 0")),
+                    "nothing drawn that is not then seated: {silent:#?}"
+                );
+            }
+
+            /// **Two landed sides are drawn as one**: with the elbow's rim and a
+            /// straight tube's rim seated in one axis mate, the two axes drawn
+            /// are one line, and it is the line the kernel binds for each side.
+            #[test]
+            fn a_landed_axis_mate_draws_the_line_it_binds() {
+                let doc = Doc::empty_derived("elbow-and-tube", witness());
+                let (doc, elbow) = tube(&doc, Some(0.002));
+                let (doc, a) = placed(&doc, elbow, witness());
+                let (doc, straight) = {
+                    let (doc, ring) = inserted(
+                        &doc,
+                        Node::Profile(ProfileProgram {
+                            loops: vec![
+                                LoopProgram::circle(0.09, 0.0, 0.01).expect("finite"),
+                                LoopProgram::circle(0.09, 0.0, 0.008).expect("finite"),
+                            ],
+                            ids: Vec::new(),
+                            on: None,
+                        }),
+                        witness(),
+                    );
+                    inserted(
+                        &doc,
+                        Node::Extrude {
+                            profile: ring.into(),
+                            distance: len(0.05),
+                        },
+                        witness(),
+                    )
+                };
+                let (doc, b) = placed(&doc, straight, witness());
+                let mut driven = shown(doc);
+                driven.app.tools.open(crate::tools::ToolKind::Place);
+                driven.select(Selection::Node(b));
+                editor(&mut driven).add_mate(VarKind::Axis);
+                let circles = |driven: &Driven, node: RecipeNodeId| -> Vec<EdgeSelection> {
+                    let index = driven.on_screen();
+                    let eval = driven.app.session.evaluation().expect("landed");
+                    index
+                        .edges_in(node, 0)
+                        .iter()
+                        .filter_map(|&id| index.edge_name_of(id).ok().cloned())
+                        .filter(|name| {
+                            // standing-read: admitted — a test picks a rim by its carrier
+                            pncad::select::edge_carrier_kind(eval, node, name)
+                                .is_ok_and(|kind| kind == pncad::geom::CurveKind::Circle)
+                        })
+                        .map(|name| EdgeSelection {
+                            name,
+                            node,
+                            body: 0,
+                        })
+                        .collect()
+                };
+                let to = circles(&driven, a);
+                // The bend's own arcs turn about its centre axis; a rim does not.
+                let rim = to
+                    .into_iter()
+                    .find(|edge| {
+                        let eval = driven.app.session.evaluation().expect("landed");
+                        let pose = pncad::select::entity_pose(eval, a, &edge.name, VarKind::Axis, witness());
+                        matches!(pose, Ok(Some(PoseValue::Axis(line))) if line.dir().get().z.abs() < 0.5)
+                    })
+                    .expect("an end rim");
+                let on = circles(&driven, b)[0].clone();
+                driven.click_through(vec![Selection::Edge(on)]);
+                driven.click_through(vec![Selection::Edge(rim)]);
+                driven.select(Selection::None);
+                assert!(
+                    editor(&mut driven).rows()[0].loaded().is_some(),
+                    "the premise: the mate landed: {:?}",
+                    editor(&mut driven).pending()
+                );
+                // The landing takes the focus off the row, and its lines with it.
+                println!("focused as it landed: {:?}", editor(&mut driven).active());
+                editor(&mut driven).focus(0);
+                driven.quiet();
+                let lines = in_lane(&driven, EdgeLane::GivenFirst);
+                assert_eq!(lines.len(), 4, "a line per side: {lines:?}");
+                let as32 = |at: [f64; 3]| at.map(|x| x as f32);
+                let first = [as32(lines[0]), as32(lines[1])];
+                for end in &lines[2..] {
+                    let (_, off) = off_line(&first, p3(as32(*end)));
+                    assert!(off < 1.0e-6, "one line: {off}");
+                }
+                let doc = driven.app.session.committed_doc();
+                let eval = driven.app.session.evaluation().expect("landed");
+                let Some(Node::Place { constraints, .. }) = doc.node(b) else {
+                    panic!("the copy")
+                };
+                let mate = constraints.iter().find_map(|c| c.mate()).expect("a mate");
+                let bound = editor_core::eval::bound_pose(
+                    doc,
+                    eval,
+                    pncad::document::OperandSlot::Tool,
+                    mate.to,
+                    witness(),
+                )
+                .expect("binds");
+                let PoseValue::Axis(line) = bound else {
+                    panic!("an axis")
+                };
+                for t in [-0.05, 0.05] {
+                    let (_, off) = off_line(&first, line.foot() + line.dir().get() * t);
+                    assert!(off < 1.0e-6, "the bound line: {off}");
+                }
+            }
+        }
     }
 
     /// **Picks on a profile's outline**: where an outline is picked,
