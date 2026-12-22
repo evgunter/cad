@@ -99,9 +99,9 @@ pub use editor_core::{
     SectionCircle, SegPat, SegTag, SelectRefusal, Selector, Sense, ShortTie, Side, SplitHalf,
     StepId, SurfaceKindSet, TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
     all_vertices, attribute, band, band_rim, carried, denotation, edge_carrier_kind, edge_frame,
-    edge_name, face_carrier_kind, face_frame, face_name, family_entity, leaf_role, member_entity,
-    member_table, meridian_vertex, one_body, role_leaf, select, select_member, select_where,
-    select_where_member, vertex_position,
+    edge_name, face_carrier_kind, face_corners, face_frame, face_name, family_entity, leaf_role,
+    member_entity, member_table, meridian_vertex, one_body, role_leaf, select, select_member,
+    select_where, select_where_member, vertex_position,
 };
 /// The kernel contact FINDING — "this face pair would verify as this
 /// class" — the last part of a vocabulary this list already carried the

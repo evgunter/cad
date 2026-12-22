@@ -343,6 +343,65 @@ pub fn vertex_position<T: topo::AtRestPolicy + Decide>(
     read(ev, at.into(), name, readback::vertex_point)
 }
 
+/// **The corners of the face I selected**: each vertex on the named
+/// face's boundary that has one name of its own, with its stored
+/// position, as of THIS evaluation, in the body's vertex order. A vertex
+/// without a name, or one of a tie, is left out: no reference could name
+/// it.
+///
+/// `member` reads one member of the family `at` names, at its index
+/// values, `face` and the corners in the member's own names
+/// ([`member_table`]); empty reads `at` itself. A position is in the
+/// variable's space, as [`vertex_position`]'s is.
+///
+/// # Errors
+///
+/// As [`face_frame`], with [`InterrogateError::NoSuchName`] where no
+/// member stands at `member`.
+pub fn face_corners<T: topo::AtRestPolicy + Decide>(
+    ev: &Evaluation<T>,
+    at: impl Into<crate::At>,
+    member: &[u32],
+    face: &StableName,
+) -> Result<Vec<(StableName, geom_core::Point3<T>)>, InterrogateError> {
+    let at = at.into();
+    let (var, place, table) = if member.is_empty() {
+        let (var, table) = table_at(ev, at)?;
+        (var, None, table)
+    } else {
+        let (var, place, table) =
+            member_table(ev, at, member).ok_or(InterrogateError::NoSuchName)?;
+        (var, Some(place), table)
+    };
+    let (index, key) = key_in::<topo::entity::FaceKey>(table, face)
+        .map_err(|refusal| refusal.at(EntityKind::Face))?;
+    let framed = ev.read_body(var, place.unwrap_or(index))??;
+    let body = framed.body();
+    body.vertices()
+        .filter(|(vertex, _)| {
+            body.faces_of_vertex(*vertex)
+                .is_some_and(|faces| faces.contains(&key))
+        })
+        .filter_map(|(vertex, _)| {
+            let name = table.name_of(&crate::names::EntityRef {
+                body: index,
+                key: EntityKey::Vertex(vertex),
+            })?;
+            (!table.is_tied(name)).then(|| (name.clone(), vertex))
+        })
+        .map(|(name, vertex)| {
+            let at = readback::vertex_point(body, vertex)?;
+            Ok((
+                name,
+                match framed.frame().map() {
+                    None => at,
+                    Some(map) => map.transform_point(at),
+                },
+            ))
+        })
+        .collect()
+}
+
 /// **Where an entity IS**, in ONE point, for any entity kind — the
 /// position the geometric selector's decided
 /// [`PlaneDistance`](super::GeomPred::PlaneDistance) atom measures.

@@ -624,6 +624,14 @@ pub struct DocSession {
         crate::placement::ProposalInputs,
         crate::placement::Proposed,
     >,
+    /// **The one mate offered for the editor's refused pair**
+    /// ([`DocSession::one_mate`]), kept as [`Self::proposals`] is, with
+    /// whether the draft is held over a refusal: finding it solves the
+    /// offer.
+    one_mates: crate::generation::GenerationMemo<
+        (crate::placement::ProposalInputs, bool),
+        Option<crate::one_mate::OneMate>,
+    >,
     /// **The last `SetBundle` committed**, with where the door's scratch
     /// solve of it stands each copy ([`DocSession::bundle_landing`]).
     landing: Option<BundleLanding>,
@@ -1320,6 +1328,7 @@ impl DocSession {
             repoints: crate::generation::GenerationMap::default(),
             bundles: crate::generation::GenerationMemo::default(),
             proposals: crate::generation::GenerationMemo::default(),
+            one_mates: crate::generation::GenerationMemo::default(),
             landing: None,
         };
         session.request_eval();
@@ -6200,6 +6209,41 @@ impl DocSession {
         Some(crate::placement::LandedProposal { doc, proposed })
     }
 
+    /// **The one mate that says what `tool`'s two refused mates say**
+    /// ([`crate::one_mate::OneMate::find`]), kept per landed generation
+    /// and draft. `None` while the picture answers an older document
+    /// than the committed one, which the offer would be judged against.
+    pub fn one_mate(
+        &self,
+        tool: &crate::placement::PlacementEditor,
+    ) -> Option<crate::one_mate::OneMate> {
+        if self.busy() {
+            return None;
+        }
+        let landed = self.landed_generation()?;
+        let (doc, ev) = self.landed_pair()?;
+        let key = (tool.proposal_inputs(), tool.pending().is_some());
+        self.one_mates.get_or(landed, &key, || {
+            crate::one_mate::OneMate::find(doc, ev, self.tol, tool, |op| {
+                // Solved apart from the memo of the draft's own judgement,
+                // which the panel reads again next frame.
+                let SessionOp::SetBundle {
+                    placement,
+                    base,
+                    target,
+                    constraints,
+                } = op
+                else {
+                    return None;
+                };
+                let stood = self
+                    .bundle_judged(*placement, base, target, constraints)
+                    .ok()??;
+                Some(stood.copies.get(placement)?.1.affine())
+            })
+        })
+    }
+
     /// **Where the last `SetBundle` committed stands every copy, until
     /// its run lands**: while no run of its generation or a later one has
     /// landed, and the document still holds the bundle it wrote (an undo
@@ -7888,6 +7932,7 @@ impl core::fmt::Debug for DocSession {
             repoints: _,
             bundles: _,
             proposals: _,
+            one_mates: _,
             landing: _,
         } = self;
         f.debug_struct("DocSession")

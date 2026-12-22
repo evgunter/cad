@@ -11549,6 +11549,128 @@ mod properties_pane_tests {
         (driven, pick, [first, second])
     }
 
+    /// **Two tubes mated coaxial and butted, by an axis mate and then a
+    /// plane mate, are offered the one frame mate that says both, and
+    /// its button stands them so in one undo step**: picks and buttons
+    /// alone, through the real panel. The second mate is refused as
+    /// overconstrained and the button arrives under the refusal; clicked,
+    /// the refusal goes, the placement holds one frame mate, the tube
+    /// stands on the target's end about the target's axis, and one undo
+    /// gives the axis mate back.
+    ///
+    /// *Breaks if* the panel draws no offer (the button is not found),
+    /// the offer strikes a row without writing the frame or writes it
+    /// without striking both (the kinds), it lands as two edits (the
+    /// history), or the frame is read off other picks (the pose).
+    #[test]
+    fn two_tubes_refused_an_axis_and_a_plane_are_offered_one_frame_mate() {
+        use crate::placement::PlacementEditor;
+        use crate::session::{EdgeSelection, FaceSelection};
+        use crate::test_support::{MATING_AT, MATING_HEIGHT, tube_section, two_mating_bodies};
+        use pncad::document::VarKind;
+        use pncad::geom_core::Point3;
+        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        const BUTTON: &str = "replace mates 1 and 2 with one frame mate";
+        let tol = pncad::tolerance::witness();
+        let (doc, bodies, copies) = two_mating_bodies([&tube_section, &tube_section], tol);
+        let mut session = crate::session::DocSession::inline(doc, tol);
+        session.pump();
+        let end = |at: usize, end| {
+            Selection::Face(FaceSelection {
+                name: StableName {
+                    kind: EntityKind::Face,
+                    node: bodies[at],
+                    path: vec![RoleSeg::Cap(end)],
+                },
+                node: copies[at],
+                body: 0,
+            })
+        };
+        let rim = |at: usize| {
+            let (_, ev) = session.landed_pair().expect("landed");
+            let name = pncad::select::all_edges(ev, bodies[at])
+                .into_iter()
+                .find(|name| {
+                    pncad::select::edge_carrier_kind(ev, bodies[at], name)
+                        .is_ok_and(|kind| kind == pncad::select::CurveKind::Circle)
+                })
+                .expect("a rim");
+            Selection::Edge(EdgeSelection {
+                name,
+                node: copies[at],
+                body: 0,
+            })
+        };
+        let (rims, copy_end, target_end) = (
+            vec![rim(1), rim(0)],
+            end(1, CapEnd::Start),
+            end(0, CapEnd::End),
+        );
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        let kinds = |driven: &Driven| -> Vec<VarKind> {
+            PlacementEditor::edit(driven.app.session.committed_doc(), copies[1])
+                .expect("a placement")
+                .rows()
+                .iter()
+                .map(crate::placement::MateRow::kind)
+                .collect()
+        };
+        driven.app.tools.open(crate::tools::ToolKind::Place);
+        driven.select(copy_end.clone());
+        driven.click("add a mate");
+        driven.click("axis");
+        driven.click_through(rims);
+        assert_eq!(kinds(&driven), [VarKind::Axis], "the axis mate lands");
+        assert!(
+            driven.each(BUTTON).is_empty(),
+            "one mate is offered nothing"
+        );
+        let states = driven.app.session.history().len();
+
+        driven.click("add a mate");
+        let plane = driven.each("plane")[1];
+        driven.click_at(plane);
+        driven.click_through(vec![copy_end, target_end]);
+        assert!(
+            driven
+                .quiet()
+                .iter()
+                .any(|(run, _)| run.contains("already fix")),
+            "premise: the plane mate is refused over the axis mate"
+        );
+        assert_eq!(
+            kinds(&driven),
+            [VarKind::Axis],
+            "and is not in the document"
+        );
+
+        driven.click(BUTTON);
+        assert!(
+            driven.each(BUTTON).is_empty(),
+            "the offer went with the refusal"
+        );
+        assert_eq!(kinds(&driven), [VarKind::Frame], "one frame mate alone");
+        assert_eq!(
+            driven.app.session.history().len(),
+            states + 1,
+            "one undo step"
+        );
+        let (doc, ev) = driven.app.session.landed_pair().expect("landed");
+        let at = pncad::document::SolvedPoses::of(doc, ev)
+            .relative_map(copies[1])
+            .expect("the copy stands");
+        for (height, stands) in [
+            (0.0, MATING_HEIGHT[0]),
+            (MATING_HEIGHT[1], MATING_HEIGHT[0] + MATING_HEIGHT[1]),
+        ] {
+            let found = at.transform_point(Point3::new(MATING_AT[1], 0.0, height));
+            let off = (found - Point3::new(0.0, 0.0, stands)).norm();
+            assert!(off < 1e-9, "coaxial and butted: {found:?}, not at {stands}");
+        }
+        driven.perform(SessionOp::Undo);
+        assert_eq!(kinds(&driven), [VarKind::Axis], "one undo gives it back");
+    }
+
     /// **A mate's `remove` opens the placement editor with that mate,
     /// and only that one, struck out**, reached through the real click
     /// on a viewport pick of the copy, whose Properties list each mate

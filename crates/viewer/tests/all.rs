@@ -146,6 +146,8 @@ mod mate_kinds;
 mod mirror_authoring;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "one_mate.rs"]
+mod one_mate;
 #[path = "placement_editor.rs"]
 mod placement_editor;
 #[path = "range_reading.rs"]

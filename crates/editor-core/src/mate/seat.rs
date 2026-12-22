@@ -137,9 +137,26 @@ pub struct Seat {
     /// The copy's mated direction, in its own coordinates, and how many
     /// slides the bundle leaves: what [`Self::along`] reads.
     leaves: Option<(Vec3<f64>, usize)>,
+    /// Every mate's two poses: what [`Self::mates`] answers.
+    mates: Vec<(PoseValue<f64>, PoseValue<f64>)>,
 }
 
 impl Seat {
+    /// **Where the seat stands the copy**: its pose in its target space.
+    #[must_use]
+    pub fn stands(&self) -> Affine3<f64> {
+        self.at
+    }
+
+    /// **The mates as the seat read them**, in the order written: each
+    /// `on` in the copy's own coordinates and each `to` as its mate
+    /// equates it. Empty where the seat read none, or a pose of one did
+    /// not evaluate.
+    #[must_use]
+    pub fn mates(&self) -> &[(PoseValue<f64>, PoseValue<f64>)] {
+        &self.mates
+    }
+
     /// **The slides the chart's mate leaves**, read off the copy's
     /// geometry ([`super::slides_left_along`]) under the orientation the
     /// bundle writes its chart's mate, `orient` (`None` the seat's own):
@@ -310,6 +327,7 @@ pub fn seat_after(
         orient: None,
         chart: None,
         leaves: None,
+        mates: Vec::new(),
     };
     if !written {
         return Some(unseated);
@@ -325,6 +343,10 @@ pub fn seat_after(
     let Some(read) = read else {
         return Some(unseated);
     };
+    let poses: Vec<_> = read
+        .iter()
+        .map(|(on, to, _)| (on.clone(), to.clone()))
+        .collect();
     let point = read.iter().find_map(|(on, to, _)| match (on, to) {
         (PoseValue::Point { position: o }, PoseValue::Point { position: t }) => {
             Some((*o - Point3::origin(), *t - Point3::origin()))
@@ -349,6 +371,7 @@ pub fn seat_after(
             orient: None,
             chart: None,
             leaves: None,
+            mates: poses,
         });
     };
     let (copy_dir, d) = (mated.copy_dir.get(), mated.dir.get());
@@ -376,6 +399,7 @@ pub fn seat_after(
         orient: Some(orient),
         chart: Some((on.clone(), to.clone(), against)),
         leaves: Some((copy_dir, slides)),
+        mates: poses,
     })
 }
 
