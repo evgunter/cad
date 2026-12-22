@@ -3874,3 +3874,6 @@ Times in this entry are clock readings where given. The first three items happen
   - A recorded rest on a plate 100 times wider, turned 5e-10: main refuses it too, so nothing newly refuses. Filed at P2 for LEVER in this PR.
   - Left: the rest of the fix list, the mutants, three ε and the tour walk.
 - 2026-12-22 23:33Z — **Gathered tie (LEVER's): built, no PR yet** (`oneround/gathered-tie-wip`). Nothing newly refuses so far: on an earlier version, 319 of 20,869 readings moved, all in the unit's own rows; on the final code, 160,000 random corners gave 0 refused, 0 flipped, 11,243 newly decided. It opens its PR once the comparison on the final code at three ε and the short-edge sweep are in, unless a body newly refuses.
+- 2026-12-22 23:42Z — **Corner fork: with both halves the bar and the coaxial seam pass at both scalars, at the default ε and 1e-6** (`round-26/table-possible-span.md` on the analysis branch). At 1e-12 and tighter the refusals move further on.
+  - **One regression: the notched half donut now refuses at `f64`**, which main and the landing build. The lane traces it first. The guess to test: naming the edge replaces the reading that used to decide, where it should only add one.
+  - Then the reflex case, the mutant and its row, the spline side, and three short prints. PR 9588 waits for these.
