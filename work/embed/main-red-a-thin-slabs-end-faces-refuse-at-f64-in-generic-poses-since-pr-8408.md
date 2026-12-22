@@ -2,8 +2,9 @@
 id: main-red-a-thin-slabs-end-faces-refuse-at-f64-in-generic-poses-since-pr-8408
 kind: issue
 title: Main red (slow set): the thin slab's end faces refuse at f64 in its generic poses since PR 8408
-status: dispatched
+status: closed
 opened: 2026-12-20
+closed: 2026-12-22
 priority: P1
 branch: embed/thin-slab-trace
 ---
@@ -193,3 +194,47 @@ The probe and the oracle are commit `3e1ec5d67e` on this branch, reverted
 by the next one: the edits to `part_distance.rs` and the row print each
 reading under `THIN_PROBE=1`, and `scratch/thin-slab-oracle.py` and
 `scratch/thin-slab-summary.py` read the log. Local runs, debug build.
+
+## Repaired (2026-12-22, `embed/thin-slab-trace`): the test row, no kernel code
+
+The EMBED orchestrator took the first choice above, with limits.
+
+**Review tier: single, FULL, letter S**, logged here before any draw: the
+change moves expected verdicts, so a reviewer checks that none of them
+hides a defect.
+
+`crates/sweep/tests/a_thin_slabs_end_face_is_read_whole.rs`:
+- **The admission is the closed form.** `stands_at_the_band` holds where
+  `h·K·ε` is `K·ε` to two ulps. Only there may a slab refuse, on
+  `1v1`/`2v1` or `1v1`/`3v1`. Any other height reads `Embedded` or is red.
+- **Every slab reaches the question**, and one no door builds panics. The
+  lean is `0.9·ε`. A lean alone was not enough for two turned kinds, so
+  these are the finished as-built slab turned:
+  - `h = 1`, both scalars. Its height in the turned frame rounds under
+    `K·ε`: at ε 1e-12 and `f64` the extrude door read
+    `9.999999999999998e-12`, and at `Interval` its enclosure straddles.
+  - every height at `Interval`. Extruded turned, `h = 1.01` is refused at
+    the finish, `OrientationUndecided`: filed as
+    `a-turned-extrusion-one-band-thin-is-refused-orientation-undecided-at-interval`.
+- **`word` is an exhaustive match** on the verdict, the refusal and the
+  budget, in place of a search of the debug text.
+- **`f64` and `Interval` are two rows**, both in the slow set.
+
+**What moved**, of the fifty default-ε verdicts. All thirty as-built or
+off-edge ones read `Embedded`. At `h = 1`, for each of the three `f`:
+
+| pose | `f64` was listed | `f64` now | `d/(K·ε) − 1` at `f64`, `1v1`/`3v1` | `Interval` now |
+|---|---|---|---|---|
+| turned | `BracketBudget 1v1/2v1` | `BandGap 1v1/3v1` | −6.1e-9 | `BandGap 1v1/3v1` |
+| a hundred units out | `Pairs`, `BandGap 1v1/2v1` | `Sliver 1v1/3v1` | −6.3e-7 | `BandGap 1v1/3v1` |
+| non-dyadic | `Embedded` | `Embedded` | past or at it | `BandGap 1v1/3v1` |
+| mirrored | `BracketBudget 1v1/2v1` | `BandGap 1v1/3v1` | 0 to 3e-17 | `BandGap 1v1/3v1` |
+
+In closed form each of these pairs stands at `1.0·K·ε`, so each refusal is
+right: none comes from a loose bound. At `Interval` every slab was listed
+as refused at the extrude door.
+
+**The loose pairs are pinned as loose** (`the_loose_pairs`): `1v1`/`6v1`
+and `2v1`/`4v1` of each mirrored on-edge slab, asked alone, stand
+`√(K² + 0.81)·ε = 1.00404·K·ε` apart and refuse. The pin goes red when
+they read `Embedded`, and says that is the bound tightened.
