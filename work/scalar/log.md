@@ -1853,3 +1853,15 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - CI green on `139dc4cb93b`, with only its `gate ok` summary queued.
   - The first review is dispatched on that frozen head (letter M, sequential, FULL; letter and tier logged at 19:17Z before the draw). The brief is `briefs/review-a-recorded-end-is-crosss-meeting.md`. The draw is on `analysis/reviewer-compare/scalar-recorded-end`.
   - **Exposure:** two pushed implementer commits carry the harness trailer. They are not rewritten; the PR body will note it, and the row flags it.
+
+## 2026-12-22 23:25Z — PR 9771's first review in; fix pass sent
+
+- **Verdict:** APPROVE-WITH-FIXES, with 2 MAJOR, 4 MINOR and 2 NOTE.
+  - The core reading holds: an end read ON is the end's meeting, gap ends are untouched, and the run holds one root.
+  - The MAJORs: `past_the_end`'s fallback outward arc misses the root on edges that flatten toward their end. 74 of 80 polynomial cases are short, with a wrong `Ok(None)` at reader level. That arm is also unpinned.
+- **All findings taken**, none argued down. Two MINORs go to rows rather than fixes:
+  - two unchanged arms still decide ON by a chord or reach that carries the crossing's sine;
+  - `Bracket::End`'s `Option`, held by a comment.
+- **Where the record is:** the adjudication is on the unit's `analysis/reviewer-compare/` branch, and the fix list is with the lane.
+- **Next:** a MAJOR was raised, so a second review of the whole unit runs on the fix pass's head (reviewer comparison rule 2).
+- **Versions:** sessions dispatched today on the `opus` alias are served by the current Opus release, which is the reviewer comparison's era (`docs/REVIEWER-COMPARE-LOG.md`). Rows record each agent's version as the harness reports it.
