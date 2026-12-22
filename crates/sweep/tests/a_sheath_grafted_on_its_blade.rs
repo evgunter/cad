@@ -138,6 +138,8 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
         // after this union's first refusal certify their sections too:
         // 34 more, measured by stopping the walk again (66)
         // (`work/topo/the-interior-loop-guards-section-walk-reads-every-pair-past-the-first-refusal.md`).
+        // Since PR 9677 minted a loft's junctions as shared rows, 4 more:
+        // 56 (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`).
         assert_eq!(
             read.recorded()
                 .verdicts
@@ -145,8 +147,8 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
                 .filter(|v| v.predicate == "pcurve_iso_boundary")
                 .filter(|v| v.sign == geom_core::Sign::Zero)
                 .count(),
-            52,
-            "{what}: each arc rim's on-row checks are read once"
+            56,
+            "{what}: each arc rim's on-row checks are read once, and four again since PR 9677"
         );
         let err = err.expect_err(what);
         assert!(

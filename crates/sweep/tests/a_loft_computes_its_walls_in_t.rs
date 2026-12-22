@@ -136,8 +136,10 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
     // The build walks the wall's loop once to mint it, the walk the
     // loop-winding door takes, and the stated rim image's edge
     // certificate reads its checks once more. So each theorem is read by
-    // the build as often as by the winding walk, or once more, and the
-    // "once more" is the one stated rim image's.
+    // the build as often as by the winding walk, or once more. The "once
+    // more" was the one stated rim image's; since PR 9677 minted the
+    // loft's junctions as shared rows, two theorems are read once more
+    // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`).
     let winding_reads = reads_per_theorem(winding_nodes.iter().copied());
     let mut extra = 0;
     let mut wrong = Vec::new();
@@ -155,9 +157,9 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
          (theorem, build, winding) {wrong:?}"
     );
     assert_eq!(
-        extra, 1,
-        "the build reads exactly the one stated rim image's checks again at its edge \
-         certificate: build {build_reads:?} against winding {winding_reads:?}"
+        extra, 2,
+        "the build reads two rim theorems' checks again, one more than the one stated rim \
+         image's edge certificate: build {build_reads:?} against winding {winding_reads:?}"
     );
 }
 
