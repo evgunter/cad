@@ -1775,3 +1775,15 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - Red at the 7537 merge (15aa795a0c6, 169 s), with an identical margin of 4.7796e-6. SECTARMS owns the fix.
   - The cut-plate row is already red at 7537^1, so it is not ours; that bisect is continuing.
   - Pending from the lane: 9744's verdict on wall 3, and the mechanism.
+
+- **~11:50Z — PR 9744 MERGED** (head 0d7577d7d2f, merge ae84355f966).
+  - r5 closed M1–M5, N2, S3, S4 and S5. Every mutation goes red, including each reader forced to `Runs` alone and the call-site swap.
+  - Rows: 599/599 at default ε and 1e-12; 598/599 at 1e-6, the one red being N4, which is red on main too. Gates pass.
+  - I read the r5 production diff myself:
+    - `Rung::proved` / `Rung::certifies` is equivalent to the old inline rule, since `is_graph` is `clear().is_some()`;
+    - the band decision is unchanged;
+    - S3 is a typed refusal;
+    - `witness_window` / `before_node` are extractions.
+  - No second re-review.
+  - Hosted CI is green except the main red in closure, which is filed.
+  - The WIP branch `sectarms/teapot-tour-cost-layout-wip` is still on origin; deleting it needs Ev.
