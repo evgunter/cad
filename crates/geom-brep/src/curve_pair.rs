@@ -134,8 +134,9 @@ pub struct Meeting<T: geom_core::Real> {
 /// What [`meet`] found (C5's stretch rule, `crates/geom-brep/README.md`).
 #[derive(Clone, Debug)]
 pub struct Meetings<T: geom_core::Real> {
-    /// `Some` where the pose, or the walk's reading of two splines, read
-    /// the carriers as one curve: the spans' meeting is then the shared run of that curve. `points` are the
+    /// `Some` where the pose read the carriers as one curve, or the walk
+    /// read two spans of one spline sharing parameters: the spans'
+    /// meeting is then the shared run of that curve. `points` are the
     /// run's witnesses that read on both spans; none read on both where
     /// the spans share no run of the curve, which is `Some` with no
     /// points.
@@ -382,8 +383,9 @@ pub struct MeetRefusal<T: geom_core::Real> {
     /// Meetings decided before the refusal: a subset of the spans'
     /// meetings, never the complete set.
     pub found: Vec<Meeting<T>>,
-    /// As [`Meetings::shared`]: `Some` where the pose read the carriers
-    /// as one curve, so `found` holds the overlap's witnesses.
+    /// As [`Meetings::shared`]: `Some` where the pose, or the walk on two
+    /// spans of one spline, read one curve, so `found` holds the run's
+    /// witnesses.
     pub shared: Option<Sense>,
     /// As [`Meetings::beside`]: the meetings beside the run decided before
     /// the refusal.
@@ -1119,6 +1121,8 @@ mod meet_oracle;
 mod meet_rows;
 #[cfg(test)]
 mod one_curve_rows;
+#[cfg(test)]
+mod one_spline_fuzz;
 #[cfg(test)]
 mod one_spline_rows;
 #[cfg(test)]

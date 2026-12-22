@@ -1358,7 +1358,9 @@ failure-output = "immediate-final"
 #    1.16 s  editor-core::all m10_5_clearance_interval::a_lofts_walls_have_windows_and_its_boundary_is_injective
 #    0.90 s  editor-core::all onehome_switch_parity_interval::a_union_of_a_block_and_a_boxed_loft_evaluates
 #    0.84 s  editor-core::all onehome_switch_parity_interval::a_boxed_lofts_placements_finish_at_the_walks_take
-#   28 s     editor-core::all a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal (a local run at opt 1 beside one other test, not hosted)
+#   19.0 s  editor-core::all a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal (run 51028666880)
+#    3.92 s  geom-brep curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them (the same run)
+#    0.31 s  geom-brep::all spans_of_one_spline::two_boxed_rails_over_spans_apart_are_read_apart (the same run, alone)
 #    0.58 s  editor-core::all docm2_part_interval::a7_the_corpus_document_evaluates_over_a_widened_height
 #    0.40 s  editor-core::all lib_g17_r2_probes::p5_the_pairs_witness_reports_the_declared_end_of_a_parameter_over_a_box_of_width
 #    0.37 s  editor-core::all msolve14_run_scalar::a2_a_box_on_a_value_encloses_the_mated_part
@@ -1919,6 +1921,8 @@ not (
   (binary_id(geom::all) & test(=curves_piece_coverage_meter::a_stall_in_any_piece_refuses_at_any_scale)) |
   (binary_id(sweep::all) & (test(=join_pierce_strut_facing::two_out_runs_at_the_corner_build_in_every_op) | test(=band_turn_overrun_oracles::generic_hexahedra_build_and_fill_at_the_clip_oracle) | test(=blend_dual_tangent::the_blend_size_tangent_matches_central_differences))) |
   (binary_id(editor-core::all) & test(=onehome_switch_parity_interval::a_slab_placed_then_unioned_certifies_in_one_leaf)) |
+  (binary_id(geom-brep::all) & test(=spans_of_one_spline::two_boxed_rails_over_spans_apart_are_read_apart)) |
+  (binary_id(geom-brep) & test(=curve_pair::one_spline_fuzz::two_spans_of_one_net_are_read_as_the_grid_finds_them)) |
   (binary_id(editor-core::all) & test(=a_boxed_lofts_copies_census_as_at_the_nominal::a_boxed_lofts_copies_census_as_at_the_nominal)) |
   (binary_id(sweep::all) & (test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_at_the_certified_scalar) | test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_through_point_maps) | test(=a_ring_on_a_cone_face::the_overlap_is_its_grid_integral))) |
   (binary_id(mesh::all) & test(=probe_review::z1_fixtures_still_tessellate_with_the_falsifier_gated_out)) |
