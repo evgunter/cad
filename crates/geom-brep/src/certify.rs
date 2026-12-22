@@ -4654,9 +4654,9 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
     /// **Whether a reader of this edge beside a face on `on` reads what it
     /// reads of `other` beside a face on `other_on`**, each scalar by
     /// [`Real::same_value`]: the carrier as stored and as read, the
-    /// interval, the turn, and of the certificate its `max_residual` and
-    /// whether its locus was certified on that face's surface, with the
-    /// bound it was decided within. Every stored field is named here,
+    /// interval, the turn, and of the certificate the error it bounds off
+    /// that face's surface: whether its locus was certified on it, the
+    /// bound that was decided within and, there, `max_residual`. Every stored field is named here,
     /// compared or left out by name, so a new one does not compile until
     /// it is one or the other.
     ///
@@ -4684,13 +4684,24 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
             locus,
         } = T::held(certificate);
         let theirs = T::held(&other.certificate);
-        let miss = |locus: &Option<LocusCertificate<T>>, on: &Surface<T>| {
-            locus.as_ref().and_then(|l| {
-                l.pair()
-                    .iter()
-                    .any(|s| s.shares_content_by(on, same))
-                    .then(|| l.decided_miss().to_bits())
-            })
+        // A reader takes the certificate as an error off its face's own
+        // surface, so where the locus names no such surface there is none
+        // and the residual is not read.
+        let error = |locus: &Option<LocusCertificate<T>>, residual: T, on: &Surface<T>| {
+            let locus = locus.as_ref()?;
+            (locus.pair().iter())
+                .any(|s| s.shares_content_by(on, same))
+                .then(|| (locus.decided_miss().to_bits(), residual))
+        };
+        let errors = match (
+            error(locus, *max_residual, on),
+            error(&theirs.locus, theirs.max_residual, other_on),
+        ) {
+            (None, None) => true,
+            (Some((miss, residual)), Some((their_miss, theirs))) => {
+                miss == their_miss && same(residual, theirs)
+            }
+            _ => false,
         };
         stored.same_content_by(&other.stored, same)
             && match (reading, &other.reading) {
@@ -4705,8 +4716,7 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
                 (Some(a), Some(b)) => a.same_as(b),
                 _ => false,
             }
-            && same(*max_residual, theirs.max_residual)
-            && miss(locus, on) == miss(&theirs.locus, other_on)
+            && errors
     }
 }
 

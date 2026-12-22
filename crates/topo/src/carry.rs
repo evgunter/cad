@@ -191,20 +191,21 @@ struct Side<'a, T: Real> {
     boundary: &'a Boundary,
 }
 
-/// **What a body stores of one half-edge beside its topology**: its edge's
-/// certified curve and whether it runs with it, its pcurve row, the joint
-/// into it. Every arena of a [`Body`] is named here, so a new one is read
-/// here or left out by name before it compiles.
-fn stored_of<T: Real>(
-    body: &Body<T>,
-    half: HalfEdgeKey,
-    edge: EdgeKey,
-) -> Option<(
-    &geom_brep::EdgeCurve<T>,
-    bool,
-    Option<&geom_brep::PcurveCache<T>>,
-    Option<&crate::JointElement>,
-)> {
+/// What a body stores of one half-edge beside its topology ([`stored_of`]).
+struct Stored<'a, T: Real> {
+    /// Its edge's certified curve.
+    curve: &'a geom_brep::EdgeCurve<T>,
+    /// Whether it runs with the edge.
+    plus: bool,
+    row: Option<&'a geom_brep::PcurveCache<T>>,
+    /// The joint into it.
+    joint: Option<&'a crate::JointElement>,
+}
+
+/// **What `body` stores of `half` beside its topology.** Every arena of a
+/// [`Body`] is named here, so a new one is read here or left out by name
+/// before it compiles.
+fn stored_of<T: Real>(body: &Body<T>, half: HalfEdgeKey, edge: EdgeKey) -> Option<Stored<'_, T>> {
     let Body {
         // Topology: walked by `boundary_of`.
         solids: _,
@@ -238,12 +239,12 @@ fn stored_of<T: Real>(
         he_minus: _, // the other of the two: `he_plus` tells which `half` is
         curve,
     } = *edges.get(edge)?;
-    Some((
-        curves.get(curve)?.certified()?,
-        he_plus == half,
-        pcurves.get(half),
-        joints.get(half),
-    ))
+    Some(Stored {
+        curve: curves.get(curve)?.certified()?,
+        plus: he_plus == half,
+        row: pcurves.get(half),
+        joint: joints.get(half),
+    })
 }
 
 /// **Whether two faces read as one to the embedding question** (module
@@ -273,8 +274,7 @@ fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>)
         match (sa.half.zip(sa.edge), sb.half.zip(sb.edge)) {
             (None, None) => true,
             (Some((ha, ea)), Some((hb, eb))) => {
-                let (Some((ca, plus_a, row_a, joint_a)), Some((cb, plus_b, row_b, joint_b))) =
-                    (stored_of(x.body, ha, ea), stored_of(y.body, hb, eb))
+                let (Some(a), Some(b)) = (stored_of(x.body, ha, ea), stored_of(y.body, hb, eb))
                 else {
                     return false;
                 };
@@ -282,12 +282,12 @@ fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>)
                 // chart compared below, so two rows differ only where one
                 // was stored by another door (fitted against closed form);
                 // no door reached here stores one so today.
-                let rows = match (row_a, row_b) {
+                let rows = match (a.row, b.row) {
                     (None, None) => true,
                     (Some(ra), Some(rb)) => ra.same_as(rb),
                     _ => false,
                 };
-                plus_a == plus_b && ca.reads_as(sx, cb, sy) && rows && joint_a == joint_b
+                a.plus == b.plus && a.curve.reads_as(sx, b.curve, sy) && rows && a.joint == b.joint
             }
             _ => false,
         }
@@ -587,7 +587,19 @@ mod tests {
                 .expect("two sides")
                 .surfaces();
             let curve = moved.proven_edge(e).certified().expect("certified").clone();
-            let spec = curve.restated_on_pair(geom_brep::SurfacePair::new(s1, s2));
+            // Its faces' intersection still, so only the residual moves.
+            let mut description = curve.restated_description();
+            let geom_brep::EdgeDescriptionSpec::Intersection { pair, .. } = &mut description else {
+                panic!("the described cube's edges are intersections");
+            };
+            *pair = geom_brep::SurfacePair::new(s1, s2);
+            let (param_start, param_end) = curve.params();
+            let spec = geom_brep::EdgeCurveSpec {
+                description,
+                carrier: curve.carrier().clone(),
+                param_start,
+                param_end,
+            };
             moved
                 .set_edge_curve(e, spec, tol())
                 .expect("certifies again");
@@ -602,6 +614,121 @@ mod tests {
         assert!(
             across.len() == 1 && !asked.contains(&across[0]),
             "the face across is carried: {asked:?}"
+        );
+    }
+
+    /// **A crossing between a carried face and a new one refuses.** A base,
+    /// a post and a plate over the base, with an arm hanging from the plate
+    /// short of the base: united, and finished. Then the arm's tip is moved
+    /// down through the base's top by hand, as no door would, which leaves
+    /// every face but the arm's five as it was. Alone it refuses, and
+    /// beside the finished body it refuses the same: the base's top is
+    /// carried against every face it was apart from, and asked against the
+    /// arm, whose sides keep their carriers and grow past the operand's.
+    /// Red (it finishes) if a face is matched on its carrier and sense.
+    #[cfg(debug_assertions)] // the counts
+    #[test]
+    fn a_crossing_of_a_carried_face_with_a_new_one_refuses() {
+        use crate::test_support::{asking, pairs};
+        use crate::{AtRestBody, BooleanResult, Built};
+        let block = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
+            let b = crate::test_support::brick::<f64>(x, y, z, tol());
+            crate::finish(Built::of(b), tol()).expect("a block finishes")
+        };
+        let unite = |a: AtRestBody<f64>, b: AtRestBody<f64>| match crate::union(&a, &b, tol()) {
+            Ok(BooleanResult::Body(r)) => r.body,
+            other => panic!("the union builds: {other:?}"),
+        };
+        let whole = [
+            block((0.0, 0.5), (0.2, 0.8), (-0.5, 2.0)),
+            block((0.1, 3.0), (0.1, 0.9), (1.5, 2.2)),
+            block((2.0, 2.5), (0.3, 0.7), (0.5, 1.7)),
+        ]
+        .into_iter()
+        .fold(block((-0.2, 3.2), (0.0, 1.0), (-1.0, 0.0)), unite);
+
+        let mut body: Body<f64> = (*whole).clone();
+        let height = |body: &Body<f64>, f: FaceKey| match body.face_surface(f) {
+            Ok(geom::Surface::Plane { frame }) if frame.axis().z.abs() > 0.5 => {
+                Some(frame.origin().z)
+            }
+            _ => None,
+        };
+        let at = |z: f64| {
+            let mut found = (body.faces()).filter(|&(f, _)| height(&body, f) == Some(z));
+            let (face, _) = found.next().expect("a face at that height");
+            assert!(found.next().is_none(), "one face at {z}");
+            face
+        };
+        let (tip, top) = (at(0.5), at(0.0));
+        let down = geom_core::Vec3::new(0.0, 0.0, -0.8);
+        let tip_edges = body.proven_face(tip).edge_set();
+        let vertices: Vec<_> = (body.proven_face(tip).boundary())
+            .map(|m| m.vertex())
+            .collect();
+        let edges: Vec<_> = (body.edges())
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (a, b) = crate::query::edge_ends(&body, e);
+                vertices.contains(&a) || vertices.contains(&b)
+            })
+            .collect();
+        for &v in &vertices {
+            let key = body.vertices[v].point;
+            body.points[key] = body.points[key] + down;
+        }
+        let surface = body.faces[tip].surface;
+        let Ok(&geom::Surface::Plane { frame }) = body.face_surface(tip) else {
+            panic!("the tip is a plane");
+        };
+        body.surfaces[surface] = crate::SurfaceSlot::plain(geom::Surface::Plane {
+            frame: geom::Frame::new(frame.origin() + down, frame.axis(), frame.u_ref()),
+        })
+        .expect("a plane is no approximation");
+        for e in edges {
+            let mut spec = (body.proven_edge(e).certified())
+                .expect("certified")
+                .restated_spec();
+            let geom::Curve3::Line(line) = &mut spec.carrier else {
+                panic!("a line edge");
+            };
+            let geom_brep::EdgeDescriptionSpec::Intersection {
+                selector: geom_brep::CurveSelector::Witness(witness),
+                ..
+            } = &mut spec.description
+            else {
+                panic!("an intersection of its faces, at a witness");
+            };
+            if tip_edges.contains(&e) {
+                line.origin = line.origin + down;
+            } else {
+                let (a, b) = crate::query::edge_ends(&body, e);
+                let place = |v: crate::VertexKey| body.points[body.vertices[v].point];
+                (spec.param_start, spec.param_end) = (line.param(place(a)), line.param(place(b)));
+            }
+            // The carrier's mid-parameter point.
+            *witness = line.origin + line.dir.get() * (0.5 * (spec.param_start + spec.param_end));
+            body.set_edge_curve(e, spec, tol())
+                .expect("the moved edge certifies");
+        }
+
+        let crosses = |r: &Result<AtRestBody<f64>, crate::NotFinished>| {
+            r.as_ref().err().is_some_and(|e| {
+                e.as_slice().iter().any(|f| {
+                    matches!(f, crate::ValidationError::BoundaryMeetsItself { faces, .. }
+                        if faces.contains(&top))
+                })
+            })
+        };
+        let alone = crate::finish(Built::of(body.clone()), tol());
+        assert!(crosses(&alone), "alone: {alone:?}");
+        let n = body.faces().count();
+        let (beside, asked) = asking(|| crate::finish(Built::of(body).built_from([&whole]), tol()));
+        assert!(crosses(&beside), "beside its operand: {beside:?}");
+        assert_eq!(
+            asked,
+            pairs(n) - pairs(n - 5),
+            "of {n} faces, the pairs with the arm's five are asked, and no other"
         );
     }
 }
