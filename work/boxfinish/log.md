@@ -5563,3 +5563,4 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   - `a-boxed-lofts-finish-reads-no-crease-…`: check 4 reads a spline net's turn only where its coordinates are points, so a loft with a moving section never certifies;
   - `main-red-a-boxed-lofts-build-parts-…`: on main the same document already flips at `pcurve_iso_boundary`.
   Both go to one lane off main.
+- 2026-12-22 23:00Z: the two boxed-loft rows are on main (PR 9821) and dispatched to one Opus lane, `boxfinish/a-boxed-loft-certifies`. It traces and proposes first, and I answer before it builds. **Tier: dual, letter H** — a new enclosure bound in geom-brep that check 4 and every span reader rest on.
