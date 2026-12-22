@@ -2,10 +2,12 @@
 id: a-partial-revolve-of-a-spindle-capped-frustum-refuses-its-own-sheet-apex
 kind: issue
 title: A frustum capped by a spindle sheet, revolved through a part turn, is refused at home: SheetApexReached, the cap loop's walk through the sheet chart unread
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-22
 priority: P1
 cost: M
+branch: ovoid/part-turn-spindle-cap
 ---
 
 
@@ -78,3 +80,70 @@ refused with a typed `ChartSingularityUndecided` that names why. Then
 the partial revolves of this profile finish or refuse truthfully. A row
 pins them (`a_finished_revolved_body_moved_rigidly_stays_finished`
 reads them today as having no subject).
+
+## Closed (2026-12-22): the walk certifies every step its area refinement leaves
+
+**Which of the three it was.** A step not certified under a sixteenth
+of a turn, made by the walk's own area refinement. Measured on main
+`7c7f7b83b7` at ε 1e-9, every part turn alike: the first
+certification passes at 16 samples an edge. The walk reads winding 0
+and an area that does not clear its bound (1.1 rad: area 30 980
+against 61 114). Most of the bound is the two detour steps beside the
+upper apex, 15 805 each. The area loop bisects them. The half away
+from the apex is then no detour, and its turn bound `2r/ρ_min` is past
+π/8. `sum_walk` reads that step's bound as `None`, and its `?` turns
+the whole walk into `None` (`Unread::Loop`).
+
+**What landed.** In `walk_loop` (`crates/geom-brep/src/chart_singularity.rs`)
+the certification loop is a closure, `certify`. The area loop runs it
+after each bisection, so every step is certified again before the walk
+is summed. Where it cannot be (the budget or the depth spent), the
+last certified walk stands, and its area is read against its bound as
+before. A walk that read before reads the same: certification bisects
+only where a step is uncertified, and a walk that summed had none.
+The frustum's part turns through 1.1, 3.0 and −2.3 rad now finish at
+home at ε 1e-9 and 1e-6. At 1e-12 the revolve door refuses every turn
+of this profile, the full turn included, at the cone rim
+(`KernelLimit`), as before.
+
+**The row that pins it.**
+`crates/sweep/tests/a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs`:
+each part turn finishes at home, with its volume within the pinned
+width of `|θ|/2π` of the full turn's. It stands down at 1e-12. It is
+in the slow set, at 1.36 s. With the subjects these turns now give it,
+`a_finished_revolved_body_moved_rigidly_stays_finished` reads 27
+placements at 1e-9 and 1e-6, not 21, and all of them finish. Its red at
+1e-12 on some seeds is the lemon's pcurve envelope,
+`work/green/main-red-a-lemon-moved-rigidly-escalates-a-pcurve-envelope-at-1e-12-on-a-seed.md`,
+not this row.
+
+**Sweep.** The shape: a refinement that inserts samples into a set an
+earlier pass certified, followed by a re-read that fails the whole
+reading when an inserted sample breaks a premise. Pattern 1, sample
+insertion (`samples.insert(`, `.insert(i + 1`):
+- `geom_brep::chart_singularity::bisect`, called from `walk_loop`'s
+  area loop: fixed.
+- `geom_brep::ssi::refine` (`states.insert`): not this shape. Each
+  round reads the gaps again as one ladder, with no earlier
+  certification to break.
+- `geom_brep::pair_section::ruling::split_piece`: not this shape. A
+  piece split is read again by the caller's own loop.
+- `topo::boolean` (`keys.insert`): not a refinement.
+
+Pattern 1 cannot match a refinement that builds a new list rather than
+inserting into one. Pattern 2, aimed at that gap: `fn bisect` across
+the crates, and a re-assignment through `?` inside a loop
+(`x = f(..)?;`):
+- `geom_brep::offset_fit::bisect` / `refine_schedule`: not this shape.
+  Each round fits and checks every cell again.
+- `topo::offset_derive::bisect`: a root bisection.
+- The five `x = f(..)?;` hits in geom-brep and topo (`pair_section::cones`,
+  `surface_boundary`, `carve`, `link::second_order`): none is a
+  refinement loop.
+
+What neither pattern can match is a refinement whose failed re-read is
+spelled as a `match` or `ok_or`, not `?`. That needs each reader read
+by hand, and was not done beyond the hits above.
+
+The regression window (`a3d5ce89c1`..`1abeb839d6`) was not bisected. The
+mechanism above is read directly from the walk.

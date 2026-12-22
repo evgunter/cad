@@ -1267,8 +1267,8 @@ pub fn walk_loop<T: Decide>(
         })
         .collect();
     let shape = Shape::of(chart, on_loop, band.escalate_width().at::<T>())?;
-    // Certify every step's turn, bisecting where it is not.
-    loop {
+    // Whether every step's turn is certified, bisecting where it is not.
+    let certify = |samples: &mut Vec<WalkSample<T>>| loop {
         let mut wide = Vec::new();
         for i in 0..samples.len() {
             let (s, q) = (samples[i], samples[(i + 1) % samples.len()]);
@@ -1277,18 +1277,24 @@ pub fn walk_loop<T: Decide>(
             }
         }
         if wide.is_empty() {
-            break;
+            return true;
         }
-        if !bisect(&mut samples, &wide, &read) {
-            return None;
+        if !bisect(samples, &wide, &read) {
+            return false;
         }
+    };
+    if !certify(&mut samples) {
+        return None;
     }
     let mut reading = sum_walk(&shape, &shapes, &samples)?;
     if reading.winding != 0 {
         return Some(reading.walk());
     }
     // Bisect the steps carrying the most error until the area clears
-    // its bound.
+    // its bound. A bisection can leave a step uncertified (beside a
+    // singular point on the loop, the half a detour gave up), so every
+    // step is certified again before the walk is summed; where it cannot
+    // be, the last certified walk stands.
     loop {
         if area_clears(&reading.walk()) {
             break;
@@ -1302,10 +1308,13 @@ pub fn walk_loop<T: Decide>(
             .filter(|&(i, &e)| !samples[i].last && !below(e, share))
             .map(|(i, _)| i)
             .collect();
-        if heavy.is_empty() || !bisect(&mut samples, &heavy, &read) {
+        if heavy.is_empty() || !bisect(&mut samples, &heavy, &read) || !certify(&mut samples) {
             break;
         }
-        reading = sum_walk(&shape, &shapes, &samples)?;
+        match sum_walk(&shape, &shapes, &samples) {
+            Some(next) => reading = next,
+            None => break,
+        }
     }
     Some(reading.walk())
 }

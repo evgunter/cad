@@ -997,9 +997,12 @@ failure-output = "immediate-final"
 # (this box, the test profile, alone):
 #   14.7 s  editor-core::all review_gather_taker_census::every_taker_of_a_gather_holds_the_witness_record_in_every_shape
 # A finished revolved body under random rigid motions, each finished
-# afresh and measured against its home volume (this box, debug opt 1,
-# alone; 0.48 s at 1e-6, 0.97 s at 1e-12):
-#    0.73 s  sweep::all a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume
+# afresh and measured against its home volume, the frustum's part turns
+# among them (this box, the test profile, alone; 9.2 s at 1e-6):
+#   12.2 s  sweep::all a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume
+# A frustum capped by a spindle sheet, revolved fully and through three part
+# turns, each finished and measured (this box, the test profile, alone; 0.96 s at 1e-6):
+#    1.36 s  sweep::all a_part_turn_of_a_spindle_capped_frustum_finishes_at_home::a_part_turn_of_a_spindle_capped_frustum_finishes_with_its_share_of_the_volume
 # A drive's node store, on and off, on one thread and many (a local run
 # at CI's profile, the file's tests together):
 #   46.9 s   editor-core::all a_drive_serves_a_node_result_once::two_nodes_with_one_records_content_read_as_one_record_on_every_schedule
@@ -2243,6 +2246,7 @@ not (
   (binary_id(topo::all) & test(=hollow_island::the_islands_sort_at_a_dual_as_at_f64)) |
   (binary_id(topo) & test(=role_battery_tests::a_duals_volume_roles_are_its_bases_on_the_battery)) |
   (binary_id(sweep::all) & test(=a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume)) |
+  (binary_id(sweep::all) & test(=a_part_turn_of_a_spindle_capped_frustum_finishes_at_home::a_part_turn_of_a_spindle_capped_frustum_finishes_with_its_share_of_the_volume)) |
   (binary_id(sweep::all) & (test(=ring_carry_through_by_piece::interval_lane::a_polygonal_ring_decides_at_interval) | test(=review_m6_surgery_probes::p3_one_and_two_pip_ladders_and_tight_pair) | test(=review_s12_adv::probe_torus_union_is_never_silently_wrong) | test(=review_m6_5_pr2_sweep_probes::x4_disjoint_boolean_over_a_filleted_body_builds_past_the_plane_touches) | test(=review_m6_surgery_probes::p2_ring_touch_trio_through_the_front_door) | test(=ring_carry_through_by_piece::a_lens_ring_beside_a_hole_rim_builds_in_either_order) | test(=ring_carry_through_by_piece::a_concave_band_meters_a_polygonal_ring_off_the_stations) | test(=one_segment_loop::one_segment_circles_extrude_at_interval))) |
   (binary_id(topo::all) & (test(=union_flush_onto_edge_contact::a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op) | test(=a_vertex_read_by_two_sector_passes::an_edge_through_two_blocks_glued_faces_builds_at_rest))) |
   (binary_id(topo) & (test(=link::cone_oracle::the_least_derivative_meets_its_differences_on_the_cones) | test(=link::cone_oracle::a_segment_in_a_bisector_plane_reads_a_unit_derivative) | test(=link::cone_oracle::three_pieces_near_tied_read_their_differences_derivative) | test(=link::cone_oracle::an_inactive_tie_on_the_least_lends_it_nothing) | test(=link::cone_oracle::at_contact_a_derivative_is_a_faces_on_turned_knives) | test(=link::cone_oracle::a_ridge_tie_reads_its_closed_form) | test(=link::cone_oracle::a_plateau_into_a_tie_reads_its_closed_form) | test(=link::cone_oracle::a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent) | test(=link::cone_oracle::beside_a_bisector_plane_a_finite_derivative_is_a_units))) |
