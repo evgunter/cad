@@ -313,7 +313,7 @@ in the `⊔`'s census: `curve_foot_on` asked at `p0` (`-5.6e-17`, zero) and not 
 - Green on main, 16, the deletion's: `decide_3`; `m10_10` ×3; `m10_3`; `m10_6`; `m10_9`; `m10_sym_profile` ×2;
   `localizing_takes_each_copy_once`; `corpus_finish_count` (318); the dual build's finishes;
   `two_nodes_with_one_records_content_..`; `revalue_declared_tangency`; `sym_9` ×2. The counts are those in the table above
-  (`m10_9` 56, `m10_10` 232 and 32, `sym_9` 3140 and 2717/4434, `decide_3` 198). `corpus_finish_count` was not run on main here.
+  (`m10_9` 56, `m10_10` 232 and 32, `sym_9` 3140 and 2717/4434, `decide_3` 198). Main's `corpus_finish_count` passes at 372.
 - Red on both: `m10_bulge` ×3; `revalue` boss, plate and `cut_cylinder`; `m10_2`'s cusp loft; `wavy_loft`; `loft_prism`; `m10_4`;
   `a_filleted_box_refuses_..` (`a-filleted-boxs-verdict-over-its-box-depends-on-the-machine`: it builds in this container).
   Boss (2969/4779) and plate (3861/4061) read the same numbers on both trees.
