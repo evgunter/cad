@@ -75,12 +75,11 @@ dev profile) the row passes in 0.08 s; main's nightly ran it at the default
 that is the row's own pair asks alone; on the merge the gate's at-rest
 finish asks the whole body, and main's routing made that ask take hours.
 
-The pyramid row is pinned refused and never told it crosses, green at every
-leg, and sits in the slow set (`.config/nextest.toml`). That the gate
-refuses main's valid body is a landing blocker, held by the landing census
-in `work/embedgate/the-at-rest-gate-certifies-embedding.md`; why its
-whole-body ask cannot certify the pyramid is
-`work/embedgate/the-gates-whole-body-ask-cannot-certify-the-slotted-pyramid-at-the-default-eps.md`.
+The gate certifies the pyramid at every ε but 1e-12 since its needle's
+corner is read off its edge's end
+(`work/embedgate/the-gates-whole-body-ask-cannot-certify-the-slotted-pyramid-at-the-default-eps.md`);
+at 1e-12 the row pins it refused and never told it crosses. It sits in the
+slow set (`.config/nextest.toml`).
 The probes are not committed; their readings are in this row.
 
 ## The span prototype, parked (2026-12-21)

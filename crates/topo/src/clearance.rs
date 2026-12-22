@@ -18307,11 +18307,12 @@ mod vertex_alone_rows {
     ///   apex. Red where the routed pair is read near nothing
     ///   ([`Shared::as_near`] dropping the vertex).
     ///
-    /// On the gate the body is refused at its finish at every ε but 1e-6,
-    /// the whole-body ask ending on a bound: the row then pins that it is
-    /// refused, never told it crosses, and asks no pair. At 1e-6 it
-    /// finishes, and that leg is the one that asks the pairs above; the row
-    /// is red there if the finish refuses.
+    /// On the gate the body is certified at its finish at every ε but
+    /// `1e-12`, where its slot, ten bands wide, opens at `2e-10` a unit and
+    /// the walk ends at the depth floor: there the row pins that it is
+    /// refused, never told it crosses, and asks no pair. At every other leg
+    /// the finish certifies it, the pairs above are asked, and the row is
+    /// red if the finish refuses.
     #[test]
     fn a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier() {
         use super::{
@@ -18332,11 +18333,10 @@ mod vertex_alone_rows {
             tol(),
         ) {
             Ok(body) => body,
-            // The gate's whole-body ask refuses this valid body at every ε
-            // but 1e-6 (work/embedgate/a-pair-sharing-a-vertex-alone-routed-
-            // to-the-certificate-cannot-be-told-a-touch-away-from-it.md):
-            // refused, by whichever bound ends the walk, never told it
-            // crosses.
+            // At 1e-12 the gate's whole-body ask ends at the depth floor
+            // (work/embedgate/the-gates-whole-body-ask-cannot-certify-the-
+            // slotted-pyramid-at-the-default-eps.md): refused, by whichever
+            // bound ends the walk, never told it crosses.
             Err(e) => {
                 assert!(
                     e.as_slice()
@@ -18344,12 +18344,13 @@ mod vertex_alone_rows {
                         .all(|f| matches!(f, crate::ValidationError::EmbeddingUncertified { .. })),
                     "the slotted pyramid is refused, never told it crosses: {e:?}"
                 );
-                // At 1e-6 the whole-body ask certifies the pyramid, and that
-                // leg is where the pair asks below run: a refusal there is a
-                // regression, not the gate's standing refusal.
+                // Above 1e-12 the whole-body ask certifies the pyramid, its
+                // needle's corner read off its edge's end
+                // (`injective::plane_corner_value`): a refusal there is a
+                // regression.
                 assert!(
-                    tol().eps() != 1e-6,
-                    "the slotted pyramid finishes at 1e-6, where its pair asks run: {e:?}"
+                    tol().eps() < 1e-11,
+                    "the slotted pyramid finishes at every ε above 1e-12: {e:?}"
                 );
                 return;
             }

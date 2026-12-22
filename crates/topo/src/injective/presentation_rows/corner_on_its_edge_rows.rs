@@ -118,6 +118,8 @@ fn checked(rim: &Rim, surface: &Surface<Interval>) -> OriginEdge {
     OriginEdge {
         edge: rim.key,
         on_plane,
+        // These rows place the origin by hand: the round trip reads them.
+        end: None,
     }
 }
 

@@ -3280,6 +3280,67 @@ fn side_on(psi: &Psi, p: &Presented<'_>, s: Side, band: Band, distance: bool) ->
     })
 }
 
+/// **A plane separator's value at a plane face's corner, read off the
+/// point the corner was placed from** ([`sign_on`]'s corner at a vertex):
+/// `ψ` at the image of a two-line corner's origin `o`, where `ψ` is a
+/// plane `n·(p − q)` and `o` is the plain projection of the corner edge's
+/// end `L = L(t_v)` into the face's chart ([`OriginEdge::end`]). `None`
+/// anywhere else, which the round trip reads as before.
+///
+/// **Why it is the same value.** The chart of a plane face is its frame
+/// `(origin, u, v, n_f)`, orthonormal: [`plane_point`] places `L` at
+/// `o = ((L − origin)·u, (L − origin)·v)` and the chart maps `o` to
+/// `Φ(o) = origin + o_u·u + o_v·v`, so `Φ(o) = L − d·n_f` with
+/// `d = n_f·(L − origin)`, the end's offset from its face's plane. Then
+/// `ψ(Φ(o)) = n·(L − q) − d·(n·n_f)`. That holds for each frame the
+/// enclosure holds, the face's true frame among them, and every factor is
+/// read here in interval arithmetic over the same frame and the same `L`,
+/// so the enclosure holds `ψ` at the corner's true image: it is the value
+/// the round trip encloses, with the frame read once where the round trip
+/// reads it twice. Nothing is conceded beyond what the round trip
+/// concedes, and the decision on it is the round trip's.
+///
+/// **Why it is wanted.** A plane's chart axes can be wide at an interval
+/// lane where its normal is not: a needle charted along its short edge
+/// (`test_support_fixtures::plane` charts along the first edge) has a unit
+/// first axis read off a vector a few bands long, so `u` and `v` carry
+/// that vector's rounding over its length. The round trip `L → o → Φ(o)`
+/// reads both axes twice, once to place `L` and once to map `o` back, and
+/// carries that width to the corner; this form reads no in-plane axis, only
+/// the normal. On main's slotted pyramid's needle, at the default `ε`, the
+/// round trip reads `±1.35e-9`, past `ε`, and this form `±1e-15`.
+///
+/// **Its scope.** A plane separator alone (`Psi::Linear`, an anchored
+/// plane read bare, or a plane carrier), on a plane face, on a piece whose
+/// map is affine from the two-line corner's origin and whose corner read
+/// is that origin. A pair-level reading that met the origin
+/// ([`Rim::pair_chart`]) leaves `end` unset, since `o` is then no
+/// projection of `L`.
+fn plane_corner_value(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side)) -> Option<Interval> {
+    let (n, q) = match *psi {
+        Psi::Linear { n, q } | Psi::Carrier(Implicit::Plane { o: q, n }) => (n, q),
+        Psi::Anchored(a) => match a.bare() {
+            Psi::Linear { n, q } => (n, q),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let Surface::Plane { frame } = p.surface else {
+        return None;
+    };
+    let Map::Affine { .. } = p.map else {
+        return None;
+    };
+    let (xs, ys) = Side::by_axis(s, t);
+    if p.bound(xs) != 0.0 || p.bound(ys) != 0.0 {
+        return None;
+    }
+    let l = p.origin_edge?.end?;
+    let nf = frame.axis();
+    let d = nf.dot(l - frame.origin());
+    Some(n.dot(l - q) - d * n.dot(nf))
+}
+
 fn is_zero(x: Interval, band: Band) -> bool {
     matches!(
         decide(SELF_INTERSECTION_ON_SHARED, Margin::of(x), band),
@@ -3943,10 +4004,17 @@ struct Presented<'a> {
 /// whether tier 3's check 5 read that edge on this face's plane
 /// ([`Facts::on_plane`]). The corner at the origin is that end placed
 /// through the plane's frame ([`corner_on_its_edge`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 struct OriginEdge {
     edge: EdgeKey,
     on_plane: bool,
+    /// **The point the origin is the plain projection of**: the edge's
+    /// carrier at its parameter at the vertex, `L(t_v)`, where the chart
+    /// placed it by [`plane_point`] alone; `None` where a pair-level
+    /// reading met either coordinate ([`Rim::pair_chart`]), since the
+    /// origin is then no projection of a point named here. What
+    /// [`plane_corner_value`] reads the corner's value off.
+    end: Option<Point3<Interval>>,
 }
 
 /// What a presentation reads of its whole rectangle, once.
@@ -8763,6 +8831,15 @@ fn present_plane<'a>(
         } else {
             ((q1, f1), (p1, s1))
         };
+        // The stored end the origin was placed from: `segment` reads the
+        // carrier's span forward along the edge's use, so the origin is
+        // the span's first end where the use runs forward from the vertex.
+        let k = usize::from(r1.uses[0].plus != (start(r1) == vtx));
+        let end = r1
+            .arc
+            .as_ref()
+            .filter(|_| r1.pair_chart[k].iter().all(Option::is_none))
+            .map(|(carrier, (t0, t1))| carrier.eval(if k == 0 { *t0 } else { *t1 }));
         let ((_, v2), (far2, w2)) = if start(r2) == vtx {
             ((p2, s2), (q2, f2))
         } else {
@@ -8776,6 +8853,7 @@ fn present_plane<'a>(
                     .facts
                     .as_ref()
                     .is_some_and(|f| f.on_plane.contains(&r1.key)),
+                end,
             },
             to1: [far1.x - o.x, far1.y - o.y],
             to2: [far2.x - o.x, far2.y - o.y],
@@ -20360,8 +20438,8 @@ fn sign_on(
                 Some(on) => {
                     let at_v = Along::at(*v);
                     (on.holds(&at_v, false) || on.banded(&at_v))
-                        && (psi
-                            .corner_value(p.corner(*s, *t))
+                        && (plane_corner_value(psi, p, (*s, *t))
+                            .or_else(|| psi.corner_value(p.corner(*s, *t)))
                             .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
                             || corner_on_its_edge(psi, p, (*s, *t), band))
                 }
@@ -34215,6 +34293,90 @@ mod presentation_rows {
             edges: Vec::new(),
             vertices: vec![vertex(1)],
         }
+    }
+
+    /// **A quadrant corner at vertex 1 on a plane whose chart axes are
+    /// wide**: the plane `z = 0` charted from `(1, 0, 0)` along a first
+    /// axis whose `y` is an interval `±w` wide, its normal exact, and the
+    /// corner between `+x` and `+y`. A needle charted along its short edge
+    /// at an interval lane has axes that wide (its normal is not: the
+    /// slotted pyramid's needle reads its offset off its plane within
+    /// `1e-15`). The vertex is a unit from the frame's origin, so its chart
+    /// place, and the place mapped back, each carry about `w`.
+    fn on_a_wide_frame(w: f64) -> (Surface<Interval>, Boundary) {
+        let surface = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), Interval::from_bounds(-w, w), iv0(0.0)),
+            ),
+        };
+        let corner = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [2, 3]);
+        (surface, corner)
+    }
+
+    /// The corner's piece at vertex 1 on [`on_a_wide_frame`], and the
+    /// plane through `q` normal to `(0.6, −0.48, 0.64)`: the value the
+    /// round trip reads at the corner, and the tight one.
+    fn corner_values(w: f64, q: Point3<Interval>) -> (Interval, Interval) {
+        let (surface, corner) = on_a_wide_frame(w);
+        let local = two_edges_and_vertex_1();
+        let x = about_vertex_1(&surface, &corner, &local, 0.5);
+        let Ok(read) = present_plane(&x, &[], &[vertex(1)], band()) else {
+            panic!("the corner is presented at vertex 1");
+        };
+        let pieces = read.pieces();
+        let piece = pieces
+            .iter()
+            .find(|p| matches!(p.zero, Zero::Point(..)) && p.origin_edge.is_some())
+            .expect("a piece cornered at vertex 1 from its edge");
+        let Zero::Point(s, t, _) = piece.zero else {
+            unreachable!()
+        };
+        let psi = Psi::Linear {
+            n: Vec3::new(iv0(0.6), iv0(-0.48), iv0(0.64)),
+            q,
+        };
+        let round = psi
+            .corner_value(piece.corner(s, t))
+            .expect("a plane's value");
+        let tight = plane_corner_value(&psi, piece, (s, t)).expect("the tight form applies");
+        (round, tight)
+    }
+
+    /// **A plane face's corner on the separator is read on it however wide
+    /// its chart axes, where the chart's round trip is not.** At axes `2·ε`
+    /// wide, the corner of vertex 1 read through the chart and back spans
+    /// more than `ε` and is not decided zero; read off the edge's end
+    /// ([`plane_corner_value`]) it is, as the plane passes through the
+    /// vertex and the vertex lies on the face's plane. Red if the tight
+    /// form is lost, or reads wider than the round trip.
+    #[test]
+    fn a_corner_on_the_separator_is_zero_off_its_end_where_the_round_trip_is_not() {
+        let eps = geom_core::Tol::witness().eps();
+        let (round, tight) = corner_values(2.0 * eps, origin());
+        assert!(
+            !is_zero(round, band()),
+            "the round trip spans past ε: {round:?}"
+        );
+        assert!(is_zero(tight, band()), "the tight form is zero: {tight:?}");
+        assert!(
+            tight.hi() - tight.lo() <= round.hi() - round.lo(),
+            "no wider than the round trip: {tight:?} {round:?}"
+        );
+    }
+
+    /// **A corner off the separator by more than ε is not read on it.** The
+    /// plane through `(0, 0, 10·ε / 0.64)`, ten `ε` off vertex 1 along its
+    /// normal: the tight form reads that offset, and neither it nor the
+    /// round trip is zero.
+    #[test]
+    fn a_corner_off_the_separator_by_ten_eps_is_not_zero() {
+        let eps = geom_core::Tol::witness().eps();
+        let q = Point3::new(iv0(0.0), iv0(0.0), iv0(10.0 * eps / 0.64));
+        let (round, tight) = corner_values(2.0 * eps, q);
+        assert!(!is_zero(tight, band()), "ten ε off: {tight:?}");
+        assert!(!is_zero(round, band()), "ten ε off: {round:?}");
     }
 
     /// The cell `(u, v)` of a wall of `surface` through vertex 1.
