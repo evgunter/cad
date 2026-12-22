@@ -1093,6 +1093,16 @@ mod composed {
             self
         }
 
+        /// `edges` alone, for the renderer's own rows — a test door, so a
+        /// frame cannot reach it.
+        #[cfg(test)]
+        pub(crate) fn of_edges(edges: EdgeOverlay) -> Self {
+            Self {
+                highlight: Highlight::default(),
+                edges,
+            }
+        }
+
         /// Nothing marked and no lanes, for the renderer's own rows —
         /// a test door, so a frame cannot reach it.
         #[cfg(test)]
@@ -1116,6 +1126,7 @@ mod composed {
     ///
     /// A clearance row's witness pair is marked while the row is the
     /// selection or `row_hovered` names it ([`marks::witness`]).
+    /// `candidates` are the corners the pick asks for ([`asked_corners`]).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn frame_marks(
         on_screen: Option<&PickIndex>,
@@ -1125,6 +1136,7 @@ mod composed {
         drafts: &Drafts,
         create_drawn: bool,
         row_hovered: Option<pncad::document::RecipeNodeId>,
+        candidates: &[crate::session::VertexSelection],
     ) -> Composed {
         let Some(index) = on_screen else {
             return Composed {
@@ -1148,14 +1160,11 @@ mod composed {
         let pairs = editor
             .and_then(|editor| Some(editor.pairs(editor.active()?)))
             .unwrap_or_default();
-        let candidates = editor.map_or_else(Vec::new, |editor| {
-            editor.point_candidates(session.doc(), index.drawn_vertices(display))
-        });
         let held = marks::Held {
             faces: [drafts.marked_face(create_drawn), a, b],
             edges: tools.blend().and_then(crate::blend::BlendTool::held_edges),
             pairs: &pairs,
-            candidates: &candidates,
+            candidates,
         };
         let (mut highlight, mut edges) =
             marks::compose(index, display, session.selection(), session.hover(), &held);
@@ -1182,6 +1191,25 @@ mod composed {
             }
         }
         Composed { highlight, edges }
+    }
+}
+
+/// **The corners the focused mate's empty point seats ask for**
+/// ([`PlacementEditor::point_candidates`]), gathered once a frame: the
+/// pick reaches further for them, and the marks draw them.
+///
+/// [`PlacementEditor::point_candidates`]: crate::placement::PlacementEditor::point_candidates
+pub(crate) fn asked_corners(
+    on_screen: Option<&PickIndex>,
+    display: &DisplayView,
+    session: &crate::session::DocSession,
+    tools: &crate::tools::Tools,
+) -> Vec<crate::session::VertexSelection> {
+    match (on_screen, tools.placement()) {
+        (Some(index), Some(editor)) => {
+            editor.point_candidates(session.doc(), index.drawn_corners(display))
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -1738,18 +1766,8 @@ impl ViewerBehavior<'_> {
         // 2026-09-15 ruling — the pick itself, which would otherwise
         // answer about geometry the screen is not showing.
         let on_screen = drawn_index(self.index, self.scene_key.clone());
-        // The vertices the focused seat asks for, the ones `frame_marks`
-        // draws as dots.
-        let asked = match (on_screen, self.tools.placement()) {
-            (Some(index), Some(editor)) => {
-                editor.point_candidates(self.session.doc(), index.drawn_vertices(&display))
-            }
-            _ => Vec::new(),
-        };
-        let aim = Aim {
-            kinds,
-            vertices: &asked,
-        };
+        let asked = asked_corners(on_screen, &display, self.session, self.tools);
+        let aim = Aim::asking(kinds, &asked);
         // Read before the loop spends `actions`: whether a pick action
         // below asks the ray at this frame's cursor, and so words its
         // refusal itself ([`cursor_news`] reads it).
@@ -1835,6 +1853,7 @@ impl ViewerBehavior<'_> {
             self.drafts,
             self.profile_was_drawn.create,
             self.row_was_hovered,
+            &asked,
         )
         .with_site(
             on_screen
@@ -5305,6 +5324,7 @@ mod tests {
             &crate::drafts::Drafts::default(),
             false,
             row,
+            &[],
         )
     }
 

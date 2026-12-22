@@ -330,18 +330,27 @@ pub const SEAT_VERTEX_PICK_RADIUS_PX: f64 = 16.0;
 /// ([`SEAT_VERTEX_PICK_RADIUS_PX`]).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Aim<'a> {
-    /// The kinds admitted.
-    pub kinds: PickKinds,
-    /// The vertices asked for; none for a rule that asks for none.
-    pub vertices: &'a [VertexSelection],
+    kinds: PickKinds,
+    vertices: &'a [VertexSelection],
+}
+
+impl<'a> Aim<'a> {
+    /// The kinds `kinds` admits, `vertices` asked for: none of them where
+    /// `kinds` admits no vertex.
+    #[must_use]
+    pub fn asking(kinds: PickKinds, vertices: &'a [VertexSelection]) -> Self {
+        let vertices = if kinds.admits(PickedKind::Vertex) {
+            vertices
+        } else {
+            &[]
+        };
+        Self { kinds, vertices }
+    }
 }
 
 impl From<PickKinds> for Aim<'_> {
     fn from(kinds: PickKinds) -> Self {
-        Self {
-            kinds,
-            vertices: &[],
-        }
+        Self::asking(kinds, &[])
     }
 }
 
@@ -647,30 +656,40 @@ trait DrawnKind {
 /// the vertex rather than across its faces.
 const VERTEX_MARK_ARM: f64 = 0.02;
 
-/// **The drawn vertices**: each named end of a drawn edge at its
-/// tessellated position with the arm its mark is drawn at, by the drawn
+/// A drawn vertex of [`Vertices`].
+#[derive(Clone, Copy, Debug)]
+struct DrawnVertex {
+    /// Its tessellated position, in its part's own coordinates.
+    at: Point3<f64>,
+    /// The arm its mark is drawn at.
+    arm: f64,
+    /// Whether it only divides one curve
+    /// ([`NodePick::boundary_ends_dividing`]).
+    divides: bool,
+}
+
+/// **The drawn vertices**: each named end of a drawn edge, by the drawn
 /// body and name; and, by the drawn body, the naming layer's refusal for
 /// each vertex its table could not name, in boundary order.
 #[derive(Debug, Default)]
 struct Vertices {
-    marks: BTreeMap<(RecipeNodeId, u32, StableName), (Point3<f64>, f64)>,
+    marks: BTreeMap<(RecipeNodeId, u32, StableName), DrawnVertex>,
     unnamed: BTreeMap<(RecipeNodeId, u32), Vec<UnnamedEntity>>,
 }
 
 impl Vertices {
-    /// One end of a drawn edge of `(node, body)`, at `at`: its mark
-    /// where it is named, its refusal kept once a vertex where not.
+    /// One end of a drawn edge of `(node, body)`: its mark where it is
+    /// named, its refusal kept once a vertex where not.
     fn push(
         &mut self,
         node: RecipeNodeId,
         body: u32,
         name: Result<StableName, UnnamedEntity>,
-        at: Option<Point3<f64>>,
-        arm: f64,
+        drawn: Option<DrawnVertex>,
     ) {
-        match (name, at) {
-            (Ok(name), Some(at)) => {
-                self.marks.insert((node, body, name), (at, arm));
+        match (name, drawn) {
+            (Ok(name), Some(drawn)) => {
+                self.marks.insert((node, body, name), drawn);
             }
             (Ok(_), None) => {}
             (Err(refusal), _) => {
@@ -702,7 +721,10 @@ fn drawn_vertices(
         return Ok(());
     };
     let arm = diagonal * VERTEX_MARK_ARM;
-    for (position, boundary) in mesh.boundaries.iter().enumerate() {
+    let dividing = part
+        .boundary_ends_dividing(eval)
+        .map_err(PickIndexError::Names)?;
+    for (position, (boundary, divides)) in mesh.boundaries.iter().zip(dividing).enumerate() {
         let Some(names) = part
             .boundary_end_names(eval, position)
             .map_err(PickIndexError::Names)?
@@ -710,9 +732,11 @@ fn drawn_vertices(
             continue;
         };
         let ends = [boundary.points.first(), boundary.points.last()];
-        for (name, end) in names.into_iter().zip(ends) {
-            let at = end.and_then(|&i| mesh.positions.get(i as usize)).copied();
-            out.push(part.node(), part.body(), name, at, arm);
+        for ((name, end), divides) in names.into_iter().zip(ends).zip(divides) {
+            let drawn = end
+                .and_then(|&i| mesh.positions.get(i as usize))
+                .map(|&at| DrawnVertex { at, arm, divides });
+            out.push(part.node(), part.body(), name, drawn);
         }
     }
     Ok(())
@@ -1559,17 +1583,18 @@ impl PickIndex {
         })
     }
 
-    /// **Every vertex the picture draws**, by the body it is on: none of
-    /// a hidden part's.
-    pub fn drawn_vertices<'a>(
+    /// **Every corner the picture draws**, by the body it is on: each
+    /// drawn vertex but one that only divides a curve, which is no place a
+    /// person would aim for; none of a hidden part's.
+    pub fn drawn_corners<'a>(
         &'a self,
         display: &'a DisplayView,
     ) -> impl Iterator<Item = VertexSelection> + 'a {
         self.vertices
             .marks
-            .keys()
-            .filter(|(node, body, _)| !display.hides(*node, *body))
-            .map(|(node, body, name)| VertexSelection {
+            .iter()
+            .filter(|((node, body, _), drawn)| !drawn.divides && !display.hides(*node, *body))
+            .map(|((node, body, name), _)| VertexSelection {
                 name: name.clone(),
                 node: *node,
                 body: *body,
@@ -1600,7 +1625,8 @@ impl PickIndex {
             return None;
         }
         let part = self.part_of(*node, *body)?;
-        let &(at, arm) = self.vertices.marks.get(&(*node, *body, name.clone()))?;
+        let &DrawnVertex { at, arm, .. } =
+            self.vertices.marks.get(&(*node, *body, name.clone()))?;
         Some((part, at, arm))
     }
 
@@ -2480,8 +2506,9 @@ impl PickIndex {
     /// **A vertex the aim asks for comes first**: the nearest one the
     /// solid does not hide, within [`SEAT_VERTEX_PICK_RADIUS_PX`] over a
     /// face or over nothing; where an edge wins the cursor, within a
-    /// third of its drawn length, so the edge keeps its middle; where a
-    /// datum's square does, within [`VERTEX_PICK_RADIUS_PX`].
+    /// third of its drawn length, an end of it measured along it, so the
+    /// edge keeps its middle third however it bends; where a datum's
+    /// square does, within [`VERTEX_PICK_RADIUS_PX`].
     ///
     /// **This is where the tie costs an answer**, and only
     /// after the priority rule has run: an edge within the radius is
@@ -2516,15 +2543,23 @@ impl PickIndex {
         } else {
             self.near(eval, camera, viewport, cursor, display, lines)?
         };
-        let reach = match &near {
-            None => SEAT_VERTEX_PICK_RADIUS_PX,
-            Some(Near::Edge(edge)) => (self.span_px(camera, viewport, display, edge)? / 3.0)
-                .clamp(VERTEX_PICK_RADIUS_PX, SEAT_VERTEX_PICK_RADIUS_PX),
-            Some(Near::Profile(_) | Near::Datum(_)) => VERTEX_PICK_RADIUS_PX,
+        let along = match &near {
+            Some(Near::Edge(edge)) => Some(self.run_px(camera, viewport, cursor, display, edge)?),
+            _ => None,
         };
-        if let Some(vertex) =
-            self.vertex_within(eval, camera, viewport, cursor, display, (vertices, reach))?
-        {
+        let reach = match (&near, &along) {
+            (None, _) => SEAT_VERTEX_PICK_RADIUS_PX,
+            (_, Some(run)) => {
+                (run.length() / 3.0).clamp(VERTEX_PICK_RADIUS_PX, SEAT_VERTEX_PICK_RADIUS_PX)
+            }
+            (Some(_), None) => VERTEX_PICK_RADIUS_PX,
+        };
+        let asked = Asked {
+            vertices,
+            reach,
+            along,
+        };
+        if let Some(vertex) = self.vertex_within(eval, camera, viewport, cursor, display, &asked)? {
             return Ok(Some(Hovered::Vertex(vertex)));
         }
         match near {
@@ -2585,34 +2620,60 @@ impl PickIndex {
         )
     }
 
-    /// **How long `edge` is drawn**, in pixels along its polyline: the
-    /// legs with both ends on a pixel.
-    fn span_px(
+    /// **How far along `edge`, as it is drawn, the cursor is from each of
+    /// its ends**, in pixels: a leg with an end off every pixel counts
+    /// for nothing.
+    fn run_px(
         &self,
         camera: &Camera,
         viewport: ViewportSize,
+        cursor: [f64; 2],
         display: &DisplayView,
         edge: &EdgePick,
-    ) -> Result<f64, PickError> {
+    ) -> Result<Run, PickError> {
+        let polyline = self.edge_polyline_for(edge.id(), display);
+        let ends = [polyline.first().copied(), polyline.last().copied()];
         let Some(aspect) = viewport.aspect() else {
-            return Ok(0.0);
+            return Ok(Run {
+                ends,
+                to: [0.0, 0.0],
+            });
         };
-        let pixels = self
-            .edge_polyline_for(edge.id(), display)
+        let pixels = polyline
             .into_iter()
             .map(|at| pixel_of(camera, viewport, aspect, at, (edge.node, edge.body)))
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(pixels
-            .windows(2)
-            .filter_map(|leg| match leg {
-                [Some(a), Some(b)] => Some(libm::hypot(b[0] - a[0], b[1] - a[1])),
-                _ => None,
-            })
-            .sum())
+        let mut length = 0.0;
+        // How far off the cursor is from the nearest leg, and how far along
+        // the edge that is.
+        let mut nearest = (f64::INFINITY, 0.0);
+        for leg in pixels.windows(2) {
+            let &[Some(a), Some(b)] = leg else {
+                continue;
+            };
+            let [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+            let span = libm::hypot(dx, dy);
+            let along = if span > 0.0 {
+                (((cursor[0] - a[0]) * dx + (cursor[1] - a[1]) * dy) / span).clamp(0.0, span)
+            } else {
+                0.0
+            };
+            let share = if span > 0.0 { along / span } else { 0.0 };
+            let off = libm::hypot(a[0] + dx * share - cursor[0], a[1] + dy * share - cursor[1]);
+            if off < nearest.0 {
+                nearest = (off, length + along);
+            }
+            length += span;
+        }
+        Ok(Run {
+            ends,
+            to: [nearest.1, length - nearest.1],
+        })
     }
 
-    /// **The nearest of `vertices` within `reach` pixels of the cursor
-    /// that the solid does not hide**, the earlier in the list at a tie.
+    /// **The nearest vertex `asked` for that the cursor reaches
+    /// ([`Asked::reaches`]) and the solid does not hide**, the earlier in
+    /// the list at a tie.
     fn vertex_within(
         &self,
         eval: &Evaluation<f64>,
@@ -2620,13 +2681,13 @@ impl PickIndex {
         viewport: ViewportSize,
         cursor: [f64; 2],
         display: &DisplayView,
-        (vertices, reach): (&[VertexSelection], f64),
+        asked: &Asked<'_>,
     ) -> Result<Option<VertexSelection>, PickError> {
         let Some(aspect) = viewport.aspect() else {
             return Ok(None);
         };
         let mut near = Vec::new();
-        for vertex in vertices {
+        for vertex in asked.vertices {
             let Some((part, at, _)) = self.drawn_vertex(vertex, display) else {
                 continue;
             };
@@ -2636,7 +2697,7 @@ impl PickIndex {
                 continue;
             };
             let distance = libm::hypot(pixel[0] - cursor[0], pixel[1] - cursor[1]);
-            if distance <= reach {
+            if asked.reaches(drawn, distance) {
                 near.push((distance, pixel, vertex, part, at));
             }
         }
@@ -2698,15 +2759,9 @@ impl PickIndex {
             let Some(&position) = index.and_then(|&i| mesh.positions.get(i as usize)) else {
                 continue;
             };
-            let Some(pixel) = camera
-                .project(place(position), aspect)
-                .map_err(|error| PickError::Projection {
-                    node: edge.node,
-                    body: Some(edge.body),
-                    error,
-                })?
-                .and_then(|ndc| viewport.cursor_of([ndc[0], ndc[1]]))
-            else {
+            let drawn = place(position);
+            let on = (edge.node, edge.body);
+            let Some(pixel) = pixel_of(camera, viewport, aspect, drawn, on)? else {
                 continue;
             };
             let distance = libm::hypot(pixel[0] - cursor[0], pixel[1] - cursor[1]);
@@ -3216,6 +3271,46 @@ fn pixel_of(
             error,
         })?
         .and_then(|ndc| viewport.cursor_of([ndc[0], ndc[1]])))
+}
+
+/// **How far along a drawn edge the cursor is from its ends**
+/// ([`PickIndex::run_px`]).
+struct Run {
+    /// The edge's two ends where the picture draws them.
+    ends: [Option<Point3<f64>>; 2],
+    /// The pixels from the cursor's place on the edge to each.
+    to: [f64; 2],
+}
+
+impl Run {
+    /// How long the edge is drawn, in pixels.
+    fn length(&self) -> f64 {
+        self.to[0] + self.to[1]
+    }
+}
+
+/// **The vertices a seat asks for, and how far off each is taken from**
+/// ([`PickIndex::hovered_for`]).
+struct Asked<'a> {
+    vertices: &'a [VertexSelection],
+    /// The reach, in pixels.
+    reach: f64,
+    /// The edge that won the cursor, if one did.
+    along: Option<Run>,
+}
+
+impl Asked<'_> {
+    /// Whether the cursor, `distance` pixels off a vertex drawn at `at`,
+    /// takes it: within the edge radius always, else within the reach, an
+    /// end of the edge under the cursor measured along that edge.
+    fn reaches(&self, at: Point3<f64>, distance: f64) -> bool {
+        let along = self.along.as_ref().and_then(|run| {
+            let is =
+                |end: &Option<Point3<f64>>| end.is_some_and(|end| end.to_array() == at.to_array());
+            run.ends.iter().position(is).map(|end| run.to[end])
+        });
+        distance <= VERTEX_PICK_RADIUS_PX || along.unwrap_or(distance).max(distance) <= self.reach
+    }
 }
 
 /// The best drawn edge segment a cursor found so far: how near it
@@ -4336,9 +4431,7 @@ mod tests {
             },
         };
         for _ in 0..2 {
-            index
-                .vertices
-                .push(copy, 0, Err(unnamed), Some(Point3::origin()), 1.0);
+            index.vertices.push(copy, 0, Err(unnamed), None);
         }
         let refused = index
             .vertex_names_refused(copy, 0)

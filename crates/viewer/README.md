@@ -2920,8 +2920,11 @@ writes.
 row reads wear one of two marks (`marks::PairRole`, `Theme::pair`), the
 same one on both bodies: the plane, axis or direction in the first, the
 point in the second. The two are told apart by shape as well as by
-colour: a face is striped or dotted, an edge railed or solid, a vertex
-a cross on a dot, a datum its square's lines. A click that fills a seat
+colour: a face is striped or dotted, an edge dashed or solid, a vertex
+a cross on a dot, a datum its square's lines. An edge's cue runs along
+it and not across it, so it is read where the body hides one side of the
+line, as on a silhouette. Both marks stand at 3:1 or more on the panel,
+the ground and the body in every palette (`tests/theme.rs`). A click that fills a seat
 leaves its entity in the seat's mark and not in the selection's. The
 mark is a list of entities, each with its role (`marks::Paired`), and
 knows nothing of mates.
@@ -3115,15 +3118,23 @@ other reads by what it is built of (`the frame through … and …`); a side
 read whole is said whole under the side's name. **A row says its seats
 by the mark they wear, not by their addresses**: each side's line is
 the seat's word (`axis`, `point`, or the kind's own) and a swatch, the
-address in the hover; a datum and a read with nothing to light are said
-in words; an empty seat says what fills it (`point: pick a corner or the
-end of an edge`). **The focused row's seats are lit on their bodies**
+address in the hover; a datum, a read a datum is part of and a read with
+nothing to light are said in words, a node in them a link; an empty seat
+says everything that fills it, read off the rule that admits the pick
+(`placement::MateReading`). A swatch stands for a mark the picture draws:
+a seat whose entity it does not draw says so instead, `gone from` the body
+or `hidden` (`marks::shown`). A swatch is on a plate of the body's colour
+while its row is the focused one. The `to` line links the body it is on;
+the `on` line's is the copy the panel is about. **The focused row's seats are lit on their bodies**
 (`PlacementEditor::pairs`): what `on` and `to` read at one seat in one
 mark, a point in the other, so what is brought together wears one
 colour on both bodies ("What the picture shows"). While a focused row
-has an empty seat a vertex can fill, the vertices of that seat's side
+has an empty seat a vertex can fill, the corners of that seat's side
 are drawn as dots (`PlacementEditor::point_candidates`) and picked from
-`SEAT_VERTEX_PICK_RADIUS_PX`. **Each change is offered live**: a pick seated, a kind or
+`SEAT_VERTEX_PICK_RADIUS_PX`. A vertex that only divides one curve, as
+the joints of a rim's arcs do, is no corner: it is drawn as no dot and
+picked from no further off than under any other row
+(`NodePick::boundary_ends_dividing`). **Each change is offered live**: a pick seated, a kind or
 a sense chosen, a row added or struck, a value field committed, each
 offered to the document's door as it is made (`PlacementEditor::offer`) once
 the picture answers the committed document and, taken, written as one

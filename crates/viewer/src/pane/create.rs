@@ -18,7 +18,7 @@ use crate::combine::{AssertionMeasure, BooleanTool, PatternOutputChoice};
 use crate::drafts::{CommitFault, Drafts};
 use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
 use crate::frame::{self, Tone};
-use crate::marks::{PairRole, Referent};
+use crate::marks::{PairRole, Referent, Shown};
 use crate::parts::{PartChooser, PartEntry};
 use crate::placement::{MATE_KINDS, PlacementEditor, SeatHolds, SeatSaid};
 use crate::props::{Notation, WorkingNotation as _};
@@ -303,17 +303,22 @@ pub(crate) fn boolean_prompt(op: BooleanOp) -> &'static str {
 /// **A mate row's seats, drawn** ([`PlacementEditor::seats`]): a line per
 /// side, each seat its word and a swatch of the mark the picture lights
 /// it in ([`pair_swatch`]), its whole address the hover's; an empty seat
-/// says what fills it. A datum, and a read with nothing to light, are
-/// said in words beside, a node in them a link.
+/// says what fills it. A swatch stands for a mark the picture draws, so
+/// what it does not draw (`shown`) is said in words, and why. A datum, and
+/// a read with nothing to light, are said in words beside, a node in them
+/// a link; the `to` line links the body its seats are on, and the `on`
+/// line's is the copy the panel is about.
 ///
-/// The swatch is faint while the row is not the focused one, whose seats
+/// The swatch is on a plate while the row is the focused one, whose seats
 /// are the ones lit. A hold block of its own, as every held-picks line is
 /// ([`picks_line_ui`]).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn mate_picks_row(
     ui: &mut egui::Ui,
     tool: &PlacementEditor,
     row: usize,
     by: Speaker<'_>,
+    shown: &dyn Fn(&Referent) -> Shown,
     theme: &Theme,
     on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
     ops: &mut Vec<SessionOp>,
@@ -332,19 +337,29 @@ pub(crate) fn mate_picks_row(
                     theme,
                     Tone::Advisory,
                 );
-                for seat in seats.iter().filter(|seat| seat.side == side) {
-                    seat_ui(ui, seat, focused, theme, on_screen, ops);
+                let seats: Vec<&SeatSaid> = seats.iter().filter(|seat| seat.side == side).collect();
+                for (at, seat) in seats.iter().enumerate() {
+                    // The last of the seats on one body says the body.
+                    let body = seat.body.as_ref().filter(|body| {
+                        side == MateSide::To
+                            && !seats[at + 1..]
+                                .iter()
+                                .any(|later| later.body.as_ref() == Some(*body))
+                    });
+                    seat_ui(ui, seat, (focused, body), shown, theme, on_screen, ops);
                 }
             });
         }
     });
 }
 
-/// One seat of [`mate_picks_row`].
+/// One seat of [`mate_picks_row`], and the body it is on where the line
+/// says it here.
 fn seat_ui(
     ui: &mut egui::Ui,
     seat: &SeatSaid,
-    focused: bool,
+    (focused, body): (bool, Option<&Sentence>),
+    shown: &dyn Fn(&Referent) -> Shown,
     theme: &Theme,
     on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
     ops: &mut Vec<SessionOp>,
@@ -352,11 +367,15 @@ fn seat_ui(
     let word = |ui: &mut egui::Ui, text: &str| {
         crate::widgets::message_toned(ui, text.to_owned(), theme, Tone::Advisory)
     };
+    let mut link = |ui: &mut egui::Ui, said: &Sentence| {
+        let followed = crate::widgets::sentence(ui, said, on_screen, Some((theme, Tone::Advisory)));
+        ops.extend(followed.map(SessionOp::Follow));
+    };
     let (address, lights) = match &seat.holds {
         SeatHolds::Nothing(asks) => {
             let asked = match seat.word {
                 Some(name) => format!("{name}: {asks}"),
-                None => (*asks).to_owned(),
+                None => asks.clone(),
             };
             word(ui, &asked);
             return;
@@ -364,27 +383,53 @@ fn seat_ui(
         SeatHolds::This(address, lights) => (address, lights),
     };
     let mut hover = address.to_string();
-    if !focused && !lights.is_empty() {
+    if !focused && lights.iter().any(|pair| shown(&pair.what) == Shown::Drawn) {
         hover.push_str("\nlit on the bodies while this mate is the one picks go to");
     }
     if let Some(name) = seat.word {
         word(ui, name).on_hover_text(&hover);
     }
-    let mut drawn = Vec::new();
+    let mut swatches = Vec::new();
+    let mut missing = Vec::new();
     for pair in lights {
+        let why = shown(&pair.what);
         let shape = (pair.role, SwatchShape::of(&pair.what));
-        if !drawn.contains(&shape) {
-            drawn.push(shape);
-            pair_swatch(ui, theme, shape, focused).on_hover_text(&hover);
+        if why == Shown::Drawn && !swatches.contains(&shape) {
+            swatches.push(shape);
+        } else if why != Shown::Drawn && !missing.contains(&why) {
+            missing.push(why);
         }
     }
-    let in_words = lights
-        .iter()
-        .all(|pair| matches!(pair.what, Referent::Datum(_)));
+    for shape in swatches {
+        let response = pair_swatch(ui, theme, shape, focused);
+        response.widget_info(|| {
+            let said = format!("{}: {address}", swatch_words(shape));
+            egui::WidgetInfo::labeled(egui::WidgetType::Image, true, said)
+        });
+        response.on_hover_text(&hover);
+    }
+    // A datum is said by name beside its square, and so is the whole of
+    // a read it is part of; a read lit nowhere has only its words.
+    let in_words = lights.is_empty()
+        || lights
+            .iter()
+            .any(|pair| matches!(pair.what, Referent::Datum(_)));
+    for why in &missing {
+        let said = match why {
+            Shown::Gone if body.is_some() => "gone from",
+            Shown::Gone => "gone from the body",
+            Shown::Hidden => "hidden",
+            Shown::Drawn => continue,
+        };
+        word(ui, said).on_hover_text(&hover);
+    }
     if in_words {
-        let followed =
-            crate::widgets::sentence(ui, address, on_screen, Some((theme, Tone::Advisory)));
-        ops.extend(followed.map(SessionOp::Follow));
+        link(ui, address);
+    } else if let Some(body) = body {
+        if missing.last() != Some(&Shown::Gone) {
+            word(ui, "on");
+        }
+        link(ui, body);
     }
 }
 
@@ -411,9 +456,25 @@ impl SwatchShape {
     }
 }
 
+/// What a swatch is a picture of, in words.
+fn swatch_words((role, shape): (PairRole, SwatchShape)) -> &'static str {
+    match (shape, role) {
+        (SwatchShape::Face, PairRole::First) => "a striped face",
+        (SwatchShape::Face, PairRole::Second) => "a dotted face",
+        (SwatchShape::Edge, PairRole::First) => "a dashed line",
+        (SwatchShape::Edge, PairRole::Second) => "a solid line",
+        (SwatchShape::Vertex, _) => "a cross",
+        (SwatchShape::Datum, PairRole::First) => "a dashed square",
+        (SwatchShape::Datum, PairRole::Second) => "a solid square",
+    }
+}
+
 /// **A swatch of a pair's mark**: the role's colour in the shape the
 /// picture lights the entity in (`crate::gpu`): a patch striped or
-/// dotted, a line railed or solid, a cross on a dot, a datum's square.
+/// dotted, a line dashed or solid, a cross on a dot, a datum's square.
+/// Where the picture is `lit` it is on a plate of the body's colour, as
+/// the mark is on the body; elsewhere the mark is on the panel, in the
+/// same colour, which stands on both (`tests/theme.rs`).
 fn pair_swatch(
     ui: &mut egui::Ui,
     theme: &Theme,
@@ -426,12 +487,13 @@ fn pair_swatch(
         SwatchShape::Vertex | SwatchShape::Datum => side,
     };
     let (rect, response) = ui.allocate_exact_size(egui::vec2(wide, side), egui::Sense::hover());
-    let faint = if lit { 1.0 } else { 0.35 };
     let mark = theme.pair[role as usize];
-    let ink = crate::app::chrome(mark.over(theme.body).unwrap_or(mark.tint)).gamma_multiply(faint);
-    let body = crate::app::chrome(theme.body).gamma_multiply(faint);
+    let ink = crate::app::chrome(mark.over(theme.body).unwrap_or(mark.tint));
     let painter = ui.painter_at(rect);
-    let rect = rect.shrink(1.0);
+    if lit {
+        painter.rect_filled(rect, 2.0, crate::app::chrome(theme.body));
+    }
+    let rect = rect.shrink(if shape == SwatchShape::Face { 1.0 } else { 2.0 });
     let at = rect.center();
     let line = |from: egui::Pos2, to: egui::Pos2, width: f32| {
         painter.line_segment([from, to], egui::Stroke::new(width, ink));
@@ -439,7 +501,6 @@ fn pair_swatch(
     let first = role == PairRole::First;
     match shape {
         SwatchShape::Face => {
-            painter.rect_filled(rect, 2.0, body);
             let inside = painter.with_clip_rect(rect);
             let step = 6.0;
             if first {
@@ -473,18 +534,16 @@ fn pair_swatch(
             );
         }
         SwatchShape::Edge => {
-            let along = |y: f32, width: f32| {
-                line(
-                    egui::pos2(rect.left(), y),
-                    egui::pos2(rect.right(), y),
-                    width,
-                );
+            let across = |from: f32, to: f32| {
+                line(egui::pos2(from, at.y), egui::pos2(to, at.y), 5.0);
             };
             if first {
-                along(at.y - 1.9, 1.25);
-                along(at.y + 1.9, 1.25);
+                // A dash, the gap after it, and a dash.
+                let dash = rect.width() * 0.38;
+                across(rect.left(), rect.left() + dash);
+                across(rect.right() - dash, rect.right());
             } else {
-                along(at.y, 5.0);
+                across(rect.left(), rect.right());
             }
         }
         SwatchShape::Vertex => {
@@ -499,12 +558,20 @@ fn pair_swatch(
             );
         }
         SwatchShape::Datum => {
-            painter.rect_stroke(
-                rect,
-                0.0,
-                egui::Stroke::new(if first { 1.25 } else { 3.0 }, ink),
-                egui::StrokeKind::Inside,
-            );
+            let square = rect.shrink(1.0);
+            let corners = [
+                square.left_top(),
+                square.right_top(),
+                square.right_bottom(),
+                square.left_bottom(),
+                square.left_top(),
+            ];
+            let stroke = egui::Stroke::new(2.0, ink);
+            if first {
+                painter.extend(egui::Shape::dashed_line(&corners, stroke, 4.0, 2.5));
+            } else {
+                painter.add(egui::Shape::line(corners.to_vec(), stroke));
+            }
         }
     }
     response
@@ -1630,7 +1697,10 @@ impl ViewerBehavior<'_> {
                         .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
                 }
             }
-            mate_picks_row(ui, &tool, at, by, &self.theme, self.session.doc(), self.ops);
+            let on_screen = super::viewport::drawn_index(self.index, self.scene_key.clone());
+            let shown = |what: &Referent| crate::marks::shown(on_screen, self.unseen_display, what);
+            let doc = self.session.doc();
+            mate_picks_row(ui, &tool, at, by, &shown, &self.theme, doc, self.ops);
             // What the row's picks and the landed run say of it arrive
             // and leave on their own: each a hold block, keyed by its row.
             super::hold::block(ui, ("mate incomplete", at), |ui| {
@@ -3437,7 +3507,9 @@ mod tests {
         let by = crate::frame::landed_speaker(Some((&doc, &evaluation)));
         let painted = |tool: &PlacementEditor| {
             painted_text(|ui| {
-                mate_picks_row(ui, tool, 0, by, &Theme::DEFAULT, &doc, &mut Vec::new());
+                let shown = |_: &crate::marks::Referent| crate::marks::Shown::Drawn;
+                let theme = &Theme::DEFAULT;
+                mate_picks_row(ui, tool, 0, by, &shown, theme, &doc, &mut Vec::new());
             })
         };
         assert_eq!(painted(&PlacementEditor::new()), "");

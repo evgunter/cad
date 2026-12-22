@@ -495,19 +495,21 @@ pub const HELD_FACES: usize = 3;
 pub const PAIR_FACES: usize = 4;
 
 vocabulary! {
-    /// **Which of a relation's roles an entity fills**, and so which of
-    /// the two pair marks it wears: the entities of one role are what the
-    /// relation brings together, so they wear one mark on both bodies.
+    /// **Which of a relation's roles an entity fills**, the first or the
+    /// second, and so which of the two pair marks it wears: the entities
+    /// of one role are what the relation brings together, so they wear one
+    /// mark on both bodies. What fills which is the relation's to say (a
+    /// mate's, `crate::placement`).
     ///
     /// The two are told apart by colour (`Theme::pair`) and by shape
-    /// (`crate::gpu`): the first is striped on a face and railed on an
+    /// (`crate::gpu`): the first is striped on a face and dashed on an
     /// edge, the second dotted on a face and solid on an edge, and a
     /// vertex of either is a dot with a cross through it.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum PairRole {
-        /// The plane, the axis or the direction.
+        /// The relation's first role.
         First,
-        /// The point.
+        /// Its second, where it has two.
         Second,
     }
 
@@ -701,6 +703,40 @@ pub fn compose(
         ..edge_overlay(index, display, selection, hover)
     };
     (highlight, edges)
+}
+
+/// **Whether the picture shows a [`Referent`]**, and why not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shown {
+    /// It is drawn, so a mark on it is seen.
+    Drawn,
+    /// It is, or its body is, out of the picture: hidden, or not drawn.
+    Hidden,
+    /// Its body is drawn and has no such entity any more.
+    Gone,
+}
+
+/// **Whether the picture `index` draws shows `what`**: what [`compose`]
+/// lights is what this answers [`Shown::Drawn`] for.
+#[must_use]
+pub fn shown(index: Option<&PickIndex>, display: &DisplayView, what: &Referent) -> Shown {
+    let Some(index) = index else {
+        return Shown::Hidden;
+    };
+    let drawn = lit(index, display, what);
+    match what {
+        _ if drawn.patch.is_some() || !drawn.legs.is_empty() => Shown::Drawn,
+        Referent::Entity(_, on)
+            if !display.hides(on.node(), on.body())
+                && index
+                    .parts()
+                    .iter()
+                    .any(|part| (part.node(), part.body()) == (on.node(), on.body())) =>
+        {
+            Shown::Gone
+        }
+        Referent::Entity(..) | Referent::Datum(_) => Shown::Hidden,
+    }
 }
 
 /// What a [`Referent`] lights: a patch, or legs.

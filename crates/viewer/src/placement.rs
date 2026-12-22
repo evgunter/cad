@@ -807,29 +807,52 @@ pub struct SeatSaid {
     pub word: Option<&'static str>,
     /// What it holds.
     pub holds: SeatHolds,
+    /// The body it is on, where it reads entities of one body.
+    pub body: Option<Sentence>,
 }
 
 /// **What a [`SeatSaid`] holds**.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SeatHolds {
     /// Nothing yet, and what fills it.
-    Nothing(&'static str),
+    Nothing(String),
     /// What it reads: its address, and what the picture lights for it
-    /// while the row is focused — empty for a read with no entity to
-    /// light (a variable, a form the panel has no words for), which the
-    /// address alone says.
+    /// while the row is focused, where it draws it — empty for a read with
+    /// no entity to light (a variable, a form the panel has no words for),
+    /// which the address alone says.
     This(Sentence, Vec<Paired>),
 }
 
 /// **What a pick at `seat` of a mate of `kind` is made on**, as an empty
-/// seat asks for it.
-fn seat_asks(kind: VarKind, seat: MateSeat) -> &'static str {
-    match (kind, seat) {
-        (VarKind::Frame, MateSeat::Axis) => "pick an edge",
-        (VarKind::Frame, _) | (VarKind::Point, _) => "pick a corner or the end of an edge",
-        (VarKind::Axis, _) => "pick a round face or an edge",
-        (VarKind::Direction, _) => "pick a face or an edge",
-        _ => "pick a face",
+/// seat asks for it: every entity kind the seat admits, by what its
+/// readings there read of it ([`MateReading::admitted`]), a point's
+/// corner first.
+fn seat_asks(kind: VarKind, seat: MateSeat) -> String {
+    let asks = |entity| {
+        let poses: Vec<ReadPose> = MateReading::admitted(kind, seat, entity)
+            .into_iter()
+            .map(|reading| reading.pose)
+            .collect();
+        match (entity, poses.as_slice()) {
+            (_, []) | (EntityKind::Body, _) => None,
+            (EntityKind::Vertex, _) => Some("a corner"),
+            (EntityKind::Edge, [ReadPose::Point]) => Some("a round edge"),
+            (EntityKind::Edge, _) => Some("an edge"),
+            (EntityKind::Face, [ReadPose::Point]) => Some("a face with a centre"),
+            (EntityKind::Face, [ReadPose::Axis]) => Some("a round face"),
+            (EntityKind::Face, [ReadPose::Plane]) => Some("a flat face"),
+            (EntityKind::Face, _) => Some("a face"),
+        }
+    };
+    let mut kinds = [EntityKind::Face, EntityKind::Edge, EntityKind::Vertex];
+    if asks(EntityKind::Vertex).is_some() {
+        kinds.reverse();
+    }
+    let all: Vec<&str> = kinds.into_iter().filter_map(asks).collect();
+    match all.split_last() {
+        None => String::new(),
+        Some((only, [])) => format!("pick {only}"),
+        Some((last, rest)) => format!("pick {} or {last}", rest.join(", ")),
     }
 }
 
@@ -4004,11 +4027,24 @@ impl PlacementEditor {
                     SeatRead::Picked(pick) => Some(Said(*pick, by).sentence()),
                     SeatRead::Written(reads) => Some(reads.said(by)),
                 };
+                let lights = self.lights(row, seat, &read);
+                let mut on: Vec<RecipeNodeId> = lights
+                    .iter()
+                    .filter_map(|pair| match &pair.what {
+                        Referent::Entity(_, on) => Some(on.node()),
+                        Referent::Datum(_) => None,
+                    })
+                    .collect();
+                on.dedup();
                 SeatSaid {
                     side,
                     word: seat.and_then(|seat| seat.name().or(kind_word)),
+                    body: match on.as_slice() {
+                        &[node] => Some(sentence!(by.node(node))),
+                        _ => None,
+                    },
                     holds: match said {
-                        Some(said) => SeatHolds::This(said, self.lights(row, seat, &read)),
+                        Some(said) => SeatHolds::This(said, lights),
                         None => SeatHolds::Nothing(seat_asks(kind, seat.unwrap_or(MateSeat::One))),
                     },
                 }
