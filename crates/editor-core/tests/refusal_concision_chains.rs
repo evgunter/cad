@@ -1152,8 +1152,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         NodeErrorKind::Blend { error, .. } => one("BlendError", error),
         NodeErrorKind::Skin { error: e, .. } => {
             use sweep::{ProfileRefusal as S, SkinError as E};
-            let mut levels = vec![level("SkinError", e)];
-            match e {
+            let mut levels = vec![level("SkinError", &**e)];
+            match &**e {
                 E::Section { source, .. } | E::Profile(source) => {
                     levels.push(level("ProfileRefusal", source));
                     match source {
@@ -3746,7 +3746,7 @@ fn offset_fit_routes() -> Vec<(String, NodeErrorKind)> {
 /// A loft's skin refusal over three profiles.
 fn skinned(error: sweep::SkinError) -> NodeErrorKind {
     NodeErrorKind::Skin {
-        error,
+        error: Box::new(error),
         sections: (1..=3).map(|n| RecipeNodeId::new(0, tagged(n))).collect(),
     }
 }

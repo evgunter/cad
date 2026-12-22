@@ -2432,7 +2432,7 @@ pub enum NodeErrorKind {
     /// a path whose frame does not exist.
     Skin {
         /// The construction's own refusal.
-        error: SkinError,
+        error: Box<SkinError>,
         /// The profiles the loft reads, in section order: what a refusal
         /// that sets two sections against each other names them by.
         sections: Vec<RecipeNodeId>,
@@ -3239,15 +3239,18 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::Motion(e) => write!(f, "the placement's motion refused: {e}"),
             // Two sections set against each other are named as their
             // author knows them, by their profiles.
-            Self::Skin {
-                error: SkinError::SectionShapeMismatch { section, mismatch },
-                sections,
-            } if sections.len() > *section => mismatch.write_naming(
-                f,
-                |f| f.node(by.node(sections[0])),
-                |f| f.node(by.node(sections[*section])),
-            ),
-            Self::Skin { error, .. } => write!(f, "the skin construction refused: {error}"),
+            Self::Skin { error, sections } => match &**error {
+                SkinError::SectionShapeMismatch { section, mismatch }
+                    if sections.len() > *section =>
+                {
+                    mismatch.write_naming(
+                        f,
+                        |f| f.node(by.node(sections[0])),
+                        |f| f.node(by.node(sections[*section])),
+                    )
+                }
+                error => write!(f, "the skin construction refused: {error}"),
+            },
             Self::Loft(e) => write!(
                 f,
                 "the loft assembly refused: {}",

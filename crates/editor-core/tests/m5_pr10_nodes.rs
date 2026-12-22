@@ -317,7 +317,7 @@ fn mismatched_sections_refuse_before_the_frontier() {
         NodeErrorKind::Skin { error, .. } => {
             assert!(
                 matches!(
-                    error,
+                    **error,
                     sweep::SkinError::SectionShapeMismatch { section: 1, .. }
                 ),
                 "{error}"

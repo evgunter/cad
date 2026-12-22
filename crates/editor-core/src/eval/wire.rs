@@ -6347,7 +6347,7 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     // compatibility contract); assembly refusals arrive as `Loft`.
     let built = sweep::loft_profiles::<T>(&sections, v_degree, tol).map_err(|e| match e {
         sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
-            error: as_written(error, &values),
+            error: Box::new(as_written(error, &values)),
             sections: profiles.to_vec(),
         },
         other => NodeErrorKind::Loft(other),

@@ -270,7 +270,7 @@ fn witness(class: C, tol: Tol) -> K {
             geom_core::MotionPart::Angle,
         )),
         C::Skin => K::Skin {
-            error: sweep::SkinError::TooFewSections { have: 1, need: 2 },
+            error: Box::new(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
             sections: Vec::new(),
         },
         C::Loft => K::Loft(sweep::LoftError::Band(band_error())),

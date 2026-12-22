@@ -317,7 +317,7 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
         K::Extrude(sweep::ExtrudeError::ObliqueExtrusion),
         K::Revolve(sweep::RevolveError::DegenerateAxis),
         K::Skin {
-            error: sweep::SkinError::TooFewSections { have: 1, need: 2 },
+            error: Box::new(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
             sections: Vec::new(),
         },
         // The seam arm carries the iso-extraction refusal itself. A
