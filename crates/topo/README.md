@@ -188,7 +188,8 @@ side clears only
   and its walls standing on it, which no direction or depth parts, or
 - where the pair meets, by reading each meeting's sides: along one line
   between planar faces by tier 3′'s wedge reading (two coincident edges,
-  an edge lying in a face), and otherwise by the touch analysis, which
+  an edge lying in a face) where no sheet it levers at an edge's length
+  runs shorter than that, and otherwise by the touch analysis, which
   reads planar faces,
   and a sphere or cylinder face holding the touch point strictly inside
   it, with nothing else of its solid there, as its carrier's side
@@ -214,8 +215,9 @@ rest of the ring is Open.
 A record licenses a coincidence, never a side. Every meeting between
 two solids — found unrecorded by a sweep, named by a record, or backed by
 a recorded face pair — is read for sides, along one line between planar
-faces by tier 3′'s wedge reading and elsewhere by the one touch
-analysis, and the pair clears only when each meeting reads Rest. A touch at a point is read
+faces by tier 3′'s wedge reading where every sheet it levers runs at
+least the edge's length, and elsewhere by the one touch analysis, and
+the pair clears only when each meeting reads Rest. A touch at a point is read
 once for the solid pair and the point, each side the solid's link there
 — every face of it at a vertex on the point's keys, or tied to the
 point by a record or a finding — and every meeting at the point shares
@@ -1566,7 +1568,11 @@ length, where the arc may already have bent back across the plane, and
 the chord reading takes it at the face's own lever. A wall on a curved
 face's tangent plane refuses in band. Between two solids, a line touch
 with a face that is not planar is not read by the wedge reading: the
-touch analysis refuses it, as the exclusion step says. The other two
+touch analysis refuses it, as the exclusion step says. Nor is one where
+a sheet the reading levers at an edge's length, a wall's or the face's,
+runs shorter than that length: a sign read past the sheet's own end
+could decide a touch the geometry leaves in band, so the touch analysis
+reads it at its own scale (`TouchSite::along_a_line`). The other two
 places read through the touch analysis's `rest` module: arm 2's touches
 between two solids at a point (`TouchSite::verdict_at`, by
 `rest::judge`); and every point where one
