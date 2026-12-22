@@ -1376,6 +1376,51 @@ mod crossing_rows {
                 ));
             }
         }
+        for delta in [0.08, 0.06, 0.05, 0.04] {
+            let theta = FRAC_PI_2 - delta;
+            poses.push((
+                format!("rod r0.5 off-generator {delta:e}"),
+                k(),
+                cylinder(
+                    at + n * 0.5,
+                    Vec3::unit_x() * theta.cos() + g * theta.sin(),
+                    0.5,
+                ),
+            ));
+        }
+        for r in [1e3, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10] {
+            for theta in [0.0_f64, 0.6] {
+                poses.push((
+                    format!("rod r{r:e} theta {theta}"),
+                    k(),
+                    cylinder(
+                        at + n * r,
+                        Vec3::unit_x() * theta.cos() + g * theta.sin(),
+                        r,
+                    ),
+                ));
+            }
+        }
+        for alpha in [0.1_f64, 1.2, 1.5] {
+            let s = 0.7;
+            let at = Point3::new(0.0, s * alpha.sin(), s * alpha.cos());
+            let g = Vec3::new(0.0, alpha.sin(), alpha.cos());
+            let n = Vec3::new(0.0, -alpha.cos(), alpha.sin());
+            for scale in [0.5, 2.0] {
+                let r = scale * s * alpha.tan();
+                for theta in [0.0_f64, 0.6] {
+                    poses.push((
+                        format!("cone alpha {alpha}, rod r{r:.3} theta {theta}"),
+                        cone(Point3::origin(), Vec3::unit_z(), alpha),
+                        cylinder(
+                            at + n * r,
+                            Vec3::unit_x() * theta.cos() + g * theta.sin(),
+                            r,
+                        ),
+                    ));
+                }
+            }
+        }
         for beta in [0.05_f64, 0.2, 0.5, 0.7] {
             poses.push((
                 format!("narrow cone beta {beta}"),
