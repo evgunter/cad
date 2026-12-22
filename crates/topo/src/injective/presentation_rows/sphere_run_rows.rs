@@ -229,9 +229,10 @@ fn a_spheres_two_shared_arcs_that_are_no_run_are_not_read() {
 /// their other ends are held off**: both circles about the pole, each arc
 /// over four radians, so the two overlap in azimuth from 2.3 radians out.
 /// About `P` the run is read. A cell reaching the overlap on one side holds
-/// a copy of the arc that comes round there, and is not: red if
-/// [`graph_read`] does not ask [`apart`] of the other arc's runs (the cell
-/// toward `u > 0`), or of the read arc's (toward `u < 0`).
+/// a copy of the arc that comes round there, and is not. Toward `u < 0` it
+/// is the read arc's: red if [`graph_read`] does not ask [`apart`] of that
+/// arc's own runs. Toward `u > 0` it is the other arc's, whose far end in
+/// reach refuses it too.
 #[test]
 fn a_spheres_run_past_a_turn_together_is_read_only_off_its_other_runs() {
     let round = Arcs {
@@ -255,10 +256,11 @@ fn a_spheres_run_past_a_turn_together_is_read_only_off_its_other_runs() {
 }
 
 /// **A run a turn long is not read as one**: on [`cylinder`], two arcs of
-/// the helix `v = u/10`, four radians either side of vertex 1, each under a
+/// the helix `v = 3u`, four radians either side of vertex 1, each under a
 /// turn, each image a spline row. A cell the run crosses within a turn is
 /// read. One that the run takes more than a turn of `u` to cross is not:
-/// its rectangle would hold points of the face twice. Red if [`graph_read`]'s `clear` does not
+/// its rectangle would hold points of the face twice. The helix is steep, so
+/// neither far end is in the rectangle's reach to refuse it. Red if [`graph_read`]'s `clear` does not
 /// refuse a rectangle a turn wide.
 #[test]
 fn a_run_a_turn_long_in_the_cell_is_not_read() {
@@ -283,13 +285,13 @@ fn a_run_a_turn_long_in_the_cell_is_not_read() {
         corners: Vec::new(),
         sense: geom_brep::FaceSense::ALONG,
         edges: vec![
-            arc(10, [1, 2], [(0.0, 0.0), (4.0, 0.4)]),
-            arc(11, [3, 1], [(-4.0, -0.4), (0.0, 0.0)]),
+            arc(10, [1, 2], [(0.0, 0.0), (4.0, 12.0)]),
+            arc(11, [3, 1], [(-4.0, -12.0), (0.0, 0.0)]),
         ],
         vertices: BTreeMap::from([
             (vertex(1), on_cyl(0.0, 0.0)),
-            (vertex(2), on_cyl(4.0, 0.4)),
-            (vertex(3), on_cyl(-4.0, -0.4)),
+            (vertex(2), on_cyl(4.0, 12.0)),
+            (vertex(3), on_cyl(-4.0, -12.0)),
         ]),
         extent: None,
         outer: None,
@@ -301,7 +303,7 @@ fn a_run_a_turn_long_in_the_cell_is_not_read() {
     let read = |cell| seam_read(&about_the_seam(&s, &b, &local, 1, cell));
     let short = read(((-0.02, 0.02), (-0.02, 0.02)));
     assert!(short.is_ok(), "within a turn: {short:?}");
-    let long = read(((-2.5, 2.5), (-0.39, 0.39)));
+    let long = read(((-2.5, 2.5), (-11.6, 11.6)));
     assert!(
         long.as_ref().is_err_and(|e| e.contains("Local")),
         "over a turn: {long:?}"

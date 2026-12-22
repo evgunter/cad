@@ -334,7 +334,7 @@ random circles on a sphere is a fast row.
 **What still refuses**, each a row in
 `presentation_rows::sphere_run_rows`: a decided angle of 1e-6; a cusp;
 either edge past a turn; the overlap of a run past a turn, from either
-side; a rectangle a turn wide; a pole in the rectangle, and an arc through
+side; a run a turn long in the cell; a pole in the rectangle, and an arc through
 one; the partner on the same side; coarse brackets.
 
 **No row crosses near the junction.** Two faces that share both edges at a
@@ -342,7 +342,19 @@ straight angle and are not tangent there have the section as their whole
 intersection near the vertex, so no crossing off it exists to build.
 
 **Mutants**, each red on a named row (switches in a scratch build):
-@@MUT@@
+
+| condition removed or flipped | a row it turns red |
+|---|---|
+| the read edge's reach under a turn | `a_spheres_two_shared_arcs_that_are_no_run_are_not_read` |
+| the other edge's reach under a turn | the same, and the cylinder's, cone's and torus's turn rows |
+| the lean undecided | the same |
+| the other edge's advance (a cusp) | `a_cylinders_two_shared_arcs_meeting_at_a_cusp_are_refused_at_the_vertex` |
+| `R` under a turn across the columns | `a_run_a_turn_long_in_the_cell_is_not_read` |
+| the read edge's other runs apart | `a_spheres_run_past_a_turn_together_is_read_only_off_its_other_runs` |
+| the other edge's other runs apart | `a_wedge_whose_other_arc_comes_back_into_r_is_read_by_no_run` |
+| off the poles | `a_spheres_run_is_not_read_on_a_rectangle_reaching_a_pole` |
+| the face's side flipped | `a_spheres_run_presents_the_faces_part_of_the_cell` |
+| the other edge's lift through the vertex | `a_spheres_run_past_a_turn_together_is_read_only_off_its_other_runs` |
 
 **Time.** 660 s a solid. 22 of 30 stack samples are in cutting a section
 edge's net to a window:
