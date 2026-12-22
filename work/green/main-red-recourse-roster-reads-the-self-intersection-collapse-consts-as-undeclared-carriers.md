@@ -27,4 +27,4 @@ yet run on a probe of main alone; the fix is to declare the two carriers
 (or list them) as the 12-19 `VERTICES_JOIN` entry in
 `work/green/log.md` did.
 
-**Closed 2026-12-22 (GREEN orchestrator):** both consts are declared carriers on main since `4d0dac32b0` (2026-12-21). The row went red again on `OPPOSED_SINK_CORNER` (PR 9722's census door, `6e8c518865`), declared in the same PR that closes this row.
+**Closed 2026-12-22 (GREEN orchestrator):** both consts are declared carriers on main since `4d0dac32b0` (2026-12-21). The row went red again on `OPPOSED_SINK_CORNER` (the census door in `6e8c518865`), declared in the same PR that closes this row.
