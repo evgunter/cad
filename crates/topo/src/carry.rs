@@ -303,6 +303,15 @@ impl<'a, T: geom_core::CertifiedEnclosure> Carry<'a, T> {
         let operands = operands
             .iter()
             .map(|operand| {
+                // Per face, not per solid: a tie reaches the question by two
+                // ways, each through one face alone. The face's lifted
+                // boundary (`clearance::boundary_of`, the one reader of
+                // `PointTies`): its punctures and slits, its edges' classes,
+                // cuts and spans, its vertices' class names. And the runs
+                // tier 3' keeps at a tie (`Tier3Facts::keep_record_ties`),
+                // kept for the faces at the tie. A face not in this set holds
+                // none of those cells, so both are what they would be with
+                // no tie, and a pair of two such faces reads no other face.
                 let tied = operand.facts.record_ties().faces_read(&operand.body);
                 let faces: BTreeMap<FaceKey, Boundary> = operand
                     .body

@@ -39,15 +39,24 @@ it, so the compared runs differed.
 The wrong answer needs a caller of `Built` that hands an operand and
 leaves out a record of it, as in
 `a-finish-handed-fewer-records-than-its-contacts-owe-passes-the-subset`.
-No kernel door was found that does it. Every door that hands operands
-(Boolean, split, shell, blend, the n-ary re-chart and carve, the
-material's graft, the moved leaf) hands their carried records beside them,
-and the one carry (`boolean/records.rs`, `landings`) lands a record by
+No kernel door was found that does it. The doors read, each handing the
+operands' carried records beside the operands:
+
+- the Boolean's own finish (`boolean/ops.rs`, `recording(held.contacts)`);
+- the split, each side (`splitting/mod.rs`, `Sides::carried_across`);
+- the shell (`shell.rs`, `carried_through`);
+- the blend (`sweep` `blend/surgery.rs`, `carry_contacts`);
+- the n-ary re-chart and `carved` (`boolean/nary.rs`);
+- the material's graft (`boolean/material.rs`);
+- the moved leaf (`finish.rs`, `image_of`).
+
+These are every `built_from`, `handed` and `image_of` call in `topo` and
+`sweep` sources. Beside them, the one carry (`boolean/records.rs`, `landings`) lands a record by
 lineage where the op held both its cells whole and unmoved. It drops a
 record only where a cell was removed, moved or merged, or the touch lay on
 a removed member or became structure; else the door refuses.
 
-A door does reach the reuse itself: where it cuts away the other side of a
+A door did reach the reuse itself: where it cut away the other side of a
 tie, the faces left whole kept answers read beside it. No wrong verdict
 was found there. This was traced by reading, not proved.
 
