@@ -610,16 +610,36 @@ fn an_instances_axis_and_plane_become_one_frame_mate() {
         bodies: [bench.shelf_i, bench.post_b],
         copies: [bench.shelf_i, bench.post_b],
     };
-    let mut tool = scene.refused([
-        (VarKind::Axis, false, axes),
-        (VarKind::Plane, true, [post_top.into(), shelf_bottom.into()]),
-    ]);
+    let mut tool = scene.editor();
+    scene.mated(&mut tool, VarKind::Axis, false, axes);
+    assert!(scene.offered(&mut tool), "the axis lands");
+    // Turned about the axis, so its corners stand off the shape's.
+    let spin = {
+        let (doc, ev) = scene.session.landed_pair().expect("landed");
+        let proposal = tool.proposal(doc, ev, tol).expect("a bundle");
+        let turn = |row: &viewer::placement::ValueRow| row.coord.dimension() == Dimension::Angle;
+        proposal.values.into_iter().find(turn).expect("a turn")
+    };
+    let by = pncad::document::Formula::literal(0.3, Dimension::Angle).expect("an angle");
+    tool.type_value(spin.coord, by);
+    assert!(scene.offered(&mut tool), "the turn lands");
+    let before = scene.stands().linear;
+    scene.mated(
+        &mut tool,
+        VarKind::Plane,
+        true,
+        [post_top.into(), shelf_bottom.into()],
+    );
+    assert!(!scene.offered(&mut tool), "refused");
+    overconstrained(&tool);
     let one = scene.session.one_mate(&tool).expect("offered");
     taken(&mut scene, &mut tool, &one);
     assert_eq!(scene.holds(), (vec![VarKind::Frame], 0));
     let top = scene
         .stands()
         .transform_point(Point3::new(0.0, 0.0, asm::POST_HEIGHT));
+    let turned = (scene.stands().linear.c0 - before.c0).norm();
+    assert!(turned < 1e-9, "its turn as it was: {turned}");
     assert!(near(top, [sx, sy, sz]), "corner under corner: {top:?}");
     std::fs::remove_dir_all(&bench.dir).expect("removable");
 }
