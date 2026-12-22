@@ -64,3 +64,5 @@ poses.
   closed component of the value. The shared-axis frame this item names as
   its model now lives only in `PlaneConePose`'s components, not in a frame
   arm, so a fix here reads these poses on the value as plane × cone does.
+
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): The frame lane's turn ordering is gone (`the-turn-lane-retires-and-conic-edge-germs-order-by-foot`): no pair has a curved frame (`join::pair_section_frame_at` proves straightness or refuses), so a frame for these poses has nothing to order their germs by. The remedy is the poses' components on the section value, ordered by foot parameter; until then they answer `NoArm` as before.

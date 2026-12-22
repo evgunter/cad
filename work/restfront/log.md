@@ -292,3 +292,37 @@ Class findings (adjudication):
 - A row that asserts `findings.iter().all(pred)` over a list that may
   be empty pins nothing when the list empties; the honest-tube pin was
   one. Worth a glance in any "only this finding" row.
+
+## 2026-12-21 — sitting ends; track handed back `ready` (RESTFRONT orchestrator)
+
+Every P1 row left waits on Ev, so the track goes back `ready` (the
+P2 rows are dispatchable) rather than holding an orchestrator on two
+answers. The three P1 rows are `parked` on their `[ev]` PRs. Landed this
+sitting: PR 9725 (two-solids row closed as superseded), PR 9729 (the
+closed-channel spline wall). Load 23/30, so no split is owed.
+
+**PR 9727** (check 4's meter; rows `check-4-levers-a-wedge-…` and
+`check-4s-fold-reads-a-crease-…`). Q1 is the meter, Q2 the
+parallelism lever (HONEONE's row; it stays HONEONE's). On Ev's answer:
+- second fork-log commit on the PR (`docs/DESIGN-FORK-LOG.md` row 9727):
+  Ev's decision, match, and the label→model mapping with exact versions
+  from `analysis/design-fork/restfront-check4-meter` (`draw.md`; three
+  designers, bytes 78 180); tokens if recoverable, else say missing.
+  Never link the analysis branch from the PR body;
+- take `[ev]` off the title, unpark both rows (drop `blocked_on`), merge;
+- file the implementing unit: a census of verdicts that move, the
+  same-side sliver measured, and a whole-body tier-3 row. For Q2,
+  measure R ≲ 4.5e-6 on HONEONE's case before changing its row.
+
+**PR 9726** (loop simplicity; row `tier3-never-checks-a-planar-loop-is-simple`).
+On Ev's answer: the same second commit (row 9726, two designers, draw
+on `analysis/design-fork/restfront-loop-simple`, bytes 157 16); `[ev]`
+off, unpark, merge; spec the implementing unit; file the follow-ups the
+recommendation names: the loop and ring escalations retire together
+once the embedding question is in finish; the extrude height gate
+admits exactly K·ε against "more than K·ε apart"; the residue for
+spiric, NURBS and periodic edges.
+
+Ev had not commented on either PR when this was written. Both bodies
+are the decision documents; read their comments oldest to newest
+before acting.
