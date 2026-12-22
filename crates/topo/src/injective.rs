@@ -71,7 +71,9 @@
 //! ([`Reading::Wedge`]). At a vertex the pair shares alone, a corner
 //! of a line and a curve, or of two curves, is the quadrant of an
 //! affine chart about it ([`present_vertex_corner`],
-//! [`present_curves_corner`]). A face's own lens, a curve tangent to a
+//! [`present_curves_corner`]): a line's and a curve's on a plane, a
+//! cylinder, or a sphere off its poles, two curves' on a plane or a
+//! cylinder. A face's own lens, a curve tangent to a
 //! straight side at both its ends, both in the cell (a cylinder's
 //! parallel, or a plane's line run on through the lens's one point), is
 //! read at a corner with the curve decided onto the straight side's face
@@ -10498,6 +10500,55 @@ fn corner_read(
         || curves_corner_in(s, b, whole, at_v, &near_at_v, shared_v, band).is_some()
 }
 
+/// **Whether a line's and a curve's corner at `v` is one a quadrant reads
+/// on this chart** ([`vertex_corner_in`], so [`corner_read`] and the
+/// presentation alike): the sphere's admission. On a sphere, only where
+/// [`present_vertex_corner`]'s side test decides it convex
+/// ([`vertex_side`], read at the same point the presentation reads it), a
+/// fact of the corner at `v` alone. A reflex corner, or one whose side is
+/// undecided, is read by no quadrant on this chart at any depth. Unless
+/// another chart reads it, it stays unread, and [`unread_corners`] types it
+/// `Structural`: a sphere's poses never carry a pose's own `Structural`
+/// ([`present_posed`]), so a corner one chart refuses would otherwise be
+/// lost to another's `Local`. A vertex not decided off the sphere's poles
+/// is refused as well, since [`quadrant`] refuses every reach holding it.
+/// A horn on a sphere, a reflex side by `B`, is refused with them, where
+/// [`present_vertex_corner`] leaves a plane's or a cylinder's `Local`:
+/// that `Local` leaves the horn to the reading from its tie, which only a
+/// plane's line reads ([`quadrant_first`]), so a sphere has none for it to
+/// stand over.
+/// Every other chart is admitted, its corner left to
+/// [`present_vertex_corner`]'s own side test.
+///
+/// A cusp, the curve leaving `v` on the line's heading, has no side, but
+/// the side is read at order one off mid-point directions and decides a
+/// rounding's sign
+/// (`work/embedchart/a-quadrants-side-test-decides-a-cusps-side-at-a-rounding.md`),
+/// so its typing here is that rounding's.
+fn sphere_admits(
+    s: &Surface<Interval>,
+    b: &Boundary,
+    v: VertexKey,
+    line: usize,
+    other: usize,
+    chart: &ChartCurve,
+) -> bool {
+    if !matches!(s, Surface::Sphere { .. }) {
+        return true;
+    }
+    let (Some(e), Some(o)) = (b.edges.get(line), b.edges.get(other)) else {
+        return false;
+    };
+    straight(s, e, v)
+        // A vertex not decided off the chart's poles is one no quadrant
+        // here reads at any depth ([`chart_regular`] in [`quadrant`]).
+        .filter(|(_, [near, _])| chart_regular(s, (near.y.lo(), near.y.hi())))
+        .and_then(|(_, [near, _])| vertex_side(s, b, v, (e, o), chart, [near.x, near.y]))
+        .is_some_and(|read| {
+            enclosure_sign_as(read.side, SELF_INTERSECTION_CORNER) == Some(Sign::Positive)
+        })
+}
+
 /// **Whether three or four walls at `v` are read as a corner of two with
 /// the rest beside it** ([`beside_wall`]): two of them make a corner a
 /// corner reading reads ([`corner_read`]), and each of the rest is a
@@ -10785,8 +10836,9 @@ fn unread_corners(
 /// walls beside it must be a plane's lines ([`ends_at`]), and a pose is a
 /// sphere's. At two, both
 /// meridians: with neither shared, no arm of it reads two lines of a
-/// sphere at a vertex shared alone ([`alone_run`] reads curves, the
-/// quadrant readings a plane or a cylinder, [`alone_pair`]); with one
+/// sphere at a vertex shared alone ([`alone_run`] reads curves, and the
+/// quadrant readings ([`alone_pair`]) a line and a curve, on a plane, a
+/// cylinder or a sphere, or two curves, on a plane or a cylinder); with one
 /// shared it may credit them, but then another chart reads the corner:
 /// the pie is presented in every cell of its ladder from a half-width of
 /// 0.6 down with its first wall shared, and from 0.9 down with its
@@ -15779,11 +15831,27 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
     !whole && matches!(surface, Surface::Plane { .. } | Surface::Cylinder { .. })
 }
 
+/// **Whether a line's and a curve's corner at a vertex the pair shares
+/// alone is read as a quadrant** ([`vertex_corner_in`]): on a chart
+/// [`quadrant_chart`] reads, or on a sphere's, whose chart is regular off
+/// its poles and whose quadrant is read only where its reach is decided
+/// off them ([`chart_regular`], asked in [`quadrant`]). The argument
+/// ([`present_vertex_corner`]) is the quadrant's on any chart regular
+/// over its reach. Two curves'
+/// corner on a sphere ([`curves_corner`]) is not admitted here
+/// (`work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`).
+fn line_quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
+    quadrant_chart(surface, whole) || (!whole && matches!(surface, Surface::Sphere { .. }))
+}
+
 /// **A corner at a vertex the pair shares alone**, where an edge
 /// straight in the face's chart meets a curved one: the straight edge,
 /// the curved one, and the curved one's chart curve. Read on a plane (a
 /// line edge) and on a cylinder (a coordinate line), the charts that are
-/// regular everywhere, the curve a harmonic chart curve or one read by
+/// regular everywhere, and on a sphere (a meridian or a parallel), whose
+/// chart is regular off its poles ([`line_quadrant_chart`]; the quadrant
+/// refuses a reach that is not decided off them, [`chart_regular`]), the
+/// curve a harmonic chart curve or one read by
 /// its enclosures ([`ChartCurve::is_enclosed_only`]: a projected,
 /// general or fitted row, or a spiric's image on its cutting plane); a
 /// half-disc's corner too
@@ -15821,7 +15889,15 @@ fn vertex_corner_in(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<(VertexKey, usize, usize, ChartCurve)> {
-    let (v, [e, f]) = alone_pair(surface, b, whole, walls, near_edges, near_vertices)?;
+    let (v, [e, f]) = alone_pair(
+        surface,
+        b,
+        whole,
+        walls,
+        near_edges,
+        near_vertices,
+        line_quadrant_chart,
+    )?;
     let (line, other) = if is_curved(surface, b.edges.get(e)?) {
         (f, e)
     } else {
@@ -15838,7 +15914,89 @@ fn vertex_corner_in(
     // quadrant
     // (`work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`).
     let h = chart_curve(surface, ro, u, band)?;
-    beside_a_line(&h).then_some((v, line, other, h))
+    (beside_a_line(&h) && sphere_admits(surface, b, v, line, other, &h))
+        .then_some((v, line, other, h))
+}
+
+/// **The side a line's and a curve's corner at `V` leaves its line on**
+/// ([`present_vertex_corner`]), read at `V`'s chart point `vc`: the line's
+/// chart direction `a`, its face-side normal `n`, the chart's jet at `vc`,
+/// the curve's parameter at `V`, the quadrant's second axis for a lean
+/// (`B`'s direction) and `A`'s length, and `side`, `B` on the line's face
+/// side over every lean the quadrant may take. Each is a fact of the corner
+/// and the chart at `V`, the same at every depth; `vc` moved by whole turns
+/// reads it alike. `None` where a direction has no length or an edge no
+/// end at `V`.
+struct VertexSide {
+    a: [Interval; 2],
+    n: [Interval; 2],
+    jet: geom::SurfaceJet<Interval>,
+    tv: Interval,
+    lean_dir: Box<dyn Fn(Interval) -> [Interval; 2]>,
+    len: Interval,
+    side: Interval,
+}
+
+/// [`VertexSide`] of the corner of the line `e` and the curve `o`, whose
+/// chart curve is `chart`, at `v`, read at the chart point `vc`.
+fn vertex_side(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    v: VertexKey,
+    (e, o): (&Rim, &Rim),
+    chart: &ChartCurve,
+    vc: [Interval; 2],
+) -> Option<VertexSide> {
+    let [ue] = e.uses.as_slice() else {
+        return None;
+    };
+    let (end, tv, _) = end_param(o, v)?;
+    let (a, _) = straight(surface, e, v)?;
+    // The face's side of the straight edge, as a chart direction: its
+    // traversal turned a quarter toward the interior, on every chart
+    // [`line_quadrant_chart`] reads. Which end the use leaves first is its own
+    // direction's question, not the edge's parameter's.
+    let first = if ue.plus { e.ends[0] } else { e.ends[1] };
+    let tau = if first == v { a } else { a.map(|x| -x) };
+    let n = toward_face(tau, b.orientation());
+    // Lengths in the chart's metric at `V`, so the lean below is an
+    // angle on the surface, not in the chart's units.
+    let jet = surface.jet(vc[0], vc[1]);
+    let (du, dv) = (vmid(jet.du), vmid(jet.dv));
+    let length = move |w: [f64; 2]| (du * w[0] + dv * w[1]).norm();
+    let unit2 = |w: [f64; 2]| {
+        let l = length(w);
+        (l.is_finite() && l > 0.0).then(|| [w[0] / l, w[1] / l])
+    };
+    let a_mid = [mid(a[0]), mid(a[1])];
+    let d1 = unit2(a_mid)?;
+    let d2 = unit2(tangent_away(chart, end, tv).map(mid))?;
+    // `B` leans back off the curve's tangent by a share `λ` of `A`, so
+    // the tangent is `λA + B`, strictly inside the quadrant: `B`'s
+    // direction, scaled to `A`'s length as the quadrant's axis.
+    //
+    // `B`'s direction for a lean, or for every lean of an interval, by
+    // one spelling: at any lean of `LEANS` it lies within its value
+    // over their hull.
+    let lean_dir =
+        move |lean: Interval| [at(d2[0]) - lean * at(d1[0]), at(d2[1]) - lean * at(d1[1])];
+    let len = at(length(a_mid));
+    // `B` on the edge's face side, at every lean the quadrant may take,
+    // read once over the leans' hull: a side, the line edge touching the
+    // line through `V` along `B` at `V` alone, read at order one off
+    // `B`'s direction ([`enclosure_sign_as`]).
+    let hull = Interval::from_bounds(LEANS[0], LEANS[LEANS.len() - 1]);
+    let bv = lean_dir(hull);
+    let side = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
+    Some(VertexSide {
+        a,
+        n,
+        jet,
+        tv,
+        lean_dir: Box::new(lean_dir),
+        len,
+        side,
+    })
 }
 
 /// **Present a cell at a corner whose vertex `V` is the shared cell
@@ -15910,11 +16068,11 @@ fn present_vertex_corner<'a>(
     let (Some(e), Some(o)) = (b.edges.get(line), b.edges.get(other)) else {
         return Err(Unpresented::Local(None));
     };
-    let ([ue], Some((end, tv, span))) = (e.uses.as_slice(), end_param(o, v)) else {
+    let Some((end, _, span)) = end_param(o, v) else {
         return Err(Unpresented::Local(None));
     };
     let periodic = periodic_axes(surface);
-    let (a, [near, _]) = straight(surface, e, v).ok_or(Unpresented::Local(None))?;
+    let (_, [near, _]) = straight(surface, e, v).ok_or(Unpresented::Local(None))?;
     let raw = [near.x, near.y];
     let cell_mid = [
         at(geom::mid_param(piece.u.0, piece.u.1)),
@@ -15922,42 +16080,20 @@ fn present_vertex_corner<'a>(
     ];
     let k = turns_to(periodic, raw, cell_mid);
     let vc = shifted(raw, k);
-    // The face's side of the straight edge, as a chart direction: its
-    // traversal turned a quarter toward the interior, on a plane's chart
-    // as on a cylinder's. Which end the use leaves first is its own
-    // direction's question, not the edge's parameter's.
-    let first = if ue.plus { e.ends[0] } else { e.ends[1] };
-    let tau = if first == v { a } else { a.map(|x| -x) };
-    let n = toward_face(tau, b.orientation());
-    // Lengths in the chart's metric at `V`, so the lean below is an
-    // angle on the surface, not in the chart's units.
-    let jet = surface.jet(vc[0], vc[1]);
-    let (du, dv) = (vmid(jet.du), vmid(jet.dv));
-    let length = |w: [f64; 2]| (du * w[0] + dv * w[1]).norm();
-    let unit2 = |w: [f64; 2]| {
-        let l = length(w);
-        (l.is_finite() && l > 0.0).then(|| [w[0] / l, w[1] / l])
-    };
-    let a_mid = [mid(a[0]), mid(a[1])];
-    let d1 = unit2(a_mid).ok_or(Unpresented::Local(None))?;
-    let d2 = unit2(tangent_away(&chart, end, tv).map(mid)).ok_or(Unpresented::Local(None))?;
-    // `B` leans back off the curve's tangent by a share `λ` of `A`, so
-    // the tangent is `λA + B`, strictly inside the quadrant: `B`'s
-    // direction, scaled to `A`'s length as the quadrant's axis.
-    //
-    // `B`'s direction for a lean, or for every lean of an interval, by
-    // one spelling: at any lean of `LEANS` it lies within its value
-    // over their hull.
-    let lean_dir = |lean: Interval| [at(d2[0]) - lean * at(d1[0]), at(d2[1]) - lean * at(d1[1])];
-    let len = at(length(a_mid));
+    // The side is read at `V`'s own chart point, as [`sphere_admits`]
+    // reads it, so the admission and the presentation read one value; the
+    // quadrant is placed at `vc`, whole turns off it, where the chart's jet
+    // is the same.
+    let VertexSide {
+        a,
+        n,
+        jet,
+        tv,
+        lean_dir,
+        len,
+        side,
+    } = vertex_side(surface, b, v, (e, o), &chart, raw).ok_or(Unpresented::Local(None))?;
     let axes = |lean: f64| (a, lean_dir(at(lean)).map(|x| x * len));
-    // `B` on the edge's face side, at every lean the quadrant may take,
-    // read once over the leans' hull: a side, the line edge touching the
-    // line through `V` along `B` at `V` alone, read at order one off
-    // `B`'s direction ([`enclosure_sign_as`]).
-    let hull = Interval::from_bounds(LEANS[0], LEANS[LEANS.len() - 1]);
-    let bv = lean_dir(hull);
-    let side = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
     // A horn, by the doc: tier 3's tie of these two ends parts the curve
     // past the straight edge onto the face's side, in space.
     let horn = || {
@@ -15992,10 +16128,12 @@ fn present_vertex_corner<'a>(
 
 /// **A corner of two curves at a vertex the pair shares alone**: the
 /// two edges, of lower key first, and their harmonic chart curves, on
-/// a plane or a cylinder (the charts [`vertex_corner`] reads); a lens's
-/// corner too ([`alone_pair`]). `None` for anything else, and for two curves that lean on each other at `v` by
-/// no decided amount ([`curves_lean`]): a sector they bound is held by
-/// no quadrant at any depth.
+/// a plane or a cylinder ([`quadrant_chart`]; a sphere's is not read,
+/// `work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`);
+/// a lens's corner too ([`alone_pair`]). `None` for anything else, and
+/// for two curves that lean on each other at `v` by no decided amount
+/// ([`curves_lean`]): a sector they bound is held by no quadrant at any
+/// depth.
 fn curves_corner(
     piece: &Piece<'_>,
     walls: &[usize],
@@ -16025,7 +16163,15 @@ fn curves_corner_in(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<(VertexKey, [usize; 2], [ChartCurve; 2])> {
-    let (v, [e, f]) = alone_pair(surface, b, whole, walls, near_edges, near_vertices)?;
+    let (v, [e, f]) = alone_pair(
+        surface,
+        b,
+        whole,
+        walls,
+        near_edges,
+        near_vertices,
+        quadrant_chart,
+    )?;
     let (re, rf) = (b.edges.get(e)?, b.edges.get(f)?);
     if !is_curved(surface, re) || !is_curved(surface, rf) {
         return None;
@@ -16046,9 +16192,10 @@ fn curves_corner_in(
 
 /// **The two walls of a corner at a vertex the pair shares alone**: one
 /// shared vertex `v`, neither wall near and both open edges ending at
-/// `v`, on a chart [`quadrant_chart`] reads. Shared alone here is not
-/// [`vertex_alone`]: a shared edge near that is no wall of the corner,
-/// a seam, does not stop it.
+/// `v`, on a chart `chart` reads ([`quadrant_chart`], or
+/// [`line_quadrant_chart`] for a line's and a curve's corner). Shared
+/// alone here is not [`vertex_alone`]: a shared edge near that is no wall
+/// of the corner, a seam, does not stop it.
 ///
 /// **Two walls meeting at both ends** — a lens of two arcs, or a
 /// half-disc of an arc and its chord — make the corner at `v`, the one
@@ -16063,11 +16210,12 @@ fn alone_pair(
     walls: &[usize],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
+    chart: fn(&Surface<Interval>, bool) -> bool,
 ) -> Option<(VertexKey, [usize; 2])> {
     let (&[e, f], &[v]) = (walls, near_vertices) else {
         return None;
     };
-    if !quadrant_chart(surface, whole) || near_edges.contains(&e) || near_edges.contains(&f) {
+    if !chart(surface, whole) || near_edges.contains(&e) || near_edges.contains(&f) {
         return None;
     }
     let ends = |i: usize| {
@@ -16474,7 +16622,13 @@ struct Leg {
 /// **What `Q` guarantees, to every caller:**
 /// `R` is the cell's affine hull widened to hold `V`, and across `V`'s
 /// line on an axis the cell does not reach past it ([`past_line`]), its
-/// chart footprint narrower than a turn on each periodic axis. Nothing
+/// chart footprint narrower than a turn on each periodic axis, and the
+/// chart regular over it ([`chart_regular`]: a sphere's footprint decided
+/// off its poles), so the face's boundary in `R` is its edges' images
+/// there. A cell that holds `V` and none of the face (across a periodic
+/// axis's seam from it, say) is read the same: `R ∩ Q` holds the face's
+/// part of the cell, which is empty, so it is read loosely, as its
+/// quadrant at `V`, never as a piece off `V`. Nothing
 /// in reach of it bounds the face but `walls`, `V` the only vertex
 /// ([`reach_holds_only`]); no copy of a curved wall (`legs`) by whole
 /// turns but the one through `V` meets the footprint ([`copy_misses`]);
@@ -16572,6 +16726,11 @@ fn quadrant<'a>(
         return Err(Unpresented::Local(None));
     }
     let footprint = ((fu.lo(), fu.hi()), (fv.lo(), fv.hi()));
+    // The chart regular over `R`: a sphere's reach decided off its poles
+    // ([`chart_regular`]). A smaller cell's reach may be.
+    if !chart_regular(surface, footprint.1) {
+        return Err(Unpresented::Local(None));
+    }
     // The premise of a straight wall's copies ([`present_vertex_corner`]),
     // where [`no_other_copy`] scans the copies themselves. A cell a turn
     // wide meets two copies of the face's extent and [`sheets`] refuses it
@@ -61145,33 +61304,39 @@ mod posed_rows {
         );
     }
 
-    /// **A corner no chart of the face reads is `Structural` at its own
-    /// vertex, whatever else the cell holds** ([`unread_corners`]). The
-    /// cell holding `E1` and `T`, the pair touching there alone: at `T` no
-    /// chart reads the corner of the two circles, so the face is stuck at
-    /// `T`; at `E1` the stored chart reads no corner of a circle and the
-    /// equator shared alone, but the pose about `x` does (its parallel and
-    /// a meridian), so the face is not stuck there. With both circles
-    /// shared, `T` is on the shared cell as their common end, listed shared
-    /// or not. Red if the poses are asked only where one shared vertex is
-    /// in reach (`Local`), if `E1` is typed stuck (a corner unread in some
-    /// pose taken for one unread in every pose), or if `T` is on the shared
-    /// cell only where it is listed shared.
+    /// **The triangle's corner at `T` is read in the pose about `x` once
+    /// `T` is the one shared vertex** ([`unread_corners`],
+    /// [`present_vertex_corner`]). At `T` the stored chart reads both
+    /// circles as curves, but in the pose about `x` the circle `x = A` is a
+    /// parallel, a coordinate line, and the corner is a line's and a
+    /// curve's, read as its quadrant. So the corner is not typed stuck: the
+    /// cell holding `E1` and `T`, the pair touching at both, is `Local`
+    /// (the quadrant reads a corner at one shared vertex); the cell holding
+    /// `T` alone with `T` shared alone is presented in that pose. Across
+    /// both circles, the corner's walls shared, no quadrant reads it and
+    /// `T` is stuck. Red if `T` is typed stuck where the pose reads it.
     #[test]
-    fn a_corner_no_chart_of_the_face_reads_is_structural_at_its_own_vertex() {
+    fn the_triangles_corner_at_t_is_read_in_the_pose_about_x_once_t_is_shared_alone() {
         let (s, b) = (sphere(), charted(triangle()));
         let both = ((0.7, 1.4), (-0.05, 1.25));
         let at = [vertex(1), vertex(3)];
-        let at_t = Some(Unpresented::Structural(Stuck::Vertices(vec![vertex(3)])));
         assert_eq!(
             posed(&s, &b, both, (&[], &at)).err(),
-            at_t,
+            Some(Unpresented::Local(None)),
             "touching at E1 and T alone"
         );
         assert_eq!(
             posed(&s, &b, both, (&[0, 1], &[])).err(),
-            at_t,
+            Some(Unpresented::Structural(Stuck::Vertices(vec![vertex(3)]))),
             "across both circles, T on the shared cell as their common end"
+        );
+        // `both`'s lower half on `u`, its upper on `v` short of `E1`: `T`
+        // alone.
+        let t_alone = ((both.0.0, 0.5 * (both.0.0 + both.0.1)), (0.6, 1.25));
+        assert_eq!(
+            posed(&s, &b, t_alone, (&[], &[vertex(3)])).map(|q| q.3.to_array()),
+            Ok([1.0, 0.0, 0.0]),
+            "T alone, presented in the pose about x"
         );
     }
 
@@ -61196,20 +61361,29 @@ mod posed_rows {
         );
     }
 
-    /// **The corner at `T` is stuck down a halving toward `T`, and in a
-    /// half that reaches `T` its parent did not** ([`unread_corners`]):
-    /// which charts are asked is the face's, not the cell's. A cell's reach
-    /// is not monotone under a split, as a half-cell's ball is not inside
-    /// its parent's: each `parent` below is clear of `T`, and its half
-    /// `child` holds `T` and some of the face (halvings measured on this
+    /// **A corner no chart reads is stuck down a halving toward it, and in
+    /// a half that reaches it its parent did not** ([`unread_corners`]), at
+    /// the triangle's `T` with the face reversed (the triangle's
+    /// complement), where the two circles make a reflex corner: no
+    /// quadrant reads a reflex corner, in the stored chart or in either
+    /// circle's pose ([`sphere_admits`]). On a sphere every circle is a
+    /// coordinate line of its own pose, so a corner of two circles stays
+    /// unread in every chart only where it is reflex, or its side
+    /// undecided. Which charts are asked is the face's, not the cell's. A
+    /// cell's reach is not monotone under a split, as a half-cell's ball is
+    /// not inside its parent's: each `parent` below is clear of `T`, and its
+    /// half `child` holds `T` and some of the face (halvings measured on this
     /// face, the same at ε 1e-6, 1e-9 and 1e-12). Halving from the cell
     /// holding `E1` and `T` toward `T`, the pair touching at those two
     /// vertices alone, every cell holding `T` is stuck at `T`, down to the
-    /// cell holding `T` alone, and so is each such half. Red if the corner at `T` is typed only where `T` is the
-    /// one shared vertex in reach.
+    /// cell holding `T` alone, and so is each such half. Red if the
+    /// corner at `T` is typed only where `T` is the one shared vertex in
+    /// reach.
     #[test]
-    fn the_corner_at_t_is_stuck_down_a_halving_and_in_halves_reaching_t_anew() {
-        let (s, b) = (sphere(), charted(triangle()));
+    fn a_reflex_corner_no_chart_reads_is_stuck_down_a_halving_and_in_halves_reaching_it_anew() {
+        let mut reversed = triangle();
+        reversed.sense = geom_brep::FaceSense::AGAINST;
+        let (s, b) = (sphere(), charted(reversed));
         let at = [vertex(1), vertex(3)];
         let stuck_at_t = Unpresented::Structural(Stuck::Vertices(vec![vertex(3)]));
         let holds_t = |cell| reach(&s, &b, cell).0.vertices.contains(&vertex(3));
@@ -61356,37 +61530,103 @@ mod posed_rows {
     /// the first two reaching the cap circle and its two ends.
     const LADDER: [f64; 10] = [1.2, 0.9, 0.6, 0.3, 0.1, 0.03, 0.01, 1e-3, 1e-4, 1e-6];
 
-    /// **A pose reads no corner at its own pole** ([`at_its_pole`]). At the pie's
-    /// apex neither the stored chart nor either wall's own pose reads the
-    /// corner (in each, one wall is a line and the other a curve meeting
-    /// it at a vertex shared alone), and the cap circle's pose has both
-    /// walls for meridians, coordinate lines, meeting at its pole: where it
-    /// places no cell. So the face is stuck at the apex in every cell
-    /// holding it, the pair touching there alone or across the cap circle
-    /// too, the cells that reach the cap circle included. The same with one
-    /// wall the stored equator. Red if a pose is credited with reading a
-    /// corner at its pole: every cell `Local`.
+    /// **A pose reads no corner at its own pole** ([`at_its_pole`]), and
+    /// the pie's apex is read in another chart. The cap circle's pose has
+    /// both walls for meridians, coordinate lines, meeting at its pole,
+    /// where it places no cell; but in each wall's own pose (or, where one
+    /// wall is the stored equator, the stored chart) one wall is a line and
+    /// the other a curve meeting it at a vertex shared alone, a corner read
+    /// as its quadrant. So every cell holding the apex short of the cap
+    /// circle (half-width `0.1` down) is presented, the pair touching at
+    /// the apex alone, and on a chart whose axis is not the cap circle's.
+    /// The cell of half-width `0.3` is presented on the stored chart where
+    /// one wall is its equator, and left to smaller cells with the walls
+    /// tilted. The cells that reach the cap circle and its ends (half-width
+    /// `0.6` up) are left to smaller ones, with the cap circle shared or
+    /// not. Red if the apex is typed stuck where a wall's pose reads it, or
+    /// presented on the cap circle's pose. The pose's pole itself is
+    /// `a_reflex_pie_apex_at_the_cap_poses_pole_is_stuck_there`'s:
+    /// here a wall's pose reads the apex whatever the cap's pose credits.
     #[test]
-    fn a_pies_apex_at_a_poses_pole_is_stuck_in_every_cell_holding_it() {
+    fn a_pies_apex_is_read_on_a_walls_pose_and_never_at_the_cap_poses_pole() {
         let apex = vertex(2);
-        let stuck = Some(Err(Unpresented::Structural(Stuck::Vertices(vec![apex]))));
-        for (name, b) in [
+        for (name, b, at_03) in [
+            ("tilted walls", pie(1.1, 0.3), Err(Unpresented::Local(None))),
+            ("one wall the equator", pie(0.9, 0.0), Ok(())),
+        ] {
+            for w in LADDER {
+                for shared in [&[][..], &[0][..]] {
+                    let got = at_apex(&b, w, (shared, &[apex]));
+                    let what = format!("{name}, half-width {w}, sharing {shared:?}");
+                    if w >= 0.6 {
+                        assert_eq!(got, Some(Err(Unpresented::Local(None))), "{what}");
+                    } else if w == 0.3 {
+                        assert_eq!(got, Some(at_03.clone()), "{what}");
+                    } else {
+                        assert_eq!(got, Some(Ok(())), "{what}");
+                    }
+                }
+                if w <= 0.1 {
+                    off_the_cap_pose(&b, w, &format!("{name}, half-width {w}"));
+                }
+            }
+        }
+    }
+
+    /// The chart the pie's apex is presented on, in the cell of half-width
+    /// `w` about it, has an axis other than the cap circle's `x`.
+    fn off_the_cap_pose(b: &Boundary, w: f64, what: &str) {
+        let axis = apex_chart(b, w).unwrap_or_else(|| panic!("{what}: presented"));
+        assert!(
+            (axis.x.abs() - 1.0).abs() > 1e-6,
+            "{what}: not the cap circle's pose, {axis:?}"
+        );
+    }
+
+    /// **A pose's pole reads no corner, at a reflex apex no other chart
+    /// reads** ([`at_its_pole`]): the pie reversed, its face the sphere
+    /// off the pie, so its apex is a reflex corner. No wall's pose reads
+    /// it, since a reflex corner is read by no quadrant ([`sphere_admits`]),
+    /// and the stored chart reads none either. The cap circle's pose holds
+    /// both walls as its meridians, which meet at its pole: there
+    /// [`lines`] holds, and only [`at_its_pole`] keeps that pose from
+    /// crediting the corner. So each cell holding the apex short of the
+    /// cap circle, the pair touching at the apex alone, is stuck at the
+    /// apex. Red, `Local`, if a pose is credited with reading the corner at
+    /// its own pole.
+    #[test]
+    fn a_reflex_pie_apex_at_the_cap_poses_pole_is_stuck_there() {
+        let apex = vertex(2);
+        for (name, mut b) in [
             ("tilted walls", pie(1.1, 0.3)),
             ("one wall the equator", pie(0.9, 0.0)),
         ] {
-            for w in LADDER {
+            b.sense = geom_brep::FaceSense::AGAINST;
+            let b = charted(b);
+            for w in LADDER.into_iter().filter(|&w| w <= 0.1) {
                 assert_eq!(
                     at_apex(&b, w, (&[], &[apex])),
-                    stuck,
-                    "{name}, half-width {w}, the apex alone"
-                );
-                assert_eq!(
-                    at_apex(&b, w, (&[0], &[apex])),
-                    stuck,
-                    "{name}, half-width {w}, the apex and the cap circle"
+                    Some(Err(Unpresented::Structural(Stuck::at(apex)))),
+                    "{name}, half-width {w}"
                 );
             }
         }
+    }
+
+    /// The axis of the chart the pie's apex is presented on in the cell of
+    /// half-width `w` about it, the pair sharing the apex alone.
+    fn apex_chart(b: &Boundary, w: f64) -> Option<Vec3<f64>> {
+        let p = b.vertices[&vertex(2)];
+        let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
+        let (u, v) = (mid(p.y).atan2(mid(p.x)), mid(p.z).asin());
+        posed(
+            &sphere(),
+            b,
+            ((u - w, u + w), (v - w, v + w)),
+            (&[], &[vertex(2)]),
+        )
+        .ok()
+        .map(|q| q.3)
     }
 
     /// **A pose reads no corner at its pole when the vertex is a rounding
@@ -61396,17 +61636,18 @@ mod posed_rows {
     /// walls as its meridians (the pose decides its lines at the band), so
     /// they meet at its pole and it reads nothing there, whatever the
     /// computed apex: stuck at each width read. Past ε the walls are none of
-    /// that pose's lines, so it reads no line at the apex, and no other
-    /// chart reads the corner (in each wall's own pose one wall is a line
-    /// and the other a curve meeting it at a vertex shared alone): stuck at
-    /// each width read again, by no pole. The row asserts which reason
-    /// holds at each `delta`, at each ε row. Red if the pose's pole is read
-    /// off the vertex's own point: then every turned pie within ε is
-    /// `Local`, its apex decided off the axis.
+    /// that pose's lines, so it reads no line at the apex. Either way the
+    /// apex is read in a wall's own pose, where one wall is a line and the
+    /// other a curve meeting it at a vertex shared alone, never in the cap
+    /// circle's: presented at each width short of the cap circle, `Local`
+    /// at the width that reaches it. The row asserts which reason holds for
+    /// the cap's pose at each `delta`, at each ε row. Red if the pose's
+    /// pole is read off the vertex's own point (the cap's pose then reads
+    /// its lines within ε as no meridians), or if a cell is presented in the
+    /// cap's pose.
     #[test]
-    fn a_pies_apex_a_rounding_off_a_poses_pole_is_stuck_in_every_cell() {
+    fn a_pies_apex_a_rounding_off_a_poses_pole_is_read_off_that_pole() {
         let apex = vertex(2);
-        let stuck = Some(Err(Unpresented::Structural(Stuck::Vertices(vec![apex]))));
         for delta in [0.0, 1e-15, 1e-13, 1e-11, 1e-9, 1e-6] {
             let b = pie_turned(1.1, 0.3, delta);
             let face_poses = FacePoses::default();
@@ -61436,9 +61677,16 @@ mod posed_rows {
             for w in [0.9, 0.1, 1e-3, 1e-6] {
                 assert_eq!(
                     at_apex(&b, w, (&[], &[apex])),
-                    stuck,
+                    Some(if w >= 0.6 {
+                        Err(Unpresented::Local(None))
+                    } else {
+                        Ok(())
+                    }),
                     "turned {delta}, half-width {w}"
                 );
+                if w < 0.6 {
+                    off_the_cap_pose(&b, w, &format!("turned {delta}, half-width {w}"));
+                }
             }
         }
     }
@@ -62954,14 +63202,18 @@ mod posed_rows {
     /// east or west, rising or falling, in both loop senses, in a cell
     /// about the vertex, asked with the meridian shared and with the
     /// vertex alone. A reflex corner is
-    /// presented by no chart; each convex one is presented, by the
-    /// meridian's face side, wherever the meridian is shared. Red, a reflex
-    /// corner presented, if the circle's rate on the azimuth is read with
-    /// the wrong sign.
+    /// presented by no chart, typed `Structural` at the vertex where the
+    /// vertex is shared alone; each convex one is presented, by the
+    /// meridian's face side, wherever the meridian is shared, and as its
+    /// quadrant on the stored chart, its corner the zero, where the vertex
+    /// is shared alone ([`present_vertex_corner`] on a sphere). Red, a
+    /// reflex corner presented, if the circle's rate on the azimuth is read
+    /// with the wrong sign; red, a convex corner at a vertex alone not
+    /// presented, if the sphere's chart is not read as a quadrant's.
     #[test]
     fn a_spheres_meridian_corner_is_read_where_convex_and_never_where_reflex() {
         let s = sphere();
-        let mut convex_read = 0;
+        let (mut convex_read, mut convex_alone) = (0, 0);
         for (phi, lat) in [(0.7, 0.2), (0.0, -0.4), (2.0, 1.3), (-3.1, 0.5)] {
             for de in [1.0, -1.0] {
                 for dn in [0.4, -0.4] {
@@ -62981,8 +63233,24 @@ mod posed_rows {
                                  sharing {shared:?}"
                             );
                             let got = posed(&s, &b, cell, (shared, &[vertex(1)]));
-                            if !convex {
+                            if !convex && shared.is_empty() {
+                                assert_eq!(
+                                    got.err(),
+                                    Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                                    "a reflex corner, {what}"
+                                );
+                            } else if !convex {
                                 assert!(got.is_err(), "a reflex corner, {what}: {got:?}");
+                            } else if shared.is_empty() {
+                                match got {
+                                    Ok((Zero::Point(Side::XLo, Side::YLo, v), .., axis))
+                                        if v == vertex(1) =>
+                                    {
+                                        assert_eq!(axis.to_array(), [0.0, 0.0, 1.0], "{what}");
+                                        convex_alone += 1;
+                                    }
+                                    other => panic!("a convex corner alone, {what}: {other:?}"),
+                                }
                             } else if shared == [0] {
                                 match got {
                                     Ok((Zero::Side(side, along), ..)) if side == face => {
@@ -62998,6 +63266,200 @@ mod posed_rows {
             }
         }
         assert_eq!(convex_read, 4 * 2 * 2, "every convex corner read");
+        assert_eq!(convex_alone, 4 * 2 * 2, "every convex corner alone read");
+    }
+
+    /// **A cell holding a sphere corner's vertex and none of its face is
+    /// read as its quadrant at the vertex, never as a piece off it**
+    /// ([`quadrant`]): [`meridian_corner`] on the azimuth's seam (`u = 0`),
+    /// its face west of the meridian, across the seam at `u` a hair under a
+    /// turn, read at the vertex alone. The cell east of the meridian holds
+    /// the vertex and none of the face, and is presented as the quadrant at
+    /// the vertex, its corner the zero, as the cell on the face's side is:
+    /// `R ∩ Q` holds the face's part of each, which is empty in the first.
+    /// A reading as loose as the cylinder's across its periodic axis, not a
+    /// vacuity. Red if either is presented by a piece whose zero is off the
+    /// vertex.
+    #[test]
+    fn a_cell_holding_a_sphere_corners_vertex_and_none_of_its_face_is_its_quadrant() {
+        let lat = 0.3;
+        let b = meridian_corner(0.0, lat, (1.0, 0.4), geom_brep::FaceSense::ALONG);
+        let v = (lat - 0.02, lat + 0.03);
+        for (u, what) in [
+            ((0.0, 0.02), "east of the meridian, off the face"),
+            (
+                (TURN - 0.03, TURN),
+                "west of it, on the face's side across the seam",
+            ),
+        ] {
+            let got = posed(&sphere(), &b, (u, v), (&[], &[vertex(1)]));
+            assert!(
+                matches!(got, Ok((Zero::Point(Side::XLo, Side::YLo, at), ..)) if at == vertex(1)),
+                "{what}: {got:?}"
+            );
+        }
+    }
+
+    /// **A sphere corner of two great circles a band apart at their
+    /// vertex is one line of the circle's pose, and is left `Local`**
+    /// ([`unread_corners`], [`lines`]): [`meridian_corner`] with its great
+    /// circle leaving the vertex `1e-12` off the meridian's heading, read
+    /// at the vertex alone. The circle's pose lifts the meridian onto its
+    /// own equator (`v` held at zero within the band), so there both walls
+    /// are one coordinate line and the corner is credited as read. No
+    /// quadrant presents the cell, and the corner is typed `Local`, not
+    /// `Structural`. Red if the cell is presented as a quadrant, or typed
+    /// `Structural`.
+    #[test]
+    fn two_great_circles_a_band_apart_at_a_sphere_corner_are_one_line_of_their_pose_and_left_local()
+    {
+        let (phi, lat) = (0.7, 0.2);
+        let b = meridian_corner(phi, lat, (1e-12, -1.0), geom_brep::FaceSense::ALONG);
+        let cell = ((phi - 0.03, phi + 0.02), (lat - 0.02, lat + 0.03));
+        assert_eq!(
+            posed(&sphere(), &b, cell, (&[], &[vertex(1)])).err(),
+            Some(Unpresented::Local(None)),
+            "one line of the circle's pose"
+        );
+    }
+
+    /// **A sphere's quadrant is not read where its reach reaches a pole**
+    /// ([`chart_regular`] in [`quadrant`]): [`meridian_corner`]'s convex
+    /// corner a hair north of the south pole, its walls leaving north, read
+    /// at the vertex alone, on the stored chart ([`present_chart`]). The cell
+    /// short of the pole is presented as its quadrant; the same cell down to
+    /// the pole, which holds no vertex there for [`reach_holds_only`] to
+    /// refuse, is left to a smaller cell. (The circle's own pose, whose
+    /// chart is regular there, presents it: [`present`] asks the poses.)
+    /// Red, presented, with the guard off.
+    #[test]
+    fn a_spheres_quadrant_reaching_its_pole_is_not_read() {
+        use core::f64::consts::FRAC_PI_2;
+        let (phi, lat) = (0.7, -1.45);
+        let b = meridian_corner(phi, lat, (1.0, -0.4), geom_brep::FaceSense::ALONG);
+        let u = (phi - 0.03, phi + 0.02);
+        let s = sphere();
+        let stored = |cell: ((f64, f64), (f64, f64))| {
+            let (local, ball) = reach(&s, &b, cell);
+            let piece = Piece {
+                face: face(1),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: cell.0,
+                v: cell.1,
+                local: &local,
+                ball,
+            };
+            present_chart(&piece, &[], &[vertex(1)], band()).map(|p| match p {
+                Presentation::Of(q) => Some(q.zero.clone()),
+                _ => None,
+            })
+        };
+        assert!(
+            matches!(
+                stored((u, (lat - 0.02, lat + 0.03))),
+                Ok(Some(Zero::Point(Side::XLo, Side::YLo, v))) if v == vertex(1)
+            ),
+            "short of the pole"
+        );
+        assert_eq!(
+            stored((u, (-FRAC_PI_2, lat + 0.03))).err(),
+            Some(Unpresented::Local(None)),
+            "down to the pole"
+        );
+    }
+
+    /// [`meridian_corner`]'s `b` with its edges and its vertices 2 and 4
+    /// keyed `off` on: a second face sharing vertex 1 alone.
+    fn rekeyed(mut b: Boundary, off: u64) -> Boundary {
+        let key = |v: VertexKey| {
+            [2, 4]
+                .into_iter()
+                .find(|&n| v == vertex(n))
+                .map_or(v, |n| vertex(n + off))
+        };
+        for (k, rim) in b.edges.iter_mut().enumerate() {
+            rim.key = edge(k as u64 + 1 + off);
+            rim.ends = rim.ends.map(key);
+        }
+        b.vertices = b.vertices.into_iter().map(|(v, p)| (key(v), p)).collect();
+        b.with_runs()
+    }
+
+    /// **Two sphere corners at a vertex they share alone are never
+    /// certified where their sectors meet** ([`certify_pair_in`] over
+    /// [`present_vertex_corner`]): [`meridian_corner`]'s convex corner at
+    /// `(0.7, 0.2)` against a second face on the same sphere, its corner
+    /// at the same vertex, west of the meridian with its great circle
+    /// arriving the other way (the two sectors overlapping about the
+    /// meridian's heading), and against one east of the meridian (the two
+    /// sharing the meridian's heading). Both pairs lie on one carrier
+    /// through a common sector or ray at the vertex, so no separator parts
+    /// them strictly: neither is certified, each read (split, or refused
+    /// uncertified), not refused for want of tier 3's facts. It holds the
+    /// reading to "never certified" only: a corner read on the wrong side
+    /// is refused, not certified, so it does not go red on that. The
+    /// certifying side is the oblique trihedron's fillet
+    /// (`sweep general_circle_octant_dual`, `m5_pr12_fix_pass` f4), a plane
+    /// against a corner sphere opposite it at the vertex.
+    #[test]
+    fn two_sphere_corners_whose_sectors_meet_at_a_vertex_alone_are_not_certified() {
+        let s = sphere();
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let (phi, lat) = (0.7, 0.2);
+        let cell = ((phi - 0.03, phi + 0.02), (lat - 0.02, lat + 0.03));
+        fn piece<'a>(
+            s: &'a Surface<Interval>,
+            b: &'a Boundary,
+            n: u64,
+            (local, ball): (&'a Local, Ball),
+            (u, v): ((f64, f64), (f64, f64)),
+        ) -> Piece<'a> {
+            Piece {
+                face: face(n),
+                surface: s,
+                whole: false,
+                boundary: b,
+                u,
+                v,
+                local,
+                ball,
+            }
+        }
+        let a = meridian_corner(phi, lat, (1.0, 0.4), geom_brep::FaceSense::ALONG).with_runs();
+        let (la, ba) = reach(&s, &a, cell);
+        for (other, what) in [
+            (
+                meridian_corner(phi, lat, (1.0, -0.4), geom_brep::FaceSense::ALONG),
+                "overlapping west of the meridian",
+            ),
+            (
+                meridian_corner(phi, lat, (-1.0, 0.4), geom_brep::FaceSense::AGAINST),
+                "east of the meridian, beside it",
+            ),
+        ] {
+            let other = rekeyed(other, 10);
+            let (lo, bo) = reach(&s, &other, cell);
+            let got = certify_pair(
+                &piece(&s, &a, 1, (&la, ba), cell),
+                &piece(&s, &other, 2, (&lo, bo), cell),
+                &near,
+                band(),
+            );
+            // Read, with tier 3's facts on both faces, not refused for
+            // want of them.
+            assert!(
+                matches!(
+                    got,
+                    Outcome::Split { .. } | Outcome::Refuse(EngineRefusal::Uncertified { .. })
+                ),
+                "{what}: {got:?}"
+            );
+        }
     }
 
     /// **A sphere's parallel corner is read across the azimuth's cut, on

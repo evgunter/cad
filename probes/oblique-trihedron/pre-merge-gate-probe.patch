@@ -1,0 +1,59 @@
+diff --git a/crates/sweep/tests/general_circle_octant_dual.rs b/crates/sweep/tests/general_circle_octant_dual.rs
+index a6d0fe0430..3d765c7f34 100644
+--- a/crates/sweep/tests/general_circle_octant_dual.rs
++++ b/crates/sweep/tests/general_circle_octant_dual.rs
+@@ -96,6 +96,14 @@ fn the_oblique_trihedron_fillets_at_the_dual_scalar() {
+         Tol::witness(),
+     )
+     .expect("the oblique trihedron fillets at a dual");
++    for (vk, pt) in f.body.vertex_points() {
++        use geom_core::Bounds as _;
++        let (x, y, z) = (pt.x.lo(), pt.y.lo(), pt.z.lo());
++        if (x - 0.76741).abs() < 0.01 && (y - 0.08).abs() < 0.01 && z.abs() < 0.01 {
++            let faces = f.body.faces_of_vertex(vk).unwrap_or_default();
++            eprintln!("VTX {vk:?} at ({x}, {y}, {z}) faces {:?}", faces.iter().map(|&fk| (fk, topo::query::face_surface_kind(&f.body, fk))).collect::<Vec<_>>());
++        }
++    }
+     let mut projected = 0;
+     for &corner in &f.corner_faces {
+         let face = f.body.get_face(corner).unwrap();
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 23f1ce52fa..40bc07cdfd 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -9711,13 +9711,23 @@ fn unread_corners(
+                     || beside_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
+                     || far_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
+             };
+-            on_shared(&v)
++            let out = on_shared(&v)
+                 && at_v.len() > 1
+                 && at_v.iter().any(curved)
+                 && !reads(piece.surface, b, piece.whole)
+                 && poses
+                     .iter()
+-                    .all(|p| at_its_pole(p.boundary, &at_v) || !reads(p.surface, p.boundary, false))
++                    .all(|p| at_its_pole(p.boundary, &at_v) || !reads(p.surface, p.boundary, false));
++            if std::env::var_os("PROBE_OT").is_some() && matches!(piece.surface, Surface::Sphere { .. }) && at_v.len() > 1 && at_v.iter().any(curved) && on_shared(&v) {
++                eprintln!("UC face {:?} v {v:?} out={out} at_v={at_v:?} surf={}", piece.face, format!("{:?}", piece.surface).chars().take(200).collect::<String>());
++                for &w in &at_v {
++                    if let Some(e) = b.edges.get(w) {
++                        eprintln!("   wall {w} key {:?} ends {:?} curved={} uses={:?}", e.key, e.ends, is_curved(piece.surface, e), e.uses.iter().map(|u| (u.plus, u.image, u.iso)).collect::<Vec<_>>());
++                    }
++                }
++                eprintln!("   own: lines={} corner={} beside={} far={}", lines(b, &at_v), corner_read(piece.surface, b, piece.whole, &at_v, near_edges, near_vertices, v, band), beside_read(piece.surface, b, piece.whole, &at_v, near_edges, near_vertices, v, band), far_read(piece.surface, b, piece.whole, &at_v, near_edges, near_vertices, v, band));
++            }
++            out
+         })
+         .collect()
+ }
+@@ -19753,6 +19763,9 @@ fn first_order(
+     let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
+     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
+     let seamed = || seam_parted(x, y, (&px, &py), &classes, extent, band);
++    if std::env::var_os("PROBE_OT").is_some() && [format!("{:?}", x.face), format!("{:?}", y.face)].iter().any(|f| f == "FaceKey(14v7)") && [format!("{:?}", x.face), format!("{:?}", y.face)].iter().any(|f| f == "FaceKey(7v1)") {
++        eprintln!("FO {:?}x{:?} px_ok={} py_ok={} px_err={:?} py_err={:?} near={:?}", x.face, y.face, px.is_ok(), py.is_ok(), px.as_ref().err(), py.as_ref().err(), near.vertices);
++    }
+     let (Ok(px), Ok(py)) = (&px, &py) else {
+         if notched() {
+             return Outcome::Certified { corner: true };
