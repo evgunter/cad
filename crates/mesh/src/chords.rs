@@ -1661,7 +1661,7 @@ pub(crate) mod tests {
     /// vertex `1.4·10⁻⁶` from the first's face, inside the band
     /// (`bool_vertex_face_side`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
     /// edge's azimuth period `1.25·10⁻¹²` from a full turn, inside the
-    /// band (`pcurve_azimuth_period`,
+    /// band (`geom_brep::ProjectedRead::AzimuthPeriod`,
     /// `work/pcert/azimuth-period-gate-escalates-between-two-pass-readings.md`);
     /// at ε `10⁻⁹`, `d = 10⁻⁴` unspun reads a section edge inside the band
     /// of its partner over its whole span (`curve_face_departure`,
@@ -1690,7 +1690,7 @@ pub(crate) mod tests {
         let refused = if d <= 1e-6 && at_row(eps, &[1e-6]) {
             Some("bool_vertex_face_side")
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-12]) {
-            Some("pcurve_azimuth_period")
+            Some(geom_brep::ProjectedRead::AzimuthPeriod.key())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
             Some("curve_face_departure")
         } else {

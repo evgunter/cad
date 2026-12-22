@@ -167,7 +167,7 @@ fn the_odd_edge_with_one_pair_edge_chamfers_at_its_closed_form() {
 /// fixture's trigonometry being a hair wider than the band's zero. The
 /// same edge's pair mitre escalates at this same site, so it is the
 /// fixture's, not the rule's; the all-three corner escalates there too,
-/// at another site (`mixed host arc mef`, `carrier_matches_mapped_source`).
+/// at another site (`mixed host arc mef`, `geom_brep::CertifyRead::MappedSource`).
 /// Filed as
 /// `work/band/an-odd-plus-one-chamfer-at-an-inset-120-degree-corner-escalates-at-the-tightest-interval.md`.
 fn assert_endpoint_escalation<T: Scalar>(what: &str, got: Result<Blended<T>, BlendError>) {
@@ -175,7 +175,7 @@ fn assert_endpoint_escalation<T: Scalar>(what: &str, got: Result<Blended<T>, Ble
     assert!(
         text.contains("trimline mef")
             && text.contains("Escalated { check: EndpointEnd")
-            && text.contains("carrier_endpoint_end"),
+            && text.contains(geom_brep::CertifyRead::EndpointEnd.key()),
         "{what}: at Interval at ε 1e-12 the trimline's endpoint escalates, got {text}"
     );
 }

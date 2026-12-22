@@ -167,8 +167,8 @@
 //!   rows' stored readings of that vertex along the line, and across
 //!   it, the hull of the two rows' held values. Nothing compares them;
 //!   two certified checks bound them: each row's envelope
-//!   (`pcurve_envelope`, within ε of its carrier over its span) and the
-//!   edge certificate's end pins (`carrier_endpoint_start` / `_end`,
+//!   (`geom_brep::EnvelopeRead::Envelope`, within ε of its carrier over its span) and the
+//!   edge certificate's end pins (`geom_brep::CertifyRead::EndpointStart` / `_end`,
 //!   within ε of the vertex), so the two readings map within `4ε` of
 //!   one another in metres. The same bound is what a cover reader leans
 //!   on where an image stops short of its corner ([`Use::image`]): the

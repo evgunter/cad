@@ -179,7 +179,7 @@ fn the_interval_route_escalates_with_a_legible_enclosure_at_any_process_eps() {
 ///
 /// The full turn is not in the list: over a rung-3 chain carrier its
 /// map residual at the interval scalar reaches the 1e-12 band (sample
-/// 6, `pcurve_map_residual`) before the hull limb is read, so it
+/// 6, `geom_brep::EnvelopeRead::MapResidual`) before the hull limb is read, so it
 /// measures that check rather than this one.
 #[test]
 fn the_interval_route_certifies_every_arc_at_a_1e_12_band() {
@@ -203,7 +203,7 @@ fn a_structural_tube_refusal_reports_an_honest_typed_shape() {
     // extent ≈ the arc's control-net diameter; the ladder is empty once
     // `extent/8 < 8·ε`, i.e. extent < 64·ε = 6.4e-5 m here. The radius
     // also has to keep the arc's METRE span above ε, or the earlier
-    // `pcurve_interval_meter` check answers first — 1e-5 m clears both.
+    // `geom_brep::PcurveInterval::Meter` check answers first — 1e-5 m clears both.
     let err = certify_at::<f64>(1.0e-5, ARC, loose_band())
         .expect_err("a 10-micron arc has no certifiable uniqueness tube at a 1e-6 band");
     assert!(

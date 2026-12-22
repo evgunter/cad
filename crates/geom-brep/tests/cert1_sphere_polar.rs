@@ -193,7 +193,7 @@ fn a_multi_wrap_span_is_refused_at_the_parse() {
 /// knob the rows below turn against the run's own band. The step is
 /// a meridian edge of span `dv`, which is how the certified world
 /// states a step ABOVE the band; inside the band that edge is one
-/// certification refuses as not forward (`interval_span_forward`,
+/// certification refuses as not forward (`geom_brep::IntervalSpan::Forward`,
 /// re-decided at the parse as `props_meridian_span_forward`), and the
 /// step is stated as [`near_polar_two_level_row`] instead.
 fn near_polar_staircase(v0: f64, v1: f64, v2: f64) -> Vec<LoopEdge<f64>> {

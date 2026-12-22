@@ -85,7 +85,7 @@ const KNOWN_NONLINEAR: &[&str] = &[
 
 /// Predicates whose DECISION COUNT may differ between the twins.
 /// EMPTY since the F3 fix: the only entry was
-/// `witness_at_mid_parameter`, whose 102-vs-103 mismatch was not its
+/// `geom_brep::CertifyRead::WitnessAtMid`, whose 102-vs-103 mismatch was not its
 /// own — it was the volume backstop's bypassed decisions riding under
 /// its name (module docs). With the bypass routed through the funnel,
 /// every predicate's twin counts must match, and a mismatch is a

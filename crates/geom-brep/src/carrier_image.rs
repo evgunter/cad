@@ -109,6 +109,17 @@ use geom_core::{Band, Bounds, Decide, Point2, Point3};
 
 use crate::edge_nurbs::CarrierDomainRefusal;
 
+geom_core::decisions! {
+    /// A point's foot on a wall, where its search stopped: whether it is
+    /// stationary.
+    pub enum WallFoot {
+        /// For an edge's point against its chart.
+        Chart,
+        /// For the carrier image's own reads of the wall.
+        Image,
+    }
+}
+
 /// The image's least degree. A carrier of a higher degree is imaged at
 /// its own.
 pub(crate) const IMAGE_DEGREE: usize = 3;
@@ -470,7 +481,7 @@ where
 {
     let run = wall.project_from_seed(read.point(at), u, v);
     let last = run.best.map_or(f64::NAN, |best| mid(best.distance));
-    wall_foot(band, IMAGE_FOOT)(run)
+    wall_foot(band, WallFoot::Image)(run)
         .map(|foot| Foot {
             at,
             uv: Point2::new(foot.u, foot.v),
@@ -492,9 +503,9 @@ where
 /// default band, between its zero and its escalation). A best iterate on
 /// a side whose distance falls into the rectangle, or whose free residual
 /// is not zero, is no foot.
-pub(crate) fn wall_foot<T: Decide>(
+pub(crate) fn wall_foot<N: geom_core::decision::Names, T: Decide>(
     band: Band,
-    row: &'static str,
+    row: N,
 ) -> impl Fn(geom::SurfaceProjectionRun<T>) -> Option<geom::SurfaceProjection<T>> {
     move |run| {
         crate::stopped_foot::foot_pressed(run, band, row)
@@ -503,9 +514,6 @@ pub(crate) fn wall_foot<T: Decide>(
     }
 }
 
-/// The row the image's own reads of the wall's runs are decided under
-/// ([`wall_foot`]).
-const IMAGE_FOOT: &str = "carrier_image_foot";
 
 // bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
 // bracket's middle, the f64 structure every helper of carrier_image reads; decides nothing
@@ -1113,7 +1121,7 @@ where
         last_distance,
     };
     let found = wall
-        .invert_within(p, band.escalate(), wall_foot(band, IMAGE_FOOT))
+        .invert_within(p, band.escalate(), wall_foot(band, WallFoot::Image))
         .map_err(|_| unsettled(f64::NAN))?;
     // A stretch of the wall within the band that the inversion read no
     // foot in: the feet it answered may not be all of them.
@@ -1198,7 +1206,7 @@ where
             continue;
         };
         let Some(reached) =
-            wall_foot(band, IMAGE_FOOT)(wall.project_from_seed(read.point(at), across.x, across.y))
+            wall_foot(band, WallFoot::Image)(wall.project_from_seed(read.point(at), across.x, across.y))
         else {
             continue;
         };
@@ -1231,7 +1239,7 @@ where
     }
     // The foot reached is folded in below whether or not the search at
     // its own distance holds it.
-    match wall.invert_within(p, reached, wall_foot(band, IMAGE_FOOT)) {
+    match wall.invert_within(p, reached, wall_foot(band, WallFoot::Image)) {
         Ok(found) if found.unsettled.is_empty() => found
             .feet
             .iter()
@@ -1255,7 +1263,7 @@ fn off_every_sheet<T>(read: &Read<'_, T>, wall: &NurbsSurface<T>, band: Band, at
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    wall.invert_within(read.point(at), band.escalate(), wall_foot(band, IMAGE_FOOT))
+    wall.invert_within(read.point(at), band.escalate(), wall_foot(band, WallFoot::Image))
         .is_ok_and(|found| found.feet.is_empty() && found.unsettled.is_empty())
 }
 
@@ -1502,7 +1510,7 @@ where
             let found = wall.invert_within(
                 read.point(stop.at),
                 band.escalate(),
-                wall_foot(band, IMAGE_FOOT),
+                wall_foot(band, WallFoot::Image),
             );
             let lost_to_a_sheet = found.as_ref().map_or(true, |found| !found.feet.is_empty());
             let every_sheet = found.is_ok_and(|found| found.unsettled.is_empty());

@@ -14,7 +14,7 @@
 //!
 //! - a seam's pick (`pcurve_iso_wall_seam`) shows no column, and the
 //!   seam takes its `General` image;
-//! - a rim's pick (`pcurve_iso_arc_row_direction`) shows no row, and the
+//! - a rim's pick (`geom_brep::IsoImageRead::ArcRowDirection`) shows no row, and the
 //!   rim takes its `General` image too; moved past the band, it ends off
 //!   the chart, as the wall's incidence read.
 

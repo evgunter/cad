@@ -212,7 +212,7 @@ pub(super) fn certifies_projected(
 }
 
 /// [`certifies_projected`], or `None` where `pin` names the margin band
-/// its `Interval` certificate is pinned to escalate `pcurve_envelope` in
+/// its `Interval` certificate is pinned to escalate `EnvelopeRead::Envelope` in
 /// at ε 1e-12 ([`super::frame_cost`]).
 pub(super) fn certifies_projected_at(
     what: &str,
@@ -250,7 +250,7 @@ pub(super) fn certifies_projected_at(
     ) {
         (Err(e), Some(band)) if super::frame_cost::envelope_escalates(&e, band) => return None,
         (got, Some(band)) => panic!(
-            "{what}: pinned to escalate pcurve_envelope in {band:?} at Interval at ε 1e-12: {:?}",
+            "{what}: pinned to escalate geom_brep::EnvelopeRead::Envelope in {band:?} at Interval at ε 1e-12: {:?}",
             got.map(|_| ())
         ),
         (got, None) => got.unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}")),

@@ -1,6 +1,6 @@
 //! **A sphere meridian span past the winding bound refuses at the
 //! parse** (issue 1601). Certification bounds every edge's stored
-//! span `0 < Δt ≤ τ` (`interval_span_winding`, banded at the linear
+//! span `0 < Δt ≤ τ` (`geom_brep::IntervalSpan::Winding`, banded at the linear
 //! band with the carrier radius as the lever), and the closed form's
 //! pole fold rests on that bound: its membership test has an empty
 //! zero set only while the span is at most a period. A span the
@@ -203,7 +203,7 @@ fn every_saturated_span_of_the_review_sweep_refuses() {
 }
 
 /// **The forward half of the bound, at every consumer.** Certification
-/// bounds a span from below too (`interval_span_forward`: `Δt`
+/// bounds a span from below too (`geom_brep::IntervalSpan::Forward`: `Δt`
 /// definitely positive, else `IntervalNotForward`), and a decide on
 /// the headroom `τ − Δt` alone cannot see a REVERSED span — stored
 /// `[3π, 0]` has headroom `τ + 3π`, definitely `Positive`, and would
@@ -240,7 +240,7 @@ fn a_reversed_span_refuses_at_every_consumer() {
 // ---------------------------------------------------------------------
 
 /// **The bound is decided at certification's band, with certification's
-/// dispositions.** `interval_span_winding` passes `Zero` and
+/// dispositions.** `geom_brep::IntervalSpan::Winding` passes `Zero` and
 /// `Positive` headroom and escalates the indeterminate band, so a
 /// certified edge's span exceeds τ by at most `zero/R` radians; this
 /// decide admits exactly what certification admits, escalates where it
@@ -384,7 +384,7 @@ fn disp<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> Disp {
 /// verbatim: headroom `(τ − Δt)·r`, `Zero | Positive` admit.
 fn certification_disp<T: Decide>(t0: T, t1: T, radius: T, bd: Band) -> Disp {
     let headroom = Margin::metered(T::tau() - (t1 - t0), geom_core::InfSpeed::new(radius));
-    match decide("interval_span_winding", headroom, bd) {
+    match decide(geom_brep::IntervalSpan::Winding, headroom, bd) {
         Ok(Sign::Positive | Sign::Zero) => Disp::Admit,
         Ok(Sign::Negative) => Disp::Refuse,
         Err(_) => Disp::Escalate,

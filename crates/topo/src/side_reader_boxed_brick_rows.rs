@@ -11,7 +11,7 @@
 //!
 //! No door builds a brick whose side differs across its box: such a box
 //! holds a member with a cap on its twin, and the edge between the caps
-//! refuses its own span there (`interval_span_forward`).
+//! refuses its own span there (`geom_brep::IntervalSpan::Forward`).
 
 #![allow(clippy::expect_used, clippy::panic)]
 

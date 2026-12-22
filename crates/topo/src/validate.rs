@@ -15314,7 +15314,7 @@ mod tests {
             Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band,
-                predicate: Some("pcurve_sphere_chart_incident"),
+                predicate: Some(geom_brep::ChartIncidence::Sphere.key()),
                 terminal_sliver: false,
             },
         ));
@@ -15436,7 +15436,7 @@ mod tests {
                     Indeterminate {
                         margin: MarginDiag::value(5e-9),
                         band,
-                        predicate: Some("pcurve_sphere_chart_incident"),
+                        predicate: Some(geom_brep::ChartIncidence::Sphere.key()),
                         terminal_sliver: false,
                     },
                 )),
@@ -21507,7 +21507,7 @@ mod offset_fit_door_rows {
             source: Indeterminate {
                 margin,
                 band,
-                predicate: Some(meter.predicate()),
+                predicate: Some(meter.key()),
                 terminal_sliver: false,
             },
         };

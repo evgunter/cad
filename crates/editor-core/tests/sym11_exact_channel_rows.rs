@@ -40,7 +40,7 @@ use crate::m10_9_pins_interval::measured_studies;
 /// The plate and the annulus refuse nowhere the bisection reaches, and
 /// replay whole at [`PAST_NO_CEILING`]. The link replays whole too:
 /// rule H proves the extrude's attachment gate
-/// (`carrier_matches_mapped_source`) it stopped at. The bracket's and
+/// (`geom_brep::CertifyRead::MappedSource`) it stopped at. The bracket's and
 /// the pad's over-band span readings (`profile::Gate::ArcSpan`, `profile::Gate::LineSpan`) are
 /// settled by the segments' ends, which lie on the other carrier, so
 /// the bracket and the pad replay whole.

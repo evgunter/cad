@@ -24,6 +24,7 @@ test_utils::gated_to![
     "crates/geom/src/azimuth.rs",
 ];
 
+use crate::pcurve_cache::EnvelopeRead;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod projected;
@@ -1042,7 +1043,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     });
     let turn_in_band = matches!(
         decide(
-            "pcurve_envelope_term",
+            EnvelopeRead::Term,
             Margin::of(arm_u.to_meters(PI)),
             band()
         ),
@@ -1055,7 +1056,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
         assert!(
             !matches!(
                 decide(
-                    "pcurve_envelope_term",
+                    EnvelopeRead::Term,
                     Margin::of(terms.0[EnvelopeTerm::FidelityU.slot()]),
                     band()
                 ),
@@ -1654,7 +1655,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
     let fidelity = terms.0[EnvelopeTerm::FidelityU.slot()];
     assert!(
         matches!(
-            decide("pcurve_envelope_term", Margin::of(fidelity), band()),
+            decide(EnvelopeRead::Term, Margin::of(fidelity), band()),
             Ok(Sign::Zero)
         ),
         "the lift of a rim of radius {small:e} reads {fidelity:e}, within the zero band"

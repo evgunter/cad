@@ -7837,7 +7837,7 @@ mod of_join_rows {
         Indeterminate {
             margin: MarginDiag::value(1.2e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("carrier_endpoint_end"),
+            predicate: Some(geom_brep::CertifyRead::EndpointEnd.key()),
             terminal_sliver: false,
         }
     }

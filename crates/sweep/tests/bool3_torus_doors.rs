@@ -673,7 +673,7 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 /// (`injective`, `slit`, `reduce`, `row_contact`, `chart_region`). The tube
 /// `r` is not watched: it is the radius of the torus's own meridian
 /// circles, which every reading of those circles' geometry classifies
-/// (`pcurve_torus_chart_axial`). A decision of
+/// (`geom_brep::ChartClass::TorusAxial`). A decision of
 /// the tube alone is caught only where it keeps the tube's row
 /// (`geom::RadiusMint::TorusTube`, the name check); under any other name it
 /// escapes this row, a gap no row here closes. `dihedral_arm` reads the

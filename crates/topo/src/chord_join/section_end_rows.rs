@@ -84,7 +84,7 @@ fn cause() -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(1.2 * EPS),
         band: band(),
-        predicate: Some("carrier_endpoint_end"),
+        predicate: Some(geom_brep::CertifyRead::EndpointEnd.key()),
         terminal_sliver: false,
     }
 }

@@ -1956,7 +1956,7 @@ mod curved_section_rows {
         let (sweep, eps) = (sweep_in_z0(band(), tol), tol.eps());
         // A far arc is an edge only where its points' spacing, about
         // `u·far`, is under ε: past that its certification refuses it
-        // (`carrier_matches_mapped_source`), from `far = 1e4` at 1e-12.
+        // (`geom_brep::CertifyRead::MappedSource`), from `far = 1e4` at 1e-12.
         let fars = if eps < 1.0e-9 {
             [1.0e3, 2.0e3, 4.0e3]
         } else {
@@ -2032,7 +2032,7 @@ mod curved_section_rows {
         let sweep = sweep_in_z0(Band::new(1.0e-300, 1.0e300).unwrap(), tol);
         let mut poses = Poses(0x9e37_79b9_7f4a_7c15);
         // Past these an arc's own certification refuses it
-        // (`carrier_matches_mapped_source`).
+        // (`geom_brep::CertifyRead::MappedSource`).
         let fars: &[f64] = if eps < 1.0e-9 {
             &[1.0e2, 3.0e2, 1.0e3]
         } else {

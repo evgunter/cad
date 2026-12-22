@@ -193,7 +193,7 @@ fn a_point_replay_states_the_witnesss_vector_on_curved_documents_row() {
 /// the replay, its `props_cone_*` among them.
 ///
 /// The whole vectors are not held equal: they part on the count of
-/// `pcurve_projected_lever` rounds, at both scalars' own revolve
+/// `geom_brep::ProjectedRead::Lever` rounds, at both scalars' own revolve
 /// (`work/isotail/limb-2-logs-other-decisions-at-an-enclosure-scalar-than-at-the-witness`).
 ///
 /// Red with the lifted pass logged: the witness's counts are the

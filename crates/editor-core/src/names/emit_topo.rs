@@ -4415,7 +4415,7 @@ impl<T: Decide> Track<T> {
     /// from the first, the second comes before the third. The two
     /// stretches compared differ by a quarter of `other`'s length in
     /// metres. Certification refuses an edge whose span is under the
-    /// escalate band (`interval_span_forward`), so that quarter is at
+    /// escalate band (`geom_brep::IntervalSpan::Forward`), so that quarter is at
     /// least a quarter of the escalate band, K/4 zero bands: for an edge
     /// under four escalate bands long the verdict may escalate, and at an
     /// ambiguity factor K ≤ 4 (any finite K > 1 is accepted) it may

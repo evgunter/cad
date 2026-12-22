@@ -1705,7 +1705,7 @@ fn apex_nappe<T: Decide>(
 /// no chart margin: it follows from two certified bounds. Each row's
 /// envelope bounds `|S(P(t)) − C(t)| ≤ ε` over its whole span (check 4,
 /// `geom_brep::PcurveCache`), and the edge certificate pins each
-/// carrier's ends to its vertices within ε (`carrier_endpoint_start` /
+/// carrier's ends to its vertices within ε (`geom_brep::CertifyRead::EndpointStart` /
 /// `_end`), so the two chart ends of a joint map within `4ε` of each
 /// other. On the lift decided here (the image or its twin, `|Δu| ≤ π`),
 /// `sin(x/2) ≥ x/π` turns that into `r·|Δu| ≤ 2π·ε` and `|Δv| ≤ 4ε` on

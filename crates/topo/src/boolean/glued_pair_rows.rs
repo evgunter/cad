@@ -234,7 +234,7 @@ fn a_fold_given_two_zeros_whose_ends_stand_in_band_keeps_the_record_that_holds_a
     let ball = 0.5 * 10f64.sqrt();
     assert!(
         crate::validate::decide(
-            "carrier_plane_reach",
+            geom_brep::CarrierEqRead::PlaneReach,
             Margin::of(
                 0.5 * s.abs()
                     + Margin::levered(

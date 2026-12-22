@@ -1,7 +1,7 @@
 //! **A rim span, and a torus single-edge meridian span, past the
 //! winding bound refuse typed at every consumer.** Certification
 //! bounds every edge's stored span `0 < Δt ≤ τ`
-//! (`interval_span_forward`, `interval_span_winding`, at the linear
+//! (`geom_brep::IntervalSpan::Forward`, `geom_brep::IntervalSpan::Winding`, at the linear
 //! band with the carrier radius as the lever), and every closed form
 //! that reads a span rests on that bound. A loop built without a body
 //! (`LoopEdge::hand_built`) can state any span, so the parse decides

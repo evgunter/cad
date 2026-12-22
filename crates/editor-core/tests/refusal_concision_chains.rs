@@ -3521,7 +3521,7 @@ fn meter_escalations(curvature: &str) -> Vec<(&'static str, geom_brep::OffsetFit
             source: Indeterminate {
                 margin,
                 band,
-                predicate: Some(meter.predicate()),
+                predicate: Some(meter.key()),
                 terminal_sliver: false,
             },
         })

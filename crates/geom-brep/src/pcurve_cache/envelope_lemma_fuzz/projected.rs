@@ -280,7 +280,7 @@ fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
 /// `Interval`. A counterexample search.
 ///
 /// At ε 1e-12 a draw's `Interval` certificate may escalate
-/// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (a ceiling
+/// `EnvelopeRead::Envelope` with its margin in `(1.0e-12, 2.0e-12]` (a ceiling
 /// across seeds). Cause: polar, a stored frame read as its polar
 /// enclosure (decision 1, #7131): mutant A alone certifies every such
 /// draw. The bracket cause no longer reaches this sweep: under mutant
@@ -301,7 +301,7 @@ const EXACTNESS_FRAME_COST_SEED: u64 = 0xbb3d_a7f6_656d_a9e2;
 
 /// **The exactness sweep at the seed that draws the frame cost**: at
 /// ε 1e-12 at least one draw's `Interval` certificate escalates
-/// `pcurve_envelope` in `(1.0e-12, 2.0e-12]`. Cause: polar, a stored
+/// `EnvelopeRead::Envelope` in `(1.0e-12, 2.0e-12]`. Cause: polar, a stored
 /// frame read as its polar enclosure (decision 1, #7131): mutant A alone
 /// certifies every draw and turns this pin red; under mutant F1X alone
 /// the draw still escalates (measured 2026-12-19, PR 9446). At ε 1e-9
@@ -314,7 +314,7 @@ fn a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses() {
     ));
     assert!(
         !super::super::frame_cost::at_the_least_band() || escalated > 0,
-        "pinned to escalate pcurve_envelope at Interval on some draw at ε 1e-12; none did"
+        "pinned to escalate geom_brep::EnvelopeRead::Envelope at Interval on some draw at ε 1e-12; none did"
     );
 }
 
@@ -1502,7 +1502,7 @@ fn an_off_chart_spline_refuses_by_incidence() {
 /// wherever it certifies. A counterexample search.
 ///
 /// At ε 1e-12 a draw's `Interval` certificate may escalate
-/// `pcurve_envelope` with its margin in `(1.0e-12, 2.0e-12]` (measured
+/// `EnvelopeRead::Envelope` with its margin in `(1.0e-12, 2.0e-12]` (measured
 /// 1.070e-12 and 1.514e-12 on two draws, a ceiling across seeds).
 /// Cause: polar, a stored frame read as its polar enclosure (decision
 /// 1, #7131): mutant A alone certifies the companion row's draws; under
@@ -1522,7 +1522,7 @@ const LINE_FRAME_COST_SEED: u64 = 0x2464_932a_c03c_aa76;
 
 /// **The line-near-a-ruling sweep at the seed that draws the frame
 /// cost**: at ε 1e-12 at least one draw's `Interval` certificate
-/// escalates `pcurve_envelope` in `(1.0e-12, 2.0e-12]`. Cause: polar, a
+/// escalates `EnvelopeRead::Envelope` in `(1.0e-12, 2.0e-12]`. Cause: polar, a
 /// stored frame read as its polar enclosure (decision 1, #7131): mutant
 /// A alone certifies every draw and turns this pin red; under mutant F1X
 /// alone the draw still escalates (measured 2026-12-19, PR 9446). At ε
@@ -1535,7 +1535,7 @@ fn a_line_near_a_ruling_pinned_where_the_frame_cost_refuses() {
     ));
     assert!(
         !super::super::frame_cost::at_the_least_band() || escalated > 0,
-        "pinned to escalate pcurve_envelope at Interval on some draw at ε 1e-12; none did"
+        "pinned to escalate geom_brep::EnvelopeRead::Envelope at Interval on some draw at ε 1e-12; none did"
     );
 }
 

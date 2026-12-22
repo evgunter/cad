@@ -567,7 +567,7 @@ fn holds_until_parting(
 /// -> 1951). The 1e-12 row still clears its floor. Then the cylinder's
 /// cross-section reading went through its axial class gate (PR 9136),
 /// which decides an exact rim it used to skip: 16 more
-/// `pcurve_cylinder_chart_axial` decisions in step, each pairing one
+/// `geom_brep::ChartClass::CylinderAxial` decisions in step, each pairing one
 /// check, at every ε row.
 /// Each edge's certification then asks the session box of the edge
 /// first, one `session_box_reach` per certified edge, each read in the
@@ -606,7 +606,7 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// every ε row; the checks paired do not move. Then the cylinder's
 /// cross-section reading went through its axial class gate (PR 9136),
 /// which decides an exact rim it used to skip: 12 more
-/// `pcurve_cylinder_chart_axial` decisions in step, each pairing one
+/// `geom_brep::ChartClass::CylinderAxial` decisions in step, each pairing one
 /// check, at every ε row. Then the within-band reader read a span
 /// against its surface's stored frame only within the frame's reach
 /// (PR 9167): 6 more `curve_face_stored_frame_reach` decisions in step,
@@ -638,7 +638,7 @@ fn revalue_boss_union_apart_to_its_parting() {
         &[],
         // PCERT E1c (every mint reads incidence first, PR 5889): the apart move now parts
         // at the read every mint makes first, before the radial decision.
-        "pcurve_cylinder_chart_incident",
+        geom_brep::ChartIncidence::Cylinder.key(),
         "work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md",
     );
 }

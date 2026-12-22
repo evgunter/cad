@@ -979,7 +979,7 @@ fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
 /// `d = 1e-2` and `1e-3`. Below those main refuses or builds an invalid
 /// body, except at the default ε, where main builds `d = 3e-7` at
 /// `w = 0.1` on the probe's runner but one such pose refuses a pcurve's
-/// certification (`pcurve_envelope`, 1.5·ε) on another machine: the row
+/// certification (`geom_brep::EnvelopeRead::Envelope`, 1.5·ε) on another machine: the row
 /// stops short of it.
 /// Both apex heights, every op in both
 /// orders, against volume, tier 3 and `point_in_solid`; it asserts the

@@ -1185,7 +1185,7 @@ fn bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars() {
 /// as has the chart arm's tube (`a_sheets_tube_arm_is_its_held_tube`).
 /// Neither the tube `r` nor the far end's `R + r` is watched: they are the
 /// radius of the sheet's meridian circles and of its equator, which a
-/// reading of a point on them classifies (`pcurve_chart_placement` reads
+/// reading of a point on them classifies (`geom_brep::PlacementRead::ChartPlacement` reads
 /// the apple's equator at `1.4`). A re-decision of either alone is caught
 /// here only under its own row; every retired reader decided the four
 /// ends in order, so it classifies `R` and `R − r` after them.
@@ -4014,7 +4014,7 @@ fn a_flush_union_moved_off_the_dyadic_grid_holds() {
 #[test]
 fn a_flush_union_at_the_session_boxs_wall_holds() {
     // Pinned red at 1e-12: the `Interval` union escalates its crossing
-    // edge's `carrier_endpoint_end` there
+    // edge's `geom_brep::CertifyRead::EndpointEnd` there
     // (`work/censusread/a-flush-union-at-the-session-boxs-wall-does-not-build-at-interval-at-the-tightest-eps.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
@@ -4024,7 +4024,7 @@ fn a_flush_union_at_the_session_boxs_wall_holds() {
             "the op builds: Err(CrossingInsertion { operand: A, edge: EdgeKey(11v1)",
             "error: Escalated { check: EndpointEnd, sample: 8",
             "hi: 1.3642420526593924e-12",
-            "predicate: Some(\"carrier_endpoint_end\")",
+            "predicate: Some(\"geom_brep::CertifyRead::EndpointEnd\")",
         ],
         a_flush_union_at_the_session_boxs_wall_holds_row,
     );
@@ -5294,7 +5294,7 @@ fn generic_poses() -> [(&'static str, Pose); 4] {
 /// (`work/onehome/the-plain-sphere-witness-escalates-its-pcurve-envelope-at-1e-12-since-the-rigid-motion`).
 /// Any other refusal, or that one at another ε, is a failure.
 fn envelope_at_the_tightest_eps(refusal: &str) -> bool {
-    band().zero() < 1e-11 && refusal.contains("pcurve_envelope")
+    band().zero() < 1e-11 && refusal.contains(geom_brep::EnvelopeRead::Envelope.key())
 }
 
 /// **A rim band whose foot parallel is split at the wall's seams holds
@@ -5973,7 +5973,7 @@ fn a_rod_taller_than_a_turn_less_a_tilted_slab_holds() {
 /// the wall's presentation by the disc's carrier, reading no corner. At
 /// `Interval` the rims' axial terms on the wall's chart are enclosures of
 /// zero, which the pcurve derivation decides zero at
-/// `pcurve_cylinder_chart_axial`, as it decides an `f64` rounding off
+/// `geom_brep::ChartClass::CylinderAxial`, as it decides an `f64` rounding off
 /// zero on a cylinder whose axis is not a coordinate axis. Red if it
 /// does not: the wall then reads each rim as a curve through its corners
 /// (`cornered` 8).
@@ -6492,7 +6492,7 @@ fn corpus_pot<T: Scalar>() -> Body<T> {
 /// cylinder's chart, an axial coordinate `0 + a·cos t` with `a` an
 /// enclosure of zero, the rounding of the rim's reference direction
 /// against the axis; at `f64` it is `0.0`. The pcurve derivation decides
-/// it zero at `pcurve_cylinder_chart_axial`, so the presentation reads
+/// it zero at `geom_brep::ChartClass::CylinderAxial`, so the presentation reads
 /// the line `v = 0`. Read as a curve, the
 /// cylinder half refuses `Departure` at the vertex where its seam meets
 /// the sphere's other half, which is how the cavity gate over-refused
@@ -9248,8 +9248,8 @@ fn embedding_of<T: Scalar + geom_core::Certifies>(body: &Body<T>) -> topo::clear
 
 /// `body` moved by each of `poses` in turn and finished, or `None` where
 /// a move leaves a body the finish refuses only for its edges' and
-/// pcurves' incidence at `pcurve_line_chart_incident` and
-/// `pcurve_cylinder_chart_incident`, a turned body's read of a
+/// pcurves' incidence at `geom_brep::ChartIncidence::Line` and
+/// `geom_brep::ChartIncidence::Cylinder`, a turned body's read of a
 /// thousand-metre placement at the tightest band, which it then says,
 /// loudly
 /// (`work/onehome/a-body-moved-by-a-boxed-turn-refuses-its-edges-and-pcurves-at-first-order-in-the-box.md`).
@@ -9281,8 +9281,8 @@ fn posed<T: Scalar>(
                     kind && !named.is_empty()
                         && named.iter().all(|p| {
                             [
-                                "pcurve_line_chart_incident",
-                                "pcurve_cylinder_chart_incident",
+                                geom_brep::ChartIncidence::Line.key(),
+                                geom_brep::ChartIncidence::Cylinder.key(),
                             ]
                             .contains(p)
                         })
@@ -9703,7 +9703,7 @@ fn cones_far_from_the_origin_hold_across_their_apexes() {
             assert!(
                 tol().eps() < 1e-11
                     && refusal.contains("EnvelopeTerm(FidelityV)")
-                    && refusal.contains("pcurve_envelope"),
+                    && refusal.contains(geom_brep::EnvelopeRead::Envelope.key()),
                 "{long}: the Interval twin is unbuilt at ε = {:e}: {refusal}",
                 tol().eps()
             );

@@ -1524,7 +1524,7 @@ fn level_coincides_as<T: Decide, L: RimLevel<T>>(
 /// disagreement with that endpoint, a real quantity this predicate
 /// decides. That case is subsumed upstream: a rim wobbled a nanometre
 /// off the vertex its meridian starts at is already refused by
-/// `certify`'s `carrier_endpoint_start`, a length residual at the
+/// `certify`'s `CertifyRead::EndpointStart`, a length residual at the
 /// same band.
 fn require_rims_at_extremes<T: Decide, L: RimLevel<T>>(
     rims: &[Rim<T, L>],
@@ -5649,7 +5649,7 @@ fn require_circle_span<T: Decide>(
 
 /// **Certification's per-edge span bounds, re-decided at the parse**:
 /// the stored span is definitely forward and does not definitely
-/// exceed one period, certification's check 2 (`interval_span_forward`,
+/// exceed one period, certification's check 2 (`IntervalSpan::Forward`,
 /// then the turn rule, [`geom_core::period`]) at the linear band. Every
 /// span read here rests on that bound; a loop built without a body
 /// ([`LoopEdge::hand_built`]) can state any span, so both halves are
@@ -7191,7 +7191,7 @@ fn exact_band() -> Band {
 ///
 /// **Spans across edges are decided, never clamped — the class
 /// statement, at its one home.** Certification bounds every EDGE's
-/// stored span (`interval_span_forward`, `interval_span_winding`:
+/// stored span (`IntervalSpan::Forward`, `IntervalSpan::Winding`:
 /// `0 < Δt ≤ τ`), and every per-edge span read in this module rests
 /// on that bound — the sphere arm re-decides both halves per meridian
 /// arc inside its pole helper ([`require_span_within_period`]),

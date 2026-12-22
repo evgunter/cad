@@ -17,6 +17,7 @@
 //! and at `Sym<f64>` (the re-valuation recorder), holding the deciding
 //! reading's decisions alone.
 
+use crate::pcurve_cache::EnvelopeRead;
 use super::*;
 
 /// The clamped cubic B-spline on `controls`, uniform knots.
@@ -677,7 +678,7 @@ fn check_4s_trail_holds_the_deciding_readings_verdicts_alone() {
     assert!(passed.0, "passes at the first reading");
     assert!(passed.2.is_empty(), "no escalation: {:?}", passed.2);
     assert_eq!(
-        passed.1.iter().filter(|v| v.0 == "pcurve_envelope").count(),
+        passed.1.iter().filter(|v| v.0 == EnvelopeRead::Envelope.key()).count(),
         1,
         "the passing first reading's verdict is on the trail: {:?}",
         passed.1
@@ -735,7 +736,7 @@ fn sym_decisions(
 /// re-valuation recorder.** The bulging span against a band whose zero
 /// lies over its sampled distance (so check 3 passes) and under its
 /// envelope at eight parts a span (so neither of check 4's readings
-/// passes): the record holds one `pcurve_envelope` decision, the eight
+/// passes): the record holds one `EnvelopeRead::Envelope` decision, the eight
 /// parts'. Red where the first reading's `Sym` decisions are kept
 /// (`sym::aside` not discarded).
 #[test]
@@ -755,7 +756,7 @@ fn a_dropped_first_reading_leaves_no_decision_at_sym() {
     assert_eq!(
         decisions
             .iter()
-            .filter(|p| **p == "pcurve_envelope")
+            .filter(|p| **p == EnvelopeRead::Envelope.key())
             .count(),
         1,
         "one envelope decision, the eight parts': {decisions:?}"
@@ -765,7 +766,7 @@ fn a_dropped_first_reading_leaves_no_decision_at_sym() {
 /// **At `Sym<f64>` a first reading that passes keeps its decisions on
 /// the re-valuation recorder.** The bulging span against a band whose
 /// zero lies over both readings' envelopes: check 4 passes at its first
-/// reading, and the record holds its one `pcurve_envelope` decision. Red
+/// reading, and the record holds its one `EnvelopeRead::Envelope` decision. Red
 /// where a passing first reading's `Sym` decisions are discarded (mutant
 /// `first-reading-sym-discarded-on-pass`).
 #[test]
@@ -776,7 +777,7 @@ fn a_passing_first_reading_keeps_its_decisions_at_sym() {
     assert_eq!(
         decisions
             .iter()
-            .filter(|p| **p == "pcurve_envelope")
+            .filter(|p| **p == EnvelopeRead::Envelope.key())
             .count(),
         1,
         "the passing first reading's envelope decision: {decisions:?}"

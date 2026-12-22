@@ -54,7 +54,7 @@ fn the_plane_nurbs_lanes_computed_values_are_unknowns() {
                 .collect()
         };
         let by_predicate = [
-            "plane_nurbs_transversality",
+            geom_brep::NurbsTransversality::Plane.key(),
             "ssi_hull_sup",
             "ssi_hull_sup_chart",
             "ssi_tube_transversality",

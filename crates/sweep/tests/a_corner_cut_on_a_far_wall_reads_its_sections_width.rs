@@ -27,7 +27,7 @@ fn a_corner_cut_in_the_gap_escalates_at_the_sections_own_width() {
     if eps < 1.0e-9 {
         test_utils::vacuity::stood_down(
             "ε below 1e-9",
-            "the plate's far arcs do not certify there (`carrier_matches_mapped_source`)",
+            "the plate's far arcs do not certify there (`geom_brep::CertifyRead::MappedSource`)",
         );
         return;
     }

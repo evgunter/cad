@@ -391,7 +391,7 @@ fn the_rings_volume_brackets_its_closed_form_at_the_certified_scalar() {
             assert!(
                 ring_finish_escalates(&r),
                 "{op}: pinned to refuse its finish, a planar boundary's \
-                 pcurve_plane_chart_incident in (1.1e-12, 1.25e-12], at ε 1e-12: {:?}",
+                 geom_brep::ChartIncidence::Plane in (1.1e-12, 1.25e-12], at ε 1e-12: {:?}",
                 r.as_ref().map(|_| "a result")
             );
             continue;
@@ -430,13 +430,13 @@ fn the_rings_volume_brackets_its_closed_form_at_the_certified_scalar() {
 /// square in the centered form (`Real::square_frame`). Under the plain
 /// squaring (`square_frame` answering `None`) the join refuses first, a
 /// joined edge's description on the cone face escalating
-/// `carrier_on_surface_2` at 1.058e-12, and this pin turns red; mutant A
+/// `geom_brep::CertifyRead::OnSurface2` at 1.058e-12, and this pin turns red; mutant A
 /// (PR 7131's body) leaves it as it is, so the cause is not polar.
 const RING_FRAME_COST: [&str; 2] = ["cone ∪ box", "cone ∖ box"];
 
 /// Whether `r` is the refusal [`RING_FRAME_COST`] pins: the result does
 /// not finish, every finding a planar face's boundary incidence read
-/// escalating `pcurve_plane_chart_incident` with its margin's upper end
+/// escalating `geom_brep::ChartIncidence::Plane` with its margin's upper end
 /// in `(1.1e-12, 1.25e-12]` (measured 1.171e-12).
 fn ring_finish_escalates(
     r: &Result<topo::BooleanResult<geom_core::Interval>, topo::BooleanError>,
@@ -451,7 +451,7 @@ fn ring_finish_escalates(
                 topo::ValidationError::PlanarBoundaryEscalated { cause, .. }
                     if crate::common::frame_cost::escalated(
                         cause,
-                        "pcurve_plane_chart_incident",
+                        geom_brep::ChartIncidence::Plane.key(),
                         (1.1e-12, 1.25e-12),
                     )
             )

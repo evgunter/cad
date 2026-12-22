@@ -656,7 +656,7 @@ fn sym5_phase1_the_newell_refusal_at_5e_2() {
 /// blocked residual's plain form with its atom census (no early walk
 /// runs at either rung, so the plain form is the whole of what the
 /// tier held). What it showed on the sign-hull construction: under
-/// `none` the attachment gate's `carrier_endpoint_start` is 32
+/// `none` the attachment gate's `geom_brep::CertifyRead::EndpointStart` is 32
 /// THEOREMS and the first refusal is the boss's side plane's
 /// `newell_plane_residual`, a clause-1 `Invalid` the tier is never
 /// asked about; under A0 (replacing) the gate's residual freezes

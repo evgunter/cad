@@ -88,9 +88,12 @@
 //! one class of margin decides and nothing about the certificate, and
 //! a bound says that without an impl to write.
 
+use crate::pcurve_cache::IsoImageRead;
+use crate::carrier_image::WallFoot;
 use crate::pcurve_cache::Pcurve;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
+use geom_core::decision::Escalation;
 use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -104,6 +107,26 @@ use crate::ssi::enclose::CellGrid;
 use crate::ssi::{
     ChartSpeedRefusal, OneArcRefusal, PointLever, SsiError, SsiLimb, SsiOperand, SsiTube,
 };
+
+geom_core::decisions! {
+    /// Whether an edge's two surfaces cross at an angle along it, one of
+    /// them a spline.
+    pub enum NurbsTransversality {
+        /// A plane and a spline, by the angle a caller measured.
+        PlaneReported,
+        /// A curved analytic surface and a spline, by the angle a
+        /// caller measured.
+        CurvedReported,
+        /// A plane and a spline.
+        Plane,
+        /// A curved analytic surface and a spline.
+        Curved,
+        /// Two splines, by the angle a caller measured.
+        PairReported,
+        /// Two splines.
+        Pair,
+    }
+}
 
 /// What the plane × NURBS lane proved, in metres unless noted.
 #[derive(Clone, Copy, Debug)]
@@ -1012,12 +1035,12 @@ impl<'a, T: Real> Partner<'a, T> {
     fn reported(self, min_sin: T, band: Band) -> Result<T, Indeterminate> {
         match self {
             Self::Plane(_) => geom_core::k_stats::gate_measured(
-                "plane_nurbs_transversality_reported",
+                NurbsTransversality::PlaneReported,
                 min_sin,
                 band,
             ),
             Self::Curved(_) => geom_core::k_stats::gate_measured(
-                "curved_nurbs_transversality_reported",
+                NurbsTransversality::CurvedReported,
                 min_sin,
                 band,
             ),
@@ -1035,10 +1058,10 @@ impl<T: Decide> Partner<'_, T> {
     ) -> Result<Decided, Indeterminate> {
         match self {
             Self::Plane(_) => {
-                crate::dihedral::decide_reported("plane_nurbs_transversality", margin, band)
+                crate::dihedral::decide_reported(NurbsTransversality::Plane, margin, band).map_err(Escalation::erased)
             }
             Self::Curved(_) => {
-                crate::dihedral::decide_reported("curved_nurbs_transversality", margin, band)
+                crate::dihedral::decide_reported(NurbsTransversality::Curved, margin, band).map_err(Escalation::erased)
             }
         }
     }
@@ -1346,7 +1369,7 @@ pub fn arc_rim_measured<T: Decide>(
         let middle = t0 + (span - angle) * T::from_f64(0.5);
         let k = turn
             .decide(
-                "pcurve_iso_arc_branch",
+                IsoImageRead::ArcBranch,
                 middle - read,
                 geom_core::Margin::of,
                 band,
@@ -1562,7 +1585,7 @@ pub fn pick_arc_rim<T: Decide>(
     };
     let pick = |candidates| {
         probe_pick(
-            "pcurve_iso_arc_row_direction",
+            IsoImageRead::ArcRowDirection.key(),
             carrier,
             (t0, span),
             wall,
@@ -1641,8 +1664,8 @@ pub fn probe_pick<T: Decide>(
 ///
 /// The ladder's ranked [`Indeterminate`] (an unreadable margin, else the
 /// first in band), where none decides Zero.
-pub fn first_within<C, T: Decide>(
-    name: &'static str,
+pub fn first_within<N: geom_core::decision::Names, C, T: Decide>(
+    name: N,
     candidates: impl IntoIterator<Item = C>,
     band: Band,
     margin: impl Fn(&C) -> geom_core::Margin<T>,
@@ -1924,7 +1947,7 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         min_sin = min_sin.min(sin_theta);
     }
     let min_sin =
-        geom_core::k_stats::gate_measured("nurbs_pair_transversality_reported", min_sin, band)
+        geom_core::k_stats::gate_measured(NurbsTransversality::PairReported, min_sin, band)
             .map_err(PlaneNurbsRefusal::ReportedTransversalityPoisoned)?;
     // The two fitted images, admitted together by the limbs below.
     let pair = (pcurve_a, pcurve_b);
@@ -2068,7 +2091,7 @@ fn feet_transversality<T: Decide>(
         .max(crate::shape_operator::max_principal_curvature(&jb));
     let (arm, reach) = crate::ssi::point_arm(kappa, extent);
     let margin = geom_core::Margin::levered(sin_theta, arm);
-    match crate::dihedral::decide_reported("nurbs_pair_transversality", margin, band) {
+    match crate::dihedral::decide_reported(NurbsTransversality::Pair, margin, band) {
         Ok(decided) => match Refused::of(decided, band) {
             Some(verdict) => Err(FeetRefusal::NotTransverse {
                 sample: i,
@@ -2077,7 +2100,7 @@ fn feet_transversality<T: Decide>(
             }),
             None => Ok(sin_theta),
         },
-        Err(cause) => Err(FeetRefusal::Escalated { sample: i, cause }),
+        Err(cause) => Err(FeetRefusal::Escalated { sample: i, cause: cause.erased() }),
     }
 }
 
@@ -2102,7 +2125,7 @@ pub(crate) fn row_transversality<T: Decide>(
         let sin_theta = feet_transversality((a, (fa.x, fa.y)), (b, (fb.x, fb.y)), extent, i, band)?;
         min_sin = min_sin.min(sin_theta);
     }
-    geom_core::k_stats::gate_measured("nurbs_pair_transversality_reported", min_sin, band)
+    geom_core::k_stats::gate_measured(NurbsTransversality::PairReported, min_sin, band)
         .map_err(FeetRefusal::Poisoned)
 }
 
@@ -2456,11 +2479,11 @@ impl<T: Decide> TouchMargin<T> {
     /// # Errors
     ///
     /// The funnel's [`geom_core::Indeterminate`].
-    pub fn decide(
+    pub fn decide<N: geom_core::decision::Names>(
         self,
-        name: &'static str,
+        name: N,
         band: Band,
-    ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+    ) -> Result<geom_core::Decided, N::Escalation> {
         match self {
             Self::Enclosure(i) => {
                 geom_core::k_stats::decide_reported(name, geom_core::Margin::of(i), band)
@@ -3566,7 +3589,7 @@ where
         geom_core::scalar_map::Reads::bracket_middles(wall),
         Point3::new(mid(point.x), mid(point.y), mid(point.z)),
     );
-    let reads = crate::carrier_image::wall_foot(band, "chart_foot");
+    let reads = crate::carrier_image::wall_foot(band, WallFoot::Chart);
     let Ok(found) = wall.invert_within(point, band.escalate(), reads) else {
         return Err(unsettled);
     };

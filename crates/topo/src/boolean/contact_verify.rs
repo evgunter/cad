@@ -647,7 +647,7 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
 /// separation `ε₁d₁ + ε₂d₂` (each `dᵢ` the carrier's signed distance from
 /// its surface, `εᵢ` its face's side as `sides` gives it) on a partition
 /// both share, decided at ε (`contact_tangent_touch`, the edge
-/// certifier's `tangent_gap_hull_sup`). Returns the touch's margin.
+/// certifier's `geom_brep::CertifyRead::TangentGapHullSup`). Returns the touch's margin.
 ///
 /// A measured miss of the witness at a break of the composite rules the
 /// pair out on that side ([`TangentRow::Off`]), as a sample's does; an
@@ -768,7 +768,7 @@ fn tangent_pass<T: Decide>(
             geom_brep::implicit_residual(s2, p),
         );
         // (1) Which way the two outward normals point, metered over the extent
-        // as the edge certifier reads it (`tangent_gap_orientation`,
+        // as the edge certifier reads it (`geom_brep::CertifyRead::TangentGapOrientation`,
         // through the same door): a surface curving on a scale near ε
         // still has an orientation, and its refusal is the second-order
         // arm's, below. Perpendicular normals past an extent decided

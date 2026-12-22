@@ -444,15 +444,6 @@ geom_core::row_registry! {
         "curve_pair_span_whole_turn_straddle",
     );
 
-    /// Check 2's interval-span winding (`certify`): a periodic span's
-    /// turn, and the straddle of a bounded channel's two readings.
-    pub const INTERVAL_SPAN_WINDING: PeriodRows =
-        PeriodRows::bounded("interval_span_winding", "interval_span_winding_straddle");
-
-    /// The pcurve's azimuth period gate (`pcurve_cache::projected`).
-    pub const PCURVE_AZIMUTH_PERIOD: PeriodRows =
-        PeriodRows::bounded("pcurve_azimuth_period", "pcurve_azimuth_period_straddle");
-
     /// A cone face's ellipse rim's span winding (`props::curved`).
     pub const PROPS_CONE_ELLIPSE_SPAN_WINDING: PeriodRows = PeriodRows::bounded(
         "props_cone_ellipse_span_winding",

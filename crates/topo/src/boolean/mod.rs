@@ -348,6 +348,28 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             C::Unadmitted | C::Speed => None,
         };
     }
+    // The storing door's admit side (`geom_brep::certify`'s `admit_stored`):
+    // a searched crossing checked before it is stored, named for the door
+    // that proposed it.
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::StoredRootRead as R;
+        return match read {
+            R::ConicOn => {
+                Some("whether a crossing a conic's search found lies on the face's carrier")
+            }
+            R::SplineFaceOn => {
+                Some("whether a line's crossing a spline face's search found lies on the face")
+            }
+            R::ConicBracket => Some(
+                "whether a conic crosses the face's carrier between the two points its search \
+                 closed on",
+            ),
+            R::SplineCompositeBracket | R::NurbsFoot => None,
+        };
+    }
+    if predicate == geom_brep::CarrierEqRead::CylAxisParallel.key() {
+        return Some(refusal_routes::CYLINDER_AXES_PARALLEL);
+    }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
         // Tier 3's tied vertex, which every door's finish reads.
@@ -569,7 +591,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "pm_census_wedge_bend_straddle" => BooleanDecision::LineWedges.subject(),
         "plane_eq_parallel" => PlaneRung::Parallel.subject(),
         "plane_eq_orient" => PlaneRung::Orientation.subject(),
-        geom_brep::carrier_eq::CARRIER_CYL_AXIS_PARALLEL => refusal_routes::CYLINDER_AXES_PARALLEL,
         crate::query::POSE_UNIT_NORM
         | join::BOOL_GERM_PLANE_NORMAL
         | crate::cover::SPHERE_AXIS
@@ -602,19 +623,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             "whether a crossing found along a spline edge lies on the face"
         }
         "spline_face_root_on" => "whether a meeting found on a spline face lies on it",
-        // The storing door's admit side (`geom_brep::certify`'s
-        // `admit_stored`): a searched crossing checked before it is stored,
-        // named for the door that proposed it.
-        "conic_stored_root_on" => {
-            "whether a crossing a conic's search found lies on the face's carrier"
-        }
-        "spline_face_stored_root_on" => {
-            "whether a line's crossing a spline face's search found lies on the face"
-        }
-        "conic_stored_root_bracket" => {
-            "whether a conic crosses the face's carrier between the two points its search \
-             closed on"
-        }
         face_reading::RUN_BOX_APART => {
             "whether a face's boundary edge stands clear of the ball that holds a \
              crossing's run to its edge's end"

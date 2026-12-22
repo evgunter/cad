@@ -1433,7 +1433,7 @@ fn face_area<T: geom_core::Real>(
 ///
 /// **The lever is the pair's own extent, per vertex.** Door 1 reads
 /// the two planes' gap, one offset less the other, over the two faces'
-/// boundaries (`carrier_plane_reach` via
+/// boundaries (`geom_brep::CarrierEqRead::PlaneReach` via
 /// `carrier_eq::pair_door_reading_over`); this reads each face's points
 /// off each plane. Here the tilt's contribution to each term is `r·sin θ` with `r` that
 /// vertex's own distance from the carrier origin, and the offset term
@@ -1547,7 +1547,7 @@ fn cyl_frame<T: Decide>(
 /// # The carrier gates (the cylinder `carrier_agreement`)
 ///
 /// Door 1's ladder read the same data as one displacement over a ball
-/// enclosing both faces (`carrier_cyl_reach` via
+/// enclosing both faces (`geom_brep::CarrierEqRead::CylReach` via
 /// `carrier_eq::pair_door_reading`: the axis offset at a pivot, the tilt
 /// levered from it, the radius difference, summed); the enclosure
 /// re-decides at the PAIR'S OWN
@@ -4189,7 +4189,7 @@ mod tests {
         let diag = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-10),
             band: band(),
-            predicate: Some("pcurve_plane_chart_incident"),
+            predicate: Some(geom_brep::ChartIncidence::Plane.key()),
             terminal_sliver: false,
         };
         let trim = |read| ChartRegionError::TrimOffFace {

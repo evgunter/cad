@@ -208,9 +208,9 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
         return;
     }
     let (source, site_predicate) = match reposed {
-        BooleanError::CrossingInsertion { source, .. } => (source, "carrier_matches_mapped_source"),
+        BooleanError::CrossingInsertion { source, .. } => (source, geom_brep::CertifyRead::MappedSource.key()),
         BooleanError::Join(j) => match j.error() {
-            topo::JoinError::Euler(source) => (source, "carrier_endpoint_start"),
+            topo::JoinError::Euler(source) => (source, geom_brep::CertifyRead::EndpointStart.key()),
             _ => panic!("{what}: the only admitted escape is a certification escalation; got {r}"),
         },
         _ => panic!(
@@ -253,7 +253,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
 /// the direct union builds too: the spun walls' frames, squared at
 /// `Interval` from bracket inputs (fork 274), take the centered form
 /// (`Real::square_frame`), where the plain squaring escalated the
-/// result's `pcurve_envelope` (1.284e-12).
+/// result's `geom_brep::EnvelopeRead::Envelope` (1.284e-12).
 #[test]
 fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
     let a = spin(&cyl(1.0, 1.2), z_axis(), PI / 4.0);
@@ -389,7 +389,7 @@ fn a_skew_pair_stays_off_the_nodes_at_the_certified_scalar() {
 /// certification ahead of it passes: the re-pose's frames, squared at
 /// `Interval` from bracket inputs (fork 274), take the centered form
 /// (`Real::square_frame`). Under the plain squaring (`square_frame`
-/// answering `None`) a minted edge's `carrier_on_surface_1` escalates
+/// answering `None`) a minted edge's `geom_brep::CertifyRead::OnSurface1` escalates
 /// at the join first (`[-1.5115e-12, 1.5110e-12]`), and the pin turns
 /// red; mutant A (PR 7131's body) leaves it as it is.
 #[test]

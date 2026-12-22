@@ -170,7 +170,7 @@ fn a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal
 /// of the replay. At `Sym<Interval>` the fillet passes the post-battery
 /// mint, and either builds or refuses after it,
 /// in the surgery: today its contact edge's description escalates on
-/// `pcurve_map_residual` (a reading over a box of real width where plain
+/// `geom_brep::EnvelopeRead::MapResidual` (a reading over a box of real width where plain
 /// `Interval` decides, the BOXFINISH read door's ground). Red on main,
 /// where `Sym<Interval>` refused at the mint (`SurgeryInvariant`,
 /// nothing logged). Plain `Interval` built it over the same box until
@@ -199,11 +199,11 @@ fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair() {
             else {
                 panic!("the contact edge refuses on another cause: {source:?}");
             };
-            assert_eq!(cause.predicate, Some("pcurve_map_residual"), "{cause:?}");
+            assert_eq!(cause.predicate, Some(geom_brep::EnvelopeRead::MapResidual.key()), "{cause:?}");
             assert!(
                 e.escalations
                     .iter()
-                    .any(|x| x.predicate() == "pcurve_map_residual"),
+                    .any(|x| x.predicate() == geom_brep::EnvelopeRead::MapResidual.key()),
                 "and it is logged"
             );
         }

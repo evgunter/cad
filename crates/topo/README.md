@@ -2249,7 +2249,7 @@ reads no extent.
   refusal is typed as one (`MergeCoplanarError::OneRecordUncertified`,
   `BooleanError::OneRecordUncertified`): the two disagreeing, or a
   reading of the edge certificate's on the kept chart the class does not
-  take. Those are a collapsed edge's chart arm (`pcurve_map_residual`,
+  take. Those are a collapsed edge's chart arm (`EnvelopeRead::MapResidual`,
   `|C(t) − S(P(t))|` on the chart the act derives, whose image's
   rounding the class's residual does not hold); a carried edge's new
   pair read again whole (its transversality at the interior samples, a

@@ -784,7 +784,7 @@ fn a_chart_with_a_datum_apart_is_read_off_before_its_ladder() {
         got.as_ref().err().and_then(geom_brep::IncidenceRead::of),
         Some(geom_brep::IncidenceRead::Undecided(
             geom_core::Indeterminate {
-                predicate: Some("pcurve_torus_chart_incident"),
+                predicate: Some(geom_brep::ChartIncidence::Torus.key()),
                 ..
             }
         ))

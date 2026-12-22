@@ -58,7 +58,7 @@ const LOCUS_LENGTH_LEVER: &str =
     "make the faces touch along a clearly longer line, or move the parts clearly apart";
 
 /// [`BooleanDecision::CylinderAxes`]'s subject, the sentence the carrier
-/// ladder's own axis rung (`carrier_cyl_axis_parallel`) reads in too.
+/// ladder's own axis rung (`geom_brep::CarrierEqRead::CylAxisParallel`) reads in too.
 pub(crate) const CYLINDER_AXES_PARALLEL: &str = "whether two cylinders' axes are parallel";
 
 /// The corner edge-length lever as a literal, for `concat!`
@@ -3779,9 +3779,9 @@ pub(in crate::boolean) mod tests {
     #[test]
     fn the_storing_doors_decisions_have_their_words() {
         for name in [
-            "conic_stored_root_on",
-            "spline_face_stored_root_on",
-            "conic_stored_root_bracket",
+            geom_brep::StoredRootRead::ConicOn.key(),
+            geom_brep::StoredRootRead::SplineFaceOn.key(),
+            geom_brep::StoredRootRead::ConicBracket.key(),
             "curve_face_lift_slope",
             super::super::face_reading::RUN_BOX_APART,
         ] {

@@ -9816,7 +9816,7 @@ mod tests {
                 geom_core::Indeterminate {
                     margin,
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some("pcurve_cone_chart_incident"),
+                    predicate: Some(geom_brep::ChartIncidence::Cone.key()),
                     terminal_sliver: false,
                 },
             ))
@@ -11557,7 +11557,7 @@ mod tests {
         let in_band = geom_core::Indeterminate {
             margin: MarginDiag::value(band.zero() * (1.0 + 5e-8)),
             band,
-            predicate: Some("carrier_on_surface_2"),
+            predicate: Some(geom_brep::CertifyRead::OnSurface2.key()),
             terminal_sliver: false,
         };
         let certification = |error| EulerOpError::DescriptionUncertified {

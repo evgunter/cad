@@ -944,7 +944,7 @@ pub(crate) fn site_rows<T: Decide>(
     // A half the body holds enters at its start vertex. A new half's
     // vertex may not exist before the surgery, so it enters at its
     // carrier's end, which the edge certificate pins to the vertex the
-    // surgery makes (`carrier_endpoint_start` / `_end`).
+    // surgery makes (`geom_brep::CertifyRead::EndpointStart` / `_end`).
     let traversal = |at: SiteHalf| -> SiteTraversal<T> {
         match at {
             SiteHalf::Existing(he) => {

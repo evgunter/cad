@@ -3772,9 +3772,9 @@ mod edge_on_faces_rows {
         for (check, predicate) in [
             (
                 CertCheck::SurfaceResidual { surface },
-                "carrier_on_surface_1",
+                geom_brep::CertifyRead::OnSurface1.key(),
             ),
-            (CertCheck::ChartResidual, "pcurve_map_residual"),
+            (CertCheck::ChartResidual, geom_brep::EnvelopeRead::MapResidual.key()),
         ] {
             for refusal in keyed_or_minted(escalated(check, predicate)) {
                 let got = of_attachment(edge, CurveKind::Line, refusal.clone());
@@ -3819,9 +3819,9 @@ mod edge_on_faces_rows {
             },
             escalated(
                 CertCheck::WitnessSurfaceResidual { surface },
-                "witness_on_surface_1",
+                geom_brep::CertifyRead::WitnessOnSurface1.key(),
             ),
-            escalated(CertCheck::EndpointEnd, "carrier_endpoint_end"),
+            escalated(CertCheck::EndpointEnd, geom_brep::CertifyRead::EndpointEnd.key()),
             escalated(CertCheck::Transversality, "dihedral_wedge"),
         ];
         for error in kernels {

@@ -1446,7 +1446,7 @@ pub(crate) fn hull_limb<T: Decide>(
 /// extension, would clear it. The escape is metered at the chart's sup
 /// arms, so it bounds how far the extension's point is from the chart's
 /// own, and an escape inside the band is the reach [`hull_limb`] adds to
-/// the hull bound, as the iso lanes' `pcurve_iso_domain` adds theirs.
+/// the hull bound, as the iso lanes' `IsoImageRead::Domain` adds theirs.
 /// A refusal refinement can locate is located on the pieces that escape,
 /// as the hull limb's is on its uncleared ones: the image shares the
 /// carrier's parameter.

@@ -1221,7 +1221,7 @@ fn cap_about(
 ///   its gaps rather than certified past them.
 /// - **(c) The stretch sups are sups over the knot domain**, so they do not
 ///   cover the stretch of an image that runs past the domain's edge. Check
-///   4's domain gate (`pcurve_iso_domain`, in `run_iso_checks`) decides an
+///   4's domain gate (`geom_brep::IsoImageRead::Domain`, in `run_iso_checks`) decides an
 ///   iso image's escape past the domain `Zero` at the band and folds its
 ///   metred excursion into the envelope, so such an overshoot is at most
 ///   `ε` metric and inside `e`.

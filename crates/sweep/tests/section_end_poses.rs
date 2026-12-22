@@ -156,13 +156,10 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lev
                     e,
                     JoinError::SectionEndEscalated { ref diag, .. }
                         if matches!(
-                            diag.predicate,
-                            Some(
-                                "carrier_endpoint_start"
-                                    | "carrier_endpoint_end"
-                                    | "carrier_on_surface_1"
-                                    | "carrier_on_surface_2"
-                            )
+                            diag.decided::<geom_brep::CertifyRead>(),
+ Some(
+ geom_brep::CertifyRead::EndpointStart | geom_brep::CertifyRead::EndpointEnd | geom_brep::CertifyRead::OnSurface1 | geom_brep::CertifyRead::OnSurface2
+)
                         )
                 );
                 if !text.starts_with(SQUARE) || !text.ends_with(SQUARE_LEVER) || !pin {
@@ -494,7 +491,7 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                         topo::ValidationError::Pcurve { finding }
                             if crate::common::frame_cost::pcurve_escalates(
                                 finding,
-                                "pcurve_map_residual",
+                                geom_brep::EnvelopeRead::MapResidual.key(),
                                 margin,
                             )
                     ))

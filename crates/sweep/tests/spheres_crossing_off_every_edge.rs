@@ -291,7 +291,7 @@ fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
                             topo::ValidationError::Pcurve { finding }
                                 if crate::common::frame_cost::pcurve_escalates(
                                     finding,
-                                    "pcurve_envelope",
+                                    geom_brep::EnvelopeRead::Envelope.key(),
                                     PLAIN_ENVELOPE,
                                 )
                         ))
@@ -329,7 +329,7 @@ fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
 /// [`the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar`]
 /// refuses at ε 1e-12 (`crate::common::frame_cost::at_the_least_band`):
 /// the pcurve pass escalates the envelope's radius term on the meridian
-/// the cut-in mints (`EnvelopeTerm(Radius)`, `pcurve_envelope`, measured
+/// the cut-in mints (`EnvelopeTerm(Radius)`, `geom_brep::EnvelopeRead::Envelope`, measured
 /// 2.990e-12), before the seam jet PR 7131's frame cost stops `b ∖ a`
 /// at. Its cause is [`PLAIN_ENVELOPE_ROW`]'s to read; it is not measured
 /// under PR 7131's mutants.

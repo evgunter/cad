@@ -869,7 +869,6 @@ mod lever_rows {
     #[test]
     fn the_pair_arm_is_the_arm_the_cylinder_tilt_is_levered_at() {
         use geom_brep::CoincidenceMeasure;
-        use geom_brep::carrier_eq::CARRIER_CYL_AXIS_PARALLEL;
         let tol = Tol::witness();
         let (u, v) = ((0.2, 1.6), (0.0, 2.0));
         let mut a = Body::<f64>::new();
@@ -907,7 +906,7 @@ mod lever_rows {
                 coincidence: CoincidenceMeasure::Undecided(diag),
                 ..
             })) => {
-                assert_eq!(diag.predicate, Some(CARRIER_CYL_AXIS_PARALLEL), "{diag:?}");
+                assert_eq!(diag.predicate, Some(geom_brep::CarrierEqRead::CylAxisParallel.key()), "{diag:?}");
                 assert_eq!(
                     diag.margin,
                     geom_core::MarginDiag::value(levered),
@@ -931,7 +930,6 @@ mod lever_rows {
     #[test]
     fn the_cylinder_pair_data_are_the_ladders() {
         use geom_brep::CoincidenceMeasure;
-        use geom_brep::carrier_eq::CARRIER_CYL_AXIS_OFFSET;
         let tol = Tol::witness();
         let e = band().zero();
         let (u, v) = ((0.2, 1.6), (0.0, 1.0));
@@ -990,7 +988,7 @@ mod lever_rows {
                 coincidence: CoincidenceMeasure::Undecided(diag),
                 ..
             })) => {
-                assert_eq!(diag.predicate, Some(CARRIER_CYL_AXIS_OFFSET), "{diag:?}");
+                assert_eq!(diag.predicate, Some(geom_brep::CarrierEqRead::CylAxisOffset.key()), "{diag:?}");
                 assert_eq!(
                     diag.margin,
                     geom_core::MarginDiag::value(data.offset.value()),
@@ -1176,7 +1174,7 @@ mod lever_rows {
     /// `0.9ε` wider. The axis offset and the radius decide `Zero`; their
     /// sum, the reach, `1.8ε`, decides past `1.5ε`. The face-pair door
     /// and the contact door both read the straddle on
-    /// `carrier_cyl_reach_straddle`, the enclosure from the first datum's
+    /// `geom_brep::CarrierEqRead::CylReachStraddle`, the enclosure from the first datum's
     /// `Zero` to the reach. The first datum is the tilt, and the axes
     /// agree exactly, so the low end is 0 and the ending subdivides and,
     /// for this pair, offers no tolerance.
@@ -1205,7 +1203,7 @@ mod lever_rows {
         );
         assert_eq!(
             at_door.predicate,
-            Some("carrier_cyl_reach_straddle"),
+            Some(geom_brep::CarrierEqRead::CylReachStraddle.key()),
             "{at_door:?}"
         );
         assert_eq!(
@@ -1225,7 +1223,7 @@ mod lever_rows {
     /// escalation factor of 1.5: a zone of the unit sphere against its
     /// opposed twin, the centre slid `0.9ε` and the radius `0.9ε` larger.
     /// The centre and the radius decide `Zero`; the reach, `1.8ε`, decides
-    /// past `1.5ε`. Both doors read `carrier_sphere_reach_straddle`, the
+    /// past `1.5ε`. Both doors read `geom_brep::CarrierEqRead::SphereReachStraddle`, the
     /// enclosure from the centre datum, the identity ladder's first, to
     /// the reach. Its low end is `0.9ε`, so besides subdividing the ending
     /// offers the tolerance below which that datum reads the spheres
@@ -1258,7 +1256,7 @@ mod lever_rows {
         );
         assert_eq!(
             at_door.predicate,
-            Some("carrier_sphere_reach_straddle"),
+            Some(geom_brep::CarrierEqRead::SphereReachStraddle.key()),
             "{at_door:?}"
         );
         assert_eq!(

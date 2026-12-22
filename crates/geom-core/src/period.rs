@@ -1027,6 +1027,15 @@ impl<N: Copy> TurnRows<(), N> {
     }
 }
 
+impl<D: crate::decision::Decision> TurnRows<D, D> {
+    /// The rows of a [`Bounded`] site that decides under one family of
+    /// decisions: the reading's, and the straddle's.
+    #[must_use]
+    pub const fn straddling(turn: D, straddle: D) -> Self {
+        Self { turn, straddle }
+    }
+}
+
 impl TurnRows<&'static str> {
     /// The rows of a [`Bounded`] site, two names of one reader's: a row
     /// bundle. Crate-private: outside this crate a reader mints its two

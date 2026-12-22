@@ -145,7 +145,7 @@ enum Winding {
 /// certifying.
 fn old_winding(floor: f64, (t0, t1): (f64, f64), band: Band) -> Winding {
     let headroom = geom_core::Margin::metered(TAU - (t1 - t0), geom_core::InfSpeed::new(floor));
-    match geom_core::k_stats::decide("interval_span_winding", headroom, band) {
+    match geom_core::k_stats::decide(geom_brep::IntervalSpan::Winding, headroom, band) {
         Ok(geom_core::Sign::Positive | geom_core::Sign::Zero) => Winding::Certified,
         Ok(geom_core::Sign::Negative) => Winding::Exceeded,
         Err(_) => Winding::Escalated,

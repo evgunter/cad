@@ -142,7 +142,7 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
             read.recorded()
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == "pcurve_iso_boundary")
+                .filter(|v| v.predicate == geom_brep::IsoImageRead::Boundary.key())
                 .filter(|v| v.sign == geom_core::Sign::Zero)
                 .count(),
             52,

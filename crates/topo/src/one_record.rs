@@ -977,7 +977,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// reading of the gate's the class does not take. Those are, of the
     /// edge certificate on the kept chart:
     ///
-    /// - a collapsed edge's chart arm (`pcurve_map_residual`,
+    /// - a collapsed edge's chart arm (`geom_brep::EnvelopeRead::MapResidual`,
     ///   `|C(t) − S(P(t))|` on the chart the act derives), whose image's
     ///   rounding the class's residual does not hold;
     /// - a carried edge's new pair, read again whole: its transversality

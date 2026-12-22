@@ -130,17 +130,17 @@ fn the_tangent_predicates_reach_the_k_funnel() {
     .unwrap();
     let v = bracket.finish().verdicts;
     for name in [
-        "tangent_on_surface_1",
-        "tangent_on_surface_2",
+        geom_brep::CertifyRead::TangentOnSurface1.key(),
+        geom_brep::CertifyRead::TangentOnSurface2.key(),
         "tangent_second_order",
-        "tangent_normal_parallel",
+        geom_brep::CertifyRead::TangentNormalParallel.key(),
         // The witness between samples is the within-band reader (C2's
         // limb 2 is its last stage), which logs its answer by its name.
         "within_band",
         "tangent_tube_margin",
-        "tangent_gap",
-        "tangent_gap_orientation",
-        "tangent_gap_hull_sup",
+        geom_brep::CertifyRead::TangentGap.key(),
+        geom_brep::CertifyRead::TangentGapOrientation.key(),
+        geom_brep::CertifyRead::TangentGapHullSup.key(),
     ] {
         assert!(
             v.iter().any(|x| x.predicate == name),
@@ -990,7 +990,7 @@ fn a_renamed_refusal_leaves_no_second_order_escalation_on_the_log() {
     );
     assert!(
         recorded.verdicts.iter().any(
-            |v| v.predicate == "tangent_normal_parallel" && v.sign == geom_core::Sign::Positive
+            |v| v.predicate == geom_brep::CertifyRead::TangentNormalParallel.key() && v.sign == geom_core::Sign::Positive
         ),
         "the naming reading's definite verdict left the verdict channel: {:?}",
         recorded.verdicts

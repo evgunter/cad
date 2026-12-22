@@ -308,7 +308,7 @@ fn interval_the_sphere_lune_rim_encloses_its_corners() {
                 finding: topo::pcurves::PcurveMintError::Certify {
                     error: geom_brep::PcurveCertifyError::Escalated {
                         cause: geom_core::Indeterminate {
-                            predicate: Some("pcurve_map_residual"),
+                            predicate: Some(geom_brep::EnvelopeRead::MapResidual.key()),
                             ..
                         },
                         ..
@@ -417,7 +417,7 @@ fn interval_the_klein_elbow_hollows_to_its_measured_volume() {
         // the band, where the finish completes the rows. The finding
         // names a half-edge of a body the refusal does not carry, so
         // which edge escalated is not read here: a loosened pin, any
-        // `pcurve_envelope` escalation stands down, not a derived rim's
+        // `geom_brep::EnvelopeRead::Envelope` escalation stands down, not a derived rim's
         // alone (`work/walks/not-valids-pcurve-finding-names-no-edge-so-the-klein-elbow-stand-down-reads-any-rim.md`).
         Err(ShellError::Face { ref error, .. })
             if tol.eps() < DEFAULT_EPS
@@ -455,6 +455,6 @@ fn envelope_escalation(finding: &topo::ValidationError) -> bool {
                 },
                 ..
             },
-        } if cause.predicate == Some("pcurve_envelope")
+        } if cause.predicate == Some(geom_brep::EnvelopeRead::Envelope.key())
     )
 }

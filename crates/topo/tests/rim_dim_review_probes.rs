@@ -37,10 +37,10 @@ const FIXED: &[&str] = &[
     "point_in_loop_arm",
     "split_join_frame_arm",
     "split_section_area",
-    // The F4 unit's site. `witness_at_mid_parameter` rides along as a
+    // The F4 unit's site. `geom_brep::CertifyRead::WitnessAtMid` rides along as a
     // CONTROL: its own samples are coincident residuals.
     "bool_ring_run_winding",
-    "witness_at_mid_parameter",
+    geom_brep::CertifyRead::WitnessAtMid.key(),
 ];
 
 #[test]
@@ -90,12 +90,12 @@ fn which_fixed_predicates_fire_in_the_twin_configs() {
     // coincident mid-parameter residual, so a nonzero one would mean
     // some other margin is riding under this name.
     let witness = counts
-        .get("witness_at_mid_parameter")
+        .get(geom_brep::CertifyRead::WitnessAtMid.key())
         .copied()
-        .expect("witness_at_mid_parameter fires in these configs");
+        .expect("geom_brep::CertifyRead::WitnessAtMid fires in these configs");
     assert_eq!(
         witness.1, 0,
-        "stale-name attribution is back: {} of {} witness_at_mid_parameter \
+        "stale-name attribution is back: {} of {} geom_brep::CertifyRead::WitnessAtMid \
          samples carry a nonzero margin (its own samples are coincident \
          residuals)",
         witness.1, witness.0

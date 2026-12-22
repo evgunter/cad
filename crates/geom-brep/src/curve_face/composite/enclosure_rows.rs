@@ -555,7 +555,7 @@ fn a_crossings_bracket_encloses_the_models_root() {
 /// both ends above the ground, holds a candidate whose point reads ON:
 /// the door refuses it ([`StoreRefusal::Unbracketed`]), and a bracket
 /// about the root admits the same candidate. Red where the door's
-/// composite arm skips `spline_composite_stored_root_bracket`.
+/// composite arm skips `StoredRootRead::SplineCompositeBracket`.
 #[test]
 fn the_door_refuses_a_composite_bracket_with_no_sign_change() {
     let line = segment(

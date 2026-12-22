@@ -497,7 +497,7 @@ fn a_meridian_with_its_midpoint_at_the_pole_names_one_image_wherever_it_starts()
 /// **`x = 0` is no decision boundary of the azimuth read.** A direction
 /// pointing down the chart (`y = −1`), read at `Sym<f64>` with its `x` a
 /// parameter: the frame is decided across the window's cut line, so `x`
-/// crossing zero flips nothing, and every `pcurve_chart_placement` margin
+/// crossing zero flips nothing, and every `PlacementRead::ChartPlacement` margin
 /// the `x = 0` build decides re-values at `x` ten band-widths negative to
 /// the bits that build decides there, under the one name. (Under a frame
 /// decided on `x`'s sign the downward direction sat on a second cut, a

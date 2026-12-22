@@ -361,3 +361,10 @@ pub use tangent::{
     tangent_span_bounds,
 };
 pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
+pub use pcurve_cache::{PcurveInterval, EnvelopeRead, FocalSectionRead, SpiricImageRead, ChartClosure, IsoImageRead, PlacementRead, ChartClass, VillarceauRead, ChartIncidence, SplineChartRead, ClosedBoundRead, ProjectedRead};
+pub use certify::{SharedRowRead, IntervalSpan, StoredRootRead, CertifyRead};
+pub use description::{RowChannel};
+pub use carrier_eq::{CarrierEqRead};
+pub use edge_nurbs::{NurbsTransversality};
+pub use carrier_image::{WallFoot};
+pub use nurbs_iso::{IsoRow};

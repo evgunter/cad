@@ -384,7 +384,7 @@ fn an_in_band_closed_form_gives_way_to_the_measured_row<T: Decide + Bounds>() {
     let span = TURN - in_band();
     let chart = cylinder(1, TURN);
     let closed = geom_brep::probe_pick(
-        "pcurve_iso_arc_row_direction",
+        geom_brep::IsoImageRead::ArcRowDirection.key(),
         &carrier.fixture_at(geom_core::lift::Stated(T::from_f64)),
         (T::zero(), T::from_f64(span)),
         &geom::Surface::Nurbs(chart.fixture_at(T::from_f64).into()),

@@ -162,7 +162,7 @@ fn a0_alone() -> SymRules {
 /// each channel: the two compose). Over the slab's box a replay's extrude no longer refuses
 /// at segment 0's rim corner (`dihedral_sign`); it reads one edge further
 /// (`carrier_endpoint_*` +1, `carrier_on_surface_*` +9, the wedge reads
-/// +7/+6/+7, `interval_span_forward` and `ssi_hull_sup` +1, over the
+/// +7/+6/+7, `geom_brep::IntervalSpan::Forward` and `ssi_hull_sup` +1, over the
 /// whole box with no rule) before refusing for its own later reason, so
 /// each channel decides 63 more. Every leaf's verdict, and A0's yield of
 /// 56, hold.
