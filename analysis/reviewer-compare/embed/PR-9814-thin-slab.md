@@ -25,3 +25,6 @@ Adjudication (UNBLINDED: the orchestrator dispatched the arm):
 | NOTE 3, the door asks on after a refusal | TAKEN as a tracker row |
 | style: strings parsed after a typed match; the edge spelled twice; key names; the macro flag; the doc's overstatement; stale citers | TAKEN |
 | style: `MAX_CELL_PAIRS` restated in three files | pre-existing, a tracker row if none stands |
+
+- Reviewer as served: Fable 5.2 (`claude-fable-5-2`). Dispatch 22:04:37Z to report 23:21:57Z, 1 h 17 min. Tokens as the harness reports them: input 187, output 87,231, cache write 260,208, cache read 21,485,425.
+- Fix pass dispatched 2026-12-22T23:25Z in a fresh session.
