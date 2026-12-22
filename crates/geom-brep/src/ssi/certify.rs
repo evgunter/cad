@@ -3419,6 +3419,10 @@ pub(crate) struct SpansOnly {
     pub(crate) band: Band,
 }
 
+/// How many spans [`SpansOnly`]'s pcurve holds.
+#[cfg(test)]
+const SPANS_ONLY_SPANS: usize = 100;
+
 /// [`SpansOnly`]'s pose.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::cast_precision_loss)]
@@ -3449,7 +3453,7 @@ pub(crate) fn spans_only() -> SpansOnly {
         vec![1.0; 4],
     )
     .unwrap();
-    let (u0, u1, n) = (0.40, 0.41, 100usize);
+    let (u0, u1, n) = (0.40, 0.41, SPANS_ONLY_SPANS);
     let knots = [0.0, 0.0]
         .into_iter()
         .chain((1..n).map(|k| k as f64 / n as f64))
@@ -3505,6 +3509,28 @@ impl SpansOnly {
         };
         certify_located(&self.carrier, lane, self.extent, self.band, Limbs::Tube)
             .map_err(|l| l.error)
+    }
+
+    /// The pcurve with its last `m` spans one span: the same line, its
+    /// knots `k / n` but those of the last `m` spans.
+    #[allow(clippy::cast_precision_loss)]
+    pub(crate) fn pcurve_merging_last(&self, m: usize) -> NurbsCurve2<f64> {
+        let n = SPANS_ONLY_SPANS;
+        let kept: Vec<f64> = (0..=n - m)
+            .chain([n])
+            .map(|k| k as f64 / n as f64)
+            .collect();
+        let knots = [0.0]
+            .into_iter()
+            .chain(kept.iter().copied())
+            .chain([1.0])
+            .collect();
+        NurbsCurve2::new(
+            KnotVector::clamped(knots, 1).unwrap(),
+            kept.iter().map(|&t| self.pcurve.eval(t)).collect(),
+            vec![1.0; kept.len()],
+        )
+        .unwrap()
     }
 
     /// The branch of the carrier and its pcurve under `certificate`.

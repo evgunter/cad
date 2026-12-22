@@ -868,15 +868,33 @@ fn each_reader_lays_a_certificate_laid_per_span_per_span() {
         .find(|w| w.ends.0 <= mid && mid <= w.ends.1)
         .unwrap();
     assert_eq!(window, held.rect, "the witness is bracketed in its span's window");
-    let h = 4.0 * pad_u.max(pad_v);
+    // The node's case on the same line, its last thirty spans one span
+    // the node's box holds: the window before the box is graded for its
+    // distance from the node, far enough that its runs are not its spans.
     let mut noded = b.clone();
+    noded.pcurve_b = Some(pose.pcurve_merging_last(30));
+    let h = 4e-3;
     if let SsiTube::Chart { nodes, .. } = &mut noded.certificate.tube {
         *nodes = [None, Some((h, h))];
     }
-    let per_span = laid([None, Some((h, h))], ChartLayout::Spans);
+    let before = |layout| {
+        let ws = crate::ssi::certify::chart_tube(
+            noded.pcurve_b.as_ref().unwrap(),
+            (pad_u, pad_v),
+            [None, Some((h, h))],
+            layout,
+        )
+        .unwrap();
+        ws[ws.len() - 2].rect
+    };
+    assert_ne!(
+        before(ChartLayout::Runs),
+        before(ChartLayout::Spans),
+        "the window before the node's box is a run of several spans"
+    );
     assert_eq!(
         super::super::before_node(&noded, 1),
-        Ok(per_span[per_span.len() - 2].rect),
+        Ok(before(ChartLayout::Spans)),
         "the node's ray is read off the span window before its box"
     );
 }
