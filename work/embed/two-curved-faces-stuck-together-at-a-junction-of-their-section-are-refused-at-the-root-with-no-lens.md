@@ -2,11 +2,12 @@
 id: two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens
 kind: issue
 title: Two curved faces both stuck at a vertex where their section's curves meet are refused at the root (stuck together, no lens), before any split
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
 cost: M
 refs: [a-sphere-against-a-torus-read-by-two-curves-splits-to-the-depth-floor-with-no-separator-margin-undecided]
+branch: embed/stuck-junction-trace
 ---
 
 
@@ -63,3 +64,5 @@ are too large where a curved face has no reading of a corner between two
 curves. If they are not, what `stuck_together` should conclude without a
 lens at such a corner is a question of its own. The next step is
 measuring the two curves' tangents at 16v1, 6v1 and 8v1 on each face.
+
+**A measuring lane is out (2026-12-22)** on the open question above: the corners' angles at the junction vertices, on each face. It builds no repair. (EMBED orchestrator)
