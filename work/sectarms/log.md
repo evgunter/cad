@@ -1711,3 +1711,8 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   Hosted CI is green.
 - The lane found a regression. `cells::rows::two_arcs_a_rung_and_a_tenth_apart…` is red at 1e-6 on the PR, from its first head, and green on main: `PadsMeet` at the work bound. This is the review's N2 actually happening. It is in the slow set, so per-PR CI does not run it at 1e-6.
 - Ruling: not a contract change, and no constant tuning. Lay runs first; when a reader that can differ refuses, fall back to per-span windows, with the layout recorded on the certificate so every reader rebuilds the chain that proved. That makes it accepted by construction, like 9425. The lane explains the mechanism first, adds a row and a mutation, and re-walks at 1e-12. Brief `fix-9744-r2.md`.
+
+## 2026-12-22 ~06:20Z — 9744: mechanism found; two-place fallback ruled
+
+- Mechanism (the lane's analysis): an axis-aligned window over a sloped run reaches `slope·(run − span)` farther sideways. In the cells row that leaves 6.8e-6 of clearance against 1.3e-4 per-span. At 1e-6 the escalation (1e-5) puts the corner cells inside the partner's band, so `apart` can never clear them. No single place covers every refusal that can differ: the limb-3 ladder (at-rest doors too) and the section carry (`apart` is cross-arc) share no call site.
+- Ruling: build both fallbacks, plus a layout field on `SsiTube::Chart` that every `chart_tube` caller reads with no default. The carry fallback re-proves per-span by running the probe. Stop if the teapot climbs past ~800 s at 1e-12. A focused Fable re-review follows. Brief `fix-9744-r3.md`.
