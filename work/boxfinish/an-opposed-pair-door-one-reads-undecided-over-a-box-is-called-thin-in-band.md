@@ -2,13 +2,14 @@
 id: an-opposed-pair-door-one-reads-undecided-over-a-box-is-called-thin-in-band
 kind: issue
 title: An opposed planar pair Door 1 reads undecided over a box is called ThinInBand, though its members overlap by the box's width
-status: dispatched
+status: closed
 opened: 2026-12-20
 priority: P1
 cost: M
 refs: [an-undecided-same-side-overlap-records-nothing-in-the-aligned-face-pair-arm]
 branch: boxfinish/opposed-pair-thin-over-a-box
 pr: 9731
+closed: 2026-12-22
 ---
 
 Found by the same-side-overlap unit's trace (branch
@@ -60,3 +61,25 @@ undecided because the margin is in the band or because the box is wide
 (the diag's margin against the band, or the scalar's own split), and
 give the box case `MayOverlap`. Pin with the fixture above at a box wider
 than the band.
+
+## Closed
+
+PR 9731. An opposed planar pair that Door 1 leaves undecided is no longer
+called `ThinInBand` on the band alone. `undecided_carriers` reads it through
+`opposed_sink`, which decides each polygon face's deepest corner against the
+other face's outward normal, as attempts in turn through the reader door:
+- a face that reads shallow → `ThinInBand`;
+- one decided sunk past the band → `MayOverlap` (`UnreadOf::Sunk`);
+- one whose reading spans the edge → `MayOverlap` (`UnreadOf::Spread`).
+
+Door 1's escalations of an undecided coincidence now escalate in
+`one_carrier` and `confirm_face_pair` too, not read in band. The band's
+edge test has one home, `Indeterminate::edge_reach`.
+
+Rows: `census::opposed_box_rows`, `census::opposed_box_review_rows`.
+
+Residue, on CENSUSREAD:
+- `an-opposed-pair-with-a-curved-edge-reads-thin-off-door-ones-offset-to-the-band-plus-zero`
+  (P2): a face with a curved edge falls back to Door 1's offset;
+- `the-census-reads-of-a-coincidence-spanning-past-the-band-at-the-crossing-rung-and-the-confirm-pass-have-no-row`
+  (P3).

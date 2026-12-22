@@ -4998,3 +4998,7 @@ Both sessions are archived.
 - No plane check was restored, with the reason stated: a touch's offset from the plane can pass k·ε through its cell's own offset with nothing wrong.
 - The row and the claimed CENSUSREAD row are closed.
 - No experiment row: Opus review during the Fable outage, clause 12.
+
+**2026-12-22 01:20Z — PR 9731 lands.** I read the shortened texts at 2e0c43dbb7: they keep the cause and the recourse, and closure is green.
+- The slow set's two reds are main's, held by GREEN and annotated on the PR.
+- Row closed. No experiment row: Opus review during the Fable outage, clause 12.
