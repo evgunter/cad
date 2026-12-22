@@ -1431,7 +1431,7 @@ pub(crate) fn cosurface_pairs<T: Decide, S: SweptChord<T>, E>(
             if !(walled(p) && walled(j)) {
                 return Ok(false);
             }
-            cosurface(&segs[p], &segs[j], names, band).map_err(|source| escalated(j, source))
+            cosurface(&segs[p], &segs[j], rows, band).map_err(|source| escalated(j, source))
         })
         .collect()
 }
