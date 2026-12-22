@@ -118,13 +118,15 @@ pub(super) fn is_wall<T: Decide>(s: &geom::Surface<T>) -> bool {
 }
 
 /// Whether a face's surface is a side of some pair whose nodes
-/// [`mint_nodes`] reads ([`NodePair`]): a cylinder wall, a cone's side or
-/// a sphere.
+/// [`mint_nodes`] reads: a kind some [`NodePair::of`] names, either way
+/// round (today a cylinder wall, a cone's side or a sphere). It is read
+/// off that one list, so no node pair's face is filtered out before its
+/// pair is asked.
 pub(super) fn holds_nodes<T: Decide>(s: &geom::Surface<T>) -> bool {
-    matches!(
-        s,
-        geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. } | geom::Surface::Sphere { .. }
-    )
+    let kind = s.kind();
+    geom::SurfaceKind::ALL.iter().any(|&other| {
+        NodePair::of((kind, other)).is_some() || NodePair::of((other, kind)).is_some()
+    })
 }
 
 /// **A face pair whose section's nodes [`mint_nodes`] reads, by its

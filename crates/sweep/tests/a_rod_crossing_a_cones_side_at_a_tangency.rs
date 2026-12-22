@@ -22,12 +22,19 @@
 //! error read as the gap to the same rule at half the rings), and the
 //! ops' volumes follow by inclusion–exclusion. A body that builds passes
 //! tier 3, measures within its pad and four times that error of the
-//! oracle, and answers `point_in_solid` as the operands' depths do at
-//! eight points about the node, one in each half-sector of the tangent
-//! plane `0.05` out, and over a `5³` grid. Where the door refuses a point
-//! `PartialConeFace` (a cone face a marched arc bounds,
+//! oracle, and answers `point_in_solid` as the operands' depths do. The
+//! points are off the common tangent plane about the node, in each of the
+//! four parts round it (in `K` alone, the partner alone, both, neither),
+//! each operand's depth `10⁻³` or more clear of zero ([`about_node`]);
+//! spread through each operand ([`Convex::inside`], which reaches a
+//! partner's parts outside `K`); and over a `5³` grid. Where the door
+//! refuses a point `PartialConeFace` (a cone face a marched arc bounds,
 //! `work/inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds.md`)
-//! the point is unanswered, never wrong; most points are answered.
+//! the point is unanswered, never wrong; most points are answered, and
+//! each part holds an answered point, about the node and overall, so
+//! every op is asked points inside its body and outside it. A run reads
+//! both the volume and the points before it fails, and names each it
+//! misses.
 //!
 //! The partners, each in ∪, ∩ and ∖ with `K` first and second:
 //!
@@ -196,6 +203,131 @@ impl Convex {
             },
         }
     }
+
+    /// Points inside the solid, spread through it: along its axis (a
+    /// ball's three), each with four more `0.6` of the way out to its
+    /// side. They put points in every part of a partner that `K` leaves
+    /// out (a rod's two ends, a narrow cone's apex and base), which a
+    /// coarse grid misses.
+    fn inside(&self) -> Vec<Point3<f64>> {
+        let spread = |c: Point3<f64>, axis: Vec3<f64>, out: f64| {
+            let (e1, e2) = axis.orthonormal_basis();
+            [c, c + e1 * out, c - e1 * out, c + e2 * out, c - e2 * out]
+        };
+        let steps = |lo: f64, hi: f64| (0..7).map(move |i| lo + (hi - lo) * f64::from(i) / 6.0);
+        match *self {
+            Self::Cone {
+                apex,
+                axis,
+                h,
+                alpha,
+            } => steps(0.15 * h, 0.95 * h)
+                .flat_map(|s| spread(apex + axis * s, axis, 0.6 * s * alpha.tan()))
+                .collect(),
+            Self::Rod {
+                centre,
+                axis,
+                half,
+                r,
+            } => steps(-0.9 * half, 0.9 * half)
+                .flat_map(|s| spread(centre + axis * s, axis, 0.6 * r))
+                .collect(),
+            Self::Ball { centre, r } => [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
+                .into_iter()
+                .flat_map(|axis| spread(centre, axis, 0.6 * r))
+                .collect(),
+        }
+    }
+}
+
+/// How clear of zero both operands' depths stand at a point read as in
+/// one of the four parts about the node ([`Among`]): ten times the
+/// margin `point_in_solid`'s truth is held to.
+const CLEAR: f64 = 10.0 * crate::common::solid_truth::MARGIN;
+
+/// **Where a point stands among the two operands**: in `K` alone, the
+/// partner alone, both or neither.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Among {
+    KAlone,
+    PartnerAlone,
+    Both,
+    Neither,
+}
+
+impl Among {
+    const ALL: [Self; 4] = [Self::KAlone, Self::PartnerAlone, Self::Both, Self::Neither];
+
+    /// `p`'s part, where both depths stand [`CLEAR`] of zero.
+    fn of(k: &Convex, partner: &Convex, p: Point3<f64>) -> Option<Self> {
+        let (dk, dp) = (k.depth(p), partner.depth(p));
+        if dk.abs() < CLEAR || dp.abs() < CLEAR {
+            return None;
+        }
+        Some(match (dk > 0.0, dp > 0.0) {
+            (true, false) => Self::KAlone,
+            (false, true) => Self::PartnerAlone,
+            (true, true) => Self::Both,
+            (false, false) => Self::Neither,
+        })
+    }
+}
+
+/// **Points about the node, off the common tangent plane, in each of
+/// the four parts round it**: along each of `16` directions of the
+/// tangent plane, `0.05` and `0.1` out, the depth below the plane at
+/// which each operand's side lies there (bisected on its own depth), and
+/// three points on that normal: short of both sides by half their gap
+/// (in neither), between them (in the less curved alone: `K` in the
+/// sectors where the partner bends away faster, the partner in the
+/// others), and past both by half the gap (in both). Only points whose
+/// two depths stand [`CLEAR`] of zero are kept ([`Among::of`]), so
+/// those near a sector's bound, where the gap closes, give none.
+fn about_node(
+    k: &Convex,
+    partner: &Convex,
+    at: Point3<f64>,
+    normal: Vec3<f64>,
+) -> Vec<Point3<f64>> {
+    let (t1, t2) = normal.orthonormal_basis();
+    let mut out = Vec::new();
+    for i in 0..24 {
+        let phi = f64::from(i) * PI / 12.0 + 0.1;
+        for t in [0.05, 0.1] {
+            let foot = at + (t1 * phi.cos() + t2 * phi.sin()) * t;
+            let below = |d: f64| foot - normal * d;
+            // The depth below the plane at which `c`'s side lies over
+            // `foot`: its depth is concave along the normal, at most zero
+            // on the plane it is tangent to and positive at `t` below.
+            let side = |c: &Convex| {
+                let (mut lo, mut hi) = (0.0, t);
+                if c.depth(below(hi)) <= 0.0 {
+                    return None;
+                }
+                for _ in 0..80 {
+                    let m = 0.5 * (lo + hi);
+                    if c.depth(below(m)) > 0.0 {
+                        hi = m;
+                    } else {
+                        lo = m;
+                    }
+                }
+                Some(0.5 * (lo + hi))
+            };
+            let (Some(sk), Some(sp)) = (side(k), side(partner)) else {
+                continue;
+            };
+            let (near, far) = (sk.min(sp), sk.max(sp));
+            let half = 0.5 * (far - near);
+            out.extend(
+                [near - half, near + half, far + half]
+                    .map(below)
+                    .into_iter()
+                    .filter(|&p| Among::of(k, partner, p).is_some()),
+            );
+        }
+    }
+    out
 }
 
 /// The length of the line `o + s·d` inside `{f > 0}` over `s ∈ [lo, hi]`,
@@ -414,31 +546,60 @@ fn builds_or_escalates_at_the_finest(tol: Tol) -> Want {
     }
 }
 
-/// The point-in-solid answers a run's body agrees with, the points it
-/// was asked, and the ones the door refused `PartialConeFace`.
+/// What `point_in_solid` answered at a run's points.
+#[derive(Default)]
+struct Answers {
+    /// The points the truth reads clear of the boundary.
+    asked: usize,
+    /// Those the door refused `PartialConeFace`.
+    unanswered: usize,
+    /// The answered points in each part ([`Among::ALL`]): of all points,
+    /// and of the first `near`, those about the node.
+    among: [usize; 4],
+    among_near: [usize; 4],
+    /// Each answer the truth disagrees with, and each other refusal.
+    wrong: Vec<String>,
+}
+
+/// **`point_in_solid` of `body` at `points`, against `truth`** (the op's
+/// depth), each answer counted by its part ([`Among::of`]); the first
+/// `near` points are those about the node.
 fn answers(
-    label: &str,
     body: &AtRestBody<f64>,
     truth: &dyn Fn(Point3<f64>) -> f64,
-    points: &[Point3<f64>],
+    (k, partner): (&Convex, &Convex),
+    (points, near): (&[Point3<f64>], usize),
     tol: Tol,
-) -> (usize, usize) {
+) -> Answers {
     let band = geom_core::Band::linear(tol).unwrap();
-    let (mut asked, mut unanswered) = (0, 0);
-    for &p in points {
+    let mut out = Answers::default();
+    for (i, &p) in points.iter().enumerate() {
         let d = truth(p);
         if d.abs() <= crate::common::solid_truth::MARGIN {
             continue;
         }
-        asked += 1;
+        out.asked += 1;
         match topo::point_in_solid(body, p, band, tol) {
             Ok(topo::SolidContainment::In) if d > 0.0 => {}
             Ok(topo::SolidContainment::Out) if d < 0.0 => {}
-            Err(topo::PointInSolidError::PartialConeFace { .. }) => unanswered += 1,
-            got => panic!("{label}: at {p:?} (depth {d:e}) point_in_solid answers {got:?}"),
+            Err(topo::PointInSolidError::PartialConeFace { .. }) => {
+                out.unanswered += 1;
+                continue;
+            }
+            got => {
+                out.wrong.push(format!("at {p:?} (depth {d:e}) {got:?}"));
+                continue;
+            }
+        }
+        if let Some(part) = Among::of(k, partner, p) {
+            let at = Among::ALL.iter().position(|&a| a == part).unwrap();
+            out.among[at] += 1;
+            if i < near {
+                out.among_near[at] += 1;
+            }
         }
     }
-    (asked, unanswered)
+    out
 }
 
 /// **Every op in both orders of `pose`, each run as `want` says**: a
@@ -447,13 +608,19 @@ fn every_order(what: &str, pose: &Pose, want: &dyn Fn(&str, &str) -> Want, tol: 
     let (kc, oc) = (pose.k.1, pose.other.1);
     let fine = meet_volume(&kc, &oc, pose.along, 400);
     let error = (fine - meet_volume(&kc, &oc, pose.along, 200)).abs();
-    let (t1, t2) = pose.normal.orthonormal_basis();
-    let mut points: Vec<Point3<f64>> = (0..8)
-        .map(|k| {
-            let phi = f64::from(k) * PI / 4.0 + 0.1;
-            pose.at + (t1 * phi.cos() + t2 * phi.sin()) * 0.05
-        })
-        .collect();
+    let mut points = about_node(&kc, &oc, pose.at, pose.normal);
+    // The points about the node in each part, which a build's check
+    // holds to at least two: the point check tells the node's sectors
+    // apart only where each part holds some.
+    let about = points.len();
+    let near = Among::ALL.map(|part| {
+        points
+            .iter()
+            .filter(|&&p| Among::of(&kc, &oc, p) == Some(part))
+            .count()
+    });
+    points.extend(kc.inside());
+    points.extend(oc.inside());
     let ((ca, ra), (cb, rb)) = (kc.bound(), oc.bound());
     let r = ra.max(rb);
     let (lo, hi) = (
@@ -497,13 +664,42 @@ fn every_order(what: &str, pose: &Pose, want: &dyn Fn(&str, &str) -> Want, tol: 
                          {error:e}"
                     );
                     assert!(
-                        (v - v_want).abs() <= pad + 4.0 * error,
-                        "{label}: V = {v} ± {pad:e}, the chords give {v_want} ± {error:e}"
+                        near.iter().all(|&n| n >= 2),
+                        "{label}: the points about the node by part {near:?}"
                     );
-                    let (asked, unanswered) = answers(&label, body, &*truth, &points, tol);
+                    // Both checks are read before either fails the run,
+                    // so a wrong body says which of them it meets.
+                    let volume_off = (v - v_want).abs() > pad + 4.0 * error;
+                    let got = answers(body, &*truth, (&kc, &oc), (&points, about), tol);
+                    println!(
+                        "[oracle] {label}: {} of {} points answered, by part (K alone, the \
+                         partner alone, both, neither) {:?}, about the node {:?} of {near:?}; \
+                         {} wrong",
+                        got.asked - got.unanswered,
+                        got.asked,
+                        got.among,
+                        got.among_near,
+                        got.wrong.len()
+                    );
                     assert!(
-                        2 * unanswered < asked,
-                        "{label}: {unanswered} of {asked} points unanswered"
+                        !volume_off && got.wrong.is_empty(),
+                        "{label}: V = {v} ± {pad:e}, the chords give {v_want} ± {error:e} \
+                         (off: {volume_off}); {} of {} points wrong: {:?}",
+                        got.wrong.len(),
+                        got.asked,
+                        &got.wrong[..got.wrong.len().min(6)]
+                    );
+                    assert!(
+                        2 * got.unanswered < got.asked,
+                        "{label}: {} of {} points unanswered",
+                        got.unanswered,
+                        got.asked
+                    );
+                    assert!(
+                        got.among.iter().chain(&got.among_near).all(|&n| n > 0),
+                        "{label}: a part holds no answered point: {:?}, about the node {:?}",
+                        got.among,
+                        got.among_near
                     );
                 }
                 (Want::Builds, Err(e)) => panic!("{label}: refused {e:?}"),

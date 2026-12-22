@@ -6525,12 +6525,12 @@ impl BooleanError {
                         "where they cross, which it cannot place inside or outside a face of \
                          either part",
                         "move or turn the parts so that each crossing point lies clearly \
-                         inside a face of both walls or outside one of them",
+                         inside a face of both parts or outside one of them",
                     ),
                     NodeWhy::GermOnNode => (
                         "where they cross, which an edge of the other part meets",
-                        "move or turn the parts so that no edge of either part meets a wall \
-                         at a crossing point",
+                        "move or turn the parts so that no edge of either part meets the \
+                         other's curved face at a crossing point",
                     ),
                     NodeWhy::EdgeAlongBranch(_) => (
                         "where they cross, which an edge of either part leaves along one of \

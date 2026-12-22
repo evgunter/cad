@@ -1417,10 +1417,13 @@ mod crossing_rows {
     /// decided** ([`super::crossing_side`]): a positive relative curvature
     /// is the cone, a negative one the partner, either side the cone is
     /// on; the sagitta `κ·L²/2` in band escalates `ruling_crossing_side`,
-    /// and one decided `Zero` refuses `Unordered`. At a lever of `2` a
-    /// curvature `in_band / 2` is in band, where the bare curvature would
-    /// be decided `Zero`. Red against a side swapped, or read off the
-    /// curvature unlevered.
+    /// and one decided `Zero` refuses `Unordered`. The lever is squared,
+    /// each way: at a lever of `4` a curvature of `3/16` of the band's
+    /// escalation is decided (its sagitta is `1.5` of it), where `κ·L`
+    /// and `κ·L/2` stay in band; at a lever of `¼` one of `16` zero
+    /// thresholds is decided `Zero` (its sagitta is half of one), where
+    /// `κ·L` and `κ·L/2` are in band. Red against a side swapped, the
+    /// curvature read unlevered, or levered once (`κ·L`, `κ·L/2`).
     #[test]
     fn a_crossings_side_is_read_on_its_decided_sagitta() {
         let lever = geom_core::test_support::fixture_lever(1.0);
@@ -1448,13 +1451,25 @@ mod crossing_rows {
             ),
             "a sagitta decided Zero"
         );
-        let long = geom_core::test_support::fixture_lever(2.0);
+        // The two pins below part the sagitta from a once-levered reading
+        // for any band whose `K` passes `4`.
+        assert!(band().k() > 4.0, "the run's K");
+        let long = geom_core::test_support::fixture_lever(4.0);
+        let decided = 3.0 / 16.0 * band().escalate();
+        for cone in [PairSide::First, PairSide::Second] {
+            assert_eq!(
+                super::crossing_side(decided, cone, long, band()).unwrap(),
+                cone,
+                "the sagitta at four times the lever, decided"
+            );
+        }
+        let short = geom_core::test_support::fixture_lever(0.25);
         assert!(
             matches!(
-                super::crossing_side(in_band() / 2.0, PairSide::First, long, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(CROSSING_SIDE)
+                super::crossing_side(16.0 * band().zero(), PairSide::First, short, band()),
+                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_SIDE
             ),
-            "the sagitta at twice the lever"
+            "the sagitta at a quarter of the lever, decided Zero"
         );
     }
 }
