@@ -337,7 +337,7 @@ PR 9723 (the cone-pair cut-end bound) merged as `5d6a522c05` after a single FULL
 - **`a-fitted-section-arc-ending-at-a-cones-apex-has-no-image-on-the-cone-chart`** dispatched (branch `sectcone/apex-arc-chart`). Tier single FULL (Fable), letter M. The code is PCERT's ground (`geom_brep::pcurve_cache`); PCERT has no orchestrator holding it now, and the lane puts a seam note on PCERT's log.
 - Left for later: `the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face` (P1, H). No pose needs it since PR 9603's second fix pass, and its fix is a C3/C5 question (which reach the held value reads a pair at); it waits until it is the top dispatchable row.
 
-## 2026-12-22 — the crossing node (`sectcone/crossing-node`)
+## 2026-12-22 — the crossing node (`sectcone/crossing-node`, PR 9749)
 - `mint_nodes` reads a cone face's crossing tangency with a cylinder, cone or sphere face inside both faces and mints it as a wall pair's node (`NodePair`). The apex stays the pierce's, and a pair read elsewhere is no desync. `NodeWhy::ConeCrossing` is retired. The value decides the crossing's turn and side (`ruling_crossing_turn`, `ruling_crossing_side`), which the node pass's sectors read.
 - The old pin's pose builds in all six runs. So do the rod turned `0.6` and `π/3` in the tangent plane, the rod and `K` moved off every frame (two poses), and a narrow cone (cone × cone, five of six runs). All are held to a chord-integral oracle at ε 1e-6 and the default (probes 50945078087, 50945081378).
 - At 1e-12 the unmoved rod builds (probe 50945085229); the moved rods and the rod at `π/3` escalate `ruling_tangency` in the section.
