@@ -81,7 +81,7 @@
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::certification::Certification as _;
 use geom_core::interval::{certified_hi, cross, max_bound, norm_sup};
-use geom_core::{Bounds, Ends, Interval, Point3, Vec3};
+use geom_core::{Bounds, Ends, Interval, Point3, SpanLocate as _, Vec3};
 
 use crate::entities::EdgeSpec;
 use crate::recognize_curve::circle_locus_within;

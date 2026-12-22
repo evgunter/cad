@@ -466,30 +466,6 @@ enum CornerOutcome<T: Real> {
     Whole(PathError<T>),
 }
 
-/// An [`ArcTrimRefusal`] in the algebra's error vocabulary. The door
-/// owns the bracket reads, exactly as `fillet_corner` does: the leg
-/// diagnostics are `f64` enclosure lower bounds, for messages and never
-/// for re-deciding.
-///
-/// Every read here is off the diagnostic channel and none is a
-/// re-decision: the arm's is a BRANCH between two message sites — and
-/// the anchor-fit arm's setback reads SELECT which overrunning
-/// candidate the payload is about, and its radius, offset and branch
-/// reads which of the legs' anchor radii belong to it. A value that
-/// does not certify names no radius and no lever: the refusal says less.
-/// That
-/// selection is the class `nearest_joint` sits in one module over: the
-/// alternatives are already-classified constructions of the value
-/// channel, the ranking is the ladder `fillet_select` argues (its
-/// dominance and tie arguments, and its standing as a selection rule
-/// rather than a predicate), and what is selected is a payload the
-/// caller reads — it never re-enters the computation, so nothing
-/// downstream branches on it. The sole `T: Bounds` is the whole
-/// obligation: this door decides nothing, which is why it does not
-/// carry the module's `Decide` half. At a dual scalar the reads are
-/// the value channel's bit for bit (D9), and a degraded tangent cannot
-/// reach them; at an `Interval` scalar they are enclosure lower bounds
-/// and the pick is that lane's own (see the arm).
 /// A value's lower end on the diagnostic channel, where it certifies.
 // sole-bounds: payload — a message's number, read by the refusal door below
 fn least<T: Bounds>(x: T) -> Option<f64> {
@@ -523,6 +499,30 @@ struct RadiusWindow<T> {
     exact_fit_edge: T,
 }
 
+/// An [`ArcTrimRefusal`] in the algebra's error vocabulary. The door
+/// owns the bracket reads, exactly as `fillet_corner` does: the leg
+/// diagnostics are `f64` enclosure lower bounds, for messages and never
+/// for re-deciding.
+///
+/// Every read here is off the diagnostic channel and none is a
+/// re-decision: the arm's is a BRANCH between two message sites — and
+/// the anchor-fit arm's setback reads SELECT which overrunning
+/// candidate the payload is about, and its radius, offset and branch
+/// reads which of the legs' anchor radii belong to it. A value that
+/// does not certify names no radius and no lever: the refusal says less.
+/// That
+/// selection is the class `nearest_joint` sits in one module over: the
+/// alternatives are already-classified constructions of the value
+/// channel, the ranking is the ladder `fillet_select` argues (its
+/// dominance and tie arguments, and its standing as a selection rule
+/// rather than a predicate), and what is selected is a payload the
+/// caller reads — it never re-enters the computation, so nothing
+/// downstream branches on it. The sole `T: Bounds` is the whole
+/// obligation: this door decides nothing, which is why it does not
+/// carry the module's `Decide` half. At a dual scalar the reads are
+/// the value channel's bit for bit (D9), and a degraded tangent cannot
+/// reach them; at an `Interval` scalar they are enclosure lower bounds
+/// and the pick is that lane's own (see the arm).
 // sole-bounds: selection — the refusal-payload door. Its reads are payload fields and a
 // message-site branch, plus the anchor-fit arm's SELECTION of which overrunning candidate (through
 // `fillet_select::nearest_candidate`, whose dominance and selection-rule arguments carry it) and
