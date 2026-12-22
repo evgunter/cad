@@ -11671,6 +11671,255 @@ mod properties_pane_tests {
         assert_eq!(kinds(&driven), [VarKind::Axis], "one undo gives it back");
     }
 
+    /// Reviewer (9796): the tubes scene with the pair refused and the
+    /// offer drawn, the target a pattern's member where `member`.
+    /// Answers the app and where the pattern's copy is mated.
+    fn rv_refused_tubes(member: bool) -> (Driven, RecipeNodeId) {
+        use crate::session::{EdgeSelection, FaceSelection};
+        use crate::test_support::{row_of_copies, tube_section, two_mating_bodies};
+        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        let tol = pncad::tolerance::witness();
+        let (doc, bodies, copies) = two_mating_bodies([&tube_section, &tube_section], tol);
+        let (doc, target, at) = if member {
+            let axis = (pncad::document::TargetAxis::Y, 0.1);
+            let (doc, row) = row_of_copies(&doc, copies[0], 3, axis, tol);
+            (doc, row, 2)
+        } else {
+            (doc, copies[0], 0)
+        };
+        let mut session = crate::session::DocSession::inline(doc, tol);
+        session.pump();
+        let circle = |ev: &pncad::document::Evaluation<f64>, node, name: &StableName| {
+            pncad::select::edge_carrier_kind(ev, node, name)
+                .is_ok_and(|kind| kind == pncad::select::CurveKind::Circle)
+        };
+        let (_, ev) = session.landed_pair().expect("landed");
+        let in_member = |name: &StableName| {
+            !member
+                || pncad::select::member_entity(ev, target, name).is_some_and(|(m, _)| m == [at])
+        };
+        let from = if member { target } else { bodies[0] };
+        let own = |name: &StableName| {
+            if member {
+                pncad::select::member_entity(ev, target, name).map(|(_, own)| own)
+            } else {
+                Some(name.clone())
+            }
+        };
+        let to_rim = pncad::select::all_edges(ev, from)
+            .into_iter()
+            .find(|name| in_member(name) && circle(ev, from, name))
+            .expect("a rim");
+        let to_end = pncad::select::all_faces(ev, from)
+            .into_iter()
+            .find(|name| {
+                in_member(name)
+                    && own(name).is_some_and(|n| matches!(n.path[..], [RoleSeg::Cap(CapEnd::End)]))
+            })
+            .expect("an end");
+        let on_rim = pncad::select::all_edges(ev, bodies[1])
+            .into_iter()
+            .find(|name| circle(ev, bodies[1], name))
+            .expect("a rim");
+        let edge = |name, node, body| Selection::Edge(EdgeSelection { name, node, body });
+        let face = |name, node, body| Selection::Face(FaceSelection { name, node, body });
+        let on_end = face(
+            StableName {
+                kind: EntityKind::Face,
+                node: bodies[1],
+                path: vec![RoleSeg::Cap(CapEnd::Start)],
+            },
+            copies[1],
+            0,
+        );
+        let rims = vec![edge(on_rim, copies[1], 0), edge(to_rim, target, at)];
+        let ends = vec![on_end.clone(), face(to_end, target, at)];
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        driven.app.tools.open(crate::tools::ToolKind::Place);
+        driven.select(on_end);
+        driven.click("add a mate");
+        driven.click("axis");
+        driven.click_through(rims);
+        driven.click("add a mate");
+        let plane = driven.each("plane")[1];
+        driven.click_at(plane);
+        driven.click_through(ends);
+        (driven, copies[1])
+    }
+
+    const RV_BUTTON: &str = "replace mates 1 and 2 with one frame mate";
+
+    /// The runs under the Properties pane's editor, top to bottom.
+    fn rv_said(painted: &[(String, egui::Rect)]) -> Vec<String> {
+        painted
+            .iter()
+            .map(|(run, rect)| format!("{:>6.1} {:>6.1}  {run}", rect.left(), rect.top()))
+            .collect()
+    }
+
+    /// **The button is drawn only where one press lands**: on a
+    /// pattern's member the offer is pressed, and the placement holds
+    /// one frame mate.
+    #[test]
+    fn rv_an_offer_on_a_pattern_member_lands_when_pressed() {
+        use pncad::document::VarKind;
+        let (mut driven, copy) = rv_refused_tubes(true);
+        let drawn = !driven.each(RV_BUTTON).is_empty();
+        eprintln!("drawn: {drawn}");
+        if !drawn {
+            return;
+        }
+        let states = driven.app.session.history().len();
+        driven.click(RV_BUTTON);
+        let painted = driven.quiet();
+        for line in rv_said(&painted) {
+            eprintln!("{line}");
+        }
+        let kinds: Vec<VarKind> =
+            crate::placement::PlacementEditor::edit(driven.app.session.committed_doc(), copy)
+                .expect("a placement")
+                .rows()
+                .iter()
+                .map(crate::placement::MateRow::kind)
+                .collect();
+        let tool = driven.app.tools.placement().expect("open");
+        eprintln!(
+            "document {kinds:?}, history +{}, draft rows {:?}, pending {:?}",
+            driven.app.session.history().len() - states,
+            tool.rows()
+                .iter()
+                .map(|row| (row.kind(), row.struck()))
+                .collect::<Vec<_>>(),
+            tool.pending()
+        );
+        assert_eq!(kinds, [VarKind::Frame], "one press lands");
+    }
+
+    /// **A press that does not land says why, and is not tried again
+    /// every frame**: the pattern's member, pressed.
+    #[test]
+    fn rv_a_press_refused_where_it_lands_says_why_and_stops() {
+        let (mut driven, _) = rv_refused_tubes(true);
+        if driven.each(RV_BUTTON).is_empty() {
+            return;
+        }
+        driven.click(RV_BUTTON);
+        let mut frames = Vec::new();
+        for _ in 0..6 {
+            let at = std::time::Instant::now();
+            let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+            let said: Vec<String> = painted
+                .iter()
+                .map(|(run, _)| run.clone())
+                .filter(|run| run.contains("refused") || run.contains("pending:"))
+                .collect();
+            let tool = driven.app.tools.placement().expect("open");
+            eprintln!(
+                "frame {:?}: landing {}, pending {}, notices {}, said {said:?}",
+                at.elapsed(),
+                tool.landing().is_some(),
+                tool.pending().is_some(),
+                driven.app.notices.len(),
+            );
+            frames.push(tool.landing().is_some());
+        }
+        let _ = driven.quiet();
+        let tool = driven.app.tools.placement().expect("open");
+        assert!(tool.pending().is_some(), "the draft says it is held");
+        assert!(!frames[5], "and is not landing for ever: {frames:?}");
+    }
+
+    /// **The button leaves and comes back under a drag, and the control
+    /// under it stays where the pointer rests on it.**
+    #[test]
+    fn rv_the_offer_leaving_moves_nothing_under_a_resting_pointer() {
+        let (mut driven, _) = rv_refused_tubes(false);
+        let at = Driven::only(&driven.quiet(), crate::widgets::CANCEL);
+        driven.hovered(at);
+        let before = Driven::only(&driven.hovered(at), crate::widgets::CANCEL);
+        let doc = driven.app.session.committed_doc();
+        let node = driven
+            .app
+            .session
+            .tree_rows()
+            .iter()
+            .map(|row| row.id)
+            .find(|&n| matches!(doc.node(n), Some(pncad::document::Node::Extrude { .. })))
+            .expect("an extrude");
+        let slot = SlotId::Distance;
+        let mut drawn = Vec::new();
+        for op in [
+            SessionOp::BeginGesture { node, slot },
+            SessionOp::PreviewGesture {
+                node,
+                slot,
+                value: 0.021,
+            },
+            SessionOp::PreviewGesture {
+                node,
+                slot,
+                value: 0.022,
+            },
+            SessionOp::CommitGesture { node, slot },
+        ] {
+            driven.app.perform_batch(vec![op]);
+            for _ in 0..3 {
+                let painted = driven.frame(vec![egui::Event::PointerMoved(at)]);
+                let button = painted.iter().any(|(run, _)| run == RV_BUTTON);
+                drawn.push(button);
+                let now = Driven::only(&painted, crate::widgets::CANCEL);
+                assert!(
+                    (now - before).length() < 0.5,
+                    "{before:?} then {now:?}, {drawn:?}"
+                );
+            }
+            driven.settled(quiescent, Some(at));
+            let painted = driven.hovered(at);
+            drawn.push(painted.iter().any(|(run, _)| run == RV_BUTTON));
+            let now = Driven::only(&painted, crate::widgets::CANCEL);
+            assert!(
+                (now - before).length() < 0.5,
+                "settled: {before:?} then {now:?}"
+            );
+        }
+        eprintln!("drawn {drawn:?}");
+        assert!(drawn.contains(&false), "premise: the button left");
+    }
+
+    /// **What is under the pointer after the offer is pressed**: nothing
+    /// a second click would press.
+    #[test]
+    fn rv_the_press_leaves_no_control_under_the_pointer() {
+        let (mut driven, _) = rv_refused_tubes(false);
+        let at = Driven::only(&driven.quiet(), RV_BUTTON);
+        driven.hovered(at);
+        let before = driven.hovered(at);
+        driven.click_at(at);
+        for step in 0..4 {
+            driven.settled(quiescent, Some(at));
+            let painted = driven.hovered(at);
+            let under: Vec<_> = painted
+                .iter()
+                .filter(|(_, rect)| rect.expand2(egui::vec2(4.0, 3.0)).contains(at))
+                .map(|(run, _)| run.clone())
+                .collect();
+            eprintln!("after {step}: under the pointer {under:?}");
+            assert!(
+                !under.iter().any(|run| run == crate::widgets::CANCEL
+                    || run == "discard"
+                    || run == "add a mate"),
+                "{under:?}, before: {:#?}",
+                rv_said(&before)
+            );
+        }
+        // A second click, as a double click's.
+        driven.click_at(at);
+        assert!(
+            driven.app.tools.placement().is_some(),
+            "a second click there closes the editor"
+        );
+    }
+
     /// **A mate's `remove` opens the placement editor with that mate,
     /// and only that one, struck out**, reached through the real click
     /// on a viewport pick of the copy, whose Properties list each mate
