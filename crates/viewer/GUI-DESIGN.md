@@ -110,10 +110,11 @@ mated one.
 - A node is named by its label alone, or, when it has none, by what
   tells a reader which node it is, never by its tag. Today that is a
   placement's source (`the copy of Extrude 1`, `copy 2 of Extrude 1`
-  where there are several) and any other node's kind. The name has a look of its own that marks it as a
-  node, it is a link to the node, and its hover gives the rest: its
-  kind, its tag, and whatever else tells two nodes apart. Plain text
-  outside the viewer keeps DESIGN's `"label" (tag)` spelling.
+  where there are several) and any other node's kind. The name has a
+  look of its own that marks it as a node, it is a link to the node,
+  and its hover gives the rest: its kind, its tag, and whatever else
+  tells two nodes apart. Plain text outside the viewer keeps DESIGN's
+  `"label" (tag)` spelling.
 
 ## Colour (G5)
 
