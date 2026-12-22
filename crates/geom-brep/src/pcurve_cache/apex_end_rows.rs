@@ -839,8 +839,12 @@ fn zz_probe_1_span_counts() {
                                 let (worst, t) = zz_miss(p, &c, &s, add);
                                 if !(worst <= *envelope) {
                                     past += 1;
+                                    let slack = 8.0
+                                        * f64::EPSILON
+                                        * (c.eval(t) - Point3::origin()).norm().max(1.0);
                                     out += &format!(
-                                        "PAST {head}: miss {worst:e} at {t} envelope {envelope:e}\n"
+                                        "PAST {head}: miss {worst:e} at {t} envelope {envelope:e} beyond-rounding {}\n",
+                                        !(worst <= *envelope + slack)
                                     );
                                 }
                                 for &k in add {
@@ -853,6 +857,8 @@ fn zz_probe_1_span_counts() {
                             }
                             Err(e) => {
                                 refused += 1;
+                                let brief: String = e.chars().take(60).collect();
+                                out += &format!("REFUSED f64 {head}: {brief}\n");
                                 *kinds
                                     .entry(format!("f64 knots {add:?} scale {scale:e}: {e}"))
                                     .or_default() += 1;
@@ -948,8 +954,12 @@ fn zz_probe_2_weight_ratio() {
                                     tight = tight.max(worst / envelope);
                                     if !(worst <= *envelope) {
                                         past += 1;
+                                        let slack = 8.0
+                                            * f64::EPSILON
+                                            * (c.eval(t) - Point3::origin()).norm().max(1.0);
                                         out += &format!(
-                                            "PAST {head}: miss {worst:e} at {t} envelope {envelope:e}\n"
+                                            "PAST {head}: miss {worst:e} at {t} envelope {envelope:e} beyond-rounding {}\n",
+                                            !(worst <= *envelope + slack)
                                         );
                                     }
                                 }

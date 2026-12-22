@@ -3536,7 +3536,8 @@ pub(crate) fn window_of<T: Decide>(
 }
 
 /// REVIEW PROBE: a mutant selector (0: none). Each nextest test is its own process.
-pub(super) static PROBE_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+pub(super) static PROBE_MUTANT: core::sync::atomic::AtomicU8 =
+    core::sync::atomic::AtomicU8::new(30);
 /// REVIEW PROBE: whether mutant `k` is on.
 fn probe(k: u8) -> bool {
     PROBE_MUTANT.load(core::sync::atomic::Ordering::Relaxed) == k
