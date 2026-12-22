@@ -136,11 +136,29 @@ The edge is the quartic `z = x²(x − 3)²/10 + dip·x²/9` in the plane `y = 0
 
 This holds at the default ε, 1e-6 and 1e-12. "Exhausted" is `Uncertified` at the depth floor at the default ε and at 1e-12, and the pair budget at 1e-6.
 
-- **No reading certifies the dip.** With the prototypes the faces part beside the origin, and the cells near `x = 3` split until the walk stops. Nothing but the walk refuses these bodies, at a cost of 70 to 150 s each at 1e-6.
+- **No reading certifies the dip.** The first runs could not have shown this: over large cells the prototype's second derivative came back as [−∞, ∞], and it never signed one. Rerun with the jets of PR 9743 (`rect_second_jet`), the two tests below give the same answers at the three ε settings. With the prototypes the faces part beside the origin, and the cells near `x = 3` split until the walk stops. Nothing but the walk refuses these bodies, at a cost of 70 to 150 s each at 1e-6.
 - **The blade is a valid body with no tie at its vertex.** The prototype asks for none and builds it. A reading that refuses wherever tier 3 keeps no tie would refuse the blade at every dip. DESIGN lists its contact among the body's tangencies: "an edge and a face at a vertex: the edge leaves along a ray in the face's tangent plane, inside its corner".
 - **The clear horn meets a second refusal.** Tier 3′ refuses `UnrecordedContact { EdgeEdgeCross }` between the two tied edges, beside the vertex they share (at `x = 3.8e-6`, `1.3e-11` apart, at the default ε). `work/topo/census-reads-two-arcs-sharing-a-vertex-by-meets-stretches-not-their-largest-distance` holds that reading.
 
 Two tests, both ignored, in `crates/step-import/tests/an_edge_back_within_the_band_of_a_face_it_left.rs`: `an_edge_back_within_the_band_of_the_face_it_left_is_not_certified` passes today at the three ε settings (22 s, 333 s at 1e-6, 7 s at 1e-12), and `a_blade_whose_dip_is_clear_of_the_band_builds` is red until the vertex reading lands.
+
+## An edge that hugs the floor is certified by the prototypes (2026-12-22)
+
+**This is a hole in the reading as prototyped, and in any that asks only the bend's sign and the conceded depth.** The body is the blade above, its edge the parabola of height `h` at `x = L`, with `(x − L)²/10` added past `L`. It bends one way throughout, so it has no return dip.
+
+| Hug `L`, height `h` | The gate today | With both prototypes, tight jets |
+|---|---|---|
+| 8 mm, 1 m and 3 m; `h` = 0.0001 ε, 0.3 ε and 3 ε | refused at the pair budget, 32 to 75 s | **builds, in about 1 s** |
+
+The gate was measured on all nine at the default ε, and on 3 m at 0.0001 ε and 0.3 ε at 1e-6 and 1e-12. The prototypes certify all nine at all three settings.
+
+- **Why it certifies.** The first derivative at the vertex is zero exactly, so the conceded depth `γ²/(2m)` is zero for any positive bend `m`, however small. One cell then holds the whole hug and is certified. The faces do not cross. They stand within the band of each other for up to 3 m, and nothing reports it.
+- **No other check sees it.** The edge meets what the faces share, so the boundary-part distance does not ask about it. The census passes it. The unbuilt distance for the rest of such an edge starts where the edge first leaves the band, which here is past the hug.
+- **What refuses it today** is the walk's budget alone, and only because no reading certifies the vertex.
+- **Where the edge is tied, tier 3 asks the size of the bend.** On the horn, `TiedVertexUnread` (`tied_vertex_parting`) refuses 1 m at 0.0001 ε and 0.3 ε, and 3 m at 0.0001 ε, 0.3 ε and 3 ε. The other four pass it, and the embedding question with the prototypes, and stop at the tier 3′ refusal named above. On the blade no edge is tied, and nothing asks.
+- **A hug whose far end is still in the band** (the parabola alone, 4 m long) is refused by checks that do see it, with and without the prototypes: `BoundaryMeetsItself` at 0.3 ε, and `Sliver` at 3 ε (default ε only).
+
+The test `an_edge_that_hugs_the_face_it_left_is_not_certified`, ignored, in the same file, holds the 3 m hug at 0.0001 ε and 0.3 ε on both bodies. It passes today at the three ε settings, in about 70 s. It is a row the build must keep green.
 
 ## Spec for weighing: order two in the two-face separators
 

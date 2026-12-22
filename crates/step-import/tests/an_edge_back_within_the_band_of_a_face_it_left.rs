@@ -5,7 +5,8 @@
 //! rises from it along `y`, so it shares the origin alone with the face in
 //! `z = 0`. No distance between faces that meet asks about the rest of an
 //! edge that meets what they share, so what answers here is the walk.
-//! Two bodies hold the edge, each a hand-emitted file: a loft's segments
+//! A second edge never comes back: it hugs the floor for 3 m and lifts off.
+//! Two bodies hold each edge, each a hand-emitted file: a loft's segments
 //! are lines and arcs, and no arc tangent to a line comes back to it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -53,23 +54,30 @@ impl W {
         let line = self.emit(format!("LINE('', #{c}, #{vec});"));
         self.emit(format!("EDGE_CURVE('', #{v1}, #{v2}, #{line}, .T.);"))
     }
-    fn spline(&mut self, v1: u64, v2: u64, cps: &[P]) -> u64 {
-        let ids: Vec<String> = cps.iter().map(|&c| format!("#{}", self.pt(c))).collect();
+    fn spline(&mut self, v1: u64, v2: u64, c: &Edge, y: f64) -> u64 {
+        let ids: Vec<String> = c
+            .placed(y)
+            .into_iter()
+            .map(|c| format!("#{}", self.pt(c)))
+            .collect();
+        let (degree, ends) = (c.degree, c.knots());
         let curve = self.emit(format!(
-            "B_SPLINE_CURVE_WITH_KNOTS('', 4, ({}), .UNSPECIFIED., .F., .F., (5, 5), (0.0, 1.0), .UNSPECIFIED.);",
+            "B_SPLINE_CURVE_WITH_KNOTS('', {degree}, ({}), .UNSPECIFIED., .F., .F., {ends}, .UNSPECIFIED.);",
             ids.join(", ")
         ));
         self.emit(format!("EDGE_CURVE('', #{v1}, #{v2}, #{curve}, .T.);"))
     }
-    /// The surface ruled between two quartic edges.
-    fn ruled(&mut self, a: &[P], b: &[P]) -> u64 {
-        let rows: Vec<String> = a
-            .iter()
-            .zip(b)
-            .map(|(&p, &q)| format!("(#{}, #{})", self.pt(p), self.pt(q)))
+    /// The surface ruled between two places of one edge.
+    fn ruled(&mut self, c: &Edge, a: f64, b: f64) -> u64 {
+        let rows: Vec<String> = c
+            .placed(a)
+            .into_iter()
+            .zip(c.placed(b))
+            .map(|(p, q)| format!("(#{}, #{})", self.pt(p), self.pt(q)))
             .collect();
+        let (degree, mults, knots) = (c.degree, c.mults(), c.breaks());
         self.emit(format!(
-            "B_SPLINE_SURFACE_WITH_KNOTS('', 4, 1, ({}), .UNSPECIFIED., .F., .F., .F., (5, 5), (2, 2), (0.0, 1.0), (0.0, 1.0), .UNSPECIFIED.);",
+            "B_SPLINE_SURFACE_WITH_KNOTS('', {degree}, 1, ({}), .UNSPECIFIED., .F., .F., .F., {mults}, (2, 2), {knots}, (0.0, 1.0), .UNSPECIFIED.);",
             rows.join(", ")
         ))
     }
@@ -107,25 +115,100 @@ fn f(x: f64) -> String {
 /// How fast the face on the edge rises along `y`.
 const RISE: f64 = 0.5;
 
-/// The edge's quartic over `x ∈ [0, 4]`, moved to `y` and up by the rise.
-fn quartic(dip: f64, y: f64) -> Vec<P> {
+/// A spline edge from the origin to `x = 4` in the plane `y = 0`, clamped
+/// over `[0, 1]`, its interior knots one value repeated and `x` linear in the
+/// parameter: the heights of its control points.
+struct Edge {
+    degree: usize,
+    interior: Vec<f64>,
+    heights: Vec<f64>,
+}
+
+impl Edge {
+    /// The control points of the edge moved to `y` and up by the rise.
+    fn placed(&self, y: f64) -> Vec<P> {
+        let (n, up) = (self.degree, RISE * y.abs());
+        let mut knots = vec![0.0; n + 1];
+        knots.extend(&self.interior);
+        knots.extend(vec![1.0; n + 1]);
+        assert_eq!(self.heights.len(), n + 1 + self.interior.len());
+        #[allow(clippy::cast_precision_loss)]
+        let x = |i: usize| 4.0 * knots[i + 1..=i + n].iter().sum::<f64>() / n as f64;
+        let heights = self.heights.iter().enumerate();
+        heights.map(|(i, &z)| (x(i), y, z + up)).collect()
+    }
+    fn ends(&self, y: f64) -> [P; 2] {
+        let placed = self.placed(y);
+        [placed[0], placed[placed.len() - 1]]
+    }
+    fn mults(&self) -> String {
+        let end = self.degree + 1;
+        let inner = match self.interior.len() {
+            0 => String::new(),
+            n => format!(", {n}"),
+        };
+        format!("({end}{inner}, {end})")
+    }
+    fn breaks(&self) -> String {
+        let inner = self.interior.first().map(|k| format!(", {}", f(*k)));
+        format!("(0.0{}, 1.0)", inner.unwrap_or_default())
+    }
+    fn knots(&self) -> String {
+        format!("{}, {}", self.mults(), self.breaks())
+    }
+}
+
+/// The quartic `z = x²(x − 3)²/10 + dip·x²/9`.
+fn quartic(dip: f64) -> Edge {
     let c2 = 16.0 * (0.9 + dip / 9.0);
     let (c3, c4) = (-38.4, 25.6);
-    let up = RISE * y.abs();
-    let z = [0.0, 0.0, c2 / 6.0, c2 / 2.0 + c3 / 4.0, c2 + c3 + c4];
-    let x = [0.0, 1.0, 2.0, 3.0, 4.0];
-    x.into_iter().zip(z).map(|(x, z)| (x, y, z + up)).collect()
+    Edge {
+        degree: 4,
+        interior: Vec::new(),
+        heights: vec![0.0, 0.0, c2 / 6.0, c2 / 2.0 + c3 / 4.0, c2 + c3 + c4],
+    }
+}
+
+/// The parabola through the origin and `(end, at_end)`, with
+/// `(x − end)²/10` added past `x = end`: a hug of the floor `end` long that
+/// bends one way throughout.
+fn hugging(end: f64, at_end: f64) -> Edge {
+    let t = end / 4.0;
+    // Each control height is the parabola's blossom at its four knots.
+    let height = |k: [f64; 4]| {
+        let pairs = |from: f64| {
+            let d = k.map(|x| (x - from).max(0.0));
+            let (sum, squares) = d.iter().fold((0.0, 0.0), |(s, q), x| (s + x, q + x * x));
+            16.0 * (sum * sum - squares) / 12.0
+        };
+        at_end / (end * end) * pairs(0.0) + 0.1 * pairs(t)
+    };
+    Edge {
+        degree: 4,
+        interior: vec![t; 3],
+        heights: vec![
+            0.0,
+            0.0,
+            height([0.0, 0.0, t, t]),
+            height([0.0, t, t, t]),
+            height([t, t, t, 1.0]),
+            height([t, t, 1.0, 1.0]),
+            height([t, 1.0, 1.0, 1.0]),
+            height([1.0; 4]),
+        ],
+    }
 }
 
 /// A file's faces, each a loop of named points run counterclockwise from
 /// outside the solid.
 struct Solid<'a> {
     points: Vec<(&'a str, P)>,
-    /// The quartic edges, each from its end at `x = 0`.
-    splines: Vec<(&'a str, &'a str, Vec<P>)>,
+    edge: Edge,
+    /// The places of the spline edge, each from its end at `x = 0`, by `y`.
+    splines: Vec<(&'a str, &'a str, f64)>,
     /// The plane faces: a loop and the outward normal.
     planes: Vec<(Vec<&'a str>, P)>,
-    /// The ruled faces: a loop, the two quartics by index, and whether
+    /// The ruled faces: a loop, the two edges by index, and whether
     /// the chart's normal is outward.
     ruled: Vec<(Vec<&'a str>, [usize; 2], bool)>,
 }
@@ -136,8 +219,8 @@ impl Solid<'_> {
         let at: BTreeMap<&str, P> = self.points.iter().copied().collect();
         let vert: BTreeMap<&str, u64> = self.points.iter().map(|&(n, p)| (n, w.vert(p))).collect();
         let mut edges: BTreeMap<(&str, &str), u64> = BTreeMap::new();
-        for (a, b, cps) in &self.splines {
-            let e = w.spline(vert[a], vert[b], cps);
+        for (a, b, y) in &self.splines {
+            let e = w.spline(vert[a], vert[b], &self.edge, *y);
             edges.insert((*a, *b), e);
         }
         let mut faces = Vec::new();
@@ -166,7 +249,7 @@ impl Solid<'_> {
                     (w.plane(at[lp[0]], n, r), ".T.")
                 }
                 Ok(([a, b], up)) => {
-                    let s = w.ruled(&self.splines[a].2, &self.splines[b].2);
+                    let s = w.ruled(&self.edge, self.splines[a].2, self.splines[b].2);
                     (s, if up { ".T." } else { ".F." })
                 }
             };
@@ -215,19 +298,20 @@ fn minus(p: P) -> P {
 /// **A slab under a roof whose near edge is the quartic.** The slab's side
 /// in `y = 0` closes to a horn at the origin, between the quartic and the
 /// floor's edge along `x`: the two edges are tied there.
-fn horn(dip: f64) -> Solid<'static> {
-    let (near, far) = (quartic(dip, 0.0), quartic(dip, 2.0));
+fn horn(edge: Edge) -> Solid<'static> {
+    let (near, far) = (edge.ends(0.0), edge.ends(2.0));
     Solid {
         points: vec![
             ("o", near[0]),
             ("a", (4.0, 0.0, 0.0)),
             ("b", (4.0, 2.0, 0.0)),
             ("c", (0.0, 2.0, 0.0)),
-            ("ra", near[4]),
-            ("rb", far[4]),
+            ("ra", near[1]),
+            ("rb", far[1]),
             ("rc", far[0]),
         ],
-        splines: vec![("o", "ra", near), ("rc", "rb", far)],
+        edge,
+        splines: vec![("o", "ra", 0.0), ("rc", "rb", 2.0)],
         planes: vec![
             (vec!["o", "c", "b", "a"], minus(Z)),
             (vec!["o", "a", "ra"], minus(Y)),
@@ -243,8 +327,8 @@ fn horn(dip: f64) -> Solid<'static> {
 /// blade's edge is the quartic, over the middle of the floor, and the slot
 /// closes on it at the origin. No edge of the floor leaves the origin along
 /// it, so nothing is tied there.
-fn blade(dip: f64) -> Solid<'static> {
-    let (low, mid, high) = (quartic(dip, -2.0), quartic(dip, 0.0), quartic(dip, 2.0));
+fn blade(edge: Edge) -> Solid<'static> {
+    let (low, mid, high) = (edge.ends(-2.0), edge.ends(0.0), edge.ends(2.0));
     Solid {
         points: vec![
             ("a0", (-1.0, -2.0, -1.0)),
@@ -257,16 +341,17 @@ fn blade(dip: f64) -> Solid<'static> {
             ("b3", (4.0, -2.0, 4.0)),
             ("c0", (4.0, -2.0, 0.0)),
             ("c1", (4.0, 2.0, 0.0)),
-            ("d0", low[4]),
-            ("dm", mid[4]),
-            ("d1", high[4]),
+            ("d0", low[1]),
+            ("dm", mid[1]),
+            ("d1", high[1]),
             ("e0", (0.0, -2.0, 0.0)),
             ("e1", (0.0, 2.0, 0.0)),
             ("g0", low[0]),
             ("g1", high[0]),
             ("o", mid[0]),
         ],
-        splines: vec![("g0", "d0", low), ("o", "dm", mid), ("g1", "d1", high)],
+        edge,
+        splines: vec![("g0", "d0", -2.0), ("o", "dm", 0.0), ("g1", "d1", 2.0)],
         planes: vec![
             (vec!["a0", "a3", "a2", "a1"], minus(X)),
             (vec!["a0", "a1", "b1", "b0"], minus(Z)),
@@ -302,11 +387,11 @@ fn an_edge_back_within_the_band_of_the_face_it_left_is_not_certified() {
     use topo::clearance::{CellBudget, CertificateArm, EngineRefusal, SharedCell};
     let tol = Tol::witness();
     for (name, body) in [
-        ("horn", horn as fn(f64) -> Solid<'static>),
+        ("horn", horn as fn(Edge) -> Solid<'static>),
         ("blade", blade),
     ] {
         for bands in [0.3, 3.0] {
-            let file = body(bands * tol.eps()).step(tol.eps());
+            let file = body(quartic(bands * tol.eps())).step(tol.eps());
             let out = import_step(&file, &ImportOptions::default(), tol);
             let Err(StepImportError::TierInvalid { errors, .. }) = &out else {
                 panic!("{name}, {bands} ε: refuses at rest: {out:?}");
@@ -343,7 +428,45 @@ fn an_edge_back_within_the_band_of_the_face_it_left_is_not_certified() {
 fn a_blade_whose_dip_is_clear_of_the_band_builds() {
     let tol = Tol::witness();
     for dip in [30.0 * tol.eps(), 1e3 * tol.eps(), 0.2] {
-        let out = import_step(&blade(dip).step(tol.eps()), &ImportOptions::default(), tol);
+        let out = import_step(
+            &blade(quartic(dip)).step(tol.eps()),
+            &ImportOptions::default(),
+            tol,
+        );
         assert!(out.is_ok(), "{dip:e}: {:?}", out.err());
+    }
+}
+
+/// **An edge that hugs the face it left is not certified, tied at the vertex
+/// or not.** The edge bends one way throughout and stands at most `1e-4` ε,
+/// and at most 0.3 ε, off the floor for 3 m, so its contact at the origin is
+/// of order two with nothing conceded, and one cell can hold all of the
+/// hug. On the horn tier 3 refuses the tie's bend; on the blade no edge is
+/// tied, and the embedding question refuses. Red if a sign of the bend
+/// certifies whatever its size.
+#[test]
+#[ignore = "70 s, the walk run to its pair budget: \
+            cargo nextest run -p step-import --test all --run-ignored all --ignore-default-filter -E 'test(an_edge_back_within)'"]
+fn an_edge_that_hugs_the_face_it_left_is_not_certified() {
+    use topo::ValidationError::{EmbeddingUncertified, TiedVertexUnread};
+    let tol = Tol::witness();
+    for bands in [1e-4, 0.3] {
+        let refused = |solid: Solid<'_>| {
+            let out = import_step(&solid.step(tol.eps()), &ImportOptions::default(), tol);
+            match out {
+                Err(StepImportError::TierInvalid { errors, .. }) => errors,
+                other => panic!("{bands} ε: refuses at rest: {other:?}"),
+            }
+        };
+        let tied = refused(horn(hugging(3.0, bands * tol.eps())));
+        assert!(
+            matches!(tied.as_slice(), [TiedVertexUnread { .. }]),
+            "the horn, {bands} ε: {tied:?}"
+        );
+        let untied = refused(blade(hugging(3.0, bands * tol.eps())));
+        assert!(
+            matches!(untied.as_slice(), [EmbeddingUncertified { .. }]),
+            "the blade, {bands} ε: {untied:?}"
+        );
     }
 }
