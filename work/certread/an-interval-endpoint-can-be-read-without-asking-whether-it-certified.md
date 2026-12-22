@@ -67,7 +67,7 @@ decoration-blind `Bounds`. They judged renaming `Interval::lo`/`hi` alone
 weaker, since a generic `T: Bounds` read at `Interval` would still pass
 unseen.
 
-**2026-12-22, the design (`[ev]` PR `ev/interval-ends-answer-the-refusal`).**
+**2026-12-22, the design (`[ev]` PR 9769).**
 Three designers weighed it and agree on a different final state from the
 Q7a sketch above.
 - `Bounds::lo`/`hi` go. `Bounds::ends() -> Option<Ends>` answers the
