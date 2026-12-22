@@ -898,9 +898,15 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
         UnmergedReading::Unread(ContinuationUnread::Inside(..)) => BooleanError::InvalidInput {
             operand,
             what: "no point is known inside either face of a pair whose boundaries read in band \
-                   against each other's carriers (each face too thin, or degenerate, for a point \
-                   to be placed inside it), so whether it continues its neighbour's carrier is \
-                   unread",
+                   against each other's carriers (the placement door placed none in either; a \
+                   face too thin or degenerate for one is a common reason), so whether it \
+                   continues its neighbour's carrier is unread",
+        },
+        UnmergedReading::Unread(ContinuationUnread::Disagrees(..)) => BooleanError::InvalidInput {
+            operand,
+            what: "a point the placement door decided inside a face stands off the face's own \
+                   cover, so two readings of the face disagree and whether it continues its \
+                   neighbour's carrier is unread",
         },
         UnmergedReading::Refused(error) => error.into(),
     })

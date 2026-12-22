@@ -372,7 +372,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             ),
             // In band, or unread: left to the stage that meets the pair
             // (module doc).
-            Ok(Err(_)) | Err(PairUnread::Extent(_)) => {}
+            Ok(Err(_)) | Err(PairUnread::Extent(_) | PairUnread::InsideDisagrees { .. }) => {}
         }
     }
     // A one-carrier pair's verdict is the one read over every face it

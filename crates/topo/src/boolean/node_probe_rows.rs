@@ -153,10 +153,15 @@ fn the_bicylinder_built_by_hand_is_a_finished_body() {
         .iter()
         .map(|e| match e {
             crate::ValidationError::CurvedSenseInverted { face } => Ok(*face),
+            crate::ValidationError::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
+                crate::merge_faces::MergeCoplanarError::PairInsideDisagrees { face, .. } => Ok(*face),
+                other => Err(format!("{other:?}")),
+            },
             other => Err(format!("{other:?}")),
         })
         .collect::<Result<_, _>>()
         .unwrap_or_else(|e| panic!("inside out, every refusal names a lune: {e}"));
+    eprintln!("RBICYL {errs:?}");
     assert_eq!(inverted.len(), 4, "inside out, each lune refused: {errs:?}");
 }
 
@@ -272,19 +277,18 @@ fn a_lune_knows_points_inside_it_on_its_carrier_and_none_off_it() {
     let band = geom_core::Band::linear(tol).unwrap();
     let done = crate::test_support::finished("the bicylinder", bicylinder(true), tol);
     for (f, _) in done.faces() {
-        let inside = crate::face_reach::face_inside(&done, f, band);
+        let inside = crate::face_reach::inside_points_of(&done, f, band);
         assert!(
             inside.len() >= 2,
             "the middle and a step across an edge land inside lune {f:?}: {}",
             inside.len()
         );
-        for p in &inside {
-            assert_ne!(p.how(), geom_brep::Placed::PlaneTrim, "a lune is curved");
-            let q = p.point();
+        for &(q, how) in &inside {
+            assert_ne!(how, geom_brep::Placed::PlaneTrim, "a lune is curved");
             for d in [1e-3, 0.1, 0.5] {
                 let off = Point3::new(q.x * (1.0 + d), q.y * (1.0 + d), q.z * (1.0 + d));
                 assert!(
-                    crate::contain::inside_point(&done, f, off, band).is_none(),
+                    crate::face_reach::mints_inside(&done, f, off, band).is_none(),
                     "{off:?} is off lune {f:?}'s carrier, so no point is known there"
                 );
             }
@@ -303,15 +307,14 @@ fn a_sphere_cap_knows_a_step_in_from_each_rim_edge_put_on_the_sphere() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
     let (body, cap) = crate::test_support_fixtures::sphere_cap(0.5, tol);
-    let inside = crate::face_reach::face_inside(&body, cap, band);
+    let inside = crate::face_reach::inside_points_of(&body, cap, band);
     assert_eq!(
         inside.len(),
         2,
         "the step in from each rim edge, put on the sphere"
     );
-    for p in &inside {
-        let q = p.point();
+    for &(q, how) in &inside {
         assert!(q.z < 0.5, "inside the cap is below its rim: {q:?}");
-        assert_ne!(p.how(), geom_brep::Placed::PlaneTrim, "a cap is curved");
+        assert_ne!(how, geom_brep::Placed::PlaneTrim, "a cap is curved");
     }
 }

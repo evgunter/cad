@@ -509,15 +509,25 @@ pub enum MergeCoplanarError {
     },
     /// Two faces either side of a shared edge whose boundaries' points
     /// read in band against each other's carriers, with no point known
-    /// inside either face: each is too thin, or degenerate, for the
-    /// placement door to place a point in it
-    /// ([`geom_brep::CoincidenceMeasure::Unread`]), so whether they lie on
+    /// inside either face: the placement door placed no point inside it
+    /// ([`geom_brep::CoincidenceMeasure::Unread`]; a face too thin or
+    /// degenerate for it is one common reason), so whether they lie on
     /// one carrier is unread.
     PairInsideUnknown {
         /// The two faces, as the scan met them.
         faces: [FaceKey; 2],
         /// The boundary's in-band reading.
         diag: Indeterminate,
+    },
+    /// A point the placement door decided inside `face` stands off the
+    /// face's own cover (or is not a number): two readings of one face
+    /// disagree ([`crate::boolean::PairUnread::InsideDisagrees`]), so its
+    /// carrier is not compared with its neighbour's.
+    PairInsideDisagrees {
+        /// The face.
+        face: FaceKey,
+        /// How the two readings disagree.
+        gap: crate::boolean::InsideGap,
     },
     /// After absorbing a group, the survivor's loops admit no unique
     /// positively-wound outline, so the outer/ring roles cannot be
@@ -980,6 +990,9 @@ pub(crate) enum ContinuationUnread {
     /// The face whose consumed extent does not read, so the pair has
     /// no reach to settle its margins over.
     Extent(FaceKey),
+    /// The face a point placed inside of stands off its own cover
+    /// ([`crate::boolean::PairUnread::InsideDisagrees`]).
+    Disagrees(FaceKey, crate::boolean::InsideGap),
 }
 
 impl ContinuationUnread {
@@ -990,6 +1003,7 @@ impl ContinuationUnread {
             Self::Carrier(error) => carrier_refusal(error),
             Self::Extent(face) => MergeCoplanarError::PairExtentUnread { face },
             Self::Inside(faces, diag) => MergeCoplanarError::PairInsideUnknown { faces, diag },
+            Self::Disagrees(face, gap) => MergeCoplanarError::PairInsideDisagrees { face, gap },
         }
     }
 }
@@ -1400,11 +1414,18 @@ impl MergeCoplanarError {
             } => write!(
                 f,
                 "merge_coplanar_faces: no point is known inside face {a} or face {b}: their \
-                 boundaries read in band against each other's carriers ({}), and each face is too \
-                 thin, or degenerate, for a point to be placed inside it, so whether the two lie \
-                 on one carrier is unread. Recourse: give each face an area a point can be placed \
-                 in, or join the two into one face",
+                 boundaries read in band against each other's carriers ({}), and the placement \
+                 door placed no point inside either face (a face too thin or degenerate for one \
+                 is a common reason), so whether the two lie on one carrier is unread. Recourse: \
+                 give each face an area a point can be placed in, or join the two into one face",
                 diag.payload()
+            ),
+            Self::PairInsideDisagrees { face, gap } => write!(
+                f,
+                "merge_coplanar_faces: a point the placement door decided inside face {face} \
+                 stands off the face's own cover ({gap:?}), so two readings of the face disagree \
+                 and its carrier is not compared with its neighbour's. {}",
+                geom_core::KERNEL_DEFECT_ENDING
             ),
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {
                 OutlineVerdict::SeveralPositive { loops } => write!(
@@ -2962,6 +2983,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             Err(crate::boolean::PairUnread::OutsideInventory) => Ok(None),
             Err(crate::boolean::PairUnread::Extent(side)) => {
                 Err(ContinuationUnread::Extent(side.of(faces)))
+            }
+            Err(crate::boolean::PairUnread::InsideDisagrees { face, gap, .. }) => {
+                Err(ContinuationUnread::Disagrees(face, gap))
             }
         }
     }

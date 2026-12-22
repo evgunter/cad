@@ -72,7 +72,7 @@ use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncov
 use geom::{Conic, Curve3, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
-use geom_core::{CertifiedBounds, Lever, Point3, Real, Vec3, is_finite_length, poison};
+use geom_core::{Band, CertifiedBounds, Lever, Point3, Real, Vec3, is_finite_length, poison};
 
 /// **The farthest of the consumed `points` from `at`**: the largest
 /// `|p − at|`, read as the root of the largest square (`norm_squared`
@@ -2059,11 +2059,13 @@ impl<T: Real> KnownPoint<T> {
 /// **A point of a face's carrier decided to lie in the face**: the
 /// token a face's reach takes such a point as ([`Reach::with_inside`]).
 /// It is minted where the placement door decides the point in the face
-/// (`topo`'s `contain::inside_point`, the one call of
-/// [`Self::placed`], fenced as every point-placing constructor is), and
-/// records how it was placed and the margin that decided it, where the
-/// placement read one; a placement whose decisions are logged under
-/// their own rows carries none here.
+/// (`topo`'s `face_reach`, the one call of [`Self::placed`], fenced as
+/// every point-placing constructor is, and the one module the token is
+/// read in), and records how it was placed: which pass of the placement
+/// decided it ([`Placed`]), and on a plane the margin that decided the
+/// point on the plane. A curved face's interior placement decides
+/// through its own rows (a winding, a spline face's trim at its foot),
+/// each logged under its own name, and records no margin here.
 #[derive(Clone, Copy, Debug)]
 pub struct InsidePoint<T: Real> {
     point: KnownPoint<T>,
@@ -2077,17 +2079,17 @@ pub enum Placed {
     /// On a plane face: decided on the plane, then held inside its
     /// boundary by the plane's containment.
     PlaneTrim,
-    /// On a curved face, by the boundary pass of its containment.
-    CurvedBoundary,
     /// On a curved face, by its interior placement (a winding, or a
     /// spline face's trim at its foot), whose decisions are logged under
-    /// their own rows.
+    /// their own rows. The boundary pass that runs first answers only a
+    /// point on the boundary, so no point inside is placed by it.
     CurvedInterior,
 }
 
 impl<T: Real> InsidePoint<T> {
     /// **The token for `point`, decided in its face as `placed` says**,
-    /// with the `margin` that decided it where the placement read one.
+    /// with the `margin` that decided it on its face's plane, where the
+    /// face is a plane.
     /// Fenced (`clippy.toml`'s `disallowed-methods`): its one caller says
     /// at the call why the point is the face's own (`known-point: …`).
     #[must_use]
@@ -2111,7 +2113,8 @@ impl<T: Real> InsidePoint<T> {
         self.placed
     }
 
-    /// The margin that decided it, where its placement read one.
+    /// The margin that decided it on its face's plane, where the face
+    /// is a plane.
     #[must_use]
     pub fn margin(&self) -> Option<geom_core::MarginDiag> {
         self.margin
@@ -2282,30 +2285,6 @@ impl<T: Real> Reach<T> {
         })
     }
 
-    /// **The reach with the points `inside` its face known on it**: each
-    /// a point of the face's carrier decided to lie in the face
-    /// ([`InsidePoint`]), appended to a [`Self::Region`]'s known points,
-    /// its cover hulled with them as every constructor's is. Any other
-    /// reach holds no region and is returned as it is.
-    ///
-    /// # Errors
-    ///
-    /// [`NotAPoint`], with the point, where one is not a finite number.
-    pub fn with_inside(&self, inside: &[InsidePoint<T>]) -> Result<Self, NotAPoint<T>> {
-        match self {
-            Self::Region(region) => {
-                let known = region
-                    .known
-                    .iter()
-                    .copied()
-                    .chain(inside.iter().map(|p| p.point))
-                    .collect();
-                Region::holding(region.cover.clone(), known).map(Self::Region)
-            }
-            Self::Ball(_) | Self::Measured { .. } | Self::Face { .. } => Ok(self.clone()),
-        }
-    }
-
     /// The region the reach holds as a cover; none for a ball or a
     /// measured length.
     #[must_use]
@@ -2321,6 +2300,104 @@ impl<T: Real> Reach<T> {
     #[must_use]
     pub fn known(&self) -> &[KnownPoint<T>] {
         self.region().map_or(&[], Region::known)
+    }
+}
+
+/// The predicate a point decided inside a face is decided on its
+/// face's cover under, where it stands outside the cover
+/// ([`Reach::with_inside`]): the gap from the cover to the point.
+pub const INSIDE_ON_COVER: &str = "reach_inside_on_cover";
+
+/// **Why a point decided inside a face is not known on its region**
+/// ([`Reach::with_inside`]): two readings of one face disagree, or the
+/// point is not a number.
+#[derive(Clone, Copy, Debug)]
+pub enum InsideRefused<T: Real> {
+    /// A coordinate of the point is not a finite number.
+    NotAPoint(Point3<T>),
+    /// The point stands off the face's cover: the placement door put it
+    /// in the face, and the cover, which holds every point of the face,
+    /// does not hold it. `gap` is the gap from the cover to the point,
+    /// decided past the band (`Ok`, its margin) or in band (`Err`).
+    OffCover {
+        /// The point, with how it was placed.
+        point: InsidePoint<T>,
+        /// The gap's decision.
+        gap: Result<geom_core::MarginDiag, geom_core::Indeterminate>,
+    },
+}
+
+impl<T: geom_core::Decide> Reach<T> {
+    /// **The reach with the points `inside` its face known on it**: each
+    /// a point of the face's carrier decided to lie in the face
+    /// ([`InsidePoint`]), appended to a [`Self::Region`]'s known points.
+    /// A point decided in a face lies in that face's cover, which holds
+    /// every point of the face; where the cover's distance to it is not
+    /// nothing, the gap is decided under [`INSIDE_ON_COVER`]. A gap the
+    /// band decides Zero is the two readings' rounding, and the cover is
+    /// hulled with the point; a gap past the band or in band is two
+    /// readings of one face that disagree, and is refused. Any other
+    /// reach holds no region and is returned as it is.
+    ///
+    /// What this does not catch: a point the placement door put in the
+    /// face's complement that happens to lie inside the cover. A face
+    /// whose sense and loop disagree has no region of its own, and the
+    /// at-rest gate is what refuses it.
+    ///
+    /// # Errors
+    ///
+    /// [`InsideRefused`], at the first point that is not a number or
+    /// that stands off the cover.
+    pub fn with_inside(
+        &self,
+        inside: &[InsidePoint<T>],
+        band: Band,
+    ) -> Result<Self, InsideRefused<T>> {
+        let Self::Region(region) = self else {
+            return Ok(self.clone());
+        };
+        for point in inside {
+            let at = point.point();
+            if !finite(at) {
+                return Err(InsideRefused::NotAPoint(at));
+            }
+            let (gap, _) = region.cover.distance_range(&Site::Point(at));
+            // NO-DECISION: an exact test that the cover's own distance bound is nothing, read at no tolerance; a positive gap is decided below.
+            if gap
+                .sign_within(Band::least())
+                .is_ok_and(|d| d.sign != geom_core::Sign::Positive)
+            {
+                continue;
+            }
+            match geom_core::k_stats::decide_reported(
+                INSIDE_ON_COVER,
+                geom_core::Margin::of(gap),
+                band,
+            ) {
+                Ok(d) if d.sign == geom_core::Sign::Zero => {}
+                Ok(d) => {
+                    return Err(InsideRefused::OffCover {
+                        point: *point,
+                        gap: Ok(d.margin),
+                    });
+                }
+                Err(diag) => {
+                    return Err(InsideRefused::OffCover {
+                        point: *point,
+                        gap: Err(diag),
+                    });
+                }
+            }
+        }
+        let known = region
+            .known
+            .iter()
+            .copied()
+            .chain(inside.iter().map(|p| p.point))
+            .collect();
+        Region::holding(region.cover.clone(), known)
+            .map(Self::Region)
+            .map_err(|NotAPoint(at)| InsideRefused::NotAPoint(at))
     }
 }
 
@@ -2963,30 +3040,51 @@ mod tests {
     use super::*;
     use geom::Surface;
 
-    /// **A point inside a face is known on its reach, and held by its
-    /// cover**: [`Reach::with_inside`] appends it to the region's known
-    /// points and hulls the cover with it, so a cover handed short of
-    /// it still holds it; a reach with no region is returned unchanged,
-    /// and a point that is not a finite number is refused.
+    /// **A point inside a face is known on its reach, and agrees with
+    /// its cover**: [`Reach::with_inside`] appends a point the cover
+    /// holds to the region's known points; one off the cover by a gap
+    /// the band decides Zero is held too, the cover hulled with it; one
+    /// off by a gap past the band, or in band, is two readings of the
+    /// face that disagree and is refused, quoting the point; a reach
+    /// with no region is returned unchanged; a point that is not a
+    /// finite number is refused.
     #[test]
-    fn a_point_inside_a_face_is_known_on_its_reach_and_held_by_its_cover() {
+    fn a_point_inside_a_face_agrees_with_its_cover_or_is_refused() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let eps = band.zero();
         let at = |x: f64| Point3::new(x, 0.0, 0.0);
+        let point = |x: f64| InsidePoint::placed(at(x), Placed::PlaneTrim, None);
         let reach = Reach::of_cover(Cover::points(vec![at(0.0), at(1.0)]).unwrap());
-        let inside = InsidePoint::placed(at(5.0), Placed::PlaneTrim, None);
-        let held = reach.with_inside(&[inside]).unwrap();
+        // The cover holds the two points it is made of.
+        let held = reach.with_inside(&[point(1.0)], band).unwrap();
         let known: Vec<_> = held.known().iter().map(|k| k.point().x).collect();
-        assert_eq!(known, vec![5.0]);
-        let aabb = held.region().unwrap().held().aabb(0.0);
+        assert_eq!(known, vec![1.0]);
+        let near = reach.with_inside(&[point(1.0 + 0.3 * eps)], band).unwrap();
+        let aabb = near.region().unwrap().held().aabb(0.0);
         assert!(
-            aabb.max_x >= 5.0,
-            "the cover is hulled with the point: {aabb:?}"
+            aabb.max_x >= 1.0 + 0.3 * eps,
+            "hulled with the point: {aabb:?}"
+        );
+        let off = reach.with_inside(&[point(5.0)], band);
+        assert!(
+            matches!(off, Err(InsideRefused::OffCover { point, gap: Ok(_) }) if point.point().x == 5.0),
+            "{off:?}"
+        );
+        let edge = 0.5 * (band.zero() + band.escalate());
+        let in_band = reach.with_inside(&[point(1.0 + edge)], band);
+        assert!(
+            matches!(in_band, Err(InsideRefused::OffCover { gap: Err(_), .. })),
+            "{in_band:?}"
         );
         assert!(matches!(
-            Reach::fixture(at(0.0), 1.0).with_inside(&[inside]),
+            Reach::fixture(at(0.0), 1.0).with_inside(&[point(5.0)], band),
             Ok(Reach::Measured { .. })
         ));
         let nan = InsidePoint::placed(at(f64::NAN), Placed::CurvedInterior, None);
-        assert!(reach.with_inside(&[nan]).is_err());
+        assert!(matches!(
+            reach.with_inside(&[nan], band),
+            Err(InsideRefused::NotAPoint(_))
+        ));
     }
 
     /// Two plates 300 by 1 crossing in a unit square: the meet's ball

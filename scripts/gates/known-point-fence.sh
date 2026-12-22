@@ -19,12 +19,16 @@
 #  2. every production call of a listed constructor outside `extent.rs`
 #     sits under an attribute whose reason begins `known-point:`.
 #
+# A call is read through a turbofish (`Reach::<T>::of_span(`) and a
+# `use … Reach as R` alias in its file; a call whose owner it cannot read
+# (`Self::`, a qualified `<…>::` path) is reported, not passed.
+#
 # WHAT IT CANNOT SEE: a constructor that places points through another
 # private helper than `points_in_span` (none today: `KnownPoint`'s tuple
 # constructor is private to `extent.rs`, and a new helper would name it,
-# which a `pub fn` calling the helper does not); a call through an alias
-# whose path does not end `<Owner>::<name>(`; a reason on an attribute more than
-# one fn header away. Test code places points freely, as clippy's `deny`
+# which a `pub fn` calling the helper does not); an alias made by a type
+# alias (`type R = Reach;`) or a re-export under another name in another
+# file; a reason on an attribute more than one fn header away. Test code places points freely, as clippy's `deny`
 # is `cfg_attr(not(test), …)`.
 set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
@@ -45,8 +49,8 @@ gate() {
     exit 1
   fi
   if ! report=$(python3 "$READER" "$CLIPPY" < "$code"); then
-    if grep -qE '^(UNLISTED|STALE|UNREASONED) ' <<<"$report"; then
-      grep -E '^(UNLISTED|STALE|UNREASONED) ' <<<"$report"
+    if grep -qE '^(UNLISTED|STALE|UNREASONED|UNREAD) ' <<<"$report"; then
+      grep -E '^(UNLISTED|STALE|UNREASONED|UNREAD) ' <<<"$report"
       gate_error "the known-point fence does not hold (above): list every point-placing constructor of extent.rs in clippy.toml's disallowed-methods, and give each production call a \`reason = \"known-point: …\"\` saying why its geometry is the reach's own"
     else
       gate_error "$(gate_name): the reader failed under $PWD — the gate could not read its subject, which is not a pass"
@@ -78,6 +82,23 @@ plant_namesake_on_another_type() {
   printf 'pub fn k(c: C) -> R {\n    geom_brep::Other::of_span(c)\n}\n' >> "$1/crates/user/src/lib.rs"
 }
 
+plant_turbofish_call() {
+  printf 'pub fn t(c: C) -> R {\n    geom_brep::Reach::<f64>::of_span(c)\n}\n' >> "$1/crates/user/src/lib.rs"
+}
+
+plant_alias_call() {
+  printf 'use geom_brep::Reach as R;\npub fn a(c: C) -> R {\n    R::of_span(c)\n}\n' >> "$1/crates/user/src/lib.rs"
+}
+
+plant_unread_owner() {
+  printf 'pub fn q(c: C) -> R {\n    <X as Y>::of_span(c)\n}\n' >> "$1/crates/user/src/lib.rs"
+}
+
+plant_free_fn_after_an_impl() {
+  printf 'pub fn loose(p: P) -> K {\n    KnownPoint(p)\n}\n' >> "$1/crates/geom-brep/src/extent.rs"
+  printf 'disallowed-methods = [\n    { path = "geom_brep::extent::Reach::of_span", reason = "r" },\n    { path = "geom_brep::extent::Reach::loose", reason = "r" },\n]\n' > "$1/$CLIPPY"
+}
+
 plant_stale_entry() {
   printf 'disallowed-methods = [\n    { path = "geom_brep::extent::Reach::of_span", reason = "r" },\n    { path = "geom_brep::extent::Reach::of_gone", reason = "r" },\n]\n' > "$1/$CLIPPY"
 }
@@ -104,8 +125,12 @@ gate_selftest() {
   gate_selftest_case "fence does not hold" plant_new_constructor
   gate_selftest_case "fence does not hold" plant_other_owner
   gate_selftest_case "fence does not hold" plant_stale_entry
+  gate_selftest_case "fence does not hold" plant_turbofish_call
+  gate_selftest_case "fence does not hold" plant_alias_call
+  gate_selftest_case "fence does not hold" plant_unread_owner
+  gate_selftest_case "fence does not hold" plant_free_fn_after_an_impl
   gate_selftest_case "fence does not hold" plant_wrong_reason
-  printf '%s selftest OK: passes a clean tree, a reason on the fn, a call in test code (a module, and a file mounted under cfg(test)) and a namesake on another type; fires on a new point-placing constructor left off the list (on the reach, and on another type of extent.rs), a listed name that places nothing, and a call whose reason is for another family; diagnoses a reader that cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean tree, a reason on the fn, a call in test code (a module, and a file mounted under cfg(test)) and a namesake on another type; fires on a new point-placing constructor left off the list (on the reach, and on another type of extent.rs), a listed name that places nothing, a call whose reason is for another family, a call through a turbofish, through a `use … as` alias, or through an owner it cannot read, and a free fn after an impl block credited to the impl; diagnoses a reader that cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

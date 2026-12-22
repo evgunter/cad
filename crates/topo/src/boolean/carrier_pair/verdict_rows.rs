@@ -589,23 +589,22 @@ fn a_moved_curved_face_off_the_pair_is_read_over_its_cover() {
 /// The brick's top `[0, 2]²` at `z = 1` has points the placement door
 /// decides in among its candidates, each on its plane and inside its
 /// boundary, minted as [`geom_brep::Placed::PlaneTrim`]. The mint
-/// ([`crate::contain::inside_point`]) refuses a point on the plane
+/// ([`crate::face_reach::mints_inside`]) refuses a point on the plane
 /// outside the boundary, one on the boundary, and one off the plane.
 #[test]
 fn a_plane_face_with_area_knows_a_point_inside_it_and_only_there() {
     let lower = brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol());
     let top = face_facing(&lower, 1.0);
-    let inside = crate::face_reach::face_inside(&lower, top, band());
+    let inside = crate::face_reach::inside_points_of(&lower, top, band());
     assert!(!inside.is_empty(), "the top's middle is inside it");
-    for p in &inside {
-        let q = p.point();
-        assert_eq!(p.how(), geom_brep::Placed::PlaneTrim);
+    for &(q, how) in &inside {
+        assert_eq!(how, geom_brep::Placed::PlaneTrim);
         assert!(
             (q.z - 1.0).abs() < 1e-12 && (0.0..2.0).contains(&q.x) && (0.0..2.0).contains(&q.y),
             "{q:?}"
         );
     }
-    let mint = |q| crate::contain::inside_point(&lower, top, q, band());
+    let mint = |q| crate::face_reach::mints_inside(&lower, top, q, band());
     assert!(mint(Point3::new(1.0, 1.0, 1.0)).is_some(), "the middle");
     assert!(
         mint(Point3::new(3.0, 1.0, 1.0)).is_none(),
@@ -616,4 +615,56 @@ fn a_plane_face_with_area_knows_a_point_inside_it_and_only_there() {
         "on the boundary"
     );
     assert!(mint(Point3::new(1.0, 1.0, 1.5)).is_none(), "off the plane");
+}
+
+/// **Two parallel faces at the band's escalation edge are answered or
+/// refused, never a panic.** The lower brick's top `[0, 2]²` at `z = 1`
+/// and an upper brick's bottom `K·ε` above it, the gap stepped a few
+/// ulps either side, at each ε and at both scalars: the bound over each
+/// face's cover and the readings at its points are two computations, and
+/// at the edge they can fall on either side; the door answers, or
+/// refuses in band quoting a point's own reading.
+#[test]
+fn two_parallel_faces_at_the_escalation_edge_are_answered_or_refused_never_a_panic() {
+    fn at<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(gap: f64) -> String {
+        let lower = brick::<T>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol());
+        let upper = brick::<T>((0.0, 2.0), (0.0, 2.0), (1.0 + gap, 2.0), tol());
+        // The keys as an f64 twin built the same way finds them.
+        let (top, bottom) = (
+            face_facing(
+                &brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol()),
+                1.0,
+            ),
+            face_facing(
+                &brick::<f64>((0.0, 2.0), (0.0, 2.0), (1.0 + gap, 2.0), tol()),
+                -1.0,
+            ),
+        );
+        match carrier_pair_decided(&lower, top, &upper, bottom, band()) {
+            Ok(Ok(PairVerdict::Two(_))) => "Two".into(),
+            Ok(Ok(other)) => format!("{other:?}").chars().take(12).collect(),
+            Ok(Err(geom_brep::CarrierEqError::Undecided { .. })) => "in band".into(),
+            other => panic!("parallel faces {gap:e} apart: {other:?}"),
+        }
+    }
+    let edge = band().escalate();
+    let mut seen = Vec::new();
+    for step in -6_i32..=6 {
+        // The gap as the bodies store it: 1 + gap rounds, so step the
+        // stored top, not the gap.
+        let mut z = 1.0 + edge;
+        for _ in 0..step.unsigned_abs() {
+            z = if step > 0 { z.next_up() } else { z.next_down() };
+        }
+        let gap = z - 1.0;
+        seen.push((
+            step,
+            at::<f64>(gap),
+            at::<geom_core::interval::Interval>(gap),
+        ));
+    }
+    assert!(
+        seen.iter().any(|(_, f, i)| f == "Two" || i == "Two"),
+        "past the edge the faces are two carriers: {seen:?}"
+    );
 }

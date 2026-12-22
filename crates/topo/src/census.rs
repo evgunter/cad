@@ -2448,9 +2448,13 @@ enum PairContact<T: Real> {
 /// ([`crate::boolean::carrier_pair_relation`], over both faces).
 enum OneCarrier {
     /// One carrier, the two faces' materials on one side of it where
-    /// `aligned`, on its two sides otherwise. A coincidence the ladder
-    /// left undecided inside the band reads here by the orientation it
-    /// decided first; one spanning past the band is [`Self::Unread`].
+    /// `aligned`, on its two sides otherwise. A coincidence the face-pair
+    /// door left undecided inside the band reads here by the orientation
+    /// it decided: no point of either face read past the band, so nothing
+    /// shows two carriers. That holds of a pair tilted in band, and of an
+    /// unread one (its boundary read inside the band, no point inside
+    /// either face known). One whose reading spans past the band is
+    /// [`Self::Unread`].
     Same {
         /// The two faces face the same way.
         aligned: bool,
@@ -2472,7 +2476,7 @@ fn one_carrier<T: geom_brep::ScalarLanes>(
     use geom_brep::{CarrierEqError, CarrierRelation, CoincidenceMeasure};
     match crate::boolean::carrier_pair_relation(body, fx, body, fy, band) {
         Ok(Err(CarrierEqError::Undecided {
-            coincidence: CoincidenceMeasure::Undecided(diag),
+            coincidence: CoincidenceMeasure::Undecided(diag) | CoincidenceMeasure::Unread(diag),
             ..
         })) if !diag.edge_reach().inside() => OneCarrier::Unread(Some(diag)),
         Ok(
@@ -13244,10 +13248,12 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         confirm_patch(body, (a, b), (band, region), reading, errors);
         return;
     }
-    // A carrier the ladder calls one, or one within the band, is a
-    // patch, which the patch door reads (and refuses in band). A
-    // coincidence read over a span past the band is no patch: its
-    // escalation is the finding.
+    // A carrier the face-pair door calls one, or one within the band, is
+    // a patch, which the patch door reads: it refuses one in band
+    // (escalated, quoting the reading), and one unread, no point inside
+    // either face known (not certifiable, unread). A coincidence read
+    // over a span past the band is no patch: its escalation is the
+    // finding.
     match crate::boolean::carrier_pair_relation(body, a, body, b, band) {
         Ok(Err(geom_brep::CarrierEqError::Undecided {
             coincidence: geom_brep::CoincidenceMeasure::Undecided(diag),
@@ -13272,6 +13278,19 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
                 cause: CensusUnsupportedCause::ContactLane(
                     crate::contact::ContactRefusal::NotCertifiable {
                         what: "a face of the face-face record has no extent to read",
+                        reach: crate::contact::ContactReach::Unread,
+                    },
+                ),
+            });
+            return;
+        }
+        Err(crate::boolean::PairUnread::InsideDisagrees { .. }) => {
+            errors.push(ValidationError::CensusUnsupported {
+                subject: CensusSubject::FacePair(a, b),
+                cause: CensusUnsupportedCause::ContactLane(
+                    crate::contact::ContactRefusal::NotCertifiable {
+                        what: "a point placed inside a face of the face-face record stands off \
+                               the face's own cover: two readings of the face disagree",
                         reach: crate::contact::ContactReach::Unread,
                     },
                 ),

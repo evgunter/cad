@@ -25,7 +25,9 @@ use std::collections::BTreeSet;
 
 use std::sync::Arc;
 
-use geom_brep::claim::{All, AllRefused, AllZero, SomeNonzero, all_points_between, some_point_as};
+use geom_brep::claim::{
+    All, AllRefused, AllZero, SomeNonzero, SomeRefused, all_points_between, some_point_as,
+};
 use geom_brep::{
     CarrierEqError, CarrierRelation, CoincidenceMeasure, PairSide, Reach, ScalarLanes,
 };
@@ -408,9 +410,12 @@ struct Held<T: ScalarLanes> {
 /// points of each face's carrier decided to lie in the face are known on
 /// its region too ([`crate::face_reach::face_inside`], looked for only
 /// here), and one past the band is two carriers; otherwise the pair is
-/// refused, quoting the first face's in-band reading, and saying which:
-/// in band where a point inside a face was known, unread
-/// ([`CoincidenceMeasure::Unread`]) where none was.
+/// refused, quoting the first in-band reading (a face's, or where every
+/// face was decided past the band with no point of it past the band, a
+/// point's), and saying which: in band where a point inside the face it
+/// quotes was known, unread ([`CoincidenceMeasure::Unread`]) where none
+/// was. Where the orientation is itself undecided, its refusal is the
+/// pair's.
 ///
 /// # Errors
 ///
@@ -421,7 +426,11 @@ struct Held<T: ScalarLanes> {
 ///
 /// Where a face's cover range and its tilt bound miss by more than a
 /// band ([`AllRefused::Disjoint`]): each bounds every point of the face,
-/// so one of the two is wrong.
+/// so one of the two is wrong, or the face stands off its own carrier
+/// (the tilt reads the face's carrier, the cover the face). Likewise
+/// where a face decided past the band at every point has a point of its
+/// own read Zero, or read by no signed distance: the two bounds miss by
+/// more than the band there too.
 pub(super) fn read<T: ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
@@ -461,20 +470,23 @@ pub(super) fn read<T: ScalarLanes>(
     if let Some(two) = first_known(&held, band) {
         return Ok(Ok(PairVerdict::Two(two)));
     }
-    let mut in_band: Option<Indeterminate> = None;
+    // The first in-band reading, with the face it was read on (seat,
+    // and place among the seat's faces read).
+    let mut in_band: Option<(Indeterminate, (usize, usize))> = None;
     let mut every = true;
-    for (side, seat) in sides.iter_mut().zip(&held) {
-        for (on, reach) in &seat.faces {
+    for (s_ix, (side, seat)) in sides.iter_mut().zip(&held).enumerate() {
+        for (f_ix, (on, reach)) in seat.faces.iter().enumerate() {
             match all_points_between(reach, on, &seat.against, PAIR_EVERY_POINT, band) {
                 Ok(All::Zero(claim)) => side.held.push(claim),
                 Ok(All::Nonzero(_)) => every = false,
                 Err(AllRefused::InBand(diag)) => {
                     every = false;
-                    in_band.get_or_insert(diag);
+                    in_band.get_or_insert((diag, (s_ix, f_ix)));
                 }
                 Err(AllRefused::Disjoint(gap)) => unreachable!(
                     "a face's cover range and its tilt bound against the other seat's carrier miss \
-                     by {gap:?}: each bounds every point of the face"
+                     by {gap:?}: each bounds every point of the face, so one bound is wrong, or the \
+                     face stands off its own carrier"
                 ),
                 Err(AllRefused::NoRegion | AllRefused::NoBound) => {
                     return Err(PairUnread::Extent(seat.blame));
@@ -514,27 +526,37 @@ pub(super) fn read<T: ScalarLanes>(
             margin,
         })));
     }
-    let diag = in_band.unwrap_or_else(|| {
-        unreachable!("a face decided past the band at every point has a point known past it")
-    });
+    // A face decided past the band at every point, with no point of it
+    // read past the band: the bound over the cover and the readings at
+    // points are two computations, and at the band's edge they fall on
+    // either side. Refused in band, quoting the point's own reading.
+    let (diag, quoted) = match in_band {
+        Some(read) => read,
+        None => first_in_band(&held, band).unwrap_or_else(|| {
+            unreachable!(
+                "a face decided past the band at every point has no point read past the band or \
+                 in band: a bound over the face's cover and a reading at a point of it miss by \
+                 more than the band, so one is wrong, or the face stands off its own carrier"
+            )
+        }),
+    };
     // The boundary's points leave the pair in band: the points of each
     // face's carrier decided to lie in the face are known on it too
     // ([`crate::face_reach::face_inside`]), looked for only here, and one
     // past the band is two carriers.
-    let mut known_inside = false;
+    let mut known_inside = [Vec::new(), Vec::new()];
     let mut inside = Vec::with_capacity(2);
-    for ((seat, side), seat_held) in [a, b].into_iter().zip(&sides).zip(&held) {
+    for (s_ix, ((seat, side), seat_held)) in [a, b].into_iter().zip(&sides).zip(&held).enumerate() {
         let mut faces = Vec::with_capacity(seat_held.faces.len());
         for (&face, (on, reach)) in side.faces.iter().zip(&seat_held.faces) {
-            let points = crate::face_reach::face_inside(seat.body(), face, band);
-            let reach = match reach.with_inside(&points) {
-                Ok(held_too) => {
-                    known_inside |= !points.is_empty();
-                    Arc::new(held_too)
-                }
-                Err(_) => Arc::clone(reach),
-            };
-            faces.push((on.clone(), reach));
+            let read = crate::face_reach::face_region_inside(seat.body(), face, reach, band)
+                .map_err(|refused| PairUnread::InsideDisagrees {
+                    side: seat_held.blame,
+                    face,
+                    gap: super::InsideGap::of(&refused),
+                })?;
+            known_inside[s_ix].push(read.known);
+            faces.push((on.clone(), read.region));
         }
         inside.push(Held {
             blame: seat_held.blame,
@@ -548,13 +570,21 @@ pub(super) fn read<T: ScalarLanes>(
     if let Some(two) = first_known(&inside, band) {
         return Ok(Ok(PairVerdict::Two(two)));
     }
-    // Refused, saying which: in band where a point inside a face was
-    // known and read in band, unread where no point inside either face
-    // is known.
+    // Refused, saying which: in band where a point inside the face whose
+    // reading is quoted was known, unread where none inside it is.
+    let quoted_known = known_inside[quoted.0]
+        .get(quoted.1)
+        .copied()
+        .unwrap_or(false);
     let coincidence = match CoincidenceMeasure::not_zero(diag) {
-        CoincidenceMeasure::Undecided(diag) if !known_inside => CoincidenceMeasure::Unread(diag),
+        CoincidenceMeasure::Undecided(diag) if !quoted_known => CoincidenceMeasure::Unread(diag),
         measure => measure,
     };
+    // The orientation's own refusal wins over the coincidence's: the
+    // coincidence's refusal carries a decided orientation
+    // ([`CarrierEqError::Undecided`]'s relation), and a pair whose
+    // orientation is itself undecided has none to carry. Its refusal
+    // quotes the orientation's reading; the coincidence's is not kept.
     Ok(match orientation() {
         Ok(relation) => Err(CarrierEqError::Undecided {
             coincidence,
@@ -626,6 +656,33 @@ fn first_known<T: ScalarLanes>(held: &[Held<T>; 2], band: Band) -> Option<SomeNo
                     some_point_as(reach, point, &seat.against, PAIR_SOME_POINT, band).ok()
                 })
             })
+        })
+        .next()
+}
+
+/// **A point known on a face read, whose reading from the other seat's
+/// carrier lies in the band** ([`some_point_as`]'s
+/// [`SomeRefused::InBand`]): the first, in [`first_known`]'s order.
+/// With the face it was read on, as the seat and the place among its
+/// faces read.
+fn first_in_band<T: ScalarLanes>(
+    held: &[Held<T>; 2],
+    band: Band,
+) -> Option<(Indeterminate, (usize, usize))> {
+    held.iter()
+        .enumerate()
+        .flat_map(|(s_ix, seat)| {
+            seat.faces
+                .iter()
+                .enumerate()
+                .flat_map(move |(f_ix, (_, reach))| {
+                    reach.known().iter().filter_map(move |&point| {
+                        match some_point_as(reach, point, &seat.against, PAIR_SOME_POINT, band) {
+                            Err(SomeRefused::InBand(diag)) => Some((diag, (s_ix, f_ix))),
+                            _ => None,
+                        }
+                    })
+                })
         })
         .next()
 }

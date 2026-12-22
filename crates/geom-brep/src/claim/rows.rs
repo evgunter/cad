@@ -1113,23 +1113,31 @@ fn a_tilt_past_the_band_at_the_ends_proves_no_claim_about_every_point() {
 
 /// **Radii that differ read as the datum, the tilt widening it.** The
 /// strip against a cylinder `20·ε` wider turned about `y` through its
-/// middle by `2·ε/50`, toward the strip: every point stands between `18·ε` and `22·ε` inside it, so
-/// `AllNonzero` negative, its floor at most `18·ε`. Red where the tilt
-/// bound is decided with its two ends swapped.
+/// middle by `2·ε/50`, toward the strip: every point stands within the
+/// tilt's `2·ε` of the radii's difference inside it, so `AllNonzero`
+/// negative, its floor at most the difference less the tilt's `2·ε`.
+/// The difference is the radii's as stored (`1 + 20·ε` rounds, by a
+/// part of `ε` that grows as `ε` shrinks), read from the stored values.
+/// Red where the tilt bound is decided with its two ends swapped.
 #[test]
 fn radii_that_differ_read_as_the_datum_widened_by_the_tilt() {
     let eps = band().zero();
     let face = strip(100.0);
-    let (on, against) = leaning_cylinders(50.0, 2.0 * eps / 50.0, 1.0 + 20.0 * eps);
+    let r = 1.0 + 20.0 * eps;
+    // The radii's difference as stored: exact, the two within a factor
+    // of two of each other.
+    let datum = r - 1.0;
+    let (on, against) = leaning_cylinders(50.0, 2.0 * eps / 50.0, r);
     let got = between(&face, &on, &against);
     let Ok(All::Nonzero(c)) = got else {
         panic!("every point stands inside: {got:?}")
     };
     assert_eq!(c.side(), NonzeroSign::Negative);
     assert!(
-        c.floor() <= 18.0 * eps * (1.0 + 1e-6) && c.floor() > 17.0 * eps,
-        "{}",
-        c.floor() / eps
+        c.floor() <= datum - 2.0 * eps * (1.0 - 1e-6) && c.floor() > datum - 3.0 * eps,
+        "floor {}·ε against the stored difference {}·ε",
+        c.floor() / eps,
+        datum / eps
     );
 }
 

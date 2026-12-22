@@ -5,7 +5,9 @@
 //! ([`face_carrier_desc`](crate::face_normal::face_carrier_desc)) and the extent a verdict is consumed over
 //! ([`pair_extent`]).
 
-use geom_brep::{CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, PairSide};
+use geom_brep::{
+    CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, PairSide,
+};
 use geom_core::{Band, Decide};
 
 use crate::Seat;
@@ -70,6 +72,43 @@ pub enum PairUnread {
     /// face, a net that is not finite, a boundary edge with no sound box), or the ball
     /// around it does not read.
     Extent(PairSide),
+    /// Two of the door's own readings of one face disagree: a point the
+    /// placement door decided inside `face` (on `side`) stands off the
+    /// face's cover, which holds every point of the face
+    /// ([`geom_brep::InsideRefused`]), or is not a number. A body in
+    /// mid-operation can hold such a face (one whose sense and loop
+    /// disagree), so this is refused, not a panic.
+    InsideDisagrees {
+        /// The seat the face is on.
+        side: PairSide,
+        /// The face.
+        face: FaceKey,
+        /// How the two readings disagree.
+        gap: InsideGap,
+    },
+}
+
+/// How a point decided inside a face disagrees with the face's cover
+/// ([`PairUnread::InsideDisagrees`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum InsideGap {
+    /// The gap from the cover to the point is decided past the band.
+    Past,
+    /// The gap is in band.
+    InBand,
+    /// The point is not a number.
+    NotAPoint,
+}
+
+impl InsideGap {
+    /// The gap's reading, from the refusal [`geom_brep::Reach::with_inside`] gave.
+    pub(crate) fn of<T: geom_core::Real>(refused: &geom_brep::InsideRefused<T>) -> Self {
+        match refused {
+            geom_brep::InsideRefused::NotAPoint(_) => Self::NotAPoint,
+            geom_brep::InsideRefused::OffCover { gap: Ok(_), .. } => Self::Past,
+            geom_brep::InsideRefused::OffCover { gap: Err(_), .. } => Self::InBand,
+        }
+    }
 }
 
 /// **A face's consumed extent**: a ball enclosing every point of it,
@@ -771,11 +810,13 @@ mod lever_rows {
         let (u, v) = ((0.2, 1.6), (0.0, 2.0));
         let mut a = Body::<f64>::new();
         let fa = cyl_wall_sheet(&mut a, CylFrame::canonical(1.0), u, v, tol);
-        let sense = a.get_face(fa).unwrap().sense;
+        // Each sheet sided by its loop, so each face holds its own patch.
+        crate::test_support_fixtures::set_sheet_sense(&mut a, fa, geom_brep::FaceSense::ALONG, tol);
+        let sense = geom_brep::FaceSense::ALONG;
         let twin = |theta: f64| {
             let mut b = Body::<f64>::new();
             let fb = cyl_wall_sheet(&mut b, CylFrame::tilted(1.0, theta), u, v, tol);
-            b.set_face_sense(fb, !sense).unwrap();
+            crate::test_support_fixtures::set_sheet_sense(&mut b, fb, !sense, tol);
             (b, fb)
         };
         let (b, fb) = twin(0.0);
@@ -829,7 +870,9 @@ mod lever_rows {
         let (u, v) = ((0.2, 1.6), (0.0, 1.0));
         let mut a = Body::<f64>::new();
         let fa = cyl_wall_sheet(&mut a, CylFrame::canonical(1.0), u, v, tol);
-        let sense = a.get_face(fa).unwrap().sense;
+        // Each sheet sided by its loop, so each face holds its own patch.
+        crate::test_support_fixtures::set_sheet_sense(&mut a, fa, geom_brep::FaceSense::ALONG, tol);
+        let sense = geom_brep::FaceSense::ALONG;
         let twin = |theta: f64| {
             let tilted = CylFrame::tilted(1.0 + 0.4 * e, theta);
             let mut b = Body::<f64>::new();
@@ -838,7 +881,7 @@ mod lever_rows {
                 ..tilted
             };
             let fb = cyl_wall_sheet(&mut b, frame, u, v, tol);
-            b.set_face_sense(fb, !sense).unwrap();
+            crate::test_support_fixtures::set_sheet_sense(&mut b, fb, !sense, tol);
             (b, fb)
         };
         let (b, fb) = twin(0.0);

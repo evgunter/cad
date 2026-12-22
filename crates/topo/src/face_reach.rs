@@ -4,9 +4,9 @@
 //! reaches along an axis and against a cone's axis are the cover's too
 //! ([`crate::cover::face_axial_range`], [`crate::cover::cone_face_reach`]).
 //! A face as its region, with the points known on it, is
-//! [`face_region`]; the points of its carrier decided to lie in it,
-//! known on that region where a pair's boundaries leave it in band, are
-//! [`face_inside`].
+//! [`face_region`]; that region with the points of its carrier decided
+//! to lie in the face known on it, read where a pair's boundaries leave
+//! it in band, is [`face_region_inside`].
 
 use std::sync::Arc;
 
@@ -45,19 +45,63 @@ pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
         .map_err(|why| UncoveredFace { face, why })
 }
 
-/// **The points of `face`'s carrier decided to lie in the face**
-/// ([`crate::contain::inside_point`]), among its candidates
-/// ([`inside_candidates`]): the points a face's reach knows inside it
-/// beside its boundary's ([`Reach::with_inside`]). Read only where a
-/// pair's boundary points leave the pair in band. Empty where no
-/// candidate is decided in: a face too thin, or degenerate, for the
-/// placement door, or one whose carrier has no closed foot.
+/// **`face`'s region with the points of its carrier decided to lie in
+/// it known on it** ([`Reach::with_inside`]): `region`, the face's
+/// region as [`face_region`] reads it, and each of the face's candidates
+/// ([`inside_candidates`]) the placement door decides in the face
+/// ([`crate::contain::face_placement_passed`] under
+/// [`crate::contain::CARRIER_PAIR_INSIDE_POINT`]), with how it was
+/// placed. Read only where a pair's boundary points leave the pair in
+/// band. The token such a point is held as ([`geom_brep::InsidePoint`])
+/// is minted here and read only here: it does not leave this function.
+/// No candidate is decided in where the face is too thin or degenerate
+/// for the placement door, or its carrier has no closed foot; the
+/// region is then returned with none known ([`Inside::known`] false).
+///
+/// # Errors
+///
+/// [`geom_brep::InsideRefused`]: a point decided in the face that its
+/// cover does not hold (two readings of one face that disagree), or one
+/// that is not a number.
 ///
 /// # Panics
 ///
 /// Where `face` or a link of its boundary does not resolve: the face's
 /// region read them first ([`face_region`]).
-pub(crate) fn face_inside<T: geom_brep::ScalarLanes>(
+pub(crate) fn face_region_inside<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    region: &Arc<Reach<T>>,
+    band: Band,
+) -> Result<Inside<T>, geom_brep::InsideRefused<T>> {
+    let points = inside_points(body, face, band);
+    if points.is_empty() {
+        return Ok(Inside {
+            region: Arc::clone(region),
+            known: false,
+        });
+    }
+    let region = region.with_inside(&points, band)?;
+    Ok(Inside {
+        region: Arc::new(region),
+        known: true,
+    })
+}
+
+/// A face's region with its inside points known on it
+/// ([`face_region_inside`]).
+#[derive(Clone, Debug)]
+pub(crate) struct Inside<T: geom_core::Real> {
+    /// The region, with every point decided inside the face known on it.
+    pub(crate) region: Arc<Reach<T>>,
+    /// Whether any point inside the face is known.
+    pub(crate) known: bool,
+}
+
+/// The points of `face`'s carrier decided to lie in the face, among its
+/// candidates ([`inside_candidates`]), each minted with how it was placed
+/// ([`face_region_inside`]).
+fn inside_points<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -67,8 +111,74 @@ pub(crate) fn face_inside<T: geom_brep::ScalarLanes>(
     };
     inside_candidates(body, face, surface, band)
         .into_iter()
-        .filter_map(|q| crate::contain::inside_point(body, face, q, band))
+        .filter_map(|q| inside_point(body, face, q, band))
         .collect()
+}
+
+/// **`q`, minted as a point inside `face`**, where the placement door
+/// decides it in the face ([`crate::contain::face_placement_passed`],
+/// under [`crate::contain::CARRIER_PAIR_INSIDE_POINT`]): a plane's point
+/// with the margin that decided it on the plane, a curved face's with
+/// none. `None` for every other placement and for a refusal: nothing is
+/// known there. The boundary pass answers only a point on the boundary,
+/// so an `In` from it is not a placement this reads.
+fn inside_point<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+) -> Option<geom_brep::InsidePoint<T>> {
+    use crate::contain::{CurvedPlacement, FaceContainment, PlacementPass};
+    let read = crate::contain::face_placement_passed(
+        body,
+        face,
+        q,
+        band,
+        crate::contain::CARRIER_PAIR_INSIDE_POINT,
+    )
+    .ok()?;
+    let (placed, margin) = match (read.at, read.pass) {
+        (CurvedPlacement::Trim(Some(FaceContainment::In)), PlacementPass::Plane(margin)) => {
+            (geom_brep::Placed::PlaneTrim, Some(margin))
+        }
+        (CurvedPlacement::Trim(Some(FaceContainment::In)), PlacementPass::CurvedInterior) => {
+            (geom_brep::Placed::CurvedInterior, None)
+        }
+        _ => return None,
+    };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "known-point: the placement door decided `q` in the face (`Trim(Some(In))`), on its plane first where it is a plane: what places it shows it lies there"
+    )]
+    let point = geom_brep::InsidePoint::placed(q, placed, margin);
+    Some(point)
+}
+
+/// **The points decided inside `face`, as points** ([`face_region_inside`]'s
+/// candidates decided in): for rows that check them by a reader of their
+/// own, the token staying here.
+#[cfg(test)]
+pub(crate) fn inside_points_of<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Vec<(Point3<T>, geom_brep::Placed)> {
+    inside_points(body, face, band)
+        .iter()
+        .map(|p| (p.point(), p.how()))
+        .collect()
+}
+
+/// **Whether `q` is minted as a point inside `face`**
+/// ([`inside_point`]), and how it was placed, for rows.
+#[cfg(test)]
+pub(crate) fn mints_inside<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+) -> Option<geom_brep::Placed> {
+    inside_point(body, face, q, band).map(|p| p.how())
 }
 
 /// The face's boundary vertex positions (outer loop then rings; an
