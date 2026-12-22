@@ -2,10 +2,11 @@
 id: limb-twos-memo-key-is-rendered-as-text-on-every-call
 kind: issue
 title: Limb 2's memo key is rendered as text on every call, before the first reading that usually makes the memo unneeded
-status: open
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: M
+closed: 2026-12-22
 ---
 
 
@@ -32,3 +33,11 @@ keeps one of its own: two inputs share a key after the change exactly where
 they shared one before, or where every number the round reads is the same.
 
 Measured with `tools/scn/count.sh` on the branch `analysis/speed/daily`.
+
+## Closed
+
+The key is words (`crate::memo::Words`, which `span_memo` reads too), written
+where a round is first read. Instructions per iteration at `f80a820d87`,
+before and after: `extrude` 10,996,559 to 10,136,531 (-7.8%), the union of two
+bricks 27,676,188 to 26,821,000 (-3.1%); `validate` and `revolve` are
+unchanged.
