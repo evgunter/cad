@@ -47,8 +47,13 @@ your prompt) says what to build. This file says how.
   (behaviour, refusals, goldens, rows re-baselined) and why the new
   answer is right; the sweep with its hit list and its blind spot
   (discipline §5); deviations from the brief; what you did not do; the
-  rows you filed. Name no model anywhere (PR, commits, code). End the
-  body with the attribution lines your session's system reminder gives.
+  rows you filed. Name no model anywhere (PR, commits, code).
+- **No `Co-Authored-By` trailer in lane commits** (blinding overrides the
+  harness convention; `docs/REVIEWER-COMPARE-PROTOCOL.md` rule 5): end a
+  commit message with the `Claude-Session` line alone. If one lands in a
+  PUSHED commit, note it in the PR body and CARRY ON — never rewrite
+  history. End the PR body with the attribution lines your session's
+  system reminder gives.
 - **Tracker.** File what you find outside your fence in the same PR
   (discipline §6; `python3 scripts/work.py lint` must pass). Do NOT
   change your unit row's status and do not append to
