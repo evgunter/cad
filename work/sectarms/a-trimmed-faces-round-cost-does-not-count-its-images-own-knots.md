@@ -126,17 +126,6 @@ question's: 5442 spans together, at the (3, 2) rational piece's weight of
 3170 (`trimmed.rs`'s rational table), are 1.7e7 units of
 `KERNEL_QUESTION_WORK`'s 6.4e7, by arithmetic and not by a meter.
 
-**Next unit.** Refuse on what a first round costs, not on how many spans an
-image holds: where a question is about to read a face's round 0
-(`topo::props::SignCertificate::at_round_zero`), its lane's
-`round_cost_of` and entry work are admitted against what the question has
-left, a face that does not fit is a typed budget refusal, and
-`TRIM_IMAGE_SPANS` goes. That is the ruling
-`work/quad/a-faces-round-zero-is-not-priced-before-it-runs.md` says is owed
-(`[ev]` PR 6102 has the reading spent before it is priced), so it is
-settled there before this is built. Raising the constant instead would
-clear this wall and leave the limit where a finer image meets it.
-
 Two sweep rows stop on the limit at 1e-12 as well, and are pinned on its
 words: `a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join`
 and `a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form`. The
