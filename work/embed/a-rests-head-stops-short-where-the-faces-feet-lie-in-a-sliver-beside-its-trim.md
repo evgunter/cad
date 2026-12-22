@@ -128,6 +128,12 @@ The design:
 4. **The sibling** (`a-rest-parted-from-the-other-face-only-through-its-trim-…`)
    reads the same placement from below: Outside gives the boundary
    distance (exact within the carrier's reach). Not a second predicate.
+   Open here (PR 9713's review): on a plane face with a straight part,
+   `by_placement` still runs after `by_projection` leaves it undecided,
+   and what it decides there that the projection does not is this
+   row's question. A piece off the carrier is placed only at a reach of
+   at least its height: `cell_region::Near`'s premise, checked from
+   above.
 
 Expected: the taper's head passes the stop's error in about 17 cuts and
 reaches its leave at 0.22 in log cuts; both junction shapes reach their
@@ -136,3 +142,80 @@ ruling witness's 136, the turned pose's `B ∖ A`, and the taper with P's
 chart turned 45° (expected to stop near 1.1e-5 today, independent of
 the stop's true clearance).
 
+
+## Baseline on the placement head (2026-12-20, `embed/rest-trim-bound` @ 48f75dc8b6)
+
+Measured for the strata lane, at opt-level 1.
+- **Setup.** The rest ask was wired locally, uncommitted: c4894d83d8's
+  `ask` on this head, printing each rest refusal with its heads.
+- **The census readings** are `clearance::rest_census`, with each
+  head's stop added locally.
+- **"Head"** is the reach from the shared end: the chord, or the
+  parameter where marked.
+
+**(a) The lens wall**
+(`crates/topo/tests/a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs`).
+Its four rests per pose are closed edges, each read from both ends at
+its one vertex.
+- The crescent's circle `5v1`, against the cap (`3v1`), from the wall
+  and from the section:
+
+| Scalar, pose | Heads stop | Rest |
+|---|---|---|
+| f64 as built | `Cuts`, chord 5.06e-5 | `InBand` 4.90e-10 |
+| f64 turned, mirrored | `Cuts` | `AtBand (1.2e-10, 1.24e-8)` |
+| f64 a hundred units out | `Floor` | `AtBand (0, 1.1e-8)` |
+| Interval as built | `Cuts` | `InBand` 4.90e-10 |
+| Interval a hundred units out | `Floor` | `AtBand` |
+
+- The section's edge `2v3`, against the other plane (`5v1`):
+
+| Scalar, pose | Heads stop | Rest |
+|---|---|---|
+| f64, as built and mirrored | `Floor` at 2.1e-8 | `InBand` 1.41e-9 |
+| f64 turned | `Floor` | `AtBand (0, 1.1e-8)` |
+| f64 a hundred units out | `Floor` | `InBand` 8.06e-9 |
+| Interval as built | `Cuts` at 9.5e-5 | `InBand` 4.90e-10 |
+| Interval a hundred units out | `Floor` | `AtBand` |
+
+- The Interval turned and mirrored drums build no sliver.
+- The wired lens row refuses at both scalars as built:
+  `Sliver 4.9e-10` on `5v1`, both heads stopped on `Cuts`.
+
+**(b) The ruling witness** (`sweep` `a_box_along_an_inflection_ruling`,
+with the gate instrument). The gate reads 318 Embedded + 136 `Sliver`,
+as under the trial wiring.
+- Every rest refusal printed is a `Sliver` after a head that stopped on
+  `Cuts`: 328 from a curve's start and 264 from its end.
+- None followed a `Floor` stop, and none a head that finished.
+- The printed refusals outnumber the gate's verdicts because the ask
+  runs on more pairs than the one the gate reports.
+- Examples:
+  - a quarter arc (span `0..π/2`) whose head reached parameter 2.5e-4,
+    its rest at 9.32e-9;
+  - a 0.3 line whose head reached 0.29994, 6.2e-5 short of its end, its
+    rest at 9.87e-9.
+- The test took 2771 s, against 3019 s on the trial wiring before the
+  placement.
+
+**(c) `B ∖ A` of the junction box**, at rest and turned: every z span,
+both sides, 14 bodies per pose.
+- 60, 84 or 108 rests per body; 8, 6 or 4 not clear.
+- Every one stops its head on `Cuts`: Cylinder→Plane and Plane→Plane at
+  chord 5.06e-5 (rest `InBand` 6.77e-9), Plane→Cylinder at 6.12e-5
+  (rest `InBand` 9.77e-9).
+- Turned is identical to at rest. This is against the tangent leave of
+  about 6.6e-5 that the decision expects to reach.
+
+**(d) The taper with P's chart turned 45°** (P re-charted, its edges
+re-described). Edge `5v1`'s head stops on `Cuts` at 5.8e-4, against
+2.87e-3 as built and a true leave near 0.22. Its rest reads `InBand`
+2.9e-11 (1.4e-10 as built). S's other edge `2v1` still reaches its
+leave at the floor (2.2e-4). This is not the "near 1.1e-5" the
+decision expected.
+
+**(e) The pyramid at `s = 1e-4`, ε = 1e-12, at `Interval`.** Its two
+undecided rests have heads that finished at the floor. They are not a stop with no error and not row D's. The projection
+onto the `Interval` plane is about 5e-12 wide there, about their
+margin. See
+`a-rest-parted-from-the-other-face-only-through-its-trim-spends-its-cuts-beside-the-head`.
