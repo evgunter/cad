@@ -1287,6 +1287,9 @@ fn tilted_section_anchor<T: Decide>(
     let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
     let rho = w * c0 + v * s0;
     let s = r * wn * excess / c;
+    if true {
+        eprintln!("LENS anchor q {:?} n {:?} o {:?} a {:?} r {:?} f {:?} xi {:?} c0 {:?} s0 {:?} u {:?} v {:?} w {:?} anchor {:?}", q, n, o, a, r, f, xi, c0, s0, u_major, v, w, f + rho * r + a * s);
+    }
     (f + rho * r + a * s, (c0, s0))
 }
 

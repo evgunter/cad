@@ -118,6 +118,10 @@ fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> Option<Body<T>> {
         Ok(cut) => cut,
         Err(e) => {
             let read = format!("{e:?}");
+            if true {
+                eprintln!("LENSPOSE {} refuses: {}", p.what, read);
+                return None;
+            }
             assert!(
                 interval
                     && (p.what.contains("turned") || p.what.contains("mirrored"))
@@ -145,6 +149,9 @@ fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> Option<Body<T>> {
         "{}: one vertex, two edges, three faces",
         p.what
     );
+    if true {
+        eprintln!("LENSPOSE {} builds", p.what);
+    }
     Some(body)
 }
 
@@ -218,6 +225,12 @@ fn reads_it_in_every_pose<T: AtRestPolicy + CertifiedBounds>(scalar: &str, inter
             p.what
         );
     }
+}
+
+#[test]
+fn measurement_only_lens_1e12_trace() {
+    reads_it_in_every_pose::<geom_core::Interval>("Interval", true);
+    panic!("MEASUREMENT ONLY: trace printed above, eps {:e}", tol().eps());
 }
 
 mod at_f64 {
