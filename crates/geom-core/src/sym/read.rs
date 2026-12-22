@@ -80,10 +80,10 @@
 //!   is the intersection's, never `as_proven`.
 
 use super::{IdMap, SESSION, Session, SymId, SymNode, SymOp, indet_param, plain_form, signed};
-use crate::{Ends, SpanLocate as _};
 use crate::interval::{Interval, certified_hi, certified_lo, max_bound};
 use crate::predicate::{Band, Decide, Decided, Indeterminate, Sign};
 use crate::real::{Bounds, Real};
+use crate::{Ends, SpanLocate as _};
 use std::sync::Arc;
 
 /// **What a margin of `Sym<Self>` speaks for at a decision**: the lane's

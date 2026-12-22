@@ -19318,7 +19318,10 @@ mod limb2_memo_rows {
                 cuts,
             };
             let knots = n.knot_values().runs().flat_map(|(k, m)| {
-                core::iter::repeat_n(k.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo), m)
+                core::iter::repeat_n(
+                    k.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo),
+                    m,
+                )
             });
             let knots = KnotVector::clamped(knots.collect(), n.knot_values().degree()).unwrap();
             let weights: Vec<f64> = n
