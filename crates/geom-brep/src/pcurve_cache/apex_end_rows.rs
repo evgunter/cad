@@ -700,3 +700,587 @@ fn an_apex_end_far_from_zero_cuts_distinctly_and_refuses_at_the_apex_parts_incid
         );
     }
 }
+
+// ======================= REVIEW PROBES (r2, not for merge) =======================
+
+fn zz_short(e: &PcurveCertifyError) -> String {
+    format!("{e:?}").chars().take(140).collect()
+}
+
+fn zz_mutant(m: u8) {
+    projected::PROBE_MUTANT.store(m, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// The `f64` certification of `c` over `[0, 1]`: its image and envelope.
+fn zz_f64(
+    c: &Curve3<f64>,
+    s: &Surface<f64>,
+    stated: SingularEnds,
+) -> Result<(Pcurve<f64>, f64), String> {
+    let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        certified(
+            c,
+            s,
+            stated,
+            |x| x,
+            Some(crate::FittedLane::<f64>::certified()),
+        )
+    }));
+    match got {
+        Err(_) => Err("PANIC".to_owned()),
+        Ok(Err(e)) => Err(zz_short(&e)),
+        Ok(Ok((image, cert))) => Ok((
+            Pcurve::Projected(Box::new(image)),
+            cert.certificate().limbs().1,
+        )),
+    }
+}
+
+/// The `Interval` certification of `c` over `[0, 1]`.
+fn zz_interval(c: &Curve3<f64>, s: &Surface<f64>, stated: SingularEnds) -> Result<(), String> {
+    let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        certified(
+            c,
+            s,
+            stated,
+            Interval::from_f64,
+            Some(crate::FittedLane::<Interval>::certified()),
+        )
+    }));
+    match got {
+        Err(_) => Err("PANIC".to_owned()),
+        Ok(Err(e)) => Err(zz_short(&e)),
+        Ok(Ok(_)) => Ok(()),
+    }
+}
+
+/// The sampled worst `|S(P) − C|` over `[0, 1]` and where: uniform, and
+/// geometric toward both ends and each of `knots`.
+fn zz_miss(p: &Pcurve<f64>, c: &Curve3<f64>, s: &Surface<f64>, knots: &[f64]) -> (f64, f64) {
+    let mut ts: Vec<f64> = (0..=400).map(|i| f64::from(i) / 400.0).collect();
+    for k in 1..=120 {
+        let h = 0.5_f64.powi(k);
+        ts.push(h);
+        ts.push(1.0 - h);
+        for &x in knots {
+            ts.push(x - h);
+            ts.push(x + h);
+        }
+    }
+    ts.extend_from_slice(knots);
+    let mut worst = (0.0_f64, 0.0_f64);
+    for t in ts {
+        if !(0.0..=1.0).contains(&t) {
+            continue;
+        }
+        let q = p.eval(t);
+        let miss = s.eval(q.x, q.y).distance(c.eval(t));
+        if !(miss <= worst.0) {
+            worst = (miss, t);
+        }
+    }
+    worst
+}
+
+/// The largest move of `u` within `1e-9` of the knot `k`.
+fn zz_jump(p: &Pcurve<f64>, k: f64) -> f64 {
+    let (l, m, r) = (p.eval(k - 1e-9).x, p.eval(k).x, p.eval(k + 1e-9).x);
+    (l - m).abs().max((r - m).abs())
+}
+
+/// `c` with its first (or last) control moved to `to`.
+fn zz_moved(c: &Curve3<f64>, last: bool, to: Point3<f64>) -> Curve3<f64> {
+    let Curve3::Nurbs(net) = c else {
+        unreachable!("the carrier is a net")
+    };
+    let mut points = net.control().to_vec();
+    let i = if last { points.len() - 1 } else { 0 };
+    points[i] = to;
+    Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(net.knot_values().clone(), points, net.weights().to_vec()).unwrap(),
+    ))
+}
+
+/// Claim 1: nets of one to four spans, uneven knots, rational weights.
+#[test]
+fn zz_probe_1_span_counts() {
+    let mut out = String::new();
+    let (mut ok, mut refused, mut past, mut jumps, mut split) = (0, 0, 0, 0, 0);
+    let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+    let knot_sets: Vec<Vec<f64>> = vec![
+        vec![],
+        vec![0.5],
+        vec![0.25],
+        vec![1e-3],
+        vec![0.999],
+        vec![0.3, 0.7],
+        vec![0.1, 0.9],
+        vec![1e-6, 0.5],
+        vec![0.2, 0.5, 0.9],
+        vec![1e-4, 0.3, 0.9999],
+        vec![0.05, 0.1, 0.2],
+    ];
+    let mut env = (f64::INFINITY, 0.0_f64);
+    for oblique in [false, true] {
+        let s = cone(0.5_f64.atan(), oblique);
+        for ends in [Ends::Both, Ends::Leaving, Ends::Arriving] {
+            for add in &knot_sets {
+                for lambda in [1.0, 3.0, 1.0 / 3.0, 10.0] {
+                    for (phi, scale) in [(0.4, 0.7), (2.9, 2000.0 * band().zero())] {
+                        let c = net_on(&s, ends, (1.0, phi, scale), add, (lambda, 0.0));
+                        let head = format!(
+                            "{ends:?} obl {oblique} knots {add:?} λ {lambda:.3} scale {scale:e}"
+                        );
+                        let f = zz_f64(&c, &s, ends.stated());
+                        match &f {
+                            Ok((p, envelope)) => {
+                                ok += 1;
+                                env = (env.0.min(*envelope), env.1.max(*envelope));
+                                let (worst, t) = zz_miss(p, &c, &s, add);
+                                if !(worst <= *envelope) {
+                                    past += 1;
+                                    out += &format!(
+                                        "PAST {head}: miss {worst:e} at {t} envelope {envelope:e}\n"
+                                    );
+                                }
+                                for &k in add {
+                                    let j = zz_jump(p, k);
+                                    if !(j < 1e-5) {
+                                        jumps += 1;
+                                        out += &format!("JUMP {head}: u moves {j:e} at knot {k}\n");
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                refused += 1;
+                                *kinds
+                                    .entry(format!("f64 knots {add:?} scale {scale:e}: {e}"))
+                                    .or_default() += 1;
+                            }
+                        }
+                        if lambda == 1.0 || lambda == 3.0 {
+                            match zz_interval(&c, &s, ends.stated()) {
+                                Ok(()) => ok += 1,
+                                Err(e) => {
+                                    refused += 1;
+                                    if f.is_ok() {
+                                        split += 1;
+                                    }
+                                    *kinds
+                                        .entry(format!(
+                                            "Interval knots {add:?} scale {scale:e}: {e}"
+                                        ))
+                                        .or_default() += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // One end only stated on a net with both ends on the apex.
+    for oblique in [false, true] {
+        let s = cone(0.5_f64.atan(), oblique);
+        for add in [vec![], vec![0.5], vec![0.3, 0.7]] {
+            for (start, end) in [(true, false), (false, true)] {
+                let c = net_on(&s, Ends::Both, (1.0, 0.4, 0.7), &add, (1.0, 0.0));
+                let got = zz_f64(&c, &s, SingularEnds { start, end });
+                out += &format!(
+                    "ONE-END obl {oblique} knots {add:?} start {start} end {end}: {}\n",
+                    match got {
+                        Ok((p, envelope)) => {
+                            let (worst, t) = zz_miss(&p, &c, &s, &add);
+                            format!("CERTIFIED envelope {envelope:e} miss {worst:e} at {t}")
+                        }
+                        Err(e) => format!("REFUSED {e}"),
+                    }
+                );
+            }
+        }
+    }
+    out += &format!(
+        "TOTAL ok {ok} refused {refused} past {past} jumps {jumps} f64-ok-interval-refused {split} \
+         envelope {:e}..{:e} zero {:e}\n",
+        env.0,
+        env.1,
+        band().zero()
+    );
+    for (k, n) in kinds {
+        out += &format!("  {n:4} x {k}\n");
+    }
+    panic!("PROBE-1\n{out}");
+}
+
+/// Claim 3: rational spans of high weight ratio under the new schedule.
+#[test]
+fn zz_probe_2_weight_ratio() {
+    let mut out = String::new();
+    let (mut ok, mut refused, mut past) = (0, 0, 0);
+    let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+    let mut env = (f64::INFINITY, 0.0_f64);
+    let mut tight = 0.0_f64;
+    let graded = vec![
+        1e-6, 1e-4, 1e-2, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 0.9999, 0.999999,
+    ];
+    for oblique in [false, true] {
+        for alpha in [0.5_f64.atan(), 0.05, 1.45] {
+            let s = cone(alpha, oblique);
+            for ends in [Ends::Both, Ends::Leaving, Ends::Arriving] {
+                for (kn, add) in [
+                    ("none", vec![]),
+                    ("half", vec![0.5]),
+                    ("quarter", vec![0.25]),
+                    ("graded", graded.clone()),
+                ] {
+                    for lambda in [1.0, 100.0, 0.01, 1000.0, 0.001] {
+                        for scale in [0.7, 2000.0 * band().zero(), 300.0] {
+                            let c = net_on(&s, ends, (-1.0, 2.9, scale), &add, (lambda, 0.0));
+                            let head = format!(
+                                "{ends:?} α {alpha:.3} obl {oblique} knots {kn} λ {lambda} scale {scale:e}"
+                            );
+                            let f = zz_f64(&c, &s, ends.stated());
+                            match &f {
+                                Ok((p, envelope)) => {
+                                    ok += 1;
+                                    env = (env.0.min(*envelope), env.1.max(*envelope));
+                                    let (worst, t) = zz_miss(p, &c, &s, &add);
+                                    tight = tight.max(worst / envelope);
+                                    if !(worst <= *envelope) {
+                                        past += 1;
+                                        out += &format!(
+                                            "PAST {head}: miss {worst:e} at {t} envelope {envelope:e}\n"
+                                        );
+                                    }
+                                }
+                                Err(e) => {
+                                    refused += 1;
+                                    *kinds
+                                        .entry(format!("f64 {kn} λ {lambda} scale {scale:e}: {e}"))
+                                        .or_default() += 1;
+                                }
+                            }
+                            if lambda == 1.0 || lambda == 100.0 {
+                                match zz_interval(&c, &s, ends.stated()) {
+                                    Ok(()) => ok += 1,
+                                    Err(e) => {
+                                        refused += 1;
+                                        *kinds
+                                            .entry(format!(
+                                                "Interval {kn} λ {lambda} scale {scale:e}: {e}"
+                                            ))
+                                            .or_default() += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out += &format!(
+        "TOTAL ok {ok} refused {refused} past {past} envelope {:e}..{:e} zero {:e} worst miss/envelope {tight:e}\n",
+        env.0,
+        env.1,
+        band().zero()
+    );
+    for (k, n) in kinds {
+        out += &format!("  {n:4} x {k}\n");
+    }
+    panic!("PROBE-2\n{out}");
+}
+
+/// Claim 2: the stated apex control moved off the apex, from far under
+/// the coordinates' rounding to past the band.
+fn zz_moved_apex(mutant: u8) -> String {
+    zz_mutant(mutant);
+    let mut out = String::new();
+    let zero = band().zero();
+    let deltas = [
+        1e-300,
+        1e-100,
+        1e-30,
+        1e-20,
+        1e-17,
+        1e-16,
+        1e-15,
+        1e-13,
+        0.01 * zero,
+        0.1 * zero,
+        0.5 * zero,
+        zero,
+        2.0 * zero,
+    ];
+    let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+    let mut total_past = 0;
+    for delta in deltas {
+        let (mut ok, mut refused, mut past, mut iok, mut split) = (0, 0, 0, 0, 0);
+        let mut tight = 0.0_f64;
+        for oblique in [false, true] {
+            let s = cone(0.5_f64.atan(), oblique);
+            let (o, e) = projected::chart_frame(&s).unwrap();
+            let bases = [
+                (Ends::Leaving, carrier(&s, Ends::Leaving, 1.0, 0.4, 0.7)),
+                (
+                    Ends::Both,
+                    net_on(&s, Ends::Both, (1.0, 0.4, 0.7), &[0.5], (1.0, 0.0)),
+                ),
+                (
+                    Ends::Leaving,
+                    net_on(&s, Ends::Leaving, (1.0, 0.4, 0.7), &[0.5], (3.0, 0.0)),
+                ),
+                (
+                    Ends::Leaving,
+                    carrier(&s, Ends::Leaving, -1.0, 2.9, 2000.0 * zero),
+                ),
+            ];
+            for (b, (ends, base)) in bases.iter().enumerate() {
+                for (d, dir) in [
+                    e[0],
+                    -e[0],
+                    e[1],
+                    e[2],
+                    -e[2],
+                    (e[0] + e[2]) * 0.7,
+                    (e[1] - e[2]) * 0.7,
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let c = zz_moved(base, false, o + dir * delta);
+                    let head = format!("δ {delta:e} dir {d} base {b} obl {oblique}");
+                    let f = zz_f64(&c, &s, ends.stated());
+                    match &f {
+                        Ok((p, envelope)) => {
+                            ok += 1;
+                            let (worst, t) = zz_miss(p, &c, &s, &[0.5]);
+                            tight = tight.max(worst / envelope);
+                            if !(worst <= *envelope) {
+                                past += 1;
+                                if total_past < 12 {
+                                    out += &format!(
+                                        "PAST {head}: miss {worst:e} at {t:e} envelope {envelope:e}\n"
+                                    );
+                                }
+                                total_past += 1;
+                            }
+                        }
+                        Err(err) => {
+                            refused += 1;
+                            *kinds.entry(format!("f64: {err}")).or_default() += 1;
+                        }
+                    }
+                    match zz_interval(&c, &s, ends.stated()) {
+                        Ok(()) => iok += 1,
+                        Err(err) => {
+                            if f.is_ok() {
+                                split += 1;
+                            }
+                            *kinds.entry(format!("Interval: {err}")).or_default() += 1;
+                        }
+                    }
+                }
+            }
+        }
+        out += &format!(
+            "δ {delta:e} ({:.3} zeros): f64 ok {ok} refused {refused} past {past} worst miss/envelope {tight:.3e}; Interval ok {iok}; f64-ok-Interval-refused {split}\n",
+            delta / zero
+        );
+    }
+    out += &format!("mutant {mutant} TOTAL past {total_past}\n");
+    for (k, n) in kinds {
+        out += &format!("  {n:4} x {k}\n");
+    }
+    out
+}
+
+#[test]
+fn zz_probe_3_moved_apex_control() {
+    panic!("PROBE-3\n{}", zz_moved_apex(0));
+}
+#[test]
+fn zz_probe_3_moved_apex_control_sector_undecided() {
+    panic!("PROBE-3\n{}", zz_moved_apex(21));
+}
+#[test]
+fn zz_probe_3_moved_apex_control_lever_undecided() {
+    panic!("PROBE-3\n{}", zz_moved_apex(22));
+}
+#[test]
+fn zz_probe_3_moved_apex_control_floor_undecided() {
+    panic!("PROBE-3\n{}", zz_moved_apex(23));
+}
+
+/// Claim 2: a net leaving the apex (stated) whose far end comes back to
+/// within `δ` of the apex, unstated: the parts by that end are decided by
+/// sign with no apex part's whole bound over them.
+fn zz_far_end(mutant: u8) -> String {
+    zz_mutant(mutant);
+    let mut out = String::new();
+    let zero = band().zero();
+    let deltas = [
+        0.0,
+        1e-300,
+        1e-30,
+        1e-17,
+        1e-16,
+        1e-15,
+        1e-13,
+        0.01 * zero,
+        0.1 * zero,
+        0.5 * zero,
+        zero,
+        2.0 * zero,
+        1e-6,
+        1e-3,
+    ];
+    let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+    let mut total_past = 0;
+    let stated = SingularEnds {
+        start: true,
+        end: false,
+    };
+    for delta in deltas {
+        let (mut ok, mut refused, mut past, mut iok, mut split) = (0, 0, 0, 0, 0);
+        let mut tight = 0.0_f64;
+        for oblique in [false, true] {
+            let s = cone(0.5_f64.atan(), oblique);
+            let (o, e) = projected::chart_frame(&s).unwrap();
+            let bases = [
+                carrier(&s, Ends::Both, 1.0, 0.4, 0.7),
+                net_on(&s, Ends::Both, (1.0, 0.4, 0.7), &[0.5], (1.0, 0.0)),
+                net_on(&s, Ends::Both, (1.0, 0.4, 0.7), &[0.3, 0.7], (3.0, 0.0)),
+            ];
+            for (b, base) in bases.iter().enumerate() {
+                for (d, dir) in [
+                    e[0],
+                    -e[0],
+                    e[1],
+                    -e[1],
+                    e[2],
+                    -e[2],
+                    (e[0] + e[2]) * 0.7,
+                    (e[1] + e[2]) * 0.7,
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let c = zz_moved(base, true, o + dir * delta);
+                    let head = format!("δ {delta:e} dir {d} base {b} obl {oblique}");
+                    let f = zz_f64(&c, &s, stated);
+                    match &f {
+                        Ok((p, envelope)) => {
+                            ok += 1;
+                            let (worst, t) = zz_miss(p, &c, &s, &[0.5]);
+                            tight = tight.max(worst / envelope);
+                            if !(worst <= *envelope) {
+                                past += 1;
+                                if total_past < 12 {
+                                    out += &format!(
+                                        "PAST {head}: miss {worst:e} at 1-t {:e} envelope {envelope:e}\n",
+                                        1.0 - t
+                                    );
+                                }
+                                total_past += 1;
+                            }
+                        }
+                        Err(err) => {
+                            refused += 1;
+                            *kinds.entry(format!("f64: {err}")).or_default() += 1;
+                        }
+                    }
+                    match zz_interval(&c, &s, stated) {
+                        Ok(()) => iok += 1,
+                        Err(err) => {
+                            if f.is_ok() {
+                                split += 1;
+                            }
+                            *kinds.entry(format!("Interval: {err}")).or_default() += 1;
+                        }
+                    }
+                }
+            }
+        }
+        out += &format!(
+            "δ {delta:e} ({:.3} zeros): f64 ok {ok} refused {refused} past {past} worst miss/envelope {tight:.3e}; Interval ok {iok}; f64-ok-Interval-refused {split}\n",
+            delta / zero
+        );
+    }
+    out += &format!("mutant {mutant} TOTAL past {total_past}\n");
+    for (k, n) in kinds {
+        out += &format!("  {n:4} x {k}\n");
+    }
+    out
+}
+
+#[test]
+fn zz_probe_4_far_end_near_the_axis() {
+    panic!("PROBE-4\n{}", zz_far_end(0));
+}
+#[test]
+fn zz_probe_4_far_end_near_the_axis_sector_undecided() {
+    panic!("PROBE-4\n{}", zz_far_end(21));
+}
+#[test]
+fn zz_probe_4_far_end_near_the_axis_lever_undecided() {
+    panic!("PROBE-4\n{}", zz_far_end(22));
+}
+#[test]
+fn zz_probe_4_far_end_near_the_axis_floor_undecided() {
+    panic!("PROBE-4\n{}", zz_far_end(23));
+}
+
+/// The module's rows under each mutant: which go red.
+#[test]
+fn zz_probe_5_rows_under_mutants() {
+    let rows: [(&str, fn()); 8] = [
+        (
+            "certify",
+            a_net_ending_at_a_cones_apex_certifies_at_every_scalar,
+        ),
+        (
+            "unstated",
+            a_net_ending_at_a_cones_apex_with_no_end_stated_stops_at_the_apex,
+        ),
+        (
+            "limit",
+            the_image_at_an_apex_end_is_its_limit_along_the_edge,
+        ),
+        (
+            "pole",
+            the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial,
+        ),
+        (
+            "two-span",
+            a_two_span_net_with_both_ends_on_the_apex_reads_each_span_at_its_shared_knot,
+        ),
+        (
+            "apex-part",
+            the_apex_parts_whole_bound_holds_its_sampled_miss,
+        ),
+        (
+            "rate-box",
+            an_apex_images_rate_box_refuses_through_the_singular_set_over_every_span,
+        ),
+        (
+            "far-from-zero",
+            an_apex_end_far_from_zero_cuts_distinctly_and_refuses_at_the_apex_parts_incidence,
+        ),
+    ];
+    let mut out = String::new();
+    std::panic::set_hook(Box::new(|_| {}));
+    for m in [0_u8, 11, 12, 13, 14, 15, 16, 21, 22, 23] {
+        let mut red = Vec::new();
+        for (name, row) in rows {
+            zz_mutant(m);
+            if std::panic::catch_unwind(row).is_err() {
+                red.push(name);
+            }
+        }
+        out += &format!("mutant {m}: red {red:?}\n");
+    }
+    zz_mutant(0);
+    drop(std::panic::take_hook());
+    panic!("PROBE-5\n{out}");
+}

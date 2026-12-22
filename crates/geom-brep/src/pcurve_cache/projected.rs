@@ -1806,7 +1806,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
         side: Option<geom::ParamSide>,
     ) -> Result<ChartWindow<T>, NoSpeedBound> {
         use super::rate::{div_pos, mul, positive, sqr, sub, window};
-        if self.pole.is_some() || self.has_apex_end() {
+        if self.pole.is_some() || (self.has_apex_end() && !probe(12)) {
             return Err(NoSpeedBound::ThroughSingularSet);
         }
         // The asked span against the domain, before any piece clips it
@@ -2929,7 +2929,21 @@ impl Positivity {
     ) -> Result<bool, Indeterminate> {
         match self {
             Self::Metres => positive_as(name, Margin::of(value), band),
-            Self::Sign => positive_as(name, Margin::sign_of(value), Band::enclosure_sign()),
+            Self::Sign => {
+                // REVIEW PROBE: 13/14/15 the site in metres, 21/22/23 the site undecided.
+                let site = match name {
+                    "pcurve_projected_sector" => 1,
+                    "pcurve_projected_lever" => 2,
+                    _ => 3,
+                };
+                if probe(20 + site) {
+                    return Ok(true);
+                }
+                if probe(12 + site) {
+                    return positive_as(name, Margin::of(value), band);
+                }
+                positive_as(name, Margin::sign_of(value), Band::enclosure_sign())
+            }
         }
     }
 
@@ -2938,6 +2952,7 @@ impl Positivity {
     pub(crate) fn band(self, band: Band) -> Band {
         match self {
             Self::Metres => band,
+            Self::Sign if probe(13) => band,
             Self::Sign => Band::enclosure_sign(),
         }
     }
@@ -3035,12 +3050,14 @@ pub(super) fn hull_sector<T: Decide>(
     reading: Positivity,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
-    holds(
-        Margin::<T>::bound(piece.x_lo),
-        reading.band(band),
-        k,
-        SectorChannel::Azimuth,
-    )?;
+    if !(reading == Positivity::Sign && probe(21)) {
+        holds(
+            Margin::<T>::bound(piece.x_lo),
+            reading.band(band),
+            k,
+            SectorChannel::Azimuth,
+        )?;
+    }
     if matches!(chart, ProjectedChart::Torus { .. }) {
         holds(
             Margin::<T>::bound(piece.tube_lo),
@@ -3518,6 +3535,13 @@ pub(crate) fn window_of<T: Decide>(
     })
 }
 
+/// REVIEW PROBE: a mutant selector (0: none). Each nextest test is its own process.
+pub(super) static PROBE_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+/// REVIEW PROBE: whether mutant `k` is on.
+fn probe(k: u8) -> bool {
+    PROBE_MUTANT.load(core::sync::atomic::Ordering::Relaxed) == k
+}
+
 /// The halvings of an apex end span [`apex_cuts`] spends at most.
 const APEX_GRADE: u32 = 60;
 
@@ -3615,7 +3639,7 @@ fn apex_cuts<T: Decide>(
             } else {
                 b - (b - a) * share
             };
-            if !(a < cut && cut < b) {
+            if !(a < cut && cut < b) && !probe(16) {
                 break;
             }
             cuts.push(cut);
@@ -3797,7 +3821,7 @@ fn apex_reading<T: Decide>(
         let reach = part_reach_of::<T>(span);
         let d = gap_over(span.range);
         let v = image.v_off.abs() + image.v_sign.abs() * (reach + d) * (sin.abs() + cos.abs());
-        apex_part = apex_part.max(v + reach);
+        apex_part = apex_part.max(if probe(11) { T::zero() } else { v + reach });
     }
     // ---- The parts off the apex. ----
     let (rest, rho_floor) = net_incidence_past(
