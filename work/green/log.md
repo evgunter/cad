@@ -901,3 +901,4 @@ it.
 - 2026-12-21 — (BOXFINISH lane, PR 9731) Two more `census::opposed_box_review_rows` rows join the `ci` slow filter, as the gate measured them (0.262 s each at 1.000x, run 50899651540): the aligned tops over a wide box, and unequal walls over a hundredth box.
 - 2026-12-21 — (BOXFINISH lane, PR 9731) `census::opposed_box_review_rows::aligned_tops_over_a_wide_box_sharing_no_area_read_thin_and_name_the_span` joins the `ci` slow filter with its timing line (0.36 s locally at opt 1).
 - 2026-12-22 — (PYDOOR, cross-program sitting, PR 9755) Closed `main-red-closure-yml-is-red-after-pr-9748-merged`: the north-star audit's red came from PR 9740's table of bench stops, which its roster scan could not read; the stops' names now pass through `bench_swing`'s literal first argument.
+- 2026-12-22 — (PYDOOR, cross-program sitting) Closed `north-star-audit-red-on-pose-name` as the same red PR 9755 fixed and closed under `main-red-closure-yml-is-red-after-pr-9748-merged`.
