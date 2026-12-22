@@ -2,11 +2,10 @@
 id: spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter
 kind: issue
 title: the spline lanes lever each sample's transversality at the span's diameter from below, not at its reach from that sample
-status: parked
+status: open
 opened: 2026-11-23
 priority: P1
 cost: H
-blocked_on: [a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
 ---
 
 
@@ -46,4 +45,4 @@ What the row does not land:
 - **`boundary_section`'s root graze:** under PR 9594 it is either a licence (its refusal then names no pose) or a claim proved at the swing. It goes with `the-offset-doors-pose-words-claim-more-than-their-arms-prove`.
 - **`contact_verify`:** sound from above, so it stays as it is.
 
-The row is dispatchable once Ev answers PR 9594.
+Ev approved PR 9594 on 2026-12-19. The unit is `oneround/spline-tube-check`, off PR 7948's branch: an audit of what each lane's whole-span transversality rests on, then the pins.
