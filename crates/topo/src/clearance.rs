@@ -127,9 +127,9 @@
 //! concessions: they are the presentation's, granted there, and a
 //! touching pair's certificate leans on them the same way.
 //!
-//! Two faces of one sphere are read last as one chart ([`one_sphere`],
-//! [`crate::injective::one_sphere_meets_on_shared`]), and that arm
-//! decides no gap: it shows the faces meet in the pair's cells only
+//! Two faces that wear one sphere record are read last as one chart
+//! ([`one_sphere`], [`crate::injective::one_sphere_meets_on_shared`]),
+//! and that arm decides no gap: it shows the faces meet in the pair's cells only
 //! within a few ulps of the chart of an edge or a pole both hold, and
 //! sets the reading `Reading::Clear` on that alone. Its concessions are
 //! its clusters' widths beside a shared meridian, the polar slivers at a
@@ -3572,13 +3572,14 @@ impl LocalMemo {
 /// **Whether two faces of one sphere meet in the pair's cells only on
 /// what they share** ([`injective::one_sphere_meets_on_shared`], whose
 /// docs carry the argument): the injectivity question's reading of two
-/// faces whose carriers are one sphere, as one chart. The two carriers
-/// are one sphere as values ([`one_sphere_value`]), so `S` is one map of
-/// `(u, v)` for both. The injectivity question reads one body through no
-/// motion, so each window's carrier is the one its boundary is lifted on
-/// and its point door reads. `false` for one face, a capped cell (its
-/// enclosure holds a cap the chart does not), and two carriers that are
-/// not one sphere as values.
+/// faces of one body that wear one sphere record, as one chart. One
+/// record is one stored carrier, so `S` is one map of `(u, v)` for both;
+/// faces on two records are two surfaces (DESIGN `[coincidence.door]`),
+/// whatever their values, and are not read. The injectivity question
+/// reads one body through no motion, so each window's carrier is the one
+/// its boundary is lifted on and its point door reads. `false` for one
+/// face, a capped cell (its enclosure holds a cap the chart does not),
+/// two records, and a record that is no sphere.
 fn one_sphere<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
@@ -3593,7 +3594,10 @@ fn one_sphere<T: Real>(
     if x.face == y.face || pair.a.capped || pair.b.capped {
         return false;
     }
-    if !one_sphere_value(&x.surface, &y.surface) {
+    if x.record != y.record
+        || !core::ptr::eq(x.body, y.body)
+        || !matches!(x.surface, Surface::Sphere { .. })
+    {
         return false;
     }
     let (Some(fa), Some(fb)) = (
@@ -3607,19 +3611,6 @@ fn one_sphere<T: Real>(
         ((pair.a.u, pair.a.v), (pair.b.u, pair.b.v)),
         off,
     )
-}
-
-/// **Whether two carriers are one sphere as values**: two spheres whose
-/// data are bit for bit one, as [`crate::chart_region::surface_bits_equal`]
-/// reads two descriptions (every datum a finite point enclosure, the same
-/// in both), and every datum of each certified.
-fn one_sphere_value(a: &Surface<Interval>, b: &Surface<Interval>) -> bool {
-    use geom::SurfacePairing as P;
-    matches!(a, Surface::Sphere { .. })
-        && crate::chart_region::surface_bits_equal(a, b)
-        && matches!(a.paired_with(b), P::Analytic(data) if data.pairs().all(|(_, x, y)| {
-            x.scalars().chain(y.scalars()).all(Interval::is_certified)
-        }))
 }
 
 /// One window's cell, as the injectivity arms read it.
@@ -4630,6 +4621,9 @@ fn mid_of(i: Interval) -> f64 {
 #[derive(Debug, Clone)]
 struct Window<'b, T: Real> {
     face: FaceKey,
+    /// The surface record the face wears: two windows of one body on one
+    /// record are on one carrier ([`one_sphere`]).
+    record: crate::SurfaceKey,
     /// The cap outset a sphere face's window reaching one pole asks of
     /// its cells ([`Cap`]); `None` on every other window.
     cap: Option<Cap>,
@@ -5162,6 +5156,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     let singular = singular_lines(stored, &surface, (u, v));
     Ok(Window {
         face,
+        record: f.record().surface,
         cap,
         region,
         surface: surface.with_rect_memo(),

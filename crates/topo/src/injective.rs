@@ -4486,7 +4486,7 @@ pub(crate) fn sphere_frontier(b: &Boundary) -> Option<Vec<Mark>> {
 /// a pole both faces hold. That is modulo premise P: the rows lie on
 /// their edges only within the joint concession's `4ε` (module docs),
 /// which is the worst case. `fa`, `fb` are the faces' frontiers
-/// ([`sphere_frontier`]) on one sphere, which the caller establishes;
+/// ([`sphere_frontier`]) on one sphere record, which the caller establishes;
 /// `off(side_b, p)` is whether the point door places the chart station
 /// `p` off the face `b` (`side_b`) or `a`. `false` wherever a step below
 /// does not hold.
