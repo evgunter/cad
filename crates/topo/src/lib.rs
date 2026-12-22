@@ -167,6 +167,8 @@ pub mod chart;
 pub(crate) mod chart_groups;
 pub mod chart_iso;
 pub mod chart_region;
+#[allow(warnings)]
+mod chart_region_old;
 pub(crate) mod chart_window;
 pub(crate) mod chord_join;
 pub mod clearance;
