@@ -2,11 +2,10 @@
 id: should-classify-replays-error-enum-arms-be-deleted
 kind: issue
 title: Should classify_replay's two error-enum arms be deleted? The precondition is discharged; the measurement is not
-status: parked
+status: open
 opened: 2026-09-20
 priority: P4
 cost: E
-blocked_on: [8455]
 ---
 
 
@@ -71,3 +70,9 @@ still `escalations.first()`. The `work/props/` pointer above is dead
 (PROPS closed). The open question is which escalation speaks for a
 leaf whose node escalated, recovered, then failed on a second one.
 Parked on PR 8455, which edits `classify_replay`.
+
+## Un-parked (2026-12-22)
+
+PR 8455 merged on 2026-12-13. `classify_replay`'s own comment on main still
+says that no path reaching the arms is "a search, not a proof", so the
+question stands as re-checked above.
