@@ -5982,7 +5982,7 @@ mod properties_pane_tests {
             let cap = Selection::Face(cap_of(pncad::prelude::CapEnd::End));
             vec![cap.clone(), cap]
         });
-        let row = ["on:", "plane", "to:", "plane: pick a face"];
+        let row = ["on:", "plane", "to:", "plane: pick a flat face"];
         assert!(
             painted.windows(row.len()).any(|runs| runs == row),
             "{row:?} in {painted:?}"

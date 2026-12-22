@@ -3532,10 +3532,10 @@ mod tests {
         tool.add_mate(pncad::document::VarKind::Plane);
         assert_eq!(
             painted(&tool),
-            "on:\nplane: pick a face\nto:\nplane: pick a face"
+            "on:\nplane: pick a flat face\nto:\nplane: pick a flat face"
         );
         tool.pick(&doc, cap(copy));
-        assert_eq!(painted(&tool), "on:\nplane\nto:\nplane: pick a face");
+        assert_eq!(painted(&tool), "on:\nplane\nto:\nplane: pick a flat face");
         tool.pick(&doc, cap(extrude));
         assert_eq!(
             painted(&tool),
