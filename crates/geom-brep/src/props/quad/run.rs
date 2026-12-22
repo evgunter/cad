@@ -912,10 +912,10 @@ mod tests {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let cost = |_: usize| 1;
         let straddle = || face_extent::<f64>(Interval::from_bounds(-4.06, 9.29), 4.0, band);
-        let mut accept = |_: &FaceCutBounds, _: LaneStop| Ok(true);
+        let accept: &mut Accept<'_> = &mut |_, _| Ok(true);
         let mut ask = |window: RoundWindow, round: usize, area: AreaRounds| {
             let mut run = Run::enter(window, &cost);
-            run.ask(round, of_width(1.0), 0.5, area, &mut accept, straddle)
+            run.ask(round, of_width(1.0), 0.5, area, accept, straddle)
                 .map(|(stop, accepted)| {
                     (
                         stop,
