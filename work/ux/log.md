@@ -3007,3 +3007,17 @@ fixed, and the P0 row closes with 9783. What this settles for the group:
 
 The reviewer's eight rows (`ux/into-the-world-reviewer-tests`) go in as
 ordinary tests.
+
+**22:03Z. 9796's review: one MAJOR, six to fix, one test gap.** The axis
+and plane offer holds over 64 cases. "Keep only mate 1" was offered beside
+a frame mate it does not hold, because the viewer keeps its own table of
+which mate says what another asks. Ruled: that question is answered in
+editor-core from `mate_coset`, and the viewer's copies go (MSOLVE's
+ground). Two of its findings are about any offer checked by its outcome,
+and went to the group lane as well: the check goes as far as the commit
+does, and it solves through the shared memo from one document.
+
+`one-reader`: `Place` keeps the selection until 9782's build, which makes it
+select like every other creation. The lane also found that a fresh size
+field took the cursor without its text selected, so typing appended, and
+fixes it in four places.
