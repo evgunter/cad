@@ -537,3 +537,25 @@ fn the_notched_half_donut_is_embedded_at_f64() {
         at_interval(&["T − P"], PLANE_TORUS, mirrored_and_least),
     );
 }
+
+/// Probe r24's slot guard: a slab thinner than one line's enclosure
+/// through the donut's meridian plane, `T − P` at `Interval`, as built.
+/// It must refuse (or not build), never embed.
+#[test]
+fn p24_a_slot_narrower_than_a_lines_enclosure_never_embeds() {
+    for h in [2e-15, 1e-15, 5e-16] {
+        let t = ring::<Interval>(2.0, 0.5);
+        let p = boxed::<Interval>((-3.0, 3.0), (-1.0, 1.0), (-h, h));
+        match topo::subtract(&t, &p, tol()) {
+            Ok(topo::BooleanResult::Body(b)) => {
+                let body = b.body.into_body();
+                let v = topo::geometric(&body, tol()).map(|_| verdict("the slot", &body));
+                eprintln!("P24SLOT h={h:e} verdict={v:?}");
+                if let Ok(v) = v {
+                    assert_ne!(v, Embedding::Embedded, "the slot h={h:e} embeds");
+                }
+            }
+            other => eprintln!("P24SLOT h={h:e} does not build: {:?}", other.map(|_| ()).err()),
+        }
+    }
+}

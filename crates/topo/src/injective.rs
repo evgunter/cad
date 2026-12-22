@@ -6138,6 +6138,7 @@ pub(crate) mod p24 {
     use std::cell::RefCell;
     thread_local! {
         pub(crate) static FACE: RefCell<String> = const { RefCell::new(String::new()) };
+        pub(crate) static DEEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         static SEEN: RefCell<std::collections::HashSet<String>> = RefCell::new(std::collections::HashSet::new());
     }
     pub(crate) fn deep(p: &super::Piece<'_>) -> bool {
@@ -20574,6 +20575,7 @@ fn first_order(
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
+    p24::DEEP.with(|d| d.set(p24::deep(x) || p24::deep(y)));
     if p24::deep(x) || p24::deep(y) {
         let st = |p: &Result<Presentation<'_>, Unpresented>| match p {
             Ok(Presentation::Vacuous) => "Vacuous".to_string(),
@@ -21143,10 +21145,14 @@ fn read_apart(
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> bool {
-    match (
+    let (sa, sb) = (
         sign_on(&psi, Some(&on), qx, Some(qy), band),
         sign_on(&psi, Some(&on), qy, Some(qx), band),
-    ) {
+    );
+    if p24::DEEP.with(|d| d.get()) {
+        eprintln!("P24R read_apart psi={psi:?} | qx zero={:?} -> {sa:?} | qy zero={:?} -> {sb:?}", qx.zero, qy.zero);
+    }
+    match (sa, sb) {
         (Some(a), Some(b)) if a.side() == flip(b.side()) => match (a, b) {
             // One face is more than the band off the separator and the
             // other on its far side.
