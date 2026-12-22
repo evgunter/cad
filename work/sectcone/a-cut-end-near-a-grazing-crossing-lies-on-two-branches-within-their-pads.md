@@ -2,10 +2,11 @@
 id: a-cut-end-near-a-grazing-crossing-lies-on-two-branches-within-their-pads
 kind: issue
 title: a listed cut end near a grazing crossing of the ball reads on two marched branches within their pads, a desync
-status: open
+status: dispatched
 opened: 2026-12-21
 priority: P1
 cost: M
+branch: sectcone/grazing-cut-end
 ---
 
 
