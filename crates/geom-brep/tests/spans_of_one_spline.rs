@@ -136,3 +136,46 @@ fn two_boxed_rails_over_spans_apart_are_read_apart() {
     });
     answered(&met, 0, "two parameters");
 }
+
+/// **Over a box too, a crossing where the run ends is not lost.** The
+/// self-crossing cubic moved by `p = 0 ± 1e-3` m along `x`, whole, against
+/// its copy over `(0, t)`, `t` the crossing's first parameter: they share the
+/// run `(0, t)`, and the first comes back to the run's end at `1 − t`. A
+/// settled answer holds that crossing; a refusal is an answer too. Red where
+/// a return to the cut is decided off by the gap at a seed no search proved
+/// a foot.
+#[test]
+fn a_crossing_where_the_run_ends_is_not_lost_over_a_box() {
+    type Boxed = Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let t = 0.5 - 0.1875f64.sqrt();
+    let (said, _) = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), || {
+        let f = <Boxed as geom_core::Real>::from_f64;
+        let half = 1e-3;
+        let p = Sym::param_over(
+            ParamSymbol::new(1),
+            Interval::from_bounds(-half, half),
+            -half,
+            half,
+        );
+        let cubic = || {
+            let net = [[0.0, 0.0], [3.0, 2.0], [-2.0, 2.0], [1.0, 0.0]];
+            let at = |[x, y]: [f64; 2]| Point3::new(f(x) + p, f(y), f(0.0));
+            spline(3, net.map(at).to_vec())
+        };
+        let (c, d) = (cubic(), cubic());
+        meet(
+            &Span::new(&c, (f(0.0), f(1.0))),
+            &Span::new(&d, (f(0.0), f(t))),
+            band(),
+        )
+        .map(|met| (met.shared, met.points.len(), met.beside.len()))
+    });
+    assert!(
+        said.as_ref().map_or(true, |&(_, _, beside)| beside > 0),
+        "settled without the crossing: {said:?}"
+    );
+}

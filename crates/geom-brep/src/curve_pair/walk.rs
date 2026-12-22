@@ -107,9 +107,9 @@
 //! bound and the bend. A spline end has no closed-form clearance, so its
 //! run arm does not read.
 
-use geom::{Curve3, CurveKind, ParamSide, PieceStep};
+use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
-use geom_core::k_stats::{Pick, choose, decide, decide_reported};
+use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
 use geom_core::{Band, Decide, Margin, Point3, Sign, SupSpeed, Vec3};
 
 use super::span::Span;
@@ -312,11 +312,16 @@ fn near_pieces<T: Decide>(
     Ok(runs.into_iter().map(|run| run.first).collect())
 }
 
-/// A longest run of kept pieces, adjacent end to end: the middle of its
-/// first piece, and its two ends.
+/// A longest run of kept pieces, adjacent end to end ([`near_runs`]).
 struct NearRun<T> {
+    /// The middle of its first piece.
     first: T,
+    /// Its two ends.
     ends: (T, T),
+    /// The floor on each of its pieces' distance from the point.
+    floors: Vec<T>,
+    /// Whether it begins at the span's start, and ends at its stop.
+    at_end: [bool; 2],
 }
 
 /// The pieces of `span` that `q` may rest on, on the carrier's point walk
@@ -333,34 +338,41 @@ fn near_runs<T: Decide>(
     band: Band,
 ) -> Result<Vec<NearRun<T>>, geom_core::bisect::Exhausted> {
     let mut out: Vec<NearRun<T>> = Vec::new();
+    // The walk hands its pieces on in parameter order, and one is settled
+    // either cleared or kept: two kept ones are adjacent where none was
+    // cleared between them. No parameter is compared, so an enclosure's
+    // width parts no run.
+    let (mut first, mut in_a_run) = (true, false);
     span.carrier().point_walk(
         q,
         span.params(),
         span.speeds().1,
         |p| -> PieceStep<core::convert::Infallible> {
-            if surely(
-                "curve_pair_walk_foot_clear",
-                p.gap - p.reach,
-                band,
-                Sign::Positive,
-            ) {
-                return PieceStep::Settled;
+            let floor = p.gap - p.reach;
+            let clear = surely("curve_pair_walk_foot_clear", floor, band, Sign::Positive);
+            if !clear && !stops("curve_pair_walk_foot_piece", p.reach, None, band) {
+                return PieceStep::Halve;
             }
-            if stops("curve_pair_walk_foot_piece", p.reach, None, band) {
-                // The walk hands its pieces on in parameter order, two
-                // adjacent ones the one cut between them.
-                match out.last_mut() {
-                    Some(run) if same(run.ends.1, p.span.0) => run.ends.1 = p.span.1,
-                    _ => out.push(NearRun {
-                        first: p.mid,
-                        ends: p.span,
-                    }),
+            match out.last_mut() {
+                _ if clear => {}
+                Some(run) if in_a_run => {
+                    run.ends.1 = p.span.1;
+                    run.floors.push(floor);
                 }
-                return PieceStep::Settled;
+                _ => out.push(NearRun {
+                    first: p.mid,
+                    ends: p.span,
+                    floors: vec![floor],
+                    at_end: [first, false],
+                }),
             }
-            PieceStep::Halve
+            (first, in_a_run) = (false, !clear);
+            PieceStep::Settled
         },
     )?;
+    if let (Some(last), true) = (out.last_mut(), in_a_run) {
+        last.at_end[1] = true;
+    }
     Ok(out)
 }
 
@@ -916,17 +928,28 @@ fn beside_the_run<T: geom::StoresFoot>(
     (lo, hi): (T, T),
     band: Band,
 ) -> (Vec<Meeting<T>>, Option<MeetFault>) {
+    use super::SpanEnd::{Start, Stop};
     // A closed curve shares all of itself ([`common`]).
     if !own.ended() {
         return (Vec::new(), None);
     }
-    let (t0, t1) = own.params();
-    let falls = super::compare("curve_pair_walk_common", t0, t1) == Some(Sign::Positive);
-    let (near_start, near_stop) = if falls { (hi, lo) } else { (lo, hi) };
+    let falls = |s: &Span<'_, T>| {
+        let (t0, t1) = s.params();
+        super::compare("curve_pair_walk_common", t0, t1) == Some(Sign::Positive)
+    };
+    // Each part's cut, the end of the interval nearer the end it keeps. The
+    // interval ends there because the other span does ([`common`]), at the
+    // end this names.
+    let (near_start, near_stop) = if falls(own) { (hi, lo) } else { (lo, hi) };
+    let (at_start, at_stop) = if falls(own) == falls(other) {
+        (Start, Stop)
+    } else {
+        (Stop, Start)
+    };
     let (mut out, mut refused) = (Vec::new(), None);
-    for (keep, at, cut) in [
-        (super::SpanEnd::Start, near_start, super::SpanEnd::Stop),
-        (super::SpanEnd::Stop, near_stop, super::SpanEnd::Start),
+    for (keep, at, cut, on_other) in [
+        (Start, near_start, Stop, at_start),
+        (Stop, near_stop, Start, at_stop),
     ] {
         // The run reaches this end: no part is left past it. The end's
         // point alone does not say so, since a part that closes on itself
@@ -937,9 +960,9 @@ fn beside_the_run<T: geom::StoresFoot>(
             continue;
         }
         let part = own.cut(keep, at);
-        for back in returns(&part, (keep, at), other, band) {
+        for back in returns(&part, (keep, at), on_other, band) {
             match back {
-                Ok(m) => out.extend(m),
+                Ok(m) => out.push(m),
                 Err(fault) => refused = refused.or(Some(fault)),
             }
         }
@@ -981,19 +1004,22 @@ fn longer<T: Decide>(span: &Span<'_, T>, (s, t): (T, T), band: Band) -> bool {
 fn returns<T: geom::StoresFoot>(
     part: &Span<'_, T>,
     (keep, at): (super::SpanEnd, T),
-    other: &Span<'_, T>,
+    on_other: super::SpanEnd,
     band: Band,
-) -> Vec<Result<Option<Meeting<T>>, MeetFault>> {
-    let on_other = super::Hit::End(if same(at, other.params().0) {
-        super::SpanEnd::Start
-    } else {
-        super::SpanEnd::Stop
-    });
+) -> Vec<Result<Meeting<T>, MeetFault>> {
+    // A run's ends as the part's: the kept one, and the cut.
+    let (kept, cut) = match keep {
+        super::SpanEnd::Start => (0, 1),
+        super::SpanEnd::Stop => (1, 0),
+    };
     match near_runs(part, part.carrier().eval(at), band) {
         Ok(runs) => runs
             .into_iter()
-            .filter(|run| !same(run.ends.0, at) && !same(run.ends.1, at))
-            .map(|run| return_in(part, (keep, at), &run, on_other, band))
+            .filter(|run| !run.at_end[cut])
+            .map(|run| {
+                let keep = run.at_end[kept].then_some(keep);
+                return_in(part, (at, on_other), &run, keep, band)
+            })
             .collect(),
         Err(geom_core::bisect::Exhausted) => {
             vec![Err(MeetFault::Unsettled(Unsettled::Exhausted))]
@@ -1002,43 +1028,73 @@ fn returns<T: geom::StoresFoot>(
 }
 
 /// The return of `part` to its cut's point in one run of pieces
-/// ([`returns`]): the point's foot held to the run, read as a pair with the
-/// cut, `on_other` the cut on the other span. `None` where it is decided
-/// off the point.
+/// ([`returns`]), `on_other` the cut on the other span and `keep` the kept
+/// end where the run begins there: that end where its point is the cut's,
+/// and otherwise the point's foot held to the run, on the carrier by its own
+/// certificate ([`geom::curves::Foot::on_carrier`]).
+///
+/// **A run is never read as no return.** A kept piece is one no reading
+/// cleared of the point, and a foot off it decides nothing of the rest of
+/// the run: over a box no search may have proved it a foot, and it can lie
+/// anywhere in the run. So a foot decided off the point leaves the run's distance between
+/// its pieces' floor and that gap, and escalates
+/// (`curve_pair_walk_return`).
 ///
 /// # Errors
 ///
-/// The foot's gap, or its chord to the kept end, in the band's gap.
+/// That straddle; the kept end's chord, the foot's gap or the pieces' floor
+/// in the band's gap; and a foot on the point that nothing certifies.
 fn return_in<T: geom::StoresFoot>(
     part: &Span<'_, T>,
-    (keep, at): (super::SpanEnd, T),
+    (at, on_other): (T, super::SpanEnd),
     run: &NearRun<T>,
-    on_other: super::Hit<T>,
+    keep: Option<super::SpanEnd>,
     band: Band,
-) -> Result<Option<Meeting<T>>, MeetFault> {
+) -> Result<Meeting<T>, MeetFault> {
     let carrier = part.carrier();
     let q = carrier.eval(at);
-    let t = carrier.foot_within(q, run.ends, run.first, band).seed();
-    let point = carrier.eval(t);
-    let gap = decide_reported("curve_pair_walk_pair_gap", Margin::norm3(point - q), band)?;
-    if gap.sign != Sign::Zero {
-        return Ok(None);
+    let on_b = super::Hit::End(on_other);
+    if let Some(keep) = keep {
+        let kept = super::Hit::End(keep);
+        let point = carrier.eval(part.at(kept));
+        let chord = Margin::norm3(point - q);
+        if decide("curve_pair_span_end_chord", chord, band)? == Sign::Zero {
+            return Ok(Meeting {
+                point,
+                on_a: kept,
+                on_b,
+            });
+        }
     }
-    // By the kept end's own chord: the part's place at `t` would read the
-    // cut, whose point this is too.
-    let off = Margin::norm3(point - carrier.eval(part.at(super::Hit::End(keep))));
-    let on_a = match decide("curve_pair_span_end_chord", off, band)? {
-        Sign::Zero => super::Hit::End(keep),
-        Sign::Positive | Sign::Negative => super::Hit::On {
-            t,
-            margin: gap.margin,
-        },
-    };
-    Ok(Some(Meeting {
-        point,
-        on_a,
-        on_b: on_other,
-    }))
+    let foot = carrier.foot_within(q, run.ends, run.first, band);
+    let gap = decide_reported("curve_pair_walk_pair_gap", Margin::of(foot.gap()), band)?;
+    if gap.sign == Sign::Zero {
+        // The carrier's own certificate names the parameter: this foot where
+        // it was admitted, and where not a foot it found from another place,
+        // which is a return of this run only inside it.
+        let beyond =
+            |s: T, t: T| super::compare("curve_pair_walk_return_run", s, t) == Some(Sign::Negative);
+        let (lo, hi) = (run.ends.0.min(run.ends.1), run.ends.0.max(run.ends.1));
+        return match foot.on_carrier(band)? {
+            OnCarrier::On { t, margin, .. } if !beyond(t, lo) && !beyond(hi, t) => Ok(Meeting {
+                point: carrier.eval(t),
+                on_a: super::Hit::On { t, margin },
+                on_b,
+            }),
+            OnCarrier::On { .. } | OnCarrier::Off => Err(MeetFault::Unsettled(Unsettled::Meter {
+                row: "curve_pair_walk_return",
+            })),
+        };
+    }
+    let floor = run.floors.iter().copied().reduce(T::min);
+    let floor = floor.unwrap_or_else(|| unreachable!("a run holds the piece that began it"));
+    let floor = decide_reported("curve_pair_walk_foot_clear", Margin::of(floor), band)?;
+    Err(MeetFault::Escalated(straddle(
+        "curve_pair_walk_return",
+        floor,
+        gap,
+        band,
+    )))
 }
 
 /// **The meetings of `a` and `b` by the walk** (module docs).
