@@ -2,11 +2,12 @@
 id: a-fitted-section-arc-ending-at-a-cones-apex-has-no-image-on-the-cone-chart
 kind: issue
 title: A fitted section arc ending at a cone's apex has no image on the cone's chart, so a ball or rod through the apex stops at the finish
-status: dispatched
+status: review
 opened: 2026-12-17
 priority: P1
 cost: M
 branch: sectcone/apex-arc-chart
+pr: 9745
 ---
 
 
@@ -32,3 +33,13 @@ This is the third case of PCERT's `the-pose-gap-cannot-tell-through-the-singular
 ## Done when
 
 The pinned row's runs build, or stop past the finish with a different named refusal. Each built body is valid at tier 3, and the volumes close as `a_cone_with_a_ball_or_a_cone_in_every_order`'s `every_order` closes them. The row is re-pinned at the new outcome, at ε 1e-6, 1e-9 and 1e-12.
+
+## Built (2026-12-22, PR 9745)
+
+The cone chart images a spline carrier at an apex end its producer states. `geom_brep::reads_singular_ends` now answers a spline on a cone, so `topo`'s mint, lift and site mint state each end whose vertex is on the apex (`pcurves::decision::singular_ends`), and `projected::project_ending` reads a stated end where it is the net's own domain end. On that end's knot span the image reads its azimuth off the reduced radial `G` (`projected::apex_span`): the span's radial numerator with the apex control's term dropped, divided by `s` (`1 − s` arriving; both on a net of one span). `G` is nonzero at the apex and points along the carrier's radial wherever the dropped term vanishes, at the span's far end exactly. The image's end is read on the chart's degenerate edge: `v` the carrier's slant, zero there, and `u` the end's limit along the edge, the node ray's azimuth; `S(u, 0)` is the apex for every `u`.
+
+Check 4 (`projected::apex_reading`) grades each end span toward the apex (`apex_cuts`), bounds the part ending at the apex whole (`|Ŝ(P) − C| ≤ |v_P| + |ξ̂|`, no azimuth read), and reads every other part's incidence, fidelity and the pole term on its own floors and its own controls' gap. On such an image each sector and lever is decided over its box's reach, by direction, not by distance from the axis (`ProjectedImage::sector_margin`). PCERT's certifier contract gains the apex end and nothing else: no refusal arm, no check and no coverage claim changed.
+
+The pinned poses build: the balls within one face and across a seam, each mirrored through the apex, `K` in place and moved off every axis; the rod; a second cone whose side holds the apex. Every op in both orders, each body valid at tier 3, the volumes closed, the balls' and the rod's intersections within `2.5e-13` of slice-by-slice oracles at ε 1e-9 (`sweep` `a_ball_through_the_cones_apex_builds_in_every_order`, `a_ball_through_the_moved_cones_apex_builds_in_every_order`, `a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order`). Rows in `geom_brep::pcurve_cache::apex_end_rows`.
+
+Filed: `an-apex-images-rate-and-speed-bounds-refuse-through-the-singular-set` (P2: the built bodies do not mesh, `SphereTrimShape { ThroughPole }` on the cone face), `an-apex-end-inside-a-nets-domain-takes-no-reduced-radial` (P3).
