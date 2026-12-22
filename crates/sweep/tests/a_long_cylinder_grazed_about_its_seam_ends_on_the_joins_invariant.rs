@@ -1,6 +1,6 @@
 //! **A long cylinder grazed by a plane turned about its seam ends on the
 //! join's invariant arm** — today's outcome, pinned, not its merit
-//! (`work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
+//! (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //!
 //! A cylinder of radius 1 and length 100, split through an end of its
 //! seam ruling by a plane that holds the ruling and is turned `c·ε`

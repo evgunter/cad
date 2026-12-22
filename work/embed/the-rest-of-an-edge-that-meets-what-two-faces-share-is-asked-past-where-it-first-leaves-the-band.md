@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-14
 priority: P1
 branch: embed/rest-of-an-edge
-blocked_on: [a-rest-parted-from-the-other-face-only-through-its-trim-spends-its-cuts-beside-the-head, a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier]
+blocked_on: [a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier]
 ---
 
 

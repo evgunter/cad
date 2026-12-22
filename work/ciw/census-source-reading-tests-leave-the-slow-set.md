@@ -27,3 +27,4 @@ From PR 8965 (the census rule: a source-reading check is a gate or a clippy lint
   - Fixed on the PR by renaming the inclusion's trait (`lift::InclusionTarget`), so the crate holds one trait per name.
   - Not yet ported to a gate.
 - 2026-12-17: geom-core's `recourse_roster::every_decided_name_is_read_and_every_site_is_listed` leaves the slow set by branch `ciw/decided-geom-core-names`: the roster is deleted, since geom-core's names are its closed decision enums (PR 9460's step 2).
+- 2026-12-17: step-import's `recourse_roster::every_decided_name_is_read` leaves the slow set by branch `ciw/decided-step-import`: the roster is deleted, since step-import's names are its closed decision enums (PR 9460's step 2).
