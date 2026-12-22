@@ -23371,7 +23371,7 @@ fn planes_through(
 /// would be the bisector of the two tangent planes at `v`, and a face that
 /// curves away from its tangent plane on the wrong side needs the
 /// departure read past first order there, which no plane through `v`
-/// gives (`work/embedgate/a-curved-wall-meeting-another-at-a-vertex-alone-at-a-small-opening-is-parted-by-no-plane.md`).
+/// gives; no body in hand needs either.
 fn carriers_bisector(
     x: &Piece<'_>,
     y: &Piece<'_>,
