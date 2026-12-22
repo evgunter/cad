@@ -105,14 +105,18 @@
 //!   there, as they do where the cell misses the extent;
 //! - **the touch** ([`vacuous`], [`present_chart`]): a chart value held
 //!   as an enclosure is read against a cell's exact side three ways. A
-//!   clip's line is the cell's own side where its enclosure holds the
-//!   side ([`on_cell_side`]), so it cuts nothing and its edges need not
-//!   cover it ([`Clip::open`]); a cell whose far side some point of a
-//!   line's enclosure lies at or past, off the face side, lies outside
-//!   it. A shared chart corner whose two lines hold the cell's sides is
-//!   the rectangle's corner ([`rect_corners`]). In a pose
-//!   ([`present_posed`]) a line is an enclosure of its edge's lift and is
-//!   read the same way; a posed extent's overlap is read with plain ends.
+//!   clip's line is the cell's own side where no value of it lies inside
+//!   the cell and its enclosure's bound nearest the cell is the side
+//!   ([`on_cell_side`]), so it cuts nothing and its edges need not cover
+//!   it ([`Clip::open`]); a line any value of which may lie inside the
+//!   cell is a clip in it, read as its enclosure; a cell whose far side
+//!   the line's whole enclosure lies at or past, off the face side, lies
+//!   outside it. A shared chart corner whose two lines are the cell's
+//!   sides is the rectangle's corner ([`rect_corners`]). In a pose
+//!   ([`present_posed`]) a line is a hull of its edge's lift's values, not
+//!   one value's enclosure: it is a side where its enclosure holds the
+//!   side, and past where any point of it is; a posed extent's overlap is
+//!   read with plain ends.
 //!   [`vacuous`] alone keeps main's slack: a line within [`few_ulps`] of
 //!   the cell's side touches it there
 //!   (`work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md`);
@@ -3853,12 +3857,13 @@ fn chart_corners(b: &Boundary) -> BTreeMap<VertexKey, [HalfLine<'_>; 2]> {
 /// leaves a strip of slack beside the face's edge.
 ///
 /// The bound on the face's side: the half of the cell on that side
-/// has the line's enclosure holding its side, so the line is that side
-/// ([`on_cell_side`]), and at `f64` the bound is the stored value. The
-/// other half has its side at that bound too, inside the enclosure, so
-/// it reads the line as its side as well, whatever the enclosure's
-/// width; it reaches past the true line onto the face's side by up to
-/// that width, which the presentation reads ([`rect_corners`]).
+/// has that bound, the line's bound nearest it, as its side and no value
+/// of the line inside it, so the line is that side ([`on_cell_side`]),
+/// and at `f64` the bound is the stored value. The other half has its
+/// side at that bound too, so the whole enclosure but that bound may lie
+/// inside it: where the enclosure has width the line is a clip in that
+/// half, read as its enclosure, and where it is one value the line is
+/// that half's side as well.
 ///
 /// The corner's edge along the line may run on to a convex corner the
 /// cell also holds. The half the face leaves at the line then holds
@@ -4041,8 +4046,8 @@ struct Clip {
     /// each an index into the boundary's edges and which end; empty for
     /// any other side.
     ends_here: Vec<(usize, usize)>,
-    /// The line is the cell's own side, its enclosure holding the side
-    /// ([`on_cell_side`]), and its edges do not cover it: the face goes on
+    /// The line is the cell's own side ([`on_cell_side`]: no value of it
+    /// inside the cell, its bound nearest the cell the side), and its edges do not cover it: the face goes on
     /// across the line there, outside the cell ([`sides_are_the_faces`]).
     /// Set once the clips are merged; such a side carries no zero read
     /// by membership ([`zero_of`]).
@@ -5953,8 +5958,8 @@ fn edge_ranges(b: &Boundary, edges: &[usize], held: Axis) -> Option<Vec<Interval
 /// where the corner is convex. `Some` of each clip's [`Clip::open`]
 /// where they are, else `None`.
 ///
-/// **A clip on the cell's own side cuts nothing** ([`on_cell_side`]: its
-/// line's enclosure holds the side), so its edges need not
+/// **A clip on the cell's own side cuts nothing** ([`on_cell_side`]: no
+/// value of its line inside the cell, its near bound the side), so its edges need not
 /// cover it. Where they do not, the face goes on across the line, outside
 /// the cell, and the cell up to the side is still the face's: that clip
 /// is open. It is the cell at a reflex corner whose vertex lies on the
@@ -6026,7 +6031,7 @@ fn sides_are_the_faces(
             let covers = run_on(b, lines, c, merged).is_some_and(|ranges| {
                 covered(axis.of(rect), &ranges, lines.periodic[axis.index()])
             });
-            match (covers, on_cell_side(c, cell)) {
+            match (covers, on_cell_side(c, cell, b.posed)) {
                 (true, _) => Some(false),
                 (false, true) => Some(true),
                 (false, false) => None,
@@ -6036,18 +6041,27 @@ fn sides_are_the_faces(
     convex_corners.then_some(open)
 }
 
-/// **Whether a clip's line is the cell's own side**: its enclosure holds
-/// the cell's side. A line whose enclosure lies wholly inside the cell
-/// cuts, and one wholly outside it is apart from it.
-fn on_cell_side(c: &Clip, cell: ChartRect) -> bool {
-    line_on_side(c.at, c.side, cell)
+/// **Whether a clip's line is the cell's own side**: no value of it
+/// lies inside the cell, and it touches the side, its enclosure's bound
+/// nearest the cell equal to the side. A line any value of which may
+/// lie inside the cell is a clip in it, read as its enclosure; one wholly
+/// outside it is apart from it. A posed line, `hull` (a hull of many
+/// values, not one value's enclosure), is the side where its enclosure
+/// holds the side.
+fn on_cell_side(c: &Clip, cell: ChartRect, hull: bool) -> bool {
+    line_on_side(c.at, c.side, cell, hull)
 }
 
 /// [`on_cell_side`] for a line `line` on `side` of `cell`.
-fn line_on_side(line: Interval, side: Side, cell: ChartRect) -> bool {
+fn line_on_side(line: Interval, side: Side, cell: ChartRect, hull: bool) -> bool {
     let (lo, hi) = side.axis().of(cell);
     let at = if side.low() { lo } else { hi };
-    line.lo() <= at && at <= line.hi()
+    if hull {
+        return line.lo() <= at && at <= line.hi();
+    }
+    // The bound nearest the cell: the high one beside its low side.
+    let near = if side.low() { line.hi() } else { line.lo() };
+    near == at
 }
 
 /// **A rectangle's side moved to a line**, its bound outward: where a
@@ -6379,10 +6393,13 @@ fn present_chart_in<'a>(
                     Err(Unplaced::Uncertified) => return Err(Unpresented::Local(None)),
                 };
             let side = Side::of(iso.held, sigma > 0.0);
-            // A cell whose far side some point of the line's enclosure
-            // lies at or past, off the face side, may lie outside it.
+            // A cell whose far side the line's whole enclosure lies at or
+            // past, off the face side, lies outside it: no value of the
+            // line is inside the cell. A posed line (a hull of many
+            // values) is past where any point of it is.
             let (far, out) = if sigma > 0.0 { (hi, 1.0) } else { (lo, -1.0) };
-            if ((line.lo() - far) * out).max((line.hi() - far) * out) >= 0.0 {
+            let (p, q) = ((line.lo() - far) * out, (line.hi() - far) * out);
+            if if b.posed { p.max(q) } else { p.min(q) } >= 0.0 {
                 outside.push((side, line, ei));
                 continue;
             }
@@ -7615,8 +7632,9 @@ struct RectCorner {
 /// `near_vertices` that is a chart corner of the face
 /// ([`chart_corners`]) whose two lines, placed in the cell as a clip's
 /// are ([`placed`]), are each the rectangle's side by [`on_cell_side`]:
-/// the line's enclosure holds the side. A line whose enclosure lies
-/// inside the rectangle, or outside it, by any amount is no side.
+/// no value of the line inside the rectangle, its bound nearest it the
+/// side. A line any value of which may lie inside the rectangle, or one
+/// wholly outside it, is no side.
 ///
 /// Named where no clip holds the vertex ([`zero_of`]): the quadrant
 /// opposite a reflex corner, which the face holds whole while both its
@@ -7653,7 +7671,7 @@ fn rect_corners(
         }
         [Side::of(iso.held, false), Side::of(iso.held, true)]
             .into_iter()
-            .find(|&side| line_on_side(line, side, rect))
+            .find(|&side| line_on_side(line, side, rect, b.posed))
             .map(|side| (side, line))
     };
     near_vertices
@@ -25662,6 +25680,20 @@ mod presentation_rows {
         ((a + turn, b + turn), v)
     }
 
+    /// [`turned`], a `u` bound on the line `u = c` set a turn round to that
+    /// line's placed bound nearest the cell ([`placed`] moves it by the
+    /// enclosed turn), so the line touches the side with none of it inside.
+    fn turned_onto(cell: ((f64, f64), (f64, f64)), c: f64, turn: f64) -> ((f64, f64), (f64, f64)) {
+        let ((a, b), v) = turned(cell, turn);
+        if turn == 0.0 {
+            return ((a, b), v);
+        }
+        let line = super::turned(Interval::from_bounds(c, c), 1.0);
+        let a = if cell.0.0 == c { line.hi() } else { a };
+        let b = if cell.0.1 == c { line.lo() } else { b };
+        ((a, b), v)
+    }
+
     /// **Each corner of a rectangle presents, its lines held far wider
     /// than its edges' ends** ([`run_on`]): at every corner the
     /// rectangle's side runs to the other line's outer bound, past the
@@ -25708,7 +25740,10 @@ mod presentation_rows {
     /// edge's end along its line, on that line's face side, lies on the
     /// other line's non-face side, which touches it along an edge that
     /// covers its side ([`vacuous`]). The first line's edge meets the
-    /// cell only at its end, so it bounds none of it. Red if a line's
+    /// cell only at its end, so it bounds none of it. A turn round the
+    /// cell's side on the `u` line is that line's placed bound nearest it
+    /// ([`turned_onto`]): the line touches the side, none of it inside.
+    /// Red if a line's
     /// face side is read past its edges (the cell then reads `Local` at
     /// every depth, the edge never covering the side it would clip), or
     /// if an edge that meets the cell only at its end is read as
@@ -25737,7 +25772,7 @@ mod presentation_rows {
             // the `v` line's past its.
             for cell in [(span(cu, su), span(cv, -sv)), (span(cu, -su), span(cv, sv))] {
                 for turn in [0.0, TURN] {
-                    let (u, v) = turned(cell, turn);
+                    let (u, v) = turned_onto(cell, cu, turn);
                     assert_eq!(
                         chart(&s, &b, &local, u, v),
                         Read::Vacuous,
@@ -25768,7 +25803,11 @@ mod presentation_rows {
     /// two [`few_ulps`] short of the top edge's line `v = 1`, two
     /// enclosures of one vertex as a lift's are, so it alone does not
     /// cover the side; run on past the convex corner to the top line it
-    /// does. On the stored sheet and a turn round. Red if the touching
+    /// does. On the stored sheet and a turn round, where the cell's side
+    /// is the placed line's high bound ([`turned_onto`]); a turn round
+    /// with the side at `1 + τ` rounded, an ulp under that bound, the line
+    /// may lie inside the cell, so it is a clip and the cell is presented
+    /// up to the line's high bound. Red if the touching
     /// edge is read without its run-on (the cell is then `Local` at every
     /// depth: the revolved notch a hundred units out refuses at the
     /// depth floor), or if the run-on reaches a line the edge shares no
@@ -25778,8 +25817,16 @@ mod presentation_rows {
     fn a_cell_past_a_reflex_corners_cut_at_the_convex_corner_its_edge_ends_on_is_vacuous() {
         let s = cylinder();
         let rounding = 2.0 * few_ulps(1.0);
+        let line = super::turned(Interval::from_bounds(1.0, 1.0), 1.0);
+        let (u, v) = turned(((1.0, 1.5), (0.75, 1.0)), TURN);
+        assert!(u.0 < line.hi(), "the side an ulp under the line's bound");
+        assert_eq!(
+            chart(&s, &l_short(0.0, true), &[2, 3, 4], u, v),
+            Read::Of((u.0, line.hi()), v),
+            "a turn round, the line an ulp inside the cell: a clip in it"
+        );
         for turn in [0.0, TURN] {
-            let (u, v) = turned(((1.0, 1.5), (0.75, 1.0)), turn);
+            let (u, v) = turned_onto(((1.0, 1.5), (0.75, 1.0)), 1.0, turn);
             assert_eq!(
                 chart(&s, &l_short(0.0, true), &[2, 3, 4], u, v),
                 Read::Vacuous,
@@ -56161,8 +56208,9 @@ mod presentation_rows {
             "a corner on the cell's side is cut across it"
         );
         // The corner's `u` line enclosed `2e-14` wide: the cut is at its
-        // bound on the face's side (below it), and both halves then read
-        // the line as their side; its thin `v` line still cuts.
+        // bound on the face's side (below it), the side of the half below;
+        // the half above holds the rest of the enclosure as a clip. Its
+        // thin `v` line still cuts.
         let mut wide = l.clone();
         if let Some(iso) = wide.edges[3].uses[0].iso.as_mut() {
             iso.at = Interval::from_bounds(1.0 - 1e-14, 1.0 + 1e-14);
