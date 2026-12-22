@@ -227,20 +227,50 @@ pub(super) fn classify_len_as<T: Decide>(
 /// accepting caller with: the area must be definitely positive, metered
 /// as the face's mean width `area/perimeter` — a length (the
 /// closed-form lanes' `props_face_extent` lever, quadrature-shaped).
+///
+/// A lower bound clear of the band passes, decided at the lane's
+/// scalar. Any other lower bound hands the decision to the whole
+/// enclosure, read at the interval scalar: an upper bound in the band
+/// (or below it) is [`PropsError::DegenerateFace`], and an enclosure
+/// that straddles the band escalates with its bounds, which a lane whose
+/// later rounds narrow the area refines ([`Run::ask`]).
 pub(in crate::props) fn face_extent<T: Decide>(
     area: Interval,
     perimeter: f64,
     band: Band,
 ) -> Result<(), PropsError> {
-    match classify_len_as::<T>(
+    let lower = classify_len_as::<T>(
         "props_quad_face_extent",
         Margin::over_lever(lo_or_refuse(area), perimeter),
         band,
         PropsCheck::Extent,
-    )? {
+    );
+    if matches!(lower, Ok(Sign::Positive)) {
+        return Ok(());
+    }
+    match geom_core::k_stats::decide(
+        "props_quad_face_extent",
+        Margin::over_lever(area, Interval::point(perimeter)),
+        band,
+    )
+    .map_err(|cause| PropsError::Escalated {
+        cause,
+        check: PropsCheck::Extent,
+    })? {
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(PropsError::DegenerateFace),
     }
+}
+
+/// **Whether a later round of the call narrows the area** the extent
+/// gate reads, which is what makes a straddling extent refinable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::props) enum AreaRounds {
+    /// Each round reads the area again over its own pieces.
+    Narrows,
+    /// The area is read once per call, so no round of it narrows the
+    /// area: a straddle is at its floor.
+    Held,
 }
 
 /// **Every round a face lane has run in this process** — test
@@ -379,20 +409,36 @@ impl<'c> Run<'c> {
     /// round the lane's `gate` on the enclosure it answers with. The
     /// stop and the answer are what [`Run::exit`] or [`Run::ringed`]
     /// reads next.
+    ///
+    /// A gate reading that is [`refinable`], where `area` narrows with
+    /// the rounds and the lane can refine past this round inside the
+    /// window, reads as not accepted, so the call refines. At any other
+    /// round, or on any other refusal, the reading stands: an extent
+    /// still straddling at the lane's last round is its escalation.
     pub(in crate::props) fn ask(
         &mut self,
         round: usize,
         bounds: FaceCutBounds,
         removable: f64,
+        area: AreaRounds,
         accept: &mut Accept<'_>,
         gate: impl FnOnce() -> Result<(), PropsError>,
     ) -> Result<(LaneStop, bool), PropsError> {
         let stop = self.stop(round, bounds, removable);
-        let accepted = accept(&bounds, stop)?;
-        if accepted {
-            gate()?;
+        if !accept(&bounds, stop)? {
+            return Ok((stop, false));
         }
-        Ok((stop, accepted))
+        match gate() {
+            Err(PropsError::Escalated { cause, .. })
+                if area == AreaRounds::Narrows
+                    && stop == LaneStop::Refinable
+                    && round < self.window.last
+                    && refinable(&cause) =>
+            {
+                Ok((stop, false))
+            }
+            reading => reading.map(|()| (stop, true)),
+        }
     }
 
     /// **The round loop's exit ladder**, asked after the caller read
@@ -618,7 +664,10 @@ pub(in crate::props) fn drive_rounds(
                 (flux + cell.flux, removable + cell.removable)
             });
         let bounds = FaceCutBounds { flux, area };
-        let (stop, accepted) = run.ask(round, bounds, removable, accept, || (lane.gate)(area))?;
+        let (stop, accepted) =
+            run.ask(round, bounds, removable, AreaRounds::Held, accept, || {
+                (lane.gate)(area)
+            })?;
         if let Some(out) = run.exit(round, stop, accepted, bounds) {
             return Ok(out);
         }
@@ -824,7 +873,11 @@ mod tests {
         let in_band = Interval::from_bounds(0.0, 0.5 * band.zero() * perimeter);
         let cases: [(&str, Interval, &str); 4] = [
             ("clear", Interval::from_bounds(0.25, 3.27), "passes"),
-            ("straddling zero", Interval::from_bounds(-4.06, 9.29), "straddles"),
+            (
+                "straddling zero",
+                Interval::from_bounds(-4.06, 9.29),
+                "straddles",
+            ),
             (
                 "straddling the band's edge",
                 Interval::from_bounds(0.5 * band.zero() * perimeter, 1.0),
@@ -848,6 +901,55 @@ mod tests {
                 };
                 assert_eq!(read, want, "{what} at {scalar}: {got:?}");
             }
+        }
+    }
+
+    /// **A straddling extent refines where a later round narrows the
+    /// area, and stands where none can**: an accepted round whose gate
+    /// straddles reads as not accepted while the lane can refine inside
+    /// the window, and the escalation is the call's end at the window's
+    /// last round, or at once where the call holds its area.
+    #[test]
+    fn a_straddling_extent_refines_only_where_a_later_round_narrows_the_area() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let cost = |_: usize| 1;
+        let straddle = || face_extent::<f64>(Interval::from_bounds(-4.06, 9.29), 4.0, band);
+        let mut accept = |_: &FaceCutBounds, _: LaneStop| Ok(true);
+        let mut ask = |window: RoundWindow, round: usize, area: AreaRounds| {
+            let mut run = Run::enter(window, &cost);
+            run.ask(round, of_width(1.0), 0.5, area, &mut accept, straddle)
+                .map(|(stop, accepted)| {
+                    (
+                        stop,
+                        accepted,
+                        run.exit(round, stop, accepted, of_width(1.0)).is_none(),
+                    )
+                })
+        };
+        let window_end = RoundWindow {
+            last: 0,
+            ..RoundWindow::schedule(1000)
+        };
+        let refines = ask(RoundWindow::schedule(1000), 0, AreaRounds::Narrows);
+        assert!(
+            matches!(refines, Ok((LaneStop::Refinable, false, true))),
+            "refines: {refines:?}"
+        );
+        for (what, window, area) in [
+            ("the window's last round", window_end, AreaRounds::Narrows),
+            ("a held area", RoundWindow::schedule(1000), AreaRounds::Held),
+        ] {
+            let got = ask(window, 0, area);
+            assert!(
+                matches!(
+                    got,
+                    Err(PropsError::Escalated {
+                        check: PropsCheck::Extent,
+                        ..
+                    })
+                ),
+                "{what}: {got:?}"
+            );
         }
     }
 
