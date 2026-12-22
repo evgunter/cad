@@ -1,0 +1,254 @@
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 948e3cc087..1f9eaf156b 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -10071,6 +10071,11 @@ fn held_verdict<T: geom_brep::ScalarLanes>(
+     at: Point3<T>,
+     band: Band,
+ ) -> TouchVerdict {
++    if std::env::var_os("LA_LOG").is_some() {
++        eprintln!("LA holds {holds:?}");
++        eprintln!("LA planar {:?}", Link::planar_of(body, geo, holds, at, band).map(|l| rest::one_material(&l, band)));
++        eprintln!("LA tangent {:?}", Link::tangent_of(body, geo, holds, at, band).map(|l| rest::one_material_tangent(&l, band)));
++    }
+     match Link::planar_of(body, geo, holds, at, band) {
+         Ok(link) => rest::one_material(&link, band),
+         Err(why) if why.curved_unread() => Link::tangent_of(body, geo, holds, at, band)
+@@ -10553,6 +10558,30 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
+         Ok(geom_brep::LeverBounds::Between { below, above })
+     };
+     let held_edge = |e: EdgeKey| holds.contains(&Held::Edge(e));
++    if std::env::var_os("LA_HORN").is_some() && holds.iter().filter(|h| matches!(h, Held::Edge(_))).count() == 2 {
++        let mut passes = Vec::new();
++        for &he in cycles.iter().flatten() {
++            let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
++            if held_edge(half.edge) {
++                let (along, line, bend) = half_edge_tangent(body, he, p, band)?;
++                passes.push((along, Bound { edge: half.edge, line, circle: on_circle(body, half.edge), bend }));
++            }
++        }
++        if let [a, b] = passes[..] {
++            for (o, i) in [(a, b), (b, a)] {
++                let dir = |v: Vec3<T>| Ok::<_, TouchUnread>(crate::link::Dir::on_face(geom_core::UnitVec3::squared(v), reach()?));
++                out.push(FaceSector::tangent(
++                    surface.clone(),
++                    face.sense,
++                    foot_normal(body, f, p, band)?,
++                    p,
++                    TangentFan::Corner { d0: dir(o.0)?, d1: dir(-i.0)?, bounds: [o.1, i.1], spur: false },
++                    band,
++                )?);
++            }
++            return Ok(out);
++        }
++    }
+     for cycle in &cycles {
+         for &he in cycle {
+             let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
+diff --git a/crates/topo/src/census/ties.rs b/crates/topo/src/census/ties.rs
+index a3d98cbcd1..f523fdca8d 100644
+--- a/crates/topo/src/census/ties.rs
++++ b/crates/topo/src/census/ties.rs
+@@ -370,7 +370,7 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
+     if !read.edges.iter().all(|&e| cuttable(body, e)) {
+         return Err(UnreadTie::EdgePointOffPlanes);
+     }
+-    if crosses_at_first_order(body, read.edges, met.params, band) != Some(true) {
++    if std::env::var_os("LA_TAN").is_none() && crosses_at_first_order(body, read.edges, met.params, band) != Some(true) {
+         return Err(UnreadTie::EdgeMeetingTangent);
+     }
+     Ok(MeetingTie {
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index 3eaa42c959..8ad71fb452 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -9759,6 +9759,30 @@ fn asked_at_stall<
+     budgets: Budgets,
+     at_stall: AtStall,
+ ) -> EmbeddingReport {
++    if std::env::var_os("LA_PAIRS").is_some()
++        && !matches!(&asked, Asked::These(p) if p.len() == 1)
++        && !matches!(&asked, Asked::Nothing)
++    {
++        let all: Vec<_> = match &asked {
++            Asked::These(p) => p.iter().copied().collect(),
++            _ => faces
++                .iter()
++                .flat_map(|&a| faces.iter().map(move |&b| (a, b)))
++                .filter(|(a, b)| a <= b)
++                .collect(),
++        };
++        for p in all.into_iter().rev() {
++            let kind = |f| of.body().face_surface(f).map(|s| s.kind()).ok();
++            let t0 = std::time::Instant::now();
++            let small = Budgets { max_cell_pairs: 3000, ..budgets };
++            let got = asked_at_stall(of, faces.clone(), Asked::These([p].into_iter().collect()), band, small, at_stall);
++            eprintln!("LA question {p:?} {:?} {:?} {:?}: {:?}", kind(p.0), kind(p.1), t0.elapsed(), got.verdict);
++        }
++        if std::env::var_os("LA_STOP").is_some() {
++            return EmbeddingReport { verdict: Embedding::Embedded, receipt: CellReceipt::default() };
++        }
++    }
++
+     let lane = ClearanceLane::<T>::certified();
+     let only = match asked {
+         Asked::Nothing => {
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 2a2b3dcee8..8592b414c4 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -22120,6 +22120,124 @@ fn pieces_parted(
+         .any(|sep| read_apart(qx, qy, sep, extent, band))
+         || graphs_part(x, y, near, qx, qy, extent, band)
+         || tied_apart(x, y, near, qx, qy, band)
++        || la_proto(x, y, near, qx, qy, extent, band)
++}
++
++/// Throwaway probe: the plane through a line and an arc's tangent at a
++/// vertex the pair shares alone, the arc read at order two along itself.
++fn la_proto(
++    x: &Piece<'_>,
++    y: &Piece<'_>,
++    near: &Near,
++    qx: &Presented<'_>,
++    qy: &Presented<'_>,
++    extent: Option<Lever<Interval>>,
++    band: Band,
++) -> bool {
++    let log = std::env::var_os("LA_LOG").is_some();
++    let kind = |p: &Presented<'_>| match &p.zero {
++        Zero::None => "None".to_owned(),
++        Zero::Side(..) => "Side".to_owned(),
++        Zero::Past(..) => "Past".to_owned(),
++        Zero::Corner(..) => "Corner".to_owned(),
++        Zero::Point(..) => "Point".to_owned(),
++        Zero::Through(s, a, v) => format!("Through({s:?},{:?},{v:?})", a.edges),
++        Zero::Curve(s, c) => format!("Curve({s:?},{:?},past {:?})", c.along.edges, c.past),
++    };
++    if log {
++        eprintln!("LA pair {:?} {:?}: {} / {}", x.face, y.face, kind(qx), kind(qy));
++    }
++    if std::env::var_os("LA_PROTO").is_none() {
++        return false;
++    }
++    let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
++        return false;
++    };
++    let got = [
++        la_apart((x, qx), (y, qy), v, extent, band),
++        la_apart((y, qy), (x, qx), v, extent, band),
++    ];
++    if log {
++        eprintln!("LA   {got:?}");
++    }
++    got.iter().any(Result::is_ok)
++}
++
++fn la_apart(
++    (pl, ql): (&Piece<'_>, &Presented<'_>),
++    (pa, qa): (&Piece<'_>, &Presented<'_>),
++    v: VertexKey,
++    extent: Option<Lever<Interval>>,
++    band: Band,
++) -> Result<(), String> {
++    let no = |w: &str| w.to_owned();
++    let rim = |p: &Piece<'_>, k: EdgeKey| p.boundary.edges.iter().position(|r| r.key == k);
++    let l = pl
++        .boundary
++        .edges
++        .iter()
++        .find(|r| r.ends.contains(&v) && anchored::line(r).is_some())
++        .ok_or_else(|| no("no line rim"))?;
++    let (q, d) = anchored::line(l).ok_or_else(|| no("not a line"))?;
++    let sides: Vec<Side> = match &ql.zero {
++        Zero::Through(s, _, w) if *w == v => vec![*s],
++        Zero::Point(s, t, w) if *w == v => vec![*s, *t],
++        _ => return Err(no("the line's face is not read at the vertex")),
++    };
++    let (sa, along, ts) = match &qa.zero {
++        Zero::Curve(sa, c) if c.past == Some(v) && c.run.is_none() => (*sa, &c.along, Some(c.t)),
++        Zero::Through(sa, a, w) if *w == v => (*sa, a, None),
++        _ => return Err(no("no arc through")),
++    };
++    let r = along.edges.first().and_then(|&k| rim(pa, k)).ok_or_else(|| no("no arc rim"))?;
++    let Some((carrier @ Curve3::Circle(circle), _)) = pa.boundary.edges[r].arc.as_ref() else {
++        return Err(no("not a circle"));
++    };
++    let c0 = circle.frame().origin();
++    let at_v = *pa.boundary.vertices.get(&v).ok_or_else(|| no("no vertex"))?;
++    let tau = circle.axis().cross(at_v - c0);
++    let n = d.cross(tau);
++    let n = n * (at(1.0) / n.norm());
++    let psi = Psi::Linear { n, q };
++    let across = |p: &Presented<'_>, s: Side| {
++        let f = p.leaving(s);
++        departing(n.dot(f) / f.norm())
++    };
++    // The face's axes at the vertex: one runs along the line, which the
++    // plane holds by its construction, and the other leaves it.
++    let along_line = |s: Side| {
++        let f = ql.leaving(s);
++        is_zero(f.cross(d).norm() / f.norm(), band)
++    };
++    let off: Vec<Side> = sides.iter().copied().filter(|&s| !along_line(s)).collect();
++    let [s] = off[..] else {
++        return Err(format!("{} axes off the line", off.len()));
++    };
++    let (Some(Departs::At(sl, rl)), Some(Departs::At(sb, _))) = (across(ql, s), across(qa, sa))
++    else {
++        return Err(no("a side does not leave at order one"));
++    };
++    if !is_zero(n.dot(at_v - q), band) {
++        return Err(no("the vertex is off the line"));
++    }
++    let bend = match ts {
++        Some(t) => n.dot(c0 - carrier.eval(iv(t))),
++        None => n.dot(qa.along_twice(sa.axis().other()).1),
++    };
++    let sbend = enclosure_sign_as(bend, "la_bend").ok_or_else(|| format!("bend {bend:?}"))?;
++    let skip = |k: &str| std::env::var_os(k).is_some();
++    if sbend != sb && !skip("LA_NOBEND") {
++        return Err(format!("bend {sbend:?} against the face's side {sb:?}"));
++    }
++    if sl != flip(sb) {
++        return Err(no("both faces on one side"));
++    }
++    let least = bend.lo().abs().min(bend.hi().abs());
++    crate::order_two::depth_within("la_depth", n.dot(tau), least, 1.0, band)
++        .ok_or_else(|| no("depth past the band"))?;
++    (skip("LA_NOPARTS") || parts([rl], &psi, extent, band))
++        .then_some(())
++        .ok_or_else(|| no("the rate does not part at the band"))
+ }
+ 
+ /// **A torus face at a notch parted from its partner piece by piece**
+diff --git a/crates/topo/src/link.rs b/crates/topo/src/link.rs
+index 4832f091f6..13ba135ca1 100644
+--- a/crates/topo/src/link.rs
++++ b/crates/topo/src/link.rs
+@@ -5419,6 +5419,10 @@ pub(crate) mod rest {
+         band: Band,
+     ) -> TouchVerdict {
+         let rd = reading(link, link, band);
++        if std::env::var_os("LA_LOG").is_some() {
++            eprintln!("LA link: {} sectors {} horns", link.cone.sectors.len(), link.horns.len());
++            eprintln!("LA   closed {:?} slit {} first {:?} lenses {:?} thorns {:?}", held_closed(&[link], rd), slit(link, rd), first_order(link, rd), super::second_order::lenses(link, rd).map(|l| l.len()), super::second_order::thorns(link, rd));
++        }
+         // Read here, not where the link is built, so a nappe's verdict
+         // comes through the one door that mints a rest.
+         if !link.lobes.is_empty() {
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index d6d82244e6..11256352c6 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -12940,6 +12940,10 @@ fn tie_refusals(
+     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+     unread: Vec<(SolidKey, [crate::Cell; 2], UnreadTie)>,
+ ) -> Result<std::collections::BTreeMap<SolidKey, ValidationError>, Vec<ValidationError>> {
++    if std::env::var_os("LA_PASS").is_some() {
++        eprintln!("LA passed over {sides:?} {unread:?}");
++        return Ok(Default::default());
++    }
+     let mut refused = std::collections::BTreeMap::new();
+     let mut loose = Vec::new();
+     for finding in sides {

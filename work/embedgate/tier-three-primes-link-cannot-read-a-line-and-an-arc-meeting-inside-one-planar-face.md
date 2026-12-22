@@ -108,15 +108,37 @@ The order differs from the refusals' order, because link 3 needs link 2's cut.
 | 4 | The horn between two sectors | the void between the two sheets | two | likely `second_order::lenses` | as it does today | None needed if this holds |
 
 - **Link 4 may not be needed.** Cut at the touch line, each quarter of the plate's face faces a quarter of the wall. That is a lens closed by a horn at one end and a shared line at the other, and `lenses` already has both ends (`Close::Cap`, `Close::Pinch`). Not measured. A horn between two sectors at an angle would still refuse, but no body here has one.
-- **After the link**, the embedding question reads the point's two ties and the touch line. Its answer is unmeasured, and it needs `ties_between` from `embedgate/pinned-two-face-pair`.
+- **What the question itself says** is measured below: past the three refusals, only the touch line's two pairs are left.
+
+### The question with every tie refusal switched off (default ε, `probes/line-and-arc/gate-chain.patch`)
+
+The tangent tie granted with no fact kept, tier 3′'s refusals skipped, and each face pair of the recorded bodies asked alone, on a budget of 3,000 cell pairs:
+
+| Pair | Answer |
+|---|---|
+| the plate's face × the rod's wall | `Sliver`, naming the cap circle against the plate's face at 9.2e-9: the touch line |
+| the plate's face × the rod's bottom cap | `Crosses(Coincidence)` at (0, 2, 0.25): **the touch line's other end, a fourth refusal** |
+| every other pair, the floor's own and those at the tangent point included | `Embedded` |
+
+- **The fourth is link 2b.** On the body that carries every record it shows at tier 3′ instead, as `SelfContactUnread { EdgeFaceOffPlanes }`, beside `FaceFace`.
+- **Nothing follows it on two of the tests.** With the question's answer ignored too, `a_rod_on_a_plate_…` and `a_cut_reads_…` pass whole. The third could not show this: its first half expects an unrecorded touch to refuse. Its recorded half is the bridge again.
+- **The question never needed the tangent tie's fact here**: it certified the floor's pairs with none. So the fact has to be a condition of granting the tie, since nothing downstream would miss it on these bodies. On the tangent drum the same omission gives a false `Crosses`.
 
 ### What each link waits for
 
 - Link 1: `leaving_inside` is only on RESTFRONT's branch. Writing it here would be the second copy.
+- `embedgate/pinned-two-face-pair`: nothing, for these three tests. The tangent drum needs it: there the top and the wedge's face share the point alone, with a tie each way along the tangent, and `tie_between` returns only the first (`ties_between` on that branch returns both).
 - Link 3: A's answer. Reading the floor as horns with no winding check would take two overlapping lobes for a touch.
+
+### What `read_tie` lacks at a recorded meeting
+
+- **Its sides.** `tied_vertex::leaving` reads an edge out of its start vertex. Here the point is inside both edges, so each side is the edge from the point to one of its ends, with that part's extent. That is what `leaving_inside` gives.
+- **Both ways.** The two edges leave along the tangent one way and the other, so it is asked twice. Either one undecided refuses the tie.
+- **Names.** `TiedVertex` names whole edges and which end leaves. The question holds the pieces the cut makes, so the kept facts have to name the pieces.
 
 ### Rows it owes
 
+- A tangent meeting granted with no order-two fact reads `Crosses` on the tangent drum: the tie is never granted without it.
 - The three tests, carrying every record.
 - One loop whose line and arc cross at first order: refused.
 - One loop with two overlapping lobes, tangent at a point: refused.

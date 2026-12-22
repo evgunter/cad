@@ -64,7 +64,7 @@ drum `Embedded`.
 2. `BoundaryCrossesItselfUndecided { witness: "(0.0, 2.0, 0.6)", why: Curved(Unreadable) }`: tier 3′'s link (`work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`).
 3. `SelfContactUnread { FaceFace }`, the plate's face on the rod's wall: `work/embedgate/the-gate-has-no-tie-reading-for-two-faces-against-each-other-inside-a-solid.md`.
 
-Nothing past the third was measured, the question's own answer included. That row's spec also counts the point records at the touch line's ends.
+A fourth follows, at the touch line's other end: the chain's spec, linked below, has the question's own answer.
 
 ### The reading that would accept the first
 
@@ -85,6 +85,8 @@ A parting in band, or two arcs that curve alike, keeps refusing. Not prototyped:
 
 I read it as licensing tier 3′ to read this, from: "At the gate tier 3′ confirms each record and reads the sides at every tie, point keys included, and the verdict keeps where the tie lies and how the sheets leave it; the injectivity question reads each tie as it reads a shared edge or vertex, from those facts". The order is licensed too: "Orders one and two are read".
 
-One point against:
-- The sentence PR 9753 added says "Where **tier 3** has not read a tangency of the body, the question refuses". Tier 3 keeps its facts of an edge or a vertex, and this point is neither. Read to the letter, a fact kept by tier 3′ does not count.
-- (First written with a second point, that the pinched floor's legality was open. It is answered: a cycle touching itself is legal, by main's `[topology.tiers]`, Ev 2026-12-21.)
+PR 9753's sentence, "Where **tier 3** has not read a tangency of the body, the question refuses", does not stand against this (orchestrator, 2026-12-22). Main's text assigns the job: tier 3 "finds" a touch, "hands it to the gate and keeps no fact of it", and at a tie tier 3′ is the reader and the verdict holds the fact. The sentence is there so that the question never certifies a tangency nobody has read. A fact read at the tie and kept in the verdict meets it. A tie whose sheets were not read at order two does not, and must still refuse.
+
+Whether the pinned floor is legal is answered as well: a cycle touching itself is, by main's `[topology.tiers]` (Ev, 2026-12-21).
+
+The three tests' whole chain, the question's own answer included, is specified in `work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`.

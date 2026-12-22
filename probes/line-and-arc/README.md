@@ -21,3 +21,9 @@ Run `git apply probes/line-and-arc/prototype.patch`, then
 (the drum's valid bodies' rows then fail, on `Embedded`), then `git checkout` the
 four source files. For the bridge, `LA_TAN=1 LA_LOG=1` with `sweep`'s
 `face_face_touch::a_bridges_floor`.
+
+`gate-chain.patch` is the same with three more, for the chain behind the
+`face_face_touch` tests: `LA_PASS` skips tier 3′'s tie refusals,
+`LA_PAIRS` asks each face pair alone on a small budget and prints its
+answer, and `LA_STOP` then ignores the question's own answer. Run with all
+of them and `LA_TAN=1`. Apply one patch or the other, not both.
