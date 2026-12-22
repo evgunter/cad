@@ -3431,7 +3431,7 @@ pub(super) fn node_runs<T: geom_core::Real>(
     // `i` to ray `i + 1`.
     let run = |i: usize| {
         let (x, y) = (i, (i + 1) % 4);
-        if b_along { (y, x) } else { (x, y) }
+        if !b_along { (y, x) } else { (x, y) }
     };
     node_run_sectors(node, a_along).map(run)
 }
