@@ -13,6 +13,27 @@
 //! then skip, and mints the node at it. The node's germs are minted from the arc ends the
 //! value lists there, one per end, each riding its arc's component; the
 //! arcs then join like any others, on the carried lane.
+//!
+//! A cone face's crossing tangency with a cylinder, cone or sphere face
+//! (C5, `geom_brep::pair_section::ConeStance::Sheets`) is read the same
+//! way where it lies inside a face of each operand: the pair's value
+//! lists it with its four rays and which surface lies on its normal's
+//! side in each sector, decided (`ruling_crossing_turn`,
+//! `ruling_crossing_side`), and each face takes a ring vertex there. No
+//! vertex the sweep records is tagged at such a node, so one on an edge
+//! or a vertex of either face refuses ([`super::NodeWhy::UntaggedBoundary`]).
+//! No pose measured reaches that refusal: a crossing on a rim of either
+//! face, or `10⁻⁶` from one, refuses earlier at the rim's pierce
+//! (`CurvedPierceEscalated { conic_quadric_sub_side }`), and one `10⁻³`
+//! inside `K`'s base rim refuses later, at a minted edge's description
+//! (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`).
+//!
+//! It also holds the readers of a cone's apex on a face of the other
+//! operand, curved or a plane through it, which the vertex pierce calls
+//! (`vtxfac`), not this pass: the node the pair's carried section reads the apex at
+//! ([`apex_node`]), and the arc a germ leaving the apex rides
+//! ([`apex_arc`]). There the apex is a vertex of the cone, so the
+//! pierce mints the germs, each from the node's arc end it leaves along.
 
 use geom_core::{Band, Decide, Tol};
 
@@ -20,6 +41,7 @@ use super::{BooleanError, Operand};
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment};
 use crate::entity::VertexKey;
+use geom_core::scalar_map::MapScalar as _;
 
 /// Where a node lies in one face, as the containment door places it.
 enum Placed {
@@ -46,11 +68,19 @@ enum Placed {
 /// otherwise. That
 /// reading chooses between two refusals and builds nothing.
 ///
-/// The section puts the node on both walls of the equal pair only to
-/// within the band (each wall's outward radial there is the node's
-/// normal to within `band.escalate()`, as `geom_brep`'s bisector pose
-/// asserts), so it is held in band ([`crate::held::Held::in_band`]). A
-/// reading off a wall is a desync.
+/// The section puts the node on both faces only to within the band
+/// (each wall's outward radial there is the node's normal to within
+/// `band.escalate()`, as `geom_brep`'s bisector pose asserts; a
+/// crossing is listed at the ruling sweep's point, which the march's
+/// node cube about the tangency's Krawczyk zero held in every pose
+/// measured, a measurement and no guard: under `2·10⁻³` of the band,
+/// PR 9749), so it is held in band ([`crate::held::Held::in_band`]). A
+/// reading off a face is a desync.
+///
+/// What holds a cone node near an edge is the pierce before this pass,
+/// not this reading: a crossing on a rim, or `10⁻⁶` from one, refuses at
+/// the rim's pierce, and none measured reaches `UntaggedBoundary` here
+/// (module docs).
 fn placed<T: geom_brep::ScalarLanes>(
     (operand, body): (Operand, &Body<T>),
     face: crate::entity::FaceKey,
@@ -87,15 +117,86 @@ fn placed<T: geom_brep::ScalarLanes>(
             }))
         }
         CurvedPlacement::OffCarrier => Err(BooleanError::JoinDesync {
-            what: "a node of an equal cylinder pair reads off a wall it lies on",
+            what: "a node of a pair's section reads off a face it lies on",
         }),
     }
 }
 
-/// Whether a face's surface is a cylinder wall: the faces whose
-/// overlapping pairs [`mint_nodes`] reads.
+/// Whether a face's surface is a cylinder wall: the faces whose pairs
+/// [`bisectors`] reads as the bisector pose. The faces whose
+/// overlapping pairs [`mint_nodes`] reads are [`holds_nodes`]'.
 pub(super) fn is_wall<T: Decide>(s: &geom::Surface<T>) -> bool {
     matches!(s, geom::Surface::Cylinder { .. })
+}
+
+/// Whether a face's surface is a side of some pair whose nodes
+/// [`mint_nodes`] reads: a kind some [`NodePair::of`] names, either way
+/// round (today a cylinder wall, a cone's side or a sphere). It is read
+/// off that one list, so no node pair's face is filtered out before its
+/// pair is asked.
+pub(super) fn holds_nodes<T: Decide>(s: &geom::Surface<T>) -> bool {
+    let kind = s.kind();
+    geom::SurfaceKind::ALL.iter().any(|&other| {
+        NodePair::of((kind, other)).is_some() || NodePair::of((other, kind)).is_some()
+    })
+}
+
+/// **A face pair whose section's nodes [`mint_nodes`] reads, by its
+/// kinds**: two cylinder walls (the bisector pose's two nodes), or a
+/// cone's side against a cylinder, a cone or a sphere (its crossing
+/// tangencies, C5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NodePair {
+    Walls,
+    Cone,
+}
+
+impl NodePair {
+    /// The kind of node pair A's face of kind `a` and B's of kind `b`
+    /// form, if any.
+    fn of((a, b): (geom::SurfaceKind, geom::SurfaceKind)) -> Option<Self> {
+        use geom::SurfaceKind::{Cone, Cylinder, Sphere};
+        match (a, b) {
+            (Cylinder, Cylinder) => Some(Self::Walls),
+            (Cone, Cylinder | Cone | Sphere) | (Cylinder | Sphere, Cone) => Some(Self::Cone),
+            _ => None,
+        }
+    }
+
+    /// **Whether the pass mints the nodes `held` lists**: every node of a
+    /// wall pair; a cone pair's where its pose stands on the rulings'
+    /// sheets, its nodes the crossing tangencies. A cone pair's node at
+    /// its apex (`ConeStance::Node`) is the pierce pass's (`vtxfac`,
+    /// [`apex_node`]): the apex is a vertex of the cone's face, never a
+    /// point inside it.
+    ///
+    /// # Errors
+    ///
+    /// A desync where a cone pair's section lists a node on a pose that
+    /// is no cone pair's ruled pose, or on a touch at its apex.
+    fn mints<T: crate::props::AtRestPolicy>(
+        self,
+        held: &geom_brep::PairSection<T>,
+    ) -> Result<bool, BooleanError> {
+        use geom_brep::pair_section::ConeStance;
+        match self {
+            Self::Walls => Ok(true),
+            Self::Cone => match held.pose() {
+                geom_brep::PairPose::ConeCylinder(pose)
+                | geom_brep::PairPose::ConeCone(pose)
+                | geom_brep::PairPose::ConeSphere(pose) => match pose.stance() {
+                    ConeStance::Sheets => Ok(true),
+                    ConeStance::Node { .. } => Ok(false),
+                    ConeStance::Touch { .. } => Err(BooleanError::JoinDesync {
+                        what: "a cone pair whose apex touches its partner lists a node",
+                    }),
+                },
+                _ => Err(BooleanError::JoinDesync {
+                    what: "a cone pair lists a node on no ruled pose",
+                }),
+            },
+        }
+    }
 }
 
 /// **One node the sweep recorded vertices at**: the tags of every face
@@ -222,9 +323,9 @@ pub(super) fn claims(
     Ok(claims)
 }
 
-/// **Every node of every equal cylinder pair of the two operands,
-/// built** ([`super::vtxfac::mint_node`]), each with a site in each
-/// operand.
+/// **Every node of every equal cylinder pair of the two operands, and
+/// every crossing tangency of a cone face's pair, built**
+/// ([`super::vtxfac::mint_node`]), each with a site in each operand.
 ///
 /// A node the sweep recorded a vertex at (`claims`) takes that vertex as
 /// the operand's site, and the other operand's where it has one; an
@@ -233,8 +334,11 @@ pub(super) fn claims(
 /// pair it leaves between, on that pair's own section value.
 ///
 /// Every other node the values list is placed in its two faces of the
-/// unmutated operands, over `walls`, the face pairs of A's and B's
-/// cylinder walls whose boxes overlap ([`is_wall`]): definitely outside
+/// unmutated operands, over `pairs`, the face pairs of A's and B's
+/// cylinder, cone and sphere faces whose boxes overlap ([`holds_nodes`]),
+/// read where they form a node pair ([`NodePair`]): two cylinder walls,
+/// every node; a cone face and a cylinder, cone or sphere face, each
+/// crossing tangency (the apex is the pierce's). Definitely outside
 /// either face it is no point of the pair's section there; inside both it
 /// is minted with a ring vertex in each. One germ per arc end the value
 /// lists, in the rays' turn, the germs' order metered at the section's
@@ -246,8 +350,9 @@ pub(super) fn claims(
 /// that holds it with no vertex the sweep recorded there, or that a
 /// face's trim cannot place, unless the other face holds it definitely
 /// outside; a desync for a node whose arc ends are other than one along
-/// each of its four rays, or whose recorded vertices name faces no one
-/// section holds; the containment door's refusals;
+/// each of its four rays, whose recorded vertices name faces no one
+/// section holds, or of a node pair a glue door's table neither holds
+/// nor read elsewhere ([`NodePair::mints`]'s too); the containment door's refusals;
 /// [`super::vtxfac::mint_node`]'s. A pair whose reading refuses is
 /// skipped here, not silently: a germ riding it refuses the reading's
 /// refusal at the join's guard.
@@ -256,7 +361,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): (&mut Body<T>, &mut Body<T>),
     (a_operand, b_operand): (&Body<T>, &Body<T>),
-    walls: &[(crate::entity::FaceKey, crate::entity::FaceKey)],
+    pairs: &[(crate::entity::FaceKey, crate::entity::FaceKey)],
     (claims, line_sides, mints): (&Claims, &super::reduce::LineSides, &super::Mints),
     tips: &[crate::sector_shape::SlitTips; 2],
     band: Band,
@@ -274,13 +379,13 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             super::sectors::germ_along(mints.root(operand, e))
         })
     };
-    let trace = |(fa, fb), (la, lb), at, dir| {
+    let trace = |(fa, fb), (la, lb), at| {
         super::join::germ_branch(
             sections,
             (a_operand, fa),
             (b_operand, fb),
             (root(Operand::A, la), root(Operand::B, lb)),
-            (at, dir),
+            at,
             band,
         )
     };
@@ -331,7 +436,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             let listed = held
                 .counted()
                 .ok_or(desync("a section listing nodes counts no components"))?;
-            let arcs = node_arcs(listed, n)?;
+            let arcs = node_arcs(listed.iter().map(|c| c.shape), n)?;
             if (fa, fb) == (lead.a_face, lead.b_face) {
                 return Ok(geom_brep::SectionPick::Component(arcs[ray]));
             }
@@ -367,26 +472,36 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             tol,
         )?);
     }
-    for &(fa, fb) in walls {
+    for &(fa, fb) in pairs {
+        let kinds = (
+            a_operand.proven_face(fa).expect_described().kind(),
+            b_operand.proven_face(fb).expect_described().kind(),
+        );
+        let Some(pair) = NodePair::of(kinds) else {
+            continue;
+        };
         // A refused section mints no node here and pre-empts nothing: the
         // pair keeps the route its germs take, and a germ that rides it
-        // reads the same refusal at the join (`join::cylinder_read`), so
-        // no node of a pair the boolean builds goes unminted. The table
-        // holds every pair of served faces whose boxes overlap at the
-        // sweep's pad (`glue::section_door`), the boxes `walls` was read
-        // at, so a pair a glue door's table does not hold is a desync; a
+        // reads the same refusal at the join (`join::cylinder_read`,
+        // `join::germ_branch`), so no node of a pair the boolean builds
+        // goes unminted. The table holds every pair of served faces whose
+        // boxes overlap at the sweep's pad (`glue::section_door`), the
+        // boxes `pairs` was read at, or keeps the key of one the value
+        // reads elsewhere (a closed form, or none), so a pair a glue
+        // door's table neither holds nor read elsewhere is a desync; a
         // sweep-only door's table holds none and mints no node.
         let held = match sections.held((a_operand, fa), (b_operand, fb)) {
             Some(Ok(held)) => held,
             Some(Err(_)) => continue,
+            None if sections.read_elsewhere((a_operand, fa), (b_operand, fb)) => continue,
             None if !sections.unheld_is_desync() => continue,
             None => {
                 return Err(desync(
-                    "two overlapping cylinder walls the section table does not hold",
+                    "two overlapping faces of a node pair the section table does not hold",
                 ));
             }
         };
-        if held.nodes().is_empty() {
+        if held.nodes().is_empty() || !pair.mints(held)? {
             continue;
         }
         let listed = held
@@ -394,7 +509,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             .ok_or(desync("a section listing nodes counts no components"))?;
         let planes = planes_of(held);
         for (n, node) in held.nodes().iter().enumerate() {
-            let arcs = node_arcs(listed, n)?;
+            let arcs = node_arcs(listed.iter().map(|c| c.shape), n)?;
             // A node the sweep recorded a vertex at is minted above.
             if let Some(planes) = planes {
                 let tag = NodeTag {
@@ -447,22 +562,21 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
 /// # Errors
 ///
 /// A desync where a ray has no arc end, or two.
-fn node_arcs<T: geom_core::Real>(
-    listed: &[geom_brep::SectionComponent<T>],
+fn node_arcs(
+    shapes: impl IntoIterator<Item = geom_brep::ComponentShape>,
     n: usize,
 ) -> Result<[usize; 4], BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let mut rays = [None; 4];
-    for (k, c) in listed.iter().enumerate() {
-        let geom_brep::ComponentShape::Open { ends } = c.shape else {
+    for (k, shape) in shapes.into_iter().enumerate() {
+        let geom_brep::ComponentShape::Open { ends } = shape else {
             continue;
         };
         for end in ends.nodes.both().into_iter().flatten() {
             if end.node != n {
                 continue;
             }
-            let ray = geom_brep::SectionNode::<T>::ray_index(end.line, end.sense);
-            if rays[ray].replace(k).is_some() {
+            if rays[end.ray()].replace(k).is_some() {
                 return Err(desync("two arcs leave a node along one ray"));
             }
         }
@@ -625,18 +739,20 @@ pub(super) fn node_at<T: Decide + crate::props::AtRestPolicy>(
     Ok((tag, node.point))
 }
 
-/// **A wall's sense at a point of it where it is tangent to its
+/// **A face's sense at a point of it where it is tangent to its
 /// partner**: whether its outward normal `n` there points along `normal`
 /// (`true`) or against it, `normal` unit, the margin levered at `arm`.
 /// The one reading of the fact: at a node, `normal` is the node's common
-/// normal and `arm` the section's scale (the node pass); at a pierce,
+/// normal and `arm` the section's scale (the node pass, whose faces are
+/// cylinder walls, cone sides and spheres, [`holds_nodes`]); at a pierce
+/// of a cylinder wall,
 /// the radial, the point less its foot on the axis, at the wall's radius
 /// (the pierce: `true` where the wall bounds a rod, `false` a bore).
 ///
 /// # Errors
 ///
 /// [`BooleanError::ClassificationInvariant`] where the two read square,
-/// which a wall tangent to its partner there never does (`n` is
+/// which a face tangent to its partner there never does (`n` is
 /// `±normal`, the margin `±arm`); an undecided margin escalates
 /// [`super::Coincide::Sectors`].
 pub(super) fn wall_sense<T: Decide>(
@@ -654,7 +770,7 @@ pub(super) fn wall_sense<T: Decide>(
         Ok(Sign::Positive) => Ok(true),
         Ok(Sign::Negative) => Ok(false),
         Ok(Sign::Zero) => Err(BooleanError::ClassificationInvariant {
-            what: "a wall reads its outward normal square to its partner's",
+            what: "a face reads its outward normal square to its partner's",
         }),
         Err(diag) => Err(BooleanError::coincidence(
             super::Coincide::Sectors,
@@ -752,7 +868,7 @@ pub(super) fn bisector_datum<T: Decide>(
     let outward = wall_sense(
         n_pierced.vec(),
         radial_hat.map(geom_core::Real::without_tangent),
-        geom_brep::uniform_curvature_arm(pierced).without_tangent(),
+        geom_brep::uniform_curvature_arm(pierced).projected(),
         band,
     )?;
     let grows = (other == Sign::Positive) == (piercing == Operand::A);
@@ -760,6 +876,112 @@ pub(super) fn bisector_datum<T: Decide>(
         on.1,
         geom_brep::FaceSense::of_same_sense(grows == outward),
     )))
+}
+
+/// A face pair, operand `A`'s face first: each face with its body.
+pub(super) type FacePair<'b, T> = (
+    (&'b Body<T>, crate::entity::FaceKey),
+    (&'b Body<T>, crate::entity::FaceKey),
+);
+
+/// **The node a cone's apex on a face of the other operand is** (a curved
+/// face, or a plane cutting the cone in two generators through the apex)
+/// in a face pair's carried section: the section and the node's index,
+/// where the section reads the apex at one of its nodes (C5: the apex is
+/// a node where the cone's quadratic form on the partner's tangent plane
+/// is indefinite). `None` where no node of a carried section lists it,
+/// which the pierce refuses typed: the section lists the apex as a touch
+/// (`NoCarrier::ApexTouch`, the form definite there) or reads it on a
+/// component; or the table holds no section of the pair because the
+/// value reads it elsewhere, a closed form or none
+/// ([`super::section_table::SectionTable::read_elsewhere`]: a sphere or a
+/// torus coaxial with the cone, two cones the value leaves unclassified),
+/// or because no glue door read the table.
+///
+/// # Errors
+///
+/// The table's refusal of the pair, carried; the site's reading; a
+/// desync where a glue door's table holds no section of the pair and
+/// read it nowhere else.
+pub(super) fn apex_node<'s, T: Decide + crate::props::AtRestPolicy>(
+    sections: &'s super::section_table::SectionTable<T>,
+    ((body_a, face_a), (body_b, face_b)): FacePair<'_, T>,
+    apex: geom_core::Point3<T>,
+    band: Band,
+) -> Result<Option<(&'s geom_brep::CarriedSection<T>, usize)>, BooleanError> {
+    use super::section_table::Uncarried;
+    use geom_brep::pair_section::{CarryError, CarryRefusal, NoCarrier};
+    let (a, b) = ((body_a, face_a), (body_b, face_b));
+    let section = match sections.carried(a, b) {
+        None if sections.read_elsewhere(a, b) || !sections.unheld_is_desync() => {
+            return Ok(None);
+        }
+        None => {
+            return Err(BooleanError::JoinDesync {
+                what: "a cone's apex on a curved face whose pair the section table does not hold",
+            });
+        }
+        // The cone has one apex, so the touch the section lists is this
+        // one, and it carries no component.
+        Some(Err(Uncarried::Carry(CarryError::Refused(CarryRefusal::Unminted(
+            NoCarrier::ApexTouch,
+        ))))) => return Ok(None),
+        Some(Err(why)) => return Err(super::join::faces_section_unbuilt(why, a, b)),
+        Some(Ok(section)) => section,
+    };
+    let refused = super::join::carried_site_refusal((sections, section), a, b, band);
+    Ok(match section.site(apex, band).map_err(refused)? {
+        geom_brep::SiteReading::AtNode(n) => Some((section, n)),
+        geom_brep::SiteReading::OnArc(_) => None,
+    })
+}
+
+/// **The arc a germ leaving a cone's apex along `dir` rides**, and the
+/// ray it leaves along, where the apex is node `n` of `section`
+/// ([`apex_node`]), a face pair's carried section on a face of the other
+/// operand (C5: a germ leaving a node is minted from its arc end). The node's null lines are the two rulings in the partner's
+/// tangent plane, and each of its four rays is the end of one listed
+/// arc (both nappes: the ball the section is read over holds the apex).
+/// `dir` is the pierce's own reading of the ruling in its sector
+/// (`chord_join::apex_section_ruling`, the tangent plane through the
+/// apex), and names the ray it runs along, decided at `arm`
+/// ([`geom_brep::SectionNode::ray_running`]).
+///
+/// # Errors
+///
+/// [`BooleanError::coincidence`] on [`super::Coincide::Sectors`] where a
+/// ray reading is in band; a desync where the node's arc ends are other
+/// than one per ray, or `dir` runs along two of its rays or none.
+pub(super) fn apex_arc<T: Decide>(
+    (section, n): (&geom_brep::CarriedSection<T>, usize),
+    dir: geom_core::Vec3<T::Value>,
+    arm: geom_core::Lever<T::Value>,
+    band: Band,
+) -> Result<(geom_brep::SectionPick, geom_core::Vec3<T::Value>), BooleanError> {
+    let desync = |what| BooleanError::JoinDesync { what };
+    let node = section
+        .nodes()
+        .get(n)
+        .ok_or(desync("a cone's apex node is not in its section"))?;
+    let arcs = node_arcs(section.components().iter().map(|c| c.shape), n)?;
+    let j = node
+        .ray_running(dir, arm, band)
+        .map_err(|refused| match refused {
+            geom_brep::SiteRefusal::Escalated(diag) => BooleanError::coincidence(
+                super::Coincide::Sectors,
+                super::DeclarationRead::Moot,
+                diag,
+            ),
+            geom_brep::SiteRefusal::Desync(what) => desync(what),
+            geom_brep::SiteRefusal::Unwalked(_) => desync("a node's ray reading walks no piece"),
+        })?
+        .ok_or(desync(
+            "a germ at a cone's apex runs along no ray of the node its pair lists",
+        ))?;
+    Ok((
+        geom_brep::SectionPick::Component(arcs[j]),
+        node.rays()[j].map(geom_core::Real::without_tangent),
+    ))
 }
 
 #[cfg(test)]
@@ -905,7 +1127,7 @@ mod tests {
                 let listed = section.counted().unwrap();
                 assert_eq!(section.nodes().len(), 2, "{label}: two nodes");
                 for (n, node) in section.nodes().iter().enumerate() {
-                    let arcs = super::node_arcs(listed, n).unwrap();
+                    let arcs = super::node_arcs(listed.iter().map(|c| c.shape), n).unwrap();
                     let rays = node.rays();
                     for (i, &k) in arcs.iter().enumerate() {
                         let geom_brep::ClassCarrier::Span { curve, span } = &listed[k].carrier
@@ -956,6 +1178,381 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod crossing_rows {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+    use core::f64::consts::{FRAC_PI_3, FRAC_PI_4};
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::NodePair;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn cone(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> geom::Surface<f64> {
+        let axis = axis.normalize();
+        geom::Surface::Cone {
+            frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+            half_angle: geom::HalfAngle::fixture(alpha),
+        }
+    }
+
+    fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> geom::Surface<f64> {
+        let axis = axis.normalize();
+        geom::Surface::Cylinder {
+            frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        }
+    }
+
+    /// `x` moved off every frame: turned `0.9` about `(1, 0.4, −0.7)`,
+    /// then moved by `(0.3, −0.2, 0.5)`.
+    fn moved(x: Point3<f64>) -> Point3<f64> {
+        Point3::new(0.3, -0.2, 0.5) + turned(x - Point3::origin())
+    }
+
+    fn turned(v: Vec3<f64>) -> Vec3<f64> {
+        let k = Vec3::new(1.0, 0.4, -0.7).normalize();
+        let (s, c) = 0.9_f64.sin_cos();
+        v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c))
+    }
+
+    /// The crossing poses: the 45° cone about `z` and, tangent to it from
+    /// inside at `(0, ½, ½)`, a rod of radius `½` along `x` and turned
+    /// `0.6` and `π/3` toward the generator, a narrow cone (half-angle
+    /// `0.2`, apex two metres back along `−x`), and the rod along `x`
+    /// with the cone, both moved off every frame.
+    fn poses() -> Vec<(&'static str, geom::Surface<f64>, geom::Surface<f64>)> {
+        let at = Point3::new(0.0, 0.5, 0.5);
+        let n = Vec3::new(0.0, -1.0, 1.0).normalize();
+        let g = Vec3::new(0.0, 1.0, 1.0).normalize();
+        let k = || cone(Point3::origin(), Vec3::unit_z(), FRAC_PI_4);
+        let rod = |theta: f64| {
+            cylinder(
+                at + n * 0.5,
+                Vec3::unit_x() * theta.cos() + g * theta.sin(),
+                0.5,
+            )
+        };
+        let beta = 0.2_f64;
+        vec![
+            ("the rod along x", k(), rod(0.0)),
+            ("the rod at 0.6", k(), rod(0.6)),
+            ("the rod at 60°", k(), rod(FRAC_PI_3)),
+            (
+                "the narrow cone",
+                k(),
+                cone(
+                    at - Vec3::unit_x() * 2.0,
+                    Vec3::unit_x() * beta.cos() + n * beta.sin(),
+                    beta,
+                ),
+            ),
+            (
+                "the moved rod",
+                cone(moved(Point3::origin()), turned(Vec3::unit_z()), FRAC_PI_4),
+                cylinder(moved(at + n * 0.5), turned(Vec3::unit_x()), 0.5),
+            ),
+        ]
+    }
+
+    /// The point `q + t·d` on `s`, `t` by Newton's steps from zero, the
+    /// residual's derivative along `d` read by a central difference.
+    fn onto(s: &geom::Surface<f64>, q: Point3<f64>, d: Vec3<f64>) -> f64 {
+        let f = |t: f64| geom_brep::implicit_residual(s, q + d * t);
+        let mut t = 0.0;
+        for _ in 0..30 {
+            let slope = (f(t + 1e-7) - f(t - 1e-7)) / 2e-7;
+            t -= f(t) / slope;
+        }
+        assert!(f(t).abs() < 1e-12, "the step lands on the surface");
+        t
+    }
+
+    /// **A crossing's runs are B's sectors inside A's material, in their
+    /// turn** (C5, `ruling_crossing_turn`, `ruling_crossing_side`): every
+    /// crossing pose above, in both orders, read on the value (the narrow
+    /// cone at ε 1e-9 and 1e-12 only). For each
+    /// pair of face senses the two runs `vtxfac::node_runs` reads off the
+    /// node are opposite sectors whose middle, stepped `h` along B's
+    /// surface, stands on A's material side of A (the step along the
+    /// node's normal that lands it on A is positive where A's outward
+    /// normal is the node's), each starting at the bound counterclockwise
+    /// of its end about B's outward normal: the surfaces' own residuals
+    /// the oracle. Red against `crossing_side` with its sides swapped
+    /// (every run then reads the sectors outside), and against
+    /// `crossing_turn` that never reverses the second line (a pose whose
+    /// lines turn clockwise then reads its rays out of turn).
+    #[test]
+    fn a_crossings_runs_are_bs_sectors_inside_as_material() {
+        let region = geom_brep::ExtentBall::fixture(Point3::origin(), 5.0);
+        for (what, a, b) in poses() {
+            // At ε 1e-6 the narrow cone's section escalates its ruling
+            // tangency before listing the crossing
+            // (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`).
+            if what == "the narrow cone" && band().zero() > 1e-7 {
+                continue;
+            }
+            for (label, x, y) in [("cone first", &a, &b), ("cone second", &b, &a)] {
+                let label = format!("{what}, {label}");
+                let section = match geom_brep::pair_section(
+                    x,
+                    y,
+                    Some(region),
+                    None::<geom_core::NoLane>,
+                    band(),
+                ) {
+                    Ok(geom_brep::SectionRead::Built(section)) => section,
+                    other => panic!("{label}: {other:?}"),
+                };
+                assert!(
+                    matches!(NodePair::of((x.kind(), y.kind())), Some(NodePair::Cone)),
+                    "{label}: a cone node pair"
+                );
+                assert!(NodePair::Cone.mints(&section).unwrap(), "{label}: minted");
+                assert_eq!(section.nodes().len(), 1, "{label}: one crossing");
+                let listed = section.counted().unwrap();
+                for (n, node) in section.nodes().iter().enumerate() {
+                    super::node_arcs(listed.iter().map(|c| c.shape), n).unwrap();
+                    let rays = node.rays();
+                    for (a_along, b_along) in
+                        [(true, true), (true, false), (false, true), (false, false)]
+                    {
+                        let runs = super::super::vtxfac::node_runs(node, a_along, b_along);
+                        assert_eq!(
+                            (runs[1].0, runs[1].1),
+                            ((runs[0].0 + 2) % 4, (runs[0].1 + 2) % 4),
+                            "{label}: opposite sectors"
+                        );
+                        let n_b = if b_along { node.normal } else { -node.normal };
+                        for (s0, e0) in runs {
+                            let m = (rays[s0] + rays[e0]).normalize();
+                            let h = 1e-2;
+                            let q0 = node.point + m * h;
+                            let q = q0 + node.normal * onto(y, q0, node.normal);
+                            let up = onto(x, q, node.normal);
+                            assert!(
+                                (up > 0.0) == a_along,
+                                "{label}: run ({s0}, {e0}), senses ({a_along}, {b_along}): \
+                                 B's sector inside A's material, A {up:e} along the normal"
+                            );
+                            assert!(
+                                rays[e0].cross(rays[s0]).dot(n_b) > 0.1,
+                                "{label}: run ({s0}, {e0}): it starts counterclockwise of its \
+                                 end about B's outward normal"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **Which kinds' pairs the pass reads, and which of their nodes it
+    /// mints** ([`NodePair`]): two cylinders and a cone with a cylinder,
+    /// cone or sphere, either way round, and no other pair; a cone
+    /// pair's crossings, not its apex node. A wall through the 45° cone's
+    /// apex crossing it there lists the apex as a node, which the pass
+    /// leaves to the pierce. Red against a pass that mints the apex node
+    /// here (`UntaggedBoundary` at the cone's apex vertex, in the
+    /// boolean), or reads no cone pair.
+    #[test]
+    fn the_pass_reads_a_cone_pairs_crossings_and_leaves_its_apex() {
+        use geom::SurfaceKind::{Cone, Cylinder, Nurbs, Plane, Sphere, Torus};
+        for (kinds, want) in [
+            ((Cylinder, Cylinder), Some(NodePair::Walls)),
+            ((Cone, Cylinder), Some(NodePair::Cone)),
+            ((Cylinder, Cone), Some(NodePair::Cone)),
+            ((Cone, Cone), Some(NodePair::Cone)),
+            ((Cone, Sphere), Some(NodePair::Cone)),
+            ((Sphere, Cone), Some(NodePair::Cone)),
+            ((Sphere, Sphere), None),
+            ((Cylinder, Sphere), None),
+            ((Cone, Plane), None),
+            ((Cone, Torus), None),
+            ((Cone, Nurbs), None),
+        ] {
+            assert_eq!(NodePair::of(kinds), want, "{kinds:?}");
+        }
+        let region = geom_brep::ExtentBall::fixture(Point3::origin(), 5.0);
+        let k = cone(Point3::origin(), Vec3::unit_z(), FRAC_PI_4);
+        // The wall of radius `0.3` about the line through `(0.3, 0, 0)`
+        // along `y`, through the apex: its tangent plane there, `x = 0`,
+        // meets the cone in the rulings `y = ±z`, the cone's form
+        // indefinite on it.
+        let wall = cylinder(Point3::new(0.3, 0.0, 0.0), Vec3::unit_y(), 0.3);
+        for (x, y) in [(&k, &wall), (&wall, &k)] {
+            let section = match geom_brep::pair_section(
+                x,
+                y,
+                Some(region),
+                None::<geom_core::NoLane>,
+                band(),
+            ) {
+                Ok(geom_brep::SectionRead::Built(section)) => section,
+                other => panic!("{other:?}"),
+            };
+            assert_eq!(section.nodes().len(), 1, "the apex node");
+            assert!(
+                !NodePair::Cone.mints(&section).unwrap(),
+                "the apex is the pierce's"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod apex_rows {
+    #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::super::section_table::SectionTable;
+    use crate::body::Body;
+    use crate::entity::FaceKey;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// A body and one of its faces, on a surface of its own: the table is
+    /// keyed by the faces' surfaces, which these rows hand it.
+    fn face() -> (Body<f64>, FaceKey) {
+        let body = crate::fixtures::ops_genus2(Tol::witness());
+        let f = body.faces().map(|(k, _)| k).next().unwrap();
+        (body, f)
+    }
+
+    /// Two unit walls about `ẑ` and `x̂` through the origin, of one radius:
+    /// their section is the two bisector-plane ellipses, crossing at the
+    /// nodes `(0, ±1, 0)`.
+    fn walls() -> (geom::Surface<f64>, geom::Surface<f64>) {
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let wall = |axis: Vec3<f64>| geom::Surface::Cylinder {
+            frame: geom::Frame::new(o, axis, axis.orthonormal_basis().0.normalize()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        (
+            wall(Vec3::new(0.0, 0.0, 1.0)),
+            wall(Vec3::new(1.0, 0.0, 0.0)),
+        )
+    }
+
+    /// The door's table after reading `sa` of A's face against `sb` of
+    /// B's, where `read` says to.
+    fn table(
+        (a, fa): (&Body<f64>, FaceKey),
+        (b, fb): (&Body<f64>, FaceKey),
+        read: Option<(&geom::Surface<f64>, &geom::Surface<f64>)>,
+    ) -> SectionTable<f64> {
+        let region = geom_brep::ExtentBall::fixture(Point3::new(0.0, 0.0, 0.0), 3.0);
+        let mut reader = SectionTable::reader(None, Some(region), band());
+        if let Some((sa, sb)) = read {
+            let key = |body: &Body<f64>, f| body.get_face(f).unwrap().surface;
+            reader.read((key(a, fa), sa), (key(b, fb), sb));
+        }
+        reader.finish()
+    }
+
+    /// **A pair the table holds no section of reads no apex node, except
+    /// where a glue door never read it** ([`super::apex_node`]): a
+    /// sweep-only door's table reads none, and a pair the value reads
+    /// elsewhere (a sphere centred on a cone's axis, through its apex)
+    /// holds none; both are `None`, the pierce's typed refusal. A door's
+    /// table that never read the pair is a desync. Red against an
+    /// `apex_node` that desyncs on every pair the table does not hold
+    /// (the coaxial ball then desyncs), and against one that reads every
+    /// such pair as `None` (the unread pair then passes).
+    #[test]
+    fn a_pair_read_elsewhere_reads_no_apex_node_and_an_unread_one_desyncs() {
+        let ((a, fa), (b, fb)) = (face(), face());
+        let apex = Point3::new(0.0, 0.0, 0.0);
+        let cone = geom::Surface::Cone {
+            frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(0.4),
+        };
+        let ball = geom::Surface::Sphere {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -0.4), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.4, Tol::witness()),
+        };
+        let ask = |table: &SectionTable<f64>| {
+            super::apex_node(table, ((&a, fa), (&b, fb)), apex, band()).map(|n| n.map(|(_, n)| n))
+        };
+        assert!(
+            matches!(ask(&SectionTable::default()), Ok(None)),
+            "a sweep-only door's table"
+        );
+        let elsewhere = table((&a, fa), (&b, fb), Some((&cone, &ball)));
+        assert!(
+            elsewhere.read_elsewhere((&a, fa), (&b, fb)),
+            "the coaxial pair is read elsewhere"
+        );
+        assert!(matches!(ask(&elsewhere), Ok(None)), "the coaxial pair");
+        assert!(
+            matches!(
+                ask(&table((&a, fa), (&b, fb), None)),
+                Err(crate::boolean::BooleanError::JoinDesync { .. })
+            ),
+            "a door's table that never read the pair"
+        );
+    }
+
+    /// **A carried section's node is the apex's where the site stands at
+    /// it, and none where it stands on an arc** ([`super::apex_node`]);
+    /// **the arc a germ leaving it rides is the one leaving along the ray
+    /// it runs along** ([`super::apex_arc`]), read on the two equal walls'
+    /// nodes, each of whose four rays one arc leaves along: the arc's
+    /// carrier leaves the node along the ray named (its derivative the
+    /// oracle), and a direction between two rays names none. Red against
+    /// an `apex_arc` that takes the ray's line's other ray (the other
+    /// nappe's arc, the ray reversed), against one that reads the ray
+    /// nearest (the bisector then names one), and against an `apex_node`
+    /// that reads a site on an arc as a node.
+    #[test]
+    fn a_node_names_the_arc_leaving_along_the_germs_ray() {
+        let ((a, fa), (b, fb)) = (face(), face());
+        let (wa, wb) = walls();
+        let table = table((&a, fa), (&b, fb), Some((&wa, &wb)));
+        let pair = ((&a, fa), (&b, fb));
+        let lever = geom_core::test_support::fixture_lever(1.0);
+        let on_arc = Point3::new(1.0, 0.0, 1.0);
+        assert!(
+            matches!(super::apex_node(&table, pair, on_arc, band()), Ok(None)),
+            "a site on an arc"
+        );
+        for p in [Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, -1.0, 0.0)] {
+            let (section, n) = super::apex_node(&table, pair, p, band())
+                .unwrap()
+                .unwrap_or_else(|| panic!("{p:?} is a node"));
+            let node = section.nodes()[n];
+            assert!((node.point - p).norm() < 1e-12, "{p:?}: the node read");
+            let rays = node.rays();
+            for (j, ray) in rays.into_iter().enumerate() {
+                let (pick, along) = super::apex_arc((section, n), ray, lever, band()).unwrap();
+                assert!((along - ray).norm() < 1e-12, "{p:?}, ray {j}: its ray");
+                let geom_brep::SectionPick::Component(k) = pick else {
+                    panic!("{p:?}, ray {j}: an arc");
+                };
+                let c = &section.components()[k];
+                let leaves = [(c.span.0, 1.0), (c.span.1, -1.0)]
+                    .into_iter()
+                    .filter(|&(t, _)| (c.carrier.eval(t) - node.point).norm() < 1e-9)
+                    .map(|(t, sign)| (c.carrier.deriv(t) * sign).normalize())
+                    .any(|d| (d - ray).norm() < 1e-9);
+                assert!(leaves, "{p:?}, ray {j}: arc {k} leaves along it");
+            }
+            let between = (rays[0] + rays[1]).normalize();
+            assert!(
+                matches!(
+                    super::apex_arc((section, n), between, lever, band()),
+                    Err(crate::boolean::BooleanError::JoinDesync { .. })
+                ),
+                "{p:?}: a direction between two rays"
+            );
         }
     }
 }

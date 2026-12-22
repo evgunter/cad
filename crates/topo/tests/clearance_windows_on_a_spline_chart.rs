@@ -69,8 +69,8 @@ fn lamina_in<T: AtRestPolicy>(
         .unwrap();
     let span = |w: f64| KnotVector::clamped(vec![0.0, 0.0, w, w], 1).unwrap();
     let net = NurbsSurface::new(
-        Knots::from(span(width)).lift(Real::from_f64),
-        Knots::from(span(1.0)).lift(Real::from_f64),
+        Knots::from(span(width)).fixture_at(Real::from_f64),
+        Knots::from(span(1.0)).fixture_at(Real::from_f64),
         [(0.0, 0.0), (0.0, 1.0), (width, 0.0), (width, 1.0)]
             .into_iter()
             .map(|c| pt(at(c)))

@@ -71,12 +71,12 @@ pub(crate) fn prov() -> Provenance {
 
 /// A certified scaffolding curve for raw-insertion fixtures (M2 PR 3:
 /// the curve arena holds certified `EdgeCurve`s and nothing else): the
-/// canonical self-loop circle at `anchor` — deterministic, honest data,
+/// unit circle stated from `anchor` — deterministic, honest data,
 /// no geometric claims about the fixture's topology (raw fixtures make
 /// no validity promises anyway; the anchor keeps snapshots
 /// per-call-site distinct like the M0 placeholder anchors did).
 pub(crate) fn test_curve(anchor: Point3<f64>, tol: Tol) -> geom_brep::EdgeCurve<f64> {
-    let spec = geom_brep::EdgeCurveSpec::self_loop_circle_at(anchor);
+    let spec = crate::test_support_fixtures::unit_circle_from(anchor);
     geom_brep::EdgeCurve::certify(
         spec,
         anchor,
@@ -1468,7 +1468,7 @@ pub(crate) fn bowed_patch() -> geom::NurbsSurface<f64> {
 /// the RUN's tolerance — the smallest subject that reaches the
 /// offset-fit door — read at `T`.
 pub(crate) fn bowed_offset_approx<T: geom_core::Real>() -> geom::ApproxSurface<T> {
-    geom::ApproxSurface::new(bowed_offset_fitted().surface().spec_at(T::from_f64))
+    bowed_offset_fitted().surface().fixture_at(T::from_f64)
 }
 
 /// The bowed patch's offset as the fit door hands it back, with the

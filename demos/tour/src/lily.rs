@@ -1002,6 +1002,11 @@ pub fn leaf_a_plan() -> Plan {
 pub const LEAF_STATIONS: usize = 9;
 /// Every blade's skin fit degree along the path, swept and lofted alike.
 const BLADE_V_DEGREE: usize = 3;
+
+/// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`), where
+/// wall 8's union stops at its result's volume at ε 1e-12.
+const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
+
 /// Stations along the LOFTED long leaf. More than the swept blades
 /// use, because a loft's stations carry the taper and the roll as well
 /// as the spine: the skin interpolates the sections it is given and
@@ -2481,12 +2486,15 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    of the section's pcurve, which a rung's narrower pad never
     //    narrows
     //    (`work/ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span.md`).
-    //    At 1e-6 wall 2 stops the probes before this one.
     //
-    //    At 1e-12 the torus × spline section marches and the join mints
-    //    its edge, whose at-rest certificate escalates on the leaf wall's
-    //    image of the arc (`Escalated { check: PlaneNurbsHullValue }`)
-    //    (`work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung.md`).
+    //    At 1e-12 the torus × spline section marches, the join mints its
+    //    edge and certifies it on the leaf wall's image of the arc, and
+    //    the union is built. Its result gate then stops at the volume: a
+    //    leaf wall's face lies under a trim image of more knot spans than
+    //    the trimmed lane measures a face under (`TRIM_IMAGE_SPANS`,
+    //    `VolumeUncomputable { QuadratureUnsupported }`), since a face's
+    //    first round runs whatever it costs
+    //    (`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`).
     let wall8 = "grow the long leaf out of the stem (its NURBS walls through the \
                  lower stem's torus wall)";
     if <S as pncad::geom_core::Real>::NAME == <f64 as pncad::geom_core::Real>::NAME
@@ -2538,23 +2546,39 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
                     _ => false,
                 };
                 match e {
-                    // At 1e-12, the minted section edge's at-rest certificate
-                    // on the leaf wall's image of the arc.
+                    // At 1e-12, the result's volume, on a leaf wall's face
+                    // under a trim image past the trimmed lane's span
+                    // limit.
+                    BooleanError::ResultInvalid { findings } => {
+                        use pncad::geom_brep::PropsError;
+                        use pncad::topo::{MassPropsError, ValidationError};
+                        marches
+                            && tol.eps() <= 1e-12
+                            && findings.as_slice().iter().all(|finding| {
+                                matches!(
+                                    finding,
+                                    ValidationError::VolumeUncomputable {
+                                        source: MassPropsError::Face {
+                                            source: PropsError::QuadratureUnsupported { what },
+                                            ..
+                                        },
+                                        ..
+                                    } if what.contains(SPAN_LIMIT)
+                                )
+                            })
+                    }
+                    // At 1e-6, the minted section edge's chart tube.
                     BooleanError::Join(join) => {
                         use pncad::geom_brep::{CertCheck, CertifyError};
                         use pncad::topo::{EulerOpError, JoinError};
-                        marches
-                            && tol.eps() <= 1e-12
-                            && matches!(
-                                join.error(),
-                                JoinError::Euler(EulerOpError::DescriptionUncertified {
-                                    error: CertifyError::Escalated {
-                                        check: CertCheck::PlaneNurbsHullValue,
-                                        ..
-                                    },
-                                    ..
-                                })
-                            )
+                        let JoinError::Euler(EulerOpError::DescriptionUncertified {
+                            error: CertifyError::Escalated { check, .. },
+                            ..
+                        }) = join.error()
+                        else {
+                            return false;
+                        };
+                        marches && tol.eps() == 1e-6 && *check == CertCheck::TransversalityTube
                     }
                     // PINNED, not wanted: a scalar handed no march lane (the
                     // K sweep's) reads the ridge wall's section one refusal

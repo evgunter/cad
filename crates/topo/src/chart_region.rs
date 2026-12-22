@@ -499,7 +499,7 @@ impl ChartRegionError {
                 what,
             } => write!(
                 f,
-                "chart-region: face {face:?} half-edge {half_edge:?} is outside the \
+                "chart-region: face {face} half-edge {half_edge} is outside the \
                  planar trim inventory ({what}) — the area test is exact on straight \
                  chart segments and refuses typed beyond them. Re-mint the pcurve \
                  as a straight chart segment where the geometry admits one, or read \
@@ -526,7 +526,7 @@ impl ChartRegionError {
             }
             Self::MissingCache { half_edge } => write!(
                 f,
-                "chart-region: half-edge {half_edge:?} has no stored pcurve cache on \
+                "chart-region: half-edge {half_edge} has no stored pcurve cache on \
                  a minting chart — complete the body's rows (finish it) before region \
                  queries"
             ),
@@ -580,14 +580,14 @@ impl ChartRegionError {
                 vertices,
             } => write!(
                 f,
-                "chart-region: loop {loop:?} of face {face:?} images to {vertices} straight \
+                "chart-region: loop {loop} of face {face} images to {vertices} straight \
                  chart segment(s), too few to bound a polygon the area test reads. Repair \
                  the loop so its chart image is three or more straight segments, or \
                  drop its rows for the finish to derive again"
             ),
             Self::DegenerateLoop { face, r#loop } => write!(
                 f,
-                "chart-region: loop {loop:?} of face {face:?} has no definite chart \
+                "chart-region: loop {loop} of face {face} has no definite chart \
                  orientation (degenerate polygon at this ε). Repair the loop so its \
                  chart image encloses area — collapsed or collinear runs are the \
                  usual cause — or drop its rows for the finish to derive again"
@@ -637,7 +637,7 @@ impl ChartRegionError {
             ),
             Self::PendingFace { face } => write!(
                 f,
-                "chart-region: face {face:?}: {}. {}",
+                "chart-region: face {face}: {}. {}",
                 geom_brep::PENDING_SURFACE,
                 crate::pcurves::PLACEHOLDER_RECOURSE
             ),
@@ -2002,6 +2002,10 @@ fn window_mid<T: Decide + Bounds>(uv: &FaceUv<T>) -> T {
 /// band — a nearly-full wrap is neither a band nor a general window
 /// and must not be silently classified as either.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cylinder wrap read forward: spliced where it reads a span, superseded where the answer comes from the other way round"
+)]
 pub(crate) fn wrap_band<T: Decide + Bounds>(
     outer: &[Point2<T>],
     radius: T,
@@ -5947,8 +5951,8 @@ mod inf_arms {
         ];
         Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(kv.clone()).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv.clone()).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 4],
             )
@@ -5974,8 +5978,8 @@ mod inf_arms {
         ];
         Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 6],
             )
@@ -6147,8 +6151,8 @@ mod inf_arms {
         ];
         let s: Surface<f64> = Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 6],
             )
@@ -6227,8 +6231,8 @@ mod inf_arms {
         }
         let s: Surface<f64> = Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 8],
             )
@@ -6432,8 +6436,8 @@ mod inf_arms_interval {
         ];
         let s: Surface<Interval> = Surface::Nurbs(Arc::new(
             NurbsSurface::new(
-                geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+                geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 control,
                 vec![geom_core::Real::one(); 6],
             )

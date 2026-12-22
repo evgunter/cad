@@ -50,7 +50,7 @@
 //!   enclosure of one. The doors refute only a box whose bracket of
 //!   `v·v − 1` excludes zero; a point box of a rounded unit vector, which
 //!   encloses none, usually passes that test, so a caller lifting an
-//!   `f64` direction lifts it as a direction ([`UnitVec3::map_scalar`]),
+//!   `f64` direction lifts it as a direction (`UnitVec3`'s walk),
 //!   never entry by entry.
 //! - [`UnitVec3::checked`] — that measurement for a vector whose
 //!   construction has no door of its own (a frame squared into bare
@@ -73,14 +73,14 @@
 //! holds it, as for a frame ([`RigidMotion`](super::RigidMotion)'s
 //! "Crossing scalars"): its point value, down to `f64` as an axis of
 //! its frame ([`RigidMotion::point_value`](super::RigidMotion::point_value)),
-//! and its enclosure, to `Interval` ([`UnitVec3::map_scalar`]): from
+//! and its enclosure, to `Interval` (`UnitVec3`'s walk): from
 //! `Interval` the direction itself, from `Dual` or `Sym` over an
 //! enclosure each component's bracket, and from `f64` the unit vector
 //! nearest the stored one, `v/|v|`, enclosed component by component with
 //! no decision ([`Real::enclose_unit`], which
 //! normalizes the one column directly, not through a frame). No read
 //! carries a direction into `Dual` or `Sym` from another scalar's lane:
-//! [`UnitVec3::map_scalar`] across witness
+//! `UnitVec3`'s walk across witness
 //! kinds into any target but `Interval` fails a debug assertion, and a
 //! release build answers the direction poisoned.
 //!
@@ -469,30 +469,28 @@ impl<T: Real> UnitVec3<T> {
         Self(v.normalize())
     }
 
-    /// **This direction at another scalar**, `f` a lift that keeps each
-    /// component's point: carried as it is between two scalars of one
+    /// **A test's fixture direction built at `U`**, every component
+    /// through `f`, by the walk [`MapScalar`](crate::scalar_map::MapScalar)
+    /// takes: test builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(self, f: impl Fn(T) -> U) -> UnitVec3<U> {
+        self.walk_by(f)
+    }
+
+    /// **This direction at another scalar** (its record map's walk), `f`
+    /// a lift that keeps each component's point: carried as it is between
+    /// two scalars of one
     /// [`Witness`](crate::Witness) kind, and from `f64` to `Interval`
     /// the unit vector nearest the stored one, enclosed
     /// ([`Real::enclose_unit`]). Across kinds into any other target there
     /// is no read (the module docs): it fails a debug assertion, and a
     /// release build answers the direction poisoned.
     #[must_use]
-    pub fn map_scalar<U: Real>(self, f: impl Fn(T) -> U) -> UnitVec3<U> {
+    pub(crate) fn walk_by<U: Real>(self, f: impl Fn(T) -> U) -> UnitVec3<U> {
         let v = self.0.map(f);
-        if T::WITNESS == U::WITNESS {
-            UnitVec3(v)
-        } else {
-            match U::enclose_unit([v.x, v.y, v.z]) {
-                Some([x, y, z]) => UnitVec3(Vec3::new(x, y, z)),
-                None => {
-                    debug_assert!(
-                        false,
-                        "no read carries a direction into a lane: the target is not a plain enclosure"
-                    );
-                    UnitVec3(Vec3::new(crate::poison(), crate::poison(), crate::poison()))
-                }
-            }
-        }
+        let [x, y, z] = walked_unit::<T, U>([v.x, v.y, v.z]);
+        UnitVec3(Vec3::new(x, y, z))
     }
 
     /// The exact `x̂`, unit as its literal bits at every scalar that
@@ -902,7 +900,7 @@ impl UnitVec3<f64> {
     /// to rounding keeps every bit, so a reading pinned to the stated
     /// bits reads them, where [`UnitVec3::squared`] would move the last
     /// place. A direction the type then carries to another scalar goes
-    /// through [`UnitVec3::map_scalar`]: the polar unit enclosure at
+    /// through `UnitVec3`'s walk: the polar unit enclosure at
     /// `Interval`, poison into a lane.
     #[must_use]
     pub fn stated(v: Vec3<f64>) -> Option<Self> {
@@ -921,6 +919,42 @@ impl<T: Real> Neg for UnitVec3<T> {
     fn neg(self) -> Self {
         Self(-self.0)
     }
+}
+
+impl UnitVec3<f64> {
+    /// **This direction with each `−0` component read `+0`**
+    /// ([`crate::fold_signed_zero`]): the same direction at `f64`, for a
+    /// reader that compares bits. It moves no value.
+    #[must_use]
+    pub fn signed_zeros_folded(self) -> Self {
+        UnitVec3(self.0.map(crate::fold_signed_zero))
+    }
+}
+
+/// **A unit witness's components walked from `T` to `U`**, `c` each
+/// component's image under the walk: the one home of the witness-kind
+/// branch every unit's record map takes (this type's, and
+/// [`UnitVec2`](super::UnitVec2)'s with its third component zero).
+/// Carried as they are between two scalars of one
+/// [`Witness`](crate::Witness) kind; from `f64` to `Interval` the unit
+/// nearest the stored one, enclosed ([`Real::enclose_unit`]), the box
+/// [`UnitVec2::lifted`](super::UnitVec2::lifted) also gives. No walk a
+/// caller outside this crate can name crosses into any other target (a
+/// direction has no `f64` shadow at an enclosure,
+/// [`crate::scalar_map::HoldsNoDirection`]); one that did would be a
+/// kernel defect: it fails a debug assertion, and a release build
+/// answers the direction poisoned.
+pub(in crate::linalg) fn walked_unit<T: Real, U: Real>(c: [U; 3]) -> [U; 3] {
+    if T::WITNESS == U::WITNESS {
+        return c;
+    }
+    U::enclose_unit(c).unwrap_or_else(|| {
+        debug_assert!(
+            false,
+            "no read carries a direction into a lane: the target is not a plain enclosure"
+        );
+        [crate::poison(), crate::poison(), crate::poison()]
+    })
 }
 
 #[cfg(test)]
@@ -1599,6 +1633,7 @@ mod stated_rows {
     use crate::dual::Dual64;
     use crate::interval::Interval;
     use crate::real::{Bounds, Real};
+    use geom_core::scalar_map::Included as _;
 
     fn bits(v: Vec3<f64>) -> [u64; 3] {
         [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()]
@@ -1671,7 +1706,7 @@ mod stated_rows {
         // stated direction, which a point box of its entries is not.
         let iv = UnitVec3::stated(v)
             .unwrap()
-            .map_scalar(Interval::from_f64)
+            .included::<geom_core::Interval>()
             .get();
         let got = UnitVec3::checked(iv).get();
         assert!(
@@ -1769,18 +1804,18 @@ mod stated_rows {
     #[test]
     fn a_stated_direction_lifts_to_its_enclosure_and_within_its_kind() {
         let v = UnitVec3::stated(Vec3::new(0.6, 0.8, 0.0)).unwrap();
-        let at = v.map_scalar(Interval::from_f64).get();
+        let at = v.included::<geom_core::Interval>().get();
         for (e, x) in [(at.x, 0.6), (at.y, 0.8), (at.z, 0.0)] {
             assert!(e.lo() <= x && x <= e.hi(), "the enclosure holds {x}: {e:?}");
         }
-        let kept = v.map_scalar(|x: f64| x).get();
+        let kept = v.fixture_at(|x: f64| x).get();
         assert_eq!(bits(kept), bits(v.get()), "f64 to f64, as it is");
         let lane = UnitVec3::checked(Vec3::new(
             Dual64::constant(0.6),
             Dual64::constant(0.8),
             Dual64::constant(0.0),
         ));
-        let same = lane.map_scalar(|x: Dual64| x).get();
+        let same = lane.fixture_at(|x: Dual64| x).get();
         assert!(
             same.x.value == 0.6 && same.y.value == 0.8,
             "Dual to Dual, as it is"
@@ -1796,8 +1831,8 @@ mod stated_rows {
     #[should_panic(expected = "no read carries a direction into a lane")]
     fn a_stated_direction_does_not_lift_into_another_kinds_lane() {
         let v = UnitVec3::stated(Vec3::new(0.6, 0.8, 0.0)).unwrap();
-        let constant = v.map_scalar(Dual64::constant).get();
+        let constant = v.fixture_at(Dual64::constant).get();
         assert!(constant.x.value == 0.6 && constant.x.deriv == 0.0);
-        let _ = v.map_scalar(|x| crate::dual::Dual::<Interval>::constant(Interval::from_f64(x)));
+        let _ = v.fixture_at(|x| crate::dual::Dual::<Interval>::constant(Interval::from_f64(x)));
     }
 }

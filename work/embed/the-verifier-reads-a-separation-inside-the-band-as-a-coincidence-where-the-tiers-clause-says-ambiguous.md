@@ -2,7 +2,8 @@
 id: the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous
 kind: unit
 title: Whether a shallow wedge passes the embedding question depends on its pose, because between two faces that share an edge a pair of cells off the edge is read by distance, which refuses or convicts where only the angle's reading may speak
-status: dispatched
+status: closed
+closed: 2026-12-15
 opened: 2026-11-22
 priority: P1
 cost: H
@@ -206,3 +207,7 @@ Filed with the unit: a real crossing between faces that meet is refused
 without a witness (Ev was told on PR 7994); whether a reading that is
 not distance's can point at it, such as a certified change of side away
 from the shared cell, is a design row.
+
+## Closed
+
+Landed with PR 8359 (`embed/wedge-clears`), merged 2026-12-15 (`a9b26d2807`) after its review (`docs/second-reviewer-log/rows/PR-8359.md`). Between faces that share an edge, a distance between their cells only clears, and a crossing is shown by its change of side. The row was left `dispatched` at the merge; it is closed here, 2026-12-20.

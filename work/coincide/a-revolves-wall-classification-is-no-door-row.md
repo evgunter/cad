@@ -15,3 +15,20 @@ Found by INTENT stage 6 PR B's review (probe `r2_probe_split_bore`, adopted as `
 The consequence: a bore wall reading `bore` at one end and `bore2` (a second variable of equal value) at the other is a cylinder of radius `bore` while the values agree, and a cone once `bore2` moves. The kernel's carrier-pair verdict (`topo::boolean::carrier_pair_decided`) reads that cylinder at `Sym` and proves the bore against a shaft of radius `bore`. It proves it only when the first end reads `bore` (`shaft_and_bearing::split_bore(true)`), and not with the ends swapped. The door's own two-cylinder reading (`coincide/replay.rs` `one_cylinder`) asks every rim of each wall to be its radius, so it does not prove either order. The kernel verdict's proof is still accepted beside it.
 
 **Done when** the revolve's value-decided wall kinds (`LineRadial`, `LineAxial`, `ArcCenter`) are door rows of the revolve node, or the `Sym` carrier carries both ends of the leg so a verdict reading it sees the second variable. Either way, `split_bore(true)`'s bore rows stop proving, and the pin above flips to unproven in both orders.
+
+## Evidence (2026-12-21, `the-door-names-its-residual`)
+
+The hole reaches the door's recourse too. On two revolves whose walls
+are each typed by two literal meridian coordinates of equal value
+(`revolves_on_one_axis`, the wall rows of `shaft_and_bearing` and the
+stacked bushing), the wall pair's deciding margin is the difference of
+the two cylinders' radii, each its wall's one end alone, so it reads as
+a difference of two symbols, one per ring. Offered as "make the slot
+reading one read the other", that edit would prove the row only through
+this hole: move either ring's other end and the wall is a cone. So
+`coincide::replay::prove_row` offers the one-variable edit only where
+no cylinder component is left, and these wall rows keep
+`OneConstruction` with the radius component's words ("read one Length
+for both radii, at both ends of each wall"). Once the classification
+is a door row, or the `Sym` carrier carries both ends, the margin
+would hold all four coordinates and the withholding could be revisited.

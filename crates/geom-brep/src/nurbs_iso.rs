@@ -300,9 +300,12 @@ impl<T: Real> core::fmt::Display for IsoRowError<T> {
                 };
                 write!(
                     f,
-                    "iso_boundary_row: {name} = {at:?} is interior to the chart's {name} domain \
-                     {domain:?} — only a boundary row has a domain-end float to re-state the \
-                     description at"
+                    "iso_boundary_row: {name} = {at} is interior to the chart's {name} domain \
+                     [{lo}, {hi}] — only a boundary row has a domain-end float to re-state the \
+                     description at",
+                    at = geom_core::prose::computed(at, geom_core::Dimension::Dimensionless),
+                    lo = geom_core::Readable(domain.0),
+                    hi = geom_core::Readable(domain.1),
                 )
             }
             Self::Structure { source } => write!(
@@ -318,9 +321,10 @@ impl<T: Real> core::fmt::Display for IsoRowError<T> {
                 .fmt(f),
             Self::WeightsNotSeparable { control_counts } => write!(
                 f,
-                "interior_iso_u: the {control_counts:?} weight net varies along both u and v, \
+                "interior_iso_u: the ({}, {}) weight net varies along both u and v, \
                  so the collapsed row's weights are computed rather than structure and no \
-                 carrier can share its rational space"
+                 carrier can share its rational space",
+                control_counts.0, control_counts.1
             ),
         }
     }
@@ -438,8 +442,8 @@ mod tests {
             .map(|p| p.map(geom_core::Dual64::constant))
             .collect();
         let dual = NurbsSurface::new(
-            geom_core::spline::Knots::from(ku).lift(geom_core::Real::from_f64),
-            geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+            geom_core::spline::Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+            geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
             control,
             vec![geom_core::Real::one(); 6],
         )
@@ -464,8 +468,8 @@ mod tests {
         let c = Dual64::constant;
         let w = Dual64::variable(0.6);
         let dual = NurbsSurface::new(
-            geom_core::spline::Knots::from(s.knots_u_f64_interim().clone()).lift(c),
-            geom_core::spline::Knots::from(s.knots_v_f64_interim().clone()).lift(c),
+            geom_core::spline::Knots::from(s.knots_u_f64_interim().clone()).fixture_at(c),
+            geom_core::spline::Knots::from(s.knots_v_f64_interim().clone()).fixture_at(c),
             s.control().iter().map(|p| p.map(c)).collect(),
             vec![c(1.0), c(1.0), w, w, c(1.0), c(1.0)],
         )
@@ -701,7 +705,7 @@ mod tests {
         let value = iso_boundary_row(&s, ChartAxis::U, 1e-4, band).map(|_| ());
         let invalid = iso_boundary_row(&s, ChartAxis::U, f64::NAN, band).map(|_| ());
         let enclosure = iso_boundary_row(
-            &s.map_scalar(<geom_core::Interval as Real>::from_f64),
+            &s.fixture_at(<geom_core::Interval as Real>::from_f64),
             ChartAxis::U,
             geom_core::Interval::from_bounds(-1e-4, 1e-4),
             band,

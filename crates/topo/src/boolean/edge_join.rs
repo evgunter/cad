@@ -1160,10 +1160,7 @@ pub(super) fn join_stage<T: Decide + crate::props::AtRestPolicy>(
 /// or a join's) drops the killed edges' ([`record_killed_lineage`]).
 pub(crate) fn split_records<T: Real>(body: &Body<T>) -> BTreeMap<EdgeKey, EdgeKey> {
     body.edges()
-        .filter_map(|(e, _)| match body.edge_provenance_of(e) {
-            Some(crate::provenance::Provenance::SplitEdge { edge }) => Some((e, *edge)),
-            _ => None,
-        })
+        .filter_map(|(e, _)| Some((e, body.split_parent(e)?)))
         .collect()
 }
 
@@ -1777,7 +1774,7 @@ mod crease {
                 .unwrap();
         let upper = geom::Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
-                geom_core::spline::Knots::from(kv).lift(c),
+                geom_core::spline::Knots::from(kv).fixture_at(c),
                 vec![
                     p3(1.0, 0.0),
                     p3(1.0, 1.0),

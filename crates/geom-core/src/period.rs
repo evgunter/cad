@@ -529,6 +529,10 @@ impl<T: Decide> Period<T> {
     /// [`Period::times`] of the one count to each. `None` where `near`
     /// reads NaN.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
+    )]
     pub fn near_turns(self, t: T, reference: T) -> Option<i32> {
         crate::k_stats::unlogged("F31", || {
             match self.decide(
@@ -678,6 +682,10 @@ impl<T: Decide> Period<T> {
     /// # Errors
     ///
     /// Any other [`TurnUndecided`].
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether a turn is not over: an undecided turn not over at its sup supersedes the reading, else the turn's run is spliced"
+    )]
     pub fn not_over<R: TurnRate<T>>(
         self,
         rows: TurnRows<R::Straddle>,

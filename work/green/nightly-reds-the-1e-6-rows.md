@@ -23,7 +23,7 @@ From nightly 43371638371 (main `e36675c1`, 2026-11-13), each leg's junit read wh
 - `a_vertex_piercing_a_lens_wall::a_vertex_piercing_a_lens_wall_mints_its_ring_and_reaches_the_chords_certificate` (new on 11-13)
 - `band_strip_mouth_cups::a_cups_mouth_a_hair_across_the_trimline_crosses_and_one_inside_goes`
 - `germ_plane_torus_frame::a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name`
-- `m5_s11_concave_sense::loft_concave_arc_walls_face_out_and_a_flip_is_invisible_below`
+- `m5_s11_concave_sense::loft_concave_arc_walls_face_out_and_a_flip_is_refused_at_the_sense_gate`
 - `near_tangent_pierce_poses::near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed`
 - `parallel_cylinder_join::one_face_walls_read_their_axes_as_an_angle` and `::seams_lying_on_the_walls_read_the_axes_across_the_region` (both `OK BAD`: a built body with a wrong volume)
 - `tilted_sphere_pair::a_section_passing_near_a_pole_builds_and_one_through_it_refuses_typed`

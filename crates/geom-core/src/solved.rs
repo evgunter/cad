@@ -484,6 +484,49 @@ impl<T> NetLift<'_, T> {
     }
 }
 
+impl<T: crate::Real> NetLift<'_, T> {
+    /// **A fitted net's knots entered at `T`**: each breakpoint its
+    /// [`Self::enter`], the structure carried. A fit's knots are computed
+    /// numbers, and `from_computed` at a certifying scalar keeps a point
+    /// a point, so the structure stays the values' value channel. The
+    /// entry's one crossing of held knots: it is no record walk, so no
+    /// other record enters `T` by it:
+    ///
+    /// ```compile_fail,E0277
+    /// use geom_core::scalar_map::MapScalar;
+    /// use geom_core::solved::{admit_net, NetLift};
+    /// use geom_core::test_support::TestCertificate;
+    /// let _ = admit_net(&0.5_f64, |c: &f64, lift: &NetLift<'_, geom_core::Interval>| {
+    ///     Ok::<_, ()>(geom_core::Point3::new(*c, *c, *c).walked(lift))
+    /// }, |_| Ok(TestCertificate::bounding(0.25)));
+    /// ```
+    ///
+    /// while a net's knots enter by it:
+    ///
+    /// ```
+    /// use geom_core::solved::{admit_net, NetLift};
+    /// use geom_core::spline::Knots;
+    /// use geom_core::test_support::TestCertificate;
+    /// let k = Knots::from(geom_core::KnotVector::unit_segment(core::num::NonZeroUsize::MIN));
+    /// let admitted = admit_net(&k, |k: &Knots<f64>, lift: &NetLift<'_, geom_core::Interval>| {
+    ///     Ok::<_, ()>(lift.knots(k))
+    /// }, |_| Ok(TestCertificate::bounding(0.25)));
+    /// assert!(admitted.is_ok());
+    /// ```
+    #[must_use]
+    pub fn knots(&self, knots: &crate::spline::Knots<f64>) -> crate::spline::Knots<T> {
+        knots.carried(|x| self.enter(x))
+    }
+
+    /// **A fitted net's weights entered at `T`**, each its
+    /// [`Self::enter`], the `f64` channel carried: a positive point
+    /// entered is a positive point, so the certification holds.
+    #[must_use]
+    pub fn weights(&self, weights: &crate::spline::Weights<f64>) -> crate::spline::Weights<T> {
+        weights.carried(|x| self.enter(x))
+    }
+}
+
 /// **The one entry a fitted net enters `T` by** (the crate README,
 /// DL5.2: a fitted image is a proposal, `f64` by type until the door of
 /// the check that admits it). `enter` builds the net at `T` from the

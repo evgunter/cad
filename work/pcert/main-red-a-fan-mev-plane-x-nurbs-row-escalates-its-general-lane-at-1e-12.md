@@ -50,3 +50,13 @@ row's findings change, which is this row's fix either way it decides.
 
     CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p topo --lib \
       -E 'test(a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it)'
+
+## The pin's finding under the one image function (PR 7537)
+
+The split circle's pcurve on the pillow's wall is `carrier_image`'s
+since PR 7537, so at 1e-12 the pass no longer escalates the `General`
+lane's hull: the image's chain stops at its cap short of the image's own
+tolerance (a sixteenth of ε, which `f64` does not resolve on this wall),
+and the finding is `Certify { FittedCertificate { limb: Some(ImageMiss) } }`
+on the same half-edge, still ahead of `Unminted { face: 1v1 }`. The pin
+reads that finding. The row's question above is unchanged.

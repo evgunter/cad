@@ -2,12 +2,14 @@
 id: two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk
 kind: issue
 title: Two faces that share nothing and stand 52ε apart across a 5.2e-8 m arc are parted by no cell the walk reaches, so a valid filleted corner refuses on the depth budget
-status: parked
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 refs: [nested-tori-a-thin-gap-apart-spend-the-pair-budget-on-box-distance, a-corner-of-one-face-whose-edges-meet-at-a-straight-angle-is-read-at-first-order-and-never-decided]
-blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs]
+branch: embed/share-nothing-parts
+closed: 2026-12-20
+pr: 9629
 ---
 
 
@@ -123,3 +125,67 @@ Two faces share nothing, and their nearest vertices stand 1e-8 to 3e-7 m apart (
 - `sweep` `band_one_cycle_members::a_cup_with_a_handle_and_a_u_tube_refuse_wholly_inside`: Depth Plane/Plane
 - `sweep` `bool6r1_probes::the_two_section_slab_margin_is_the_step_itself`: Pairs Nurbs/Nurbs
 - `topo` `a_doubled_line_does_not_revert::bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds`: Pairs Plane/Plane
+
+## Unparked (2026-12-20, EMBED orchestrator)
+
+The part reading landed with PR 8408 (`a2e32723fa`). The remedy above is now dispatchable as a unit: ask the part reading of a pair that shares nothing when the walk ends on its depth budget, with the step that excludes an intersection curve interior to both faces.
+
+## 2026-12-20: the cause is 9v1's window, not the walk's depth
+
+From `embed/share-nothing-parts` (main `faae27bf1b`, gate `test` env,
+`f64`, ε = 1e-9).
+
+- **Reproduced on main.** `Budget { Depth 40, 6v1, 9v1 }`, both fillet
+  orders: the door takes 905 ms, the pair alone 372 ms.
+- **The part reading clears the pair.** `part_distance::ask` takes an
+  empty shared set on main. Asked of the pair, it reads every part of
+  both faces clear in 22–78 ms.
+- **Every refusing cell of `9v1` lies off the face.** The face spans
+  `u ∈ [0, π/2]`; its walk window was the whole turn. The cells past
+  `π/2` abut the ruling `21v1`, so the region reader's ball test keeps
+  them undecided. They hold the carrier below `z = 0.9`, which meets
+  `6v1`'s plane.
+- **Dropping those cells alone parts the body.** With a probe deciding
+  `9v1`'s cells at `u ≥ π/2` outside, main's own walk reads the whole
+  8-face body Embedded in 587 ms. The 1 mm cells part by box `z`: `6v1`
+  lies at `z ≤ 0.9 − 52ε` and `9v1` at `z ≥ 0.9`. Depth spread over
+  both faces was not the cause.
+- **Why the window was the whole turn.** `bounded_side_loops`
+  (`crates/topo/src/cover.rs`) signs the loop's chart area only where
+  every image is straight. `9v1` is bounded by the ellipse `8v3`, a
+  harmonic image with a cosine term in `v`, so the cylinder fell back
+  to its whole turn.
+- **The fix.** `bounded_side_loops` encloses the loop's signed chart
+  area over curved harmonic images too: each is cut into pieces whose
+  ends join the polygon, and each piece adds a bound on the area
+  between it and its chord (`curved_piece_slack`). The side is decided
+  where that range keeps its sign against the face's sense, and a face
+  undecided or on its complement keeps the whole turn. `9v1` reads as
+  its loop's bounded side and takes its loop's span. The witness's pin
+  now reads the whole body Embedded in both orders.
+- **The class.** The 8 tests that held the 49 share-nothing `Depth`
+  pairs of the second measurement were run again on main `faae27bf1b`,
+  before the fix: 5413 share-nothing pairs asked alone. The instrument
+  is a probe hook in `clearance::embedded`, not committed (the second
+  measurement's count hook, ported: each pair of the scope's faces
+  sharing no vertex asked alone through the door's sweep with the
+  door's verifier, and `part_distance::ask` logged for each candidate).
+  - 741 read Violated on that main, and the parts read Sliver for every
+    one of them. The second measurement's hook at main `5891164cbd` read
+    49 pairs of these tests `Depth { 40 }`; this run did not match its
+    pairs to that list one by one.
+  - 2 end on `Depth`, in the roof folded across a block's corner,
+    which is built to cross.
+  - 4 end on `Pairs`: the two hollows of
+    `a_cone_cavitys_cap_holds_across_its_hyperbola`, valid bodies.
+    Every part is clear in 9–26 ms, while the walk spends 88–92 s per
+    pair alone. Their cone is bounded by spline hyperbolas:
+    `work/embedwalk/the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds.md`.
+  - The tour walk (48 of 85 bodies; it stalled building the teapot at
+    dev opt 1): all Embedded, and no share-nothing pair fails.
+
+**Closed by PR 9629.** The witness body reads Embedded in both fillet
+orders. What remains of the class is EMBEDWALK's: the hollows
+(`work/embedwalk/the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds.md`)
+and the cone's whole-turn window
+(`work/embedwalk/a-cone-faces-walk-window-is-its-whole-turn.md`).

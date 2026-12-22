@@ -61,3 +61,14 @@ Read on `oneround/sector-departure` after merging `oneround/ev-sector-bound` at 
   - `splitting::rules::edge_wedge` reads the turn lever's `edge_wedge_reach(.., band).bounds()` for `classify_dihedral` and `folded_lever_arm`. It sits beside the departure unit's star corner, whose arm is a `CornerArm` over `geom_brep::EdgeReach`.
   - Tier 3 likewise reads the turn lever's wedge reach in checks 2 and 4 (`validate.rs`, `crate::WedgeReach`) and the departure unit's `WedgeSide` in its pinch corners.
   - The base's `validate::decide_at_lever` and `decide_agreed` (the turn lever's doc for them points at `decide_at_reach`) are gone in the departure unit. `validate::decide_levered` and `tied_vertex::read_tie` call `geom_brep::decide_at_lever`.
+
+## 2026-12-05: one agreement, two rules for a Zero at one length
+
+Named by the link's departure unit (`the-links-cone-takes-the-departure-record`), which routes a cone of directions' readings through the one agreement, `geom_brep::settle_at_bounds` (the both-bounds door's own `decide_at_lever_off` now one of its callers). Each caller decides a reading at one length by its own rule, and two rules for a Zero now share the agreement:
+
+- **The gap rule** (`decide_at_lever_off`, a reading taken off the point it stands for by up to `gap`): a reading `m` stands as Zero only where `m − gap` and `m + gap` both read Zero.
+- **The slack rule** (`topo::link::metric::settle_reported`, a link's reading over its tie and its charged first-order residue): a Zero stands as the band reads `m`; only a definite sign is moved by the slack and re-read.
+
+They differ on every reading the band decides Zero within the slack (or gap) of the band's zero edge: the gap rule refuses it, the slack rule keeps it. The link keeps the slack rule (its tie is itself a decided coincidence, `metric::Reading`'s stated reason for a slack); taking the gap rule there is a change to what a link's Zero means, which wants its own measurement and its own unit. One rule for a Zero at one length is this row's.
+
+The slack rule's Zero is not always a decided coincidence. Under `topo::link::metric::Reading::charged` the slack is a first-order residue charged one order down, and no coincidence was decided there; a Zero the band reads within that slack still stands as Zero. Four sites act on a Zero read under a slack: `link::on_ray` (and `Cone::closes`, which counts bounds on bounds by it), `rest::kept_bound`, `Sector::place`'s `Place::Bound`, and `second_order::kind` (a pinch's or a lying line's gap read Zero). Unifying the Zero rule decides what each of them may take a Zero for (the review of PR 8333, row R5, prints both rules on one reading).
