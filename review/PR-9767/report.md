@@ -12,9 +12,9 @@ No other review of this PR was fetched, checked out, read or glimpsed.
 
 The door itself held up under everything I ran at it: in valid bodies I found
 no `Two` without a point of the face past the band, no inside point minted
-outside its face (127 faces, 0 bad points), and every mutant I planted in the
-unsound direction went red. What stops the merge is around the door, not in
-it:
+outside its face (127 faces, 0 bad points), and the mutants I planted in the
+verdict and the inside-point mint went red (two in the tilt's sphere and cone
+arms survive, m7). What stops the merge is around the door, not in it:
 
 - the required hosted run on this head is red on the PR's own files and rows
   (M2, M3); its lint job stopped before gates, rustfmt, clippy and rustdoc
