@@ -2,10 +2,11 @@
 id: a-clearance-assertion-re-evaluates-the-whole-document-on-every-edit
 kind: issue
 title: a document holding one clearance assertion is evaluated whole again in interval arithmetic after every edit, which stalls the browser build and makes one viewer test take 16 minutes
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P2
 cost: M
+branch: ux/certify-cone
 ---
 
 ## Finding
