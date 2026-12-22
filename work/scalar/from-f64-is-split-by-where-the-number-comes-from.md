@@ -11,7 +11,7 @@ cost: H
 parent: from-computed-claims-a-zero-tangent-at-a-dual
 ---
 
-The rule is `crates/geom-core/README.md`, "Reading a bracket where nothing certifies" (DL5.2, DL5.3), ratified by Ev on PR 7155. The site counts below are two designers' readings (`work/scalar/log.md`, 2026-11-20), mostly not traced to consumers: re-measure before building on one.
+The rule is `crates/geom-core/README.md`, "Numbers in and out of a scalar" (DL5.2, DL5.3), ratified by Ev on PR 7155. The site counts below are two designers' readings (`work/scalar/log.md`, 2026-11-20), mostly not traced to consumers: re-measure before building on one.
 
 `scripts/gates/from-f64-allowlist.sh` lists every non-literal `from_f64` site with a class a reviewer assigns (202 rows, 257 sites: 230 `constant`, 20 `fixture`, 7 `launders`). It cannot see whether a constant is one, a helper that passes an `f64` through, a `let f = T::from_f64;` alias, or a crate outside its nine.
 

@@ -95,7 +95,7 @@ runs read from below over each face's boundary vertices, the comparison
 as on main. How two planes part near tangency over a sheet's own run is
 the question of RESTFRONT's open `[ev]` PR 9727; when Ev answers it,
 this fallback is to be revisited
-(`work/oneround/unsourced-levers-await-a-source.md`, which carries the
+(`work/lever/unsourced-levers-await-a-source.md`, which carries the
 probe). The fallback still leaves something new decided: a unit block on
 one edge, its bottom tilted 12ε per metre, has every sheet a metre long,
 and there the wedge reading decides the dip a crossing where the touch
