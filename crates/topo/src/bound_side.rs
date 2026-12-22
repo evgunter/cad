@@ -45,9 +45,9 @@
 //! ([`crate::link::metric::settle_as`]) on the [`Reading`] the caller
 //! passes: the run band alone about the bound's own vertex, or, where
 //! the side is handed to a cone, over the distance between that vertex and
-//! the face's apex ([`crate::link::Cone::given_reading`]). Over a slack, a side the band decides
-//! and the slack does not is a tie, and a descent that does not clear
-//! the slack is [`Unresolved::Slack`].
+//! the face's apex ([`crate::link::Cone::given_reading`]). Over a slack,
+//! a side the band decides and the slack does not is a tie, and a descent
+//! that does not clear the slack is [`Unresolved::Slack`].
 
 use geom_brep::recourse::{Classified, Refused};
 use geom_brep::{ConicBend, EntersMaterial, LeverEscalation, OutwardNormal, ReferenceNormal};
@@ -914,8 +914,8 @@ fn first_order_as<T: Decide>(
 /// `rd` is the caller's: the run band alone where the bound is read
 /// about its own vertex, or, where the side is handed to a cone, over the
 /// distance between that vertex and the face's apex
-/// ([`crate::link::Cone::given_reading`]). A side the band decides and the slack does not is a tie, and
-/// its descent is held to the slack too ([`Tie::descend`]).
+/// ([`crate::link::Cone::given_reading`]). A side the band decides and
+/// the slack does not is a tie, and its descent is held to the slack too ([`Tie::descend`]).
 pub(crate) fn read<T: Decide>(
     dir: Vec3<T>,
     reach: BoundSupport<T>,
@@ -1681,8 +1681,8 @@ mod tests {
         );
     }
 
-    /// The reading a side of a face is given on for a cone of
-    /// one whole plane about the origin whose apex stands `gap` off it
+    /// The reading a side of a face is given on for a cone of one whole
+    /// plane about the origin whose apex stands `gap` off it
     /// ([`crate::link::Cone::given_reading`]).
     fn tied_reading(gap: f64, band: Band) -> Reading<f64> {
         let cone: crate::link::Cone<f64, crate::link::Dir<f64>> = crate::link::Cone::of(
@@ -1840,8 +1840,8 @@ mod tests {
 
     /// **A first order read over a slack is monotone in the rise** (the
     /// second review's probe): a line edge rising `m·zero` above a plane
-    /// on `K = 1.4`, read for a cone whose apex is `1.8·zero` off. Every rise the band decides and the slack does not
-    /// is the slack's tie, whether the moved rise reads another side
+    /// on `K = 1.4`, read for a cone whose apex is `1.8·zero` off. Every
+    /// rise the band decides and the slack does not is the slack's tie, whether the moved rise reads another side
     /// (`m ≤ 2.8`) or lands in the band's gap (`2.8 < m < 3.2`); past
     /// `3.2·zero` the side clears the slack too. None refuses.
     #[test]

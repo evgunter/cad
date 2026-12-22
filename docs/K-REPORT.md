@@ -4082,3 +4082,18 @@ only fuzz-stream labels, which are not K names).
 No committed CSV holds either spelling (`docs/k-report-data/*.csv.gz`,
 none of the twenty-six old or new). The addenda above keep the old
 spellings (`bool_conic_quadric_sub_clear` in the lily walls table).
+
+## LEVER addendum (2026-12-22): a gathered cone's readings charge the pair, not the cone
+
+**Roster: no name joins or leaves.** Every decision of a gathered cone
+(`link_plane`, `link_wedge`, `link_wedge_straddle`, `link_ahead`,
+`link_apex`) charges the distance between the two points it compares
+(`link::metric::Reading::by_apexes`), where it charged twice the cone's
+tie. Its first sample is as it was, but for a parity reference, which is
+read at the probe's extent less the distance between the two. Its second,
+of the margin moved by the slack, is moved by less. Where the two leave
+one point the slack is zero, and the second sample repeats the first.
+The same holds of the sides given to the cone and to `partner_side`
+(`bool_chord_side`, `enters_material`, `tangent_sector_order2`,
+`bool_pierce_sector_side_curved`), read on `Reading::apart`; an edge-edge
+site's held face stands at the cone's point, so its slack is zero.

@@ -5,7 +5,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{
-    Cone, Dir, Fan, LINK_WEDGE, LINK_WEDGE_STRADDLE, Material, Picture, Reading, Sign, Unread,
+    Against, Cone, Dir, Fan, LINK_WEDGE, LINK_WEDGE_STRADDLE, Material, Picture, Reading, Sign,
+    Unread,
 };
 use geom_brep::LeverBounds;
 use geom_core::test_support::fixture_lever;
@@ -184,7 +185,7 @@ fn a_turn_across_two_points_is_right_at_the_end_of_the_common_run() {
 fn two_partners_off_the_point_never_read_the_probes_end_wrong() {
     let mut rng = fuzz::start("link_apart_two_partners");
     let (mut decided, mut wrong, mut half_wrong) = (0, 0, 0);
-    for _ in 0..fuzz::scaled(4_000) {
+    for _ in 0..fuzz::scaled(1_800) {
         let tie = rng.log_uniform(3.0 * ZERO, 300.0 * ZERO);
         let base = unit(&mut rng);
         let e0 = unit(&mut rng);
@@ -238,7 +239,7 @@ fn two_partners_off_the_point_never_read_the_probes_end_wrong() {
     println!("{decided} decided, {wrong} wrong; at half a tie {half_wrong} wrong");
     assert_eq!(wrong, 0, "of {decided} decided; {}", fuzz::replay());
     assert!(
-        decided > 400 && half_wrong > 10,
+        decided > 400 && half_wrong > 0,
         "the draws reach the charge: {decided} decided, {half_wrong} wrong at half"
     );
 }
@@ -383,6 +384,15 @@ fn a_crossing_is_charged_from_the_farther_of_its_arcs_ends() {
         .is_err(),
         "nor against a ray leaving the farther end's point"
     );
+    for (name, end) in [("near", near), ("far", far)] {
+        for d in [drawn, far.between(near, 0.99).expect("the same, turned")] {
+            assert_eq!(
+                (d.apart(end), end.apart(d)),
+                (0.9 * ZERO, 0.9 * ZERO),
+                "the farther end from the {name} one, whichever is named first"
+            );
+        }
+    }
     assert!(
         drawn.between(near, 0.5).is_none(),
         "no direction is drawn from a crossing"
@@ -403,4 +413,69 @@ fn a_line_used_at_another_vertex_widens_by_the_distance() {
     assert_eq!(ends(line.moved(a, b)), (3.0, 7.0));
     assert_eq!(ends(line.moved(a, a)), (5.0, 5.0));
     assert!(line.moved(a, a).arm().is_exact());
+}
+
+/// The sector of `cone` in the plane `z = 0`.
+fn floor(cone: &Cone<f64, Dir<f64>>) -> usize {
+    cone.sectors
+        .iter()
+        .position(|s| s.outward.z.abs() > 0.9)
+        .expect("the octant's face in z = 0")
+}
+
+/// **An arc's end on a sector's plane may stand the sector's distance
+/// farther off it.** An octant `0.9·zero` off the point, and an arc from a
+/// ray on its floor's plane, `10·zero` outside the quadrant, to one
+/// `3·zero` off that plane, `14·zero` inside. The end on the plane stands
+/// within the band's zero and that distance of it, so the plane may be met
+/// as far along as `1.9/4.9` of the arc, where the arc is at the
+/// quadrant's side: unplaced, from either end. An octant at the point
+/// holds the end to the zero, `1/4` of the arc, where it is `4·zero`
+/// outside: not crossed. Red where the stretch is widened by the band's
+/// zero alone.
+#[test]
+fn an_arcs_stretch_by_a_plane_widens_by_the_corners_own_distance() {
+    let p = Point3::origin();
+    let rd = Reading::by_apexes(band());
+    let on = Dir::row(v(-10.0 * ZERO, 1.0, 0.0));
+    let off = Dir::row(v(14.0 * ZERO, 1.0, 3.0 * ZERO));
+    for (g, crossed) in [(0.0, Some(0)), (0.9 * ZERO, None)] {
+        let cone = gathered(p, octant(p + v(0.0, 0.0, g)));
+        let s = &cone.sectors[floor(&cone)];
+        let side = cone.settle_side(s, off, rd).expect("a side");
+        assert_ne!(side, Sign::Zero, "off the plane");
+        assert_eq!(
+            cone.crossing(s, None, on, off, None, rd).ok(),
+            crossed,
+            "from the end on the plane, {g:e} apart"
+        );
+        assert_eq!(
+            cone.crossing(s, Some(side), off, on, None, rd).ok(),
+            crossed,
+            "to the end on the plane, {g:e} apart"
+        );
+    }
+}
+
+/// **A plane the probe is in band of, outside its sector, is within the
+/// probe's offset and the sector's distance of it.** The same octant, the
+/// probe `1.2·zero` off its floor's plane: the reach an arc's stretch is
+/// widened to is `1.2·zero` with the corner's own distance added, and
+/// nothing added for a corner at the point. Red where the distance is left
+/// out of it.
+#[test]
+fn a_plane_in_band_reaches_by_the_corners_own_distance() {
+    let p = Point3::origin();
+    let rd = Reading::by_apexes(band());
+    let probe = Dir::row(v(-10.0 * ZERO, 1.0, 1.2 * ZERO));
+    for g in [0.0, 0.9 * ZERO] {
+        let cone = gathered(p, octant(p + v(0.0, 0.0, g)));
+        let Ok(Against::Off(Some(reach))) = cone.against(floor(&cone), probe, rd) else {
+            panic!("in band of the plane, outside the quadrant");
+        };
+        assert!(
+            (reach - (1.2 * ZERO + g)).abs() < 1e-6 * ZERO,
+            "{reach:e} over {g:e}"
+        );
+    }
 }

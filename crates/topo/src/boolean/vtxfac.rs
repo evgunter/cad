@@ -516,9 +516,8 @@ pub(crate) type Touched<'a, T> = (
 /// to the cone ([`crate::link::Cone::reads_given`]), which reads crossing
 /// parity over it: a partner's face over the distance between the vertex
 /// and that partner ([`crate::link::Cone::given_reading`]), as the cone
-/// reads it; the touched face on the
-/// band alone, as the pierce reads it. Where some edge reads in band, no edge is
-/// classed: the inner `Err` names the first such edge and why the cone
+/// reads it; the touched face on the band alone, as the pierce reads it.
+/// Where some edge reads in band, no edge is classed: the inner `Err` names the first such edge and why the cone
 /// read nothing of it ([`EdgeInBand`]). Refuses as an invariant where an
 /// edge of `edges` is no edge of the vertex's own sectors (`own`), or a
 /// touched face carries no datum for one.

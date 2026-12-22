@@ -49,8 +49,7 @@
 //! for from that reading, over the distance between the two vertices as
 //! the cone reads it ([`Cone::given_reading`]) — on the band alone for
 //! the face a vertex touches, which stands at the vertex's own point —
-//! and the cone reads
-//! crossing parity over it ([`Cone::reads_given`]). Its own reading of a
+//! and the cone reads crossing parity over it ([`Cone::reads_given`]). Its own reading of a
 //! plane is a point probe's. Directions — face normals, ray
 //! directions, their bisectors — only PROPOSE planes. One other sign
 //! stays, named where it is made: [`pairing`], of unit normals of
@@ -497,10 +496,10 @@ pub(crate) mod metric {
         /// of sectors, each off by its own tie, are taken over the sum of
         /// the ties ([`super::rest::judge`]).
         ///
-        /// It stands for the touch analysis of a tangent link alone
-        /// ([`super::rest`]), whose directions do not carry the point they
-        /// leave: a gathered cone's do, and it is read by apexes
-        /// ([`Reading::by_apexes`]).
+        /// It stands for the touch analysis alone ([`super::rest::judge`],
+        /// [`super::rest::by_round`]), whose links' rays do not carry the
+        /// point they leave: a gathered cone's do, and it is read by
+        /// apexes ([`Reading::by_apexes`]).
         ///
         /// The slack decides only where a tie is not small against the
         /// band's gap: a sign is decided past the escalation threshold
@@ -2331,8 +2330,8 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// does not compare. Nothing is decided here: a corner on another key
     /// of the point keeps its own apex, and each of its rays leaves it
     /// ([`Dir::leaving`]), so a decision charges the distance between the
-    /// two points it compares ([`Cone::reading`]). Such a cone closes by construction,
-    /// so [`Cone::reads_tied`] does not hold it to close.
+    /// two points it compares ([`Cone::reading`]). Such a cone closes by
+    /// construction, so [`Cone::reads_tied`] does not hold it to close.
     pub(crate) fn gathered(
         p: Point3<T>,
         corners: impl IntoIterator<Item = Fan<T>>,
@@ -2847,8 +2846,8 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// read Zero lies within `zero` of the plane on either side (the
     /// band's zero, the slack that end's reading charges added
     /// ([`Picture::slack_from`]), or `reach` where [`Cone::reads_over`]
-    /// read `q` in band of the plane outside the sector), so a crossing, if any, lies on the
-    /// stretch of the arc where the plane can then be met: not crossed
+    /// read `q` in band of the plane outside the sector), so a crossing,
+    /// if any, lies on the stretch of the arc where the plane can then be met: not crossed
     /// only where that whole stretch misses the sector
     /// ([`Sector::misses`]). Unsettled where that does not decide.
     fn crossing(
