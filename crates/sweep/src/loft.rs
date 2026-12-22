@@ -1475,7 +1475,7 @@ fn one_row<T: Decide>(
             edge: topo::EdgeSubject::Keyed(edge),
             error: geom_brep::CertifyError::Escalated {
                 check: geom_brep::CertCheck::Transversality,
-                sample: geom_brep::NOT_A_SAMPLE,
+                sample: geom_brep::certify::NOT_A_SAMPLE,
                 cause,
             },
         })?;
@@ -2277,5 +2277,54 @@ mod undecided_tests {
                 apart
             );
         }
+    }
+
+    /// **A junction whose two rows stand a distance in band apart is not
+    /// stated**: the loft refuses on the distance, under its own name, and
+    /// takes it for neither one row nor two walls' own. Past the band it
+    /// is two ([`OneWall::Nets`]), within it one. No skin builds such a
+    /// pair (`skin::pin_strips` writes one point into both nets), so the
+    /// walls are made here.
+    #[test]
+    fn a_junction_whose_rows_stand_in_band_apart_refuses() {
+        use geom_core::spline::KnotVector;
+        let band = Band::linear(Tol::witness()).unwrap();
+        let wall = |dx: f64| {
+            let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let at = |x: f64, y: f64| Point3::new(x + dx, y, 0.0);
+            NurbsSurface::<f64>::new(
+                kv(),
+                kv(),
+                vec![at(0.0, 0.0), at(0.0, 1.0), at(1.0, 0.0), at(1.0, 1.0)],
+                vec![1.0; 4],
+            )
+            .unwrap()
+        };
+        let read = |dx: f64| {
+            let (a, b) = (wall(0.0), wall(dx));
+            let row = |w: &NurbsSurface<f64>| geom_brep::boundary_iso_u(w, false).unwrap();
+            let axis = geom_brep::ChartAxis::V;
+            one_row(
+                EdgeKey::default(),
+                (&a, &row(&a)),
+                (&b, &row(&b)),
+                axis,
+                band,
+            )
+        };
+        assert!(matches!(read(0.5 * band.zero()), Ok(Ok(()))));
+        assert!(matches!(
+            read(2.0 * band.escalate()),
+            Ok(Err(OneWall::Nets))
+        ));
+        let refused = read(0.5 * (band.zero() + band.escalate()));
+        let Err(LoftError::Euler(EulerOpError::DescriptionUncertified {
+            error: geom_brep::CertifyError::Escalated { cause, .. },
+            ..
+        })) = refused
+        else {
+            panic!("a distance in band refuses: {refused:?}")
+        };
+        assert_eq!(cause.predicate, Some(geom_brep::contact::CONTACT_ROWS_ONE));
     }
 }

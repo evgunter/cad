@@ -566,7 +566,8 @@ impl<T: Real> Miss<T> {
     /// Its bound from above over the piece.
     fn above(&self) -> T {
         let ((_, off), (of, _)) = (self.off.hull(), self.of.hull());
-        T::integer(2_u32) * (off / of).sqrt()
+        // A squared length, so its least is no less than zero.
+        T::integer(2_u32) * (off.max(T::zero()) / of).sqrt()
     }
 
     fn halves(&self) -> (Self, Self) {
@@ -2168,5 +2169,183 @@ mod tests {
         );
         let read = field(&lemon(), &carrier, band);
         assert!(matches!(read, Ok(Field::Negated)), "{read:?}");
+    }
+
+    /// A degree-one chart from the row `row` (its knots `0, ½, 1`) a step
+    /// `across` away: `S(x, v) = row(x) + v·across`.
+    fn ruled<T: Decide>(row: [[f64; 3]; 3], across: [f64; 3]) -> Surface<T> {
+        use geom_core::spline::Knots;
+        // Each run its knot and multiplicity.
+        let held = |runs: &[(f64, usize)]| {
+            let runs = runs.iter().map(|&(k, m)| (c(k), m.try_into().unwrap()));
+            Knots::new(runs.collect(), 1).unwrap()
+        };
+        let control = row
+            .iter()
+            .flat_map(|&[x, y, z]| {
+                let far = [x + across[0], y + across[1], z + across[2]];
+                [p::<T>([x, y, z]), p(far)]
+            })
+            .collect();
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                held(&[(0.0, 2), (0.5, 1), (1.0, 2)]),
+                held(&[(0.0, 2), (1.0, 2)]),
+                control,
+                vec![T::one(); 6],
+            )
+            .unwrap(),
+        ))
+    }
+
+    /// The row `x ∈ [0, 1]`, its middle at `½`.
+    const ROW: [[f64; 3]; 3] = [[0.0; 3], [0.5, 0.0, 0.0], [1.0, 0.0, 0.0]];
+
+    /// The contact of two [`ruled`] charts along their `v`-starts, the
+    /// minus one's row and step, the plus one's [`ROW`] and `ŷ`; each
+    /// face's image runs its row over the edge's `[0, 1]`, the minus one
+    /// backwards where `backwards`.
+    fn along_rows<T: Decide>(
+        (row, across): ([[f64; 3]; 3], [f64; 3]),
+        backwards: bool,
+    ) -> Option<Result<Contact<T>, Indeterminate>> {
+        let plus = ruled::<T>(ROW, [0.0, 1.0, 0.0]);
+        let minus = ruled::<T>(row, across);
+        let image = |ends: (f64, f64)| {
+            crate::Pcurve::iso_row(c::<T>(0.0), (c(ends.0), c(ends.1)), (c(0.0), c(1.0)))
+        };
+        let (ip, im) = (
+            image((0.0, 1.0)),
+            image(if backwards { (1.0, 0.0) } else { (0.0, 1.0) }),
+        );
+        let arm = geom_core::test_support::fixture_lever(T::one());
+        contact_over(
+            [(&plus, Some(&ip)), (&minus, Some(&im))],
+            &Curve3::line(p([0.0; 3]), geom_core::UnitVec3::exact_x()),
+            (c(0.0), c(1.0)),
+            ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            },
+            band(),
+        )
+    }
+
+    /// `ROW` with every point moved by `by`.
+    fn moved(by: [f64; 3]) -> [[f64; 3]; 3] {
+        ROW.map(|q| core::array::from_fn(|k| q[k] + by[k]))
+    }
+
+    /// Every scalar's reading of one pair, checked by `holds`.
+    fn at_each_scalar(
+        minus: ([[f64; 3]; 3], [f64; 3]),
+        backwards: bool,
+        holds: impl Fn(&str, Option<&'static str>, Option<bool>),
+    ) {
+        fn read<T: Decide>(
+            minus: ([[f64; 3]; 3], [f64; 3]),
+            backwards: bool,
+        ) -> (Option<&'static str>, Option<bool>) {
+            match along_rows::<T>(minus, backwards) {
+                None => (Some("two rows"), None),
+                Some(Err(cause)) => (cause.predicate, None),
+                Some(Ok(Contact::Crossing(_))) => (None, Some(true)),
+                Some(Ok(Contact::Touching)) => (None, Some(false)),
+                Some(Ok(_)) => (Some("another class"), None),
+            }
+        }
+        let (why, got) = read::<f64>(minus, backwards);
+        holds("f64", why, got);
+        let (why, got) = read::<Interval>(minus, backwards);
+        holds("Interval", why, got);
+        let budget = geom_core::SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let ((why, got), _) = geom_core::sym::with_session(budget, || {
+            read::<geom_core::Sym<Interval>>(minus, backwards)
+        });
+        holds("Sym<Interval>", why, got);
+    }
+
+    /// **Two rows built apart by rounding are one row** ([`one_row`]): the
+    /// minus chart's row a few ulps off the plus one's in every
+    /// coordinate, crossing it at a right angle and going on from it flat,
+    /// each read at every scalar, whichever way its image runs. Red where
+    /// the rows are compared value for value.
+    #[test]
+    fn rows_a_few_ulps_apart_read_as_one() {
+        let ulps = [3.0e-16, -2.0e-16, 4.0e-16];
+        let mut flipped = moved(ulps);
+        for (row, backwards) in [(moved(ulps), false), {
+            flipped.reverse();
+            (flipped, true)
+        }] {
+            for (across, crosses) in [([0.0, 0.0, 1.0], true), ([0.0, -1.0, 0.0], false)] {
+                at_each_scalar((row, across), backwards, |lane, why, got| {
+                    assert_eq!(got, Some(crosses), "{lane}, {backwards}: {why:?}");
+                });
+            }
+        }
+    }
+
+    /// **Two rows farther apart than the band are two**, which no identity
+    /// reaches, and **a distance in the band is neither**: it escalates
+    /// under its own name, and the reader hands no answer on. Red where an
+    /// undecided distance reads as either answer.
+    #[test]
+    fn rows_past_the_band_are_two_and_rows_in_it_escalate() {
+        let band = band();
+        let apart = |by: f64| moved([0.0, 0.0, by]);
+        at_each_scalar(
+            (apart(2.0 * band.escalate()), [0.0, 0.0, 1.0]),
+            false,
+            |lane, why, _| {
+                assert_eq!(why, Some("two rows"), "{lane}");
+            },
+        );
+        let sliver = 0.5 * (band.zero() + band.escalate());
+        at_each_scalar((apart(sliver), [0.0, 0.0, 1.0]), false, |lane, why, _| {
+            assert_eq!(why, Some(CONTACT_ROWS_ONE), "{lane}");
+        });
+    }
+
+    /// **A gap within the band that turns the row is paid, not passed**
+    /// ([`Miss`]). The last span of both rows is two band-widths long, and
+    /// the minus row's leaves it at `0.45` of a slope, within the band
+    /// throughout; the minus chart's step leans along the row, so its own
+    /// normal there stands `0.38` in the sine off the plus chart's, which
+    /// it goes on from flat elsewhere. The reading in the plus row's
+    /// tangent alone is a touch. Red (a decided touch) where the miss is
+    /// not paid.
+    #[test]
+    fn a_gap_in_the_band_that_turns_the_row_is_paid() {
+        let e = band().zero();
+        let end = 0.5 + 2.0 * e;
+        let plus = ruled::<f64>(
+            [[0.0; 3], [0.5, 0.0, 0.0], [end, 0.0, 0.0]],
+            [0.0, 1.0, 0.0],
+        );
+        let minus = ruled::<f64>(
+            [[0.0; 3], [0.5, 0.0, 0.0], [end, 0.0, 0.9 * e]],
+            [1.0, -1.0, 0.0],
+        );
+        let image = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+        let arm = geom_core::test_support::fixture_lever(1.0);
+        let got = contact_over(
+            [(&plus, Some(&image)), (&minus, Some(&image))],
+            &line([0.0; 3], [1.0, 0.0, 0.0]),
+            (0.0, 1.0),
+            ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            },
+            band(),
+        )
+        .expect("the rows are one within the band");
+        assert!(
+            !matches!(got, Ok(Contact::Touching | Contact::Crossing(_))),
+            "a class read across a normal the reading does not hold: {got:?}"
+        );
     }
 }
