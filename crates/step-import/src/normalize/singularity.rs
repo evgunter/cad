@@ -662,6 +662,7 @@ fn first_hit(
                 curve_pair::Meetings {
                     shared: why.shared,
                     points: why.found,
+                    beside: why.beside,
                 },
                 true,
             ),
@@ -732,9 +733,15 @@ fn landings(
                 out.push((ray.walked(span, at), Hit::Vertex(v), p));
             }
         }
-        return (out, undecided);
     }
-    for m in &met.points {
+    // Along a run the points are its witnesses; the meetings are those
+    // beside it.
+    let points = if met.shared.is_some() {
+        &*met.beside
+    } else {
+        &met.points
+    };
+    for m in points {
         if m.on_a == curve_pair::Hit::End(ray.start()) {
             continue;
         }

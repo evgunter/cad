@@ -141,32 +141,107 @@ fn a_changed_net_is_a_run_an_escalation_or_the_walks() {
     assert_eq!(weighed, None, "other weights: no one curve");
 }
 
-/// **Two spans of one spline that share no run are the walk's**: a cubic
-/// that crosses itself, read over a span each side of its loop's middle.
-/// The spans meet at the crossing and nowhere else. Red where one net is
-/// enough to answer with a run (`one_spline_run` without its witness
-/// inside both spans), which loses the crossing.
-#[test]
-fn two_spans_of_a_self_crossing_spline_meet_at_the_crossing() {
-    let c = spline::<f64>(
-        3,
-        vec![
-            at([0.0, 0.0, 0.0]),
-            at([3.0, 2.0, 0.0]),
-            at([-2.0, 2.0, 0.0]),
-            at([1.0, 0.0, 0.0]),
-        ],
-        &[1.0; 4],
-    );
-    let copy = c.clone();
-    let (a, b) = (Span::new(&c, (0.0, 0.45)), Span::new(&copy, (0.55, 1.0)));
-    let met = meet(&a, &b, band()).unwrap();
-    assert_eq!(met.shared, None, "the spans share no run");
-    let [m] = met.points.as_slice() else {
-        panic!("one crossing: {:?}", met.points)
+/// A cubic that crosses itself at `(0.5, 0.375)`, at the parameters
+/// `½ ∓ √0.1875`, about `0.067` and `0.933`, lifted `dy` along `y`.
+fn loop_of(dy: f64) -> Curve3<f64> {
+    let control = [[0.0, dy], [3.0, 2.0 + dy], [-2.0, 2.0 + dy], [1.0, dy]];
+    let control = control.into_iter().map(|[x, y]| at([x, y, 0.0])).collect();
+    spline::<f64>(3, control, &[1.0; 4])
+}
+
+/// The one meeting of `points`, at the loop's crossing.
+fn is_the_crossing(points: &[super::Meeting<f64>], label: &str) {
+    let [m] = points else {
+        panic!("{label}: one crossing: {points:?}")
     };
-    // The loop is symmetric about `x = ½`.
-    assert!((m.point.x - 0.5).abs() < 1e-8, "at the crossing: {m:?}");
+    let off = (m.point - Point3::new(0.5, 0.375, 0.0)).norm();
+    assert!(off < 1e-8, "{label}: at the crossing: {m:?}");
+}
+
+/// **A crossing beside the run is read beside it.** Two spans of one
+/// self-crossing cubic that share parameters share a run, and cross where
+/// the cubic crosses itself: with both of the crossing's parameters outside
+/// the run, and with one of them inside it. Either order. Red where the
+/// run answers for the pair and the parts beside it go unread.
+#[test]
+fn a_crossing_beside_a_shared_run_is_read_beside_it() {
+    let (c, copy) = (loop_of(0.0), loop_of(0.0));
+    for (s, t) in [((0.0, 0.6), (0.4, 1.0)), ((0.0, 1.0), (0.5, 1.0))] {
+        for (s, t) in [(s, t), (t, s)] {
+            let label = format!("{s:?} against {t:?}");
+            let met = meet(&Span::new(&c, s), &Span::new(&copy, t), band());
+            is_a_run(&met, &label);
+            is_the_crossing(&met.unwrap().beside, &label);
+        }
+    }
+}
+
+/// **A boundary pass along an edge reads the crossing beside the run
+/// too** ([`crate::curve_face::boundary`]): a span lying along a boundary
+/// edge that is a copy of its carrier, which the edge also crosses, meets
+/// the boundary at the crossing. Red where a shared run ends the edge's
+/// reading, which answers `Along` and loses the crossing.
+#[test]
+fn a_boundary_pass_along_an_edge_reads_the_crossing_beside_it() {
+    use crate::curve_face::{Boundary, boundary};
+    let (c, copy) = (loop_of(0.0), loop_of(0.0));
+    let (span, edge) = (Span::new(&c, (0.0, 0.6)), Span::new(&copy, (0.4, 1.0)));
+    let met = boundary(&span, &[(copy.eval(0.4), edge)], &[], band());
+    // The edge's first vertex lies on the span too, at `0.4`, and is
+    // walked first; read past it, the crossing is the pass's.
+    let reading = crate::curve_face::read(&span, &[(copy.eval(0.4), edge)], &[], band()).unwrap();
+    assert!(matches!(met, Ok(Boundary::Meets { .. })), "{met:?}");
+    assert!(
+        reading
+            .meetings
+            .iter()
+            .any(|m| (m.point - Point3::new(0.5, 0.375, 0.0)).norm() < 1e-8),
+        "the crossing: {:?}",
+        reading.meetings
+    );
+}
+
+/// **Spans that share no parameters are the walk's, whatever their nets
+/// say.** Two spans of the self-crossing cubic a loop apart meet at its
+/// crossing alone, and two spans of a straight rail not at all; each reads
+/// the same against a copy lifted into the band's gap, whose nets no
+/// reading decides. Red where the net is asked of spans that share no
+/// parameters: the lifted copies escalate, and the unlifted cubic loses
+/// its crossing.
+#[test]
+fn spans_that_share_no_parameters_are_the_walks() {
+    let rail = |dy: f64| spline::<f64>(1, vec![at([0.0, dy, 0.0]), at([1.0, dy, 1.0])], &[1.0; 2]);
+    for dy in [0.0, 5e-9] {
+        let read = |a: &Curve3<f64>, s, b: &Curve3<f64>, t| {
+            let met = meet(&Span::new(a, s), &Span::new(b, t), band())
+                .unwrap_or_else(|r| panic!("lifted {dy:e}, {s:?} against {t:?}: {r:?}"));
+            assert_eq!(met.shared, None, "lifted {dy:e}: no run");
+            met.points
+        };
+        let crossing = read(&loop_of(0.0), (0.0, 0.45), &loop_of(dy), (0.55, 1.0));
+        is_the_crossing(&crossing, "a loop apart");
+        let apart = read(&rail(0.0), (0.0, 0.3), &rail(dy), (0.7, 1.0));
+        assert!(apart.is_empty(), "lifted {dy:e}: apart: {apart:?}");
+    }
+}
+
+/// **The run is read on the control points that live over it.** Two
+/// quadratics over four spans, one net but for its last control point: over
+/// spans that end before that point's support begins they are one curve,
+/// and over the whole they are not. Red where the whole net is read.
+#[test]
+fn a_run_reads_the_control_points_that_live_over_it() {
+    let bent = |last: f64| {
+        let xs = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0];
+        let ys = [0.0, 0.3, 0.1, 0.3, 0.1, last];
+        let control = xs.iter().zip(ys).map(|(&x, y)| at([x, y, 0.0])).collect();
+        spline::<f64>(2, control, &[1.0; 6])
+    };
+    let (a, b) = (bent(0.0), bent(0.5));
+    let over = |s| meet(&Span::new(&a, s), &Span::new(&b, s), band());
+    is_a_run(&over((0.0, 0.75)), "before the moved point's support");
+    let whole = over((0.0, 1.0)).map_or_else(|r| r.shared, |met| met.shared);
+    assert_eq!(whole, None, "over the moved point: no one curve");
 }
 
 /// **A foot at a held end is that end over a box.** The boxed rail's own

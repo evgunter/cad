@@ -627,11 +627,17 @@ fn pass<T: geom::StoresFoot>(
     for (i, met) in met_edges {
         if met.shared.is_some() {
             pass.reading.shared.push((i, shares_a_run(&met)));
-            continue;
         }
+        // Along a run the points are its witnesses; the meetings are those
+        // beside it.
+        let points = if met.shared.is_some() {
+            &*met.beside
+        } else {
+            &met.points
+        };
         pass.reading
             .meetings
-            .extend(met.points.iter().map(|m| BoundaryMeeting {
+            .extend(points.iter().map(|m| BoundaryMeeting {
                 point: m.point,
                 on_span: m.on_a,
                 on_boundary: OnBoundary::Edge(i, m.on_b),

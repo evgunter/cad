@@ -145,6 +145,12 @@ pub struct Meetings<T: geom_core::Real> {
     /// the band's escalation width is not read again, and a stretch
     /// holding two meetings escalates.
     pub points: Vec<Meeting<T>>,
+    /// The meetings beside a shared run: points where the one curve
+    /// crosses or touches itself, one of the two parameters at least
+    /// outside the run. Empty where `shared` is `None` (such meetings are
+    /// `points`), and for a line and a conic, which never meet themselves.
+    /// A reader of `shared` that reads meetings reads these too.
+    pub beside: Box<[Meeting<T>]>,
 }
 
 /// Why [`meet`] gave no answer.
@@ -379,6 +385,9 @@ pub struct MeetRefusal<T: geom_core::Real> {
     /// As [`Meetings::shared`]: `Some` where the pose read the carriers
     /// as one curve, so `found` holds the overlap's witnesses.
     pub shared: Option<Sense>,
+    /// As [`Meetings::beside`]: the meetings beside the run decided before
+    /// the refusal.
+    pub beside: Box<[Meeting<T>]>,
 }
 
 impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
@@ -387,6 +396,7 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
             fault,
             found: Vec::new(),
             shared: None,
+            beside: Box::default(),
         }
     }
 }
@@ -429,6 +439,7 @@ fn closed<T: geom::StoresFoot>(
         fault,
         found: found.points.clone(),
         shared: None,
+        beside: Box::default(),
     })?;
     match pose {
         Pose::Coincident { sense, witnesses } => {
@@ -846,11 +857,13 @@ impl<T: Decide> Found<T> {
             None => Ok(Meetings {
                 shared,
                 points: this.points,
+                beside: Box::default(),
             }),
             Some(fault) => Err(MeetRefusal {
                 fault,
                 found: this.points,
                 shared,
+                beside: Box::default(),
             }),
         }
     }

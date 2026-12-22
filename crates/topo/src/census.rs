@@ -5822,11 +5822,14 @@ fn meetings<T: geom::StoresFoot>(
             format_args!("edge {:?} against boundary edge {:?}", e.key, side.key),
         )
     })?;
-    if met.shared.is_some() {
-        return Ok(Vec::new());
-    }
-    Ok(met
-        .points
+    // Along a run the points are its witnesses and no crossing; the
+    // meetings are those beside it.
+    let points = if met.shared.is_some() {
+        &*met.beside
+    } else {
+        &met.points
+    };
+    Ok(points
         .iter()
         .filter_map(|m| match (m.on_a, m.on_b) {
             (Hit::On { t, .. }, Hit::On { .. }) => Some((t, at)),
@@ -14294,7 +14297,7 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
             let (x, y) = x.joined_with(y, band);
             match curved::meet_unlogged(&x, &y, band) {
                 Ok(met) => {
-                    for m in &met.points {
+                    for m in met.points.iter().chain(&met.beside) {
                         cuts_a[i].push(x.at(m.on_a));
                         cuts_b[j].push(y.at(m.on_b));
                     }
