@@ -3672,7 +3672,27 @@ fn apex_cuts<T: Decide>(
             }
             cuts.push(cut);
             let part = if leaves { (a, cut) } else { (cut, b) };
-            if reach(part).is_some_and(|r| r <= target) {
+            // REVIEW PROBE 40: the schedule before the fix pass's second commit.
+            let stop = if probe(40) {
+                ParamRange::new(a, b)
+                    .and_then(|span| {
+                        let q = piece_controls(twin_net, span);
+                        let e = if leaves { q.first()? } else { q.last()? }.0;
+                        let hi = |x: T| x.structure_bracket().map(|(_, hi)| hi.abs());
+                        let (mut w_lo, mut w_hi, mut far) = (f64::INFINITY, 0.0_f64, 0.0_f64);
+                        for (c, w) in &q {
+                            let w = hi(*w)?;
+                            (w_lo, w_hi) = (w_lo.min(w), w_hi.max(w));
+                            far = far.max(hi((*c - e).norm())?);
+                        }
+                        let degree = (q.len() - 1) as f64;
+                        Some(degree * far * w_hi / w_lo)
+                    })
+                    .is_some_and(|v| v * share <= target)
+            } else {
+                reach(part).is_some_and(|r| r <= target)
+            };
+            if stop {
                 break;
             }
         }

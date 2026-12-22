@@ -1459,3 +1459,10 @@ fn zz_probe_6_window_short_of_the_far_apex_lever_undecided() {
 fn zz_probe_6_window_short_of_the_far_apex_floor_undecided() {
     panic!("PROBE-6\n{}", zz_window(23));
 }
+
+/// Probe 1 on the cut schedule before the fix pass's second commit.
+#[test]
+fn zz_probe_1_span_counts_on_the_earlier_schedule() {
+    zz_mutant(40);
+    zz_probe_1_span_counts();
+}
