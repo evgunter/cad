@@ -127,7 +127,9 @@ clears, and the south pole reads `Unread::Loop`, as on main; returning
 the last walk there would read `Side { Straddle }`, which tier 3
 refuses where it exempts `Loop` at a pole. It is in the slow set, at
 1.01 s. The sampled fuzz itself tallies the same on main and here (32
-`Loop`, 264 straddles), its run 136 s on main and 166 s here.
+`Loop`, 264 straddles), its run 136 s on main and 166 s here. For the
+same cost `chart_singularity_sweep::sampled_and_fuzzed::sampled_edge_masks_a_decidable_inside_edge`
+goes in the slow set (0.96 s alone, 0.00 s on main).
 With the subjects these turns now give it,
 `a_finished_revolved_body_moved_rigidly_stays_finished` reads 27
 placements at 1e-9 and 1e-6, not 21, and all of them finish. Its red at
