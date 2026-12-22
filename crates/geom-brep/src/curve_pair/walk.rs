@@ -697,6 +697,8 @@ fn one_spline<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, band: Band) -> Result<boo
         return Ok(false);
     }
     for d in apart() {
+        // question-mark: not-a-search — one curve needs every control point
+        // on its partner, and none is decided off it here.
         if decide(row, Margin::norm3(d), band)? != Sign::Zero {
             return Ok(false);
         }
