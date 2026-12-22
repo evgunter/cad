@@ -1758,3 +1758,14 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
     - `eps_regression::tour_runs_green_at_eps_1e_6` is red on both nights.
     - NEW red at the default ε: `tolerance::tests::the_cut_plate_evaluates_over_its_study_box_with_no_node_refusing`. One node refuses on `Coincidence(Join, Moot)` `curve_carrier_gap`, margin [0, 1.6e-4].
   - An Opus bisect lane over `206ab869120..3787c9bca9` covers both, plus 9744's verdict on wall 3 (brief `bisect-wall3.md`). It is not to fix them; the bad merge's owner is routed after.
+
+- **~10:00Z — 9744 re-review: APPROVE-WITH-FIXES; r5 fix pass dispatched.**
+  - No correctness MAJOR. The layout plumbing is sound by inspection, and rows pass at three ε.
+  - The two required mutations go red. Two mutations survive: the fallback's call site (M1), and three of the four readers forced to `Runs` (M2).
+  - Other findings:
+    - M3: the cells row lost its run windows.
+    - M4: `chart_proves` lacks the banded step.
+    - M5: docs say runs only, and `limb_three`'s doc is spliced.
+    - N2: two loose sentences in the item.
+  - Closure red confirmed as main's (PR 9740); filed as `work/green/north-star-audit-red-on-pose-name.md`.
+  - Ruling: fix before merging. The next nightly is ~05:24Z, so waiting costs no latency. The r5 brief `fix-9744-r5.md` goes to the same implementer lane, resumed.
