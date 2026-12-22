@@ -107,6 +107,21 @@ It is not exactly zero, and on two of the pairs it has a sign. The same readings
 
 For the caps, both ties join an edge of one cap to an edge of the other. `tie_between` returns only the first, so a reading of a run through the vertex, which needs both, cannot get them from it.
 
+## A face that returns within the band past the vertex (2026-12-22)
+
+The body: a profile with two rounded feet on the line `y = 0`, lofted to itself turned 0.4 rad about that line. The first foot's corner is pinned, so the two caps share it alone. The second foot, 3 m away, stands at a chosen height off the other cap's plane.
+
+| Height of the second foot | The gate today | With both prototypes | With both, and the boundary-part distance off |
+|---|---|---|---|
+| 0.3 ε and 3 ε | `Sliver`, naming the second foot's edge | the same | `Uncertified`, at the walk's depth floor |
+| 30 ε, 1000 ε, 1e6 ε, 0.2 m | `Uncertified` at the pinned vertex | builds | builds |
+
+- **In the band it is refused twice over.** The distance of the boundary part (PR 8408) names it, and its refusal is held whatever the walk certifies. The walk alone refuses too: its cells at the second foot split to the depth floor, about 3 m from the vertex. The refusal it gives still names the vertex, as the only cell the two faces share.
+- **Clear of the band, only the missing reading at the vertex stops it.**
+- **Not covered:** an edge that itself leaves the shared vertex and comes back. A profile's segments are lines and arcs, and no arc tangent to the line comes back to it short of a full turn. That case needs a spline edge, and it is the one no distance asks about (see "Question 2" below). The walk should refuse it as it does here, but that is not measured.
+
+Two tests, both ignored: `a_second_foot_within_the_band_of_the_other_cap_is_a_sliver` passes today at the default ε, 1e-6 and 1e-12, in about 4 s, and `a_second_foot_clear_of_the_band_builds` is red until the vertex reading lands. The build takes both out of `#[ignore]`, into the slow set.
+
 ## Spec for weighing: order two in the two-face separators
 
 The designers have since weighed this fork, and PR 9753 puts their answer to Ev. Where it differs from what follows, it is the one to build, once Ev has answered.
