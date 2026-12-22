@@ -41,13 +41,14 @@ as ε. So the projection's width meets the margin at a fixed `s·ε`.
 
 | ε \ s | 1e-3 | 1e-4 | 1e-5 | 1e-6 |
 |---|---|---|---|---|
-| 1e-9 | 0 | 0 | 0 | — |
+| 1e-9 | 0 | 0 | 0 | 0 |
 | 1e-10 | 0 | 0 | 0 | 2 |
 | 1e-11 | 0 | 0 | 2 | 4 |
 | 1e-12 | 0 | 2 | 4 | 4 |
 | 3e-13 | 0 | 4 | 4 | 4 |
 
-  Red at `s·ε ≤ 1e-16`, green from `3e-16`. At `f64` every cell of the
+  Red at `s·ε ≤ 1e-16`, green from `3e-16` (the 1e-9, 1e-6 cell is
+  the first review's, from its delta check). At `f64` every cell of the
   same table is 0. Each red is `Undecided`, never a wrong `Clear`.
 - The first trace (the lane, 2026-12-20, ε = 1e-12, `s = 1e-4`, edge
   `9v1` from `(-1, -1, 0)` to the apex read against face `6v1`): the
