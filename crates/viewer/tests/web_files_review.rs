@@ -38,8 +38,10 @@ fn handed(name: &str, bytes: &[u8]) -> HandedFile {
 }
 
 /// Open… over `session`, given the file `name` holding `bytes`.
-fn open(session: &mut DocSession, name: &str, bytes: &[u8]) -> Result<OpOutcome, Refusal> {
-    let read = session.read_handed(&handed(name, bytes))?;
+fn open(session: &mut DocSession, name: &str, bytes: &[u8]) -> Result<OpOutcome, Box<Refusal>> {
+    let read = session
+        .read_handed(&handed(name, bytes))
+        .map_err(Box::new)?;
     Ok(session.perform(SessionOp::OpenHanded(read)))
 }
 
@@ -288,7 +290,10 @@ mod driven {
             .read_handed(&super::handed("bad.pncad", b"no"))
             .expect_err("the premise");
         assert!(
-            driver.shows(&viewer::shown(&refused)),
+            driver.shows(&format!(
+                "bad.pncad did not open: {}",
+                viewer::shown(&refused)
+            )),
             "{refused}\n{}",
             driver.dump()
         );

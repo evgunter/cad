@@ -965,6 +965,17 @@ pub fn refusal_message(refusal: &Refusal, by: Speaker<'_>) -> Message {
     )
 }
 
+/// **[`refusal_message`] for the file a person chose**, which it names:
+/// the question on screen may be about another file.
+pub fn chosen_file_refused(file: &str, refusal: &Refusal, by: Speaker<'_>) -> Message {
+    let opening = Sentence::from(format!("{file} did not open"));
+    Message::new(
+        Subject::Document,
+        Sentence::joined([opening, crate::shown_said(refusal, by)], ": "),
+        Retold::Again,
+    )
+}
+
 /// [`refusal_message`] in no document: for a refusal no document on
 /// screen raised (a typed number the dimension cannot carry), whose
 /// mentions, if any, link nowhere.

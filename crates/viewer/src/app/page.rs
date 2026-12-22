@@ -193,7 +193,8 @@ impl ViewerApp {
     fn file_chosen(&mut self, file: &HandedFile, ops: &mut Vec<SessionOp>) {
         match self.session.read_handed(file) {
             Err(refusal) => {
-                let said = self.refused(&refusal);
+                let by = pncad::document::Speaker::of(self.session.committed_doc());
+                let said = frame::chosen_file_refused(&file.name, &refusal, by);
                 self.notices.push(said);
             }
             Ok(read) if self.losses().is_empty() => {
