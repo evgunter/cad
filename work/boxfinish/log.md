@@ -5286,3 +5286,9 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - No plane check was restored, with the reason stated: a touch's offset from the plane can pass k·ε through its cell's own offset with nothing wrong.
 - The row and the claimed CENSUSREAD row are closed.
 - No experiment row: Opus review during the Fable outage, clause 12.
+
+**2026-12-22 00:10Z — PR 9731 last pass (fe89f210b4) read by the orchestrator.**
+- The code change only picks the unread cause and text (Spread wherever Door 1's reading spans past the edge, and a new SPREAD_BUT_THIN). No verdict moves.
+- The "any Shallow wins" branch is pinned by a new row.
+- The item-6 arms are filed on CENSUSREAD (P3): `the-census-reads-of-a-coincidence-spanning-past-the-band-at-the-crossing-rung-and-the-confirm-pass-have-no-row`.
+- Waiting on a merge of main: the PR conflicts since 9742.
