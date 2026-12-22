@@ -2802,6 +2802,15 @@ fn embedding_refusals(face: FaceKey) -> Vec<(&'static str, crate::clearance::Eng
             },
         ),
         (
+            "TangencyUnread",
+            R::TangencyUnread {
+                a: face,
+                b: face,
+                vertex: VertexKey::default(),
+                edge: crate::entity::EdgeKey::default(),
+            },
+        ),
+        (
             "MaterialUnread",
             R::MaterialUnread {
                 side: Which::First,
