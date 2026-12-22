@@ -234,35 +234,41 @@ mod rows {
     /// against the floor's corner there, the quadrant `x, y ≥ 0` of
     /// `z = 0`, whose outward normal is `−z`. The box itself is not changed:
     /// the reading takes the side it is handed.
-    fn read<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy + Bounds>(
+    fn read<T: crate::props::AtRestPolicy>(
         x: f64,
         dir: [f64; 3],
         bend: [f64; 3],
         extent: f64,
     ) -> Option<Result<EdgeAlongFace<T>, TieRefused>> {
-        let body = crate::test_support_fixtures::brick::<T>(
-            (0.0, x),
-            (0.0, 1.0),
-            (0.0, 1.0),
-            Tol::witness(),
-        );
-        let corner = |he: crate::HalfEdgeKey| {
-            let h = body.get_half_edge(he).unwrap();
-            let l = leaving(&body, he)?;
-            Some((h.start, l))
-        };
-        let origin = body
+        fn built<T: crate::props::AtRestPolicy>(x: f64) -> Body<T> {
+            crate::test_support_fixtures::brick::<T>(
+                (0.0, x),
+                (0.0, 1.0),
+                (0.0, 1.0),
+                Tol::witness(),
+            )
+        }
+        // The corner's entities by their place on the f64 body, which the
+        // same operators build with the same keys.
+        let placed = built::<f64>(x);
+        let origin = placed
             .vertex_points()
-            .find(|(_, p)| (*p - Point3::origin()).norm().hi() < 1e-12)
+            .find(|(_, p)| (*p - Point3::origin()).norm() < 1e-12)
             .unwrap()
             .0;
+        let up = placed
+            .half_edges()
+            .filter(|(_, h)| h.start == origin)
+            .find(|&(he, _)| leaving(&placed, he).unwrap().dir.z > 0.5)
+            .unwrap()
+            .0;
+        let body = built::<T>(x);
         let at: Vec<Leaving<T>> = body
             .half_edges()
-            .filter_map(|(he, _)| corner(he))
-            .filter(|&(start, _)| start == origin)
-            .map(|(_, l)| l)
+            .filter(|(_, h)| h.start == origin)
+            .map(|(he, _)| leaving(&body, he).unwrap())
             .collect();
-        let up = at.iter().find(|l| l.dir.z.lo() > 0.5).unwrap();
+        let up = at.iter().find(|l| l.he == up).unwrap();
         let mate = |he| crate::validate::mate(&body, he).unwrap();
         let (out, face) = at
             .iter()
@@ -298,22 +304,21 @@ mod rows {
     /// reading drops the sign or reads about another normal.
     #[test]
     fn an_edge_bending_clear_of_the_face_is_kept_with_its_side() {
-        fn at<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy + Bounds>(what: &str) {
+        fn at<T: crate::props::AtRestPolicy>(what: &str, ends: impl Fn(T) -> [f64; 2]) {
             for kappa in [2.0, -2.0] {
                 let got = read::<T>(1.0, INSIDE, [0.0, 0.0, kappa], 1.0);
                 let Some(Ok(fact)) = got else {
                     panic!("{what}, κ {kappa}: {got:?}");
                 };
+                let read = ends(fact.kappa_rel());
                 assert!(
-                    (fact.kappa_rel().lo() + kappa).abs() < 1e-9
-                        && (fact.kappa_rel().hi() + kappa).abs() < 1e-9,
-                    "{what}: {:?}",
-                    fact.kappa_rel()
+                    read.iter().all(|end| (end + kappa).abs() < 1e-9),
+                    "{what}: {read:?}"
                 );
             }
         }
-        at::<f64>("f64");
-        at::<Interval>("interval");
+        at::<f64>("f64", |x| [x, x]);
+        at::<Interval>("interval", |x| [x.lo(), x.hi()]);
     }
 
     /// **An edge off the face, outside the corner, or along its rim is not
@@ -344,7 +349,7 @@ mod rows {
     /// kept on its sign alone.
     #[test]
     fn an_edge_that_hugs_the_face_refuses() {
-        fn at<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy + Bounds>(what: &str) {
+        fn at<T: crate::props::AtRestPolicy>(what: &str) {
             let hug = |s: f64| read::<T>(1.0, INSIDE, [0.0, 0.0, 2.0 * s], 1.0);
             let zero = hug(0.3 * band().zero());
             assert!(
