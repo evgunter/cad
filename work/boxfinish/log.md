@@ -5529,3 +5529,14 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   - two f64 answers that move outside the suites, both improvements, to go in the body;
   - F58's "reads any pair" text goes with F58;
   - `FaceUv::first_row`'s "every scalar" doc against `held_axis`'s `exact_zero`, with the site added to the zero-trig row.
+
+**2026-12-22 20:15Z — PR 9751: D1 closed; E1 open.**
+- **The D1 fix, as built:** `decide_magnitude` under the predicate `chart_region_match`. Undecided ends `Undecided` with an `Escalated` report, and F58 is dropped.
+- **Escalations against main:**
+  - +1 at the new row only;
+  - −175 in topo, −1 in sweep, −40 in editor-core. Reviewer 1 tallied every one: each pair still refused keeps one escalation, and the rest are answered.
+  - The editor-core slow set has the same 16 reds as main.
+- **Reviewer 1's re-read found two MINORs, both lost answers:**
+  - **E1:** `matched_area` returns `Undecided` at the first undecided vertex, before it sees a later vertex decided apart, so the answer depends on the start vertex. Fix before merge: a rotation is undecided only if no vertex is decided apart. A start-invariance row.
+  - **E2:** the match's `Escalated` report hides the walk's `TouchingBoundary`, so `same_side_overlap` loses its route to `face_interiors_meet` for in-band carriers with an in-band gap. Accepted as option (iii): stated in the body, with a P3 row. Going on past `Escalated` would widen ATTEMPTS' "callers answer past a refusal" class.
+- **Class:** when a door's refusal kind changes, the harness at the door can't see a caller that routes on the kind. Measure at the callers.
