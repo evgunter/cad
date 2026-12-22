@@ -17,7 +17,7 @@ Should DESIGN's sentence "A pair neither certified nor shown to cross is split. 
 The embedding question refuses a cell pair typed, before its budgets, in three places:
 - `injective::unled_at_collapse` → `CollapsedChart` (PR 9654, main);
 - `injective::opens_within_band` → `OpensWithinBand` (PR 9512, main);
-- `injective::one_heading_at_collapse` and `unturned_at_collapse` → `RulingsWithinBand` (PR 9720, this branch only).
+- `injective::one_heading_at_collapse` and `unturned_at_collapse` → `RulingsWithinBand` (PR 9720). **Removed on `embedgate/second-order-collapse`** (2026-12-21), per the fork's finding below.
 
 None was ruled on by Ev individually. The rule they stand on was: on PR 7309, a split carries its ground, and "a failure with no ground refuses that cell at once, typed" (`work/embedwalk/a-failed-local-certificate-answers-split-with-no-ground.md`). DESIGN's tangency sentences apply that rule (PR 8624). The budget sentence above (agent-written, commit 18cfa927944, PR 9184) reads as if the budgets were the only way a pair is refused.
 

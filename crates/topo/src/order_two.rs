@@ -24,9 +24,13 @@ use crate::validate::decide;
 /// input is not finite and positive.
 ///
 /// What the caller supplies, and this function does not check:
-/// - `first` encloses the first derivative at the shared point itself (a
-///   point read there), already found to hold zero there, so the first
-///   order does not sign the piece;
+/// - `first` encloses the first derivative at what is shared itself,
+///   already found to hold zero there, so the first order does not sign
+///   the piece: a point read at a shared point, or, where the shared point
+///   is a chart's collapsed side blown up into a line
+///   (`crate::injective`'s `parted_at_collapse_two`), its hull over the
+///   piece's reach along that line, every point of which is the shared
+///   point;
 /// - `least_second` is the least magnitude of the second derivative over the
 ///   whole piece from that point, its sign decided by the caller;
 /// - `metres_per_unit` is an upper bound on the metres one unit of the

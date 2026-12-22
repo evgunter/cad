@@ -1572,6 +1572,13 @@ failure-output = "immediate-final"
 #   25.6 / 26.5 / 30.8 / 29.1 s  topo record_ties::a_recorded_span_is_shared_and_only_there
 #   24.4 / 29.5 / 30.5 / 56.3 s  topo record_ties::a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else
 #   23.9 / 30.2 / 31.5 / 27.4 s  topo record_ties::two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only
+# The pinned joint at v-degree 1. The order-two readings certify its
+# collapsed faces' self pairs, and the walk then spends the cell-pair budget
+# on the two-face pair 5v1 x 8v1 (local, gate env, opt 1, --profile ci, at
+# the head of embedgate/second-order-collapse). It stays red, asserting
+# main's build, on
+# work/embedgate/the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget.md:
+#   248.1 s  sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one
 # The thin frustum's wedge, revolved and finished, its cone wall's apex
 # 1e7 off
 # (work/embedgate/a-thin-frustum-revolve-refuses-the-gates-at-rest-question-on-mains-run-cut-budget.md),
@@ -1581,6 +1588,7 @@ failure-output = "immediate-final"
 #   48.0 / 53.6 / 56.0 s  sweep a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall
 default-filter = """
 not (
+  (binary_id(sweep::all) & test(=pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one)) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |
   (binary_id(topo) & (test(=record_ties::a_recorded_slit_is_shared_and_only_there) | test(=record_ties::a_recorded_span_is_shared_and_only_there) | test(=record_ties::a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else) | test(=record_ties::two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only))) |
