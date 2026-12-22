@@ -538,3 +538,448 @@ fn probe_all_vertices_on_the_other_boundary_never_answers_empty() {
     println!("corner-anchored subset => {got3:?}");
     assert!(!matches!(got3, Ok(ChartOverlap::Empty)), "{got3:?}");
 }
+
+mod review2_tilt {
+    use super::*;
+    use geom_core::Interval;
+
+    fn ngon<T: Decide + Bounds>(
+        n: usize,
+        cx: f64,
+        w: f64,
+        mk: impl Fn(f64, f64) -> T,
+    ) -> ScaledFace<T> {
+        let outer: Vec<Point2<T>> = (0..n)
+            .map(|i| {
+                let t = core::f64::consts::TAU * i as f64 / n as f64;
+                Point2::new(mk(cx + t.cos(), w), mk(t.sin(), w))
+            })
+            .collect();
+        let (outer_2a, outer_p) = loop_measures(&outer);
+        ScaledFace {
+            outer,
+            outer_2a,
+            outer_p,
+            rings: vec![],
+        }
+    }
+
+    #[test]
+    fn r2_tilt_cost() {
+        for n in [4usize, 32, 128, 256] {
+            for (cx, less) in [(0.5, 0), (0.5, 1), (5.0, 0), (5.0, 1)] {
+                let (a, b) = (
+                    ngon(n, 0.0, 0.0, |x, _| x),
+                    ngon(n - less, cx, 0.0, |x, _| x),
+                );
+                let best = |g: &dyn Fn()| {
+                    (0..15)
+                        .map(|_| {
+                            let t = std::time::Instant::now();
+                            let k = geom_core::k_stats::Bracket::open();
+                            g();
+                            let e = t.elapsed();
+                            let _ = k.finish();
+                            e
+                        })
+                        .min()
+                        .unwrap()
+                };
+                let got = overlap_of_regions(&a, &b, false, band());
+                let f = best(&|| {
+                    let _ = overlap_of_regions(&a, &b, false, band());
+                });
+                let mk = |x: f64, w: f64| Interval::from_bounds(x - w, x + w);
+                let (a, b) = (ngon(n, 0.0, 1e-12, mk), ngon(n - less, cx, 1e-12, mk));
+                let goti = overlap_of_regions(&a, &b, false, band());
+                let ti = best(&|| {
+                    let _ = overlap_of_regions(&a, &b, false, band());
+                });
+                println!(
+                    "COST n={n} less {less} cx={cx}: f64 {f:?} {:?}; interval {:?} {:?}",
+                    got.is_ok(),
+                    ti,
+                    goti.is_ok()
+                );
+            }
+        }
+    }
+
+    /// A box's own width against the band: where the matched gap is
+    /// undecided over the box and decided at f64.
+    #[test]
+    fn r2_tilt_width_sweep() {
+        for w in [1e-12, 1e-10, 3e-10, 5e-10, 1e-9, 3e-9, 1e-8] {
+            let mk = |x: f64, w: f64| Interval::from_bounds(x - w, x + w);
+            let sq = |w: f64| {
+                let outer: Vec<_> = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+                    .map(|(x, y)| Point2::new(mk(x, w), mk(y, w)))
+                    .to_vec();
+                let (outer_2a, outer_p) = loop_measures(&outer);
+                ScaledFace {
+                    outer,
+                    outer_2a,
+                    outer_p,
+                    rings: vec![],
+                }
+            };
+            let got = overlap_of_regions(&sq(w), &sq(w), false, band());
+            println!(
+                "WIDTH {w:e}: {:?}",
+                got.map_err(|e| format!("{e:?}").chars().take(90).collect::<String>())
+            );
+        }
+    }
+}
+
+mod review2_delta {
+    use super::*;
+    use crate::test_support_fixtures::{CylFrame, FaceGeometry, cyl_wall_sheet, prism_ops};
+    use geom_core::k_stats::Bracket;
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Interval, Point3, Sym, Tol};
+
+    fn said(e: &ChartRegionError) -> String {
+        let kind = format!("{e:?}");
+        let standing = match e.refusal() {
+            Ok(geom_core::ladder::Refusal::Margin(d)) => {
+                format!("CensusEscalated[{:?}]", d.predicate)
+            }
+            _ => "CensusUnsupported".into(),
+        };
+        format!("{} {standing}", kind.split([' ', '(', '{']).next().unwrap())
+    }
+    type Asked = (String, Vec<String>, Vec<Option<&'static str>>);
+
+    fn asked<T: geom_brep::ScalarLanes + CertifiedBounds>(
+        a: &(Body<T>, FaceKey),
+        b: &(Body<T>, FaceKey),
+        premise: CarrierPremise,
+    ) -> Asked {
+        let bracket = Bracket::open();
+        let got = glued_pair_overlap(&a.0, a.1, &b.0, b.1, premise, band());
+        let log = bracket.finish();
+        (
+            match got {
+                Ok(x) => format!("{x:?}"),
+                Err(e) => format!("Err {}", said(&e)),
+            },
+            log.verdicts
+                .iter()
+                .map(|v| format!("{}:{:?}", v.predicate, v.sign))
+                .collect(),
+            log.escalations.iter().map(|e| e.source.predicate).collect(),
+        )
+    }
+    fn sym<R>(work: impl FnOnce() -> R) -> R {
+        with_session(
+            SymBudget {
+                max_terms: 256,
+                max_degree: 16,
+            },
+            work,
+        )
+        .0
+    }
+    fn over(name: &str, lo: f64, hi: f64) -> Sym<Interval> {
+        Sym::param_over(
+            ParamSymbol::new(test_utils::symbol_id(name)),
+            Interval::from_bounds(lo, hi),
+            lo,
+            hi,
+        )
+    }
+    fn wall<T: crate::props::AtRestPolicy>(
+        f: CylFrame,
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> (Body<T>, FaceKey) {
+        let mut body = Body::<T>::new();
+        let face = cyl_wall_sheet(&mut body, f, u, v, Tol::witness());
+        (body, face)
+    }
+    fn against(at: &Asked, l: &Asked) -> String {
+        let p = at.1.iter().zip(&l.1).position(|(x, y)| x != y);
+        format!(
+            "{}{} esc {:?}{}",
+            l.0,
+            if at.1 == l.1 { " SAMELOG" } else { " PARTED" },
+            l.2,
+            if at.1 == l.1 {
+                String::new()
+            } else {
+                format!(
+                    " at {p:?} {:?} / {:?} (len {} / {})",
+                    p.map(|i| &at.1[i]),
+                    p.map(|i| &l.1[i]),
+                    at.1.len(),
+                    l.1.len()
+                )
+            }
+        )
+    }
+
+    #[test]
+    fn r2d_windows() {
+        let t = core::f64::consts::TAU;
+        let p = core::f64::consts::PI;
+        for (fname, frame) in [
+            ("canon", CylFrame::canonical(1.0)),
+            ("tilt", CylFrame::tilted(1.0, 0.3)),
+        ] {
+            for (name, a, za, b, zb) in [
+                ("same", (0.2, 1.2), (0.0, 1.0), (0.2, 1.2), (0.0, 1.0)),
+                ("inside", (0.2, 1.2), (0.0, 1.0), (0.4, 0.9), (0.2, 0.7)),
+                ("cross", (0.2, 1.2), (0.0, 1.0), (0.7, 1.9), (0.2, 1.7)),
+                ("flush", (0.2, 1.2), (0.0, 1.0), (0.2, 1.2), (0.0, 0.5)),
+                ("apart", (0.2, 1.2), (0.0, 1.0), (2.0, 3.0), (0.0, 1.0)),
+                (
+                    "apart axially",
+                    (0.2, 1.2),
+                    (0.0, 1.0),
+                    (0.2, 1.2),
+                    (2.0, 3.0),
+                ),
+                ("halves", (0.0, p), (0.0, 1.0), (p, t), (0.0, 1.0)),
+                (
+                    "quarters opposite",
+                    (0.0, p / 2.0),
+                    (0.0, 1.0),
+                    (p, 1.5 * p),
+                    (0.0, 1.0),
+                ),
+                (
+                    "quarters seam",
+                    (0.0, p / 2.0),
+                    (0.0, 1.0),
+                    (1.5 * p, t),
+                    (0.0, 1.0),
+                ),
+                (
+                    "quarters no seam",
+                    (0.0, p / 2.0),
+                    (0.0, 1.0),
+                    (0.5 * p, p),
+                    (0.0, 1.0),
+                ),
+                (
+                    "far windows",
+                    (0.1, 0.4),
+                    (0.0, 1.0),
+                    (5.0, 6.0),
+                    (0.0, 1.0),
+                ),
+                (
+                    "three quarters",
+                    (0.0, 1.5 * p),
+                    (0.0, 1.0),
+                    (0.0, 1.5 * p),
+                    (0.0, 1.0),
+                ),
+                ("turn same", (0.0, t), (0.0, 1.0), (0.0, t), (0.0, 1.0)),
+                ("turn longer", (0.0, t), (0.0, 1.0), (0.0, t), (0.3, 1.5)),
+                (
+                    "turn seams part",
+                    (0.0, t),
+                    (0.0, 1.0),
+                    (1.0, 1.0 + t),
+                    (0.3, 1.5),
+                ),
+                ("turn apart", (0.0, t), (0.0, 1.0), (0.0, t), (2.0, 3.0)),
+                ("turn and arc", (0.0, t), (0.0, 1.0), (0.4, 0.9), (0.2, 0.7)),
+            ] {
+                for premise in [CarrierPremise::Decided, CarrierPremise::InBand] {
+                    macro_rules! at {
+                        ($t:ty) => {
+                            asked(
+                                &wall::<$t>(frame, a, za),
+                                &wall::<$t>(frame, b, zb),
+                                premise,
+                            )
+                        };
+                    }
+                    let r = std::panic::catch_unwind(|| {
+                        let f = at!(f64);
+                        let i = at!(Interval);
+                        let s = sym(|| at!(Sym<Interval>));
+                        format!(
+                            "{} esc {:?} | IV {} | SYM {}",
+                            f.0,
+                            f.2,
+                            against(&f, &i),
+                            against(&f, &s)
+                        )
+                    });
+                    println!(
+                        "WIN {fname} {name} {premise:?}: {}",
+                        r.unwrap_or_else(|_| "PANIC".into())
+                    );
+                }
+            }
+        }
+    }
+
+    /// Tops of two unit prisms, `[x0, x1] x [0, 1]` each, over a box.
+    fn top<T: crate::props::AtRestPolicy>(x0: T, x1: T) -> (Body<T>, FaceKey) {
+        let mut body = Body::<T>::new();
+        let at = |x: f64, y: f64, z: f64| {
+            let p = Point3::new(x, y, z).map(T::from_f64);
+            Point3::new(if x == 0.0 { x0 } else { x1 }, p.y, p.z)
+        };
+        let sq = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let faces = prism_ops(
+            &mut body,
+            &sq,
+            (0.0, 1.0),
+            at,
+            FaceGeometry::Certified,
+            Tol::witness(),
+        );
+        let face = faces.seed.face;
+        (body, face)
+    }
+    #[test]
+    fn r2d_planes_over_boxes() {
+        for premise in [CarrierPremise::Decided, CarrierPremise::InBand] {
+            for nominal in [0.0, 1e-3] {
+                let f = asked(&top(0.0, 1.0), &top(0.0, 1.0 + nominal), premise);
+                println!(
+                    "PLANE end g={nominal:e} {premise:?} f64 {} esc {:?}",
+                    f.0, f.2
+                );
+                for w in [1e-13, 1e-10, 9e-10, 2e-9, 9e-9, 1e-7, 1e-4] {
+                    let s = sym(|| {
+                        use geom_core::Real;
+                        let (z, o) = (Sym::<Interval>::zero(), Sym::<Interval>::one());
+                        asked(
+                            &top(z, o),
+                            &top(z, over("r2d_g", 1.0 + nominal - w, 1.0 + nominal + w)),
+                            premise,
+                        )
+                    });
+                    println!("PLANE   w={w:e} SYM {}", against(&f, &s));
+                }
+            }
+            let f = asked(&top(2.0, 3.0), &top(2.0, 3.0), premise);
+            for w in [1e-13] {
+                let s = sym(|| {
+                    use geom_core::Real;
+                    let c = || {
+                        let s = over("r2d_s", 2.0 - w, 2.0 + w);
+                        top(s, s + Sym::one())
+                    };
+                    asked(&c(), &c(), premise)
+                });
+                let i = {
+                    let c = || {
+                        top(
+                            Interval::from_bounds(2.0 - w, 2.0 + w),
+                            Interval::from_bounds(3.0 - w, 3.0 + w),
+                        )
+                    };
+                    asked(&c(), &c(), premise)
+                };
+                println!(
+                    "PLANE slide w={w:e} {premise:?} f64 {} IV {} SYM {}",
+                    f.0,
+                    against(&f, &i),
+                    against(&f, &s)
+                );
+            }
+        }
+    }
+
+    /// The metred-region question alone, one edge of the second rectangle over a
+    /// box about the first's: with no witness, as a cylinder pair has none.
+    #[test]
+    fn r2d_no_witness_over_boxes() {
+        fn rect_of<T: Decide + Bounds>(h: T) -> ScaledFace<T> {
+            let (z, o) = (T::zero(), T::one());
+            let outer = vec![
+                Point2::new(z, z),
+                Point2::new(o, z),
+                Point2::new(o, h),
+                Point2::new(z, h),
+            ];
+            let (outer_2a, outer_p) = loop_measures(&outer);
+            ScaledFace {
+                outer,
+                outer_2a,
+                outer_p,
+                rings: vec![],
+            }
+        }
+        fn go<T: Decide + Bounds>(h: T) -> Asked {
+            let bracket = Bracket::open();
+            let got = overlap_of_regions(&rect_of(T::one()), &rect_of(h), false, band());
+            let log = bracket.finish();
+            (
+                match got {
+                    Ok(x) => format!("{x:?}"),
+                    Err(e) => format!("Err {}", said(&e)),
+                },
+                log.verdicts
+                    .iter()
+                    .map(|v| format!("{}:{:?}", v.predicate, v.sign))
+                    .collect(),
+                log.escalations.iter().map(|e| e.source.predicate).collect(),
+            )
+        }
+        for nominal in [0.0, 2e-9, 1e-3] {
+            let f = go(1.0 + nominal);
+            println!("BARE g={nominal:e} f64 {} esc {:?} {:?}", f.0, f.2, f.1);
+            for w in [1e-13, 1e-10, 9e-10, 2e-9, 9e-9, 1e-7, 1e-4] {
+                let s = sym(|| go(over("r2d_h", 1.0 + nominal - w, 1.0 + nominal + w)));
+                let i = go(Interval::from_bounds(1.0 + nominal - w, 1.0 + nominal + w));
+                println!(
+                    "BARE   w={w:e} IV {} | SYM {}",
+                    against(&f, &i),
+                    against(&f, &s)
+                );
+            }
+        }
+    }
+
+    /// Two tops side by side, sharing part of the edge `x = 1`, the second
+    /// slid along it by `g`, from each start vertex: no rotation matches them.
+    #[test]
+    fn r2d_abutting_tops_by_start_vertex() {
+        fn at<T: crate::props::AtRestPolicy + geom_brep::ScalarLanes + CertifiedBounds>(
+            g: T,
+            start: usize,
+        ) -> Asked {
+            let block = |x0: f64, g: T| {
+                let mut body = Body::<T>::new();
+                let mut sq = [(x0, 0.0), (x0 + 1.0, 0.0), (x0 + 1.0, 1.0), (x0, 1.0)];
+                sq.rotate_left(if x0 == 0.0 { start } else { 0 });
+                let place = |x: f64, y: f64, z: f64| {
+                    let p = Point3::new(x, y, z).map(T::from_f64);
+                    Point3::new(p.x, p.y + g, p.z)
+                };
+                let faces = prism_ops(
+                    &mut body,
+                    &sq,
+                    (0.0, 1.0),
+                    place,
+                    FaceGeometry::Certified,
+                    Tol::witness(),
+                );
+                let face = faces.seed.face;
+                (body, face)
+            };
+            asked(
+                &block(0.0, T::zero()),
+                &block(1.0, g),
+                CarrierPremise::Decided,
+            )
+        }
+        for start in 0..4 {
+            for g in [0.0, 3e-9, 1e-3] {
+                let f = at(g, start);
+                println!("ABUT start {start} g={g:e} f64 {} esc {:?}", f.0, f.2);
+            }
+            let s = sym(|| at(over("r2d_ab", 0.0, 2e-3), start));
+            println!("ABUT start {start} box [0, 2e-3] {} esc {:?}", s.0, s.2);
+        }
+    }
+}
