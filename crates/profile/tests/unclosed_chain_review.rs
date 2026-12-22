@@ -10,6 +10,9 @@ use profile::path::program::{replay_open_recording, replay_recording};
 use profile::structure::{Piece, PieceRole};
 use profile::{ArcData, ArcSide, ReplayErrorKind, Step, Target, TipState};
 
+/// How many seeds each random row walks.
+const SEEDS: u64 = 400;
+
 /// A small deterministic generator, so a failure names its seed.
 struct Rng(u64);
 impl Rng {
@@ -362,10 +365,6 @@ fn jumps(was: &[Leg], now: &[Leg], retrims_first: bool) -> Vec<String> {
 
 #[test]
 fn review_growing_an_outline_never_jumps() {
-    let n: u64 = std::env::var("FUZZ")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(400);
     let (mut outlines, mut prefixes, mut filleted) = (0, 0, 0);
     let mut verbs = std::collections::BTreeMap::<String, usize>::new();
     let mut unbitten = 0;
@@ -374,7 +373,7 @@ fn review_growing_an_outline_never_jumps() {
         let entry = bad.entry(key).or_insert((0, what));
         entry.0 += 1;
     };
-    for seed in 0..n {
+    for seed in 0..SEEDS {
         let Some(steps) = outline(seed) else { continue };
         outlines += 1;
         let whole = drawn(&steps).expect("it closes");
@@ -467,12 +466,8 @@ fn review_growing_an_outline_never_jumps() {
 /// it.
 #[test]
 fn review_what_a_live_chain_does_not_draw() {
-    let n: u64 = std::env::var("FUZZ")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(400);
     let mut short = std::collections::BTreeMap::<String, (usize, String)>::new();
-    for seed in 0..n {
+    for seed in 0..SEEDS {
         let mut rng = Rng(seed ^ 0xabcd_ef01);
         let mut steps: Vec<Step<f64>> = Vec::new();
         let mut state = TipState::Entry;
@@ -488,21 +483,21 @@ fn review_what_a_live_chain_does_not_draw() {
                 }
                 Some(next) => state = next,
             }
-            if state == TipState::DirectedPoint {
-                if let Err(e) = replay_open_recording(&steps, Tol::witness()) {
-                    let said = e.to_string();
-                    assert!(stopped(&steps).is_some(), "{seed}: {steps:?}: {said}");
-                    let key: String = said
-                        .chars()
-                        .filter(|c| !c.is_ascii_digit())
-                        .take(70)
-                        .collect();
-                    let drew = drawn(&steps).map_or(0, |p| p.steps);
-                    let entry = short
-                        .entry(key)
-                        .or_insert((0, format!("{seed}: draws {drew} of {steps:?}\n   {said}")));
-                    entry.0 += 1;
-                }
+            if state == TipState::DirectedPoint
+                && let Err(e) = replay_open_recording(&steps, Tol::witness())
+            {
+                let said = e.to_string();
+                assert!(stopped(&steps).is_some(), "{seed}: {steps:?}: {said}");
+                let key: String = said
+                    .chars()
+                    .filter(|c| !c.is_ascii_digit())
+                    .take(70)
+                    .collect();
+                let drew = drawn(&steps).map_or(0, |p| p.steps);
+                let entry = short
+                    .entry(key)
+                    .or_insert((0, format!("{seed}: draws {drew} of {steps:?}\n   {said}")));
+                entry.0 += 1;
             }
         }
     }

@@ -1,6 +1,8 @@
 //! **Reviewer's rows for a chain that does not close**: what the pane
 //! says and the picture holds where the chain already cannot be
 //! finished, and what a preview costs.
+//!
+//! Module kind: **vocabulary**
 #![allow(
     clippy::expect_used,
     clippy::panic,

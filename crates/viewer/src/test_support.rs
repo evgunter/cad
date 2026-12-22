@@ -26,9 +26,9 @@ use pncad::document::{
     ProfileProgram, RecipeNodeId, VarName, apply, evaluate,
 };
 use pncad::geom_core::{Point2, Tol};
-#[cfg(test)]
-use pncad::profile::{PathErrorKind, TipState, Verb};
 use pncad::profile::{Step, Target};
+#[cfg(test)]
+use pncad::profile::{TipState, Verb};
 
 use crate::generation::Generation;
 use crate::parts::PartFiles;
