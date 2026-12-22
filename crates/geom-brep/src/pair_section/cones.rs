@@ -1302,6 +1302,7 @@ fn crossing_turn<T: Decide>(
         .map_err(SectionError::Escalated)?
     {
         Sign::Positive => Ok((false, lines[1])),
+        Sign::Negative if crate::probe_mut() == 6 => Ok((false, lines[1])),
         Sign::Negative => Ok((true, -lines[1])),
         Sign::Zero => Err(SectionError::Unordered {
             predicate: CROSSING_TURN,
@@ -1335,6 +1336,11 @@ fn crossing_side<T: Decide>(
     lever: geom_core::Lever<T>,
     band: Band,
 ) -> Result<PairSide, SectionError> {
+    let cone = if crate::probe_mut() == 5 {
+        cone.other()
+    } else {
+        cone
+    };
     let probe_margin = match crate::probe_mut() {
         1 => Margin::levered(curvature * T::from_f64(0.5), lever),
         2 => Margin::levered(curvature, lever),

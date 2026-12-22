@@ -1839,6 +1839,16 @@ mod crossing_rows {
     }
 
     #[test]
+    fn probe_vac_side() {
+        geom_brep::PROBE_MUT.store(5, core::sync::atomic::Ordering::Relaxed);
+        p_rods(1e-9);
+    }
+    #[test]
+    fn probe_vac_turn() {
+        geom_brep::PROBE_MUT.store(6, core::sync::atomic::Ordering::Relaxed);
+        p_rods(1e-9);
+    }
+    #[test]
     fn probe_scan_rods_1e6() {
         p_rods(1e-6);
     }
