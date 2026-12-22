@@ -2,10 +2,11 @@
 id: a-thin-frustum-revolve-refuses-the-gates-at-rest-question-on-mains-run-cut-budget
 kind: issue
 title: A thin frustum's revolve refuses the gate's at-rest question on main's run-cut budget after main's merge, so tess-meter's MESH-5 reach probe mints no cone wall
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
 cost: M
+branch: embedgate/thin-frustum-runcuts
 ---
 
 
