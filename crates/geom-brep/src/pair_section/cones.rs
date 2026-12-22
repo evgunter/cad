@@ -1135,7 +1135,12 @@ impl<T: Decide> Nodes<T> {
                     let h = a * cphi.powi(2) + T::from_f64(2.0) * b * cphi * ct + c * ct.powi(2);
                     let step = x.steps[0] * cphi + x.steps[1] * ct;
                     let above = crossing_side(
-                        h * x.outward / (x.gradient * step.norm_squared()),
+                        Bend {
+                            form: h,
+                            outward: x.outward,
+                            gradient: x.gradient,
+                            step,
+                        },
                         pose.ruled_side(),
                         lever,
                         band,
@@ -1312,16 +1317,37 @@ fn crossing_turn<T: Decide>(
 /// [`crossing_turn`]'s sine.
 const CROSSING_TURN: &str = "ruling_crossing_turn";
 
+/// **What a crossing reads of its sector 0's middle**, in the cone's
+/// chart there ([`ruling::Crossing`]): the partner's form on the
+/// middle's chart step, the sign it grows with outward (`±1`), the norm
+/// of the partner's residual's gradient, and the step's image on the
+/// cone (`t·v′·δφ + v·δt`).
+#[derive(Clone, Copy, Debug)]
+struct Bend<T: Real> {
+    form: T,
+    outward: T,
+    gradient: T,
+    step: Vec3<T>,
+}
+
+impl<T: Real> Bend<T> {
+    /// The partner's relative curvature along the middle (1/m):
+    /// `h·σ/(‖∇f‖·‖s‖²)`, the form's value signed outward, turned into
+    /// metres off the partner by the gradient's norm, over the step's
+    /// squared length. Positive puts the cone on the normal's side.
+    fn curvature(self) -> T {
+        self.form * self.outward / (self.gradient * self.step.norm_squared())
+    }
+}
+
 /// **`above` at a crossing** ([`SectionNode::above`]): `cone` where the
 /// cone stands on the normal's side of the partner in sector 0, the
-/// partner otherwise. `curvature` is the partner's relative curvature
-/// along the sector's middle there (1/m): the form's value on the
-/// middle's chart step, signed outward, over the gradient's norm and the
-/// step's squared length, so a positive one puts the cone on the
-/// normal's side. It is decided as the sagitta `κ·L²/2` the two surfaces
-/// stand apart at `lever` along the middle (`ruling_crossing_side`): the
-/// node pass decides which sectors of each surface lie in the other's
-/// material by it (`topo` `boolean::vtxfac::node_run_sectors`).
+/// partner otherwise. It reads the partner's relative curvature along
+/// the sector's middle there ([`Bend::curvature`], 1/m), decided as the
+/// sagitta `κ·L²/2` the two surfaces stand apart at `lever` along the
+/// middle (`ruling_crossing_side`): the node pass decides which sectors
+/// of each surface lie in the other's material by it (`topo`
+/// `boolean::vtxfac::node_run_sectors`).
 ///
 /// # Errors
 ///
@@ -1330,13 +1356,17 @@ const CROSSING_TURN: &str = "ruling_crossing_turn";
 /// surfaces osculate along the middle of a sector their lines bound,
 /// which a crossing's claim rules out to within a tighter band.
 fn crossing_side<T: Decide>(
-    curvature: T,
+    bend: Bend<T>,
     cone: PairSide,
     lever: geom_core::Lever<T>,
     band: Band,
 ) -> Result<PairSide, SectionError> {
-    match geom_core::k_stats::decide(CROSSING_SIDE, Margin::sagitta(curvature, lever), band)
-        .map_err(SectionError::Escalated)?
+    match geom_core::k_stats::decide(
+        CROSSING_SIDE,
+        Margin::sagitta(bend.curvature(), lever),
+        band,
+    )
+    .map_err(SectionError::Escalated)?
     {
         Sign::Positive => Ok(cone),
         Sign::Negative => Ok(cone.other()),
@@ -1369,7 +1399,7 @@ mod crossing_rows {
     #![allow(clippy::unwrap_used, clippy::panic)]
     use geom_core::{Band, Tol, Vec3};
 
-    use super::{CROSSING_SIDE, CROSSING_TURN, PairSide, SectionError};
+    use super::{Bend, CROSSING_SIDE, CROSSING_TURN, PairSide, SectionError};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -1381,12 +1411,34 @@ mod crossing_rows {
         0.5 * (band().zero() + band().escalate())
     }
 
+    /// A middle whose chart reads the relative curvature `kappa` as it
+    /// stands: the form `κ` on a unit step, growing outward, at a unit
+    /// gradient.
+    fn bend(kappa: f64) -> Bend<f64> {
+        Bend {
+            form: kappa,
+            outward: 1.0,
+            gradient: 1.0,
+            step: Vec3::unit_x(),
+        }
+    }
+
+    /// `l₁` at the sine `sine` counterclockwise of `x̂` about `ẑ`.
+    fn near(sine: f64) -> Vec3<f64> {
+        Vec3::new((1.0 - sine * sine).sqrt(), sine, 0.0)
+    }
+
     /// **A crossing's lines are put in their turn, decided**
     /// ([`super::crossing_turn`]): `l₁` a quarter turn counterclockwise of
     /// `l₀` about `n` stays; clockwise it is reversed; a sine in band
     /// escalates `ruling_crossing_turn`, and one decided `Zero` refuses
-    /// `Unordered`. Red against a turn that never reverses the second line,
-    /// or reads an undecided sine as either side.
+    /// `Unordered`. The sine is levered, each way: at a lever of `4` a
+    /// sine of half the band's escalation is decided (either sense), where
+    /// the bare sine is in band; at a lever of `¼` one of two zero
+    /// thresholds is decided `Zero`, where the bare sine is in band. Red
+    /// against a turn that never reverses the second line, reads an
+    /// undecided sine as either side, or reads the sine unlevered
+    /// (`Margin::of`).
     #[test]
     fn a_crossings_lines_are_turned_on_a_decided_sine() {
         let lever = geom_core::test_support::fixture_lever(1.0);
@@ -1396,7 +1448,6 @@ mod crossing_rows {
         assert!(!flip && (second - l1).norm() < 1e-15, "counterclockwise");
         let (flip, second) = super::crossing_turn([l0, -l1], n, lever, band()).unwrap();
         assert!(flip && (second - l1).norm() < 1e-15, "clockwise, reversed");
-        let near = |sine: f64| Vec3::new((1.0 - sine * sine).sqrt(), sine, 0.0);
         assert!(
             matches!(
                 super::crossing_turn([l0, near(in_band())], n, lever, band()),
@@ -1410,6 +1461,23 @@ mod crossing_rows {
                 Err(SectionError::Unordered { predicate }) if predicate == CROSSING_TURN
             ),
             "a sine decided Zero"
+        );
+        // The pins below part the levered sine from the bare one for any
+        // band whose `K` passes `2`.
+        assert!(band().k() > 2.0, "the run's K");
+        let long = geom_core::test_support::fixture_lever(4.0);
+        let sine = 0.5 * band().escalate();
+        let (flip, _) = super::crossing_turn([l0, near(sine)], n, long, band()).unwrap();
+        assert!(!flip, "a sine at four times the lever, counterclockwise");
+        let (flip, _) = super::crossing_turn([l0, near(-sine)], n, long, band()).unwrap();
+        assert!(flip, "a sine at four times the lever, clockwise");
+        let short = geom_core::test_support::fixture_lever(0.25);
+        assert!(
+            matches!(
+                super::crossing_turn([l0, near(2.0 * band().zero())], n, short, band()),
+                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_TURN
+            ),
+            "a sine at a quarter of the lever, decided Zero"
         );
     }
 
@@ -1429,24 +1497,24 @@ mod crossing_rows {
         let lever = geom_core::test_support::fixture_lever(1.0);
         for cone in [PairSide::First, PairSide::Second] {
             assert_eq!(
-                super::crossing_side(0.5, cone, lever, band()).unwrap(),
+                super::crossing_side(bend(0.5), cone, lever, band()).unwrap(),
                 cone
             );
             assert_eq!(
-                super::crossing_side(-0.5, cone, lever, band()).unwrap(),
+                super::crossing_side(bend(-0.5), cone, lever, band()).unwrap(),
                 cone.other()
             );
         }
         assert!(
             matches!(
-                super::crossing_side(2.0 * in_band(), PairSide::First, lever, band()),
+                super::crossing_side(bend(2.0 * in_band()), PairSide::First, lever, band()),
                 Err(SectionError::Escalated(why)) if why.predicate == Some(CROSSING_SIDE)
             ),
             "a sagitta in band"
         );
         assert!(
             matches!(
-                super::crossing_side(band().zero(), PairSide::First, lever, band()),
+                super::crossing_side(bend(band().zero()), PairSide::First, lever, band()),
                 Err(SectionError::Unordered { predicate }) if predicate == CROSSING_SIDE
             ),
             "a sagitta decided Zero"
@@ -1458,7 +1526,7 @@ mod crossing_rows {
         let decided = 3.0 / 16.0 * band().escalate();
         for cone in [PairSide::First, PairSide::Second] {
             assert_eq!(
-                super::crossing_side(decided, cone, long, band()).unwrap(),
+                super::crossing_side(bend(decided), cone, long, band()).unwrap(),
                 cone,
                 "the sagitta at four times the lever, decided"
             );
@@ -1466,10 +1534,48 @@ mod crossing_rows {
         let short = geom_core::test_support::fixture_lever(0.25);
         assert!(
             matches!(
-                super::crossing_side(16.0 * band().zero(), PairSide::First, short, band()),
+                super::crossing_side(bend(16.0 * band().zero()), PairSide::First, short, band()),
                 Err(SectionError::Unordered { predicate }) if predicate == CROSSING_SIDE
             ),
             "the sagitta at a quarter of the lever, decided Zero"
         );
+    }
+
+    /// **A crossing's side meters its chart's reading as a curvature**
+    /// ([`super::Bend::curvature`], `h·σ/(‖∇f‖·‖s‖²)`): a form of `esc/16`
+    /// on a step of squared length `⅛`, at a gradient of `⅛`, is a
+    /// curvature of `4·esc` (its sagitta at a unit lever `2·esc`,
+    /// decided), the cone's side where the form grows outward and the
+    /// partner's where it shrinks, whichever operand the cone is. Read
+    /// without the gradient's norm, or without the step's squared length,
+    /// or over its length, the sagitta is `esc/4` or `0.71·esc`, in band
+    /// wherever `K` passes `4`. Red against either factor dropped, the
+    /// step's length unsquared, or the outward sign dropped.
+    #[test]
+    fn a_crossings_side_meters_its_chart_as_a_curvature() {
+        assert!(band().k() > 4.0, "the run's K");
+        let lever = geom_core::test_support::fixture_lever(1.0);
+        let form = band().escalate() / 16.0;
+        for (outward, sign) in [(1.0, 1.0), (-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0)] {
+            let chart = Bend {
+                form: sign * form,
+                outward,
+                gradient: 0.125,
+                step: Vec3::new(0.25, -0.25, 0.0),
+            };
+            for cone in [PairSide::First, PairSide::Second] {
+                let want = if outward * sign > 0.0 {
+                    cone
+                } else {
+                    cone.other()
+                };
+                assert_eq!(
+                    super::crossing_side(chart, cone, lever, band()).unwrap(),
+                    want,
+                    "the form {}, outward {outward}",
+                    sign * form
+                );
+            }
+        }
     }
 }
