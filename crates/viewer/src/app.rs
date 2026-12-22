@@ -6379,6 +6379,8 @@ mod properties_pane_tests {
         assert_eq!(with, without);
     }
 
+    mod review_9819;
+
     /// The whole app in a headless context, driven frame by frame with
     /// a pointer: for a Properties control whose words exist only on
     /// hover, and whose click has to reach the session.

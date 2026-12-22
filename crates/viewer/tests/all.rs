@@ -128,6 +128,8 @@ mod gesture_placements;
 mod gesture_table;
 #[path = "group_pick.rs"]
 mod group_pick;
+#[path = "group_pick_review.rs"]
+mod group_pick_review;
 #[path = "gui_variables.rs"]
 mod gui_variables;
 #[path = "index_memo.rs"]
