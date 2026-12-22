@@ -1449,14 +1449,16 @@ mod crossing_rows {
                         out
                     }
                     Ok(geom_brep::SectionRead::Elsewhere(_)) => "Elsewhere".to_owned(),
-                    Err(e) => {
-                        format!("Err {e:?}").chars().take(260).collect::<String>()
-                    }
+                    Err(e) => format!("Err {e:?}").chars().take(260).collect::<String>(),
                 };
                 table += &format!("[scan] {what}, {label}: {line}\n");
             }
         }
-        panic!("eps zero {:e} escalate {:e}\n{table}", band().zero(), band().escalate());
+        panic!(
+            "eps zero {:e} escalate {:e}\n{table}",
+            band().zero(),
+            band().escalate()
+        );
     }
 
     /// **Which kinds' pairs the pass reads, and which of their nodes it
