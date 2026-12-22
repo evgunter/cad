@@ -23334,7 +23334,74 @@ fn planes_through(
             _ => None,
         }
     };
-    plane().into_iter().collect()
+    let mut held: Vec<(Psi, On)> = plane().into_iter().collect();
+    if rims.is_empty() {
+        held.extend(carriers_bisector(x, y, near, px, py));
+    }
+    held
+}
+
+/// **The plane between two plane faces' carriers through a vertex they
+/// share alone** ([`planes_through`]): through the vertex `v`, its normal
+/// the stored frames' unit normals' sum where they point alike and their
+/// difference where they point apart, so the plane is the one bisecting
+/// the thin wedge between the two carriers about their common line through
+/// `v`. Offered beside [`wedges_apart`]'s plane where both parts are
+/// presented as corners at `v` ([`Zero::Point`]).
+///
+/// **Why it is offered.** Two plane faces that meet at `v` at a small
+/// opening `θ` have corners whose axes are near-antiparallel across the
+/// two, so the least cosine of a plane parting them is about `θ / 2`, and
+/// [`wedges_apart`]'s normal, the hull's nearest point at `f64`, comes
+/// short of it once `θ` nears `√ε` of the machine: at `θ ≈ 2e-7` it parts
+/// the axes at `f64` and leaves one face undecided at the band (main's
+/// slotted pyramid, its two slot walls). The bisector is read from the
+/// frames, whose normals hold every digit, and its normal is a sum or a
+/// difference of two unit vectors far from cancelling: `|n̂x ± n̂y|`
+/// stays near 2 where the wedge is thin, so the plane keeps every digit
+/// however small `θ` is.
+///
+/// **Why it is sound.** It chooses a plane through `v` and decides nothing:
+/// [`sign_on`] reads each face's sign off it at the band, so a plane that
+/// does not part the faces certifies nothing, as for [`wedges_apart`]'s.
+///
+/// **Why planes alone.** A plane face is its carrier, so the bisector of
+/// two carriers is a plane both faces lie wholly to either side of where
+/// they lie apart at all. A curved face has no one normal: the analogue
+/// would be the bisector of the two tangent planes at `v`, and a face that
+/// curves away from its tangent plane on the wrong side needs the
+/// departure read past first order there, which no plane through `v`
+/// gives (`work/embedgate/a-curved-wall-meeting-another-at-a-vertex-alone-at-a-small-opening-is-parted-by-no-plane.md`).
+fn carriers_bisector(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    px: &Presented<'_>,
+    py: &Presented<'_>,
+) -> Option<(Psi, On)> {
+    if !matches!((&px.zero, &py.zero), (Zero::Point(..), Zero::Point(..))) {
+        return None;
+    }
+    let (Surface::Plane { frame: fx }, Surface::Plane { frame: fy }) = (x.surface, y.surface)
+    else {
+        return None;
+    };
+    let v = *near.vertices.first()?;
+    let q = *x.boundary.vertices.get(&v)?;
+    let (a, b) = (vmid(fx.axis()), vmid(fy.axis()));
+    let n = if a.dot(b) >= 0.0 {
+        unit(a + b)?
+    } else {
+        unit(a - b)?
+    };
+    let on = On {
+        edges: Vec::new(),
+        vertices: vec![v],
+        whole: true,
+        run: None,
+        banded: Banded::default(),
+    };
+    Some((Psi::Linear { n: lift(n), q }, on))
 }
 
 /// **A plane separator that holds a piece of the boundary by its
@@ -34215,6 +34282,139 @@ mod presentation_rows {
             edges: Vec::new(),
             vertices: vec![vertex(1)],
         }
+    }
+
+    /// **A slot's wall at vertex 1**: the plane through the origin holding
+    /// `x` and `w = (0, sin t, −cos t)`, and its quadrant corner between
+    /// the directions `10°` and `−80°` from `w` toward `x`, its edges
+    /// `keys` along the chart's axes. The quadrant holds no ray of the `x`
+    /// axis, the line two such planes tilted apart about `x` share, so two
+    /// walls at tilts `±θ/2` share vertex 1 alone and open from it at `θ`:
+    /// main's slotted pyramid's two walls beside its apex.
+    fn slot_wall(t: f64, keys: [u64; 2]) -> (Surface<Interval>, Boundary) {
+        let (w, x) = ([0.0, t.sin(), -t.cos()], [1.0, 0.0, 0.0]);
+        let dir = |phi: f64| {
+            let (c, s) = (phi.to_radians().cos(), phi.to_radians().sin());
+            [
+                c * w[0] + s * x[0],
+                c * w[1] + s * x[1],
+                c * w[2] + s * x[2],
+            ]
+        };
+        let normal = [0.0, t.cos(), t.sin()];
+        (
+            plane_through_origin(normal, dir(10.0)),
+            corner_at_vertex_1(dir(10.0), dir(-80.0), keys),
+        )
+    }
+
+    /// **Two plane faces opening from a vertex they share alone at twenty
+    /// bands a unit are parted by the carriers' bisector, where the
+    /// corners' hull does not part them.** Two slot walls ([`slot_wall`])
+    /// at `θ` twenty bands (`2e-7` rad at the default ε, `2e-10` at
+    /// `1e-12`, the slotted pyramid's opening at each), each the cell
+    /// `(−½, ½)²` about vertex 1. Every piece pair is parted, the pair is
+    /// certified, and [`carriers_bisector`]'s plane parts every piece pair
+    /// alone. At an opening of `2e-7` or less, [`wedges_apart`]'s plane
+    /// leaves some piece pair unparted: red if the bisector is not offered.
+    #[test]
+    fn two_planes_opening_from_a_vertex_alone_at_twenty_bands_are_parted_by_the_bisector() {
+        let band = band();
+        let theta = 20.0 * band.escalate();
+        let (sa, ba) = slot_wall(0.5 * theta, [2, 3]);
+        let (sb, bb) = slot_wall(-0.5 * theta, [4, 5]);
+        let local = two_edges_and_vertex_1();
+        let (x, y) = (
+            about_vertex_1(&sa, &ba, &local, 0.5),
+            about_vertex_1(&sb, &bb, &local, 0.5),
+        );
+        let near = vertex_1_alone();
+        let (Ok(px), Ok(py)) = (
+            present_plane(&x, &[], &[vertex(1)], band),
+            present_plane(&y, &[], &[vertex(1)], band),
+        ) else {
+            panic!("both walls are presented at vertex 1");
+        };
+        let extent = extent_of(&x, &y, &near);
+        let mut hull_misses = false;
+        for qx in px.pieces() {
+            for qy in py.pieces() {
+                assert!(
+                    matches!((&qx.zero, &qy.zero), (Zero::Point(..), Zero::Point(..))),
+                    "each piece is a corner at vertex 1: {:?} {:?}",
+                    qx.zero,
+                    qy.zero
+                );
+                assert!(
+                    pieces_parted(&x, &y, &near, qx, qy, extent, band),
+                    "θ = {theta:e}: every piece pair is parted"
+                );
+                let bisector = carriers_bisector(&x, &y, &near, qx, qy)
+                    .expect("two plane corners at a vertex alone");
+                assert!(
+                    read_apart(qx, qy, bisector, extent, band),
+                    "θ = {theta:e}: the bisector parts every piece pair"
+                );
+                let on = On {
+                    edges: Vec::new(),
+                    vertices: vec![vertex(1)],
+                    whole: true,
+                    run: None,
+                    banded: Banded::default(),
+                };
+                hull_misses |= wedges_apart(qx, qy).is_none_or(|n| {
+                    !read_apart(
+                        qx,
+                        qy,
+                        (
+                            Psi::Linear {
+                                n: lift(n),
+                                q: origin(),
+                            },
+                            on,
+                        ),
+                        extent,
+                        band,
+                    )
+                });
+            }
+        }
+        if theta <= 2e-7 {
+            assert!(
+                hull_misses,
+                "θ = {theta:e}: the corners' hull alone leaves a piece pair unparted"
+            );
+        }
+        assert!(
+            matches!(certify_pair(&x, &y, &near, band), Outcome::Certified { .. }),
+            "θ = {theta:e}: the pair is certified"
+        );
+    }
+
+    /// **Two plane faces that meet along a ray from a vertex they share
+    /// alone are parted by no plane through it.** The quadrant of `y = 0`
+    /// between `(1, 0, −1)` and `(−1, 0, −1)`, and the quadrant of `x = 0`
+    /// between `(0, −1, −1)` and `(0, 1, −1)`: both hold the ray `−z`, so
+    /// they meet off vertex 1, and no separator offered, the carriers'
+    /// bisector among them, certifies the pair.
+    #[test]
+    fn two_planes_meeting_along_a_ray_from_a_vertex_alone_are_not_parted() {
+        let band = band();
+        let r = std::f64::consts::FRAC_1_SQRT_2;
+        let sa = plane_through_origin([0.0, 1.0, 0.0], [r, 0.0, -r]);
+        let ba = corner_at_vertex_1([r, 0.0, -r], [-r, 0.0, -r], [2, 3]);
+        let sb = plane_through_origin([1.0, 0.0, 0.0], [0.0, -r, -r]);
+        let bb = corner_at_vertex_1([0.0, -r, -r], [0.0, r, -r], [4, 5]);
+        let local = two_edges_and_vertex_1();
+        let (x, y) = (
+            about_vertex_1(&sa, &ba, &local, 0.5),
+            about_vertex_1(&sb, &bb, &local, 0.5),
+        );
+        let got = certify_pair(&x, &y, &vertex_1_alone(), band);
+        assert!(
+            !matches!(got, Outcome::Certified { .. }),
+            "two quadrants holding the ray −z are not certified: {got:?}"
+        );
     }
 
     /// The cell `(u, v)` of a wall of `surface` through vertex 1.
