@@ -2,9 +2,10 @@
 id: main-red-topos-recourse-roster-misses-the-collapsed-side-consts
 kind: issue
 title: Main red (slow set): topo's recourse roster names SELF_INTERSECTION_COLLAPSE_MONOTONE and _SIDE in injective.rs, not declared carriers
-status: open
+status: closed
 opened: 2026-12-20
 priority: P2
+closed: 2026-12-22
 cost: E
 ---
 
@@ -24,3 +25,5 @@ Found by SECTCONE's PR 9603 (slow set, CI run 50671217880 on `5421b1fbf3`, which
 ## Done when
 
 The roster declares both consts as carriers (or the sites read through a door the roster lists) and the row is green on main.
+
+**Closed 2026-12-22 (GREEN orchestrator):** both consts are declared carriers on main since `4d0dac32b0` (2026-12-21). The row went red again on `OPPOSED_SINK_CORNER` (PR 9722's census door, `6e8c518865`), declared in the same PR that closes this row.
