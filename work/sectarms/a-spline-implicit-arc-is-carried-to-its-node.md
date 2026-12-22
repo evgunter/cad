@@ -34,7 +34,7 @@ spline × implicit node listing) state:
 - the pad a site reads is per box; a site within about `√(εR)` of the
   node, and not at it, escalates.
 
-Known costs: `chart_tube_windows` takes one uniform pad and `one_arc` has
+Known costs: `chart_tube` (once `chart_tube_windows`) takes one uniform pad and `one_arc` has
 no end arm for a chain ending at a node box; the per-box pad reaches
 `SsiTube`, `Tube::of` and `CarriedComponent::pad`, and so the cylinder
 and torus carried lanes' types. Add a named row for a nearly osculating

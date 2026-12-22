@@ -2,13 +2,15 @@
 id: the-projectors-the-refinement-loop-and-the-tube-ladder-stop-on-their-own-progress
 kind: unit
 title: the projectors, the certificate's refinement loop and the tube ladder stop on their own progress
-status: dispatched
+status: closed
 opened: 2026-12-12
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/loop-stops
 refs: [9022]
+closed: 2026-12-19
+pr: 9446
 ---
 
 
@@ -44,3 +46,7 @@ Counts of what moves, base against head, at ε 2e-13, 1e-12, 1e-9 and 1e-6: rows
 ## Tier
 
 M, a single FULL review on Fable 5.2 (stop rules change in three loops; one was never measured).
+
+## Closed
+
+Landed by PR 9446 (merged 2026-12-19 as `09d0cba289`), after a single review, a design round (two designers, agreed after round 4) and two delta reads. The projectors hold no tolerance, and one door (`stopped_foot`) reads a run's best iterate. Filed from its reviews: `a-spline-gaps-upper-bound-past-the-band-refuses-as-a-definite-evidence-miss` and `the-doors-per-coordinate-reading-admits-an-in-plane-residual-of-eps-over-sin-theta-on-a-skewed-chart`.

@@ -2,13 +2,14 @@
 id: a-conics-walk-against-a-torus-a-sphere-or-a-wall-reads-its-distance-from-the-surface
 kind: unit
 title: a conic's walk against a torus, a sphere or a wall reads its distance from the surface
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/conic-distance-walk
 refs: [9001, 8299, 7523]
+closed: 2026-12-19
 ---
 
 
@@ -89,3 +90,7 @@ from the surface, in metres, read at the conic's point.
 
 **Tier:** dual review (H: a certified bound new to the tree, on four
 programs' shared ground, replacing a decision Ev approved).
+
+## Closed
+
+PR 9591 merged to main on 2026-12-19 (`ab8d774cae`), on head `4f2bd9f7c6`: the second-reviewer row, after fix pass 3 at `188fa1b71e`. PR 9001, the walk's sentence that Ev approved on 2026-12-18, merged right after it (`913914ee40`). Two newly refusing classes are disclosed and pinned: D3, and E1, the line door, filed P1 as `the-line-door-refuses-a-near-tangent-line-whose-end-stands-on-the-wall`.

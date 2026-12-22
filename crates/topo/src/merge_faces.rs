@@ -1499,6 +1499,14 @@ impl MergeCoplanarError {
                         "whether the faces at it cross or meet smoothly",
                         Some(CROSS_OR_SMOOTH.to_owned()),
                     ),
+                    // No bound carries the stations' class across the edge:
+                    // a limit of the kernel, which no move of the faces
+                    // reaches.
+                    geom_brep::MustCarryRung::Span => (
+                        "whether the faces at it meet along all of it as they meet where it is \
+                         read",
+                        at.map(|at| geom_brep::recourse::not_yet(RefusedArm::Undecided(diag), at)),
+                    ),
                     geom_brep::MustCarryRung::Bend => (
                         "whether the faces at it bend apart",
                         Some(CROSS_OR_SMOOTH.to_owned()),
@@ -1894,6 +1902,7 @@ impl OpPlacement {
             | E::SplitParamEscalated { .. }
             | E::SplitSmoothEscalated { .. }
             | E::SplitSmoothBendEscalated { .. }
+            | E::SplitSmoothUnspanned { .. }
             | E::SplitSmoothRefuted { .. }
             | E::RestJoinUndecided { .. }
             | E::RestJoinMixed { .. }
@@ -5876,6 +5885,43 @@ pub(crate) mod winding_arm_tests {
                 tol,
             )
             .unwrap();
+    }
+
+    /// Two triangles on `z = 0`, each a shell of its own with one side a
+    /// span of one cubic, which crosses itself at about `0.067` and `0.933`:
+    /// the body, the two sides, and the face each triangle's loop bounds.
+    pub(crate) fn two_sides_on_a_looped_cubic(
+        spans: [(f64, f64); 2],
+        tol: Tol,
+    ) -> (Body<f64>, [crate::entity::EdgeKey; 2], [FaceKey; 2]) {
+        let knots = || {
+            let ends = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+            geom_core::spline::KnotVector::clamped(ends, 3).unwrap()
+        };
+        let control = [[0.0, 0.0], [3.0, 2.0], [-2.0, 2.0], [1.0, 0.0]];
+        let net = control.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec();
+        let cubic = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots(), net, vec![1.0; 4]).unwrap(),
+        ));
+        let net = control.map(|[x, y]| geom_core::Point2::new(x, y)).to_vec();
+        let image =
+            std::sync::Arc::new(geom::NurbsCurve2::new(knots(), net, vec![1.0; 4]).unwrap());
+        let mut body = Body::<f64>::new();
+        let made = spans.map(|(t0, t1)| {
+            let (a, b) = (cubic.eval(t0), cubic.eval(t1));
+            let apex = Point3::new(0.5, -2.0, 0.0);
+            let (l, surface, side) = tri_into(&mut body, [a, b, apex], tol);
+            let image = geom_brep::pcurve_cache::Pcurve::General(image.clone());
+            let spec = EdgeCurveSpec {
+                description: EdgeDescriptionSpec::chart_image(surface, image),
+                carrier: cubic.clone(),
+                param_start: t0,
+                param_end: t1,
+            };
+            body.set_edge_curve(side, spec, tol).unwrap();
+            (side, body.get_loop(l).unwrap().face)
+        });
+        (body, made.map(|m| m.0), made.map(|m| m.1))
     }
 
     /// Two shells on `z = 0`: the crescent `(2,0) → (0,2) → (1.2,1.2)`

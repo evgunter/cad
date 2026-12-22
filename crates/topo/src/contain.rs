@@ -1017,10 +1017,10 @@ pub(crate) fn face_placement_charted<T: geom_brep::ScalarLanes>(
 }
 
 /// **Where a point the caller holds on `face`'s carrier lies against
-/// the face** ([`crate::held::Held`]): its premise checked in debug
-/// builds, then [`placement_unheld`]. On a plane it decides no on-plane
-/// margin; what a curved face's `OffCarrier` means at a held point is
-/// the caller's to say, at the call.
+/// the face** ([`crate::held::Held`]): its premise checked where
+/// debug assertions are on, then [`placement_unheld`]. On a plane it
+/// decides no on-plane margin; what a curved face's `OffCarrier` means at
+/// a held point is the caller's to say, at the call.
 ///
 /// # Errors
 ///
@@ -1473,7 +1473,7 @@ fn ruled_face_containment<T: geom_brep::ScalarLanes>(
 /// the one dispatch), its boundary cut to those cycles
 /// ([`crate::region::Region::keep_cycles`]), so a cycle is read alone or
 /// against a torus's essential pair. `q` is a vertex of the body, which
-/// tier 3's check 3 holds to the face's carrier (at a dual, [`crate::Replay`]'s "A tier-3 premise
+/// tier 3's check 3 holds to the face's carrier (at a dual, [`crate::OverBase`]'s "A tier-3 premise
 /// at a dual"), or a chart singularity of the face's own surface (a sphere's pole, a cone's apex),
 /// which lies on it by construction, so the cut reading reads no carrier decision and never answers
 /// `OffCarrier`. `Trim(Some(In))` on the face's side of the cycles, `Trim(Some(Out))` off it,

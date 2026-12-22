@@ -387,6 +387,11 @@ pub struct SymProfile {
     /// one opaque per numerical output a construction re-enters (a
     /// projection's sweep samples and Newton iterates, for one).
     pub opaque_ids: Vec<BTreeSet<u128>>,
+    /// **Each session's set of place indeterminate ids**
+    /// ([`super::Sym::place`]), in the order the sessions ran: a place's
+    /// id is its node's, so one place minted twice in a session is one
+    /// entry.
+    pub place_ids: Vec<BTreeSet<u128>>,
     /// **The decision read's cost** ([`ReadProfile`]).
     pub read: ReadProfile,
     /// **Rule G's own cost** ([`RootProfile`]).
@@ -625,6 +630,10 @@ thread_local! {
     /// The `Opaque` ids the session now installed has minted, flushed
     /// into [`SymProfile::opaque_ids`] when it ends.
     static OPAQUE_LEAF: RefCell<BTreeSet<u128>> = const { RefCell::new(BTreeSet::new()) };
+
+    /// The place ids the session now installed has minted, flushed into
+    /// [`SymProfile::place_ids`] when it ends.
+    static PLACE_LEAF: RefCell<BTreeSet<u128>> = const { RefCell::new(BTreeSet::new()) };
 
     /// **Which RETRY attempt is running** (`sym::SymRetry`) — 0 for the
     /// first, `k` inside the `k`th rung of the ladder. Read by
@@ -1062,6 +1071,7 @@ pub(super) fn trig_done(t0: Option<Instant>) {
 pub(super) fn session_start() {
     if active() {
         OPAQUE_LEAF.with(|s| s.borrow_mut().clear());
+        PLACE_LEAF.with(|s| s.borrow_mut().clear());
         SEEN.with(|s| s.borrow_mut().iter_mut().for_each(BTreeSet::clear));
     }
 }
@@ -1069,11 +1079,13 @@ pub(super) fn session_start() {
 /// One session ended, with this many nodes and atoms in its table.
 pub(super) fn session_done(nodes: usize, atoms: usize) {
     let opaque = OPAQUE_LEAF.with(|s| core::mem::take(&mut *s.borrow_mut()));
+    let places = PLACE_LEAF.with(|s| core::mem::take(&mut *s.borrow_mut()));
     with(|p| {
         p.sessions += 1;
         p.nodes += nodes as u64;
         p.atoms += atoms as u64;
         p.opaque_ids.push(opaque);
+        p.place_ids.push(places);
     });
 }
 
@@ -1184,6 +1196,15 @@ pub(super) fn record_plain_id(id: u128) {
     with(|p| {
         p.plain_ids.insert(id);
     });
+}
+
+/// One place indeterminate this session minted ([`super::Sym::place`]).
+pub(super) fn record_place(id: u128) {
+    if active() {
+        PLACE_LEAF.with(|s| {
+            s.borrow_mut().insert(id);
+        });
+    }
 }
 
 /// One `Opaque` indeterminate this session minted ([`super::Sym::opaque`]).

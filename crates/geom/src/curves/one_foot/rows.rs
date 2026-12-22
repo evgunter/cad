@@ -103,7 +103,7 @@ fn searched<V: StoresFoot + geom_core::Decide<Value = V>>(case: &Case) -> (FootS
 where
     Curve3<V>: Clone,
 {
-    let carrier: Curve3<V> = case.carrier.map_scalar(geom_core::lift::Embed);
+    let carrier: Curve3<V> = case.carrier.fixture_at(geom_core::lift::Embed);
     let q = case
         .q
         .map(|x| geom_core::lift::Lift::<f64, V>::of(&geom_core::lift::Embed, x));
@@ -174,7 +174,7 @@ fn the_admitted_foots_enclosure_holds_the_exact_foot() {
             "{} at {scalar}: the reach is the bracket's length",
             case.what
         );
-        let carrier: Curve3<V> = case.carrier.map_scalar(geom_core::lift::Embed);
+        let carrier: Curve3<V> = case.carrier.fixture_at(geom_core::lift::Embed);
         let q = case
             .q
             .map(|x| geom_core::lift::Lift::<f64, V>::of(&geom_core::lift::Embed, x));
@@ -210,7 +210,7 @@ fn a_dual_foot_is_its_bases_bit_for_bit() {
     let want = -3.0 / (3.0 * 0.375 - 9.5625);
     let at_f64 = base.foot(q, 0.3, band()).seed();
     let lift = |x: f64| Dual64::constant(x);
-    let dual = base.map_scalar(geom_core::lift::Stated(&lift));
+    let dual = base.fixture_at(geom_core::lift::Stated(&lift));
     let qd = Point3::new(Dual64::variable(q.x), lift(q.y), lift(q.z));
     let t = dual.foot(qd, lift(0.3), band()).seed();
     assert_eq!(
@@ -224,11 +224,11 @@ fn a_dual_foot_is_its_bases_bit_for_bit() {
         t.deriv
     );
     let point = |x: f64| Interval::from_bounds(x, x);
-    let ibase: Curve3<Interval> = base.map_scalar(geom_core::lift::Embed);
+    let ibase: Curve3<Interval> = base.fixture_at(geom_core::lift::Embed);
     let qi = q.map(point);
     let at_interval = ibase.foot(qi, point(0.3), band()).seed();
     let ilift = |x: f64| DualInterval::still(point(x));
-    let idual = base.map_scalar(geom_core::lift::Stated(&ilift));
+    let idual = base.fixture_at(geom_core::lift::Stated(&ilift));
     let qid = Point3::new(Dual::new(point(q.x), point(1.0)), ilift(q.y), ilift(q.z));
     let ti = idual.foot(qid, ilift(0.3), band()).seed();
     assert!(
@@ -277,7 +277,7 @@ fn the_searchs_route_is_off_the_verdict_log() {
         if !matches!(V::WITNESS, geom_core::Witness::Exact) {
             return 0;
         }
-        let carrier: Curve3<V> = case.carrier.map_scalar(geom_core::lift::Embed);
+        let carrier: Curve3<V> = case.carrier.fixture_at(geom_core::lift::Embed);
         let q = case
             .q
             .map(|x| geom_core::lift::Lift::<f64, V>::of(&geom_core::lift::Embed, x));

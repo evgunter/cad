@@ -242,3 +242,87 @@ Ev decided on PR 8059 that tier 3 decides a tied vertex (two faces' corners, or 
 - 2026-12-17 — (lane `restfront/check-9-ring-inside-ring`) Check 9's ring-vs-ring nesting arm: `RingInsideRing` / `RingPairNestingUndecided` on every ring pair of a planar face the contact arms clear, read by the outer-loop nesting arm's instrument (`contain::loop_placement`); row `check_9_refuses_a_ring_inside_another_ring`. `check-9-does-not-check-a-ring-nested-inside-another-ring` to review.
 - 2026-12-17 — (lane `restfront/check-9-ring-inside-ring`, PR 9509's fix pass) The pair arm reads both rings and reports a definite reading of either over the other's refusal; a lone-vertex ring is now read against the face's other rings (`ring_pairs` boxes it at its point; `lone_rings_contact` for two lone vertices). Filed and closed `check-9-reads-a-lone-vertex-ring-against-no-other-ring`. A ring that is one whole-turn circle refuses `RingPairNestingUndecided` against a ring whose box meets it (the walk's `CorruptLoop`), stated at check 9's banner.
 - 2026-12-17 — (cross-program sitting) PR 9509 merged after a FULL review (mergeable with folds) and its fix pass; `check-9-does-not-check-a-ring-nested-inside-another-ring` closed.
+- 2026-12-19 — (cross-program sitting) Worked `tier3-never-checks-a-planar-loop-is-simple` while RESTFRONT is `ready`: PR 9602 builds check 9's simple-loop arm (`topo::loop_simple`, `LoopMeetsItself` / `LoopSelfContactUndecided`, read through `geom_brep::curve_pair::meet`), and its CI showed the acceptance contradicts the README's recorded self-touch clauses (a vertex resting on an edge of its own loop is the record (vertex, edge)). Row set `design: true` with the census and three options; not closed. Filed `check-9-simple-loop-arm-skips-spiric-nurbs-and-periodic-edges` (the arm's residue, if it lands). (cross-program sitting)
+- 2026-12-19 — (cross-program sitting) The arm is withdrawn from PR 9602, which now carries only the design section on `tier3-never-checks-a-planar-loop-is-simple` (`design: true`, three options, the census of what the arm refused). The code stays at `54c359eddd` on the branch. The row is RESTFRONT's to take to designers.
+
+## 2026-12-20 — (BOXFINISH orchestrator) a row claimed
+
+`a-spline-faces-material-side-is-read-by-no-sense-gate` is claimed by
+BOXFINISH, moving by `git mv` in `boxfinish/spline-sense-gate`'s PR at
+P1. A wrong-sense question on BOXFINISH's slate turned out to be this
+row: two designers agree that check 6 should read a spline face's sense
+bit against its chart's signed loop area. On main `69edb32daf`, three
+bodies with one or two flipped spline walls pass `topo::finish`. The
+record is on BOXFINISH's log (2026-12-20 08:30).
+- 2026-12-21 — **Closed `tier-3-admits-two-solids-of-one-body-whose-material-overlaps`** on the measurement (lane `restfront/two-solids-measure`, orchestrator's read: tests only): superseded by Ev's PR 7068 rule (an overlap between pieces is reported, not refused) and tier 3's locality. Its residue, a bare `finish` of overlapping solids passing silently, went as a section onto HELDRECORDS's gate-flip row. Five pin rows land with it.
+
+## 2026-12-21 — sitting opens (RESTFRONT orchestrator)
+
+Track set `active`. P1 slate as read at pickup, and what each gets:
+
+- **Closed at pickup**: `check-9-lines-meet-falls-through-to-a-definite-meet-off-both-spans` (PR 8862 merged; the row was left at `review`) and `an-inside-out-slab-thin-enough-for-its-volume-to-be-in-band-finishes-at-rest` (closed by `[ev]` PR 4990, its pins on main; nobody closed it).
+- **Design fork `restfront-check4-meter`**: `check-4-levers-a-wedge-at-the-farther-faces-run-…` and `check-4s-fold-reads-a-crease-…` are one question, what meter says check 4's wedge is real (each row says to weigh it with the other). Draw on `analysis/design-fork/restfront-check4-meter`: three designers.
+- **Design fork `restfront-loop-simple`**: `tier3-never-checks-a-planar-loop-is-simple`, against the recorded self-touches PR 9602's census found. Draw on `analysis/design-fork/restfront-loop-simple`: two designers. The row's own option list is a lane's sketch, so the brief states the problem and points at the census as evidence.
+- **Measure first, `tier-3-admits-two-solids-of-one-body-whose-material-overlaps`**: tier 3 is local by its own banner (`validate_geometric`'s "Tier 3 is local": a check across two solids is the census's), a `⊔` gate decides meetings between arrivals, and HELDRECORDS owns flipping the gate (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`, P1). A lane measures whether the row's witnesses (the graft pair, the blend's island) still finish on main before anything is built. Tier: orchestrator's read for the measurement.
+- **Unit `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`** (H): the closed-channel class, read by the strip form. Implementer on Opus 5.5. Review tier: single FULL review on Fable 5.2, because it is a new check arm on spline faces that refuses only a wrong-sense wall, which no door is known to build (plan's review posture: "a single review for a new check arm").
+
+The track is over budget (37/30 at pickup, 34/30 after the two closures by `work.py status`); the split waits until the forks report, since their answers decide which rows survive.
+
+## 2026-12-21 — the closed-channel spline wall lands (RESTFRONT orchestrator)
+
+PR 9729 closes `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`.
+Tier: single FULL review (logged at dispatch); implementer and fix
+pass on Opus 5.5, review on Fable 5.2. Review: APPROVE-WITH-FIXES, no
+MAJOR; four surviving mutants killed by new rows (a run's level off one
+end, the v-shift dropped and sign-flipped, the v-sum guard), the
+honest-tube pin made non-vacuous, the anchor claim corrected (exact in
+the reals; at f64 biased by about ½ulp(u) times the window half-height).
+Residue filed as two P3 rows (both-closed / non-zero-sum windings;
+`Unlifted`).
+
+Class findings (adjudication):
+- An anchored run sum `Σ(level − anchor)·Δu` had three homes; the
+  cylinder, spline and torus arms now share `strip_area`.
+  `chord_join::chart_island_winding`'s gap term is still a fourth,
+  written `((v₁−a)+(v₀−a))·½·du` inside one fold with its harmonic
+  integrals. The fix pass declined to route it partly because pinned
+  verdicts would move, which is no reason
+  (`docs/prompts/implementer-discipline.md` §3); the fold structure
+  is. Left for whoever next works `chord_join`; not filed separately.
+- A row that asserts `findings.iter().all(pred)` over a list that may
+  be empty pins nothing when the list empties; the honest-tube pin was
+  one. Worth a glance in any "only this finding" row.
+
+## 2026-12-21 — sitting ends; track handed back `ready` (RESTFRONT orchestrator)
+
+Every P1 row left waits on Ev, so the track goes back `ready` (the
+P2 rows are dispatchable) rather than holding an orchestrator on two
+answers. The three P1 rows are `parked` on their `[ev]` PRs. Landed this
+sitting: PR 9725 (two-solids row closed as superseded), PR 9729 (the
+closed-channel spline wall). Load 23/30, so no split is owed.
+
+**PR 9727** (check 4's meter; rows `check-4-levers-a-wedge-…` and
+`check-4s-fold-reads-a-crease-…`). Q1 is the meter, Q2 the
+parallelism lever (HONEONE's row; it stays HONEONE's). On Ev's answer:
+- second fork-log commit on the PR (`docs/DESIGN-FORK-LOG.md` row 9727):
+  Ev's decision, match, and the label→model mapping with exact versions
+  from `analysis/design-fork/restfront-check4-meter` (`draw.md`; three
+  designers, bytes 78 180); tokens if recoverable, else say missing.
+  Never link the analysis branch from the PR body;
+- take `[ev]` off the title, unpark both rows (drop `blocked_on`), merge;
+- file the implementing unit: a census of verdicts that move, the
+  same-side sliver measured, and a whole-body tier-3 row. For Q2,
+  measure R ≲ 4.5e-6 on HONEONE's case before changing its row.
+
+**PR 9726** (loop simplicity; row `tier3-never-checks-a-planar-loop-is-simple`).
+On Ev's answer: the same second commit (row 9726, two designers, draw
+on `analysis/design-fork/restfront-loop-simple`, bytes 157 16); `[ev]`
+off, unpark, merge; spec the implementing unit; file the follow-ups the
+recommendation names: the loop and ring escalations retire together
+once the embedding question is in finish; the extrude height gate
+admits exactly K·ε against "more than K·ε apart"; the residue for
+spiric, NURBS and periodic edges.
+
+Ev had not commented on either PR when this was written. Both bodies
+are the decision documents; read their comments oldest to newest
+before acting.

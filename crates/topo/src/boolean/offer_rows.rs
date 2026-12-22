@@ -43,7 +43,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::super::reduce::{ContactAcc, CurvedEvent, curved_face_arm};
-use super::super::sectors::{BoundSupport, NO_CURVATURE, side_code, tangent_relative_side};
+use super::super::sectors::{
+    BoundSupport, NO_CURVATURE, SecondArm, side_code, tangent_relative_side,
+};
 use super::super::{BooleanError, BooleanErrorKind, Glue, GluedPair, GluedPairs, Operand};
 use super::tests::every_decision;
 use super::*;
@@ -558,6 +560,7 @@ fn conic_bend(margin: f64) -> Result<(), BooleanError> {
         Vec3::new(1.0, 0.0, 0.0),
         BoundSupport::Conic {
             extent: geom_core::test_support::fixture_lever(extent),
+            reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(extent)),
             bend,
             arc: None,
         },
@@ -647,7 +650,10 @@ fn tangent_side(arm_gate: bool) -> Result<(), BooleanError> {
         n,
         p,
         d,
-        geom_core::test_support::fixture_lever(arm),
+        (
+            SecondArm::<f64>::fixture(arm, d),
+            geom_core::test_support::fixture_lever(1.0),
+        ),
         read,
         band(),
     )
@@ -1154,7 +1160,10 @@ fn tangent_side_of(side: f64) -> Result<(), BooleanError> {
         n,
         p,
         d,
-        geom_core::test_support::fixture_lever(arm),
+        (
+            SecondArm::<f64>::fixture(arm, d),
+            geom_core::test_support::fixture_lever(1.0),
+        ),
         read,
         band(),
     )
@@ -1449,7 +1458,7 @@ fn germ_facing(lean: f64) -> Result<(), BooleanError> {
     let (p1, p2) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
     let g1 = germ(Vec3::new(lean, 1.0, 0.0).normalize());
     let g2 = germ(Vec3::new(-1.0, 0.0, 0.0));
-    super::super::join::germs_face_each_other(None, &g1, &g2, p1, p2, band()).map(|_| ())
+    super::super::join::germs_face_each_other(&g1, &g2, p1, p2, band()).map(|_| ())
 }
 
 /// The membership tie on two prisms' shared side plane `x = 1`, each
@@ -2155,6 +2164,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::SplitLineage
         | BooleanErrorKind::EdgeUndescribed
         | BooleanErrorKind::MixedSeam
+        | BooleanErrorKind::SeamUnspanned
         | BooleanErrorKind::JoinCarrierUnsupported
         | BooleanErrorKind::TornComponent
         | BooleanErrorKind::ShellWitnessExhausted

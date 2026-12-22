@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: H
-blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs]
+blocked_on: [the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band]
 branch: embed/no-run-gate
 ---
 

@@ -257,7 +257,7 @@ impl<T: Decide> Rounded<T> {
     /// An undecided room is recorded in the verdict log and read as
     /// `None`: the caller still picks its answer, and nothing refuses.
     #[must_use]
-    pub fn divisor(self, name: &'static str) -> Option<Divisor<T>> {
+    pub fn divisor(self, name: impl crate::decision::Names) -> Option<Divisor<T>> {
         let room = self.room();
         let clear =
             crate::k_stats::decide(name, crate::Margin::sign_of(room), Band::enclosure_sign())

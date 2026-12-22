@@ -5,7 +5,7 @@
 //! ([`face_carrier_desc`](crate::face_normal::face_carrier_desc)) and the extent a verdict is consumed over
 //! ([`pair_extent`]).
 
-use geom_brep::{CarrierDesc, CarrierEqError, CarrierRelation, ExtentBall, PairSide};
+use geom_brep::{CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, PairSide};
 use geom_core::{Band, Decide};
 
 use crate::Seat;
@@ -105,11 +105,15 @@ fn seated_ball<T: geom_brep::ScalarLanes>(
 /// **A face pair's consumed extent** ([`geom_brep::ConsumedExtent`]), as
 /// the carrier doors read it: one ball enclosing both faces
 /// ([`pair_extent`]) for a verdict consumed on each, or, for a touch, the
-/// ball about the two faces' meet ([`super::common_reach`]).
+/// ball about the two faces' meet ([`super::tangent_extent`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PairExtent<T: geom_core::Real> {
     /// The ball the verdict is read over.
     pub(crate) reach: ExtentBall<T>,
+    /// A glued tangency's shared run off its kept locus, the arm its
+    /// second order is levered at ([`geom_brep::shared_run()`]); `None`
+    /// for every other pair.
+    pub(in crate::boolean) across: Option<super::GluedRun<T>>,
 }
 
 impl<T: geom_core::Real> PairExtent<T> {
@@ -151,7 +155,10 @@ fn seated_extent<T: geom_brep::ScalarLanes>(
     let reach = ExtentBall::enclosing(&[ball_a, ball_b])
         .and_then(ExtentBall::readable)
         .ok_or(PairSide::Second)?;
-    Ok(PairExtent { reach })
+    Ok(PairExtent {
+        reach,
+        across: None,
+    })
 }
 
 /// **The one carrier-pair door**: [`flush_pair_relation`] for every
@@ -265,6 +272,31 @@ fn seated_carriers<T: Decide>(
     Ok((
         seated_carrier_desc(a, fa).ok_or(PairUnread::OutsideInventory)?,
         seated_carrier_desc(b, fb).ok_or(PairUnread::OutsideInventory)?,
+    ))
+}
+
+/// **Two planar faces' verdict over the ball enclosing them**, each
+/// read from its seat: the carrier ladder with no face read
+/// ([`geom_brep::carrier_eq::pair_door_reading`]), so the two
+/// planes' displacement is bounded over the ball by
+/// `‖n₁ × n₂‖·R + |e|`. `None` where either face is not on a plane.
+///
+/// # Errors
+///
+/// As [`carrier_pair_relation`]'s [`PairUnread`].
+pub fn seated_planes_over_ball<T: geom_brep::ScalarLanes>(
+    (a, fa): (Seat<'_, T>, FaceKey),
+    (b, fb): (Seat<'_, T>, FaceKey),
+    band: Band,
+) -> Result<Option<Result<CarrierVerdict, CarrierEqError>>, PairUnread> {
+    let (ca, cb) = seated_carriers((a, fa), (b, fb))?;
+    if !matches!((&ca, &cb), (CarrierDesc::Plane(_), CarrierDesc::Plane(_))) {
+        return Ok(None);
+    }
+    let extent = seated_extent((a, fa), (b, fb), band).map_err(PairUnread::Extent)?;
+    let reading = geom_brep::carrier_eq::pair_door_reading(&ca, &cb, &extent.consumed(), band);
+    Ok(Some(
+        reading.map(geom_brep::carrier_eq::PairDoorReading::verdict),
     ))
 }
 
@@ -871,6 +903,66 @@ mod lever_rows {
             })) => assert_eq!(diag.predicate, Some(PAIR_EVERY_POINT[0]), "{diag:?}"),
             other => panic!("the face-pair door reads the pair in band: {other:?}"),
         }
+    }
+
+    /// **Two planes are read over the ball enclosing them**: a long thin
+    /// top face, `10 × 0.1`, and its twin turned about the face's long
+    /// centre line by `0.9·zero` at the pair's arm and lifted `0.5·zero`.
+    /// Over the faces their gap is the lift and `0.05` of the turn, so the
+    /// face-pair door reads one carrier; over the ball the bound is the
+    /// turn at the arm and the lift, `1.4·zero`, in band, so the ball read
+    /// is undecided. A cylinder wall beside a plane reads `None`. Red
+    /// where the ball read takes the faces' gap, or reads a pair off a
+    /// plane.
+    #[test]
+    fn two_planes_are_read_over_their_ball() {
+        use crate::test_support_fixtures::{brick, face_facing};
+        let tol = Tol::witness();
+        let zero = band().zero();
+        let a = brick::<f64>((0.0, 10.0), (0.0, 0.1), (0.0, 1.0), tol);
+        let fa = face_facing(&a, 1.0);
+        let x = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", band()).unwrap();
+        let line = Vec3::new(0.0, 0.05, 1.0);
+        let twin = |theta: f64| {
+            geom_core::RigidMotion::translation(line + Vec3::new(0.0, 0.0, 0.5 * zero))
+                .unwrap()
+                .compose(geom_core::RigidMotion::rotation(x, theta).unwrap())
+                .unwrap()
+                .compose(geom_core::RigidMotion::translation(-line).unwrap())
+                .unwrap()
+        };
+        let arm = carrier_pair_arm((Seat::own(&a), fa), (Seat::at(&a, twin(0.0)), fa), band())
+            .unwrap()
+            .length();
+        let (a_in, b_in) = (
+            (Seat::own(&a), fa),
+            (Seat::at(&a, twin(0.9 * zero / arm)), fa),
+        );
+        let faces = seated_pair_decided(a_in, b_in, band());
+        assert!(
+            matches!(faces, Ok(Ok(PairVerdict::One(_)))),
+            "the faces read one carrier: {faces:?}"
+        );
+        let ball = seated_planes_over_ball(a_in, b_in, band());
+        assert!(
+            matches!(ball, Ok(Some(Err(CarrierEqError::Undecided { .. })))),
+            "the ball's bound is in band: {ball:?}"
+        );
+        let mut c = Body::<f64>::new();
+        let fc = cyl_wall_sheet(
+            &mut c,
+            CylFrame::canonical(1.0),
+            (0.2, 1.6),
+            (0.0, 1.0),
+            tol,
+        );
+        assert!(
+            matches!(
+                seated_planes_over_ball((Seat::own(&c), fc), a_in, band()),
+                Ok(None)
+            ),
+            "a cylinder wall is no plane"
+        );
     }
 
     /// **A torus pair in band over its patch escalates.** The torus

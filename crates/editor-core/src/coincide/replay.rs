@@ -311,7 +311,7 @@ fn prove_row(
         };
         return Ok(match carrier_verdict(ev, row, band, stated) {
             Some(Ok(())) => Ok(Rung::CarrierVerdict),
-            Some(Err(CarrierFail::Undischarged(why))) => Err((numeric(why), None)),
+            Some(Err(CarrierFail::Undischarged(why, _))) => Err((numeric(why), None)),
             Some(Err(CarrierFail::Left(component, why))) => {
                 Err((unestablished(why), Some(component)))
             }
@@ -341,13 +341,14 @@ fn prove_row(
     {
         return Ok(Ok(Rung::MarginIdentity));
     }
-    let mut component = None;
+    let (mut component, mut residual) = (None, replayed.margin);
     if let Ok(band) = band {
         match carrier_verdict(ev, row, band, stated) {
             Some(Ok(())) => return Ok(Ok(Rung::CarrierVerdict)),
             Some(Err(CarrierFail::Frame)) => return left(Unreplayed::Frame),
             Some(Err(CarrierFail::Left(left, _))) => component = Some(left),
-            Some(Err(CarrierFail::Undischarged(_))) | None => {}
+            Some(Err(CarrierFail::Undischarged(_, Some(ball)))) => residual = ball,
+            Some(Err(CarrierFail::Undischarged(_, None))) | None => {}
         }
     }
     if cancel.is_canceled() {
@@ -355,7 +356,58 @@ fn prove_row(
     }
     Ok(deferred::discharge_or_why(replayed.margin)
         .map(|()| Rung::MarginIdentity)
-        .map_err(|why| (numeric(why), component)))
+        .map_err(|why| {
+            let (replay, recourse) = numeric(why);
+            // Where a carrier component is left, its own words give the
+            // whole edit (a revolved wall's two ends among them), and the
+            // deciding margin is not the row's whole residual.
+            let recourse = match (recourse, component) {
+                (Recourse::OneConstruction, None) => {
+                    one_variable(doc, residual).unwrap_or(recourse)
+                }
+                (recourse, _) => recourse,
+            };
+            ((replay, recourse), component)
+        }))
+}
+
+/// **The variable edit a deciding margin names**: where its form is a
+/// constant times the difference of two symbols
+/// ([`deferred::difference_of_two_symbols`]), each a free variable of
+/// `doc` ([`crate::analysis::symbol_in`]), the two of one kind, the slot
+/// reading one reads the other: the named one where one of the two is
+/// named, else the one declared first. Their values are equal: each
+/// binds its value plus its symbol ([`crate::analysis::var_env_symbolic`]),
+/// so the two values cancelled in the form. `None` for any other margin.
+fn one_variable(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    margin: geom_core::MarginDiag,
+) -> Option<Recourse> {
+    let [a, b] = deferred::difference_of_two_symbols(margin)?;
+    let scope = crate::analysis::symbol_scope(doc.id(), None);
+    let var = |symbol| {
+        doc.free_vars()
+            .map(|(id, _)| id)
+            .find(|&id| crate::analysis::symbol_in(scope, id) == symbol)
+    };
+    let (a, b) = (var(a)?, var(b)?);
+    let kind = |v| doc.var(v).map(|held| held.kind());
+    if kind(a)? != kind(b)? {
+        return None;
+    }
+    let named = |v| doc.var_name(v).is_some();
+    // `VarId`s order by their mint ordinal: declaration order.
+    let (from, to) = match (named(a), named(b)) {
+        (false, true) => (a, b),
+        (true, false) => (b, a),
+        _ if a < b => (b, a),
+        _ => (a, b),
+    };
+    Some(Recourse::OneVariable {
+        from,
+        to,
+        to_named: named(to),
+    })
 }
 
 /// The name a traced sweep's heading off its traced face's axis is
@@ -448,11 +500,16 @@ fn axis_in_sketch(face: &crate::TracedFace<Lane>) -> Option<geom_core::Vec3<Lane
 /// as far as the door can tell, its recourse one construction where the
 /// tier read the form whole, the budget where the form outgrew it, and
 /// the assertion where it keeps a value computed apart from the
-/// variables.
+/// variables, which no construction of them exposes. One that keeps a
+/// place, a number the code chose, was read at that choice: it is no
+/// coincidence to assert, and the advice is one construction, so that
+/// the residual can be read without going through a chosen number
+/// (advice, not a certificate that it will).
 fn numeric(why: deferred::Undischarged) -> Left {
     (
         Unreplayed::Numeric,
         match why {
+            deferred::Undischarged::KeepsAPlace => Recourse::OneConstruction,
             deferred::Undischarged::KeepsAnOpaqueAtom => Recourse::Assert,
             deferred::Undischarged::OverTheBudget => Recourse::Budget,
             deferred::Undischarged::Otherwise => Recourse::OneConstruction,
@@ -500,8 +557,11 @@ fn why_no_value(ev: &Evaluation<Lane>, node: RecipeNodeId) -> Unreplayed {
 
 /// Why a carrier verdict the replay reads is not proven.
 enum CarrierFail {
-    /// Its Zero is not discharged.
-    Undischarged(deferred::Undischarged),
+    /// Its Zero over the faces is not discharged, for this reason; and,
+    /// for two planes, the margin of their verdict over the ball
+    /// enclosing them ([`topo::boolean::seated_planes_over_ball`]),
+    /// itself not discharged.
+    Undischarged(deferred::Undischarged, Option<geom_core::MarginDiag>),
     /// One cell's body could not be read into the other's frame.
     Frame,
     /// Two cylinders, read as one axis, one radius and one sense
@@ -540,6 +600,11 @@ fn unestablished(why: Unestablished) -> Left {
 /// point is read by the margin that decided it, which the replay
 /// computes from the cells' symbolic carriers ([`Rung::MarginIdentity`]).
 ///
+/// Two planes whose verdict over their faces does not discharge are
+/// also read over the ball enclosing them
+/// ([`topo::boolean::seated_planes_over_ball`]), whose bound is
+/// `‖n₁ × n₂‖·R + |e|`; either reading proves the row.
+///
 /// Two cylinders are also read by their axis and the numbers a rigid
 /// motion keeps ([`one_cylinder`]), the axis as the mates state it
 /// where `stated` (`[placement.placement]`: the door "reads by what its
@@ -567,10 +632,21 @@ fn carrier_verdict(
     let (Ok(a_in), Ok(b_in)) = (computing.seat(a), computing.seat(b)) else {
         return Some(Err(CarrierFail::Frame));
     };
-    let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
-        Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => {
-            Some(deferred::discharge_or_why(verdict.margin()).map_err(CarrierFail::Undischarged))
+    let over_ball = || match topo::boolean::seated_planes_over_ball((a_in, fa), (b_in, fb), band) {
+        Ok(Some(Ok(geom_brep::CarrierVerdict::Holds { relation, margin }))) if relation == wanted => {
+            Some(margin)
         }
+        _ => None,
+    };
+    // The faces' reason is the row's; the ball's margin is the residual
+    // a variable edit is read from.
+    let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
+        Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => Some(
+            deferred::discharge_or_why(verdict.margin()).or_else(|why| match over_ball() {
+                Some(ball) if deferred::discharge(ball) => Ok(()),
+                ball => Err(CarrierFail::Undischarged(why, ball)),
+            }),
+        ),
         _ => None,
     };
     match one_cylinder((a_in, fa), (b_in, fb), wanted, band, stated) {

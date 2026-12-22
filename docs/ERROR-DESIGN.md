@@ -328,7 +328,8 @@ drive(doc, box) -> ParamBoxVerdict {
                  // checks, at a query's mark, another step, or one's end;
                  // or, both walks agreeing, at a check moved against the choices
                | Bifurcation(WitnessBifurcation) | Infeasible  // E8
-               | Budget { depth/work bound hit }
+               | Budget { depth/work bound hit, the deciding node it stopped on }
+                 // no node only for a box refused before it was replayed
                | ReadsNoVariable { node, undecided | failed } } ],
                  // the deciding node reads no variable of the box
   measure_accounting: per-reason mass under the product measure,

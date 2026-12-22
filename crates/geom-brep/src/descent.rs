@@ -21,7 +21,14 @@
 //! measure door's R2 names, for a lane that cannot split the two. Not
 //! every such loop in the crate reads this home:
 //! `ssi::refine::refine_by_certificate` compares each round with the
-//! previous one and is bounded by the march's step wall.
+//! previous one and is bounded by the march's step wall. Past this
+//! crate, nor does `topo::clearance`'s reading of a part's distance to a
+//! face beside what two faces share (`part_distance::STALL_CUTS`): it
+//! keeps a bracket of two ends, not one bound, and its round cuts one
+//! pair of a frontier, so a round that moves neither end is the common
+//! case while pairs tied at the least low are worked through. Its stall
+//! counts cuts that take no pair off those, at a patience measured in
+//! cuts rather than this module's [`PATIENCE`].
 //!
 //! - **Paying** is measured against the LOWEST certified bound any
 //!   round reached ([`Descent`]): a round that does not lower it is

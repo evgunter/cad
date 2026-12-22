@@ -14,3 +14,4 @@ The pivot is the point the caller hands. In `plane_of` (the planar kind arm) tha
 
 Found by `oneround/lever-sites-topo`, which left the ball itself (`germ_reach`) as it stands: its antipode needs `SectionLoop` to hold its conic. The fix is the pivot: the sites' ball read from its own centre, or the plane's origin re-anchored at the sites (`geom_brep::anchored_at`). Measure the change with a differential.
 
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `SectionLoop` is gone. The one-site loop's antipode in `germ_reach` is the edge carrier's point half a period on from the site's foot (`join::EdgeLoop`, `edge_foot`), so it needs no turning axis; the pivot question stands.
