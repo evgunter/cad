@@ -2466,7 +2466,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     let record = |operand: Operand, run: usize, mint: crate::star::NullRunMint, dangling| {
         let (start_germ, end_germ) = run_germs[run];
         let [start, end] = mint.halves;
-        let (start_he, end_he) = if operand == Operand::B || normals_agree {
+        let (start_he, end_he) = if operand == Operand::B || !normals_agree {
             (start, end)
         } else {
             (end, start)
