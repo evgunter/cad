@@ -3064,3 +3064,13 @@ picture from it. The PR lands with that as its test. What is left has one
 cause, sizes learned by drawing, and is the lane's next PR
 (`which-failures-get-a-callout-depends-on-the-window-you-came-from`, P2):
 every size is known before anything is placed, in the same pass.
+
+**22:22Z. Messages to busy lanes had not arrived.** A message at the default
+priority waits until a lane's turn ends, and lanes polling the hosted queue
+in the foreground (the implementer discipline's advice) never end it.
+`part-product`, `still-callouts` and `mate-rows` had been polling with my
+rulings unread, the oldest since 20:54Z. All were reached by an urgent
+message. From now on a ruling to a working lane is sent so that it joins the
+running turn (`priority: next`), and a fix lane that has pushed nothing 20
+minutes after a ruling is checked. Same for no lane waiting on hosted CI
+while its queue is long: `briefs/local-gate.md` already says so.
