@@ -2928,3 +2928,9 @@ wrong and that the way out is in the part, and never repeats the act.
 Three smaller fixes, one row to file (a part served from its kept version
 says nothing when its file is gone or damaged), two declined. I read the
 last delta myself.
+
+**9154 approved and merged** (20:53Z: "cool, sounds good"; "slick, i like
+it!"). The build is LOFTMATCH's, which is on the board as `ready`. Ev
+asked whether a square cross-section that rotates wants a tool of its own.
+It does: it is a sweep whose section turns about its path, the same need
+as CARVEREST's square-wire spring, and the case is added to that row.
