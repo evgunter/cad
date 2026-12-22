@@ -35,3 +35,11 @@ a line with a sliver of the posed extent. If so, the same meet at a
 corner (a piece whose row holds the posed coordinate's line against the
 next row's first piece), or the corner's vertex placed alone
 (`posed_cell` of the vertex point) as each row's end.
+
+## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`)
+
+`posed_extent` moves each piece by the enclosure of its whole turns (no
+`few_ulps` added), and reads consecutive pieces as meeting within a row
+only: at a joint two rows read one vertex by key through their own
+carriers, and their meeting is the body's (the joint concession). The
+overhang by a piece's rectangle this row describes is unchanged.

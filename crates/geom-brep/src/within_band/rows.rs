@@ -78,8 +78,8 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     let (base, base_trail) = trail(|| class(&c, (0.0, TAU), &s, band));
     let dual = <Dual64 as Real>::from_f64;
     let (cd, sd) = (
-        c.map_scalar(geom_core::lift::Embed),
-        s.map_scalar(geom_core::lift::Embed),
+        c.fixture_at(geom_core::lift::Embed),
+        s.fixture_at(geom_core::lift::Embed),
     );
     let (at_dual, dual_trail) = trail(|| class(&cd, (dual(0.0), dual(TAU)), &sd, band));
     assert_eq!(base, "Lies", "the base pose");
@@ -93,9 +93,9 @@ fn a_villarceau_circle_lies_on_its_torus_at_a_dual_as_at_its_base() {
     );
     let iv = <Interval as Real>::from_f64;
     let at_interval = class(
-        &c.map_scalar(geom_core::lift::Embed),
+        &c.fixture_at(geom_core::lift::Embed),
         (iv(0.0), iv(TAU)),
-        &s.map_scalar(geom_core::lift::Embed),
+        &s.fixture_at(geom_core::lift::Embed),
         band,
     );
     assert_eq!(at_interval, "Lies", "at Interval");
@@ -200,8 +200,8 @@ fn a_thin_rings_villarceau_circle_lies_on_its_torus() {
     assert_eq!(class(&c, (0.0, TAU), &s, band), "Lies", "f64");
     let iv = <Interval as Real>::from_f64;
     let (ci, si) = (
-        c.map_scalar(geom_core::lift::Embed),
-        s.map_scalar(geom_core::lift::Embed),
+        c.fixture_at(geom_core::lift::Embed),
+        s.fixture_at(geom_core::lift::Embed),
     );
     assert_eq!(
         class(&ci, (iv(0.0), iv(TAU)), &si, band),
@@ -398,8 +398,8 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         let mut found: [[Vec<&str>; 2]; 2] = Default::default();
         for (label, c, s, p) in needed(o, k, thinness) {
             let (ci, si, pi) = (
-                c.map_scalar(geom_core::lift::Embed),
-                s.map_scalar(geom_core::lift::Embed),
+                c.fixture_at(geom_core::lift::Embed),
+                s.fixture_at(geom_core::lift::Embed),
                 (iv(p.0), iv(p.1)),
             );
             let readings = [
@@ -451,6 +451,8 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
 
 /// The reader's third stage alone: limb 2's enclosure on the carrier
 /// locus, decided.
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader: the rows reading limb 2 alone
+// at the reader's bound
 fn enclosure<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     c: &Curve3<T>,
     p: (T, T),

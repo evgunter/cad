@@ -299,6 +299,9 @@ impl Say for IdAnswer {
 /// is words, its tag never shown.
 impl core::fmt::Display for IdAnswer {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -395,6 +398,9 @@ impl Say for Disagreement {
 /// is words, its tag never shown.
 impl core::fmt::Display for Disagreement {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -479,6 +485,9 @@ impl Say for IdNews {
 /// is words, its tag never shown.
 impl core::fmt::Display for IdNews {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }

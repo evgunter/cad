@@ -345,6 +345,12 @@ pub enum BlendDecision {
     /// The surgery routes only smooth joins here, so it passes only at
     /// zero: a wedge decided transverse refutes the routing.
     ContactWedge,
+    /// `wedge_chart_span`: whether the band meets a face it touches along
+    /// all of a contact edge as it meets it at the stations the
+    /// must-carry rule reads ([`geom_brep::WedgeRung::Span`]). No bound
+    /// the kernel holds carries the stations' class across the edge: a
+    /// limit of the kernel, which no move of the blend reaches.
+    ContactSpan,
     /// `tangent_second_order`: the must-carry rule's second-order
     /// separation at a contact edge, read once every station is
     /// smooth first-order ([`geom_brep::WedgeRung::Bend`]).
@@ -396,7 +402,7 @@ pub enum BlendDecision {
 impl BlendDecision {
     /// Every decision, for the suites that read the closed set.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Size,
         Self::RadiusHeadroom,
         Self::FaceClearance,
@@ -415,6 +421,7 @@ impl BlendDecision {
         Self::SupportCoaxiality,
         Self::ContactArm,
         Self::ContactWedge,
+        Self::ContactSpan,
         Self::ContactSecondOrder,
         Self::CornerIndependence,
         Self::CapTransverse,
@@ -431,7 +438,11 @@ impl BlendDecision {
     pub const fn of_wedge(rung: geom_brep::WedgeRung) -> Self {
         match rung {
             geom_brep::WedgeRung::Arm => Self::ChainArm,
-            geom_brep::WedgeRung::Wedge | geom_brep::WedgeRung::Sign => Self::ConvexitySign,
+            geom_brep::WedgeRung::Normal
+            | geom_brep::WedgeRung::Image
+            | geom_brep::WedgeRung::Span
+            | geom_brep::WedgeRung::Wedge
+            | geom_brep::WedgeRung::Sign => Self::ConvexitySign,
             geom_brep::WedgeRung::Pairing => Self::MaterialSide,
             geom_brep::WedgeRung::Bend => Self::LinkBend,
             geom_brep::WedgeRung::End => Self::KnifeEnd,
@@ -445,6 +456,7 @@ impl BlendDecision {
         match rung {
             geom_brep::MustCarryRung::Arm => Self::ContactArm,
             geom_brep::MustCarryRung::Wedge => Self::ContactWedge,
+            geom_brep::MustCarryRung::Span => Self::ContactSpan,
             geom_brep::MustCarryRung::Bend => Self::ContactSecondOrder,
         }
     }
@@ -469,6 +481,7 @@ impl BlendDecision {
             Self::SupportCoaxiality => "fillet3_support_coaxiality",
             Self::ContactArm => "dihedral_arm",
             Self::ContactWedge => geom_brep::DIHEDRAL_WEDGE,
+            Self::ContactSpan => "wedge_chart_span",
             Self::ContactSecondOrder => geom_brep::TANGENT_SECOND_ORDER,
             Self::CornerIndependence => "fillet3_corner_independence",
             Self::CapTransverse => "fillet3_cap_transverse",
@@ -520,6 +533,10 @@ impl BlendDecision {
             ),
             Self::ContactWedge => {
                 "whether the band meets a face it touches smoothly or at an angle"
+            }
+            Self::ContactSpan => {
+                "whether the band meets a face it touches along all of the contact as it meets \
+                 it where the contact is read"
             }
             Self::ContactSecondOrder => "whether the faces curve apart",
             Self::CornerIndependence => {
@@ -601,6 +618,8 @@ impl BlendDecision {
             Self::SupportCoaxiality => FILLET3_SPINE_KIND_RECOURSE,
             Self::ContactArm => FILLET3_CONTACT_ARM_RECOURSE,
             Self::ContactWedge => FILLET3_CONTACT_WEDGE_RECOURSE,
+            // No lever reaches a limit of the kernel: its one ending.
+            Self::ContactSpan => geom_core::NOT_YET_ENDING,
             Self::ContactSecondOrder => FILLET3_CONTACT_RECOURSE,
             Self::CornerIndependence => FILLET3_CORNER_INDEPENDENCE_RECOURSE,
             Self::CapTransverse => FILLET3_CAP_TILT_RECOURSE,
@@ -642,6 +661,7 @@ impl BlendDecision {
             Self::ChainG1
             | Self::SupportCoaxiality
             | Self::ContactWedge
+            | Self::ContactSpan
             | Self::CapTransverse
             | Self::ContactCapRing
             | Self::ContactCapsOnePlane
@@ -688,7 +708,11 @@ impl BlendDecision {
         arm: RefusedArm<'_>,
         at: impl Into<geom_brep::recourse::ReadAt>,
     ) -> String {
-        self.recourse_with(self.lever(), arm, at)
+        match self {
+            // A limit of the kernel: no lever of the blend reaches it.
+            Self::ContactSpan => geom_brep::recourse::not_yet(arm, at),
+            _ => self.recourse_with(self.lever(), arm, at),
+        }
     }
 
     /// The one ending a refusal of this decision carries on `arm`, led
@@ -1033,10 +1057,17 @@ pub enum ContactUnbuilt {
     /// side. (A skew pair touches at a point, and refuses as
     /// [`ContactUnbuilt::Ends`].)
     Line,
-    /// The body does not record the touch's two ends, one touch of the
-    /// two sides' boundary cells at each.
+    /// The body does not record the touch's two ends: at each, a touch
+    /// of the two sides' boundary cells where both pieces stop, or of the
+    /// stopping side's boundary cell with the other side's face where
+    /// that piece runs on past the end.
     Ends,
-    /// An end does not run into one plane face per side, a cap is
+    /// A side that runs on past an end is an edge, a seam of its surface
+    /// on the line: the trim across its wall would cross the seam at the
+    /// touch, which is not built.
+    RunsOnASeam,
+    /// An end does not run into one plane face per side that stops
+    /// there, a cap is
     /// decided oblique to the line, or the two caps are decided not one
     /// plane over their extent (`fillet3_contact_caps_one_plane`). Caps
     /// that pass are one plane whichever stored planes they wear.
@@ -1047,7 +1078,10 @@ pub enum ContactUnbuilt {
     Shared,
     /// A band's foot, or the touch where the line ends, falls on a
     /// vertex of a support's rim at a cap (a seam within the tolerance of
-    /// it), where the rim is not split.
+    /// it), where the rim is not split; or a seam of a wall running on
+    /// past an end stands between the line and a foot of the band's trim
+    /// across it, or within the tolerance of that foot
+    /// (`fillet3_ring_clearance`).
     Foot,
     /// Making a support one face again merges it across an edge another
     /// contact's record holds a touch on, and that record cannot be read
@@ -1073,6 +1107,10 @@ impl ContactUnbuilt {
                  a cylinder and a plane, or a straight edge"
             }
             Self::Ends => "has no two recorded ends where its line leaves the two pieces' faces",
+            Self::RunsOnASeam => {
+                "runs on past an end along a seam of one piece, across which the trim over its \
+                 wall is not built; draw that piece with its seam off the touch"
+            }
             Self::Caps => {
                 "does not end in one plane face on each side, the two caps one plane square to \
                  the line through the touch across their whole extent"
@@ -1084,7 +1122,9 @@ impl ContactUnbuilt {
             }
             Self::Foot => {
                 "has a band foot, or its touch's end, on a vertex of a support's rim (a seam within \
-                 the tolerance of it), where no rim is split; move the seam off it, or change the size"
+                 the tolerance of it), where no rim is split, or a seam of a wall running on past \
+                 an end between the line and a foot of the trim across it; move the seam off it, \
+                 or change the size"
             }
             Self::Shared => {
                 "shares a piece with another contact or edge in the same request; \
@@ -2400,7 +2440,9 @@ pub enum KnifeRefusal {
 /// to reach, which tier 3 refuses, so it has none (`None`).
 const fn mixed_recourse(stations: geom_brep::MixedStations) -> Option<&'static str> {
     match stations {
-        geom_brep::MixedStations::Class { .. } => Some(FILLET3_WEDGE_RECOURSE),
+        geom_brep::MixedStations::Class { .. } | geom_brep::MixedStations::Turn { .. } => {
+            Some(FILLET3_WEDGE_RECOURSE)
+        }
         geom_brep::MixedStations::Sign { .. } => Some(FILLET3_WEDGE_TURN_RECOURSE),
         geom_brep::MixedStations::Pairing { .. } | geom_brep::MixedStations::End { .. } => None,
     }
@@ -2883,13 +2925,22 @@ impl BlendError {
                 let at_station = escalation
                     .station()
                     .map_or_else(String::new, |i| format!(" at sample {i}"));
+                // A limit of the kernel's chart reading is no margin of
+                // the wedge's: no size or tolerance is offered for it.
+                let ending = door.map(|door| {
+                    if escalation.rung().is_chart_limit() {
+                        geom_brep::recourse::not_yet(RefusedArm::Undecided(&diag), door)
+                    } else {
+                        decision.recourse(RefusedArm::Undecided(&diag), door)
+                    }
+                });
                 write!(
                     f,
                     "{}",
                     geom_brep::recourse::undecided_at(
                         &diag,
                         format_args!("{}{at_station}", decision.subject()),
-                        door.map(|door| decision.recourse(RefusedArm::Undecided(&diag), door)),
+                        ending,
                     )
                 )
             }
@@ -3200,13 +3251,15 @@ mod recourse_tests {
     /// lever with no tolerance (a smaller one decides a wedge
     /// transverse, which the surgery refuses), and the second-order
     /// separation on its lever with the tolerance that decides it, which
-    /// either definite sign passes.
+    /// either definite sign passes. A span no bound carries ends as a
+    /// limit of the kernel, with no lever and no tolerance.
     #[test]
     fn a_contact_escalation_ends_as_the_decision_its_reading_asks() {
-        use crate::swept::must_carry_fixtures::{arm, second_order, wedge};
+        use crate::swept::must_carry_fixtures::{arm, second_order, span, wedge};
         for (escalation, want, offers) in [
             (arm(), BlendDecision::ContactArm, false),
             (wedge(), BlendDecision::ContactWedge, false),
+            (span(), BlendDecision::ContactSpan, false),
             (second_order(), BlendDecision::ContactSecondOrder, true),
         ] {
             let source = escalation.diag();
@@ -3227,6 +3280,11 @@ mod recourse_tests {
             .render(geom_brep::recourse::Reading::Build);
             assert!(text.contains(want.lever()), "{want:?}: {text}");
             assert!(text.contains(want.subject()), "{want:?}: {text}");
+            assert_eq!(
+                text.contains(geom_core::NOT_YET_ENDING),
+                want == BlendDecision::ContactSpan,
+                "{want:?}: {text}"
+            );
             assert_eq!(
                 text.contains("tighten the tolerance below "),
                 offers,
@@ -3303,6 +3361,10 @@ mod recourse_tests {
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::InBand(escalation),
                 ..
+            } if escalation.rung().is_chart_limit() => Recourse::None,
+            BlendError::WedgeUnsettled {
+                wedge: UnsettledWedge::InBand(escalation),
+                ..
             } => Recourse::Exactly(BlendDecision::of_wedge(escalation.rung()).lever()),
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::Mixed(stations),
@@ -3326,6 +3388,11 @@ mod recourse_tests {
             }
             BlendError::SpineUnsupported { .. } => Recourse::Exactly(FILLET3_SPINE_KIND_RECOURSE),
             BlendError::ChamferArmUnsupported { .. } => Recourse::Exactly(CHAMFER_ARM_RECOURSE),
+            // A limit of the kernel: its one ending, and no lever.
+            BlendError::Escalated {
+                decision: BlendDecision::ContactSpan,
+                ..
+            } => Recourse::None,
             BlendError::Escalated { decision, .. } => Recourse::Exactly(decision.lever()),
             // The surgery's own frontiers (D2 addendum row 2).
             BlendError::UnsupportedChain { .. } => Recourse::Exactly(FILLET3_ASSEMBLY_RECOURSE),

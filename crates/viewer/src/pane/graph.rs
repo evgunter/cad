@@ -385,6 +385,8 @@ pub(crate) fn arrow_shapes(
 pub(crate) fn status_glyph(status: &RowStatus) -> Option<&'static str> {
     match status {
         RowStatus::Ok => Some("⏺"),
+        // failure-read: admitted — `status_glyph` reads which glyph a box's indicator is; it says
+        // no word
         RowStatus::Failed { .. } => Some("⊗"),
         RowStatus::Poisoned { .. } => Some("◑"),
         RowStatus::Unevaluated => Some("○"),
@@ -833,6 +835,7 @@ impl ViewerBehavior<'_> {
             *self.row_hovered = clicks.hovered;
         }
         if let Some(to) = clicks.select {
+            // select-pick: admitted — a recipe graph's box clicked: the pick of its node
             self.ops.push(SessionOp::Select(Selection::Node(to)));
         }
         if let Some(to) = clicks.followed {

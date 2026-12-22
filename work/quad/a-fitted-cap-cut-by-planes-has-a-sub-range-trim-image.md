@@ -74,3 +74,15 @@ normal) still takes a `General` image over a sub-range, so the lane gap
 this row names is untouched, and it is now **unwitnessed**: the
 row it cited finishes, and no live row reproduces the refusal. Whether
 to close it or find a witness of that shape is QUAD's call.
+
+## One producer gone (PICKUP, 2026-12-15)
+
+Since PR 9132 (`embedsmooth/native-iso`) a moved plane's section with a
+fitted cap on a level row of the fit is stated as the fit's iso over the
+whole row, so `sweep`'s `shell_general_door` spline-capped box no longer
+reaches this guard: the moved box and the sealed shell weigh their
+closed forms, and those rows assert them. PR 9132's own body reports
+`encl_curved_loft_shell`'s `a_moved_fitted_cap_stands_its_corners…`
+finishing at `4(1 + d)` the same way. The other producers named above
+(the twisted loft's NURBS × NURBS section, `split_cache`'s carried
+`General` rows) are not level rows and are untouched.

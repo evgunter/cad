@@ -2,11 +2,12 @@
 id: a-move-at-a-dual-asks-the-session-box-where-the-dual-finish-asks-none-of-tier-3
 kind: issue
 title: A move at a dual asks the session box (Replay::moved_by) though the dual finish asks none of tier 3: a far brick finishes at Dual64 and is refused only when moved
-status: open
+status: closed
 opened: 2026-12-05
 priority: P2
 cost: E
 rides_with: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
+closed: 2026-12-19
 ---
 
 
@@ -19,3 +20,17 @@ By that row's definition a finished body at a dual is one whose value channel it
 Waits on Ev's answer to that row's `[ev]` PR only for its final state's wording; the reading can be done before.
 
 **After Ev's decision on PR 8350 (2026-12-06).** The definition the second paragraph leans on is gone: no body at a dual is finished, and each finish in a dual build gates the base it copies out, the session box included. A move at a dual then asks nothing of its own. This row rides with `a-replay-finish-admits-a-body-the-builds-own-finish-refuses`, whose build removes the ask or leaves it as a logged repeat; the first step above still applies.
+
+## Closed (2026-12-19)
+
+With the switch (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`),
+a dual's finished body is the base's beside the dual body
+(`topo::OverBase`), and its move is the base's own move of its base
+body (which carries the base's verdict and asks the session box as a
+base-scalar move does), with the dual body mapped beside it and nothing
+asked of it. A placement and a graft at a dual ask the box of the base
+too, by type (`FinishedBody::asked_at`, `placed_image`). The edge door
+refuses a brick built at z = 1e30 at every scalar, so the far brick is
+reached by a move: moved there at `Dual64` and `Dual<Interval>` it
+refuses as its base's move does, finding for finding (`topo`
+`over_base::rows::a_far_brick_reached_by_a_move_refuses_as_its_base`).

@@ -61,3 +61,29 @@ meridian (`arm: Departure`). The row
 now pins the needle holding beside the lemon and the apple. The cusp
 between two faces still has no certificate; a body that puts two faces
 there is what this row is about.
+
+## Measured on the gate's landing census (2026-12-15)
+
+The EMBEDGATE landing census of the at-rest gate covered the `sweep::all`
+tests that PR 9341's closure run (run 49464544852) never reached. Each
+test below is green on main `adb627477f` and red on `embedgate/gate`
+`9c2e89f274`, run in CI's closure config (`--profile ci`, opt-level 1).
+So each one is a **gate-landing blocker**. The pair was read off the
+refusal. Kinds and edges come from a probe that was measurement only,
+at the gate's refusal, on the first refusing body. This row's priority
+is left as it is.
+
+All five `the_football_revolves` rows are gate-landing blockers. They
+refuse at the revolve's finish:
+- `a_horn_reached_at_its_cusp_from_one_side_is_a_needle_tip`
+  (`crates/sweep/tests/the_football_revolves.rs:81`),
+  `the_wide_apples_and_the_lower_needle_mesh_and_measure` (`:424`) and
+  `a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it`
+  (`:569`): `Uncertified { 2v1, 3v1, Edge(3v1), SecondOrder }`.
+- `a_horns_cusp_turns_on_the_faces_side_from_above_and_below` (`:1102`,
+  "from above"): `Uncertified { 3v1, 4v1, Edge(4v1), SecondOrder }`.
+- `a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn`
+  (`:1161`): `Uncertified { 1v1, 2v1, Vertex(1v1), Departure }`.
+
+The first three are this row's named asks. The last two are placed
+here by family, a horn's cusp, and were not traced.

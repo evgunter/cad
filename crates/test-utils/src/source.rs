@@ -1861,12 +1861,14 @@ pub fn predicate_census(src: &std::path::Path, carriers: &[NameCarrier]) -> Pred
                 }
             }
         }
-        for (needle, raw) in [("include!", &bare), ("#[path", &code)] {
+        // Both needles are code tokens, so the literal-blanked view finds
+        // every real one and none spelled inside a string.
+        for needle in ["include!", "#[path"] {
             let mut at = 0usize;
-            while let Some(hit) = raw[at..].find(needle) {
+            while let Some(hit) = bare[at..].find(needle) {
                 let start = at + hit;
                 at = start + needle.len();
-                out.unwalked.insert(format!("{rel}:{}", line(raw, start)));
+                out.unwalked.insert(format!("{rel}:{}", line(&bare, start)));
             }
         }
     }
@@ -3963,7 +3965,8 @@ mod tests {
     /// **An `include!` of a data file is walked; one of source is not**:
     /// the site is keyed at the line the `include!` stands on, even mid-
     /// line, and a data file under `src` spelling no `decide` is no
-    /// blind spot, while an included `.rs` file is.
+    /// blind spot, while an included `.rs` file is. Either needle spelled
+    /// inside a string literal is no site at all.
     #[test]
     fn an_included_data_file_is_no_blind_spot() {
         let dir = std::env::temp_dir().join(format!("tu-include-{}", std::process::id()));
@@ -3976,6 +3979,12 @@ mod tests {
         std::fs::write(dir.join("t.in"), "[1.0]\n").expect("write");
         std::fs::write(dir.join("b.rs"), "fn g() {\n    include!(\"c.rs\");\n}\n").expect("write");
         std::fs::write(dir.join("c.rs"), "fn h() {}\n").expect("write");
+        // Both needles spelled inside a string literal are no site.
+        std::fs::write(
+            dir.join("d.rs"),
+            "fn k(l: &str) -> bool {\n    l.starts_with(\"#[path = \\\"\") || l.contains(\"include!(\")\n}\n",
+        )
+        .expect("write");
         let census = super::predicate_census(&dir, &[]);
         let violations = super::roster_violations(&dir, &census, &[], None);
         std::fs::remove_dir_all(&dir).expect("cleanup");

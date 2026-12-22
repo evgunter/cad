@@ -780,6 +780,12 @@ BOUND_AS = {
     "ClearanceRefusal": "Verdict.refusal",
     "Witness": "Verdict.pair",
     "GeometryWitness": "ClearancePair",
+    # What decided it is a pair on `Verdict.pair`, or a point of one
+    # seat in the other's material on `Verdict.buried`.
+    "Evidence": "Verdict.buried",
+    "BuriedWitness": "Verdict.buried",
+    # A crossing told by a change of side reads on `Verdict.side_change`.
+    "SideChangeWitness": "Verdict.side_change",
     "DocumentId": "Doc.id",
     "IN": "inch",
     # THE SECOND SAME-SPELLED PAIR was here, and this roster is where
@@ -812,11 +818,9 @@ BOUND_AS = {
     # effect is real. Before, a new arm on the kernel type showed up
     # here as an unaccounted member; now it does not. What pins the
     # arms instead is `crate::tags::expr_dimension_error_tag`'s own
-    # exhaustive match — a new arm stops the BUILD — and
-    # `TAG_INVENTORY`'s row for it, held by
-    # `tests::the_whole_tag_table_matches_its_committed_inventory`. The
-    # census sees LESS than it did; those two are why that is
-    # survivable, not why it did not happen.
+    # exhaustive match — a new arm stops the BUILD. The census sees
+    # LESS than it did; that match is why that is survivable, not why
+    # it did not happen.
     "DimensionError": "ParseError.kind",
     "NodeErrorKind": "EvaluationError.kind",
     # `NodeErrorKind`'s class, which is exactly what that tag is: the
@@ -1221,6 +1225,13 @@ BOUND_AS = {
     # bindings compiling.
     "SolidNameError": "StlError.character",
     "BinaryHeaderError": "StlError.len",
+    # THE STL DOOR'S READ of whether each solid's mesh bounds a region:
+    # both writers run it first and raise its refusal as `StlError`,
+    # its δ on `chordal` and what failed on `variant` (an exhaustive
+    # match, so an arm added stops the bindings compiling) with that
+    # arm's fields beside it.
+    "Unbounded": "StlError.chordal",
+    "BoundaryFailure": "StlError.variant",
     # THE TWO-TOLERANCE ESCALATION PAYLOAD, curated at the prelude
     # because THIRTEEN prelude refusals carry it and a Rust caller
     # holding an `Escalated` arm could not name what it held.
@@ -1630,6 +1641,8 @@ BOUND_AS = {
     # body's records would spell exactly the mis-pairing tier 3′
     # exists to refuse.
     "validate_pseudomanifold": "Body.validate_pseudomanifold",
+    # The writers' door runs behind both writers' doors.
+    "read_bounds": "Mesh.to_stl_binary",
     "write_ascii": "Mesh.to_stl_ascii",
     "write_binary": "Mesh.to_stl_binary",
     # --- the analysis lane's free mass doors, which cross as METHODS
@@ -2491,6 +2504,10 @@ NOT_BOUND = {
     # reshape `DocEdit.set_bound_shape` runs behind its door, whose
     # outcome Python reads back as the claim's bounds.
     "ReshapedEnd": INTERIOR,
+    # The proof a mesh passed the STL writers' door: the read runs behind
+    # `Mesh.to_stl_ascii` and `Mesh.to_stl_binary`, so Python never holds
+    # one.
+    "Bounds": INTERIOR,
     # A selection's definition and its two refusals' faults: Python
     # authors a selection through the node that reads it (`Node.fillet`
     # takes the names) and repairs one through `DocEdit.rebind` with
@@ -3164,6 +3181,10 @@ NOT_BOUND = {
     "FilletLegShape": INTERIOR,
     "Filleted": INTERIOR,
     "Lofted": INTERIOR,
+    # `Lofted::one_wall_junctions`' reason: behind the same door as
+    # `Lofted`, a record of the loft's descriptions no door hands to
+    # Python.
+    "OneWall": INTERIOR,
     "LoopProgram": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
@@ -3843,6 +3864,8 @@ NOT_BOUND = {
     "EngineRefusal": SHAPE,
     "SelectionRefusal": SHAPE,
     "CellBudget": SHAPE,
+    "NearPart": SHAPE,
+    "StrangerPart": SHAPE,
     "SharedCell": SHAPE,
     "CertificateArm": SHAPE,
     "Which": SHAPE,
@@ -3855,6 +3878,11 @@ NOT_BOUND = {
     "ChamberSpan": SHAPE,
     "DivergedAt": SHAPE,
     "DEFAULT_MAX_DEPTH": SHAPE,
+    # A leaf's deciding node with `Unsettled`, the payload of
+    # `RefusalReason`'s `ReadsNoVariable` and `Budget` arms; whether
+    # Python should name a budget's node is
+    # `work/pydoor/notdecided-names-the-bound-but-not-the-node-it-stopped-on.md`.
+    "Deciding": SHAPE,
     "DEFAULT_MAX_LEAVES": SHAPE,
     "DEFAULT_SYM_MAX_DEGREE": SHAPE,
     "DEFAULT_SYM_MAX_TERMS": SHAPE,
@@ -4093,6 +4121,8 @@ MEMBERS_BOUND_AS = {
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingInsideRing": "ValidationFinding.variant",
+    "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
     "ValidationError::PinchCornerEscalated": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
@@ -4148,11 +4178,11 @@ MEMBERS_BOUND_AS = {
     "ValidationError::ScaffoldingEmptyLoop": "ValidationFinding.variant",
     "ValidationError::ScaffoldingStrutVertex": "ValidationFinding.variant",
     "ValidationError::ShellDisconnected": "ValidationFinding.variant",
-    "ValidationError::NullScaffoldShared": "ValidationFinding.variant",
+    "ValidationError::NoCarrierShared": "ValidationFinding.variant",
     "ValidationError::LeakedNullFaceRecord": "ValidationFinding.variant",
     "ValidationError::StaleNullFaceLoop": "ValidationFinding.variant",
     "ValidationError::StaleNullFaceOwnership": "ValidationFinding.variant",
-    "ValidationError::NullEdgeAtRest": "ValidationFinding.variant",
+    "ValidationError::NoCarrierAtRest": "ValidationFinding.variant",
     "ValidationError::NullFaceAtRest": "ValidationFinding.variant",
     # --- an arm or a field that crosses as a DOOR ------------------
     # An analyzed axis's DIMENSION, which is the parameter's own — the

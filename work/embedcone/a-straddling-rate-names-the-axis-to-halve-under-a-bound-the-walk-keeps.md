@@ -124,3 +124,23 @@ cell). The tangent-parallel torus chain (run 48632208619) is the case any such
 channel must refuse to name.
 
 - 2026-12-11 — the floor it was parked on landed (PR 8930). Open at P3 as an optional cost channel: its license is a measured cost the floor leaves (the witnesses in PR 8930's body), not a verdict.
+
+## Two witnesses outside the cone (EMBEDWALK lane `curved-traces`, 2026-12-16)
+
+EMBEDWALK's
+`a-thin-curved-sliver-holding-both-shared-edges-is-halved-along-its-length-until-its-cells-are-as-short-as-it-is-wide`
+traces two `Budget(Pairs)` refusals that reach both of this row's
+grounds. Both are hosted probes on main `3bd6ef169f`, MEASUREMENT ONLY.
+- **The `(Some, Some)` case.** In `review_curved`'s cylinder–plane
+  lens (run 49920484658), the wall names `u` (`Local(Some(U))`) and the
+  plane names nothing (`Local(None)`). `Refine::of` drops both, and
+  about 41,000 splits halve the 0.3 m length.
+- **A straddling sine across a zero side.** It appears on that lens
+  once each pair holds one edge, and on the torus cap above a plane at
+  `δ = 5e-7` (run 49920616524). The sine reads `[≈0, θ]` on a cell
+  whose far side is where the faces run parallel, and the walk halves
+  along the length.
+
+That row argues these rules alone likely do not fit the budget there,
+because the ball-based `Local` keeps the far edge in reach until cells
+are as short as the sliver is wide.

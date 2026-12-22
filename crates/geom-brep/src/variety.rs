@@ -40,7 +40,7 @@
 use geom::Surface;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3};
 
-use crate::ladder::read_identity;
+use geom_core::ladder::read_identity;
 
 /// What a piece's points read against a carrier ([`Variety::read_piece`]).
 #[derive(Clone, Copy, Debug, PartialEq)]

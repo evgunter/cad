@@ -2,10 +2,11 @@
 id: split-null-pair-rows-are-a-plain-vec-a-minted-list-would-make-their-cycle-unrepresentable
 kind: issue
 title: SplitNaming::vertex_pairs is a plain Vec, so a cycle names::pair_original must panic on is representable
-status: open
+status: closed
 opened: 2026-10-19
 priority: P4
 cost: M
+closed: 2026-12-15
 ---
 
 
@@ -45,3 +46,12 @@ and the panic would go.
   to be checked before the change is made.
 
 Moved from HONESPLIT to CLEAVETAIL on 2026-11-20, by `git mv`, when HONESPLIT merged into CLEAVETAIL: HONESPLIT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## Closed (2026-12-15, HELDRECORDS `heldrecords/edge-copies`, PR 9340)
+
+`SplitNaming::vertex_pairs` is now `SplitNaming::vertex_copies`, a
+`lineage::VertexCopies` (`Minted<VertexKey>`, arm
+`LineageRows::VertexCopies`), pushed in record order where the finish
+reads the null edges, a refusal typed `SplitFinishError::LineageRow`.
+`SplitNaming::original_of` and its cycle panic are gone for
+`Minted::root`; editor-core's `emit_topo` reads the rows and the root.

@@ -319,8 +319,10 @@ impl<T: Real> Turn<T> {
 
     /// `x·k + y·l` in running arithmetic, charged as [`Self`]'s rule says.
     fn combine(x: Rounded<T>, k: T, y: Rounded<T>, l: T, exact_at: T) -> Rounded<T> {
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         let charged = x * Rounded::exact(k) + y * Rounded::exact(l);
         let carried = x.error * k.abs() + y.error * l.abs();
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         Rounded {
             value: charged.value,
             error: exact_at.select_le_zero(carried, charged.error),
@@ -979,12 +981,15 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
 /// arithmetic, `v_ref` crossed there in [`Vec3::cross`]'s order.
 fn running_frame<T: Real>(f: &Frame<T>) -> RunningFrame<T> {
     use geom_core::running::{cross, exact_vec};
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let (n, u) = (exact_vec(f.axis()), exact_vec(f.u_ref()));
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     (exact_point(f.origin()), u, cross(n, u))
 }
 
 /// A point's coordinates entered exactly into running arithmetic.
 fn exact_point<T: Real>(p: Point3<T>) -> [Rounded<T>; 3] {
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     geom_core::running::exact_vec(Vec3::new(p.x, p.y, p.z))
 }
 
@@ -1032,14 +1037,17 @@ fn running_anomaly_offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (Rounded<T>, 
     let (sh, _) = (theta * T::from_f64(0.5)).sin_cos();
     let (s, _) = theta.sin_cos();
     let doubled = transcendental(sh).square().doubled();
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let gap = Rounded::exact(T::one()) - Rounded::exact(c0);
     let less = |x: Rounded<T>, k: Rounded<T>| {
         let charged = x - k;
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         Rounded {
             value: charged.value,
             error: k.value.abs().select_le_zero(x.error, charged.error),
         }
     };
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     (
         -less(doubled, gap),
         less(transcendental(s), Rounded::exact(s0)),
@@ -1059,7 +1067,9 @@ fn anomaly<T: Real>(t: T, phase: (T, T)) -> (T, T) {
 /// **A sine or a cosine as computed, charged an ulp**: the one home of
 /// that charge for every running reading of a conic's parameter.
 pub fn transcendental<T: Real>(x: T) -> Rounded<T> {
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     Rounded {
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         value: x,
         error: T::from_f64(2.0 * geom_core::UNIT_ROUNDOFF) * x.abs(),
     }
@@ -1273,9 +1283,21 @@ impl<T: Real> Circle<T> {
         }
     }
 
-    /// **This circle at another scalar**: its placement as `frame`
+    /// **A test's fixture circle built at `U`** ([`Self::walk_by`]): test
+    /// builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(
+        &self,
+        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        lift: &impl Lift<T, U>,
+    ) -> Circle<U> {
+        self.walk_by(frame, lift)
+    }
+
+    /// **This circle at another scalar** (its curve's walk): its placement as `frame`
     /// carries it, its radius through the sealed `lift`, a size there.
-    pub fn map_scalar<U: Real>(
+    pub(crate) fn walk_by<U: Real>(
         &self,
         frame: impl FnOnce(&Frame<T>) -> Frame<U>,
         lift: &impl Lift<T, U>,
@@ -1287,15 +1309,16 @@ impl<T: Real> Circle<T> {
     }
 
     /// **This circle at another scalar, where the sealed `lift` has an
-    /// image for its radius** ([`TryLift`]): `None` where it has none.
-    pub fn try_map_scalar<U: Real>(
+    /// image for its radius** ([`TryLift`]) and `frame` one for its
+    /// placement: `None` where either has none.
+    pub(crate) fn try_walk_by<U: Real>(
         &self,
-        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        frame: impl FnOnce(&Frame<T>) -> Option<Frame<U>>,
         lift: &impl TryLift<T, U>,
     ) -> Option<Circle<U>> {
         Some(Circle {
             radius: self.radius.try_lifted(lift)?,
-            at: frame(&self.at),
+            at: frame(&self.at)?,
         })
     }
 
@@ -1535,6 +1558,7 @@ impl<T: Real> Conic<T> for Circle<T> {
 
     fn running_point(&self, theta: T) -> [Rounded<T>; 3] {
         let (c, u, v) = running_frame(&self.at);
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         let r = Rounded::exact(self.radius.get());
         let (sin, cos) = running_sin_cos(theta);
         core::array::from_fn(|i| c[i] + (u[i] * cos + v[i] * sin) * r)
@@ -1596,7 +1620,8 @@ impl<T: Real> Ellipse<T> {
     /// `u_ref·semi_u` and `v_ref·semi_v`, `v_ref = axis × u_ref`, which
     /// [`Conic::point_at`] reads every point from: perpendicular by
     /// construction, and no centre is derived.
-    pub(crate) fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
+    #[must_use]
+    pub fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
         EllipseGauge::through(
             self.point_at(theta),
             self.basis(theta).0,
@@ -1749,10 +1774,22 @@ impl<T: Real> Ellipse<T> {
         }
     }
 
-    /// **This ellipse at another scalar**: its placement as `frame`
+    /// **A test's fixture ellipse built at `U`** ([`Self::walk_by`]): test
+    /// builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(
+        &self,
+        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        lift: &impl Lift<T, U>,
+    ) -> Ellipse<U> {
+        self.walk_by(frame, lift)
+    }
+
+    /// **This ellipse at another scalar** (its curve's walk): its placement as `frame`
     /// carries it, its semi-axes and an anchor's phase through the
     /// sealed `lift`, the semi-axes sizes there.
-    pub fn map_scalar<U: Real>(
+    pub(crate) fn walk_by<U: Real>(
         &self,
         frame: impl FnOnce(&Frame<T>) -> Frame<U>,
         lift: &impl Lift<T, U>,
@@ -1828,11 +1865,11 @@ impl<T: Real> Ellipse<T> {
     }
 
     /// **This ellipse at another scalar, where the sealed `lift` has an
-    /// image for its semi-axes and an anchor's phase** ([`TryLift`]):
-    /// `None` where it has none.
-    pub fn try_map_scalar<U: Real>(
+    /// image for its semi-axes and an anchor's phase** ([`TryLift`]) and
+    /// `frame` one for its placement: `None` where either has none.
+    pub(crate) fn try_walk_by<U: Real>(
         &self,
-        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        frame: impl FnOnce(&Frame<T>) -> Option<Frame<U>>,
         lift: &impl TryLift<T, U>,
     ) -> Option<Ellipse<U>> {
         let held = match self.held {
@@ -1845,7 +1882,7 @@ impl<T: Real> Ellipse<T> {
             held,
             semi_u: self.semi_u.try_lifted(lift)?,
             semi_v: self.semi_v.try_lifted(lift)?,
-            at: frame(&self.at),
+            at: frame(&self.at)?,
         })
     }
 
@@ -2361,6 +2398,7 @@ impl<T: Real> Conic<T> for Ellipse<T> {
 
     fn running_point(&self, theta: T) -> [Rounded<T>; 3] {
         let (at, u, v) = running_frame(&self.at);
+        // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
         let (a, b) = (
             Rounded::exact(self.semi_u.get()),
             Rounded::exact(self.semi_v.get()),
@@ -2407,6 +2445,7 @@ impl<T: Real> Curve3<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
 
     use geom_core::{Point3, Real, Vec3};
 
@@ -2546,7 +2585,7 @@ mod tests {
     /// with `sin θ₀·sin θ = 0` are exact and charged nothing
     /// ([`super::Turn`]). The second offset's is the sine's ulp alone.
     /// Off a vertex, at `(0.6, 0.8)`, each product and sum is charged its
-    /// rounding. `mul_add` reads the square's rounding exactly, and the
+    /// rounding. `two_product` reads the square's rounding exactly, and the
     /// charge held for it covers that reading. Red where the square's
     /// rounding is uncharged, where either sine's ulp is, where a vertex
     /// phase's exact products are charged, and where a general phase's
@@ -2568,7 +2607,7 @@ mod tests {
                  {sines_share:e} and the square's {squares:e}, its exact products uncharged",
                 first.error
             );
-            let rounding = sh.mul_add(sh, -(sh * sh)).abs();
+            let rounding = geom_core::exact::two_product(sh, sh).1.abs();
             assert!(
                 2.0 * rounding <= squares,
                 "θ {theta}: the square's charge covers its rounding"
@@ -2955,7 +2994,7 @@ mod tests {
                         "the half-turned restatement of {x:?}"
                     );
                     let twin: Ellipse<Interval> =
-                        x.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Embed);
+                        x.fixture_at(|f| f.fixture_at(lift), &geom_core::lift::Embed);
                     assert_eq!(
                         stored(&twin.restatements()[1]),
                         stored(&half(&twin)),
@@ -3253,7 +3292,7 @@ mod tests {
             for seam in [0.3, 1.4, 2.9, -1.5] {
                 for r in [e.seamed_near(seam), e.seamed_near(seam).reversed()] {
                     let (_, phase) = anchor_of(&r).unwrap();
-                    let lifted = r.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Embed);
+                    let lifted = r.fixture_at(|f| f.fixture_at(lift), &geom_core::lift::Embed);
                     let lifted_phase = match lifted.held {
                         super::Held::Arc { phase } => phase,
                         super::Held::Centre => {
@@ -3441,7 +3480,7 @@ mod tests {
                 }
                 let lift = Interval::from_f64;
                 let wide = |x: f64| Interval::from_bounds(x - 1e-13 * x.abs(), x + 1e-13 * x.abs());
-                let ei = e.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Stated(wide));
+                let ei = e.fixture_at(|f| f.fixture_at(lift), &geom_core::lift::Stated(wide));
                 let width = |p: Point3<Interval>| {
                     [p.x, p.y, p.z]
                         .into_iter()
@@ -3565,7 +3604,7 @@ mod tests {
     fn an_enclosure_across_zero_constructs_and_its_speeds_bound_it() {
         use geom_core::{Bounds, Interval};
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
-            .map_scalar(Interval::from_f64);
+            .included::<geom_core::Interval>();
         let e = super::Ellipse::new(
             f,
             geom_core::Size::fixture(Interval::from_bounds(-2.0, 1.0)),
@@ -3588,7 +3627,7 @@ mod tests {
     fn a_circle_radius_across_zero_constructs_and_its_speeds_bound_it() {
         use geom_core::{Bounds, Interval};
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
-            .map_scalar(Interval::from_f64);
+            .included::<geom_core::Interval>();
         let c = super::Circle::new(
             f,
             geom_core::Size::fixture(Interval::from_bounds(-2.0, 1.0)),

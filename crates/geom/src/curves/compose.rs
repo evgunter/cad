@@ -106,6 +106,15 @@ pub enum SeamSide {
     Outgoing,
 }
 
+impl core::fmt::Display for SeamSide {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Incoming => "incoming",
+            Self::Outgoing => "outgoing",
+        })
+    }
+}
+
 /// Typed refusal of [`compose_chain`]. Every seam-local variant names
 /// the seam index (`seam` = `i` for the junction between leg `i` and
 /// leg `i + 1`) and the property that failed there.
@@ -231,7 +240,7 @@ impl core::fmt::Display for ComposeError {
             Self::SeamTangentUndefined { seam, side } => {
                 write!(
                     f,
-                    "seam {seam}: the {side:?} control difference has zero length"
+                    "seam {seam}: the {side} control difference has zero length"
                 )
             }
             Self::SeamGap { seam, gap } => {
@@ -253,7 +262,7 @@ impl core::fmt::Display for ComposeError {
             }
             Self::SeamTangentUncertifiable { seam, side } => write!(
                 f,
-                "seam {seam}: the {side:?} control difference is sub-band, so the seam's \
+                "seam {seam}: the {side} control difference is sub-band, so the seam's \
                  direction cannot be certified"
             ),
             Self::SeamEscalated { seam, diag } => {
@@ -262,7 +271,7 @@ impl core::fmt::Display for ComposeError {
             Self::SpeedNotUsable { leg, side } => {
                 write!(
                     f,
-                    "leg {leg}: the {side:?} derivative is not finite and positive"
+                    "leg {leg}: the {side} derivative is not finite and positive"
                 )
             }
             Self::DegenerateSpan { total } => {

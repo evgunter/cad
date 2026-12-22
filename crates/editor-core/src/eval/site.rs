@@ -638,7 +638,11 @@ mod tests {
             )
             .unwrap();
         let refused = |operand| {
-            let error = topo::BooleanError::NurbsExtentUnsupported { operand, face };
+            let error = topo::BooleanError::FallbackExtentUnsupported {
+                operand,
+                face,
+                what: "an uncertifiable pose",
+            };
             match super::super::GraftIn::Graft(Box::new(error))
                 .refused(Side::of_input(read, 3, &table, &body))
             {

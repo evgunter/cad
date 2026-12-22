@@ -40,3 +40,22 @@ Found by `from-f64-is-split-by-where-the-number-comes-from`, which read every `f
 - `geom_brep::edge_nurbs::on_carrier_domain` (`*w`): the weights of an `f64` image lifted beside knots that enter through `from_computed`.
 
 **`geom_core::lift::Embed`** (2026-12-02, PR 7721's merge of main): the sealed lift `map_scalar` takes to carry an `f64` carrier or surface into a scalar is `U::from_f64` as a value, so every datum of the geometry enters as a constant. Listed `owed` to this row (`geom-core/src/lift.rs` `of`); its callers add no site of their own.
+
+## After `boxfinish/two-doors` (2026-12-13)
+
+The closure doors these sites called (`map_scalar`) are gone, and no door embeds `f64` geometry into a dual. Each site below still owes its marker to this row; this is what each one calls now.
+
+- `sweep::skin` `minted`: rebuilds the path at `T` through the validating constructors, `NurbsCurve3::new` over `Knots::map(T::from_f64)`, each control point's `Point3::map(T::from_f64)` and each weight's `T::from_f64`. The marker is unchanged.
+- `geom_core::linalg::rigid_motion` `squared_as_stated`: reads its `f64`-minted frame into `T` by the motion's private walk (`walk_by(T::from_f64)`), the read a stored frame takes. The marker is unchanged.
+- `geom_core::lift::Embed`: compiled in test builds only. No shipped code embeds through it, and its marker now covers fixture maps alone.
+
+### Leaf maps whose target can be a dual (2026-12-13, two-doors' sweep)
+
+`two-doors` kept the closure maps on types that hold no witness (`Point2/3`, `Vec2/3`, `Mat3`, `Affine3`, `Arc2`, arrays, options). Swept: `.map(` with a scalar constructor as its argument, in production code (test modules dropped). The list below is the sites whose target is a generic scalar, so it can be a dual. Each is a constant entering a dual with no door saying why. Most already carry a `from_f64` or `from_computed` marker naming their own row; they are listed here as evidence.
+
+- topo: `sphere_region` `contains`; `solid_contain` `point_in_faces`; `link` `lowest_on`; `splitting/order` `in_plane_frame`; `splitting/containment` `walk_schedule`; `pcurves/mint` `computed_foot`.
+- sweep: `skin` `minted` (3, this row); `blend/reach` `new`, `prism_inside`, `band_reach`.
+- geom-brep: `edge_nurbs` `on_carrier_domain`; `ssi/certify` `certificate` (the tube's rung).
+- demos/tour: `klein` `swept_loop` (2); `lily` `tube_arc` (2), `lantern` (3), `roll_the_mouth` (2), `bud` (3), `leaf` (3), `blade_station` (3), `ball`; `projectbox` `spring` (2). These are this row's tour demos.
+- Into a dual by name: editor-core `analysis` `axis` (`Dual::constant`).
+- Test-support code in `src`, not shipped: profile `validate` `lift` (4) and sweep `loft` `f64_body_held_as_points`, both through `test_support::fixture`.

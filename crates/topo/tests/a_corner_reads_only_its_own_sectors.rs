@@ -147,7 +147,9 @@ fn assert_corner_crossing(
 
 /// The generic and hinged corner poses and the needle pose, at two tilts
 /// scaled to the run's band, through every op in both orders: each the
-/// corner's crossing refusal on the arm's tilt.
+/// corner's crossing refusal on the arm's tilt, but the tilted needle swept
+/// first, which refuses on its far long edge's run first
+/// ([`assert_the_far_edges_run_refused`]).
 ///
 /// Above ε 1e-7 the two tool poses meet the tool's own fixture first:
 /// its short edge `c` leans `1e-4` m off the block's corner, and its long
@@ -180,10 +182,38 @@ fn an_unglued_pair_parallel_at_the_arm_refuses_on_the_arms_tilt() {
             let margin = theta / (1.0 + theta * theta).sqrt() * ARM;
             for (op, out) in six(&bodies, tol) {
                 let label = format!("needle, tilt {tilt:?}, span {span:?}, θ = {k}ε, {op}");
-                assert_corner_crossing(&label, &out, margin, band);
+                if tilt == (0.6, -0.8) && op.starts_with('A') {
+                    assert_the_far_edges_run_refused(&label, &out);
+                } else {
+                    assert_corner_crossing(&label, &out, margin, band);
+                }
             }
         }
     }
+}
+
+/// Asserts `out` is the typed frontier on `A`'s far long edge against
+/// `B`'s top: the tilted needle swept first. That edge, at `y = 1` mm,
+/// ends within the band of `B`'s top off its face and stays in band past
+/// the `60°` edge into it, crossing the plane a millimetre along inside
+/// the face. The crossing is the end's (C5's end rule), and `B`'s
+/// boundary cuts the run between it and the end: the event is the
+/// boundary's meeting, which the face reading does not place, and it
+/// refuses ahead of the corner.
+fn assert_the_far_edges_run_refused(
+    label: &str,
+    out: &Result<topo::BooleanResult<f64>, BooleanError>,
+) {
+    assert!(
+        matches!(
+            out,
+            Err(BooleanError::CurvedPierceUnsupported {
+                operand: topo::Operand::A,
+                ..
+            })
+        ),
+        "{label}: the typed frontier on the far edge's run: {out:?}"
+    );
 }
 
 /// Asserts `out` is the tool pose's edge contact read in band

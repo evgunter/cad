@@ -282,7 +282,8 @@ pub struct BlendNaming {
     /// Trimline edge ← (the line contact, the support face it lies in).
     pub contact_trims: Vec<(EdgeKey, topo::Contact, FaceKey)>,
     /// End arc edge ← the line contact whose band it ends, in the cap
-    /// the contact's two pieces now share.
+    /// the contact's two pieces now share; and, where one piece runs on
+    /// past an end, the trim across its wall that bounds that cap.
     pub contact_arcs: Vec<(EdgeKey, topo::Contact)>,
     /// Foot vertex ← (the line contact, the support face whose rim it
     /// splits).
@@ -454,7 +455,7 @@ impl BlendNaming {
         }
         for &(dead, by) in &self.contact_substitutions {
             lineage = lineage
-                .with(dead, Fate::Substituted(by))
+                .with(dead, Fate::Held(topo::Holders::one(by)))
                 .unwrap_or_else(|e| {
                     unreachable!(
                         "a merged edge is stated once, into one face (`blend_surgery` checks): {e:?}"

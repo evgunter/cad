@@ -2,10 +2,11 @@
 id: main-red-the-morse-count-row-counts-418-transverse-poses-of-594-at-1e-6
 kind: issue
 title: main red at eps 1e-6: the Morse count row counts 418 transverse poses where it asks 500
-status: open
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
+closed: 2026-12-17
 ---
 
 
@@ -43,3 +44,11 @@ the floor is either the band's own count or a row per band.
 PR 7776 also moves this row's cost at 1e-6, on the carries it runs after
 the count
 (`work/ssiarith/a-near-critical-plane-torus-pose-proves-its-tube-and-then-spends-the-cell-budget-at-1e-6.md`).
+
+## Re-read on main (PICKUP, 2026-12-15)
+
+Still red at ε 1e-6 on main `8b86c811aa` (hosted probe 49638768357). Not taken: whether the floor is one number for every band or scales with the band's reach is the row's open question.
+
+## Closed (2026-12-17)
+
+Pinned red at ε 1e-6 by GREEN's lane A (PR 9523) with `test_utils::pinned_red::row` on its count; it runs as written at every other ε. Red since the merge that added it, ORBIT's PR 7617 (probe 50000139607 on `621f2ace06`), and the same on main `5e043ae29` (probe 49999632623, 82 s). The floor question and the pin's lifting are ORBIT's: `work/orbit/the-morse-count-rows-floor-is-one-number-for-every-band.md`.

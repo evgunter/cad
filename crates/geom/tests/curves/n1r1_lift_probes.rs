@@ -1,4 +1,4 @@
-//! CERT-N1 R1 reviewer probes — adversarial `map_scalar` battery.
+//! CERT-N1 R1 reviewer probes — adversarial a walk battery.
 //!
 //! Independent of the lane's fixtures: extreme weight ratios, degree 5
 //! with interior multiplicity `p − 1`, a closed rational circle, a 2-D
@@ -75,7 +75,7 @@ fn params() -> Vec<f64> {
 #[test]
 fn n1r1_dual_lift_matches_source_everywhere() {
     for (name, c) in [("brutal", brutal_curve()), ("circle", full_circle())] {
-        let cd = c.map_scalar(Dual::constant);
+        let cd = c.fixture_at(Dual::constant);
         for t in params() {
             let q = c.eval(t);
             let d = c.deriv(t);
@@ -144,7 +144,7 @@ fn n1r1_curve2_lift_matches_source() {
     ];
     let weights = vec![1.0, 1e9, 1e-9, 5.0, 1.0];
     let c = NurbsCurve2::new(knots, control, weights).unwrap();
-    let cd = c.map_scalar(Dual::constant);
+    let cd = c.fixture_at(Dual::constant);
     for t in params() {
         let q = c.eval(t);
         let d = c.deriv(t);
@@ -174,7 +174,7 @@ fn n1r1_partly_poisoned_net_lifts_its_poison() {
     ];
     let weights = vec![1.0, 1.0, 1.0];
     let c = NurbsCurve3::new(knots, control, weights).unwrap();
-    let cd: NurbsCurve3<Dual64> = c.map_scalar(Dual::constant);
+    let cd: NurbsCurve3<Dual64> = c.fixture_at(Dual::constant);
     // At t = 1 the poisoned control point has zero basis weight, but the
     // evaluator's fixed association still touches it, so poison is
     // permitted to spread; what must NOT happen is silent finiteness at
@@ -220,7 +220,7 @@ fn n1r1_surface_lift_matches_source_including_normal() {
     }
     let s = NurbsSurface::new(ku, kv, control, weights).unwrap();
     let se = Surface::Nurbs(std::sync::Arc::new(s.clone()));
-    let sd: Surface<Dual64> = se.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+    let sd: Surface<Dual64> = se.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
     let grid = [0.0, 0.2, 0.5, 0.6, 0.75, 1.0];
     for &u in &grid {
         for &v in &grid {
@@ -264,11 +264,12 @@ fn n1r1_surface_lift_matches_source_including_normal() {
     }
 }
 
-/// The composition `map_scalar(Interval::from_f64).map_scalar(
+/// The composition `the walk(Interval::from_f64).the walk(
 /// Dual::constant)` reaches the same object the retired hand
 /// re-spelling built, field for field.
 mod interval_probes {
     use super::*;
+    use geom_core::scalar_map::Included as _;
     use geom_core::{Bounds, Interval, Vec3};
 
     fn contains(e: Interval, x: f64) -> bool {
@@ -281,7 +282,7 @@ mod interval_probes {
     #[test]
     fn n1r1_interval_lift_encloses_source_with_exact_width() {
         for (name, c) in [("brutal", brutal_curve()), ("circle", full_circle())] {
-            let ci = c.map_scalar(Interval::from_f64);
+            let ci = c.included::<geom_core::Interval>();
             // The lift itself adds NO width: every control coordinate is
             // a degenerate interval.
             for p in ci.control() {
@@ -342,9 +343,9 @@ mod interval_probes {
             Vec3::new(1.0, 0.0, 0.0),
         );
         let composed = c
-            .map_scalar(geom_core::lift::Embed)
-            .map_scalar(geom_core::lift::Stated(Dual::constant));
-        let lifted = c.map_scalar(geom_core::lift::Embed);
+            .fixture_at(geom_core::lift::Embed)
+            .fixture_at(geom_core::lift::Stated(Dual::constant));
+        let lifted = c.fixture_at(geom_core::lift::Embed);
         let Curve3::Circle(conic_k) = lifted else {
             panic!("fixture is a circle")
         };

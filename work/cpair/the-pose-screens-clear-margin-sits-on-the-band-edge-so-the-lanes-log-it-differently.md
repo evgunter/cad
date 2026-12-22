@@ -2,10 +2,11 @@
 id: the-pose-screens-clear-margin-sits-on-the-band-edge-so-the-lanes-log-it-differently
 kind: issue
 title: The pose's clear screen reads clear − reach where reach is the band's escalation width, so at a zero gap the margin sits on the band's edge: f64 logs it Negative and the box lane logs nothing
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: E
+closed: 2026-12-15
 ---
 
 

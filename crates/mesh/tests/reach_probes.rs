@@ -178,9 +178,13 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
 ///   point) reds here; a thin triangle does not;
 /// - it encloses the body's own volume to within its chordal deficit,
 ///   `δ` times the body's area, both read off the B-rep
-///   (`validate::check_volume`). The volume is not read on a body with a
-///   spline face: its mass properties cost seconds a δ there, and the
-///   rows meshing such bodies here are about their creases;
+///   (`validate::check_volume`). On a body thinner than δ the band is
+///   wide: it admits a mesh that encloses nothing once that deficit
+///   reaches the volume, and one turned inside out once it reaches twice
+///   the volume, and `tessellate` owes no region there (`[mesh.boundary]`).
+///   The volume is not read on a body with a spline face: its mass
+///   properties cost seconds a δ there, and the rows meshing such bodies
+///   here are about their creases;
 /// - on every analytic curved face, each triangle:
 ///   - **winds outward**: its normal, as the mesh winds it, has a
 ///     positive dot with the face's outward normal at each of its corners
@@ -305,7 +309,11 @@ fn geometry_reading(
 /// `radial` the direction of `p` from the axis, a sphere's direction from its centre, a torus's or a
 /// spindle's from the point of its tube's centre circle nearest `p`.
 /// `None` on a plane or a spline surface.
-fn outward(surface: &geom::Surface<f64>, sense: bool, p: Point3<f64>) -> Option<Vec3<f64>> {
+fn outward(
+    surface: &geom::Surface<f64>,
+    sense: geom_brep::FaceSense,
+    p: Point3<f64>,
+) -> Option<Vec3<f64>> {
     use geom::Surface as S;
     let radial = |w: Vec3<f64>, axis: Vec3<f64>| w - axis * w.dot(axis);
     let n = match *surface {
@@ -338,7 +346,7 @@ fn outward(surface: &geom::Surface<f64>, sense: bool, p: Point3<f64>) -> Option<
         }
         _ => return None,
     };
-    Some(if sense { n } else { -n })
+    Some(sense.signed(n))
 }
 
 /// **The distance from `p` to an analytic curved surface**, from its

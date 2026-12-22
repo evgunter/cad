@@ -9,6 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use geom_core::scalar_map::Included as _;
 use std::sync::Arc;
 
 use geom_core::{Band, Bounds, Dual, Interval, KnotVector, Point3, Real, Sym, UnitVec3, Vec3};
@@ -150,7 +151,7 @@ fn lift_site(site: &Site<f64>) -> Site<Interval> {
         Site::Line(l) => Site::Line(Line {
             origin: ipt(l.origin),
             // The stated direction's lift: its polar unit enclosure.
-            dir: l.dir.map_scalar(Interval::from_f64),
+            dir: l.dir.included::<geom_core::Interval>(),
         }),
     }
 }
@@ -340,7 +341,7 @@ fn chart_samples(
     dirs: &[Vec3<f64>],
     points: &[Point3<f64>],
 ) -> Vec<Point3<Interval>> {
-    let at = surface.map_scalar(geom_core::lift::Stated(&iv));
+    let at = surface.fixture_at(geom_core::lift::Stated(&iv));
     let v_ref = axis.cross(u_ref);
     let mut params: Vec<(f64, f64)> = Vec::new();
     for u in dense(us.0, us.1, 12) {
@@ -374,7 +375,7 @@ fn chart_samples(
 }
 
 fn curve_samples(curve: &Curve3<f64>, ts: impl IntoIterator<Item = f64>) -> Vec<Point3<Interval>> {
-    let at = curve.map_scalar(geom_core::lift::Stated(iv));
+    let at = curve.fixture_at(geom_core::lift::Stated(iv));
     ts.into_iter().map(|t| at.eval(iv(t))).collect()
 }
 
@@ -413,7 +414,7 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
             name: format!("sphere #{case}"),
             at_f64: sphere.cover().unwrap(),
             at_iv: sphere
-                .map_scalar(geom_core::lift::Stated(&iv))
+                .fixture_at(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap(),
             samples: chart_samples(
@@ -440,7 +441,7 @@ fn the_whole_carrier_covers_hold_the_sphere_and_the_torus() {
             name: format!("torus #{case}"),
             at_f64: torus.cover().unwrap(),
             at_iv: torus
-                .map_scalar(geom_core::lift::Stated(&iv))
+                .fixture_at(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap(),
             samples: chart_samples(
@@ -561,7 +562,7 @@ fn a_curves_cover_over_a_span_holds_it() {
                 name: format!("{name} #{case}"),
                 at_f64: curve.cover_over(window).unwrap(),
                 at_iv: curve
-                    .map_scalar(geom_core::lift::Stated(iv))
+                    .fixture_at(geom_core::lift::Stated(iv))
                     .cover_over(iwin)
                     .unwrap(),
                 samples: curve_samples(&curve, ts),
@@ -644,7 +645,7 @@ fn a_curves_cover_over_a_span_holds_it() {
             name: format!("spline #{case}"),
             at_f64: spline.cover_over(ParamWindow::new(0.0, 3.0)).unwrap(),
             at_iv: spline
-                .map_scalar(geom_core::lift::Stated(iv))
+                .fixture_at(geom_core::lift::Stated(iv))
                 .cover_over(ParamWindow::new(iv(0.0), iv(3.0)))
                 .unwrap(),
             samples: curve_samples(&spline, dense(0.0, 3.0, 120)),
@@ -657,7 +658,7 @@ fn a_curves_cover_over_a_span_holds_it() {
             name: format!("spline over [{a}, {b}] #{case}"),
             at_f64: spline.cover_over(ParamWindow::new(b, a)).unwrap(),
             at_iv: spline
-                .map_scalar(geom_core::lift::Stated(iv))
+                .fixture_at(geom_core::lift::Stated(iv))
                 .cover_over(ParamWindow::new(iv(b), iv(a)))
                 .unwrap(),
             samples: curve_samples(&spline, dense(a, b, 120)),
@@ -918,7 +919,7 @@ fn a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either() {
         let rho = rng.range(0.2, 2.0);
         // The ball's own centre's torus point is always in both.
         let centre = torus
-            .map_scalar(geom_core::lift::Stated(&iv))
+            .fixture_at(geom_core::lift::Stated(&iv))
             .eval(iv(u), iv(v));
         let inside: Vec<_> = all
             .iter()
@@ -930,7 +931,7 @@ fn a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either() {
             name: format!("tube ∧ ball #{case}"),
             at_f64: torus.cover().unwrap().meet(ball(b, rho)),
             at_iv: torus
-                .map_scalar(geom_core::lift::Stated(&iv))
+                .fixture_at(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap()
                 .meet(ball(ipt(b), iv(rho))),
@@ -956,12 +957,12 @@ fn a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either() {
             name: format!("tube ∨ ball #{case}"),
             at_f64: torus.cover().unwrap().hull(sphere.cover().unwrap()),
             at_iv: torus
-                .map_scalar(geom_core::lift::Stated(&iv))
+                .fixture_at(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap()
                 .hull(
                     sphere
-                        .map_scalar(geom_core::lift::Stated(&iv))
+                        .fixture_at(geom_core::lift::Stated(&iv))
                         .cover()
                         .unwrap(),
                 ),
@@ -1052,7 +1053,7 @@ fn the_lattice_keeps_what_was_proved_and_what_was_not_known() {
     }
     let kv = || {
         geom_core::spline::Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap())
-            .lift(f64::from_f64)
+            .fixture_at(f64::from_f64)
     };
     let infinite = crate::NurbsSurface::new(
         kv(),
@@ -1106,10 +1107,10 @@ fn a_dual_and_a_symbolic_cover_read_the_f64_bounds() {
         .cover_over(window)
         .unwrap(),
     ];
-    let lift = |c: &Curve3<f64>| c.map_scalar(geom_core::lift::Embed);
+    let lift = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Embed);
     let d = [
         torus
-            .map_scalar(geom_core::lift::Stated(geom_core::Dual::constant))
+            .fixture_at(geom_core::lift::Stated(geom_core::Dual::constant))
             .cover()
             .unwrap(),
         lift(&spiric)
@@ -1125,18 +1126,18 @@ fn a_dual_and_a_symbolic_cover_read_the_f64_bounds() {
     let sym = |x: f64| <Sym<f64> as Real>::from_f64(x);
     let s = [
         torus
-            .map_scalar(geom_core::lift::Stated(&sym))
+            .fixture_at(geom_core::lift::Stated(&sym))
             .cover()
             .unwrap(),
         spiric
-            .map_scalar(geom_core::lift::Stated(sym))
+            .fixture_at(geom_core::lift::Stated(sym))
             .cover_over(ParamWindow::new(sym(0.3), sym(2.9)))
             .unwrap(),
         Curve3::Circle(crate::Circle::new(
             crate::Frame::new(Point3::new(0.0, 1.0, 0.0), Vec3::unit_y(), Vec3::unit_z()),
             geom_core::Size::fixture(1.5),
         ))
-        .map_scalar(geom_core::lift::Stated(sym))
+        .fixture_at(geom_core::lift::Stated(sym))
         .cover_over(ParamWindow::new(sym(0.3), sym(2.9)))
         .unwrap(),
     ];
@@ -1373,7 +1374,7 @@ fn a_cancelling_segment_end_is_enclosed_at_interval() {
         // `0.6` and `0.8` are not `f64`s, so the end's products round.
         dir: crate::stated_direction(Vec3::new(0.6, 0.8, 0.0)),
     });
-    let at = line.map_scalar(geom_core::lift::Stated(iv));
+    let at = line.fixture_at(geom_core::lift::Stated(iv));
     let cover = at.cover_over(ParamWindow::new(iv(-1e5), iv(0.0))).unwrap();
     let end = at.eval(iv(-1e5)).x;
     let x = ivec(Vec3::unit_x());
@@ -1418,7 +1419,7 @@ fn the_nearest_distance_just_off_the_surface_is_the_offset() {
             format!("torus R = {big}, r = {small}"),
             torus.cover().unwrap(),
             torus
-                .map_scalar(geom_core::lift::Stated(&iv))
+                .fixture_at(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap(),
             q,
@@ -1444,7 +1445,7 @@ fn the_nearest_distance_just_off_the_surface_is_the_offset() {
         "circle arc".to_string(),
         circle.cover_over(ParamWindow::new(0.0, 1.0)).unwrap(),
         circle
-            .map_scalar(geom_core::lift::Stated(iv))
+            .fixture_at(geom_core::lift::Stated(iv))
             .cover_over(ParamWindow::new(iv(0.0), iv(1.0)))
             .unwrap(),
         q,
@@ -1484,7 +1485,7 @@ fn an_ellipses_nearest_distance_reads_its_annulus() {
     let whole = ParamWindow::new(0.0, TAU);
     let f = ellipse.cover_over(whole).unwrap();
     let i = ellipse
-        .map_scalar(geom_core::lift::Stated(iv))
+        .fixture_at(geom_core::lift::Stated(iv))
         .cover_over(ParamWindow::new(iv(0.0), iv(TAU)))
         .unwrap();
     for (what, q) in [
@@ -1540,7 +1541,7 @@ fn the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset() {
             "torus",
             torus.cover().unwrap(),
             torus
-                .map_scalar(geom_core::lift::Stated(&iv))
+                .fixture_at(geom_core::lift::Stated(&iv))
                 .cover()
                 .unwrap(),
             c + radial * (big + small),
@@ -1550,7 +1551,7 @@ fn the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset() {
             "circle arc",
             circle.cover_over(ParamWindow::new(0.0, 1.5)).unwrap(),
             circle
-                .map_scalar(geom_core::lift::Stated(iv))
+                .fixture_at(geom_core::lift::Stated(iv))
                 .cover_over(ParamWindow::new(iv(0.0), iv(1.5)))
                 .unwrap(),
             c + radial * big,
@@ -1570,7 +1571,7 @@ fn the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset() {
             let (nf, _) = f.distance_range(&Site::Line(line));
             let (ni, _) = i.distance_range(&Site::Line(Line {
                 origin: ipt(line.origin),
-                dir: line.dir.map_scalar(Interval::from_f64),
+                dir: line.dir.included::<geom_core::Interval>(),
             }));
             assert!(
                 nf <= want + tol && nf >= least - tol,
@@ -1652,7 +1653,7 @@ fn the_farthest_distance_from_a_point_by_a_short_arc_is_the_chord() {
             "{what}: the f64 farthest {far:e} against the chord {chord:e}"
         );
         let i = carrier
-            .map_scalar(geom_core::lift::Stated(iv))
+            .fixture_at(geom_core::lift::Stated(iv))
             .cover_over(ParamWindow::new(iv(t0), iv(t1)))
             .unwrap();
         let (_, far) = i.distance_range(&Site::Point(ipt(a)));
@@ -1687,7 +1688,7 @@ fn a_closed_arcs_range_at_interval_is_decided() {
     ];
     for t0 in [0.0, 1.0] {
         let cover = circle
-            .map_scalar(geom_core::lift::Stated(iv))
+            .fixture_at(geom_core::lift::Stated(iv))
             .cover_over(ParamWindow::new(iv(t0), iv(t0 + TAU)))
             .unwrap();
         let (near, far) = cover.distance_range(&Site::Point(ipt(q)));
@@ -2287,38 +2288,19 @@ fn a_hull_folded_on_the_right_reads_another_ball_than_on_the_left() {
 /// The curve an arc-held ellipse's stored numbers state, in
 /// double-double: the oracle of [`a_far_sections_cover_holds_its_stored_arc`].
 mod stored_arc {
-    use geom_core::exact::{two_product, two_sum};
+    use geom_core::exact::Dd;
     use geom_core::{Point3, Vec3};
-
-    #[derive(Clone, Copy)]
-    pub(super) struct Dd(pub f64, pub f64);
-
-    impl Dd {
-        fn add(self, o: Dd) -> Dd {
-            let (s, e) = two_sum(self.0, o.0);
-            let (hi, lo) = two_sum(s, e + self.1 + o.1);
-            Dd(hi, lo)
-        }
-        fn mul(self, o: Dd) -> Dd {
-            let (p, e) = two_product(self.0, o.0);
-            let (hi, lo) = two_sum(p, e + self.0 * o.1 + self.1 * o.0);
-            Dd(hi, lo)
-        }
-        fn of(x: f64) -> Dd {
-            Dd(x, 0.0)
-        }
-    }
 
     /// `sin x` for `|x| ≤ 0.3`, by its series to `x²³`.
     fn sin(x: Dd) -> Dd {
-        let x2 = x.mul(x);
+        let x2 = x * x;
         let (mut term, mut sum) = (x, x);
         for k in 1..12 {
             let n = f64::from(2 * k * (2 * k + 1));
-            term = term.mul(x2).mul(Dd::of(-1.0 / n));
+            term = term * x2 * Dd::of(-1.0 / n);
             // The reciprocal's rounding is a relative `u` of a term at
             // most `x²/6` of the sum.
-            sum = sum.add(term);
+            sum = sum + term;
         }
         sum
     }
@@ -2331,31 +2313,25 @@ mod stored_arc {
         (a, b): (f64, f64),
         theta: f64,
     ) -> [Dd; 3] {
-        let cross = |p: f64, q: f64, r: f64, s: f64| {
-            Dd::of(p).mul(Dd::of(q)).add(Dd::of(-r).mul(Dd::of(s)))
-        };
+        let cross = |p: f64, q: f64, r: f64, s: f64| Dd::product(p, q) - Dd::product(r, s);
         let v = [
             cross(n.y, u.z, n.z, u.y),
             cross(n.z, u.x, n.x, u.z),
             cross(n.x, u.y, n.y, u.x),
         ];
         let half = sin(Dd::of(0.5 * theta));
-        let ku = half.mul(half).mul(Dd::of(-2.0));
+        let ku = half * half * Dd::of(-2.0);
         let kv = sin(Dd::of(theta));
         let (at, u) = ([anchor.x, anchor.y, anchor.z], [u.x, u.y, u.z]);
-        core::array::from_fn(|i| {
-            Dd::of(at[i])
-                .add(Dd::of(u[i]).mul(Dd::of(a)).mul(ku))
-                .add(v[i].mul(Dd::of(b)).mul(kv))
-        })
+        core::array::from_fn(|i| Dd::of(at[i]) + Dd::product(u[i], a) * ku + v[i] * Dd::of(b) * kv)
     }
 
     /// `p − q`, to the rounding of the difference.
     pub(super) fn from(p: [Dd; 3], q: Point3<f64>) -> Vec3<f64> {
         Vec3::new(
-            (p[0].0 - q.x) + p[0].1,
-            (p[1].0 - q.y) + p[1].1,
-            (p[2].0 - q.z) + p[2].1,
+            (p[0].hi() - q.x) + p[0].lo(),
+            (p[1].hi() - q.y) + p[1].lo(),
+            (p[2].hi() - q.z) + p[2].lo(),
         )
     }
 }
@@ -2807,7 +2783,7 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
             at_f64.0.iter().map(Option::is_some).collect::<Vec<_>>()
         );
         let at_iv = readings(
-            &curve.map_scalar(geom_core::lift::Stated(iv)),
+            &curve.fixture_at(geom_core::lift::Stated(iv)),
             &windows.map(|(lo, hi)| ParamWindow::new(iv(lo), iv(hi))),
             &dirs.map(ivec),
             &sites.map(|s| lift_site(&s)),

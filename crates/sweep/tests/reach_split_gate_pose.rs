@@ -137,10 +137,9 @@ fn revolved(f: &Fixture) -> Result<sweep::Revolved<f64>, sweep::RevolveError> {
 /// cylinder at ×700, its cap's crown 1050 m up, at every ε.
 #[test]
 fn a_fixture_past_the_session_box_is_refused_by_it() {
-    crate::common::refused_by_the_box_or_limb_2(
+    crate::common::refused_by_the_session_box(
         "the capped cylinder ×700",
         1.5 * 700.0,
-        &[],
         revolved(&capped(700.0)),
     );
 }

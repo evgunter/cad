@@ -181,7 +181,7 @@ fn r2_evidence_every_refused_leaf_of_the_plates_real_study_read_as_its_set() {
     let t = std::time::Instant::now();
     for leaf in verdict.refused() {
         let class = match &leaf.reason {
-            RefusalReason::Budget(_) => "Budget",
+            RefusalReason::Budget { .. } => "Budget",
             RefusalReason::SliverTerminal { .. } => "SliverTerminal",
             RefusalReason::FlipCrossing { .. } => "FlipCrossing",
             _ => "other",

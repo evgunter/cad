@@ -206,7 +206,7 @@ impl SymRegistration {
 /// number to obtain it, so D9 is untouched and it is not the
 /// instrument [`crate::Decide::enclosure_probe`] is.
 ///
-/// **Two contracts read it, and that is the point.** The
+/// **Two of its readers are one contract, and that is the point.** The
 /// registered-identity door forwards the lane scalar's refusal arm —
 /// [`SymRegistration::Contradicted`] from an exact witness,
 /// [`SymRegistration::Disputed`] from an inexact one — and
@@ -215,8 +215,16 @@ impl SymRegistration {
 /// the same question about the same channel, so they read one marker
 /// rather than two roster copies.
 ///
-/// **That they cannot drift is a property of the PIN, not of the
-/// marker**, and the difference is one a first cut got wrong: a const
+/// A frame reads it too, a third reader and another question: what its
+/// stored entries claim (`f64`: one rotation rounded; an enclosure: that
+/// rotation enclosed, so `RigidMotion`'s walk and `measured_frame`
+/// treat them apart), and so which spelling of a seam the squaring mints
+/// take: at a point scalar the one well conditioned at every width, at an
+/// enclosure the one whose centred frame is the narrower
+/// (`rigid_motion`'s `square_part`, pinned by its own rows).
+///
+/// **That the two sym readers cannot drift is a property of the PIN, not
+/// of the marker**, and the difference is one a first cut got wrong: a const
 /// read in two places still lets a scalar declare one thing and answer
 /// another. What closes it is that
 /// `geom-core/tests/sym11_witness_kind_rows.rs`'s `witness_agrees` is
@@ -356,6 +364,7 @@ pub trait Real:
     Copy
     + Clone
     + Debug
+    + crate::sym::LaneBox
     + Add<Output = Self>
     + Sub<Output = Self>
     + Mul<Output = Self>
@@ -592,11 +601,27 @@ pub trait Real:
     ///
     /// Which code may call it is DL5.2 (the crate README, "Reading a
     /// bracket where nothing certifies"): the solved-value door
-    /// ([`crate::solved::decide_admit`]), a scalar's own impl, and a
-    /// place-taking evaluator's private step. The calls the rule does not
+    /// ([`crate::solved::decide_admit`]), a scalar's own impl, and an
+    /// evaluator's private step for a value found by iteration that it
+    /// only reads at (a foot, an iterate). The calls the rule does not
     /// yet allow are owed, each listed with the work item that retires it
     /// (`scripts/gates/from-computed-sites.sh`).
     fn from_computed(x: f64) -> Self;
+
+    /// Embeds a **place**: an `f64` the code chose to evaluate at (DL5.2),
+    /// one number for the whole run. Its value is [`Real::from_f64`]'s,
+    /// and at [`crate::Sym`] it is a node of its own carrying that number:
+    /// a read over the box that chose it reads
+    /// it as its point, while the identity test keeps it an unknown of
+    /// its own and the re-valuation instrument makes no claim through
+    /// it, since a build at other values would choose another place.
+    /// Declared, never defaulted, like [`Real::from_computed`].
+    ///
+    /// Only a place-taking evaluator's private step calls it, and a
+    /// scalar's own impl (`scripts/gates/from-computed-sites.sh` names
+    /// the steps): a value that stands in for a moving quantity entered
+    /// here would read as a constant of the box.
+    fn from_place(x: f64) -> Self;
 
     /// **What this scalar reads as in a sentence**: its value, its
     /// enclosure, or nothing ([`crate::told::Reading`]). The one
@@ -674,7 +699,7 @@ pub trait Real:
     /// each entry enclosed. `m` is a frame stated at a point scalar
     /// (columns `u`, `v`, `w`, read here), which claims the exact
     /// rotation it is the rounding of; this is the lift of that claim
-    /// into an enclosure ([`crate::RigidMotion::map_scalar`] across
+    /// into an enclosure (`RigidMotion`'s walk across
     /// kinds). A scalar with no such enclosure answers `None` (the
     /// default): a point scalar has none to give, and a scalar that also
     /// carries derivatives or symbolic forms holds the rotation in those
@@ -767,7 +792,7 @@ pub trait Real:
     /// enclosed, each step widened outward by an ulp or two (the row pins
     /// the width at `32u`); anywhere else, the plain enclosure, which is
     /// sound but carries the curve's size. A frame lifted from `f64` the
-    /// production way (`Curve3::map_scalar(Interval::from_f64)`) states
+    /// production way (`Curve3`'s walk) states
     /// its axis and seam as enclosures of the polar factor, not as
     /// points, so it reads the plain enclosure, about `10¹⁶u` of the
     /// belly wide at a far scale, and a decision on it escalates
@@ -1656,8 +1681,9 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 /// Bounds`, `T: Certifies + CertifiedBounds`; [`Certifies`] has `Decide`
 /// as its supertrait) is the compound form
 /// `scripts/gates/bounds-allowlist.sh` reads for, and it is written only
-/// in a file with an entry in [`bounds_allowlist`]. The entry shows the
-/// read is necessary and that it decides nothing.
+/// at a site whose `// bounds:` marker cites an entry in
+/// [`bounds_allowlist`]. The entry shows the read is necessary and that
+/// it decides nothing.
 ///
 /// **A NAMED compound bound is the same obligation as the literal
 /// spelling.** A trait that gathers a decision door and a bracket door
@@ -1714,8 +1740,8 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 /// a guarded invariant**, and the distinction is worth the sentence
 /// because the entry's whole force rests on it. The gate script
 /// (`scripts/gates/bounds-allowlist.sh`) checks that a compound
-/// `Bounds` bound appears only in allowlisted FILES; it does not check
-/// that an allowlisted file abstains from reading brackets. So a later
+/// `Bounds` bound appears only at a MARKED site; it does not check
+/// that a marked site abstains from reading brackets. So a later
 /// edit could add a `lo()`/`hi()` comparison to this file and no row
 /// anywhere would redden — the abstention was verified by reading the
 /// file at ratification and holds only as long as someone keeps
@@ -1877,7 +1903,8 @@ pub mod bounds_allowlist {
     //! is the shape the finding behind this move was about. Here it can grow
     //! without moving anything a reader is looking for, and it is still in
     //! `real.rs`: every pointer into it names an entry by its ruling's LABEL
-    //! and DATE (`scripts/gates/bounds-allowlist.sh`'s header, `topo`'s
+    //! and DATE (the `// bounds:` site markers
+    //! `scripts/gates/bounds-allowlist.sh` reads, `topo`'s
     //! `boolean/reduce.rs`, `chart_region.rs`, `separation.rs`), and a label
     //! survives a move that a line number would not.
     //!
@@ -1913,7 +1940,8 @@ pub mod bounds_allowlist {
     //! argument, not discharged, and
     //! `work/certread/ledger-entries-still-argued-as-the-weakest-bound-that-works.md`
     //! lists the ones found.
-    //! `scripts/gates/bounds-allowlist.sh` holds the file list and points here
+    //! `scripts/gates/bounds-allowlist.sh` reads a `// bounds: CLASS — REASON`
+    //! marker at each site, its class naming the entry here, and points here
     //! for the reasons rather than restating them.
     //!
     //! **2026-07-29 (M5 PR 8) — the driver amendment.** Spatial-index /
@@ -2179,17 +2207,39 @@ pub mod bounds_allowlist {
     //! and `geom_brep::pcurve_cache`'s `limb2_offset_sup` ride the
     //! M6-2/M7-8 entries above with nothing wider.
     //!
-    //! **2026-11 (PR 6532; under the M7-8 / C2 precedent; retroactive Ev
-    //! review) — `geom_brep::edge_nurbs`'s `general_chart_image`**, the
-    //! pcurve mint's image of every carrier on a spline chart, rides at
+    //! **2026-11 (PR 6532, PR 7032; under the M7-8 / C2 precedent;
+    //! retroactive Ev review) — `geom_brep::carrier_image`'s
+    //! `carrier_image`**, the image of every carrier on a spline chart,
+    //! which the trace's certificate, the pcurve mint and the edge
+    //! certificate at rest all read, rides at
     //! `Decide + `[`Bounds`](super::Bounds)` + `[`CertifiedEnclosure`](super::CertifiedEnclosure),
-    //! `chart_image`'s bound and nothing wider. Necessity: its first rung
-    //! IS `chart_image` at that bound, and whether it climbs, its rungs and
-    //! its breaks are structure read in `f64` (the wall's held knot lines,
-    //! the miss at the scalar's midpoint), which [`Real`](super::Real) offers no read for
-    //! but `Bounds::lo`/`hi`. Those reads place rungs and breaks and decide
-    //! nothing; `CertifiedEnclosure` is `chart_image`'s, which the first
-    //! rung calls.
+    //! `chart_image`'s bound and nothing wider. Necessity: its chain, its
+    //! feet and its miss are structure read in `f64` (the carrier's held
+    //! knots, a foot's chart point and the miss at the scalar's
+    //! midpoint), which [`Real`](super::Real) offers no read for but
+    //! `Bounds::lo`/`hi`. Those reads place feet and knots, and three of
+    //! them are compared with the band as raw `f64`: the miss against
+    //! the image's share of its zero (whether a span takes a knot); at
+    //! the path's entry, how far apart the wall's points within the
+    //! band of the carrier stand (`entry`: one path, or an ambiguous
+    //! branch); and, where a path is lost, the distance its refusal
+    //! reports, which is no less than the band's far edge (`standoff`).
+    //! Each chooses structure or what a refusal carries, never a
+    //! certificate's verdict: the image is evidence its consumer bounds.
+    //! Whether a side of the wall's rectangle is a seam is the one
+    //! closure rule's (`spline_net_closes`). Whether a foot of the path stands
+    //! within the band of the carrier is decided through the classifier
+    //! (`ssi::certify::off_wall`), as limb 1 decides a foot.
+    //! Past its cap the function refuses on the last round's sampled miss,
+    //! through the classifier, in limb 2's words
+    //! (`ssi::certify::image_miss`): a refusal, never a certificate. The
+    //! image is one per scalar, since the midpoints differ in the last
+    //! places between `f64` and `Interval`. `CertifiedEnclosure` is the
+    //! projection's.
+    //! `geom_brep::ssi::certify`'s `partner_before_image_miss`, the one
+    //! order in which that refusal and an analytic partner's limbs are
+    //! read, rides at the same bound: it reads no bracket, and the bound
+    //! is `incidence_limbs`'s, which it calls on the partner.
     //!
     //! **2026-11-12 (under the M7-8 / C2 precedent; retroactive Ev review)
     //! — `geom_brep::edge_nurbs`'s `curved_nurbs_limbs`**, the lane's
@@ -2268,7 +2318,7 @@ pub mod bounds_allowlist {
     //! convention by its type (DESIGN `[sizes]`). The certified half's own
     //! bracket read is `props`' certified quadrature, already ratified at
     //! the `props.rs` seam. The count is not left to prose:
-    //! `scripts/gates/bounds-allowlist.sh` pins compound BOUNDS per file,
+    //! `scripts/gates/bounds-allowlist.sh` marks compound BOUNDS per site,
     //! not reads, so `crates/topo/tests/r1_lane1_bracket_read_census.rs`
     //! counts the file's bracket reads over the code view against the
     //! none disclosed here and reds on one. The door itself carries
@@ -2376,16 +2426,7 @@ pub mod bounds_allowlist {
     //! never compiles; and examples and `demos/tour` deny nothing.
     //! `AtRestPolicy::
     //! anchor_place` is public and not listed, so only the slide's listing
-    //! stands between the door and a use. Nothing holds the slid origin's
-    //! coordinates: `topo::props::rounding_bound` reads them back as a
-    //! point. It anchors every face, so it is also the slide's plane arm's
-    //! only production reader (a plane with loops goes to `planar_face`
-    //! first). It slides the stored surface again, which is a second place
-    //! read and not the datum the closed form used (that one slides the
-    //! surface moved by `−about`), so its lever's number differs with the
-    //! place and the sentence does not admit it. BOXFINISH's
-    //! `the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point`
-    //! row holds it.
+    //! stands between the door and a use.
 }
 
 /// **"May this value enter certified code?"** — the other half of what
@@ -2460,6 +2501,30 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// through `f64` combinators (`f64::max` returns the non-NaN operand),
     /// whereas a `None` the caller must destructure cannot be ignored.
     fn certified_bracket(self) -> Option<(f64, f64)>;
+
+    /// **This value's bracket, read as an `Interval`** (the lanes' bracket
+    /// read, [`crate::scalar_map::Reads::read_brackets`]): at `f64` the
+    /// point, which is the inclusion's ([`crate::lift::InclusionTarget::point`]);
+    /// at `Interval` the value itself; at the probe its `f64`'s point; at
+    /// `Sym` its numeric channel's own enclosure, the bracket ERROR-DESIGN
+    /// E12 puts through the read door, taken here outside it. A dual has
+    /// none: it is no enclosure (DL1).
+    fn bracket_read(self) -> crate::Interval;
+
+    /// **This value's bracket through the read door**, where the scalar
+    /// has a door and the value moves over the box it speaks for: the
+    /// value's certified bracket met with its expression's enclosure
+    /// (`sym::read`). `None` everywhere else, where
+    /// [`Self::certified_bracket`] is the read: a point scalar, an
+    /// interval, and a value whose expression holds no parameter of real
+    /// width. Required, as [`crate::sym::LaneBox`] is: a new certifying
+    /// scalar says whether it has a door.
+    fn door_bracket(self) -> Option<(f64, f64)>;
+
+    /// Whether this scalar has a read door at all: `false` where
+    /// [`Self::door_bracket`] is `None` for every value, so a caller can
+    /// skip building the values it would ask it of.
+    const DOOR: bool;
 
     /// `record`, held as this scalar holds a certifying door's record
     /// ([`Real::Carries`]): a constructor of a held record on the trait
@@ -2694,6 +2759,17 @@ pub trait TangentTransport: Real {}
 /// (see the trait docs, and D4's Q1 residue for why ∞ is not poison
 /// here).
 impl CertifiedEnclosure for f64 {
+    fn bracket_read(self) -> crate::Interval {
+        <crate::Interval as crate::lift::InclusionTarget>::point(self)
+    }
+
+    const DOOR: bool = false;
+
+    /// A point has no door.
+    fn door_bracket(self) -> Option<(f64, f64)> {
+        None
+    }
+
     fn certified_bracket(self) -> Option<(f64, f64)> {
         (!self.is_nan()).then_some((self, self))
     }
@@ -2746,7 +2822,7 @@ impl CertifiedEnclosure for f64 {
 /// — write the alias, not the pair — is safe to follow at a `Decide`
 /// site: it changes the spelling and not what is ratified.
 /// `geom_brep::ssi::certify`'s `probe_tube_chart` is that shape, writes
-/// the long form today, and is allowlisted by file on its own
+/// the long form today, and is marked at its site on its own
 /// justification either way.
 pub trait CertifiedBounds: Bounds + CertifiedEnclosure {}
 
@@ -2977,6 +3053,10 @@ impl Real for f64 {
     }
 
     fn from_computed(x: f64) -> Self {
+        x
+    }
+
+    fn from_place(x: f64) -> Self {
         x
     }
 
@@ -3231,6 +3311,22 @@ impl Real for f64 {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// **`pow2` is exact across `f64`'s range and saturates past it**:
+    /// the least subnormal, the least normal, one and the largest power,
+    /// then `0` below the least subnormal and `∞` above the largest.
+    #[test]
+    fn pow2_is_exact_across_the_range_and_saturates_past_it() {
+        assert_eq!(super::pow2(-1074), f64::from_bits(1));
+        assert_eq!(super::pow2(-1073), f64::from_bits(2));
+        assert_eq!(super::pow2(-1022), f64::MIN_POSITIVE);
+        assert_eq!(super::pow2(0), 1.0);
+        assert_eq!(super::pow2(1023), f64::from_bits(0x7fe0_0000_0000_0000));
+        assert_eq!(super::pow2(-1075), 0.0);
+        assert_eq!(super::pow2(i32::MIN), 0.0);
+        assert_eq!(super::pow2(1024), f64::INFINITY);
+        assert_eq!(super::pow2(i32::MAX), f64::INFINITY);
+    }
 
     /// **`libm`'s trig is `<f64 as Real>`'s, bit for bit.** The
     /// certification files, which may not name `Real`, spell trig at

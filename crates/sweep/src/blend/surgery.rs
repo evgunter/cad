@@ -575,6 +575,8 @@ impl<T: Real> RimPlan<'_, T> {
 /// [`super::build::fillet_edges`] AFTER the battery, for every
 /// request. The verdict's chains are the input; nothing re-derives
 /// what the battery already resolved.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     operand: &T::Finished,
     verdict: &BatteryVerdict<T>,
@@ -907,7 +909,14 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut contact_faces: Vec<(FaceKey, &ContactLink<T>)> = Vec::new();
     for (plan, carve) in contact_plans.iter().zip(&mut contact_carves) {
         let records = topo::FinishedBody::records(operand);
-        carve.carve_bands(&mut body, (source, records), &sources, &mut rec, tol)?;
+        carve.carve_bands(
+            &mut body,
+            (source, records),
+            (plan, &mut described),
+            &sources,
+            &mut rec,
+            tol,
+        )?;
         contact_faces.extend(super::open::contact::band_links(plan, carve));
     }
     blend_rows.sort_by_key(|(o, _, _)| o.edge());
@@ -926,13 +935,13 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // convexity is.
     let minted_sense = |convexity: Convexity| match kind {
         BlendKind::Fillet => blend_sense(convexity),
-        BlendKind::Chamfer => true,
+        BlendKind::Chamfer => geom_brep::FaceSense::ALONG,
     };
     // A chamfer frustum has the cone's own chart normal, radially outward
     // whichever side the material is, so its bit is read off the side of
     // the generator the rim lies on, at the link's own middle on the
     // source body (`arms::frustum_rim_side`).
-    let link_sense = |link: &Link<T>| -> Result<bool, BlendError> {
+    let link_sense = |link: &Link<T>| -> Result<geom_brep::FaceSense, BlendError> {
         match kind {
             BlendKind::Chamfer if link.arm == BlendArm::CylinderPlaneCone => {
                 let (carrier, t0, t1) = super::battery::carrier_of(source, link.edge())?;
@@ -945,7 +954,8 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                             "a chamfer frustum's side of its rim is not certain",
                         )
                     })?;
-                Ok((side.lo() > 0.0) == blend_sense(link.convexity))
+                let minted = blend_sense(link.convexity);
+                Ok(if side.lo() > 0.0 { minted } else { !minted })
             }
             _ => Ok(minted_sense(link.convexity)),
         }
@@ -1274,6 +1284,8 @@ fn corner_shell(
 /// identical carve ADDS them; the one sense the band carries is its
 /// face bit, folded from the chain's stored verdict at the door
 /// ([`blend_sense`]).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn resolve_rim<'a, T: Decide + Bounds>(
     body: &Body<T>,
     chain: &'a Chain<T>,
@@ -1555,6 +1567,8 @@ fn resolve_rim<'a, T: Decide + Bounds>(
 /// shared — both produce [`AnnulusRim`] crossings, and
 /// [`rim_phase_annulus`] has no branch on which resolver made them — so
 /// a divergence has to be in what is ADMITTED, not in what is built.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn resolve_seam_split_rim<'a, T: Decide + Bounds>(
     body: &Body<T>,
     chain: &'a Chain<T>,
@@ -2115,6 +2129,8 @@ struct LiveSeams {
 /// crossing reads. So nothing on the host side this rim reads can have
 /// moved by the time this runs, and what such a rim can share is its
 /// MATE wall, which is exactly the side still re-read.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn refresh_annulus_seams<T: Decide + Bounds>(
     body: &Body<T>,
     rim: &RimPlan<'_, T>,
@@ -2238,6 +2254,8 @@ fn refresh_annulus_seams<T: Decide + Bounds>(
 /// host whose cycle carrying the rim is the rim alone is the hostless
 /// crossing ([`HostFoot::Strut`]), with the rim either that face's
 /// outer cycle or one of its rings.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn resolve_annulus<T: Decide + Bounds>(
     body: &Body<T>,
     link0: &Link<T>,
@@ -2391,6 +2409,7 @@ pub(super) fn loop_walk<T: Decide>(
     body: &Body<T>,
     lp: LoopKey,
 ) -> Option<Vec<(HalfEdgeKey, VertexKey, EdgeKey)>> {
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let topo::LoopBoundary::Cycle { first } = body.get_loop(lp)?.boundary else {
         return None;
     };
@@ -2488,6 +2507,10 @@ fn ring_edge_unmetered(edge: EdgeKey) -> BlendError {
 /// bound: a cycle's refusal carries its least margin, never the first
 /// one its walk reaches, so the payload does not hang on cycle order and
 /// shrinking the radius by it is a recourse that reads clear.
+// sole-bounds: selection — the worse of two margins of one ring cycle: the margin is `min`, value
+// arithmetic, and the one bracket read (the `lo()` comparison) only SELECTS which input's `bounded`
+// flag rides with it. Both go to `ring_clearance`, which decides the margin, so it inherits that
+// door's DL5(b) disposition and no other
 fn worse<T: Bounds>((a, a_bounded): (T, bool), (b, b_bounded): (T, bool)) -> (T, bool) {
     (
         a.min(b),
@@ -2535,6 +2558,8 @@ fn worse<T: Bounds>((a, a_bounded): (T, bool), (b, b_bounded): (T, bool)) -> (T,
 /// # Errors
 ///
 /// [`BlendError::RingClearance`] / [`BlendError::Escalated`].
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 pub(crate) fn ring_clearance<T: Decide + Bounds>(
     face: FaceKey,
     chain: Convexity,
@@ -2584,6 +2609,8 @@ pub(super) fn strip_frame<T: Decide, B: Banded<T>>(
 /// is not read: a ring of the support lies within the support's own
 /// extent, which a band cut off at both ends spans, and the reach reads
 /// the cup against the band's caps.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 pub(super) fn strip_reading<T: Decide + Bounds>(
     pieces: &[Piece<'_, T>],
     witnesses: &[Point3<T>],
@@ -2666,7 +2693,7 @@ pub(super) fn certified_curve<T: Real>(
 ) -> Result<&topo::EdgeCurve<T>, BlendError> {
     let at = EntityId::Edge(edge);
     body.stored_curve(edge).map_err(|e| match e {
-        topo::EulerOpError::NullScaffoldCurve { .. } => {
+        topo::EulerOpError::NoCarrierCurve { .. } => {
             scaffolding(at, "an edge carries no certified carrier")
         }
         topo::EulerOpError::Argument(topo::BadArgument::Stale { .. }) => {
@@ -2697,6 +2724,8 @@ pub(super) fn stored_piece<T: Real>(
 /// CIRCLE it is [`ArcReads::arc_distance`]. On an ELLIPSE it is its
 /// distance from `c` over the window, read as a distance from the point
 /// the ellipse stores ([`geom::Position::distance_over`]).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 pub(super) fn piece_distance<T: Decide + Bounds>(
     carrier: &Curve3<T>,
     (ta, tb): (T, T),
@@ -2724,6 +2753,8 @@ pub(super) fn piece_distance<T: Decide + Bounds>(
 /// circle of its frame, whose image it is: `(p − center)·u` at `t` is
 /// the unit circle's height at `t` along
 /// `major·(u_ref·u)·u_ref + minor·(v·u)·v`.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 #[expect(
     clippy::disallowed_methods,
     reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -2774,6 +2805,9 @@ trait ArcReads<T: Real> {
     fn arc_along(&self, window: (T, T), c: Point3<T>, u: Vec3<T>) -> (T, T);
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: an arc's
+// closed-form extremes; arc_misses SELECTS between the ends and the whole circle (DL5(b), moved
+// from the sole-bound roster)
 impl<T: Decide + Bounds> ArcReads<T> for geom::Circle<T> {
     /// **Whether the arc over `(ta, tb)` certainly misses the circle
     /// point `q`**: `q`'s angle past `ta` ([`ArcReads::arc_past`], read in
@@ -2918,7 +2952,12 @@ impl<T: Decide + Bounds> ArcReads<T> for geom::Circle<T> {
 /// home's first translate is `past` itself, and the answer is
 /// exactly `past.lo > (tb − ta).hi` and `past.hi < τ`; outside it
 /// a further translate is tried, which is no reading `past` gives.
+// sole-bounds: selection — `ArcReads::arc_misses`' bracket read on the angle already taken, the
+// selection whose DL5(b) disposition is at that impl's `// bounds:` marker in surgery.rs (`impl
+// ArcReads for geom::Circle`, which gained `Decide`)
 fn past_misses<T: Bounds>(past: T, (ta, tb): (T, T)) -> bool {
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     !geom::periodic_window_may_hold(
         (past.lo(), past.hi()),
         (0.0, (tb - ta).hi()),
@@ -2936,6 +2975,8 @@ fn past_misses<T: Bounds>(past: T, (ta, tb): (T, T)) -> bool {
 /// `Bounds` scope rule ratifies for the edge-blend seam alone —
 /// `battery.rs`, `build.rs`, `reach.rs`, this file and the two open
 /// bands under `open/` — and for no other file in the crate.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 #[cfg(any(test, feature = "test-support"))]
 pub fn ring_clearance_for_tests<T: Decide + Bounds>(
     face: FaceKey,
@@ -2980,6 +3021,8 @@ enum SliverOrigin {
 /// sliver, and a support's ring wholly inside the strip of a plane–plane
 /// band cut off at both ends, are not refused here: their readings open
 /// the request's three-way verdict, which predicate 2's reach completes.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn ring_clearance_pass<T: Decide + Bounds>(
     body: &Body<T>,
     opens: &[AdmittedOpen<'_, T>],
@@ -3325,6 +3368,8 @@ fn ring_clearance_pass<T: Decide + Bounds>(
 /// of the strip but the far band's cut-off, whose material the reach
 /// meters. A line or circle edge is read exactly ([`piece_along`]);
 /// any other carrier through [`boxed_reach`], a certified bound.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn strip_clearance<T: Decide + Bounds>(
     body: &Body<T>,
     support: &RequestedBoundary<T>,
@@ -3491,6 +3536,8 @@ fn strip_clearance<T: Decide + Bounds>(
 /// on, definite by a setback (DL5(b), as [`ArcReads::arc_misses`]'
 /// selection), and whether an arc's pieces each sweep under a half turn,
 /// read only to narrow (an uncertain read takes the whole circle).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn support_boundary_clearance<T: Decide + Bounds>(
     body: &Body<T>,
     rim: &RimPlan<'_, T>,
@@ -3574,6 +3621,8 @@ fn outer_pieces<'b, T: Decide>(
 /// ring that another rim of the call carries is read at that rim's
 /// trim, a whole circle for a ladder's ring, clipped to the window as
 /// any circle piece is ([`StripLevel::wedge_margin`]).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn level_clearance<T: Decide + Bounds>(
     body: &Body<T>,
     level: &StripLevel<T>,
@@ -3607,6 +3656,8 @@ fn level_clearance<T: Decide + Bounds>(
 /// ([`StripLevel::settle`]) is classified only once every cycle's
 /// definite margin has read clear, so a refusal at depth anywhere on the
 /// face wins over it.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn cycles_clearance<T: Decide + Bounds>(
     face: FaceKey,
     level: &StripLevel<T>,
@@ -3656,6 +3707,8 @@ fn cycles_clearance<T: Decide + Bounds>(
 /// positive, or a piece not certainly under the half turn; a reader then
 /// takes the whole circle. The count is read off the sweep's midpoint,
 /// for selection only.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 pub(super) fn arc_pieces<T: Decide + Bounds>(t0: T, t1: T) -> Option<Vec<(T, T)>> {
     let sweep = t1 - t0;
     if sweep.lo() <= 0.0 {
@@ -3696,6 +3749,8 @@ struct StripLevel<T: Real> {
     window: Vec<Vec<(Point3<T>, Vec3<T>)>>,
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the strip
+// level; its bracket reads are SELECTIONS between sound windows, ring_clearance decides
 impl<T: Decide + Bounds> StripLevel<T> {
     /// The level of link `l`'s strip on `face`, windowed when `windowed`.
     #[expect(
@@ -4109,6 +4164,8 @@ impl<T: Decide + Bounds> StripLevel<T> {
         let touch = (!sure(ARC_INTO, into, band)).then_some(-into);
         let alpha = (-k / reach).max(-T::one()).min(T::one()).acos();
         let mid = |x: T| geom_core::mid_param(x.lo(), x.hi());
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let turns = |x: f64| x / core::f64::consts::TAU;
         let mut clipped = Vec::with_capacity(2 * windows.len());
         for clip in windows {
@@ -4355,7 +4412,9 @@ pub(super) enum ContactCarrier<T: Real> {
     /// A straight edge where two surfaces meet TRANSVERSALLY: every
     /// edge a chamfer mints, since a strip meets its supports and its
     /// corner patches at a definite angle, and two planes crossing at
-    /// an angle intersect exactly in the line between the endpoints.
+    /// an angle intersect exactly in the line between the endpoints;
+    /// and a line contact's trim across a plane wall that runs on past
+    /// the band's end, where the stopping piece's cap crosses it.
     Chord,
     /// A corner arc about the corner ball's centre (sweep < π).
     CornerArc { center: Point3<T>, radius: T },
@@ -4366,6 +4425,15 @@ pub(super) enum ContactCarrier<T: Real> {
     /// TRANSVERSALLY, so it is described as the plain intersection
     /// locus, never a tangent one.
     Transverse(Curve3<T>),
+    /// A line contact's trim across a cylinder wall that runs on past
+    /// the band's end: the end plane's section of that wall, the arc
+    /// between the trim's two feet that passes `via`, the touch where
+    /// the line ends. Each foot stands less than a half turn from the
+    /// touch, so `via` names the arc whatever its sweep: past a half
+    /// turn where the ball is large against the wall's radius.
+    /// Described as the plain intersection locus, as a
+    /// [`Self::Transverse`] is.
+    TransverseVia(Curve3<T>, Point3<T>),
     /// An exact stored arc (the rim trim circles — π-safe).
     Exact(Curve3<T>, T, T),
     /// An exact stored arc where the band meets its support
@@ -4433,6 +4501,8 @@ pub(super) type Described<T> = Vec<(EdgeKey, ContactCarrier<T>, LinkAt)>;
 /// one. A window of a whole turn or more holds two, the answer aliases
 /// by a turn inside the span, and nothing downstream could see it, so
 /// it refuses typed.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 pub(super) fn seam_split_param<T: Decide + Bounds>(
     body: &Body<T>,
     seam: EdgeKey,
@@ -4459,6 +4529,8 @@ pub(super) fn seam_split_param<T: Decide + Bounds>(
 /// is a null edge;
 /// [`BlendError::UnsupportedGeometry`] when its carrier has no
 /// closed-form parameter, or a periodic window not under one period.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 pub(super) fn split_param_in_span<T: Decide + Bounds>(
     body: &Body<T>,
     seam: EdgeKey,
@@ -4710,6 +4782,8 @@ fn trim_contact<T: Real>(link: &Link<T>, curve: Curve3<T>, t0: T, t1: T) -> Cont
     }
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     rim: &RimPlan<'_, T>,
@@ -5081,12 +5155,29 @@ fn trim_chords<T: Decide>(
     })
 }
 
-/// One `mef` for one support's trim: the arc between the two feet, or
-/// the closed circle at the one foot a rim the charts did not split
-/// has. The carrier is the rim's own frame scaled to the trimline
-/// ([`scaled`]), so the arc's azimuths are inherited rather than
-/// reconstructed; the description pass restates it as the tangential
-/// contact locus once the band's torus exists.
+/// A trimline's spec: the arc of the trim circle `curve` over `window`.
+fn trim_spec<T: Decide>(
+    curve: &Curve3<T>,
+    window: (T, T),
+    rim_edge: EdgeKey,
+) -> Result<EdgeCurveSpec<T>, BlendError> {
+    EdgeCurveSpec::arc_of_circle(curve.clone(), window.0, window.1).ok_or_else(|| {
+        unbuilt_geometry(
+            EntityId::Edge(rim_edge),
+            "a rim band's trimline is not a circle, so it has no arc between its feet",
+        )
+    })
+}
+
+/// One `mef` for one support's trim: the arc of `curve` over `window`
+/// between the two feet, or, at the one foot a rim the charts did not
+/// split has, the whole trim circle from that foot round to it. The
+/// carrier is the rim's own frame scaled to the trimline ([`scaled`]),
+/// so the arc's azimuths are inherited rather than reconstructed; the
+/// description pass restates it as the tangential contact locus once
+/// the band's torus exists.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 #[allow(clippy::too_many_arguments)]
 fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
@@ -5098,24 +5189,7 @@ fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
     site: &'static str,
     tol: Tol,
 ) -> Result<topo::construction::MefCreated, BlendError> {
-    let (Some(v1), Some(v2)) = (
-        body.get_half_edge(he1).map(|h| h.start),
-        body.get_half_edge(he2).map(|h| h.start),
-    ) else {
-        return Err(unresolved(EntityId::HalfEdge(he1), "a trim chord's foot"));
-    };
-    let spec = if v1 == v2 {
-        let p = point_of(body, v1)
-            .ok_or_else(|| unresolved(EntityId::Vertex(v1), "a rim band's foot"))?;
-        EdgeCurveSpec::self_loop_circle_at(p)
-    } else {
-        EdgeCurveSpec::arc_of_circle(curve.clone(), window.0, window.1).ok_or_else(|| {
-            unbuilt_geometry(
-                EntityId::Edge(rim_edge),
-                "a rim band's trimline is not a circle, so it has no arc between its feet",
-            )
-        })?
-    };
+    let spec = trim_spec(curve, window, rim_edge)?;
     body.mef(
         MefSite::Chords { he1, he2 },
         spec,
@@ -5146,11 +5220,17 @@ fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
 ///
 /// The host keeps its key, its designations and its other rings, and
 /// the plus half runs as the multi-crossing trim's does.
+///
+/// The trim is the whole circle `curve` over `window`, from the foot
+/// round to it.
+#[allow(clippy::too_many_arguments)]
 fn lone_host_trim<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     rim_half: HalfEdgeKey,
     foot: VertexKey,
     strut: EdgeKey,
+    (curve, window): (&Curve3<T>, (T, T)),
+    rim_edge: EdgeKey,
     tol: Tol,
 ) -> Result<(topo::construction::MefCreated, EdgeKey), BlendError> {
     let Some((hp, hm)) = halves_of(body, strut) else {
@@ -5172,7 +5252,7 @@ fn lone_host_trim<T: Decide + topo::AtRestPolicy>(
     let trim = body
         .mef(
             MefSite::Lone { r#loop: host_loop },
-            EdgeCurveSpec::self_loop_circle_at(pf),
+            trim_spec(curve, window, rim_edge)?,
             FaceSurface::Inherit,
             tol,
         )
@@ -5428,6 +5508,8 @@ struct ArcPlan<T: Real> {
 /// source; every naming row names the source the split recovers,
 /// because a birth record names the SOURCE entity an output was minted
 /// for and the live piece is a mid-call fragment of it.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     rim: &RimPlan<'_, T>,
@@ -5691,7 +5773,15 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         // chord spans two feet ([`lone_host_trim`]).
         let half = host_side_half(body, l0, rim.hosts[0])
             .ok_or_else(|| unresolved(EntityId::Edge(l0.edge()), "a rim arc's host-side half"))?;
-        let (trim, strut) = lone_host_trim(body, half, foot, strut, tol)?;
+        let (trim, strut) = lone_host_trim(
+            body,
+            half,
+            foot,
+            strut,
+            (&arcs[0].host_curve, arcs[0].host_window),
+            l0.edge(),
+            tol,
+        )?;
         host_feet[0] = HostAnchor::Strut { foot, strut };
         vec![trim]
     } else {
@@ -5961,6 +6051,8 @@ type BandFaces<T> = Vec<(FaceKey, Surface<T>, EdgeKey)>;
 /// wall) has split it already, and its fragment is what meets this rim.
 /// Returns each band face with its surface and its run's first link's
 /// edge, in run order.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 #[allow(clippy::too_many_lines)]
 fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
@@ -6389,15 +6481,25 @@ impl SourceFaces {
 /// **A cut-off arc's window from `p0` to `p1`** on its carrier: `p0`'s
 /// parameter within half a turn of the seam, then `p1`'s within half a
 /// turn of it ([`Curve3::param_near`], which reads an enclosure as
-/// narrow as the point's own at either of its jumps). A read that is
-/// not finite is no window.
+/// narrow as the point's own at either of its jumps). With `via`, `p1`'s
+/// is read within half a turn of `via`'s, itself within half a turn of
+/// `p0`'s: where each end lies less than a half turn from `via`, the
+/// window holds `via` and runs one way, whatever its sweep. A read that
+/// is not finite is no window.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 pub(super) fn arc_window<T: Decide + Bounds>(
     c: &Curve3<T>,
     p0: Point3<T>,
+    via: Option<Point3<T>>,
     p1: Point3<T>,
 ) -> Option<(T, T)> {
     let t0 = c.param_near(p0, T::zero())?;
-    let t1 = c.param_near(p1, t0)?;
+    let near = match via {
+        Some(v) => c.param_near(v, t0)?,
+        None => t0,
+    };
+    let t1 = c.param_near(p1, near)?;
     [t0.lo(), t0.hi(), t1.lo(), t1.hi()]
         .iter()
         .all(|v| v.is_finite())
@@ -6425,7 +6527,7 @@ pub(super) fn arc_window<T: Decide + Bounds>(
 /// The mint's [`OrthonormalizeError`]: under
 /// [`geom_core::OrthoAxis::V`] a first foot at the centre, under
 /// [`geom_core::OrthoAxis::U`], with no stored axis, feet in line with it.
-fn contact_arc_frame<T: Decide>(
+pub(super) fn contact_arc_frame<T: Decide>(
     center: Point3<T>,
     radius: Size<T>,
     (p0, p1): (Point3<T>, Point3<T>),
@@ -6464,6 +6566,8 @@ fn contact_arc_frame<T: Decide>(
 /// reconstruction into a variant this kernel already stores and
 /// certifies, rather than a taxonomy scramble at adoption time
 /// (the rule is `DESIGN.md`'s prefer-intrinsic paragraph under D2).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     edge: EdgeKey,
@@ -6504,22 +6608,27 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
     };
     let transverse = matches!(
         carrier,
-        ContactCarrier::Chord | ContactCarrier::Transverse(_) | ContactCarrier::Crossing(..)
+        ContactCarrier::Chord
+            | ContactCarrier::Transverse(_)
+            | ContactCarrier::TransverseVia(..)
+            | ContactCarrier::Crossing(..)
     );
     // A stored carrier placed over the edge: windowed at its endpoints,
     // and run back where `p1` reads before `p0`, the same locus.
-    let placed = |curve: Curve3<T>| -> Option<(Curve3<T>, T, T)> {
-        let (t0, t1) = arc_window(&curve, p0, p1)?;
+    // With `via`, the window is the one through it ([`arc_window`]).
+    let placed = |curve: Curve3<T>, via: Option<Point3<T>>| -> Option<(Curve3<T>, T, T)> {
+        let window = |c: &Curve3<T>| arc_window(c, p0, via, p1);
+        let (t0, t1) = window(&curve)?;
         if (t1 - t0).lo() > 0.0 {
             Some((curve, t0, t1))
         } else {
             let back = curve.reversed()?;
-            let (t0, t1) = arc_window(&back, p0, p1)?;
+            let (t0, t1) = window(&back)?;
             Some((back, t0, t1))
         }
     };
     let (curve, t0, t1) = match carrier {
-        ContactCarrier::TrimLine(line) => placed(Curve3::Line(line))
+        ContactCarrier::TrimLine(line) => placed(Curve3::Line(line), None)
             .ok_or_else(|| disagrees(EntityId::Edge(edge), "a trimline's end parameter"))?,
         ContactCarrier::Chord | ContactCarrier::SeamLine | ContactCarrier::Generator => {
             let (chord, len) = geom::Line::chord(p0, p1);
@@ -6552,8 +6661,10 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         }
         // The plan ran the section forward from one foot to the other;
         // the edge runs whichever way its `he_plus` does.
-        ContactCarrier::Transverse(curve) => placed(curve)
+        ContactCarrier::Transverse(curve) => placed(curve, None)
             .ok_or_else(|| disagrees(EntityId::Edge(edge), "a cut-off arc's end parameter"))?,
+        ContactCarrier::TransverseVia(curve, via) => placed(curve, Some(via))
+            .ok_or_else(|| disagrees(EntityId::Edge(edge), "a wall trim's end parameter"))?,
         ContactCarrier::Exact(curve, t0, t1) | ContactCarrier::Crossing(curve, t0, t1) => {
             (curve, t0, t1)
         }
@@ -7079,7 +7190,7 @@ mod tests {
 
         let mut lone = topo::Body::<f64>::new();
         let seed = lone
-            .mvfs(geom_core::Point3::origin(), true)
+            .mvfs(geom_core::Point3::origin(), geom_brep::FaceSense::ALONG)
             .expect("mvfs seeds a lone vertex");
         let Err(e) = super::chord_site(&lone, seed.face, |_| true, 0, 1) else {
             panic!("a lone-vertex cycle has no chord site");
@@ -7160,7 +7271,7 @@ mod tests {
                 Point3::new(0.3, -0.2, -0.05),
                 0.09,
                 geom_core::Size::fixture(0.02),
-                false,
+                geom_brep::FaceSense::AGAINST,
                 Convexity::Convex,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             ),
@@ -7317,6 +7428,9 @@ mod tests {
         use super::super::BlendDecision;
         use super::{Reading, StripLevel, ring_clearance};
 
+        // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a unit
+        // row generic over the scalar StripLevel::clearance takes, reading brackets only for the
+        // midpoint it quotes
         fn row<T: Decide + Bounds>(scalar: &str) {
             let p = |x: f64, y: f64| Point3::new(T::from_f64(x), T::from_f64(y), T::zero());
             let v = |x: f64, y: f64| Vec3::new(T::from_f64(x), T::from_f64(y), T::zero());
@@ -7584,7 +7698,7 @@ mod tests {
             max_degree: 16,
         };
         let (revalued, _) = with_session(budget, || {
-            let carrier = Curve3::Nurbs(Arc::new(nurbs.map_scalar(S::from_f64)));
+            let carrier = Curve3::Nurbs(Arc::new(nurbs.fixture_at(S::from_f64)));
             let ends = (carrier.eval(S::zero()), carrier.eval(S::one()));
             let c = Point3::new(
                 S::from_f64(-3.0) + S::param(sx, 0.0),
@@ -7663,6 +7777,10 @@ mod tests {
         use super::past_misses;
         use geom_core::{Bounds, Interval, Real};
         // The former predicate, the oracle every assertion below reads.
+        // sole-bounds: payload — a test-side ORACLE inside `misses_is_the_relative_bracket_read`,
+        // generic so the f64 and interval lanes are compared against one spelling: the former
+        // `ArcReads::arc_misses` predicate, whose bracket reads become the bool one `assert_eq!`
+        // compares and stop
         fn old_misses<T: Bounds>(past: T, (ta, tb): (T, T)) -> bool {
             (past - (tb - ta)).lo() > 0.0 && (T::tau() - past).lo() > 0.0
         }

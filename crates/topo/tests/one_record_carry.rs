@@ -1,7 +1,7 @@
 //! **One lineage, one carry** (D1, Ev's rulings on `[ev]` PRs 4749 and
 //! 4951): every op states what it made of each cell it touched, and one
 //! carry lands each record on its cells' images by lineage where the op
-//! kept or substituted both, and otherwise on every pair of its two
+//! held both whole, and otherwise on every pair of its two
 //! cells' images the census confirms. Two cells a cut mints on a recorded touch, meeting at a
 //! point, land citing the record alone where one plane made both.
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
@@ -458,7 +458,7 @@ fn a_lineage_gap_beside_a_removal_refuses_unmapped() {
     );
     let lineage = topo::Lineage::new()
         .with(x, divided(vec![x], vec![bottom]))
-        .and_then(|l| l.with(y, topo::Fate::Substituted(gap)))
+        .and_then(|l| l.with(y, topo::Fate::Held(topo::Holders::one(gap))))
         .unwrap();
     assert_eq!(
         one.carried_through_removing(
@@ -599,7 +599,7 @@ fn a_moved_piece_of_a_division_does_not_consume_a_record() {
         )
     };
     assert_eq!(
-        carry(topo::Fate::Substituted(bottom)).map(|r| r.len()),
+        carry(topo::Fate::Held(topo::Holders::one(bottom))).map(|r| r.len()),
         Ok(0),
         "a cell moved whole takes its touch"
     );
@@ -953,7 +953,8 @@ fn a_real_touch_on_a_substituted_face_lands_on_its_substitute() {
             .find(|g| g.kept == holder || g.absorbed.contains(&holder))
             .expect("the halves merge");
         let kept = Cell::Face(group.kept);
-        if outcome.lineage().fate(Cell::Face(holder)) == topo::Fate::Substituted(kept) {
+        if outcome.lineage().fate(Cell::Face(holder)) == topo::Fate::Held(topo::Holders::one(kept))
+        {
             substituted += 1;
         }
         let landed = outcome

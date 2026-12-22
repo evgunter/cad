@@ -1635,3 +1635,31 @@ Fix pass 4 was sent with the union. CI's only reds remain the three work/green r
 - 2026-12-14 — PR 9275 fix pass 3 at 29780fd732 (fix 00e546f3), CI green. My read of the decision delta: one stored surface reads the larger cap term, two read the sum. On one surface both terms measure the same plane from the same touch, so the max is the exact bound, and the key only picks the reading — sound. A face that can't be fetched compares None == None, but such a cap has already refused before this line. The rest of the diff is main merged in. The reviewer is rerunning its probe set and the line-contact set at 1e-6/1e-12 before merge.
 
 - 2026-12-14 — PR 9275 probe rerun on fix pass 3: 13 of the same-key cases that escalated at fdb6dd19 build again; no `Op`, no wrong body; the new row's caps are confirmed on one key in both orders at all three ε. Five same-key cases still escalate in band at 1.0005ε–1.37ε that 076c087 and (by inspection) main built: a plane genuinely about ε off square at the far reach. I accept that as typed, in-band, honest, and filed `same-key-contact-caps-escalate-at-a-tilt-main-built` (P3) for whether one surface needs the reach lever at all. The line-contact set's 1e-6/1e-12 reds are main's own (the GREEN row this PR filed). Merging.
+
+- 2026-12-14 — PR 9275 merged (6c86580aeb); state sync 9285 merged. Dispatched the unequal-length Ends P1 (`a-contact-between-pieces-of-unequal-length-refuses-its-ends`) to an Opus implementer on `band/contact-unequal-ends`. The brief has it stop and report if the second end form turns out to need a design choice. The cylinder-edge P1 still waits on its census lane.
+
+- 2026-12-14 — The Ends P1 implementer opened PR 9300 (head 51ea0f010f, CI green). It adds a one-cap end form: struts and a trim across the running wall, and a lens fused into the stopping cap. Seven rows, six red on main. The seam-runner refusal is filed as a new row. It made no design stop: the end form is the one the tracker row prescribes. It is new carve geometry, so it gets a FULL Fable review. The review is dispatched, with a brief that focuses on wrong bodies and on whether the one-cap one-plane lever covers what the trim and lens fusion certify. Freed ~44G of my finished lanes' build dirs (encl-frame, band-caps, my own sr target); the disk had filled.
+
+- 2026-12-14 — PR 9300 FULL review: NOT-MERGEABLE. No wrong body anywhere, but two reachable arrangements that main refuses typed now die at the finish gate (`NotFinished`, defect-class). M1: the both-ends form mints its wall feet with no seam guard, which the one-end form beside it has. M2: the trim takes the short arc, on a premise ("feet within a quarter turn") that fails once the foot angle passes 90°; at exactly 90° the orders disagree. Adjudicated: both must fix, M2 by choosing the arc through the touch side, or else a decided typed refusal. m3 (the one-cap lever is sound but conservative): the implementer may tighten it or word it as conservative. m4: the hair row doesn't discriminate at 1e-12. Plus the n5 comment, one spelling for "runs on", a distinguishable seam-runner refusal, a corrected issue row, and the off-target finding that two tubes with a seam on the touch line record no line contact, to be filed. Fix pass 1 sent; the same reviewer re-reads after.
+
+- 2026-12-14 — PR 9300 fix pass 1 at 879b5f582a, CI green:
+  - a seam guard for both forms, decided against the trim chord;
+  - the trim arc goes through the touch (a new `TransverseVia` carrier), with rows at 90–121°;
+  - m3 is kept as a conservative bound;
+  - one spelling for "runs on";
+  - a new public variant `ContactUnbuilt::RunsOnASeam`, so the seam-runner refusal is distinguishable.
+
+  I accept the variant without asking Ev: it is a refusal class within the existing enum's design, like `Caps` before it, not an API shape change. S9 is already tracked under HELDRECORDS. Sent to the same reviewer for a delta re-read, asking it to push on whether the chord is the right guard line and on plane walls split across the strip.
+
+- 2026-12-14 — PR 9300 re-review of fix pass 1: MERGEABLE-WITH-NITS. M1 and M2 are demonstrated closed across p1–p5, q1–q7 and new s1–s3 at three ε, with no defect-class refusal, no order disagreement and no wrong volume. The chord is the right guard line for a cylinder wall. A plane wall broken across the strip refuses typed at the reach (`FaceClearance`) before the carve. Arcs from 89° to 162° build exact. The remaining nits:
+  - N1, a stale step-6 header: I fixed it myself (a1e0f51f53).
+  - N2: a wall face wholly inside the crescent now refuses `Foot` where pass 0 built. This is typed and main refuses it too; accepted.
+  - N3: `Escalated` vs `Foot` near a foot depending on form. Typed and disclosed; accepted.
+
+  Merging once CI on a1e0f51f53 is green.
+
+- 2026-12-14 — PR 9300 merged (9230ceb206) after CI on a1e0f51f53. The unequal-length Ends P1 is closed by it. BAND's remaining P1s are both blocked outside BAND: `a-contact-fillet-merging-across-another-contacts-cylinder-edge-refuses` waits on a census lane confirming a cylinder edge tangent along another cylinder's face (the HELDRECORDS record), and `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance` is parked on EMBEDGATE. So BAND is handed back: status `ready`. Residue from this stint: the same-key escalation P3, the seam-runner row (`RunsOnASeam`), and the off-target union rows filed under SECT.
+
+## 2026-12-15 06:20Z: coupling note from ONEROUND (conic-distance-walk)
+
+- ONEROUND's conic-distance-walk unit threads the run's `Tol` to the conic walk through 57 production signatures, mechanically, with no meaning changed (each listed in `analysis/oneround/conic-distance-walk/threading-sigs.md` on `oneround/conic-distance-walk-wip-alt-probe`). In this program's territory: `crates/sweep/src/blend/naming.rs` (`carry_contacts`, pub(super), takes `tol` from `blend_surgery`). Public topo doors gaining `tol: Tol` beside `band`: `ContactRecords::carried_through`, `carried_through_removing`, `MergeFaces::carry_contacts`, `ReplaceFace::carry_contacts`, and `boolean::trace::circle_crossings_to`. A unit of yours editing these signatures before that PR lands will meet a merge conflict there, nothing more.

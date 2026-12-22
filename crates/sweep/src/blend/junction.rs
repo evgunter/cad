@@ -583,6 +583,8 @@ pub(super) fn runs(n: usize, closed: bool, crossing: impl Fn(usize) -> bool) -> 
 /// # Errors
 ///
 /// [`seam_split_param`]'s and [`split_fragment`]'s.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a junction
+// move, reading brackets only through seam_split_param's window test or not at all
 #[allow(clippy::too_many_arguments)] // the split's own inputs, at every carve.
 pub(super) fn split_at<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
@@ -610,6 +612,8 @@ pub(super) fn split_at<T: Decide + Bounds + topo::AtRestPolicy>(
 ///
 /// [`BlendError::BodyNotIntact`] when the vertex carries other than one
 /// edge off the chain; [`split_at`]'s.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a junction
+// move, reading brackets only through seam_split_param's window test or not at all
 #[allow(clippy::too_many_arguments)] // the split's own inputs, at both carves.
 pub(super) fn split_mate<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
@@ -884,6 +888,8 @@ fn record<T: Real>(
 ///
 /// [`BlendError::UnbuiltEnd`] ([`super::UnbuiltEnd::FeetCross`] on the link);
 /// [`BlendError::Escalated`] in band.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a junction
+// move, reading brackets only through seam_split_param's window test or not at all
 pub(super) fn feet_clear<T: Decide + Bounds>(
     body: &Body<T>,
     supports: &[RequestedBoundary<T>],
@@ -1061,6 +1067,8 @@ pub(super) fn scaled<T: Real>(
 /// The chord is scaffolding: a radial line between the two points,
 /// upgraded to nothing later because a strut never survives the carve
 /// (it dies at its crossing by `kef` or by the closure `kev`).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a junction
+// move, reading brackets only through seam_split_param's window test or not at all
 pub(super) fn strut_foot<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     he: HalfEdgeKey,

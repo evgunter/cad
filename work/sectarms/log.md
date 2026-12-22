@@ -769,3 +769,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   follow-on unit (row `plane-nurbs-certificate-bound-does-not-refine-with-eps`,
   parked on 7537) retypes it on top of 7537, together with the edge
   reading limbs 1–2 off the row, unless 7537 prefers to take it in.
+- 2026-12-15 — (PICKUP orchestrator) Took `the-certified-endpoint-census-is-red-on-main-at-spline-face-after-pr-9281` (P0, E) into `work/pickup/` by `git mv`, id unchanged; no SECTARMS orchestrator is running. Branch `pickup/endpoint-census-spline-face`.

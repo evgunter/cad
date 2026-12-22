@@ -368,6 +368,7 @@ fn three_figures_down(x: f64) -> f64 {
 /// [`fillet_edges`] behind the door: the whole request, refusing
 /// through the shared verb-neutral vocabulary. The door above is the
 /// one place the fillet's verb is attached.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery
 fn fillet_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &T::Finished,
     meets: &[Meet],
@@ -460,6 +461,7 @@ pub(super) fn fan_at<K>(door: Option<Vec<K>>) -> Option<Vec<K>> {
 /// A face's boundary cycle (outer loop, cycle order).
 pub(super) fn face_cycle<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<HalfEdgeKey>> {
     let f = body.get_face(face)?;
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = body.get_loop(f.outer)?.boundary else {
         return None;
     };
@@ -516,6 +518,8 @@ pub(super) fn face_cycle_edges<T: Decide>(body: &Body<T>, face: FaceKey) -> Opti
 /// corner's three; [`BlendError::UnsupportedGeometry`] when a support
 /// of this corner is not a plane; [`corner_frame_refused`]'s where a
 /// candidate's frame does not mint.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the build's
+// octant chart, at the battery's seam
 pub(super) fn octant_chart<T: Decide + Bounds>(
     body: &Body<T>,
     faces: &CornerFaces,
@@ -562,7 +566,7 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
         let score = n_c.cross(n_a.cross(n_b).normalize()).norm().lo().abs();
         // The feet's directions, the one fold; a concave corner's chart
         // also swaps the first two to keep its handedness.
-        let foot = |n: Vec3<T>| sided(ball_side(convexity, true), n);
+        let foot = |n: Vec3<T>| sided(ball_side(convexity, geom_brep::FaceSense::ALONG), n);
         let (first, second) = if convex { (n_a, n_b) } else { (n_b, n_a) };
         let frame = corner_chart(
             center,
@@ -696,6 +700,7 @@ where
 /// [`chamfer_edges`] behind the door: the whole request, refusing
 /// through the shared verb-neutral vocabulary. The door above is the
 /// one place the chamfer's verb is attached.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery
 fn chamfer_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &T::Finished,
     meets: &[Meet],
