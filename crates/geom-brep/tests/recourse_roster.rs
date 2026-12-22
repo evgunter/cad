@@ -161,6 +161,15 @@ const CARRIERS: &[NameCarrier] = &[
     // each deciding under its caller's name.
     NameCarrier::Call("end_residual"),
     NameCarrier::Call("incidence_read_at"),
+    // `pcurve_cache::projected`'s positive reads, `stopped_foot`'s
+    // pressed and plain row readings and `curve_pair::pose::window`'s
+    // `same_way`, each deciding under its caller's name.
+    NameCarrier::Call("positive"),
+    NameCarrier::Call("positive_bound"),
+    NameCarrier::Call("pressed"),
+    NameCarrier::Call("reading"),
+    NameCarrier::Call("require_positive_read"),
+    NameCarrier::Call("same_way"),
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("posed"),
     NameCarrier::Call("unread"),
