@@ -5311,3 +5311,4 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
   - The impl measures with the arm off and reports the red table before deleting.
   - DESIGN's leaf exception goes as the retirement Ev ruled on PR 6371.
   - Review tier: dual, at the PR.
+- 02:25Z: correction. 9719 was merged while its `sym instrument` job (the contradiction check over the measured documents) was still running, and the merge cancelled it. Kernel, app and closure were green. Main's push run does not run that job, so tonight's nightly is the check. Read it for `sym instrument` at the next sitting.
