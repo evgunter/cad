@@ -21020,6 +21020,26 @@ mod properties_pane_tests {
             };
             assert_eq!(lit(PairRole::First), 2, "both tops, one role");
             assert_eq!(lit(PairRole::Second), 0);
+            // The mate landed opposed, so one side is written turned over: each
+            // face's normal still stands out of its own part, now stacked.
+            assert!(
+                editor(&mut driven)
+                    .rows()
+                    .iter()
+                    .all(|row| row.loaded().is_some()),
+                "the premise: the mate landed"
+            );
+            let planes = in_lane(&driven, EdgeLane::GivenFirst);
+            let off = |up: bool| {
+                planes
+                    .iter()
+                    .filter(|end| {
+                        let past = (end[2] - CLEARANCE_HEIGHT) * if up { 1.0 } else { -1.0 };
+                        past > CLEARANCE_SIDE * 1.0e-4
+                    })
+                    .count()
+            };
+            assert_eq!([off(true), off(false)], [1, 1], "a normal each way");
         }
 
         /// **While a point seat is empty, every vertex that could fill it is
