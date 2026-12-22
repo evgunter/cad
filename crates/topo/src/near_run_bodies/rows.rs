@@ -1365,3 +1365,105 @@ fn the_turned_tapers_head_reaches_where_its_edge_leaves_the_level() {
     }
     the_head_reaches_its_leave(turned.name, &the_taper(clear(), turned));
 }
+
+/// **The pocketed ridge**: a block whose top `G` (`z = 1`, `y ≤ 0`) meets
+/// a sloping face `F` along the ridge `y = 0`, with a pocket sunk in `G`
+/// against the ridge between `A` and `B`. The pocket's mouth runs
+/// `A, D, C, E, B`: half a unit off the ridge at `D` and `E`, and back to
+/// `d` from it at `C`. The ridge's stretch `A–B` is `F`'s edge and not
+/// `G`'s, and both its ends are vertices the two share.
+fn the_pocketed_ridge(d: f64, pose: Pose) -> Built {
+    let mouth = [
+        ("A", "Af", [-1.0, 0.0]),
+        ("D", "Df", [-0.5, -0.5]),
+        ("C", "Cf", [0.0, -d]),
+        ("E", "Ef", [0.5, -0.5]),
+        ("B", "Bf", [1.0, 0.0]),
+    ];
+    let mut corners: Vec<(&'static str, P)> = vec![
+        ("B0", [-2.0, -2.0, -1.0]),
+        ("B1", [2.0, -2.0, -1.0]),
+        ("B2", [2.0, 2.0, -1.0]),
+        ("B3", [-2.0, 2.0, -1.0]),
+        ("G0", [-2.0, -2.0, 1.0]),
+        ("G1", [2.0, -2.0, 1.0]),
+        ("R0", [-2.0, 0.0, 1.0]),
+        ("R1", [2.0, 0.0, 1.0]),
+        ("K0", [-2.0, 2.0, 0.0]),
+        ("K1", [2.0, 2.0, 0.0]),
+    ];
+    for (top, floor, [x, y]) in mouth {
+        corners.push((top, [x, y, 1.0]));
+        corners.push((floor, [x, y, 0.0]));
+    }
+    polyhedron(
+        &corners,
+        &[
+            ("F", &["R0", "A", "B", "R1", "K1", "K0"]),
+            ("G", &["G0", "G1", "R1", "B", "E", "C", "D", "A", "R0"]),
+            ("bottom", &["B0", "B3", "B2", "B1"]),
+            ("front", &["B0", "B1", "G1", "G0"]),
+            ("back", &["B2", "B3", "K0", "K1"]),
+            ("left", &["B0", "G0", "R0", "K0", "B3"]),
+            ("right", &["B1", "B2", "K1", "R1", "G1"]),
+            ("wAD", &["Df", "Af", "A", "D"]),
+            ("wDC", &["Cf", "Df", "D", "C"]),
+            ("wCE", &["Ef", "Cf", "C", "E"]),
+            ("wEB", &["Bf", "Ef", "E", "B"]),
+            ("wBA", &["Af", "Bf", "B", "A"]),
+            ("floor", &["Af", "Df", "Cf", "Ef", "Bf"]),
+        ],
+        pose,
+    )
+}
+
+/// **An edge with both ends on shared vertices that comes into the band
+/// between them refuses its pair, naming the edge** ([`the_pocketed_ridge`],
+/// in every pose of [`POSES`]): `F` against `G`, the ridge's stretch `A–B`
+/// leaves `G` at each end, stands a third of a unit off it, and comes
+/// within `d` of it in the middle.
+/// - Half a band: the asks, `F` first, name that edge at `d`. `G`'s own
+///   corner `C` is a part of `G` at `d` from `F` too, and is what they name
+///   at `Interval`, where the rests stand down.
+/// - A hundred bands: the pair and the body are embedded.
+///
+/// Red where the rests are not asked, or where only one end's head is
+/// read (the clear twin's rest then holds the other end).
+#[test]
+fn an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name() {
+    use crate::clearance::AsksOf as _;
+    let k = band();
+    for pose in poses() {
+        let what = pose.name;
+        let d = 0.5 * k;
+        let built = the_pocketed_ridge(d, pose);
+        let asked = built
+            .body
+            .asks_of(["F", "G"].map(|f| built.faces[f]), band_of())
+            .unwrap_or_else(|e| panic!("{what} at {SCALAR}: {e:?}"));
+        let Some(EngineRefusal::Sliver { near: Some(n), .. }) = &asked else {
+            panic!("{what} at {SCALAR}: refused by name: {asked:?}");
+        };
+        let want = if SCALAR == "Interval" {
+            Which::Second
+        } else {
+            assert_eq!(
+                n.stranger,
+                StrangerPart::Edge(edge_named(&built, "A", "B")),
+                "{what} at {SCALAR}"
+            );
+            Which::First
+        };
+        assert_eq!(n.of, want, "{what} at {SCALAR}: {n:?}");
+        assert!(
+            n.length.0 <= k && d - 1e-13 <= n.length.1,
+            "{what} at {SCALAR}: found at {:?}, the pinch {d:e}",
+            n.length
+        );
+        let (pair, body) = read_pair(what, &the_pocketed_ridge(100.0 * k, pose), ["F", "G"]);
+        assert!(
+            matches!((&pair, &body), (Embedding::Embedded, Embedding::Embedded)),
+            "{what} at {SCALAR}, clear: the pair {pair:?}, the body {body:?}"
+        );
+    }
+}
