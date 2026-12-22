@@ -577,10 +577,10 @@ pub enum CertifyError {
     /// THREE `Intersection` rungs certify, and this variant is what is
     /// left over. The analytic rung: both operands analytic (M5 PR 9,
     /// C12.3 — the class the curved-boolean zip mints). The **residual ×
-    /// NURBS** rung: exactly one plane, sphere, cylinder or torus and one
+    /// NURBS** rung: exactly one plane, sphere, cylinder, cone or torus and one
     /// described NURBS wall, declare-and-check, through the
     /// [`NurbsLane`]. The **NURBS × NURBS** rung: two spline charts,
-    /// through the same lane. A spline beside a cone has none.
+    /// through the same lane.
     Unimplemented,
     /// A two-surface description (`Intersection`, `TangentIntersection`,
     /// `OnPair`) names one surface twice — a locus on one surface is an
@@ -1109,7 +1109,7 @@ impl core::fmt::Display for CertifyError {
                 "a Nurbs described surface, or a Nurbs carrier under a \
                  conventional description, cannot be certified in this build — rung-3 \
                  carriers certify as the Intersection of two analytic surfaces, or of \
-                 one plane, sphere, cylinder or torus and one described NURBS wall, or of \
+                 one plane, sphere, cylinder, cone or torus and one described NURBS wall, or of \
                  two spline charts, through the declare-and-check lane; a spline beside a \
                  cone has no certificate"
             ),
@@ -2932,7 +2932,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     ///    inside.
     /// 1. Implementedness: described surfaces resolve and are not
     ///    `Nurbs`, except the described NURBS wall of an `Intersection`
-    ///    with a plane, sphere, cylinder or torus, the two charts of a
+    ///    with a plane, sphere, cylinder, cone or torus, the two charts of a
     ///    NURBS × NURBS one (each through the [`NurbsLane`]) and
     ///    the chart of an image the construction states; a `Nurbs`
     ///    carrier certifies only under an
@@ -3711,7 +3711,7 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
     }
 
     /// The lane's limbs for a declared carrier of any kind between a
-    /// residual partner (a plane, sphere, cylinder or torus) and a NURBS
+    /// residual partner (a plane, sphere, cylinder, cone or torus) and a NURBS
     /// wall, over the edge's interval `params`.
     fn limbs(
         self,
@@ -5393,7 +5393,7 @@ fn resolve_spec<T: Decide>(
             // The spline lanes are tried FIRST, because they are the
             // readings under which a described `Nurbs` or a fitted
             // `Approx` operand certifies at all: `resolve` below refuses
-            // one typed. A plane, or a sphere, cylinder or torus, beside
+            // one typed. A plane, or a sphere, cylinder, cone or torus, beside
             // one such chart is the residual × NURBS lane; two such
             // charts, the same lane's NURBS × NURBS limbs.
             if let Some((partner_key, partner, _, wall)) = residual_nurbs_pair(pair, surfaces) {
@@ -7117,9 +7117,8 @@ fn plane_nurbs_pair<T: Real>(
 
 /// The residual × NURBS pairing of an `Intersection`: [`plane_nurbs_pair`]
 /// with the partner any the lane's door reads
-/// (`edge_nurbs::is_residual_partner`: a plane, sphere, cylinder or
-/// torus). A cone beside a spline chart is no such pair and refuses on
-/// the analytic path.
+/// (`edge_nurbs::is_residual_partner`: a plane, sphere, cylinder,
+/// cone or torus).
 fn residual_nurbs_pair<T: Real>(
     pair: SurfacePair,
     surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,

@@ -353,7 +353,7 @@ reads each chart's image of the carrier from the one image function
 (below), writes the two on the union of their knots so the chain is one
 list of spans, decides each interior sample's two normals transversal,
 and certifies the pair with this tube (`edge_nurbs::nurbs_pair_limbs`). A plane,
-sphere, cylinder or ring torus beside one spline chart is certified at
+sphere, cylinder, cone or ring torus beside one spline chart is certified at
 rest through one door (`edge_nurbs::residual_nurbs_limbs`), on the wall
 pcurve's chain and the chart form above. Each interior sample's two
 normals, the partner's at the wall's foot (a curved partner's gradient
@@ -803,7 +803,7 @@ not certified apart, at the seeding floor), and accounts every cell of
 the product, excluded or inside a tube, at the accounting floor, in
 chart units at the fastest of the four chart speeds
 (`exhaust::account_pair`). Exhaustiveness is `all()`'s obligation.
-The residual × NURBS lane, a plane, cylinder, sphere or ring torus
+The residual × NURBS lane, a plane, cylinder, cone, sphere or ring torus
 against a wall, is read through a handle of the same shape and contract
 on the 1×2 trace (`ssi::ImplicitSection::of`; `plane_nurbs_ssi` is its
 `all()` against a plane): its state is the wall's `(u, v)` and its one
@@ -1073,9 +1073,8 @@ certificate) reads that one decision: a closed-form margin where the
 pose has one, and otherwise the pair's **critical gap**, a certified
 sweep of a one-parameter distance between the two surfaces' spines,
 never a root formula; in band, it escalates. A pair of a NURBS face and a
-surface with an implicit residual `f` (plane, cylinder, sphere, torus;
-the cone once that pair has a cone partner form, which its ℝ³ tube
-enclosure does not give it) decides its tangency and
+surface with an implicit residual `f` (plane, cylinder, cone, sphere,
+torus) decides its tangency and
 coincidence once, in its classification, on the composite `φ = f∘S`
 over the NURBS face's knot rectangle, before any march, and every
 reader reads that verdict: the hull of `φ` decides apart and
@@ -1213,8 +1212,8 @@ sphere×torus, cylinder×torus, torus×torus, plane×torus off the
 axis-aligned poses, a cone against an oblique cylinder, a cone, a
 sphere or a torus off its axis, plane×NURBS and plane×`Approx`,
 NURBS×NURBS and every pairing of `Approx` with NURBS or `Approx` (rung 3);
-NURBS (and `Approx` as its fit) against a cylinder, sphere or torus is
-classified, its tangency and coincidence decided and its loop-free
+NURBS (and `Approx` as its fit) against a cylinder, cone, sphere or
+torus is classified, its tangency and coincidence decided and its loop-free
 verdict read, and where the sweep declines it is read whole over the knot
 rectangle on the 1×2 trace (`ImplicitSection::all`, rung 3). The offset door reads
 plane×NURBS through `ImplicitSection::branch_at` and NURBS×NURBS through
@@ -1243,12 +1242,15 @@ ends on those sides (`Components::Reaching`), is the value's, with no
 and otherwise reads it whole. Against a plane the hull is the net's
 control heights, read at every scalar, the pass is run once and handed
 on to `all()`, and where the sweep declines the value is `all()`'s.
-Against a cylinder, sphere or torus `φ` is the partner's canonical form
+Against a cylinder, cone, sphere or torus `φ` is the partner's canonical form
 along the wall: the hull is the Bernstein hull of the tensor composite
 `f∘S` in certification arithmetic, read through the march door, its
 apart on a floor in metres and its coincidence on a ceiling, each
 through the form's divisor, the torus read only as a ring torus
-(`R > r`), where the divisor's lower bound is positive; the pass reads
+(`R > r`), where the divisor's lower bound is positive, and the cone as
+the double cone, `cos²α·ρ² − sin²α·z²` of divisor `ρ cos α + |z| sin α`,
+whose ceiling is the lesser of the quotient and `√|f|`, so it stays
+small with the distance at the apex where the divisor vanishes; the pass reads
 `f∘C` along each side as the curve × face table's ring composite and
 `∇f(S)·S_d` across it; and where the sweep declines, the value is the
 1×2 reading's `all()` (`ssi::ImplicitSection`) on the same pass, each
@@ -1518,7 +1520,11 @@ gap undecided beside an apex within a sixty-fourth of the tube radius
 of the torus escalates as the apex's question, the near-node's. A
 coaxial cone is `cone_torus_section`'s closed form, which the value
 reads elsewhere. A cone against a plane is the conic pairs' closed
-form (above). Against a spline side a cone has no arm, and refuses.
+form (above). Against a spline side a cone is a partner of the spline × implicit arm
+(above), read on both nappes; a wall touching it at the apex alone is a
+touch, and a wall crossing itself there, a node whose arcs end at the
+apex, refuses typed, since `∇f` vanishes at the apex and no arc's tube
+there is proved transversal.
 A plane against a torus (`PlaneTorusPose`) is read first by the C5
 table's own axis rows (`plane_torus_section`), levered over the torus's
 ball: a plane holding the axis, square to it, or parallel to it short of

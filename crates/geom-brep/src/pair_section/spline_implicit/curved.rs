@@ -1,4 +1,4 @@
-//! **A spline wall against a cylinder, sphere or torus: the hull, the
+//! **A spline wall against a cylinder, cone, sphere or torus: the hull, the
 //! door, the pass and the sweep** (module docs of [`super`]), through the
 //! march door, at `f64`.
 //!
@@ -235,6 +235,10 @@ pub(super) fn hull(
     let (num, den) = match form.form() {
         Form::Plane => (gz, gw),
         Form::Cylinder { radius } => (radial.sub(&w2.scale(radius.sqr())), w2),
+        Form::Cone { sin, cos } => (
+            radial.scale(cos.sqr()).sub(&gz.mul(&gz).scale(sin.sqr())),
+            w2,
+        ),
         Form::Sphere { radius } => (radial.add(&gz.mul(&gz)).sub(&w2.scale(radius.sqr())), w2),
         // As the patch composite associates it
         // (`geom_core::spline::compose::patch::canonical_patch_composite`):
@@ -327,5 +331,7 @@ fn swept(a: &geom::Surface<f64>, b: &geom::Surface<f64>, band: Band) -> Sweep {
     )
 }
 
+#[cfg(test)]
+mod cone_rows;
 #[cfg(test)]
 mod rows;

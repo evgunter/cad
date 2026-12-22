@@ -2,7 +2,7 @@
 //! pair's classification (C5), for `φ = f∘S`. Against a plane `φ` is
 //! the height of the wall's point over it, `φ = n·(S − o)`, and
 //! `∇φ = n·[S_u S_v]`, so `∇φ` bounded off zero is the wall's normal
-//! bounded off `±n`; against a cylinder, sphere or torus `φ` is its
+//! bounded off `±n`; against a cylinder, cone, sphere or torus `φ` is its
 //! canonical form along the wall ([`ImplicitForm`]), and `∇φ = ∇f(S)·[S_u S_v]`.
 //!
 //! The wall's knot rectangle is swept by the chart lane's one
