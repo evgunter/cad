@@ -816,3 +816,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - SHOULD, rows: pin d·(n·n_f), the sign_on wiring, the meet-moved case and the reversed end.
   - SHOULD, tracker: the vertex-alone row's stale text; an owner for the 1e-12 leg; the slot width.
   - Plus NITs.
+- 2026-12-22 04:35Z — PR 9747 merged to embedgate/gate at 59f37ac151. Fixes verified in code: sign_on's Zero::Point decides zero if either enclosure is zero; plane_corner_value asserts plane_point(L) overlaps o; Psi::plane() is shared; four mutation-backed rows. The kernel reds at the head are identical to 376e22b0b7's (12/9/13), and the mesh red is the pre-existing collapsed_side_walls. Lint, slow set and corrupt input are green; the closure job was still running (its reds are the gate's). The 1e-12 leg is filed as a P2: `the-slotted-pyramid-floors-at-eps-1e-12`.
