@@ -33,3 +33,7 @@ Built the agreed rule: the ℝ³ one-arc walk counts a simple crossing on an edg
 The fat torus at 45° at 1e-12 stands down at ring homing past the march; its evidence is on `a-tilted-plane-against-a-donut-refuses-ring-homing-uncrossable-at-1e-12` (P2). Filed on ssiarith this sitting: the ℝ⁴ walk's edge/cut row, the NaN-margin payload (P3), the hair-off-an-edge residue.
 
 **Handed back:** SECTTORUS has no P0 or P1 row left (the rest is P2 and below), so the program goes to `ready`. Survey and lane scratch are local only; nothing in flight.
+
+## 2026-12-22 — from ORBIT (cross-program sitting)
+
+Filed `a-rod-through-a-donuts-tube-marches-for-most-of-an-hour-at-1e-12` (P2, M). A thin rod through the donut's tube runs three ops in 37 s at ε 1e-6 and 325 s at 1e-9 in a dev build, and over 44 minutes without finishing at 1e-12; one stack sample sat in a plane × torus section site's foot search building spline cover nets. The pin that meets it stands down at 1e-12. (ORBIT, cross-program sitting)
