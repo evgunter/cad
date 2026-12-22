@@ -1,0 +1,26 @@
+---
+id: a-mirrored-ball-on-the-moved-cones-apex-mints-an-edge-whose-tube-probe-is-silent-at-1e-12
+kind: issue
+title: A ball mirrored through the moved cone's apex mints a section edge whose rung-3 tube probe is silent at every rung at ε 1e-12, so the join refuses its description with the cone first
+status: open
+opened: 2026-12-22
+priority: P2
+cost: M
+---
+
+
+Filed by `sectcone/apex-arc-chart` (PR 9745), 2026-12-22, from its hosted probe at ε 1e-12 (run 50932395051).
+
+## What
+
+`sweep` `a_cone_with_a_ball_or_a_cone_in_every_order.rs`, `a_ball_through_the_moved_cones_apex_builds_in_every_order`: the ball of radius `0.4` within one face, its centre mirrored through the apex (`ball_on_the_apex(moved(), −(1, 0.3, 0.5))`), `K` moved off every axis. At ε 1e-12, with the cone first, ∪ ∩ ∖ each refuse
+
+`Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: AnalyticRung3(Tube(ProbeSilent { rungs: 20, refused: 20 })) })))`
+
+and the ball-first order builds all three. At the default ε and at 1e-6 all six build (runs 50932378830, 50932386287), as do the other seven balls through the apex at 1e-12. The refusal is the join's: the minted section edge's analytic rung-3 certificate finds no tube at any of its 20 rungs, before any pcurve of the result is minted, so the cone chart's apex end (PR 9745) is not reached. The row pins it there (`TUBE_SILENT`, `apex_pins`).
+
+Not measured: whether the same pose refuses the same way on main at 1e-12 (on main it stopped later, at the finish, at every ε measured, so this wall was behind that one or arrived with the same mint), which edge of the section it is (the arc through the apex or another), and its tube's margins.
+
+## Done when
+
+The pose's six runs build at ε 1e-12, or refuse past the join with a different named refusal; `apex_pins` loses its case.
