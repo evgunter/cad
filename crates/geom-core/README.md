@@ -662,15 +662,23 @@ This section is where that rule's parts live.
   value within the floor of both ends of the enclosure. A reading
   outside the rule is re-posed. This is the one statement about
   rounding, and no site charges it.
-- **Stored lengths.** The run's *rounding reach*,
+- **Stored lengths.** A reading takes the difference of what two
+  carriers store and adds their radii, so a carrier is admitted only
+  where every reading it can enter with another admitted one fits the
+  headroom. The run's *rounding reach*,
   `R = D · (K − 1)·ε / ADMISSION_FLOOR`, is the admission rule read as
   a length: the longest length whose posed readings' rounding fits the
   headroom, so a run is admitted exactly where `R` is at least `D`.
-  Where the session box is asked of a piece, every length its carrier
-  stores (a radius; a stored point's distance from the box's centre,
-  whether a centre, an apex or a point of an axis) is asked against the
-  reach. A carrier storing a longer one is refused, typed as past the
-  run's reach, unless it is held about a point of the piece it serves.
+  Today's means: where the session box is asked of a piece, its
+  carrier's *stored extent*, each point it stores out to its radii along
+  each axis, is asked to lie in the session box scaled by `R/D`, the box
+  whose diagonal is the reach. At the least admitted ε that is the
+  session box itself. A carrier held about a point of the piece it
+  serves is asked that point alone. A carrier past the scaled box is
+  refused as a limit of the kernel, by the recourse of one
+  (DESIGN `[tolerance.recourse]`). A cone's apex is not asked: it stands
+  far off wherever a wall is nearly parallel to its axis, so a reading
+  from a far apex is outside what this bullet promises.
 - **Re-posing, never charging.** A quantity a formula would divide by
   that can vanish (a sine, a radius, a determinant) is a pose decided
   first (coaxial, parallel, tangent), and the formula divides only on
