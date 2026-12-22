@@ -162,3 +162,12 @@ The trim-side unit's brief asks that its premises hold before anything is built.
 **To settle before the unit is dispatched again.**
 1. Where `meet` cannot read a member and the crossing's own point reads on that member, does the point answer? The point is within the band of the edge, which is what the ruling asks. If it does, the rod crossings and the `Interval` landings keep their answers. If not, `cpair`'s row is a blocker.
 2. Whether `joined_on_face` belongs to this unit, while SPLICE's row on the same event is an open design question.
+
+### Built (PR 9799, 2026-12-22)
+
+- `boolean::face_reading::trim_side` asks a strict crossing's side of the curve against the trim, in the ruling's order: the crossing's own point where it reads on a member; the boundary pass's meeting near the crossing; the point's side where the pass shows the curve apart; else a typed refusal.
+- "Near the crossing" is `curve_face::Stored::near`: each way from the crossing to a point of the curve decided past twice the escalation from the surface. Nothing in it is computed from the crossing's sine.
+- Where the pass runs out of budget on a member (`work/cpair/a-straight-spline-against-a-line-exhausts-the-walk-at-interval.md`), a point of the curve that itself reads on the member still answers.
+- `placed_within_reach` and `meeting_on_rim` had no reader left and are deleted. `spline_interior` stands behind a boundary pass that already read the whole edge clear, so it reads each meeting at its own point.
+- `face_reading::joined_on_face` is not changed; it is `work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`'s.
+- The counts, the cost and the exact oracle's readings are in the PR.

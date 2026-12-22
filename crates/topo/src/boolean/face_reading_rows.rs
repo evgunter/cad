@@ -1090,15 +1090,19 @@ where
     let x1 = over * band().zero() / SINE;
     let brick = ((-0.5, x1), (0.0, 1.0), (-1.0, 1.0));
     let y: Body<T> = crate::test_support::brick(brick.0, brick.1, brick.2, tol());
-    // The face is found on the `f64` brick the same call builds.
-    let witness: Body<f64> = crate::test_support::brick(brick.0, brick.1, brick.2, tol());
-    let nth = witness
-        .faces()
-        .position(|(k, _)| {
-            crate::face_normal::face_plane(&witness, k)
-                .is_some_and(|plane| plane.normal.dot(Vec3::unit_y()) < -0.5)
-        })
-        .expect("the brick has the face");
+    // The face's place among the faces, found once on an `f64` brick: the
+    // builder orders them alike for every size and scalar.
+    static NTH: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let nth = *NTH.get_or_init(|| {
+        let witness: Body<f64> = crate::test_support::brick(brick.0, brick.1, brick.2, tol());
+        witness
+            .faces()
+            .position(|(k, _)| {
+                crate::face_normal::face_plane(&witness, k)
+                    .is_some_and(|plane| plane.normal.dot(Vec3::unit_y()) < -0.5)
+            })
+            .expect("the brick has the face")
+    });
     let (face, _) = y.faces().nth(nth).expect("the bricks' faces agree");
     let surface = y.proven_face(face).expect_described().clone();
     let answer = geom_brep::curve_face::cross(&span, &surface, band());
@@ -1162,9 +1166,8 @@ const BESIDE_THE_TRIM: [(f64, &str); 9] = [
 
 /// **A crossing's side is asked of its curve against the trim edge, not
 /// read at its own point** ([`super::trim_side`]): the table above, for a
-/// line at `f64` and at an enclosure scalar and for a straight spline at
-/// `f64`. Each root within the zero stands hundreds of zero bands from the
-/// edge.
+/// line and for a straight spline. Half a zero band over the edge, the
+/// root stands hundreds of zero bands from it.
 ///
 /// Mutants: the pass's meeting not taken, red at half a band; the
 /// crossing's own point read wherever it is off the boundary, red at five.
@@ -1174,10 +1177,6 @@ fn a_crossing_is_read_against_the_trim_by_how_near_its_curve_passes() {
     for (over, want) in BESIDE_THE_TRIM {
         for (what, got) in [
             ("a line", beside_the_trim::<f64>(false, over)),
-            (
-                "a line at Interval",
-                beside_the_trim::<geom_core::Interval>(false, over),
-            ),
             ("a spline", beside_the_trim::<f64>(true, over)),
         ] {
             if got != want {
@@ -1188,20 +1187,23 @@ fn a_crossing_is_read_against_the_trim_by_how_near_its_curve_passes() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// **A straight spline's crossing at `Interval` reads the trim as the
-/// table above says**, but for the refusal's words in the gap: the pair
-/// walk runs out of budget on a straight spline against a line
+/// **At `Interval` a line's crossing reads the trim as the table above
+/// says, and a straight spline's does but for the refusal's words in the
+/// gap**: the pair walk runs out of budget on a straight spline against a
+/// line
 /// (`work/cpair/a-straight-spline-against-a-line-exhausts-the-walk-at-interval.md`),
 /// so there it refuses as unread. Within the zero it reads the edge at a
 /// point of the spline that stands on it.
 #[test]
-fn an_interval_splines_crossing_is_read_against_the_trim_or_refused_as_unread() {
+fn an_interval_crossing_is_read_against_the_trim_or_refused_as_unread() {
     let mut wrong = Vec::new();
-    for (over, want) in BESIDE_THE_TRIM {
-        let got = beside_the_trim::<geom_core::Interval>(true, over);
-        let unread = want == "in band" && got == "Unsettled(Exhausted)";
-        if got != want && !unread {
-            wrong.push(format!("{over} over: {want}, got {got}"));
+    for spline in [false, true] {
+        for (over, want) in BESIDE_THE_TRIM {
+            let got = beside_the_trim::<geom_core::Interval>(spline, over);
+            let unread = spline && want == "in band" && got == "Unsettled(Exhausted)";
+            if got != want && !unread {
+                wrong.push(format!("spline {spline}, {over} over: {want}, got {got}"));
+            }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
