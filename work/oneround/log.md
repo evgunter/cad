@@ -3873,3 +3873,4 @@ Times in this entry are clock readings where given. The first three items happen
   - Crossed planks in band only over the crossing: the whole census says the same 13 findings on main and on the branch, so the rule needs no reading over the shared area.
   - A recorded rest on a plate 100 times wider, turned 5e-10: main refuses it too, so nothing newly refuses. Filed at P2 for LEVER in this PR.
   - Left: the rest of the fix list, the mutants, three ε and the tour walk.
+- 2026-12-22 23:33Z — **Gathered tie (LEVER's): built, no PR yet** (`oneround/gathered-tie-wip`). Nothing newly refuses so far: on an earlier version, 319 of 20,869 readings moved, all in the unit's own rows; on the final code, 160,000 random corners gave 0 refused, 0 flipped, 11,243 newly decided. It opens its PR once the comparison on the final code at three ε and the short-edge sweep are in, unless a body newly refuses.
