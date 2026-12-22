@@ -724,7 +724,9 @@ fn a_revolved_ball_holds_and_its_lunes_are_read_in_their_own_windows() {
     lunes
         .split_edge(meridian, 0.5 * (t0 + t1), tol())
         .expect("the meridian is cut at the equator");
-    let report = injective(&lunes, None, BUDGET);
+    // Tier 3 refuses the cut for its joinable vertex alone.
+    let cut = sheet(&lunes, "JoinableVertexAtRest");
+    let report = injective_on(&cut, None, BUDGET);
     assert_holds("the two lunes, a meridian cut", &report, &lunes);
     assert!(report.receipt.splits > 0, "{:?}", report.receipt);
 }
