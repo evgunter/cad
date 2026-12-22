@@ -537,3 +537,6 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Ev:** closing an end on a collapsing arm extends the 9374 Q4 ruling, so it gets a one-line `[ev]` question on 9695 before merge.
 - 2026-12-21: PR 9707 (unread refusal) came back with 11 rows red, all caused by the refusal.
   - **Split:** the readings land now. The refusal waits as a patch, and its row reopens, blocked on the residue rows filed there.
+- 2026-12-22: PR 9695 (cone arm) finished its fix round at e77abbad29 and is now `[ev]`.
+  - **Question to Ev:** may an edge's end at a cone's apex, where the arm closes and not the angle, be read by the 9374 Q4 end rule? On yes, merge as it stands.
+  - **CI:** the slow set is red on four rows only. I checked the log against the rows open on main: three `torus_ring_rows` at the filed counts, and `offer_rows`. They don't hold the merge.
