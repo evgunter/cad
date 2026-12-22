@@ -109,7 +109,51 @@ struct Built {
     solids: usize,
     /// Each solid's volume, summed.
     volume: f64,
+    /// Each solid's volume, smallest first ([`solid_volumes`]).
+    volumes: Vec<f64>,
     records: topo::ContactRecords,
+}
+
+/// **Each solid's volume, smallest first**, by the divergence theorem
+/// over its faces' polygonal loops: the cone from the origin over each
+/// oriented loop. Exact for the planar, straight-edged bodies these rows
+/// build, and checked against the certified total where it is read.
+fn solid_volumes(body: &topo::Body<f64>) -> Vec<f64> {
+    let at = |v| {
+        let point = body.get_vertex(v).expect("a live vertex").point;
+        *body.get_point(point).expect("a live point")
+    };
+    let mut volumes: Vec<f64> = body
+        .solids()
+        .map(|(solid, _)| {
+            let mut six = 0.0;
+            for face in body.faces_of_solid(solid).expect("a live solid") {
+                let data = body.get_face(face).expect("a live face");
+                for l in std::iter::once(data.outer).chain(data.rings.iter().copied()) {
+                    let topo::LoopBoundary::Cycle { first } =
+                        body.get_loop(l).expect("a live loop").boundary
+                    else {
+                        continue;
+                    };
+                    let ring: Vec<_> = body
+                        .loop_cycle(first)
+                        .expect("a closed loop")
+                        .into_iter()
+                        .map(|he| at(body.get_half_edge(he).expect("a live half-edge").start))
+                        .collect();
+                    let a = ring[0];
+                    for w in ring[1..].windows(2) {
+                        let (b, c) = (w[0], w[1]);
+                        six += a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x)
+                            + a.z * (b.x * c.y - b.y * c.x);
+                    }
+                }
+            }
+            six / 6.0
+        })
+        .collect();
+    volumes.sort_by(f64::total_cmp);
+    volumes
 }
 
 fn framed<T: geom_core::Decide + topo::AtRestPolicy>(
@@ -144,9 +188,16 @@ fn at_f64(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Result<Built, String>
         .holding()
         .finished(Tol::witness())
         .unwrap_or_else(|e| panic!("{id:?}'s body finishes: {e:?}"));
+    let volume = topo::test_support::pinned_volume("the value", &finished, Tol::witness()).volume;
+    let volumes = solid_volumes(value.body());
+    assert!(
+        (volumes.iter().sum::<f64>() - volume).abs() < 1e-9,
+        "{id:?}: the solids' volumes {volumes:?} do not sum to {volume}"
+    );
     Ok(Built {
         solids: value.body().solids().count(),
-        volume: topo::test_support::pinned_volume("the value", &finished, Tol::witness()).volume,
+        volume,
+        volumes,
         records: value.holding().records().clone(),
     })
 }
@@ -214,6 +265,20 @@ fn assert_built(
         "{what}: the solids at Interval"
     );
     built
+}
+
+/// Each solid of `built` at the volume `want` holds, smallest first.
+fn assert_volumes(what: &str, built: &Built, want: &[f64]) {
+    assert!(
+        built.volumes.len() == want.len()
+            && built
+                .volumes
+                .iter()
+                .zip(want)
+                .all(|(v, w)| (v - w).abs() < 1e-9),
+        "{what}: the solids' volumes {:?} are not {want:?}",
+        built.volumes
+    );
 }
 
 /// `id` refused at f64 and at Interval, each refusal spelling `word`.
@@ -325,24 +390,36 @@ fn a_split_of_the_crossed_bars_keeps_each_bars_pieces_and_the_one_finding() {
 /// (`Split(Pieces(Overlapping))`).
 #[test]
 fn a_split_of_a_tee_whose_end_lies_inside_its_neighbour_splits_each_piece() {
+    // Each side's two solids, smallest first.
     for (what, origin, normal, [above, below]) in [
         // Above y = 0: x's 2.0 and y's 2.0; below: x's 2.0 and y's 0.3.
-        ("across y", [0.0, 0.0, 0.5], [0.0, 1.0, 0.0], [4.0, 2.3]),
+        (
+            "across y",
+            [0.0, 0.0, 0.5],
+            [0.0, 1.0, 0.0],
+            [[2.0, 2.0], [0.3, 2.0]],
+        ),
         // Above z = 0.5: x's 2.0 and y's 0.75 × 2.3; below: 2.0 and 0.25 × 2.3.
-        ("across z", [0.0, 0.0, 0.5], [0.0, 0.0, 1.0], [3.725, 2.575]),
+        (
+            "across z",
+            [0.0, 0.0, 0.5],
+            [0.0, 0.0, 1.0],
+            [[1.725, 2.0], [0.575, 2.0]],
+        ),
         // Above x = 0.25: x's 1.75 and y's 0.25 × 2.3; below: 2.25 and 0.75 × 2.3.
         (
             "across x",
             [0.25, 0.0, 0.5],
             [1.0, 0.0, 0.0],
-            [2.325, 3.975],
+            [[0.575, 1.75], [1.725, 2.25]],
         ),
     ] {
         let (doc, _, _, asm) = bars("tee-split", (-0.3, 2.0));
         let (doc, cut) = split(doc, asm, origin, normal);
-        for (port, volume) in [(0, above), (1, below)] {
+        for (port, volumes) in [(0, above), (1, below)] {
             let what = format!("{what}, side {port}");
-            assert_built(&what, &doc, cut, port, 2, volume);
+            let built = assert_built(&what, &doc, cut, port, 2, volumes.iter().sum());
+            assert_volumes(&what, &built, &volumes);
             assert_eq!(
                 interference(&doc, cut, port),
                 1,
@@ -654,11 +731,77 @@ fn a_split_of_a_rod_filling_a_tubes_bore_keeps_each_section_its_own() {
     let (doc, cut) = split(doc, asm, [0.0, 0.0, 2.0], [0.0, 0.0, 1.0]);
     for port in [0, 1] {
         let what = format!("side {port}");
-        assert_built(&what, &doc, cut, port, 2, 24.0 + 9.0);
+        let built = assert_built(&what, &doc, cut, port, 2, 24.0 + 9.0);
+        assert_volumes(&what, &built, &[9.0, 24.0]);
         assert_eq!(
             interference(&doc, cut, port),
             1,
             "{what}: the ⊔'s one finding"
+        );
+    }
+}
+
+/// **A slit of one piece is never ringed into another piece's
+/// section**: the block 4 × 4 × 4 less a blind pocket 1 × 1 from z 2,
+/// assembled with a rod 1 × 2 × 2 through the pocket's floor, split by
+/// the plane x + z = 3.5. The plane holds the pocket's floor edge at
+/// x = 1.5, which the block wraps at both ends: a slit trace of the
+/// block's section, lying inside the rod's section outline too. At f64
+/// each side holds the block's part and the rod's at their volumes, with
+/// the `⊔`'s one finding; the slit nested into the rod's section built
+/// one solid of one shell. The same split with the rod clear of the
+/// floor edge builds the same way.
+///
+/// At Interval the split refuses in its join (`OrderEscalated`), with or
+/// without the rod through the floor edge, and with a rod apart from the
+/// block too, while the holed block alone builds there: the join's
+/// reading of a two-solid operand under this plane, before any nesting
+/// (`work/bypiece/a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval.md`).
+#[test]
+fn a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own() {
+    // The block above x + z = 3.5 is 39.5 less the pocket's 2, below
+    // 24.5; the rod is cut in half.
+    for (what, rod_y, rod) in [
+        ("through the floor edge", (1.0, 3.0), 4.0),
+        ("clear of it", (0.0, 1.0), 2.0),
+    ] {
+        let doc = ProfileDoc::empty_derived("keel-split", Tol::witness());
+        let (doc, a) = block(doc, (0.0, 4.0), (0.0, 4.0), 4.0);
+        let (doc, a) = stand(doc, a);
+        let (doc, pocket) = block_on(doc, a, (1.5, 2.5), (1.5, 2.5), 2.0, 3.0);
+        let (doc, holed) = boolean(doc, '−', a.into(), pocket);
+        let (doc, r) = block_on(doc, a, (1.0, 2.0), rod_y, 1.0, 2.0);
+        let (doc, asm) = insert(
+            doc,
+            Node::Assemble {
+                members: Bodies::spelled(vec![holed.into(), r.into()]),
+            },
+        );
+        assert_built(what, &doc, asm, 0, 2, 62.0 + rod);
+        let tool = fixture::plane_on_frame(&doc, asm, [1.5, 2.0, 2.0], [1.0, 0.0, 1.0]);
+        let (doc, cut) = insert(
+            doc,
+            Node::Split {
+                target: asm.into(),
+                tool,
+            },
+        );
+        for (port, block) in [(0, 37.5), (1, 24.5)] {
+            let what = format!("{what}, side {port}");
+            let built =
+                at_f64(&doc, cut, port).unwrap_or_else(|why| panic!("{what}: refused: {why}"));
+            assert_eq!(built.solids, 2, "{what}: the solids");
+            assert_volumes(&what, &built, &[rod / 2.0, block]);
+            assert_eq!(
+                interference(&doc, cut, port),
+                1,
+                "{what}: the ⊔'s one finding"
+            );
+        }
+        let why = at_interval(&doc, cut, 0).expect_err("refused at Interval");
+        assert!(
+            why.contains("Split(Join(OrderEscalated"),
+            "{what}: at Interval the refusal is the join's: {why}"
         );
     }
 }

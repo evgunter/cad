@@ -44,20 +44,21 @@
 //! - a `Void`'s innermost encloser is its owner, and must be an `Outer`;
 //! - an `Outer`'s innermost encloser, if any, must be a `Void`: an
 //!   island stands in a cavity. An `Outer` straight inside another
-//!   `Outer` is overlapping material, which no piece is bounded by.
+//!   `Outer` of the same piece of material is overlapping material, which
+//!   no piece is bounded by.
 //!
 //! An encloser's own enclosers are read only when a shell has more than
-//! one, so a shell nothing asks about is probed once. The boolean hands
-//! over its sweep's certified face boxes, and two shells whose boxes are
-//! apart cannot nest and are never probed against each other (`Screen`),
-//! so its pieces side by side cost no probe and record no decision;
-//! `split` hands none, and every pair of its shells is probed.
-//! `split` hands instead the operand solid each shell descends from
-//! ([`Descent`]), and two shells of different operand solids are never
-//! probed against each other either: an operand's solids are separate
-//! pieces, overlapping or not, and a piece of one is never a cavity's
-//! island or an overlap of another (DESIGN `[operations.operators]`, a
-//! one-input operation over an assembly acts on its pieces).
+//! one, so a shell nothing asks about is probed once. Two shells that
+//! cannot nest are never probed against each other (`Screen`), which a
+//! caller states two ways. The boolean hands over its sweep's certified
+//! face boxes: two shells whose boxes are apart cannot nest, so its
+//! pieces side by side cost no probe and record no decision. The split
+//! of an operand of two or more solids hands the operand solid each
+//! shell descends from ([`Descent`]): those solids are separate pieces,
+//! overlapping or not, and a shell of one is never a cavity's island or
+//! an overlap of another's (DESIGN `[operations.operators]`, a one-input
+//! operation over an assembly acts on its pieces). With neither, every
+//! pair of shells is probed.
 //! A probe reads a ray that crosses nothing off
 //! the shell's role, already decided ([`ShellRead`]), rather than off a
 //! closed-form volume a curved face may not certify.
@@ -139,6 +140,16 @@ pub enum PieceSortError {
         /// The inner `Outer`.
         shell: ShellKey,
     },
+    /// A shell of a split's side whose faces descend from `solids`
+    /// operand solids, not one ([`Descent`]): two, a shell joining two
+    /// pieces of the assembly the split acts on piece by piece; none, a
+    /// shell the split's lineage does not state.
+    Descent {
+        /// The shell.
+        shell: ShellKey,
+        /// How many operand solids its faces descend from.
+        solids: usize,
+    },
     /// The move refused (a desync: every precondition it checks holds
     /// by construction here).
     Move(crate::euler::EulerOpError),
@@ -194,6 +205,16 @@ impl PieceSortError {
                  between, so their material overlaps"
                     .to_owned(),
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+            ),
+            Self::Descent { solids: 0, .. } => (
+                "a shell of a side of the split descends from no solid of the operand".to_owned(),
+                geom_core::KERNEL_DEFECT_ENDING,
+            ),
+            Self::Descent { .. } => (
+                "a shell of a side of the split joins material of two of the operand's solids, \
+                 which the split keeps apart as separate pieces"
+                    .to_owned(),
+                geom_core::NOT_YET_ENDING,
             ),
             Self::Move(e) => (
                 format!(
@@ -386,18 +407,23 @@ fn read_enclosers<T: Decide + crate::props::AtRestPolicy>(
 /// the boolean's sweep boxes ([`crate::boxes::face_box`]).
 pub(crate) type FaceBox<'a, T> = &'a dyn Fn(&Body<T>, FaceKey) -> Option<bvh::Aabb>;
 
-/// The operand solid a shell of the sorted body descends from, `None`
-/// where the caller cannot name one.
-pub(crate) type Descent<'a> = &'a dyn Fn(ShellKey) -> Option<SolidKey>;
+/// The operand solid a shell of the sorted body descends from, named
+/// for every shell.
+pub(crate) type Descent<'a> = &'a dyn Fn(ShellKey) -> SolidKey;
+
+/// Whether two shells, loops or faces named `a` and `b` lie in two
+/// different operand solids: both named, and not the same.
+pub(crate) fn apart(a: Option<SolidKey>, b: Option<SolidKey>) -> bool {
+    matches!((a, b), (Some(a), Some(b)) if a != b)
+}
 
 /// Each shell's box — the hull of its faces' [`FaceBox`]es — so two
 /// shells whose boxes are certified apart are never probed against each
 /// other: one cannot lie inside the other. A shell whose box does not
 /// build, or every shell when no `FaceBox` is given, is screened out of
-/// nothing by its box. Each shell's [`Descent`] too: two shells
-/// descending from different operand solids are separate pieces and are
-/// never probed against each other; a shell with none is screened out of
-/// nothing by it.
+/// nothing by its box. Each shell's [`Descent`] too, when given: two
+/// shells descending from different operand solids are separate pieces
+/// and are never probed against each other.
 struct Screen {
     boxes: Vec<Option<bvh::Aabb>>,
     descent: Vec<Option<SolidKey>>,
@@ -428,21 +454,17 @@ impl Screen {
             .collect();
         let descent = reads
             .iter()
-            .map(|r| descent.and_then(|of| of(r.shell)))
+            .map(|r| descent.map(|of| of(r.shell)))
             .collect();
         Self { boxes, descent }
     }
 
     fn may_meet(&self, i: usize, t: usize) -> bool {
-        let apart = match (&self.boxes[i], &self.boxes[t]) {
+        let boxes_apart = match (&self.boxes[i], &self.boxes[t]) {
             (Some(a), Some(b)) => !a.overlaps(b),
             _ => false,
         };
-        let separate = match (self.descent[i], self.descent[t]) {
-            (Some(a), Some(b)) => a != b,
-            _ => false,
-        };
-        !apart && !separate
+        !boxes_apart && !apart(self.descent[i], self.descent[t])
     }
 }
 
@@ -569,7 +591,7 @@ mod tests {
         let mut named = slotmap::SlotMap::<crate::entity::SolidKey, ()>::with_key();
         let piece = [named.insert(()), named.insert(()), named.insert(())];
         let of = [piece[0], piece[0], piece[1], piece[2]];
-        let descent = |shell| order.iter().position(|&s| s == shell).map(|i| of[i]);
+        let descent = |shell| of[order.iter().position(|&s| s == shell).unwrap()];
         let mut plain = body.clone();
         assert!(matches!(
             sort(&mut plain),

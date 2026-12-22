@@ -395,8 +395,8 @@ where
             holes.push((polygon, section.below_loop));
         }
     }
-    let nesting = section_loops::nest(&red.body, outlines, holes, below, band, &|_, _| false)
-        .map_err(|fault| {
+    let nesting =
+        section_loops::nest(&red.body, outlines, holes, below, band, None).map_err(|fault| {
             match fault {
                 // `section_walk` resolved, on this body, every record the
                 // nesting reads of these loops.

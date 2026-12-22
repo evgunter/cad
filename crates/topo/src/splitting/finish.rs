@@ -161,16 +161,6 @@ pub(crate) enum RawPart<T: Real> {
     Empty,
 }
 
-impl<T: Real> RawPart<T> {
-    /// The side's material, if it holds any.
-    pub(in crate::splitting) fn body(&self) -> Option<&Body<T>> {
-        match self {
-            Self::Body(b) => Some(b),
-            Self::Empty => None,
-        }
-    }
-}
-
 pub(in crate::splitting) use raw::RawSplit;
 
 /// [`RawSplit`] and the one way to make one: its record is the reduce's
@@ -1122,13 +1112,15 @@ fn record_islands<T: geom_brep::ScalarLanes>(
     }
     let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
     let side_plane = section_loops::section_frame(plane, side);
-    let nesting = section_loops::nest(body, rings, outlines, side_plane, band, &|_, _| false)
-        .map_err(|fault| match fault {
-            section_loops::NestFault::Torn(key) => {
-                SplitFinishError::Desync(FinishDesync::Unresolved(key))
-            }
-            section_loops::NestFault::Contradiction(island) => {
-                SplitFinishError::NestingContradiction { hole: island }
+    let nesting =
+        section_loops::nest(body, rings, outlines, side_plane, band, None).map_err(|fault| {
+            match fault {
+                section_loops::NestFault::Torn(key) => {
+                    SplitFinishError::Desync(FinishDesync::Unresolved(key))
+                }
+                section_loops::NestFault::Contradiction(island) => {
+                    SplitFinishError::NestingContradiction { hole: island }
+                }
             }
         })?;
     for (ring, held) in nesting.regions {
@@ -2011,7 +2003,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     red: SplitReduction<T>,
     completed: &[CompletedSection],
     joined: super::join::JoinRows,
-    pieces: &super::Pieces,
+    solids: Option<&super::OperandSolids>,
     tol: Tol,
 ) -> Result<RawSplit<T>, SplitFinishError> {
     // **The phase boundary, asserted.** The reduce and join phases
@@ -2224,12 +2216,21 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         &mut section_side,
         &mut naming,
         red.plane.frame(),
-        pieces,
+        solids,
         band,
         tol,
     )?;
     for (slit, side) in slits {
-        nest_slit(&mut body, slit, side, &naming, red.plane.frame(), band, tol)?;
+        nest_slit(
+            &mut body,
+            slit,
+            side,
+            &naming,
+            red.plane.frame(),
+            solids,
+            band,
+            tol,
+        )?;
     }
 
     // ---- D6 (M3 PR 6a): honest descriptions on the section boundary,
@@ -2342,7 +2343,7 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
     section_side: &mut SecondaryMap<FaceKey, PlaneSide>,
     naming: &mut SplitNaming,
     plane: geom::Frame<T>,
-    pieces: &super::Pieces,
+    solids: Option<&super::OperandSolids>,
     band: geom_core::Band,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
@@ -2361,8 +2362,7 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
             }
         }
         let side_plane = section_loops::section_frame(plane, side);
-        let separate = |a, b| pieces.separate(body, a, b);
-        let nesting = section_loops::nest(body, outlines, holes, side_plane, band, &separate)
+        let nesting = section_loops::nest(body, outlines, holes, side_plane, band, solids)
             .map_err(|fault| match fault {
                 section_loops::NestFault::Torn(key) => {
                     SplitFinishError::Desync(FinishDesync::Unresolved(key))
@@ -2460,11 +2460,12 @@ fn ring_into<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// A face's region is its outline less its rings, every hole of the
 /// section among them ([`nest_hole_sections`]). So the holder is the
-/// innermost outline holding the vertex, none of whose rings holds it.
-/// Section loops are disjoint, so one loop
-/// lies inside another exactly when a vertex of it does. A slit lies on
-/// edges its side's material wraps round, so it lies in some section
-/// region, clear of every loop.
+/// innermost outline holding the vertex, none of whose rings holds it,
+/// among the outlines that may hold the slit at all: those of the slit's
+/// own operand solid ([`section_loops::may_hold`]). Those loops are
+/// disjoint, so one lies inside another exactly when a vertex of it
+/// does. A slit lies on edges its side's material wraps round, so it
+/// lies in some region of its own piece's section, clear of every loop.
 ///
 /// # Errors
 ///
@@ -2482,6 +2483,7 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
     side: PlaneSide,
     naming: &SplitNaming,
     plane: geom::Frame<T>,
+    solids: Option<&super::OperandSolids>,
     band: geom_core::Band,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
@@ -2507,6 +2509,11 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
         let data = body
             .get_face(face)
             .ok_or(unresolved(EntityId::Face(face)))?;
+        if !section_loops::may_hold(body, solids, data.outer, slit_loop).map_err(
+            |section_loops::Torn(key)| SplitFinishError::Desync(FinishDesync::Unresolved(key)),
+        )? {
+            continue;
+        }
         match read(data.outer, q)? {
             LoopContainment::Out => continue,
             LoopContainment::OnBoundary => return unplaced(false),
@@ -4270,7 +4277,7 @@ mod parted_on_the_cut {
             tol,
         );
         let (above, below, mut naming, ..) =
-            super::super::split_direct(&operand, &plane, &super::super::Pieces::default(), tol)
+            super::super::split_direct(&operand, &plane, None, tol)
                 .unwrap()
                 .into_parts();
         let body = |p: RawPart<f64>| match p {
