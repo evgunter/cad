@@ -890,11 +890,12 @@ impl ViewerBehavior<'_> {
             )
             .size()
             .x;
-        let room = ui.available_width() - LABEL_FIELD_MARGIN.sum().x;
         let response = ui
             .add(
                 edit.hint_text(egui::RichText::new(name).heading())
-                    .desired_width((written + 1.0).min(room).max(LABEL_FIELD_WIDTH)),
+                    .desired_width(
+                        (written.ceil() + LABEL_FIELD_MARGIN.sum().x + 1.0).max(LABEL_FIELD_WIDTH),
+                    ),
             )
             .on_hover_text(hover);
         if response.changed() {

@@ -198,6 +198,7 @@ impl crate::app::ViewerBehavior<'_> {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
     use super::{GAP, place};
     use eframe::egui::{Rect, Vec2, pos2, vec2};

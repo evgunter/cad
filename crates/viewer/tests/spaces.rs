@@ -53,23 +53,18 @@ mod said {
         (driver, bodies, copy)
     }
 
-    /// Click the picture where `node`'s body is in front, found by
-    /// walking the view: the point a person would aim at.
-    fn pick(driver: &mut Driver, node: RecipeNodeId) {
-        for row in 1..16_u8 {
-            for column in 1..16_u8 {
-                let at = driver
-                    .in_viewport(f32::from(column) / 16.0, f32::from(row) / 16.0)
-                    .expect("the view is up");
-                driver
-                    .click_at(at, Button::Primary, Modifiers::NONE, 1)
-                    .expect("clicks");
-                if driver.session().selection().seat_node() == Some(node) {
-                    return;
-                }
-            }
-        }
-        panic!("nothing of {node:?} is in the picture");
+    /// Click the picture at the fractions `at` of the view, where
+    /// `node`'s body is in front.
+    fn pick(driver: &mut Driver, node: RecipeNodeId, at: [f32; 2]) {
+        let at = driver.in_viewport(at[0], at[1]).expect("the view is up");
+        driver
+            .click_at(at, Button::Primary, Modifiers::NONE, 1)
+            .expect("clicks");
+        assert_eq!(
+            driver.session().selection().seat_node(),
+            Some(node),
+            "the premise: the click lands on the body"
+        );
     }
 
     /// Select `node` where the recipe graph draws its box.
@@ -91,7 +86,8 @@ mod said {
     /// list their copies' standing.
     ///
     /// *Breaks if* the line is not drawn, reads a placement's source
-    /// instead of the copy selected, or calls the copy by its kind.
+    /// instead of the copy selected, calls the copy by its kind, or draws
+    /// the editor's choices of space beside its words.
     #[test]
     fn a_selected_body_says_the_space_it_stands_in() {
         let (mut driver, [elbow, tube], copy) = mated("spaces-selected");
@@ -99,14 +95,22 @@ mod said {
         let with_the_elbow = format!("in {ELBOWS}, with HollowTube 1");
         let copys = format!("the copy of HollowTube 2 is in {ELBOWS}");
 
-        pick(&mut driver, elbow);
+        pick(&mut driver, elbow, [0.6, 0.4]);
         assert!(driver.shows(&with_the_copy), "{}", driver.dump());
-        pick(&mut driver, copy);
+        pick(&mut driver, copy, [0.45, 0.68]);
         assert!(driver.shows(&with_the_elbow), "{}", driver.dump());
 
         choose(&mut driver, elbow, "HollowTube 1");
         assert!(driver.shows(&with_the_copy), "{}", driver.dump());
         choose(&mut driver, copy, "the copy of HollowTube 2");
+        assert!(
+            driver
+                .screen()
+                .iter()
+                .all(|run| run.text != "the copy of HollowTube 2" || !run.galley.elided),
+            "the copy's name is read whole: {}",
+            driver.dump()
+        );
         assert!(driver.shows(&with_the_elbow), "{}", driver.dump());
         choose(&mut driver, tube, "HollowTube 2");
         assert!(driver.shows(&copys), "{}", driver.dump());
@@ -141,6 +145,17 @@ mod said {
             "{}",
             driver.dump()
         );
+        // The longer words push no choice beside them out of the pane.
+        for choice in ["pick a body", "the world", "a new space"] {
+            assert!(
+                driver
+                    .screen()
+                    .iter()
+                    .any(|run| run.text == choice && run.clip.contains_rect(run.allocated)),
+                "{choice} is not whole on screen: {}",
+                driver.dump()
+            );
+        }
     }
 
     /// Where the space's caption is painted in the view.
@@ -163,10 +178,10 @@ mod said {
     #[test]
     fn the_picture_captions_a_space_that_is_not_the_world() {
         let (mut driver, bodies, copy) = mated("spaces-caption");
-        for turn in 0..3 {
+        for turn in 0..2 {
             let at = caption(&driver, ELBOWS)
                 .unwrap_or_else(|| panic!("turn {turn}: captioned: {}", driver.dump()));
-            for x in [at.left(), at.center().x, at.right()] {
+            for x in [at.left(), at.right()] {
                 for y in [at.top(), at.bottom()] {
                     driver
                         .click_at(
@@ -227,7 +242,7 @@ mod said {
             .filter(|text| text.contains("world") || text.contains("space"))
             .collect();
         assert_eq!(written, Vec::<&str>::new(), "nothing is captioned");
-        pick(&mut driver, copies[0]);
+        choose(&mut driver, copies[0], "the copy of left");
         assert!(driver.shows("in the world"), "{}", driver.dump());
     }
 

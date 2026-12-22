@@ -1363,11 +1363,15 @@ impl ViewerBehavior<'_> {
         if let Some(target) = tool.target() {
             let doc = self.session.committed_doc();
             let loaded = tool.loaded_target().cloned();
-            ui.horizontal(|ui| {
+            // The words are a line of their own, so a long name leaves the
+            // choices inside the pane.
+            super::hold::block(ui, "place into", |ui| {
                 ui.label(format!(
                     "into: {}",
                     crate::placement::said_target(doc, target)
                 ));
+            });
+            ui.horizontal(|ui| {
                 let picking = tool.picking_target();
                 if ui
                     .selectable_label(picking, "pick a body")
