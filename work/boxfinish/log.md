@@ -4988,6 +4988,12 @@ Both sessions are archived.
 - The review met two `coincidence_door` slow rows red with the PR's changes switched off. The fix pass checks them on main and files them if unnamed.
 - Fix list: `probe/briefs/fix-same-side-overlap-undecided.md` @ `66c541f5ca`. The reviewer holds for the delta read.
 
+**2026-12-22 01:55Z — PR 9719 lands.** I read the last pass at d348f89a75.
+- The plate row now holds the read door's enclosure of the sum through a test-only door (`volume_role_door_reading`), with each box's outcome pinned at three ε. Both bracket mutants red it.
+- `Round::own_sum` is factored out of `certify` with the same logic. `Rederived`'s unreachable arm states its reason (DESIGN row 4).
+- D3 filed on QUAD: `the-honesty-pad-widens-to-nearest-so-its-bracket-can-end-inside-the-sum` (P3).
+- The slow set's red is main's endpoint census drift, held on EMBED's `main-red-the-endpoint-census-reads-injective-at-450-and-185-and-sym-rs-unlisted`, plus `along.rs` (2, 2). Annotated on the PR.
+- Both rows were closed on the branch. No experiment row: Opus reviews during the Fable outage, clause 12.
 **2026-12-21 20:25Z — PR 9698 lands.**
 - Delta read by -4 at 2e052a2300: APPROVE, no MAJOR or MINOR. Every mutant (A, B, C, M3) reds its rows; the refactor is behaviour-preserving.
 - Its NOTE: mutant C (`uncovered` zeroed) is caught only by an Interval row in the slow set, so the nightly catches it and the PR gate does not. That gap predates this pass and was accepted.
@@ -4998,3 +5004,7 @@ Both sessions are archived.
 - No plane check was restored, with the reason stated: a touch's offset from the plane can pass k·ε through its cell's own offset with nothing wrong.
 - The row and the claimed CENSUSREAD row are closed.
 - No experiment row: Opus review during the Fable outage, clause 12.
+
+**2026-12-22 01:20Z — PR 9731 lands.** I read the shortened texts at 2e0c43dbb7: they keep the cause and the recourse, and closure is green.
+- The slow set's two reds are main's, held by GREEN and annotated on the PR.
+- Row closed. No experiment row: Opus review during the Fable outage, clause 12.

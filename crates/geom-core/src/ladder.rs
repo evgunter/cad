@@ -2290,4 +2290,73 @@ mod tests {
             "the covered reading is superseded: {escalations:?}"
         );
     }
+
+    /// **An undecided reading reaches the band's edge on the side its end
+    /// stands at or past** ([`Indeterminate::edge_reach`]). A point in the
+    /// sliver band, an enclosure inside it, and one straddling zero inside
+    /// both edges reach neither; an enclosure ending on the edge, one past
+    /// it on one side, a box past both, and a poisoned reading reach what
+    /// they touch. The straddle of zero is where inside parts from
+    /// [`super::in_band`]. Red if the verdict reads the subdivision
+    /// question, reads the edge as inside, or reads one side for both.
+    #[test]
+    fn an_undecided_reading_reaches_the_edge_its_end_stands_at() {
+        use crate::{Decide, EdgeReach, Interval};
+        let band = band();
+        let undecided = |x: Interval| x.sign_within(band).expect_err("undecided");
+        let (e, mid) = (band.escalate(), 0.5 * (band.zero() + band.escalate()));
+        let reach = |below, above| EdgeReach { below, above };
+        let cases = [
+            (
+                "a point in the sliver band",
+                5e-9_f64.sign_within(band).expect_err("in the sliver band"),
+                reach(false, false),
+                true,
+            ),
+            (
+                "an enclosure inside the sliver band",
+                undecided(Interval::from_bounds(2e-9, mid)),
+                reach(false, false),
+                true,
+            ),
+            (
+                "an enclosure straddling zero inside both edges",
+                undecided(Interval::from_bounds(-mid, mid)),
+                reach(false, false),
+                false,
+            ),
+            (
+                "an enclosure ending on the upper edge",
+                undecided(Interval::from_bounds(-mid, e)),
+                reach(false, true),
+                false,
+            ),
+            (
+                "an enclosure past the lower edge alone",
+                undecided(Interval::from_bounds(-3.0 * e, 0.5 * e)),
+                reach(true, false),
+                false,
+            ),
+            (
+                "a box past both edges",
+                undecided(Interval::from_bounds(-1e-3, 1e-3)),
+                reach(true, true),
+                false,
+            ),
+            (
+                "a poisoned reading",
+                f64::NAN.sign_within(band).expect_err("poison"),
+                reach(true, true),
+                false,
+            ),
+        ];
+        for (label, diag, edges, subdivision) in cases {
+            assert_eq!(diag.edge_reach(), edges, "{label}: the edges reached");
+            assert_eq!(
+                super::in_band(&diag),
+                subdivision,
+                "{label}: in band for subdivision"
+            );
+        }
+    }
 }
