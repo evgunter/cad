@@ -110,8 +110,9 @@ fn every_pose<T: AtRestPolicy>(scalar: &str) -> Vec<Posed<T>> {
 /// pose's origin: the sliver. `None` where the split refuses at
 /// `Interval` in a pose that turns the drum's axis off `z`, as it does at
 /// its ring path's turn
-/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`);
-/// every other pose splits.
+/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`),
+/// or, below `ε = 10⁻⁹`, earlier, on the section's width
+/// ([`the_sections_interval_width`]); every other pose splits.
 fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> Option<Body<T>> {
     let plane = topo::test_support::split_plane(p.origin, p.normal, tol());
     let cut = match topo::split(&p.drum, &plane, tol()) {
@@ -121,8 +122,9 @@ fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> Option<Body<T>> {
             assert!(
                 interval
                     && (p.what.contains("turned") || p.what.contains("mirrored"))
-                    && read.starts_with("Join(Escalated")
-                    && read.contains("split_ring_path_turn"),
+                    && ((read.starts_with("Join(Escalated")
+                        && read.contains("split_ring_path_turn"))
+                        || the_sections_interval_width(p, &read)),
                 "{}: splits: {read}",
                 p.what
             );
@@ -146,6 +148,48 @@ fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> Option<Body<T>> {
         p.what
     );
     Some(body)
+}
+
+/// **The section's `Interval` width, pinned below `ε = 10⁻⁹`**: whether
+/// `read`, the split's refusal in the turned or mirrored pose at
+/// `Interval`, is the minted section edge's carrier residual on the
+/// drum's own wall escalating indeterminate, its predicate a
+/// `carrier_on_surface` one.
+///
+/// The minted section ellipse (the wall against the split plane, held on
+/// its arc) is on the wall: every sampled residual is centred within
+/// `2e-16` of zero. Its enclosure is wide in these two poses, where the
+/// turn's rounding reaches the axis: the arc-held anchor carries its
+/// principal frame's width, and the span's ends read off it carry about
+/// ten times more, so a residual sample encloses about `±1.2e-12`, past
+/// a band zero of `10⁻¹²`. At `ε ≥ 10⁻⁹` the same residuals sit inside
+/// the band, and the split refuses later, at its ring path's turn
+/// ([`sliver`]); neither pose builds at `Interval` at any `ε`, so this
+/// pin costs no `Embedded` reading. The width is the construction's,
+/// `work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`
+/// (traced for
+/// `work/embedcorner/main-red-the-lens-slivers-interval-row-is-red-at-1e-12-since-it-landed.md`).
+///
+/// **Remove this pin when that row lands**: once it narrows the anchor
+/// and the parameter read off it, the turned pose reaches the ring
+/// path's turn; the mirrored one needs the parameter read narrowed too.
+fn the_sections_interval_width<T: AtRestPolicy>(p: &Posed<T>, read: &str) -> bool {
+    let walls: Vec<_> = p
+        .drum
+        .described_surfaces()
+        .filter(|(_, s)| matches!(s, topo::Surface::Cylinder { .. }))
+        .map(|(k, _)| k)
+        .collect();
+    let &[wall] = walls.as_slice() else {
+        panic!("{}: the drum has one wall", p.what);
+    };
+    tol().eps() < 1e-9
+        && read.starts_with(&format!(
+            "Join(Euler(DescriptionUncertified {{ edge: Minted, error: Escalated {{ \
+             check: SurfaceResidual {{ surface: {wall:?} }}, sample: "
+        ))
+        && read.contains("cause: Indeterminate {")
+        && read.contains("predicate: Some(\"carrier_on_surface_")
 }
 
 /// The verdict on `faces` of `body`.

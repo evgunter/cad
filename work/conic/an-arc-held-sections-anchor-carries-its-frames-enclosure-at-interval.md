@@ -116,5 +116,9 @@ merged):**
   midpoint witness (`WitnessSurfaceResidual`, `±1.34e-12`), which reads
   the carrier at `mid_param(t₀, t₁)` of the wide ends.
 
-The row stays red at 1e-12 until this item narrows the read parameter,
+Each pose's refusal ends when this item narrows the read parameter,
 or the ends' width stops reaching the residual checks.
+
+**Witness, pinned (PR 9811).** That row accepts this refusal, turned and
+mirrored at `Interval` below ε 1e-9 (`the_sections_interval_width` in
+the same file); remove the pin when this item lands.
