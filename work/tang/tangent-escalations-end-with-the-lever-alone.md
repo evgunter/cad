@@ -2,11 +2,10 @@
 id: tangent-escalations-end-with-the-lever-alone
 kind: issue
 title: chord_join's and split_edge's tangent escalations end through diag.ending, offering a tolerance arm for an angle decision
-status: parked
+status: open
 opened: 2026-10-12
 priority: P3
 cost: E
-blocked_on: [4766]
 ---
 
 
@@ -35,3 +34,9 @@ row is parked on it. When it lands, sweep the shape: every
 (through `split_lever_ending`) and the sweep and blend sliver arms. Put the
 hit list and its dispositions in the PR.
 
+## Un-parked (2026-12-22)
+
+PR 4766 merged on 2026-10-13. Read on main: the two `euler` arms are gone,
+and `chord_join.rs`'s `TangentChordEscalated` and `TangentChordBendEscalated`
+(`:1131`, `:1148`) still end through `diag.ending(JOIN_RECOURSE)`. Those two
+and the sweep the ruling asks for are what is left.
