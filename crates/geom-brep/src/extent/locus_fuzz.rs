@@ -1,7 +1,7 @@
 //! **A pieced locus reads each station as its pieces' covers do**:
 //! over random carriers (spiric ovals near and at the tube's self-touch,
-//! rational splines, periodic loops as built and run back), each read whole whatever the
-//! edge's span, so a span drawn on it (a whole turn, past it, across
+//! rational splines, periodic loops as built and run back), each read
+//! whole whatever the edge's span, so a span drawn on it (a whole turn, past it, across
 //! zero, a point, reversed) only places two of the stations, the run
 //! [`BoundaryStations::run_from_edge`] reads from one station is
 //! the one [`BoundaryStations::run_from_edge_by_covers`] reads against

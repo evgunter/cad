@@ -2672,9 +2672,9 @@ impl<T: SpanLocate> Locus<T> {
     ///
     /// A line and a circle are read about themselves, exactly, and an
     /// ellipse against itself, from below. A spiric oval is pieced over
-    /// one turn of its parameter, a clamped spline over its domain as held, and a
-    /// periodic one over its base turn, whose ends are held points: any
-    /// one period is the whole loop.
+    /// one turn of its parameter, a clamped spline over its domain as
+    /// held, and a periodic one over its base turn, whose ends are held
+    /// points: any one period is the whole loop.
     fn of(carrier: &Curve3<T>) -> Self {
         let pieced = |over: (T, T)| Self::Pieces {
             over,

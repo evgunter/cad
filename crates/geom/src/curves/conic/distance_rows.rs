@@ -107,6 +107,28 @@ fn a_point_between_a_long_ellipses_sides_reads_its_distance() {
     }
 }
 
+/// **A point just inside a long ellipse's tip and off its axis reads its
+/// distance**: the multiplier climbs to it from zero in steps that start
+/// small, and too few of them read an eighth.
+#[test]
+fn a_point_just_inside_a_long_tip_reads_its_distance() {
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    for (b, x, y) in [
+        (33.928_505, -0.062_723_7, 33.689_648_7),
+        (197.627_367, -0.062_723_7, 196.236_073),
+        (16_182.774_85, -0.062_723_7, 16_068.848_28),
+    ] {
+        let e = Ellipse::new(frame, Size::fixture(1.0), Size::fixture(b));
+        let p = Point3::new(x, y, 0.0);
+        let truth = least(|s| e.point_at(s).distance(p), (0.0, f64::tau()), 20_000);
+        let read = e.distance_below(p);
+        assert!(
+            read > 0.99 * truth && read <= truth * (1.0 + 1e-9),
+            "1 by {b}: {read} against {truth}"
+        );
+    }
+}
+
 /// **Never past the distance, never under the gauge, and within a tenth
 /// of the distance at an ordinary width**: round, wide and thin ellipses,
 /// each from points on, beside, inside, outside and far off it and off

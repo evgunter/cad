@@ -1578,8 +1578,10 @@ impl<T: Real> Conic<T> for Circle<T> {
 /// multiplier, of the least semi-axis squared: `2⁻²⁰`.
 const FOOT_GAP: f64 = 1.0 / 1_048_576.0;
 
-/// The Newton steps [`Ellipse::distance_below`] takes.
-const FOOT_STEPS: u32 = 4;
+/// The Newton steps [`Ellipse::distance_below`] takes: four leave a point
+/// just inside the tip of an ellipse thirty times longer than wide an
+/// eighth of its distance, and eight read it.
+const FOOT_STEPS: u32 = 8;
 
 /// **An ellipse's stored placement as its walk reads it**
 /// ([`Ellipse::stored`]).
