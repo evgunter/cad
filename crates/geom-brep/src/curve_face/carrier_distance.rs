@@ -527,7 +527,6 @@ pub fn run_within_reading<T: Decide>(
     run: (T, T),
     band: Band,
 ) -> RunReading {
-    let run = super::ascending(run);
     // The run's two ends, read first. An end decided off the surface makes
     // the run off, whatever its middles read. An end decided within the
     // zero reads the run three ways on its pieces. An end in the band's
@@ -536,8 +535,11 @@ pub fn run_within_reading<T: Decide>(
     // What an end in the gap is owed is the open half of
     // `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md`,
     // and this reading leaves it open.
+    // The reading is the same in either order. The end handed second is
+    // read first: the end rule hands `(root, end)`, and a root stands on
+    // the surface, so the span's end is the one that decides a run off.
     let mut an_end_in_the_gap = false;
-    for end in [run.0, run.1] {
+    for end in [run.1, run.0] {
         if let Some((dist, _)) = dist(carrier.eval(end)) {
             match end_at(dist, band) {
                 RunReading::Off => return RunReading::Off,
@@ -546,6 +548,7 @@ pub fn run_within_reading<T: Decide>(
             }
         }
     }
+    let run = super::ascending(run);
     let speed = geom::carrier_speed::speed_between(carrier, run.0, run.1).1;
     let bend = geom::carrier_speed::curvature_hi_over(carrier, run);
     let mut in_the_gap = None;
