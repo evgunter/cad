@@ -472,9 +472,9 @@ pub fn run_on_curve<T: Decide>(
 /// is the same expression in round-to-nearest, not a bound at extreme
 /// weights, and the run's certificate is as good as it.
 ///
-/// A piece whose own middle is not decided on the surface
-/// (`curve_face_end_run_at`) answers `false` at once: the run holds a
-/// point the band does not read on. A piece neither bound certifies is
+/// A run a piece's middle of which is not decided on the surface
+/// (`curve_face_end_run_at`) answers `false`: the run holds a point the
+/// band does not read on. A piece neither bound certifies is
 /// halved, and a run not certified within [`RUN_BUDGET`] pieces answers
 /// `false`. So `true` is a certificate and `false` is not one: a run that
 /// is on the surface throughout may still read `false`, where its
@@ -504,11 +504,15 @@ pub fn run_within<T: Decide>(
 ///   the issue named at that arm, which this reading leaves open.
 ///
 /// On the pieces:
-/// - a run a piece's middle of which is decided off is [`RunReading::Off`];
-/// - one a piece's middle of which reads in the band's gap is
-///   [`RunReading::Uncertified`] with that reading's diagnosis, and one
-///   with a point that has no distance is [`RunReading::Uncertified`]
+/// - a run a piece's middle of which is decided off is [`RunReading::Off`],
+///   wherever in the run that piece lies: a piece whose middle reads in
+///   the band's gap is halved and the walk goes on, since one point
+///   decided off answers the run however its other points read;
+/// - one with a point that has no distance is [`RunReading::Uncertified`]
 ///   with none;
+/// - one a piece's middle of which reads in the band's gap, and no piece
+///   of which the walk read off, is [`RunReading::Uncertified`] with the
+///   first such reading's diagnosis;
 /// - a run whose every middle read within the band's zero but whose
 ///   pieces the budget did not certify is [`RunReading::Uncertified`]
 ///   with none.
@@ -544,6 +548,7 @@ pub fn run_within_reading<T: Decide>(
     }
     let speed = geom::carrier_speed::speed_between(carrier, run.0, run.1).1;
     let bend = geom::carrier_speed::curvature_hi_over(carrier, run);
+    let mut in_the_gap = None;
     let piece = |(a, b): (T, T)| {
         let mid = geom::mid_param(a, b);
         let Some((dist, normal)) = dist(carrier.eval(mid)) else {
@@ -552,7 +557,10 @@ pub fn run_within_reading<T: Decide>(
         match decide("curve_face_end_run_at", Margin::of(dist), band) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => return Step::Stop(RunReading::Off),
-            Err(diag) => return Step::Stop(RunReading::Uncertified(Some(diag))),
+            Err(diag) => {
+                in_the_gap.get_or_insert(diag);
+                return Step::Halve([(a, mid), (mid, b)]);
+            }
         }
         let ell = geom_core::bisect::reach(speed, (a, b));
         let curl = piece_curl(rho, bend, dist, ell, |axis_gap| {
@@ -569,10 +577,11 @@ pub fn run_within_reading<T: Decide>(
     };
     let (walk, record) =
         k_stats::detached(|| bisect_within([run], &mut Budget::new(RUN_BUDGET), piece));
-    let reading = match walk {
-        Ok(None) => RunReading::On,
-        Ok(Some(stop)) => stop,
-        Err(_) => RunReading::Uncertified(None),
+    let reading = match (walk, in_the_gap) {
+        (Ok(Some(stop)), _) => stop,
+        (_, Some(diag)) => RunReading::Uncertified(Some(diag)),
+        (Ok(None), None) => RunReading::On,
+        (Err(_), None) => RunReading::Uncertified(None),
     };
     // An end in the gap: an uncertified run reads as not joined.
     let reading = match reading {

@@ -456,6 +456,52 @@ fn a_run_whose_middle_is_in_the_gap_is_uncertified() {
     );
 }
 
+/// **A run whose first middle stands in the band's gap but which leaves
+/// the surface reads off** (`carrier_distance::run_reading`): a point
+/// decided off answers the run, wherever the walk meets it. The circle of
+/// radius √2 about `(0, 0, 1)` in the `xz` plane against the wall of
+/// radius `1 + 0.9ε`, at ε 1e-9: the run from the carrier's root near
+/// `(−1, 0, 0)` to its point `(1, 0, 2)` holds both ends within the zero,
+/// and its middle lands beside the carrier's crossing near `(1, 0, 0)`,
+/// 1.35ε inside, in the gap. The run passes `(√2, 0, 1)`, 0.41 m off.
+/// The arc from the circle's top to `(1, 0, 2)`, a dome's meridian on a
+/// tube flush within ε, answers.
+#[test]
+fn a_run_reaching_off_past_a_middle_in_the_gap_reads_off() {
+    use super::carrier_distance::{RunReading, run_reading};
+    use core::f64::consts::{FRAC_PI_4, PI};
+    let band = band();
+    let radius = 1.0 + 0.9 * band.zero();
+    let surface = wall(radius);
+    let carrier = Curve3::Circle(geom::Circle::new(
+        geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_y(), Vec3::unit_z()),
+        geom_core::Size::fixture(2.0_f64.sqrt()),
+    ));
+    let off = |t: f64| {
+        let p = carrier.eval(t);
+        p.x.hypot(p.y) - radius
+    };
+    let (end, root) = (FRAC_PI_4, 1.25 * PI + 0.9 * band.zero());
+    let middle = off(0.5 * (end + root));
+    assert!(
+        off(end).abs() <= band.zero() && off(root).abs() <= band.zero(),
+        "both ends within the zero, {:e} and {:e}",
+        off(end),
+        off(root)
+    );
+    assert!(
+        middle.abs() > band.zero() && middle.abs() < band.escalate(),
+        "the run's middle in the gap, {middle:e}"
+    );
+    let reading = run_reading(&surface, &carrier, (root, end), band);
+    assert_eq!(reading, RunReading::Off, "the run reaches 0.41 m off");
+    let (meetings, refused) = read(&carrier, &surface, (0.0, FRAC_PI_4));
+    assert!(
+        !refused,
+        "the meridian against the wall answers: {meetings:?}"
+    );
+}
+
 /// **An end on the surface held by a near root, beside a far root whose
 /// run to it reads in the band's gap, refuses typed** (`cross::
 /// place_by_runs`). The near-Villarceau ellipse on R 10 / r 1, ε 1e-9,
