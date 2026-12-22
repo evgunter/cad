@@ -83,7 +83,33 @@ They pass at ε = 1e-6 and 1e-12 too.
 - At 1e-6, 28 pass, and that elbow test was stopped by the run's time limit.
 - At 1e-12, 26 pass, the elbow test was stopped the same way, and two fail. `a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns` and `a_circle_elbows_pinched_wall_is_embedded` fail there without the prototypes as well (`work/embedwalk/a-tilted-circle-elbows-cap-against-its-wall-refuses-departure-at-1e-12` names the first).
 
+## The mixed derivative on the side line, and the ties kept (probe runs, 2026-12-22; no code kept)
+
+**`n·S_tb` on the collapsed side is zero to rounding in all four pairs.** `n` is the shared arc's unit normal. The enclosure is over the side line, for the whole width of the wall, and `n·S_ttb` is over the half cell beside it. Both are signed along `t` from the apex and `b` from the shared edge.
+
+| Pair | `n·S_tb` on the side line | `n·S_ttb` over the half cell |
+|---|---|---|
+| `2v1 × 4v1` | [−6.2e-16, 8.5e-16] | [0.756, 1.011] |
+| `2v1 × 5v1` | −7.9e-17 | [0.756, 1.011] |
+| `4v1 × 7v1` | [−1.6e-15, 1.4e-15] | [−1.011, −0.756] |
+| `5v1 × 8v1` | 7.2e-17 | [−1.011, −0.756] |
+
+It is not exactly zero, and on two of the pairs it has a sign. The same readings on the full turn and the sub-arc joint stay within 1.9e-15.
+
+**Tier 3 keeps both ties at every pinned vertex, on both faces of each pair.** `T` is the direction the edges leave along.
+
+| Pair, vertex | Tie along `+T` | Tie along `−T` |
+|---|---|---|
+| `2v1 × 7v1` and `2v1 × 8v1`, `3v1` (pinned joint) | `7v1`, `2v1` | `3v1`, `8v1` |
+| `1v1 × 2v1`, `1v1` (full turn) | `1v1`, `8v1` | `11v1`, `4v1` |
+| `1v1 × 2v1`, `3v1` (sub-arc) | `7v1`, `2v1` | `3v1`, `8v1` |
+| `1v1 × 2v1`, `2v1` (sub-arc) | `8v1`, `1v1` | `2v1`, `9v1` |
+
+For the caps, both ties join an edge of one cap to an edge of the other. `tie_between` returns only the first, so a reading of a run through the vertex, which needs both, cannot get them from it.
+
 ## Spec for weighing: order two in the two-face separators
+
+The designers have since weighed this fork, and PR 9753 puts their answer to Ev. Where it differs from what follows, it is the one to build, once Ev has answered.
 
 Nothing here is built, and nothing is to be built before the ruling.
 
