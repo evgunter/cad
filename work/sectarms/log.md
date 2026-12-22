@@ -1730,3 +1730,20 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - drop the carry fallback, which has no row that can go red, and file an item with the argument instead;
   - then run the mutations, the rows at three ε, the gates and the 1e-12 walk.
   Brief `fix-9744-r4.md`.
+
+- **~07:40Z — 9744 r4 hand-back; re-review dispatched.** Head 5f01aac11c2. Changes:
+  - The WIP branch is merged in (0b3f37e01ac), and the carry fallback is removed on top of it.
+  - Item filed: `a-run-window-could-refuse-a-carry-a-span-window-would-pass`.
+  - New test-only `chart_proves` probe. Every kernel-made certificate across the 113 `spline_implicit` rows proves.
+  - Hand-built fixtures made real: the cells row's pads are now 0.4 rung; one knot in `two_arcs_ending_at_different_nodes` moved from 0.9 to 0.95.
+  - The ladder row also checks its certificate through the accounting pass. Its line went from 500 to 200 spans for the time bar.
+
+  Results:
+  - Mutations go red.
+  - Rows: 597/597 at default ε and at 1e-12. At 1e-6, 596/597; the one red is N4, which is red on main too.
+  - 1e-12 walk: the ladder fallback fires 0 times and stdout is identical. Teapot 704 s, on a box running about 1.4× slow.
+  - Hosted CI is green except `closure tests`: the `north_star_audit` row fails over `demos/tour/src/assembly.rs`. The implementer attributes it to main's 20cf8ac2558 (PR 9740), which the re-review is to verify.
+
+  Deleting the WIP branch on origin was refused through the proxy (push and REST both). Left for Ev; not worked around.
+
+  The focused Fable re-review is dispatched (brief `rereview-9744.md`).
