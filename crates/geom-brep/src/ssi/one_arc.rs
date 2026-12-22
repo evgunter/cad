@@ -1757,11 +1757,16 @@ mod tests {
     /// The probe's windows with their `e⊥`, for a straight pcurve along
     /// `v`: `e⊥ = (−1, 0)`.
     fn windows(pc: &NurbsCurve2<f64>, pad: (f64, f64)) -> Vec<(super::ChartWindow, (f64, f64))> {
-        chart_tube(pc, pad, [None, None])
-            .unwrap()
-            .into_iter()
-            .map(|w| (w, (-1.0, 0.0)))
-            .collect()
+        chart_tube(
+            pc,
+            pad,
+            [None, None],
+            super::super::certify::ChartLayout::Runs,
+        )
+        .unwrap()
+        .into_iter()
+        .map(|w| (w, (-1.0, 0.0)))
+        .collect()
     }
 
     /// **The count is two, not "some" or "at least two".** The fold's
@@ -2633,7 +2638,13 @@ mod tests {
         pts: &[(f64, f64)],
         pad: f64,
     ) -> Vec<(super::ChartWindow, (f64, f64))> {
-        let windows = chart_tube(pc, (pad, pad), [None, None]).unwrap();
+        let windows = chart_tube(
+            pc,
+            (pad, pad),
+            [None, None],
+            super::super::certify::ChartLayout::Runs,
+        )
+        .unwrap();
         // One window per segment: a pad that let spans hull would pair
         // a run with its first segment's direction.
         assert_eq!(

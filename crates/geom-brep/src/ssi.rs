@@ -140,8 +140,8 @@ pub use boundary::{
     BoundaryChart, BoundaryPoint, ChartCorner, ChartEnd, ChartSide, SsiBoundaryContact,
 };
 pub use certify::{
-    CoverStop, CubeNode, NarrowRung, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS, SSI_HULL_WORK,
-    SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
+    ChartLayout, CoverStop, CubeNode, NarrowRung, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS,
+    SSI_HULL_WORK, SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
 };
 pub use crossing::CrossingRefusal;
 pub use ends::NODE_GRADE_LEVELS;
@@ -2797,13 +2797,14 @@ fn branch_chart_tubes(branch: &SsiBranch) -> Vec<UvRect> {
             pad_u,
             pad_v,
             nodes,
+            layout,
             ..
         },
     ) = (&branch.pcurve_b, branch.certificate.tube)
     else {
         return Vec::new();
     };
-    certify::chart_tube(pc, (pad_u, pad_v), nodes)
+    certify::chart_tube(pc, (pad_u, pad_v), nodes, layout)
         .into_iter()
         .flatten()
         .map(|w| w.rect)

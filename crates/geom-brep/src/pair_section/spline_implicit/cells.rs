@@ -354,6 +354,7 @@ impl<'a> Enclosure<'a> {
                 pad_v,
                 rung,
                 nodes,
+                layout,
             },
             Some(pcurve),
         ) = (b.certificate.tube, b.pcurve_b.as_ref())
@@ -377,7 +378,7 @@ impl<'a> Enclosure<'a> {
                 "a spline × implicit arc's node ends are not its certificate's node boxes",
             ));
         }
-        let windows = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes)
+        let windows = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout)
             .ok_or_else(|| unread(LoopTubeRefusal::Uncertified))?;
         let (reader, witness) = Reader::new(b, carrier, net, partner, (rung, (pad_u, pad_v)), band);
         let domain = reader.boxes.domain();
