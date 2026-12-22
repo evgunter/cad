@@ -704,10 +704,10 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
 /// which make their read points from the one lever handed in
 /// ([`crate::certify`]'s residual × NURBS lane and its tube,
 /// `edge_nurbs`, and `topo`'s `replace_face::corner_arm` into the
-/// spline section lane: `work/oneround/spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter.md`),
+/// spline section lane: `work/lever/spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter.md`),
 /// and [`crate::conic_bend`]'s departure, whose bound packs a direction
 /// with its lever
-/// (`work/oneround/sector-bounds-pack-a-direction-and-its-lever-into-one-vector.md`).
+/// (`work/lever/sector-bounds-pack-a-direction-and-its-lever-into-one-vector.md`).
 ///
 /// A reading of a whole-edge datum that acts on its Zero and only
 /// refuses on a definite sign levers at [`edge_extent_sup`]: an arm
@@ -1163,7 +1163,7 @@ impl<T: Real> EdgeReach<T> {
     /// reach placed at their point ([`crate::sector_shape::CornerArm`] and
     /// the wedge doors) and do not come through here; a reader that builds
     /// one here instead is a seam, and names itself as one
-    /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
+    /// (`work/lever/the-bound-side-reading-takes-the-departure-record.md`).
     #[must_use]
     pub fn outside_the_arm(self) -> LeverBounds<T> {
         self.bounds
@@ -1472,7 +1472,7 @@ impl<T: SpanLocate> EdgeReach<T> {
     /// caller's: a turn out of `vertex` along the edge's tangent stands
     /// off by the turn times this length only where the edge runs
     /// straight out of `vertex`, a line edge leaving it
-    /// (`crates/geom-core/README.md`, "Float rounding").
+    /// (`crates/geom-core/README.md`, "Levers and extents").
     #[must_use]
     pub fn of_edge(
         carrier: &Curve3<T>,
@@ -2282,7 +2282,7 @@ impl<T: Real> Reach<T> {
     /// **The pivot on the line `axis` the reach is read at**: the origin
     /// of the tilt bound its lever meters, not a claim about the region,
     /// so any point of the axis is sound provided the datum and its
-    /// lever are read at it (`geom-core`'s README, "Float rounding").
+    /// lever are read at it (`geom-core`'s README, "Levers and extents").
     ///
     /// - [`Self::Face`]: the foot of its own `at`, which its measures are
     ///   read from.

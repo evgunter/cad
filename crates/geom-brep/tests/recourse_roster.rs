@@ -62,6 +62,10 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("NODE_RAY_SENSE"),
     NameCarrier::Const("ON_PARTNER"),
     NameCarrier::Const("OFF_PARTNER"),
+    // A cone pair's crossing tangency's turn and side
+    // (`pair_section/cones.rs`), each a `const` its `decide` call names.
+    NameCarrier::Const("CROSSING_TURN"),
+    NameCarrier::Const("CROSSING_SIDE"),
     // The closed decision types' name tables (`fn name/floor/straddle/
     // row/predicate`), read as the census reads them. A type whose
     // `fn name` spells a label (`PcurveKind`, `SsiLimb`, `FloorKind`) is
