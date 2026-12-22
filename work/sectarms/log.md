@@ -1769,3 +1769,9 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
     - N2: two loose sentences in the item.
   - Closure red confirmed as main's (PR 9740); filed as `work/green/north-star-audit-red-on-pose-name.md`.
   - Ruling: fix before merging. The next nightly is ~05:24Z, so waiting costs no latency. The r5 brief `fix-9744-r5.md` goes to the same implementer lane, resumed.
+
+- **~11:22Z — bisect so far: teapot wall 3's 1e-6 red is 7537's.**
+  - Green at 7537^1 (4f591e06f66, 845 s).
+  - Red at the 7537 merge (15aa795a0c6, 169 s), with an identical margin of 4.7796e-6. SECTARMS owns the fix.
+  - The cut-plate row is already red at 7537^1, so it is not ours; that bisect is continuing.
+  - Pending from the lane: 9744's verdict on wall 3, and the mechanism.
