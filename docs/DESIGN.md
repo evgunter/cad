@@ -642,7 +642,8 @@ lever arm (d = r·θ), so a fixed εₐ would privilege a hidden length
 scale. **An angle is metered in whatever way is required to make all
 geometry correct to within ε**: every angular predicate uses θ = ε/r
 with its lever arm a `Lever` from one of its sources (`crates/geom-core/README.md`, "Float rounding"), the reach at which the
-angle displaces the geometry it governs — 1/κ_rel for tangency, the
+angle displaces the geometry it governs — 1/κ_rel for tangency,
+capped by the narrower face's run across the edge, the
 distance of each face's own points from the other's carrier for
 parallelism, the session-box extent as the conservative universal arm
 only where no such geometry is in hand. ε ≈ 1e-9 m gives micron-to-kilometer coverage with ~4 orders of
@@ -954,9 +955,24 @@ tiers".
      both sides of (a seam, or a wrap edge: the seam that ends at a
      chart singularity) bounds nothing on the surface, so the face's
      **surface boundary** is its loops with those edges dropped; an
-     empty one is the whole surface. Its cycles are simple and
-     disjoint, each lies on the face's side of every other, and an
-     open surface's ends lie off the face. Whether a point lies in a
+     empty one is the whole surface. The face covers no point of its
+     surface twice: its surface boundary's cycles bound the region
+     once. Where a cycle meets itself other than at the vertex joining
+     two consecutive edges, the parts of the face beside the meeting
+     (its sectors there) either lie apart, a **touch**, or two of them
+     overlap, a **crossing**. Tier 3 refuses a crossing, and where it
+     reads a meeting but cannot read its sectors it refuses,
+     undecided. A touch is the solid meeting itself, and so is a tie
+     (below): tier 3 finds it, hands it to the gate and keeps no fact
+     of it, today as it hands on a coincidence. The gate reads the tie
+     that states the touch, a shared point key or a contact record,
+     and nothing else. Tier 3 never passes as apart two parts of the
+     boundary it cannot read, and states no distance between parts
+     that do not meet: that is the embedding question's (below).
+     Today's means: tier 3 refuses, as undecided, two parts that share
+     nothing where it cannot decide whether they meet. Two cycles of
+     one face do not meet; each lies on the face's side of every
+     other, and an open surface's ends lie off the face. Whether a point lies in a
      face has one reading, the point-in-face doors' (on the face's
      edge curves), and tier 3 asks those doors what they presume. A
      reader in the chart's own coordinates (measurement in a lifted
