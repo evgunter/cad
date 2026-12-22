@@ -5215,7 +5215,7 @@ fn ef_cells_or_refusal<T: geom_brep::ScalarLanes>(
 /// already have met the other material, and the reading could decide a
 /// touch the geometry leaves in band. There the touch analysis answers,
 /// at its own scale. How two planes part near tangency over the sheets'
-/// own runs is open (`work/oneround/unsourced-levers-await-a-source.md`).
+/// own runs is open (`work/lever/unsourced-levers-await-a-source.md`).
 /// A ruled wall is read by its tangent, levered at the edge's length,
 /// which says nothing of where its arc bends back; arm 2 refuses it
 /// (`crates/topo/README.md`, C2's exclusion step).
