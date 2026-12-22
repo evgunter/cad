@@ -191,6 +191,12 @@ fn a0_alone() -> SymRules {
 /// The reader then asks each piece's touch before its crossing, so a
 /// cover that only touches never reads a spline face's arm: one touch
 /// more per crossing read, 440/577 → 440/601.
+/// Then the extrude finishes its slab at the box scalar as at `f64`, and
+/// logs that finish at its own node: one leaf decides the finish's 349
+/// symbolic and 606 numeric beside the build's, 440/601 → 789/1207, with
+/// the read door open. With it shut the finish leaves a reading undecided
+/// over the root box and the drive splits to eight leaves, so the door is
+/// the one shipped rule the slab needs, and it is in the plain side here.
 #[test]
 fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     use crate::m10_3_driver_interval::slab;
@@ -212,7 +218,11 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
         .expect("the slab builds")
         .serialize()
     };
-    let (shipped, plain) = (run(SymRules::shipped()), run(SymRules::none()));
+    let door = SymRules {
+        read_door: true,
+        ..SymRules::none()
+    };
+    let (shipped, plain) = (run(SymRules::shipped()), run(door));
     let line = |s: &str| {
         s.lines()
             .find(|l| l.starts_with("decisions "))
@@ -221,12 +231,12 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     };
     assert_eq!(
         line(&plain),
-        "decisions symbolic=440 numeric=601 frozen=0",
+        "decisions symbolic=789 numeric=1207 frozen=0",
         "the plain tier on straight geometry"
     );
     assert_eq!(
         line(&shipped),
-        "decisions symbolic=440 numeric=601 frozen=0",
+        "decisions symbolic=789 numeric=1207 frozen=0",
         "the shipped tier on straight geometry: no numeric refusal is a comparison of two \
          rational constants for A0 to decide"
     );
@@ -234,10 +244,10 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
         shipped,
         run(SymRules {
             const_fold: true,
-            ..SymRules::none()
+            ..door
         }),
         "and the FORM-LEVEL rules are inert on the slab: the shipped tier serialises byte \
-         for byte what A0 alone does, so rules A/B, D, E, F, G, the decision read and the \
-         door reach nothing here"
+         for byte what A0 beside the read door does, so rules A/B, D, E, F, G and the \
+         decision read reach nothing here"
     );
 }
