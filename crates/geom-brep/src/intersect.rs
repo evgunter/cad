@@ -1325,6 +1325,9 @@ fn tilted_section_anchor<T: Decide>(
 /// cylinder's wall, and `tan²α` times that of a cone's: a few `u` of
 /// `A` near square, more on a flat cone tilted toward its parabola.
 pub fn tilted_section_major<T: Real>(n: Vec3<T>, sin_vec: Vec3<T>) -> Vec3<T> {
+    if let Some([_, v, _]) = T::square_frame([n.x, n.y, n.z], [sin_vec.x, sin_vec.y, sin_vec.z]) {
+        return Vec3::new(T::zero() - v[0], T::zero() - v[1], T::zero() - v[2]);
+    }
     (sin_vec - n * sin_vec.dot(n)).normalize().cross(n)
 }
 
