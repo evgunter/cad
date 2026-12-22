@@ -1155,8 +1155,8 @@ impl<T: Decide> Nodes<T> {
                     let (a, c) = (pose.ruled.axis, pose.ruled.sc.1);
                     let w = rulings[0] + l1;
                     let inside = a.dot(w).powi(2) - c.powi(2) * w.norm_squared();
-                    // NO-DECISION: a label for the apex's sectors, which no reader decides on: the
-                    // apex is the pierce's, never the node pass's (`topo` `node::NodePair::mints`).
+                    // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`).
+                    // NO-DECISION: a label for the apex's sectors, which no reader decides on.
                     let above = above_where(inside.sign_within(band), pose.ruled_side());
                     out.listed.push(SectionNode {
                         point: pose.ruled.apex,

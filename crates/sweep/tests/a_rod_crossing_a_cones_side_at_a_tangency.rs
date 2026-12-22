@@ -376,6 +376,9 @@ struct Pose {
     normal: Vec3<f64>,
 }
 
+/// A solid's depth, positive inside.
+type Depth = dyn Fn(Point3<f64>) -> f64;
+
 /// What each of a pose's six runs must do.
 enum Want {
     /// Build the oracle's body.
@@ -441,7 +444,7 @@ fn every_order(what: &str, pose: &Pose, want: &dyn Fn(&str, &str) -> Want, tol: 
             ("∖", topo::subtract(a, b, tol)),
         ] {
             let label = format!("{what}, {name}, {op}");
-            let (v_want, truth): (f64, Box<dyn Fn(Point3<f64>) -> f64>) = match op {
+            let (v_want, truth): (f64, Box<Depth>) = match op {
                 "∪" => (
                     ac.volume() + bc.volume() - fine,
                     Box::new(move |p| ac.depth(p).max(bc.depth(p))),
