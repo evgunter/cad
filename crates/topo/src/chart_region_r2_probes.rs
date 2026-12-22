@@ -361,7 +361,7 @@ fn probe_ring_swallowing_the_overlap_never_answers_empty() {
 }
 
 #[test]
-fn probe_bit_identical_fast_path_is_rotation_stable() {
+fn one_region_to_within_the_band_is_read_under_any_rotation() {
     let a = face_of(rect(0.0, 0.0, 1.0, 1.0), &[]);
     // Same cycle, rotated start vertex.
     let b = face_of(
@@ -373,19 +373,54 @@ fn probe_bit_identical_fast_path_is_rotation_stable() {
         ],
         &[],
     );
-    assert!(bit_equal_cyclic(&a.outer, &b.outer));
     assert_eq!(
         overlap_of_regions(&a, &b, false, band()).unwrap(),
         ChartOverlap::PositiveArea
     );
-    // One coordinate perturbed by 1 ulp: the fast path must NOT fire,
-    // and the honest fallthrough is a touching boundary.
-    let eps = f64::from_bits(1.0_f64.to_bits() + 1);
-    let c = face_of(rect(0.0, 0.0, eps, 1.0), &[]);
-    assert!(!bit_equal_cyclic(&a.outer, &c.outer));
+    // One coordinate an ulp off, and one half the band's zero off: the
+    // same region to within the band. Red where the match is read by bits.
+    for x1 in [
+        f64::from_bits(1.0_f64.to_bits() + 1),
+        1.0 + 0.5 * band().zero(),
+    ] {
+        let c = face_of(rect(0.0, 0.0, x1, 1.0), &[]);
+        assert_eq!(
+            overlap_of_regions(&a, &c, false, band()),
+            Ok(ChartOverlap::PositiveArea)
+        );
+    }
+    // Three zeros off, in band: no match and no clear walk.
+    let c = face_of(rect(0.0, 0.0, 1.0 + 3.0 * band().zero(), 1.0), &[]);
     let got = overlap_of_regions(&a, &c, false, band());
-    println!("1-ulp-perturbed twin => {got:?}");
-    assert!(matches!(got, Err(ChartRegionError::TouchingBoundary)));
+    assert!(
+        matches!(
+            got,
+            Err(ChartRegionError::Escalated(_) | ChartRegionError::TouchingBoundary)
+        ),
+        "{got:?}"
+    );
+}
+
+/// **The matched area pays for the gap.** A strip `1.05` escalations
+/// wide against its copy `0.9` zeros along: the strip's own mean width is
+/// past the band, and less the gap it is in it, so the pair refuses on
+/// the area. Red where the nominal area is read.
+#[test]
+fn a_matched_regions_area_is_read_less_the_gap() {
+    let width = 1.05 * band().escalate();
+    let a = face_of(rect(0.0, 0.0, 1.0, width), &[]);
+    let gap = 0.9 * band().zero();
+    let b = face_of(rect(gap, 0.0, 1.0 + gap, width), &[]);
+    assert_eq!(
+        overlap_of_regions(&a, &a, false, band()),
+        Ok(ChartOverlap::PositiveArea),
+        "with no gap the strip is past the band"
+    );
+    let got = overlap_of_regions(&a, &b, false, band());
+    assert!(
+        matches!(got, Err(ChartRegionError::Escalated(d)) if d.predicate == Some("chart_region_area")),
+        "{got:?}"
+    );
 }
 
 // ---------------------------------------------------------------

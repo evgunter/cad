@@ -130,9 +130,14 @@
 //! vertex of its own, [`Span::endless`] — has no end to be near: every
 //! foot is inside it, the whole carrier's.
 //!
-//! **The composition** ([`Span::read`]): a point the carrier reads off is
-//! off the span by the carrier ([`Reading::Off`], [`OffBy::Carrier`]) wherever its foot sits, so its place
-//! is not read. No end can be within the band of a point the whole
+//! **The composition** ([`Span::read`]). The end rule is read first, and
+//! where it answers nothing else is: a point at an end is
+//! [`Reading::End`] whatever its carrier reads, so the carrier is not
+//! asked, at any scalar. (Its gap at the foot can read zero at a point
+//! scalar and be undecided at an enclosure, and the answer rests on
+//! neither.) Of a point at no end, one the carrier reads off is
+//! off the span by the carrier ([`Reading::Off`], [`OffBy::Carrier`]) wherever its foot sits, so no
+//! side of an end is read. No end can be within the band of a point the whole
 //! carrier is past the band from: the chord to an end is at least the
 //! distance to the carrier, less the end's own distance off it, which is
 //! zero for the carrier's own end and at most the band's zero `ε` for a
@@ -146,7 +151,7 @@
 //! circle's axis every parameter is a foot, and the one found is the
 //! seed turned by the signs of two zeros ([`geom::Curve3::foot`]), so a
 //! place read there would decide sides of a half turn the point does not
-//! have. Otherwise, at an end is [`Reading::End`]; inside, the carrier's
+//! have. Otherwise, inside the span the carrier's
 //! reading decides, on ([`Reading::On`], at the parameter that reading
 //! certifies) or undecided. Where the foot is not the nearest point (an
 //! ellipse, a spiric oval, a spline) an undecided carrier is read against
@@ -420,7 +425,7 @@ impl<T> Reading<T> {
 enum EndsPlace {
     Inside,
     End(SpanEnd, Decided),
-    Past { chord: Decided, side: Decided },
+    Past(Decided),
 }
 
 /// The chords' answer (module docs, "The end rule").
@@ -864,7 +869,14 @@ impl<'a, T: Decide> Span<'a, T> {
         T: geom::StoresFoot,
     {
         let mut walk = Walk::new();
-        let place = self.place_at(&self.foot(q, near, band), near, band, &mut walk);
+        let foot = self.foot(q, near, band);
+        let place = match self.ends_read(q, band) {
+            Some(EndRule::At(which, _)) => Ok(Place::End(which)),
+            Some(EndRule::Apart(chords)) => {
+                self.place_apart(&foot, Some(chords), near, band, &mut walk)
+            }
+            None => self.place_apart(&foot, None, near, band, &mut walk),
+        };
         walk.done();
         place
     }
@@ -1260,7 +1272,7 @@ impl<'a, T: Decide> Span<'a, T> {
         Ok(match self.ends_place(self.carrier.eval(t), t, band)? {
             EndsPlace::Inside => (Place::Inside, None),
             EndsPlace::End(which, chord) => (Place::End(which), Some(chord)),
-            EndsPlace::Past { side, .. } => (Place::Past, Some(side)),
+            EndsPlace::Past(side) => (Place::Past, Some(side)),
         })
     }
 
@@ -1271,9 +1283,31 @@ impl<'a, T: Decide> Span<'a, T> {
     /// end's chord and then its side are read start first, and the first
     /// in the band's gap escalates.
     fn ends_place(&self, q: Point3<T>, t: T, band: Band) -> Result<EndsPlace, Indeterminate> {
-        if !self.ended {
-            return Ok(EndsPlace::Inside);
+        // An end at the point first, by the end rule: no side matters
+        // beside it.
+        match self.ends_read(q, band) {
+            None => Ok(EndsPlace::Inside),
+            Some(EndRule::At(which, chord)) => Ok(EndsPlace::End(which, chord)),
+            Some(EndRule::Apart(chords)) => Ok(self
+                .past_side(t, chords, band)?
+                .map_or(EndsPlace::Inside, |(_, side)| EndsPlace::Past(side))),
         }
+    }
+
+    /// [`Self::end_rule`], `None` on a span with no ends to be at.
+    fn ends_read(&self, q: Point3<T>, band: Band) -> Option<EndRule> {
+        self.ended.then(|| self.end_rule(q, band))
+    }
+
+    /// **The end a point at no end lies past**, by its parameter's side,
+    /// with that end's chord: `chords` as the end rule read them, `None`
+    /// inside both ends.
+    fn past_side(
+        &self,
+        t: T,
+        chords: [Result<Decided, Indeterminate>; 2],
+        band: Band,
+    ) -> Result<Option<(Decided, Decided)>, Indeterminate> {
         // On a closed carrier each end's side is also read on the copy a
         // period away, against the other end (`Period::span_margins`;
         // module docs, "A parameter a turn away"), so a box named about
@@ -1286,20 +1320,14 @@ impl<'a, T: Decide> Span<'a, T> {
             .map_or((t - self.t0, self.t1 - t), |p| {
                 p.span_margins(t, (self.t0, self.t1))
             });
-        // An end at the point first, by the end rule: no side matters
-        // beside it.
-        let chords = match self.end_rule(q, band) {
-            EndRule::At(which, chord) => return Ok(EndsPlace::End(which, chord)),
-            EndRule::Apart(chords) => chords,
-        };
         let mut past = None;
         for (m, read) in [start, stop].into_iter().zip(chords) {
             let chord = read?;
             if let (Side::Past, side) = self.side(m, chord, band)? {
-                past = past.or(Some(EndsPlace::Past { chord, side }));
+                past = past.or(Some((chord, side)));
             }
         }
-        Ok(past.unwrap_or(EndsPlace::Inside))
+        Ok(past)
     }
 
     /// **The end rule's chords** (module docs), of a point `q` against the
@@ -1333,15 +1361,15 @@ impl<'a, T: Decide> Span<'a, T> {
         EndRule::Apart([start, stop])
     }
 
-    /// [`Self::place`] at a foot already found over this span
-    /// ([`Self::foot`]). A foot held at an end (module docs, "The held
-    /// end") reads the end rule alone ([`Self::end_rule`], the point its
-    /// own object): at an end where its chord decides zero, and otherwise
-    /// past the span by the chord to the end it is held at, which the
-    /// certificate below stands on.
-    fn place_at(
+    /// [`Self::place`] of a point at no end, at a foot already found over
+    /// this span ([`Self::foot`]): `chords` as the end rule read them
+    /// ([`Self::ends_read`]), `None` on a span with no ends. A foot held at
+    /// an end (module docs, "The held end") is past the span by the chord
+    /// to the end it is held at, which the certificate below stands on.
+    fn place_apart(
         &self,
         foot: &Foot<'_, T>,
+        chords: Option<[Result<Decided, Indeterminate>; 2]>,
         near: T,
         band: Band,
         walk: &mut Walk,
@@ -1350,26 +1378,30 @@ impl<'a, T: Decide> Span<'a, T> {
         T: geom::StoresFoot,
     {
         let (q, t) = (foot.point(), self.branch(foot.seed()));
+        let Some(chords) = chords else {
+            return Ok(if self.far_inside(foot, near, band, walk) {
+                Place::Past
+            } else {
+                Place::Inside
+            });
+        };
         let held = foot
             .nearest()
             .is_none()
             .then(|| self.held_end(foot.seed()))
             .flatten();
         let chord = match held {
-            Some(held) => match self.end_rule(q, band) {
-                EndRule::At(which, _) => return Ok(Place::End(which)),
-                EndRule::Apart([start, stop]) => match held {
+            Some(held) => {
+                let [start, stop] = chords;
+                match held {
                     SpanEnd::Start => start?,
                     SpanEnd::Stop => stop?,
-                },
-            },
-            None => match self.ends_place(q, t, band)? {
-                EndsPlace::Inside if self.far_inside(foot, near, band, walk) => {
-                    return Ok(Place::Past);
                 }
-                EndsPlace::Inside => return Ok(Place::Inside),
-                EndsPlace::End(which, _) => return Ok(Place::End(which)),
-                EndsPlace::Past { chord, .. } => chord,
+            }
+            None => match self.past_side(t, chords, band)? {
+                None if self.far_inside(foot, near, band, walk) => return Ok(Place::Past),
+                None => return Ok(Place::Inside),
+                Some((chord, _)) => chord,
             },
         };
         if foot.nearest().is_some() {
@@ -1514,13 +1546,16 @@ impl<'a, T: Decide> Span<'a, T> {
         PastBy::Clear
     }
 
-    /// **What `q` is against the span**: the two readings at its foot
-    /// over the span found from `near` ([`Self::foot`]), composed (module
-    /// docs), deciding nothing of its own. The carrier is read first, and
-    /// a point it reads off is off the span with no place read. Otherwise
-    /// its reading goes on the frame after the place's, so a refusal of
-    /// the carrier's is the last on the frame; at an end and past the span
-    /// its escalation is superseded, since neither answer rests on it.
+    /// **What `q` is against the span**: the end rule, then the two
+    /// readings at its foot over the span found from `near`
+    /// ([`Self::foot`]), composed (module docs), deciding nothing of its
+    /// own. A point at an end is answered by the end alone. Otherwise the
+    /// carrier is read, and a point it reads off is off the span with no
+    /// side read; the chords' escalations are superseded there, since the
+    /// answer rests on none. Otherwise the carrier's reading goes on the
+    /// frame after the place's, so a refusal of the carrier's is the last
+    /// on the frame; past the span its escalation is superseded, since
+    /// that answer does not rest on it.
     ///
     /// # Errors
     ///
@@ -1534,10 +1569,20 @@ impl<'a, T: Decide> Span<'a, T> {
     where
         T: geom::StoresFoot,
     {
+        let (ends, chord_record) = k_stats::detached(|| self.ends_read(q, band));
+        let chords = match ends {
+            Some(EndRule::At(which, _)) => {
+                k_stats::splice(chord_record);
+                return Ok(Reading::End(which));
+            }
+            Some(EndRule::Apart(chords)) => Some(chords),
+            None => None,
+        };
         let foot = self.foot(q, near, band);
         let (on, carrier) = k_stats::detached(|| foot.on_carrier(band));
         let on = match on {
             Ok(OnCarrier::Off) => {
+                k_stats::splice_superseded(chord_record);
                 k_stats::splice(carrier);
                 return Ok(Reading::Off(OffBy::Carrier));
             }
@@ -1549,17 +1594,19 @@ impl<'a, T: Decide> Span<'a, T> {
         let mut walk = Walk::new();
         if on.is_err() && self.ended && foot.nearest().is_none() && walk.clears(self, q, band) {
             walk.rests();
+            k_stats::splice_superseded(chord_record);
             k_stats::splice_superseded(carrier);
             return Ok(Reading::Off(OffBy::Span {
                 carrier: AtFoot::Undecided,
             }));
         }
-        let place = self.place_at(&foot, near, band, &mut walk);
+        k_stats::splice(chord_record);
+        let place = self.place_apart(&foot, chords, near, band, &mut walk);
         walk.done();
-        // An end, and a past, are answers the carrier's reading does not
-        // decide: its escalation is superseded. Past the span, a decided
-        // `On` is spliced, since `AtFoot::On` carries it.
-        if matches!(place, Ok(Place::End(_))) || (matches!(place, Ok(Place::Past)) && on.is_err()) {
+        // Past the span is an answer the carrier's reading does not
+        // decide: its escalation is superseded. A decided `On` is spliced,
+        // since `AtFoot::On` carries it.
+        if matches!(place, Ok(Place::Past)) && on.is_err() {
             k_stats::splice_superseded(carrier);
         } else {
             k_stats::splice(carrier);

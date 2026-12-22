@@ -14,7 +14,10 @@
 //!   description, one chart, trivially;
 //! - **one description**: the two surfaces read bit-identical through
 //!   the bracketed exact comparator ([`surface_bits_equal`]) — the
-//!   identical chart, whichever arena holds each.
+//!   identical chart, whichever arena holds each. A point scalar can read
+//!   this and an enclosure with width never can, so a declared pair of
+//!   planes or of cylinders, which has an authority every scalar asks
+//!   (below), is not read by it.
 //!
 //! **Declared pairs have exactly TWO further authorities**
 //! ([`glued_pair_overlap`]):
@@ -145,7 +148,7 @@
 //! that sign. The in-band residue escalates typed.
 
 use geom::Surface;
-use geom_core::k_stats::{Magnitude, decide_magnitude};
+use geom_core::k_stats::{AttemptEnd, Ended, Magnitude, decide_magnitude, read_in_turn};
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Indeterminate, InfSpeed, Margin, Point2, Sign, Vec2,
@@ -1054,9 +1057,13 @@ fn in_band_premise(band: Band) -> Band {
 ///
 /// Three authorities answer the same question, in fixed order:
 ///
-/// - [`declared_chart`] — the descriptions are ONE chart (a shared
-///   key, or bit-identical data), so the trims are read in it
-///   directly. Strictly stronger, so it is asked first.
+/// - **one chart** — a shared key ([`one_key`]), so the trims are read in
+///   it directly. Strictly stronger, so it is asked first. Two planes or
+///   two cylinders under two keys go to the authorities below even where
+///   their data are bit for bit one: only a point scalar can read that,
+///   and a certificate asks the same questions at every scalar. The other
+///   kinds have no further authority, so there bit-identical data is one
+///   chart too ([`declared_chart`]).
 /// - the **shared world carrier**, PLANAR pairs
 ///   ([`world_carrier`]): a representative frame, legitimate exactly
 ///   to the extent of that function's frame-invariance lemma, and only
@@ -1144,24 +1151,34 @@ pub fn glued_pair_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
         }
         other => other,
     };
-    let divergence = match declared_chart(body_a, face_a, body_b, face_b) {
-        Ok(surface) => {
-            let uv_a = extract_face_uv(body_a, face_a, &surface, ChartRead::Minted, band)?;
-            let uv_b = extract_face_uv(body_b, face_b, &surface, ChartRead::Minted, band)?;
-            let read = overlap_of_uv(body_a, face_a, body_b, face_b, &surface, &uv_a, &uv_b, band);
-            return rescued(read, &surface, &uv_a, &uv_b);
-        }
-        Err(divergence) => divergence,
+    let (s_a, s_b) = (face_surface(body_a, face_a)?, face_surface(body_b, face_b)?);
+    let planes = matches!((s_a, s_b), (Surface::Plane { .. }, Surface::Plane { .. }));
+    let cylinders = matches!(
+        (s_a, s_b),
+        (Surface::Cylinder { .. }, Surface::Cylinder { .. })
+    );
+    // The kind gate. Two planes and two cylinders have an authority every
+    // scalar asks, so one chart is one key there; every other pair's one
+    // chart is its only authority, and none keeps the per-kind divergence
+    // (the doc lists the residue each refused kind keeps).
+    let chart = if one_key(body_a, face_a, body_b, face_b)? {
+        Some(s_a.clone())
+    } else if planes || cylinders {
+        None
+    } else {
+        Some(declared_chart(body_a, face_a, body_b, face_b)?)
     };
-    // The kind gate (fixed order: cylinder enclosure, then the planar
-    // world carrier, then the per-kind divergence — the doc lists the
-    // residue each refused kind keeps).
-    if matches!(face_surface(body_a, face_a)?, Surface::Cylinder { .. })
-        && matches!(face_surface(body_b, face_b)?, Surface::Cylinder { .. })
-    {
+    if let Some(surface) = chart {
+        let uv_a = extract_face_uv(body_a, face_a, &surface, ChartRead::Minted, band)?;
+        let uv_b = extract_face_uv(body_b, face_b, &surface, ChartRead::Minted, band)?;
+        let read = overlap_of_uv(body_a, face_a, body_b, face_b, &surface, &uv_a, &uv_b, band);
+        return rescued(read, &surface, &uv_a, &uv_b);
+    }
+    if cylinders {
         return cylinder_pair_overlap(body_a, face_a, body_b, face_b, premise, band);
     }
-    let carrier = world_carrier(body_a, face_a, body_b, face_b, divergence)?;
+    // Face A's plane, the pair's representative frame ([`world_carrier`]).
+    let carrier = world_carrier(s_a);
     // The gate that makes the representative choice honest — and the
     // one that discharges `contfp`'s on-plane precondition below.
     carrier_agreement(body_a, face_a, body_b, face_b, band)?;
@@ -1310,34 +1327,15 @@ fn overlap_of_uv<T: Decide + Bounds>(
 ///
 /// # Planar only
 ///
-/// A curved pair keeps the divergence it arrived with. Two
+/// [`glued_pair_overlap`]'s kind gate hands it a planar pair alone. Two
 /// independently authored curved descriptions of one locus differ in
 /// `u_ref` and seam, no world embedding arbitrates that, and there is
 /// no isometry lemma to be had: the chart map of a cylinder is not an
 /// isometry of the parameter rectangle in the azimuth direction unless
 /// the two radii agree exactly, and the seam makes containment itself
 /// branch-dependent.
-///
-/// # Errors
-///
-/// The `divergence` it was handed, for any pair that is not
-/// plane-on-plane; [`ChartRegionError::Corrupt`] for unwalkable
-/// topology.
-// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
-fn world_carrier<T: Decide + Bounds>(
-    body_a: &Body<T>,
-    face_a: FaceKey,
-    body_b: &Body<T>,
-    face_b: FaceKey,
-    divergence: ChartRegionError,
-) -> Result<Surface<T>, ChartRegionError> {
-    let s_a = face_surface(body_a, face_a)?;
-    let s_b = face_surface(body_b, face_b)?;
-    if matches!(s_a, Surface::Plane { .. }) && matches!(s_b, Surface::Plane { .. }) {
-        Ok(s_a.clone())
-    } else {
-        Err(divergence)
-    }
+fn world_carrier<T: Decide>(plane_a: &Surface<T>) -> Surface<T> {
+    plane_a.clone()
 }
 
 /// **A face's surface, as this module refuses it**: [`Body::face`]'s
@@ -2014,7 +2012,7 @@ pub(crate) fn wrap_band<T: Decide + Bounds>(
     if outer.len() != 4 {
         return Ok(None);
     }
-    // Exact-point reads (the `bit_equal_cyclic` closure's shape).
+    // Exact-point reads (a point bracket's two ends equal).
     let exact = |p: &Point2<T>| -> Option<(f64, f64)> {
         let (xl, xh, yl, yh) = (p.x.lo(), p.x.hi(), p.y.lo(), p.y.hi());
         (xl == xh && yl == yh && xl.is_finite() && yl.is_finite()).then_some((xl, yl))
@@ -2641,7 +2639,7 @@ fn declared_chart<T: Decide + Bounds>(
     let s_a = fa
         .surface()
         .map_err(|_| ChartRegionError::PendingFace { face: face_a })?;
-    if std::ptr::eq(body_a, body_b) && fa.record().surface == fb.record().surface {
+    if one_key(body_a, face_a, body_b, face_b)? {
         return Ok(s_a.clone());
     }
     let s_b = fb
@@ -2656,9 +2654,21 @@ fn declared_chart<T: Decide + Bounds>(
     }
 }
 
+/// Whether two faces carry one surface key: one body's, since a key names
+/// a record of its own arena.
+fn one_key<T: Decide>(
+    body_a: &Body<T>,
+    face_a: FaceKey,
+    body_b: &Body<T>,
+    face_b: FaceKey,
+) -> Result<bool, ChartRegionError> {
+    let fa = body_a.face(face_a).ok_or(ChartRegionError::Corrupt)?;
+    let fb = body_b.face(face_b).ok_or(ChartRegionError::Corrupt)?;
+    Ok(std::ptr::eq(body_a, body_b) && fa.record().surface == fb.record().surface)
+}
+
 /// Exact-bit equality of two scalars through their brackets: both
-/// point brackets, equal, finite ([`bit_equal_cyclic`]'s read — the
-/// C6 comparator, so NaN never equals and a non-point enclosure never
+/// point brackets, equal, finite (the C6 comparator, so NaN never equals and a non-point enclosure never
 /// verifies; both are the conservative direction, a typed divergence).
 // sole-bounds: selection — the bit-identical-region fast path: an exact-f64 structure read, which
 // is locally constant by construction
@@ -3296,30 +3306,72 @@ impl<T: Decide + Bounds> ScaledFace<T> {
     }
 }
 
-/// Exact-bit cyclic equality of two CCW chart polygons (C6: structure
-/// read as structure). `true` only when every coordinate is a point
-/// bracket and the vertex cycles match under some rotation — the
-/// identical-region fast path (bit-identical trims are the common
-/// product of rung-2 pairs; anything weaker falls through to the
-/// numeric machinery and may honestly escalate as a touching
-/// boundary).
-// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
-fn bit_equal_cyclic<T: Decide + Bounds>(a: &[Point2<T>], b: &[Point2<T>]) -> bool {
-    if a.len() != b.len() {
-        return false;
+/// **Whether two CCW regions are one region to within the band, and the
+/// area they then share**: with the vertices matched under the rotation
+/// `shift`, the greatest distance `g` between matched vertices is decided
+/// zero (`chart_region_matched_gap`), and the area is decided on a bound
+/// that pays for `g`.
+///
+/// # Matched vertices are matched edges
+///
+/// The planar trim inventory (module docs) admits only edges whose chart
+/// images are straight segments, and refuses an arc before a polygon is
+/// built. A polygon's edge is therefore its two vertices' segment, and the
+/// distance between points at one fraction `s` of two matched segments is
+/// convex in `s`, so it is greatest at an end: `g` bounds every matched
+/// edge along its whole length.
+///
+/// # The area bound
+///
+/// Slide `∂A` to `∂B` along the straight lines between matched points. A
+/// point in exactly one region is swept, since the winding number about a
+/// point changes only where the curve passes over it. At time `λ` the
+/// curve is no longer than `(1 − λ)·P_A + λ·P_B` and each of its points
+/// moves at a speed no more than `g`, so the area swept, and with it
+/// `|A △ B|`, is at most `g·(P_A + P_B)/2`. Then
+///
+/// ```text
+/// |A ∩ B| = (|A| + |B| − |A △ B|)/2 ≥ (|A| + |B|)/2 − g·(P_A + P_B)/4
+/// ```
+///
+/// Over the two boundaries' mean length that is their mean width less `g`.
+/// The rings are deducted from it as the walk deducts them, and the margin
+/// is the walk's own (`chart_region_area`): never the nominal area.
+fn matched_area<T: Decide>(
+    a: &ScaledFace<T>,
+    b: &ScaledFace<T>,
+    shift: usize,
+    same_face: bool,
+    band: Band,
+) -> Result<Sign, Ended<Option<ChartRegionError>>> {
+    let n = a.outer.len();
+    let gap = (0..n).fold(T::zero(), |worst, i| {
+        worst.max((a.outer[i] - b.outer[(i + shift) % n]).norm())
+    });
+    match decide_magnitude("chart_region_matched_gap", Margin::of(gap), band) {
+        Ok(Magnitude::Zero) => {}
+        Ok(Magnitude::Positive) => {
+            return Err(Ended {
+                ending: AttemptEnd::Unread,
+                report: None,
+            });
+        }
+        Err(diag) => {
+            return Err(Ended {
+                ending: AttemptEnd::Undecided(diag),
+                report: None,
+            });
+        }
     }
-    let exact = |p: &Point2<T>| -> Option<(f64, f64)> {
-        let (xl, xh, yl, yh) = (p.x.lo(), p.x.hi(), p.y.lo(), p.y.hi());
-        (xl == xh && yl == yh && xl.is_finite() && yl.is_finite()).then_some((xl, yl))
-    };
-    let Some(ea) = a.iter().map(exact).collect::<Option<Vec<_>>>() else {
-        return false;
-    };
-    let Some(eb) = b.iter().map(exact).collect::<Option<Vec<_>>>() else {
-        return false;
-    };
-    let n = ea.len();
-    (0..n).any(|shift| (0..n).all(|i| ea[i] == eb[(i + shift) % n]))
+    let half = T::one() / (T::one() + T::one());
+    let perimeter = (a.outer_p + b.outer_p) * half;
+    let twice_area = (a.outer_2a + b.outer_2a) * half - gap * perimeter;
+    shared_width((twice_area, perimeter), (a, b), same_face, band)
+        .map(|()| Sign::Positive)
+        .map_err(|diag| Ended {
+            ending: AttemptEnd::Undecided(diag),
+            report: Some(ChartRegionError::Escalated(diag)),
+        })
 }
 
 /// The trilean 2-D point-in-polygon verdict — [`crate::ray_walk`]'s
@@ -3852,6 +3904,14 @@ fn intersection_pieces<T: Decide + Bounds>(
 /// The overlap verdict on two scaled faces (module docs). `same_face`
 /// marks the degenerate self-query (one face against itself), whose
 /// rings must not be double-subtracted.
+///
+/// **One question, read in turn** ([`read_in_turn`]): the two outers as
+/// one region to within the band, under each rotation of their cycles
+/// ([`matched_area`]), then the region walk ([`walked_area`]), which
+/// refuses a boundary the two share. Two copies of one face are the
+/// common pair here and the walk cannot serve them. Every scalar asks
+/// the same readings, and the answer is recorded once, under
+/// `chart_region_shared`: positive for an area, zero for none.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn overlap_of_regions<T: Decide + Bounds>(
     a: &ScaledFace<T>,
@@ -3859,58 +3919,110 @@ fn overlap_of_regions<T: Decide + Bounds>(
     same_face: bool,
     band: Band,
 ) -> Result<ChartOverlap, ChartRegionError> {
-    // Identical-region fast path (C6 structure): bit-identical outer
-    // cycles — the common product of the structural rungs — need no
-    // numeric boundary comparison (which would honestly escalate as a
-    // touching boundary).
-    let (pieces_2a, pieces_p) = if bit_equal_cyclic(&a.outer, &b.outer) {
-        (a.outer_2a, a.outer_p)
+    let rotations = if a.outer.len() == b.outer.len() {
+        a.outer.len()
     } else {
-        let crossings = proper_crossings(&a.outer, &b.outer, band)?;
-        if crossings.is_empty() {
-            // No boundary crossings: the relation is uniform — decide
-            // it by vertex probes (cycle order, skipping on-boundary
-            // vertices; a polygon with NO definite vertex has a
-            // boundary coincident with the other's ⇒ touching).
-            // ARGUMENT-ORDER INVARIANT (#1063 fix pass): BOTH relations
-            // are read before any verdict. Asking one and refusing on
-            // its `None` before the other was ever consulted made the
-            // refusal depend on which face the caller named first — the
-            // same one-sided shape as the crossing rows' lever, in the
-            // arm that decides `Empty`.
-            let ab = polygon_relation(&a.outer, &b.outer, band)?;
-            let ba = polygon_relation(&b.outer, &a.outer, band)?;
-            match (ab, ba) {
-                // Containment either way. Both arms hold only for
-                // coincident regions, where the two measures agree, so
-                // the precedence between them is not a choice.
-                (Some(PolyContainment::In), _) => (a.outer_2a, a.outer_p), // A ⊆ B
-                (_, Some(PolyContainment::In)) => (b.outer_2a, b.outer_p), // B ⊆ A
-                // Definitely disjoint, said by both descriptions.
-                (Some(_), Some(_)) => return Ok(ChartOverlap::Empty),
-                // Defense-in-depth (union fix U3), stated as the
-                // invariant it is: a polygon with no definite vertex
-                // against the other, at ZERO proper crossings, cannot
-                // occur without a `chart_region_cross_span` Zero having
-                // refused first (three adversarial witness
-                // constructions all hit TouchingBoundary at the
-                // crossing rows). If the arm is ever reached, the pair
-                // is a touching configuration — never Empty.
-                (None, _) | (_, None) => return Err(ChartRegionError::TouchingBoundary),
-            }
-        } else {
-            let pieces = intersection_pieces(&a.outer, &b.outer, &crossings, band)?;
-            let mut sum_2a = T::zero();
-            let mut sum_p = T::zero();
-            for piece in &pieces {
-                let (p2a, pp) = loop_measures(piece);
-                sum_2a = sum_2a + p2a;
-                sum_p = sum_p + pp;
-            }
-            (sum_2a, sum_p)
-        }
+        0
     };
+    let attempts = (0..rotations).map(Some).chain([None]);
+    let read = read_in_turn("chart_region_shared", attempts, |rotation| {
+        Ok::<_, core::convert::Infallible>(match rotation {
+            Some(shift) => matched_area(a, b, shift, same_face, band),
+            None => match walked_area(a, b, same_face, band) {
+                Ok(ChartOverlap::PositiveArea) => Ok(Sign::Positive),
+                Ok(ChartOverlap::Empty) => Ok(Sign::Zero),
+                Err(refusal) => Err(Ended {
+                    ending: match refusal {
+                        ChartRegionError::Escalated(diag) => AttemptEnd::Undecided(diag),
+                        _ => AttemptEnd::Unread,
+                    },
+                    report: Some(refusal),
+                }),
+            },
+        })
+    });
+    let unanswered = match read {
+        Ok(Ok(Sign::Positive)) => return Ok(ChartOverlap::PositiveArea),
+        Ok(Ok(Sign::Zero | Sign::Negative)) => return Ok(ChartOverlap::Empty),
+        Ok(Err(unanswered)) => unanswered,
+        Err(never) => match never {},
+    };
+    // The first refusal reported: a matched pair's area ahead of what the
+    // walk makes of a boundary the two share.
+    // reader_door: refusal — the pair's refusal, the first any reading reports
+    Err(unanswered
+        .into_attempts()
+        .into_iter()
+        .find_map(|(_, refusal)| refusal)
+        .unwrap_or_else(|| unreachable!("the walk is read last and reports its refusal")))
+}
 
+/// The region walk: the area the two outers' crossings cut out, or that
+/// of the one inside the other.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
+fn walked_area<T: Decide + Bounds>(
+    a: &ScaledFace<T>,
+    b: &ScaledFace<T>,
+    same_face: bool,
+    band: Band,
+) -> Result<ChartOverlap, ChartRegionError> {
+    let crossings = proper_crossings(&a.outer, &b.outer, band)?;
+    let pieces = if crossings.is_empty() {
+        // No boundary crossings: the relation is uniform — decide
+        // it by vertex probes (cycle order, skipping on-boundary
+        // vertices; a polygon with NO definite vertex has a
+        // boundary coincident with the other's ⇒ touching).
+        // ARGUMENT-ORDER INVARIANT (#1063 fix pass): BOTH relations
+        // are read before any verdict. Asking one and refusing on
+        // its `None` before the other was ever consulted made the
+        // refusal depend on which face the caller named first — the
+        // same one-sided shape as the crossing rows' lever, in the
+        // arm that decides `Empty`.
+        let ab = polygon_relation(&a.outer, &b.outer, band)?;
+        let ba = polygon_relation(&b.outer, &a.outer, band)?;
+        match (ab, ba) {
+            // Containment either way. Both arms hold only for
+            // coincident regions, where the two measures agree, so
+            // the precedence between them is not a choice.
+            (Some(PolyContainment::In), _) => (a.outer_2a, a.outer_p), // A ⊆ B
+            (_, Some(PolyContainment::In)) => (b.outer_2a, b.outer_p), // B ⊆ A
+            // Definitely disjoint, said by both descriptions.
+            (Some(_), Some(_)) => return Ok(ChartOverlap::Empty),
+            // Defense-in-depth (union fix U3), stated as the
+            // invariant it is: a polygon with no definite vertex
+            // against the other, at ZERO proper crossings, cannot
+            // occur without a `chart_region_cross_span` Zero having
+            // refused first (three adversarial witness
+            // constructions all hit TouchingBoundary at the
+            // crossing rows). If the arm is ever reached, the pair
+            // is a touching configuration — never Empty.
+            (None, _) | (_, None) => return Err(ChartRegionError::TouchingBoundary),
+        }
+    } else {
+        let pieces = intersection_pieces(&a.outer, &b.outer, &crossings, band)?;
+        let mut sum_2a = T::zero();
+        let mut sum_p = T::zero();
+        for piece in &pieces {
+            let (p2a, pp) = loop_measures(piece);
+            sum_2a = sum_2a + p2a;
+            sum_p = sum_p + pp;
+        }
+        (sum_2a, sum_p)
+    };
+    shared_width(pieces, (a, b), same_face, band)
+        .map(|()| ChartOverlap::PositiveArea)
+        .map_err(ChartRegionError::Escalated)
+}
+
+/// **The area gate** (`chart_region_area`): a shared region of twice the
+/// area `pieces_2a` and boundary `pieces_p`, less both faces' rings, has a
+/// definitely positive mean width.
+fn shared_width<T: Decide>(
+    (pieces_2a, pieces_p): (T, T),
+    (a, b): (&ScaledFace<T>, &ScaledFace<T>),
+    same_face: bool,
+    band: Band,
+) -> Result<(), Indeterminate> {
     // Ring deductions, conservative (module docs): true area ≥
     // pieces − Σ ring areas, true perimeter ≤ pieces + Σ ring
     // perimeters, so the margin below under-states the true mean
@@ -3973,8 +4085,6 @@ fn overlap_of_regions<T: Decide + Bounds>(
     // this margin establishes, not past it.
     let area_margin = Margin::over_lever(net_2a, tot_p);
     decide_positive("chart_region_area", area_margin, band)
-        .map(|()| ChartOverlap::PositiveArea)
-        .map_err(ChartRegionError::Escalated)
 }
 
 /// The uniform relation of polygon `of`'s region to polygon `to`'s,
@@ -6905,5 +7015,105 @@ mod period_fold_rows {
                 "k = {k}: the shift less kτ is the zero polynomial"
             );
         }
+    }
+}
+
+/// **A declared pair asks the same questions at every scalar.** Two
+/// copies of one face, bit-equal at `f64` and of positive width over a
+/// box, log the same decisions at both.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod lane_rows {
+    use super::*;
+    use crate::test_support_fixtures::{FaceGeometry, prism_ops, unit_cyl_sheet};
+    use geom_core::k_stats::Bracket;
+    use geom_core::{Interval, Point3, Tol};
+
+    /// The pair's answer over `(a, fa)` and `(b, fb)`, and what it logged.
+    // bounds: chart-region — the doors under test, at their own bound
+    fn asked<T: geom_brep::ScalarLanes + CertifiedBounds>(
+        (a, fa): (&Body<T>, FaceKey),
+        (b, fb): (&Body<T>, FaceKey),
+    ) -> (Result<ChartOverlap, ChartRegionError>, Vec<String>) {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let bracket = Bracket::open();
+        let got = glued_pair_overlap(a, fa, b, fb, CarrierPremise::Decided, band);
+        let log = bracket.finish();
+        assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+        let said = |v: &geom_core::k_stats::Verdict| format!("{}:{:?}", v.predicate, v.sign);
+        (got, log.verdicts.iter().map(said).collect())
+    }
+
+    /// The tops of two copies of one unit prism, both slid by `s`.
+    // bounds: chart-region — the doors under test, at their own bound
+    fn tops<T: crate::props::AtRestPolicy + geom_brep::ScalarLanes + CertifiedBounds>(
+        s: T,
+    ) -> (Result<ChartOverlap, ChartRegionError>, Vec<String>) {
+        let copy = || {
+            let mut body = Body::<T>::new();
+            let at = |x: f64, y: f64, z: f64| {
+                let p = Point3::new(x, y, z).map(T::from_f64);
+                Point3::new(p.x + s, p.y, p.z)
+            };
+            let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+            let faces = prism_ops(
+                &mut body,
+                &square,
+                (0.0, 1.0),
+                at,
+                FaceGeometry::Certified,
+                Tol::witness(),
+            );
+            let top = faces.seed.face;
+            (body, top)
+        };
+        let ((a, fa), (b, fb)) = (copy(), copy());
+        asked((&a, fa), (&b, fb))
+    }
+
+    /// Red where bit-equal planes share a chart (`f64` logs no
+    /// `chart_region_carrier_tilt`), and where bit-equal trims are one
+    /// region and no other are (the box walks them into a shared
+    /// boundary and answers by the interior witness).
+    #[test]
+    fn two_copies_of_a_planar_face_log_alike_over_a_box() {
+        let at_f64 = tops(2.0_f64);
+        let boxed = tops(Interval::from_bounds(2.0 - 1e-14, 2.0 + 1e-14));
+        assert_eq!(at_f64.0, Ok(ChartOverlap::PositiveArea));
+        assert!(
+            at_f64
+                .1
+                .contains(&"chart_region_carrier_tilt:Zero".to_owned()),
+            "{:?}",
+            at_f64.1
+        );
+        assert_eq!(at_f64, boxed);
+    }
+
+    /// Two bit-equal cylinder walls under two keys go to the cylinder
+    /// enclosure, as an enclosure's do. Red where bit-equal cylinders
+    /// share a chart.
+    #[test]
+    fn two_copies_of_a_cylinder_wall_read_the_enclosure() {
+        let copy = || {
+            let mut body = Body::<f64>::new();
+            let (face, _) = unit_cyl_sheet(
+                &mut body,
+                None,
+                (0.2, 1.2),
+                (0.0, 1.0),
+                geom_brep::FaceSense::ALONG,
+                Tol::witness(),
+            );
+            crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
+            (body, face)
+        };
+        let ((a, fa), (b, fb)) = (copy(), copy());
+        let (got, log) = asked((&a, fa), (&b, fb));
+        assert_eq!(got, Ok(ChartOverlap::PositiveArea));
+        assert!(
+            log.contains(&"chart_region_cyl_transfer:Zero".to_owned()),
+            "{log:?}"
+        );
     }
 }

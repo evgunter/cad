@@ -271,8 +271,12 @@ pair is from the two cells' carriers:
 The shared chart comes from one of three authorities, tried in fixed
 order (`glued_pair_overlap`):
 
-1. one chart (`declared_chart`: one key, or two bit-identical
-   descriptions);
+1. one chart, where the two faces have one: one key, and, for the kinds
+   the two authorities below do not serve, two bit-identical
+   descriptions (`declared_chart`). A point scalar can read two
+   descriptions bit-identical and an enclosure with width cannot, so a
+   planar or cylinder pair under two keys takes the authority every
+   scalar asks;
 2. for a recorded **planar** pair, the shared world carrier: one plane
    description taken as the representative frame. This is legitimate by
    the frame-invariance lemma at `world_carrier` (both chart maps are
