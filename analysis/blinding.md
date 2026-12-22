@@ -10,3 +10,5 @@ First reports (2026-12-22, main cef6ddf28, delivered separately, neither shown t
 - B keeps the lane's cuts and puts "a surface already read is not read again for a later question" into the ratified text as part of the same answer. Names the image's degree as a separate design question. Confidence: likely.
 
 Agree on the question asked: yes. Differ on: the knot cuts (B did not consider dropping them) and whether held readings belong in this answer's text.
+
+Round 1 (2026-12-22, each shown the other's two differing points): B moved to dropping the knot cuts and withdrew the held-readings sentence. A held the cuts and offered a held-readings clause for one body only, left out by the orchestrator. The repeated-reading counts (B three per union, A one) settled from the test's source: three booleans, one reading each. Agreed recommendation to Ev in PR 9813. Served models: A `claude-opus-5-6`, B `claude-fable-5-2`.
