@@ -70,3 +70,12 @@ edge is not straight and its row is harmonic or projected).
   reads a straight-angle corner one order up first and leaves this
   row's wiring alone. It moves three plane pins from the run to the
   line reading and keeps a bend-away twin of each on the run.
+
+## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
+
+STILL. On main the pin
+`injective::presentation_rows::a_rulings_corner_is_read_by_the_line_only_where_the_curve_leaves_into_the_face`
+still asserts that the cylinder's reflex ruling corner is read by none,
+and it passes. So do the two pins EMBED named,
+`a_curve_tangent_to_a_rim_at_the_corner_is_not_read_by_the_line` and
+`a_curve_that_rises_back_across_the_rim_is_not_read_by_the_line`.

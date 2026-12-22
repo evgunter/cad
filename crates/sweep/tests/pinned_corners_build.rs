@@ -106,7 +106,7 @@ fn divergence_volume(l: &Lofted<f64>) -> f64 {
     let mut volume = 0.0;
     let (g, w) = gauss3();
     for (fk, face) in body.faces() {
-        let sign = if face.sense { 1.0 } else { -1.0 };
+        let sign = face.sense.signed(1.0);
         match body.face_surface(fk).unwrap() {
             geom::Surface::Plane { .. } => {
                 let ps: Vec<Vec3<f64>> = body
@@ -464,13 +464,13 @@ fn an_edge_along_a_side_one_ulp_wide_refuses_at_the_attach_gate() {
         "one ulp wide: no collapsed side"
     );
     let mut body = topo::Body::<f64>::new();
-    let seed = body.mvfs(p, true).unwrap();
+    let seed = body.mvfs(p, geom_brep::FaceSense::ALONG).unwrap();
     let chart = body
         .set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(net.clone())),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -532,7 +532,7 @@ fn a_collapsed_side_inside_an_edge_is_refused_at_rest() {
             wall,
             FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(moved)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -739,4 +739,50 @@ fn a_foreign_joint_on_a_hinge_builds_pinned_with_it() {
     // hinge's slab and in the bulged section, its strut above, the hinge
     // and the top rim each cut in two, and the wall above in two.
     assert_eq!(census(&l), (12, 20, 10), "census");
+}
+
+/// **Each spline wall of the two-section wedge, its bit flipped alone,
+/// is refused at the sense gate by name**: the two warped quads beside
+/// the open side, and the two triangle walls with a collapsed side at
+/// the hinge's ends. A triangle wall's loop bounds as definite a chart
+/// area as a quad's.
+#[test]
+fn each_wall_of_the_wedge_flipped_alone_is_refused_at_the_sense_gate() {
+    let tol = Tol::witness();
+    let l = build(
+        "wedge",
+        &vec![square(); 2],
+        &[Affine3::identity(), hinge(0.5)],
+        1,
+    );
+    let walls: Vec<topo::FaceKey> = l
+        .body
+        .faces()
+        .filter(|(k, _)| {
+            l.body
+                .face_surface(*k)
+                .is_ok_and(|s| s.spline_chart().is_some())
+        })
+        .map(|(k, _)| k)
+        .collect();
+    assert_eq!(walls.len(), 3, "the wedge's three spline walls");
+    let unnamed: Vec<(topo::FaceKey, Result<(), Vec<topo::ValidationError>>)> = walls
+        .iter()
+        .filter_map(|&wall| {
+            let flipped = l.body.flipped_face_sense_for_tests(wall, tol).unwrap();
+            let report = topo::validate_geometric(&flipped, tol);
+            let named = report
+                .as_ref()
+                .err()
+                .into_iter()
+                .flatten()
+                .any(|e| *e == topo::ValidationError::CurvedSenseInverted { face: wall });
+            (!named).then_some((wall, report))
+        })
+        .collect();
+    assert_eq!(
+        unnamed,
+        vec![],
+        "the walls whose lone flip the sense check does not name, each with its report"
+    );
 }

@@ -72,8 +72,10 @@
 //!
 //! A row the first rung leaves is read off a replay of the document at
 //! `Sym` with every variable a symbol ([`replay`]): the kernel's own
-//! carrier-pair verdict on the two cells' symbolic carriers
-//! ([`Rung::CarrierVerdict`]), then the deciding margin's identity
+//! carrier-pair verdict on the two cells' symbolic carriers, or, for
+//! two planes whose verdict over their faces does not discharge, their
+//! verdict over the ball enclosing them ([`Rung::CarrierVerdict`]),
+//! then the deciding margin's identity
 //! ([`Rung::MarginIdentity`]). A row no rung proves is
 //! [`Proof::Unproven`]: it holds at the current values, and the door
 //! has not shown that it holds across the family.
@@ -267,7 +269,9 @@ pub enum Rung {
     SameConstruction,
     /// The kernel's carrier-pair verdict, run on the two cells'
     /// carriers in the replay at `Sym`, decided them one carrier, every
-    /// Zero it stands on proven by the symbolic tier.
+    /// Zero it stands on proven by the symbolic tier; for two planes
+    /// whose verdict over their faces did not discharge, their verdict
+    /// over the ball enclosing them did.
     CarrierVerdict,
     /// A margin read in the replay at `Sym` is proven zero by the
     /// symbolic tier: the deciding margin, or a traced sweep's heading
@@ -634,13 +638,35 @@ pub enum Recourse {
     /// Build the cells as one construction of the same variables, or
     /// assert the coincidence where an assertion says it: the residual
     /// the replay read whole is a function of the variables alone that
-    /// the door did not show zero.
+    /// the door did not show zero. Where the residual keeps a place
+    /// ([`geom_core::sym::deferred::Undischarged::KeepsAPlace`]) the
+    /// assertion does not apply: the coincidence was read at a number
+    /// the code chose and may not hold at another, so only the
+    /// construction is offered.
     OneConstruction,
+    /// Make the slot reading `from` read `to`, naming `to` first where it
+    /// has no name, or assert the coincidence where an assertion says
+    /// it: the residual the replay read is a constant times the
+    /// difference of two free variables of one kind and equal value, or
+    /// its absolute value, so read as one variable it is zero. This is
+    /// the edit the properties pane offers when a typed value equals an
+    /// existing variable's. `to` is the named one where one of the two
+    /// is named, else the one the document declared first.
+    OneVariable {
+        /// The variable whose slot would read the other.
+        from: crate::VarId,
+        /// The variable it would read.
+        to: crate::VarId,
+        /// Whether the document names `to`, so the edit needs no
+        /// naming step first.
+        to_named: bool,
+    },
     /// Assert the coincidence where an assertion says it, else build it
     /// as a construction the door reads: the door has no form of the
     /// row's residual to read ([`Unreplayed`] other than
     /// [`Unreplayed::Numeric`]), or the one it read keeps a value
-    /// computed apart from the variables
+    /// computed apart from the variables, which no construction of them
+    /// exposes
     /// ([`geom_core::sym::deferred::Undischarged::KeepsAnOpaqueAtom`]).
     Assert,
     /// Assert the coincidence where an assertion says it, else build it
@@ -695,6 +721,35 @@ impl Recourse {
                 Some(claim) => crate::sentence!(ONE_CONSTRUCTION, ", or assert ", claim),
                 None => crate::Sentence::from(ONE_CONSTRUCTION),
             },
+            Self::OneVariable { from, to, to_named } => {
+                // A second slot reads an anonymous variable only once it
+                // is named (VR2).
+                let edit = if to_named {
+                    crate::sentence!(
+                        "Recourse: make the slot reading ",
+                        by.said_var(from),
+                        " read ",
+                        by.said_var(to)
+                    )
+                } else {
+                    crate::sentence!(
+                        "Recourse: name ",
+                        by.said_var(to),
+                        " and make the slot reading ",
+                        by.said_var(from),
+                        " read it"
+                    )
+                };
+                let edit = crate::sentence!(
+                    edit,
+                    ", so the two equal values are one variable and the coincidence holds \
+                     whatever it is"
+                );
+                match &claim {
+                    Some(claim) => crate::sentence!(edit, ", or assert ", claim),
+                    None => edit,
+                }
+            }
             Self::Assert => either(ASSERT_WHY),
             Self::Budget => either(BUDGET_WHY),
             Self::ReadTheAxis => {
@@ -723,7 +778,10 @@ impl Recourse {
         match self {
             Self::Assert => crate::Sentence::from(ASSERT_WHY),
             Self::Budget => crate::Sentence::from(BUDGET_WHY),
-            Self::OneConstruction | Self::ReadTheAxis | Self::MemberBudget => self.words(None, by),
+            Self::OneConstruction
+            | Self::OneVariable { .. }
+            | Self::ReadTheAxis
+            | Self::MemberBudget => self.words(None, by),
         }
     }
 }

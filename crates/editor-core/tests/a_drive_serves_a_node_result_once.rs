@@ -38,31 +38,54 @@ fn table() -> Arc<DriveMemo> {
 /// Read at [`RETRY_TERMS`]: with the normal form in lowest terms
 /// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) nothing of
 /// the pad retries at the drive's default budget; at 64 terms its forms
-/// outgrow the budget and its drive retries 22 decisions (measured, the
-/// test profile).
-fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
-    crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
+/// outgrow the budget. Since the tangent touch reads its fillet seams'
+/// identity over a box, the read door certifies the pad whole at its
+/// root box up to `3e6·ε`; at `1e7·ε` the three-leaf drive splits into
+/// two leaves and retries 15 decisions, and at `3e7·ε` it refuses
+/// (measured, the test profile). So the pad sits at the first scale that
+/// splits, a threshold: a change that lets the door certify it whole at
+/// `1e7·ε` turns the premise below red (`leaves > 1`), and the scale is
+/// re-cut.
+fn retrying(scale: f64, tol: Tol) -> Fixture {
+    Fixture {
+        doc: crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0,
+        terms: RETRY_TERMS,
+    }
 }
 
 /// The term budget the retrying fixture's drives run at ([`retrying`]).
 const RETRY_TERMS: usize = 64;
 
-/// R2's filleted bracket past the box it certifies whole, so a drive
-/// splits it: its assertion (node 87) keys alike over boxes whose
-/// records differ in what they were built over.
-fn bracket(tol: Tol) -> ProfileDoc {
-    crate::m10_7_r2_probes_interval::bracket(1.0e3 * tol.eps(), tol).0
+/// A document and the term budget its drives run at, so no row sets the
+/// budget by hand.
+struct Fixture {
+    doc: ProfileDoc,
+    terms: usize,
 }
 
-/// The bracket where an eight-leaf drive splits it, `5e3·ε`: with the
-/// normal form in lowest terms
-/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) the drive
-/// certifies [`bracket`]'s `1e3·ε` whole at its root box, where it used
-/// to split, and with its line×line fillets recording their radials it
-/// certifies `2e3·ε` and `3e3·ε` whole too (measured: one certified
-/// leaf at `2e3` and `3e3`, two at `5e3`, the test profile).
-fn bracket_split(tol: Tol) -> ProfileDoc {
-    crate::m10_7_r2_probes_interval::bracket(5.0e3 * tol.eps(), tol).0
+/// `doc` read at the drive's default term budget.
+fn at_default(doc: ProfileDoc) -> Fixture {
+    Fixture {
+        doc,
+        terms: editor_core::drive::DEFAULT_SYM_MAX_TERMS,
+    }
+}
+
+/// [`capped`] at `fixture`'s term budget.
+fn capped_at(fixture: &Fixture, max_leaves: usize, parallel: bool, memo: MemoDial) -> DriveConfig {
+    let mut config = capped(max_leaves, parallel, memo);
+    config.symbolic.max_terms = fixture.terms;
+    config
+}
+
+/// R2's filleted bracket at `1e4·ε`: its assertion (node 87) keys alike
+/// over boxes whose records differ in what they were built over. Since
+/// the tangent touch reads its fillet seams' identity over a box, the
+/// drive certifies it whole at its root box at every scale up to
+/// `1e8·ε` and at 16 to 64 terms (measured, the test profile), so no
+/// row here splits it.
+fn bracket(tol: Tol) -> ProfileDoc {
+    crate::m10_7_r2_probes_interval::bracket(1.0e4 * tol.eps(), tol).0
 }
 
 /// A document whose constructors register identities, with two
@@ -121,22 +144,18 @@ fn summed(v: &ParamBoxVerdict) -> SymCounts {
 fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
     let tol = Tol::witness();
     // The pad's leaves are the costliest here, so three of them.
-    for (label, doc, (max_leaves, terms)) in [
-        ("retrying", retrying(1.0e4, tol), (3, RETRY_TERMS)),
-        (
-            "registering",
-            registering(tol),
-            (8, editor_core::drive::DEFAULT_SYM_MAX_TERMS),
-        ),
+    for (label, fixture, max_leaves) in [
+        ("retrying", retrying(1.0e7, tol), 3),
+        ("registering", at_default(registering(tol)), 8),
     ] {
-        let capped = |max_leaves, parallel, memo| {
-            let mut config = capped(max_leaves, parallel, memo);
-            config.symbolic.max_terms = terms;
-            config
-        };
-        let reference = driven(&doc, capped(max_leaves, false, MemoDial::Off), tol);
+        let doc = &fixture.doc;
+        let capped = |max_leaves, parallel, memo| capped_at(&fixture, max_leaves, parallel, memo);
+        let reference = driven(doc, capped(max_leaves, false, MemoDial::Off), tol);
         let leaves = reference.certified().len() + reference.refused().len();
-        assert!(leaves > 1, "{label}: the drive has more than one leaf");
+        assert!(
+            leaves > 1,
+            "premise: the {label} drive splits (re-cut it where the read door certifies it whole)"
+        );
         assert!(
             label != "retrying" || reference.decisions().retried > 0,
             "premise: the retrying drive retries; re-cut the fixture if it stops"
@@ -147,7 +166,7 @@ fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
             (false, MemoDial::Table),
             (true, MemoDial::Off),
         ] {
-            let other = driven(&doc, capped(max_leaves, parallel, memo), tol);
+            let other = driven(doc, capped(max_leaves, parallel, memo), tol);
             let what = format!("{label}: parallel {parallel}, {memo:?}");
             assert_eq!(reference.serialize(), other.serialize(), "{what}");
             assert_eq!(reference.certified(), other.certified(), "{what}");
@@ -243,8 +262,9 @@ fn quarters(doc: &ProfileDoc) -> Vec<ParamBox> {
 /// so it keys alike over boxes its upstream nodes do not, and is built
 /// over their records, which move with the box.
 ///
-/// Mutant: a key without the read set's brackets serves the assertion
-/// across the quarters, with the other quarter's upstream records.
+/// Not caught: a key without the read set's brackets (`ReadSets::key`
+/// with empty brackets) leaves this row green, on main and here
+/// (`work/boxfinish/a-store-key-without-its-brackets-is-caught-by-no-row.md`).
 #[test]
 fn a_node_result_is_held_under_the_brackets_of_what_the_node_reads() {
     let tol = Tol::witness();
@@ -790,7 +810,7 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
 }
 
 /// **The suite's parallel drives read the same with every held entry
-/// forced into a duplicate**: the retrying bracket, the registering
+/// forced into a duplicate**: the retrying pad (at its term budget), the registering
 /// plate, the planted notch, the plate's row of holes and the banded
 /// plate of `m10_4_stackup_interval` (where a record by address first
 /// showed two identities for one content), on many
@@ -799,11 +819,13 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
 /// and the verdict, every leaf with its receipt, and the total equal
 /// to the drive's with no store.
 ///
-/// Mutant: a key without its brackets serves a node a record built over
-/// other upstream records (R2's bracket's assertion), and the check
-/// fails. Every leaf here computes every node itself, so no node is
-/// built over another leaf's records: records by address do not red it
-/// (the mixed row below does).
+/// Not caught: a key without its brackets (`ReadSets::key` with empty
+/// brackets) leaves this row green, with the pad here and with R2's
+/// bracket on main
+/// (`work/boxfinish/a-store-key-without-its-brackets-is-caught-by-no-row.md`).
+/// Every leaf here computes every node itself, so no node is built over
+/// another leaf's records: records by address do not red it (the mixed
+/// row below does).
 #[test]
 fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
     let tol = Tol::witness();
@@ -815,34 +837,44 @@ fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
         editor_core::TargetAxis::Y,
         5.0e-3,
     );
-    for (label, doc) in [
-        ("bracket", bracket_split(tol)),
-        ("registering", registering(tol)),
-        ("notch", refusing().0),
-        ("row", row),
+    for (label, fixture) in [
+        ("retrying", retrying(1.0e7, tol)),
+        ("registering", at_default(registering(tol))),
+        ("notch", at_default(refusing().0)),
+        ("row", at_default(row)),
         (
             "banded plate",
-            crate::m10_4_stackup_interval::plate(
-                Some(crate::m10_4_stackup_interval::band(0.12)),
-                Some(crate::m10_4_stackup_interval::band(0.12)),
-            )
-            .0,
+            at_default(
+                crate::m10_4_stackup_interval::plate(
+                    Some(crate::m10_4_stackup_interval::band(0.12)),
+                    Some(crate::m10_4_stackup_interval::band(0.12)),
+                )
+                .0,
+            ),
         ),
     ] {
-        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let doc = &fixture.doc;
+        let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
         let stop = editor_core::Stop::default();
-        let off = drive(&doc, &analyzed, &eight(true, MemoDial::Off), &stop, tol).expect("drives");
-        let forced = editor_core::eval::testing::drive_forcing_duplicates(
-            &doc,
+        let off = drive(
+            doc,
             &analyzed,
-            &eight(true, MemoDial::Nodes),
+            &capped_at(&fixture, 8, true, MemoDial::Off),
+            &stop,
+            tol,
+        )
+        .expect("drives");
+        let forced = editor_core::eval::testing::drive_forcing_duplicates(
+            doc,
+            &analyzed,
+            &capped_at(&fixture, 8, true, MemoDial::Nodes),
             &stop,
             tol,
         )
         .expect("drives");
         assert!(
             off.certified().len() + off.refused().len() > 1,
-            "{label}: more than one leaf"
+            "premise: the {label} drive splits (re-cut it where the read door certifies it whole)"
         );
         assert_eq!(off.serialize(), forced.serialize(), "{label}");
         assert_eq!(off.certified(), forced.certified(), "{label}");

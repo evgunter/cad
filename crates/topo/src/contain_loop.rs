@@ -74,13 +74,13 @@ mod tests {
             assert_eq!(got, door, "{walk:?}: the door's refusal");
             let text = got.to_string();
             assert!(
-                text.contains(&format!("loop {lk:?} of the face")),
+                text.contains(&format!("loop {lk} of the face")),
                 "{walk:?}: the door's text names its loop: {text}"
             );
         }
         let text = ContainError::Uncrossable(u).to_string();
         assert!(
-            text.contains(&format!("edge {ek:?}")),
+            text.contains(&format!("edge {ek}")),
             "the door's text names the uncrossable edge: {text}"
         );
     }

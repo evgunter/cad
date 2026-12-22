@@ -409,37 +409,34 @@ impl ContainError {
                 f,
                 concat!(
                     "contfp: ",
-                    geom_core::undecided!(
-                        "whether the point lies in loop {:?} of the face",
-                        payload
-                    )
+                    geom_core::undecided!("whether the point lies in loop {} of the face", payload)
                 ),
                 lp,
                 crate::ray_walk::NoRaySettled
             ),
             Self::StaleFace(face) => {
-                write!(f, "contfp: face {face:?} does not resolve in this body")
+                write!(f, "contfp: face {face} does not resolve in this body")
             }
             Self::EmptyLoop(lp) => write!(
                 f,
-                "contfp: loop {lp:?} of the face is a lone vertex, which bounds no region \
+                "contfp: loop {lp} of the face is a lone vertex, which bounds no region \
                  to place a point against"
             ),
             Self::LoopUnreadable(lp) => write!(
                 f,
-                "contfp: the in-plane walk could not read loop {lp:?} of the face"
+                "contfp: the in-plane walk could not read loop {lp} of the face"
             ),
             Self::Curved(e) => write!(f, "contfp: {}", geom_brep::recourse::read_at(e, at)),
             Self::Uncrossable(u) => write!(
                 f,
-                "contfp: loop {:?} of the face cannot be read at edge {:?}: {u}. Recourse: {}",
+                "contfp: loop {} of the face cannot be read at edge {}: {u}. Recourse: {}",
                 u.r#loop,
                 u.edge,
                 crate::meeting::CONIC_OUTLINE_RECOURSE
             ),
             Self::ArcEndClearOfCorners(gaps) => write!(
                 f,
-                "contfp: the point lies at an end of arc {:?} clear of its corners: {gaps}. \
+                "contfp: the point lies at an end of arc {} clear of its corners: {gaps}. \
                  Recourse: {}",
                 gaps.edge,
                 placement_lever(Some(ContainDecision::ArcEnd))
@@ -1020,10 +1017,10 @@ pub(crate) fn face_placement_charted<T: geom_brep::ScalarLanes>(
 }
 
 /// **Where a point the caller holds on `face`'s carrier lies against
-/// the face** ([`crate::held::Held`]): its premise checked in debug
-/// builds, then [`placement_unheld`]. On a plane it decides no on-plane
-/// margin; what a curved face's `OffCarrier` means at a held point is
-/// the caller's to say, at the call.
+/// the face** ([`crate::held::Held`]): its premise checked where
+/// debug assertions are on, then [`placement_unheld`]. On a plane it
+/// decides no on-plane margin; what a curved face's `OffCarrier` means at
+/// a held point is the caller's to say, at the call.
 ///
 /// # Errors
 ///
@@ -1427,7 +1424,7 @@ fn ruled_face_containment<T: geom_brep::ScalarLanes>(
 /// the one dispatch), its boundary cut to those cycles
 /// ([`crate::region::Region::keep_cycles`]), so a cycle is read alone or
 /// against a torus's essential pair. `q` is a vertex of the body, which
-/// tier 3's check 3 holds to the face's carrier (at a dual, [`crate::Replay`]'s "A tier-3 premise
+/// tier 3's check 3 holds to the face's carrier (at a dual, [`crate::OverBase`]'s "A tier-3 premise
 /// at a dual"), or a chart singularity of the face's own surface (a sphere's pole, a cone's apex),
 /// which lies on it by construction, so the cut reading reads no carrier decision and never answers
 /// `OffCarrier`. `Trim(Some(In))` on the face's side of the cycles, `Trim(Some(Out))` off it,
@@ -1589,7 +1586,12 @@ mod tests {
         let alpha = 30.0_f64.to_radians();
         let (mut body, face) = cone_wall(alpha, 0.0, 1.0, 0.5, 1.0);
         let band = Band::linear(Tol::witness()).unwrap();
-        crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            face,
+            geom_brep::FaceSense::ALONG,
+            Tol::witness(),
+        );
         let at = |u: f64, z: f64, off: f64| {
             let rho = z.abs() * alpha.tan() + off;
             Point3::new(rho * u.cos(), rho * u.sin(), z)

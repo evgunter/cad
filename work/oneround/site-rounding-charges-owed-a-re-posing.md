@@ -151,6 +151,12 @@ re-posing that empties a file lowers or drops its row in the same change.
   reading of it is gone (2026-11-21, the search's limb 2 reads through
   the edge certificate's enclosure-valued reader); the chart tube's
   partner form (`chart_partner_form`) is its one reader now.
+- `geom_brep::carrier_image::resolution` (`RESOLUTION_ULPS`, `re-pose`):
+  a wall image's foot is settled, and its miss asks no knot, within 64
+  ulps of the wall point's largest coordinate; owed the projection's
+  acceptance posed at the wall's own scale
+  (`work/sectarms/the-wall-images-foot-resolution-counts-ulps-at-the-walls-point.md`,
+  which records what goes red without it).
 - `geom_brep::pair_section::spline_implicit::bracket`,
   `pair_section::torus` (`decide`, `sphere_gap`),
   `pair_section::torus_arms` (`square_pose`, `square_folds`).
@@ -514,3 +520,16 @@ Owed: the normal read about the foot of `p` on the axis, with `p − o`
 taken so its part along the axis does not round the rest. It is shared
 by every reader of `implicit_gradient`, so the re-posing is not the
 vertex section's alone.
+
+## 2026-12-18: names PR 9015 changed
+
+PR 9015 (`oneround/line-foot`) deletes `line_quadric::About`: every line
+× wall, sphere and cone quadratic is read about the line's closest
+approach (`Moved::nearest`), the edge door's wall and sphere included,
+where they read the line's start. The wall's and the sphere's charges
+(`Centred::charged`, `disc_bound`, the root slack, `over_root_slope`)
+are deleted; the cone's is `line_quadric::ConeCharge` (`charged`,
+`disc_bound`, `slack_at`), as on main. Read the citations above in those
+terms.
+
+- 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `topo::boolean::join::off_conic_slack` is gone: the join reads each site's orthogonal foot on its carrier, and no slack is charged.

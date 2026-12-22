@@ -569,11 +569,20 @@ fn witness(
     net: &NurbsSurface<f64>,
     partner: Bracketed<'_>,
 ) -> Option<(Point3<f64>, f64)> {
+    let (at, window) = witness_window(b)?;
+    bracket(net, partner, at, window)
+}
+
+/// The point [`witness`] brackets from, `P(mid)`, and the window of the
+/// branch's certified chart tube, laid as the certificate records, that
+/// holds it.
+fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
     let (
         SsiTube::Chart {
             pad_u,
             pad_v,
             nodes,
+            layout,
             ..
         },
         Some(pcurve),
@@ -584,11 +593,11 @@ fn witness(
     let mid = geom::mid_param(b.params.0, b.params.1);
     // A node's box is no window of the arc's own: limb 3 holds the arc
     // one there by the node's reading alone.
-    let window = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes)?
+    let window = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout)?
         .into_iter()
         .find(|w| !w.node && w.ends.0 <= mid && mid <= w.ends.1)?;
     let at = pcurve.eval(mid);
-    bracket(net, partner, (at.x, at.y), window.rect)
+    Some(((at.x, at.y), window.rect))
 }
 
 /// The most doublings [`bracket`] takes. It is not what ends a search:
@@ -1157,7 +1166,7 @@ fn listed(
     let (decided, witnesses) = listing.map_or((&[][..], &[][..]), |l| (l.decided, l.witnesses));
     let side = |tip: BranchTip| match tip {
         BranchTip::Rim(at) => ChartReach::side(at.side),
-        BranchTip::Node(_) => ChartReach::default(),
+        BranchTip::Node(_) | BranchTip::Cut => ChartReach::default(),
     };
     let open = |on_wall: ChartReach| ComponentShape::Open {
         ends: ComponentEnds {
@@ -1372,6 +1381,28 @@ fn ray_at(
     let pinched = || SectionError::Pinched {
         predicate: NODE_RAY,
     };
+    let last = before_node(b, end)?;
+    let image = UvWindow::new(last.u.0, last.u.1, last.v.0, last.v.1)
+        .map(|r| NurbsBoxes::new(net).rect_box(r))
+        .ok_or_else(pinched)?;
+    // The end tangent, leaving the node.
+    let (t, sense) = if end == 0 {
+        (b.params.0, 1.0)
+    } else {
+        (b.params.1, -1.0)
+    };
+    let tangent = b.carrier.ders1(t).1 * sense;
+    named_ray(image, tangent, node, extent, band)
+}
+
+/// The window of an arc's certified chart tube, laid as the certificate
+/// records, next to the node's box at its `end` ([`ray_at`]).
+///
+/// # Errors
+///
+/// [`SectionError::Unaccounted`] where the arc's tube does not end in
+/// the node's box, or holds no box of its own before it.
+fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
     let unread = |cause: &str| SectionError::Unaccounted {
         cause: cause.to_owned(),
     };
@@ -1380,6 +1411,7 @@ fn ray_at(
             pad_u,
             pad_v,
             nodes,
+            layout,
             ..
         },
         Some(pcurve),
@@ -1389,7 +1421,7 @@ fn ray_at(
             "an arc to a node holds no chart tube on the wall's pcurve",
         ));
     };
-    let windows = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes)
+    let windows = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout)
         .ok_or_else(|| unread("an arc to a node's chart tube does not read"))?;
     // The window at the end, and the one before it, toward the arc.
     let (at, before) = match end {
@@ -1412,9 +1444,27 @@ fn ray_at(
             "an arc between two nodes holds no window of its own between their boxes",
         ));
     }
-    let image = UvWindow::new(last.rect.u.0, last.rect.u.1, last.rect.v.0, last.rect.v.1)
-        .map(|r| NurbsBoxes::new(net).rect_box(r))
-        .ok_or_else(pinched)?;
+    Ok(last.rect)
+}
+
+/// **The ray an arc end names at its node** (C5), by index in
+/// [`SectionNode::RAYS`], from `image`, a box holding the last box of the
+/// arc's tube before the node's, and `tangent`, the carrier's end tangent
+/// leaving the node ([`ray_at`]'s rule, on any lane's tube).
+///
+/// # Errors
+///
+/// As [`ray_at`], but for an unread tube.
+pub(super) fn named_ray(
+    image: Box3,
+    tangent: Vec3<f64>,
+    node: &SectionNode<f64>,
+    extent: geom_core::Lever<Interval>,
+    band: Band,
+) -> Result<usize, SectionError> {
+    let pinched = || SectionError::Pinched {
+        predicate: NODE_RAY,
+    };
     let rays = node.rays();
     let off = |c: Interval, p: f64| c - Interval::from_certified(p);
     let q = [
@@ -1434,13 +1484,6 @@ fn ray_at(
                 .all(|j| lead(i, j).is_certified() && lead(i, j).lo() > 0.0)
         })
         .ok_or_else(pinched)?;
-    // The end tangent, leaving the node.
-    let (t, sense) = if end == 0 {
-        (b.params.0, 1.0)
-    } else {
-        (b.params.1, -1.0)
-    };
-    let tangent = b.carrier.ders1(t).1 * sense;
     let dots = rays.map(|r| tangent.dot(r) / tangent.norm());
     let best = SectionNode::<f64>::nearest_ray(dots);
     let next = SectionNode::<f64>::nearest_ray(core::array::from_fn(|i| {

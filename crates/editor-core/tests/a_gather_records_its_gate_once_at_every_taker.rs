@@ -104,31 +104,34 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
 }
 
 /// **The row's document, range-driven, certifies its leaves**: one leaf
-/// over `±0.01` rad, and sixteen over `±0.3`, each holding the witness's
-/// record at the taker. Before, every leaf was refused as parted at the
-/// taker, which held the gather's census twice.
+/// over `±0.01` rad, and over `±0.3` eight with the read door open (the
+/// shipped drive) and sixteen with it shut, each holding the witness's
+/// record at the taker, none refused. Before, every leaf was refused as
+/// parted at the taker, which held the gather's census twice. Red with
+/// the read door shut in the shipped drive (sixteen leaves at `±0.3`).
 #[test]
 fn the_gather_under_a_union_driven_certifies_its_leaves() {
     let tol = Tol::witness();
-    for (half, leaves) in [(0.01, 1), (0.3, 16)] {
+    for (door, half, leaves) in [
+        (true, 0.01, 1),
+        (true, 0.3, 8),
+        (false, 0.01, 1),
+        (false, 0.3, 16),
+    ] {
         let (doc, _, _) = gathered(half, 1);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let verdict = drive(
-            &doc,
-            &analyzed,
-            &DriveConfig {
-                max_leaves: leaves,
-                ..DriveConfig::default()
-            },
-            &editor_core::Stop::default(),
-            tol,
-        )
-        .expect("the witness builds");
+        let mut config = DriveConfig {
+            max_leaves: 16,
+            ..DriveConfig::default()
+        };
+        config.symbolic.rules.read_door = door;
+        let verdict = drive(&doc, &analyzed, &config, &editor_core::Stop::default(), tol)
+            .expect("the witness builds");
         let receipt = verdict.receipt();
         assert_eq!(
             (receipt.certified, receipt.refused),
             (leaves, 0),
-            "±{half} rad over {leaves} leaves: every leaf certifies: {}",
+            "door {door}, ±{half} rad: every leaf certifies, in {leaves}: {}",
             verdict.serialize()
         );
     }

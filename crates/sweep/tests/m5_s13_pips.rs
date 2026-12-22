@@ -141,7 +141,10 @@ fn die_pip_subtract_is_green() {
     // The cavity wall keeps the reverted bit (mef inheritance, S12).
     let reversed = cut
         .faces()
-        .filter(|(fk, f)| matches!(cut.face_surface(*fk), Ok(Surface::Sphere { .. })) && !f.sense)
+        .filter(|(fk, f)| {
+            matches!(cut.face_surface(*fk), Ok(Surface::Sphere { .. }))
+                && f.sense == geom_brep::FaceSense::AGAINST
+        })
         .count();
     assert!(reversed > 0, "the pip wall must be sense: false");
 

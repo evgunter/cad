@@ -88,7 +88,7 @@ impl crate::Say for NonFiniteSite {
             Self::Metadata { name, key, path } => {
                 say!(
                     f,
-                    format_args!("metadata {key:?} on "),
+                    format_args!("metadata {key} on ", key = geom_core::prose::Quoted(key)),
                     Said(&name, by),
                     format_args!(", at {path}")
                 )
@@ -2254,7 +2254,7 @@ impl crate::Say for SnapshotError {
             ),
             Self::MetadataUnversioned { name, key, error } => say!(
                 f,
-                format_args!("metadata {key:?} on "),
+                format_args!("metadata {key} on ", key = geom_core::prose::Quoted(key)),
                 Said(&name, by),
                 format_args!(
                     " does not carry an integer \

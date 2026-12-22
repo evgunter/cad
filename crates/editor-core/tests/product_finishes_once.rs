@@ -48,7 +48,7 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 /// **Three copies of a block in the world, each under its own frame,
 /// gathered: no finish.** The three stand under three maps, so the
 /// gather computes in their space and grafts each into it through its
-/// placement (`topo::boolean::graft_placed`): each image is construction
+/// placement (`topo::Assembled::graft_finished`): each image is construction
 /// state, mapped and asked the session box. The aggregate was finished
 /// at the `⊔`'s door, and the gather reads that body. Red if a mapped
 /// source is finished on its image (`topo::LeafBody::moved`, one more

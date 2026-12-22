@@ -126,8 +126,8 @@ pub fn aligned<T: SolveScalar>(n: Vec3<T>) -> Option<usize> {
 /// plane fixes; beside an axis, that one, which it leaves. Where `n`
 /// lies on an axis exactly that is the axis; otherwise the greatest
 /// component wins, a tie going to the earlier axis. The pair it names
-/// beside a plane spans what the plane leaves, as the chart's span check
-/// reads it, wherever any pair does.
+/// beside a plane spans what the plane leaves, as the chart's span
+/// verdict (`Chart::span`) reads it, wherever any pair does.
 #[must_use]
 pub fn slides_left_along<T: SolveScalar>(count: usize, n: Vec3<T>) -> SlideAxes {
     let q = [n.x.quoted().abs(), n.y.quoted().abs(), n.z.quoted().abs()];

@@ -95,7 +95,7 @@ fn lift3<T: SpanLocate>(k: &KnotVector, w: &[f64]) -> Curve3<T> {
     let w = w.iter().map(|w| T::from_f64(*w)).collect();
     Curve3::Nurbs(Arc::new(
         NurbsCurve3::new(
-            Knots::from(k.clone()).lift(geom_core::Real::from_f64),
+            Knots::from(k.clone()).fixture_at(geom_core::Real::from_f64),
             ctl,
             w,
         )
@@ -111,7 +111,7 @@ fn lift2<T: SpanLocate>(k: &KnotVector, w: &[f64]) -> NurbsCurve2<T> {
         .collect();
     let w = w.iter().map(|w| T::from_f64(*w)).collect();
     NurbsCurve2::new(
-        Knots::from(k.clone()).lift(geom_core::Real::from_f64),
+        Knots::from(k.clone()).fixture_at(geom_core::Real::from_f64),
         ctl,
         w,
     )
@@ -289,7 +289,7 @@ fn line<T: Real>() -> Curve3<T> {
         Point3::new(f(1.0), f(-2.0), f(0.5)),
         // `(3, −4, 12)/13`, unit over the reals: the probe's direction at
         // every scalar, the Dual's derivative channel zero.
-        geom_core::UnitVec3::checked(Vec3::new(3.0 / 13.0, -4.0 / 13.0, 12.0 / 13.0)).map_scalar(f),
+        geom_core::UnitVec3::checked(Vec3::new(3.0 / 13.0, -4.0 / 13.0, 12.0 / 13.0)).fixture_at(f),
     )
 }
 

@@ -1160,10 +1160,7 @@ pub(super) fn join_stage<T: Decide + crate::props::AtRestPolicy>(
 /// or a join's) drops the killed edges' ([`record_killed_lineage`]).
 pub(crate) fn split_records<T: Real>(body: &Body<T>) -> BTreeMap<EdgeKey, EdgeKey> {
     body.edges()
-        .filter_map(|(e, _)| match body.edge_provenance_of(e) {
-            Some(crate::provenance::Provenance::SplitEdge { edge }) => Some((e, *edge)),
-            _ => None,
-        })
+        .filter_map(|(e, _)| Some((e, body.split_parent(e)?)))
         .collect()
 }
 
@@ -1777,7 +1774,7 @@ mod crease {
                 .unwrap();
         let upper = geom::Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
-                geom_core::spline::Knots::from(kv).lift(c),
+                geom_core::spline::Knots::from(kv).fixture_at(c),
                 vec![
                     p3(1.0, 0.0),
                     p3(1.0, 1.0),
@@ -1796,7 +1793,9 @@ mod crease {
             Vec3::new(c(1.0), c(0.0), c(0.0)),
         );
         let mut body = fresh_keyed_body::<T>();
-        let seed = body.mvfs(p3(1.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(p3(1.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let sphere = body
             .set_face_surface(
                 seed.face,
@@ -1809,7 +1808,7 @@ mod crease {
                         ),
                         radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -1852,7 +1851,7 @@ mod crease {
                 ),
                 FaceSurface::Shared {
                     key: plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -2149,7 +2148,9 @@ mod conventional {
     fn only_a_lone_self_loops_vertex_is_conventional() {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let born = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let born = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert!(!is_conventional_vertex(&body, born.vertex), "a lone vertex");
         let closed = body
             .mef_chord(
@@ -2819,7 +2820,7 @@ mod class_zero_rows {
             Vec3::unit_x(),
         );
         let mut body = Body::<T>::new();
-        let seed = body.mvfs(p3(east), true).unwrap();
+        let seed = body.mvfs(p3(east), geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
@@ -2827,7 +2828,7 @@ mod class_zero_rows {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     radius: geom::Radius::fixture(c(1.0), geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -3488,12 +3489,12 @@ mod pair_carrier {
             geom_brep::EdgeCurveSpec::arc_of_circle(k, c(u1), c(u0 + TAU)).unwrap()
         };
         let mut body = Body::<T>::new();
-        let seed = body.mvfs(p3(east), true).unwrap();
+        let seed = body.mvfs(p3(east), geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: unit_sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -3516,7 +3517,7 @@ mod pair_carrier {
                 geom_brep::EdgeCurveSpec::arc_of_circle(lower, c(t0), c(t1)).unwrap(),
                 FaceSurface::New {
                     surface: unit_sphere(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )

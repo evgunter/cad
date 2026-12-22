@@ -391,8 +391,9 @@ impl crate::spoken::Say for SelectRefusal {
                 "select: ",
                 by.node(*node),
                 format_args!(
-                    " holds no member at {member:?}. {}",
-                    crate::sentence::Recourse("read a member the family has, one value per index")
+                    " holds no member at {member}. {}",
+                    crate::sentence::Recourse("read a member the family has, one value per index"),
+                    member = geom_core::prose::List(member)
                 )
             ),
             Self::Family { node } => say!(

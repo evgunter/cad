@@ -33,7 +33,7 @@ fn sphere() -> Charted<f64> {
 fn circle() -> SphereFaceRegion<f64> {
     SphereFaceRegion::on(
         sphere(),
-        true,
+        geom_brep::FaceSense::ALONG,
         vec![RegionEdge {
             edge: EdgeKey::from(KeyData::from_ffi(1)),
             r#loop: LoopKey::default(),
@@ -101,7 +101,7 @@ fn halves() -> SphereFaceRegion<f64> {
             slit: false,
         })
         .collect();
-    SphereFaceRegion::on(sphere(), true, edges)
+    SphereFaceRegion::on(sphere(), geom_brep::FaceSense::ALONG, edges)
 }
 
 /// The normal of a plane through the centre holding `w` that passes the
@@ -271,16 +271,16 @@ fn a_spline_rim_reads_at_a_dual_as_its_base_build() {
             &base
                 .charted
                 .surface()
-                .map_scalar(geom_core::lift::Stated(&lift)),
+                .fixture_at(geom_core::lift::Stated(&lift)),
         ),
-        true,
+        geom_brep::FaceSense::ALONG,
         base.edges
             .iter()
             .map(|e| RegionEdge {
                 edge: e.edge,
                 r#loop: e.r#loop,
                 cycle: e.cycle,
-                carrier: e.carrier.map_scalar(geom_core::lift::Stated(&lift)),
+                carrier: e.carrier.fixture_at(geom_core::lift::Stated(&lift)),
                 t0: lift(e.t0),
                 t1: lift(e.t1),
                 turn: None,

@@ -711,7 +711,7 @@ fn ray_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     let dir = heading_in_body(face, heading);
     let crossings = kernel::ray_crossings_to(
         surface,
-        face.sense,
+        geom_brep::FaceSense::of_same_sense(face.sense),
         &geom::Ray::new(origin, dir),
         reach_of(face, origin).map_err(TraceStepFault::Uncovered)?,
         band,
@@ -747,8 +747,14 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         // radius from its length after the frame.
         map.transform_vec(lift_vec(radial)),
     );
-    let crossings = kernel::circle_crossings_to(surface, face.sense, circle, band, taken(crossing))
-        .map_err(carrier_fault)?;
+    let crossings = kernel::circle_crossings_to(
+        surface,
+        geom_brep::FaceSense::of_same_sense(face.sense),
+        circle,
+        band,
+        taken(crossing),
+    )
+    .map_err(carrier_fault)?;
     let hit = pick(crossings, crossing)?;
     let at = face.body_to_sketch.transform_point(hit.point);
     Ok((Point2::new(at.x, at.y), hit.outward))
@@ -839,7 +845,7 @@ pub fn trace_marks(
             let reach = reach_of(face, origin).map_err(TraceStepFault::Uncovered)?;
             let Ok(crossings) = kernel::ray_crossings(
                 surface,
-                face.sense,
+                geom_brep::FaceSense::of_same_sense(face.sense),
                 &geom::Ray::new(origin, dir),
                 reach,
                 band,

@@ -2,7 +2,8 @@
 id: a-station-off-a-faces-trim-by-less-than-the-band-convicts-a-valid-plane-body-of-crossing
 kind: issue
 title: The verdict door reads Crosses on a valid plane body: a station 8.9e-10 off its face's trim, beside a vertex where two faces part at 6e-7 rad, is taken as on the face
-status: open
+status: closed
+closed: 2026-12-20
 opened: 2026-12-06
 priority: P0
 cost: H
@@ -93,3 +94,7 @@ row into a `#[cfg(test)]` module of `topo`. The in-band tongue and the
 variants of `TONGUE_XT` / `TONGUE_Y0` on the same branch read the same
 `Crosses(B, G)` at 1e-13 to 1e-15 wherever `T` is clear
 (`the_tongue_is_measured`).
+
+## Closed
+
+The conviction is gone. Wedge-clears (PR 8359, merged 2026-12-15) made a distance between cells of faces that meet only clear, so the station 8.9e-10 off `G`'s trim no longer convicts. The body is pinned on main by `the_control_tongue_is_never_told_it_crosses` (`crates/topo/src/tongue_rows/rows.rs`), which asserts that the control tongue is never told `Crosses` or `Embedded`, and whose doc names this station as what goes red if distance reads that pair again. The refusal that remains is a known wrong one: the tongue is valid and owed `Embedded`. It is owned by EMBEDCORNER's `work/embedcorner/the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge.md`.

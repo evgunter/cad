@@ -464,11 +464,13 @@ fn row3_b_the_mated_touching_pair_is_recorded_as_the_unmated_one_is() {
 /// the cube and declares nothing — is neither certified nor
 /// contradicted. The two caps read one carrier in band, so they are one
 /// face pair the census cannot look at (`[assertions]`), which hides no
-/// overlap: one could-not-look finding, typed, once. Each
-/// pair of side walls lies flush with its boundaries a band apart, the
-/// flush door's finding, once; and the cube's vertical edges lying
-/// along those walls escalate where they end in band of the base's top,
-/// a reading no one point locates, so it stands.
+/// overlap: one could-not-look finding, typed, once. Each pair of side
+/// walls lies on one plane facing the same way with its boundaries a
+/// band apart, so where they meet does not read: one finding of the
+/// pair, which may hide an overlap, said alike by the flush door and the
+/// census's aligned face-pair arm and held once. The touches along those
+/// walls are the pairs' findings, so no escalation stands beside them,
+/// and arm 2 refuses the two solids on them.
 ///
 /// The gap is DERIVED FROM THE COMMITTED BAND, never spelled as a
 /// literal: the hosted matrix runs ε = 1e-12 and 1e-6 as well as the
@@ -495,39 +497,65 @@ fn row4_b_an_in_band_authored_gap_is_its_in_band_pairs() {
     let ev = run(&doc, &with_resolver(store));
     let checked = at_rest(&doc, &ev).expect("the seat gathers");
     let findings = could_not_look_errors(&checked);
-    let mut pairs: Vec<[topo::FaceKey; 2]> = findings
+    assert!(
+        findings
+            .iter()
+            .all(|f| matches!(f, topo::ValidationError::CensusUndecidable { .. })),
+        "nothing is decided, either way, and no escalation stands beside the pairs: \
+         {findings:?}"
+    );
+    // Each face pair's finding, keyed in either order, with the plane's
+    // normal and the finding's reason.
+    let normal = |f: topo::FaceKey| match checked.product.body.face_surface(f) {
+        Ok(topo::Surface::Plane { frame }) => frame.axis(),
+        other => panic!("the cubes' faces are planes: {other:?}"),
+    };
+    let mut pairs: Vec<([topo::FaceKey; 2], topo::Undecidable)> = findings
         .iter()
         .filter_map(|f| match *f {
             topo::ValidationError::CensusUndecidable {
                 a: topo::EntityId::Face(a),
                 b: topo::EntityId::Face(b),
+                reason,
                 ..
-            } => Some([a.min(b), a.max(b)]),
+            } => Some(([a.min(b), a.max(b)], reason)),
             _ => None,
         })
         .collect();
-    assert!(
-        findings.iter().any(|f| matches!(
-            f,
-            topo::ValidationError::CensusUndecidable {
-                reason: topo::Undecidable::ThinInBand,
-                ..
-            }
-        )),
-        "the caps' pair hides no overlap: {findings:?}"
-    );
-    assert!(
-        findings.iter().all(|f| matches!(
-            f,
-            topo::ValidationError::CensusUndecidable { .. }
-                | topo::ValidationError::CensusEscalated { .. }
-        )),
-        "nothing is decided, either way: {findings:?}"
-    );
     let found = pairs.len();
-    pairs.sort();
-    pairs.dedup();
+    pairs.sort_by_key(|(pair, _)| *pair);
+    pairs.dedup_by_key(|(pair, _)| *pair);
     assert_eq!(pairs.len(), found, "each pair is one finding: {pairs:?}");
+    let (caps, walls): (Vec<_>, Vec<_>) = pairs
+        .iter()
+        .partition(|([a, _], _)| normal(*a).z.abs() > 0.5);
+    assert!(
+        matches!(caps[..], [(_, topo::Undecidable::ThinInBand)]),
+        "the caps' pair is one finding and hides no overlap: {caps:?}"
+    );
+    let mut sides: Vec<String> = walls
+        .iter()
+        .map(|([a, b], reason)| {
+            assert_eq!(
+                format!("{:?}", normal(*a)),
+                format!("{:?}", normal(*b)),
+                "a wall pair faces one way"
+            );
+            assert_eq!(
+                *reason,
+                topo::Undecidable::MayOverlap,
+                "a wall pair whose meeting does not read may hide an overlap"
+            );
+            format!("{:?}", normal(*a))
+        })
+        .collect();
+    sides.sort();
+    sides.dedup();
+    assert_eq!(
+        (walls.len(), sides.len()),
+        (4, 4),
+        "one finding for each of the four walls: {walls:?}"
+    );
 }
 
 // ---- Rows 5 and 6: the crossing record ----

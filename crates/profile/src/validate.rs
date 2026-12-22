@@ -61,8 +61,9 @@
 //!    ([`ValidatedLoop::decided_joints`]), for the
 //!    `unproven-coincidence` lint. A turn in band escalates at the
 //!    joint's segment pair.
-//! 5. **Containment forest** — trilean point-in-loop by ray parity
-//!    (rays through arc segments included); a grazing ray is refused and
+//! 5. **Containment forest** — trilean point-in-loop: against a loop
+//!    of arcs on one circle, the point's side of that circle; otherwise
+//!    by ray parity (rays through arc segments included); a grazing ray is refused and
 //!    the next candidate ray tried deterministically (Mäntylä ch. 13's
 //!    retry made principled); exhaustion is a typed escalation. Depth 0
 //!    = the outer boundary, depth 1 = holes; deeper nesting or multiple
@@ -144,8 +145,7 @@
 //! | `fillet_offset_line_circle` | \|ρ\| − \|h\| clearance | linear band; offset-carrier intersection (M5 S2) |
 //! | `fillet_offset_circles_external` | \|ρ₁\|+\|ρ₂\| − d | linear band; offset-carrier intersection (M5 S2) |
 //! | `fillet_offset_circles_internal` | d − \|\|ρ₁\|−\|ρ₂\|\| | linear band; offset-carrier intersection (M5 S2) |
-//! | `fillet_offset_lever` | \|ρ₂\| − C·R₂·scale²/(d·ε) | linear band; the arc×arc offset intersection's conditioning (M8) |
-//! | `fillet_enclosing_carrier` | ρ = R − σ·τ·r, one per circular leg | linear band; Negative is the permanently refused enclosing class (`crates/profile/README.md`) |
+//! | `fillet_enclosing_carrier` | ρ = R − σ·τ·r, one per circular leg | linear band; Negative is the permanently refused enclosing class and Zero the fillet circle that is the carrier itself (`crates/profile/README.md`) |
 //!
 //! Every `fillet_*` row above fires in
 //! the arc-carrier fillet construction (construction sugar's one
@@ -226,6 +226,7 @@ use crate::structure::{
 };
 use crate::{
     ConstructedLoop, ConstructedSegment, Profile, ProfileLoop, Segment, SketchPlane, StoredSegment,
+    Stride,
 };
 
 /// Identifies a segment of the *input* profile: `segment_index` k is the
@@ -889,7 +890,7 @@ impl core::fmt::Display for LoopRole {
 /// `Arc` to a circle carrier and `Line` to a line carrier).
 ///
 /// **A direction lives in the arm of its kind**: a line holds its
-/// director, an arc its two radials, so a line with radials or an arc
+/// director beside its length ([`Stride`]), an arc its two radials, so a line with radials or an arc
 /// with a director cannot be written. Each is a [`UnitVec2`]: the one
 /// the segment's construction made, carried, or for a segment that
 /// recorded none (a table's, or an arc read as a line) decided once, at
@@ -925,8 +926,10 @@ impl core::fmt::Display for LoopRole {
 pub enum SegmentKind<T: Real> {
     /// A straight segment on its chord.
     Line {
-        /// The unit director, start to end.
-        director: UnitVec2<T>,
+        /// The unit director, start to end, and the signed length along
+        /// it, minted together ([`Stride`]): the start plus the length
+        /// along the director is the end.
+        stride: Stride<T>,
     },
     /// A circular arc.
     Arc {
@@ -969,11 +972,11 @@ impl ValidatedSegment<f64> {
     /// [`ValidatedProfile::lift_onto`].
     fn lift<U: geom_core::PlaneUnitTarget>(self) -> ValidatedSegment<U> {
         let kind = match self.kind {
-            SegmentKind::Line { director } => SegmentKind::Line {
-                director: director.lifted(),
+            SegmentKind::Line { stride } => SegmentKind::Line {
+                stride: stride.lifted(),
             },
             SegmentKind::Arc { arc, turn, radials } => SegmentKind::Arc {
-                arc: arc.map(geom_core::test_support::fixture::<U>),
+                arc: arc.fixture_at(geom_core::test_support::fixture::<U>),
                 turn,
                 radials: radials.map(UnitVec2::lifted),
             },
@@ -1359,7 +1362,7 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
     /// they are. Where they are not (validation's own mint of a quotient
     /// over points, or a verb's direction over a box), the channel's
     /// direction is minted again at the channel's own points by the one
-    /// mint validation uses (`seg::mint_director`, `seg::mint_radial`),
+    /// mint validation uses (`seg::mint_stride`, `seg::mint_radial`),
     /// so it agrees with what the `f64` witness stores to that mint's
     /// rounding.
     ///
@@ -1408,12 +1411,16 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
                         }
                     };
                     let kind = match s.kind {
-                        SegmentKind::Line { director } => {
-                            let frame = seg::ChordFrame::of(start, end);
-                            let Ok(mint) =
-                                seg::mint_director(frame.chord, UnitVec2::normalized(frame.chord));
+                        SegmentKind::Line { stride } => {
+                            let point = stride.value_channel();
+                            let (d, l) = (point.director().get(), point.length());
                             SegmentKind::Line {
-                                director: vec2(director, mint),
+                                stride: if d.x.is_nan() || d.y.is_nan() || l.is_nan() {
+                                    let Ok(mint) = seg::mint_stride(end - start);
+                                    mint
+                                } else {
+                                    point
+                                },
                             }
                         }
                         SegmentKind::Arc {
@@ -1825,8 +1832,8 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
             rep_index.push(idx);
         }
 
-        // 4: containment forest by ray parity — RE-RUN under guidance,
-        // parity being an ordinary decided predicate, and compared.
+        // 4: containment forest — RE-RUN under guidance, containment
+        // being an ordinary decided predicate, and compared.
         let n = loops_in.len();
         let mut depth = vec![0usize; n];
         let mut within: Vec<Vec<usize>> = vec![Vec::new(); n];
@@ -2412,8 +2419,16 @@ fn judge_joints<T: Decide>(
     Ok(verdicts)
 }
 
-/// Ray-parity containment of point `p` in the loop with segments
-/// `segs`, retrying grazing rays deterministically (module docs).
+/// Containment of point `p` in the loop with segments `segs`. A loop
+/// whose segments are all arcs of one circle (**`carrier_circles_identity`**
+/// between each arc and the next, the question the simplicity pass
+/// asked of each such pair) bounds that circle's disc, and `p` is inside
+/// it where it stands nearer the centre than the radius
+/// (**`circle_side`**): decisions about the loops themselves, with no ray
+/// chosen whose own carrier question can turn over a box while the
+/// containment does not. Either undecided escalates, as a touch the
+/// simplicity pass let through would. Every other loop is read by ray
+/// parity, retrying grazing rays deterministically (module docs).
 fn point_in_loop<T: Decide>(
     p: Point2<T>,
     segs: &[Seg<T>],
@@ -2421,6 +2436,14 @@ fn point_in_loop<T: Decide>(
     loop_index: usize,
     against_loop: usize,
 ) -> Result<bool, ProfileError> {
+    let escalated = |e| ProfileError::escalated(EscalationSite::Loop { loop_index }, e);
+    if let Some(disc) = one_circle(segs, band).map_err(escalated)? {
+        match seg::circle_side(disc, p, band).map_err(escalated)? {
+            Sign::Negative => return Ok(true),
+            Sign::Positive => return Ok(false),
+            Sign::Zero => {}
+        }
+    }
     'ray: for (c, s) in RAYS {
         let dir = Vec2::new(T::lit(c), T::lit(s));
         let mut crossings = 0usize;
@@ -2436,6 +2459,42 @@ fn point_in_loop<T: Decide>(
         loop_index,
         against_loop,
     })
+}
+
+/// The circle a loop of arcs lies on, where every arc and the next
+/// decide one carrier; `None` for a loop with a line, or arcs on
+/// circles that differ.
+///
+/// Only the open chain's pairs are asked: identity is transitive, so
+/// arcs that each share the next one's carrier all lie on the first's,
+/// and the wrap pair (last, first) would decide nothing new. Every pair
+/// asked here is a joint step 4 (`judge_joints`) already asked the same
+/// question of, at the same band, and a loop reaches containment only
+/// where each of those answers was definite: the re-ask reproduces them
+/// and cannot escalate. It is asked again rather than threaded through
+/// because the joint verdicts keep no carrier class past step 4.
+fn one_circle<T: Decide>(
+    segs: &[Seg<T>],
+    band: Band,
+) -> Result<Option<&seg::ArcGeom<T>>, Escalation> {
+    let Some(arcs) = segs
+        .iter()
+        .map(|s| match &s.kind {
+            SegKind::Arc(g) => Some(g),
+            SegKind::Line => None,
+        })
+        .collect::<Option<Vec<&seg::ArcGeom<T>>>>()
+    else {
+        return Ok(None);
+    };
+    for w in arcs.windows(2) {
+        let identity = seg::carrier_pair(w[0], w[1]).pair().identity();
+        // question-mark: not-a-search — each arc and the next must decide one carrier for the loop to be one circle, and step 4 (`judge_joints`) already decided each of these joints at this band
+        if decide(Gate::CarrierCirclesIdentity, Margin::of(identity), band)? == Sign::Positive {
+            return Ok(None);
+        }
+    }
+    Ok(arcs.first().copied())
 }
 
 /// Compares two points in the canonical lexicographic order (least x,

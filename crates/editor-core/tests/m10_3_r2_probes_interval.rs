@@ -745,7 +745,10 @@ fn the_leaf_budget_prices_the_whole_unexamined_frontier() {
         .filter(|l| {
             matches!(
                 l.reason,
-                RefusalReason::Budget(BudgetKind::Leaves { max_leaves: 3 })
+                RefusalReason::Budget {
+                    kind: BudgetKind::Leaves { max_leaves: 3 },
+                    ..
+                }
             )
         })
         .collect();

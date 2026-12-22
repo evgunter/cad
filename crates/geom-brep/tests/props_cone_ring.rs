@@ -89,7 +89,8 @@ fn area(v: (f64, f64), du: f64) -> f64 {
 
 fn measure(loops: &[Vec<LoopEdge<f64>>]) -> Result<(f64, f64), PropsError> {
     let loops: Vec<&[LoopEdge<f64>]> = loops.iter().map(Vec::as_slice).collect();
-    curved_face_loops(&cone(), &loops, true, band()).map(|fc| (fc.flux, fc.area))
+    curved_face_loops(&cone(), &loops, geom_brep::FaceSense::ALONG, band())
+        .map(|fc| (fc.flux, fc.area))
 }
 
 const OUTER: ((f64, f64), (f64, f64)) = ((1.0, 2.0), (0.0, PI));
