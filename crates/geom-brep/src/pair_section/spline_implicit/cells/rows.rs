@@ -867,7 +867,10 @@ fn each_reader_lays_a_certificate_laid_per_span_per_span() {
         .iter()
         .find(|w| w.ends.0 <= mid && mid <= w.ends.1)
         .unwrap();
-    assert_eq!(window, held.rect, "the witness is bracketed in its span's window");
+    assert_eq!(
+        window, held.rect,
+        "the witness is bracketed in its span's window"
+    );
     // The node's case on the same line, its last thirty spans one span
     // the node's box holds: the window before the box is graded for its
     // distance from the node, far enough that its runs are not its spans.

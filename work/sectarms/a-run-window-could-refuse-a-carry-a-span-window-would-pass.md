@@ -14,18 +14,18 @@ had built for this case.
 ## What
 
 Limb 3 lays a chart tube's windows over runs of spans
-(`ChartLayout::Runs`, `crates/geom-brep/src/ssi/certify.rs:2522`): a
+(`ChartLayout::Runs`, `crates/geom-brep/src/ssi/certify.rs:2565`): a
 run grows while its hull stays within `RUN_EXTENT_PADS` of the graded
-pad along each axis (`certify.rs:2412`). The ladder lays the windows
+pad along each axis (`certify.rs:2434`). The ladder lays the windows
 per span (`ChartLayout::Spans`) when a refusal the layout can change
-answers on runs (`chart_ladder`, `certify.rs:3315`). The certificate
+answers on runs (`chart_ladder`, `certify.rs:3355`). The certificate
 records the layout, and every reader of the tube reads it, including
 the spline x implicit carry (`Enclosure::first`,
 `crates/geom-brep/src/pair_section/spline_implicit/cells.rs:357`).
 
 The carry has no such fallback. Two arcs of a section are held apart on
-their cells (`cells::apart`, `cells.rs:845`, called from `listed` at
-`spline_implicit.rs:1288`), each cell widened by the band's escalation
+their cells (`cells::apart`, `cells.rs:840`, called from `listed` at
+`spline_implicit.rs:1296`), each cell widened by the band's escalation
 `e`. An axis-aligned window over a run of slope `s` reaches
 `pad + s·(run + pad)` across its line, farther than its spans' windows.
 So a run's window can stand within `e` of the other arc where no span's
@@ -62,10 +62,10 @@ pads under about half the gap.
 So no tube the probe proves in this family needs the fallback. The
 cells row
 `two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own`
-(`crates/geom-brep/src/pair_section/spline_implicit/cells/rows.rs:697`)
-now carries the lines at pads of 0.4 of a rung and asserts that the
-probe proves them (`chart_proves`, `certify.rs:3361`). It passes at
-three ε.
+(`crates/geom-brep/src/pair_section/spline_implicit/cells/rows.rs:737`)
+now carries the lines at pads of 0.4 of a rung, over spans an eighth
+of a rung long so its chain still lays runs, and asserts that the probe
+proves them (`chart_proves`, `certify.rs:3560`). It passes at three ε.
 
 ## What is unproved
 

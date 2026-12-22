@@ -3749,12 +3749,10 @@ fn narrowest_proving(
         .rev()
         .find_map(|rung| {
             let read = probe(rung)?;
-            read.proved().then_some(
-                NarrowRung {
-                    rung,
-                    boxes: read.boxes,
-                },
-            )
+            read.proved().then_some(NarrowRung {
+                rung,
+                boxes: read.boxes,
+            })
         })
         .unwrap_or(NarrowRung {
             rung: radius,
@@ -5456,8 +5454,8 @@ mod tests {
             use super::super::{ChartLayout, chart_ladder, limb_three, tests::LADDER_FALLBACKS};
 
             let pose = super::super::spans_only();
-            let form = crate::ssi::certify::chart_partner_form(&pose.rod)
-                .expect("a cylinder has a form");
+            let form =
+                crate::ssi::certify::chart_partner_form(&pose.rod).expect("a cylinder has a form");
             let boxes = NurbsBoxes::new(&pose.wall);
             let phi = crate::ssi::enclose::ChartPhi(&form);
             let ends = pose.ends();
