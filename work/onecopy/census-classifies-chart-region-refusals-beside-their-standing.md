@@ -2,8 +2,7 @@
 id: census-classifies-chart-region-refusals-beside-their-standing
 kind: issue
 title: The census classifies ChartRegionError by hand beside its standing, and the two disagree
-status: parked
-blocked_on: [6702]
+status: open
 opened: 2026-11-10
 priority: P2
 cost: E
@@ -40,3 +39,11 @@ The in-band refusals (`RayExhausted`, `TouchingBoundary`, `PeriodFold`) still re
 Whatever 6702 decides, an `Aborts` cause (`MissingCache`, `CarrierTilt`, `Corrupt`, `ShortLoop`, and `TrimOffFace` where its read is a decided miss; `DegenerateLoop` and the rest of `TrimOffFace` stand by cause since `onecopy/section-error-standing`) has no census home of its own: the census has no report for a refusal of the whole query. They stay `CensusUnsupported` until one is named.
 
 **The consumer claim above is stale.** No `editor_core::attribute` split reads these findings. `editor_core::checks::at_rest::could_not_look` sends `CensusEscalated` and `CensusUnsupported` alike to `NoLane`. The one difference between them is that `CensusUnsupported` carries the face pair (`finding_solids`) and `CensusEscalated` names no entity. Routing an in-band refusal to "escalated" would therefore drop its pair.
+
+## Un-parked (2026-12-22)
+
+PR 6702 merged on 2026-11-16 as recommended: the standing is the class, not
+the name. So the fix is the application described above:
+`census::chart_region_finding` (`crates/topo/src/census.rs:15377`) keeps
+`CensusUnsupported` for an in-band refusal, and its render reads the
+standing.

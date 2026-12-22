@@ -4,6 +4,8 @@ kind: issue
 title: edge_nurbs::chart_foot places an iso arm's end by a fresh nearest projection, not from a stored chart point: the class the wall image's start is
 status: open
 opened: 2026-11-25
+priority: P3
+cost: M
 ---
 
 

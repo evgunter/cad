@@ -16,5 +16,6 @@ under `analysis/model-compare/`, along with each unit's draws.
 
 A unit dispatched under it whose row was not yet recorded records
 none: both questions are closed. Its dual-tier question carries on as
-a new experiment, `docs/SECOND-REVIEWER-PROTOCOL.md`, which reuses its
+a new experiment (since concluded,
+`docs/doc-ledger/second-reviewer-experiment-concludes.md`), which reuses its
 blinding, recording and fair-row rules; their rows are not pooled.
