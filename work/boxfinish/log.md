@@ -5481,3 +5481,16 @@ Reviewer rows @ 804dec9aec merge into the PR. The same reviewer does the delta r
 - **PR 9750, n1:** confirmed. The conic band (arcs 2ε to 20ε apart now land `Unread`) is accepted, with a body sentence.
 - **Class line:** d3 and d4 both live off f64, where the fuzz never drove, so a slice now runs at Interval and Sym<Interval>.
 - **PR 9751:** conflicts with main after 9762/9755/9761/9760; the impl merges main in its pass.
+
+**2026-12-22 16:15Z — PR 9750: both re-reads are clean at 1fcc7bdcf.**
+- **d3 closed (reviewer 2):** adjacency is structural. p10 settles 9 of 12; p12's 600 Interval draws lose 0 crossings and add 0 false meetings.
+- **d4 closed (reviewer 1):** 126 Sym<Interval> reads, none settles without the crossing.
+- **The f64 cost of "a foot off the point escalates", over 15,000 pairs:** this pass loses 107 answers, all with a true miss in a 1ε window just past the band (10ε to 11ε). The unaimed draws lose 0. The 2,023 lost since b9e3 are corrections (in-band, or a dropped crossing). Ruled: keep the stricter rule, with no proved-foot arm.
+- **Last small pass:**
+  - the fuzz `Clear` cap goes to 0 to 2 reads (M2's class), and `Crossing` is split and capped;
+  - the `curve_pair_walk_return` doc: it never fires at f64, where `foot_clear` returns first;
+  - the f64 counts go in the body;
+  - p11/p13 is filed on CPAIR. It is pre-existing: main escalates `curve_pair_pose_closest` on a bent degree-2 rail end to end over a box, at 1e-9.
+- **Slow-set red at 1fcc7bdcf:** `pose::window::oracle::each_window_reading_holds_on_a_dense_distance`, random seed 0x9226327b9414a0dc at 1e-12, on a Circle pair. It looks like the open CPAIR window-oracle class; the impl is confirming on main.
+- **Then:** reviewer 2 re-runs the deletion rows on a merge of the final head, and the row is closed and merged.
+- **PR 9751:** 3768ab3f4b has its suites green, apparently with main merged in. The impl's report is pending.
