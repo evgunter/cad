@@ -55,7 +55,7 @@ inside the editor).
 Weighed by two designers in three rounds. They agree on everything but
 one line, below. The rule is the viewer README's paragraph "The
 Properties pane edits one thing at a time", and the decision document is
-the `[ev]` PR's body.
+PR 9782's body.
 
 **The cause.** A click in the picture or the graph is read twice: by the
 open tool as a pick, and by the pane as "edit this". `tools.rs` already

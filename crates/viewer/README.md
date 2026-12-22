@@ -130,14 +130,14 @@ it, and the tool is what the pane edits; with no tool open the selection
 is. What the pane edits is one value, derived from the open tool and the
 selection and never stored, and the pane draws by matching on it, so two
 editors have nowhere to be drawn. Today's means: with a tool open the
-pane draws the tool alone (its prompt, its picks, its values, Commit and
-Cancel), and the form that draws a profile on a face is such a tool. The
-one thing drawn under it is a failure: where the selected node failed,
-its name and its whole failure, with the offers that failure carries,
-because this pane is the only place a failure is read in full
-(GUI-DESIGN G6). Closing a tool leaves the selection as it stands, and a
-commit selects what it made. An editor left while it holds an unfinished
-draft lets the draft go and says so.
+pane draws the tool alone (its prompt, its picks, its values, Commit
+where it has one, and its way out), and the form that draws a profile on
+a face is such a tool. The one thing drawn under it is a failure: where
+the selected node failed, its name and its whole failure, with the
+offers that failure carries, because this pane is the only place a
+failure is read in full (GUI-DESIGN G6). Closing a tool leaves the
+selection as it stands, and a commit selects what it made. An editor
+left while it holds an unfinished draft lets the draft go and says so.
 
 With no tool open the pane is the selected node's, top to bottom: its
 name, renamed in place, its status and **Delete**; the acts that take it
