@@ -428,3 +428,36 @@ with it, since "Float rounding" held four subjects. No rule moved; the
 gates ran green locally on the head. ONEROUND's open PRs that edit the
 page (7619, 7948, 9580, 9588) are told on its log where each paragraph
 went.
+
+**Check 4's meter: the census came back, and the unit is two (2026-12-22).**
+The lane stopped at its census as briefed (probe `d74b6963b00` on
+`restfront/check4-meter`, reverted on top). The premise holds on whole
+bodies: the strip and both cylinder slivers pass today as creases and
+read smooth under the meter. With the validator alone on the meter, at
+ε 1e-9 over topo, sweep and step-import, 9 of 9142 tests go red, in
+extrude, revolve, shell and hand-built bodies; the shared readers were
+not on it, so more may.
+
+Decided here, not asked of Ev:
+
+- *A joint the meter reads smooth or in band refuses typed at the
+  sweep.* PR 9727's body states this consequence and its range (about
+  1e-6 to 4.5e-3 rad at r = 1e-3) and asks the unit for "a typed refusal
+  or a door fix for each op"; Ev answered yes. PR 5354 (approved)
+  has the profile read a joint by its turn and leaves whether the joint
+  is a legal edge to the sweep, "the sweep's second-order question", so
+  the profile's reading stays. What does change is its example: a 1e-5
+  rad joint it expected to build as a corner now refuses where the
+  curvature closes it. The recourse is to draw the joint tangent.
+- *Shell takes the foot* where the parting reads zero: it chooses its
+  own corner, so it can construct the tangency.
+- *The run on an ellipse is fixed first.* On a plane cutting a unit
+  cylinder at 1e-5, `run_from_edge` reads 1.0e-5 from below. By hand,
+  the wall at the far rim stands up to √(2·1e-5) ≈ 4.5e-3 off the
+  ellipse, so the faces part by about 4.5e-8, past the band: a real
+  crease that split must keep building. The bound is loose, the
+  principle is not at fault. First unit: that bound. Second: the meter,
+  read by check 4, check 2's crossing, the contact reader and the
+  constructors together.
+- *|κ_rel| from above* may be bounded tighter than κ1 + κ2, by a proved
+  bound; the README's formula does not name one.
