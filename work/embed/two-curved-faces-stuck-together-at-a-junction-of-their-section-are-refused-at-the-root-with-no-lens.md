@@ -7,7 +7,7 @@ opened: 2026-12-20
 priority: P1
 cost: M
 refs: [a-sphere-against-a-torus-read-by-two-curves-splits-to-the-depth-floor-with-no-separator-margin-undecided]
-branch: embed/stuck-junction-trace
+branch: embed/section-run-through-junction
 ---
 
 
