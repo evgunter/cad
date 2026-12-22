@@ -225,18 +225,21 @@ fn a_cusp_loft_passes_with_its_nurbs_seam_unjudged() {
     assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
     let seam = built.seam_edges[0][2][0].unwrap();
     let marks = topo::contact_marks(&built.body, tol).expect("valid");
+    assert_eq!(marks.get(seam), Some(&ContactMark::Unmarked));
     let rest = topo::geometric(&built.body, tol).expect("valid");
-    let (v0, v1) = built.body.edge_vertices(seam).unwrap();
-    let band = geom_core::Band::linear(tol).expect("a band");
-    eprintln!(
-        "SCAFFOLD cusp: mark {:?}, class {:?}, wedge {:?}, ties {} {}",
-        marks.get(seam),
+    assert_eq!(
         rest.facts().class(seam),
-        topo::edge_wedge(&built.body, seam, band),
-        rest.facts().ties(v0).len(),
-        rest.facts().ties(v1).len()
+        None,
+        "the cusp seam earns no class"
     );
-    panic!("SCAFFOLD end");
+    let (v0, v1) = built.body.edge_vertices(seam).unwrap();
+    for v in [v0, v1] {
+        assert_eq!(
+            rest.facts().ties(v).len(),
+            1,
+            "the seam's end {v:?} is tied"
+        );
+    }
 }
 
 /// The lune authored RAW (bulges only), not through the `.cusp()` door:
@@ -334,22 +337,8 @@ fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
         assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
         let seam = built.seam_edges[0][j][0].unwrap();
         let marks = topo::contact_marks(&built.body, tol).expect("valid");
+        assert_eq!(marks.get(seam), Some(&ContactMark::Unmarked));
         let band = geom_core::Band::linear(tol).expect("a band");
-        if std::hint::black_box(true) {
-            let rest = topo::geometric(&built.body, tol).expect("valid");
-            let tied = built
-                .body
-                .vertices()
-                .filter(|(v, _)| !rest.facts().ties(*v).is_empty())
-                .count();
-            eprintln!(
-                "SCAFFOLD disagree cusp_z {cusp_z}: mark {:?}, class {:?}, wedge {:?}, tied {tied}",
-                marks.get(seam),
-                rest.facts().class(seam),
-                topo::edge_wedge(&built.body, seam, band)
-            );
-            continue;
-        }
         match topo::edge_wedge(&built.body, seam, band) {
             Some(geom_brep::WedgeVerdict::InBand(stop)) => {
                 assert_eq!(stop.rung(), geom_brep::WedgeRung::Span, "{stop:?}");
@@ -378,5 +367,4 @@ fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
             "the cusp section's cap corner is the tie: {tied:?}"
         );
     }
-    panic!("SCAFFOLD end");
 }
