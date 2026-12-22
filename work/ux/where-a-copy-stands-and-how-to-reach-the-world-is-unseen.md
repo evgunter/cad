@@ -2,13 +2,13 @@
 id: where-a-copy-stands-and-how-to-reach-the-world-is-unseen
 kind: issue
 title: nothing shows which space a body or copy stands in, that a graph selection does not place it, or the order of steps that brings two mated bodies into the world
-status: open
+status: dispatched
 opened: 2026-12-18
 priority: P1
 cost: H
-design: true
 branch: ux/ev-into-the-world-together
 refs: [a-copy-moved-into-a-bodys-space-lands-inside-it, the-into-the-world-recourse-leaves-its-mate-held]
+pr: 9783
 ---
 
 
