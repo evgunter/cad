@@ -55,6 +55,8 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 pub mod carrier_eq;
+mod carrier_image;
+pub use carrier_image::{AMBIGUOUS_BRANCH_ENDING, WallImageStop};
 mod carrier_net;
 pub mod carrier_pose;
 pub mod carrier_resolution;
@@ -341,9 +343,9 @@ pub use shared_run::{
 };
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
-    ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane, Exhaustiveness,
-    ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection, ReachBound,
-    SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionReading, SectionRoot,
+    ChartLayout, ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane,
+    Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection,
+    ReachBound, SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionReading, SectionRoot,
     SettlingRefusal, SsiBoundaryContact, SsiBranch, SsiCertificate, SsiDecision, SsiDomain,
     SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiTube, StepFault, StepperMode, TangentPair,
     TorusPair, TraceDecision, TubeDegeneracy, boundary_section, certify_rung3, cone_torus_ssi,

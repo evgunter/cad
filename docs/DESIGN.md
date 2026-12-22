@@ -978,7 +978,9 @@ tiers".
   4. **Tier 3′, pseudomanifold:** the honest at-rest tier for results
      that touch through distinct entities: tier 3, a global coincidence
      census, and certification of contact records in both directions,
-     never scanning to bless.
+     never scanning to bless. Each meeting no record states has one
+     search: between two solids the census's, and within one solid the
+     embedding question's (below).
 
   A **finished body** (`AtRestBody`) holds its contact records, none
   for a body that touches nothing, and passes tier 3′ against them
@@ -1000,7 +1002,10 @@ tiers".
   sheets leave it; the injectivity question reads each tie as it reads
   a shared edge or vertex, from those facts, and examines everything
   else of both faces. A meeting no tie states is a crossing, and the
-  defect of the op that made it. A tie the census cannot read (a record
+  defect of the op that made it. Within one solid the question is the
+  one search for such a meeting, on every surface kind: the census
+  reads a solid's own cells only where a tie names them, to confirm it
+  and read its sides, and searches only between solids. A tie the census cannot read (a record
   held on its citation alone), or of a kind the question has no reading
   for yet, refuses typed at the gate, naming it; an area contact inside
   one shell refuses already (`TouchesItself`). Between two solids that
@@ -1048,8 +1053,11 @@ tiers".
     the model's precision ([tolerance.measure]). Today's means: its
     greatest distance is at most the band and ε. The rest is more than
     the band from that face, as a part is. An edge with no rest
-    refuses. An edge of no extent is its vertex, and is asked nothing
-    here.
+    refuses, unless the coincidence census reads it lying in that face
+    or along an edge of it from its two ends ([topology.records]). It
+    is then a contact the faces do not share; with no record of its
+    own, the gate tells it unrecorded, naming the edge and the face.
+    An edge of no extent is its vertex, and is asked nothing here.
   - **Neither face wholly inside the other's band.** Neither face
     lies wholly within the band of the other. A face is shown not to
     lie wholly within it by one point of the face decided more than
@@ -1096,8 +1104,11 @@ tiers".
   distances decided past the band, with their signs, and the rest are
   placements in the faces; nothing inside the band is read, and no
   length or count decides it. The body is told that it crosses, and
-  where. A pair neither certified nor shown to cross is split. Where
-  neither resolves, the walk's budgets refuse it: between faces that
+  where. A pair neither certified nor shown to cross is split if
+  splitting it could show either. If it could not, by any reading the
+  question has, the pair is refused at once, naming the contact and
+  the reading it lacks; its recourse is that reading, not a larger
+  budget. The walk's budgets refuse the rest: between faces that
   meet, a touch from one side away from both faces' boundaries never
   resolves, and nor does a crossing no deeper than the band.
 
@@ -1150,7 +1161,10 @@ tiers".
   An order is not enough where its derivative's enclosure holds zero
   at a point of what is shared. No smaller cell holding that point
   changes that. The next order is then read. Orders one and two are
-  read; a contact of order three or more is not.
+  read; a contact of order three or more is not. The order is the
+  piece's, not its chart's: it is counted against distance along the
+  piece from what is shared, so a zero that a chart's parameterisation
+  makes where it collapses a side is not an order of contact.
 
   At order two the conceded distance is the **depth**. Take the
   derivatives of the piece's distance off the separator. The depth is
@@ -1188,12 +1202,15 @@ tiers".
   Two things are not decided again over a cell. That the two
   curvatures are apart is tier 3's fact where it holds one (an end, a
   tied vertex). How far the faces part is asked by the distances
-  between faces that meet, listed above. Where tier 3 holds no fact,
-  the two readings are the only ones.
+  between faces that meet, listed above. Where tier 3 has not read a
+  tangency of the body, the question refuses, naming the vertex or
+  edge and the reading tier 3 lacks.
 
   **The proof's tangency.** A cell is tangent to a separator the proof
   chose, and shares its leaving ray with no other cell. The body is
   valid whichever way the cell bends, so tier 3 keeps no fact of it.
+  At the proof's tangency, where tier 3 holds no fact, the two
+  readings are the only ones.
   Where the side does not resolve, the proof reads the cell another
   way. Where no reading presents the cell or a smaller one, the
   question refuses, naming the two faces and what they share. It does
@@ -1249,8 +1266,11 @@ tiers".
   type, never a mutable `Body` field.
 - **The census reads one number per cell pair.** `[topology.census]`
   A census finding decides one number per pair of cells (two edges,
-  an edge and a face, a vertex and a face, two faces), read between
-  the cells themselves, never between the infinite lines or planes
+  an edge and a face, a vertex and a face, two faces), and each such
+  number has one reader: the census reads it between cells of two
+  solids, and at a tie within one; between cells of one solid that no
+  tie joins it is the embedding question's ([topology.tiers]). It is
+  read between the cells themselves, never between the infinite lines or planes
   they lie on, and signed where a face gives a side. For cells that
   share nothing it is their minimum distance. Cells that share a
   vertex, a point key or an edge meet there by construction, and the
@@ -1280,7 +1300,9 @@ tiers".
   leaves on the result a contact record citing it, which every reader
   and every placement of that body carries, so the touch is never
   decided again. Inside one op's
-  result it is that op's defect, refused typed. An overlap between two
+  result it is that op's defect, refused typed: by the census between
+  two of its solids, and by the embedding question within one
+  ([topology.tiers]). An overlap between two
   pieces of an assembly an op was handed is never the op's refusal:
   carried, it stays the `⊔`'s finding, and made by material the op
   added, it is a new finding at that op ([operations.operators]). Every op, the boolean

@@ -2066,7 +2066,8 @@ fn ring_struts<T: Decide>(
 
 /// **A node of a pair's section, built** (the sibling of the pierce
 /// ring, [`mint_ring`]): the node the section value lists (`node`, C5),
-/// which the walls are tangent at, with a site in each operand
+/// which the two faces are tangent at (cylinder walls, cone sides or
+/// spheres, `node::holds_nodes`), with a site in each operand
 /// ([`NodeSide`]). An operand with no vertex there takes a ring vertex in
 /// its face ([`ring_vertex_in`]); an operand's own vertex there (a seam
 /// or a rim through the node) is its site, and the null edges land in
@@ -2094,14 +2095,14 @@ fn ring_struts<T: Decide>(
 ///
 /// **The runs** are the arcs of a site's fan the partner's material
 /// moves, each from its start germ to its end ([`fan_runs`]): in B's turn
-/// about its outward normal, A's reversed where the walls' senses differ.
-/// Which side of a wall is its solid's material is the face's sense:
-/// its outward normal against `n̂`, read once per wall
+/// about its outward normal, A's reversed where the faces' senses differ.
+/// Which side of a face is its solid's material is the face's sense:
+/// its outward normal against `n̂`, read once per face
 /// ([`super::node::wall_sense`]). Where neither operand has a vertex at
 /// the node the runs are the node's two ([`node_runs`]). Two rings hang
 /// their struts by one tree ([`ring_struts`]), ordered about B's normal,
 /// A's facing each germ with the other half of its strut from B's, as a
-/// held pierce's strut does ([`faces_holding_pierce`]); where the walls'
+/// held pierce's strut does ([`faces_holding_pierce`]); where the faces'
 /// senses differ A's normal at the node is B's reversed, so A's null
 /// edges read each run in A's own turn: from B's end germ, In. `arm`
 /// meters the germs' order.
@@ -2146,20 +2147,22 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
     let point = node.point;
     let lead = (sides.0.lead()?, sides.1.lead()?);
     let invariant = |what| BooleanError::ClassificationInvariant { what };
-    // Each wall's outward normal at the node, which it lies on.
+    // Each face's outward normal at the node, which it lies on.
     let outward = |operand, body: &Body<T>, face| -> Result<Vec3<T>, BooleanError> {
         match crate::face_normal::face_outward_normal_or_why(body, face, point, band) {
             Ok(Ok(n)) => Ok(n.vec()),
-            // A node's faces are cylinder walls (`node::is_wall`), which
-            // have an arm at every point off the axis, so a declined normal
-            // here is a torn record whatever the reason.
+            // A node's faces are cylinder walls, cone sides and spheres
+            // (`node::holds_nodes`), each a surface the normal door reads
+            // (a cone's apex, which it refuses, is never a node this pass
+            // mints), so a declined normal here is a torn record whatever
+            // the reason.
             Ok(Err(_)) => Err(invariant("a node's face has no outward normal")),
             Err(refusal) => Err(BooleanError::of_pierced_normal(refusal, operand, face)),
         }
     };
     let normal = outward(Operand::B, b, lead.1)?;
-    // Each wall's sense: its outward normal along the node's normal or
-    // against it, the walls being tangent there.
+    // Each face's sense: its outward normal along the node's normal or
+    // against it, the faces being tangent there.
     let along = |operand, body: &Body<T>, face| -> Result<bool, BooleanError> {
         super::node::wall_sense(outward(operand, body, face)?, node.normal, arm, band)
     };
@@ -3388,10 +3391,10 @@ fn site_fan<T: Decide>(
     })
 }
 
-/// **Whether `operand`'s wall lies inside the partner's wall's material
-/// in sector `q` of a node.** `sectors` are the runs'
-/// ([`node_run_sectors`]), where B's wall is inside A's material; A's is
-/// inside B's in the other two where the walls' outward normals are one
+/// **Whether `operand`'s face lies inside the partner's material in
+/// sector `q` of a node.** `sectors` are the runs'
+/// ([`node_run_sectors`]), where B's face is inside A's material; A's is
+/// inside B's in the other two where the faces' outward normals are one
 /// (`agree`), and in the runs' where they are opposed.
 fn wall_inside(operand: Operand, q: usize, sectors: [usize; 2], agree: bool) -> bool {
     let in_run = sectors.contains(&q);
@@ -3402,7 +3405,7 @@ fn wall_inside(operand: Operand, q: usize, sectors: [usize; 2], agree: bool) -> 
 }
 
 /// **The sectors a node's two runs lie in** ([`node_runs`]): the two
-/// opposite sectors of B's wall inside A's material, by index in the
+/// opposite sectors of B's face inside A's material, by index in the
 /// rays' turn about the node's normal.
 fn node_run_sectors<T: geom_core::Real>(
     node: &geom_brep::SectionNode<T>,
@@ -3415,7 +3418,7 @@ fn node_run_sectors<T: geom_core::Real>(
 
 /// **A node's two runs**, each its start and end ray by index in the
 /// rays' turn about the node's normal ([`geom_brep::SectionNode::ray_index`]):
-/// the two opposite sectors of B's wall inside A's material, where B
+/// the two opposite sectors of B's face inside A's material, where B
 /// stands on the side of A that A's outward normal points away from
 /// (`a_along`: A's outward normal is the node's normal), each starting
 /// at its sector's bound counterclockwise of the other about B's outward
@@ -4402,10 +4405,11 @@ fn germ_branch<T: crate::props::AtRestPolicy>(
 
 /// A germ as the join reads it: its unit direction alone. Its lean
 /// stays here, since the join's readings of it (`bool_join_facing`
-/// against a chord along its own line, `rotational_sense` against its
-/// conic's radius) decide at their full magnitude, the chord's length or
-/// the radius: a face line's turn `α` (up to `δ / sin φ`) moves them by
-/// `α²/2` of it, not by `α`.
+/// against a chord along its own line, `bool_join_foot_heading` and
+/// `bool_join_edge_heading` against its carrier's tangent) decide at
+/// their full magnitude, the chord's length or the carrier's scale: a
+/// face line's turn `α` (up to `δ / sin φ`) moves them by `α²/2` of it,
+/// not by `α`.
 fn half_germ<T: geom_core::Real>(
     he: HalfEdgeKey,
     ((faces, loci), line, branch): Germ<T>,

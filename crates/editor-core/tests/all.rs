@@ -63,6 +63,8 @@ mod wire;
 mod a_blend_refusal_names_its_edge;
 #[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
 mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
+#[path = "a_boxed_lofts_copies_census_as_at_the_nominal.rs"]
+mod a_boxed_lofts_copies_census_as_at_the_nominal;
 #[path = "a_bridges_minted_edges_meeting_is_quiet.rs"]
 mod a_bridges_minted_edges_meeting_is_quiet;
 #[path = "a_buried_body_violates_a_clearance_interval.rs"]
@@ -373,6 +375,8 @@ mod takeover_door;
 mod the_comparison_reads_its_checks_before_the_branch_parts;
 #[path = "the_lanes_record_alike_at_the_nominal_interval.rs"]
 mod the_lanes_record_alike_at_the_nominal_interval;
+#[path = "two_caps_flush_on_one_plane.rs"]
+mod two_caps_flush_on_one_plane;
 
 #[path = "rv_matehead_probes.rs"]
 mod rv_matehead_probes;
