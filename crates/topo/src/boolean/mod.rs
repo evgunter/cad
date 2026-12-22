@@ -6550,11 +6550,9 @@ impl BooleanError {
                 };
                 write!(
                     f,
-                    "two curved faces tangent where their meeting curves cross each other \
-                     (two cylinder walls of equal radius whose axes cross, or a cone face \
-                     and a cylinder, cone or sphere face crossing at a tangency) meet \
-                     there, and the Boolean cannot yet build a point {where_}. Recourse: \
-                     {recourse}"
+                    "two curved faces are tangent where the curves they meet along cross \
+                     each other, and the Boolean cannot yet build a point {where_}. \
+                     Recourse: {recourse}"
                 )
             }
             Self::NonFiniteSectorChord { .. } => write!(
