@@ -2,10 +2,12 @@
 id: the-declare-a-cusp-offer-is-refused-before-a-line-to-a-point
 kind: issue
 title: a failed profile's 'declare a cusp here' is refused when the next step is a line to a point, so the press does nothing for the fault it answers
-status: open
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: E
+closed: 2026-12-22
+pr: 9783
 ---
 
 
@@ -36,3 +38,13 @@ line of the same length, where that is what the person drew), or offer
 the act only where the edit is admitted, and say the geometry's lever
 alone where it is not. Not driven: a reversal whose next step is an arc,
 which the refusal lists as a legal continuation.
+
+## Closed
+
+The button is drawn only where the press clears the profile's failure
+(`recourse::lever_offer`, through `DocSession::clears`); before a line to
+a point the lever is said in words. After a cusp only a leg with no
+direction of its own may follow (`line(len)`, a tangent arc, an arc by
+its sweep), so a sharp arc is said in words too. Where the reversal is a
+`turn`, the cusp is written in the turn's place, which lands
+(`offers::a_cusp_is_offered_only_where_declaring_it_clears_the_failure`).

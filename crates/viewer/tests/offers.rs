@@ -623,6 +623,72 @@ fn a_failed_node_offers_no_product_door() {
     );
 }
 
+/// **"Declare a cusp here" is a button only where the press clears the
+/// failure.** Two profiles whose outline turns straight back on itself at
+/// (10, 0): by a turn of a half turn, which the cusp takes the place of,
+/// so the press lands and the profile builds; and by a line to a point,
+/// which no cusp may be followed by, so the lever is said in words alone.
+///
+/// Red if the lever is a button without its edit being tried, or the
+/// turn is kept after the cusp.
+#[test]
+fn a_cusp_is_offered_only_where_declaring_it_clears_the_failure() {
+    use pncad::document::{DECLARE_A_CUSP, Formula, LoopProgram, ProgramStep, ProgramTarget};
+    let tol = Tol::witness();
+    let p = |x: f64, y: f64| [len(x / 1000.0), len(y / 1000.0)];
+    let to = |x: f64, y: f64| ProgramStep::LineTo(ProgramTarget::Point(p(x, y)));
+    let drawn = |rest: Vec<ProgramStep<_>>| {
+        let mut steps = vec![ProgramStep::At(p(0.0, 0.0)), to(10.0, 0.0)];
+        steps.extend(rest);
+        steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+        let doc = Doc::<ProfileProgram>::empty_derived("a-cusp", tol);
+        let (doc, profile) = inserted(
+            &doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Chain(steps)],
+                ids: Vec::new(),
+                on: None,
+            }),
+            tol,
+        );
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        assert!(session.run_standing().lacks(profile), "the premise");
+        let current = session.current().expect("landed");
+        let ran = current.node(profile).expect("the profile's own failure");
+        let offers = offers(Failure::Run(ran)).drawn;
+        (session, profile, offers)
+    };
+    let (mut session, profile, offers) = drawn(vec![
+        ProgramStep::Turn(Formula::turn_over(2).expect("a half turn")),
+        ProgramStep::TangentArcTo(ProgramTarget::Point(p(5.0, 5.0))),
+    ]);
+    let commit = offers
+        .iter()
+        .find_map(|offer| match offer {
+            Offer::Commit(commit) if commit.label.contains("cusp") => Some(commit.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("the cusp clears it: {offers:?}"));
+    let pressed = session.perform(commit.op);
+    assert!(pressed.refusal.is_none(), "{:?}", pressed.refusal);
+    session.pump();
+    assert!(!session.run_standing().lacks(profile), "the profile builds");
+
+    let (_, _, offers) = drawn(vec![to(5.0, 0.0), to(5.0, 5.0)]);
+    assert!(
+        offers.iter().any(|offer| matches!(
+            offer,
+            Offer::Unoffered(words) if words.words() == DECLARE_A_CUSP
+        )),
+        "{offers:?}"
+    );
+    assert!(
+        !offers.iter().any(|offer| matches!(offer, Offer::Commit(_))),
+        "{offers:?}"
+    );
+}
+
 /// **A face a coincidence finding names is a link that resolves**: the
 /// touching blocks' at-rest coincidence, its cells drawn as the Checks
 /// window draws them ([`viewer::frame::check_rows`]); each face cell

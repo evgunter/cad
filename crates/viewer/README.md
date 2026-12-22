@@ -3404,6 +3404,16 @@ first, as the re-point offer does, and is drawn only where one press
 lands, clears that fault and raises no other. Where no single press
 does, there is no button, and the fault says the steps in words.
 
+Today's means: the act is run on a scratch copy of the document, that is
+evaluated, and the faults of the two are compared, once per landed
+document (`DocSession::clears`). The faults compared are a node's own
+failure, the product's, and a body nothing uses; an at-rest finding
+between bodies the product did not hold before is not among them. Two
+acts are asked only whether they land (`DocSession::lands`), since their
+outcome costs a gather of the product for each finding or an evaluation
+of the part: an assertion the kernel minted for the very finding it
+quiets, and the accept of a part's updated version.
+
 **Whether a document is a part is said before it matters.** A saved
 document can be added as a part exactly when its product slot reads a
 body: nothing stands in for an empty slot (D10 `[operations]`,
