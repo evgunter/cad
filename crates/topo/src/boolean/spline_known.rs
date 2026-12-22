@@ -257,7 +257,7 @@ mod known_row_rows {
             (0.0, 1.0),
             Tol::witness(),
         );
-        let net = Surface::Nurbs(Arc::new(ring(push).map_scalar(T::from_f64)));
+        let net = Surface::Nurbs(Arc::new(ring(push).fixture_at(T::from_f64)));
         let body = body.with_surface_moved_for_tests(cyl, net.clone()).unwrap();
         (body, wall, net)
     }

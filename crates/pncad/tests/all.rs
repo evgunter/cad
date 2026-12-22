@@ -458,6 +458,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::SupportCoaxiality => "support_coaxiality",
         BlendDecision::ContactArm => "contact_arm",
         BlendDecision::ContactWedge => "contact_wedge",
+        BlendDecision::ContactSpan => "contact_span",
         BlendDecision::ContactSecondOrder => "contact_second_order",
         BlendDecision::CornerIndependence => "corner_independence",
         BlendDecision::CapTransverse => "cap_transverse",
@@ -7863,6 +7864,12 @@ fn the_root_readers_read_statements_not_lines() {
 ///   the document layer's trace resolution
 ///   (`editor_core::trace`) runs a traced step from it. A modeller
 ///   writes the traced step, and the document resolves it.
+/// - `prefix_emission` and its `PrefixEmission`, `Emission`,
+///   `PieceEmission` and `PieceCarrier`, what a program's prefix has
+///   emitted of each piece: where a read of an earlier piece's centre,
+///   start or ray resolves inside the document layer's resolution
+///   (PATHS-DESIGN §1b). A modeller writes the read, and the document
+///   resolves it.
 /// - `reversed_joint`, where joint `j` of a chain lands when the chain
 ///   is reversed: the document layer's loop anchor
 ///   (`editor_core::eval::anchor`) maps a canonical vertex back to the
@@ -7880,13 +7887,18 @@ fn the_root_readers_read_statements_not_lines() {
 /// `RawLoop`, the minting tier, which left the shipped root surface
 /// behind that crate's `test-support` feature instead
 /// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 7] = [
+const PROFILE_NOT_CARRIED: [&str; 12] = [
+    "Emission",
     "ErrorPlaces",
     "PINNED_UNDER_GUIDANCE",
     "Pen",
+    "PieceCarrier",
+    "PieceEmission",
+    "PrefixEmission",
     "decision_subject",
     "is_full_turn",
     "pen",
+    "prefix_emission",
     "reversed_joint",
 ];
 
@@ -9862,13 +9874,13 @@ mod pattern_presets_are_recognised_as_themselves {
 /// can carry is matched, and what each arm holds is handed to a sink
 /// whose signature spells its type by its `pncad::analysis` path — the
 /// engine's refusal and its budget, shared cell, certificate arm and
-/// side; the selection's refusal; the receipt and the widths. If one
+/// side, and a sliver's near part and its stranger; the selection's refusal; the receipt and the widths. If one
 /// stops being nameable that way, this stops compiling.
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
         CellBudget, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths, EngineRefusal,
-        SelectionRefusal, SharedCell, Which,
+        NearPart, SelectionRefusal, SharedCell, StrangerPart, Which,
     };
     fn budget(b: &CellBudget) -> String {
         format!("{b:?}")
@@ -9881,6 +9893,21 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     }
     fn side(w: &Which) -> &'static str {
         w.name()
+    }
+    fn stranger(s: &StrangerPart) -> &'static str {
+        match s {
+            StrangerPart::Edge(_) => "edge",
+            StrangerPart::Vertex(_) => "vertex",
+            StrangerPart::Face(_) => "face",
+        }
+    }
+    fn near(p: &NearPart) -> String {
+        format!(
+            "{} {} {}",
+            shared(&p.shared),
+            side(&p.of),
+            stranger(&p.stranger)
+        )
     }
     fn selection(r: &SelectionRefusal) -> String {
         r.payload()
@@ -9901,6 +9928,7 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
                     format!("{} {}", shared(c), arm(a))
                 }
                 EngineRefusal::EmptyScope { side: w } => side(w).to_owned(),
+                EngineRefusal::Sliver { near: Some(p), .. } => near(p),
                 other => other.name().to_owned(),
             },
             ClearanceRefusal::Selection(s) => selection(s),

@@ -138,6 +138,22 @@ driver's walk over the prefix, reading the tip it stops at):
 The first pass reads the traces off the nominal f64 evaluation, and
 every lane re-reads them at its own scalar.
 
+What a prefix has drawn is its own door, `profile::prefix_emission`,
+the same walk read at its end: per piece a step of the prefix emitted,
+named by its step and role, where it starts and what it runs along (an
+arc's centre, a straight's ray, the director its segment stores). A
+piece no step of the prefix emitted is `NotYetEmitted`, a fillet's
+run in and arc included until the step that binds its arrival. A piece
+its fit draws as no segment is reported from its construction: where
+its run would start, on its side's carrier (PATHS-DESIGN §1b,
+"constructed"). No later step moves an emitted piece's start or
+carrier, but for the seam fillet's close, which retrims the first
+piece, a straight (`tests/prefix_emission.rs`). On a line incoming the
+start moves along that piece's director and its ray stays; on an arc
+incoming the start is the tangency's projection off the fillet's
+centre and the piece takes its ray again from its chord, so both its
+start and its ray leave the old line by the construction's rounding.
+
 The edit door and the load door ask a program only its lattice of
 verbs (`ProgramRefusal::Transition`), which no binding moves: the walk
 `chain_shape` takes over the steps with their values erased
@@ -392,20 +408,176 @@ carrier_radius, offset_radius, largest_tangent_radius }`:
 - `largest_tangent_radius` = (R₁ + R₂ − d)/2 is the existence bound the
   recourse endorses when the corner's two circular carriers define one.
 
-Zero (r within the band of R) is not the enclosing class, and this gate
-lets it through: it is a collapsed lever. `fillet_offset_lever` refuses
-that on the outgoing leg, the one its law reads. On the incoming leg a
-Zero ρ reaches `ArcCarrier::offset_circles` as a near-point offset
-circle, and the offset clearances decide it as they decide any other
-pair. In `path::arc_fillet::resolve` the Negative refusal rides the
-construction channel with the other corner refusals rather than
-aborting, because the carrier pair's other crossing turns the other way and may serve the same radius
-as an ordinary tangency. It is its own reason, not laundered into a "no
-corner" one: the corner exists; a fillet of it at this radius does not.
+Zero (r within ε of R, with those senses) refuses too, in its own words:
+`ArcTrimRefusal::CoincidesWithLegCarrier`, surfaced as
+`CornerReason::CoincidesWithLegCarrier { side, carrier_radius,
+offset_radius }`. The fillet's centre is then the carrier's centre and
+its circle the carrier itself, so no point of it is a tangent point. The
+margin decided is ρ; the sentence names the carrier's radius and says
+the two are equal, and the recourse is a smaller radius (the radii next
+below may refuse in their own words, each naming its own lever:
+`tests/fillet_centre.rs` follows them to a build). ρ in the band
+escalates `fillet_enclosing_carrier`. ρ is classified once per circular
+leg, on both legs, arc × arc and line × arc alike; only a ρ decided
+positive reaches the construction, and nothing after reads its sign.
+Both refusals ride the construction channel with the other corner
+refusals rather than aborting the resolve, because the carrier pair's
+other crossing turns the other way, where ρ is R + r, and may serve the
+same radius. Each is its own reason, not laundered into a "no corner"
+one: the corner exists; a fillet of it at this radius does not.
 
-**What stays.** `Leg::tangent_point`'s antipodal flip (the ρ < 0 tangent
-point) remains as the closed form's sign rule, unit-pinned and
-unreachable by any door. No construction is known to reach
+**Where the centre is placed, and what the joint promises.** The
+fillet's centre P is placed by geom-core's `Circles` from the offset
+radii (the product form, on line × arc as on arc × arc): the radical
+foot and the half-chord are products of the clearances the gates
+already decided, so where the clearances are decided well apart P lies
+on both offset circles to a few roundings of the scene's magnitude,
+however short ρ is (`tests/fillet_centre.rs` re-takes it over R from
+1e-2 to 1e2 and ρ down to its band). Where the offset curves cross
+nearly tangentially P slides along the thin lens between them by its
+lever 1/sin θ, θ their crossing angle, with sin θ = sin(sweep): at a
+small sweep and near a half turn. The joint, the stored tangent point,
+is P pushed out along `P − O` to the leg (`Leg::tangent_point`): a point
+of both curves, on the leg's carrier to a rounding of R and on the
+fillet's circle to a rounding of r. Along them it is promised only to
+the stretch over which the two curves agree within ε, as a crossing's
+root is (geom-core's "Float rounding"): P's rounding across its spoke
+slides the joint along the leg by that rounding times R/|ρ|, while the
+fillet and the leg lie within ε of each other over `√(8·r·R·ε/|ρ|)`
+about it. At a small sweep P's own slide runs along both legs at once
+and the arc along itself, so it moves no point of the body either.
+
+So no verdict reads a joint's place along its leg, nor the centre's
+place along the offset curves at a small sweep. Reach
+(`fillet_leg_reach`) is the sign of P's side of the line through the
+leg's centre O and the corner (a straight leg's: P's height along it
+from the corner); a centre decided past the corner on either leg rounds
+nothing and its fit is not read. Fit (`fillet_leg_fit`) asks how far
+the fillet's arc would move if the fillet ended exactly at the leg's
+end (`Leg::fit`). Take the fillet tangent to the leg at its end A, its
+centre P_A = O + ρ·(A − O)/R on a circular leg and A + n·r on a
+straight one (n the normal toward the turn), on the leg's offset curve
+by construction (`Leg::landed`). Then the margin is:
+
+- under a quarter turn, P_A's clearance from the other leg's offset
+  curve: `σ·τ·(ρ' − |P_A − O'|)` on a circular other leg, P_A's height
+  over its offset line on a straight one (`Leg::clearance`). No crossing
+  enters it. It grows by `s·|ρ|/R` per unit of run on a circular leg
+  and by s on a straight one (s the sweep's sine), so the window in run
+  is `K·ε·R/(|ρ|·s)`. The clearance is zero at P and again at the
+  offset curves' other crossing P′, so it reads only where P_A is nearer
+  P than P′. Where it is nearer P′ the landed fillet stands about P′, the
+  arc moves by at least `|P_A − P|`, and the distance below reads;
+- from a quarter turn up, the distance between P_A and P, signed by the
+  run: the chord `2|ρ|·sin(Δθ/2)` of the offset circle, Δθ the angle at
+  O from P to A, and `len − setback` on a straight leg. The window in
+  run is `K·ε·R/|ρ|`.
+
+The two readings agree to first order at a quarter turn, and the pick
+between them, on `(t₁ − P)·(t₂ − P)`, is a choice, not a decision. The
+pick by the nearer crossing is a decision about which fillet a landing
+would be. At its switch the distance reads half the crossings' distance
+apart, which the crossing's own decision put past the band. A decided
+tangency has one centre on the line of centres, and reads the distance.
+
+A margin within ε is a Zero fit: the fillet emitted is the one tangent
+at the anchor, centred at P_A, its other joint P_A's foot on the other
+carrier (both anchors where both legs fit Zero). Its arc lies within ε
+of the asked one wherever ρ stands well clear of its band. Beside the
+band, where the leg's circle and the fillet's differ by a few ε
+everywhere, it lies within a few ε (3.3ε measured). A margin in the
+band refuses and drops nothing. A margin past it builds at P, the joint
+stored where P's foot is. The exact-fit window a recourse offers is the
+margin's, read as a run on each leg (`Leg::exact_run`, the reach times
+`R/max(R, |ρ|)`, leaving out the 1/s under a quarter turn, so it errs
+toward the anchor).
+
+**Which fillet a call asks for.** Every candidate on its corner's side
+whose fit was read and not decided Negative stands in the one S8 ladder
+(`fillet_select::first_in_ladder`), survivors and undecided alike, and
+the call asks for the fillet the ladder ranks first. An undecided
+candidate refuses only where it ranks first. Then whether the fillet
+behind it is the answer is itself undecided, so the refusal is not a
+lost answer. Behind a survivor it decides nothing.
+
+A straight leg runs along its authored direction where it has one. The
+refusal payloads carry the margin decided (`LegFit::margin`).
+`tests/fillet_centre.rs` pins:
+
+- the centre on both offset circles over a range of R and ρ;
+- the Zero refusal, and the band and decided ρ beside it;
+- the landing on either side, at the landed centre;
+- a rival centre past the corner deciding nothing;
+- a design reading the same verdict moved and rotated;
+- a fillet turning 3e-5 rad reading one verdict in six frames;
+- a 6° fillet's window in run, K·ε/s;
+- a leg ending by the other crossing reading the distance, building the
+  asked fillet, and one such design in six frames;
+- an undecided rival ranked first refusing, a decided sliver ranked
+  first building, and the asked fillet building with an undecided
+  candidate ranked behind it.
+
+**Near a half turn the crossing does not place the fillet.** There the
+joints sit at opposite ends of the arc, and P's slide runs along the
+arc's own normal at its middle, so the arc moves with P: a rounding of
+either leg moves the middle by that rounding over `|u₁ + u₂| =
+2·cos(sweep/2)`, u the unit directions from P to the joints
+(`Leg::toward_joint`). No re-posing reaches a point of the body, so the
+band reaches to the run's rounding reach, as the least turn's pole's
+does (geom-core's "Float rounding"). After the crossing arm, for every
+candidate on the corner's side, `sugar::arc_fillet_trims` decides
+`reach·|u₁ + u₂| − 2·arm` on its enclosure's sign (`fillet_half_turn`,
+`least_turn`'s conditioning, the reach read through
+`Tolerance::rounding_reach`). The arm is the session box, and the two
+legs' roundings are summed, as the least turn's `2·arm` sums its two
+directions'. A result not positive refuses
+`ArcTrimRefusal::NearHalfTurn`, surfaced as `CornerReason::NearHalfTurn
+{ chord, reach, radius }` on both doors (arc × arc and line × arc), the
+sentence "the fillet turns so nearly a half turn that its legs do not
+place it". Such a candidate yields nothing, and the corner refuses on it
+only where no candidate survives. The recourse offers the radius that
+builds when followed (`sugar::HalfTurnRecourse`, `HalfTurnRadius`):
+
+- the largest radius that fits, where the offset curves touch (the
+  decided-tangent arm builds it) and its fillet fits both legs, offered
+  within the window over which the curves still read as touching;
+- else a radius at or below which the chord from the half turn is twice
+  its bound, a closed form (linear on line × arc, a quadratic's larger
+  root under the asked radius on arc × arc), so the fillet turns clear
+  of the class with room.
+
+The margin is on cos(sweep/2), so it needs no side test and cannot
+refuse at a small sweep, where the chord is near 2. A decided tangency
+places one centre and reads no crossing. The class runs to
+`2·asin(box/R)` of a half turn: about 0.023° at ε = 1e-9 and 23° at
+ε = 1e-12. `tests/fillet_centre.rs` pins the review's lens and a line ×
+arc cap refusing typed, the radius each names building, and the radius
+named building on ten of the review's bodies whose legs do not hold the
+touching fillet.
+
+**What newly refuses, against the fitted gate this replaces.**
+
+1. A fillet whose leg runs on past its joint by a stretch over which
+   ending the fillet at the leg's end would move its arc by between ε
+   and K·ε. It refuses and drops nothing. In run the window is
+   `K·ε·R/(|ρ|·s)` (s the sine of the sweep under a quarter turn, 1
+   beyond), wider than K·ε on a nested leg and under a quarter turn.
+2. A leg whose ρ is within the band of zero: the fillet would be the
+   leg's own circle.
+3. A corner whose candidate ranked first by the S8 ladder has its fit in
+   the band, where the fitted gate decided it, beside a candidate that
+   fits. The rival may stand at the pair's other corner. It arises only
+   where the rival's run is within its window.
+4. A fillet within `2·asin(box/R)` of a half turn whose offset curves
+   are not decided tangent: about 0.023° at ε = 1e-9 and 23° at
+   ε = 1e-12. At 1e-12 that is a fillet rounding a hairpin, a direction
+   turning by more than about 157°. The largest radius that fits still
+   builds, through the decided-tangent arm.
+
+Small-sweep fillets on nearly tangent legs, which the fitted gate
+refused, build.
+
+**What stays.** No construction is known to reach
 `NoCornerReason::NoCornerSideCandidate`, since the class refuses
 earlier. The pins are `tests/review_s2.rs`'s
 `the_lattice_door_never_emits_an_enclosing_tangency`,
@@ -453,7 +625,7 @@ own lever, and whether a smaller ε decides its margin. An escalation is
 minted from a gate, and `PathError::Escalated` and
 `ProfileError::Escalated` carry it, so each door derives its sentence
 from the gate, the verdict and the door's site by an exhaustive match;
-no ending is looked up by predicate name. The nine fillet gates' levers
+no ending is looked up by predicate name. The eight fillet gates' levers
 live in `src/fillet_recourse.rs`, several gates sharing one because they
 share a user situation (D4 ¶1's addendum). The door renders the corner
 it was resolving with that lever and no coincidence tail: a fillet the
@@ -463,26 +635,25 @@ the user may intend, and which a smaller ε decides in the request's
 favour, adds the conditional, valued tighten — `fillet_leg_fit` on a run
 in band only, since an overrun in band refuses at every smaller ε. Every
 other gate ends in its lever alone: `fillet_leg_reach`, classified
-against the exact-order band, which no ε moves, and
-`fillet_offset_lever`, whose least lever grows as ε shrinks, so a smaller
-tolerance decides it against the request. The
+against the exact-order band, which no ε moves. The
 stored-form read is a site of its own (`EscalatedAt::StoredForm`),
 whose escalations name the stored form's levers under the gate's kind,
 and a guided replay names the parameter box first and the gate's lever
 after it. `tests/recourse_roster.rs` holds the table against `src`: no
 funnel call there names a decision anywhere but the table.
 
-Seven of the nine take an in-band verdict from a request a caller can
+Six of the eight take an in-band verdict from a request a caller can
 author. `fillet_leg_fit` reads the run a fillet leaves on a leg against
-the run's linear band, the band validation reads a segment's length on,
-so a run validation would call degenerate is a Zero fit and is never
-built, and one in the band escalates at the fit. Of the other two,
+the run's linear band, the band validation reads a segment's length on
+(on a circular leg, in the currency of the centre — "Enclosing
+tangency"), so a run validation would call degenerate is a Zero fit and
+is never built, and one in the band escalates at the fit. Of the other two,
 `fillet_corner_arm` is shadowed by magnitude — its margin IS the lever
 arm, so putting it in the band puts a length-shaped path gate in the
 band on the same request — and `fillet_leg_reach` classifies against
-the exact-order band, which no representable `f64` lies inside. Two of
-the seven are levered or scene-scaled rather than radius-scaled, which is why their sentences name the leg extent and the
-bound on the lever's own window.
+the exact-order band, which no representable `f64` lies inside. One of
+the six, the corner turn, is levered rather than radius-scaled, which is
+why its sentence names the leg extent.
 
 ## The refusal envelope: every refusing crossing, named
 
@@ -494,12 +665,14 @@ names a corner at all is `PathError::NoCornerOfPair { radius, corners }`
 beside the reason, and the deixis of every sentence is "this corner".
 The requested radius is named once, on the envelope.
 
-`CornerReason` has four arms, each with its own payload:
+`CornerReason` has six arms, each with its own payload:
 `OutsideAnchors(CornerWindow)` (the advance and reach windows),
 `NoTangentCircle(NoCornerReason)`,
-`AnchorOutsideTrimmedExtent { side, carrier, setback, available }` and
+`AnchorOutsideTrimmedExtent { side, carrier, setback, available }`,
 `EnclosesLegCarrier { side, carrier_radius, offset_radius,
-largest_tangent_radius }`.
+largest_tangent_radius }`, `CoincidesWithLegCarrier { side,
+carrier_radius, offset_radius }` and `NearHalfTurn { chord, reach,
+radius }`.
 
 Two refusals stay outside the envelope because they are not about a
 corner. `NoCornerForFillet { reason, radius }` carries the pair-level
@@ -507,10 +680,7 @@ conditions that name no corner (`PathNoCornerReason`:
 `CarriersTangent` and `CarriersDoNotMeet`, read on the carriers' own
 metre margins, and `TurnWithinTolerance`, the corner's turn levered by
 the shorter leg's arm or the anchors' separation, carrying both
-factors and ending in its turn gate's recourse). `FilletOffsetLeverTooShort`
-aborts the resolve where it fires, because a lever the band cannot
-support at one corner is a conditioning fact about the run rather than a
-fact about the pair.
+factors and ending in its turn gate's recourse).
 
 **Which corners are entries.** The resolve keeps two channels — corners
 the anchor windows discarded, and corners that passed them and then
@@ -525,10 +695,9 @@ entry order, and both channels yield the same variant); it would only
 add a sentence about a corner the author did not ask about.
 
 **A refusal that names no corner outranks the envelope.** The pair-level
-conditions (`NoCornerForFillet`) and the M8 conditioning gate
-(`FilletOffsetLeverTooShort`) are facts about the pair and about the
-run; a per-corner sentence in place of one of them would be a smaller
-and weaker claim about a situation the whole pair is in. Nothing is
+conditions (`NoCornerForFillet`) are facts about the pair; a per-corner
+sentence in place of one of them would be a smaller and weaker claim
+about a situation the whole pair is in. Nothing is
 discarded silently: the entries such a refusal outranks are statements
 about corners of a pair that has already been refused as a pair.
 
@@ -591,7 +760,12 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   full turn is ONE segment at ONE vertex (|Δθ| = 2π), so a closed
   carrier is one edge. A segment also records the unit directions its
   construction made, a line's director and an arc's radial at each
-  end (see `ConstructedSegment`). The verb that drew the segment
+  end (see `ConstructedSegment`). A line records its director and its
+  length, minted together so that its start plus its length along its
+  director is its end as a formula (`Stride`): the exact axis and the
+  other component signed by the axis's sense, the chord's unit and norm
+  from one read, or the length a verb stated beside the direction it
+  drew along. The verb that drew the segment
   records them: a construction that has the direction holds it
   exactly, and a hop between two
   points is given its director by the one mint, which that hop's
@@ -599,20 +773,39 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   identically zero by the symbolic tier's structural question
   (ERROR-DESIGN E12), signed by a
   reading of the other component; the chord over its length
-  otherwise). A table carries none, and has its minted the same way,
-  once at validate. Each is a `geom_core::UnitVec2`, a unit by the
-  maker that made it. A door that needs a direction reads it here, and
-  the mint is the one place that divides the difference of two
-  vertices by its length. The
+  otherwise). A line's stride reaches the chain only as its head holds
+  it: a side a verb measured from the pen keeps that stride where its
+  segment starts at the pen. Where the construction puts both of a
+  line's ends on a held unit's ray, the line records that unit beside
+  its chord read along it: a line×line fillet's run in along its
+  incoming ray, from the ray's origin or a head trailing it on that
+  carrier, and a first side that fillet retrimmed at the seam (its new
+  start the corner moved along the side's director). Every other
+  segment that starts at a tangent point has its stride minted from its
+  own chord: a side or hop leaving a fillet ends where the pen does,
+  off the tangent point's ray by up to the director's rounding times
+  the setback, which a hairpin's setback carries past the band; so a hop a fillet trimmed records its trimmed chord's stride
+  while its junction checks read the hop's director, two directions
+  that agree over the reals. A table carries
+  none, and has its minted the same way, once at validate. Each
+  direction is a `geom_core::UnitVec2`, a unit by the maker that made
+  it. A door that needs a direction or a line's extent reads it here,
+  and the mint is the one place a recorded direction is the difference
+  of two vertices divided by its length; validation's own segment
+  predicates divide the chord again for their margins
+  (`seg::ChordFrame`), and no door reads that quotient. The
   form is redundant (the vertices lie on the
   carrier, a recorded direction agrees with them, Δθ agrees with them
   mod 2π, 0 < |Δθ| ≤ 2π), and those
   consistency conditions are never trusted: each is either checked at
-  validate (a table) or holds by construction (a constructed arc),
-  proved by what built the arc over the reals and checked at the
+  validate (a table, whose lines' strides validation mints itself) or
+  holds by construction (a constructed arc or line), proved by what
+  built it over the reals and checked at the
   scalar it was built in, by an exact scalar's registered identities or
   by the door that built it reading a point scalar's stored form back
-  against the authored data, and none is decided twice (where each
+  against the authored data (a line's stride against its own segment's
+  end; at an exact scalar a stride is its mint's form, which reaches
+  that end over the reals, and is not read), and none is decided twice (where each
   is decided: `crates/profile/README.md`); a stored carrier is carried
   verbatim, including across scalars, and never re-derived from its
   vertices. The authored shape lives in the program, which is what a

@@ -71,12 +71,12 @@ pub use ::profile::{lift, path};
 pub use ::profile::{
     ArcCarrierScalar, ArcData, ArcForm, ArcLen, ArcMode, ArcSide, ArrivesTangent, Bulge, Center,
     ChainShape, ClosedLoop, ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral,
-    FormLowered, FormTarget, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OrderFault,
-    PartialPath, PathError, PathErrorKind, PathLever, PathNoCornerReason, PenAt, PointLeg, Radius,
-    Recourse, Refused, ReplayError, ReplayErrorKind, Schedule, Scheduled, Settles, ShapeFault,
-    ShapeFaultKind, SpecForms, Start, Step, StepForm, Sweep, Takes, TangentArcTarget, Target,
-    TargetKind, TipState, TurnLever, Verb, Via, Vocabulary, arc_specs_at, chain_shape,
-    chain_states, circle, circle_split, path_shape, rectangle, replay,
+    FormLowered, FormTarget, HalfTurnRadius, LegFit, LeveredTurn, LineTarget, OntoTarget, Open,
+    OrderFault, PartialPath, PathError, PathErrorKind, PathLever, PathNoCornerReason, PenAt,
+    PointLeg, Radius, Recourse, Refused, ReplayError, ReplayErrorKind, Schedule, Scheduled,
+    Settles, ShapeFault, ShapeFaultKind, SpecForms, Start, Step, StepForm, Sweep, Takes,
+    TangentArcTarget, Target, TargetKind, TipState, TurnLever, Verb, Via, Vocabulary, arc_specs_at,
+    chain_shape, chain_states, circle, circle_split, path_shape, rectangle, replay,
 };
 // The §2c family's traits and arrival builders: the admissibility
 // matrix (one impl per admissible (state, mode) pair) and the states a
@@ -117,6 +117,11 @@ pub use ::profile::{
     JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError, SegmentKind, SegmentRef,
     ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
 };
+// A line's director and signed length, which `SegmentKind::Line` and
+// `ConstructedSegment::Line` hold: a caller reading a validated or a
+// constructed line's arm holds one, and reads it through its own doors
+// (`director`, `length`, `end_from`).
+pub use ::profile::Stride;
 // The gate an escalation carries (`ProfileError::Escalated`,
 // `PathError::Escalated`, a guided refusal's; its ending kind is
 // `geom_core::EndingKind`), the path door's escalation site, and which

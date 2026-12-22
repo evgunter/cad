@@ -185,7 +185,6 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::NoCornerOfPair => "no_corner_of_pair",
         PathErrorKind::FilletArcFlattenedInStorage => "fillet_arc_flattened_in_storage",
         PathErrorKind::FilletCarrierBelowSceneResolution => "fillet_carrier_below_scene_resolution",
-        PathErrorKind::FilletOffsetLeverTooShort => "fillet_offset_lever_too_short",
         PathErrorKind::ArcLegOnOpenFillet => "arc_leg_on_open_fillet",
         PathErrorKind::ArcLegOnBoundArrival => "arc_leg_on_bound_arrival",
         PathErrorKind::SeamRetrimsArcFirstSide => "seam_retrims_arc_first_side",
@@ -242,6 +241,8 @@ pub fn corner_reason_tag(reason: &CornerReason) -> &'static str {
         },
         CornerReason::AnchorOutsideTrimmedExtent { .. } => "anchor_outside_trimmed_extent",
         CornerReason::EnclosesLegCarrier { .. } => "encloses_leg_carrier",
+        CornerReason::CoincidesWithLegCarrier { .. } => "coincides_with_leg_carrier",
+        CornerReason::NearHalfTurn { .. } => "near_half_turn",
     }
 }
 
@@ -369,6 +370,7 @@ pub fn mass_props_error_tag(err: &pncad::topo::MassPropsError) -> &'static str {
     use pncad::topo::MassPropsError as M;
     match err {
         M::Band { .. } => "band",
+        M::BaseUncopied { .. } => "base_uncopied",
         M::Face { .. } => "face",
         M::RingOnCurvedFace { .. } => "ring_on_curved_face",
         M::Corrupt { .. } => "corrupt",
@@ -852,8 +854,8 @@ pub fn refusal_reason_tag(reason: &RefusalReason) -> &'static str {
         RefusalReason::Parted { .. } => "parted",
         RefusalReason::Bifurcation(_) => "bifurcation",
         RefusalReason::Infeasible => "infeasible",
-        RefusalReason::ReadsNoVariable { .. } => "reads_no_variable",
-        RefusalReason::Budget(_) => "budget",
+        RefusalReason::ReadsNoVariable(_) => "reads_no_variable",
+        RefusalReason::Budget { .. } => "budget",
     }
 }
 
@@ -1715,6 +1717,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::SplitLineage => "split_lineage_cycle",
         BooleanErrorKind::EdgeUndescribed => "edge_undescribed",
         BooleanErrorKind::MixedSeam => "mixed_seam",
+        BooleanErrorKind::SeamUnspanned => "seam_unspanned",
         BooleanErrorKind::TornComponent => "torn_component",
         BooleanErrorKind::ShellWitnessExhausted => "shell_witness_exhausted",
         BooleanErrorKind::CoincidentShell => "coincident_shell",

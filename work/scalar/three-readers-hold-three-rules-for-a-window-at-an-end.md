@@ -18,3 +18,7 @@ Since PR 9249 the windows are runs, and the same run reads as the end's to `depa
 
 **Done when** one function answers "is this window the end's, and with what allowance". It reads the end's meeting as PR 9241's end carries it (the run and the arc), and the three readers call it or say at the site why their question differs. The class to sweep is any reader that compares a window's extent with an end's band.
 
+
+## 2026-12-21: PR 9688 deletes one of the three
+
+SPLICE's `one-owner-of-an-end` (PR 9688) deletes `classify::window_at_an_end` and `edge_roots`' window arm: at the split plane a window left at an end now refuses `CrossingEscalated` like any other window, and what an end owns is `cross`'s answer alone. Two homes remain, `region::landings` and `carrier_distance::departure`; the row stays open for them.

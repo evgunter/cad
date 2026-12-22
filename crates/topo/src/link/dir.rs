@@ -19,7 +19,7 @@ use super::*;
 /// a line edge's far vertex, which one reader takes (`rest::on_carrier`);
 /// every reading of it is decided at both bounds of its reaches together
 /// ([`metric::settle_at_sides`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) struct Dir<T: Real> {
     /// `Σ wᵢ·ûᵢ`.
     v: Vec3<T>,
@@ -58,6 +58,47 @@ impl<T: Decide> Dir<T> {
             },
             ..Self::one(d.dir(), d.reach().outside_the_arm())
         }
+    }
+
+    /// **A Boolean sector's bound leaving the vertex along `dir`**, as its
+    /// support stands behind it (`boolean::sectors::BoolSector`): a line
+    /// edge's chord at its exact reach, its far vertex held, its unit the
+    /// chord's own (`dir` is the chord's direction, read off the same two
+    /// points); a curved edge's tangent at its reach from the vertex, from
+    /// below and from above; a divider over the extent the walk drew it
+    /// in (`star::walk::Divider`). Refuses with why for a divider that has
+    /// none ([`crate::bound_side::NoReach`]).
+    pub(crate) fn of_bound(
+        dir: Vec3<T>,
+        support: crate::bound_side::BoundSupport<T>,
+    ) -> Result<Self, crate::bound_side::NoReach> {
+        use crate::bound_side::BoundSupport;
+        Ok(match support {
+            BoundSupport::Chord { base, far } => Self {
+                far: Some(far),
+                ..Self::one(
+                    UnitVec3::chord(far - base).0,
+                    geom_brep::LeverBounds::Exact(support.lever()),
+                )
+            },
+            BoundSupport::Conic { reach, .. } => Self::one(UnitVec3::squared(dir), reach),
+            BoundSupport::Bisector { reach, .. } => {
+                Self::one(UnitVec3::squared(dir), reach.over()?)
+            }
+            BoundSupport::Extent(l) => {
+                Self::one(UnitVec3::squared(dir), geom_brep::LeverBounds::Exact(l))
+            }
+        })
+    }
+
+    /// **The ray opposite this ray**, at its extent: a line cone's
+    /// half-plane, parted by the line, holds the line's two rays, the
+    /// line's own bound and the one turned half a turn from it, which runs
+    /// as far as the bound it mirrors (`boolean::sectors::line_fans`).
+    /// For a ray, a bound of weight one: it keeps no far vertex and remakes
+    /// its spread from its extent, so a drawn direction's sum is not kept.
+    pub(crate) fn opposite(self) -> Self {
+        Self::one(self.unit().reversed(), self.extent)
     }
 
     /// **A direction of a face's half or whole tangent plane**, read at
@@ -186,6 +227,8 @@ impl<T: Decide> Dir<T> {
         }
     }
 }
+
+impl<T: Real> Dir<T> {}
 
 impl<T: Decide> Dir<T> {
     /// **This direction's side of the plane through the cone's point of

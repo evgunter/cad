@@ -3181,6 +3181,10 @@ NOT_BOUND = {
     "FilletLegShape": INTERIOR,
     "Filleted": INTERIOR,
     "Lofted": INTERIOR,
+    # `Lofted::one_wall_junctions`' reason: behind the same door as
+    # `Lofted`, a record of the loft's descriptions no door hands to
+    # Python.
+    "OneWall": INTERIOR,
     "LoopProgram": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
@@ -3860,6 +3864,8 @@ NOT_BOUND = {
     "EngineRefusal": SHAPE,
     "SelectionRefusal": SHAPE,
     "CellBudget": SHAPE,
+    "NearPart": SHAPE,
+    "StrangerPart": SHAPE,
     "SharedCell": SHAPE,
     "CertificateArm": SHAPE,
     "Which": SHAPE,
@@ -3872,6 +3878,11 @@ NOT_BOUND = {
     "ChamberSpan": SHAPE,
     "DivergedAt": SHAPE,
     "DEFAULT_MAX_DEPTH": SHAPE,
+    # A leaf's deciding node with `Unsettled`, the payload of
+    # `RefusalReason`'s `ReadsNoVariable` and `Budget` arms; whether
+    # Python should name a budget's node is
+    # `work/pydoor/notdecided-names-the-bound-but-not-the-node-it-stopped-on.md`.
+    "Deciding": SHAPE,
     "DEFAULT_MAX_LEAVES": SHAPE,
     "DEFAULT_SYM_MAX_DEGREE": SHAPE,
     "DEFAULT_SYM_MAX_TERMS": SHAPE,

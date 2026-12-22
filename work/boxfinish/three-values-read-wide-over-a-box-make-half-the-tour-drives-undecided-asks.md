@@ -2,12 +2,11 @@
 id: three-values-read-wide-over-a-box-make-half-the-tour-drives-undecided-asks
 kind: issue
 title: Three values read wide over a box make half the tour drive's undecided asks: a root's subtrahend that is zero at every member, a winding's vector of rounding size, and a period tie joined as a hull
-status: parked
+status: open
 opened: 2026-11-28
 priority: P2
 cost: M
 refs: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice, a-holes-finish-climbs-the-ladder-on-eight-pose-disc-decisions-that-end-indeterminate, the-box-lane-escalates-at-the-nominal-point-where-f64-decides, tier-3-at-every-box-replay-leaf-multiplies-the-decisions]
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 

@@ -87,9 +87,9 @@ fn a_conics_heights_offered_for_a_line_are_refused() {
     );
     let iv = <Interval as geom_core::Real>::from_f64;
     let (image, line, plane): (Pcurve<Interval>, Curve3<Interval>, Surface<Interval>) = (
-        image.map_scalar(Embed),
-        line.map_scalar(Embed),
-        plane.map_scalar(Embed),
+        image.fixture_at(Embed),
+        line.fixture_at(Embed),
+        plane.fixture_at(Embed),
     );
     is_mismatch(
         PcurveCache::certify(image, iv(-1e-6), iv(1e-6), &line, &plane, band()),
@@ -135,9 +135,9 @@ fn a_height_of_degree_two_is_refused() {
         );
         let iv = <Interval as geom_core::Real>::from_f64;
         let (bad, carrier, plane): (Pcurve<Interval>, Curve3<Interval>, Surface<Interval>) = (
-            bad.map_scalar(Embed),
-            carrier.map_scalar(Embed),
-            plane.map_scalar(Embed),
+            bad.fixture_at(Embed),
+            carrier.fixture_at(Embed),
+            plane.fixture_at(Embed),
         );
         is_mismatch(
             PcurveCache::certify(bad, iv(-1.0), iv(1.0), &carrier, &plane, band()),

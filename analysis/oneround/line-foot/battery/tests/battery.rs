@@ -36,7 +36,11 @@ impl Rng {
     }
     fn unit(&mut self) -> Vec3<f64> {
         loop {
-            let v = Vec3::new(self.range(-1.0, 1.0), self.range(-1.0, 1.0), self.range(-1.0, 1.0));
+            let v = Vec3::new(
+                self.range(-1.0, 1.0),
+                self.range(-1.0, 1.0),
+                self.range(-1.0, 1.0),
+            );
             let n = v.norm();
             if n > 0.2 && n < 1.0 {
                 return v * (1.0 / n);
@@ -148,7 +152,10 @@ fn door(out: &mut Vec<String>) {
                 for _ in 0..12 {
                     let (surface, p, nu, d, scale) = door_pose(kind, &mut rng, c, tol);
                     for big in [1.0, 30.0, 300.0, 1000.0, 2500.0] {
-                        for k in [-100.0, -20.0, -10.0, -3.0, -1.0, -0.3, 0.3, 1.0, 3.0, 10.0, 20.0, 100.0, 1e4] {
+                        for k in [
+                            -100.0, -20.0, -10.0, -3.0, -1.0, -0.3, 0.3, 1.0, 3.0, 10.0, 20.0,
+                            100.0, 1e4,
+                        ] {
                             let h = k * eps;
                             let foot = p - nu * h;
                             let q = foot - d * big;
@@ -262,7 +269,10 @@ fn wall_point(kind: &str, rng: &mut Rng) -> (Point3<f64>, Vec3<f64>) {
 /// curvature along `x` there.
 fn graze_point(kind: &str, rng: &mut Rng) -> (Point3<f64>, Vec3<f64>) {
     match kind {
-        "cylinder" => (Point3::new(0.0, 1.0, rng.range(0.4, 1.6)), Vec3::new(0.0, 1.0, 0.0)),
+        "cylinder" => (
+            Point3::new(0.0, 1.0, rng.range(0.4, 1.6)),
+            Vec3::new(0.0, 1.0, 0.0),
+        ),
         "sphere" => {
             let a = rng.range(-1.0, 1.0);
             let n = Vec3::new(0.0, a.cos(), a.sin());
@@ -288,7 +298,10 @@ fn contain(out: &mut Vec<String>) {
         let band = Band::linear(tol).unwrap();
         for kind in ["cylinder", "sphere", "cone", "torus"] {
             let own = body(kind, tol);
-            for (place, at) in [("origin", Vec3::new(0.0, 0.0, 0.0)), ("edge", Vec3::new(600.0, -550.0, 500.0))] {
+            for (place, at) in [
+                ("origin", Vec3::new(0.0, 0.0, 0.0)),
+                ("edge", Vec3::new(600.0, -550.0, 500.0)),
+            ] {
                 let moved = topo::transform_rigid(
                     &own,
                     &geom_core::test_support::rigid(&Affine3::translation(at), tol),
@@ -304,7 +317,9 @@ fn contain(out: &mut Vec<String>) {
                 let mut rng = Rng(0x2545_f491_4f6c_dd1d ^ kind.len() as u64);
                 for _ in 0..8 {
                     let (p, n) = wall_point(kind, &mut rng);
-                    for k in [-1e5, -100.0, -30.0, -10.0, -3.0, -1.0, 1.0, 3.0, 10.0, 30.0, 100.0, 1e5] {
+                    for k in [
+                        -1e5, -100.0, -30.0, -10.0, -3.0, -1.0, 1.0, 3.0, 10.0, 30.0, 100.0, 1e5,
+                    ] {
                         let x = p + n * (k * eps);
                         let truth = signed(kind, x);
                         out.push(format!(

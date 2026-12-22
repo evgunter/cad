@@ -35,3 +35,12 @@ Which merge turned it red, and whether the envelope's margin is levered
 at the shift (a frame cost, the class
 `work/partframes/a-body-records-its-parts-in-their-frames.md` owns) or
 at the body.
+
+- 2026-12-20 — another seed, same class: nightly run 50585610945
+  (`3cee88e99a`), ε 1e-12, the lemon revolved fully, turned −2.0864
+  about (−0.641, −0.559, −0.440), shifted (160.6, 241.4, 190.8), is
+  refused on `Pcurve { finding: Certify { half_edge: 1v1, error:
+  Escalated { check: Envelope, sample: 0, … } } }`. Replay with
+  `CAD_TOLERANCE_EPS=1e-12 CAD_FUZZ_SEED=0x585f5131d3e9cf5e
+  CAD_FUZZ_EFFORT=1`. A hosted probe on main `984fda1259` drew another
+  seed and was green. (BOXFINISH nightly-1220 lane, `boxfinish/nightly-1220`)

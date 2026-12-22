@@ -150,6 +150,10 @@ fn and_proven<T: Real>(cover: FaceCovered<T>, constraint: Option<Cover<T>>) -> F
 /// does not. Its decisions are spliced onto the open log where the
 /// constraint stands, and spliced superseded where it is absent, since
 /// nothing the cover answers rests on them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cover's constraint: spliced where it reads, superseded where it narrows nothing"
+)]
 fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
     let (read, log) = geom_core::k_stats::detached(read);
     match read {
@@ -1185,6 +1189,10 @@ pub(crate) const SPHERE_SEAM_UNIT: &str = "cover_sphere_seam_unit";
 /// that refuses past a cycle loop is a torn body and panics
 /// ([`crate::live::OPERATORS_KEEP_LINKS`]). The trim's `CorruptFace` is
 /// a record miss past `face` too, and panics the same way.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a sphere's window, looser where the read failed: its escalations are not a cause, its verdicts are kept"
+)]
 fn sphere_window<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: FaceView<'_, T>,
@@ -1358,12 +1366,13 @@ pub(crate) struct WindowLoop<T: Real> {
 /// and three guards are what make it hold:
 ///
 /// - **The face must be its loop's bounded side.** One loop that closes
-///   in the chart is the boundary of two regions of the tube, the one it
-///   bounds in the chart and its complement, and the hull holds only the
-///   first. The two doors read the loop's signed chart area against the
-///   face's sense ([`bounded_side_loops`]) and give the complement no
-///   window. Folding loops without that reading, as a construction row
-///   does, is sound only on a face known to be the bounded side.
+///   in the chart is the boundary of two regions of the carrier, the one
+///   it bounds in the chart and its complement, and the hull holds only
+///   the first. The two doors read the loop's signed chart area, enclosed
+///   over its curved images, against the face's sense
+///   ([`bounded_side_loops`]) and give the complement no window.
+///   Folding loops without that reading, as a construction row does, is
+///   sound only on a face known to be the bounded side.
 /// - **A face with a RING gets no window.** Two loops can be pinned on
 ///   different branches, and their hull is then a rectangle neither
 ///   bounds.
@@ -1885,23 +1894,29 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
 /// holds only the bounded side. Material lies to the left of the loop
 /// seen from the face's normal, so the face is the bounded side exactly
 /// where the loop's signed chart area has the sign of its sense
-/// (positive with the chart normal, negative against it).
+/// (positive with the chart normal, negative against it). The face is
+/// read, never presumed: a face whose loop encodes its complement (a
+/// cylinder wall on the unbounded side of its loop, say) gets no window.
 ///
-/// The area is the shoelace of the polygon the images' ends make, taken
-/// in the loop's order and round. It is the region's own area where
-/// every image is a straight chart segment (an iso line, an iso rim, or
-/// a harmonic image with no cosine or sine term) and every gap between
-/// one image's end and the next one's start is straight too: a joint,
-/// where the gap is nothing, and the run a sheet face's lift makes along
-/// an apex's latitude between two meridians, which no row stores. Its
-/// sign is decided band-free ([`SpanLocate::structure_positive`]): at an
-/// enclosure scalar over the whole enclosure of the polygon's area, at a
-/// point scalar on the area of the polygon its ends round to.
+/// The area is enclosed, never estimated. A straight image (an iso line,
+/// an iso rim, or a harmonic image with no cosine or sine term) is its
+/// own chord, and adds its two ends to the polygon whose shoelace is
+/// read. A curved harmonic image adds the ends of [`PIECES`] equal pieces
+/// of its span, and each piece adds a bound on the area between it and
+/// its chord ([`curved_piece_slack`]). Every gap between one image's end
+/// and the next one's start is straight: a joint, where the gap is
+/// nothing, and the run a sheet face's lift makes along an apex's latitude
+/// between two meridians, which no row stores. So the loop's twice signed
+/// area lies within the polygon's shoelace, widened by twice the pieces'
+/// bounds, and its sign is decided band-free on that whole range
+/// ([`SpanLocate::structure_positive`]): at an enclosure scalar over the
+/// enclosure of every term, at a point scalar on the values its terms
+/// round to.
 ///
 /// `None` for a face with a ring, a loop that does not close, an image
-/// that is not straight, an area whose sign is not decided, and a face
-/// on the complement's side: each leaves the window the whole tube,
-/// sheet or turn, which only costs cells.
+/// that is neither straight nor harmonic, a sign the range does not
+/// decide, and a face on the complement's side: each leaves the window
+/// the whole tube, sheet or turn, which only costs cells.
 fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<T>>> {
     let loops = face_window_steps(body, face);
     let [only] = loops.as_slice() else {
@@ -1910,31 +1925,119 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
     if !only.closes {
         return None;
     }
-    let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
-    let mut ends = Vec::with_capacity(2 * only.steps.len());
+    let mut corners = Vec::with_capacity(2 * only.steps.len());
+    let mut slack = T::zero();
     for step in &only.steps {
         let ((t0, t1), image, forward) = step.as_ref()?;
-        let straight = image.iso_line_form().is_some()
-            || image.iso_arc_segment().is_some()
-            || image
-                .harmonic_rates()
-                .is_some_and(|(a, b, _)| zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y));
-        if !straight {
-            return None;
+        let (mut at, piece_slack) = step_corners(image, (*t0, *t1))?;
+        if !*forward {
+            at.reverse();
         }
-        let (a, b) = (image.eval(*t0), image.eval(*t1));
-        ends.extend(if *forward { [a, b] } else { [b, a] });
+        corners.extend(at);
+        slack = slack + piece_slack;
     }
-    let twice = ends
+    // About the loop's first corner: the area is the same about any
+    // point, and its products then scale with the loop, not with its
+    // distance from the chart's origin.
+    let first = corners.first()?;
+    let (cx, cy) = (first.x, first.y);
+    let twice = corners
         .iter()
-        .zip(ends.iter().cycle().skip(1))
-        .fold(T::zero(), |acc, (p, q)| acc + (p.x * q.y - q.x * p.y));
+        .zip(corners.iter().cycle().skip(1))
+        .fold(T::zero(), |acc, (p, q)| {
+            acc + ((p.x - cx) * (q.y - cy) - (q.x - cx) * (p.y - cy))
+        });
     let along_sense = if body.proven_face(face).sense().same_sense() {
         twice
     } else {
         T::zero() - twice
     };
-    along_sense.structure_positive().then_some(loops)
+    (along_sense - slack * T::integer(2))
+        .structure_positive()
+        .then_some(loops)
+}
+
+/// **A step's corners for the shoelace, and the slack its pieces add**
+/// ([`bounded_side_loops`]): a straight image's two ends, which are its
+/// own chord, with no slack; a curved harmonic image's [`PIECES`] equal
+/// pieces' ends ([`piece_cut`]), each piece adding
+/// [`curved_piece_slack`]. `None` for an image that is neither.
+fn step_corners<T: Decide>(
+    image: &geom_brep::Pcurve<T>,
+    (t0, t1): (T, T),
+) -> Option<(Vec<geom_core::Point2<T>>, T)> {
+    let straight = image.iso_line_form().is_some() || image.iso_arc_segment().is_some();
+    let rates = image.harmonic_rates();
+    let curved = rates.filter(|(a, b, _)| {
+        let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
+        !(zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y))
+    });
+    match (straight, rates, curved) {
+        (false, None, _) => None,
+        (true, ..) | (false, Some(_), None) => {
+            Some((vec![image.eval(t0), image.eval(t1)], T::zero()))
+        }
+        (false, Some(_), Some(rates)) => {
+            let cut = |k| piece_cut((t0, t1), k);
+            let slack = (0..PIECES).fold(T::zero(), |acc, k| {
+                acc + piece_slack(image, rates, (cut(k), cut(k + 1)))
+            });
+            Some(((0..=PIECES).map(|k| image.eval(cut(k))).collect(), slack))
+        }
+    }
+}
+
+/// **A curved piece's slack** ([`curved_piece_slack`]), its box read
+/// about the piece's own start, so the box's width is not read off ends
+/// far from the chart's origin, where they would round together.
+fn piece_slack<T: SpanLocate>(
+    image: &geom_brep::Pcurve<T>,
+    rates: (geom_core::Vec2<T>, geom_core::Vec2<T>, geom_core::Vec2<T>),
+    (s0, s1): (T, T),
+) -> T {
+    let start = image.eval(s0);
+    let here = image.translate(T::zero() - start.x, T::zero() - start.y);
+    curved_piece_slack(&here.chart_box(s0, s1), rates, s1 - s0)
+}
+
+/// The `k`th of [`PIECES`] equal cuts of the span `(t0, t1)`, its ends
+/// the span's own, so consecutive pieces meet.
+fn piece_cut<T: Real>((t0, t1): (T, T), k: u32) -> T {
+    match k {
+        0 => t0,
+        PIECES => t1,
+        _ => t0 + (t1 - t0) * T::integer(k) / T::integer(PIECES),
+    }
+}
+
+/// **How far a curved piece's area can stand from its chord's**, from
+/// above: the area between a harmonic image over a span and its chord.
+/// The closed path of the piece and its chord back lies in the piece's
+/// chart box `window`: the piece by the box's construction, and the chord
+/// because a box is convex and holds the chord's two ends. Its area is
+/// the integral of one coordinate less the box's middle against the
+/// other coordinate's change, so it is at most half the box's width in
+/// the first coordinate times the other's variation along the path. That
+/// variation is the piece's own, at most its rate's bound times `dt`,
+/// and the chord's, no more than the piece's: twice the piece's, so the
+/// bound is the width times the piece's variation. Each coordinate's
+/// rate is `−a·sin t + b·cos t + l`, at most `√(a² + b²) + |l|`. The
+/// lesser of the two coordinates' bounds ([`piece_slack`] reads the box).
+fn curved_piece_slack<T: Real>(
+    window: &geom_brep::ChartWindow<T>,
+    (cosines, sines, linear): (geom_core::Vec2<T>, geom_core::Vec2<T>, geom_core::Vec2<T>),
+    dt: T,
+) -> T {
+    let bound = |c: T, s: T, l: T| (c.powi(2) + s.powi(2)).sqrt() + l.abs();
+    let (vary_u, vary_v) = (
+        bound(cosines.x, sines.x, linear.x) * dt.abs(),
+        bound(cosines.y, sines.y, linear.y) * dt.abs(),
+    );
+    let (wide_u, wide_v) = (
+        (window.u_max - window.u_min).abs(),
+        (window.v_max - window.v_min).abs(),
+    );
+    (wide_u * vary_v).min(wide_v * vary_u)
 }
 
 /// **A face's boundary in its chart, as its first exit from a locus
@@ -2039,11 +2142,7 @@ pub(crate) fn chart_boundary<T: Decide>(
                 .map(|i| {
                     // The span's own ends at its first and last cut, so the
                     // pieces' ends meet the step's.
-                    let at = |k: u32| match k {
-                        0 => *t0,
-                        PIECES => *t1,
-                        _ => *t0 + (*t1 - *t0) * T::integer(k) / T::integer(PIECES),
-                    };
+                    let at = |k: u32| piece_cut((*t0, *t1), k);
                     let b = image.chart_box(at(i), at(i + 1));
                     let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
                     let (across, along) = if across_u { (u, v) } else { (v, u) };
@@ -2089,8 +2188,13 @@ pub(crate) fn chart_boundary<T: Decide>(
     })
 }
 
-/// How many equal pieces [`chart_boundary`] cuts each step into, to read
-/// where along the locus it crosses it.
+/// How many equal pieces a step is cut into ([`piece_cut`]):
+/// [`chart_boundary`] reads where along the locus each piece crosses it,
+/// and [`bounded_side_loops`] reads a curved image's area through its
+/// pieces' chords. The pieces' slack falls with their count (each a
+/// width times a variation, so their sum as one over the count). 16 is
+/// the count a wall whose rim rises to within 7% of its top decides at,
+/// where 4 does not (`clearance`'s `cylinder_window_rows`).
 const PIECES: u32 = 16;
 
 /// **A periodic face's chart window** ([`periodic_chart_window`]) on
@@ -2255,6 +2359,10 @@ pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
 /// vertices, where a vertex off its face's surface is input a body can
 /// carry; that fault is tier 3's check 2's, which re-certifies every
 /// edge, and so its ends, against both its faces' surfaces.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether a cover holds a point decides only a looser cover: its escalation is never the outcome's cause"
+)]
 pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], band: Band) -> bool {
     points.iter().all(|&p| {
         let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
@@ -2746,12 +2854,10 @@ mod chart_window_slack_rows {
         // `2π − TAU`, to well under an ulp of it.
         let short = 2.4492935982947064e-16;
         // `hi > lo + 2π`, exactly: `lo + TAU` is `s + e` with no rounding
-        // (Knuth's two-sum), and `hi − s` is exact, `hi` within a few
-        // ulps of `s`.
+        // (`two_sum`), and `hi − s` is exact, `hi` within a few ulps of
+        // `s`.
         let holds_a_turn = |lo: f64, hi: f64| {
-            let s = lo + TAU;
-            let v = s - lo;
-            let e = (lo - (s - v)) + (TAU - v);
+            let (s, e) = geom_core::exact::two_sum(lo, TAU);
             hi - s > e + short
         };
         // Anchors where `lo + TAU` rounds down by most of an
@@ -3063,5 +3169,122 @@ mod face_reach_below_rows {
             (below - apex).abs() < 1e-9,
             "the reach from below is the apex's distance {apex}, not the circle's 0.2: {below}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod curved_piece_slack_rows {
+    use geom_brep::Pcurve;
+    use geom_core::{Point2, Vec2};
+
+    use super::piece_slack;
+
+    /// A harmonic piece's coefficients: `cos t`, `sin t` and `t`, each a
+    /// `(u, v)` pair.
+    type Coefficients = ((f64, f64), (f64, f64), (f64, f64));
+
+    /// A piece of the table: its coefficients, where its image is placed,
+    /// and its span.
+    type Piece = (Coefficients, (f64, f64), (f64, f64));
+
+    /// The area between the piece over `(t0, t1)` and its chord, its
+    /// image at the origin so nothing far rounds it (a shoelace over
+    /// `20 000` places about its first), and the slack [`piece_slack`]
+    /// gives the same piece placed at `at`.
+    fn area_and_slack((a, b, l): Coefficients, at: (f64, f64), (t0, t1): (f64, f64)) -> (f64, f64) {
+        let image = |p0: (f64, f64)| {
+            Pcurve::free_harmonic(
+                Point2::new(p0.0, p0.1),
+                Vec2::new(a.0, a.1),
+                Vec2::new(b.0, b.1),
+                Vec2::new(l.0, l.1),
+            )
+        };
+        let about = image((0.0, 0.0));
+        let n = 20_000;
+        let point = |k: i32| about.eval(t0 + (t1 - t0) * f64::from(k) / f64::from(n));
+        let o = point(0);
+        let (mut twice, mut p) = (0.0, o);
+        for k in 1..=n {
+            let q = point(k);
+            twice += (p.x - o.x) * (q.y - o.y) - (q.x - o.x) * (p.y - o.y);
+            p = q;
+        }
+        let placed = image(at);
+        let rates = placed.harmonic_rates().expect("a harmonic image");
+        (0.5 * twice.abs(), piece_slack(&placed, rates, (t0, t1)))
+    }
+
+    /// **The area between a harmonic piece and its chord is within its
+    /// slack**, over a table of pieces:
+    /// amplitudes in either channel or both, with and without a linear
+    /// term, over spans from a sliver to past a whole turn, near the
+    /// origin and far up the axis. Two of them are where the bound is
+    /// tightest or its rounding matters:
+    /// - a cylinder's ellipse (`u = −t`) over half a turn, whose area is
+    ///   `0.529` of its slack, the most a search over 41 000 pieces found;
+    /// - a piece `1e-6` long at its `v` channel's extremum, `1e5` up, whose
+    ///   box's `v` ends would round to one value at `f64` read where it
+    ///   stands.
+    ///
+    /// Red if the bound drops a term or a factor of two (the first), or if
+    /// the box is read where the piece stands and not about its start (the
+    /// second: its slack is then zero against an area of `8e-20`).
+    #[test]
+    fn a_harmonic_pieces_area_from_its_chord_is_within_its_slack() {
+        let pieces: [Piece; 8] = [
+            (
+                ((1.0, 0.0), (0.0, 1.0), (0.0, 0.0)),
+                (0.4, -0.2),
+                (0.0, 1.0),
+            ),
+            (
+                ((0.0, 0.3), (0.0, 0.0), (1.0, 0.0)),
+                (0.4, -0.2),
+                (0.0, 0.5),
+            ),
+            (
+                ((0.2, -1.4), (0.7, 0.9), (0.3, 0.0)),
+                (0.4, -0.2),
+                (0.2, 3.0),
+            ),
+            (
+                ((0.0, 2.0), (0.0, -1.0), (-1.0, 0.0)),
+                (0.4, -0.2),
+                (-3.0, 3.0),
+            ),
+            (
+                ((3.0, 0.1), (-2.0, 0.4), (0.0, 0.2)),
+                (0.4, -0.2),
+                (1.0, 1.0 + core::f64::consts::TAU),
+            ),
+            (
+                ((0.0, 0.05), (0.0, 0.0), (1.0, 0.0)),
+                (0.4, -0.2),
+                (6.0, 6.00001),
+            ),
+            (
+                (
+                    (0.0, 38.51941682209426),
+                    (0.0, 18.106586737776887),
+                    (-1.0, 0.0),
+                ),
+                (0.0, 0.0),
+                (-8.450038713884755, -3.0489581438492515),
+            ),
+            (
+                ((0.0, 1.0), (0.0, 0.0), (1.0, 0.0)),
+                (3.0, 1e5),
+                (0.0, 1e-6),
+            ),
+        ];
+        for (c, at, span) in pieces {
+            let (area, slack) = area_and_slack(c, at, span);
+            assert!(
+                0.0 < area && area <= slack,
+                "{c:?} at {at:?} over {span:?}: area {area:e}, slack {slack:e}"
+            );
+        }
     }
 }

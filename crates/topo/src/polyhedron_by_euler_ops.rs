@@ -1,6 +1,6 @@
 //! **A polyhedron by Euler ops**, from named corners and faces: the
-//! builder the tongue rows and the revolved notch rows read, at either
-//! scalar.
+//! builder the tongue rows, the revolved notch rows, the near-run bodies
+//! and the neck prism read, at either scalar.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use crate::Body;
@@ -16,6 +16,8 @@ pub(crate) type P = [f64; 3];
 pub(crate) struct Built<T: Real> {
     pub(crate) body: Body<T>,
     pub(crate) faces: BTreeMap<&'static str, FaceKey>,
+    /// Its corners by name.
+    pub(crate) vertices: BTreeMap<&'static str, VertexKey>,
 }
 
 /// Faces by name, each a CCW cycle of corner names about its outward
@@ -158,6 +160,7 @@ pub(crate) fn topology<T: Decide + crate::AtRestPolicy>(
         Built {
             body,
             faces: closed,
+            vertices: verts,
         },
         made,
     )

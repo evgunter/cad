@@ -135,6 +135,16 @@
 /// else.
 mod lane_seal {
     pub trait Sealed {}
+
+    /// The seal on [`crate::AtRestPolicy::roles_at_base`]: only this crate
+    /// can name it, so only this crate's role reader asks the base.
+    pub struct Token(pub(crate) ());
+
+    /// What [`crate::AtRestPolicy::roles_at_base`] answers: one role or
+    /// refusal per selection, in their order.
+    pub struct BaseRoles(
+        pub(crate) Vec<Result<crate::props::ShellRole, crate::props::RoleWalkRefusal>>,
+    );
     impl Sealed for geom_core::NoLane {}
     impl<T: geom_core::Certifies> Sealed for crate::QuadLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::RegionLane<T> {}
@@ -167,6 +177,14 @@ mod contain;
 mod contain_loop;
 pub mod containment;
 pub mod copy_out;
+mod over_base;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod over_base_delta_rows;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod over_base_review_rows;
+pub use over_base::OverBase;
 pub mod cover;
 pub mod entity;
 pub mod euler;
@@ -185,10 +203,14 @@ pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
+#[cfg(test)]
+mod near_run_bodies;
 pub(crate) mod order_two;
 #[cfg(test)]
 mod polyhedron_by_euler_ops;
 pub(crate) mod region;
+#[cfg(test)]
+mod rest_rows;
 mod rim_wedge;
 pub(crate) mod ruled_region;
 pub mod solid_contain;
@@ -246,6 +268,8 @@ pub(crate) mod one_region;
 pub mod pcurves;
 pub(crate) mod pieced_arc;
 pub mod pieces;
+#[cfg(test)]
+mod pieces_dual_rows;
 pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
@@ -383,6 +407,20 @@ pub mod test_support {
 
     use crate::body::Body;
 
+    /// **The side a spline face's loops encode in its chart**
+    /// ([`crate::spline_trim::chart_side`], check 6's spline reading):
+    /// `Ok(sign)` where it decides a side, else why not
+    /// (`ChartSideUnread`, a face off a spline chart among them), as text.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn spline_chart_side<T: geom_core::Decide>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        tol: geom_core::Tol,
+    ) -> Result<geom_core::Sign, String> {
+        let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
+        crate::spline_trim::chart_side(body, face, band).map_err(|e| format!("{e:?}"))
+    }
+
     /// **Where two edges' interiors meet at one point, by the census's one
     /// reading of the pair** ([`crate::census::RecordConfirm::edges_meet`]):
     /// `None` where they meet nowhere, along a run, at more than one
@@ -400,7 +438,9 @@ pub mod test_support {
             crate::census::RecordConfirm::of(body, band, <f64 as AtRestPolicy>::region_lane());
         match confirm.edges_meet(a, b).ok()?.meeting {
             crate::census::EdgesMeeting::Point(met) => Some(met.point),
-            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along(_) => None,
+            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along { .. } => {
+                None
+            }
         }
     }
 
@@ -449,7 +489,8 @@ pub mod test_support {
         };
         let spec = approx
             .surface()
-            .spec_at(geom_core::test_support::fixture::<T>);
+            .fixture_at(geom_core::test_support::fixture::<T>)
+            .spec();
         crate::SurfaceSlot::stale_for_tests(spec, held, classified)
     }
 
@@ -689,7 +730,8 @@ pub mod test_support {
         ClosedFormRead, DoorOutcome, DoorRead, FaceReading, FaceTerm, closed_form_reads,
         every_door, face_reading, face_reading_structural, fold_order_bound,
         mass_properties_one_point, mass_properties_with_face_terms, measure_with_unmet_width,
-        quadrature_rounds, read_points, region_carries_of, shell_references, volume_role_reading,
+        quadrature_rounds, read_points, region_carries_of, shell_references,
+        volume_role_door_reading, volume_role_reading,
     };
     pub use crate::star::with_ring_root;
     #[cfg(feature = "test-support")]
@@ -705,7 +747,9 @@ pub mod test_support {
         prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
         tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
     };
-    pub use crate::test_support_fixtures::{Stored, seamless_drum};
+    pub use crate::test_support_fixtures::{
+        Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
+    };
     pub use crate::test_support_impl::ArenaCounts;
 
     /// **A placement the census decided overlaps**: a finding
@@ -1062,11 +1106,9 @@ pub mod test_support {
         }
     }
 
-    /// A replay is a dual's finished body and a box scalar's leaf
-    /// ([`crate::AtRestPolicy::leaf`]): taken through the one taker door
-    /// ([`crate::take`]), which at a dual passes it through and at the
-    /// box scalars finishes it (a `⊔`'s gate once per value, relogged at
-    /// each take).
+    /// A replay is a box scalar's leaf ([`crate::AtRestPolicy::leaf`]):
+    /// taken through the one taker door ([`crate::take`]), which finishes
+    /// it (a `⊔`'s gate once per value, relogged at each take).
     impl<T: crate::AtRestPolicy<Leaf = crate::Replay<T>>> Finishing for crate::Replay<T>
     where
         T::Finished: Clone,
@@ -1077,6 +1119,24 @@ pub mod test_support {
         #[track_caller]
         fn finished(self, what: &str, tol: geom_core::Tol) -> T::Finished {
             match crate::take::<T>(&std::sync::Arc::new(self), tol) {
+                Ok(body) => std::sync::Arc::unwrap_or_clone(body),
+                Err(e) => panic!("{what} is not a finished body: {e:?}"),
+            }
+        }
+    }
+
+    /// A dual's leaf ([`crate::OverBase`]): taken through the one taker
+    /// door, the base's taker on its base leaf.
+    impl<S, B> Finishing for crate::OverBase<S, B>
+    where
+        S: crate::AtRestPolicy<Leaf = Self>,
+    {
+        type Scalar = S;
+
+        #[allow(clippy::panic)]
+        #[track_caller]
+        fn finished(self, what: &str, tol: geom_core::Tol) -> S::Finished {
+            match crate::take::<S>(&std::sync::Arc::new(self), tol) {
                 Ok(body) => std::sync::Arc::unwrap_or_clone(body),
                 Err(e) => panic!("{what} is not a finished body: {e:?}"),
             }
@@ -1573,10 +1633,14 @@ mod turn_rows;
 pub(crate) mod unresolved;
 pub mod validate;
 pub use edge_wedge::{edge_wedge, edge_wedge_description, edge_wedge_walk};
+mod loop_joints;
+pub use loop_joints::{
+    JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
+};
 mod rest_facts;
 #[cfg(any(test, feature = "test-support"))]
 pub use rest_facts::KeptRun;
-pub use rest_facts::{EdgeClass, Geometric, TiedVertex, Tier3Facts};
+pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
 pub(crate) mod vertex_section;
@@ -1640,7 +1704,7 @@ pub use census::{
     CensusStrategy, CensusTrace, FlushAtRest, RecordedAtRest, census_cell_solid,
     census_contact_row, census_entity_solid, census_finding_solids, census_interference_solids,
     census_rest_decision, census_uncleared_solids, line_segments_meet, line_segments_overlap,
-    record_at_rest,
+    record_at_rest, with_flush_findings,
 };
 #[cfg(feature = "sweep-testing")]
 pub use census::{census_traces, census_traces_planted};
@@ -1749,7 +1813,7 @@ pub use props::{
     SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
     classify_shells_structural, mass_properties, mass_properties_structural,
 };
-pub use provenance::{Provenance, SplitLineageCycle};
+pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
 // the query DOORS (materializers, predicates) keep their module
 // identity, like `readback`'s.

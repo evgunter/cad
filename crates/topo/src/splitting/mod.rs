@@ -87,11 +87,12 @@ use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
 use geom_core::{Band, BandError, Indeterminate, MarginDiag, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
-use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::EulerOpError;
 use crate::null::NullEdge;
 use geom_core::Tol;
 use slotmap::SecondaryMap;
+use std::collections::BTreeMap;
 
 use crate::chord_join::{ApexSectionReading, JoinError};
 pub use finish::{
@@ -425,9 +426,11 @@ impl ReducedRows {
 /// **The margin of the decision that put operand edge `edge` in the
 /// plane**, its ends `ends`: a curved edge's crossing reading, the
 /// carrier decided lying in the plane over its span at the within-band
-/// reader's margin (`Pose::Lies`, `lies`); a line's (`line`) two ends' ON verdicts (`margins`), the worse
-/// of the two, since its residual is affine and the crossing reading
-/// takes it as decided by its ends ([`classify::insert_crossings`]).
+/// reader's margin (`Pose::Lies`, `lies`); a line's (`line`) two ends'
+/// ON verdicts (`margins`), the worse of the two: its residual is affine,
+/// so the crossing reading reads it `Lies` where both its carrier's ends
+/// decide on the plane, and the ends' records are checked against that
+/// answer ([`classify::insert_crossings`]).
 /// `None` where that decision was not taken: a curved edge the crossing
 /// reading did not read `Lies` (a window at an end, a touch) though the
 /// neighbourhood put it in the plane, or a line with an end not ON. The
@@ -1474,8 +1477,11 @@ where
 {
     let band = geom_core::Band::linear(tol).map_err(SplitReduceError::from)?;
     let records = crate::FinishedBody::records(operand);
+    // The pipeline reads the operand as one solid; its pieces are kept
+    // apart by the solid each shell lies in.
+    let solids = OperandSolids::of(operand);
     let flat;
-    let operand: &Body<F::Scalar> = if operand.solids().nth(1).is_some() {
+    let operand: &Body<F::Scalar> = if solids.is_some() {
         let mut body = Body::clone(operand);
         body.merge_all_solids()
             .map_err(|e| SplitError::Finish(finish::SplitFinishError::from(e)))?;
@@ -1485,10 +1491,24 @@ where
         operand
     };
     let (above, below, naming, mut coincidences, mints) =
-        split_direct(operand, plane, tol)?.into_parts();
+        split_direct(operand, plane, solids.as_ref(), tol)?.into_parts();
+    let [above, below] = [above, below].map(|part| match part {
+        finish::RawPart::Body(body) => Some(body),
+        finish::RawPart::Empty => None,
+    });
+    let [above_descent, below_descent] = match &solids {
+        Some(solids) => solids
+            .descent(operand, above.as_ref(), below.as_ref(), &naming)
+            .map_err(SplitError::Pieces)?
+            .map(Some),
+        None => [None, None],
+    };
     // Each side sorted into its pieces.
-    let sorted = |side, part| match part {
-        finish::RawPart::Body(mut body) => {
+    let sorted =
+        |side, part: Option<Body<F::Scalar>>, descent: Option<BTreeMap<ShellKey, SolidKey>>| {
+            let Some(mut body) = part else {
+                return Ok(None);
+            };
             // The sort reads stored rows on a spline face, which no
             // closed-form lift derives, so it reads them completed. A
             // face completion leaves short is the finish's to report, as
@@ -1496,6 +1516,15 @@ where
             // finding set, sorted where the sort reads it whole.
             let not_at_rest =
                 |findings| SplitError::from(SplitFinishError::ResultNotAtRest { side, findings });
+            // Every shell the sort reads is one the descent named: the
+            // completion mints none.
+            let of = descent.as_ref().map(|descent| {
+                move |shell| {
+                    *descent.get(&shell).unwrap_or_else(|| {
+                        unreachable!("the descent names every shell of the side ({shell:?})")
+                    })
+                }
+            });
             // No record is handed: the operand's records are carried to
             // the sides below, once both are sorted, so a side refused
             // here answers without what its carry would have found
@@ -1507,6 +1536,7 @@ where
                     tol,
                     <F::Scalar as crate::props::AtRestPolicy>::quad_lane(),
                     None,
+                    of.as_ref().map(|of| of as crate::pieces::Descent<'_>),
                 )
             })
             .map_err(|fed| match fed {
@@ -1514,12 +1544,10 @@ where
                 crate::finish::Fed::Read(e) => SplitError::Pieces(e),
             })?;
             Ok::<_, SplitError>(Some(body))
-        }
-        finish::RawPart::Empty => Ok(None),
-    };
+        };
     let (above, below) = (
-        sorted(PlaneSide::Above, above)?,
-        sorted(PlaneSide::Below, below)?,
+        sorted(PlaneSide::Above, above, above_descent)?,
+        sorted(PlaneSide::Below, below, below_descent)?,
     );
     // The split's lineage, stated once over both sides.
     let sides = finish::Sides::of(above.as_ref(), below.as_ref(), &naming);
@@ -1558,14 +1586,123 @@ where
     })
 }
 
+/// **The operand's solids**, for an operand holding two or more: the
+/// solid each of its shells lies in. The pipeline reads such an operand
+/// as one solid; these keep its solids apart as separate pieces (DESIGN
+/// `[operations.operators]`: a split over an assembly acts on its
+/// pieces), in the section nesting ([`section_loops::may_hold`]) and in
+/// each side's piece sort ([`Self::descent`]).
+pub(in crate::splitting) struct OperandSolids(BTreeMap<ShellKey, SolidKey>);
+
+impl OperandSolids {
+    /// `operand`'s solids, or `None` for an operand of one solid.
+    fn of<T: Real>(operand: &Body<T>) -> Option<Self> {
+        operand.solids().nth(1)?;
+        Some(Self(
+            operand
+                .shells()
+                .map(|(k, shell)| (k, shell.solid))
+                .collect(),
+        ))
+    }
+
+    /// The operand solid loop `l` of the split's working body lies in.
+    /// Every shell before the distribution is one of the operand's: the
+    /// split mints shells only when it parts them (`movefac`).
+    ///
+    /// # Errors
+    ///
+    /// The loop or its face does not resolve.
+    pub(in crate::splitting) fn of_loop<T: Real>(
+        &self,
+        body: &Body<T>,
+        l: crate::entity::LoopKey,
+    ) -> Result<SolidKey, crate::unresolved::Unresolved> {
+        use crate::unresolved::Unresolved;
+        let face = body
+            .get_loop(l)
+            .ok_or(Unresolved::Record(EntityId::Loop(l)))?
+            .face;
+        let shell = body
+            .get_face(face)
+            .ok_or(Unresolved::Record(EntityId::Face(face)))?
+            .shell;
+        Ok(*self.0.get(&shell).unwrap_or_else(|| {
+            unreachable!("a shell of the split's working body is the operand's ({shell:?})")
+        }))
+    }
+
+    /// **Which operand solid each shell of each side descends from**
+    /// (`[above, below]`): the solid of every face of `operand` whose
+    /// image, read through the split's lineage, is one of the shell's
+    /// faces.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::pieces::PieceSortError::Descent`] for a shell whose faces
+    /// descend from two operand solids, which joins two pieces, or from
+    /// none.
+    fn descent<T: Real>(
+        &self,
+        operand: &Body<T>,
+        above: Option<&Body<T>>,
+        below: Option<&Body<T>>,
+        naming: &finish::SplitNaming,
+    ) -> Result<[BTreeMap<ShellKey, SolidKey>; 2], crate::pieces::PieceSortError> {
+        let sides = finish::Sides::of(above, below, naming);
+        let lineage = sides.lineage();
+        let mut face_solids: BTreeMap<FaceKey, Vec<SolidKey>> = BTreeMap::new();
+        for (face, data) in operand.faces() {
+            let solid = *self.0.get(&data.shell).unwrap_or_else(|| {
+                unreachable!("an operand face lies on an operand shell ({face:?})")
+            });
+            for image in lineage.images(crate::Cell::Face(face)) {
+                if let crate::Cell::Face(g) = image {
+                    let of = face_solids.entry(g).or_default();
+                    if !of.contains(&solid) {
+                        of.push(solid);
+                    }
+                }
+            }
+        }
+        let side = |side: Option<&Body<T>>| {
+            side.into_iter()
+                .flat_map(Body::shells)
+                .map(|(key, shell)| {
+                    let mut named: Vec<SolidKey> = Vec::new();
+                    for s in shell
+                        .faces
+                        .iter()
+                        .filter_map(|f| face_solids.get(f))
+                        .flatten()
+                    {
+                        if !named.contains(s) {
+                            named.push(*s);
+                        }
+                    }
+                    match named[..] {
+                        [one] => Ok((key, one)),
+                        _ => Err(crate::pieces::PieceSortError::Descent {
+                            shell: key,
+                            solids: named.len(),
+                        }),
+                    }
+                })
+                .collect::<Result<BTreeMap<_, _>, _>>()
+        };
+        Ok([side(above)?, side(below)?])
+    }
+}
+
 /// One run of the split pipeline over an operand read as one solid.
 fn split_direct<T: geom_core::Decide + crate::props::AtRestPolicy>(
     operand: &Body<T>,
     plane: &SplitPlane<T>,
+    solids: Option<&OperandSolids>,
     tol: Tol,
 ) -> Result<finish::RawSplit<T>, SplitError> {
     let (red, completed, rows) = split_scratch(operand, plane, tol)?;
-    let mut result = finish::split_finish(red, &completed, rows, tol)?;
+    let mut result = finish::split_finish(red, &completed, rows, solids, tol)?;
     for (side, part) in [
         (PlaneSide::Above, &mut result.above),
         (PlaneSide::Below, &mut result.below),
@@ -1619,7 +1756,7 @@ mod every_cell_accounted {
         describe_as_intersections(&mut cube, tol);
         let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, -1.0, 0.0), tol);
         let (above, below, mut naming, _, _) =
-            split_direct(&cube, &plane, tol).unwrap().into_parts();
+            split_direct(&cube, &plane, None, tol).unwrap().into_parts();
         let body = |part| match part {
             super::finish::RawPart::Body(b) => b,
             super::finish::RawPart::Empty => panic!("a side is empty"),
