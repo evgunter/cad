@@ -15779,6 +15779,38 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
     !whole && matches!(surface, Surface::Plane { .. } | Surface::Cylinder { .. })
 }
 
+/// **Whether a line's and a curve's corner at a vertex the pair shares
+/// alone is read as a quadrant** ([`vertex_corner_in`]): on a chart
+/// [`quadrant_chart`] reads, or on a sphere's, whose chart is regular off
+/// its poles and whose quadrant is read only where its reach is decided
+/// off them ([`regular_over`]). The argument ([`present_vertex_corner`])
+/// is the quadrant's on any chart regular over its reach. Two curves'
+/// corner on a sphere ([`curves_corner`]) is not admitted here
+/// (`work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`).
+fn line_quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
+    quadrant_chart(surface, whole) || (!whole && matches!(surface, Surface::Sphere { .. }))
+}
+
+/// **Whether a quadrant's chart is regular over its reach**, the
+/// footprint `(fu, fv)` of `R` ([`quadrant`]): the condition the
+/// quadrant's argument reads, that the chart is a local diffeomorphism
+/// over `R`, so the face's boundary in `R` is its edges' images there. A
+/// sphere's chart collapses at its poles, `v = ±π/2`, and nowhere else, so
+/// it is regular over `R` where `R`'s latitudes are decided strictly
+/// inside `(−π/2, π/2)`: the `f64` nearest `π/2` is below it, so a
+/// footprint under it in magnitude is. Every other chart a quadrant is
+/// read on (a plane's, a cylinder's, a ring torus's at a notch) is
+/// regular everywhere.
+fn regular_over(surface: &Surface<Interval>, (_, fv): ((f64, f64), (f64, f64))) -> bool {
+    match surface {
+        Surface::Sphere { .. } => {
+            let pole = core::f64::consts::FRAC_PI_2;
+            -pole < fv.0 && fv.1 < pole
+        }
+        _ => true,
+    }
+}
+
 /// **A corner at a vertex the pair shares alone**, where an edge
 /// straight in the face's chart meets a curved one: the straight edge,
 /// the curved one, and the curved one's chart curve. Read on a plane (a
@@ -15821,7 +15853,15 @@ fn vertex_corner_in(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<(VertexKey, usize, usize, ChartCurve)> {
-    let (v, [e, f]) = alone_pair(surface, b, whole, walls, near_edges, near_vertices)?;
+    let (v, [e, f]) = alone_pair(
+        surface,
+        b,
+        whole,
+        walls,
+        near_edges,
+        near_vertices,
+        line_quadrant_chart,
+    )?;
     let (line, other) = if is_curved(surface, b.edges.get(e)?) {
         (f, e)
     } else {
@@ -16025,7 +16065,15 @@ fn curves_corner_in(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<(VertexKey, [usize; 2], [ChartCurve; 2])> {
-    let (v, [e, f]) = alone_pair(surface, b, whole, walls, near_edges, near_vertices)?;
+    let (v, [e, f]) = alone_pair(
+        surface,
+        b,
+        whole,
+        walls,
+        near_edges,
+        near_vertices,
+        quadrant_chart,
+    )?;
     let (re, rf) = (b.edges.get(e)?, b.edges.get(f)?);
     if !is_curved(surface, re) || !is_curved(surface, rf) {
         return None;
@@ -16046,7 +16094,8 @@ fn curves_corner_in(
 
 /// **The two walls of a corner at a vertex the pair shares alone**: one
 /// shared vertex `v`, neither wall near and both open edges ending at
-/// `v`, on a chart [`quadrant_chart`] reads. Shared alone here is not
+/// `v`, on a chart `chart` reads ([`quadrant_chart`], or
+/// [`line_quadrant_chart`] for a line's and a curve's corner). Shared alone here is not
 /// [`vertex_alone`]: a shared edge near that is no wall of the corner,
 /// a seam, does not stop it.
 ///
@@ -16063,11 +16112,12 @@ fn alone_pair(
     walls: &[usize],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
+    chart: fn(&Surface<Interval>, bool) -> bool,
 ) -> Option<(VertexKey, [usize; 2])> {
     let (&[e, f], &[v]) = (walls, near_vertices) else {
         return None;
     };
-    if !quadrant_chart(surface, whole) || near_edges.contains(&e) || near_edges.contains(&f) {
+    if !chart(surface, whole) || near_edges.contains(&e) || near_edges.contains(&f) {
         return None;
     }
     let ends = |i: usize| {
@@ -16572,6 +16622,11 @@ fn quadrant<'a>(
         return Err(Unpresented::Local(None));
     }
     let footprint = ((fu.lo(), fu.hi()), (fv.lo(), fv.hi()));
+    // The chart regular over `R`: a sphere's reach decided off its poles
+    // ([`regular_over`]). A smaller cell's reach may be.
+    if !regular_over(surface, footprint) {
+        return Err(Unpresented::Local(None));
+    }
     // The premise of a straight wall's copies ([`present_vertex_corner`]),
     // where [`no_other_copy`] scans the copies themselves. A cell a turn
     // wide meets two copies of the face's extent and [`sheets`] refuses it
