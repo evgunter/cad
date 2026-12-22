@@ -25,7 +25,10 @@
 //! either side of it. These rows want a vector both gates ADMIT, so each
 //! component sits a billionth on the admitted side of its threshold
 //! (the normal one at `K·ε/`[`IN_PLANE`]) instead of exactly on it;
-//! every margin above is unchanged to twelve digits.
+//! every margin above is unchanged to twelve digits. On the tilted
+//! plane the slab stands a further [`TILTED_ROUNDING`] thick, a length
+//! and not a fraction of ε, which moves those margins by about a part
+//! in 10⁵ at ε = 1e-9, far inside the 0.2 % of `f = 1.002`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -40,6 +43,14 @@ use topo::validate_geometric;
 /// close to the obliquity threshold as a rotated frame can be read
 /// back from, and below it on every frame and every ε row.
 const IN_PLANE: f64 = 1.0 - 1e-9;
+
+/// What the tilted slab's height adds over `K·ε/`[`IN_PLANE`], in
+/// metres: four times the tilted frame's rounding. Its coordinates are
+/// irrational and of order 1 m, so a certified enclosure of the caps'
+/// gap falls short of the gap by a few of their ulps whatever ε is:
+/// 3.0e-15 m, measured at ε = 1e-9, K = 1.1, where a billionth of `K·ε`
+/// is 1.1e-18 m. On `xy` the caps are level and nothing is added.
+const TILTED_ROUNDING: f64 = 1.2e-14;
 
 fn rect(plane: SketchPlane<f64>, sx: f64, sy: f64) -> ValidatedProfile<f64> {
     Profile::new(
@@ -56,23 +67,28 @@ fn rect(plane: SketchPlane<f64>, sx: f64, sy: f64) -> ValidatedProfile<f64> {
 }
 
 /// The sketch plane under `RK_PLANE`: `xy` (default) or `tilted` (the
-/// frame `fillet_h6_cap_rim`'s tilted row uses).
-fn plane_under_env() -> SketchPlane<f64> {
+/// frame `fillet_h6_cap_rim`'s tilted row uses), with what the slab's
+/// height adds there for the frame's rounding.
+fn plane_under_env() -> (SketchPlane<f64>, f64) {
     match std::env::var("RK_PLANE").as_deref() {
-        Ok("tilted") => sketch_from_axes(
-            Point3::new(0.3, -0.2, 0.7),
-            Vec3::new(1.0, 1.0, 0.0),
-            Vec3::new(-1.0, 1.0, 2.0),
-            Tol::witness(),
+        Ok("tilted") => (
+            sketch_from_axes(
+                Point3::new(0.3, -0.2, 0.7),
+                Vec3::new(1.0, 1.0, 0.0),
+                Vec3::new(-1.0, 1.0, 2.0),
+                Tol::witness(),
+            ),
+            TILTED_ROUNDING,
         ),
-        _ => SketchPlane::xy(),
+        _ => (SketchPlane::xy(), 0.0),
     }
 }
 
 /// Prints the body at the run's K: `rect(2, f·K·ε)` on the chosen
 /// plane, extruded by `u·ε + n·K·ε` (`RK_TILT=x`, perpendicular to the
 /// short chord) or `v·ε + n·K·ε` (`RK_TILT=y`, along it), each component
-/// a billionth on its admitted side (module docs).
+/// a billionth on its admitted side, and the tilted plane's height
+/// [`TILTED_ROUNDING`] more (module docs).
 #[test]
 #[ignore]
 fn print_rk_probe() {
@@ -83,7 +99,7 @@ fn print_rk_probe() {
         .expect("H6_ARM_FACTOR")
         .parse()
         .expect("a float");
-    let plane = plane_under_env();
+    let (plane, rounding) = plane_under_env();
     let place = plane.placement();
     let [u, v, n] = place.linear.cols();
     let tilt = std::env::var("RK_TILT").unwrap_or_else(|_| "x".to_string());
@@ -91,7 +107,7 @@ fn print_rk_probe() {
         "y" => v,
         _ => u,
     };
-    let w = in_plane * (IN_PLANE * eps) + n * (k * eps / IN_PLANE);
+    let w = in_plane * (IN_PLANE * eps) + n * (k * eps / IN_PLANE + rounding);
     let short = f * k * eps;
     match extrude(&rect(plane, 2.0, short), Extrusion::Vector(w), tol) {
         Ok(built) => {
