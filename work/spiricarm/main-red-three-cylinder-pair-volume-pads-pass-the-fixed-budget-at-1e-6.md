@@ -5,6 +5,7 @@ title: Main red at eps 1e-6: three cylinder x cylinder rows hold their closed fo
 status: closed
 closed: 2026-12-22
 branch: spiricarm/cylinder-pair-pad-ceiling
+pr: 9831
 opened: 2026-11-14
 priority: P1
 cost: M
