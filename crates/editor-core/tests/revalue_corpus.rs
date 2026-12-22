@@ -587,9 +587,11 @@ fn holds_until_parting(
 /// 3563 checks are paired, not 7542
 /// (`work/onecopy/the-pair-section-placement-records-unnamed-samples-at-probe.md`
 /// owes such a read no record). Then one reader decided each edge's
-/// contact class (PR 9514): 330 `contact_crossing` and 180
-/// `contact_touch` decisions in step, net of the readings it replaced,
-/// 505 more compared and 498 more checks.
+/// contact class (PR 9514): 510 more compared and 498 more checks,
+/// measured either side of its merge. Main's later merges took 5 off,
+/// netting to 330 `contact_crossing` and 180 `contact_touch` decisions in
+/// step beside the end rule's 3 and a few chord, circle and ray readings
+/// fewer.
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
@@ -637,9 +639,10 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// 3 more `curve_face_end_run_at` decisions in step. A path's reach of a
 /// line (PR 9083) added 4 `path_line_reach` decisions, and the
 /// coordinate order of PR 9529 5 checks. Then one reader decided each
-/// edge's contact class (PR 9514): 213 `contact_crossing` and 120
-/// `contact_touch` decisions in step, net of the readings it replaced,
-/// 336 more compared and 690 more checks.
+/// edge's contact class (PR 9514): 333 more compared and 690 more
+/// checks, measured either side of its merge; main's later merges added
+/// 3, netting to 213 `contact_crossing` and 120 `contact_touch`
+/// decisions in step.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // 1462 until a point's distance from a wall read the rationalized
