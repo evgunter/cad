@@ -1,0 +1,465 @@
+//! Review rows for the loft's mismatch refusal (PR 9820): the sentence
+//! over a matrix of sections, the memo, and the split circle a person
+//! can loft to today.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::f64::consts::{FRAC_PI_2, PI};
+
+use crate::fixture::{self, insert, len, run, run_with_prior};
+use editor_core::{
+    Axis3, DocEdit, EvalOptions, Evaluation, Formula, Label, LoftSection, LoopProgram, Node,
+    NodeResult, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    RecipeNodeId, StationMove, VarName,
+};
+use geom_core::Tol;
+
+type Loop = LoopProgram<Formula>;
+
+fn profile(doc: ProfileDoc, loops: Vec<Loop>, label: Option<&str>) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, id) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            on: None,
+            loops,
+            ids: Vec::new(),
+        }),
+    );
+    let Some(label) = label else {
+        return (doc, id);
+    };
+    let doc = fixture::step(
+        doc,
+        DocEdit::SetLabel {
+            node: id,
+            label: Some(Label::new(label).unwrap()),
+        },
+    )
+    .0;
+    (doc, id)
+}
+
+fn loft(doc: ProfileDoc, profiles: &[RecipeNodeId]) -> (ProfileDoc, RecipeNodeId) {
+    insert(
+        doc,
+        Node::Loft {
+            first: profiles[0].into(),
+            then: profiles[1..]
+                .iter()
+                .zip(1u32..)
+                .map(|(&profile, i)| LoftSection {
+                    id: None,
+                    profile: profile.into(),
+                    station: vec![StationMove::Slide {
+                        along: Axis3::Z,
+                        by: len(f64::from(i)),
+                    }],
+                })
+                .collect(),
+            v_degree: Formula::count(1),
+            first_id: None,
+        },
+    )
+}
+
+fn said(doc: &ProfileDoc, ev: &Evaluation<f64>, loft: RecipeNodeId) -> String {
+    match ev.nodes.get(&loft).expect("a result") {
+        NodeResult::Ok(_) => "BUILDS".to_owned(),
+        _ => ev
+            .node_error(loft)
+            .expect("the loft refuses")
+            .spoken(doc, ev)
+            .to_string(),
+    }
+}
+
+fn of(sections: Vec<Vec<Loop>>) -> String {
+    let mut doc = ProfileDoc::empty_derived("loft-review", Tol::witness());
+    let mut ids = Vec::new();
+    for (loops, name) in sections.into_iter().zip(["A", "B", "C"]) {
+        let (d, id) = profile(doc, loops, Some(name));
+        doc = d;
+        ids.push(id);
+    }
+    let (doc, l) = loft(doc, &ids);
+    said(&doc, &run(&doc, &EvalOptions::default()), l)
+}
+
+fn circle(r: f64) -> Loop {
+    LoopProgram::circle(0.0, 0.0, r).unwrap()
+}
+fn split(r: f64, n: u32, phase: f64) -> Loop {
+    LoopProgram::circle_split(0.0, 0.0, r, n, phase).unwrap()
+}
+fn rect(s: f64) -> Loop {
+    LoopProgram::rectangle(0.0, 0.0, s, s).unwrap()
+}
+fn poly(p: &[(f64, f64)]) -> Loop {
+    LoopProgram::polygon(p.iter().copied()).unwrap()
+}
+/// A keyhole's round: one written side and one written arc of 300°.
+fn major_arc() -> Loop {
+    let pt = |x: f64, y: f64| [len(x), len(y)];
+    LoopProgram::Chain(vec![
+        ProgramStep::At(pt(-0.5, -0.75_f64.sqrt())),
+        ProgramStep::LineTo(ProgramTarget::Point(pt(0.5, -0.75_f64.sqrt()))),
+        ProgramStep::ArcTo(ProgramArcData::Center {
+            c: pt(0.0, 0.0),
+            winding: profile::ArcSweep::Ccw,
+            target: ProgramTarget::Start,
+        }),
+    ])
+}
+/// Two written semicircles: the arcs a circle lowers to.
+fn semicircles() -> Loop {
+    let pt = |x: f64, y: f64| [len(x), len(y)];
+    let arc = |target| {
+        ProgramStep::ArcTo(ProgramArcData::Center {
+            c: pt(0.0, 0.0),
+            winding: profile::ArcSweep::Ccw,
+            target,
+        })
+    };
+    LoopProgram::Chain(vec![
+        ProgramStep::At(pt(1.0, 0.0)),
+        arc(ProgramTarget::Point(pt(-1.0, 0.0))),
+        ProgramStep::Tangent,
+        ProgramStep::TangentArcTo(ProgramTarget::StartArriving),
+    ])
+}
+
+/// Every pair of outlines, printed; and the claims every sentence keeps.
+#[test]
+fn the_sentence_over_a_matrix_of_outlines() {
+    let tri = || poly(&[(-1.0, -1.0), (1.0, -1.0), (0.0, 1.0)]);
+    let makes: Vec<(&str, Box<dyn Fn() -> Loop>, Option<usize>)> = vec![
+        ("circle", Box::new(|| circle(1.0)), None),
+        ("split2", Box::new(|| split(1.0, 2, 0.0)), Some(2)),
+        ("split4", Box::new(|| split(1.0, 4, 0.0)), Some(4)),
+        ("rect", Box::new(|| rect(2.0)), Some(4)),
+        ("tri", Box::new(tri), Some(3)),
+        ("major", Box::new(major_arc), Some(2)),
+        ("semis", Box::new(semicircles), Some(2)),
+    ];
+    let mut wrong = Vec::new();
+    for (a, fa, na) in &makes {
+        for (b, fb, nb) in &makes {
+            let text = of(vec![vec![fa()], vec![fb()]]);
+            println!("{a} / {b}: {text}");
+            let ok = match (na, nb) {
+                (None, None) => text == "BUILDS",
+                (None, Some(_)) | (Some(_), None) => {
+                    text == "BUILDS" || text.contains("is a circle, which has no vertices")
+                }
+                (Some(x), Some(y)) if x != y => {
+                    text.contains(&format!("add {} point", x.abs_diff(*y)))
+                }
+                _ => !text.contains("vertex by vertex"),
+            };
+            if !ok {
+                wrong.push(format!("{a} / {b}: {text}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Holes, three sections, blocks, and holes written before the outer.
+#[test]
+fn the_sentence_over_holes_and_three_sections() {
+    let hole_sq = || rect(0.5);
+    println!(
+        "holes n: {}",
+        of(vec![vec![rect(4.0), circle(0.5)], vec![rect(4.0)]])
+    );
+    let first = of(vec![
+        vec![circle(0.5), rect(4.0)],
+        vec![rect(4.0), hole_sq()],
+    ]);
+    println!("hole first: {first}");
+    assert!(
+        first.contains("hole 1 of \"A\"") && first.contains("is a circle"),
+        "{first}"
+    );
+    let last = of(vec![vec![rect(4.0)], vec![rect(3.0)], vec![circle(1.0)]]);
+    println!("third: {last}");
+    assert!(last.contains("\"C\"") && !last.contains("\"B\""), "{last}");
+    let at = |x: f64, body: &dyn Fn(f64) -> Loop| body(x);
+    let c = |x| LoopProgram::circle(x, 0.0, 0.3).unwrap();
+    let s = |x| LoopProgram::rectangle(x, 0.0, 0.4, 0.4).unwrap();
+    let second = of(vec![
+        vec![rect(4.0), at(-1.0, &c), at(1.0, &c)],
+        vec![rect(4.0), at(-1.0, &c), at(1.0, &s)],
+    ]);
+    println!("second hole: {second}");
+    assert!(second.contains("hole 2 of \"A\""), "{second}");
+}
+
+/// A hole repeated with `each` is a circle by the loop it repeats.
+#[test]
+fn a_repeated_circle_hole_reads_as_a_circle() {
+    let doc = ProfileDoc::empty_derived("loft-review-each", Tol::witness());
+    let (doc, k) = fixture::index_of(doc, "k", Formula::count(2), None);
+    let _ = k;
+    let k_name = doc.var_named("k").unwrap();
+    let names = std::collections::BTreeMap::from([(
+        VarName::new("k").unwrap(),
+        editor_core::Dimension::Count,
+    )]);
+    let x = editor_core::parse_formula("scalar(k) * 1 m", &names).unwrap();
+    let each = Loop::Each {
+        index: Formula::var(k_name, editor_core::Dimension::Count),
+        body: Box::new(Loop::Circle {
+            centre: [x, len(0.0)],
+            radius: len(0.3),
+        }),
+    };
+    let (doc, a) = profile(doc, vec![rect(4.0), each], Some("A"));
+    let s = |x| LoopProgram::rectangle(x, 0.0, 0.4, 0.4).unwrap();
+    let (doc, b) = profile(doc, vec![rect(4.0), s(0.0), s(1.0)], Some("B"));
+    let (doc, l) = loft(doc, &[a, b]);
+    let text = said(&doc, &run(&doc, &EvalOptions::default()), l);
+    println!("each: {text}");
+    assert!(
+        text.contains("hole 1 of \"A\"") && text.contains("is a circle"),
+        "{text}"
+    );
+}
+
+/// Unlabelled profiles, and two that share one label.
+#[test]
+fn the_names_said_of_unlabelled_and_twin_profiles() {
+    for (x, y) in [(None, None), (Some("P"), Some("P"))] {
+        let doc = ProfileDoc::empty_derived("loft-review-names", Tol::witness());
+        let (doc, a) = profile(doc, vec![rect(2.0)], x);
+        let (doc, b) = profile(doc, vec![split(1.0, 3, 0.0)], y);
+        let (doc, l) = loft(doc, &[a, b]);
+        println!(
+            "{x:?}: {}",
+            said(&doc, &run(&doc, &EvalOptions::default()), l)
+        );
+    }
+}
+
+/// **A circle re-drawn as a circle split in two is read afresh**: the
+/// geometry is bit for bit the same, so a run over the prior would keep
+/// "is a circle" if the key did not hold how the loop is written.
+#[test]
+fn a_circle_split_after_a_landed_run_is_counted_afresh() {
+    let doc = ProfileDoc::empty_derived("loft-review-memo", Tol::witness());
+    let (doc, a) = profile(doc, vec![rect(2.0)], Some("A"));
+    let (doc, b) = profile(doc, vec![circle(1.0)], Some("B"));
+    let (doc, l) = loft(doc, &[a, b]);
+    let prior = run(&doc, &EvalOptions::default());
+    assert!(said(&doc, &prior, l).contains("is a circle"));
+    let split_doc = fixture::step(
+        doc.clone(),
+        DocEdit::SetProgram {
+            node: b,
+            loops: vec![split(1.0, 2, 0.0)],
+            ids: vec![vec![None]],
+            fresh: Vec::new(),
+        },
+    )
+    .0;
+    let warm = run_with_prior(&split_doc, &prior);
+    assert_eq!(
+        said(&split_doc, &warm, l),
+        said(&split_doc, &run(&split_doc, &EvalOptions::default()), l)
+    );
+    assert!(said(&split_doc, &warm, l).contains("has 2."));
+    let back = run_with_prior(&doc, &warm);
+    assert!(said(&doc, &back, l).contains("is a circle"));
+}
+
+/// **There is a way through for a circle, and a person has the verb for
+/// it** ("split circle", `n = 4`, phase -0.75 pi rad): it lofts to the
+/// square, untwisted, either way up. RED at 364bd70bb9 on
+/// the last claim: the refusal says there is no way through.
+#[test]
+fn a_circle_split_at_the_corners_lofts_to_the_square() {
+    // A rectangle starts at its lower-left corner: -135 degrees.
+    let start = -PI + FRAC_PI_2 / 2.0;
+    for order in [false, true] {
+        let mut sections = vec![vec![rect(2.0)], vec![split(1.0, 4, start)]];
+        if order {
+            sections.reverse();
+        }
+        assert_eq!(of(sections), "BUILDS");
+    }
+    let said = of(vec![vec![rect(2.0)], vec![circle(1.0)]]);
+    assert!(!said.contains("no way through"), "{said}");
+}
+
+/// **A `rectangle` holds no points to add to**: its one row is the whole
+/// loop (the pane greys "Insert step after" there), and its start is
+/// fixed. RED at 364bd70bb9: the refusal asks for points on it.
+#[test]
+fn a_rectangle_is_not_asked_for_points_it_cannot_take() {
+    let said = of(vec![vec![rect(2.0)], vec![poly(&regular(8, 1.0, 0.0))]]);
+    assert!(!said.contains("add 4 points to \"A\""), "{said}");
+}
+
+/// **An unstationed section is numbered as the pane numbers it**: the
+/// loft's second section is "section 2". RED at 364bd70bb9, which says
+/// "section 1" (`edit.rs`, `LoftFault::EmptyStation`).
+#[test]
+fn an_unstationed_section_is_numbered_from_one() {
+    let doc = ProfileDoc::empty_derived("loft-review-station", Tol::witness());
+    let (doc, a) = profile(doc, vec![rect(2.0)], Some("A"));
+    let (doc, b) = profile(doc, vec![rect(1.0)], Some("B"));
+    let edit = DocEdit::InsertNode {
+        node: Box::new(Node::Loft {
+            first: a.into(),
+            then: vec![LoftSection {
+                id: None,
+                profile: b.into(),
+                station: Vec::new(),
+            }],
+            v_degree: Formula::count(1),
+            first_id: None,
+        }),
+        fresh: Vec::new(),
+    };
+    let refused = editor_core::apply(&doc, &edit, Tol::witness()).expect_err("no station");
+    let said = refused.to_string();
+    assert!(said.contains("section 2 "), "{said}");
+}
+
+/// An outline as the profile editor writes it, one row a point: a point
+/// on a side is drawn `straight` by `continue_to`, or by a second
+/// `line_to` where not.
+fn drawn(p: &[(f64, f64)], straight: bool) -> Loop {
+    let n = p.len();
+    let turns = |k: usize| {
+        let (a, b, c) = (p[(k + n - 1) % n], p[k % n], p[(k + 1) % n]);
+        ((b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0)).abs() > 1e-9
+    };
+    let pt = |q: (f64, f64)| [len(q.0), len(q.1)];
+    let mut steps = vec![ProgramStep::At(pt(p[0]))];
+    for k in 1..=n {
+        let target = if k == n {
+            ProgramTarget::Start
+        } else {
+            ProgramTarget::Point(pt(p[k]))
+        };
+        steps.push(if k > 1 && straight && !turns(k - 1) {
+            ProgramStep::ContinueTo(target)
+        } else {
+            ProgramStep::LineTo(target)
+        });
+    }
+    LoopProgram::Chain(steps)
+}
+
+/// `n` corners of a regular polygon of circumradius `r`, from `start`.
+fn regular(n: u32, r: f64, start: f64) -> Vec<(f64, f64)> {
+    (0..n)
+        .map(|k| start + 2.0 * PI * f64::from(k) / f64::from(n))
+        .map(|a| (r * a.cos(), r * a.sin()))
+        .collect()
+}
+
+fn angle(p: (f64, f64)) -> f64 {
+    p.1.atan2(p.0)
+}
+fn apart(p: (f64, f64), q: (f64, f64)) -> f64 {
+    let d = (angle(p) - angle(q)).rem_euclid(2.0 * PI);
+    d.min(2.0 * PI - d)
+}
+
+/// The poorer outline with a point added per extra vertex of `rich`, on
+/// the side under it, both started at vertices that join: what the
+/// refusal asks. The corners join the order-keeping choice that turns
+/// least.
+fn advised(poor: &[(f64, f64)], rich: &[(f64, f64)]) -> (Vec<(f64, f64)>, Vec<(f64, f64)>) {
+    let (n, m) = (poor.len(), rich.len());
+    let mut best: Option<(f64, usize, Vec<usize>)> = None;
+    for turn in 0..m {
+        for mask in 0u32..(1 << m) {
+            if mask.count_ones() as usize != n || mask & 1 == 0 {
+                continue;
+            }
+            let at: Vec<usize> = (0..m).filter(|k| mask >> k & 1 == 1).collect();
+            let cost = at
+                .iter()
+                .zip(poor)
+                .map(|(&k, &p)| apart(p, rich[(k + turn) % m]).powi(2))
+                .sum::<f64>();
+            if best.as_ref().is_none_or(|(c, ..)| cost < *c - 1e-12) {
+                best = Some((cost, turn, at));
+            }
+        }
+    }
+    let (_, turn, at) = best.unwrap();
+    let rich: Vec<_> = (0..m).map(|k| rich[(k + turn) % m]).collect();
+    let mut out = Vec::new();
+    for (i, &k) in at.iter().enumerate() {
+        let gap = at.get(i + 1).copied().unwrap_or(m) - k;
+        let (a, b) = (poor[i], poor[(i + 1) % n]);
+        for j in 0..gap {
+            let t = j as f64 / gap as f64;
+            out.push((a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1)));
+        }
+    }
+    (out, rich)
+}
+
+/// Ten pairs that differ in different ways: the refused pair, and the
+/// pair the advice makes of it. Prints each; red where one the advice
+/// makes does not build or a strut turns past a quarter turn.
+#[test]
+fn the_advice_followed_for_ten_pairs() {
+    let square = regular(4, 1.4, -PI * 0.75);
+    let tri = regular(3, 1.2, -PI * 5.0 / 6.0);
+    let ell = vec![
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 0.0),
+        (0.2, 0.0),
+        (0.2, 1.0),
+        (-1.0, 1.0),
+    ];
+    let wide = vec![(-2.0, -0.5), (2.0, -0.5), (2.0, 0.5), (-2.0, 0.5)];
+    let pairs = [
+        ("triangle/square", tri.clone(), square.clone()),
+        ("triangle/pentagon", tri.clone(), regular(5, 1.0, -PI / 2.0)),
+        ("triangle/hexagon", tri.clone(), regular(6, 1.0, 0.0)),
+        (
+            "square/pentagon",
+            square.clone(),
+            regular(5, 1.0, -PI / 2.0),
+        ),
+        ("square/hexagon", square.clone(), regular(6, 1.0, 0.0)),
+        ("square/octagon", square.clone(), regular(8, 1.0, 0.0)),
+        ("square/ell", square.clone(), ell),
+        ("wide/hexagon", wide.clone(), regular(6, 1.0, 0.0)),
+        ("wide/pentagon", wide, regular(5, 1.0, -PI / 2.0)),
+        (
+            "hexagon/square started elsewhere",
+            regular(4, 1.4, PI * 0.25),
+            regular(6, 1.0, 0.0),
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (name, poor, rich) in pairs {
+        assert!(of(vec![vec![poly(&poor)], vec![poly(&rich)]]).contains("Recourse: add"));
+        let (p, q) = advised(&poor, &rich);
+        let turn = p
+            .iter()
+            .zip(&q)
+            .map(|(&a, &b)| apart(a, b))
+            .fold(0.0, f64::max);
+        for straight in [false, true] {
+            let text = of(vec![vec![drawn(&p, straight)], vec![poly(&q)]]);
+            println!(
+                "{name} straight={straight} turn={:.0} deg: {:.330}",
+                turn.to_degrees(),
+                text
+            );
+            if straight && (text != "BUILDS" || turn > FRAC_PI_2) {
+                wrong.push(format!("{name}: {text:.300}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

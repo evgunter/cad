@@ -494,6 +494,8 @@ mod rv_payloadrefs_probes;
 
 #[path = "expr_nesting_bound.rs"]
 mod expr_nesting_bound;
+#[path = "loft_refusal_review.rs"]
+mod loft_refusal_review;
 #[path = "m10_4_r2_probes_interval.rs"]
 mod m10_4_r2_probes_interval;
 #[path = "m10_4_stackup_interval.rs"]
