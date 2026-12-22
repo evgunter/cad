@@ -1,0 +1,16 @@
+base: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... ok; real	0m35.242s
+base_probe: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... ok; real	0m36.560s
+off: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... FAILED;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... FAILED; real	0m7.378s
+off_e6: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... FAILED;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... FAILED; real	0m7.019s
+off_e12: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... FAILED;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... FAILED; real	0m6.651s
+half: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... FAILED;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... FAILED; real	0m35.373s
+strict: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... FAILED;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... FAILED; real	0m37.427s
+nowhole: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... FAILED;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... FAILED; real	4m16.194s
+factor1: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... FAILED;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... FAILED; real	5m59.552s
+widen: a_refusal_is_admitted_only_at_the_bands_edge ... FAILED;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... ok; real	0m37.211s
+loose_atband: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... ok; real	0m43.784s
+loose_clear: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... FAILED;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... FAILED; real	0m43.134s
+drop_pose: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... FAILED;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... FAILED; real	0m43.649s
+base_e6: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... ok; real	0m46.852s
+base_e12: a_refusal_is_admitted_only_at_the_bands_edge ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose ... ok;a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval ... ok; real	0m40.506s
+DONE

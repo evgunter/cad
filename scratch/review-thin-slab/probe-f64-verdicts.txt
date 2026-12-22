@@ -1,0 +1,301 @@
+PROBE scalar f64 eps 1e-9 k 10.0 zero 1e-9 escalate 1e-8
+PROBE VERDICT (1.002, 1.0) turned-extruded | all | 21.03s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998939936477e-9, 1.0000000789783564e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998939936477e-9, 1.0000000789783564e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-extruded | 1v1/2v1 | 0.53s | Refused(BracketBudget { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(2v1), max_bracket_pairs: 4096, separation: (9.999997940823843e-9, 1.312579653504552e-8) })
+PROBE VERDICT (1.002, 1.0) turned-extruded | 1v1/3v1 | 2.17s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998939936477e-9, 1.0000000789783564e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998939936477e-9, 1.0000000789783564e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-extruded | 1v1/4v1 | 1.86s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(4v1), separation: (9.999999051046869e-9, 1.0000000804770278e-8), near: Some(NearPart { shared: Edge(EdgeKey(10v1)), of: Second, stranger: Edge(EdgeKey(2v1)), length: (9.999999051046869e-9, 1.0000000804770278e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-extruded | 1v1/5v1 | 3.34s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(5v1), separation: (9.999999051002825e-9, 1.0000000306697387e-8), near: Some(NearPart { shared: Edge(EdgeKey(11v1)), of: Second, stranger: Edge(EdgeKey(3v1)), length: (9.999999051002825e-9, 1.0000000306697387e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-extruded | 1v1/6v1 | 2.08s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(6v1), separation: (9.999999999999994e-9, 1.0040418317978592e-8), near: Some(NearPart { shared: Edge(EdgeKey(12v1)), of: Second, stranger: Edge(EdgeKey(4v1)), length: (9.999999999999994e-9, 1.0040418317978592e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-extruded | 2v1/3v1 | 4.58s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(3v1), separation: (9.999998928748866e-9, 1.000000053122158e-8), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: Second, stranger: Edge(EdgeKey(9v1)), length: (9.999998928748866e-9, 1.000000053122158e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-extruded | 2v1/4v1 | 2.02s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(4v1), separation: (9.999999384113776e-9, 1.0040418336438443e-8), near: Some(NearPart { shared: Edge(EdgeKey(2v1)), of: Second, stranger: Edge(EdgeKey(10v1)), length: (9.999999384113776e-9, 1.0040418336438443e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-extruded | 2v1/5v1 | 1.21s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v1), separation: (9.99999945003327e-9, 1.0000000833589234e-8), near: Some(NearPart { shared: Edge(EdgeKey(3v1)), of: Second, stranger: Edge(EdgeKey(11v1)), length: (9.99999945003327e-9, 1.0000000833589234e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-extruded | 2v1/6v1 | 3.07s | Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(2v1), b: FaceKey(6v1) })
+PROBE VERDICT (1.002, 1.0) turned-extruded | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) turned-extruded | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) turned-extruded | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) turned-extruded | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) turned-extruded | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) turned-extruded | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) far | all | 15.64s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.002, 1.0) far | 1v1/2v1 | 17.11s | Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v1), b: FaceKey(2v1) })
+PROBE VERDICT (1.002, 1.0) far | 1v1/3v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.002, 1.0) far | 1v1/4v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(4v1), near: Some(NearPart { shared: Edge(EdgeKey(10v1)), of: Second, stranger: Edge(EdgeKey(2v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.002, 1.0) far | 1v1/5v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(5v1), near: Some(NearPart { shared: Edge(EdgeKey(11v1)), of: Second, stranger: Edge(EdgeKey(3v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.002, 1.0) far | 1v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) far | 2v1/3v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(3v1), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: Second, stranger: Edge(EdgeKey(9v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.002, 1.0) far | 2v1/4v1 | 0.01s | Embedded
+PROBE VERDICT (1.002, 1.0) far | 2v1/5v1 | 0.00s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v1), near: Some(NearPart { shared: Edge(EdgeKey(3v1)), of: Second, stranger: Edge(EdgeKey(11v1)), length: (9.999993967707306e-9, 9.999993967717405e-9) }) })
+PROBE VERDICT (1.002, 1.0) far | 2v1/6v1 | 0.00s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(6v1), near: Some(NearPart { shared: Edge(EdgeKey(4v1)), of: Second, stranger: Edge(EdgeKey(12v1)), length: (9.999993967707306e-9, 9.999993967717405e-9) }) })
+PROBE VERDICT (1.002, 1.0) far | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) far | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) far | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) far | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) far | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) far | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | all | 0.01s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 1v1/2v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 1v1/3v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 1v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 1v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 1v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 2v1/3v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 2v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 2v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 2v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) offgrid | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) turned-moved | all | 21.17s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998939936477e-9, 1.0000000789783564e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998939936477e-9, 1.0000000789783564e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-moved | 1v1/2v1 | 0.75s | Refused(BracketBudget { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(2v1), max_bracket_pairs: 4096, separation: (9.99999782980154e-9, 1.312579653504552e-8) })
+PROBE VERDICT (1.002, 1.0) turned-moved | 1v1/3v1 | 3.07s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998939936477e-9, 1.0000000789783564e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998939936477e-9, 1.0000000789783564e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-moved | 1v1/4v1 | 1.19s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(4v1), separation: (9.999999051046869e-9, 1.0000000804770278e-8), near: Some(NearPart { shared: Edge(EdgeKey(10v1)), of: Second, stranger: Edge(EdgeKey(2v1)), length: (9.999999051046869e-9, 1.0000000804770278e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-moved | 1v1/5v1 | 4.91s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(5v1), separation: (9.999999051002825e-9, 1.0000000306697387e-8), near: Some(NearPart { shared: Edge(EdgeKey(11v1)), of: Second, stranger: Edge(EdgeKey(3v1)), length: (9.999999051002825e-9, 1.0000000306697387e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-moved | 1v1/6v1 | 2.06s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(6v1), separation: (9.999999999999994e-9, 1.0040418317978592e-8), near: Some(NearPart { shared: Edge(EdgeKey(12v1)), of: Second, stranger: Edge(EdgeKey(4v1)), length: (9.999999999999994e-9, 1.0040418317978592e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-moved | 2v1/3v1 | 6.13s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(3v1), separation: (9.999998928748866e-9, 1.000000053122158e-8), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: Second, stranger: Edge(EdgeKey(9v1)), length: (9.999998928748866e-9, 1.000000053122158e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-moved | 2v1/4v1 | 1.76s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(4v1), separation: (9.999999273091474e-9, 1.0040418238075137e-8), near: Some(NearPart { shared: Edge(EdgeKey(2v1)), of: Second, stranger: Edge(EdgeKey(10v1)), length: (9.999999273091474e-9, 1.0040418238075137e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-moved | 2v1/5v1 | 1.98s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v1), separation: (9.999999339010968e-9, 1.0000000731883897e-8), near: Some(NearPart { shared: Edge(EdgeKey(3v1)), of: Second, stranger: Edge(EdgeKey(11v1)), length: (9.999999339010968e-9, 1.0000000731883897e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-moved | 2v1/6v1 | 0.81s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(6v1), separation: (9.999999999999992e-9, 1.000000058025756e-8), near: Some(NearPart { shared: Edge(EdgeKey(4v1)), of: Second, stranger: Edge(EdgeKey(12v1)), length: (9.999999999999992e-9, 1.000000058025756e-8) }) })
+PROBE VERDICT (1.002, 1.0) turned-moved | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) turned-moved | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) turned-moved | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) turned-moved | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) turned-moved | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) turned-moved | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) mirrored | all | 15.73s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998940024568e-9, 1.0000000832872517e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998940024568e-9, 1.0000000832872517e-8) }) })
+PROBE VERDICT (1.002, 1.0) mirrored | 1v1/2v1 | 0.76s | Refused(BracketBudget { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(2v1), max_bracket_pairs: 4096, separation: (9.999997829801537e-9, 1.3125796414171641e-8) })
+PROBE VERDICT (1.002, 1.0) mirrored | 1v1/3v1 | 1.52s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998940024568e-9, 1.0000000832872517e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998940024568e-9, 1.0000000832872517e-8) }) })
+PROBE VERDICT (1.002, 1.0) mirrored | 1v1/4v1 | 1.52s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(4v1), separation: (9.999999245335893e-9, 1.0000000661223252e-8), near: Some(NearPart { shared: Edge(EdgeKey(10v1)), of: Second, stranger: Edge(EdgeKey(2v1)), length: (9.999999245335893e-9, 1.0000000661223252e-8) }) })
+PROBE VERDICT (1.002, 1.0) mirrored | 1v1/5v1 | 2.04s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(5v1), separation: (9.999999214924029e-9, 1.0000000565779295e-8), near: Some(NearPart { shared: Edge(EdgeKey(11v1)), of: Second, stranger: Edge(EdgeKey(3v1)), length: (9.999999214924029e-9, 1.0000000565779295e-8) }) })
+PROBE VERDICT (1.002, 1.0) mirrored | 1v1/6v1 | 1.20s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(6v1), separation: (9.999999953103065e-9, 1.0040418319292739e-8), near: Some(NearPart { shared: Edge(EdgeKey(12v1)), of: Second, stranger: Edge(EdgeKey(4v1)), length: (9.999999953103065e-9, 1.0040418319292739e-8) }) })
+PROBE VERDICT (1.002, 1.0) mirrored | 2v1/3v1 | 2.37s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(3v1), separation: (9.999998940024568e-9, 1.00000004347129e-8), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: Second, stranger: Edge(EdgeKey(9v1)), length: (9.999998940024568e-9, 1.00000004347129e-8) }) })
+PROBE VERDICT (1.002, 1.0) mirrored | 2v1/4v1 | 1.32s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(4v1), separation: (9.999999245335898e-9, 1.0040418238217295e-8), near: Some(NearPart { shared: Edge(EdgeKey(2v1)), of: Second, stranger: Edge(EdgeKey(10v1)), length: (9.999999245335898e-9, 1.0040418238217295e-8) }) })
+PROBE VERDICT (1.002, 1.0) mirrored | 2v1/5v1 | 2.05s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v1), separation: (9.999999184512158e-9, 1.0000000692933355e-8), near: Some(NearPart { shared: Edge(EdgeKey(3v1)), of: Second, stranger: Edge(EdgeKey(11v1)), length: (9.999999184512158e-9, 1.0000000692933355e-8) }) })
+PROBE VERDICT (1.002, 1.0) mirrored | 2v1/6v1 | 1.44s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(6v1), separation: (9.999999959050694e-9, 1.0000000643372465e-8), near: Some(NearPart { shared: Edge(EdgeKey(4v1)), of: Second, stranger: Edge(EdgeKey(12v1)), length: (9.999999959050694e-9, 1.0000000643372465e-8) }) })
+PROBE VERDICT (1.002, 1.0) mirrored | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) mirrored | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) mirrored | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) mirrored | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) mirrored | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) mirrored | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | all | 0.01s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 1v1/2v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 1v1/3v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 1v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 1v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 1v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 2v1/3v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 2v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 2v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 2v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.0) asbuilt | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) turned-extruded | all | 33.94s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998939936477e-9, 1.0000000789783564e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998939936477e-9, 1.0000000789783564e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-extruded | 1v1/2v1 | 0.66s | Refused(BracketBudget { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(2v1), max_bracket_pairs: 4096, separation: (9.999997718779238e-9, 1.004041841581314e-8) })
+PROBE VERDICT (1.1, 1.0) turned-extruded | 1v1/3v1 | 3.13s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998939936477e-9, 1.0000000789783564e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998939936477e-9, 1.0000000789783564e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-extruded | 1v1/4v1 | 4.04s | Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(1v1), b: FaceKey(4v1) })
+PROBE VERDICT (1.1, 1.0) turned-extruded | 1v1/5v1 | 6.71s | Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(1v1), b: FaceKey(5v1) })
+PROBE VERDICT (1.1, 1.0) turned-extruded | 1v1/6v1 | 4.64s | Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(1v1), b: FaceKey(6v1) })
+PROBE VERDICT (1.1, 1.0) turned-extruded | 2v1/3v1 | 6.42s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(3v1), separation: (9.999998928748866e-9, 1.000000053122158e-8), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: Second, stranger: Edge(EdgeKey(9v1)), length: (9.999998928748866e-9, 1.000000053122158e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-extruded | 2v1/4v1 | 3.00s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(4v1), separation: (9.999999384113776e-9, 1.0040418336438443e-8), near: Some(NearPart { shared: Edge(EdgeKey(2v1)), of: Second, stranger: Edge(EdgeKey(10v1)), length: (9.999999384113776e-9, 1.0040418336438443e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-extruded | 2v1/5v1 | 2.65s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v1), separation: (9.999999339010968e-9, 1.0000000833589234e-8), near: Some(NearPart { shared: Edge(EdgeKey(3v1)), of: Second, stranger: Edge(EdgeKey(11v1)), length: (9.999999339010968e-9, 1.0000000833589234e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-extruded | 2v1/6v1 | 4.45s | Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(2v1), b: FaceKey(6v1) })
+PROBE VERDICT (1.1, 1.0) turned-extruded | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) turned-extruded | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) turned-extruded | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) turned-extruded | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) turned-extruded | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) turned-extruded | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) far | all | 0.73s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.1, 1.0) far | 1v1/2v1 | 0.72s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(2v1), separation: (9.999993721976352e-9, 1.0040412231171559e-8), near: None })
+PROBE VERDICT (1.1, 1.0) far | 1v1/3v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.1, 1.0) far | 1v1/4v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(4v1), near: Some(NearPart { shared: Edge(EdgeKey(10v1)), of: Second, stranger: Edge(EdgeKey(2v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.1, 1.0) far | 1v1/5v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(5v1), near: Some(NearPart { shared: Edge(EdgeKey(11v1)), of: Second, stranger: Edge(EdgeKey(3v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.1, 1.0) far | 1v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) far | 2v1/3v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(3v1), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: Second, stranger: Edge(EdgeKey(9v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.1, 1.0) far | 2v1/4v1 | 0.01s | Embedded
+PROBE VERDICT (1.1, 1.0) far | 2v1/5v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v1), near: Some(NearPart { shared: Edge(EdgeKey(3v1)), of: Second, stranger: Edge(EdgeKey(11v1)), length: (9.999993967707306e-9, 9.999993967717405e-9) }) })
+PROBE VERDICT (1.1, 1.0) far | 2v1/6v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(6v1), near: Some(NearPart { shared: Edge(EdgeKey(4v1)), of: Second, stranger: Edge(EdgeKey(12v1)), length: (9.999993967707306e-9, 9.999993967717405e-9) }) })
+PROBE VERDICT (1.1, 1.0) far | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) far | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) far | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) far | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) far | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) far | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | all | 0.01s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 1v1/2v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 1v1/3v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 1v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 1v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 1v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 2v1/3v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 2v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 2v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 2v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) offgrid | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) turned-moved | all | 25.62s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998939936477e-9, 1.0000000789783564e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998939936477e-9, 1.0000000789783564e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-moved | 1v1/2v1 | 0.67s | Refused(BracketBudget { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(2v1), max_bracket_pairs: 4096, separation: (9.999997718779238e-9, 1.0040418415791384e-8) })
+PROBE VERDICT (1.1, 1.0) turned-moved | 1v1/3v1 | 2.99s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998939936477e-9, 1.0000000789783564e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998939936477e-9, 1.0000000789783564e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-moved | 1v1/4v1 | 1.79s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(4v1), separation: (9.999999162069168e-9, 1.0000000804770278e-8), near: Some(NearPart { shared: Edge(EdgeKey(10v1)), of: Second, stranger: Edge(EdgeKey(2v1)), length: (9.999999162069168e-9, 1.0000000804770278e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-moved | 1v1/5v1 | 5.23s | Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(1v1), b: FaceKey(5v1) })
+PROBE VERDICT (1.1, 1.0) turned-moved | 1v1/6v1 | 1.25s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(6v1), separation: (9.999999999999992e-9, 1.0040418317978592e-8), near: Some(NearPart { shared: Edge(EdgeKey(12v1)), of: Second, stranger: Edge(EdgeKey(4v1)), length: (9.999999999999992e-9, 1.0040418317978592e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-moved | 2v1/3v1 | 4.68s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(3v1), separation: (9.999998928748866e-9, 1.000000053122158e-8), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: Second, stranger: Edge(EdgeKey(9v1)), length: (9.999998928748866e-9, 1.000000053122158e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-moved | 2v1/4v1 | 0.78s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(4v1), separation: (9.999999273091474e-9, 1.0040418238075137e-8), near: Some(NearPart { shared: Edge(EdgeKey(2v1)), of: Second, stranger: Edge(EdgeKey(10v1)), length: (9.999999273091474e-9, 1.0040418238075137e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-moved | 2v1/5v1 | 1.96s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v1), separation: (9.999999227988665e-9, 1.0000000731883897e-8), near: Some(NearPart { shared: Edge(EdgeKey(3v1)), of: Second, stranger: Edge(EdgeKey(11v1)), length: (9.999999227988665e-9, 1.0000000731883897e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-moved | 2v1/6v1 | 1.50s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(6v1), separation: (9.99999999999999e-9, 1.0000000673217742e-8), near: Some(NearPart { shared: Edge(EdgeKey(4v1)), of: Second, stranger: Edge(EdgeKey(12v1)), length: (9.99999999999999e-9, 1.0000000673217742e-8) }) })
+PROBE VERDICT (1.1, 1.0) turned-moved | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) turned-moved | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) turned-moved | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) turned-moved | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) turned-moved | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) turned-moved | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) mirrored | all | 12.01s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998940024568e-9, 1.0000000832872517e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998940024568e-9, 1.0000000832872517e-8) }) })
+PROBE VERDICT (1.1, 1.0) mirrored | 1v1/2v1 | 0.55s | Refused(BracketBudget { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(2v1), max_bracket_pairs: 4096, separation: (9.999997829801537e-9, 1.0040418500952289e-8) })
+PROBE VERDICT (1.1, 1.0) mirrored | 1v1/3v1 | 1.13s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998940024568e-9, 1.0000000832872517e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998940024568e-9, 1.0000000832872517e-8) }) })
+PROBE VERDICT (1.1, 1.0) mirrored | 1v1/4v1 | 1.10s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(4v1), separation: (9.999999245335893e-9, 1.0000000661223252e-8), near: Some(NearPart { shared: Edge(EdgeKey(10v1)), of: Second, stranger: Edge(EdgeKey(2v1)), length: (9.999999245335893e-9, 1.0000000661223252e-8) }) })
+PROBE VERDICT (1.1, 1.0) mirrored | 1v1/5v1 | 1.49s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(5v1), separation: (9.999999214924029e-9, 1.0000000565779295e-8), near: Some(NearPart { shared: Edge(EdgeKey(11v1)), of: Second, stranger: Edge(EdgeKey(3v1)), length: (9.999999214924029e-9, 1.0000000565779295e-8) }) })
+PROBE VERDICT (1.1, 1.0) mirrored | 1v1/6v1 | 1.50s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(6v1), separation: (9.99999995706815e-9, 1.0040418319292739e-8), near: Some(NearPart { shared: Edge(EdgeKey(12v1)), of: Second, stranger: Edge(EdgeKey(4v1)), length: (9.99999995706815e-9, 1.0040418319292739e-8) }) })
+PROBE VERDICT (1.1, 1.0) mirrored | 2v1/3v1 | 2.77s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(3v1), separation: (9.999998940024568e-9, 1.00000004347129e-8), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: Second, stranger: Edge(EdgeKey(9v1)), length: (9.999998940024568e-9, 1.00000004347129e-8) }) })
+PROBE VERDICT (1.1, 1.0) mirrored | 2v1/4v1 | 0.97s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(4v1), separation: (9.999999300847048e-9, 1.0040418238217295e-8), near: Some(NearPart { shared: Edge(EdgeKey(2v1)), of: Second, stranger: Edge(EdgeKey(10v1)), length: (9.999999300847048e-9, 1.0040418238217295e-8) }) })
+PROBE VERDICT (1.1, 1.0) mirrored | 2v1/5v1 | 1.99s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v1), separation: (9.999999184512158e-9, 1.0000000692933355e-8), near: Some(NearPart { shared: Edge(EdgeKey(3v1)), of: Second, stranger: Edge(EdgeKey(11v1)), length: (9.999999184512158e-9, 1.0000000692933355e-8) }) })
+PROBE VERDICT (1.1, 1.0) mirrored | 2v1/6v1 | 0.84s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(6v1), separation: (9.999999959050689e-9, 1.0000000639405624e-8), near: Some(NearPart { shared: Edge(EdgeKey(4v1)), of: Second, stranger: Edge(EdgeKey(12v1)), length: (9.999999959050689e-9, 1.0000000639405624e-8) }) })
+PROBE VERDICT (1.1, 1.0) mirrored | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) mirrored | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) mirrored | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) mirrored | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) mirrored | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) mirrored | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | all | 0.01s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 1v1/2v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 1v1/3v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 1v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 1v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 1v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 2v1/3v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 2v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 2v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 2v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.1, 1.0) asbuilt | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) turned-extruded | all | 37.25s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998939936477e-9, 1.0000000789783564e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998939936477e-9, 1.0000000789783564e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-extruded | 1v1/2v1 | 0.74s | Refused(BracketBudget { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(2v1), max_bracket_pairs: 4096, separation: (9.99999782980154e-9, 1.0040418415791384e-8) })
+PROBE VERDICT (1.5, 1.0) turned-extruded | 1v1/3v1 | 3.05s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998939936477e-9, 1.0000000789783564e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998939936477e-9, 1.0000000789783564e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-extruded | 1v1/4v1 | 3.44s | Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(1v1), b: FaceKey(4v1) })
+PROBE VERDICT (1.5, 1.0) turned-extruded | 1v1/5v1 | 6.78s | Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(1v1), b: FaceKey(5v1) })
+PROBE VERDICT (1.5, 1.0) turned-extruded | 1v1/6v1 | 3.62s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(6v1), separation: (9.999999999999992e-9, 1.0040418317978592e-8), near: Some(NearPart { shared: Edge(EdgeKey(12v1)), of: Second, stranger: Edge(EdgeKey(4v1)), length: (9.999999999999992e-9, 1.0040418317978592e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-extruded | 2v1/3v1 | 6.49s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(3v1), separation: (9.999998928748866e-9, 1.000000053122158e-8), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: Second, stranger: Edge(EdgeKey(9v1)), length: (9.999998928748866e-9, 1.000000053122158e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-extruded | 2v1/4v1 | 2.97s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(4v1), separation: (9.999999384113776e-9, 1.0040418336438443e-8), near: Some(NearPart { shared: Edge(EdgeKey(2v1)), of: Second, stranger: Edge(EdgeKey(10v1)), length: (9.999999384113776e-9, 1.0040418336438443e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-extruded | 2v1/5v1 | 4.92s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v1), separation: (9.999999384091755e-9, 1.0000000833589234e-8), near: Some(NearPart { shared: Edge(EdgeKey(3v1)), of: Second, stranger: Edge(EdgeKey(11v1)), length: (9.999999384091755e-9, 1.0000000833589234e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-extruded | 2v1/6v1 | 4.28s | Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(2v1), b: FaceKey(6v1) })
+PROBE VERDICT (1.5, 1.0) turned-extruded | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) turned-extruded | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) turned-extruded | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) turned-extruded | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) turned-extruded | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) turned-extruded | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) far | all | 0.63s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.5, 1.0) far | 1v1/2v1 | 0.59s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(2v1), separation: (9.999993721976352e-9, 1.0040412231171559e-8), near: None })
+PROBE VERDICT (1.5, 1.0) far | 1v1/3v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.5, 1.0) far | 1v1/4v1 | 0.00s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(4v1), near: Some(NearPart { shared: Edge(EdgeKey(10v1)), of: Second, stranger: Edge(EdgeKey(2v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.5, 1.0) far | 1v1/5v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(5v1), near: Some(NearPart { shared: Edge(EdgeKey(11v1)), of: Second, stranger: Edge(EdgeKey(3v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.5, 1.0) far | 1v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) far | 2v1/3v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(3v1), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: Second, stranger: Edge(EdgeKey(9v1)), length: (9.999993967707306e-9, 9.999993967707309e-9) }) })
+PROBE VERDICT (1.5, 1.0) far | 2v1/4v1 | 0.01s | Embedded
+PROBE VERDICT (1.5, 1.0) far | 2v1/5v1 | 0.00s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v1), near: Some(NearPart { shared: Edge(EdgeKey(3v1)), of: Second, stranger: Edge(EdgeKey(11v1)), length: (9.999993967707306e-9, 9.999993967717405e-9) }) })
+PROBE VERDICT (1.5, 1.0) far | 2v1/6v1 | 0.01s | Refused(Sliver { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(6v1), near: Some(NearPart { shared: Edge(EdgeKey(4v1)), of: Second, stranger: Edge(EdgeKey(12v1)), length: (9.999993967707306e-9, 9.999993967717405e-9) }) })
+PROBE VERDICT (1.5, 1.0) far | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) far | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) far | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) far | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) far | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) far | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | all | 0.01s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 1v1/2v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 1v1/3v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 1v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 1v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 1v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 2v1/3v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 2v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 2v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 2v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) offgrid | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) turned-moved | all | 21.44s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998939936477e-9, 1.0000000789783564e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998939936477e-9, 1.0000000789783564e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-moved | 1v1/2v1 | 0.51s | Refused(BracketBudget { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(2v1), max_bracket_pairs: 4096, separation: (9.999997718779238e-9, 1.0040418428604673e-8) })
+PROBE VERDICT (1.5, 1.0) turned-moved | 1v1/3v1 | 2.91s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998939936477e-9, 1.0000000789783564e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998939936477e-9, 1.0000000789783564e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-moved | 1v1/4v1 | 2.62s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(4v1), separation: (9.99999916206917e-9, 1.0000000804770278e-8), near: Some(NearPart { shared: Edge(EdgeKey(10v1)), of: Second, stranger: Edge(EdgeKey(2v1)), length: (9.99999916206917e-9, 1.0000000804770278e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-moved | 1v1/5v1 | 5.04s | Refused(Budget { stop: RunCuts { max_run_cuts: 4096 }, a: FaceKey(1v1), b: FaceKey(5v1) })
+PROBE VERDICT (1.5, 1.0) turned-moved | 1v1/6v1 | 1.94s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(6v1), separation: (9.999999999999992e-9, 1.0040418317978592e-8), near: Some(NearPart { shared: Edge(EdgeKey(12v1)), of: Second, stranger: Edge(EdgeKey(4v1)), length: (9.999999999999992e-9, 1.0040418317978592e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-moved | 2v1/3v1 | 6.40s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(3v1), separation: (9.999998928748866e-9, 1.000000053122158e-8), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: Second, stranger: Edge(EdgeKey(9v1)), length: (9.999998928748866e-9, 1.000000053122158e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-moved | 2v1/4v1 | 1.67s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(4v1), separation: (9.999999273091474e-9, 1.0040418238075137e-8), near: Some(NearPart { shared: Edge(EdgeKey(2v1)), of: Second, stranger: Edge(EdgeKey(10v1)), length: (9.999999273091474e-9, 1.0040418238075137e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-moved | 2v1/5v1 | 4.26s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v1), separation: (9.999999273069453e-9, 1.0000000731883897e-8), near: Some(NearPart { shared: Edge(EdgeKey(3v1)), of: Second, stranger: Edge(EdgeKey(11v1)), length: (9.999999273069453e-9, 1.0000000731883897e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-moved | 2v1/6v1 | 1.33s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(6v1), separation: (9.99999999999999e-9, 1.0000000568303917e-8), near: Some(NearPart { shared: Edge(EdgeKey(4v1)), of: Second, stranger: Edge(EdgeKey(12v1)), length: (9.99999999999999e-9, 1.0000000568303917e-8) }) })
+PROBE VERDICT (1.5, 1.0) turned-moved | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) turned-moved | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) turned-moved | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) turned-moved | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) turned-moved | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) turned-moved | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) mirrored | all | 17.21s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998940024568e-9, 1.0000000832872517e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998940024568e-9, 1.0000000832872517e-8) }) })
+PROBE VERDICT (1.5, 1.0) mirrored | 1v1/2v1 | 0.66s | Refused(BracketBudget { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(2v1), max_bracket_pairs: 4096, separation: (9.999997774290386e-9, 1.0040418487011893e-8) })
+PROBE VERDICT (1.5, 1.0) mirrored | 1v1/3v1 | 1.33s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (9.999998940024568e-9, 1.0000000832872517e-8), near: Some(NearPart { shared: Edge(EdgeKey(9v1)), of: Second, stranger: Edge(EdgeKey(1v1)), length: (9.999998940024568e-9, 1.0000000832872517e-8) }) })
+PROBE VERDICT (1.5, 1.0) mirrored | 1v1/4v1 | 2.52s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(4v1), separation: (9.999999106558017e-9, 1.0000000661223252e-8), near: Some(NearPart { shared: Edge(EdgeKey(10v1)), of: Second, stranger: Edge(EdgeKey(2v1)), length: (9.999999106558017e-9, 1.0000000661223252e-8) }) })
+PROBE VERDICT (1.5, 1.0) mirrored | 1v1/5v1 | 2.25s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(5v1), separation: (9.999999189824747e-9, 1.0000000565779295e-8), near: Some(NearPart { shared: Edge(EdgeKey(11v1)), of: Second, stranger: Edge(EdgeKey(3v1)), length: (9.999999189824747e-9, 1.0000000565779295e-8) }) })
+PROBE VERDICT (1.5, 1.0) mirrored | 1v1/6v1 | 1.03s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(1v1), b: FaceKey(6v1), separation: (9.99999995508561e-9, 1.0040418319292739e-8), near: Some(NearPart { shared: Edge(EdgeKey(12v1)), of: Second, stranger: Edge(EdgeKey(4v1)), length: (9.99999995508561e-9, 1.0040418319292739e-8) }) })
+PROBE VERDICT (1.5, 1.0) mirrored | 2v1/3v1 | 2.28s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(3v1), separation: (9.999998940024568e-9, 1.00000004347129e-8), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: Second, stranger: Edge(EdgeKey(9v1)), length: (9.999998940024568e-9, 1.00000004347129e-8) }) })
+PROBE VERDICT (1.5, 1.0) mirrored | 2v1/4v1 | 3.61s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(4v1), separation: (9.999999217580323e-9, 1.0040418238217295e-8), near: Some(NearPart { shared: Edge(EdgeKey(2v1)), of: Second, stranger: Edge(EdgeKey(10v1)), length: (9.999999217580323e-9, 1.0040418238217295e-8) }) })
+PROBE VERDICT (1.5, 1.0) mirrored | 2v1/5v1 | 2.32s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(5v1), separation: (9.999999212267734e-9, 1.0000000692933355e-8), near: Some(NearPart { shared: Edge(EdgeKey(3v1)), of: Second, stranger: Edge(EdgeKey(11v1)), length: (9.999999212267734e-9, 1.0000000692933355e-8) }) })
+PROBE VERDICT (1.5, 1.0) mirrored | 2v1/6v1 | 1.63s | Refused(BandGap { predicate: "self_intersection_gap", a: FaceKey(2v1), b: FaceKey(6v1), separation: (9.999999959050687e-9, 1.0000000639405624e-8), near: Some(NearPart { shared: Edge(EdgeKey(4v1)), of: Second, stranger: Edge(EdgeKey(12v1)), length: (9.999999959050687e-9, 1.0000000639405624e-8) }) })
+PROBE VERDICT (1.5, 1.0) mirrored | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) mirrored | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) mirrored | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) mirrored | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) mirrored | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) mirrored | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | all | 0.01s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 1v1/2v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 1v1/3v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 1v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 1v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 1v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 2v1/3v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 2v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 2v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 2v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 3v1/4v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 3v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 3v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 4v1/5v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 4v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.5, 1.0) asbuilt | 5v1/6v1 | 0.00s | Embedded
+PROBE VERDICT (1.002, 1.01) turned-extruded | all | 0.01s | Embedded
+PROBE VERDICT (1.002, 1.01) far | all | 0.01s | Embedded
+PROBE VERDICT (1.002, 1.01) offgrid | all | 0.01s | Embedded
+PROBE VERDICT (1.002, 1.01) turned-moved | all | 0.01s | Embedded
+PROBE VERDICT (1.002, 1.01) mirrored | all | 0.01s | Embedded
+PROBE VERDICT (1.002, 1.01) asbuilt | all | 0.01s | Embedded
+PROBE VERDICT (1.5, 1.1) turned-extruded | all | 0.01s | Embedded
+PROBE VERDICT (1.5, 1.1) far | all | 0.01s | Embedded
+PROBE VERDICT (1.5, 1.1) offgrid | all | 0.01s | Embedded
+PROBE VERDICT (1.5, 1.1) turned-moved | all | 0.01s | Embedded
+PROBE VERDICT (1.5, 1.1) mirrored | all | 0.01s | Embedded
+PROBE VERDICT (1.5, 1.1) asbuilt | all | 0.01s | Embedded
