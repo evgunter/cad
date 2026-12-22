@@ -340,5 +340,6 @@ PR 9723 (the cone-pair cut-end bound) merged as `5d6a522c05` after a single FULL
 ## 2026-12-22 — the crossing node (`sectcone/crossing-node`)
 - `mint_nodes` reads a cone face's crossing tangency with a cylinder, cone or sphere face inside both faces and mints it as a wall pair's node (`NodePair`). The apex stays the pierce's, and a pair read elsewhere is no desync. `NodeWhy::ConeCrossing` is retired. The value decides the crossing's turn and side (`ruling_crossing_turn`, `ruling_crossing_side`), which the node pass's sectors read.
 - The old pin's pose builds in all six runs. So do the rod turned `0.6` and `π/3` in the tangent plane, the rod and `K` moved off every frame (two poses), and a narrow cone (cone × cone, five of six runs). All are held to a chord-integral oracle at ε 1e-6 and the default (probes 50945078087, 50945081378).
-- Filed: `a-cone-seam-through-a-crossing-tangency-touches-the-partner-unsettled` (P2); GREEN `main-red-geom-breps-recourse-roster-misses-the-end-residual-and-incidence-read-at-forwarders`. Seam notes on HONEJOIN's and CONESLOPE's logs.
+- At 1e-12 the unmoved rod builds (probe 50945085229); the moved rods and the rod at `π/3` escalate `ruling_tangency` in the section.
+- Filed: `a-cone-seam-through-a-crossing-tangency-touches-the-partner-unsettled` (P2), `a-crossing-on-the-cone-k-escalates-its-ruling-tangency-at-1e-12` (P2); GREEN `main-red-geom-breps-recourse-roster-misses-the-end-residual-and-incidence-read-at-forwarders`. Seam notes on HONEJOIN's and CONESLOPE's logs.
 (SECTCONE implementer, crossing-node)

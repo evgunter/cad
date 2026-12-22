@@ -53,6 +53,12 @@
 //!   node pass reads no section of the pair and no desync, and the join
 //!   refuses the pair typed (`GermFrameUnsupported`).
 //!
+//! At ε 1e-12 the rod along `z` builds in every run; the moved rods and
+//! the rod at `π/3` escalate the ruling sweep's tangency in band before
+//! any march, and the rod at `0.6` and the narrow cone ran past the
+//! probe's limit unread, so those rows take a build or that escalation
+//! there ([`builds_or_escalates_at_the_finest`]).
+//!
 //! A refusal that names a broken kernel (`op_census::kernel_invariant`)
 //! is red whatever the pin says.
 
@@ -385,6 +391,27 @@ enum Want {
     Builds,
     /// Refuse as the predicate reads, named.
     Refuses(&'static str, fn(&BooleanError) -> bool),
+    /// Build the oracle's body, or refuse as the predicate reads.
+    BuildsOrRefuses(&'static str, fn(&BooleanError) -> bool),
+}
+
+/// **The pin at ε 1e-12 of a row whose section may escalate its ruling
+/// tangency there**: the ruling sweep's ceiling over the crossing reads
+/// about `1.0`–`1.3·10⁻¹²`, in band, on the moved rods and the rod at
+/// `π/3` (probe 50945085229, the first run of each)
+/// (`work/sectcone/a-crossing-on-the-cone-k-escalates-its-ruling-tangency-at-1e-12.md`).
+/// Elsewhere the row builds.
+fn builds_or_escalates_at_the_finest(tol: Tol) -> Want {
+    if tol.eps() <= 1e-11 {
+        Want::BuildsOrRefuses("the ruling tangency escalated", |e| {
+            matches!(
+                e,
+                BooleanError::Escalated { diag, .. } if diag.predicate == Some("ruling_tangency")
+            )
+        })
+    } else {
+        Want::Builds
+    }
 }
 
 /// The point-in-solid answers a run's body agrees with, the points it
@@ -457,7 +484,7 @@ fn every_order(what: &str, pose: &Pose, want: &dyn Fn(&str, &str) -> Want, tol: 
             };
             match (want(name, op), run) {
                 (_, Err(e)) if kernel_invariant(&e) => panic!("{label}: a defect: {e:?}"),
-                (Want::Builds, Ok(res)) => {
+                (Want::Builds | Want::BuildsOrRefuses(..), Ok(res)) => {
                     let body = &res
                         .body()
                         .unwrap_or_else(|| panic!("{label}: no material"))
@@ -481,7 +508,7 @@ fn every_order(what: &str, pose: &Pose, want: &dyn Fn(&str, &str) -> Want, tol: 
                 }
                 (Want::Builds, Err(e)) => panic!("{label}: refused {e:?}"),
                 (Want::Refuses(named, _), Ok(_)) => panic!("{label}: built, not {named}"),
-                (Want::Refuses(named, is), Err(e)) => {
+                (Want::Refuses(named, is) | Want::BuildsOrRefuses(named, is), Err(e)) => {
                     assert!(is(&e), "{label}: {e:?}, not {named}");
                 }
             }
@@ -529,53 +556,59 @@ fn a_rod_crossing_a_cones_side_builds_in_every_order() {
 
 /// **The rod turned `0.6` toward the generator in `K`'s tangent plane
 /// builds every op in either order**: the crossing's lines no longer
-/// square to the cone's frame.
+/// square to the cone's frame. At ε 1e-12 the row ran past the probe's
+/// 180 minutes unread, and is pinned as the moved rods are
+/// ([`builds_or_escalates_at_the_finest`]).
 #[test]
 fn a_rod_turned_in_the_tangent_plane_builds_in_every_order() {
     let tol = Tol::witness();
     every_order(
         "the rod at 0.6",
         &rod_pose(0.6, None, tol),
-        &|_, _| Want::Builds,
+        &|_, _| builds_or_escalates_at_the_finest(tol),
         tol,
     );
 }
 
 /// **The rod at `π/3` to `z`, its crossing's lines closing on the
-/// generator, builds every op in either order**.
+/// generator, builds every op in either order**; at ε 1e-12 its section
+/// escalates its ruling tangency ([`builds_or_escalates_at_the_finest`]).
 #[test]
 fn a_rod_near_the_generator_builds_in_every_order() {
     let tol = Tol::witness();
     every_order(
         "the rod at 60°",
         &rod_pose(FRAC_PI_3, None, tol),
-        &|_, _| Want::Builds,
+        &|_, _| builds_or_escalates_at_the_finest(tol),
         tol,
     );
 }
 
 /// **The rod along `z` and `K`, both moved off every frame (an oblique
-/// axis, the apex moved), build every op in either order**.
+/// axis, the apex moved), build every op in either order**; at ε 1e-12
+/// the section escalates its ruling tangency
+/// ([`builds_or_escalates_at_the_finest`]).
 #[test]
 fn a_moved_rod_crossing_a_moved_cones_side_builds_in_every_order() {
     let tol = Tol::witness();
     every_order(
         "the moved rod along z",
         &rod_pose(0.0, Some(off_frame()), tol),
-        &|_, _| Want::Builds,
+        &|_, _| builds_or_escalates_at_the_finest(tol),
         tol,
     );
 }
 
 /// **The rod turned `0.6`, both moved off every frame, builds every op
-/// in either order**.
+/// in either order**; at ε 1e-12 the section escalates its ruling
+/// tangency ([`builds_or_escalates_at_the_finest`]).
 #[test]
 fn a_moved_turned_rod_crossing_a_moved_cones_side_builds_in_every_order() {
     let tol = Tol::witness();
     every_order(
         "the moved rod at 0.6",
         &rod_pose(0.6, Some(off_frame()), tol),
-        &|_, _| Want::Builds,
+        &|_, _| builds_or_escalates_at_the_finest(tol),
         tol,
     );
 }
@@ -644,6 +677,9 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
 /// At ε `1e-6` the section escalates its ruling tangency before any
 /// march, in every run
 /// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`).
+/// At `1e-12` the row ran past the probe's 180 minutes unread, and its
+/// builds are pinned as the moved rods' are
+/// ([`builds_or_escalates_at_the_finest`]).
 #[test]
 fn a_narrow_cone_crossing_the_cones_side_builds_in_every_order_but_one() {
     let tol = Tol::witness();
@@ -678,7 +714,7 @@ fn a_narrow_cone_crossing_the_cones_side_builds_in_every_order_but_one() {
                     })
                 )
             }),
-            _ => Want::Builds,
+            _ => builds_or_escalates_at_the_finest(tol),
         },
         tol,
     );

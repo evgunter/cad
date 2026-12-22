@@ -32,3 +32,4 @@ Rows: sweep `a_rod_crossing_a_cones_side_at_a_tangency.rs`, nine rows, each six 
 - The crossing on the cone's seam refuses at the seam's touch, before the node pass (`a-cone-seam-through-a-crossing-tangency-touches-the-partner-unsettled`, P2).
 - A sphere's crossing refuses `Pinched` at the pose (`a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose`, existing).
 - The narrow cone less `K` refuses at its shell probe, `PartialConeFace` (`work/inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds.md`, existing). At ε 1e-6 the narrow cone escalates `ruling_tangency` (existing).
+- At ε 1e-12 the moved rods and the rod at `π/3` escalate `ruling_tangency` in the section (`a-crossing-on-the-cone-k-escalates-its-ruling-tangency-at-1e-12`, P2). The rows pin a build or that escalation there.
