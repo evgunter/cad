@@ -7,6 +7,8 @@
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
+// The door's refusal is the session's, as the panel hands it on.
+#![allow(clippy::result_large_err)]
 
 use crate::common::asm;
 
@@ -22,6 +24,10 @@ use viewer::session::{
     DocSession, EdgeSelection, FaceSelection, Refusal, SessionOp, VertexSelection,
 };
 use viewer::test_support::{MATING_AT, MATING_HEIGHT, block_section, len, two_mating_bodies};
+
+/// A mate asked for: its kind, whether it is turned, and its two picks,
+/// the copy's first.
+type Asked = (VarKind, bool, [MatePick; 2]);
 
 /// Two bodies in a session, the right one's copy the one mated.
 struct Scene {
@@ -189,7 +195,7 @@ impl Scene {
 
     /// The first mate landed, the second refused over it: what the panel
     /// holds.
-    fn refused(&mut self, mates: [(VarKind, bool, [MatePick; 2]); 2]) -> PlacementEditor {
+    fn refused(&mut self, mates: [Asked; 2]) -> PlacementEditor {
         let [first, second] = mates;
         let mut tool = self.editor();
         self.mated(&mut tool, first.0, first.1, first.2);
@@ -459,13 +465,12 @@ fn a_direction_the_other_mate_already_fixes_is_offered_struck() {
 fn a_pair_no_one_mate_says_is_offered_nothing() {
     use VarKind::{Axis, Plane, Point};
     let top = MATING_HEIGHT[LEFT];
-    let offered =
-        |side: [f64; 2], mates: &dyn Fn(&Scene) -> [(VarKind, bool, [MatePick; 2]); 2]| {
-            let mut scene = Scene::blocks(side);
-            let mates = mates(&scene);
-            let tool = scene.refused(mates);
-            scene.session.one_mate(&tool)
-        };
+    let offered = |side: [f64; 2], mates: &dyn Fn(&Scene) -> [Asked; 2]| {
+        let mut scene = Scene::blocks(side);
+        let mates = mates(&scene);
+        let tool = scene.refused(mates);
+        scene.session.one_mate(&tool)
+    };
     assert_eq!(
         offered(EVEN, &|scene| [
             (Axis, false, scene.axes(EVEN)),
@@ -573,7 +578,7 @@ fn upright_near(session: &DocSession, node: RecipeNodeId, body: u32, at: [f64; 2
     let (_, ev) = session.landed_pair().expect("landed");
     let off = |name: &StableName| {
         let pose = pncad::select::edge_frame(ev, node, name).expect("a straight edge");
-        let from = (pose.origin.x - at[0]).hypot(pose.origin.y - at[1]);
+        let from = (pose.origin.x - at[0]).abs() + (pose.origin.y - at[1]).abs();
         (pose.axis.z.abs() > 0.5).then_some(from)
     };
     let (name, _) = pncad::select::all_edges(ev, node)

@@ -36,7 +36,7 @@ use pncad::document::{
     Operand, ProfileProgram, SolvedPoses, VarKind,
 };
 use pncad::geom_core::linalg::{Affine3, Point3, Vec3};
-use pncad::geom_core::{Band, Tol};
+use pncad::geom_core::{Band, Real, Tol};
 use pncad::tolerance::SESSION_BOX_EXTENT;
 
 use crate::placement::{
@@ -412,7 +412,7 @@ fn through_corners(
     let targets = corners(doc, ev, &target_face, band, off)?;
     let turn = |from: Vec3<f64>, onto: Vec3<f64>| {
         // atan2: turn — the angle about the axis between two corners
-        z.dot(from.cross(onto)).atan2(from.dot(onto))
+        Real::atan2(z.dot(from.cross(onto)), from.dot(onto))
     };
     let (copy_corner, target_corner, by) = copies
         .iter()
