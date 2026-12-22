@@ -531,6 +531,12 @@ const _: () = assert!(
     "Uniforms::held_ids has four lanes, and a held face past them would draw nothing"
 );
 
+// A pair role's faces are one `vec4<u32>` of the uniforms' WGSL mirror.
+const _: () = assert!(
+    crate::marks::PAIR_FACES == 4,
+    "Uniforms::pair_ids has four lanes a role in the shader"
+);
+
 /// **Each lane's style.** One match, so a lane cannot be added
 /// without being given one.
 ///
@@ -2249,6 +2255,30 @@ mod tests {
                 "the site band shows either side of a {pick:?} mark"
             );
         }
+    }
+
+    /// **A pair's two roles are told apart by shape on every kind of
+    /// entity**, so a reader who cannot tell the two colours can still
+    /// tell the roles: an edge is rails or a solid line, a face stripes
+    /// or dots. Red if both are drawn as one shape in two colours. And a
+    /// mark over either shows its role beside it: red if a pair's line is
+    /// as narrow as a pick's.
+    #[test]
+    fn a_pairs_roles_differ_by_shape_and_show_beside_a_pick() {
+        let [first, second] = [EdgeLane::PairFirst, EdgeLane::PairSecond].map(lane_style);
+        assert!(first.hollow > 0.0 && second.hollow == 0.0);
+        let shader = shader_source(wgpu::TextureFormat::Bgra8Unorm);
+        for (role, pattern) in [(0, "pair_stripe("), (1, "pair_dot(")] {
+            let arm = shader
+                .split_once(&format!("any(uniforms.pair_ids[{role}] =="))
+                .map_or("", |(_, rest)| rest.split("} else").next().unwrap_or(""));
+            assert!(
+                arm.contains(pattern) && arm.contains(&format!("uniforms.pair[{role}]")),
+                "role {role}'s faces are drawn with {pattern}) in its own colour: {arm}"
+            );
+        }
+        let pick = lane_style(EdgeLane::Hovered).half_width_points;
+        assert!(first.half_width_points > pick && second.half_width_points > pick);
     }
 
     /// **The buffer order is the draw order**, and so the priority:

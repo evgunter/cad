@@ -4,7 +4,7 @@
 //! and picked from further off.
 
 use super::*;
-use crate::marks::EdgeLane;
+use crate::marks::{EdgeLane, PairRole};
 use crate::session::Hovered;
 use crate::test_support::{CLEARANCE_HEIGHT, CLEARANCE_SIDE, STEP_GAP, two_blocks_apart};
 use pncad::document::VarKind;
@@ -94,8 +94,8 @@ fn ten_off(driven: &Driven, corner: [f64; 3]) -> egui::Pos2 {
 /// **Every seat of a focused frame mate is marked on its body**, its
 /// points as well as its axes.
 ///
-/// *Red if* the marks gather a side's first seat alone: the corner is
-/// then in no lane.
+/// *Red if* the marks gather a side's first seat alone (the corner is
+/// then in the axis's lane only), or light both seats in one role.
 #[test]
 fn a_frame_mates_point_seat_is_marked_as_its_axis_is() {
     let mut driven = siding(VarKind::Frame);
@@ -110,12 +110,15 @@ fn a_frame_mates_point_seat_is_marked_as_its_axis_is() {
         assert!(on.pick(seat).is_some(), "the premise: {seat:?} is picked");
     }
     // The front edge's other end is the axis's alone.
-    let axis = held_at(&mut driven, OUTLINE_CORNER);
-    let point = held_at(&mut driven, RIGHT_CORNER);
-    assert!(!axis.is_empty(), "the axis is marked");
-    assert!(
-        point.iter().any(|lane| !axis.contains(lane)),
-        "the corner is marked as a point, beside the axis ending on it: {point:?} over {axis:?}"
+    assert_eq!(
+        held_at(&mut driven, OUTLINE_CORNER),
+        [EdgeLane::PairFirst],
+        "the axis's end is in the axis's role"
+    );
+    assert_eq!(
+        held_at(&mut driven, RIGHT_CORNER),
+        [EdgeLane::PairFirst, EdgeLane::PairSecond],
+        "the corner is in the point's role, over the axis ending on it"
     );
 }
 
@@ -145,22 +148,74 @@ fn a_landed_mates_seats_are_marked_when_its_row_is_focused() {
 }
 
 /// **The row says which seat a pick fills, not the pick's whole
-/// address**: no run of the panel names the body it is on.
+/// address**, which its hover says; and an empty seat says what fills
+/// it.
 ///
-/// *Red if* the row's text is the address, `<entity> over <body>`.
+/// *Red if* the row's text is the address, if nothing says it any more,
+/// or if an empty point reads as nothing but empty.
 #[test]
 fn a_mate_row_does_not_spell_the_address_of_what_it_holds() {
+    const ADDRESS: &str = "end rim edge over";
     let mut driven = siding(VarKind::Frame);
     click_on(&mut driven, RIGHT_FRONT);
-    click_on(&mut driven, RIGHT_CORNER);
     driven.select(Selection::None);
-    let painted = driven.quiet();
-    let addressed: Vec<&String> = painted
-        .iter()
-        .map(|(run, _)| run)
-        .filter(|run| run.contains("on:") && run.len() > 40 || run.contains(" axis: "))
-        .collect();
-    assert!(addressed.is_empty(), "{addressed:?}");
+    let quiet = driven.quiet();
+    let spelled = |painted: &[(String, egui::Rect)]| {
+        painted
+            .iter()
+            .filter(|(run, _)| run.contains(ADDRESS))
+            .count()
+    };
+    assert_eq!(spelled(&quiet), 0, "the address is not in the row");
+    let at = |text: &str| {
+        quiet
+            .iter()
+            .filter(|(run, _)| run == text)
+            .map(|(_, rect)| *rect)
+            .max_by(|a, b| a.top().total_cmp(&b.top()))
+            .unwrap_or_else(|| panic!("the row says {text:?}"))
+    };
+    at("point: pick a corner or the end of an edge");
+    // The kind's own button reads `axis` as well, above the row.
+    let seat = at("axis");
+    let hovered = driven.hovered(seat.center());
+    assert_eq!(spelled(&hovered), 1, "the seat's hover says the address");
+}
+
+/// **The two faces of a plane mate are lit in one role**, and nothing
+/// is lit in the other.
+///
+/// *Red if* the sides of one seat are marked apart, as two held picks.
+#[test]
+fn a_plane_mates_two_faces_are_lit_in_one_role() {
+    let mut driven = siding(VarKind::Plane);
+    // The top and the front of the right block, then of the left one.
+    click_on(
+        &mut driven,
+        [
+            RIGHT + CLEARANCE_SIDE / 2.0,
+            CLEARANCE_SIDE / 2.0,
+            CLEARANCE_HEIGHT,
+        ],
+    );
+    click_on(
+        &mut driven,
+        [CLEARANCE_SIDE / 2.0, CLEARANCE_SIDE / 2.0, CLEARANCE_HEIGHT],
+    );
+    driven.settle();
+    editor(&mut driven).focus(0);
+    let composed = driven.marks();
+    let lit = |role: PairRole| {
+        let mut ids: Vec<u32> = composed.highlight().pairs[role as usize]
+            .iter()
+            .copied()
+            .filter(|&id| id != crate::pickindex::IdMap::NOTHING)
+            .collect();
+        ids.dedup();
+        ids.len()
+    };
+    assert_eq!(lit(PairRole::First), 2, "both tops, one role");
+    assert_eq!(lit(PairRole::Second), 0);
 }
 
 /// **While a point seat is empty, every vertex that could fill it is
@@ -224,6 +279,60 @@ fn a_vertex_is_not_found_from_further_off_under_a_plane_mate() {
     let mut driven = siding(VarKind::Plane);
     let off = ten_off(&driven, RIGHT_CORNER);
     driven.hovered(off);
+    assert!(
+        !matches!(driven.app.session.hover(), Some(Hovered::Vertex(_))),
+        "{:?}",
+        driven.app.session.hover()
+    );
+}
+
+/// **An edge keeps its middle however short it is drawn**: with the two
+/// blocks zoomed far out and both seats of a frame empty, the pointer on
+/// the middle of an edge hovers the edge, though a corner of it is
+/// within the wide radius.
+///
+/// *Red if* the wide radius is not narrowed on a short edge.
+#[test]
+fn a_short_edge_keeps_its_middle_while_a_point_seat_is_empty() {
+    let mut driven = siding(VarKind::Frame);
+    let near = driven.app.camera;
+    driven.app.camera = crate::camera::Camera::new(
+        near.target(),
+        near.distance() * 12.0,
+        near.yaw(),
+        near.pitch(),
+        near.fov_y(),
+        CLEARANCE_SIDE * 6.0,
+    )
+    .expect("a camera backed off inside the zoom band");
+    driven.quiet();
+    let middle = window_pos_of(&driven, RIGHT_FRONT);
+    let corner = window_pos_of(&driven, RIGHT_CORNER);
+    let off = f64::from((corner - middle).length() * driven.ctx.pixels_per_point());
+    assert!(
+        off > crate::pickindex::VERTEX_PICK_RADIUS_PX
+            && off < crate::pickindex::SEAT_VERTEX_PICK_RADIUS_PX,
+        "the premise: the corner is {off} px off, inside the wide radius alone"
+    );
+    driven.hovered(middle);
+    assert!(
+        matches!(driven.app.session.hover(), Some(Hovered::Edge(_))),
+        "{:?}",
+        driven.app.session.hover()
+    );
+}
+
+/// **A corner the solid hides is not taken through it.**
+///
+/// *Red if* an asked-for vertex is weighed by its distance on the
+/// picture alone.
+#[test]
+fn a_hidden_corner_is_not_taken_through_the_solid() {
+    let mut driven = siding(VarKind::Point);
+    // The far bottom corner of the right block, seen through its top.
+    let hidden = [RIGHT, CLEARANCE_SIDE, 0.0];
+    let at = window_pos_of(&driven, hidden);
+    driven.hovered(at);
     assert!(
         !matches!(driven.app.session.hover(), Some(Hovered::Vertex(_))),
         "{:?}",

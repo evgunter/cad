@@ -1738,9 +1738,6 @@ impl ViewerBehavior<'_> {
         // 2026-09-15 ruling — the pick itself, which would otherwise
         // answer about geometry the screen is not showing.
         let on_screen = drawn_index(self.index, self.scene_key.clone());
-        // Read before the loop spends `actions`: whether a pick action
-        // below asks the ray at this frame's cursor, and so words its
-        // refusal itself ([`cursor_news`] reads it).
         // The vertices the focused seat asks for, the ones `frame_marks`
         // draws as dots.
         let asked = match (on_screen, self.tools.placement()) {
@@ -1753,6 +1750,9 @@ impl ViewerBehavior<'_> {
             kinds,
             vertices: &asked,
         };
+        // Read before the loop spends `actions`: whether a pick action
+        // below asks the ray at this frame's cursor, and so words its
+        // refusal itself ([`cursor_news`] reads it).
         let ray_asked = cursor_px.is_some_and(|cursor| ray_asked_at(&actions, step, cursor));
         if let (Some(index), Some((doc, eval))) = (on_screen, self.session.landed_pair()) {
             for action in actions {

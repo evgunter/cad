@@ -19,7 +19,10 @@
 //!   the way [`highlight`] does;
 //! - [`compose`] — both of the above with the picks a form or tool
 //!   HOLDS ([`Held`]) added: everything a frame marks about picks, as
-//!   the one value the viewport draws them from;
+//!   the one value the viewport draws them from. A relation's entities
+//!   are lit by the role each fills ([`Paired`], [`PairRole`]), one mark
+//!   on both bodies, and the vertices the next pick may name are dots
+//!   ([`Held::candidates`]);
 //! - [`stand_in_said`] — what a hover over a stand-in says: the node
 //!   with no value it stands in for. The stand-in's own tint is the
 //!   scene's (`SceneMesh::FLAG_STAND_IN`, read off
@@ -43,7 +46,8 @@
 //!
 //! **They read the index through its public doors only** —
 //! `ids`, `name_of`, `ids_of_node`, `ids_of_target`, `edges_of_target`,
-//! `edge_names_in`, `edge_polyline_for`, `vertex_legs_for`, `parts`,
+//! `edge_names_in`, `edge_polyline_for`, `vertex_legs_for`, `vertex_at_for`,
+//! `drawn_outline`, `parts`,
 //! `stands_in_for`, `stand_in_site` and `run_standing` — so no layout
 //! inside `PickIndex` is reachable from here and none of these answers
 //! can be tightened by reaching past one. That property is what made
@@ -66,8 +70,8 @@
 //! the theme's marks (an [`EdgeOverlay`] carries a selected lane, a
 //! hovered lane, a held lane and a probe flag on each), so the two
 //! lists correspond many-to-many and a reader should not expect to
-//! line them up. The held mark's colour is `Theme::held`, which is not
-//! one of the four.
+//! line them up. The held mark's colour is `Theme::held` and a pair's
+//! `Theme::pair`, which are not among the four.
 //!
 //! Module kind: **vocabulary** (`crates/viewer/README.md`, Module
 //! boundaries). It names no driver type and no `app`-only crate.

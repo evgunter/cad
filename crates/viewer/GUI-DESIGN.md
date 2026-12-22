@@ -231,7 +231,11 @@ the letter. Ask:
   the contest every drawn body's edges are too: an outline lying along
   a silhouette loses to its rim on both sides of it. Elsewhere the face
   wins, and off the body and every outline nothing wins. A tool narrows
-  the kinds it accepts through `PickKinds`. An outline is offered to
+  the kinds it accepts through `PickKinds`. While an open seat asks
+  for a vertex, the vertices it could take are drawn and come first,
+  each from further off than an edge is (`SEAT_VERTEX_PICK_RADIUS_PX`)
+  and with no body needed under the cursor; one the solid hides is not
+  taken, and an edge keeps its middle. An outline is offered to
   the bare cursor and to no tool, since no tool's seat reads a
   profile. Multi-select UX and the filter vocabulary wait on sketcher
   and graph design; filters, heterogeneous sets and vanishing-entity
