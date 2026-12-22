@@ -7,7 +7,7 @@ opened: 2026-12-15
 priority: P1
 cost: E
 closed: 2026-12-22
-pr: 0
+pr: 9770
 branch: embedwalk/rk-probe-margin
 refs: [a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk]
 ---
