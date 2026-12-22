@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Second reviewer readout 1</title>
+<meta name="claude:search" content="Experiment readout on code review: what a second AI reviewer adds beside the first on hard units, comparing a second Fable 5.2 with an Opus 5.5. Shows serious findings only one reviewer raised, cost, waiting time, every such finding, and options for what to run next.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15171a);--ink:light-dark(#101418,#eef1f4);--dim:light-dark(#525c68,#aab3bd);--rule:light-dark(#d9dde2,#343a42);--soft:light-dark(#f1f3f5,#1f2328);--empty:light-dark(#dfe3e8,#363c44);--opus:light-dark(#257de0,#338ced);--fable:light-dark(#f47230,#e76624);--link:light-dark(#1b5fb0,#8dbdf5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:auto;padding:36px 18px 80px;display:grid;gap:44px;grid-template-columns:minmax(0,1fr)}
+h1,h2{font-family:"IBM Plex Sans Condensed","Arial Narrow",sans-serif;line-height:1.08;margin:0;text-wrap:balance}h1{font-size:clamp(32px,5.5vw,48px)}h2{font-size:27px}h3{margin:0;font-size:17px}
+p,ul,ol{margin:0;max-width:70ch}ul,ol{padding-left:1.2em;display:grid;gap:8px}section,header{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.dim{color:var(--dim);font-size:14px}a{color:var(--link)}
+.row{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr) 120px;gap:6px 22px;align-items:center;padding:18px 0;border-top:1px solid var(--rule)}
+.row b{font-size:17px;display:block}.sq{display:flex;flex-wrap:wrap;gap:4px}.sq i{width:19px;height:19px;border-radius:3px;background:var(--empty);font:600 12px/19px "IBM Plex Sans";text-align:center;color:#101418}
+.O i.on{background:var(--opus)}.F i.on{background:var(--fable)}.big{font:600 34px/1 "IBM Plex Sans Condensed",sans-serif}
+.g{display:grid;gap:7px;padding:16px 0;border-top:1px solid var(--rule)}.b{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 116px;gap:14px;align-items:center;font-size:14.5px}
+.t{position:relative;height:16px}.t span{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0}.t u{position:absolute;top:7px;height:2px;background:var(--ink)}
+.opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.opts div{background:var(--soft);border-radius:8px;padding:16px;display:grid;gap:8px;align-content:start}.opts .pick{outline:2px solid var(--link)}.opts p{font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--rule)}th{font-size:14px;color:var(--dim)}td:first-child{white-space:nowrap}
+.k{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+@media(max-width:700px){.row{grid-template-columns:minmax(0,1fr)}.b{grid-template-columns:minmax(0,1fr) 110px}.b .t{grid-column:1/-1;grid-row:2}.opts{grid-template-columns:minmax(0,1fr)}.cost{font-size:14px}.maj thead{display:none}.maj tr{display:grid;padding:10px 0;border-bottom:1px solid var(--rule)}.maj td{border:0;padding:2px 0}}
+</style></head><body><main>
+<header>
+<h1>A second Fable catches a serious problem the first missed on about 1 hard unit in 5. A second Opus 5.5 rarely does.</h1>
+<p>On a hard unit, two reviewers read the same frozen code without seeing each other's work. Each square below is one reviewer read as "the second": filled if it raised a serious finding (MAJOR) that the other reviewer did not raise at all. A number in the square means more than one.</p>
+<div id="sq"></div>
+<p class="dim">52 fair pairs, 4–22 December 2026: 23 Fable + Opus and 29 Fable + Fable. The two Fables in a pair are interchangeable, so each is counted once as the second, giving 58 squares. The two Fable + Opus rows are the same 23 units, read in each direction. Every Opus here is Opus 5.5 and every Fable is Fable 5.2: <strong>nothing on this page measures Opus 5.6.</strong></p>
+</header>
+<section>
+<h2>What I'd do: end this draw, keep two reviewers on hard units</h2>
+<p>The experiment has answered its question for Opus 5.5: the value comes from adding a Fable, whichever model went first. More rows would now measure Opus 5.6, a different question, and the new reviewer comparison can answer that one better with these same units.</p>
+<div class="opts">
+<div class="pick"><h3>Recommended: hard units get one Opus and one Fable</h3><p>Stop drawing the second reviewer. Hard units join the new comparison as pairs of Opus 5.6 and Fable 5.2 on the same code, as in the original model comparison. That is its strongest evidence, and hard units keep two reviews.</p><p><strong>Price:</strong> if Opus 5.6 is no better than 5.5, about 2 MAJORs per 10 hard units that a second Fable would have caught.</p></div>
+<div><h3>Drop dual review; draw one reviewer for everything</h3><p>Cheapest, and simplest to run.</p><p><strong>Price:</strong> per 10 hard units, about 2.4 MAJORs missed that a second Fable would raise. If the draw gives Opus 5.5-level reviews, about 3.9 missed that a Fable would raise.</p></div>
+<div><h3>Always use two Fables</h3><p>Catches the most on current evidence.</p><p><strong>Price:</strong> about $15 more per hard unit than a single Fable review, more Fable usage against the weekly limit, and hard units tell us nothing about Opus 5.6.</p></div>
+</div>
+</section>
+<section>
+<h2>What the second reviewer adds, per 10 hard units</h2>
+<p>Findings the other reviewer did not raise. The thin line is a 90% interval.</p>
+<div id="bars"></div>
+<ul>
+<li><strong>The gap between a second Fable and a second Opus is likely real, but its size is loose.</strong> For MAJORs it is 2.0 per 10 units, 90% interval 0.7 to 3.3. MINORs and proved findings show it more firmly.</li>
+<li><strong>For MAJORs about shipped behaviour alone, the gap is not established</strong> (0.8 per 10, interval −0.4 to 1.9). About half of what a second Fable adds is missing tests, red tests or false statements.</li>
+<li><strong>One report already holds most of it.</strong> Of all the issues either reviewer called MAJOR, one Fable's report mentioned 85% in Fable pairs. In mixed pairs, Fable's mentioned 35 of 36 and Opus's 27 of 36.</li>
+</ul>
+</section>
+<section>
+<h2>What it costs</h2>
+<table class="cost"><thead><tr><th></th><th>Second Opus 5.5</th><th>Second Fable 5.2</th></tr></thead><tbody>
+<tr><td>Median cost of a review</td><td>$9 (13 reviews)</td><td>$14 (49 reviews)</td></tr>
+<tr><td>Median review time</td><td>61 min</td><td>65 min</td></tr>
+<tr><td>Extra wait for the slower one</td><td>median 1 min, mean 17</td><td>median 7 min, mean 12</td></tr>
+<tr><td>Mean cost per extra MAJOR</td><td>about $210, from one finding</td><td>about $65</td></tr></tbody></table>
+<p class="dim">The two run at the same time, so the added delay is small. Costs are missing for about 40% of reviews, and some recorded costs include a later re-read. The time spent fixing extra findings is not counted.</p>
+</section>
+<section>
+<h2>Medium units: the second review runs only after a MAJOR</h2>
+<p>In 8 of 16 medium units the first Fable raised a MAJOR, or CI found one, so a second review followed the fix. The four second Fables found 2 new MAJORs; the four second Opuses found none. That points the same way, but it is too few to lean on.</p>
+</section>
+<section>
+<h2>Every MAJOR only one reviewer raised</h2>
+<p>All 24 were proved by running something, and all were accepted by the orchestrator, who knew the models.</p>
+<table class="maj"><thead><tr><th>PR</th><th>Raised by</th><th>What it was</th></tr></thead><tbody id="maj"></tbody></table>
+</section>
+<section>
+<h2>How far to trust this</h2>
+<ul>
+<li><strong>The MAJOR counts are small and some are judgement calls.</strong> The one Opus MAJOR (PR 9559) disappears if two related findings are merged; another (PR 9560) would appear if one is split. So the count is 0 to 2. Two of the 14 in Fable pairs (PR 8242) disappear under another reading. None of these removes the gap.</li>
+<li><strong>MAJOR is the reviewer's own label.</strong> The blind coders matched findings without knowing the model, but I have not re-graded severity blind, as model comparison readout 1 did.</li>
+<li><strong>What both reviewers missed is mostly invisible.</strong> At least one MAJOR was missed by both in the first round and found in a later one (PR 8994). Only 3 rows record a later escape, too few to compare.</li>
+<li><strong>Excluded:</strong> four pairs whose reviews were cut off or delayed by outages (8613, 8948, 9159, 9541). Two others with a restarted reviewer (9529, 9591) stay in, as their rows have them; dropping them changes nothing material.</li>
+<li><strong>The units are not a broad sample.</strong> All pairs are H-lettered, and 25 of the 52 come from two programs, EMBED and BOXFINISH.</li>
+<li><strong>Extraction:</strong> six agents read the 72 free-form rows. I checked that draws, models and MAJOR counts agree within every row, and compared a few MAJORs with their source.</li>
+</ul>
+<p class="dim">Source: 72 rows on main at 4dee0a21d. Data and scripts: branch analysis/second-reviewer/readout-1. This is an off-file readout: an orchestrator with a dispatch in flight should not read it.</p>
+</section>
+</main><script>{
+const D=/*DATA*/null,$=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const N={OF:['Add Opus to a Fable','O'],FF:['Add a Fable to a Fable','F'],FO:['Add a Fable to an Opus','F']};
+$('sq').innerHTML=Object.keys(N).map(k=>{const s=D.sq[k],n=s.filter(x=>x[1]).length;return `<div class="row ${N[k][1]}"><div><b>${N[k][0]}</b><span class="dim">${n} of ${s.length} caught a new MAJOR</span></div><div class="sq">${s.map(x=>`<i class="${x[1]?'on':''}" title="PR ${x[0]}: ${x[1]} MAJOR only this reviewer raised">${x[1]>1?x[1]:''}</i>`).join('')}</div><div class="big">${Math.round(100*n/s.length)}%</div></div>`}).join('');
+$('bars').innerHTML=D.bars.map(g=>{const M=Math.max(...g.rows.map(r=>r.hi));return `<div class="g"><h3>${g.label}</h3>${g.rows.map(r=>`<div class="b"><span>${N[r.k][0]}</span><div class="t"><span style="width:${100*r.mean/M}%;background:var(--${N[r.k][1]=='O'?'opus':'fable'})"></span><u style="left:${100*r.lo/M}%;width:${100*(r.hi-r.lo)/M}%"></u></div><span><strong>${r.mean.toFixed(1)}</strong> <span class="dim">${r.lo.toFixed(1)}–${r.hi.toFixed(1)}</span></span></div>`).join('')}</div>`}).join('');
+$('maj').innerHTML=D.list.map(x=>`<tr><td><a href="https://github.com/evgunter/cad/pull/${x.pr}">${x.pr}</a></td><td><span class="k" style="background:var(--${x.who=='Opus'?'opus':'fable'})"></span>${x.who}, missed by ${x.over=='Fable'&&x.who=='Fable'?'the other Fable':x.over}</td><td>${esc(x.text)}</td></tr>`).join('');
+}</script></body></html>
