@@ -3730,3 +3730,18 @@ Times in this entry are clock readings where given. The first three items happen
     - where the fault sits (the reading, the walk, the presentation, or Departure's past reading);
     - the landing state.
 - 18:35Z (GREEN, lane A, PR 9611) Filed `tail-turbines-edge-170-refuses-at-its-end-foot-since-the-foot-reads-its-distance` (P2): since PR 9446 TAIL_TURBINE refuses at `#170`'s end foot at every ε, ahead of IMPORTGATE's `#217` reading; GREEN pinned it.
+- 2026-12-22 19:30Z — **Usage is back.** The account's limit stopped every session from about 01:10Z on the 20th to 19:23Z today. Nothing was lost here, and Ev left no comment on 9594, 9588, 9580, 9599, 9607, 9031 or 7948. Main merged into this branch.
+  - **Main reds are this track's.** Lanes and I had been calling these "main's". The bisects are ours:
+    - PR 9591: the rim offset inside the zero band (a union refuses that built before), three torus-ring counts, and three revalue rows;
+    - PR 9015: `wide_barred_wall`'s two mesh digests.
+    - **Class, logged:** a slow-set row a unit moves without naming it reddens only at the nightly. A unit that changes a shared reader owes the slow set of the crates that read it, before it merges.
+    - **Dispatched:** `session_01EdpJs8FDtyJ4BH1RKwL4Lo` (Opus 5.5; `briefs/main-reds-9591-9015.md` @ `d786ad9c09`), branch `oneround/main-reds`. Tier: single, full review, on Fable 5.2: a fix to a decision every boolean reads.
+    - Also filed on this slate, P2: TAIL_TURBINE's edge #170 refuses at its end's foot since PR 9446. Not dispatched yet.
+  - **Corner fork, round 23: agreed** (`round-23/{A,B}.md` @ `0dafb696b7`). A cell's side reads a line as on it only when no value of the line lies inside the cell and it touches the side; otherwise the line is a clip in the cell, read as its enclosure. "Past" reads the same end.
+    - It is round 18's equality form, at `line_on_side` and the departure's past reading. Both designers had dropped it in round 19 on the masked prints.
+    - PR 9588's bullet changes with it: "holds" does not mean "equal"; a reader takes the claim true of every value the enclosure holds.
+    - The lane builds it on the landing branch: first the print audit, then the wedge through the collar with its assertions restored. A leg the equality form loses comes back to the designers.
+  - **PR 9607:** run 50562579625 on `34dbfce627` is green. The SR row is drafted, and goes on just before the merge.
+  - **PR 9580:** the lane is asked first for the domain-(d) measurement, since 9607, 9599 and 9031 wait on this PR.
+  - **PR 9031:** fix pass 5 re-sent. **U1b:** asked again to open its PR; the review brief is drafted (`briefs/review-face-pair-door.md`).
+  - The orchestrator's session is served by Opus 5.6 from today; it was Opus 5.5 to the 20th. The second-reviewer rows name both.
