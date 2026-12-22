@@ -5,6 +5,8 @@
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
+// The door answers the session's own `Refusal`, whatever its width.
+#![allow(clippy::result_large_err)]
 
 use crate::common;
 
