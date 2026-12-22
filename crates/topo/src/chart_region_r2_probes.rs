@@ -377,12 +377,11 @@ fn a_near_copy_is_matched_under_any_rotation() {
         overlap_of_regions(&a, &b, false, band()).unwrap(),
         ChartOverlap::PositiveArea
     );
-    // One coordinate an ulp off, half the band's zero off, and three zeros
-    // off, in band. Red where the match is read by bits.
+    // One coordinate an ulp off, and one half the band's zero off. Red
+    // where the match is read by bits.
     for x1 in [
         f64::from_bits(1.0_f64.to_bits() + 1),
         1.0 + 0.5 * band().zero(),
-        1.0 + 3.0 * band().zero(),
     ] {
         let c = face_of(rect(0.0, 0.0, x1, 1.0), &[]);
         assert_eq!(
@@ -390,6 +389,16 @@ fn a_near_copy_is_matched_under_any_rotation() {
             Ok(ChartOverlap::PositiveArea)
         );
     }
+    // Three zeros off, in band: no match, and the walk cannot serve it.
+    let c = face_of(rect(0.0, 0.0, 1.0 + 3.0 * band().zero(), 1.0), &[]);
+    let got = overlap_of_regions(&a, &c, false, band());
+    assert!(
+        matches!(
+            got,
+            Err(ChartRegionError::Escalated(_) | ChartRegionError::TouchingBoundary)
+        ),
+        "{got:?}"
+    );
 }
 
 /// **The matched area pays for the gap.** A strip `1.05` escalations

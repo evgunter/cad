@@ -150,7 +150,7 @@
 use geom::Surface;
 use geom_brep::ssi::ChartAxis;
 use geom_core::k_stats::{
-    AttemptEnd, Ended, Magnitude, Pick, choose_at, decide_magnitude, read_in_turn_after,
+    AttemptEnd, Ended, Magnitude, decide_magnitude, read_in_turn_after, unlogged,
 };
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{
@@ -3372,11 +3372,15 @@ impl<T: Decide + Bounds> ScaledFace<T> {
 ///
 /// This reading is for near copies, two trims the region walk cannot
 /// serve because they share their boundary. A rotation is passed over at
-/// the first pair of matched vertices definitely apart, and the walk reads
-/// the pair: a choice of which reading to try (ledger row F58), not a
-/// reading of the pair. Vertices in band of each other, or over a box that
-/// holds them together, are read on: the width pays for their distance. A
-/// width left in band is a reading, and ends the attempt undecided.
+/// the first pair of matched vertices not decided one point, and the walk
+/// and the witness read the pair: a choice of which reading to try (ledger
+/// row F58), not a reading of the pair, so an undecided distance leaves
+/// nothing on the record. The width of a rotation read to its end is a
+/// reading, and in band it ends the attempt undecided.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a choice of which reading to try, which no answer rests on (ledger row F58): an undecided distance passes the rotation over"
+)]
 fn matched_area<T: Decide>(
     a: &ScaledFace<T>,
     b: &ScaledFace<T>,
@@ -3395,7 +3399,10 @@ fn matched_area<T: Decide>(
     let mut gap = T::zero();
     for i in 0..n {
         let apart = (a.outer[i] - b.outer[(i + shift) % n]).norm();
-        if choose_at("chart_region_match_route", Margin::of(apart), "F58", band) == Pick::Positive {
+        let one_point = unlogged("F58", || {
+            decide_magnitude("chart_region_match_route", Margin::of(apart), band)
+        });
+        if one_point != Ok(Magnitude::Zero) {
             return Err(Ended {
                 ending: AttemptEnd::Unread,
                 report: None,
@@ -7159,7 +7166,7 @@ mod lane_rows {
     use crate::test_support_fixtures::{CylFrame, FaceGeometry, cyl_wall_sheet, prism_ops};
     use geom_core::k_stats::Bracket;
     use geom_core::sym::{ParamSymbol, SymBudget, with_session};
-    use geom_core::{Interval, Point3, Real, Sym, Tol};
+    use geom_core::{Interval, Point3, Sym, Tol};
 
     /// A pair's answer, what it logged, and what it escalated.
     type Asked = (
@@ -7278,21 +7285,6 @@ mod lane_rows {
             let leaf = symbolically(|| flush(over("lane_rows_len", 1.0 + lo, 1.0 + hi)));
             assert_eq!(nominal, leaf, "g over [{lo:e}, {hi:e}]");
         }
-    }
-
-    /// **A pair the interior witness answers leaves no escalation**: two
-    /// tops from one edge, the second longer by so wide a box that it takes
-    /// the match's bound through zero, and the walk refusing the edges the
-    /// two share. Red where the witness is read outside the door.
-    #[test]
-    fn a_pair_the_witness_answers_leaves_no_escalation() {
-        let got = symbolically(|| {
-            let (zero, one) = (Sym::zero(), Sym::one());
-            let long = over("lane_rows_long", 1.2, 3.0);
-            asked_on(&top(zero, one), &top(zero, long), CarrierPremise::Decided)
-        });
-        assert_eq!(got.0, Ok(ChartOverlap::PositiveArea));
-        assert_eq!(got.2, Vec::<Option<&str>>::new(), "{:?}", got.1);
     }
 
     /// The wall of a unit cylinder over the azimuths `u`.

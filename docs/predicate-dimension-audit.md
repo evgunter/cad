@@ -2573,7 +2573,8 @@ Flagged, NOT fixed here (dispositions):
 - **F58** (added by BOXFINISH's chart-region-tilt unit, PR 9751)
   `chart_region_match_route` — `topo/src/chart_region.rs`
   `matched_area`: whether a rotation of two trims' vertices is passed
-  over at a pair of matched vertices, on whether the two are apart. What
+  over at a pair of matched vertices, unless the two are decided one
+  point. What
   keeps it off the logged doors is that **no outcome is a reading, only
   which reading is tried**:
   - A rotation passed over leaves the pair to the region walk and the
@@ -2585,9 +2586,10 @@ Flagged, NOT fixed here (dispositions):
   - Logged, it would leave one entry a vertex; and an in-band one would
     leave an escalation on a pair the next reading answers.
 
-  **Carried as `k_stats::choose_at(.., "F58", band)`** on the run's band,
-  its tie (a decided zero or an undecided distance) reading on. Its K
-  samples still reach the sink under its name. Not a `decide_flagged`
+  **Carried as `k_stats::unlogged("F58", ..)`** on the run's band: a
+  distance past the band and an undecided one both pass the rotation
+  over. Its K samples still reach the sink under its name. Not a
+  `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move.
 
   **Carried as `k_stats::check_unlogged(.., "F57")`**, read at `f64`
