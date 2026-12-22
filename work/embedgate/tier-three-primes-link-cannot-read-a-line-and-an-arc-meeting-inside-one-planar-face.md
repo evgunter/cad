@@ -93,7 +93,7 @@ The cause is that it reads each pass's half-disc. The arc bends into the line's 
 
 The point alone cannot settle it. Two lobes that overlap, tangent at the point, pass it the same way, with the face covering the horns twice. What tells them apart is the face's winding beside the point: one here, two there. (My derivation, not tested.) So the arm needs that reading, and so does link 3 below.
 
-**B. The records decide whether two of the tests can pass as written.** The first half of `a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it` drops the bottom cap's edge–face record. The touch line's spec (`the-gate-has-no-tie-reading-for-two-faces-against-each-other-inside-a-solid`) refuses that body `FaceFaceEndUnrecorded`, so the test has to carry every record. The other tests have to be read for the same thing.
+**B. None of the three tests can pass as written.** Each bridges the union with its face–face record alone, dropping the bottom cap's edge–face record: `a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it` in its first half, the other two through `bridge_posed`. The touch line's spec (`the-gate-has-no-tie-reading-for-two-faces-against-each-other-inside-a-solid`) refuses such a body `FaceFaceEndUnrecorded`, so the tests have to carry every record.
 
 ### The links, in build order
 
