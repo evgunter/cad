@@ -35,15 +35,128 @@ In each, one face is a wall of the pinned slab (`4v1`, `5v1`) with its collapsed
 
 Every ruling leaves the apex along the shared arc's own tangent, so any separator holding the arc has both at zero. No smaller cell at the apex changes that. PR 9743 reads the next order for a wall against itself only.
 
-**The next order signs them.** A prototype read `n·S_tt` on the first kind of cell and `n·S_ttr` on the second, through the doors PR 9743 added:
+**The next order signs them.** Measured with a throwaway prototype that skipped two of the checks a real reading would answer to: `read_apart`'s test that the two rates part at the band, and, for a cap, the check of the side against tier 3's turn. So these numbers show that the signs resolve and at what depth. They do not show that a certificate resting on them is sound. The prototype read `n·S_tt` on the first kind of cell and `n·S_ttr` on the second, through the doors PR 9743 added:
 - on the half cells, `n·S_ttr` is in `±[0.756, 1.011]`, and the depth the zero first order concedes is about 1e-30 m;
 - `5v1 × 8v1` and `4v1 × 7v1` certify within 5 splits, and `2v1 × 4v1` and `2v1 × 5v1` within 11, at depth 5 or less.
 
-**The pin still does not build then.** It refuses in 12.6 s, where it spent about 250 s, at `Uncertified { 2v1 × 7v1, shared: Vertex 3v1, arm: Departure }`: the bottom cap and a wall of the second slab, which share the apex alone. An edge of each leaves the apex along one ray. The full turn and the sub-arc joint refuse in the same arm at their pinned vertex, on two plane caps `1v1 × 2v1`, with or without the prototype. `tied_apart` is the arm written for a pair that shares a vertex alone and leaves it along one ray. Why it does not part these pairs is not traced.
+**The pin still does not build then.** With the prototype it refuses in about 13 s, where it spent about 250 s, at `Uncertified { 2v1 × 7v1, shared: Vertex 3v1, arm: Departure }`: the bottom cap and a wall of the second slab, which share the apex alone. The full turn and the sub-arc joint refuse in the same arm at their pinned vertex, on two plane caps `1v1 × 2v1`, with or without the prototype. The next section traces both.
 
-## What would settle it
+## Trace of the pairs that share the apex alone (probe runs, local; no code kept)
 
-1. The order-two reading of a collapsed side in the two-face separators (`sign_on`, and the carrier arm for a cap). It is a new reading, so it is weighed before it is built.
-2. Then `2v1 × 7v1`, as its own finding: trace why the arm at a tied vertex does not part it.
+**It is the same gap in another place: the contact has order two, and only order one is read.** One face's own plane parts each pair, touching the other face only at the apex. The other face has an edge that leaves the apex inside that plane and bends off it. Measured off that plane, per unit length for a sine and per unit parameter squared for a bend:
 
-The pin stays red on this row, in the slow set (`.config/nextest.toml`), asserting the build main makes.
+| Pair | Separator | Across the edge (order one) | Along the edge, first derivative | Along the edge, second derivative |
+|---|---|---|---|---|
+| `2v1 × 7v1`, pinned joint | cap `2v1`'s plane | sine −1.000 | 0 at the apex (sine −4.2e-6 to 0 over a 4e-6 cell) | −0.779 |
+| `2v1 × 8v1`, its mirror | cap `2v1`'s plane | sine −1.000 | 0 at the apex | −0.779 |
+| `1v1 × 2v1`, full turn | either cap's plane | sine −0.479 | within 1.4e-15 | −0.479 |
+| `1v1 × 2v1`, sub-arc joint | either cap's plane | sine −0.389 | within 7.2e-16 | −0.389 |
+
+In every row the face leaves the edge to the same side the edge bends to, so the whole cell is on one side. For the caps, only the arc the cell is presented by was measured. The other arc at the vertex was not.
+
+**Why nothing reads it.**
+- `sign_on` at a corner point asks both of its sides to leave the separator at order one. One does. The other's sine reaches zero at the vertex in every cell, so no smaller cell helps.
+- `sign_on` reads a curve run on past the vertex only against a partner whose zero is on the shared cell, and only where the separator holds the whole curve. Here the separator meets the curve at the vertex alone.
+- `tied_apart` finds the right tie for `2v1 × 7v1` (edges `7v1` and `2v1`) and still cannot part the pair, by its shape. It reads a pair under the plane of the tie's ray and parting, and asks each face's tied edge to lie on that plane. The parting is the difference of the two edges' bends, so both edges lie on that plane only where their bends are parallel. Here one arc bends in the cap's plane and the other in the turned section's. Neither of the wall's sides is found on the plane, down to cells about 1e-6 across. The cap's curve is found on it only in small cells, and is refused there as a curve run on along the next edge.
+- The open row `a-tied-pair-at-a-named-vertex-with-several-ties-is-read-at-the-first` is not the cause here: the first tie found is the right one.
+
+**The exits differ.** `2v1 × 7v1` splits to the depth floor (last cell at depth 79, `Depth { max_cell_depth: 40 }`). The two caps refuse at once: each is presented by a curve run on past the vertex, `stuck` calls both stuck there, and `first_order` refuses them before any separator but the carriers is tried.
+
+**Not known:** whether another pair refuses once these certify. No run has got past them.
+
+## Spec for weighing: order two in the two-face separators
+
+Nothing here is built, and nothing is to be built before the ruling.
+
+### The principle
+
+DESIGN `[topology.tiers]`, "A side, and the order it is read at": "The side is read at the order of contact", and "Orders one and two are read". `sign_on` reads one face's side of a separator at order one only. PR 9743 added order two for a face against itself. This adds it to `sign_on`, so the carrier arm and the planes both have it.
+
+It is asked only where order one cannot answer: where the first derivative's enclosure holds zero at a point of what is shared. A first derivative decided onto the wrong side is not read at order two.
+
+Let `ψ = n·(p − q)` with `n` unit, a height in metres, and `g = ψ∘Φ` over the cell.
+
+### The three readings
+
+`t` is the parameter from the collapsed side, or along the tangent edge from the vertex. `b` is the distance across, from the shared or tangent edge. `m` is the least magnitude of the order-two derivative over the cell, its sign decided off the enclosure. `γ` is the largest magnitude of the first derivative on what is shared.
+
+**A. A collapsed side alone** (a cell of `5v1` at the apex, off the shared arc). `g` is zero on the side. Along each line across it, with `γ` from `n·S_t` on the side and `m` from `n·S_tt`, `g ≥ −γt + m·t²/2 ≥ −γ²/(2m)`. That is DESIGN's depth as written.
+
+**B. The corner of a collapsed side and a shared edge** (a cell of `5v1` holding both). `γ` is from `n·S_tb` on the side and `m` from `n·S_ttb` over the cell. `g` is zero on both sides, so
+`g(t, b) = ∫₀ᵇ∫₀ᵗ g_tb ≥ b·(−γt + m·t²/2) ≥ −b·γ²/(2m)`.
+The conceded depth is `B·γ²/(2m)`, `B` the cell's reach in `b`.
+
+**C. An edge tangent to the separator at a shared vertex** (`7v1` off the cap's plane; one cap off the other's). The face leaves the edge at order one, `g_b > 0` over the cell. Along the edge, `γ` is from the first derivative at the vertex and `m` from the second over the edge's piece. Then `g(t, b) ≥ g(t, 0) ≥ −γ²/(2m)`: DESIGN's depth again, read along the edge. Both signs must be the same. Where the vertex is inside the presented curve, both edges at it are read, each on its own image.
+
+In each, off what is shared and outside the conceded depth, `g` has one strict sign. Each depth is decided within ε on its own through `order_two::depth_within`.
+
+C does not use the tie. It proves a side outright, so it needs no fact of tier 3's.
+
+### Question 1: is B's depth DESIGN's depth?
+
+DESIGN: "(the largest first derivative on what is shared)² ÷ (2 × the least second derivative over the piece)".
+
+Read with one supremum and one infimum over the whole cell, the formula never resolves for B. Along the line at `b` the second derivative is at least `b·m`, which is zero at `b = 0`, so the quotient is unbounded in every cell.
+
+**Argument that the text already covers it.** The passage defines the reading along a path: "Follow that function along the piece, leaving what is shared." Take the path at fixed `b`, across the collapsed side:
+- it starts at the apex, which is shared;
+- its first derivative there is `∫₀ᵇ g_tb`, at most `b·γ`;
+- its second derivative is at least `b·m`;
+- so its depth is `(bγ)² ÷ (2·bm) = b·γ²/(2m)`.
+
+This is DESIGN's quotient on each path, and B's bound is its largest value over the cell's paths. The depth bounds how far any point stands past the separator. Each point is on one path, so the largest of the paths' depths bounds them all.
+
+**What the argument needs, and what could defeat it:**
+- `g(t, 0) = 0`: the shared edge lies on the plane. It does so only to the edge's residual, which DESIGN concedes beside the depth and does not sum with it.
+- `g(0, b) = 0`: the collapsed side is one stored point.
+- `B` is a length of the cell, and it multiplies the quotient. DESIGN says "No length gates that proof" and "No rate in it is multiplied by a length". `γ²/m` is in metres per unit of `b`, so `B` converts it to metres; the product does not change if `t` or `b` is reparametrised. And `B` works against the certificate: a larger cell concedes more. The rule was made against a length that lets a weak rate pass. I read this as outside it, but it is a reading.
+
+**Options.**
+1. Build B on the per-path reading, with no change to DESIGN.
+2. Ask Ev for one sentence saying that the depth is taken along each path, and the cell's is the largest.
+3. Do not build B. Then a cell holding both the collapsed side and the shared edge never certifies, at any depth, and the pin stays refused.
+
+I recommend 2. The mathematics is the same as in 1, but the literal formula gives a different answer here, and the next reader should not have to rebuild this argument.
+
+### Question 2: what replaces "the rates part at the band"?
+
+On the gate, `read_apart` asks more than opposite signs. Where neither face is clear of the separator, `parts` wants the sum of the two sines, times the pair's run, past the band. At order two a face has no such sine: it is zero at the contact.
+
+**Nothing should replace it. Ev has already ruled that test out:**
+- PR 8452: a certified pair "is proved to meet only on what the cells share. No length gates that proof".
+- PR 8533: "No rate in it is multiplied by a length", and beside a tangent contact the certificate reads a sign and a depth.
+- PR 8537 (open, not on the gate) removes `parts` from `read_apart`, leaving the two signs. PR 8634, stacked on it, does the same to the tied vertex and the second-order arm.
+
+**Why that is sound.** Two claims were mixed in the test:
+- *The cells meet only on what they share.* The two strict signs and the two depths prove this without any rate.
+- *The faces are not a sliver.* This is about the faces, not the cell. DESIGN gives it to the distances between faces that meet. The first of these, each boundary part that does not meet what is shared, is on the gate (PR 8408, `EngineRefusal::Sliver`).
+
+**What is still open.** DESIGN's second distance, the rest of an edge that does meet what is shared, is not built (`work/embed/the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`, dispatched). These pairs have such edges: two arcs leaving the apex along one ray. Until it lands:
+- if both arcs stay in the band all the way, the far vertex is in the band too, and PR 8408's distance should refuse it;
+- if an edge clears the band and later comes back into it without touching, nothing asks about it. The order-two reading would certify that body. Today such a pair refuses only because the reading is missing.
+
+PR 8537 holds its merge on this same gap.
+
+**Options.**
+1. Order two asks signs and depths only. Order one keeps `parts` until PR 8537 lands. The gap above is stated in the code and in a row.
+2. The same, but landing only after the second distance does.
+3. An interim test: the bend as a sagitta at the pair's run, past the band, as `curves_off` does today for an edge's end. This is the length PR 8533 removed, and PR 8634 would have to take it out again.
+
+I recommend 1. It matches the ruling, and PR 9743's readings already certify at order two with no such test. If the designers find the returning edge reachable on a body the gate builds, 2 is the fallback.
+
+### Scope
+
+- **In:** the four pairs beside the collapsed sides (A and B), and `2v1 × 7v1`, `2v1 × 8v1` and the caps `1v1 × 2v1` (C).
+- **Changes outside `sign_on`:** C has to be tried before `first_order` refuses two stuck faces. The carrier arm already runs first, so C belongs there. A certificate there across a crease is still held to tier 3's turn.
+- **Out:** order three; `tied_apart` for edges that bend in different planes, where neither face's own plane parts the pair; any change to `parts` at order one.
+- **Where no depth certifies:** the readings are taken first at the contact's own point. If the bend is not one sign there, or its depth is past ε, no smaller cell helps, and the pair refuses at once naming the contact (PR 8533, decision 5).
+
+### Rows it owes
+
+- The three pins build, or refuse at a pair this spec does not cover, which is then named.
+- Each reading on a low and on a high collapsed side. `S_ttb` keeps its sign when `t` is reversed, and `S_tb` does not.
+- For A and B, a wall that crosses the shared arc's plane beside the apex. For C, an edge that bends to one side while its face leaves to the other. All refuse.
+- For B, a depth just under and just over ε, moved by the cell's reach in `b`, so that a reading that drops `B` goes red.
+- For C on a cap, two arcs at the vertex that bend to opposite sides. It refuses.
+- A body whose tied edges stay within the band to their far ends. It refuses `Sliver`.
+- The census before and after: nothing moves from built to refused.
