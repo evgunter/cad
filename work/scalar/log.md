@@ -1824,7 +1824,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
     - every site where a fit loses an answer main gave it is counted in the PR's "what moved".
 - **19:26Z**: orchestrator PR 9766 merged on gate ok (`2fb1269c2e5`).
 
-## 2026-12-22 20:47Z — the trim unit stopped on a false premise; re-scoped
+## 2026-12-22 20:46Z — the trim unit stopped on a false premise; re-scoped
 
 - **The false premise.** The unit was to make crossings on a trim edge stop refusing `Unsettled::Reach`. They no longer do: PR 9147 turned over the three rows the first brief named, and they pass at ε 1e-6, 1e-9 and 1e-12. The brief was written against the row's own text and the brief was not re-measured first. The plan says to re-measure before dispatching; this was a miss.
 - **What main gets wrong by the ruling** (the lane's dated section on the row):
