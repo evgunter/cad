@@ -15,7 +15,7 @@ use geom_core::{Band, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3,
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, chamfer_edges, fillet_edges};
 use sweep::test_support::{at_rest, extruded};
-use topo::{Body, EdgeKey, FinishedBody as _, LeafBody as _, validate_geometric};
+use topo::{Body, EdgeKey, FinishedBody as _, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()

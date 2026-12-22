@@ -1026,7 +1026,6 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::PastSessionBoxLift => "past_session_box_lift",
         C::PastSessionBoxReflection => "past_session_box_reflection",
         C::PastSessionBoxComputingFrame => "past_session_box_computing_frame",
-        C::UnfinishedLeaf => "unfinished_leaf",
         C::DegenerateDirection => "degenerate_direction",
         C::NonFiniteDirection => "non_finite_direction",
         C::UnderflowedDirection => "underflowed_direction",
@@ -1175,7 +1174,6 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         // Which door stood it is the class; the finding crosses in the
         // message.
         NodeErrorKind::PastSessionBox { .. } => None,
-        NodeErrorKind::UnfinishedLeaf { .. } => None,
         NodeErrorKind::MemberOutOfRange { .. } => None,
         // The member's own refusal crosses in the message.
         NodeErrorKind::MemberRefused { .. } => None,
@@ -3268,7 +3266,6 @@ pub fn check_evidence_tag(evidence: &CheckEvidence) -> &'static str {
         CheckEvidence::Connectedness { .. } => "connectedness",
         CheckEvidence::Escalated { .. } => "escalated",
         CheckEvidence::Unsupported { .. } => "unsupported",
-        CheckEvidence::NotAtRest { .. } => "not_at_rest",
         CheckEvidence::StaleExpectation { .. } => "stale_expectation",
         CheckEvidence::UnprovenCoincidence { .. } => "unproven_coincidence",
         CheckEvidence::Interference { .. } => "interference",

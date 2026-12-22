@@ -11,11 +11,8 @@
 //! the session box is a fact of the shape, which a rigid motion keeps.
 //! The image's data is the source's widened by the boxed turn, and the
 //! Boolean's ray against the cylinder's disc does not decide on it: the
-//! union refuses `ShellWitnessExhausted` at `curve_face_pose_disc`.
-//! Before members were placed, the clear copy's image was finished in the
-//! turned frame, and its cylinder's datum, read through the turn,
-//! refused at the member's take (`UnfinishedLeaf`). The refusal no longer
-//! names the member
+//! union refuses `ShellWitnessExhausted` at `curve_face_pose_disc`. The
+//! refusal does not name the member
 //! (`work/partframes/a-boolean-refusing-on-a-boxed-members-widened-data-does-not-name-the-member.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -90,7 +87,7 @@ fn a_turned_discs_union_refuses_on_the_widened_copy_in_the_boolean() {
     };
     let error @ topo::BooleanError::ShellWitnessExhausted { .. } = &**error else {
         panic!(
-            "the union refuses in the Boolean, every member taken: {:?}",
+            "the union refuses in the Boolean, every member finished: {:?}",
             refusal.kind
         );
     };

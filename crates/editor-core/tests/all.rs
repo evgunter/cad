@@ -61,8 +61,8 @@ mod wire;
 
 #[path = "a_blend_refusal_names_its_edge.rs"]
 mod a_blend_refusal_names_its_edge;
-#[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
-mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
+#[path = "a_bore_finished_alone_is_smooth_at_its_seams_interval.rs"]
+mod a_bore_finished_alone_is_smooth_at_its_seams_interval;
 #[path = "a_bridges_minted_edges_meeting_is_quiet.rs"]
 mod a_bridges_minted_edges_meeting_is_quiet;
 #[path = "a_buried_body_violates_a_clearance_interval.rs"]
@@ -87,8 +87,8 @@ mod a_dual_stores_a_searched_crossing_as_its_record_does;
 mod a_failure_is_one_value;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
-#[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
-mod a_gather_records_its_gate_once_at_every_taker;
+#[path = "a_gather_records_its_gate_at_its_door.rs"]
+mod a_gather_records_its_gate_at_its_door;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
 mod a_keel_on_the_floor_names_its_two_edges;
 #[path = "a_node_failure_carries_its_site.rs"]
@@ -485,8 +485,8 @@ mod on_verdict_rows;
 mod onb_seam_class_interval;
 #[path = "onb_wall_normal_census.rs"]
 mod onb_wall_normal_census;
-#[path = "onehome_switch_parity_interval.rs"]
-mod onehome_switch_parity_interval;
+#[path = "a_sweeps_finish_is_logged_alike_by_a_drives_two_lanes_interval.rs"]
+mod a_sweeps_finish_is_logged_alike_by_a_drives_two_lanes_interval;
 #[path = "rv_payloadrefs_probes.rs"]
 mod rv_payloadrefs_probes;
 

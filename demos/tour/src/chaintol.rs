@@ -28,12 +28,9 @@
 //! apart.
 //!
 //! **Which tier "CERTIFIES" means here.** Every node built over the box
-//! with no escalation. The bar and the pins are sweeps, whose leaf at the
-//! box scalars is tier 2 alone while the box-scalar switch lives
-//! (`topo::AtRestPolicy::leaf`), and nothing takes the chain's product,
-//! so this table's bodies have had tier 2, not tier 3. Where the box
-//! scalars' leaf is finished, each member's tier 3 runs in its own frame
-//! and the product's gather carries those verdicts through the joints
+//! with no escalation. The bar and the pins are sweeps, each finished,
+//! tier 3, in its own frame by its door, and the product's gather
+//! carries those verdicts through the joints
 //! (`topo::Assembled::carries_its_arrivals`).
 //!
 //! # The drive over the whole study

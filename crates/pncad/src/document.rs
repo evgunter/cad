@@ -370,7 +370,7 @@ pub use editor_core::DocParamField;
 pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DECLARE_A_CUSP,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
-    Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion,
+    Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, HeldVersion,
     Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding,
     NodeValue, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, StoodBy, Stop,
     Stopped, ValuePayload, WrittenUnits, evaluate, failure_notation,

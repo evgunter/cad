@@ -112,8 +112,6 @@ pub enum NodeErrorClass {
     /// [`NodeErrorKind::PastSessionBox`], read into an operation's
     /// computing frame.
     PastSessionBoxComputingFrame,
-    /// [`NodeErrorKind::UnfinishedLeaf`].
-    UnfinishedLeaf,
     /// [`NodeErrorKind::MemberOutOfRange`].
     MemberOutOfRange,
     /// [`NodeErrorKind::MemberRefused`].
@@ -278,7 +276,6 @@ impl NodeErrorKind {
                 super::StoodBy::Reflection => C::PastSessionBoxReflection,
                 super::StoodBy::ComputingFrame { .. } => C::PastSessionBoxComputingFrame,
             },
-            Self::UnfinishedLeaf { .. } => C::UnfinishedLeaf,
             Self::MemberOutOfRange { .. } => C::MemberOutOfRange,
             Self::MemberRefused { .. } => C::MemberRefused,
             Self::TwoBinders { .. } => C::TwoBinders,

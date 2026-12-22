@@ -149,7 +149,7 @@
 
 use core::f64::consts::PI;
 use pncad::sweep::ExtrudeSide;
-use pncad::topo::LeafBody as _;
+use pncad::topo::FinishedBody as _;
 
 use pncad::geom_core::{Affine3, Mat3, Point3, RigidMotion, RigidMotionError, UnitVec3, Vec3};
 use pncad::prelude::{Open, Start, SurfaceKind, SurfaceKindSet, query};

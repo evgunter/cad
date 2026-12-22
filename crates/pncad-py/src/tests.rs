@@ -2306,7 +2306,6 @@ fn node_error_tags_are_the_published_words() {
         PastSessionBoxLift => "past_session_box_lift",
         PastSessionBoxReflection => "past_session_box_reflection",
         PastSessionBoxComputingFrame => "past_session_box_computing_frame",
-        UnfinishedLeaf => "unfinished_leaf",
         MemberOutOfRange => "member_out_of_range",
         MemberRefused => "member_refused",
         TwoBinders => "two_binders",
@@ -3722,10 +3721,6 @@ fn check_registry_tags_are_stable() {
         "unsupported"
     );
     assert_eq!(shell_classify_error_tag(&refused), "zero_volume");
-    assert_eq!(
-        check_evidence_tag(&CheckEvidence::NotAtRest { errors: Vec::new() }),
-        "not_at_rest"
-    );
 }
 
 /// **Every constructible `CheckEvidence` arm's payload, built and
@@ -3738,9 +3733,9 @@ fn check_registry_tags_are_stable() {
 ///
 /// **Every arm is built here.** `Escalated` and `Unsupported` hold the
 /// shell door's refusal, which `pncad::document` carries beside the
-/// evidence that rides it, and `NotAtRest` the validator's findings, so
-/// a value can be named and the table is total: each of those three
-/// carries the refusal's own word beside the sentence it renders.
+/// evidence that rides it, so a value can be named and the table is
+/// total: each of those two carries the refusal's own word beside the
+/// sentence it renders.
 ///
 /// Some are unreachable from Python entirely (the shell door
 /// escalating on a gathered subject, most of the at-rest check's
@@ -3795,22 +3790,6 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
     assert_eq!(
         check_payload(&E::Escalated { source: refused }).inner_variant,
         Some("zero_volume")
-    );
-    // The body tier 3 refused: the first finding's sentence and its own
-    // word, as the shell door's refusal crosses.
-    let not_at_rest = E::NotAtRest {
-        errors: vec![pncad::topo::ValidationError::NegativeVolume {
-            solid: pncad::topo::SolidKey::default(),
-        }],
-    };
-    carries(&not_at_rest, &["reason", "inner_variant"]);
-    assert_eq!(
-        check_payload(&not_at_rest).inner_variant,
-        Some(crate::tags::validation_error_tag(
-            &pncad::topo::ValidationError::NegativeVolume {
-                solid: pncad::topo::SolidKey::default(),
-            }
-        ))
     );
     // An unproven coincidence: its two words and the residual's
     // sentence; the cells cross on the Python value, not the payload.

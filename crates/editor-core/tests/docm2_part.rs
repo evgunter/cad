@@ -95,7 +95,7 @@ fn lift(r: &mut Recorder, input: impl Into<Operand>, dz: f64) -> RecipeNodeId {
 /// the Arc it holds.
 fn body_arc(ev: &Evaluation<f64>, id: RecipeNodeId) -> &Arc<topo::AtRestBody<f64>> {
     match &ev.value(id).expect("a value").payload {
-        ValuePayload::Body(b) => b.holding().arc(),
+        ValuePayload::Body(b) => b.finished(),
         other => panic!("node {} is a {}, not a body", id.0, other.kind_name()),
     }
 }
@@ -115,7 +115,7 @@ fn sides(
         panic!("a split value");
     };
     let body = |s: &SplitSide<f64>| match s {
-        SplitSide::Body(b) => Arc::clone(b.holding().arc()),
+        SplitSide::Body(b) => Arc::clone(b.finished()),
         SplitSide::Empty => panic!("both halves carry material"),
     };
     (body(above), body(below))
@@ -126,7 +126,7 @@ fn instances(ev: &Evaluation<f64>, pattern: RecipeNodeId) -> Vec<Arc<topo::AtRes
     let v = crate::fixture::gathered(ev, pattern);
     crate::fixture::every_body(&v)
         .into_iter()
-        .map(|b| Arc::clone(b.holding().arc()))
+        .map(|b| Arc::clone(b.finished()))
         .collect()
 }
 

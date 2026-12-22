@@ -140,14 +140,11 @@ fn at_f64(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Result<Built, String>
         return Err(why);
     }
     let value = framed(&ev, id, port);
-    let finished = value
-        .holding()
-        .finished(Tol::witness())
-        .unwrap_or_else(|e| panic!("{id:?}'s body finishes: {e:?}"));
+    let finished = value.finished();
     Ok(Built {
         solids: value.body().solids().count(),
         volume: topo::test_support::pinned_volume("the value", &finished, Tol::witness()).volume,
-        records: value.holding().records().clone(),
+        records: value.records().clone(),
     })
 }
 

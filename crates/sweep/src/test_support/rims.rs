@@ -32,7 +32,7 @@ use core::ops::{Deref, DerefMut};
 use geom_core::{Decide, Real};
 use profile::CanonicalStructure;
 use topo::boolean::{BooleanNaming, OperandKeys};
-use topo::{Body, EdgeKey, FaceKey, FinishedBody as _, LeafBody as _};
+use topo::{Body, EdgeKey, FaceKey, FinishedBody as _};
 
 use crate::SideWall;
 

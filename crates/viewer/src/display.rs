@@ -1265,9 +1265,7 @@ fn box_check(
                 if !Frame::from_affine(drawn_at).is_finite() {
                     return Err(BoxRefusal::NonFinite);
                 }
-                framed
-                    .holding()
-                    .asked_at(&rigid_of(&drawn_at), tol)
+                pncad::topo::FinishedBody::asked_at(&**framed.finished(), &rigid_of(&drawn_at), tol)
                     .map_err(|refused| match refused {
                         pncad::topo::MoveError::NotFinished(findings) => BoxRefusal::Past(findings),
                         map @ pncad::topo::MoveError::Map(_) => {

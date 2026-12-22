@@ -582,10 +582,7 @@ fn a_tangency_recorded_over_a_merged_face_confirms_at_tier_3_prime() {
         let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
             panic!("{what}: not a boolean body");
         };
-        let finished = body
-            .holding()
-            .finished(Tol::witness())
-            .unwrap_or_else(|e| panic!("{what}: a union's body is finished: {e:?}"));
+        let finished = body.finished();
         assert_eq!(finished.bar(), bar, "{what}");
     }
 }
@@ -654,10 +651,7 @@ fn confirmed_at_tier_3_prime(doc: ProfileDoc, what: &str, members: &[RecipeNodeI
     let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
         panic!("{what}: not a boolean body");
     };
-    let finished = body
-        .holding()
-        .finished(Tol::witness())
-        .unwrap_or_else(|e| panic!("{what}: a union's body is finished: {e:?}"));
+    let finished = body.finished();
     assert_eq!(finished.bar(), topo::Bar::Tier3Prime, "{what}");
 }
 
@@ -836,10 +830,7 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
             panic!("{what}: not a boolean body");
         };
         assert_eq!(body.body().solids().count(), 2, "{what}: two solids");
-        let bar = body
-            .holding()
-            .finished(Tol::witness())
-            .unwrap_or_else(|e| panic!("{what}: the union's body is finished: {e:?}"))
+        let bar = body.finished()
             .bar();
         assert_eq!(bar, topo::Bar::Tier3Prime, "{what}: the census confirms");
         let finished = topo::test_support::finished(

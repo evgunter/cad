@@ -21,7 +21,6 @@ use geom_core::{
 };
 use sweep::test_support::{pinned_square, rigid_places, turn_about};
 use topo::Body;
-use topo::LeafBody as _;
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
 
 /// The scalars the rows run at.

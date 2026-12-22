@@ -12,17 +12,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::sync::Arc;
-
 use geom_core::{Band, Bounds, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 
 type Boxed = Sym<Interval>;
 
-/// The slab's leaf, as the extrude door hands it on, over a depth in
-/// `[lo, hi]`.
-fn slab_leaf(lo: f64, hi: f64, tol: Tol) -> topo::Replay<Boxed> {
+/// The slab as the extrude door finishes it, over a depth in `[lo, hi]`.
+fn slab(lo: f64, hi: f64, tol: Tol) -> topo::AtRestBody<Boxed> {
     let at = |x: f64, y: f64| Point2::new(Boxed::from_f64(x), Boxed::from_f64(y));
     let square = RawLoop::new([
         (at(0.0, 0.0), Segment::Line),
@@ -48,21 +45,21 @@ fn slab_leaf(lo: f64, hi: f64, tol: Tol) -> topo::Replay<Boxed> {
         .body
 }
 
-/// Runs `read` on the slab's leaf under a symbolic session.
-fn over_slab<R>(lo: f64, hi: f64, read: impl FnOnce(topo::Replay<Boxed>, Tol, Band) -> R) -> R {
+/// Runs `read` on the slab under a symbolic session.
+fn over_slab<R>(lo: f64, hi: f64, read: impl FnOnce(topo::AtRestBody<Boxed>, Band) -> R) -> R {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let budget = SymBudget {
         max_terms: 64,
         max_degree: 8,
     };
-    geom_core::sym::with_session(budget, || read(slab_leaf(lo, hi, tol), tol, band)).0
+    geom_core::sym::with_session(budget, || read(slab(lo, hi, tol), band)).0
 }
 
 /// What the ray aimed at the slab's bottom cap reads, alone.
 fn bottom_cap_ray(lo: f64, hi: f64) -> String {
-    over_slab(lo, hi, |leaf, _, band| {
-        let body = leaf.into_body();
+    over_slab(lo, hi, |slab, band| {
+        let body = slab.into_body();
         let bottom = body
             .faces()
             .map(|(face, _)| face)
@@ -83,20 +80,18 @@ fn bottom_cap_ray(lo: f64, hi: f64) -> String {
 }
 
 /// **A slab whose depth is a box a twentieth of it wide reads its side
-/// by its rays, and its taker finishes it**: the extrude door's leaf at
-/// the symbolic box scalar, depth `1 ± 0.025`, read by the side reader's
-/// rays alone (no volume), and taken through tier 3. The plane normals
+/// by its rays, and its door finishes it**: the extrude door at the
+/// symbolic box scalar, depth `1 ± 0.025`, whose slab is read by the side
+/// reader's rays alone (no volume). The plane normals
 /// are the extrude's own. Red against a ray rebuilt from a start point
 /// derived from its aim: every ray is then set aside at this width and
 /// the reading falls to the volume.
 #[test]
-fn a_boxed_slab_reads_its_side_by_its_rays_and_is_taken() {
-    let (rays, taken) = over_slab(0.975, 1.025, |leaf, tol, band| {
-        let rays = topo::test_support::aimed_rays(&leaf.clone().into_body(), band);
-        (rays, topo::take::<Boxed>(&Arc::new(leaf), tol).map(|_| ()))
+fn a_boxed_slab_reads_its_side_by_its_rays_and_finishes() {
+    let rays = over_slab(0.975, 1.025, |slab, band| {
+        topo::test_support::aimed_rays(&slab.into_body(), band)
     });
     assert_eq!(rays, ["Ok(Side(Out))"], "the slab's rays read its side");
-    taken.unwrap_or_else(|e| panic!("the taker finishes the slab: {e}"));
 }
 
 /// **A ray whose exit moves from one face to its neighbour across the
@@ -129,8 +124,8 @@ fn a_ray_whose_exit_moves_across_an_edge_over_the_box_is_set_aside() {
 /// What a ray aimed straight down at the middle of the slab's top edge
 /// over `x = x_edge` reads, the edge taken at depth 1.
 fn top_edge_ray(x_edge: f64, lo: f64, hi: f64) -> String {
-    over_slab(lo, hi, |leaf, _, band| {
-        let body = leaf.into_body();
+    over_slab(lo, hi, |slab, band| {
+        let body = slab.into_body();
         let face = body.faces().next().expect("the slab has faces").0;
         let c = Boxed::from_f64;
         let aim = geom_core::Point3::new(c(x_edge), c(0.5), c(1.0));

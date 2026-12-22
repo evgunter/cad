@@ -14,7 +14,7 @@ use profile::test_support::bulge_loop;
 use sweep::test_support::stacked_at;
 use topo::construction::Construct;
 use topo::construction::FaceSurface;
-use topo::{AtRestPolicy, Body, FaceKey, HalfEdgeKey, LeafBody as _, Pcurve, PcurveMintError};
+use topo::{AtRestPolicy, Body, FaceKey, FinishedBody as _, HalfEdgeKey, Pcurve, PcurveMintError};
 
 pub fn tol() -> Tol {
     Tol::witness()

@@ -190,11 +190,9 @@ impl ExtrudeSide {
 /// and downstream passes (tessellation, mass properties) address it by.
 #[derive(Debug)]
 pub struct Extruded<T: topo::AtRestPolicy> {
-    /// The built body, the door's leaf ([`topo::AtRestPolicy::leaf`]):
-    /// finished at `f64` and `Probe`, tier 2 alone at the box scalars,
-    /// where the consumer that takes a finished body finishes it. A body
-    /// the leaf refuses refuses the door ([`ExtrudeError::NotFinished`]).
-    pub body: T::Leaf,
+    /// The built body, finished ([`topo::AtRestPolicy::finish`]). A body
+    /// the finish refuses refuses the door ([`ExtrudeError::NotFinished`]).
+    pub body: T::Finished,
     /// The solid.
     pub solid: SolidKey,
     /// Its single shell.
@@ -1030,11 +1028,8 @@ fn rim_refused(
 /// is classified against the plane normal per the crate docs' direction
 /// conventions. The door runs its operators under one surgery scope
 /// (`topo::surgery`), so tier 1 is not re-derived per operator, and ends
-/// in its
-/// scalar's leaf ([`topo::AtRestPolicy::leaf`]): on success the body is
-/// the scalar's leaf, finished at `f64` and `Probe` and tier 2 alone at
-/// the box scalars, and a body the leaf refuses (a measured case at
-/// `f64`: a near-flat arc side on a tilted plane, where check 7 cannot
+/// in its scalar's finish ([`topo::AtRestPolicy::finish`]): a body it
+/// refuses (a measured case at `f64`: a near-flat arc side on a tilted plane, where check 7 cannot
 /// integrate the cap) is [`ExtrudeError::NotFinished`].
 ///
 /// # Errors
@@ -1224,7 +1219,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
 
     body.close_already_checked();
     Ok(Extruded {
-        body: T::leaf(topo::Built::of(built), ctx.tol)
+        body: T::finish(topo::Built::of(built), ctx.tol)
             .map_err(|findings| ExtrudeError::NotFinished { findings })?,
         solid: seed.solid,
         shell: seed.shell,

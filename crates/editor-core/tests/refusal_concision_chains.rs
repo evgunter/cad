@@ -711,7 +711,7 @@ test_utils::f6_variants! {
         Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
-        NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
+        NotFinished, PastSessionBox, MemberOutOfRange, MemberRefused, TwoBinders,
         YieldsNothing,
         IndexCount, IndexCountOutOfRange, NoSuchPiece, PieceShape,
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
@@ -1217,7 +1217,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             welded(levels)
         }
         NodeErrorKind::Boolean { .. } => Forward::Unwelded(UNWELDED_BOOLEAN),
-        NodeErrorKind::NotFinished { .. } | NodeErrorKind::UnfinishedLeaf { .. } => {
+        NodeErrorKind::NotFinished { .. } => {
             Forward::RenderedIn("crates/editor-core/tests/refusal_concision_at_rest.rs")
         }
         NodeErrorKind::PoseRead { .. }
@@ -1858,30 +1858,6 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                     placement: RecipeNodeId::new(0, tagged(2)),
                 },
                 found: topo::BoxFinding::Unshown(past_walls()),
-            },
-        ),
-        row(
-            "UnfinishedLeaf/read into another's frame",
-            NodeErrorKind::UnfinishedLeaf {
-                input: RecipeNodeId::new(0, tagged(3)),
-                into: Some(RecipeNodeId::new(0, tagged(4))),
-                findings: topo::NotFinished::for_tests(vec![
-                    topo::ValidationError::NegativeVolume {
-                        solid: topo::SolidKey::default(),
-                    },
-                ]),
-            },
-        ),
-        row(
-            "UnfinishedLeaf/NegativeVolume",
-            NodeErrorKind::UnfinishedLeaf {
-                input: RecipeNodeId::new(0, tagged(3)),
-                into: None,
-                findings: topo::NotFinished::for_tests(vec![
-                    topo::ValidationError::NegativeVolume {
-                        solid: topo::SolidKey::default(),
-                    },
-                ]),
             },
         ),
         row(

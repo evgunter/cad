@@ -365,7 +365,6 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
         CheckEvidence::Connectedness { .. }
         | CheckEvidence::Escalated { .. }
         | CheckEvidence::Unsupported { .. }
-        | CheckEvidence::NotAtRest { .. }
         | CheckEvidence::StaleExpectation { .. }
         | CheckEvidence::UnprovenCoincidence { .. }
         | CheckEvidence::Interference { .. }
@@ -578,7 +577,6 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::WrongOperand { .. }
         | K::EmptyOperand { .. }
         | K::NotFinished { .. }
-        | K::UnfinishedLeaf { .. }
         | K::MemberOutOfRange { .. }
         | K::TwoBinders { .. }
         | K::YieldsNothing { .. }

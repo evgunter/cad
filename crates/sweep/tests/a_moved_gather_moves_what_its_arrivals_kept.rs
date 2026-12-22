@@ -1,11 +1,10 @@
 //! **A moved `⊔` moves what its arrivals kept** (`topo::finish::moved_kept`,
-//! the one door every mover of a kept verdict goes through). A `⊔`'s
-//! box-scalar replay holds its arrivals' kept verdicts for its taker
-//! (`Replay::assembled`); a move of the replay moves them with its body,
-//! so its taker carries them over the moved body in the moved frame.
+//! the one door every mover of a kept verdict goes through). A `⊔`'s gate
+//! carries its arrivals' kept verdicts, and a move of the finished `⊔`
+//! moves them with its body.
 //! Measured on a body with tied vertices (a plane tangent to a hole's
 //! wall), whose ties hold directions, and under a turn and a mirror (whose
-//! ties' sides swap to their mates): the ties on the taken body against the
+//! ties' sides swap to their mates): the ties on the moved `⊔` against the
 //! same arrival moved as a finished body. Found by PR 7723's re-review
 //! (its probe `review_gather_carries_r2_moved_replay.rs`, red at
 //! `fd79522365`).
@@ -14,10 +13,9 @@
 use geom_core::{Bounds, Point2, Point3, RigidMotion, Tol, UnitVec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop};
-use std::sync::Arc;
 use sweep::test_support::{brick, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::{AtRestBody, AtRestPolicy, FinishedBody, Isometry, LeafBody};
+use topo::{AtRestBody, AtRestPolicy, FinishedBody, Isometry};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -67,7 +65,6 @@ fn tied<T: AtRestPolicy<Finished = AtRestBody<T>> + geom_core::Decide + Bounds>(
     )
     .unwrap()
     .body;
-    let plate = fin::<T>(LeafBody::into_body(plate), "the plate");
     let cutter = fin::<T>(
         brick::<T>((1.0, 4.0), (-4.0, 4.0), (-1.0, 2.0), tol()),
         "the cutter",
@@ -106,8 +103,7 @@ fn ties<T: AtRestPolicy<Finished = AtRestBody<T>> + Bounds>(body: &AtRestBody<T>
     out
 }
 
-/// The `⊔` of `arrival` alone, as its scalar's leaf, moved by `iso` and
-/// taken, against `arrival` moved by `iso` as a finished body.
+/// The `⊔` of `arrival` alone, moved by `iso`, against `arrival` moved by `iso` as a finished body.
 fn moved_gather_against_moved_arrival<
     T: AtRestPolicy<Finished = AtRestBody<T>> + geom_core::Decide + Bounds,
 >(
@@ -119,13 +115,12 @@ fn moved_gather_against_moved_arrival<
         .graft_finished(arrival, None, tol())
         .expect("the arrival grafts");
     assert!(assembled.carries_its_arrivals());
-    let leaf = T::leaf_assembled(assembled, tol())
-        .expect("the `⊔`'s leaf")
-        .into_leaf();
-    let moved = LeafBody::moved_by(&*leaf, iso, tol()).expect("the leaf moves");
-    let taken = topo::take::<T>(&Arc::new(moved), tol()).expect("the moved leaf is taken");
+    let gathered = topo::finish_assembled(assembled, tol())
+        .expect("the `⊔` finishes")
+        .body;
+    let moved = FinishedBody::moved_by(&gathered, iso, tol()).expect("the `⊔` moves");
     let control = FinishedBody::moved_by(arrival, iso, tol()).expect("the arrival moves");
-    let (got, want) = (ties(&taken), ties(&control));
+    let (got, want) = (ties(&moved), ties(&control));
     (got, want)
 }
 
@@ -145,8 +140,7 @@ fn isometries<T: geom_core::Decide>() -> Vec<(&'static str, Isometry<T>)> {
     ]
 }
 
-/// At `f64` the `⊔` is finished at its door and its move finishes the
-/// image again: the moved `⊔`'s ties are the moved arrival's.
+/// At `f64` the moved `⊔`'s ties are the moved arrival's.
 #[test]
 fn at_f64_a_moved_gathers_ties_are_the_moved_arrivals() {
     let arrival = tied::<f64>();
@@ -157,9 +151,7 @@ fn at_f64_a_moved_gathers_ties_are_the_moved_arrivals() {
     }
 }
 
-/// At plain `Interval` (a point box) the `⊔` is a replay holding its
-/// arrival's kept verdict; moved, then taken, its gate carries that
-/// verdict over the moved body.
+/// At plain `Interval` (a point box) too.
 #[test]
 fn at_interval_a_moved_and_a_mirrored_gathers_ties_are_the_moved_arrivals() {
     let arrival = tied::<geom_core::Interval>();
@@ -168,7 +160,7 @@ fn at_interval_a_moved_and_a_mirrored_gathers_ties_are_the_moved_arrivals() {
         let (got, want) = moved_gather_against_moved_arrival(&arrival, &iso);
         assert_eq!(
             got, want,
-            "Interval, {what}: the taken `⊔`'s ties are the moved arrival's"
+            "Interval, {what}: the moved `⊔`'s ties are the moved arrival's"
         );
     }
 }

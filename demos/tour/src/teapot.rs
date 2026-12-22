@@ -1138,7 +1138,7 @@ fn finished_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> AtRestBody<f
         .value(id)
         .unwrap_or_else(|| panic!("node {id:?} evaluated to a body, got {}", describe(ev, id)));
     match value.payload.one_body() {
-        Some(Some(b)) => crate::world::in_its_space(b, tol).at_f64().clone(),
+        Some(Some(b)) => std::sync::Arc::unwrap_or_clone(crate::world::in_its_space(b, tol)),
         _ => panic!("expected a body, got {:?}", value.payload),
     }
 }
@@ -1146,7 +1146,7 @@ fn finished_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> AtRestBody<f
 /// The contact records the body a node evaluated to holds.
 fn records_at(ev: &Evaluation<f64>, id: RecipeNodeId) -> pncad::topo::ContactRecords {
     match ev.value(id).map(|v| v.payload.one_body()) {
-        Some(Some(Some(b))) => b.holding().records().clone(),
+        Some(Some(Some(b))) => b.records().clone(),
         _ => panic!("node {id:?} evaluated to a body, got {}", describe(ev, id)),
     }
 }

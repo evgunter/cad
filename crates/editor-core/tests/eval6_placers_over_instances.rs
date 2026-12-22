@@ -293,7 +293,7 @@ fn a_two_index_read_picks_its_member() {
             panic!("a member read is a body")
         };
         assert!(
-            Arc::ptr_eq(picked.holding().arc(), bodies[k].holding().arc())
+            Arc::ptr_eq(picked.finished(), bodies[k].finished())
                 && matches!(picked.relative(bodies[k]), Ok(None)),
             "outer[{i}, {j}] is member body {k} itself, in its frame"
         );

@@ -1,17 +1,14 @@
-//! **Every taker of a `⊔` holds the witness's record, at every lane,
-//! in shapes beyond one union** (review of `boxfinish/gather-taker-census`).
+//! **A `⊔` and every node over it hold the witness's record, at every
+//! lane, in shapes beyond one union** (review of
+//! `boxfinish/gather-taker-census`).
 //!
-//! The `⊔`'s gate runs once per value at the box scalars
-//! (`topo::Replay`'s gate run) and each taker relogs its record. These
-//! shapes take one `⊔` by different verbs (a union of it alone, a union
-//! of it with another body, a subtract from it, an intersect of it
-//! alone), nest it in another `⊔`, and move it; each taker's record at
-//! `Interval` and `Sym<Interval>` must be the one the same taker holds
-//! at `f64`.
+//! The `⊔`'s gate runs at its own door. These shapes take one `⊔` by
+//! different verbs (a union of it alone, a union of it with another
+//! body, a subtract from it, an intersect of it alone), nest it in
+//! another `⊔`, and move it; each node's record at `Interval` and
+//! `Sym<Interval>` must be the one the same node holds at `f64`.
 //!
-//! Red under: a box scalar's `take` that does not relog the run's
-//! record; and one that relogs it only at the first take of a value
-//! (every later taker then holds no census).
+//! Red under a lane whose move, or whose taker, finishes the body again.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -94,9 +91,9 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
         .expect("the node holds a record")
 }
 
-/// Each of `takers` holds at `Interval` and at `Sym<Interval>` the
+/// Each of `nodes` holds at `Interval` and at `Sym<Interval>` the
 /// record it holds at `f64`.
-fn takers_hold_the_witness(shape: &str, doc: &ProfileDoc, takers: &[RecipeNodeId]) {
+fn each_holds_the_witness(shape: &str, doc: &ProfileDoc, nodes: &[RecipeNodeId]) {
     let tol = Tol::witness();
     let o = EvalOptions::default();
     let witness: Evaluation<f64> = evaluate(doc, None, &CancelToken::new(), &o, tol);
@@ -104,24 +101,24 @@ fn takers_hold_the_witness(shape: &str, doc: &ProfileDoc, takers: &[RecipeNodeId
     let budget = DriveConfig::default().symbolic.budget();
     let (symbolic, _) = geom_core::sym::with_session(budget, || {
         let ev: Evaluation<Sym<Interval>> = evaluate(doc, None, &CancelToken::new(), &o, tol);
-        takers.iter().map(|&t| record(&ev, t)).collect::<Vec<_>>()
+        nodes.iter().map(|&t| record(&ev, t)).collect::<Vec<_>>()
     });
-    for (k, &taker) in takers.iter().enumerate() {
-        let expected = record(&witness, taker);
+    for (k, &node) in nodes.iter().enumerate() {
+        let expected = record(&witness, node);
         assert_eq!(
-            record(&interval, taker),
+            record(&interval, node),
             expected,
-            "{shape}: Interval: taker {k} holds the witness's record"
+            "{shape}: Interval: node {k} holds the witness's record"
         );
         assert_eq!(
             symbolic[k], expected,
-            "{shape}: Sym<Interval>: taker {k} holds the witness's record"
+            "{shape}: Sym<Interval>: node {k} holds the witness's record"
         );
     }
 }
 
 #[test]
-fn every_taker_of_a_gather_holds_the_witness_record_in_every_shape() {
+fn a_gather_and_every_node_over_it_hold_the_witness_record_in_every_shape() {
     let (mut r, g, c) = base(0.01);
     let t1 = r.insert(Node::Union {
         members: Bodies::spelled(vec![g.into()]),
@@ -136,7 +133,7 @@ fn every_taker_of_a_gather_holds_the_witness_record_in_every_shape() {
     let t4 = r.insert(Node::Intersect {
         members: Bodies::spelled(vec![g.into()]),
     });
-    takers_hold_the_witness("four verbs", &r.doc, &[t1, t2, t3, t4]);
+    each_holds_the_witness("four verbs", &r.doc, &[g, t1, t2, t3, t4]);
 
     let (mut r, g, c) = base(0.01);
     let outer = r.insert(Node::Assemble {
@@ -148,7 +145,7 @@ fn every_taker_of_a_gather_holds_the_witness_record_in_every_shape() {
     let t2 = r.insert(Node::Union {
         members: Bodies::spelled(vec![g.into()]),
     });
-    takers_hold_the_witness("nested", &r.doc, &[t1, t2]);
+    each_holds_the_witness("nested", &r.doc, &[g, outer, t1, t2]);
 
     let (mut r, g, _) = base(0.01);
     let moved = r.in_world_by(g, fixture::turned_to([0.0, 0.2, 0.0], &[]));
@@ -158,5 +155,5 @@ fn every_taker_of_a_gather_holds_the_witness_record_in_every_shape() {
     let t2 = r.insert(Node::Union {
         members: Bodies::spelled(vec![g.into()]),
     });
-    takers_hold_the_witness("moved", &r.doc, &[t1, t2]);
+    each_holds_the_witness("moved", &r.doc, &[g, moved, t1, t2]);
 }

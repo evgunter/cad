@@ -201,8 +201,7 @@ fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u6
 /// 214/56 (270/0). `line_span` held, and every one the algebra took
 /// before it still takes.
 ///
-/// **ONEHOME, a move carries its verdict** (`topo::FinishedBody::moved`,
-/// `Held::moved`): the cut reads each hole into the plate's frame as the
+/// **ONEHOME, a move carries its verdict** (`topo::FinishedBody::moved`): the cut reads each hole into the plate's frame as the
 /// hole's body moved, its certificates and rows carried, so the rims are
 /// certified once, where each hole is built, and not again in the plate's
 /// frame. Every count returns to its value before FORK-REST:
@@ -427,7 +426,7 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
 /// hole into the plate's frame: `pcurve_envelope` 32 -> 24, still every
 /// one a theorem, and the walk's branches 68 -> 51.
 ///
-/// ONEHOME (a move carries its verdict, `Held::moved`): the cut reads
+/// ONEHOME (a move carries its verdict, `topo::FinishedBody::moved`): the cut reads
 /// each hole moved with its rows carried, so no walked row is derived
 /// again: `pcurve_envelope` 24 -> 16, every one a theorem, and the walk's
 /// branches 51 -> 34.

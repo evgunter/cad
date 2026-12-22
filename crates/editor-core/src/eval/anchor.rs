@@ -469,7 +469,7 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> ProfileValue<T> {
     /// space past the session box ([`super::Framed::asked_where_it_stands`]).
     pub(crate) fn framed(
         &self,
-        body: std::sync::Arc<T::Leaf>,
+        body: std::sync::Arc<T::Finished>,
         sweep: crate::RecipeNodeId,
         tol: geom_core::Tol,
     ) -> Result<super::Framed<T>, super::NodeErrorKind> {
@@ -479,10 +479,10 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> ProfileValue<T> {
                 let stood = super::StoodBy::ProfileFrame {
                     datum: self.frame_datum,
                 };
-                super::Framed::in_frame_leaf(body, drawn.carry(reach, tol)?)
+                super::Framed::in_frame(body, drawn.carry(reach, tol)?)
                     .asked_where_it_stands(stood, tol)
             }
-            None => Ok(super::Framed::own_leaf(body)),
+            None => Ok(super::Framed::own(body)),
         }
     }
 
@@ -497,7 +497,7 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> ProfileValue<T> {
     /// composition's overflow.
     pub(crate) fn lifted(
         &self,
-        body: std::sync::Arc<T::Leaf>,
+        body: std::sync::Arc<T::Finished>,
         by: T,
         sweep: crate::RecipeNodeId,
         tol: geom_core::Tol,
@@ -519,7 +519,7 @@ impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> ProfileValue<T> {
             }
             None => lift,
         };
-        Ok(super::Framed::in_frame_leaf(
+        Ok(super::Framed::in_frame(
             body,
             super::Frame::Map(std::sync::Arc::new(map)),
         ))

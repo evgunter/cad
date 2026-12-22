@@ -87,13 +87,9 @@ impl Vessel {
             origin: Point2::new(0.0, 0.0).map(T::from_f64),
             dir: Vec2::new(0.0, 1.0).map(T::from_f64),
         };
-        sweep::test_support::taken::<T>(
-            revolve(&profile, axis, Revolution::Full, tol())
+        revolve(&profile, axis, Revolution::Full, tol())
                 .unwrap()
-                .body,
-            tol(),
-        )
-        .expect("the vessel is a finished body")
+                .body
     }
 
     fn hollowed<T: Scalar>(self) -> Result<topo::AtRestBody<T>, topo::ShellError<T>> {

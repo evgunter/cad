@@ -1,17 +1,8 @@
-//! **The box-scalar switch keeps the drive's two lanes logging alike**
-//! (`topo::AtRestPolicy::leaf`, `docs/predicate-dimension-audit.md`
-//! F34; PR 6371's first review, M1 and M2).
-//!
-//! At the box scalars a sweep door's leaf is tier 2 alone, and the
-//! consumer that takes a finished body runs tier 3 there, logged. At
-//! `f64` the leaf is finished where it is built, its finish's decisions
-//! held off that node's log and relogged by the taker. So both lanes
-//! log tier 3 at the taker, once, and a box leaf's verdict vector is the
-//! witness's: these rows certify in one leaf.
-//!
-//! The connectedness check takes each placement's body the same way,
-//! and a body that does not finish at a box scalar is that output's
-//! finding (`CheckEvidence::NotAtRest`); the walk goes on.
+//! **A drive's two lanes log a sweep's finish alike**: every sweep door
+//! finishes its own body, at `f64` and at the box scalars, and logs that
+//! finish at its own node, so a box leaf's verdict vector is the
+//! witness's: these rows certify in one leaf (PR 6371's first review,
+//! M1 and M2).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -21,7 +12,7 @@ use crate::m10_3_driver_interval::{param, uniform, unit_square};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_MAX_DEPTH, DriveConfig, drive};
 use editor_core::{
-    Bodies, CancelToken, CheckEvidence, ChecksConfig, Dimension, DocEdit, EvalOptions, Evaluation,
+    Bodies, CancelToken, ChecksConfig, Dimension, DocEdit, EvalOptions, Evaluation,
     FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, VarName,
     evaluate, run_checks,
 };
@@ -79,10 +70,10 @@ fn certified(doc: &ProfileDoc) -> usize {
 }
 
 /// **The reviewer's probe**: a slab of depth `1 ± half` under a
-/// one-member union, so its leaf feeds a taker. It certifies in one
-/// leaf at both half-widths; a lane that logged tier 3 at the taker on
-/// one side only would refuse `FlipCrossing` (`bool_ring_run_winding`
-/// and the battery's rows diverging).
+/// one-member union. It certifies in one leaf at both half-widths; a lane
+/// that logged tier 3 at another node than its witness would refuse
+/// `FlipCrossing` (`bool_ring_run_winding` and the battery's rows
+/// diverging).
 #[test]
 fn a_slab_under_a_union_certifies_in_one_leaf() {
     for half in [1e-6, 1e-9] {
@@ -96,10 +87,9 @@ fn a_slab_under_a_union_certifies_in_one_leaf() {
     }
 }
 
-/// **A sweep read through a placement, then taken**: the slab, a copy
-/// of it slid clear along x, and the union of the two. The union reads
-/// the copy through the placement's map (`Framed::read_in`, ending in
-/// the scalar's leaf) and takes both; the two lanes log the take alike.
+/// **A sweep read through a placement**: the slab, a copy of it slid
+/// clear along x, and the union of the two, which places the copy in its
+/// computing frame. The two lanes log the move alike.
 #[test]
 fn a_slab_placed_then_unioned_certifies_in_one_leaf() {
     for half in [1e-6, 1e-9] {
@@ -118,13 +108,13 @@ fn a_slab_placed_then_unioned_certifies_in_one_leaf() {
     }
 }
 
-/// **A boxed loft's placements finish at the connectedness walk's take.**
-/// At `Sym<Interval>` a loft over NURBS walls is a tier-2 leaf, and the shell
-/// door's take runs tier 3 on it. Its wall rims read their chart ends as
-/// their mints placed them, so check 7's rectangle certificate takes every
-/// wall and neither placement is a `NotAtRest` finding.
+/// **A boxed loft finishes at its door**: at `Sym<Interval>` a loft over
+/// NURBS walls runs tier 3 where it is built. Its wall rims read their
+/// chart ends as their mints placed them, so check 7's rectangle
+/// certificate takes every wall, and the connectedness walk counts both
+/// its placements' components without a finding.
 #[test]
-fn a_boxed_lofts_placements_finish_at_the_walks_take() {
+fn a_boxed_loft_finishes_at_its_door_and_its_placements_are_counted() {
     use editor_core::analysis::BoxAxis;
     let (doc, loft) = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
     let (doc, first) = crate::fixture::place(doc, loft);
@@ -154,7 +144,7 @@ fn placements_body(
         evaluate(doc, None, &CancelToken::new(), opts, Tol::witness());
     assert!(
         ev.node_error(loft).is_none(),
-        "the loft's leaf builds: {:?}",
+        "the loft builds: {:?}",
         ev.node_error(loft)
     );
     // The residents that read the gathered product refuse the run as a
@@ -184,10 +174,8 @@ fn placements_body(
             .map(|f| &f.evidence)
             .collect();
         assert!(
-            !findings
-                .iter()
-                .any(|e| matches!(e, CheckEvidence::NotAtRest { .. })),
-            "no placement of the loft is a NotAtRest finding: {findings:?}"
+            findings.is_empty(),
+            "the walk reads the loft's placement whole: {findings:?}"
         );
     }
 }
@@ -224,8 +212,8 @@ fn review_probe_6371_union_after_a_box_extrude() {
 }
 
 /// **A union of a placed block and a placed boxed loft evaluates** at
-/// `Sym<Interval>`: the union takes each member, and both finish, the loft's
-/// walls reading their rims' chart ends as their mints placed them.
+/// `Sym<Interval>`: both members finish at their doors, the loft's walls
+/// reading their rims' chart ends as their mints placed them.
 #[test]
 fn a_union_of_a_block_and_a_boxed_loft_evaluates() {
     use editor_core::analysis::BoxAxis;

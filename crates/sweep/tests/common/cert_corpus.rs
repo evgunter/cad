@@ -23,7 +23,7 @@ use geom_core::{Point2, Point3, Real, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
-use topo::LeafBody as _;
+use topo::FinishedBody as _;
 use topo::construction::Construct;
 use topo::{Body, SplitPart, split};
 
@@ -91,8 +91,7 @@ pub fn corpus<T: topo::AtRestPolicy>() -> Vec<(String, Body<T>)> {
         geom_core::Tol::witness(),
     );
     let res = split(
-        &sweep::test_support::taken::<T>(cyl.clone(), tol)
-            .expect("the cylinder is a finished body"),
+        &cyl.clone(),
         &plane,
         tol,
     )

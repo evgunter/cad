@@ -85,7 +85,7 @@ fn hemisphere<T: Decide + AtRestPolicy>() -> Body<T> {
         origin: Point2::new(f(0.0), f(0.0)),
         dir: Vec2::new(f(0.0), f(1.0)),
     };
-    topo::LeafBody::into_body(
+    topo::FinishedBody::into_body(
         sweep::revolve(&profile, axis, sweep::Revolution::Full, tol)
             .unwrap()
             .body,

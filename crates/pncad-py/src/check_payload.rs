@@ -167,16 +167,6 @@ pub fn check_payload(evidence: &CheckEvidence) -> CheckEvidencePayload<'_> {
                 ..none
             }
         }
-        // The finish's first finding crosses as its own word and
-        // sentence, the way the shell door's refusal does.
-        CheckEvidence::NotAtRest { errors } => CheckEvidencePayload {
-            reason: errors
-                .first()
-                // reads-at: at_rest — the finish's finding, read at the at-rest gate
-                .map(|e| Cow::Owned(e.render(pncad::geom_brep::recourse::Reading::AtRest))),
-            inner_variant: errors.first().map(validation_error_tag),
-            ..none
-        },
         // The tag is the whole answer: the subject is what was not used.
         CheckEvidence::Unused { .. } => none,
         // The row's two words, the residual's sentence as the reason

@@ -32,7 +32,7 @@ use geom_core::{
     Affine3, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Real, Tol, Vec3,
 };
 use profile::{Profile, SketchPlane};
-use sweep::test_support::{brick, finished, taken};
+use sweep::test_support::{brick, finished};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::clearance::{Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal};
 use topo::{AtRestBody, Body};
@@ -81,7 +81,7 @@ fn ring<T: Scalar>(big_r: f64, r: f64) -> AtRestBody<T> {
     let ring = revolve(&profile, axis, Revolution::Full, tol())
         .unwrap()
         .body;
-    taken::<T>(ring, tol()).expect("the torus is a finished body")
+    ring
 }
 
 /// The one-face ring torus `(big_r, r)` about `y`: the one-segment
@@ -107,7 +107,7 @@ fn one_face_ring<T: Scalar>(big_r: f64, r: f64, phase: f64) -> AtRestBody<T> {
     let ring = revolve(&profile, axis, Revolution::Full, tol())
         .unwrap()
         .body;
-    taken::<T>(ring, tol()).expect("the one-face torus is a finished body")
+    ring
 }
 
 /// A box, at rest.

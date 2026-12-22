@@ -3264,10 +3264,6 @@ NOT_BOUND = {
     # the composing door export and the viewer's picture call, which
     # Python reaches through `export_step`.
     "Framed": INTERIOR,
-    # What a body value holds, a finished body or the box scalars' sweep
-    # leaf (the switch at `topo::AtRestPolicy::leaf`): Python reads it as
-    # the `Body` it derefs to, never as the enum.
-    "Held": INTERIOR,
     # What an evaluation holds for one pinned version, checked against
     # the pin (`Evaluation::held_version`): the viewer session's Save
     # copies a version the folder lacks from it. Python's write doors

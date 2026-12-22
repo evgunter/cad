@@ -40,9 +40,8 @@ use crate::node::RecipeNodeId;
 /// **What a sweep produced, read out of its bundle**: the body and the
 /// names emitted from the birth record.
 pub(crate) struct SweptOut<T: topo::AtRestPolicy> {
-    /// The swept body, moved out of the bundle: the door's leaf
-    /// ([`topo::AtRestPolicy::leaf`]).
-    pub(crate) body: T::Leaf,
+    /// The swept body, moved out of the bundle, finished.
+    pub(crate) body: T::Finished,
     /// The names, emitted before the bundle was taken apart.
     pub(crate) table: Arc<NameTable>,
 }

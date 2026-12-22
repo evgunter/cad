@@ -341,8 +341,7 @@ pub(crate) fn graft_solids_disjoint<T: geom_brep::ScalarLanes>(
     graft_staged(dst, Targets::Existing(dst_solids), src, Bridge::RemapKeys).map(|(map, _)| map)
 }
 
-/// **Why a placed source did not graft** ([`crate::Assembled::graft_finished`],
-/// [`crate::Assembled::graft_leaf`]).
+/// **Why a placed source did not graft** ([`crate::Assembled::graft_finished`]).
 #[derive(Debug)]
 pub enum PlacedGraftError {
     /// The source's data did not map through its motion, its image
@@ -1171,42 +1170,5 @@ mod placed_rows {
         same_bridge(&source, &placed_keys, &today_keys);
         assert!(!today_log.verdicts.is_empty(), "the move logs its box ask");
         assert_eq!(placed_log, today_log, "and the two logs are one");
-    }
-
-    /// **A placed leaf's ask is held off the log at `f64`**, as the
-    /// image's leaf finish a leaf's move runs there is
-    /// ([`crate::LeafBody::MOVE_LOGS_ITS_ASK`]); a refusal is logged
-    /// whatever it moves. *Breaks if* the door logs a leaf's ask, or
-    /// holds a refusal off the log.
-    #[test]
-    fn a_placed_leafs_ask_is_held_off_the_log_and_its_refusal_is_not() {
-        let tol = Tol::witness();
-        let (source, motion) = placed_source(tol);
-        let leaf = <f64 as crate::AtRestPolicy>::leaf(crate::Built::of(source), tol).unwrap();
-        let mut placed = crate::Assembled::<f64>::new();
-        let scope = geom_core::k_stats::Bracket::open();
-        placed.graft_leaf(&leaf, Some(motion), tol).unwrap();
-        assert_eq!(scope.finish(), geom_core::k_stats::Recorded::default());
-        let far = geom_core::RigidMotion::translation(geom_core::Vec3::new(2e3, 0.0, 0.0)).unwrap();
-        let scope = geom_core::k_stats::Bracket::open();
-        let refused = placed.graft_leaf(&leaf, Some(far), tol);
-        assert!(
-            matches!(
-                refused,
-                Err(crate::AssembleError::Graft(super::PlacedGraftError::Move(
-                    crate::MoveError::NotFinished(_)
-                )))
-            ),
-            "{:?}",
-            refused.map(drop)
-        );
-        assert!(
-            scope
-                .finish()
-                .verdicts
-                .iter()
-                .any(|v| v.predicate == crate::session_box::SESSION_BOX_REACH),
-            "the refusal is logged"
-        );
     }
 }

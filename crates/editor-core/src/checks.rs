@@ -334,15 +334,6 @@ pub enum CheckEvidence {
         /// The typed refusal from the shell door.
         source: ShellClassifyError,
     },
-    /// The subject is not a finished body: tier 3 refuses it where the
-    /// shell door takes it (at the box scalars, a sweep's leaf, the
-    /// switch at `topo::AtRestPolicy::leaf`), so its shells are not
-    /// classified and the component count is not read. A finding, never
-    /// a silent skip (F6), and the walk goes on to the other outputs.
-    NotAtRest {
-        /// The finish's findings on the subject, verbatim.
-        errors: Vec<topo::ValidationError>,
-    },
     /// An expectation with no subject: `expected_components` carries
     /// an entry at this `(placement, output_ix)` and no evaluated subject
     /// consumed it — the body vanished (a boolean may have consumed
@@ -683,26 +674,6 @@ impl SaidFinding<'_> {
                 // reads-at: build — the shell door's refusal, read at the build the check ran
                 source.render(geom_brep::recourse::Reading::Build)
             ),
-            CheckEvidence::NotAtRest { errors } => match errors.as_slice() {
-                [] => write!(
-                    f,
-                    "the component count is not read: the body does not pass validation"
-                ),
-                [first] => write!(
-                    f,
-                    "the component count is not read: the body does not pass validation: {}",
-                    // reads-at: at_rest — the at-rest gate's finding, read at its own door
-                    first.render(geom_brep::recourse::Reading::AtRest)
-                ),
-                [first, rest @ ..] => write!(
-                    f,
-                    "the component count is not read: the body does not pass validation: {} \
-                     (and {} more)",
-                    // reads-at: at_rest — the at-rest gate's finding, read at its own door
-                    first.render(geom_brep::recourse::Reading::AtRest),
-                    rest.len()
-                ),
-            },
             CheckEvidence::StaleExpectation { expected } => write!(
                 f,
                 "an expectation of {expected} component(s) has no subject: the body \
@@ -816,9 +787,7 @@ impl SaidFinding<'_> {
             // The story ends in the part's own recourse, in the part.
             CheckEvidence::CarriedInterference { .. }
             | CheckEvidence::CarriedCoincidence { .. } => told(""),
-            // The first finding's own sentence carries its recourse.
-            CheckEvidence::NotAtRest { .. }
-            | CheckEvidence::Escalated { .. }
+            CheckEvidence::Escalated { .. }
             | CheckEvidence::Unsupported { .. }
             | CheckEvidence::StaleExpectation { .. } => told(""),
             // The kernel's verdict, the gather's refusal and the part's
@@ -982,7 +951,6 @@ impl CheckFinding {
             CheckEvidence::Connectedness { .. }
             | CheckEvidence::Escalated { .. }
             | CheckEvidence::Unsupported { .. }
-            | CheckEvidence::NotAtRest { .. }
             | CheckEvidence::StaleExpectation { .. }
             | CheckEvidence::CarriedInterference { .. }
             | CheckEvidence::CarriedCoincidence { .. }
@@ -1986,27 +1954,7 @@ fn connectedness<P: crate::ProfilePayload, T: Decide + CertifiedBounds + topo::C
         };
         for (output_ix, body, _contacts, _rows) in sources {
             unconsumed.remove(&(placement, output_ix));
-            // The shell door takes a finished body: a box scalar's leaf
-            // is taken here (`Held::finished`), and one that does not
-            // finish is this output's finding; the walk goes on.
-            let finished = match body.holding().finished(tol) {
-                Ok(finished) => finished,
-                Err(findings) => {
-                    report.findings.push(CheckFinding {
-                        check: CheckId::Connectedness,
-                        subject: FindingSubject::Output {
-                            placement,
-                            output_ix,
-                        },
-                        evidence: CheckEvidence::NotAtRest {
-                            errors: findings.as_slice().to_vec(),
-                        },
-                        quiet: None,
-                    });
-                    continue;
-                }
-            };
-            match classify_shells(&*finished, tol) {
+            match classify_shells(&**body.finished(), tol) {
                 Ok(classes) => {
                     let outer = classes
                         .iter()

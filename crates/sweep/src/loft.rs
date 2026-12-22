@@ -160,11 +160,9 @@ use crate::swept::{
 /// Everything [`loft_body`]/[`sweep_body`] built, keyed — the
 /// [`crate::Extruded`] bundle one operation over.
 #[derive(Debug)]
-pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
-    /// The closed body, the door's leaf ([`topo::AtRestPolicy::leaf`]:
-    /// finished, tiers 1–3, at `f64` and `Probe`; tier 2 alone at the box
-    /// scalars, where the consumer finishes it); construction state (`Body<T>`) inside the builder. Tier 3
-    /// does not test embedding, and neither does this door, so a body
+pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Finished> {
+    /// The closed body, finished ([`topo::AtRestPolicy::finish`]);
+    /// construction state (`Body<T>`) inside the builder. Tier 3 does not test embedding, and neither does this door, so a body
     /// whose walls cross each other or a cap is not refused here.
     pub body: B,
     /// The solid.
@@ -246,13 +244,13 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
 }
 
 impl<T: topo::AtRestPolicy> Lofted<T, Body<T>> {
-    /// The built body as its scalar's leaf ([`topo::AtRestPolicy::leaf`]),
-    /// every key kept: the one end every loft door ends in.
+    /// The built body finished ([`topo::AtRestPolicy::finish`]), every
+    /// key kept: the one end every loft door ends in.
     ///
     /// # Errors
     ///
     /// [`LoftError::NotFinished`], every finding whole.
-    pub(crate) fn leaf(self, tol: Tol) -> Result<Lofted<T>, LoftError> {
+    pub(crate) fn finish(self, tol: Tol) -> Result<Lofted<T>, LoftError> {
         let Self {
             body,
             solid,
@@ -266,7 +264,7 @@ impl<T: topo::AtRestPolicy> Lofted<T, Body<T>> {
             section_params,
         } = self;
         Ok(Lofted {
-            body: T::leaf(topo::Built::of(body), tol)
+            body: T::finish(topo::Built::of(body), tol)
                 .map_err(|findings| LoftError::NotFinished { findings })?,
             solid,
             shell,
@@ -1966,7 +1964,7 @@ pub fn loft_body<T: Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T>, LoftError> {
-    loft_body_construction(sections, places, v_degree, tol)?.leaf(tol)
+    loft_body_construction(sections, places, v_degree, tol)?.finish(tol)
 }
 
 /// **[`loft_body`] before its finish**: the built body in construction
@@ -2005,7 +2003,7 @@ pub fn loft_profiles<T: Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T>, LoftError> {
-    loft_profiles_construction(sections, v_degree, tol)?.leaf(tol)
+    loft_profiles_construction(sections, v_degree, tol)?.finish(tol)
 }
 
 /// **[`loft_profiles`] before its finish**: the built body in construction
@@ -2111,7 +2109,7 @@ pub fn sweep_body<T: Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T>, LoftError> {
-    sweep_body_construction(profile, plane, path, stations, v_degree, tol)?.leaf(tol)
+    sweep_body_construction(profile, plane, path, stations, v_degree, tol)?.finish(tol)
 }
 
 /// **[`sweep_body`] before its finish**: the built body in construction

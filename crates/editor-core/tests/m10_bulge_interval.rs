@@ -246,8 +246,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// carrier a second time: `pcurve_cylinder_chart_incident` 16/4 -> 24/6 and
 /// `pcurve_line_chart_incident` 20/4 -> 28/6.
 ///
-/// **ONEHOME, a move carries its verdict** (`topo::FinishedBody::moved`,
-/// `Held::moved`): the placed copy is its source's body under the map,
+/// **ONEHOME, a move carries its verdict** (`topo::FinishedBody::moved`): the placed copy is its source's body under the map,
 /// its certificates, rows and verdict carried. Its edges are not
 /// re-certified after the transform, its rows are not re-minted, and it
 /// is not finished again where it is taken. That removes the copy's
@@ -516,8 +515,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 /// carrier a second time, `pcurve_cylinder_chart_incident` 16/4 -> 24/6 and
 /// `pcurve_line_chart_incident` 20/4 -> 28/6. Nothing else moved.
 ///
-/// **ONEHOME, a move carries its verdict** (`topo::FinishedBody::moved`,
-/// `Held::moved`): as on the D-tab, the placed copy's edges are not
+/// **ONEHOME, a move carries its verdict** (`topo::FinishedBody::moved`): as on the D-tab, the placed copy's edges are not
 /// re-certified, its rows not re-minted and it is not finished again
 /// where it is taken: `carrier_on_surface` 126/0 -> 90/0 per slot,
 /// `dihedral_*` 0/108 -> 0/80, `carrier_matches_mapped_source` 144/0 ->

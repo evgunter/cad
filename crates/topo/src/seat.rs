@@ -11,8 +11,7 @@
 //! carrier verdict) a seat moves nothing: each datum it takes is mapped
 //! at the reading, and no question of the moved body is asked there.
 //! The one door that builds data out of a seated body is a `⊔`'s graft
-//! ([`crate::Assembled::graft_finished`], [`crate::Assembled::graft_leaf`]):
-//! an aggregate's image is the aggregate's data, so that door takes the
+//! ([`crate::Assembled::graft_finished`]): an aggregate's image is the aggregate's data, so that door takes the
 //! arrival's placed image ([`crate::FinishedBody::placed_image`]), which
 //! moves the body whole and asks the session box of the body that holds
 //! the verdict.

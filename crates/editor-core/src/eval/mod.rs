@@ -41,7 +41,6 @@ pub(crate) mod slots;
 pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
-pub(crate) use wire::Arrivals;
 pub(crate) use wire::pose::{read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
@@ -56,7 +55,7 @@ pub use carry::{Carry, Citing};
 pub use class::NodeErrorClass;
 pub use counters::EvalCounters;
 pub(crate) use framed::{Frame, GraftIn};
-pub use framed::{Framed, Held};
+pub use framed::Framed;
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 pub(crate) use topo::Seat;
@@ -1506,7 +1505,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
     #[must_use]
     pub fn contacts(&self) -> topo::ContactRecords {
         match self.payload.one_body() {
-            Some(Some(body)) => self.carry.contacts(body.holding().records()).into_owned(),
+            Some(Some(body)) => self.carry.contacts(body.records()).into_owned(),
             _ => topo::ContactRecords::default(),
         }
     }
@@ -2564,27 +2563,6 @@ pub enum NodeErrorKind {
         /// The box's finding.
         found: topo::BoxFinding,
     },
-    /// **An operand that does not finish where this operation takes a
-    /// finished body**: a leaf ([`topo::AtRestPolicy::leaf`], the switch:
-    /// tier 2 alone at the box scalars); the operation that takes it
-    /// finishes it ([`super::Held::finished`]).
-    ///
-    /// Where the operation placed the operand in another operand's frame
-    /// (a union's or an intersect's fold, or a subtract, computes in one
-    /// operand's frame and places the others in it), `into` names the
-    /// operand whose frame that is, and the findings are those of
-    /// `input`'s image there: the placed door's move refusing it at the
-    /// session box (`topo::Placed::taken`). The subject is still `input`;
-    /// the frame is the context its findings were read in.
-    UnfinishedLeaf {
-        /// The operand's node: the node whose value this operation took.
-        input: RecipeNodeId,
-        /// The operand whose frame `input` was read into, where the read
-        /// moved it; `None` where it was taken in its own frame.
-        into: Option<RecipeNodeId>,
-        /// The finish's findings.
-        findings: topo::NotFinished,
-    },
     /// An indexed read `xs[i, j]` whose index leaves the family's
     /// range (D10 `[repetition]`): the read is unresolved, typed. A
     /// negative index lands here too — the index is neither wrapped nor
@@ -2950,38 +2928,15 @@ pub enum NodeErrorKind {
 }
 
 impl NodeErrorKind {
-    /// **A taker's refusal** ([`Held::finished`]):
-    /// `input`'s body does not finish where a node takes it. A node's
-    /// own finish of what it produced names [`NodeErrorKind::NotFinished`].
-    pub(crate) fn unfinished(input: RecipeNodeId) -> impl FnOnce(topo::NotFinished) -> Self {
-        Self::unfinished_in(input, None)
-    }
-
-    /// **A taker's refusal of an operand it read into `into`'s frame**
-    /// ([`NodeErrorKind::UnfinishedLeaf`]): `input`'s image there does
-    /// not finish; `None` where it was read in its own frame.
-    pub(crate) fn unfinished_in(
+    /// **An operation's refusal of `input`, which it placed in `into`'s
+    /// frame** ([`Self::stood`] by [`StoodBy::ComputingFrame`]).
+    pub(crate) fn placed_in(
         input: RecipeNodeId,
-        into: Option<RecipeNodeId>,
+        into: RecipeNodeId,
     ) -> impl FnOnce(topo::NotFinished) -> Self {
-        move |findings| match into {
-            Some(into) => Self::past_or(
-                StoodBy::ComputingFrame {
-                    operands: Some([input, into]),
-                },
-                findings,
-                |findings| Self::UnfinishedLeaf {
-                    input,
-                    into: Some(into),
-                    findings,
-                },
-            ),
-            None => Self::UnfinishedLeaf {
-                input,
-                into,
-                findings,
-            },
-        }
+        Self::stood(StoodBy::ComputingFrame {
+            operands: Some([input, into]),
+        })
     }
 
     /// **A door's refusal of the body it moved**: where it is the
@@ -3367,31 +3322,6 @@ impl crate::spoken::Say for NodeErrorKind {
                         write!(f, "{stand} past the session box there: {found}. {recourse}")
                     }
                 }
-            }
-            Self::UnfinishedLeaf {
-                input,
-                into,
-                findings,
-            } => {
-                let input = by.node_as(*input, "input");
-                match into {
-                    None => say!(f, input, " does not finish where this operation takes it: ")?,
-                    Some(into) => say!(
-                        f,
-                        input,
-                        sentence!(
-                            ", read into ",
-                            by.node(*into),
-                            "'s frame, does not finish there: "
-                        )
-                    )?,
-                }
-                write!(
-                    f,
-                    "{}",
-                    // reads-at: at_rest — the findings are the at-rest gate's
-                    findings.render(geom_brep::recourse::Reading::AtRest)
-                )
             }
             Self::NoSuchPiece { pick, at } => say!(
                 f,
