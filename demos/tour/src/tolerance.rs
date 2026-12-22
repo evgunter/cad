@@ -266,7 +266,7 @@ pub fn narration(tol: Tol) {
 /// walls. Over the whole box at `1e-9` of the study, one leaf, it
 /// certifies, as the study's own document does. This was a wall, a
 /// typed refusal pinned until the frontier moved. What refused it was
-/// the gap at a carrier's foot (`curve_carrier_gap`, 24 of its 140 reads
+/// the gap at a carrier's foot (`geom::CarrierRead::Gap`, 24 of its 140 reads
 /// undecided over the leaf), read where the foot's Newton polish left it
 /// at its seed; the one admission of a carrier's foot (`geom::one_foot`)
 /// decides all 140
