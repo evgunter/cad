@@ -88,6 +88,43 @@ needle's normal then reads its `y` tight (about `1e-15` wide, not
 and the walk certifies the pyramid without reaching the floor. The
 centroid is still the frame's origin; only the normal's sum changed.
 
+Each fan term is crossed at its triangle's vertex opposite its longest
+edge (Kahan's choice, picked by `Real::select_le_zero`, so an undecided
+pick is the hull of both crosses). The fan alone, crossed at `p0`, moved
+two rows in the full set (PR 9759's first CI, head `08ac6a9c06`):
+
+- `topo props::exact_enclosure_rows::the_enclosure_holds_the_exact_volume_read_through_the_records`.
+  Two of its 24 needles, `10.5ε` across, escalated at
+  `newell_plane_residual` (`1.04e-9` and `1.18e-9` against a zero band of
+  `1e-9`). A fan from any corner of a thin quad holds a triangle whose two
+  long sides cross nearly parallel, rounding about `1e-16·L²/w`. The
+  centroid form has the same flaw and passed these by luck. With the
+  corner choice all 24 build at every ε, `1e-12` included, where 6 of 24
+  built before. So the row now owes all 48 readings at every ε.
+- `topo held::tests::a_far_station_whose_enclosure_straddles_the_zero_band_holds`.
+  Its wall, built `(100, 100, 100)` off the origin, now has a frame tight
+  enough that every station reads `Zero`, so the row's premise (some
+  station undecided) failed. The wall is now built `(1000, 1000, 1000)`
+  off, where four of the five stations read undecided and none definite.
+
+- `topo tongue_rows::at_interval::rows::a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded`
+  and `…_acute_corner_is_embedded`, at 1e-12. Their poses were pinned
+  unbuilt there (`newell_plane_residual`, `carrier_on_surface`) and now
+  build, so the pins are gone and every leg reads both poses.
+
+With the corner choice, the slow set's `tongue_rows` (local, CI's build
+settings) moved only toward building. At `Interval` at 1e-12 the face-through,
+far-corner and dip censuses now read every setting, as `f64` does:
+27, 72 and 24 read, where 21, 56 and 18 were read with 6, 16 and 6
+unbuilt. The control tongue's posed bodies build 5 of 5 at the default ε
+at both scalars, and 3 of 5 at 1e-12 (noted on
+`work/embedcorner/the-control-tongue-posed-off-its-axes-does-not-build-at-some-eps-its-newell-planes-undecided.md`).
+`the_control_tongue_is_never_told_it_crosses` at `Interval` at 1e-12 is
+red here and on the gate tip `2f3cc3c2a1` alike (its pair `A`, `G`
+`Uncertified { Departure }`). That predates this change.
+
 Rows: `geom-brep newell::tests::a_needles_normal_is_read_tight_at_the_interval_lane`
-(red on the centroid form). The pyramid row now asserts that the finish
-certifies at every ε, 1e-12 included.
+(red on the centroid form) and
+`geom-brep newell::tests::a_thin_quads_plane_is_certified_from_every_corner`
+(red on the fan crossed at `p0`). The pyramid row now asserts that the
+finish certifies at every ε, 1e-12 included.

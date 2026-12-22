@@ -220,10 +220,13 @@ mod tests {
         geom_brep::newell_plane(&corners, corners[1] - corners[0], band()).unwrap()
     }
 
-    /// The wall of the plate built `(100, 100, 100)` off the origin, where
-    /// its frame's enclosure is about 1.8e-12 wide.
+    /// The wall of the plate built `(1000, 1000, 1000)` off the origin,
+    /// where its frame's enclosure is wide enough that four of the five
+    /// [`STATIONS`] read undecided at 1e-12 and none definite. At `100`,
+    /// with its normal read as each fan triangle's well-conditioned cross
+    /// (`geom_brep::newell_plane`), every station reads `Zero`.
     fn wall<T: geom_core::Decide>() -> Surface<T> {
-        wall_at(100.0)
+        wall_at(1000.0)
     }
 
     const STATIONS: [(f64, f64); 5] = [

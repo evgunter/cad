@@ -36,6 +36,14 @@
 //! read zero (the slotted pyramid's needle at ε = `1e-12`,
 //! `work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`).
 //!
+//! Each term is the fan triangle `(p₀, pᵢ, pᵢ₊₁)`'s vector area, and is
+//! crossed at that triangle's vertex opposite its longest edge, the cross
+//! of its two shortest sides ([`vector_area`]). Crossed at `p₀` a thin
+//! quad's far triangle crosses its two long sides, nearly parallel, and
+//! rounds about their product against an area about one of them times the
+//! width: past the band on a needle `10.5ε` across. The three crosses are
+//! one real, so the choice moves only the rounding.
+//!
 //! The plane's origin is the centroid `c = (Σ pᵢ)/n` (on the plane
 //! whenever the vertices are — the mean of points within ε of a plane is
 //! within ε of it); `u_ref` is the caller's reference direction with its
@@ -147,6 +155,37 @@ impl core::fmt::Display for NewellError {
 
 impl std::error::Error for NewellError {}
 
+/// **Twice the vector area of the triangle `(a, b, c)`**, crossed at its
+/// vertex opposite its longest edge (Kahan's choice): there the two edges
+/// crossed are its two shortest, so the products' rounding is about their
+/// lengths' product, where at another vertex a long side crossed with a
+/// long side nearly parallel to it (a thin quad's far triangle, a needle
+/// crossed at its tip) rounds about the long sides' product, against an
+/// area about one of them times the width. The three crosses are one real;
+/// the choice is the well-conditioned member's ([`geom_core::Real::select_le_zero`]),
+/// and where a comparison is undecided the hull of both, which encloses
+/// that real as each does.
+fn vector_area<T: Decide>(a: Point3<T>, b: Point3<T>, c: Point3<T>) -> Vec3<T> {
+    let (ab, bc, ca) = (b - a, c - b, a - c);
+    let (lab, lbc, lca) = (ab.dot(ab), bc.dot(bc), ca.dot(ca));
+    let pick = |x: T, le: Vec3<T>, gt: Vec3<T>| {
+        Vec3::new(
+            x.select_le_zero(le.x, gt.x),
+            x.select_le_zero(le.y, gt.y),
+            x.select_le_zero(le.z, gt.z),
+        )
+    };
+    // `ab` against `ca`: the longer's opposite corner, `b` (at `ca`) or
+    // `c` (at `ab`).
+    let at_b = (c - b).cross(a - b);
+    let at_c = (a - c).cross(b - c);
+    let longer = (lab - lca).select_le_zero(lca, lab);
+    let candidate = pick(lab - lca, at_b, at_c);
+    // Then `bc` against the longer: at `a` where `bc` is longest.
+    let at_a = ab.cross(c - a);
+    pick(lbc - longer, candidate, at_a)
+}
+
 /// Computes the certified [`Surface::Plane`] of an ordered planar loop
 /// by translate-to-origin Newell (module docs: method, orientation
 /// contract, certification), charted with `u_ref`'s in-plane component
@@ -156,8 +195,9 @@ impl std::error::Error for NewellError {}
 /// Evaluation order (fixed, D9): centroid as the left-to-right sum of
 /// the points' coordinates divided by n; the cross-sum about the first
 /// vertex, left-to-right over the consecutive pairs of the rest (the
-/// terms holding the first vertex are zero); normalize; residuals in
-/// vertex order.
+/// terms holding the first vertex are zero), each term the fan triangle's
+/// vector area crossed at its vertex opposite its longest edge
+/// ([`vector_area`]); normalize; residuals in vertex order.
 ///
 /// # Errors
 ///
@@ -187,7 +227,7 @@ pub fn newell_plane<T: Decide>(
     let first = points[0];
     let mut normal_sum = Vec3::zero();
     for pair in points[1..].windows(2) {
-        normal_sum = normal_sum + (pair[0] - first).cross(pair[1] - first);
+        normal_sum = normal_sum + vector_area(first, pair[0], pair[1]);
     }
     let normal = normal_sum.normalize();
     let along = normal.dot(u_ref);
@@ -258,6 +298,56 @@ mod tests {
             width(u.x) <= 1e-15 && width(u.z) <= 1e-15 && (u.y.lo() - 1.0).abs() < 1e-12,
             "the chart's axis: {u:?}"
         );
+    }
+
+    /// **A thin quad's plane is certified whichever corner its loop starts
+    /// at**: the four long faces of a needle `1` long and `10.5ε` across,
+    /// turned `2.4` about `(0.3, −0.7, 0.2)` (a pose
+    /// `topo`'s `exact_enclosure_rows` builds), each loop started at each
+    /// of its corners, read at `f64`. A fan from any corner holds a triangle
+    /// of the far short side and the corner, whose two long sides cross
+    /// nearly parallel; crossed there it rounds past the band, and crossed
+    /// at its vertex opposite its longest edge it does not
+    /// ([`vector_area`]). Red if a fan triangle is crossed at its apex.
+    #[test]
+    fn a_thin_quads_plane_is_certified_from_every_corner() {
+        let w = 10.5 * Tol::witness().eps();
+        let (k, ang) = ([0.3_f64, -0.7, 0.2], 2.4_f64);
+        let l = (k[0] * k[0] + k[1] * k[1] + k[2] * k[2]).sqrt();
+        let k = k.map(|x| x / l);
+        let (sn, cs) = ang.sin_cos();
+        // Rodrigues: `p cos + (k × p) sin + k (k·p)(1 − cos)`.
+        let turn = |p: [f64; 3]| {
+            let kp = [
+                k[1] * p[2] - k[2] * p[1],
+                k[2] * p[0] - k[0] * p[2],
+                k[0] * p[1] - k[1] * p[0],
+            ];
+            let d = k[0] * p[0] + k[1] * p[1] + k[2] * p[2];
+            let q: [f64; 3] =
+                core::array::from_fn(|i| p[i] * cs + kp[i] * sn + k[i] * d * (1.0 - cs));
+            Point3::new(q[0], q[1], q[2])
+        };
+        let h = 0.5 * w;
+        for face in 0..4 {
+            let side = |t: f64| match face {
+                0 => [h, t],
+                1 => [-h, t],
+                2 => [t, h],
+                _ => [t, -h],
+            };
+            let corners = [(0.0, -h), (0.0, h), (1.0, h), (1.0, -h)].map(|(x, t)| {
+                let [y, z] = side(t);
+                turn([x, y, z])
+            });
+            for start in 0..4 {
+                let pts: Vec<Point3<f64>> = (0..4).map(|i| corners[(start + i) % 4]).collect();
+                assert!(
+                    newell_plane(&pts, pts[1] - pts[0], band()).is_ok(),
+                    "face {face}, from corner {start}"
+                );
+            }
+        }
     }
 
     #[test]

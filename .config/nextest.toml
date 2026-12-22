@@ -1566,7 +1566,8 @@ failure-output = "immediate-final"
 # at every leg but the pyramid's at 1e-6 (local, CI's build settings;
 # default, 1e-12, 1e-9, 1e-6; the four taken alone, the pyramid in the
 # topo crate's parallel pass; the four's times were read before the
-# pyramid's 1e-12 fix, the pyramid's after it):
+# pyramid's 1e-12 fix, the pyramid's on that fix's fan form, before its
+# corner choice):
 #   1.2 / 1.1 / 1.8 / 0.2 s    topo clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier
 #   11.1 / 13.7 / 13.6 / 11.6 s  topo record_ties::a_recorded_slit_is_shared_and_only_there
 #   25.6 / 26.5 / 30.8 / 29.1 s  topo record_ties::a_recorded_span_is_shared_and_only_there
