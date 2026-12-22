@@ -1107,3 +1107,78 @@ fn the_combine_moves_an_unmated_copy_only_where_it_is_named() {
     assert_eq!(doc.node_space(c3), doc.node_space(plate), "c3 is moved");
     assert_eq!(doc.node_space(union), doc.node_space(plate));
 }
+
+/// **A combine moves no copy the product reads elsewhere**: a copy in
+/// the world, and a shell of it the product reads. Taken into the
+/// plate's space, the copy would carry the shell out of the world with
+/// it, so the combine refuses by the product, and records nothing.
+#[test]
+fn the_combine_moves_no_copy_the_product_reads_through() {
+    let tol = Tol::witness();
+    let (mut session, bolt, plate, _, _) = bolts_and_plate("target-combine-product", tol);
+    let c3 = placed(&mut session, bolt);
+    let shell_of =
+        |node: RecipeNodeId| Node::shell(Operand::Node(node), common::len(0.001), Vec::new());
+    let to_product = |session: &mut DocSession, node| {
+        let out = session.perform(SessionOp::AddToProduct { node, body: None });
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        session.pump();
+    };
+    to_product(&mut session, c3);
+    let (mut session, shell) = with(&session, shell_of(c3), tol);
+    to_product(&mut session, shell);
+    let before = session.committed_doc().clone();
+    assert_eq!(before.node_space(shell), Some(VarId::WORLD), "the premise");
+    let offer = session.combine_offer(&BooleanSpec::Union(vec![plate.into(), c3.into()]));
+    let refusal = offer
+        .op
+        .expect_err("the product would read the shell elsewhere");
+    assert!(
+        matches!(&*refusal, Refusal::SpaceStillRead { placement, reader: viewer::session::StillReads::Product, .. }
+            if *placement == c3),
+        "{refusal:?}"
+    );
+    let refused = session.perform(SessionOp::AddBoolean {
+        spec: BooleanSpec::Union(vec![plate.into(), c3.into()]),
+        relates: vec![viewer::session::Relation::Move {
+            placement: c3,
+            into: before.node_space(plate).expect("a space"),
+        }],
+    });
+    assert_eq!(
+        refused.refusal.as_ref().map(ToString::to_string),
+        Some(refusal.to_string()),
+        "the door agrees"
+    );
+    assert!(session.committed_doc().bit_eq(&before));
+}
+
+/// **A body built on a moved copy goes with it**: a copy and a shell of
+/// it, both combined with a plate in another space. The commit names the
+/// copy's move alone, and no copy of the shell is placed.
+#[test]
+fn the_combine_places_no_body_its_move_brings_along() {
+    let tol = Tol::witness();
+    let (mut session, bolt, plate, _, _) = bolts_and_plate("target-combine-along", tol);
+    let c3 = placed(&mut session, bolt);
+    let (mut session, shell) = with(
+        &session,
+        Node::shell(Operand::Node(c3), common::len(0.001), Vec::new()),
+        tol,
+    );
+    let before = session.committed_doc().clone();
+    let room = before.node_space(plate).expect("a space");
+    // The shell first: the order of the picks decides nothing.
+    let spec = BooleanSpec::Union(vec![plate.into(), shell.into(), c3.into()]);
+    let combine = common::named(&session, spec);
+    assert!(
+        matches!(&combine, SessionOp::AddBoolean { relates, .. }
+            if *relates == [viewer::session::Relation::Move { placement: c3, into: room }]),
+        "the move alone: {combine:?}"
+    );
+    let made = common::session_insert(&mut session, combine);
+    let doc = session.committed_doc();
+    assert_eq!(doc.node_space(shell), Some(room), "the shell went along");
+    assert_eq!(doc.node_space(made), Some(room));
+    assert_eq!(doc.placements().len(), before.placements().len());
+}

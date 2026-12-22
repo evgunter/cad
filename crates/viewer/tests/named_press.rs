@@ -286,6 +286,17 @@ mod driven {
         let said = driver.dump().replace('⏎', " ");
         assert!(said.contains(why), "the panel says why: {said}");
         driver
+            .hover(viewer::recourse::EDIT_THE_PLACEMENT, 0)
+            .expect("the way to the into row");
+        assert!(
+            driver
+                .dump()
+                .replace('⏎', " ")
+                .contains("closes the boolean tool; the bodies picked here are let go"),
+            "the way on says what goes: {}",
+            driver.dump()
+        );
+        driver
             .click(viewer::recourse::EDIT_THE_PLACEMENT, 0)
             .expect("the way to the into row");
         driver.settle().expect("settles");
@@ -429,5 +440,23 @@ mod driven {
             before.placements().len() + 1,
             "one body is placed"
         );
+    }
+
+    /// **"Each member" names what it writes too**: a row picked in the
+    /// graph as the body kept, and a plate in another space to remove.
+    #[test]
+    fn each_member_names_the_placement_it_writes() {
+        let tol = pncad::tolerance::witness();
+        let (mut session, _, pin) = plate_and_pin("named-press-each", tol);
+        let row = common::session_insert(&mut session, row_of(pin, 2));
+        let mut session = labelled(&session, &[(row, "Pattern 1")]);
+        let picks = ["Pattern 1", "Extrude 1"];
+        let driver = tool_holding("named-press-each", &mut session, "subtract", &picks);
+        let said = driver.dump().replace('⏎', " ");
+        assert!(
+            said.contains("Each member: Place Extrude 1 into Extrude 2's space and subtract"),
+            "{said}"
+        );
+        assert!(!driver.shows("Commit boolean"), "{said}");
     }
 }

@@ -805,6 +805,11 @@ const DEFAULT_TUBE_WALL: f64 = 0.001;
 /// tube's own `x`.
 const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
 
+/// What a combine with no commit says on the hover of the way to the
+/// placement in its way: the editor opens in the boolean tool's place.
+const EDITING_LETS_THE_PICKS_GO: &str =
+    "closes the boolean tool; the bodies picked here are let go";
+
 /// The profile-on-a-face form's commit.
 pub(crate) const NEW_PROFILE_ON_FACE: &str = "New profile on a face";
 
@@ -2579,28 +2584,45 @@ impl ViewerBehavior<'_> {
             self.ops.push(SessionOp::Follow(followed));
         }
         let offers = crate::recourse::offers(crate::recourse::Failure::Refused(refusal));
-        let (taken, heard) = super::hold::block(ui, "combine ways on", |ui| {
-            let taken = crate::widgets::offer_controls(ui, &offers.drawn, &self.theme);
-            let heard = offers
-                .heard
-                .into_iter()
-                .find(|_| ui.button(crate::recourse::EDIT_THE_PLACEMENT).clicked());
-            (taken, heard)
+        // The editor takes this tool's place, by a lead or by the held
+        // target, so its button says what goes, as every editor's way out
+        // does.
+        let (edits, drawn): (Vec<_>, Vec<_>) = offers.drawn.into_iter().partition(|offer| {
+            matches!(
+                offer,
+                crate::recourse::Offer::Lead(crate::recourse::Lead::EditPlacement { .. })
+            )
+        });
+        let (taken, edit) = super::hold::block(ui, "combine ways on", |ui| {
+            let taken = crate::widgets::offer_controls(ui, &drawn, &self.theme);
+            let edit = (!edits.is_empty() || !offers.heard.is_empty())
+                && ui
+                    .button(crate::recourse::EDIT_THE_PLACEMENT)
+                    .on_hover_text(EDITING_LETS_THE_PICKS_GO)
+                    .clicked();
+            (taken, edit)
         });
         if cancel {
             self.tools.close();
         }
-        let news = match (taken, heard) {
-            (Some(crate::widgets::Taken::Op(op)), _) => {
+        let lead = match taken {
+            Some(crate::widgets::Taken::Op(op)) => {
                 self.offered.push(op);
                 None
             }
-            (Some(crate::widgets::Taken::Lead(lead)), _) => {
-                self.drafts.take_lead(lead, self.tools, doc)
-            }
-            (None, Some(heard)) => self.drafts.take_heard(heard, self.tools, doc),
-            (None, None) => None,
+            Some(crate::widgets::Taken::Lead(lead)) => Some(lead),
+            None => edits
+                .into_iter()
+                .filter(|_| edit)
+                .find_map(|offer| match offer {
+                    crate::recourse::Offer::Lead(lead) => Some(lead),
+                    _ => None,
+                }),
         };
+        let heard = offers.heard.into_iter().find(|_| edit && lead.is_none());
+        let news = lead
+            .and_then(|lead| self.drafts.take_lead(lead, self.tools, doc))
+            .or_else(|| heard.and_then(|heard| self.drafts.take_heard(heard, self.tools, doc)));
         self.notices.extend(news);
         clear
     }
