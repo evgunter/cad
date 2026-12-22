@@ -1747,3 +1747,14 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   Deleting the WIP branch on origin was refused through the proxy (push and REST both). Left for Ev; not worked around.
 
   The focused Fable re-review is dispatched (brief `rereview-9744.md`).
+
+- **~09:30Z — nightly 50980679397 read (first with 7537); two new regressions, bisect dispatched.**
+  - Jobs that failed match last night's set.
+  - In `k-lint (release-default)`, the tour certified cells at 1e-6 and 1e-12 pass.
+  - Teapot wall 3 (`wall_3_stops_where_it_does_with_the_spout_first`):
+    - 1e-6 is newly RED in 101 s; last night it was green in 518 s. Refusal: `VolumeUncomputable`, face 9v1, `props_trim_piece_monotone`, margin 4.78e-6, in the band [1e-6, 1e-5].
+    - 1e-12 is green, but took 3356 s against 403 s last night. This is the 7537 cost that PR 9744 removes.
+  - Tour suite:
+    - `eps_regression::tour_runs_green_at_eps_1e_6` is red on both nights.
+    - NEW red at the default ε: `tolerance::tests::the_cut_plate_evaluates_over_its_study_box_with_no_node_refusing`. One node refuses on `Coincidence(Join, Moot)` `curve_carrier_gap`, margin [0, 1.6e-4].
+  - An Opus bisect lane over `206ab869120..3787c9bca9` covers both, plus 9744's verdict on wall 3 (brief `bisect-wall3.md`). It is not to fix them; the bad merge's owner is routed after.
