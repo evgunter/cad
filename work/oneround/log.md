@@ -3831,3 +3831,4 @@ Times in this entry are clock readings where given. The first three items happen
   - **Not fixed here.** Ev ruled on it already (PR 9374, question 2: refuse, once the reader reads the lofts that build today), and EMBEDSMOOTH has it dispatched. The witness is on its row, `an-unread-edge-is-left-unmarked-not-refused-at-rest`.
   - The two-chart tube for spline pairs is pinned by no row that ran (487 of 581 slow tests). This unit pins it, the chart tube in the fast set, and the analytic arm, and corrects the docs.
   - A shared row that touches along its length is an `Intersection` by DESIGN and by PR 9374's question 3; no change.
+- 2026-12-22 21:53Z — Corner fork: the "neighbouring floats" sweep is complete and changes nothing. It moves back only the bar at `f64`; the bar, the seam (on and off the grid) and the vertex at 1e-12 still refuse at `Interval`. The lane had stood idle on it, so the go-ahead for the cut and the clause was sent again as one message.
