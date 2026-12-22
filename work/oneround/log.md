@@ -3816,3 +3816,5 @@ Times in this entry are clock readings where given. The first three items happen
   - Falsified: "neighbouring floats" (fits one-ulp lines only; the bar and the seam refuse at Interval) and "the cell inside the enclosure" (never reached).
   - The lane probes the cutter form meanwhile: equality, a cut at the near bound, and what a cell inside a line's enclosure may claim. That last is the open question.
 - 2026-12-22 21:26Z — PR 9797 (the split, with this tracker) is open; its gates pass locally and its hosted run is queued.
+- 2026-12-22 21:28Z — **The gathered cone's tie (LEVER's; run here for now): step 1 is in, and the build is approved.** No wrong answer on main: twice the tie covers every definite sign the Boolean reaches (535,540 random ray pairs, none wrong at the pair's own distance; its claims, unreviewed). The apex rides on the operand, M.
+  - Ruled: gathered cones only, with the tangent link's two readings filed; `HeldFace::holds` and `to_one_side` filed, not charged; the plane side's lever left as pinned and documented, as evidence for the corners design question; one widening method in `extent.rs`.
