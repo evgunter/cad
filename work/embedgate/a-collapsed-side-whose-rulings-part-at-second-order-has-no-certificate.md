@@ -110,7 +110,7 @@ Each kills a mutant. Each reading has a row only it certifies: the planar lune f
 
 ### Measured on the pinned joint
 
-The joint has two collapsed faces: `4v1` (high side, `u = 1`) and `5v1` (low side, `u = 0`, the moving slab's). Instrumented runs before reading 2 was built (dev, alone):
+The joint has two collapsed faces: `4v1` (high side, `u = 1`) and `5v1` (low side, `u = 0`), both walls of the pinned slab. Instrumented runs before reading 2 was built (dev, alone):
 - **Reading 1 alone:** refuses `Budget { Decisions 2^26 }` on `5v1 × 5v1` at 611 s. Reading 1 certifies 121 pairs apart, at u-depths 2 to 7. The meeting cells never certify.
 - **With reading 2:** the self pairs of both faces certify at depth 0 to 2, twelve certifications, and reading 1 never fires there.
 

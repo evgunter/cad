@@ -1,7 +1,7 @@
 ---
 id: the-pinned-joints-two-face-pair-at-its-moving-slab-spends-the-pair-budget
 kind: issue
-title: The pinned joint at v-degree 1, its self pairs certified at order two, spends the pair budget on a two-face pair beside the moving slab's collapsed side
+title: The pinned joint at v-degree 1, its self pairs certified at order two, spends the pair budget on two-face pairs at the pinned apex, beside the pinned slab's collapsed sides
 status: dispatched
 opened: 2026-12-21
 priority: P1
@@ -14,7 +14,7 @@ refs: [a-collapsed-side-whose-rulings-part-at-second-order-has-no-certificate, a
 
 `sweep::all pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one` (`crates/sweep/tests/pinned_corners_at_the_loft_door.rs:188`) lofts a half disc at v-degree 1. Its section 1 is section 0 turned about the apex tangent (`:197`). Main builds it, asking no at-rest question.
 
-On `embedgate/second-order-collapse` (PR 9743), the order-two readings at a collapsed side certify the self pairs of both collapsed faces at depth 0 to 2: `4v1` (high side `u = 1`) and `5v1` (low side `u = 0`, the moving slab's). The loft then refuses `EmbeddingUncertified { Budget { Pairs { max_cell_pairs: 65536 } }, a: 5v1, b: 8v1 }` after 248.1 s (local, gate env, opt 1, `--profile ci`, at that branch's head). That is a two-face pair, which spends the whole cell-pair budget.
+On `embedgate/second-order-collapse` (PR 9743), the order-two readings at a collapsed side certify the self pairs of both collapsed faces at depth 0 to 2: `4v1` (high side `u = 1`) and `5v1` (low side `u = 0`), the two quarter walls of the pinned slab. The loft then refuses `EmbeddingUncertified { Budget { Pairs { max_cell_pairs: 65536 } }, a: 5v1, b: 8v1 }` after 248.1 s (local, gate env, opt 1, `--profile ci`, at that branch's head). That is a two-face pair, which spends the whole cell-pair budget.
 
 ## Diagnosis (instrumented and prototype runs, local, opt 1; no code kept)
 
