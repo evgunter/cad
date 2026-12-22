@@ -14,6 +14,14 @@
 //! tilt and every plane. A chord PARALLEL to the in-plane component has
 //! `sin θ = 1`.
 //!
+//! `f` is the gap between the slab's two long walls, in `K·ε`: at
+//! `f = 1.002` they stand just past the band, the tightest arm at which
+//! they are two places and not one. Tilted across the short chord they
+//! stand upright and the rectangle is `f·K·ε` across. Tilted along it
+//! both lean by `θ` and a rectangle that wide would stand them
+//! `f·K·ε·sin θ` apart, within ε at K = 1.1, so there the rectangle is
+//! `f·K·ε/sin θ` across ([`short_side`]).
+//!
 //! The in-plane component is built at [`IN_PLANE`]·ε rather than at ε
 //! exactly: `extrusion_obliquity`'s band is OPEN at ε, so a vector one
 //! ulp over the threshold escalates rather than being admitted, and on
@@ -66,6 +74,16 @@ fn rect(plane: SketchPlane<f64>, sx: f64, sy: f64) -> ValidatedProfile<f64> {
     .unwrap()
 }
 
+/// The rectangle's short side for long walls `f·K·ε` apart (module docs).
+fn short_side(f: f64, tilt: &str, tol: Tol) -> f64 {
+    let (eps, k) = (tol.eps(), tol.k());
+    let sin_theta = match tilt {
+        "y" => k / k.hypot(1.0),
+        _ => 1.0,
+    };
+    f * k * eps / sin_theta
+}
+
 /// The sketch plane under `RK_PLANE`: `xy` (default) or `tilted` (the
 /// frame `fillet_h6_cap_rim`'s tilted row uses), with what the slab's
 /// height adds there for the frame's rounding.
@@ -84,7 +102,7 @@ fn plane_under_env() -> (SketchPlane<f64>, f64) {
     }
 }
 
-/// Prints the body at the run's K: `rect(2, f·K·ε)` on the chosen
+/// Prints the body at the run's K: `rect(2, `[`short_side`]`)` on the chosen
 /// plane, extruded by `u·ε + n·K·ε` (`RK_TILT=x`, perpendicular to the
 /// short chord) or `v·ε + n·K·ε` (`RK_TILT=y`, along it), each component
 /// a billionth on its admitted side, and the tilted plane's height
@@ -108,7 +126,7 @@ fn print_rk_probe() {
         _ => u,
     };
     let w = in_plane * (IN_PLANE * eps) + n * (k * eps / IN_PLANE + rounding);
-    let short = f * k * eps;
+    let short = short_side(f, &tilt, tol);
     match extrude(&rect(plane, 2.0, short), Extrusion::Vector(w), tol) {
         Ok(built) => {
             println!("RKPROBE extrude=Ok");
@@ -183,8 +201,11 @@ fn the_crossover_sits_where_the_algebra_says() {
 
 /// **The tilt along the short chord reaches no smooth rim at any K.**
 /// With `w = (0, ε, K·ε)` the short walls' normal is exactly the sketch
-/// x-axis (`sin θ = 1`, margin `f·K·ε` — transverse by the arm's own
-/// 0.2 % clearance) and the LONG rims carry the tilt against a 2 m arm.
+/// x-axis (`sin θ = 1`, margin the short chord `f·K·ε/sin θ`, past `K·ε`
+/// by the lean as well as the arm's own 0.2 %) and the LONG rims carry
+/// the tilt against a 2 m arm. The long walls lean, so their gap is the
+/// short chord times `sin θ`; the chord is wider here than across the
+/// tilt to hold that gap at `f·K·ε` ([`short_side`]).
 #[test]
 fn the_tilt_along_the_short_chord_leaves_every_rim_transverse() {
     for k in ["1.1", "1.2", "1.3"] {
