@@ -3811,3 +3811,8 @@ Times in this entry are clock readings where given. The first three items happen
   - Until LEVER has an orchestrator I run its three lanes (PR 9767, the spline tube check, the gathered tie). I start none of its new work: its plan orders the hinge unit first, then two design questions.
   - **Two corrections from merging main** to what I told Ev at 21:10Z: `the-one-record-rule-leaves-…` was closed on 2026-12-15, so it was no longer parked; and the hinge row is un-parked, since both its waits merged on 2026-12-20. I had not noticed either.
   - Open branches that cite a moved row by its old path need the path changed: `pin-cites-an-open-row` reads such pins.
+- 2026-12-22 21:26Z — **Corner fork: the trace is whole, and round 24 is out** to designers A and B (`briefs/corner-round-24.md` @ `82e2c7c80f`).
+  - Only the past reading conflicts; `line_on_side` can be equality on every body. The far-end claim is false on all of them, by 0.2 to 32 ulps, the good bodies included. Under equality the clip is true and the walk never cuts at the line's near bound, so it halves to the floor.
+  - Falsified: "neighbouring floats" (fits one-ulp lines only; the bar and the seam refuse at Interval) and "the cell inside the enclosure" (never reached).
+  - The lane probes the cutter form meanwhile: equality, a cut at the near bound, and what a cell inside a line's enclosure may claim. That last is the open question.
+- 2026-12-22 21:26Z — PR 9797 (the split, with this tracker) is open; its gates pass locally and its hosted run is queued.
