@@ -384,8 +384,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom::{Curve3, Surface};
 use geom_brep::PolygonOrientation;
-use geom_core::interval::Interval;
-use geom_core::{Band, Bounds, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
+use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
+use geom_core::{Band, Bounds, Ends, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
 
 use crate::cell_region::Ball;
 use crate::clearance::{CertificateArm, EngineRefusal, SharedCell, Which};
@@ -1845,7 +1845,11 @@ fn collapse_end(
 /// The chart line a collapsed side lies on: the knot domain's own bound,
 /// at its low end on a low side and its high end on a high one.
 fn side_line(&(side, line, _): &SingularEnd) -> f64 {
-    if side.low() { line.lo() } else { line.hi() }
+    if side.low() {
+        certified_lo(line)
+    } else {
+        certified_hi(line)
+    }
 }
 
 /// **The blow-up's partials over `rect` grown to the collapsed side**:
@@ -1955,7 +1959,7 @@ fn unled_at_collapse(
     };
     [st.x, st.y, st.z]
         .iter()
-        .all(|c| !c.is_certified() || (c.lo() <= 0.0 && 0.0 <= c.hi()))
+        .all(|c| !c.is_certified() || (certified_lo(c) <= 0.0 && 0.0 <= certified_hi(c)))
 }
 
 /// **A spline face one-to-one over `rect` but at its collapsed side**:
@@ -2169,14 +2173,25 @@ fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
     for end in ends {
         let (cu, cv) = (end.x, end.y);
         if !(cu.is_certified() && cv.is_certified())
-            || ![cu.lo(), cu.hi(), cv.lo(), cv.hi()]
-                .iter()
-                .all(|c| c.is_finite())
+            || ![
+                certified_lo(cu),
+                certified_hi(cu),
+                certified_lo(cv),
+                certified_hi(cv),
+            ]
+            .iter()
+            .all(|c| c.is_finite())
         {
             return None;
         }
-        u = (u.0.min(cu.lo()), u.1.max(cu.hi()));
-        v = (v.0.min(cv.lo()), v.1.max(cv.hi()));
+        u = (
+            min_bound(u.0, certified_lo(cu)),
+            max_bound(u.1, certified_hi(cu)),
+        );
+        v = (
+            min_bound(v.0, certified_lo(cv)),
+            max_bound(v.1, certified_hi(cv)),
+        );
     }
     Some((u, v))
 }
@@ -2185,7 +2200,7 @@ fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
 
 /// Whether `x` is exactly the point `k`: structure, not a decision.
 pub(crate) fn exactly(x: Interval, k: f64) -> bool {
-    x.is_certified() && x.lo() == k && x.hi() == k
+    certified_lo(x) == k && certified_hi(x) == k
 }
 
 /// The hull of two enclosures, through the evaluation scalar's hull
@@ -2209,7 +2224,7 @@ fn at(x: f64) -> Interval {
 }
 
 fn mid(x: Interval) -> f64 {
-    geom::mid_param(x.lo(), x.hi())
+    geom::mid_param(certified_lo(x), certified_hi(x))
 }
 
 fn vmid(v: Vec3<Interval>) -> Vec3<f64> {
@@ -2330,7 +2345,11 @@ impl<'c> CarrierLaps<'c> {
     /// ([`closed`]); `None` for null scaffolding.
     fn of_rim(e: &'c Rim) -> Option<Self> {
         let (c, span) = e.arc.as_ref()?;
-        Some(Self::of(c, (span.0.lo(), span.1.hi()), closed(e)))
+        Some(Self::of(
+            c,
+            (certified_lo(span.0), certified_hi(span.1)),
+            closed(e),
+        ))
     }
 
     /// Whether it is read by laps: a closed edge whose carrier is no
@@ -2349,16 +2368,20 @@ impl<'c> CarrierLaps<'c> {
         }
         let (t0, t1) = self.span;
         let w = lap_width(self.span);
-        let first = ((at(t.0) - at(t1)) / w).lo().ceil();
-        let last = ((at(t.1) - at(t0)) / w).hi().floor();
-        if !(w.lo() > 0.0 && first.is_finite() && last.is_finite() && last - first < LAPS_READ) {
+        let first = certified_lo((at(t.0) - at(t1)) / w).ceil();
+        let last = certified_hi((at(t.1) - at(t0)) / w).floor();
+        if !(certified_lo(w) > 0.0
+            && first.is_finite()
+            && last.is_finite()
+            && last - first < LAPS_READ)
+        {
             return None;
         }
         let mut parts = Vec::new();
         let mut n = first;
         while n <= last {
             let back = iv(t) - w * at(n);
-            let (lo, hi) = (back.lo().max(t0), back.hi().min(t1));
+            let (lo, hi) = (certified_lo(back).max(t0), certified_hi(back).min(t1));
             if lo <= hi {
                 parts.push((lo, hi));
             }
@@ -2409,7 +2432,11 @@ impl<'c> CarrierLaps<'c> {
     /// The carrier at the parameters `u`, enclosed: its closed form on
     /// each part.
     fn eval(&self, u: Interval) -> Option<Point3<Interval>> {
-        self.over((u.lo(), u.hi()), |p| self.c.eval(iv(p)), point_hull)
+        self.over(
+            (certified_lo(u), certified_hi(u)),
+            |p| self.c.eval(iv(p)),
+            point_hull,
+        )
     }
 }
 
@@ -3393,7 +3420,9 @@ fn flip(s: Sign) -> Sign {
 /// this calls disjoint is disjoint: it selects what is examined and
 /// decides nothing.
 fn overlap(a: Point3<Interval>, b: Point3<Interval>) -> bool {
-    let o = |p: Interval, q: Interval| p.lo() <= q.hi() && q.lo() <= p.hi();
+    let o = |p: Interval, q: Interval| {
+        !(certified_hi(p) < certified_lo(q) || certified_hi(q) < certified_lo(p))
+    };
     o(a.x, b.x) && o(a.y, b.y) && o(a.z, b.z)
 }
 
@@ -3435,13 +3464,13 @@ pub(crate) fn chart_has_no_singular_set<T: Real>(surface: &Surface<T>) -> bool {
 /// ([`wrap_by`]), so at least one true turn whatever the sum rounds to,
 /// and every angle has a value in it.
 pub(crate) fn turn_from(lo: f64) -> (f64, f64) {
-    (lo, wrap_by(at(lo), 1.0).hi())
+    (lo, certified_hi(wrap_by(at(lo), 1.0)))
 }
 
 /// The canonical full turn: from an ulp under `0` to a turn's enclosure
 /// ([`turns`]).
 pub(crate) fn full_turn() -> (f64, f64) {
-    (0.0f64.next_down(), turns(1.0).hi())
+    (0.0f64.next_down(), certified_hi(turns(1.0)))
 }
 
 /// **The range from `lo`'s least to `hi`'s greatest**: a box's two ends,
@@ -3455,7 +3484,7 @@ pub(crate) fn bounds(lo: Interval, hi: Interval) -> Option<Interval> {
     if !(lo.is_certified() && hi.is_certified()) {
         return None;
     }
-    let (lo, hi) = (lo.lo(), hi.hi());
+    let (lo, hi) = (certified_lo(lo), certified_hi(hi));
     (lo <= hi && lo.is_finite() && hi.is_finite()).then(|| Interval::from_bounds(lo, hi))
 }
 
@@ -3497,9 +3526,10 @@ fn turn_ladder((lo, hi): (f64, f64), (a0, a1): (f64, f64)) -> Option<Vec<f64>> {
     })
 }
 
-/// Whether the enclosure `x` meets the closed range `(lo, hi)`.
+/// Whether the enclosure `x` may meet the closed range `(lo, hi)`: one
+/// that does not certify may.
 fn meets_range(x: Interval, (lo, hi): (f64, f64)) -> bool {
-    x.lo() <= hi && lo <= x.hi()
+    !(hi < certified_lo(x) || certified_hi(x) < lo)
 }
 
 /// **Whether a chart rectangle `[u, v]` spans a whole turn on an axis
@@ -3763,7 +3793,7 @@ impl Params {
             .map(|&k| {
                 let shift = self.lap_width.map_or_else(|| turns(k), |w| w * at(k));
                 let s = iv(self.t) + shift;
-                (s.lo(), s.hi())
+                (certified_lo(s), certified_hi(s))
             })
             .filter(|(a, b)| a.is_finite() && b.is_finite())
             .min_by(|x, y| {
@@ -3974,7 +4004,8 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
         (i0, i1)
     };
     let t = *t0 + (*t1 - *t0) * ((iv(range) - i0) / (i1 - i0));
-    (t.is_certified() && t.lo().is_finite() && t.hi().is_finite()).then(|| (t.lo(), t.hi()))
+    (certified_lo(t).is_finite() && certified_hi(t).is_finite())
+        .then(|| (certified_lo(t), certified_hi(t)))
 }
 
 /// **`rim`'s one use, where its image is a coordinate line whose moving
@@ -4023,7 +4054,8 @@ fn run_params(
 /// coordinate that is `ta` at 0 and `tb` at 1, its carrier a line.
 fn segment_params(ta: Interval, tb: Interval, range: (f64, f64)) -> Option<(f64, f64)> {
     let t = ta + (tb - ta) * iv(range);
-    (t.is_certified() && t.lo().is_finite() && t.hi().is_finite()).then(|| (t.lo(), t.hi()))
+    (certified_lo(t).is_finite() && certified_hi(t).is_finite())
+        .then(|| (certified_lo(t), certified_hi(t)))
 }
 
 /// How presentation coordinates map into the face's chart.
@@ -4480,7 +4512,13 @@ impl<'a> Presented<'a> {
     ) -> Partials<Interval> {
         let key = {
             let cell = [x.0, x.1, y.0, y.1].map(f64::to_bits);
-            let enclosure = |c: Interval| (c.lo().to_bits(), c.hi().to_bits(), c.is_certified());
+            let enclosure = |c: Interval| {
+                (
+                    certified_lo(c).to_bits(),
+                    certified_hi(c).to_bits(),
+                    c.is_certified(),
+                )
+            };
             ([n.x, n.y, n.z].map(enclosure), cell)
         };
         if let Some((_, _, d)) = self
@@ -4493,10 +4531,11 @@ impl<'a> Presented<'a> {
             return *d;
         }
         let (u, v) = self.chart(iv(x), iv(y));
-        let read = match self
-            .surface
-            .jet_along(n, (u.lo(), u.hi()), (v.lo(), v.hi()))
-        {
+        let read = match self.surface.jet_along(
+            n,
+            (certified_lo(u), certified_hi(u)),
+            (certified_lo(v), certified_hi(v)),
+        ) {
             Some(j) => self.map.chained(Partials {
                 x: j.du,
                 y: j.dv,
@@ -4708,7 +4747,7 @@ fn forward(u: &Use, iso: Iso) -> Option<f64> {
     if !delta.is_certified() {
         return None;
     }
-    match (delta.lo() > 0.0, delta.hi() < 0.0) {
+    match (certified_lo(delta) > 0.0, certified_hi(delta) < 0.0) {
         (true, _) => Some(1.0),
         (_, true) => Some(-1.0),
         _ => None,
@@ -4837,7 +4876,7 @@ pub(crate) fn corner_cut(
         } else {
             at
         };
-        (lo + few_ulps(lo) < at.lo() && at.hi() < hi - few_ulps(hi)).then_some(at)
+        (lo + few_ulps(lo) < certified_lo(at) && certified_hi(at) < hi - few_ulps(hi)).then_some(at)
     };
     // In the closed cell: inside, or on its side up to the touch.
     let within = |held: Axis, at: Interval| {
@@ -4847,7 +4886,7 @@ pub(crate) fn corner_cut(
         } else {
             at
         };
-        lo - few_ulps(lo) <= at.lo() && at.hi() <= hi + few_ulps(hi)
+        lo - few_ulps(lo) <= certified_lo(at) && certified_hi(at) <= hi + few_ulps(hi)
     };
     let (lo, hi) = axis.of(cell);
     let middle = geom::mid_param(lo, hi);
@@ -4867,7 +4906,11 @@ pub(crate) fn corner_cut(
             }
             let at = inside(held, at)?;
             let above = side? > 0.0;
-            let cut = if above { at.hi() } else { at.lo() };
+            let cut = if above {
+                certified_hi(at)
+            } else {
+                certified_lo(at)
+            };
             // The half on the face's side reads the line as its side
             // only where the line's whole enclosure is within the touch
             // of the cut; a wider one stays inside that half at every
@@ -4914,11 +4957,12 @@ pub(crate) fn shared_line(
                 iso.at
             }
         })
-        .filter(|at| lo <= at.hi() && at.lo() <= hi);
-    let first = lines.next()?;
+        // One that does not certify stands nowhere, so it stays.
+        .filter(|&at| !(certified_hi(at) < lo || hi < certified_lo(at)));
+    let first = lines.next()?.ends()?;
     lines
-        .all(|at| at.lo() <= first.hi() && first.lo() <= at.hi())
-        .then(|| mid(first))
+        .all(|at| certified_lo(at) <= first.hi() && first.lo() <= certified_hi(at))
+        .then(|| geom::mid_param(first.lo(), first.hi()))
 }
 
 /// The moving coordinate's range along a use, outer hull of its ends;
@@ -4930,8 +4974,8 @@ fn along(u: &Use, iso: Iso) -> Option<Interval> {
         return None;
     }
     Some(Interval::from_bounds(
-        a.lo().min(b.lo()),
-        a.hi().max(b.hi()),
+        min_bound(certified_lo(a), certified_lo(b)),
+        max_bound(certified_hi(a), certified_hi(b)),
     ))
 }
 
@@ -4967,7 +5011,7 @@ fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
     let mut rs: Vec<(f64, f64)> = ranges
         .iter()
         .flat_map(|&r| turned_copies(r, near, periodic))
-        .map(|r| (r.lo(), r.hi()))
+        .map(|r| (certified_lo(r), certified_hi(r)))
         .collect();
     rs.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut reach = want.0;
@@ -4999,7 +5043,8 @@ fn meets(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
     ranges
         .iter()
         .flat_map(|&r| turned_copies(r, near, periodic))
-        .any(|r| r.lo() < want.1 && want.0 < r.hi())
+        // One that does not certify may reach it.
+        .any(|r| !(certified_hi(r) <= want.0 || want.1 <= certified_lo(r)))
 }
 
 /// One line a presentation clips its rectangle by.
@@ -5184,9 +5229,9 @@ fn face_side_of(
     };
     let (lo, hi) = axis.of(cell);
     let rows = if *side == Side::of(axis, true) {
-        (lo.max(g.lo()), hi)
+        (lo.max(certified_lo(g)), hi)
     } else {
-        (lo, hi.min(g.hi()))
+        (lo, hi.min(certified_hi(g)))
     };
     (rows.0 <= rows.1).then_some(match axis {
         Axis::U => (rows, p.y),
@@ -5296,8 +5341,8 @@ pub(crate) fn sphere_pole_slivers(
     // the south pole's latitude, and the fold's own rounding within as
     // much again, so a cell short of both poles by more than
     // `POLE_REACH_SLACKS` slacks names no sliver and is read whole.
-    let reach = POLE_REACH_SLACKS * chart_slack(&[v.0, v.1, s.lo(), n.hi()]);
-    if !(v.0 <= s.hi() + reach || n.lo() - reach <= v.1) {
+    let reach = POLE_REACH_SLACKS * chart_slack(&[v.0, v.1, certified_lo(s), certified_hi(n)]);
+    if !(v.0 <= certified_hi(s) + reach || certified_lo(n) - reach <= v.1) {
         return None;
     }
     let boxes = pole_boxes(b)?;
@@ -5356,8 +5401,8 @@ fn pole_band((vlo, vhi): (f64, f64)) -> Option<(f64, f64)> {
     if !(south_twin.is_certified() && north_twin.is_certified()) {
         return None;
     }
-    let south = poles.0.hi().max(south_twin.hi());
-    let north = poles.1.lo().min(north_twin.lo());
+    let south = max_bound(certified_hi(poles.0), certified_hi(south_twin));
+    let north = min_bound(certified_lo(poles.1), certified_lo(north_twin));
     (south < north).then_some((south, north))
 }
 
@@ -5370,7 +5415,7 @@ fn range_hull(ranges: impl Iterator<Item = (f64, f64)>) -> Option<(f64, f64)> {
 /// end does not certify.
 fn turned_by((lo, hi): (f64, f64), k: f64) -> Option<(f64, f64)> {
     let (lo, hi) = (at(lo) + turns(k), at(hi) + turns(k));
-    (lo.is_certified() && hi.is_certified()).then(|| (lo.lo(), hi.hi()))
+    (lo.is_certified() && hi.is_certified()).then(|| (certified_lo(lo), certified_hi(hi)))
 }
 
 /// Whether every whole-turn copy of `r` that can meet `u` ([`turn_ladder`])
@@ -5385,7 +5430,7 @@ fn turns_apart(r: (f64, f64), u: (f64, f64)) -> bool {
 
 /// An enclosure's ends, where it certifies and is ordered.
 fn chart_range(x: Interval) -> Option<(f64, f64)> {
-    (x.is_certified() && x.lo() <= x.hi()).then(|| (x.lo(), x.hi()))
+    (certified_lo(x) <= certified_hi(x)).then(|| (certified_lo(x), certified_hi(x)))
 }
 
 /// A use's two joints' boxes ([`Use::image`]'s ends).
@@ -5724,7 +5769,9 @@ fn clip_to_cell(
     cell: ((f64, f64), (f64, f64)),
 ) -> Option<Vec<[Point3<Interval>; 4]>> {
     let box_of = |x: (f64, f64), y: (f64, f64)| [(x.0, y.0), (x.1, y.0), (x.0, y.1), (x.1, y.1)];
-    let read = |f: Interval| (f.is_certified() && Real::is_bounded(f)).then(|| (f.lo(), f.hi()));
+    let read = |f: Interval| {
+        (f.is_certified() && Real::is_bounded(f)).then(|| (certified_lo(f), certified_hi(f)))
+    };
     let meet =
         |own: (f64, f64), c: Interval| read(c).map_or(own, |c| (own.0.max(c.0), own.1.min(c.1)));
     let empty = |r: (f64, f64)| r.0 > r.1;
@@ -6016,8 +6063,8 @@ fn on_sheet((low, high): (Interval, Interval), (lo, hi): (f64, f64)) -> bool {
     if !(low.is_certified() && high.is_certified()) {
         return false;
     }
-    let slack = chart_slack(&[lo, hi, low.lo(), high.hi()]);
-    low.lo() - slack <= lo && hi <= high.hi() + slack
+    let slack = chart_slack(&[lo, hi, certified_lo(low), certified_hi(high)]);
+    certified_lo(low) - slack <= lo && hi <= certified_hi(high) + slack
 }
 
 /// **Whether every line of the face's boundary meets `extent` and has
@@ -6044,12 +6091,12 @@ fn lines_within(
             else {
                 return true;
             };
-            let meets = lo <= line.hi() && line.lo() <= hi;
+            let meets = lo <= certified_hi(line) && certified_lo(line) <= hi;
             meets
                 && if sigma > 0.0 {
-                    line.lo() < hi
+                    certified_lo(line) < hi
                 } else {
-                    lo < line.hi()
+                    lo < certified_hi(line)
                 }
         })
 }
@@ -6265,7 +6312,7 @@ fn spline_ends(
     let one_real = |p: Point3<Interval>| {
         [p.x, p.y, p.z]
             .iter()
-            .all(|c| c.is_certified() && c.lo() == c.hi())
+            .all(|c| certified_lo(c) == certified_hi(c))
     };
     let sound = ends
         .iter()
@@ -6342,19 +6389,20 @@ fn reaching_its_singular_points(
                 Axis::V => (other, h),
             };
             let low = side.low();
+            line.ends()?;
             let (end, short) = if low {
-                (stored.0, stored.0 > line.hi())
+                (stored.0, stored.0 > certified_hi(line))
             } else {
-                (stored.1, stored.1 < line.lo())
+                (stored.1, stored.1 < certified_lo(line))
             };
             if short && (spline || !parallel_at(surface, probe(end), point, band)) {
                 return None;
             }
             let e = &mut extent[held.index()];
             if low {
-                e.0 = e.0.min(line.lo());
+                e.0 = min_bound(e.0, certified_lo(line));
             } else {
-                e.1 = e.1.max(line.hi());
+                e.1 = max_bound(e.1, certified_hi(line));
             }
         }
     }
@@ -6436,7 +6484,12 @@ fn sheets(
         }
         let copies: Vec<(f64, f64)> = core::iter::successors(Some(k0), |k| Some(k + 1.0))
             .take_while(|&k| k <= k1)
-            .map(|k| (wrap_by(at(lo), k).lo(), wrap_by(at(hi), k).hi()))
+            .map(|k| {
+                (
+                    certified_lo(wrap_by(at(lo), k)),
+                    certified_hi(wrap_by(at(hi), k)),
+                )
+            })
             .filter(|&c| meets(c))
             .take(2)
             .collect();
@@ -6573,7 +6626,7 @@ fn vacuous(
         // point of the enclosure does (the end the comparison below
         // binds), so a pose's touch is never wider than the stored reading
         // of a line of that width.
-        let (near, far) = (line.lo(), line.hi());
+        let (near, far) = (certified_lo(line), certified_hi(line));
         let (near, far) = if side.low() { (near, far) } else { (far, near) };
         let x = if posed { far } else { near };
         let touches = if side.low() {
@@ -6692,7 +6745,10 @@ fn joints(
             out.push((
                 i,
                 j,
-                Interval::from_bounds(hi.lo().min(lo.lo()), hi.hi().max(lo.hi())),
+                Interval::from_bounds(
+                    min_bound(certified_lo(hi), certified_lo(lo)),
+                    max_bound(certified_hi(hi), certified_hi(lo)),
+                ),
             ));
         }
     }
@@ -6787,7 +6843,7 @@ fn reaching_ranges(
     for &ei in &run {
         let ends = line_ends(b.edges.get(ei)?, held);
         for r in edge_ranges(b, &[ei], held)? {
-            let (mut lo, mut hi) = (r.lo(), r.hi());
+            let (mut lo, mut hi) = r.ends()?.pair();
             for &(side, line, oi) in outside.iter().filter(|&&(s, ..)| s.axis() != held) {
                 let (Some([low, high]), Some(o)) = (ends, b.edges.get(oi)) else {
                     continue;
@@ -6801,7 +6857,9 @@ fn reaching_ranges(
                 let line = if periodic { wrap(line, mid(end)) } else { line };
                 // An end keyed to the vertex but read off the line is not
                 // read as the vertex.
-                if !meets_range(end, (line.lo(), line.hi())) {
+                let line = line.ends()?;
+                end.ends()?;
+                if !meets_range(end, line.pair()) {
                     continue;
                 }
                 if side.low() {
@@ -6940,7 +6998,10 @@ fn sides_are_the_faces(
 /// point of `line` lies past `at`, a side of the cell, away from the
 /// cell (`out`, `±1`), by no less than `-into` and no more than `beyond`.
 fn within_touch(line: Interval, at: f64, out: f64, (into, beyond): (f64, f64)) -> bool {
-    let (p, q) = ((line.lo() - at) * out, (line.hi() - at) * out);
+    let (p, q) = (
+        (certified_lo(line) - at) * out,
+        (certified_hi(line) - at) * out,
+    );
     p.min(q) >= -into && p.max(q) <= beyond
 }
 
@@ -6963,10 +7024,10 @@ fn line_on_side(line: Interval, side: Side, cell: ChartRect) -> bool {
 /// clip, or a corner's line ([`rect_corners`]), puts it.
 fn move_side(x: &mut (f64, f64), y: &mut (f64, f64), side: Side, line: Interval) {
     match side {
-        Side::XLo => x.0 = line.lo(),
-        Side::XHi => x.1 = line.hi(),
-        Side::YLo => y.0 = line.lo(),
-        Side::YHi => y.1 = line.hi(),
+        Side::XLo => x.0 = certified_lo(line),
+        Side::XHi => x.1 = certified_hi(line),
+        Side::YLo => y.0 = certified_lo(line),
+        Side::YHi => y.1 = certified_hi(line),
     }
 }
 
@@ -7012,14 +7073,20 @@ fn run_on(b: &Boundary, lines: Lines, c: &Clip, merged: &[Clip]) -> Option<Vec<I
             }
             let end = iso.moving(u.image?[k]);
             let end = if periodic {
-                wrap(end, geom::mid_param(d.at.lo(), d.at.hi()))
+                wrap(end, geom::mid_param(certified_lo(d.at), certified_hi(d.at)))
             } else {
                 end
             };
             out.push(if d.side.low() {
-                Interval::from_bounds(end.lo().min(d.at.lo()), end.hi())
+                Interval::from_bounds(
+                    min_bound(certified_lo(end), certified_lo(d.at)),
+                    certified_hi(end),
+                )
             } else {
-                Interval::from_bounds(end.lo(), end.hi().max(d.at.hi()))
+                Interval::from_bounds(
+                    certified_lo(end),
+                    max_bound(certified_hi(end), certified_hi(d.at)),
+                )
             });
         }
         Some(())
@@ -7079,9 +7146,9 @@ fn ends_on_collapse(
     let spline = surface.spline_chart().is_some();
     let reaches = |end: Interval| {
         if side.low() {
-            end.lo() <= line.hi()
+            certified_lo(end) <= certified_hi(line)
         } else {
-            end.hi() >= line.lo()
+            certified_hi(end) >= certified_lo(line)
         }
     };
     let at_point = |e: &Rim, k: usize| {
@@ -7097,9 +7164,9 @@ fn ends_on_collapse(
             held.is_certified()
                 && end.is_certified()
                 && (!spline || (iso.held != side.axis() && reaches(end)))
-                && [end.lo(), end.hi()]
+                && [certified_lo(end), certified_hi(end)]
                     .into_iter()
-                    .all(|m| parallel_at(surface, chart(held.lo(), m), point, band))
+                    .all(|m| parallel_at(surface, chart(certified_lo(held), m), point, band))
         })
     };
     b.edges
@@ -7300,8 +7367,8 @@ fn present_chart_in<'a>(
             // the gap is no wider than the cell: then the rectangle is
             // widened to it, a superset still, so a side lies on it.
             let reach = hi - lo;
-            let clips_it = !((sigma > 0.0 && line.hi() < lo - reach)
-                || (sigma < 0.0 && line.lo() > hi + reach));
+            let clips_it = !((sigma > 0.0 && certified_hi(line) < lo - reach)
+                || (sigma < 0.0 && certified_lo(line) > hi + reach));
             beside.push((side, line, ei, clips_it));
         }
     }
@@ -7344,10 +7411,13 @@ fn present_chart_in<'a>(
         };
         let common_lo = on
             .iter()
-            .map(|c| c.at.lo())
-            .fold(f64::NEG_INFINITY, f64::max);
-        let common_hi = on.iter().map(|c| c.at.hi()).fold(f64::INFINITY, f64::min);
-        if common_lo > common_hi {
+            .map(|c| certified_lo(c.at))
+            .fold(f64::NEG_INFINITY, max_bound);
+        let common_hi = on
+            .iter()
+            .map(|c| certified_hi(c.at))
+            .fold(f64::INFINITY, min_bound);
+        if !(common_lo <= common_hi) {
             let edges: Vec<usize> = on.iter().flat_map(|c| c.edges.iter().copied()).collect();
             let joints = joints(b, lines, &edges, side.axis());
             let run = run_through(&joints, first.edges[0]);
@@ -7356,8 +7426,12 @@ fn present_chart_in<'a>(
             }
         }
         let hull = Interval::from_bounds(
-            on.iter().map(|c| c.at.lo()).fold(first.at.lo(), f64::min),
-            on.iter().map(|c| c.at.hi()).fold(first.at.hi(), f64::max),
+            on.iter()
+                .map(|c| certified_lo(c.at))
+                .fold(certified_lo(first.at), min_bound),
+            on.iter()
+                .map(|c| certified_hi(c.at))
+                .fold(certified_hi(first.at), max_bound),
         );
         merged.push(Clip::line(
             side,
@@ -7406,7 +7480,7 @@ fn present_chart_in<'a>(
             // is known, reaches the line ([`face_extent`]), so its clip is
             // never what stops the rectangle short.
             let (lo, hi) = side.axis().of((x, y));
-            if (low && lo > line.hi()) || (!low && hi < line.lo()) {
+            if (low && lo > certified_hi(line)) || (!low && hi < certified_lo(line)) {
                 continue;
             }
             // A rectangle wholly past the line is left with no width
@@ -7425,7 +7499,10 @@ fn present_chart_in<'a>(
             // two readings of one side that do not agree, which a smaller
             // cell does not hold both of.
             match merged.iter_mut().find(|m| m.side == side) {
-                Some(m) if m.at.lo() <= line.hi() && line.lo() <= m.at.hi() => {
+                Some(m)
+                    if certified_lo(m.at) <= certified_hi(line)
+                        && certified_lo(line) <= certified_hi(m.at) =>
+                {
                     // A second vertex at the same collapsed side replaces the
                     // first here. That only refuses: the first is then on no
                     // zero side, and its edges are not run on.
@@ -7589,7 +7666,7 @@ fn pose_frame(
 ) -> Option<geom::Frame<Interval>> {
     let unit = |w: Vec3<Interval>| {
         let n = w.norm();
-        (n.is_certified() && n.lo() > 0.0).then(|| w * (at(1.0) / n))
+        (certified_lo(n) > 0.0).then(|| w * (at(1.0) / n))
     };
     let a = unit(axis)?;
     let x = unit(u_ref - a * u_ref.dot(a))?;
@@ -7744,7 +7821,7 @@ fn posed_extent(
     let place = |p: Point3<Interval>| posed_cell(frame, radius, p);
     let shift = |lon: (f64, f64), k: f64| {
         let x = wrap_by(iv(lon), k);
-        (x.lo(), x.hi())
+        (certified_lo(x), certified_hi(x))
     };
     let meets = |a: (f64, f64), b: (f64, f64)| a.0 <= b.1 && b.0 <= a.1;
     let mut hull = [(f64::INFINITY, f64::NEG_INFINITY); 2];
@@ -7753,7 +7830,7 @@ fn posed_extent(
     let mut prev: Option<(f64, f64)> = None;
     for &(i, plus) in order {
         let (carrier, (t0, t1)) = b.edges.get(i)?.arc.as_ref()?;
-        let mut pieces = pieces_of((t0.lo(), t1.hi()), PIECES);
+        let mut pieces = pieces_of((certified_lo(t0), certified_hi(t1)), PIECES);
         if !plus {
             pieces.reverse();
         }
@@ -7773,7 +7850,11 @@ fn posed_extent(
             hull[0] = (hull[0].0.min(lon.0), hull[0].1.max(lon.1));
             hull[1] = (hull[1].0.min(lat.0), hull[1].1.max(lat.1));
             slack_area += (lon.1 - lon.0) * (lat.1 - lat.0);
-            let start = if plus { t.lo() } else { t.hi() };
+            let start = if plus {
+                certified_lo(t)
+            } else {
+                certified_hi(t)
+            };
             let (plon, plat) = place(carrier.eval(at(start)))?;
             let plon = shift(plon, ((mid(iv(lon)) - mid(iv(plon))) / TURN).round());
             corners.push((iv(plon), iv(plat)));
@@ -7797,9 +7878,9 @@ fn posed_extent(
     let margin = at(slack_area);
     let ccw = matches!(b.orientation(), PolygonOrientation::CounterClockwise);
     let decided = if ccw {
-        (area - margin).lo() > 0.0
+        certified_lo(area - margin) > 0.0
     } else {
-        (area + margin).hi() < 0.0
+        certified_hi(area + margin) < 0.0
     };
     (decided && area.is_certified()).then_some(hull)
 }
@@ -7825,7 +7906,7 @@ fn on_sphere(carrier: &Curve3<Interval>, centre: Point3<Interval>, radius: Inter
     };
     let off = c.frame().origin() - centre;
     let on_axis = off.cross(c.axis());
-    let zero = |x: Interval| x.is_certified() && x.lo() <= 0.0 && 0.0 <= x.hi();
+    let zero = |x: Interval| certified_lo(x) <= 0.0 && 0.0 <= certified_hi(x);
     let gap = (off.dot(off) + c.radius().powi(2)).sqrt() - radius;
     [on_axis.x, on_axis.y, on_axis.z].into_iter().all(zero) && zero(gap)
 }
@@ -7891,14 +7972,16 @@ fn posed_cell(
     if !s.is_certified() {
         return None;
     }
-    let (lo, hi) = (s.lo().max(-1.0), s.hi().min(1.0));
+    let (lo, hi) = (certified_lo(s).max(-1.0), certified_hi(s).min(1.0));
     if lo > hi {
         return None;
     }
     let lat = Interval::from_bounds(lo, hi).asin();
     let lon = frame.azimuth(image).about_middle()?;
-    lat.is_certified()
-        .then_some(((lon.lo(), lon.hi()), (lat.lo(), lat.hi())))
+    lat.is_certified().then_some((
+        (certified_lo(lon), certified_hi(lon)),
+        (certified_lo(lat), certified_hi(lat)),
+    ))
 }
 
 /// One pose a sphere face's cell is read in: the chart, the boundary
@@ -8427,9 +8510,9 @@ fn wall_past(
     wall_told(h, span, periodic, rect, |_, _, [u, v]| {
         let (lo, hi) = side.axis().of((u, v));
         if above {
-            lo > line.hi()
+            lo > certified_hi(line)
         } else {
-            hi < line.lo()
+            hi < certified_lo(line)
         }
     })
 }
@@ -8453,7 +8536,7 @@ fn wall_told(
 ) -> bool {
     let pieces: Vec<(f64, f64)> = pieces_of(span, PIECES)
         .iter()
-        .map(|t| (t.lo(), t.hi()))
+        .map(|t| (certified_lo(t), certified_hi(t)))
         .collect();
     let reach = reach_of(
         pieces
@@ -9086,7 +9169,7 @@ fn present_plane<'a>(
         let y = (d[0] * bv[0] + d[1] * bv[1]) / len2;
         let len = len2.sqrt();
         let top = match cap {
-            None => y.hi(),
+            None => certified_hi(y),
             Some(f) => {
                 let ((pf, _), (qf, _)) = segment(f)?;
                 let af = [qf.x - pf.x, qf.y - pf.y];
@@ -9102,14 +9185,14 @@ fn present_plane<'a>(
                 if !positive(h * len, SELF_INTERSECTION_CORNER) {
                     return Err(Unpresented::Local(None));
                 }
-                h.hi().min(y.hi())
+                certified_hi(h).min(certified_hi(y))
             }
         };
         // Wholly on the edge's non-face side holds none of the face: the
         // disk's half off the face side is all outside the face. The cell
         // lies in that half. A `len2` holding zero leaves `y`
         // uncertified, and a zero-length edge bounds no half.
-        if y.is_certified() && y.hi() <= 0.0 {
+        if certified_hi(y) <= 0.0 {
             return Ok(Presentation::Vacuous);
         }
         let inside = (x * len).min((at(1.0) - x) * len);
@@ -9120,7 +9203,7 @@ fn present_plane<'a>(
             Zero::Side(
                 Side::YLo,
                 Along::over(piece.surface, b, e, true, || {
-                    segment_params(ta, tb, (x.lo(), x.hi()))
+                    segment_params(ta, tb, (certified_lo(x), certified_hi(x)))
                 }),
             )
         } else {
@@ -9133,7 +9216,7 @@ fn present_plane<'a>(
                 a,
                 b: bv,
             },
-            x: (x.lo(), x.hi()),
+            x: (certified_lo(x), certified_hi(x)),
             y: (0.0, top),
             zero,
             corner: false,
@@ -9318,9 +9401,9 @@ fn present_plane<'a>(
         // line over the reach by its lean, stands above the base there
         // too. A height not decided bounds nothing: the far side is then
         // the cell's reach, which holds the face's part too.
-        let capped_at =
-            capped(f, (o, a, bv), iv((0.0, x.hi().max(0.0))))?.map_or(f64::INFINITY, |h| h.hi());
-        if x.hi() <= 0.0 || y.hi() <= 0.0 {
+        let capped_at = capped(f, (o, a, bv), iv((0.0, max_bound(certified_hi(x), 0.0))))?
+            .map_or(f64::INFINITY, |h| certified_hi(h));
+        if certified_hi(x) <= 0.0 || certified_hi(y) <= 0.0 {
             return Ok(Presentation::Vacuous);
         }
         let la = (a[0].powi(2) + a[1].powi(2)).sqrt();
@@ -9330,8 +9413,8 @@ fn present_plane<'a>(
         // A capped end's side runs to the cap's height, which its key
         // places through the far end but not along `e1`, so a face whose
         // cap leans out has points read off that side past the edge.
-        let top = capped_at.min(y.hi());
-        Ok(quadrant((e1, e2, vtx), &frame, (x.hi(), top)))
+        let top = capped_at.min(certified_hi(y));
+        Ok(quadrant((e1, e2, vtx), &frame, (certified_hi(x), top)))
     };
     // Two line edges at their vertex `vtx`, with nothing else in the
     // cell: the corner's sector as one quadrant on its one shared edge
@@ -9398,7 +9481,7 @@ fn present_plane<'a>(
                     Zero::Side(
                         Side::YLo,
                         Along::over(piece.surface, b, e, true, || {
-                            segment_params(v, w, (0.0, hi.hi()))
+                            segment_params(v, w, (0.0, certified_hi(hi)))
                         }),
                     )
                 } else if vertex_shared {
@@ -9471,7 +9554,7 @@ fn present_plane<'a>(
             if !(x.is_certified() && y.is_certified()) {
                 return Err(Unpresented::Local(None));
             }
-            if x.hi() <= 0.0 || y.hi() <= 0.0 {
+            if certified_hi(x) <= 0.0 || certified_hi(y) <= 0.0 {
                 return Ok(Presentation::Vacuous);
             }
             return Ok(Presentation::Of(Box::new(Presented {
@@ -9481,8 +9564,8 @@ fn present_plane<'a>(
                     a: ev,
                     b: nv,
                 },
-                x: (0.0, x.hi()),
-                y: (0.0, y.hi()),
+                x: (0.0, certified_hi(x)),
+                y: (0.0, certified_hi(y)),
                 zero: zero(e, on)(x),
                 corner: false,
                 cache: Cache::default(),
@@ -9565,7 +9648,7 @@ fn present_plane<'a>(
             if !positive((at(1.0) - x) * l, SELF_INTERSECTION_SPAN) {
                 return Err(Unpresented::Local(None));
             }
-            if x.hi() <= 0.0 || y.hi() <= 0.0 {
+            if certified_hi(x) <= 0.0 || certified_hi(y) <= 0.0 {
                 return Ok(None);
             }
             Ok(Some(Presented {
@@ -9575,8 +9658,8 @@ fn present_plane<'a>(
                     a: e,
                     b: r,
                 },
-                x: (0.0, x.hi()),
-                y: (0.0, y.hi()),
+                x: (0.0, certified_hi(x)),
+                y: (0.0, certified_hi(y)),
                 zero: zero(x),
                 corner: false,
                 cache: Cache::default(),
@@ -9714,7 +9797,7 @@ fn present_plane<'a>(
             if !(x.is_certified() && y.is_certified()) {
                 return Err(Unpresented::Local(None));
             }
-            if y.hi() <= 0.0 {
+            if certified_hi(y) <= 0.0 {
                 return Ok(Presentation::Vacuous);
             }
             if !(positive((at(1.0) - x) * len, SELF_INTERSECTION_SPAN)
@@ -9728,12 +9811,12 @@ fn present_plane<'a>(
             let on = |e: usize| {
                 if e == e2 {
                     Along::over(piece.surface, b, e2, false, || {
-                        segment_params(v2, w2, (x.lo(), x.hi()))
+                        segment_params(v2, w2, (certified_lo(x), certified_hi(x)))
                     })
                 } else {
                     let s = -x * len / len1;
                     Along::over(piece.surface, b, e1, false, || {
-                        segment_params(v1, w1, (s.lo(), s.hi()))
+                        segment_params(v1, w1, (certified_lo(s), certified_hi(s)))
                     })
                 }
             };
@@ -9755,8 +9838,8 @@ fn present_plane<'a>(
                     a,
                     b: bv,
                 },
-                x: (x.lo(), x.hi()),
-                y: (0.0, y.hi()),
+                x: (certified_lo(x), certified_hi(x)),
+                y: (0.0, certified_hi(y)),
                 zero,
                 corner: false,
                 cache: Cache::default(),
@@ -9867,17 +9950,20 @@ fn present_plane<'a>(
             if !(xw.is_certified() && yw.is_certified()) {
                 return Some(Err(Unpresented::Local(None)));
             }
-            far = (far.0.max(xw.hi()), far.1.max(yw.hi()));
+            far = (
+                max_bound(far.0, certified_hi(xw)),
+                max_bound(far.1, certified_hi(yw)),
+            );
         }
         if !(x.is_certified() && y.is_certified()) {
             return Some(Err(Unpresented::Local(None)));
         }
         // Off either frame line on its non-face side, the cell holds none
         // of the face, which lies on the face side of both.
-        if x.hi() <= 0.0 || y.hi() <= 0.0 {
+        if certified_hi(x) <= 0.0 || certified_hi(y) <= 0.0 {
             return Some(Ok(Presentation::Vacuous));
         }
-        let reach = (far.0.min(x.hi()), far.1.min(y.hi()));
+        let reach = (far.0.min(certified_hi(x)), far.1.min(certified_hi(y)));
         Some(Ok(quadrant((e1, e2, vtx), &frame, reach)))
     };
     let meet = |e: usize, f: usize| {
@@ -10117,7 +10203,8 @@ fn off_axis(w: Vec3<Interval>, axis: Vec3<Interval>) -> Vec3<Interval> {
 /// quotient is not certified.
 fn over(q: Interval, d: Interval) -> Option<Interval> {
     let m = q.abs() / d;
-    (m.is_certified() && d.lo() > 0.0).then(|| Interval::from_bounds(-m.hi(), m.hi()))
+    (m.is_certified() && certified_lo(d) > 0.0)
+        .then(|| Interval::from_bounds(-certified_hi(m), certified_hi(m)))
 }
 
 impl Trig {
@@ -10445,7 +10532,7 @@ fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> O
 fn plane_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<ChartCurve> {
     let (carrier, (t0, t1)) = rim.arc.as_ref().filter(|(c, _)| c.is_curved())?;
     let row = geom_brep::chart_pcurve_over(carrier, *t0, *t1, surface, band).ok()?;
-    ChartCurve::of(row, (t0.lo(), t1.hi()), closed(rim))
+    ChartCurve::of(row, (certified_lo(t0), certified_hi(t1)), closed(rim))
 }
 
 /// **The form [`present_curved`] reads an edge's chart curve in on
@@ -10989,9 +11076,9 @@ fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
     let half_turn = Interval::tau() * at(0.5);
     let apart = |x: Interval, y: Interval| {
         let d = x - y;
-        let k = (0.5 * (d.lo() + d.hi()) / (0.5 * TURN)).round();
+        let k = (0.5 * (certified_lo(d) + certified_hi(d)) / (0.5 * TURN)).round();
         let off = d - half_turn * at(k);
-        off.is_certified() && (off.lo() > 0.0 || off.hi() < 0.0)
+        (certified_lo(off) > 0.0 || certified_hi(off) < 0.0)
     };
     meridians
         .iter()
@@ -11240,12 +11327,15 @@ fn far_through(
 
 /// The range `(lo, hi)` widened to hold `x`.
 fn widened((lo, hi): (f64, f64), x: Interval) -> (f64, f64) {
-    (lo.min(x.lo()), hi.max(x.hi()))
+    (
+        min_bound(lo, certified_lo(x)),
+        max_bound(hi, certified_hi(x)),
+    )
 }
 
 /// Whether `x` lies within the closed range `(lo, hi)`.
 fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
-    lo <= x.lo() && x.hi() <= hi
+    lo <= certified_lo(x) && certified_hi(x) <= hi
 }
 
 /// **Whether a rectangle `x × y` of a cone's or a sphere's chart is one
@@ -11319,7 +11409,9 @@ fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
     match surface {
         Surface::Cone { .. } => y.0 > 0.0 || y.1 < 0.0,
         // Strictly inside every value each pole's latitude may take.
-        Surface::Sphere { .. } => pole_latitude(false).hi() < y.0 && y.1 < pole_latitude(true).lo(),
+        Surface::Sphere { .. } => {
+            certified_hi(pole_latitude(false)) < y.0 && y.1 < certified_lo(pole_latitude(true))
+        }
         _ => true,
     }
 }
@@ -11416,7 +11508,7 @@ fn present_curved_as<'a>(
     let Some((carrier, span)) = e.arc.as_ref() else {
         return Err(Unpresented::Local(None));
     };
-    let (t0, t1) = (span.0.lo(), span.1.hi());
+    let (t0, t1) = (certified_lo(span.0), certified_hi(span.1));
     if !(t1 - t0).is_finite() || t1 <= t0 {
         return Err(Unpresented::Structural(Stuck::Edge(ei)));
     }
@@ -11625,7 +11717,7 @@ fn present_curved_as<'a>(
 
 /// **A run's next edge's own image** ([`Curved::next`]): its form on
 /// `surface` ([`form_of`]) over its whole stored span, read outward as
-/// `(span.0.lo(), span.1.hi())`, where its carrier is curved and a form
+/// `(span.0.lo, span.1.hi)`, where its carrier is curved and a form
 /// reads it.
 fn next_image(surface: &Surface<Interval>, o: &Rim, band: Band) -> Option<Box<NextImage>> {
     let (_, span) = o.arc.as_ref().filter(|(c, _)| c.is_curved())?;
@@ -11634,7 +11726,7 @@ fn next_image(surface: &Surface<Interval>, o: &Rim, band: Band) -> Option<Box<Ne
         form,
         // A parameter read: the span is the edge's lifted one, which
         // `clearance`'s `boundary_of` admits only where it certifies.
-        t: (span.0.lo(), span.1.hi()),
+        t: (certified_lo(span.0), certified_hi(span.1)),
     }))
 }
 
@@ -11762,7 +11854,11 @@ impl ChartCurve {
                 let certified = [f.u0, f.t0, f.second.at(f.t0), va, vb, vl, f.beta]
                     .iter()
                     .all(|x| x.is_certified());
-                if !(unit(f.sense) && certified && -1.0 < f.beta.lo() && f.beta.hi() < 1.0) {
+                if !(unit(f.sense)
+                    && certified
+                    && -1.0 < certified_lo(f.beta)
+                    && certified_hi(f.beta) < 1.0)
+                {
                     return None;
                 }
             }
@@ -11967,7 +12063,9 @@ impl ChartCurve {
     /// member's, [`Self::lapped`]).
     fn boxes(&self, parts: Vec<(Interval, [Interval; 2])>) -> Option<[Interval; 2]> {
         Self::parts_hull(parts, |row_t, shift| {
-            let w = self.row.chart_box(at(row_t.lo()), at(row_t.hi()));
+            let w = self
+                .row
+                .chart_box(at(certified_lo(row_t)), at(certified_hi(row_t)));
             let [u, v] = [bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?];
             Some([u + shift[0], v + shift[1]])
         })
@@ -12019,8 +12117,9 @@ impl ChartCurve {
         }
         let (s0, s1) = self.span;
         let own = lap_width(self.span);
-        let one_lap = place.width.lo() <= own.hi() && own.lo() <= place.width.hi();
-        if !(one_lap && s0 <= place.t.lo() && place.t.hi() <= s1) {
+        let one_lap = certified_lo(place.width) <= certified_hi(own)
+            && certified_lo(own) <= certified_hi(place.width);
+        if !(one_lap && s0 <= certified_lo(place.t) && certified_hi(place.t) <= s1) {
             return None;
         }
         let [Some((_, du)), Some((_, dv))] = [Axis::U, Axis::V].map(|axis| self.deck(axis)) else {
@@ -12049,7 +12148,9 @@ impl ChartCurve {
     /// not move a derivative.
     fn rate_lap(&self, axis: Axis, place: LapPlace) -> Interval {
         self.derivative_over(axis, self.lapped(place), |row_t| {
-            self.row.rate_box(at(row_t.lo()), at(row_t.hi())).ok()
+            self.row
+                .rate_box(at(certified_lo(row_t)), at(certified_hi(row_t)))
+                .ok()
         })
     }
 
@@ -12097,12 +12198,12 @@ impl ChartCurve {
     /// past the span otherwise, or runs over more than two laps.
     fn reduced(&self, t: Interval) -> Option<Vec<(Interval, [Interval; 2])>> {
         let (s0, s1) = self.span;
-        if self.extends_past_span() || (s0 <= t.lo() && t.hi() <= s1) {
+        if self.extends_past_span() || (s0 <= certified_lo(t) && certified_hi(t) <= s1) {
             return Some(vec![(t, [at(0.0); 2])]);
         }
         let width = lap_width(self.span);
         let lap_of = |x: f64| ((x - s0) / (s1 - s0)).floor();
-        let (first, last) = (lap_of(t.lo()) - 1.0, lap_of(t.hi()) + 1.0);
+        let (first, last) = (lap_of(certified_lo(t)) - 1.0, lap_of(certified_hi(t)) + 1.0);
         if !(s0 < s1 && first.is_finite() && last.is_finite() && last - first <= 3.0) {
             return None;
         }
@@ -12113,7 +12214,7 @@ impl ChartCurve {
         let mut n = first;
         while n <= last {
             let r = t - width * at(n);
-            let (lo, hi) = (r.lo().max(s0), r.hi().min(s1));
+            let (lo, hi) = (certified_lo(r).max(s0), certified_hi(r).min(s1));
             if lo <= hi {
                 parts.push((Interval::from_bounds(lo, hi), [du * at(n), dv * at(n)]));
             }
@@ -12149,7 +12250,7 @@ impl ChartCurve {
     /// [`Self::rate`]'s hull over it: sound, and wider.
     fn rate_from(&self, axis: Axis, t: Interval, side: Option<geom::ParamSide>) -> Interval {
         self.derivative(axis, t, |row_t| {
-            let (lo, hi) = (row_t.lo(), row_t.hi());
+            let (lo, hi) = (certified_lo(row_t), certified_hi(row_t));
             match side {
                 Some(side) if lo == hi => self.row.rate_from(at(lo), side),
                 _ => self.row.rate_box(at(lo), at(hi)),
@@ -12165,7 +12266,7 @@ impl ChartCurve {
     fn second_rate(&self, axis: Axis, t: Interval) -> Interval {
         self.derivative(axis, t, |row_t| {
             self.row
-                .second_rate_box(at(row_t.lo()), at(row_t.hi()))
+                .second_rate_box(at(certified_lo(row_t)), at(certified_hi(row_t)))
                 .ok()
         })
     }
@@ -12217,11 +12318,11 @@ impl ChartCurve {
         #[allow(clippy::cast_precision_loss)]
         let deck = turns(k as f64);
         let gap = DECK_GAP
-            * [a, b]
-                .iter()
-                .fold(1.0, |m, x| m.max(x.lo().abs()).max(x.hi().abs()));
+            * [a, b].iter().fold(1.0, |m, x| {
+                max_bound(m, x.ends().map_or(f64::NAN, Ends::mag))
+            });
         let off = (moved - deck).abs();
-        (off.hi() <= gap).then(|| (k, hull(deck, moved)))
+        (certified_hi(off) <= gap).then(|| (k, hull(deck, moved)))
     }
 
     /// **Its image on `axis` over the parameters `(p, q)`, moved by
@@ -12249,7 +12350,7 @@ type Unmoved = (Interval, Interval);
 /// [`ChartCurve::narrow`]'s bounds from its unshifted enclosures.
 fn moved((image, mean): Unmoved, shift: Interval) -> (f64, f64) {
     let both = meet(image + shift, mean + shift);
-    (both.lo(), both.hi())
+    (certified_lo(both), certified_hi(both))
 }
 
 /// **An edge's chart path over its parameters**: one use's path, as
@@ -12276,7 +12377,7 @@ fn wall_paths(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<Vec<
             if let Surface::Plane { frame } = *surface {
                 if carrier.is_curved() {
                     let h = chart_curve(surface, rim, u, band)?;
-                    return Some((h, (span.0.lo(), span.1.hi())));
+                    return Some((h, (certified_lo(span.0), certified_hi(span.1))));
                 }
                 let [p, q] = rim.plane_chart(&frame)?;
                 return Some(segment([p.x, p.y], [q.x, q.y]));
@@ -12286,7 +12387,7 @@ fn wall_paths(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<Vec<
                 return Some(segment([p.x, p.y], [q.x, q.y]));
             }
             let curve = u.curve.clone()?;
-            Some((curve, (span.0.lo(), span.1.hi())))
+            Some((curve, (certified_lo(span.0), certified_hi(span.1))))
         })
         .collect()
 }
@@ -12356,7 +12457,7 @@ impl CapImage {
         // and is no more permissive there: where a radius does not certify,
         // `psi` refuses, so the carrier arm signs the side no more than it
         // signs a row.
-        if (radii[0] - radii[1]).lo() <= 0.0 || radii[1].lo() <= 0.0 {
+        if certified_lo(radii[0] - radii[1]) <= 0.0 || certified_lo(radii[1]) <= 0.0 {
             return None;
         }
         let (u_ref, v_ref) = (frame.u_ref(), frame.v_ref());
@@ -12412,9 +12513,9 @@ impl CapImage {
                 // A choice of the height's sign: `e2` names `ha`, so a
                 // height that does not certify reaches `over(spine, small)`,
                 // which asks and refuses it.
-                let sigma = if ha.lo() > 0.0 {
+                let sigma = if certified_lo(ha) > 0.0 {
                     1.0
-                } else if ha.hi() < 0.0 {
+                } else if certified_hi(ha) < 0.0 {
                     -1.0
                 } else {
                     return None;
@@ -12592,7 +12693,7 @@ fn present_wall<'a>(
     let Some((_, span)) = e.arc.as_ref() else {
         return Err(Unpresented::Local(None));
     };
-    let (t0, t1) = (span.0.lo(), span.1.hi());
+    let (t0, t1) = (certified_lo(span.0), certified_hi(span.1));
     if !(t1 - t0).is_finite() || t1 <= t0 {
         return Err(Unpresented::Structural(Stuck::Edge(ei)));
     }
@@ -12632,12 +12733,12 @@ fn present_wall<'a>(
         // range is narrower than a turn, so no other lift meets them.
         let (s0, s1) = through.as_ref().map_or((t0, t1), |th| th.span);
         let reach = chart.on(Axis::V, Interval::from_bounds(s0, s1));
-        turn_ladder((reach.lo(), reach.hi()), a)
+        turn_ladder((certified_lo(reach), certified_hi(reach)), a)
             .ok_or(Unpresented::Local(None))?
             .into_iter()
             .find(|&k| {
                 let t = held(k);
-                s0 < t.lo() && t.hi() < s1
+                s0 < certified_lo(t) && certified_hi(t) < s1
             })
             .ok_or(Unpresented::Local(None))?
     };
@@ -12653,7 +12754,10 @@ fn present_wall<'a>(
     // `R`'s `u` range holds `g` and is narrower than a turn, so the
     // curve's copies a turn either side miss it. One axis, not [`wraps`]:
     // `R` is grown on `u` alone, its `v` range the cell's.
-    let x = (cu.0.min(g.lo()), cu.1.max(g.hi()));
+    let x = (
+        min_bound(cu.0, certified_lo(g)),
+        max_bound(cu.1, certified_hi(g)),
+    );
     if whole_turn(x.0, x.1) {
         return Err(Unpresented::Local(None));
     }
@@ -12680,7 +12784,7 @@ fn present_wall<'a>(
         // The vertex is in `R`, on the lift read: its parameter among
         // the columns', its point within `R`'s `u` range.
         let held = wrap(chart.on(Axis::U, at(th.t)), geom::mid_param(x.0, x.1));
-        if !(t.lo() <= th.t && th.t <= t.hi() && within(held, x)) {
+        if !(certified_lo(t) <= th.t && th.t <= certified_hi(t) && within(held, x)) {
             return Err(Unpresented::Local(None));
         }
         let along = chart.on(Axis::V, at(th.t)) + turns(lift);
@@ -12714,13 +12818,13 @@ fn present_wall<'a>(
                     chart: chart.clone(),
                     image: Box::new(image),
                 },
-                t: (t.lo(), t.hi()),
+                t: (certified_lo(t), certified_hi(t)),
                 along: Along {
                     edges: vec![e.key],
                     vertex: None,
                     whole: false,
                     params: Some(Params {
-                        t: (t.lo(), t.hi()),
+                        t: (certified_lo(t), certified_hi(t)),
                         periodic: true,
                         lap_width: None,
                     }),
@@ -12814,7 +12918,7 @@ fn present_walls<'a>(
     let (Some((_, se)), Some((_, so))) = (e.arc.as_ref(), o.arc.as_ref()) else {
         return Err(Unpresented::Local(None));
     };
-    let span = |s: &(Interval, Interval)| (s.0.lo(), s.1.hi());
+    let span = |s: &(Interval, Interval)| (certified_lo(s.0), certified_hi(s.1));
     let ((e0, e1), (o0, o1)) = (span(se), span(so));
     for (i, (t0, t1)) in [(c.read, (e0, e1)), (c.other, (o0, o1))] {
         if !(t1 - t0).is_finite() || t1 <= t0 {
@@ -12854,7 +12958,11 @@ fn present_walls<'a>(
     // `V`'s own column, so nothing is asked there. Defence: a far end in
     // the columns is a vertex in `R`, which [`only`] refuses below.
     let short = |t: Interval, start: bool, (lo, hi): (f64, f64)| {
-        if start { t.hi() < hi } else { lo < t.lo() }
+        if start {
+            certified_hi(t) < hi
+        } else {
+            lo < certified_lo(t)
+        }
     };
     if !(short(tf_e, e_start, (e0, e1)) && short(tf_o, o_start, (o0, o1))) {
         return Err(Unpresented::Local(None));
@@ -12869,12 +12977,12 @@ fn present_walls<'a>(
     } else {
         (far_o, far_e)
     };
-    if !((lo + turns(1.0)).lo() > a.1 && (hi - turns(1.0)).hi() < a.0) {
+    if !(certified_lo(lo + turns(1.0)) > a.1 && certified_hi(hi - turns(1.0)) < a.0) {
         return Err(Unpresented::Local(None));
     }
     // Step 2: `R`, and nothing in it but the run.
     let reach = |chart: &ChartCurve, k: f64, t: Interval| {
-        sliced(chart, Axis::U, (t.lo(), t.hi())).map(|r| r + turns(k))
+        sliced(chart, Axis::U, (certified_lo(t), certified_hi(t))).map(|r| r + turns(k))
     };
     let g = hull(
         reach(&ce, ke[0], t_e).ok_or(Unpresented::Local(None))?,
@@ -12885,7 +12993,10 @@ fn present_walls<'a>(
     }
     // `A` is already narrower than a turn: each far end lies past it and
     // the run's `v` range a turn on misses it.
-    let x = (cu.0.min(g.lo()), cu.1.max(g.hi()));
+    let x = (
+        min_bound(cu.0, certified_lo(g)),
+        max_bound(cu.1, certified_hi(g)),
+    );
     if whole_turn(x.0, x.1) {
         return Err(Unpresented::Local(None));
     }
@@ -12911,7 +13022,7 @@ fn present_walls<'a>(
         return Err(Unpresented::Structural(Stuck::at(c.vertex)));
     }
     let zero = if shared {
-        let t = (t_e.lo(), t_e.hi());
+        let t = (certified_lo(t_e), certified_hi(t_e));
         Zero::Curve(
             Side::of(Axis::U, above),
             Box::new(Curved {
@@ -13010,7 +13121,7 @@ fn conic_arc(r: &Rim) -> bool {
 /// [`ruled_run`] ask of a run's other edge.
 fn under_a_turn(r: &Rim) -> bool {
     r.arc.as_ref().is_some_and(|(_, (t0, t1))| {
-        let (lo, hi) = (t0.lo(), t1.hi());
+        let (lo, hi) = (certified_lo(t0), certified_hi(t1));
         lo.is_finite() && hi.is_finite() && !whole_turn(lo, hi)
     })
 }
@@ -13039,7 +13150,7 @@ fn wedge_advances(piece: &Piece<'_>, c: Corner, band: Band) -> Option<bool> {
             return None;
         };
         let chart = chart_curve(piece.surface, r, u, band)?;
-        let own = (span.0.lo(), span.1.hi());
+        let own = (certified_lo(span.0), certified_hi(span.1));
         let (span, tv) = if i == c.read {
             let th = through_of(piece.boundary, r, Some(c), own, !chart.extends_past_span())
                 .ok()
@@ -13050,7 +13161,7 @@ fn wedge_advances(piece: &Piece<'_>, c: Corner, band: Band) -> Option<bool> {
         };
         let p = Pieces::of(&chart, Axis::U, span, false);
         decided &= (0..PIECES)
-            .filter(|&i| p.t[i].lo() <= tv && tv <= p.t[i].hi())
+            .filter(|&i| !(certified_hi(p.t[i]) < tv || tv < certified_lo(p.t[i])))
             .all(|i| p.advance(&((0, i), 0)).is_some());
     }
     Some(decided)
@@ -13189,7 +13300,7 @@ fn bends_onto_face(
     crate::order_two::depth_within(
         SELF_INTERSECTION_CORNER_DEPTH,
         rate,
-        bend.lo(),
+        certified_lo(bend),
         metres_per_unit,
         band,
     )
@@ -13473,7 +13584,7 @@ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
     let ((p0, d0), (_, d1)) = (jet(*t0), jet(*t1));
     // The span's ends only place the half point: `boundary_of` admits the
     // lifted span only where it certifies.
-    let (half, _) = jet(at(geom::mid_param(t0.lo(), t1.hi())));
+    let (half, _) = jet(at(geom::mid_param(certified_lo(t0), certified_hi(t1))));
     let chord = (half - p0).norm();
     let sine = d0.cross(d1).norm() / (d0.norm() * d1.norm());
     // A choice between a refusal and a decision, unasked. False: no join,
@@ -13481,7 +13592,7 @@ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
     // `Local`. True: `decide` decides, and the cross product reads every
     // component the dot does, so an uncertified dot leaves `sine * chord`
     // uncertified, which `decide` refuses.
-    d0.dot(d1).lo() > 0.0
+    certified_lo(d0.dot(d1)) > 0.0
         && matches!(
             decide(SELF_INTERSECTION_CORNER, Margin::of(sine * chord), band),
             Ok(Sign::Zero)
@@ -14239,7 +14350,7 @@ fn alone_run(
         curves_lean(s, b, v, [(e, &ce), (o, &co)])
             .is_some_and(|lean| interval_sign_as(lean, SELF_INTERSECTION_CORNER, band).is_none())
     };
-    let opposed = away_product(e, o, v).is_some_and(|p| p.hi() < 0.0);
+    let opposed = away_product(e, o, v).is_some_and(|p| certified_hi(p) < 0.0);
     charted && conic(e) && conic(o) && under_a_turn(o) && opposed && undecided()
 }
 
@@ -14332,7 +14443,9 @@ fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     // whose enclosure holds a turn is the conic closed where the two
     // arcs' far ends are one vertex, by key.
     let far = |r: &Rim| if r.ends[0] == v { r.ends[1] } else { r.ends[0] };
-    let same = |a: Interval, b: Interval| a.lo() == b.lo() && a.hi() == b.hi();
+    let same = |a: Interval, b: Interval| {
+        certified_lo(a) == certified_lo(b) && certified_hi(a) == certified_hi(b)
+    };
     let total = if same(se.1, so.0) {
         so.1 - se.0
     } else if same(so.1, se.0) {
@@ -14340,13 +14453,14 @@ fn continues(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     } else {
         (se.1 - se.0) + (so.1 - so.0)
     };
-    let turn = turns(1.0).hi();
-    let within_a_turn = total.hi() <= turn || (far(e) == far(o) && total.lo() <= turn);
+    let turn = certified_hi(turns(1.0));
+    let within_a_turn =
+        certified_hi(total) <= turn || (far(e) == far(o) && certified_lo(total) <= turn);
     if !within_a_turn {
         return false;
     }
     // `e` arrives along the negation of its own away direction.
-    away_product(e, o, v).is_some_and(|p| (p * at(-1.0)).lo() > 0.0)
+    away_product(e, o, v).is_some_and(|p| certified_lo(p * at(-1.0)) > 0.0)
 }
 
 /// **Two shared arcs of one conic read as it** ([`OnShared::Both`]),
@@ -14416,8 +14530,7 @@ fn one_way(e: &Rim, o: &Rim, v: VertexKey) -> bool {
 fn lies_back(e: &Rim, o: &Rim, v: VertexKey) -> bool {
     match one_conic_read(e, o) {
         Some(false) => false,
-        Some(true) => away_product(e, o, v)
-            .is_none_or(|p| p.hi().partial_cmp(&0.0) != Some(core::cmp::Ordering::Less)),
+        Some(true) => away_product(e, o, v).is_none_or(|p| !(certified_hi(p) < 0.0)),
         None => true,
     }
 }
@@ -14542,7 +14655,8 @@ fn turns_to(periodic: [bool; 2], x: [Interval; 2], to: [Interval; 2]) -> [f64; 2
     })
 }
 
-/// Whether the chart box `b`, `[u, v]`, meets the closed rectangle `r`.
+/// Whether the chart box `b`, `[u, v]`, may meet the closed rectangle
+/// `r` ([`meets_range`]).
 fn meets_rect(b: [Interval; 2], r: ((f64, f64), (f64, f64))) -> bool {
     meets_range(b[0], r.0) && meets_range(b[1], r.1)
 }
@@ -14578,7 +14692,7 @@ fn shifted(x: [Interval; 2], k: [f64; 2]) -> [Interval; 2] {
 /// **The speeds of a jet `(Φ_x, Φ_y, _)`**, `[|Φ_x|, |Φ_y|]`, upper
 /// bounds: what a length along each axis levers into metres.
 fn speeds((fx, fy, _): RectJet) -> [f64; 2] {
-    [fx.norm().hi(), fy.norm().hi()]
+    [certified_hi(fx.norm()), certified_hi(fy.norm())]
 }
 
 /// **The ball about the chart rectangle `u × v`'s middle point holding
@@ -14592,7 +14706,12 @@ fn chart_ball(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)) -> Ball
 /// The hull of chart boxes `[u, v]`, per axis.
 fn reach_of(boxes: impl Iterator<Item = [Interval; 2]>) -> [(f64, f64); 2] {
     boxes.fold([(f64::INFINITY, f64::NEG_INFINITY); 2], |acc, b| {
-        core::array::from_fn(|i| (acc[i].0.min(b[i].lo()), acc[i].1.max(b[i].hi())))
+        core::array::from_fn(|i| {
+            (
+                min_bound(acc[i].0, certified_lo(b[i])),
+                max_bound(acc[i].1, certified_hi(b[i])),
+            )
+        })
     })
 }
 
@@ -14853,7 +14972,7 @@ fn leaves_graph(
 /// ([`line_advances`]).
 fn stays_behind(l: &Leaving, column: Axis, onward: bool) -> bool {
     let step = column.of((l.d[0], l.d[1]));
-    if step.is_certified() && step.lo() == 0.0 && step.hi() == 0.0 {
+    if certified_lo(step) == 0.0 && certified_hi(step) == 0.0 {
         return true;
     }
     line_advances(l, column, toward(!onward))
@@ -15076,15 +15195,15 @@ fn line_onward(
     // columns is a vertex it refuses. Each stands for the other.
     let end = column.of((l.far[0], l.far[1]));
     let passes = if onward {
-        end.lo() >= a1
+        certified_lo(end) >= a1
     } else {
-        end.hi() <= a0
+        certified_hi(end) <= a0
     };
     // A fraction of the edge, near end to far: `l.d` is a unit direction
     // on a chart's coordinate line, the edge itself only on a plane.
     let exit = at(if onward { a1 } else { a0 });
     let near = column.of((l.near[0], l.near[1]));
-    let share = ((exit - near) / (end - near)).hi();
+    let share = certified_hi((exit - near) / (end - near));
     if !(passes && share.is_finite() && share >= 0.0) {
         return Err(Unpresented::Local(None));
     }
@@ -15184,7 +15303,7 @@ fn curve_onward(
     };
     let stored = chart_curve(surface, o, u, band).ok_or(Unpresented::Local(None))?;
     let (_, span) = o.arc.as_ref().ok_or(Unpresented::Local(None))?;
-    let (t0, t1) = (span.0.lo(), span.1.hi());
+    let (t0, t1) = (certified_lo(span.0), certified_hi(span.1));
     if !((t1 - t0).is_finite() && t0 < t1) {
         return Err(Unpresented::Local(None));
     }
@@ -15228,7 +15347,11 @@ fn curve_onward(
     }
     let past = |t: f64| {
         let x = p.chart.on(column, at(t));
-        if onward { x.lo() >= a1 } else { x.hi() <= a0 }
+        if onward {
+            certified_lo(x) >= a1
+        } else {
+            certified_hi(x) <= a0
+        }
     };
     // The run stops where the next piece misses the columns, past their
     // far end, or at the edge's far end. That it passes the far end is
@@ -15237,16 +15360,16 @@ fn curve_onward(
     let t = p.params(run.last().ok_or(Unpresented::Local(None))?);
     let out = match end {
         End::Start => {
-            if !past(t.hi()) {
+            if !past(certified_hi(t)) {
                 return Err(Unpresented::Local(None));
             }
-            halved((t.lo(), t.hi()), |m| !past(m)).1
+            halved((certified_lo(t), certified_hi(t)), |m| !past(m)).1
         }
         End::Finish => {
-            if !past(t.lo()) {
+            if !past(certified_lo(t)) {
                 return Err(Unpresented::Local(None));
             }
-            halved((t.lo(), t.hi()), past).0
+            halved((certified_lo(t), certified_hi(t)), past).0
         }
     };
     let other = column.other();
@@ -15348,9 +15471,9 @@ fn present_line_corner<'a>(
     };
     let (lo, hi) = held.of(cell);
     let across = if sigma > 0.0 {
-        (line.lo(), hi.max(line.hi()))
+        (certified_lo(line), max_bound(hi, certified_hi(line)))
     } else {
-        (lo.min(line.lo()), line.hi())
+        (min_bound(lo, certified_lo(line)), certified_hi(line))
     };
     let point = |m: Interval| match held {
         Axis::U => [line, m],
@@ -15358,9 +15481,9 @@ fn present_line_corner<'a>(
     };
     // `R`: the cell, the line, and the vertices `ends` on it.
     let rect = |ends: &[Interval]| {
-        let along = ends
-            .iter()
-            .fold((mlo, mhi), |(a, z), m| (a.min(m.lo()), z.max(m.hi())));
+        let along = ends.iter().fold((mlo, mhi), |(a, z), m| {
+            (min_bound(a, certified_lo(m)), max_bound(z, certified_hi(m)))
+        });
         let (x, y) = match held {
             Axis::U => (across, along),
             Axis::V => (along, across),
@@ -15633,15 +15756,17 @@ fn present_plane_corner<'a>(
         return Err(Unpresented::Local(None));
     }
     let vx = if vertex_first { 0.0 } else { 1.0 };
-    let y = (cell[1].lo().min(0.0), cell[1].hi().max(0.0));
+    let y = (
+        min_bound(certified_lo(cell[1]), 0.0),
+        max_bound(certified_hi(cell[1]), 0.0),
+    );
     let affine = Map::Affine { o: p, a, b: bv };
     // `R`: the cell's affine hull, the line, and the vertices at `ends`.
     let rect = |ends: &[f64]| {
-        let x = ends
-            .iter()
-            .fold((cell[0].lo(), cell[0].hi()), |(l, h), &e| {
-                (l.min(e), h.max(e))
-            });
+        let x = ends.iter().fold(
+            (certified_lo(cell[0]), certified_hi(cell[0])),
+            |(l, h), &e| (l.min(e), h.max(e)),
+        );
         Presented::corner_rect(surface, affine, (x, y))
     };
     // A plane's lens: `O` comes back to `V`'s point at its far end `F`,
@@ -15744,7 +15869,7 @@ fn present_plane_corner<'a>(
             &reach,
             false,
             &h,
-            (span.0.lo(), span.1.hi()),
+            (certified_lo(span.0), certified_hi(span.1)),
             End::of(o, c.vertex).ok_or(Unpresented::Local(None))?,
             side,
             line_away,
@@ -15834,7 +15959,7 @@ fn present_plane_corner<'a>(
     let wedge = match zero {
         Zero::Point(..) if beside.is_empty() && second.is_none() => rise_from_vertex(
             &h,
-            (span.0.lo(), span.1.hi()),
+            (certified_lo(span.0), certified_hi(span.1)),
             End::of(o, c.vertex).ok_or(Unpresented::Local(None))?,
             along,
             (x, y),
@@ -15899,7 +16024,7 @@ fn rise_from_vertex(
         let run = h.rate(Axis::U, t) * away * at(along);
         enclosure_sign_as(run, SELF_INTERSECTION_CORNER_DEPARTS)
             .filter(|s| *s == Sign::Positive)?;
-        let slope = (h.rate(Axis::V, t) * away / run).hi();
+        let slope = certified_hi(h.rate(Axis::V, t) * away / run);
         if !slope.is_finite() {
             return None;
         }
@@ -16301,7 +16426,11 @@ fn alone_pair(
 fn end_param(r: &Rim, v: VertexKey) -> Option<(End, Interval, (f64, f64))> {
     let end = End::of(r, v)?;
     let (_, (t0, t1)) = r.arc.as_ref()?;
-    Some((end, end.pick((*t0, *t1)), (t0.lo(), t1.hi())))
+    Some((
+        end,
+        end.pick((*t0, *t1)),
+        (certified_lo(t0), certified_hi(t1)),
+    ))
 }
 
 /// **A chart curve's tangent at its end `end`, away from it**, read over
@@ -16351,7 +16480,11 @@ fn curves_lean(
     if !(l1.is_certified() && l2.is_certified()) {
         return None;
     }
-    let lean = sine * Interval::from_bounds(l1.lo().min(l2.lo()), l1.hi().min(l2.hi()));
+    let lean = sine
+        * Interval::from_bounds(
+            min_bound(certified_lo(l1), certified_lo(l2)),
+            min_bound(certified_hi(l1), certified_hi(l2)),
+        );
     // A chart row that does not certify reads as the whole line
     // ([`ChartCurve::at`]), whose lean is unbounded: no lean at all, never
     // an undecided one, which [`alone_run`] and [`reading_in`] admit a run
@@ -16777,8 +16910,14 @@ fn quadrant<'a>(
     if !(cell[0].is_certified() && cell[1].is_certified()) {
         return Err(Unpresented::Local(None));
     }
-    let x = past_line(cell[0].lo().min(0.0), cell[0].hi().max(0.0));
-    let y = past_line(cell[1].lo().min(0.0), cell[1].hi().max(0.0));
+    let x = past_line(
+        min_bound(certified_lo(cell[0]), 0.0),
+        max_bound(certified_hi(cell[0]), 0.0),
+    );
+    let y = past_line(
+        min_bound(certified_lo(cell[1]), 0.0),
+        max_bound(certified_hi(cell[1]), 0.0),
+    );
     if !(x.1 > 0.0 && y.1 > 0.0) {
         return Err(Unpresented::Local(None));
     }
@@ -16788,7 +16927,10 @@ fn quadrant<'a>(
     if !(fu.is_certified() && fv.is_certified()) {
         return Err(Unpresented::Local(None));
     }
-    let footprint = ((fu.lo(), fu.hi()), (fv.lo(), fv.hi()));
+    let footprint = (
+        (certified_lo(fu), certified_hi(fu)),
+        (certified_lo(fv), certified_hi(fv)),
+    );
     // The premise of a straight wall's copies ([`present_vertex_corner`]),
     // where [`no_other_copy`] scans the copies themselves. A cell a turn
     // wide meets two copies of the face's extent and [`sheets`] refuses it
@@ -16925,7 +17067,7 @@ fn piece_images(h: &ChartCurve, span: (f64, f64)) -> Vec<PieceImage> {
     pieces_of(span, PIECES)
         .iter()
         .map(|t| {
-            let pq = (t.lo(), t.hi());
+            let pq = (certified_lo(t), certified_hi(t));
             (pq, h.at(Interval::from_bounds(pq.0, pq.1)))
         })
         .collect()
@@ -17356,7 +17498,7 @@ fn lens_leaves(
 ) -> Result<(), Unpresented> {
     let unread = || Unpresented::Local(None);
     let (carrier, span) = o.arc.as_ref().ok_or_else(unread)?;
-    let span = (span.0.lo(), span.1.hi());
+    let span = (certified_lo(span.0), certified_hi(span.1));
     let periodic = match reach.map {
         Map::Chart => periodic_axes(reach.surface),
         Map::Affine { .. } if periodic_axes(reach.surface) == [false; 2] => [false; 2],
@@ -17458,7 +17600,7 @@ fn lens_graph(
     // vertex: at a lens closed at one vertex, `V` again, a turn on.
     let far = far_end(e, th.corner.vertex)?;
     let far_at = th.end.flip();
-    let image = h.at(at(far_at.pick((span.0.lo(), span.1.hi()))));
+    let image = h.at(at(far_at.pick((certified_lo(span.0), certified_hi(span.1)))));
     let periodic = periodic_axes(piece.surface);
     let point = shifted(image, turns_to(periodic, image, vertex));
     let reach = Presented::corner_rect(piece.surface, Map::Chart, r);
@@ -17613,8 +17755,8 @@ fn lens_runs(
     let params = |&(end, _): &(End, [f64; 2]), run: &Vec<usize>| -> Option<Interval> {
         let far = pieces[*run.last()?];
         Some(match end {
-            End::Start => Interval::from_bounds(span.0, far.hi()),
-            End::Finish => Interval::from_bounds(far.lo(), span.1),
+            End::Start => Interval::from_bounds(span.0, certified_hi(far)),
+            End::Finish => Interval::from_bounds(certified_lo(far), span.1),
         })
     };
     ends.iter()
@@ -17731,8 +17873,10 @@ fn walk_from_vertex(
             return Walked::Unread;
         }
         // The pieces in order from the vertex, each with its depth.
-        let mut todo: Vec<((f64, f64), u32)> =
-            pieces.iter().map(|t| ((t.lo(), t.hi()), 0)).collect();
+        let mut todo: Vec<((f64, f64), u32)> = pieces
+            .iter()
+            .map(|t| ((certified_lo(t), certified_hi(t)), 0))
+            .collect();
         if end == End::Start {
             todo.reverse();
         }
@@ -18120,8 +18264,8 @@ fn graph_read(
     // next edge's other runs are held apart by the second `apart`, on the
     // `R` its run grows.
     let gap = |g: &Interval| {
-        let d = crate::chain_parity::gap((g.lo(), g.hi()), (b0, b1));
-        if d.is_nan() || g.lo().is_nan() || g.hi().is_nan() {
+        let d = crate::chain_parity::gap((certified_lo(g), certified_hi(g)), (b0, b1));
+        if d.is_nan() || certified_lo(g).is_nan() || certified_hi(g).is_nan() {
             f64::INFINITY
         } else {
             d
@@ -18204,7 +18348,10 @@ fn graph_read(
         let vertices: Vec<VertexKey> = admit.into_iter().chain(also.and_then(|(_, f)| f)).collect();
         beside_of(piece, ei, &edges, &vertices, &local).map(|w| (x, y, w, local))
     };
-    let rb = (b0.min(g.lo()), b1.max(g.hi()));
+    let rb = (
+        min_bound(b0, certified_lo(g)),
+        max_bound(b1, certified_hi(g)),
+    );
     let (x, y, beside, local) = clear(rb, far, far_o)?;
     // Step 3: the face's side.
     let above = piece
@@ -18238,7 +18385,10 @@ fn graph_read(
         // vertex's own run holds its end piece, and a run read that is
         // not that one is refused by `apart` the same way.
         let ends = Ends::of(p, &run, rising, (a0, a1));
-        let (ts, te) = (p.params(run.first()?).lo(), p.params(run.last()?).hi());
+        let (ts, te) = (
+            certified_lo(p.params(run.first()?)),
+            certified_hi(p.params(run.last()?)),
+        );
         let held = nearest(p.chart.on(other, at(th.t)));
         if !(ts <= th.t && th.t <= te && within(ends.along(th.t), (a0, a1)) && within(held, rb)) {
             return None;
@@ -18348,7 +18498,11 @@ fn graph_read(
                     if !within(vc, (a0, a1)) {
                         return None;
                     }
-                    let clipped = if onward { (a0, vc.hi()) } else { (vc.lo(), a1) };
+                    let clipped = if onward {
+                        (a0, certified_hi(vc))
+                    } else {
+                        (certified_lo(vc), a1)
+                    };
                     return to_vertex(
                         match column {
                             Axis::U => (clipped, y),
@@ -18515,7 +18669,10 @@ fn graph_read(
             }
             if let Some((on, segment)) = run {
                 let (x, y, beside, _) = clear(
-                    (rb.0.min(on.reach.lo()), rb.1.max(on.reach.hi())),
+                    (
+                        min_bound(rb.0, certified_lo(on.reach)),
+                        max_bound(rb.1, certified_hi(on.reach)),
+                    ),
                     None,
                     None,
                 )?;
@@ -18617,20 +18774,20 @@ impl PastVertex {
     /// The end is the vertex's own reading: the columns reach no farther.
     fn at_reading(self) -> bool {
         if self.high {
-            self.end == self.vc.hi()
+            self.end == certified_hi(self.vc)
         } else {
-            self.end == self.vc.lo()
+            self.end == certified_lo(self.vc)
         }
     }
 
-    /// Whether a column reading `x` meets the strip of the columns from
+    /// Whether a column reading `x` may meet the strip of the columns from
     /// the vertex's reading to the end, touching it only at or before
-    /// the vertex's reading allowed.
+    /// the vertex's reading allowed. One that does not certify may.
     fn meets(self, x: Interval) -> bool {
         if self.high {
-            x.hi() > self.vc.lo() && x.lo() <= self.end
+            !(certified_hi(x) <= certified_lo(self.vc) || self.end < certified_lo(x))
         } else {
-            x.lo() < self.vc.hi() && x.hi() >= self.end
+            !(certified_lo(x) >= certified_hi(self.vc) || certified_hi(x) < self.end)
         }
     }
 
@@ -18638,33 +18795,33 @@ impl PastVertex {
     /// reading toward the strip.
     fn short_of(self, x: Interval) -> bool {
         if self.high {
-            x.hi() <= self.vc.hi()
+            certified_hi(x) <= certified_hi(self.vc)
         } else {
-            x.lo() >= self.vc.lo()
+            certified_lo(x) >= certified_lo(self.vc)
         }
     }
 
     /// Whether a column reading `x` lies within the vertex's reading.
     fn within(self, x: Interval) -> bool {
-        self.vc.lo() <= x.lo() && x.hi() <= self.vc.hi()
+        certified_lo(self.vc) <= certified_lo(x) && certified_hi(x) <= certified_hi(self.vc)
     }
 
     /// Whether a rate along the column axis leaves the vertex strictly
     /// away from the strip.
     fn leaves(self, rate: Interval) -> bool {
         if self.high {
-            rate.hi() < 0.0
+            certified_hi(rate) < 0.0
         } else {
-            rate.lo() > 0.0
+            certified_lo(rate) > 0.0
         }
     }
 
     /// The strip past the vertex's reading, from it to the end.
     fn strip(self) -> (f64, f64) {
         if self.high {
-            (self.vc.lo(), self.end)
+            (certified_lo(self.vc), self.end)
         } else {
-            (self.end, self.vc.hi())
+            (self.end, certified_hi(self.vc))
         }
     }
 
@@ -18679,7 +18836,7 @@ impl PastVertex {
         if !periodic {
             return !self.meets(x);
         }
-        turn_ladder((x.lo(), x.hi()), self.strip())
+        turn_ladder((certified_lo(x), certified_hi(x)), self.strip())
             .is_some_and(|ks| ks.into_iter().all(|k| !self.meets(x + turns(k))))
     }
 
@@ -18837,7 +18994,7 @@ fn corner_extreme(piece: &Piece<'_>, th: &Through, away: [Interval; 2], past: Pa
         let n = toward_face(tau, b.orientation());
         let ends = (on(carrier.eval(*t0)), on(carrier.eval(*t1)));
         past.places_line(step, n[column.index()], ends)
-            && (n[0] * away[0] + n[1] * away[1]).lo() > 0.0
+            && certified_lo(n[0] * away[0] + n[1] * away[1]) > 0.0
     } else {
         let Some(iso) = u.iso.filter(|i| i.held == column && !i.full) else {
             return false;
@@ -18949,7 +19106,7 @@ fn runs(p: &Pieces<'_>, surface: &Surface<Interval>, (a0, a1): (f64, f64)) -> Op
     let (lo, hi) = reach
         .iter()
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), r| {
-            (l.min(r.lo()), h.max(r.hi()))
+            (min_bound(l, certified_lo(r)), max_bound(h, certified_hi(r)))
         });
     if !(lo.is_finite() && hi.is_finite()) {
         return None;
@@ -19053,14 +19210,14 @@ fn monotone_run(
         if !reaches_end(&run, End::Start) {
             return None;
         }
-    } else if !ends.before(p.params(run.first()?).lo()) {
+    } else if !ends.before(certified_lo(p.params(run.first()?))) {
         grow(&mut run, true)?;
     }
     if at_last {
         if !reaches_end(&run, End::Finish) {
             return None;
         }
-    } else if !ends.after(p.params(run.last()?).hi()) {
+    } else if !ends.after(certified_hi(p.params(run.last()?))) {
         grow(&mut run, false)?;
     }
     // Passing both column ends, but at a vertex the curve stops at. Any
@@ -19076,7 +19233,10 @@ fn monotone_run(
     // built today step 2 refuses first and this is not load-bearing; it
     // stays as the step's definition, and the defence for a boundary
     // step 2 reads otherwise.
-    let (ts, te) = (p.params(run.first()?).lo(), p.params(run.last()?).hi());
+    let (ts, te) = (
+        certified_lo(p.params(run.first()?)),
+        certified_hi(p.params(run.last()?)),
+    );
     ((at_first || ends.before(ts)) && (at_last || ends.after(te))).then_some((run, rising))
 }
 
@@ -19126,9 +19286,9 @@ impl<'p, 'c> Ends<'p, 'c> {
     fn before(&self, t: f64) -> bool {
         let x = self.along(t);
         if self.rising {
-            x.hi() <= self.a.0
+            certified_hi(x) <= self.a.0
         } else {
-            x.lo() >= self.a.1
+            certified_lo(x) >= self.a.1
         }
     }
 
@@ -19136,9 +19296,9 @@ impl<'p, 'c> Ends<'p, 'c> {
     fn after(&self, t: f64) -> bool {
         let x = self.along(t);
         if self.rising {
-            x.lo() >= self.a.1
+            certified_lo(x) >= self.a.1
         } else {
-            x.hi() <= self.a.0
+            certified_hi(x) <= self.a.0
         }
     }
 }
@@ -19149,7 +19309,10 @@ impl<'p, 'c> Ends<'p, 'c> {
 /// the columns lies between.
 fn narrowed(p: &Pieces<'_>, run: &Run, rising: bool, a: (f64, f64)) -> Option<(f64, f64)> {
     let ends = Ends::of(p, run, rising, a);
-    let (ts, te) = (p.params(run.first()?).lo(), p.params(run.last()?).hi());
+    let (ts, te) = (
+        certified_lo(p.params(run.first()?)),
+        certified_hi(p.params(run.last()?)),
+    );
     let ta = halved((ts, te), |t| ends.before(t)).0;
     let tb = halved((ts, te), |t| !ends.after(t)).1;
     (ta < tb).then_some((ta, tb))
@@ -19230,7 +19393,7 @@ fn apart(rb: (f64, f64), others: &[Interval], periodic: bool) -> bool {
     others.iter().all(|&g| {
         copies.iter().all(|&k| {
             let copy = g + turns(k);
-            copy.hi() < rb.0 || rb.1 < copy.lo()
+            certified_hi(copy) < rb.0 || rb.1 < certified_lo(copy)
         })
     })
 }
@@ -19339,7 +19502,7 @@ fn graph_beside(piece: &Piece<'_>, g: &BesideRun<'_, '_>, w: usize, band: Band) 
     let strips: Vec<((f64, f64), (f64, f64))> = pieces_of(g.t, STRIPS)
         .into_iter()
         .map(|ti| {
-            let t = (ti.lo(), ti.hi());
+            let t = (certified_lo(ti), certified_hi(ti));
             let k = if periodic_o {
                 turns_toward(p.chart.on(other, ti), near)
             } else {
@@ -19733,13 +19896,12 @@ impl Psi {
                 let per_component = (m - t * slope).norm();
                 let (a, c) = (m.dot(t), t.dot(t));
                 let square = m.dot(m) - a.powi(2) / c + c * (slope - a / c).powi(2);
-                if !(per_component.is_certified() && square.is_certified())
-                    || square.lo().is_nan()
-                    || square.hi().is_nan()
-                {
+                if !(per_component.is_certified() && square.is_certified()) {
                     return per_component;
                 }
-                let once = Interval::from_bounds(square.lo().max(0.0), square.hi()).sqrt();
+                let once =
+                    Interval::from_bounds(certified_lo(square).max(0.0), certified_hi(square))
+                        .sqrt();
                 meet(per_component, once)
             }
         }
@@ -19828,7 +19990,8 @@ impl Psi {
             ) => Some(at(1.0)),
             Self::Graph { .. } => {
                 let norm = self.gradient_norm();
-                norm.is_certified().then(|| at(norm.lo()) / at(norm.hi()))
+                norm.is_certified()
+                    .then(|| at(certified_lo(norm)) / at(certified_hi(norm)))
             }
         }
     }
@@ -19937,7 +20100,10 @@ fn shared_part(a: Interval, b: Interval) -> Interval {
     if !(a.is_certified() && b.is_certified()) {
         return a;
     }
-    let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
+    let (lo, hi) = (
+        certified_lo(a).max(certified_lo(b)),
+        certified_hi(a).min(certified_hi(b)),
+    );
     if lo <= hi {
         Interval::from_bounds(lo, hi)
     } else {
@@ -20041,10 +20207,7 @@ pub(crate) mod rates_on_rows {
                         let v = y.0 + (y.1 - y.0) * f64::from(j) / 8.0;
                         let t = truth(n, axis, u, v);
                         let slack = 1e-12;
-                        if !(read.is_certified()
-                            && read.lo() - slack <= t
-                            && t <= read.hi() + slack)
-                        {
+                        if !(certified_lo(read) - slack <= t && t <= certified_hi(read) + slack) {
                             missed.push(format!(
                                 "δ {delta}, {axis:?} over {x:?} × {y:?}: {read:?} misses {t} at ({u}, {v})"
                             ));
@@ -20081,13 +20244,13 @@ pub(crate) mod rates_on_rows {
         let (_, fy, _) = p.jet();
         let boxed = psi.rate(p.whole(), fy);
         assert!(
-            boxed.lo() <= 0.0 && boxed.hi() >= 0.0,
+            certified_lo(boxed) <= 0.0 && certified_hi(boxed) >= 0.0,
             "the box holds zero: {boxed:?}"
         );
         let read = rate_on(&psi, &p, Axis::V, x, y);
         let (lo, hi) = (truth(n, Axis::V, x.0, y.0), truth(n, Axis::V, x.1, y.0));
         assert!(
-            read.is_certified() && (read.lo() > 0.0 || read.hi() < 0.0),
+            (certified_lo(read) > 0.0 || certified_hi(read) < 0.0),
             "the rate excludes zero: {read:?} (it runs {lo} to {hi})"
         );
     }
@@ -20208,7 +20371,7 @@ pub(crate) mod rates_on_rows {
         assert!(
             [fx, fy, fxy].iter().all(|w| [w.x, w.y, w.z]
                 .iter()
-                .all(|c| c.lo() == f64::NEG_INFINITY && c.hi() == f64::INFINITY)),
+                .all(|c| certified_lo(c) == f64::NEG_INFINITY && certified_hi(c) == f64::INFINITY)),
             "the whole space: {fx:?} {fy:?} {fxy:?}"
         );
     }
@@ -20228,7 +20391,7 @@ pub(crate) mod rates_on_rows {
         let (x, y) = ((0.45, 0.6), (0.2, 0.4));
         let read = rate_on(&psi, &presented(&surface, x, y), Axis::U, x, y);
         assert!(
-            read.is_certified() && read.lo() <= 0.0 && read.hi() >= 1.0,
+            certified_lo(read) <= 0.0 && certified_hi(read) >= 1.0,
             "the rate across the crease holds both pieces' slopes, 0 and 1: {read:?}"
         );
     }
@@ -20247,12 +20410,12 @@ pub(crate) mod rates_on_rows {
         assert!(!disjoint.is_certified(), "disjoint: {disjoint:?}");
         let shared = shared_part(iv(0.0, 2.0), iv(1.0, 3.0));
         assert!(
-            shared.is_certified() && shared.lo() == 1.0 && shared.hi() == 2.0,
+            certified_lo(shared) == 1.0 && certified_hi(shared) == 2.0,
             "overlapping: {shared:?}"
         );
         let kept = shared_part(iv(0.0, 1.0), iv(f64::NAN, f64::NAN));
         assert!(
-            kept.lo() == 0.0 && kept.hi() == 1.0,
+            certified_lo(kept) == 0.0 && certified_hi(kept) == 1.0,
             "uncertified second: {kept:?}"
         );
     }
@@ -21088,8 +21251,8 @@ fn passes(
             .value(x.surface.point_eval(su, sv))
             .filter(|s| s.is_certified())?;
         match decide(SELF_INTERSECTION_DEPARTURE, Margin::of(s), band) {
-            Ok(Sign::Positive) => Some((true, s.lo())),
-            Ok(Sign::Negative) => Some((false, s.hi())),
+            Ok(Sign::Positive) => Some((true, certified_lo(s))),
+            Ok(Sign::Negative) => Some((false, certified_hi(s))),
             _ => None,
         }
     };
@@ -21123,8 +21286,16 @@ fn passes(
         return None;
     }
     let place = [
-        [enc.x.lo(), enc.y.lo(), enc.z.lo()],
-        [enc.x.hi(), enc.y.hi(), enc.z.hi()],
+        [
+            certified_lo(enc.x),
+            certified_lo(enc.y),
+            certified_lo(enc.z),
+        ],
+        [
+            certified_hi(enc.x),
+            certified_hi(enc.y),
+            certified_hi(enc.z),
+        ],
     ];
     let at = chart_placement(y.surface, enc, about_u)?;
     inside(!x_is_b, at.0, at.1).then_some(crate::clearance::SideChange {
@@ -21165,9 +21336,12 @@ fn where_it_meets(
     }
     // These read the band only to stop halving: a piece kept whole
     // widens the hull, and decides no side.
-    let within = value.lo() > -band.escalate() && value.hi() < band.escalate();
+    let within = certified_lo(value) > -band.escalate() && certified_hi(value) < band.escalate();
     let mid = geom::mid_param(s.0, s.1);
-    if within || value.hi() - value.lo() <= band.escalate() || !(s.0 < mid && mid < s.1) {
+    if within
+        || certified_hi(value) - certified_lo(value) <= band.escalate()
+        || !(s.0 < mid && mid < s.1)
+    {
         return Ok(Some(s));
     }
     let lo = where_it_meets(x, psi, ends, (s.0, mid), band)?;
@@ -21200,7 +21374,12 @@ fn chart_placement(
         }
         _ => return None,
     };
-    (cu.is_certified() && cv.is_certified()).then(|| ((cu.lo(), cu.hi()), (cv.lo(), cv.hi())))
+    (cu.is_certified() && cv.is_certified()).then(|| {
+        (
+            (certified_lo(cu), certified_hi(cu)),
+            (certified_lo(cv), certified_hi(cv)),
+        )
+    })
 }
 
 /// The angle of `(x, y)` within half a turn of `about`.
@@ -21576,14 +21755,14 @@ fn holds_in_chart(p: &Piece<'_>, v: VertexKey) -> Option<bool> {
         return None;
     };
     let d = *p.boundary.vertices.get(&v)? - frame.origin();
-    let inside = |c: Interval, (lo, hi): (f64, f64)| lo <= c.lo() && c.hi() <= hi;
+    let inside = |c: Interval, (lo, hi): (f64, f64)| lo <= certified_lo(c) && certified_hi(c) <= hi;
     Some(inside(d.dot(frame.u_ref()), p.u) && inside(d.dot(frame.v_ref()), p.v))
 }
 
 /// A vector made unit, `None` where its length is not decided positive.
 fn unit_iv(w: Vec3<Interval>) -> Option<Vec3<Interval>> {
     let l = w.dot(w).sqrt();
-    (l.lo() > 0.0).then(|| w * (at(1.0) / l))
+    (certified_lo(l) > 0.0).then(|| w * (at(1.0) / l))
 }
 
 /// **A plane face's corner at a vertex its outer loop passes once**: the
@@ -23084,7 +23263,9 @@ fn pencil<'p>(
         // ball the reading concedes: inside it, cells clear of `v` stand
         // within the band of the other face, and no walk parts them.
         let ball = (at(2.0) * at(band.zero()) / kappa).sqrt();
-        let wide = [x, y].iter().any(|p| p.ball.reach().hi() > ball.lo());
+        let wide = [x, y]
+            .iter()
+            .any(|p| certified_hi(p.ball.reach()) > certified_lo(ball));
         unread = if crowded && wide {
             Pencil::Smaller
         } else {
@@ -23742,7 +23923,10 @@ mod anchored {
         let (line @ Curve3::Line(geom::Line { dir, .. }), (t0, t1)) = r.arc.as_ref()? else {
             return None;
         };
-        Some((line.eval(at(geom::mid_param(t0.lo(), t1.hi()))), dir.get()))
+        Some((
+            line.eval(at(geom::mid_param(certified_lo(t0), certified_hi(t1)))),
+            dir.get(),
+        ))
     }
 
     impl Anchored {
@@ -23832,7 +24016,7 @@ fn one_stored_line(r: &Rim, s: &Rim) -> bool {
     let zero = |v: Vec3<Interval>| {
         [v.x, v.y, v.z]
             .iter()
-            .all(|c| c.is_certified() && c.lo() == 0.0 && c.hi() == 0.0)
+            .all(|c| certified_lo(c) == 0.0 && certified_hi(c) == 0.0)
     };
     match (r.arc.as_ref(), s.arc.as_ref()) {
         (Some((Curve3::Line(a), _)), Some((Curve3::Line(b), _))) => {
@@ -23953,7 +24137,7 @@ fn spline_plane(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, 
     let q = lift(o);
     let n = (lift(a) - q).cross(lift(b) - q);
     let norm = n.norm();
-    (norm.is_certified() && norm.lo() > 0.0).then(|| (q, n * (at(1.0) / norm)))
+    (certified_lo(norm) > 0.0).then(|| (q, n * (at(1.0) / norm)))
 }
 
 /// **`y` is `x`'s one value**: `x` is a point and `y` the same point, or
@@ -23961,8 +24145,16 @@ fn spline_plane(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, 
 /// has; two brackets alike are not one value, and a bracket that does
 /// not certify is no value at all, however narrow its ends.
 fn one_value(x: Interval, y: Interval, negated: bool) -> bool {
-    let k = if negated { -x.lo() } else { x.lo() };
-    x.is_certified() && y.is_certified() && x.lo() == x.hi() && y.lo() == k && y.hi() == k
+    let k = if negated {
+        -certified_lo(x)
+    } else {
+        certified_lo(x)
+    };
+    x.is_certified()
+        && y.is_certified()
+        && certified_lo(x) == certified_hi(x)
+        && certified_lo(y) == k
+        && certified_hi(y) == k
 }
 
 /// [`one_value`] on every component.
@@ -24044,7 +24236,7 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
         let i = start + k;
         let (a, b) = (at_k(i % PIECES), at_k(i % PIECES + 1));
         if i >= PIECES {
-            ((at(a) + width).lo(), (at(b) + width).hi())
+            (certified_lo(at(a) + width), certified_hi(at(b) + width))
         } else {
             (a, b)
         }
@@ -24298,7 +24490,7 @@ fn graph_pieces<'a>(
     Some(
         over_each(
             square,
-            carrier_direction(&laps, (middle.lo(), middle.hi())),
+            carrier_direction(&laps, (certified_lo(middle), certified_hi(middle))),
             over,
         )
         .map(move |psi| (psi, on.clone())),
@@ -24446,7 +24638,7 @@ fn graph_run(
     }
     let reached = edge_piece(&CarrierLaps::of_rim(o)?, &[image])?;
     let at_vertex = End::of(o, end.vertex)?;
-    let u = at_vertex.pick((other_span.0.lo(), other_span.1.hi()));
+    let u = at_vertex.pick((certified_lo(other_span.0), certified_hi(other_span.1)));
     // The direction is `away · onward`: which way the other edge's
     // parameter runs from the vertex, and which way `s` must go on past
     // it (`reached` is increasing, [`edge_piece`]).

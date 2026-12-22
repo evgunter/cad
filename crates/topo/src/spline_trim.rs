@@ -78,9 +78,10 @@
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
+use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::{Knots, SpanLocate};
 use geom_core::{
-    Band, Bounds, Decide, Indeterminate, InfSpeed, Interval, Margin, Point3, Real, Sign, Vec3,
+    Band, Bounds, Decide, Ends, Indeterminate, InfSpeed, Interval, Margin, Point3, Real, Sign, Vec3,
 };
 use std::num::NonZeroUsize;
 use std::sync::Arc;
@@ -346,7 +347,7 @@ fn blend<T: Decide, const N: usize>(x: Control<T, N>, y: Control<T, N>, t: T) ->
 
 /// The middle of a value's bracket; NaN for the poison.
 fn middle<T: Decide>(x: T) -> f64 {
-    x.structure_bracket().map_or(f64::NAN, geom::bracket_mid)
+    x.middle().unwrap_or(f64::NAN)
 }
 
 /// **A homogeneous row refined along `knots`** by inserting `add`,
@@ -1174,7 +1175,11 @@ fn shifted_out(r: Rect, origin: [(f64, f64); 2], by: Toward) -> Rect {
                 Toward::Chart => point(x) + point(o),
                 Toward::Held => point(x) - point(o),
             };
-            if low { moved.lo() } else { moved.hi() }
+            if low {
+                certified_lo(moved)
+            } else {
+                certified_hi(moved)
+            }
         };
         match by {
             Toward::Chart => (end(a, o0, true), end(b, o1, false)),
@@ -1402,7 +1407,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
             u: open(0, window.u, domain.u),
             v: open(1, window.v, domain.v),
         };
-        tiling.uncovered = (rect_area(window) - rect_area(inside)).hi().max(0.0);
+        tiling.uncovered = max_bound(certified_hi(rect_area(window) - rect_area(inside)), 0.0);
         Ok(tiling)
     }
 
@@ -1523,7 +1528,7 @@ impl<T: Decide<Value = T>> Tiling<T> {
         for (k, tile) in tiles.iter().enumerate() {
             let fresh = k == 0 || tiles[k - 1].element < tile.element;
             if fresh && tile.element > 0.0 {
-                floors.push((tile.element, below.hi()));
+                floors.push((tile.element, certified_hi(below)));
             }
             below = below + tile.area;
         }
@@ -1677,8 +1682,8 @@ fn area_terms(piece: &Piece<Interval>) -> Option<AreaTerms> {
             return None;
         }
         let held = |c: Interval| {
-            let (lo, hi) = (c / w).structure_bracket()?;
-            (lo.is_finite() && hi.is_finite()).then_some(c / w)
+            let q = (c / w).ends()?;
+            (q.lo().is_finite() && q.hi().is_finite()).then_some(c / w)
         };
         Some([held(x)?, held(y)?])
     };
@@ -1714,12 +1719,15 @@ fn area_terms(piece: &Piece<Interval>) -> Option<AreaTerms> {
     for pair in points.windows(2) {
         let leg = step(pair[0], pair[1]);
         for k in 0..2 {
-            longest[k] = Interval::from_bounds(0.0, longest[k].hi().max(leg[k].hi()));
+            longest[k] = Interval::from_bounds(
+                0.0,
+                max_bound(certified_hi(longest[k]), certified_hi(leg[k])),
+            );
         }
     }
     let (mut w_min, mut w_max) = (f64::INFINITY, 0.0_f64);
     for h in &piece.net {
-        let (lo, hi) = h[2].structure_bracket()?;
+        let (lo, hi) = h[2].ends()?.pair();
         (w_min, w_max) = (w_min.min(lo), w_max.max(hi));
     }
     let ratio = Interval::from_bounds(w_max, w_max) / Interval::from_bounds(w_min, w_min);
@@ -1875,10 +1883,10 @@ fn chart_winding_by<S: Decide<Value = S>>(
         }
         // Each lune lies within `±` its bound, so their sum within `±` the
         // bounds' sum.
-        let reach = lunes.hi();
+        let reach = certified_hi(lunes);
         let area = area + Interval::from_bounds(-reach, reach);
         // The least `|A|` the enclosure allows, which picks the floor.
-        let least = area.lo().max(-area.hi()).max(0.0);
+        let least = area.ends().map_or(0.0, Ends::mig);
         let up = |x: f64| Interval::from_bounds(x, x);
         // The tiles that cost the last rung's margin, quartered once: the
         // ones that read no element first, then the ones its floor held
@@ -1912,7 +1920,7 @@ fn chart_winding_by<S: Decide<Value = S>>(
                 bounded = false;
                 break;
             };
-            length = length + up(su) * up(ru.hi()) + up(sv) * up(rv.hi());
+            length = length + up(su) * up(certified_hi(ru)) + up(sv) * up(certified_hi(rv));
             fast.extend(from);
         }
         costly = Some((chosen.map_or(f64::INFINITY, |(t, _)| t), fast));
@@ -1940,7 +1948,7 @@ fn chart_winding_by<S: Decide<Value = S>>(
         let area = area + Interval::from_bounds(-below, below);
         Ok(Margin::over_lever(
             area * Interval::from_f64(2.0) * up(t),
-            up(length.hi()),
+            up(certified_hi(length)),
         ))
     };
     match crate::loop_winding::winding_refined(&CHART_RUNGS, margin, band, false)? {

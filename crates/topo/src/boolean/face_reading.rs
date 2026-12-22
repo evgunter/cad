@@ -50,6 +50,7 @@ use geom_brep::curve_face::{
     Undecided,
 };
 use geom_brep::curve_pair::Span;
+use geom_core::interval::certified_hi;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign};
 
@@ -231,14 +232,14 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
             // table's placement never saw it.
             let after = |a: &Meeting<T>, b: &Meeting<T>| -> bool {
                 use geom_brep::curve_pair::SpanEnd::{Start, Stop};
-                let descending = t1.hi() < t0.hi();
+                let descending = certified_hi(t1) < certified_hi(t0);
                 match (a.on_span, b.on_span) {
                     (OnSpan::Inside, OnSpan::Inside) => a.place.decide(|ta, _| {
                         b.place.decide(|tb, _| {
                             if descending {
-                                tb.hi() < ta.hi()
+                                certified_hi(tb) < certified_hi(ta)
                             } else {
-                                ta.hi() < tb.hi()
+                                certified_hi(ta) < certified_hi(tb)
                             }
                         })
                     }),
@@ -291,14 +292,15 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                 // (`geom_brep::curve_face::pose`'s `Touch`), so the clamp
                 // below is the arc's part inside the span.
                 debug_assert!(
-                    arc.0.hi() <= arc.1.hi(),
+                    !(certified_hi(arc.0) > certified_hi(arc.1)),
                     "a touch's arc is ascending: {arc:?}"
                 );
                 let (a, b) = span.params();
                 let inside = (arc.0.max(a.min(b)), arc.1.min(a.max(b)));
                 // question-mark: which — a touch's arc inside the span: which meeting the face
                 // holds first is the event.
-                if inside.0.hi() < inside.1.hi()
+                // One that does not certify is not certified empty.
+                if !(certified_hi(inside.0) >= certified_hi(inside.1))
                     && !window_off_face(y, face, surface, span, inside, band)?
                 {
                     out.push(FaceMeeting::TouchOnFace(None));

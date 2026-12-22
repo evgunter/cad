@@ -45,10 +45,10 @@ use geom_brep::props::{
     CarrierId, FaceContribution, LoopEdge, PropsError, curved_face_holding, planar_face,
 };
 use geom_brep::recourse::{Classified, RefusedArm, RefusedSide, SizedDecision, SizedPass};
-use geom_core::interval::{self, Interval};
+use geom_core::interval::{self, Interval, certified_hi, certified_lo};
 use geom_core::k_stats::Detached;
 use geom_core::{
-    Band, BandError, Bounds, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Tol,
+    Band, BandError, Bounds, Decide, Decided, Ends, Indeterminate, Margin, Point3, Real, Sign, Tol,
 };
 use quantity::Length;
 use slotmap::Key;
@@ -679,13 +679,13 @@ fn resolution_len(len: Length, tol: Tol) -> Result<f64, MassPropsError> {
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn whole_width_len<T: Decide + geom_core::Bounds>(runs: &[FaceRun<T>]) -> Result<f64, PropsError> {
     let whole = fold_runs(runs);
-    let flux = (Interval::from_bounds(whole.volume_pad, whole.volume_pad)
-        * Interval::from_bounds(3.0, 3.0))
-    .hi();
+    let flux = certified_hi(
+        Interval::from_bounds(whole.volume_pad, whole.volume_pad) * Interval::from_bounds(3.0, 3.0),
+    );
     let area = whole.surface_area;
     geom_brep::props::quad::mean_boundary_displacement(
         Interval::from_bounds(-flux, flux),
-        Interval::from_bounds(geom_core::Bounds::lo(area), geom_core::Bounds::hi(area))
+        Interval::from_bounds(certified_lo(area), certified_hi(area))
             + Interval::from_bounds(-whole.area_pad, whole.area_pad),
     )
 }
@@ -898,16 +898,16 @@ fn deciding_walk<T: AtRestPolicy>(
         let round = &rounds[0];
         let read = match step(round.props().enclosure()) {
             settled @ settle::Step::Settled(_) => match round.interval_volume() {
-                Some(Ok((volume, area))) if volume.is_certified() && area.is_certified() => {
-                    step(VolumeEnclosure {
+                Some(Ok((volume, area))) => match volume.ends().zip(area.ends()) {
+                    Some((volume, area)) => step(VolumeEnclosure {
                         // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — deciding_walk:
                         //   a bracket end held as a T field
                         volume_lo: T::from_computed(volume.lo()),
                         volume_hi: T::from_computed(volume.hi()),
                         surface_area: T::from_computed(area.hi()),
-                    })
-                }
-                Some(Ok(_)) => settle::Step::Refine,
+                    }),
+                    None => settle::Step::Refine,
+                },
                 Some(Err(source)) => return Ask::Decided(Err(source)),
                 None => match volume_sign::<T>() {
                     VolumeSignRead::OwnSum => settled,
@@ -2505,9 +2505,14 @@ fn vertex_rings<T: geom_core::Certifies>(
         return Ok(None);
     }
     let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-    let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
+    let bits = |x: Interval| {
+        let x = x.ends()?;
+        Some((x.lo().to_bits(), x.hi().to_bits()))
+    };
     let same = |a: Point3<Interval>, b: Point3<Interval>| {
-        bits(a.x) == bits(b.x) && bits(a.y) == bits(b.y) && bits(a.z) == bits(b.z)
+        [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+            .into_iter()
+            .all(|(a, b)| bits(a).is_some() && bits(a) == bits(b))
     };
     loops
         .iter()
@@ -2742,7 +2747,8 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     pub(crate) fn interval_volume(&self) -> Option<(f64, f64)> {
         rederived_round(self.body, self.band, self.tol, &self.runs, true)
             .and_then(Result::ok)
-            .map(|r| (r.volume.lo(), r.volume.hi()))
+            .and_then(|r| r.volume.ends())
+            .map(Ends::pair)
     }
 
     /// The certificate's parts without its borrow of the body, for the
@@ -2868,8 +2874,8 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
         self.interval_volume().unwrap_or_else(|| {
             let enclosure = self.enclosure();
             (
-                geom_core::Bounds::lo(enclosure.volume_lo).next_down(),
-                geom_core::Bounds::hi(enclosure.volume_hi).next_up(),
+                certified_lo(enclosure.volume_lo).next_down(),
+                certified_hi(enclosure.volume_hi).next_up(),
             )
         })
     }
@@ -5962,7 +5968,10 @@ fn far_from(
         let mid = geom::mid_param(e.t0, e.t1);
         for t in [e.t0, mid, e.t1] {
             let p = e.carrier.eval(t);
-            let (to_c, to_g) = (lever(p, c, *plane).lo(), lever(p, c_g, *plane).hi());
+            let (to_c, to_g) = (
+                certified_lo(lever(p, c, *plane)),
+                certified_hi(lever(p, c_g, *plane)),
+            );
             // A sample that does not read leaves the region near.
             if to_c.is_nan() || to_g.is_nan() {
                 return false;

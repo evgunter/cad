@@ -6,8 +6,8 @@ use geom_brep::props::{FaceContribution, LoopEdge, PropsError, exact_point, loop
 use geom_brep::props::{rational_rim, spiric};
 use geom_brep::{Pcurve, SpiricImage, WallTorus};
 use geom_core::Tol;
-use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{Interval, certified_hi, certified_lo};
 // The compound `Decide + Bounds` bound below is a RATIFIED seam
 // (M5 PR 11, Ev's lane-split ruling; discipline allowlist row):
 // this module is the certified lanes' plumbing and never
@@ -19,7 +19,7 @@ use geom_core::interval::certification::Certification;
 // same bound. So the module stays uninstantiable at a dual.
 use geom::Curve3;
 use geom::Surface;
-use geom_core::{Band, Bounds, CertifiedEnclosure, Decide, Point2, Point3};
+use geom_core::{Band, Bounds, CertifiedEnclosure, Decide, Ends, Point2, Point3};
 
 use crate::body::Body;
 use crate::entity::HalfEdgeKey;
@@ -38,10 +38,9 @@ use crate::entity::HalfEdgeKey;
 /// average would be a plausible mass property with nothing behind
 /// it.
 pub(super) fn mid_pad(x: Interval) -> (f64, f64) {
-    if !x.is_certified() {
+    let Some((lo, hi)) = x.ends().map(Ends::pair) else {
         return (f64::NAN, f64::NAN);
-    }
-    let (lo, hi) = (x.lo(), x.hi());
+    };
     let mid = geom::mid_param(lo, hi);
     let pad = geom_core::interval::add_up(hi, -mid).max(geom_core::interval::add_up(mid, -lo));
     (mid, pad)
@@ -387,12 +386,9 @@ fn tilt_slack(
     use geom_core::Bounds;
     let across = va - normal * (va.dot(normal) / normal.dot(normal));
     let bound = lever.norm() * across.norm();
-    // A refused bracket's ends bound nothing: the slack is then the
-    // whole line, and the face's term encloses nothing it can decide.
-    if !bound.is_certified() {
-        return Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY);
-    }
-    let b = bound.hi();
+    // A refused bound bounds nothing: the slack is then the whole line,
+    // and the face's term encloses nothing it can decide.
+    let b = bound.ends().map_or(f64::INFINITY, Ends::hi);
     Interval::from_bounds(-b, b)
 }
 
@@ -497,10 +493,11 @@ pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Inter
     use geom_core::exact::{Expansion, triple_product};
     let exact = |p: &Point3<Interval>| {
         let c = [p.x, p.y, p.z];
-        // A refused bracket is no exact coordinate, whatever its ends.
-        c.iter()
-            .all(|x| x.is_certified() && x.lo().to_bits() == x.hi().to_bits())
-            .then(|| [c[0].lo(), c[1].lo(), c[2].lo()])
+        let one = |x: Interval| {
+            let x = x.ends()?;
+            (x.lo().to_bits() == x.hi().to_bits()).then_some(x.lo())
+        };
+        Some([one(c[0])?, one(c[1])?, one(c[2])?])
     };
     let enclose = |e: &Expansion| {
         e.is_finite().then(|| {
@@ -881,11 +878,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             lever: rv(lever),
             rationals,
             spirics,
-            ribbon: if ribbon.is_certified() {
-                ribbon.hi()
-            } else {
-                f64::INFINITY
-            },
+            ribbon: ribbon.ends().map_or(f64::INFINITY, Ends::hi),
         },
         loops: terms,
     })
@@ -984,9 +977,7 @@ fn spiric_wall_edge(
     let edge = spiric_edge_q(le, origin)
         .ok_or_else(|| unsupported("a spiric wall image on an edge whose carrier is no spiric"))?;
     // The same stored datum: one bracket, end for end.
-    let same = |a: Interval, b: Interval| {
-        a.is_certified() && b.is_certified() && a.lo() == b.lo() && a.hi() == b.hi()
-    };
+    let same = |a: Interval, b: Interval| a.ends().is_some() && a.ends() == b.ends();
     if !(same(edge.major, major)
         && same(edge.minor, minor)
         && same(image_major, major)
@@ -1774,11 +1765,8 @@ fn side(axis: geom_brep::ChartAxis, pieces: &[Piece]) -> Result<Side, PropsError
 /// `moved` says whether the lift moved the image by a period, which is
 /// the cause where the value is no point there.
 fn exact_value(x: Interval, moved: bool) -> Result<f64, PropsError> {
-    // The refusal first: a refused crossing carries the scalar's own
-    // endpoints, so a point bracket that may not certify passes both
-    // tests below.
-    if x.is_certified() && x.lo() == x.hi() && x.lo().is_finite() {
-        Ok(x.lo())
+    if let Some(x) = x.ends().and_then(Ends::point).filter(|x| x.is_finite()) {
+        Ok(x)
     } else if moved {
         Err(PropsError::QuadratureUnsupported {
             what: "a NURBS-face line the lift moved by periods of a closed chart is held \
@@ -1798,9 +1786,9 @@ fn exact_value(x: Interval, moved: bool) -> Result<f64, PropsError> {
 /// chain order), decided by the rate's certified bracket lying wholly on
 /// one side of zero.
 fn way_along(x: Interval) -> Result<Way, PropsError> {
-    if x.is_certified() && x.lo() > 0.0 {
+    if certified_lo(x) > 0.0 {
         Ok(Way::WithChannel)
-    } else if x.is_certified() && x.hi() < 0.0 {
+    } else if certified_hi(x) < 0.0 {
         Ok(Way::AgainstChannel)
     } else {
         Err(PropsError::QuadratureUnsupported {
@@ -1990,12 +1978,8 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                 // The trimmed lane subdivides the STORED image whole,
                 // so a sub-range would get a certified number for
                 // chart the face does not bound; it refuses instead.
-                // The refusal first, for the reason the
-                // held-value read gives ([`exact_value`]).
-                if !r0.is_certified()
-                    || !r1.is_certified()
-                    || !(r0.lo() == r0.hi() && r1.lo() == r1.hi() && r0.lo() == d0 && r1.hi() == d1)
-                {
+                let point = |r: Interval| r.ends().and_then(Ends::point);
+                if point(r0) != Some(d0) || point(r1) != Some(d1) {
                     return Err(PropsError::QuadratureUnsupported {
                         what: "a General trim image whose carrier interval is not its \
                                own knot domain — the trimmed lane subdivides the \

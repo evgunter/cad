@@ -145,11 +145,12 @@
 //! that sign. The in-band residue escalates typed.
 
 use geom::Surface;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide_magnitude};
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{
-    Band, Bounds, CertifiedBounds, Decide, Indeterminate, InfSpeed, Margin, Point2, Sign, Vec2,
-    is_underflowed_length,
+    Band, Bounds, CertifiedBounds, Decide, Ends, Indeterminate, InfSpeed, Margin, Point2, Sign,
+    Vec2, is_underflowed_length,
 };
 
 use crate::body::Body;
@@ -2016,8 +2017,8 @@ pub(crate) fn wrap_band<T: Decide + Bounds>(
     }
     // Exact-point reads (the `bit_equal_cyclic` closure's shape).
     let exact = |p: &Point2<T>| -> Option<(f64, f64)> {
-        let (xl, xh, yl, yh) = (p.x.lo(), p.x.hi(), p.y.lo(), p.y.hi());
-        (xl == xh && yl == yh && xl.is_finite() && yl.is_finite()).then_some((xl, yl))
+        let (x, y) = (p.x.ends()?.point()?, p.y.ends()?.point()?);
+        (x.is_finite() && y.is_finite()).then_some((x, y))
     };
     let Some(pts) = outer.iter().map(exact).collect::<Option<Vec<_>>>() else {
         return Ok(None);
@@ -2561,10 +2562,7 @@ fn boundary_segments<T: Decide + Bounds>(
                 continue;
             }
             let nominal = |p: &Point2<T>| {
-                let c = [
-                    geom::mid_param(p.x.lo(), p.x.hi()),
-                    geom::mid_param(p.y.lo(), p.y.hi()),
-                ];
+                let c = [p.x.middle()?, p.y.middle()?];
                 (c[0].is_finite() && c[1].is_finite()).then_some(c)
             };
             for i in 0..poly.len() {
@@ -2663,7 +2661,8 @@ fn declared_chart<T: Decide + Bounds>(
 // sole-bounds: selection — the bit-identical-region fast path: an exact-f64 structure read, which
 // is locally constant by construction
 fn exact_pair<T: Bounds>(a: T, b: T) -> bool {
-    a.lo() == a.hi() && b.lo() == b.hi() && a.lo() == b.lo() && a.lo().is_finite()
+    let point = |x: T| x.ends()?.point();
+    point(a).is_some_and(|x| x.is_finite() && point(b) == Some(x))
 }
 
 /// Bit-identity of two surface DESCRIPTIONS, read structurally: the
@@ -2707,7 +2706,7 @@ impl<T: Decide> FaceUv<T> {
 /// zero-test on `T` ever runs.
 // sole-bounds: selection — the C6 inventory gate's `is the trig channel exactly 0.0` read
 fn exact_zero<T: Bounds>(x: T) -> bool {
-    x.lo() == x.hi() && x.lo() == 0.0
+    x.ends().and_then(Ends::point) == Some(0.0)
 }
 
 /// The entry vertex of one boundary half-edge's chart image, gated on
@@ -2948,7 +2947,7 @@ fn certified_arms<T: Decide + Bounds>(
     band: Band,
 ) -> Result<(InfSpeed<T>, InfSpeed<T>), ChartRegionError> {
     let gate = |arm: T, chart: &'static str| -> Result<T, ChartRegionError> {
-        gate_arm_as(ARM_INF, arm, arm.lo(), band).map_err(|g| g.of_chart(chart))
+        gate_arm_as(ARM_INF, arm, certified_lo(arm), band).map_err(|g| g.of_chart(chart))
     };
     let (arm_u, arm_v) = match *surface {
         // A plane chart's coordinates ARE metres (unit u_ref frame).
@@ -2968,7 +2967,7 @@ fn certified_arms<T: Decide + Bounds>(
             // outside the monotone range is the whole guard: within
             // it, `cos v_abs ≤ cos|v|` for every `v` in the window,
             // which is the claim the arm makes.
-            if v_abs.hi() > core::f64::consts::FRAC_PI_2 || v_abs.hi().is_nan() {
+            if !(certified_hi(v_abs) <= core::f64::consts::FRAC_PI_2) {
                 return Err(ChartRegionError::ArmUnbounded { chart: "sphere" });
             }
             (gate(radius.get() * v_abs.cos(), "sphere")?, radius.get())
@@ -2987,7 +2986,7 @@ fn certified_arms<T: Decide + Bounds>(
         Surface::Spindle { sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
             let v_abs = v_lo.abs().max(v_hi.abs());
-            if v_abs.hi() > core::f64::consts::PI || v_abs.hi().is_nan() {
+            if !(certified_hi(v_abs) <= core::f64::consts::PI) {
                 return Err(ChartRegionError::ArmUnbounded { chart: "spindle" });
             }
             (
@@ -3007,7 +3006,7 @@ fn certified_arms<T: Decide + Bounds>(
             } else {
                 "approximating surface"
             };
-            return spline_chart_arms(surface, ARM_INF, |a: T| a.lo(), band)
+            return spline_chart_arms(surface, ARM_INF, certified_lo, band)
                 .map_err(|g| g.of_chart(chart));
         }
     };
@@ -3309,8 +3308,8 @@ fn bit_equal_cyclic<T: Decide + Bounds>(a: &[Point2<T>], b: &[Point2<T>]) -> boo
         return false;
     }
     let exact = |p: &Point2<T>| -> Option<(f64, f64)> {
-        let (xl, xh, yl, yh) = (p.x.lo(), p.x.hi(), p.y.lo(), p.y.hi());
-        (xl == xh && yl == yh && xl.is_finite() && yl.is_finite()).then_some((xl, yl))
+        let (x, y) = (p.x.ends()?.point()?, p.y.ends()?.point()?);
+        (x.is_finite() && y.is_finite()).then_some((x, y))
     };
     let Some(ea) = a.iter().map(exact).collect::<Option<Vec<_>>>() else {
         return false;
@@ -3701,7 +3700,7 @@ fn intersection_pieces<T: Decide + Bounds>(
         return Err(ChartRegionError::Corrupt); // parity: closed curves cross evenly
     }
     let sort_key = |edge: usize, frac: T| -> Result<(usize, f64), ChartRegionError> {
-        let k = frac.lo();
+        let k = certified_lo(frac);
         if k.is_finite() {
             Ok((edge, k))
         } else {
