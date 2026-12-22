@@ -642,9 +642,9 @@ lever arm (d = r·θ), so a fixed εₐ would privilege a hidden length
 scale. **An angle is metered in whatever way is required to make all
 geometry correct to within ε**: a reading of an angle is right where
 what it decides is true of the geometry to within ε, and wrong where it
-is not, whichever meter it uses. That is the whole rule. How one
-question meets it is a means, which the code that asks the question
-owns and corrects. Today's means: θ = ε/r, with the lever arm r a
+is not, whichever meter it uses. How one question meets that is a
+means, which the code that asks the question owns and corrects. Today's
+means: θ = ε/r, with the lever arm r a
 `Lever` (`crates/geom-core/README.md`, "Float rounding"), the reach at
 which the angle displaces the geometry it governs. For tangency that is
 1/κ_rel, capped by the narrower face's run across the edge; for
