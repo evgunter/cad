@@ -5185,6 +5185,89 @@ fn has_a_curved_face<T: Real>(geo: &Geo<T>, e: &EdgeGeo<T>) -> bool {
         .any(|&f| planar_face(geo, f).is_none())
 }
 
+/// **Every cell of an edge's overlap with a planar face**, as the
+/// census's finding reports them, re-derived by the same walk
+/// ([`ef_overlap_cells`]). A refusal on the way is the touch's own, read
+/// in band.
+fn ef_cells_or_refusal<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: &EdgeGeo<T>,
+    face: &FaceGeo<T>,
+    geo: &Geo<T>,
+    band: Band,
+) -> Result<Vec<Cell<T>>, TouchUnread> {
+    let mut refused = Vec::new();
+    let cells = ef_overlap_cells(body, edge, face, geo, band, &mut refused);
+    if refused.is_empty() {
+        Ok(cells)
+    } else {
+        Err(TouchUnread::InBand)
+    }
+}
+
+/// **Whether the wedge reading answers alone for a line touch** of
+/// `edges` (one edge in `face`, or two coincident edges), read at `at`:
+/// every wall of every edge is planar, and no edge is longer than any
+/// sheet the reading levers at it runs from the line. The reading
+/// levers every sheet, the walls' and, for an edge in a face, the face's
+/// on either side, at an edge's length; where a sheet runs shorter, a
+/// sign read there can stand past the sheet's own end, where it may
+/// already have met the other material, and the reading could decide a
+/// touch the geometry leaves in band. There the touch analysis answers,
+/// at its own scale. How two planes part near tangency over the sheets'
+/// own runs is open (`work/oneround/unsourced-levers-await-a-source.md`).
+/// A ruled wall is read by its tangent, levered at the edge's length,
+/// which says nothing of where its arc bends back; arm 2 refuses it
+/// (`crates/topo/README.md`, C2's exclusion step).
+fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    edges: &[&EdgeGeo<T>],
+    face: Option<&FaceGeo<T>>,
+    at: Point3<T>,
+    band: Band,
+) -> Result<bool, TouchUnread> {
+    if edges.iter().any(|e| has_a_curved_face(geo, e)) {
+        return Ok(false);
+    }
+    let Some(lever) = edges.iter().map(|e| e.len).reduce(T::max) else {
+        return Ok(false);
+    };
+    // How far `face` runs from the line through `at` along `sheet`, a
+    // unit direction square to it: from below, over its boundary's
+    // vertices, exact on a polygon.
+    let run = |face: &FaceGeo<T>, sheet: Vec3<T>| {
+        face.boundary
+            .iter()
+            .filter_map(|v| geo.vmap.get(v))
+            .fold(T::zero(), |far, q| far.max((*q - at).dot(sheet)))
+    };
+    let reaches = |face: Option<&FaceGeo<T>>, sheet: Vec3<T>| -> Result<bool, TouchUnread> {
+        let Some(face) = face else {
+            return Ok(false);
+        };
+        let margin = Margin::of(run(face, sheet) - lever);
+        let sign = decide("pm_census_sheet_run", margin, band).map_err(|_| TouchUnread::InBand)?;
+        Ok(sign != Sign::Negative)
+    };
+    for e in edges {
+        let w = wedge(body, &EdgeAt::line(e), at, band).map_err(|why| match why {
+            WedgeRefusal::Undecided(_) => TouchUnread::InBand,
+            WedgeRefusal::Unread(_, why) => why,
+        })?;
+        if !(reaches(planar_face(geo, e.f_plus), w.own)?
+            && reaches(planar_face(geo, e.f_minus), w.next)?)
+        {
+            return Ok(false);
+        }
+    }
+    let Some(face) = face else {
+        return Ok(true);
+    };
+    let ray = face.normal.cross(edges[0].dir.get()).normalize();
+    Ok(reaches(Some(face), ray)? && reaches(Some(face), -ray)?)
+}
+
 /// **The touch analysis's reading of edge `edge` lying in planar face
 /// `face` at `p`**: the edge's faces and the face as two links
 /// ([`rest::judge`]), a face of the edge that is a cylinder or cone the
@@ -10894,89 +10977,6 @@ impl TouchSite {
             }
         })
     }
-}
-
-/// **Every cell of an edge's overlap with a planar face**, as the
-/// census's finding reports them, re-derived by the same walk
-/// ([`ef_overlap_cells`]). A refusal on the way is the touch's own, read
-/// in band.
-fn ef_cells_or_refusal<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    edge: &EdgeGeo<T>,
-    face: &FaceGeo<T>,
-    geo: &Geo<T>,
-    band: Band,
-) -> Result<Vec<Cell<T>>, TouchUnread> {
-    let mut refused = Vec::new();
-    let cells = ef_overlap_cells(body, edge, face, geo, band, &mut refused);
-    if refused.is_empty() {
-        Ok(cells)
-    } else {
-        Err(TouchUnread::InBand)
-    }
-}
-
-/// **Whether the wedge reading answers alone for a line touch** of
-/// `edges` (one edge in `face`, or two coincident edges), read at `at`:
-/// every wall of every edge is planar, and no edge is longer than any
-/// sheet the reading levers at it runs from the line. The reading
-/// levers every sheet, the walls' and, for an edge in a face, the face's
-/// on either side, at an edge's length; where a sheet runs shorter, a
-/// sign read there can stand past the sheet's own end, where it may
-/// already have met the other material, and the reading could decide a
-/// touch the geometry leaves in band. There the touch analysis answers,
-/// at its own scale. How two planes part near tangency over the sheets'
-/// own runs is open (`work/oneround/unsourced-levers-await-a-source.md`).
-/// A ruled wall is read by its tangent, levered at the edge's length,
-/// which says nothing of where its arc bends back; arm 2 refuses it
-/// (`crates/topo/README.md`, C2's exclusion step).
-fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    geo: &Geo<T>,
-    edges: &[&EdgeGeo<T>],
-    face: Option<&FaceGeo<T>>,
-    at: Point3<T>,
-    band: Band,
-) -> Result<bool, TouchUnread> {
-    if edges.iter().any(|e| has_a_curved_face(geo, e)) {
-        return Ok(false);
-    }
-    let Some(lever) = edges.iter().map(|e| e.len).reduce(T::max) else {
-        return Ok(false);
-    };
-    // How far `face` runs from the line through `at` along `sheet`, a
-    // unit direction square to it: from below, over its boundary's
-    // vertices, exact on a polygon.
-    let run = |face: &FaceGeo<T>, sheet: Vec3<T>| {
-        face.boundary
-            .iter()
-            .filter_map(|v| geo.vmap.get(v))
-            .fold(T::zero(), |far, q| far.max((*q - at).dot(sheet)))
-    };
-    let reaches = |face: Option<&FaceGeo<T>>, sheet: Vec3<T>| -> Result<bool, TouchUnread> {
-        let Some(face) = face else {
-            return Ok(false);
-        };
-        let margin = Margin::of(run(face, sheet) - lever);
-        let sign = decide("pm_census_sheet_run", margin, band).map_err(|_| TouchUnread::InBand)?;
-        Ok(sign != Sign::Negative)
-    };
-    for e in edges {
-        let w = wedge(body, &EdgeAt::line(e), at, band).map_err(|why| match why {
-            WedgeRefusal::Undecided(_) => TouchUnread::InBand,
-            WedgeRefusal::Unread(_, why) => why,
-        })?;
-        if !(reaches(planar_face(geo, e.f_plus), w.own)?
-            && reaches(planar_face(geo, e.f_minus), w.next)?)
-        {
-            return Ok(false);
-        }
-    }
-    let Some(face) = face else {
-        return Ok(true);
-    };
-    let ray = face.normal.cross(edges[0].dir.get()).normalize();
-    Ok(reaches(Some(face), ray)? && reaches(Some(face), -ray)?)
 }
 
 /// A touch's reading, taken once per unit ([`TouchSite::unit`]) and kept
