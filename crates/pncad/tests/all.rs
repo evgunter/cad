@@ -7305,7 +7305,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 97] = [
+const NOT_CARRIED: [&str; 99] = [
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -7400,6 +7400,11 @@ const NOT_CARRIED: [&str; 97] = [
     "to_value",
     "verdict_summary",
     "vertex_name",
+    // The run of some nodes' reads alone, which the certify door makes
+    // and keeps for its caller: a consumer holds
+    // `analysis::ClearanceMemo` and reads `ClearanceAnswer`s.
+    "ReadEvaluation",
+    "evaluate_reads",
     // The traces a drawn profile reads, which the evaluation builds
     // from the faces it read and hands the program's resolution. A
     // modeller writes `DrawnOn` and the trace steps (carried) and

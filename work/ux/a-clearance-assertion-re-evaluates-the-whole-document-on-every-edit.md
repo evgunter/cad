@@ -71,5 +71,6 @@ An edit the assertion does read costs what it reads: a clearance over filleted b
 | on main | 1051 s | not run |
 | with the certify job fixed | 760 s | 167 s |
 | and its mirrors on a scene of their own | 17 s | 3.3 s |
+| its mirrors on a scene of their own, certify job not fixed | 124 s | not run |
 
 What was left was the coincidence door, which replays the whole document at every landing once a mirror across its own body's face is in it: `work/coincide/the-landing-door-replays-nodes-its-asking-rows-do-not-read.md`. Moving the clearance sample would have changed nothing, so the mirrors moved instead.
