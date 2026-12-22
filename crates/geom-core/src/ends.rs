@@ -117,8 +117,8 @@ mod tests {
         Interval::from_bounds(-1.0, 4.0).sqrt()
     }
 
-    fn pair<T: Bounds>(x: T) -> Option<(f64, f64)> {
-        x.ends().map(super::Ends::pair)
+    fn pair(ends: Option<super::Ends>) -> Option<(f64, f64)> {
+        ends.map(super::Ends::pair)
     }
 
     /// A clamped enclosure refuses its ends at `Interval` and at every
@@ -126,22 +126,28 @@ mod tests {
     #[test]
     fn a_clamped_enclosure_refuses_its_ends_at_every_wrapper() {
         assert_eq!(clamped().structure_bracket(), Some((0.0, 2.0)));
-        assert_eq!(pair(clamped()), None);
-        assert_eq!(pair(Sym::opaque(clamped())), None);
-        assert_eq!(pair(DualInterval::constant(clamped())), None);
+        assert_eq!(pair(clamped().ends()), None);
+        assert_eq!(pair(Sym::opaque(clamped()).ends()), None);
+        assert_eq!(pair(DualInterval::constant(clamped()).ends()), None);
         let sound = Interval::from_bounds(-1.0, 4.0);
-        assert_eq!(pair(sound), Some((-1.0, 4.0)));
-        assert_eq!(pair(Sym::opaque(sound)), Some((-1.0, 4.0)));
-        assert_eq!(pair(DualInterval::constant(sound)), Some((-1.0, 4.0)));
+        assert_eq!(pair(sound.ends()), Some((-1.0, 4.0)));
+        assert_eq!(pair(Sym::opaque(sound).ends()), Some((-1.0, 4.0)));
+        assert_eq!(
+            pair(DualInterval::constant(sound).ends()),
+            Some((-1.0, 4.0))
+        );
     }
 
     #[test]
     fn a_point_scalar_answers_its_value_and_refuses_nan() {
-        assert_eq!(pair(0.5), Some((0.5, 0.5)));
-        assert_eq!(pair(f64::INFINITY), Some((f64::INFINITY, f64::INFINITY)));
-        assert_eq!(pair(f64::NAN), None);
-        assert_eq!(pair(Dual64::new(0.5, f64::NAN)), Some((0.5, 0.5)));
-        assert_eq!(pair(Interval::from_f64(f64::NAN)), None);
+        assert_eq!(pair(0.5_f64.ends()), Some((0.5, 0.5)));
+        assert_eq!(
+            pair(f64::INFINITY.ends()),
+            Some((f64::INFINITY, f64::INFINITY))
+        );
+        assert_eq!(pair(f64::NAN.ends()), None);
+        assert_eq!(pair(Dual64::new(0.5, f64::NAN).ends()), Some((0.5, 0.5)));
+        assert_eq!(pair(Interval::from_f64(f64::NAN).ends()), None);
     }
 
     /// The certifying scalars answer the two asked reads alike.
@@ -153,7 +159,7 @@ mod tests {
             Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY),
             Interval::from_f64(f64::NAN),
         ] {
-            assert_eq!(pair(x), x.certified_bracket());
+            assert_eq!(pair(x.ends()), x.certified_bracket());
         }
     }
 
@@ -189,11 +195,8 @@ mod tests {
     #[test]
     fn ends_convert_to_an_enclosure_capped_at_def() {
         let back = Interval::from(Interval::from_bounds(1.0, 2.0).ends().unwrap());
-        assert_eq!(pair(back), Some((1.0, 2.0)));
-        assert_eq!(
-            back.repr_bits(),
-            Interval::from_certified(Interval::from_bounds(1.0, 2.0)).repr_bits()
-        );
+        assert_eq!(pair(back.ends()), Some((1.0, 2.0)));
+        assert_eq!(back.decoration(), interval_transcendentals::Decoration::Def);
         assert!(!Interval::from(f64::INFINITY.ends().unwrap()).is_certified());
     }
 }
