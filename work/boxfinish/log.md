@@ -5552,3 +5552,14 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - **Not an `[ev]` question:** DESIGN's exception names the deletion row as its end, on Ev's ruling in PR 6371.
 - **Process:** the second-reviewer experiment has concluded on main, and the reviewer comparison replaces it (`docs/REVIEWER-COMPARE-PROTOCOL.md`). It governs review dispatch from here.
 - 2026-12-22 21:55Z: 9751's impl is archived. Its 43 `boxfinish/probe-crtilt-*` branches stay on origin: the git proxy refuses ref deletion (HTTP 403) from a cloud session. Nothing on them is needed.
+
+**2026-12-22 22:55Z — Switch deletion, step 1 (71d8215900): the five causes are named; the boxed loft is a new pair of P1 rows.**
+- **The two formerly parked rows pass:** both boxed-loft rows (13.4 s, 8.9 s) and all 21 msolve14 rows.
+- **Causes, each a predicate of the finish that now runs at the node:** `bool_ring_run_winding` (m10_3), `side_at_infinity_winding` (m10_10), `props_meridian_on_surface` and the side reader's rays (m10_sym_profile ×2), `curve_pair_walk_held_end` (declared_tangency).
+- **Ruled:** step 2 starts. m10_3 takes the new ceiling, (1+depth_hi)·10ε, stated as a cost.
+- **The bar for a blocker:** any document that certifies on main and not with the deletion. The impl drives the corpus and m10's studies on both trees over narrow boxes with a small leaf budget.
+- **Held:** declared_tangency (188 in-band escalations on a finished `⊔`: do they cost a certificate?) and m10_10 (does the plate still certify up to the flip?).
+- **New P1 rows,** found by the deletion and landed here from its branch:
+  - `a-boxed-lofts-finish-reads-no-crease-…`: check 4 reads a spline net's turn only where its coordinates are points, so a loft with a moving section never certifies;
+  - `main-red-a-boxed-lofts-build-parts-…`: on main the same document already flips at `pcurve_iso_boundary`.
+  Both go to one lane off main.
