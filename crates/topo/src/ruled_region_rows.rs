@@ -1732,9 +1732,12 @@ fn a_crossing_the_composite_reads_as_the_edges_end_carries_its_arc() {
 /// [`a_crossing_read_as_the_edges_end_carries_its_reach`]'s, ending
 /// `5e-10` m short of its crossing of the plane at a sine of `10⁻³`,
 /// `10⁻⁴` or `10⁻⁵`, lands at its end with a reach covering the model's
-/// crossing past it (the continuation's chord bound); ending `5e-7`,
-/// `5e-6` or `5e-5` m short, its end grazes the path, never a landing read
-/// at the end alone. Mutant: the walk's past-the-end arc dropped.
+/// crossing past it (the continuation's chord bound). Ending `5e-7`,
+/// `5e-6` or `5e-5` m short, its end stands `5e-10` m off the plane,
+/// within the band, so the end and the crossing are one meeting (DL5.2):
+/// it lands at the end too, with a reach covering the crossing `5e-10/s`
+/// past it, never a landing read at the end alone. Mutant: the walk's
+/// past-the-end arc dropped.
 #[test]
 fn a_crossing_just_past_the_edges_end_is_read_with_its_reach() {
     for s in [1e-3, 1e-4, 1e-5] {
@@ -1746,24 +1749,21 @@ fn a_crossing_just_past_the_edges_end_is_read_with_its_reach() {
                 .expect("the leg builds");
             crate::region::landings(&region, &spline, &leg, b())
         };
-        let near = read(-5e-10);
-        let Ok(landed) = &near else {
-            panic!("sine {s:e}: {near:?}")
-        };
-        let [(at, t, true)] = &landed[..] else {
-            panic!("sine {s:e}: one landing at the end: {near:?}")
-        };
-        assert_eq!(*t, 1.0, "sine {s:e}");
-        let reach = at.into_parts().1;
-        assert!(
-            reach.is_some_and(|r| r >= 5e-10),
-            "sine {s:e}: the reach covers the crossing past the end: {reach:?}"
-        );
-        let far = read(-5e-10 / s);
-        assert!(
-            matches!(far, Err(crate::ray_walk::RayFault::Graze)),
-            "sine {s:e}: {far:?}"
-        );
+        for past in [5e-10, 5e-10 / s] {
+            let got = read(-past);
+            let Ok(landed) = &got else {
+                panic!("sine {s:e}, {past:e} m past: {got:?}")
+            };
+            let [(at, t, true)] = &landed[..] else {
+                panic!("sine {s:e}, {past:e} m past: one landing at the end: {got:?}")
+            };
+            assert_eq!(*t, 1.0, "sine {s:e}, {past:e} m past");
+            let reach = at.into_parts().1;
+            assert!(
+                reach.is_some_and(|r| r >= past),
+                "sine {s:e}: the reach covers the crossing {past:e} m past the end: {reach:?}"
+            );
+        }
     }
 }
 
