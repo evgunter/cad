@@ -2,12 +2,13 @@
 id: a-trimmed-face-under-fine-general-images-costs-a-minute-to-measure
 kind: issue
 title: A trimmed spline face under two General trim images of some fifty knots costs about seventy seconds to measure
-status: review
+status: closed
 opened: 2026-12-15
 priority: P2
 cost: M
 branch: sectarms/image-area-cost
 pr: 9425
+closed: 2026-12-22
 ---
 
 
@@ -93,3 +94,23 @@ The pre-check before round 0 is filed apart
 the rectangle lanes' area passes, which are still not counted
 (`work/quad/the-rectangle-lanes-area-passes-are-not-in-the-work-they-spend.md`).
 
+## Closed (2026-12-22)
+
+
+PR 9425's code reached main inside PR 7537 (`15aa795a0c`). "Done when" is
+met. The area pass that took the minute reads the region's cells, and the
+work it spends is charged to the call's entry; its price rows moved with it
+(`the_area_pass_is_charged_to_the_calls_entry`,
+`the_area_pass_climbs_only_where_the_share_is_not_the_answer`, both green
+at 1e-12 in the 2026-12-22 nightly (run 50980679397, at `3787c9bca9`, after PR 7537)).
+
+A whole census operation, which builds its result and measures every face
+of it, now takes about what one face took (70 s, up to 232 s). PR 9425 reports 17 s for the
+brick's O∖B and 29 s for the slab's, locally at the default ε, from 91 s
+and 132 s. In that nightly the brick's O∖B took 49 s, its B∪O 42 s and
+the slab's B∪O 75 s at the default ε. The time of one face alone was not measured again on main.
+
+Still slow, and other rows' work: these operations at 1e-12
+(`the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12`), and
+a face's first round under an image of many knots
+(`a-trimmed-faces-round-cost-does-not-count-its-images-own-knots`).

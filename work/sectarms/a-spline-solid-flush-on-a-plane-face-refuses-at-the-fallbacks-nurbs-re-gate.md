@@ -2,13 +2,14 @@
 id: a-spline-solid-flush-on-a-plane-face-refuses-at-the-fallbacks-nurbs-re-gate
 kind: issue
 title: A spline solid flush on a brick's face refuses half its ops at the containment fallback's NURBS re-gate, before the join
-status: review
+status: closed
 opened: 2026-12-14
 priority: P0
 cost: M
 refs: [a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc, the-join-reads-a-spline-implicit-section]
 branch: sectarms/flush-regate
 pr: 9319
+closed: 2026-12-15
 ---
 
 Filed by the `sectarms/flush-rim-carried` lane (2026-12-14).
@@ -81,3 +82,25 @@ clear build. A fallback walk that skips NURBS pairs turns it red.
 The pyramid-apex pose the re-gate used to refuse now unions to a
 kernel invariant:
 `work/sectarms/a-pyramid-apex-touching-a-spline-wall-unions-to-a-contact-record-citing-no-decision.md`.
+
+## Closed (2026-12-15)
+
+
+PR 9319 merged (`4820c3be3f`). The re-gate and its error are gone from
+`crates/`, and the pinned row is re-pinned to all six ops of each
+placement, as this row asks
+(`a_lofted_cylinder_flush_on_a_brick_builds_every_op`). That row passed
+at the default ε and at 1e-12 in the 2026-12-20 nightly (run 50585610945, at `3cee88e99a`).
+`every_op_of_a_spline_operand_refuses_typed_or_builds_right`, which holds
+the loft prism's flush placements, passed at both in
+the 2026-12-22 nightly (run 50980679397, at `3787c9bca9`, after PR 7537).
+
+`a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback`
+passed at the default ε in the 12-20 nightly; at 1e-12 it was cut off by
+the job (SIGINT at 176 s) in that run, and passed in the 12-19 one (run
+50448586029). PR 9319's own slow-set job was red on two `topo` rows its
+diff does not concern (`the_square_wall_arm_agrees_with_the_traced_section`,
+a fuzz row that is still red on main, and
+`every_withdrawn_tolerance_stays_withdrawn`).
+
+The pyramid pose this change exposed is closed too (PR 9416).

@@ -2,13 +2,14 @@
 id: a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc
 kind: issue
 title: A spline wall's rim lying in a plane face of the other solid mints no carried arc: the boolean stops at the carry's Unminted(WallRegion)
-status: review
+status: closed
 opened: 2026-12-14
 priority: P0
 cost: M
 refs: [the-join-reads-a-spline-implicit-section, a-spline-solid-flush-on-a-plane-face-refuses-at-the-fallbacks-nurbs-re-gate, a-brick-face-just-below-a-spline-rim-refuses-the-union-as-a-join-desync]
 branch: sectarms/rimzero
 pr: 9418
+closed: 2026-12-15
 ---
 
 Filed by the `sectarms/join-retire-plane-wall` lane (2026-12-14).
@@ -116,3 +117,22 @@ and `a_shallow_walls_rim_builds_on_its_far_side_and_escalates_on_its_near_side`
 `a_rim_within_eps_of_the_plane_is_carried_on_either_side_of_it`
 (`carry_rows.rs`), and the census's
 `a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions`.
+
+## Closed (2026-12-15)
+
+
+PRs 9303 and 9418 merged (the latter `0f3e8f91ec`). The rim is carried
+(`ImplicitSection::region_rows`), flush or within ε on either side, and
+every flush run of the census builds at its closed form:
+`a_lofted_cylinder_flush_on_a_brick_builds_every_op` and
+`a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions` passed in
+the 2026-12-20 nightly (run 50585610945, at `3cee88e99a`), at the default ε and 1e-12, and
+`a_side_regions_row_certifies_on_either_side_of_the_plane` at both in
+the 2026-12-22 nightly (run 50980679397, at `3787c9bca9`, after PR 7537).
+
+What stays refused is typed and has its own row: a shallow wall's vertex
+within ε (`a-vertex-within-eps-of-a-face-is-read-by-where-its-edge-continued-meets-it`),
+a Zero side whose sign does not resolve
+(`a-side-decided-zero-still-refuses-by-its-sign-budget`), and where the
+row's certificate lives
+(`a-spline-walls-row-is-certified-as-an-edge-by-the-boundary-pass-not-a-structural-selector-arm`).
