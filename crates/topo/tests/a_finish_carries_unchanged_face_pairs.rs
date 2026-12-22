@@ -6,21 +6,8 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 use geom_core::Tol;
-use topo::test_support::brick;
+use topo::test_support::{asking, brick, pairs};
 use topo::{Assembled, AtRestBody, BooleanResult, Built, LeafBody};
-
-/// The pairs of `n` faces, a face against itself one.
-const fn pairs(n: usize) -> usize {
-    n * (n + 1) / 2
-}
-
-/// What `f` returns, and the face pairs the finishes it ran asked.
-fn asking<R>(f: impl FnOnce() -> R) -> (R, usize) {
-    let before = topo::pairs_asked_on_this_thread();
-    let r = f();
-    let asked = topo::pairs_asked_on_this_thread() - before;
-    (r, usize::try_from(asked).expect("a count"))
-}
 
 /// `a − b`, a body, and the face pairs its finishes asked.
 fn less(a: &AtRestBody<f64>, b: &AtRestBody<f64>, tol: Tol) -> (AtRestBody<f64>, usize) {

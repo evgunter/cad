@@ -39,3 +39,17 @@ listing them by hand beside the function that reads them. The fix
 direction is one source: the question's input built as a value (or
 keyed by a digest the question itself defines), and the carry
 comparing that value.
+
+## Read and not compared (2026-12-22, at `9053a00a6d`)
+
+- A solid's record ties: fixed apart
+  (`a-finish-carries-an-operands-answer-given-beside-a-record-tie-to-a-body-without-the-tie`).
+  That fix leaves a second list of its own for this row to fold in: which
+  faces a kind of tie reaches is written by hand in both
+  `RecordTies::faces_read` and `Tier3Facts::keep_record_ties`.
+- An edge certificate's locus part and `max_residual`
+  (`cell_region::StopError::of`, `pinned`). `max_residual` folds the
+  residuals from both of the edge's surfaces, so a neighbour's move within
+  the band changes it on a face left alone.
+- `Tier3Facts::on_plane` (`injective::Facts::of`), a function today of
+  the edge, the plane and ε, which are compared or fixed for the run.

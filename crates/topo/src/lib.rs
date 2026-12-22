@@ -782,6 +782,8 @@ pub mod test_support {
         quadrature_rounds, read_points, region_carries_of, shell_references, volume_role_reading,
     };
     pub use crate::star::with_ring_root;
+    #[cfg(debug_assertions)]
+    pub use crate::test_support_fixtures::asking;
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
     pub use crate::test_support_fixtures::{
@@ -791,8 +793,8 @@ pub mod test_support {
         cyl_wall_sheet, cyl_wall_sheet_keyed, cyl_wall_sheet_tilted, declined_cube,
         describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
-        mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
-        prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
+        mapped_cube, mef_unit_circle, pairs, plane, plane_every_face, plant_disc_face,
+        plant_ring_face, prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
         tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{

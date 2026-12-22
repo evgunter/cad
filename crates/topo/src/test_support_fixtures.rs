@@ -3441,3 +3441,25 @@ mod tests {
         );
     }
 }
+
+/// The face pairs of a solid of `n` faces, a face against itself one: what
+/// a finish that carries nothing asks of it.
+#[must_use]
+pub const fn pairs(n: usize) -> usize {
+    n * (n + 1) / 2
+}
+
+/// What `f` returns, and the face pairs the finishes it ran asked
+/// ([`crate::pairs_asked_on_this_thread`]).
+///
+/// # Panics
+///
+/// Where the count does not fit a `usize`.
+#[cfg(debug_assertions)]
+#[allow(clippy::expect_used)] // a fixture's failure mechanism
+pub fn asking<R>(f: impl FnOnce() -> R) -> (R, usize) {
+    let before = crate::pairs_asked_on_this_thread();
+    let r = f();
+    let asked = crate::pairs_asked_on_this_thread() - before;
+    (r, usize::try_from(asked).expect("a count"))
+}

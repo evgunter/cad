@@ -16,7 +16,8 @@ pr: 9790
 The embedding question reads a solid's record ties as shared cells
 (`clearance::PointTies::of_tied`, off `Tier3Facts::record_ties`), and an
 operand's answers were given beside the ties it held. `carry::same_face`
-compared no tie. `Validated::embedded` (`crates/topo/src/validate.rs`)
+compared tier 3's kept ties (`Tier3Facts::ties`, two edges leaving a vertex
+along one ray), never a record tie. `Validated::embedded` (`crates/topo/src/validate.rs`)
 asks a solid whole where the finished body holds a record inside it, and
 never looked at the operand, so a pair the operand certified "embedded,
 apart from this recorded touch" was kept as "embedded" by a body without
@@ -66,3 +67,8 @@ A face the operand read under a tie matches none
 (`RecordTies::faces_read`): the faces a tie names, the sides of an edge it
 names, and the faces at a vertex it names or on that vertex's point key. A
 new kind of tie does not compile until it is read there.
+
+Which faces a kind of tie reaches is now listed by hand twice:
+`RecordTies::faces_read`, and `Tier3Facts::keep_record_ties`, which keeps
+their runs. The two get one source with the carry's own list
+(`the-carrys-face-comparison-is-a-second-list-of-what-the-embedding-question-reads`).

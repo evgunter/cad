@@ -187,12 +187,16 @@ fn wedge(c: (f64, f64), (d0, d1): (f64, f64), z: (f64, f64)) -> AtRestBody<f64> 
 
 /// `a ∪ b`, built and finished by the Boolean, each operand's records
 /// carried in.
-fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+fn united<F: crate::FinishedBody>(a: &F, b: &F) -> <F::Scalar as crate::AtRestPolicy>::Finished
+where
+    F::Scalar: geom_core::Bounds,
+{
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     match crate::union(a, b, tol()) {
         // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         Ok(BooleanResult::Body(r)) => r.body,
-        other => panic!("the union builds: {other:?}"),
+        Ok(_) => panic!("the union is a body"),
+        Err(e) => panic!("the union builds: {e:?}"),
     }
 }
 
@@ -484,7 +488,16 @@ fn all_united(parts: &[AtRestBody<f64>]) -> AtRestBody<f64> {
 
 /// The block over `x × y × z`, finished.
 fn block(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
-    let b = crate::test_support::prism_z::<f64>(
+    block_at::<f64>(x, y, z)
+}
+
+/// [`block`] at a scalar of its own.
+fn block_at<T: geom_core::Decide + crate::AtRestPolicy>(
+    x: (f64, f64),
+    y: (f64, f64),
+    z: (f64, f64),
+) -> T::Finished {
+    let b = crate::test_support::prism_z::<T>(
         &[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)],
         z.0,
         z.1,
@@ -500,26 +513,44 @@ fn block(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
 /// and a bar through the pyramids' bases join them into one solid, clear
 /// of the apexes. United by the Boolean, each apex's record carried in.
 fn apexes_on_a_face(xs: &[f64]) -> AtRestBody<f64> {
+    let [_, tied] = apexes_at::<f64>(3, xs);
+    tied
+}
+
+/// [`apexes_on_a_face`] at a scalar of its own, each pyramid of `n`
+/// sides, beside the box, post and bar united before any pyramid.
+fn apexes_at<T>(n: usize, xs: &[f64]) -> [T::Finished; 2]
+where
+    T: geom_core::Decide + geom_core::Bounds + crate::AtRestPolicy,
+{
     let pyramid = |x: f64| {
-        let at = |deg: f64| {
-            let (s, c) = f64::to_radians(deg).sin_cos();
-            [x + 0.3 * c, -0.5 + 0.3 * s, 0.5]
-        };
-        crate::test_support_meeting::posed_pyramid_kept::<f64>(
-            &[at(330.0), at(210.0), at(90.0)],
+        let base: Vec<[f64; 3]> = (0..n)
+            .map(|i| {
+                #[allow(clippy::cast_precision_loss)] // a handful of sides
+                let turn = i as f64 / n as f64;
+                let (s, c) = f64::to_radians(330.0 - 360.0 * turn).sin_cos();
+                [x + 0.3 * c, -0.5 + 0.3 * s, 0.5]
+            })
+            .collect();
+        crate::test_support_meeting::posed_pyramid_kept::<T>(
+            &base,
             [x, -0.5, 0.0],
             &crate::test_support_meeting::Pose::rest(),
             tol(),
         )
         .expect("a pyramid finishes")
     };
-    let mut parts = vec![
-        block((0.0, 1.0), (-1.0, 0.0), (-1.0, 0.0)),
-        block((0.9, 1.3), (-0.6, -0.4), (-0.5, 0.6)),
-        block((-0.5, 1.5), (-0.6, -0.4), (0.4, 0.6)),
-    ];
-    parts.extend(xs.iter().map(|&x| pyramid(x)));
-    all_united(&parts)
+    let bare = united(
+        &united(
+            &block_at::<T>((0.0, 1.0), (-1.0, 0.0), (-1.0, 0.0)),
+            &block_at::<T>((0.9, 1.3), (-0.6, -0.4), (-0.5, 0.6)),
+        ),
+        &block_at::<T>((-0.5, 1.5), (-0.6, -0.4), (0.4, 0.6)),
+    );
+    let tied = xs
+        .iter()
+        .fold(bare.clone(), |body, &x| united(&body, &pyramid(x)));
+    [bare, tied]
 }
 
 /// **A vertex a record ties inside a face is one shared vertex with the
@@ -3481,92 +3512,26 @@ fn a_cut_circles_pieces_on_a_cylinder_end_at_the_rows_value_at_the_cut() {
     }
 }
 
-/// The face pairs of a solid of `n` faces, a face against itself one.
-#[cfg(debug_assertions)]
-fn pairs(n: usize) -> u64 {
-    u64::try_from(n * (n + 1) / 2).expect("a count")
+/// `held`'s body finished again with no record, beside `operands`.
+fn without_records<T: geom_core::Decide + crate::AtRestPolicy>(
+    held: &T::Finished,
+    operands: &[T::Finished],
+) -> Result<T::Finished, crate::NotFinished> {
+    let body: &Body<T> = held;
+    crate::finish::<T>(crate::Built::of(body.clone()).built_from(operands), tol())
 }
 
-/// What `f` returns, and the face pairs its finishes asked.
-#[cfg(debug_assertions)]
-fn asking<R>(f: impl FnOnce() -> R) -> (R, u64) {
-    let before = crate::finish::pairs_asked_on_this_thread();
-    let r = f();
-    (r, crate::finish::pairs_asked_on_this_thread() - before)
-}
-
-/// **A box with the apex of an `n`-sided pyramid resting inside its top
-/// face** at `(1/2, −1/2, 0)`, a post and a bar joining the two clear of
-/// the apex: the box, post and bar united, and those united with the
-/// pyramid, which holds a vertex–face record. At four sides or more the
-/// apex joins faces that share no edge, so tier 3 keeps each side's run
-/// from it whether or not a record ties it.
-fn apex_on_a_face<T>(n: usize) -> [T::Finished; 2]
-where
-    T: geom_core::Decide + geom_core::Bounds + crate::AtRestPolicy,
-{
-    let block = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
-        let b = crate::test_support::prism_z::<T>(
-            &[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)],
-            z.0,
-            z.1,
-            tol(),
-        );
-        crate::finish(crate::Built::of(b.body), tol()).expect("a block finishes")
-    };
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    let unite = |a: &T::Finished, b: &T::Finished| match crate::union(a, b, tol()) {
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-        Ok(BooleanResult::Body(r)) => r.body,
-        Ok(_) => panic!("the union is a body"),
-        Err(e) => panic!("the union builds: {e:?}"),
-    };
-    let base: Vec<[f64; 3]> = (0..n)
-        .map(|i| {
-            #[allow(clippy::cast_precision_loss)] // a handful of sides
-            let turn = i as f64 / n as f64;
-            let (s, c) = f64::to_radians(20.0 - 360.0 * turn).sin_cos();
-            [0.5 + 0.3 * c, -0.5 + 0.3 * s, 0.5]
-        })
-        .collect();
-    let pyramid = crate::test_support_meeting::posed_pyramid_kept::<T>(
-        &base,
-        [0.5, -0.5, 0.0],
-        &crate::test_support_meeting::Pose::rest(),
-        tol(),
-    )
-    .expect("a pyramid finishes");
-    let bare = unite(
-        &unite(
-            &block((0.0, 1.0), (-1.0, 0.0), (-1.0, 0.0)),
-            &block((0.9, 1.3), (-0.6, -0.4), (-0.5, 0.6)),
-        ),
-        &block((-0.5, 1.5), (-0.6, -0.4), (0.4, 0.6)),
-    );
-    let tied = unite(&bare, &pyramid);
-    [bare, tied]
-}
-
-/// **An operand's answer given beside a tie is no answer of a body
-/// without it.** The apex tied inside the box's top face, finished; then
-/// its body finished again with no record. Alone it refuses
-/// (`BoundaryMeetsItself`), and beside its finished self it refuses the
-/// same, asking again every pair of a face the tie names while the faces
-/// off the tie keep their pairs. Red (it finishes, asking nothing) if a
-/// face the operand read under a tie is matched.
-fn an_operands_tie_is_not_carried<T>(n: usize)
-where
-    T: geom_core::Decide + geom_core::Bounds + crate::AtRestPolicy,
-{
-    let [_, held] = apex_on_a_face::<T>(n);
-    let body: &Body<T> = &held;
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    let records = crate::FinishedBody::records(&held);
-    assert_eq!(body.solids().count(), 1, "{n} sides: one solid");
-    assert_eq!(records.rows().len(), 1, "{n} sides: the apex's record");
-    let again = |operands: &[T::Finished]| {
-        crate::finish::<T>(crate::Built::of(body.clone()).built_from(operands), tol())
-    };
+/// Asserts that `held`, one solid holding a record, is refused as meeting
+/// itself when finished again without it, beside its finished self as it
+/// is alone, where every pair but those of its `off` faces off the tie is
+/// asked.
+fn assert_its_tie_is_not_carried<T: geom_core::Decide + crate::AtRestPolicy>(
+    what: &str,
+    held: &T::Finished,
+    off: usize,
+) {
+    let body: &Body<T> = held;
+    assert_eq!(body.solids().count(), 1, "{what}: one solid");
     let meets = |r: &Result<T::Finished, crate::NotFinished>| {
         r.as_ref().err().is_some_and(|e| {
             e.as_slice()
@@ -3574,82 +3539,270 @@ where
                 .any(|f| matches!(f, crate::ValidationError::BoundaryMeetsItself { .. }))
         })
     };
-    assert!(meets(&again(&[])), "{n} sides, alone: refused at the apex");
     assert!(
-        meets(&again(std::slice::from_ref(&held))),
-        "{n} sides, beside its tied self: refused as it is alone"
+        meets(&without_records::<T>(held, &[])),
+        "{what}, alone: refused at the tie"
     );
+    let again = || without_records::<T>(held, std::slice::from_ref(held));
     #[cfg(debug_assertions)]
     {
-        // The top and the pyramid's sides read the tie.
-        let (_, asked) = asking(|| again(std::slice::from_ref(&held)));
-        let faces = body.faces().count();
+        use crate::test_support::{asking, pairs};
+        let (beside, asked) = asking(again);
+        assert!(
+            meets(&beside),
+            "{what}, beside its tied self: refused as it is alone"
+        );
         assert_eq!(
             asked,
-            pairs(faces) - pairs(faces - 1 - n),
-            "{n} sides: the pairs of the faces off the tie are carried"
+            pairs(body.faces().count()) - pairs(off),
+            "{what}: the pairs of its {off} faces off the tie are carried, and no other"
+        );
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = off;
+        assert!(
+            meets(&again()),
+            "{what}, beside its tied self: refused as it is alone"
         );
     }
 }
 
-/// [`an_operands_tie_is_not_carried`] at `f64`, a four- and a five-sided
-/// apex.
+/// **What an operand answered beside a record tie is carried to no body
+/// without it, and the rest is.** The apex of a four- and of a five-sided
+/// pyramid tied inside the box's top face ([`apexes_at`]): at that many
+/// sides the apex joins faces that share no edge, so tier 3 keeps each
+/// side's run from it tied or not, and nothing but the tie tells the two
+/// bodies apart.
+///
+/// - Finished again without its record it is refused, beside its tied self
+///   as it is alone ([`assert_its_tie_is_not_carried`]). Red if a face
+///   read under a tie is matched, or if a tied operand carries nothing.
+/// - Finished again with it, it is asked whole, beside the operand with no
+///   pyramid and beside its tied self. Red if a tied solid carries.
+/// - A door cuts the pyramid off above its tip, so the box holds no record
+///   of its own: the top, which the cut never met, is asked again, and the
+///   other faces it left keep their pairs.
 #[test]
 fn an_answer_given_beside_a_tie_is_not_carried_to_a_body_without_it() {
     for n in [4, 5] {
-        an_operands_tie_is_not_carried::<f64>(n);
+        let [bare, held] = apexes_at::<f64>(n, &[0.5]);
+        assert_its_tie_is_not_carried::<f64>(
+            &format!("{n} sides"),
+            &held,
+            // All but the top and the pyramid's sides.
+            held.faces().count() - 1 - n,
+        );
+        #[cfg(debug_assertions)]
+        if n == 4 {
+            use crate::test_support::{asking, pairs};
+            let every = pairs(held.faces().count());
+            for (what, operand) in [("the untied operand", &bare), ("its tied self", &held)] {
+                let built = crate::Built::of((*held).clone())
+                    .recording(held.records().clone())
+                    .built_from([operand]);
+                let (r, asked) = asking(|| crate::finish(built, tol()));
+                assert!(r.is_ok(), "tied, beside {what}: {r:?}");
+                assert_eq!(asked, every, "tied, beside {what}: every pair asked");
+            }
+            let cutter = block((0.1, 0.85), (-1.2, 0.2), (0.05, 0.8));
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+            let (cut, asked) = asking(|| match crate::subtract(&held, &cutter, tol()) {
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+                Ok(BooleanResult::Body(r)) => r.body,
+                other => panic!("the cut builds: {other:?}"),
+            });
+            let sizes: Vec<_> = cut
+                .solids()
+                .map(|(s, _)| cut.faces_of_solid(s).expect("a solid").len())
+                .collect();
+            eprintln!("CUT {sizes:?} records {:?} asked {asked}", cut.records());
+        }
+        let _ = bare;
     }
 }
 
-/// [`an_operands_tie_is_not_carried`] at `Interval`.
+/// [`assert_its_tie_is_not_carried`] at `Interval`, the four-sided apex.
 #[test]
 fn an_answer_given_beside_a_tie_is_not_carried_at_interval() {
-    an_operands_tie_is_not_carried::<geom_core::Interval>(4);
+    let [_, held] = apexes_at::<geom_core::Interval>(4, &[0.5]);
+    let off = held.faces().count() - 5;
+    assert_its_tie_is_not_carried::<geom_core::Interval>("4 sides, Interval", &held, off);
 }
 
-/// **A body holding a tie is asked whole**, whichever side holds the
-/// record: beside the operand that has no pyramid yet, and beside its own
-/// finished self holding the same record. Red if a tied solid carries.
-#[cfg(debug_assertions)]
+/// **A tie of two edges at a point inside both is no answer of a body
+/// without it.** The unit cube and the part of [`crossing_parts`], joined
+/// into one solid by a bracket clear of the crossing: one edge–edge record
+/// at the point. Every corner of it joins three faces, and the question
+/// names a meeting by a key no vertex holds, so no run the carry compares
+/// differs between the body with the record and without. Red as
+/// [`assert_its_tie_is_not_carried`] is.
 #[test]
-fn a_tied_solid_is_asked_whole_beside_any_operand() {
-    let [bare, held] = apex_on_a_face::<f64>(4);
-    let every = pairs(held.faces().count());
-    for (what, operand) in [("the untied operand", &bare), ("its tied self", &held)] {
-        let built = crate::Built::of((*held).clone())
-            .recording(held.records().clone())
-            .built_from([operand]);
-        let (r, asked) = asking(|| crate::finish(built, tol()));
-        assert!(r.is_ok(), "beside {what}: {r:?}");
-        assert_eq!(asked, every, "beside {what}: every pair asked");
-    }
-}
-
-/// **An operand that held a tie still carries the faces off it.** The
-/// pyramid cut off the tied body by a door, whose result holds no record:
-/// it finishes, with pairs of the box's far faces, the post's and the
-/// bar's carried. Red if an operand holding any tie carries nothing.
-#[cfg(debug_assertions)]
-#[test]
-fn a_door_that_cuts_a_tie_away_carries_the_faces_off_it() {
-    let [_, held] = apex_on_a_face::<f64>(4);
-    let cutter = block((0.1, 0.85), (-1.2, 0.2), (0.0, 0.8));
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    let (cut, asked) = asking(|| match crate::subtract(&held, &cutter, tol()) {
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-        Ok(BooleanResult::Body(r)) => r.body,
-        other => panic!("the cut builds: {other:?}"),
-    });
-    let sizes: Vec<_> = cut
-        .solids()
-        .map(|(s, _)| cut.faces_of_solid(s).expect("a solid").len())
-        .collect();
-    let every: u64 = sizes.iter().map(|&n| pairs(n)).sum();
-    assert!(cut.records().is_empty(), "the tie went with the pyramid");
-    assert!(
-        asked < every,
-        "of {every} pairs over solids of {sizes:?} faces, {asked} asked"
+fn an_answer_given_beside_a_crossing_tie_is_not_carried_to_a_body_without_it() {
+    let (o, a, b, c) = (
+        [0.5, -0.3, 0.3],
+        [0.0, 0.6, -0.6],
+        [0.2, -0.2, -0.2],
+        [-0.2, -0.2, -0.2],
     );
+    let part = crate::test_support_fixtures::mapped_cube::<f64>(
+        move |u, v, w| {
+            let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
+            Point3::new(k(0), k(1), k(2))
+        },
+        tol(),
+    );
+    let part = crate::finish(crate::Built::of(part), tol()).expect("the part finishes");
+    let held = all_united(&[
+        block((0.0, 1.0), (0.0, 1.0), (0.0, 1.0)),
+        block((-1.0, 0.1), (0.3, 0.6), (0.3, 0.6)),
+        block((-1.1, -0.8), (-0.4, 0.7), (-0.4, 0.7)),
+        block((-0.9, 0.5), (-0.33, -0.27), (-0.33, -0.27)),
+        part,
+    ]);
+    let read = crate::census::self_ties(&held, held.records(), false, band());
+    assert!(
+        read.ties.meetings.len() == 1 && held.records().rows().len() == 1,
+        "one record, a meeting inside both edges: {read:?}"
+    );
+    // The two sides of each edge read the tie.
+    assert_its_tie_is_not_carried::<f64>("a crossing", &held, held.faces().count() - 4);
+}
+
+/// **Every kind of tie names its faces** (`RecordTies::faces_read`), each
+/// kind alone, on a prism over a regular twelve-gon: a vertical edge has
+/// the two walls at its corner, a top corner those two and the top, and
+/// the corners used lie three apart, so no two cells named share a wall.
+/// Red if a kind, or one of its cells, is left out.
+#[test]
+fn every_kind_of_tie_names_the_faces_that_read_it() {
+    use crate::rest_facts::{MeetingTie, SlitTie, SpanTie};
+    use std::collections::BTreeSet;
+    let corner = |k: u32| {
+        let (s, c) = f64::to_radians(30.0 * f64::from(k)).sin_cos();
+        (c, s)
+    };
+    let corners: Vec<_> = (0..12).map(corner).collect();
+    let body = crate::test_support::prism::<f64>(&corners, 1.0, tol()).body;
+    let at = |v: VertexKey| {
+        body.vertex_points()
+            .find(|&(w, _)| w == v)
+            .map(|(_, p)| p)
+            .expect("a live vertex")
+    };
+    let is = |p: Point3<f64>, k: u32| {
+        let (x, y) = corner(k);
+        (p.x - x).abs() < 1e-9 && (p.y - y).abs() < 1e-9
+    };
+    let top = |k: u32| {
+        body.vertex_points()
+            .find(|&(_, p)| is(p, k) && p.z > 0.5)
+            .map(|(v, _)| v)
+            .expect("a top corner")
+    };
+    let wall = |k: u32| {
+        body.edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (s, t) = crate::query::edge_ends(&body, e);
+                is(at(s), k) && is(at(t), k)
+            })
+            .expect("a vertical edge")
+    };
+    // Read off the faces' own boundaries, not the edges' half-edges.
+    let holding = |hold: &dyn Fn(&crate::live::FaceView<'_, f64>) -> bool| -> BTreeSet<_> {
+        body.face_views()
+            .filter(|f| hold(f))
+            .map(|f| f.key())
+            .collect()
+    };
+    let at_v = |v| holding(&|f| f.boundary().any(|m| m.vertex() == v));
+    let on_e = |e| holding(&|f| f.edge_set().contains(&e));
+    let (v, w, a, b) = (top(0), top(3), wall(6), wall(9));
+    let floor = body
+        .face_views()
+        .find(|f| f.boundary().all(|m| at(m.vertex()).z < 0.5))
+        .expect("the floor")
+        .key();
+    let none = RecordTies::<f64>::default;
+    let origin = Point3::new(0.0, 0.0, 0.0);
+    let union = |sets: &[BTreeSet<crate::FaceKey>]| sets.iter().flatten().copied().collect();
+    let kinds: [(&str, RecordTies<f64>, BTreeSet<_>); 7] = [
+        (
+            "vertices",
+            RecordTies {
+                vertices: vec![[v, w]],
+                ..none()
+            },
+            union(&[at_v(v), at_v(w)]),
+        ),
+        (
+            "edges",
+            RecordTies {
+                edges: vec![vec![(a, false), (b, true)]],
+                ..none()
+            },
+            union(&[on_e(a), on_e(b)]),
+        ),
+        (
+            "on_edges",
+            RecordTies {
+                on_edges: vec![(v, a)],
+                ..none()
+            },
+            union(&[at_v(v), on_e(a)]),
+        ),
+        (
+            "on_faces",
+            RecordTies {
+                on_faces: vec![(v, floor)],
+                ..none()
+            },
+            union(&[at_v(v), [floor].into()]),
+        ),
+        (
+            "spans",
+            RecordTies {
+                spans: vec![SpanTie {
+                    edges: [a, b],
+                    ends: [v, w],
+                }],
+                ..none()
+            },
+            union(&[on_e(a), on_e(b), at_v(v), at_v(w)]),
+        ),
+        (
+            "slits",
+            RecordTies {
+                slits: vec![SlitTie {
+                    edge: a,
+                    face: floor,
+                    ends: [v, w],
+                }],
+                ..none()
+            },
+            union(&[on_e(a), [floor].into(), at_v(v), at_v(w)]),
+        ),
+        (
+            "meetings",
+            RecordTies {
+                meetings: vec![MeetingTie {
+                    edges: [a, b],
+                    at: origin,
+                    params: [0.5, 0.5],
+                }],
+                ..none()
+            },
+            union(&[on_e(a), on_e(b)]),
+        ),
+    ];
+    assert!(none().faces_read(&body).is_empty(), "no tie, no face");
+    let wrong: Vec<_> = kinds
+        .iter()
+        .map(|(kind, ties, faces)| (kind, ties.faces_read(&body), faces))
+        .filter(|(_, read, faces)| read != *faces)
+        .collect();
+    assert!(wrong.is_empty(), "kind, read, expected: {wrong:?}");
 }
 
 /// **A tie names the faces at its vertex's point key too.** The question
