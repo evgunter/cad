@@ -2387,7 +2387,6 @@ fn beyond(
     let validated = profile::ConstructedProfile::new(plane, loops)
         .validate(tol)
         .map_err(|e| e.to_string())?;
-    // reads-at: build — the sweep the check runs is a build
     match sweep {
         Region::Extrude(depth) => sweep::extrude(
             &validated,
@@ -2398,6 +2397,7 @@ fn beyond(
             tol,
         )
         .map(|swept| swept.body)
+        // reads-at: build — the extrusion the check runs is a build
         .map_err(|e| e.render(geom_brep::recourse::Reading::Build)),
         Region::Revolve => sweep::revolve(
             &validated,
@@ -2409,6 +2409,7 @@ fn beyond(
             tol,
         )
         .map(|turned| turned.body)
+        // reads-at: build — the revolve the check runs is a build
         .map_err(|e| e.render(geom_brep::recourse::Reading::Build)),
     }
 }
