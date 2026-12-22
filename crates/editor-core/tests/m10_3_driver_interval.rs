@@ -37,9 +37,9 @@
 //! collinear ([`notch`]), at the scale of the part. Only the rows whose
 //! subject WAS the widening moved.
 //!
-//! `the_tier_off_reproduces_the_pre_e12_refusal` keeps the old answer
-//! visible: the same document and box with `SymbolicDials::off()` comes
-//! back exactly as this unit pinned it.
+//! `the_pair_with_its_rules_off_decides_every_decision_numerically`
+//! keeps the old answer visible: the macroscopic slab at the pair at a
+//! zero budget comes back exactly as this unit pinned it.
 //!
 //! The `[0, c·w]` widening class is issue #1191's, observed on a
 //! different family of predicates; that issue is the class's home and
@@ -59,7 +59,7 @@ use editor_core::analysis::{
     AnalysisPolicy, AnalyzedBox, BoxAxis, ParamBox, analyzed_box, var_env_over,
 };
 use editor_core::drive::{
-    BudgetKind, DEFAULT_MAX_DEPTH, DriveConfig, DriveRefusal, FlipEvidence, ReasonClass,
+    BudgetKind, DEFAULT_MAX_DEPTH, Deciding, DriveConfig, DriveRefusal, FlipEvidence, ReasonClass,
     RefusalReason, SymbolicDials, Turn, VerdictVector, drive,
 };
 use editor_core::{
@@ -67,7 +67,7 @@ use editor_core::{
     LoopProgram, Node, NodeErrorKind, NodeResult, ParamValue, ProfileDoc, ProfileProgram,
     RunStatus, VarName, evaluate,
 };
-use geom_core::{Bounds, Interval, Tol};
+use geom_core::{Bounds, Interval, Sym, Tol};
 
 use fixture::{Recorder, len};
 
@@ -296,51 +296,227 @@ fn the_parameter_door_widens_exactly_the_declared_axes() {
     let doc = two_param_plate(uniform(0.01), uniform(0.0));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let box_ = ParamBox::of(&analyzed);
-    let env = var_env_over::<Interval, _>(&doc, &box_).expect("the box binds at Interval");
-    let ParamValue::Continuous { value: radius, .. } =
-        env.bindings[&doc.var_named("hole_r").expect("declared")]
-    else {
-        panic!("hole_r is continuous")
-    };
+    // A span of width binds at the pair inside a symbolic session, and
+    // is read there: a value read after its session ends is read as
+    // plain `Interval`
+    // (`work/readreach/a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval.md`).
+    let (radius, depth) = fixture::in_session(|| {
+        let env =
+            var_env_over::<Sym<Interval>, _>(&doc, &box_).expect("the box binds at Sym<Interval>");
+        let value = |name: &str| match env.bindings[&doc.var_named(name).expect("declared")] {
+            ParamValue::Continuous { value, .. } => value.value(),
+            ParamValue::Count(_) => panic!("{name} is continuous"),
+        };
+        (value("hole_r"), value("depth"))
+    });
     // The nominal is added in the scalar's own arithmetic, so the
     // enclosure rounds OUTWARD: it contains the true span and is at
     // most an ulp wider on each side, never narrower.
     assert!(radius.lo() <= 0.24 && 0.26 <= radius.hi());
     assert!(radius.hi() - radius.lo() <= 0.02 + 1e-12);
-    let ParamValue::Continuous { value: depth, .. } =
-        env.bindings[&doc.var_named("depth").expect("declared")]
-    else {
-        panic!("depth is continuous")
-    };
     // A zero-width uniform is a FIXED axis and reaches the lane as the
     // nominal, not as a hair-wide interval.
     assert_eq!((depth.lo(), depth.hi()), (0.5, 0.5));
 }
 
-/// A point scalar cannot carry a widened axis, and says so on every
-/// node rather than quietly answering the nominal build's question.
+/// **A point scalar cannot carry a widened axis** — `f64`, and
+/// `Interval`, which over a span of width would be an enclosure with no
+/// expression (ERROR-DESIGN E1, E12) — and says so on every node,
+/// naming the scalar and the parameter, rather than quietly answering
+/// the nominal build's question. Red while `Interval`'s axis door
+/// admitted a span of width.
 #[test]
-fn a_widened_box_at_f64_refuses_loudly() {
+fn a_widened_box_at_a_point_scalar_refuses_naming_the_scalar() {
+    fn refused<T: editor_core::OwnRecord + editor_core::analysis::AxisScalar>(
+        doc: &ProfileDoc,
+        box_: &Arc<ParamBox>,
+        scalar: &str,
+    ) {
+        let Err(err) = var_env_over::<T, _>(doc, box_) else {
+            panic!("{scalar}: the box binds");
+        };
+        let editor_core::analysis::ParamBoxError::AxisUnbound {
+            scalar: named,
+            why: editor_core::analysis::SpanRefusal::Unrepresentable,
+            ..
+        } = &err
+        else {
+            panic!("{scalar}: refused as {err:?}");
+        };
+        assert_eq!(named, scalar, "the finding names the scalar");
+        let said = err.to_string();
+        assert!(
+            said.contains(&format!("the scalar {scalar} cannot represent")),
+            "{scalar}: {said}"
+        );
+        let opts = EvalOptions {
+            param_box: Some(Arc::clone(box_)),
+            ..EvalOptions::default()
+        };
+        let ev = evaluate::<T>(doc, None, &CancelToken::new(), &opts, Tol::witness());
+        assert!(!ev.order.is_empty());
+        for id in &ev.order {
+            assert!(
+                matches!(
+                    ev.result(*id),
+                    Some(NodeResult::Failed(e)) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
+                ),
+                "{scalar}: node {} did not refuse the box",
+                id.0
+            );
+        }
+    }
     let doc = two_param_plate(uniform(0.01), uniform(0.01));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let box_ = Arc::new(ParamBox::of(&analyzed));
-    assert!(var_env_over::<f64, _>(&doc, &box_).is_err());
+    refused::<f64>(&doc, &box_, "f64");
+    refused::<Interval>(&doc, &box_, "Interval");
+}
+
+/// **`Interval` at a point builds**: one real at a point is a role the
+/// scalar keeps (DESIGN `[scalars]`), so a box whose every axis has no
+/// width binds there and the document evaluates.
+#[test]
+fn a_box_of_no_width_builds_at_interval() {
+    let doc = two_param_plate(uniform(0.01), uniform(0.01));
+    let mut axes = BTreeMap::new();
+    for name in ["hole_r", "depth"] {
+        axes.insert(
+            doc.var_named(name).expect("declared"),
+            BoxAxis::Varying {
+                lo: 0.005,
+                hi: 0.005,
+            },
+        );
+    }
     let opts = EvalOptions {
-        param_box: Some(box_),
+        param_box: Some(Arc::new(ParamBox::from_axes(axes))),
         ..EvalOptions::default()
     };
-    let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+    let ev = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
     assert!(!ev.order.is_empty());
     for id in &ev.order {
         assert!(
-            matches!(
-                ev.result(*id),
-                Some(NodeResult::Failed(e)) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
-            ),
-            "node {} did not refuse the box",
-            id.0
+            matches!(ev.result(*id), Some(NodeResult::Ok(_))),
+            "node {} builds at a point: {:?}",
+            id.0,
+            ev.result(*id)
         );
     }
+}
+
+/// **The pair over a point scalar refuses a named span of width, naming
+/// itself**: `Sym<f64>`'s named door builds its value half at `f64`,
+/// which has no value for a span of width, so the environment refuses
+/// `AxisUnbound` (`Unrepresentable`) naming `Sym<f64>`; a span of no width binds.
+/// Red where `Sym<T>`'s named door binds a width `T` has no value for.
+#[test]
+fn the_pair_over_a_point_scalar_refuses_a_named_span_of_width_naming_itself() {
+    let var = editor_core::VarId::new(0, 7);
+    assert_eq!(
+        <Sym<f64> as editor_core::AxisScalar>::axis_of(var, -1.0, 1.0).err(),
+        Some(editor_core::analysis::SpanRefusal::Unrepresentable)
+    );
+    assert!(<Sym<f64> as editor_core::AxisScalar>::axis_of(var, 1.5, 1.5).is_ok());
+    let doc = slab(1.0, 0.05);
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let Err(editor_core::analysis::ParamBoxError::AxisUnbound {
+        scalar,
+        why: editor_core::analysis::SpanRefusal::Unrepresentable,
+        ..
+    }) = var_env_over::<Sym<f64>, _>(&doc, &ParamBox::of(&analyzed))
+    else {
+        panic!("Sym<f64> binds a span of width");
+    };
+    assert_eq!(scalar, "Sym<f64>");
+}
+
+/// **The pair's named door binds a span of width only inside a
+/// symbolic session** (`AxisScalar::axis_of` at `Sym<Interval>`): with
+/// none installed it refuses `NeedsSession`, since nothing would read
+/// the expression and the run would decide as plain `Interval` over the
+/// box (ERROR-DESIGN E1); inside one it binds the parameter symbol; a
+/// span of no width binds with or without one. Red if the refusal goes.
+#[test]
+fn the_pairs_named_door_binds_a_span_of_width_only_in_a_session() {
+    use editor_core::AxisScalar;
+    use editor_core::analysis::SpanRefusal;
+    let var = VarId::new(0, 7);
+    assert_eq!(
+        <Sym<Interval> as AxisScalar>::axis_of(var, -1.0, 1.0).err(),
+        Some(SpanRefusal::NeedsSession)
+    );
+    assert!(<Sym<Interval> as AxisScalar>::axis_of(var, 1.5, 1.5).is_ok());
+    let inside = fixture::in_session(|| {
+        <Sym<Interval> as AxisScalar>::axis_of(var, -1.0, 1.0)
+            .map(|v| (v.value().lo(), v.value().hi()))
+    });
+    assert_eq!(inside, Ok((-1.0, 1.0)));
+}
+
+/// **The pair's scoped named door binds a span of width only inside a
+/// symbolic session** (`AxisScalar::axis_of_in`, the door a part's
+/// variables bind through beside its host's): as
+/// [`the_pairs_named_door_binds_a_span_of_width_only_in_a_session`].
+/// Red if the refusal goes.
+#[test]
+fn the_pairs_scoped_named_door_binds_a_span_of_width_only_in_a_session() {
+    use editor_core::AxisScalar;
+    use editor_core::analysis::SpanRefusal;
+    let var = VarId::new(0, 7);
+    assert_eq!(
+        <Sym<Interval> as AxisScalar>::axis_of_in(11, var, -1.0, 1.0).err(),
+        Some(SpanRefusal::NeedsSession)
+    );
+    assert!(<Sym<Interval> as AxisScalar>::axis_of_in(11, var, 1.5, 1.5).is_ok());
+    let inside = fixture::in_session(|| {
+        <Sym<Interval> as AxisScalar>::axis_of_in(11, var, -1.0, 1.0)
+            .map(|v| (v.value().lo(), v.value().hi()))
+    });
+    assert_eq!(inside, Ok((-1.0, 1.0)));
+}
+
+/// **A box of width at the pair with no session refuses on every node,
+/// naming the scalar and the parameter**: the evaluation's environment
+/// (`var_env_over`) answers `AxisUnbound` (`NeedsSession`), whose sentence carries
+/// its recourse, rather than an evaluation that reads no expression.
+/// Red if the refusal goes.
+#[test]
+fn a_box_of_width_at_the_pair_with_no_session_refuses_on_every_node() {
+    let doc = two_param_plate(uniform(0.01), uniform(0.01));
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let opts = EvalOptions {
+        param_box: Some(Arc::new(ParamBox::of(&analyzed))),
+        ..EvalOptions::default()
+    };
+    let ev: Evaluation<Sym<Interval>> =
+        evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+    assert!(!ev.order.is_empty());
+    for id in &ev.order {
+        let Some(NodeResult::Failed(e)) = ev.result(*id) else {
+            panic!("node {} built with no session", id.0);
+        };
+        let NodeErrorKind::ParamBox {
+            source:
+                editor_core::analysis::ParamBoxError::AxisUnbound {
+                    scalar,
+                    why: editor_core::analysis::SpanRefusal::NeedsSession,
+                    ..
+                },
+        } = &e.kind
+        else {
+            panic!("node {}: not the session refusal: {:?}", id.0, e.kind);
+        };
+        assert_eq!(scalar, "Sym<Interval>");
+        let said = e.kind.to_string();
+        assert!(said.contains("Recourse"), "{said}");
+    }
+    let built = fixture::in_session(|| {
+        let ev: Evaluation<Sym<Interval>> =
+            evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+        ev.order.iter().all(|id| ev.node_error(*id).is_none())
+    });
+    assert!(built, "the same box builds inside a session");
 }
 
 /// The split rule as shipped: the axis of greatest RELATIVE width, ties
@@ -511,9 +687,13 @@ fn the_certification_width_is_no_longer_bounded_by_epsilon() {
         v.receipt().certified > 0
             && v.receipt().splits > 0
             && v.refused().len() == 1
-            && v.refused()
-                .iter()
-                .all(|l| format!("{:?}", l.reason).starts_with("Budget(Depth")),
+            && v.refused().iter().all(|l| matches!(
+                l.reason,
+                RefusalReason::Budget {
+                    kind: BudgetKind::Depth { .. },
+                    ..
+                }
+            )),
         "past the ceiling the drive certifies after bisection and refuses only the sliver's \
          leaf, at the depth budget: {:?} refused={:?}",
         v.receipt(),
@@ -630,45 +810,135 @@ fn a_macroscopic_box_certifies_at_the_shipped_depth_budget() {
     );
 }
 
-/// **The tier off reproduces the pre-E12 driver, bit for bit** — the
-/// differential behind review claim 1, on the row that moved most.
+/// **The pair at a zero budget decides every decision numerically**
+/// ([`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off)),
+/// on the M10-3 pins' documents: no decision on any drive, leaf or
+/// receipt is the expression's.
 ///
-/// Same document, same box, same budgets, `symbolic.enabled = false`:
-/// the macroscopic box comes back exactly as M10-3 pinned it — nothing
-/// certified, every refusal `Budget`, the whole mass priced — and the
-/// verdict's serialization carries no symbolic line at all, so a
-/// consumer keying on it sees the pre-E12 text.
+/// Over a box of width this row is what holds the zero budget to the
+/// numeric channel: red where the pair reads an expression at a zero
+/// budget (measured with that mutant, 2026-12-13: the macroscopic
+/// slab's `symbolic` count goes to 440). That the numeric channel
+/// decides what plain `Interval` decides is held at a point by
+/// `a_zero_budget_is_the_rules_off_baseline::the_pairs_numeric_channel_decides_at_a_point_what_plain_interval_decides`;
+/// over a span of width it stands as PR 8496's measurement
+/// (`analysis/boxfinish/plain-box-differential/`), since no run
+/// independent of the pair binds one.
+///
+/// **The macroscopic slab's half is the pin**: there the zero budget
+/// comes back as this unit pinned it before E12 — nothing certified,
+/// every refusal `Budget`, the whole mass priced. Red with the dials'
+/// budget at the shipped one (an identity discharges).
 #[test]
-fn the_tier_off_reproduces_the_pre_e12_refusal() {
-    let doc = slab(1.0, 0.05);
-    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let v = drive(
-        &doc,
-        &analyzed,
-        &DriveConfig {
-            max_leaves: 32,
-            symbolic: SymbolicDials::off(),
-            ..DriveConfig::default()
-        },
-        &editor_core::Stop::default(),
-        Tol::witness(),
-    )
-    .unwrap();
-    assert!(v.receipt().holds());
-    assert!(v.certified().is_empty());
+fn the_pair_with_its_rules_off_decides_every_decision_numerically() {
+    let eps = eps();
+    for (label, doc, leaves) in [
+        ("macroscopic slab", slab(1.0, 0.05), 32),
+        ("narrow slab", slab(1.0, eps / 16.0), 32),
+        ("planted flip", notch(-0.25, 0.3), 32),
+        (
+            "two-parameter plate",
+            two_param_plate(uniform(0.16), uniform(0.16)),
+            16,
+        ),
+    ] {
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let v = drive(
+            &doc,
+            &analyzed,
+            &DriveConfig {
+                max_leaves: leaves,
+                symbolic: editor_core::drive::SymbolicDials::rules_off(),
+                ..DriveConfig::default()
+            },
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("{label}: the drive runs: {e:?}"));
+        assert!(v.receipt().holds(), "{label}: {:?}", v.receipt());
+        let d = v.decisions();
+        assert_eq!(
+            d.symbolic, 0,
+            "{label}: no decision is the expression's: {d:?}"
+        );
+        assert!(d.numeric > 0, "{label}: the drive decided something: {d:?}");
+        for leaf in v.certified() {
+            assert_eq!(
+                leaf.decisions.symbolic, 0,
+                "{label}: a certified leaf's receipt"
+            );
+        }
+        for leaf in v.refused() {
+            assert_eq!(
+                leaf.decisions.symbolic, 0,
+                "{label}: a refused leaf's receipt"
+            );
+        }
+        if label == "macroscopic slab" {
+            assert!(v.certified().is_empty(), "{label}: certifies nothing");
+            assert!(
+                v.refused()
+                    .iter()
+                    .all(|l| matches!(l.reason, RefusalReason::Budget { .. })),
+                "{label}: every refusal is the budget's"
+            );
+            let budget = v.accounting().refused[&ReasonClass::Budget]
+                .clone()
+                .unwrap();
+            assert!(
+                (budget - 1.0).abs() <= 1e-9,
+                "{label}: budget mass {budget}"
+            );
+        }
+    }
+}
+
+/// **The curved bracket certifies at the pair, and at a zero budget
+/// certifies nothing** — the bracket line of the cost table in
+/// `drive.rs` (`SymbolicDials`'s docs), held as a row: R1's filleted
+/// bracket at 0.5 mm, 32 leaves, at the shipped dials and at
+/// [`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off).
+/// The table's times are not held; what it says each run buys is.
+/// Red if the tier stops certifying a leaf of the curved bracket, or if
+/// a decision at a zero budget is answered by an expression: no leaf
+/// certifies there, and the drive's `symbolic` count is zero.
+#[test]
+fn the_curved_bracket_certifies_at_the_pair_and_nothing_at_a_zero_budget() {
+    let tol = Tol::witness();
+    let (bracket, _, _) = crate::m10_7_r1_probes_interval::bracket_pub(0.5e-3, false, tol);
+    let analyzed = analyzed_box(&bracket, &AnalysisPolicy::default());
+    let at = |dials: SymbolicDials| {
+        drive(
+            &bracket,
+            &analyzed,
+            &DriveConfig {
+                max_leaves: 32,
+                symbolic: dials,
+                ..DriveConfig::default()
+            },
+            &editor_core::Stop::default(),
+            tol,
+        )
+        .expect("the bracket drives")
+    };
+    let shipped = at(SymbolicDials::default());
     assert!(
-        v.refused()
-            .iter()
-            .all(|l| matches!(l.reason, RefusalReason::Budget(_)))
+        shipped.receipt().certified > 0,
+        "the shipped dials certify: {:?}",
+        shipped.receipt()
     );
-    let budget = v.accounting().refused[&ReasonClass::Budget]
-        .clone()
-        .unwrap();
-    assert!((budget - 1.0).abs() <= 1e-9, "budget mass {budget}");
-    assert_eq!(v.decisions(), geom_core::SymCounts::default());
-    assert!(
-        !v.serialize().contains("decisions "),
-        "the tier-off serialization is the pre-E12 text"
+    let off = at(SymbolicDials::rules_off());
+    assert_eq!(
+        off.receipt().certified,
+        0,
+        "a zero budget certifies nothing: {:?}",
+        off.receipt()
+    );
+    assert_eq!(
+        off.decisions().symbolic,
+        0,
+        "no decision at a zero budget is the expression's: {:?}",
+        off.decisions()
     );
 }
 
@@ -713,20 +983,18 @@ fn evidence_two_param_plate_whole_certifying_half_width() {
 }
 
 /// **The worked example's driver half**, on the two-parameter document:
-/// leaves certify after real bisection, the receipt identity holds, and
-/// the accounting sums to 1.
+/// a real study certifies whole, the receipt identity holds, and the
+/// accounting sums to 1.
 ///
-/// At ±0.16 on both parameters — a REAL study, nearly two thirds of
-/// the radius. The fixture's whole-certifying half-width is a real margin
-/// at about 0.148 (`evidence_two_param_plate_whole_certifying_half_width`;
-/// it was 0.0596 while the extrude fitted its planes to the corners, and
-/// 0.022 before the circle stored its authored carrier), so an ε-scaled
-/// box does not split and a row about bisection has to be wider than
-/// that. Past it the leaves bisect toward the fixture's own limit
-/// without end, so the drive is held to 16 leaves: the row is about the
-/// split and the accounting, not the whole tree.
+/// At ±0.16 on both parameters — nearly two thirds of the radius. The
+/// hole never meets the plate's sides over that box and nothing in it
+/// turns, so its one leaf certifies: the fixture's whole-certifying
+/// half-width is about 0.244 (`evidence_two_param_plate_whole_certifying_half_width`;
+/// 0.148 while check 7 read a box scalar's volume off a face-by-face
+/// re-derivation, 0.0596 while the extrude fitted its planes to the
+/// corners, and 0.022 before the circle stored its authored carrier).
 #[test]
-fn the_two_parameter_drive_certifies_after_bisection_and_accounts_for_all_of_it() {
+fn the_two_parameter_drive_certifies_the_plate_whole_and_accounts_for_all_of_it() {
     let doc = two_param_plate(uniform(0.16), uniform(0.16));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let v = drive(
@@ -740,13 +1008,8 @@ fn the_two_parameter_drive_certifies_after_bisection_and_accounts_for_all_of_it(
 
     assert!(v.receipt().holds(), "receipt: {:?}", v.receipt());
     assert!(
-        v.receipt().splits >= 1,
-        "a box wider than the certification width should not certify whole: {:?}",
-        v.receipt()
-    );
-    assert!(
-        !v.certified().is_empty(),
-        "the box should certify SOMETHING: {:?}",
+        v.receipt().splits == 0 && v.certified().len() == 1,
+        "nothing in the box turns, so it certifies whole: {:?}",
         v.receipt()
     );
     // Every certified leaf carries the witness's own vector key — that
@@ -1161,7 +1424,7 @@ fn certification_reads_the_vector_and_nothing_else() {
         assert_ne!(leaf.verdict_vector_key, mutated.key());
     }
     // The strict comparison is what gates, and it is strictly stronger
-    // than the first-turn reading that NAMES flips: a reordering that
+    // than the comparison that NAMES flips: a reordering that
     // turns no sign moves this key.
     assert_eq!(v.witness_vector().key(), witness.key());
 }
@@ -1310,9 +1573,13 @@ fn an_exhausted_leaf_budget_refuses_typed_and_priced() {
     .unwrap();
     assert!(v.receipt().holds(), "receipt: {:?}", v.receipt());
     assert!(
-        v.refused()
-            .iter()
-            .any(|l| matches!(l.reason, RefusalReason::Budget(BudgetKind::Leaves { .. }))),
+        v.refused().iter().any(|l| matches!(
+            l.reason,
+            RefusalReason::Budget {
+                kind: BudgetKind::Leaves { .. },
+                ..
+            }
+        )),
         "the tiny budget should have fired"
     );
     let priced = v.accounting().refused[&ReasonClass::Budget]
@@ -1324,7 +1591,10 @@ fn an_exhausted_leaf_budget_refuses_typed_and_priced() {
 }
 
 /// A depth budget of zero cannot split at all, so the whole box lands
-/// in ONE leaf — typed, never a silent certification.
+/// in ONE leaf — typed, never a silent certification, and naming the
+/// node it stopped on: the extrude, the first node that reads the depth.
+///
+/// Mutant: a depth refusal that keeps only its bound names no node.
 #[test]
 fn an_exhausted_depth_budget_refuses_the_whole_box() {
     let doc = slab(20.0 * eps(), 40.0 * eps());
@@ -1343,10 +1613,22 @@ fn an_exhausted_depth_budget_refuses_the_whole_box() {
     assert!(v.receipt().holds());
     assert_eq!(v.receipt().splits, 0);
     assert_eq!(v.receipt().certified + v.receipt().refused, 1);
-    assert!(matches!(
-        v.refused().first().map(|l| &l.reason),
-        Some(RefusalReason::Budget(BudgetKind::Depth { max_depth: 0 }))
-    ));
+    let extrudes: Vec<_> = doc
+        .free_reads()
+        .into_iter()
+        .filter(|(node, reads)| {
+            !reads.is_empty() && matches!(doc.node(*node), Some(Node::Extrude { .. }))
+        })
+        .map(|(node, _)| node)
+        .collect();
+    assert_eq!(extrudes.len(), 1, "premise: one extrude reads the depth");
+    match v.refused().first().map(|l| &l.reason) {
+        Some(RefusalReason::Budget {
+            kind: BudgetKind::Depth { max_depth: 0 },
+            stopped_on: Some(Deciding { node, .. }),
+        }) => assert_eq!(*node, extrudes[0], "the refusal names the extrude"),
+        other => panic!("expected a depth refusal naming its node: {other:?}"),
+    }
     // WHAT THE DEPTH BUDGET IS PER: the CHOSEN axis. A box whose split
     // axis has spent its budget refuses even if another varying axis
     // still has budget left — the driver does not fall through to a
@@ -1359,19 +1641,100 @@ fn an_exhausted_depth_budget_refuses_the_whole_box() {
     // non-deterministic in the budget's shadow.
 }
 
+/// **A split the leaf budget refuses names the node it stopped on, with
+/// what the node was unsettled on, and the goldening form spells both**
+/// (a reviewer's row). The slab of the depth row above at a leaf budget
+/// of one: the root is replayed, its extrude comes back undecided, and
+/// the two halves do not fit. At a depth budget of zero the same leaf
+/// stops on the same node for the other bound.
+///
+/// Red when the split-admission refusal carries no node (only a box the
+/// budget refused before replaying it has none); when a budget refusal
+/// names its node and drops or misstates what it was unsettled on; and
+/// when the goldening form of a budget refusal spells only its bound.
+#[test]
+fn a_budget_refusal_after_a_replay_names_its_node_and_kind_in_the_type_and_the_goldening_form() {
+    let doc = slab(20.0 * eps(), 40.0 * eps());
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let extrude = doc
+        .free_reads()
+        .into_iter()
+        .find(|(node, reads)| {
+            !reads.is_empty() && matches!(doc.node(*node), Some(Node::Extrude { .. }))
+        })
+        .map(|(node, _)| node)
+        .expect("premise: the extrude reads the depth");
+    let stopped = Some(Deciding {
+        node: extrude,
+        unsettled: editor_core::drive::Unsettled::Undecided,
+    });
+    for (config, kind, spelled) in [
+        (
+            DriveConfig {
+                max_leaves: 1,
+                ..DriveConfig::default()
+            },
+            BudgetKind::Leaves { max_leaves: 1 },
+            "leaves=1",
+        ),
+        (
+            DriveConfig {
+                max_depth: 0,
+                ..DriveConfig::default()
+            },
+            BudgetKind::Depth { max_depth: 0 },
+            "depth=0",
+        ),
+    ] {
+        let v = drive(
+            &doc,
+            &analyzed,
+            &config,
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .unwrap();
+        let [leaf] = v.refused() else {
+            panic!(
+                "{spelled}: premise: the root is the one leaf: {:?}",
+                v.receipt()
+            );
+        };
+        assert!(
+            leaf.decisions.decisions() > 0,
+            "{spelled}: premise: the leaf was replayed"
+        );
+        assert_eq!(
+            leaf.reason,
+            RefusalReason::Budget {
+                kind,
+                stopped_on: stopped.clone(),
+            },
+            "{spelled}: the refusal names the extrude, undecided"
+        );
+        let line = format!("budget {spelled} {} undecided", extrude.full());
+        assert!(
+            v.serialize().contains(&line),
+            "{spelled}: the goldening form names the node and its kind:\n{}",
+            v.serialize()
+        );
+    }
+}
+
 // ------------------------------------------------------- band pricing
 
 /// **Certification is measure-free; pricing is not.** With a `Band`
 /// parameter varying, leaves certify and refuse exactly as they would
 /// otherwise, and the ACCOUNTING columns refuse typed, naming the band.
 ///
-/// At ±0.16, past the fixture's whole-certifying half-width (the row
-/// above): a leaf that covers a band's WHOLE support prices as 1 by
+/// At ±0.245, just past the fixture's whole-certifying half-width
+/// (about 0.244, the rows above): a leaf that covers a band's WHOLE
+/// support prices as 1 by
 /// the band's own rule (`box_mass`), so the refusal this row is about
 /// needs a leaf that covers part of it, i.e. a drive that split.
 #[test]
 fn a_band_parameter_certifies_normally_and_prices_nothing() {
-    let w = 0.16;
+    let w = 0.245;
     let banded = two_param_plate(Distribution::Band { lo: -w, hi: w }, uniform(w));
     let priced = two_param_plate(uniform(w), uniform(w));
     let analyzed = analyzed_box(&banded, &AnalysisPolicy::default());

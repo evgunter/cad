@@ -274,12 +274,10 @@ impl<T: Real> SharedRow<T> {
 /// box kept.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for SharedRow<T> {
     type At<U: Real> = SharedRow<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> SharedRow<U> {
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> SharedRow<W::To> {
         let Self { images } = self;
         SharedRow {
-            images: Box::new(geom_core::scalar_map::MapScalar::crossed_to(
-                &**images, lift,
-            )),
+            images: Box::new(geom_core::scalar_map::MapScalar::walked(&**images, lift)),
         }
     }
 }
@@ -370,6 +368,8 @@ pub(crate) fn harmonic_row<T: geom_core::Decide>(
             Channel::Angle { winding: 0, .. } => Reads::Held,
             Channel::Angle { winding, .. } if winding.abs() == 1 => Reads::Turns,
             Channel::Angle { .. } => Reads::Neither,
+            // A conic's coordinate moves with its harmonic: no row.
+            Channel::Along(_) => Reads::Neither,
             Channel::Free { a, b, l, .. } => {
                 if !(zero("row_channel_harmonic", a)? && zero("row_channel_harmonic", b)?) {
                     Reads::Neither

@@ -2,13 +2,15 @@
 id: a-sphere-loops-cusp-and-a-pole-against-an-arc-are-decided-at-the-band
 kind: unit
 title: a sphere loop's cusp and a pole against an arc are decided at the band on re-posed quantities, and import's closed-form side reading stops reading past them
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/sphere-cusp
 refs: [8299]
+closed: 2026-12-19
+pr: 9032
 ---
 
 
@@ -85,6 +87,24 @@ the census rules out and move to refusals. A legal tangent junction
 is refused by props today and stays so. Any other body that newly
 refuses goes to the orchestrator before the PR branch is pushed.
 
+## The height against the distance, on stored circles
+
+From PR 9018's review (its NOTE 1). A pole's height over an arc's plane
+and its distance to the arc's circle share a sign on a circle exactly on
+the sphere. On stored data they do not: the plane's zero set stands
+`δh / sin β` from the circle, `δh` the stored centre's rounding. Read at
+60 digits on the stored numbers, the two signs differ up to 3.9e-10 m
+from the circle on a unit sphere at the origin (`β = 1e-7`), 1e-8 m on
+a unit sphere centred about 900 m out, and 9.9e-7 m at `R = 1 km`.
+
+The door that still decides on the height after PR 9018 is
+`sphere_pole_left` (reached through `chart_singularity::locate`): it
+reads each arc's circulation from `plane_side`'s height
+(`chart_singularity_pole_plane`). `pole_side` reads the distance
+(`pole_against_arc`). This unit moves `sphere_pole_left` onto
+`pole_against_arc` and deletes `plane_side`. No body was built for that
+door.
+
 ## Not this unit
 
 Import's move onto the doors (IMPORTGATE's row, with a key-free entry
@@ -98,3 +118,10 @@ separation.
 **Tier:** single FULL review on Fable 5.2 (M: two decision rules move
 to the band and one arm stops defaulting; the claims are whether any
 side can still be read where the band holds it).
+
+## Closed
+
+Landed as PR 9032 (merged 2026-12-19 01:13Z as `e8deadd3d38`), after a single Fable review, a delta read and three fix passes. The last was merged on the orchestrator's read, over main's `enclosure_mints` red, which is held by `work/splice/held-gained-located-and-the-named-mints-test-was-not-told.md`.
+- A sphere loop's cusp and a pole against an arc are decided at the band.
+- An in-band premise of the loop or of a junction ends on its own lever (`SideUnread::InBand`).
+- A premise decided Zero is walked.

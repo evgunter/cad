@@ -329,10 +329,15 @@ impl Say for BlendEvent {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for BlendEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -762,6 +767,8 @@ impl BlendTool {
         // picks the moment an upstream slot went momentarily bad. Say
         // nothing and wait for a run that has an answer; the node's
         // badge carries its standing.
+        // standing-read: admitted — asks only `is_err()` and draws nothing; the node's row carries
+        // it
         if eval.built(target.node()).is_err() {
             return Vec::new();
         }

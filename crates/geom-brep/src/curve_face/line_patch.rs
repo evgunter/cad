@@ -131,12 +131,8 @@ use geom_core::spline::pieces::binomial;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
-use crate::pcurve_cache::spline_incidence::{Cell as CutCell, Control, Cut, Fraction};
+use crate::pcurve_cache::spline_incidence::{Cell, Control, Cut, Fraction};
 use crate::roots::Unsettled;
-
-/// A cut's cell carrying values alone: the arm decides on values and
-/// reads no rounding ([`crate::pcurve_cache::spline_incidence::Carry`]).
-type Cell<T> = CutCell<T, T>;
 
 /// A residual's coefficient against the band: whether a region's points
 /// all stand off one plane through the line. The spline face door's own
@@ -219,25 +215,10 @@ pub struct PatchCrossing<T> {
 /// other, is the walk's own proof (its cone and its winding), which a
 /// reader cannot make again from two parameters, so it is never a pair
 /// of numbers a caller states.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Advance<T> {
     lo: T,
     hi: T,
-}
-
-/// **A dual's region on its value channel**, as
-/// [`crate::half_angle::Bisected`]'s.
-impl<B: Real, D> Advance<geom_core::Dual<B, D>>
-where
-    geom_core::Dual<B, D>: Real<Value = B>,
-{
-    pub(crate) fn on_value_channel(&self) -> Advance<B> {
-        let Self { lo, hi } = self;
-        Advance {
-            lo: lo.without_tangent(),
-            hi: hi.without_tangent(),
-        }
-    }
 }
 
 impl<T: Real> Advance<T> {
@@ -641,6 +622,7 @@ impl<T: Decide> Walk<T> {
         [n1, n2].into_iter().any(|n| {
             self.points(region).all(|x| {
                 !matches!(
+                    // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
                     decide(PAST_THE_BAND, Margin::of(x.dot(n)), self.band),
                     Ok(Sign::Positive | Sign::Negative)
                 )
@@ -1119,7 +1101,7 @@ pub fn read_measured<T: Decide>(
 ) -> Result<Vec<PatchCrossing<T>>, PatchRefusal<T>> {
     let o = line.origin;
     let about = Vec3::new(o.x, o.y, o.z);
-    let Some(Cut { cells, pu, pv }) = Cut::<T, T>::of(chart, about) else {
+    let Some(Cut { cells, pu, pv }) = Cut::<T>::of(chart, about) else {
         return Err(PatchRefusal::Whole(MeetFault::Unsupported {
             pose: "a spline chart that does not cut to Bézier cells",
         }));
@@ -1301,7 +1283,7 @@ fn cut(rect: [f64; 4], fraction: Fraction, along_u: bool) -> ([f64; 4], [f64; 4]
     let f = match fraction {
         Fraction::Half => 0.5,
         Fraction::ThreeEighths => 0.375,
-        Fraction::At(f) => f.value,
+        Fraction::At(f) => f,
     };
     let k = if along_u { 0 } else { 2 };
     let at = rect[k] + f * (rect[k + 1] - rect[k]);
@@ -1367,8 +1349,13 @@ mod rows {
     }
 
     fn knots(p: usize) -> Knots<f64> {
+        knots_on(p, 0.0)
+    }
+
+    /// Clamped knots of degree `p` on `[base, base + 1]`.
+    fn knots_on(p: usize, base: f64) -> Knots<f64> {
         let m = NonZeroUsize::new(p + 1).unwrap();
-        Knots::new(vec![(0.0, m), (1.0, m)], p).unwrap()
+        Knots::new(vec![(base, m), (base + 1.0, m)], p).unwrap()
     }
 
     /// The loft prism's flared wall, one cell: degree one across, two up.
@@ -1481,7 +1468,7 @@ mod rows {
             origin: Point3::new(on(0.0), on(0.5), on(0.4)),
             dir: UnitVec3::new(Vec3::new(on(1.0), on(0.0), on(0.0)), "row", band()).unwrap(),
         };
-        let chart = quarter().map_scalar(on);
+        let chart = quarter().fixture_at(on);
         let found = read(&l, (on(0.0), on(3.0)), &chart, band()).expect("a transverse crossing");
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].incidence, Sign::Positive);
@@ -1498,7 +1485,7 @@ mod rows {
             origin: Point3::new(on(o[0]), on(o[1]), on(o[2])),
             dir: UnitVec3::new(Vec3::new(on(d[0]), on(d[1]), on(d[2])), "row", band()).unwrap(),
         };
-        let chart = twisted().map_scalar(on);
+        let chart = twisted().fixture_at(on);
         let found = read(&l, (on(0.0), on(5.85)), &chart, band()).expect("two crossings");
         assert_eq!(found.len(), 2, "{found:?}");
     }
@@ -1624,6 +1611,71 @@ mod rows {
             match read_measured(&l, (0.0, 1.0), &s, band(), &mut m) {
                 Ok(found) => assert_eq!(found.len(), 1, "{tilt:?}: {found:?} after {m:?}"),
                 Err(e) => panic!("{tilt:?}: {e:?} after {m:?}"),
+            }
+        }
+    }
+
+    /// The saddle `z = 0.6·x·y` over the unit square, its knots on
+    /// `[base, base + 1]` both ways.
+    fn saddle(base: f64) -> NurbsSurface<f64> {
+        let k = || knots_on(1, base);
+        let control = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.0, 1.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(1.0, 1.0, 0.6),
+        ];
+        NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap()
+    }
+
+    /// **A crossing the chart's parameters do not resolve keeps the
+    /// region its closing stopped at.** The saddle on knots at `10¹⁰`:
+    /// one step of a parameter there is about `2·10⁻⁶`, so the found
+    /// crossing's region is cut past where a part of it has a rectangle
+    /// with area, and the closing reads no cut (`Closing::Unread`). Its
+    /// advance is the region the narrowing left, wider than the band's
+    /// zero, and still holds the crossing (`t = 1 + 0.6·x·y` on the
+    /// vertical line through `(x, y)`). How wide follows the chart's
+    /// parameter resolution over the line's tilt, not the band, so the
+    /// row bounds it rather than pins it. On knots at zero the same
+    /// crossing closes to the scalar's spread.
+    #[test]
+    fn a_crossing_the_charts_parameters_do_not_resolve_keeps_its_region() {
+        let (x, y) = (0.43, 0.58);
+        let l = line([x, y, -1.0], [0.0, 0.0, 1.0]);
+        let at = 1.0 + 0.6 * x * y;
+        for (base, closes) in [(0.0, true), (1e10, false)] {
+            let mut m = Measure::default();
+            let found = read_measured(&l, (0.0, 2.5), &saddle(base), band(), &mut m)
+                .unwrap_or_else(|e| panic!("{base:e}: {e:?} after {m:?}"));
+            let [c] = found[..] else {
+                panic!("{base:e}: one crossing: {found:?}");
+            };
+            let (lo, hi) = c.advance.ends();
+            // The oracle `at` is rounded, so it may fall outside the
+            // bracket on either side, by at most a few scalars.
+            let near = |a: f64, b: f64| a.to_bits().abs_diff(b.to_bits()) <= 4;
+            assert!(
+                (lo <= at || near(at, lo)) && (at <= hi || near(at, hi)),
+                "{base:e}: [{lo}, {hi}] holds {at}"
+            );
+            if closes {
+                assert!(
+                    matches!(m.closing, Some(Closing::Spread)) && m.unclosed == 0,
+                    "{base:e}: closed to the spread: {m:?}"
+                );
+                assert!(near(lo, hi), "{base:e}: [{lo}, {hi}]");
+            } else {
+                assert!(
+                    matches!(m.closing, Some(Closing::Unread(_))) && m.unclosed == 1,
+                    "{base:e}: the closing reads no cut: {m:?}"
+                );
+                // The cell's reach along the line is the saddle's 0.6.
+                assert!(
+                    band().zero() < hi - lo && hi - lo < 1e-4,
+                    "{base:e}: the narrowed region's reach, past the zero and far \
+                     inside the cell's: [{lo}, {hi}]"
+                );
             }
         }
     }

@@ -42,7 +42,7 @@ door that states its own floor), with a row at a far offset. The
 1×2 lane is what reaches it. The guard row is
 `crates/geom-brep/tests/plane_nurbs_readings.rs`,
 `the_plane_reads_the_kilometre_foot_frontier_on_both_sides` (the `x`
-loop at 1000 m decided, at 2000 m refused).
+loop at 1000 m and 2000 m decided, at 3000 m refused; below).
 
 ## Plane × NURBS reaches it (2026-11-04)
 
@@ -97,3 +97,59 @@ So the frontier between about 1 km and 4 km is noisy on both traces,
 rather than a systematic move. Every refusal is the foot's: limb 1's
 projector misses its absolute `1e-13` m acceptance, where one float
 spacing is already that size.
+
+## The guard row's far pose moved (2026-12-14)
+
+`sectarms/enclosure-rect-box` meets the chart sweep's first-order box
+with the window's restricted net hull
+(`work/sectarms/enclosures-read-a-weaker-bound-where-a-stronger-one-exists.md`,
+site 1), so the sweep hands the marcher different seeds. On that branch
+the guard row's `x` loop at 2000 m certifies one closed loop, and the
+frontier sits between 2000 m and 3000 m: 3000, 4000, 6000 and 8000 m
+refuse `FootPointInconclusive` at `t = 0.375` (last distance
+7.98e-7 m), 16 000 m at `t = 0.25`, and 32 000 m at `t = 0.125`. The row
+now pins 1000 m and 2000 m decided and 3000 m refused. Nothing about the
+foot changed: this is the noise the table above shows, moved by the
+seeds.
+
+## 2026-12-15 — the projector's own stop (ONEROUND `oneround/loop-stops`)
+
+`PROJECT_EPS_POINT` is gone. `geom`'s projectors settle on the cosine
+or where an iterate repeats (Newton in `f64` is a deterministic map), and
+otherwise stop short at their budget, handing back their best iterate.
+Limb 1 (`ssi::certify::nurbs_limbs`) reads a stopped foot at the band:
+within the zero it passes, past it it is the straddle `[0, d]`, an
+undecided located refusal, never a definite miss (DESIGN
+`[tolerance.recourse]` (iv)).
+
+Measured, release builds, base `e31ee4e302` against the unit's head:
+
+| pose | base | head |
+|---|---|---|
+| the sphere and strip of `implicit_chart_section` moved by `k·(1, −1, ½)`, ε 1e-9, `k` = 10, 100, 300 | 2 branches | 2 branches |
+| the same, `k` = 1000 (this row's pose) | `FootPointInconclusive { t: 0.875, 1.14e-13 }` | 2 branches, 0.56 s |
+| the same, `k` = 2000, 4000 | `FootPointInconclusive` | 2 branches |
+| the frontier row's plane × bump, `x` + 1000 m, ε 1e-6 | 1 loop | 1 loop |
+| the same, `x` + 2000 m, 4000 m | `FootPointInconclusive { t: 0.375, 9.1e-10 }` | 1 loop |
+
+The guard row is now
+`implicit_chart_section::a_sphere_cuts_the_strip_a_kilometre_out_in_the_same_two_arcs`
+(this row's pose), and the frontier row is restated as
+`plane_nurbs_readings::the_plane_reads_the_kilometre_poses_through_its_foots_own_stop`
+(1000, 2000 and 4000 m each certify). Left open for SECTARMS to close.
+
+## 2026-12-18 — the review's design round (ONEROUND `oneround/loop-stops`, PR 9446)
+
+The state the 2026-12-15 section described changed after the review: a
+repeat no longer settles and the cosine test is gone. The projectors now
+form the residual locally (on the control net translated by `−P`), hold
+no tolerance, stop on their own progress (a zero step, a repeat, the
+budget, a degenerate step) and hand back their best iterate with its
+distance and the residual along the curve or surface; one reading door,
+`geom_brep::stopped_foot`, reads that at the caller's band. Local forming
+is what carries the kilometre poses now: on the head the guard row
+(`implicit_chart_section::a_sphere_cuts_the_strip_a_kilometre_out_in_the_same_two_arcs`)
+and the frontier row
+(`plane_nurbs_readings::the_plane_reads_the_kilometre_poses_through_its_foots_own_stop`,
+1000 to 4000 m) pass, and the sphere-and-strip seed a micron off the
+strip reads a branch at 300 and 1000 m. Left open for its program.

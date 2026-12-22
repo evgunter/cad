@@ -83,11 +83,11 @@ fn cubic_chart(net: Net, scale: f64) -> NurbsSurface<f64> {
 }
 
 fn lift_surface<T: Real>(s: &NurbsSurface<f64>) -> NurbsSurface<T> {
-    s.map_scalar(T::from_f64)
+    s.fixture_at(T::from_f64)
 }
 
 fn lift_curve<T: Real>(c: &NurbsCurve3<f64>) -> NurbsCurve3<T> {
-    c.map_scalar(T::from_f64)
+    c.fixture_at(T::from_f64)
 }
 
 /// The row `u = u*` exposed by knot insertion to multiplicity `p` —
@@ -308,7 +308,7 @@ fn r1_c1_straddle_at_a_crease_interval() {
 /// space is bitwise, not up to a factor); case (b) non-unit accepts any
 /// constant carrier and refuses a varying one; a both-varying net
 /// refuses at the extractor.
-fn c2_body<T: Decide + Bounds>(lane: &str) {
+fn c2_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(lane: &str) {
     let s = cubic_chart(Net::CaseA, 1.0);
     let u = 0.5;
     let row = inserted_row(&s, u);
@@ -440,7 +440,7 @@ fn r1_c2_shared_space_interval() {
 /// nothing to spare, because the stretch bound reads the chart's
 /// derivative at its boundary exactly. (A seam whose held channel drifts
 /// is unwritable: an iso image holds its line as structure.)
-fn c3_body<T: Decide + Bounds>(lane: &str) {
+fn c3_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(lane: &str) {
     let s = cubic_chart(Net::CaseA, 1.0);
     let (v0, v1) = s.knots_v_f64_interim().domain();
     let reach = s

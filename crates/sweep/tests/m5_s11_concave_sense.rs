@@ -81,7 +81,7 @@ fn vol(body: &Body<f64>) -> f64 {
 }
 
 fn sense_of(body: &Body<f64>, f: FaceKey) -> bool {
-    body.get_face(f).unwrap().sense
+    body.get_face(f).unwrap().sense.same_sense()
 }
 
 /// The wall senses of one swept loop, in the constructor's own segment
@@ -364,7 +364,11 @@ fn washer_wedge_partial_revolve_mints_the_same_wall_senses() {
     let wall_set: Vec<FaceKey> = t.walls()[0].iter().flatten().copied().collect();
     for (fk, f) in t.body.faces() {
         if !wall_set.contains(&fk) {
-            assert!(f.sense, "wedge caps are Newell-outward: sense true");
+            assert_eq!(
+                f.sense,
+                geom_brep::FaceSense::ALONG,
+                "wedge caps are Newell-outward: sense true"
+            );
         }
     }
     // Doors (plane + cylinder, quarter-period trims): probes at the
@@ -659,15 +663,15 @@ const MID_CHART: [(f64, f64); 1] = [(0.5, 0.5)];
 /// **Loft's concave arc wall.** The shape that broke extrude, lofted:
 /// each wall's sense-signed chart normal points out of the material as
 /// the extruded twin's door reads it, the body meters its analytic
-/// volume, and — the reason these rows carry the guard at all — an
-/// inside-out wall is invisible to the tier ladder and to props.
+/// volume, and an inside-out wall is refused at tier 3's sense check by
+/// name, though tiers 1 and 2 pass it.
 ///
 /// One row, one build: the rational quadrature is this fixture's whole
 /// cost and nextest is process-per-test, so the orientation, the volume
-/// and the blindness residual are metered in one process rather than
+/// and the flipped wall's refusal are metered in one process rather than
 /// paying that cost twice.
 #[test]
-fn loft_concave_arc_walls_face_out_and_a_flip_is_invisible_below() {
+fn loft_concave_arc_walls_face_out_and_a_flip_is_refused_at_the_sense_gate() {
     let loops = notched_loops();
     let lofted = loft_pair(&loops, 1.0);
     let twin = extruded_twin(&loops, 1.0);
@@ -690,9 +694,9 @@ fn loft_concave_arc_walls_face_out_and_a_flip_is_invisible_below() {
     // outcomes are pinned; neither target is ever widened.
     assert_rational_volume("the lofted concave prism", &lofted.body, 3.0);
 
-    // The residual. Segment 2 is the concave arc — the wall whose
-    // extruded twin mints `sense: false` — pinned by its mid-chart
-    // sample so the row cannot drift onto a planar wall.
+    // Segment 2 is the concave arc — the wall whose extruded twin mints
+    // `sense: false` — pinned by its mid-chart sample so the row cannot
+    // drift onto a planar wall.
     let wall = lofted.side_faces[0][2][0][0].unwrap();
     let (p, _) = wall_outward(&lofted.body, wall);
     assert!(
@@ -706,20 +710,13 @@ fn loft_concave_arc_walls_face_out_and_a_flip_is_invisible_below() {
         .unwrap();
     assert_eq!(topo::validate(&lied), Ok(()), "tier 1");
     assert_eq!(topo::validate_closed(&lied), Ok(()), "tier 2");
-    // The recorded residual, stated as what it is: a CHANGE DETECTOR,
-    // not a guarantee. Check 6's curved arm skips `Surface::Nurbs` by
-    // name and its planar arm reads only `Plane` faces, so an
-    // orientation error on a lofted wall is unreachable today and this
-    // assertion cannot
-    // fail — which is the point. It fires the day that skip is
-    // removed, i.e. exactly when the guard should move out of these
-    // rows and into the validator where it belongs.
-    //
-    // Phrased over the whole report, not `== Ok(())`, so a tighter ε
+    // Check 6 reads the rational wall's side off its loops' signed area
+    // in its chart, and refuses the flipped wall by name. Phrased over
+    // the orientation findings, not the whole report, so a tighter ε
     // that makes the rational flux honestly out of budget leaves the
     // claim intact.
     let report = topo::validate_geometric(&lied, Tol::witness());
-    let orientation_errors = report
+    let orientation_errors: Vec<&topo::ValidationError> = report
         .as_ref()
         .err()
         .into_iter()
@@ -731,11 +728,11 @@ fn loft_concave_arc_walls_face_out_and_a_flip_is_invisible_below() {
                     | topo::ValidationError::CurvedSenseInverted { .. }
             )
         })
-        .count();
+        .collect();
     assert_eq!(
-        orientation_errors, 0,
-        "no tier reads a lofted wall's sense, so an inside-out wall draws \
-         no orientation complaint: {report:?}"
+        orientation_errors,
+        vec![&topo::ValidationError::CurvedSenseInverted { face: wall }],
+        "the inside-out wall is refused by name, and nothing else is: {report:?}"
     );
 }
 
@@ -745,8 +742,7 @@ fn loft_concave_arc_walls_face_out_and_a_flip_is_invisible_below() {
 /// row above); loft states `true`, and this is the half that proves it.
 ///
 /// Tiers 1 and 2 only: the rational hole walls miss `1024·ε` at this
-/// scale, and tier 3 reads no lofted wall's sense anyway (the row
-/// above), so a tier-3 assertion here would guard nothing.
+/// scale.
 #[test]
 fn loft_hole_walls_face_out_of_the_plate() {
     let loops = holed_loops();
@@ -805,14 +801,14 @@ fn a_tapered_concave_loft_keeps_the_prism_wall_directions() {
     }
 }
 
-/// **The S11 union check cannot reach a lofted operand.** S11's witness
-/// was `union(notched, pellet)` on two disjoint solids: no surface
-/// intersections, so the operation asks `point_in_solid`, and a wrong
-/// `sense` on the concave wall made it answer `In` and swallow the
-/// pellet. On a LOFTED operand the boolean refuses instead: it reads
-/// every edge of the pellet clear of the loft's NURBS walls, finds no
-/// crossing, and its extent fallback cannot say which side of the
-/// concave top wall the pellet sits on.
+/// **The S11 union check on a lofted operand keeps the pellet.** S11's
+/// witness was `union(notched, pellet)` on two disjoint solids: no
+/// surface intersections, so the operation asks `point_in_solid`, and a
+/// wrong `sense` on the concave wall made it answer `In` and swallow the
+/// pellet. On a LOFTED operand the boolean reads every edge of the pellet
+/// clear of the loft's NURBS walls, finds no crossing, and its
+/// containment fallback's section pass certifies each pellet face clear
+/// of the concave top wall: the union is the two solids side by side.
 ///
 /// `point_in_solid` itself crosses the loft's walls (PR 7798's spline
 /// arm), and reads the pellet's point on its true side: the top wall is
@@ -823,7 +819,7 @@ fn a_tapered_concave_loft_keeps_the_prism_wall_directions() {
 /// `fixed_union_keeps_a_pellet_in_a_concave_notch`, in this binary; it
 /// is not re-run here.
 #[test]
-fn a_lofted_operand_refuses_the_union_check_typed() {
+fn a_lofted_operand_keeps_the_pellet_in_its_notch() {
     use topo::SolidContainment::{In, Out};
     let lofted = loft_pair(&notched_loops(), 1.0);
     // The S11 pellet: strictly inside the concave notch (the floor at
@@ -851,21 +847,23 @@ fn a_lofted_operand_refuses_the_union_check_typed() {
     let operand = finished("the lofted notch", lofted.body.clone(), Tol::witness());
     let pellet = finished("the pellet", pellet, Tol::witness());
 
-    let err = match topo::boolean::union(&operand, &pellet, Tol::witness()) {
-        Err(e) => e,
-        Ok(_) => panic!("a disjoint NURBS operand has no containment reading yet"),
-    };
-    let topo::BooleanError::NurbsExtentUnsupported {
-        operand: topo::boolean::Operand::A,
-        face,
-    } = err
+    let v_notch =
+        topo::test_support::pinned_volume("the lofted notch", &operand, Tol::witness()).volume;
+    let topo::BooleanResult::Body(union) = topo::boolean::union(&operand, &pellet, Tol::witness())
+        .unwrap_or_else(|e| panic!("the pellet unions with the lofted notch: {e:?}"))
     else {
-        panic!("the refusal names a NURBS face of the lofted operand: {err:?}");
+        panic!("a union of two solids is a body");
     };
     assert_eq!(
-        face,
-        lofted.side_faces[0][2][0][0].unwrap(),
-        "the named face is the concave top wall the pellet sits under"
+        union.body.solids().count(),
+        2,
+        "the pellet is kept beside the notch, not swallowed"
+    );
+    let v = topo::test_support::pinned_volume("the union", &union.body, Tol::witness()).volume;
+    let want = v_notch + 0.2 * 0.1 * 0.4;
+    assert!(
+        (v - want).abs() <= 1e-6 * want,
+        "the union is the notch and the pellet side by side: {v} against {want}"
     );
     // The notch's floor at `x = 1`, in closed form: the top arc's
     // centre `(1, 1.5 + 1)` less its radius √2.

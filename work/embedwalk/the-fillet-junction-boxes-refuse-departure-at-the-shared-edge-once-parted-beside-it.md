@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
-blocked_on: [an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator, a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path]
+blocked_on: [a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path]
 ---
 
 
@@ -74,3 +74,10 @@ Not verified:
   (`work/embedcorner/a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path.md`);
 - whether cells of the `Seam` ruling away from its end certify.
 
+## Measured on main (2026-12-14, EMBEDCORNER lane corner-unshared)
+
+The fired trigger `an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator` is pruned: that row closed on this measurement.
+
+On main `0d6a635923`, with EMBEDWALK's gate-log instrument cherry-picked on (MEASUREMENT ONLY, local, default ε), `a_box_along_the_junction_at_rest` and `a_box_along_the_junction_turned` read **352/352 `Embedded`** each: no `Departure` and no `Budget`.
+
+The remaining blocker is the inflection ruling's forms 2 and 3, all Plane/Cylinder at `6v1`. It is this row's to say whether that blocker still bears on it, or whether it closes on the two box tests.

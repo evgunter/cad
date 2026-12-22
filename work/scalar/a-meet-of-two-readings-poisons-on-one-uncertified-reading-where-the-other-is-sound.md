@@ -41,6 +41,35 @@ So the poison is sound but loses a reading it could keep. The choice between "po
 
 Two doors that intersect enclosures of one real should share one rule for uncertified input and one for a disjoint meet, or each say why not.
 
+## The keep-the-certified rule's home
+
+PR 9325 gives the "keep the certified one" rule one spelling,
+`Certification::meet_sound` (`crates/geom-core/src/interval/certification.rs:178`,
+implemented at `:356`): both certified meet through `Certification::meet`,
+and a disjoint pair is NaI with a debug assertion; one certified gives
+that one, whichever argument it is; neither gives NaI. Its readers are
+`Box3::meet_sound` (`crates/geom-brep/src/ssi/enclose.rs:179`) and the
+implicit forms' `mean_value_met` (`enclose.rs:474`). It leaves
+`meet_readings` and `Certification::meet` as they are, so this item's
+question stays open for those two.
+
+Other copies of the rule remain, and differ on which argument they keep:
+
+- `krawczyk::meet3` (`crates/geom-brep/src/krawczyk.rs:99`): per axis,
+  meets where both certify and keeps the **first** otherwise; `None` on
+  a disjoint axis.
+- `topo::injective::shared_part` (`crates/topo/src/injective.rs:16735`):
+  keeps the **first** where either is uncertified; NaI where both
+  certify and share no point. `injective::meet` (`:16723`) is the same
+  with a debug assertion on a disjoint pair.
+- `geom::surfaces::nurbs::meet_vec` (`crates/geom/src/surfaces/nurbs.rs:2016`):
+  meets through `meet_readings` where the first is certified and the
+  second certified and finite, and keeps the **first** otherwise.
+
+`Certification::meet_sound` keeps the certified one whichever argument
+it is, and refuses where neither certifies, where these three return the
+first as it is.
+
 ## The read door will meet this
 
 `[ev]` PR 7852's sentence for a read over a box ("…where the expression gives none, on the value's") wants exactly the other rule: fall back to the reading that has an answer, rather than poison. The read door's unit will meet this question; settle it once for both.

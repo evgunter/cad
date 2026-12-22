@@ -19,10 +19,10 @@
 //! them is the one that would notice a blend name decided outside the
 //! blend's funnel.
 //!
-//! Three blend decisions are taken by another crate's door and relayed
-//! under the closed type: `ContactArm`, `ContactWedge` and
-//! `ContactSecondOrder` (`geom_brep`'s must-carry rule, by the reading
-//! that escalated). Their
+//! Four blend decisions are taken by another crate's door and relayed
+//! under the closed type: `ContactArm`, `ContactWedge`, `ContactSpan`
+//! and `ContactSecondOrder` (`geom_brep`'s must-carry rule, by the
+//! reading that escalated). Their
 //! names are decided nowhere in this crate's src, so the census does
 //! not see them, and nothing here lists them as another door's.
 //!
@@ -63,21 +63,14 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SWEEP_PATH_TURN"),
     NameCarrier::Const("SWEEP_STATION_ROLL"),
     NameCarrier::Const("SWEEP_STATION_STILL"),
-    NameCarrier::Const("EXTRUSION_WALL_FRAME"),
     // The loft's pinned rim is an identity over its control rows, read
-    // by `geom_brep::ladder::read_identity` under this constant's name.
+    // by `geom_core::ladder::read_identity` under this constant's name.
     NameCarrier::Const("LOFT_RIM_PINNED"),
 ];
 
 /// The `decide*` calls whose name the reader cannot read at the site,
 /// as `<file>: <expr>`, with what carries the name there.
 const INDIRECT: &[(&str, &str)] = &[
-    (
-        "blend/arms.rs: straight_spine: row",
-        "predicate 3 on a straight spine, deciding under `BlendDecision::SpineRegularity`'s \
-         name — the closed `BlendDecision`'s, read by \
-         `the_decided_names_are_the_blend_decisions_and_the_listed_doors`",
-    ),
     (
         "blend/mod.rs: classify: name",
         "the blend's one funnel, naming the closed `BlendDecision` it takes — its names are \
@@ -145,7 +138,6 @@ const OTHER_DOORS: &[(&str, &str)] = &[
     ("revolve_angle_headroom", REVOLVE),
     ("extrusion_normal_component", EXTRUDE),
     ("extrusion_obliquity", EXTRUDE),
-    ("extrusion_wall_frame", EXTRUDE),
     ("loft_corner_pinned", LOFT),
     ("loft_rim_pinned", LOFT),
     ("loft_stacking", LOFT),
@@ -231,6 +223,14 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         sweep::blend::FILLET3_RING_RECOURSE,
     ),
     (
+        BlendDecision::ContactCapRing,
+        sweep::blend::CONTACT_CAP_RING_RECOURSE,
+    ),
+    (
+        BlendDecision::ContactCapsOnePlane,
+        sweep::blend::CONTACT_CAPS_ONE_PLANE_RECOURSE,
+    ),
+    (
         BlendDecision::SupportCoaxiality,
         sweep::blend::FILLET3_SPINE_KIND_RECOURSE,
     ),
@@ -242,6 +242,7 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         BlendDecision::ContactWedge,
         sweep::blend::FILLET3_CONTACT_WEDGE_RECOURSE,
     ),
+    (BlendDecision::ContactSpan, geom_core::NOT_YET_ENDING),
     (
         BlendDecision::ContactSecondOrder,
         sweep::blend::FILLET3_CONTACT_RECOURSE,
@@ -531,14 +532,18 @@ fn in_band_readings() -> Vec<(MarginDiag, bool)> {
 /// those that pass only at zero (a refused margin is a miss, D4 ¶1
 /// (i)), the contact edge's first-order wedge among them; the contact
 /// edge's arm, whose deciding tolerance decides the wedge it meters
-/// transverse unless that wedge reads zero; and the mitre's section,
+/// transverse unless that wedge reads zero; the contact edge's span, a
+/// limit of the kernel no tolerance moves; and the mitre's section,
 /// which relays three readings, two passing only at zero.
 const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::ChainG1,
     BlendDecision::SupportCoaxiality,
     BlendDecision::ContactArm,
     BlendDecision::ContactWedge,
+    BlendDecision::ContactSpan,
     BlendDecision::CapTransverse,
+    BlendDecision::ContactCapRing,
+    BlendDecision::ContactCapsOnePlane,
     BlendDecision::TurnFeetGap,
     BlendDecision::TurnOverrunChord,
     BlendDecision::TurnFeet,

@@ -63,3 +63,4 @@
   a one-call swap to `bolt_circle`, same node. Opus 5.5 implementer;
   merged on the orchestrator's read, as logged at dispatch.
   **Track handed back `ready`.** (PYDOOR orchestrator, sitting in)
+- 2026-12-21 — Worked `the-tours-document-scenes-export-step-through-the-body-door` (P1) while the track is `ready`, on `pydoor/tour-scenes-document-step`: the tour's document scenes export STEP through `step_for_node` / `export_document_step`, and `run_body` asserts the body writer writes the same bytes. The bench had rendered its product in the gather's frame (all three swings one pose); the scene now composes it into the world, which moves the bench renders. Filed `work/borders/product-named-hands-back-a-body-in-a-frame-it-does-not-name.md` (P2). (cross-program sitting)

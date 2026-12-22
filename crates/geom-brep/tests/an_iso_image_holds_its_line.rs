@@ -118,7 +118,7 @@ fn an_image_no_mint_held_to_a_line_holds_none() {
 #[test]
 fn a_harmonic_holds_a_coordinate_line_only_by_structure() {
     use geom_brep::Channel;
-    fn at<T: Decide + Bounds>(scalar: &str) {
+    fn at<T: Decide + Bounds + geom_core::CertifiedEnclosure>(scalar: &str) {
         let c = |x: f64| T::from_f64(x);
         let line = |p: &Pcurve<T>| {
             p.coordinate_line()
@@ -198,7 +198,7 @@ fn unit_chart<T: Real>() -> Surface<T> {
         .map(|(x, y)| Point3::new(x, y, 0.0))
         .to_vec();
     let net = NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap();
-    Surface::Nurbs(Arc::new(net.map_scalar(T::from_f64)))
+    Surface::Nurbs(Arc::new(net.fixture_at(T::from_f64)))
 }
 
 /// The line `(t, 0, 0)`: the unit chart's row `v = 0` at unit speed.
@@ -235,7 +235,7 @@ fn chart_knotted_at_seven_eighths<T: Real>() -> Surface<T> {
         .flat_map(|x| [Point3::new(x, 0.0, 0.0), Point3::new(x, 1.0, 0.0)])
         .collect();
     let net = NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap();
-    Surface::Nurbs(Arc::new(net.map_scalar(T::from_f64)))
+    Surface::Nurbs(Arc::new(net.fixture_at(T::from_f64)))
 }
 
 /// The row `v = 0` of [`chart_knotted_at_seven_eighths`] in that row's
@@ -254,7 +254,7 @@ fn row_carrier_ending_at<T: Real>(end: f64) -> Curve3<T> {
         vec![1.0; 3],
     )
     .unwrap();
-    Curve3::Nurbs(Arc::new(c.map_scalar(T::from_f64)))
+    Curve3::Nurbs(Arc::new(c.fixture_at(T::from_f64)))
 }
 
 /// **An image whose carrier misses its edge's end is refused.** The row
@@ -375,7 +375,7 @@ fn a_map_that_leaves_its_charts_domain_in_band_is_gated() {
                 vec![1.0, 1.0],
             )
             .unwrap();
-            Curve3::Nurbs(Arc::new(c.map_scalar(T::from_f64)))
+            Curve3::Nurbs(Arc::new(c.fixture_at(T::from_f64)))
         };
         for along_u in [true, false] {
             for (carrier_name, carrier) in [("line", line(along_u)), ("spline", spline(along_u))] {
@@ -430,7 +430,7 @@ fn a_map_that_leaves_its_charts_domain_in_band_is_gated() {
 /// `u = t ∈ [0, stop]` of the unit chart (whose metric is the identity,
 /// so a chart gap is that many metres): its certificate's envelope, or
 /// the refusal.
-fn envelope_of<T: Decide + Bounds>(
+fn envelope_of<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     (from, to): (f64, f64),
     stop: f64,
 ) -> Result<f64, PcurveCertifyError> {
@@ -457,7 +457,7 @@ fn envelope_of<T: Decide + Bounds>(
 /// envelope's fold of a line carrier's reach).
 #[test]
 fn a_map_past_its_carrier_in_band_is_in_the_envelope() {
-    fn at<T: Decide + Bounds>(scalar: &str) {
+    fn at<T: Decide + Bounds + geom_core::CertifiedEnclosure>(scalar: &str) {
         let delta = 0.5 * crate::shared::tol::eps();
         let envelope = envelope_of::<T>((0.0, 1.0), 1.0 - delta)
             .unwrap_or_else(|e| panic!("{scalar}: the row certifies in band: {e:?}"));
@@ -484,7 +484,7 @@ fn a_map_past_its_carrier_in_band_is_in_the_envelope() {
 /// Red under [`Period::moved`] adding `k·(hi − lo)` to every value.
 #[test]
 fn a_period_moved_seam_column_is_its_other_end() {
-    fn at<T: Decide + Bounds>(scalar: &str) {
+    fn at<T: Decide + Bounds + geom_core::CertifiedEnclosure>(scalar: &str) {
         let f = T::from_f64;
         for (lo, hi) in [(0.3, 1.7), (0.4, 1.7), (0.6, 1.7), (0.7, 3.1)] {
             let period = Period::of_domain(f(lo), f(hi));

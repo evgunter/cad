@@ -4,6 +4,8 @@ kind: issue
 title: No row reaches BoundaryBoundsNoRegion on the planar lane once a zero-area outer loop refuses at the frame
 status: open
 opened: 2026-12-12
+priority: P3
+cost: M
 ---
 
 

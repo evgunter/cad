@@ -2,12 +2,14 @@
 id: a-thin-torus-less-a-box-folds-past-its-rim-chord
 kind: issue
 title: a thin torus less a box refuses FoldedTriangle at N = 8: a lattice point past a rim chord, and the fold cure walks onto the rim
-status: open
+status: closed
 opened: 2026-12-08
 priority: P2
-cost: M
-design: true
-refs: [8761]
+cost: H
+refs: [8761, 9335, 9351]
+branch: tesslane/one-division
+pr: 9351
+closed: 2026-12-15
 ---
 
 
@@ -77,3 +79,24 @@ The same hack over the 48 meshed cells of the pole-circle map and `mesh`'s ci se
 - **Folds of boundary points alone are common and the centre cure mends them today.** Over the 12 face meshings that take fold rounds on main, the folds count 70 of boundary points alone, 8 with one lattice-or-added corner (all on cure-added points), 20 with two and 4 with three; 6 of the 12 faces have boundary-only folds and mesh. A rule that refuses a boundary-only fold at once would refuse faces that mesh today.
 
 Both designers are sent this; the answer on `[ev]` PR 8761 changes with it.
+
+## Ev's answer (PR 8761, 2026-12-14)
+
+Ev asked for a picture on 2026-12-08 and, with it posted, answered: "thanks, those are super useful! this plan sounds good." So both additions to `[mesh.sizing]` stand as the diff has them, and this row builds the second: a lattice node that a fold joins to two boundary points is taken out for good (branch `tesslane/lattice-node-out`, stacked on the branch that carries the README text). It is P2 and is built in this sitting all the same: its sentence of the README lands in one PR with the chord pass's, and the README does not say what the code does not do.
+- 2026-12-15 — (TESSLANE orchestrator) The lattice-node removal signed on PR 8761, built as signed, meshes 2 of the 8 cells this row lists. `[ev]` PR 9335 puts one division of the turn for a face's rims and its lattice to Ev in its place, with the removal struck. What was measured, and what the unit building the division owes, is the entry headed "Fork 12" in `log.md`.
+
+2026-12-15 — **Dispatched as the one division.** Ev approved both decisions of `[ev]` PR 9335 ("this sounds good", and on striking the removal "yes, of course"), with a question on the two merge constants answered on that PR. The unit builds the division on `tesslane/one-division`, cut from PR 9335's branch with the chord's-lens cut (PR 9312) merged in; PR 9308, the removal as signed, is not merged. A fresh implementer on Opus 5.5, because the probe's implementer was at the edge of its context; the probe branch and the fork's problem branch are its record. **Tier: dual review.** The rule decides how every lattice face with a rim is divided, it was reopened by measurement three times after it was first agreed, and a missed defect is a wrong or refused mesh on bodies that mesh today.
+
+## Closed
+
+Closed 2026-12-15 by the one division of the turn (PR 9351, landing through PR 9335; `crates/mesh/src/division.rs`). The cure is not the one weighed above: fork 12 replaced the lattice-node removal with one division of the turn for a run's rims and lattices, Ev approved it on PR 9335 and struck the removal. The body of this row meshes at every cut the reviews and the unit built; the 100 control runs go from 28 meshing to 100.
+
+What it leaves, each its own row:
+
+- `a-rim-a-spline-face-holds-is-divided-without-that-faces-ask` (a spline face, or a lattice face of another run, that holds a rim's edge).
+- `bodies-the-one-divisions-rows-do-not-build`.
+- `the-one-divisions-frustum-and-wide-notch-moves-are-untraced`.
+- `the-merge-constants-are-picked-inside-brackets-not-derived`.
+- `the-clearance-means-keeps-its-line-in-three-cases-not-measured-on-a-thin-face`.
+- `a-slanted-cut-of-a-thin-torus-tube-refuses-folded`.
+- `the-eps-inventory-reads-a-pub-crate-test-mount-as-a-cut`.

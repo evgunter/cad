@@ -41,6 +41,13 @@ scalar (`edge_nurbs::analytic_edge_limbs`) records a tube whose chain no
 reader rebuilds. Nothing was demonstrated: no certificate was found
 whose cover differs.
 
+The chart arm's chain is a second exposure of the same kind (PR 9744):
+`ssi::certify::chart_tube` cuts a pcurve's spans into runs by comparing
+their hulls, read at the certificate's scalar, against the graded pads,
+so a certificate made at an enclosure scalar could cut its runs where an
+`f64` rebuild does not. It is not live either: every chart reader holds
+an `f64` branch.
+
 ## What would answer it
 
 Either the cover's halving decisions are read at `f64` whatever the

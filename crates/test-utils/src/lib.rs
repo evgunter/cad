@@ -6,9 +6,6 @@
 //! - [`census`], the one declared-set-against-witnessed-set
 //!   comparison, so a suite whose subject is a list kept in step by
 //!   hand does not keep a second copy of the comparator that way too.
-//! - [`cone_cut`], a double cone cut by a plane in double-double
-//!   arithmetic: the oracle the plane × cone rows in two crates judge a
-//!   served line pair, and their fixtures' poses, against.
 //! - [`f6`], the ratified `Display` contract's predicate — a refusal
 //!   renders as a sentence and never as its own `Debug` dump — with the
 //!   variant identifier read off the value rather than written down
@@ -77,7 +74,6 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 pub mod arc_row;
 pub mod census;
-pub mod cone_cut;
 pub mod f6;
 pub mod fuzz;
 pub mod kernel_limit;
@@ -145,10 +141,9 @@ pub fn symbol_id(name: &str) -> u64 {
 ///   whole-file granularity. A file that also carries production code puts
 ///   the invocation INSIDE that file's `#[cfg(test)]` module, because this
 ///   crate is a dev-dependency and does not exist in a production build —
-///   and because a bare top-level `#[cfg(test)]` line is what this tree's
-///   source censuses read as the production/test cut, so a second one makes
-///   that cut ambiguous (`mesh`'s `the_eps_inventory_is_pinned` asserts
-///   there is at most one). A file whose whole module is already
+///   and because a bare top-level `#[cfg(test)]` line is what some of this
+///   tree's source censuses read as the production/test cut, so a second one
+///   makes that cut ambiguous. A file whose whole module is already
 ///   `#[cfg(test)] mod …` in its parent needs neither.
 ///
 /// # What the paths mean

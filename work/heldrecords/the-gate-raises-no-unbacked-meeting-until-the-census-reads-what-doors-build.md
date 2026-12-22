@@ -230,6 +230,7 @@ the split's side. Measured 2026-12-07 (`heldrecords/split-3prime-gate-measure`,
 every ε): editor-core `ops_over_an_overlapping_assemble`
 `a_split_of_the_crossed_bars_keeps_each_bars_pieces_and_the_one_finding`,
 `a_split_of_a_tee_whose_end_lies_inside_its_neighbour_refuses_today`
+(now `..._splits_each_piece`, which builds since PR 9739)
 and `a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses`
 refuse `InstanceInterference`, `SameSideInterference` and
 `UnrecordedContact { EdgeFacePierce }` between the two bars.
@@ -315,3 +316,50 @@ grafted as a cavity has its two edges on two vertices sharing one point
 key, so it is no tie. Handed only its vertex-on-edge record, it
 finishes at `Tier3Prime` with its wedges unread (both of PR 8844's
 reviewers reproduced it).
+
+## 2026-12-08 — the verdict-log class, resolved but for three leaves (`heldrecords/census-log`)
+
+The census's decisions in a node's verdict log are handled on main
+(`a-census-run-at-a-door-moves-a-nodes-verdict-log-diagnoses-and-witness-replay-parity`):
+the gate's census confirms run as checks, and its curve-pair meetings
+are read off the log (ledger row F54). **The flip must run its census
+under `k_stats::checking` as well**, beside `confirm_only`; outside it
+the census's decisions are choices and the diagnosis rows move to
+`Parted` again (measured: `resolve_piece_ladder`, `m4_pr4_resolve`,
+`diagnosis_corpus_is_golden`, `tier3_tests`).
+
+Of that class's eleven rows, four still move under variant (ii) with
+the census a check, at default ε and 1e-12, none of them the log.
+`shell8_r1_probes::r1_the_roles_read_is_per_hollow_solid` pins a count
+of reads the census search raises (base and head alike). Three belong
+to the in-band curved escalations above: the plate's narrow
+`hole_r` leaf (`docm9_range`, and `witness_premises_rows`' members
+row) and the pad's bore at `Sym<Interval>` escalate
+`curve_pair_pose_one_curve` over their box (the hole's two arcs on one
+circle, the margin's enclosure across the zero bound), so the leaf
+refuses and the drive runs out of depth. The diagnosis rows no longer
+move to `Parted`.
+
+## 2026-12-21 — from RESTFRONT: a bare finish of overlapping solids
+
+Measured on main `73c398b400` (lane `restfront/two-solids-measure`; pins in `crates/topo/tests/two_solids_whose_material_overlaps.rs`).
+
+- `topo::graft_disjoint_all_keyed` of `cube(0..6)` with `cube(2..4)` as a second solid, or with `brick((4,8),(2,4),(2,4))` crossing it, then `topo::finish(Built::of(b))`, **finishes** at `Bar::Tier3` with no record and no finding.
+- Tier 3′ refuses both (`InstanceInterference`; plus `UnrecordedContact` ×4 for the crossing pair). Every finding names two different solids by `census_finding_solids`.
+- So **variant (ii)** (exempt cross-solid findings) leaves this door silent. **Variant (i)** would refuse it, but it would also re-raise an overlap a `⊔` already reported, wherever a door finishes a body that carries one, against Ev's PR 7068 rule (report, never refuse).
+
+The flip has to decide what `finish` does with a cross-solid interference that no `⊔` reported. Nothing rides the body but records, so this cannot be a stored flag. The two `…finishes_bare` rows in that file pin today's silence and flip with it. RESTFRONT closed `tier-3-admits-two-solids-of-one-body-whose-material-overlaps` on this evidence. (RESTFRONT orchestrator)
+
+## Within one solid the flip raises nothing (Ev, PR 9621, 2026-12-21)
+
+Within one solid the embedding question is the one search for a meeting
+no tie states, and the census searches only between solids
+(`docs/DESIGN.md` `[topology.tiers]`, `[topology.census]`). So the
+flip's in-solid half is not built through the census: `finish` will refuse
+those meetings by asking the question
+(`work/embedgate/the-at-rest-gate-certifies-embedding.md`), and the
+census's in-solid sweeps go in
+`work/embed/the-census-reads-within-one-solid-the-number-the-question-reads-beside-a-shared-cell.md`.
+Of the variants measured above, (ii) and (ii′) count only in-solid
+findings, so their movers are no longer this row's. What is left here is
+the meeting between two solids, which (ii) exempts.

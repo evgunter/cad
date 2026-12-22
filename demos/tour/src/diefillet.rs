@@ -646,7 +646,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 up: 'z',
             },
             bodies: vec![
-                SceneBody::plain("diefillet", [0.80, 0.72, 0.55], blank).named(&ev, die.blank),
+                SceneBody::plain("diefillet", [0.80, 0.72, 0.55], blank)
+                    .named(&ev, die.blank)
+                    .of_node(&ev, die.blank, tol),
             ],
         },
         TourStop {
@@ -676,7 +678,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 up: 'z',
             },
             bodies: vec![
-                SceneBody::plain("diepips", [0.62, 0.66, 0.78], pipped).named(&ev, die.pipped),
+                SceneBody::plain("diepips", [0.62, 0.66, 0.78], pipped)
+                    .named(&ev, die.pipped)
+                    .of_node(&ev, die.pipped, tol),
             ],
         },
         TourStop {
@@ -710,7 +714,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             },
             bodies: vec![
                 SceneBody::plain("diecomposed", [0.85, 0.63, 0.46], composed)
-                    .named(&ev, die.composed),
+                    .named(&ev, die.composed)
+                    .of_node(&ev, die.composed, tol),
             ],
         },
     ]

@@ -101,7 +101,7 @@ fn tilt_raised_cap(
         cap,
         FaceSurface::New {
             surface: tilted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("a plane for a planar cap");
@@ -112,7 +112,8 @@ fn verdict(body: &Body<f64>, rim: EdgeKey) -> Result<(), BlendError> {
     run_battery(
         &BlendRequest {
             body,
-            edges: vec![rim],
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(vec![rim]),
             size: geom_core::Size::fixture(0.05),
         },
         band(),
@@ -271,7 +272,8 @@ fn r1_a_three_arc_rim_carves_where_a_two_arc_rim_does() {
         run_battery(
             &BlendRequest {
                 body,
-                edges: arcs,
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(arcs),
                 size: geom_core::Size::fixture(0.05),
             },
             band(),
@@ -345,7 +347,7 @@ fn r1_in_band_convexity_sign_renders_the_tangential_sentence() {
     let axis = geom::Curve3::line(o, geom_core::UnitVec3::exact_z());
     let side = |surface| geom_brep::SideFace {
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let walk = geom_brep::WedgeWalk::along_edge(side(&x), side(&tilted), &axis, 0.0, 1.0);
     let geom_brep::WedgeVerdict::InBand(escalation) = geom_brep::edge_wedge_over(
@@ -505,7 +507,8 @@ fn r1_two_arc_tilted_rim_builds_at_zero_escalates_in_band_and_refuses_definitely
         run_battery(
             &BlendRequest {
                 body: &body,
-                edges: arcs,
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(arcs),
                 size: geom_core::Size::fixture(0.05),
             },
             band(),

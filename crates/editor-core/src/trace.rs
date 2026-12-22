@@ -281,6 +281,18 @@ fn on_trace<S>(t: &ProgramTarget<S>) -> bool {
     matches!(t, ProgramTarget::OnTrace { .. })
 }
 
+/// **The faces, by place, whose traces `step`'s targets run onto**, in
+/// target order: every one, so a step of two targets is read whole.
+pub(crate) fn crossed_faces<S>(step: &ProgramStep<S>) -> Vec<u32> {
+    targets(step)
+        .into_iter()
+        .filter_map(|target| match target {
+            ProgramTarget::OnTrace { face, .. } => Some(*face),
+            _ => None,
+        })
+        .collect()
+}
+
 /// **Whether `step` reads a face's trace**: only a profile drawn on a
 /// frame has one to read.
 pub(crate) fn step_reads_a_trace<S>(step: &ProgramStep<S>) -> bool {
@@ -296,23 +308,33 @@ pub(crate) fn step_runs_from_the_pen<S>(step: &ProgramStep<S>) -> bool {
 
 /// Whether a target of `step` is one `is` names.
 fn step_targets<S>(step: &ProgramStep<S>, is: fn(&ProgramTarget<S>) -> bool) -> bool {
-    let spec_reads = |spec: &ProgramArcData<S>| match spec {
-        ProgramArcData::Bulge { target, .. }
-        | ProgramArcData::Via { target, .. }
-        | ProgramArcData::Center { target, .. } => is(target),
-        ProgramArcData::Radius { .. }
-        | ProgramArcData::Sweep { .. }
-        | ProgramArcData::ArcLen { .. } => false,
-    };
+    targets(step).into_iter().any(is)
+}
+
+/// **The targets `step` writes**, in order.
+fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
+    fn spec_target<S>(spec: &ProgramArcData<S>) -> Option<&ProgramTarget<S>> {
+        match spec {
+            ProgramArcData::Bulge { target, .. }
+            | ProgramArcData::Via { target, .. }
+            | ProgramArcData::Center { target, .. } => Some(target),
+            ProgramArcData::Radius { .. }
+            | ProgramArcData::Sweep { .. }
+            | ProgramArcData::ArcLen { .. } => None,
+        }
+    }
     match step {
         ProgramStep::LineTo(t)
         | ProgramStep::ContinueTo(t)
         | ProgramStep::TangentArcTo(t)
-        | ProgramStep::ArcOnto(t) => is(t),
+        | ProgramStep::ArcOnto(t) => vec![t],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
-        | ProgramStep::ArcFillet { spec, .. } => spec_reads(spec),
-        ProgramStep::ArcFilletArc { spec, spec2, .. } => spec_reads(spec) || spec_reads(spec2),
+        | ProgramStep::ArcFillet { spec, .. } => spec_target(spec).into_iter().collect(),
+        ProgramStep::ArcFilletArc { spec, spec2, .. } => spec_target(spec)
+            .into_iter()
+            .chain(spec_target(spec2))
+            .collect(),
         ProgramStep::AlongTrace { .. }
         | ProgramStep::At(_)
         | ProgramStep::Angle(_)
@@ -323,7 +345,7 @@ fn step_targets<S>(step: &ProgramStep<S>, is: fn(&ProgramTarget<S>) -> bool) -> 
         | ProgramStep::Line(_)
         | ProgramStep::Fillet(_)
         | ProgramStep::FarEndTo(_)
-        | ProgramStep::CloseTo => false,
+        | ProgramStep::CloseTo => Vec::new(),
     }
 }
 
@@ -504,6 +526,8 @@ pub(crate) fn resolve_chain<
                 };
                 let len = match target {
                     ProgramTarget::OnTrace { face: at, crossing } => {
+                        // question-mark: not-a-search — resolve_chain's steps are each read from
+                        // the pen the step before left.
                         let hit = ray_to(face(*at)?, pen.at, heading, *crossing, band)
                             .map_err(|fault| refuse(Some(*at), fault))?;
                         reached = Some((*at, hit.outward));
@@ -511,10 +535,14 @@ pub(crate) fn resolve_chain<
                     }
                     ProgramTarget::AtX(x) => {
                         let x = res(x, crate::StepArg::TargetX)?;
+                        // question-mark: not-a-search — resolve_chain's steps are each read from
+                        // the pen the step before left.
                         reach(x - pen.at.x, heading.get().x, band).map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::AtY(y) => {
                         let y = res(y, crate::StepArg::TargetY)?;
+                        // question-mark: not-a-search — resolve_chain's steps are each read from
+                        // the pen the step before left.
                         reach(y - pen.at.y, heading.get().y, band).map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::Point(_)
@@ -534,6 +562,8 @@ pub(crate) fn resolve_chain<
                     res(&c[0], crate::StepArg::CenterX)?,
                     res(&c[1], crate::StepArg::CenterY)?,
                 );
+                // question-mark: not-a-search — resolve_chain's steps are each read from the pen
+                // the step before left.
                 let (point, outward) =
                     arc_to(face(*at)?, pen.at, centre, *winding, *crossing, band)
                         .map_err(|fault| refuse(Some(*at), fault))?;
@@ -681,7 +711,7 @@ fn ray_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     let dir = heading_in_body(face, heading);
     let crossings = kernel::ray_crossings_to(
         surface,
-        face.sense,
+        geom_brep::FaceSense::of_same_sense(face.sense),
         &geom::Ray::new(origin, dir),
         reach_of(face, origin).map_err(TraceStepFault::Uncovered)?,
         band,
@@ -717,8 +747,14 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         // radius from its length after the frame.
         map.transform_vec(lift_vec(radial)),
     );
-    let crossings = kernel::circle_crossings_to(surface, face.sense, circle, band, taken(crossing))
-        .map_err(carrier_fault)?;
+    let crossings = kernel::circle_crossings_to(
+        surface,
+        geom_brep::FaceSense::of_same_sense(face.sense),
+        circle,
+        band,
+        taken(crossing),
+    )
+    .map_err(carrier_fault)?;
     let hit = pick(crossings, crossing)?;
     let at = face.body_to_sketch.transform_point(hit.point);
     Ok((Point2::new(at.x, at.y), hit.outward))
@@ -809,7 +845,7 @@ pub fn trace_marks(
             let reach = reach_of(face, origin).map_err(TraceStepFault::Uncovered)?;
             let Ok(crossings) = kernel::ray_crossings(
                 surface,
-                face.sense,
+                geom_brep::FaceSense::of_same_sense(face.sense),
                 &geom::Ray::new(origin, dir),
                 reach,
                 band,

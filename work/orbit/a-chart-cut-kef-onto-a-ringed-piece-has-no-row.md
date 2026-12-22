@@ -31,3 +31,9 @@ Related, from the same review (notes, not asked here): the
 build that missed a piece would return a non-maximal body without a
 word; and the held-key preference in `close_cuts` is pinned only by
 mesher-outcome rows.
+
+## A body reaches a ringed cut-in piece (2026-12-15, LATHE)
+
+The tour's die with a pip moved to 0.58 cuts a ringed one-band ball at
+its cut-in mef (not the kef): see
+`a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune`.

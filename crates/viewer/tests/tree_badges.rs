@@ -9,7 +9,7 @@
 //! must say where the failure is and must NOT recite what it was —
 //! the defect that reading gives is four instance rows carrying the
 //! same paragraph of refusal prose — and the row it points at must be
-//! one this same status badges FAILED, or "upstream failure at Mate 000000000005"
+//! one this same status badges FAILED, or "upstream failure at Mate"
 //! sends the user somewhere there is nothing to read.
 
 // Panicking is a test's failure mechanism (workspace lint note).
@@ -35,19 +35,22 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
     assert!(tree::has_faults(&rows));
 
     let failed = common::row_of(&rows, extrude);
-    let RowStatus::Failed { message, .. } = &failed.status else {
+    let RowStatus::Failed { failure, .. } = &failed.status else {
         panic!("expected Failed, got {:?}", failed.status);
     };
     assert_eq!(failed.status.badge(), "FAILED");
-    assert!(!message.is_empty());
+    assert!(!failure.line.is_empty());
 
-    // The message is the payload's, not this crate's: it must be
+    // The failure.line is the payload's, not this crate's: it must be
     // byte-identical to the shipped error's own rendering.
     let evaluation = session.evaluation().expect("a result landed");
     let Some(NodeResult::Failed(error)) = evaluation.result(extrude) else {
         panic!("the evaluation should report the extrude as failed");
     };
-    assert_eq!(message, &error.spoken(session.committed_doc(), evaluation));
+    assert_eq!(
+        &failure.line,
+        &error.spoken(session.committed_doc(), evaluation)
+    );
 
     let poisoned = common::row_of(&rows, moved);
     match &poisoned.status {
@@ -55,15 +58,9 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
             assert_eq!(*through, extrude, "poison names the failure it came from");
             assert_eq!(
                 message.as_deref(),
-                Some(
-                    format!(
-                        "upstream failure at Extrude {} — its status says why",
-                        test_utils::refusal::tag(extrude.0.digest())
-                    )
-                    .as_str()
-                ),
-                "a poisoned row POINTS at the cause's row, spoken by its kind and tag; it \
-                 does not recite it"
+                Some("upstream failure at Extrude — its status says why"),
+                "a poisoned row POINTS at the cause's row, spoken by its kind; it does not \
+                 recite it"
             );
         }
         other => panic!("expected Poisoned, got {other:?}"),
@@ -224,17 +221,19 @@ fn a_refused_bundle_names_its_placement_and_reads_every_chained_row_downstream()
 
     // The shelf, whose bundle refused, is the cause, and the only row
     // that is.
-    let RowStatus::Failed { message, .. } = status_of(bench.shelf_i) else {
+    let RowStatus::Failed { failure, .. } = status_of(bench.shelf_i) else {
         panic!(
             "the refused placement carries the cause: {:?}",
             status_of(bench.shelf_i)
         );
     };
     assert!(
-        message
+        failure
+            .line
             .to_string()
             .contains("did not evaluate, so the bundle is not folded"),
-        "the kernel's own words on the placement's row: {message}"
+        "the kernel's own words on the placement's row: {}",
+        failure.line
     );
     let causes: Vec<_> = rows
         .iter()
@@ -255,7 +254,7 @@ fn a_refused_bundle_names_its_placement_and_reads_every_chained_row_downstream()
             assert_eq!(through, bench.shelf_i, "post_b points at the shelf");
             assert_eq!(
                 message,
-                Some(downstream_at(bench.shelf_i)),
+                Some(DOWNSTREAM_AT_INSTANCE.to_owned()),
                 "post_b points at the cause's row"
             );
             assert!(
@@ -447,7 +446,7 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
                 through, bench.shelf_i,
                 "the union points at the placement that refused"
             );
-            assert_eq!(message, Some(downstream_at(bench.shelf_i)));
+            assert_eq!(message, Some(DOWNSTREAM_AT_INSTANCE.to_owned()));
         }
         other => panic!("the union reads as downstream, got {other:?}"),
     }
@@ -639,7 +638,7 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     // box's status indicator, the toolbar badge naming it as a link to
     // the node, and, while the node is selected, the badge at the head
     // of its status (`pane::status::verdict`). Its words are that status's
-    // alone (`a_failures_words_have_one_drawer`). Every other surface
+    // alone (`viewer-rosters.sh`'s `failure-read` census). Every other surface
     // the failure reached is quiet and points at that node. What this
     // test reaches headless is the tone of each row and of the badge.
     let failed: Vec<_> = rows
@@ -708,250 +707,6 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     );
 
     std::fs::remove_dir_all(&bench.dir).expect("the fixture directory is removable");
-}
-
-/// **Every kernel door under `crates/viewer/src` that hands back a
-/// node's standing reads it through the tree's answer**, or is admitted
-/// below by name with the reason it need not.
-///
-/// A source census over the code view. A door call counts as read when
-/// it sits inside the argument list of a re-read (`*_as_drawn(…)`),
-/// or when a re-read appears in the rest
-/// of its own statement: from the call to the first `;` at the call's
-/// own brace depth, or to the end of the enclosing block. What it cannot
-/// see: a kernel door missing from `STANDING_DOORS`, and a door reached
-/// through a helper in another crate.
-#[test]
-fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
-    use test_utils::source::{balanced_end, boundary_before, code_only, rust_sources};
-
-    /// The kernel doors whose refusal carries a `NodeStanding`.
-    const STANDING_DOORS: &[&str] = &[
-        ".usable(",
-        ".built(",
-        "resolve(RunCtx",
-        "face_frame(",
-        "face_carrier_kind(",
-        "NodePick::build_all",
-        "patch_names(",
-        "boundary_names(",
-        "product_recorded(",
-        "product(",
-        "pick_face(",
-        "pick_front(",
-        "mark_in_front(",
-        "run_checks_at_rest_on(",
-    ];
-    /// The re-reads a door call may sit inside, or share a statement
-    /// with.
-    const REREADS: &[&str] = &[
-        "standing_as_drawn(",
-        "resolution_as_drawn(",
-        "interrogation_as_drawn(",
-    ];
-    /// `(file, door, reason)`: each admits exactly one unread call.
-    const ADMITTED: &[(&str, &str, &str)] = &[
-        (
-            "blend.rs",
-            ".built(",
-            "asks only `is_err()` and draws nothing; the node's row carries it",
-        ),
-        (
-            "shelltool.rs",
-            ".built(",
-            "asks only `is_err()` and draws nothing, the blend tool's survival step over faces; the node's row carries it",
-        ),
-        (
-            "combine.rs",
-            ".usable(",
-            "`step_clear_of` reads the standing through `built` above, re-read as drawn; this \
-             second read only tells a family (no one body to step clear of, `NotOneBody`) \
-             from one value",
-        ),
-        (
-            "placement.rs",
-            "face_carrier_kind(",
-            "`MateReading::at_site` asks only whether a picked face's carrier is no plane, to \
-             choose its reading; a refusal keeps the plane reading, and the placement the mate \
-             is committed into states its own refusal on its row",
-        ),
-        (
-            "world.rs",
-            ".built(",
-            "`RunStanding::of` asks only whether a node built (a value, or a family evaluated \
-             once per member); the tree's re-read moves a standing between failed and poisoned, \
-             never to or from a value, and the hover on a stand-in names its reader as the \
-             document says it",
-        ),
-        (
-            "display.rs",
-            ".built(",
-            "the session box skips a drawn node that built nothing: it has no body to bound, \
-             and its row draws its own standing",
-        ),
-        (
-            "display.rs",
-            ".built(",
-            "`probe_key_of` refuses a free move on a node that built nothing (`Unplaced::Refused`) \
-             and draws nothing; the node's row draws its own standing",
-        ),
-        (
-            "status.rs",
-            ".usable(",
-            "a unit test's premise: reads the measure's payload to name the reason it expects, \
-             and draws nothing",
-        ),
-        (
-            "pickindex.rs",
-            "NodePick::build_all",
-            "held as an `UndrawnBody`; `frame::index_badge` says only a copy `tree::cause_row` \
-             names no row for, whose standing the tree draws unchanged",
-        ),
-        (
-            "pickindex.rs",
-            "NodePick::build_all",
-            "the memoised build; the same route as the one above",
-        ),
-        (
-            "pickindex.rs",
-            "patch_names(",
-            "a `PickIndexError::Names` refuses the whole index, and `frame::index_badge` \
-             says it Actionable in its own words: louder than the tree, never quieter",
-        ),
-        (
-            "pickindex.rs",
-            "boundary_names(",
-            "a `PickIndexError::Names` refuses the whole index, and `frame::index_badge` \
-             says it Actionable in its own words: louder than the tree, never quieter",
-        ),
-        (
-            "pickindex.rs",
-            "pick_face(",
-            "`HitTestError::Standing` cannot arise: the parts are built from the evaluation \
-             the ray is asked of",
-        ),
-        (
-            "pickindex.rs",
-            "pick_front(",
-            "the front set's read; the same argument as `pick_face`'s above",
-        ),
-        (
-            "pickindex.rs",
-            "mark_in_front(",
-            "the occlusion probe's read; the same argument as `pick_face`'s above",
-        ),
-        (
-            "scene.rs",
-            "product_recorded(",
-            "`scene_of`'s headless path; no chrome surface draws its refusal",
-        ),
-        (
-            "scene.rs",
-            "product(",
-            "runs only over a pair whose gather already succeeded, so no placement \
-             refusal reaches it",
-        ),
-        (
-            "session.rs",
-            "product_recorded(",
-            "the landing keeps the typed refusal (`product_fault`), and `frame::badge_site` \
-             sends a placement's refusal to its node's row, so no surface draws its \
-             standing",
-        ),
-        (
-            "session.rs",
-            "run_checks_at_rest_on(",
-            "the registry's refusal is dropped (`.ok()`), never drawn",
-        ),
-        (
-            "session.rs",
-            "run_checks_at_rest_on(",
-            "the no-body subject's registry run; dropped the same way",
-        ),
-        (
-            "session.rs",
-            ".usable(",
-            "`holds_a_clearance` asks only whether a clearance answered at `f64`, to decide \
-             whether the landing owes a certified answer; one that refused is its own row's \
-             failure, which the tree draws",
-        ),
-    ];
-
-    /// The end of the statement a call at `at` belongs to: the first
-    /// `;` at its own brace depth, or the close of its enclosing block.
-    fn statement_end(code: &str, at: usize) -> usize {
-        let mut depth = 0i32;
-        for (off, c) in code[at..].char_indices() {
-            match c {
-                '(' | '[' | '{' => depth += 1,
-                ')' | ']' | '}' => {
-                    depth -= 1;
-                    if depth < 0 {
-                        return at + off;
-                    }
-                }
-                ';' if depth == 0 => return at + off,
-                _ => {}
-            }
-        }
-        code.len()
-    }
-
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut unread: Vec<(String, &str, String)> = Vec::new();
-    let mut calls = 0;
-    for path in rust_sources(&root) {
-        let text = std::fs::read_to_string(&path).expect("a source file reads");
-        let code = code_only(&text);
-        let file = path
-            .file_name()
-            .expect("a file name")
-            .to_string_lossy()
-            .into_owned();
-        // Every re-read's argument span, as byte ranges of `code`.
-        let spans: Vec<std::ops::Range<usize>> = REREADS
-            .iter()
-            .flat_map(|reread| {
-                code.match_indices(reread)
-                    .map(|(at, _)| at + reread.len() - 1)
-            })
-            .map(|open| open..balanced_end(&code, open).expect("a re-read's call closes"))
-            .collect();
-        for door in STANDING_DOORS {
-            for (at, _) in code.match_indices(door) {
-                // A door is a whole word; `product(` called as a method is
-                // `Doc::product`, the slot's accessor, not the gather.
-                if door.starts_with(|c: char| c.is_alphabetic())
-                    && (!boundary_before(&code, at)
-                        || (*door == "product(" && code[..at].ends_with('.')))
-                {
-                    continue;
-                }
-                calls += 1;
-                let inside = spans.iter().any(|span| span.contains(&at));
-                let rest = &code[at..statement_end(&code, at)];
-                let shares = REREADS.iter().any(|reread| rest.contains(reread));
-                if !inside && !shares {
-                    let line = test_utils::source::line(&code, at);
-                    unread.push((file.clone(), door, format!("{}:{line}", path.display())));
-                }
-            }
-        }
-    }
-    assert!(
-        calls >= 16,
-        "the census found the doors it names ({calls} calls)"
-    );
-
-    let mut admitted: Vec<(&str, &str)> = ADMITTED.iter().map(|(f, d, _)| (*f, *d)).collect();
-    admitted.sort_unstable();
-    let mut found: Vec<(&str, &str)> = unread.iter().map(|(f, d, _)| (f.as_str(), *d)).collect();
-    found.sort_unstable();
-    assert_eq!(
-        found, admitted,
-        "every standing door reads through the tree's answer or is admitted by name; \
-         unread calls: {unread:#?}"
-    );
 }
 
 /// **A document whose only non-`Ok` row is POISONED is not
@@ -1319,14 +1074,9 @@ fn a_placements_constraint_rows_are_its_bundle() {
     std::fs::remove_dir_all(&bench.dir).expect("removable");
 }
 
-/// What a row downstream of a refused placement says, spelled from the
-/// instance's id alone: the instance as the document speaks it.
-fn downstream_at(instance: pncad::document::RecipeNodeId) -> String {
-    format!(
-        "upstream failure at InstantiatePart {} — its status says why",
-        test_utils::refusal::tag(instance.0.digest())
-    )
-}
+/// What a row downstream of a refused placement says: the unlabelled
+/// instance by its kind.
+const DOWNSTREAM_AT_INSTANCE: &str = "upstream failure at InstantiatePart — its status says why";
 
 /// One relation as an edge: the reader, the seat, the node it reads.
 type Edge = (
@@ -1518,217 +1268,6 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
         None,
         "the undo took the failure away, and the badge with it"
     );
-}
-
-/// **A node's failure is put into words by one drawer**: the status
-/// section at the top of the Properties pane (GUI-DESIGN G4, G6).
-///
-/// A source census over the production code under `crates/viewer/src`
-/// of every way to reach a node's failure: destructuring a
-/// `RowStatus::Failed` (its words, carried refusals and site), and the
-/// kernel's error itself (`NodeResult::Failed`, `node_error`,
-/// `own_error`). Each file's count is admitted with what it does with
-/// what it reads, and only `pane/status.rs` draws it; a second drawer
-/// is a new site here. What it cannot see: a failure reached through a
-/// helper in another crate, and an error's words carried in a value
-/// that names none of these (a `Sentence` handed on already spoken).
-/// `pane::status`' `a_failure_is_said_once_in_its_status` draws a failed
-/// row's status, and `pane::graph`'s `every_box_is_named_and_no_failure_is_said`
-/// its box.
-///
-/// **And the drawer is called from one place.** A second call into it
-/// says the words twice without reading anything new, so the census's
-/// other half counts the production calls (definitions aside) of
-/// `pane::status::status_ui` and of the method that hands it the
-/// selected node, `node_status_ui`: one each, the first from that
-/// method and the second from `properties_ui`. What this half cannot
-/// see: a single call site run more than once per frame (inside a loop,
-/// or a pane drawn twice), and a call through a function value or a
-/// macro; `app::properties_pane_tests`'
-/// `a_failure_is_said_once_in_the_whole_frame_and_the_failed_badge_leads_to_it`
-/// counts the words over a whole drawn frame.
-#[test]
-fn a_failures_words_have_one_drawer() {
-    /// `(file, count, what the file does with what it reads)`.
-    const ADMITTED: &[(&str, usize, &str)] = &[
-        (
-            "marks.rs",
-            2,
-            "`site` reads which failed node's site to light, and `say_unlit` writes why an \
-             entry lights nothing into the row the status draws; neither says the words",
-        ),
-        (
-            "pane/graph.rs",
-            1,
-            "`status_glyph` reads which glyph a box's indicator is; it says no word",
-        ),
-        (
-            "pane/status.rs",
-            2,
-            "the one drawer: the failure's words, carried refusals and site, and its badge",
-        ),
-        (
-            "props.rs",
-            3,
-            "`MemberFault::node_error` is a slot fault's own method of the same name, speaking \
-             the refusal a family over unlistable indices gets; its slot row saying the node's \
-             words a second time is `work/chrome/a-family-slots-member-fault-repeats-the-nodes-\
-             failure-words-in-properties.md`",
-        ),
-        (
-            "session.rs",
-            3,
-            "`Current::node` and the rows' offers read the error's recourse, which the \
-             status draws; `contradicts_the_read` asks whether a part's refusal is the store's",
-        ),
-        (
-            "tree.rs",
-            7,
-            "the reading itself: builds the row's status from the run and asks which node a \
-             failure is",
-        ),
-    ];
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let sites = test_utils::source::production_sites(
-        &src,
-        &[
-            "RowStatus::Failed",
-            "NodeResult::Failed",
-            "node_error",
-            "own_error",
-        ],
-    );
-    let mut found: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
-    for site in &sites {
-        let (file, _) = site.rsplit_once(':').expect("a site is file:line");
-        *found.entry(file.to_owned()).or_default() += 1;
-    }
-    let admitted: std::collections::BTreeMap<String, usize> = ADMITTED
-        .iter()
-        .map(|(file, count, _)| ((*file).to_owned(), *count))
-        .collect();
-    assert_eq!(
-        found, admitted,
-        "every production read of a node's failure is admitted by file, and only the \
-         status section draws its words. Sites: {sites:#?}"
-    );
-
-    let calls = |word: &str| -> Vec<String> {
-        test_utils::source::production_sites(&src, &[word])
-            .into_iter()
-            .filter(|site| {
-                let (file, line) = site.rsplit_once(':').expect("a site is file:line");
-                let line: usize = line.parse().expect("a line number");
-                let text = std::fs::read_to_string(src.join(file)).expect("a source file");
-                let spelled = text.lines().nth(line - 1).expect("the site's line");
-                !spelled.contains(&format!("fn {word}"))
-            })
-            .map(|site| {
-                site.rsplit_once(':')
-                    .expect("a site is file:line")
-                    .0
-                    .to_owned()
-            })
-            .collect()
-    };
-    assert_eq!(
-        calls("status_ui"),
-        ["pane/status.rs"],
-        "the drawer is called once, by the method that hands it the selected node"
-    );
-    assert_eq!(
-        calls("node_status_ui"),
-        ["pane/properties.rs"],
-        "and that method once, under the node's heading in Properties"
-    );
-    assert_eq!(
-        calls("status.badge"),
-        ["pane/status.rs"],
-        "a status's badge word is drawn by the status line's verdict alone, which the \
-         tree and the status section call; the graph's indicator is a glyph"
-    );
-}
-
-/// **Only a pick feeds an open tool, and every other door that moves
-/// the selection follows a link** — a census of every production
-/// `SessionOp::Select` under `crates/viewer/src`, per file, each
-/// admitted with why it is a pick (or reads the op rather than making
-/// one). A link door — the status line, a toolbar badge, the Checks
-/// window's findings, a Properties link, the original-body offer, a
-/// node status's pointer lines, a graph box's status indicator — that
-/// went back to `Select` would seat its
-/// node in an open tool (`Tools::feed` reads only `Select`), and it
-/// would add one here.
-///
-/// What it cannot see: a door that hands `Follow` where a pick was
-/// meant, which no tool would then take; the pick rows' own tests
-/// (`app::tests`' seat rows) carry that side.
-#[test]
-fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
-    /// `(file, count, why)`: each file's production `SessionOp::Select`s.
-    const ADMITTED: &[(&str, usize, &str)] = &[
-        (
-            "app.rs",
-            1,
-            "a creation selects what it made, performed at once; never fed to a tool",
-        ),
-        ("frame.rs", 1, "`acts` reads the op: a select is an act"),
-        (
-            "pane/graph.rs",
-            1,
-            "a recipe graph's box clicked: the pick of its node",
-        ),
-        (
-            "pane/properties.rs",
-            1,
-            "a variable row clicked: the variables list's row pick, how split and \
-             mirror take a plane",
-        ),
-        (
-            "pane/viewport.rs",
-            1,
-            "reads the viewport's own deselect, to say a miss",
-        ),
-        ("pickindex.rs", 1, "the viewport pick itself"),
-        ("session.rs", 1, "`perform`'s arm, shared with `Follow`"),
-        (
-            "tools.rs",
-            2,
-            "the tool table's arm, and `Tools::feed` reading picks",
-        ),
-    ];
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let sites = test_utils::source::production_sites(&src, &["SessionOp::Select"]);
-    let mut found: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
-    for site in &sites {
-        let (file, _) = site.rsplit_once(':').expect("a site is file:line");
-        *found.entry(file.to_owned()).or_default() += 1;
-    }
-    let admitted: std::collections::BTreeMap<String, usize> = ADMITTED
-        .iter()
-        .map(|(file, count, _)| ((*file).to_owned(), *count))
-        .collect();
-    assert_eq!(
-        found, admitted,
-        "every production `SessionOp::Select` is a pick, admitted by file; a link door \
-         hands `SessionOp::Follow`. Sites: {sites:#?}"
-    );
-    let follows = test_utils::source::production_sites(&src, &["SessionOp::Follow"]);
-    for door in [
-        "app.rs",
-        "frame.rs",
-        "pane/graph.rs",
-        "pane/properties.rs",
-        "pane/status.rs",
-        "pane/view.rs",
-    ] {
-        assert!(
-            follows
-                .iter()
-                .any(|site| site.starts_with(&format!("{door}:"))),
-            "{door} hands its links as `Follow`: {follows:#?}"
-        );
-    }
 }
 
 /// **A held pick whose own feature an undo took away reads as gone

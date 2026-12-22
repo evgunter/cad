@@ -82,13 +82,7 @@ pub(super) fn harmonic_residual<T: Real>(
     surface: &Surface<T>,
     span: EdgeSpan<T>,
 ) -> Result<Residual<T>, PcurveCertifyError> {
-    let chart = surface.kind();
-    let Some((period_u, period_v)) = surface.angle_periods() else {
-        unreachable!("harmonic_residual: a closed form takes this door on an analytic chart only")
-    };
-    if (u.winding().is_some(), v.winding().is_some()) != (period_u.is_some(), period_v.is_some()) {
-        return Err(PcurveCertifyError::ChannelKindMismatch { chart });
-    }
+    super::check_channels((u, v), surface, Some(carrier))?;
     let Some(form) = super::carrier_harmonic(carrier) else {
         return Err(unheld(
             PcurveKind::Harmonic,
@@ -408,6 +402,10 @@ fn spiric_residual<T: Decide>(
 /// rate past the band from `±1`, `|β|` not below one; or one of those in
 /// band ([`PcurveCertifyError::Escalated`] at
 /// [`PcurveCheck::ImageIdentity`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the family states the slant about the centre, so a section's is read through its derived centre-form constant: owed a reading from the point it stores (work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
+)]
 fn focal_residual<T: Decide>(
     pcurve: &super::Pcurve<T>,
     image: FocalImage<T>,
@@ -466,7 +464,7 @@ fn focal_residual<T: Decide>(
         Surface::Cone { frame, half_angle } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let (sin_a, cos_a) = half_angle.sin_cos();
-            let slant = Trig::free([image.v0, image.va, image.vb, image.vl], t_m);
+            let slant = Trig::free(image.second.coefficients(), t_m);
             Trig3::constant(apex - origin)
                 .times(&q2)
                 .plus(&Trig3::along(&slant.times(&q2).scaled(cos_a), axis))
@@ -483,10 +481,9 @@ fn focal_residual<T: Decide>(
             };
             let (w, w_t) = unit_winding("pcurve_closed_focal_tube_rate", rate, kind, band)?;
             let reach = t_m.abs() + h;
-            slack = slack
-                + minor_radius.abs()
-                    * (image.va.abs() + image.vb.abs() + (image.vl - w_t).abs() * reach);
-            let (cos_v, sin_v) = Trig::angle(image.v0, w, t_m).ok_or_else(winding_past)?;
+            let [v0, va, vb, vl] = image.second.stated_coefficients();
+            slack = slack + minor_radius.abs() * (va.abs() + vb.abs() + (vl - w_t).abs() * reach);
+            let (cos_v, sin_v) = Trig::angle(v0, w, t_m).ok_or_else(winding_past)?;
             let tube = Trig::constant(major_radius).plus(&cos_v.scaled(minor_radius));
             Trig3::constant(center - origin)
                 .times(&q2)
@@ -539,9 +536,15 @@ enum Read<T> {
     Angle(Trig<T>, Trig<T>),
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the family states a free channel about the centre, so a conic's is read through its derived centre-form constant: owed a reading from the point it stores (work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
+)]
 fn read<T: Real>(channel: Channel<T>, t_m: T) -> Result<Read<T>, PcurveCertifyError> {
     Ok(match channel {
-        Channel::Free { .. } => Read::Free(Trig::free(channel.coefficients(), t_m)),
+        Channel::Free { .. } | Channel::Along(_) => {
+            Read::Free(Trig::free(channel.coefficients(), t_m))
+        }
         Channel::Angle { phase, winding } => {
             let (cos, sin) = Trig::angle(phase, winding, t_m).ok_or_else(winding_past)?;
             Read::Angle(cos, sin)

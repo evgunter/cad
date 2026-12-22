@@ -102,7 +102,7 @@ fn tier_three_certifies_the_kind_and_refuses_the_geometry() {
         face,
         FaceSurface::New {
             surface: Surface::Nurbs(wall.into()),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the arena takes a real NURBS surface");

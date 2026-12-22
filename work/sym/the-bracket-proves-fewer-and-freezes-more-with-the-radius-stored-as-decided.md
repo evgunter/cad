@@ -74,3 +74,20 @@ on both, where this unit read `[242, 1]` and `[241, 2]` before main's
 direction mint was under it (main does not pin it). On both the two
 columns now agree, so the rule-G-against-H trade the ladder used to
 take back is not there to take.
+
+## Measured on `boxfinish/fillet-radials` (2026-12-13, PR 9119)
+
+A note from BOXFINISH, not a close: this row is SYM's. On that branch
+the line×line fillet builds its tangent points and records its radials
+from its legs' held unit directors (no root, no sign atom), and its
+setback is `σ·r·tan(φ/2)` with `σ` the corner's decided turn as a
+literal. The bracket's whole-box replay (`sym11`) proves **1399** and
+freezes **4** (`numeric` 1557), the same at ε 1e-6, 1e-9 and 1e-12;
+main at `0d4a962126` reads 1324 and 376 in the same row. Both closing
+tests above read true there: the floor is past 1329 and the ceiling
+under 53. The ladder retries nothing on the bracket's leaf at the
+drive's default budget or at 64 terms (`sym_9_the_brackets_leaf_needs_no_rung`
+pins `[1399, 1557, 0, 4]` and `[1397, 1559, 0, 20]` under every
+setting of the ladder). In `decide_3_split_rows_interval` the bracket's
+`carrier_matches_mapped_source` reads `[333, 0]` and
+`carrier_on_surface_1` `[243, 0]` on both columns.

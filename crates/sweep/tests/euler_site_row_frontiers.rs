@@ -248,8 +248,19 @@ fn a_null_edge_described_on_a_spline_wall_leaves_its_rows_as_found() {
         )
     };
     let before = rows(&body);
-    body.set_edge_curve(null.edge, EdgeCurveSpec::self_loop_circle_at(p), tol())
-        .unwrap();
+    // The unit circle about `p + x̂`, normal `ẑ`, a whole turn from `p`.
+    let circle = geom::Circle::new(
+        geom::Frame::new(
+            p + geom_core::Vec3::unit_x(),
+            geom_core::Vec3::unit_z(),
+            -geom_core::Vec3::unit_x(),
+        ),
+        geom_core::Size::one(),
+    );
+    let whole =
+        EdgeCurveSpec::arc_of_circle(geom::Curve3::Circle(circle), 0.0, circle.period().length())
+            .unwrap();
+    body.set_edge_curve(null.edge, whole, tol()).unwrap();
     assert_eq!(rows(&body), before, "no row moves");
     let findings = validate_pcurves(&body, band());
     let mut missing: Vec<HalfEdgeKey> = Vec::new();

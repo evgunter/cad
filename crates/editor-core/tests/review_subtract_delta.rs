@@ -354,42 +354,54 @@ fn every_order_of_the_tools_builds_alike() {
     assert!(differ.is_empty(), "{}", differ.join("\n\n"));
 }
 
-/// **No row of a subtract relates two tools alone where no tool face
-/// stands in the kept body**: two tools that touch only outside the
-/// plate leave no row between them, as the chain records none. Red
-/// where the tools' union judgement's rows are published as the cut's.
+/// **A subtract publishes its tools' contact whole** (DM4: the cut is
+/// order-free in the tools, which are judged as a union's members are):
+/// two tools that touch only outside the plate leave the rows their
+/// judgement decided, the same in either order of the two. Red where a
+/// tool–tool row is published only where a cut step restates it, which
+/// depends on which tool is cut first.
 #[test]
-fn tools_touching_outside_the_kept_body_publish_no_row_between_them() {
+fn tools_touching_outside_the_kept_body_publish_their_contact_in_every_order() {
     let (doc, p) = plate();
     let (doc, a) = tool(doc, p, (0.5, 1.0), (0.25, 0.75), (-1.0, 2.0));
     let (doc, b) = tool(doc, p, (1.0, 1.5), (0.25, 0.75), (1.0, 1.0));
     let (doc, c) = tool(doc, p, (2.0, 2.5), (0.25, 0.75), (-1.0, 3.0));
-    let (doc, cut) = insert(
-        doc,
-        Node::Subtract {
-            from: plain(p),
-            tool: Bodies::spelled(vec![plain(a), plain(b), plain(c)]),
-        },
-    );
-    let ev = run(&doc);
     let reads: Vec<editor_core::VarId> = [a, b]
         .iter()
         .map(|&t| doc.output(t, 0).expect("a tool's read"))
         .collect();
-    let value = ev.value(cut).expect("the cut evaluates");
-    let between: Vec<String> = value
-        .coincidences
-        .iter()
-        .filter(|r| {
-            r.cells.iter().all(|c| match c {
-                NamedCell::Entity { input, .. } => reads.contains(input),
-                _ => false,
+    let between_in = |tools: Vec<_>| {
+        let (doc, cut) = insert(
+            doc.clone(),
+            Node::Subtract {
+                from: plain(p),
+                tool: Bodies::spelled(tools),
+            },
+        );
+        let ev = run(&doc);
+        let value = ev.value(cut).expect("the cut evaluates");
+        let mut between: Vec<String> = value
+            .coincidences
+            .iter()
+            .filter(|r| {
+                r.cells.iter().all(|c| match c {
+                    NamedCell::Entity { input, .. } => reads.contains(input),
+                    _ => false,
+                })
             })
-        })
-        .map(|r| format!("{:?} @ {:?}: {:?}", r.relation, r.site, r.cells))
-        .collect();
+            .map(|r| format!("{:?} @ {:?}: {:?}", r.relation, r.site, r.cells))
+            .collect();
+        between.sort();
+        between
+    };
+    let first = between_in(vec![plain(a), plain(b), plain(c)]);
     assert!(
-        between.is_empty(),
-        "the cut publishes rows between two tools that meet only outside the plate: {between:#?}"
+        !first.is_empty(),
+        "the cut publishes the two tools' contact, as their judgement decided it"
+    );
+    assert_eq!(
+        between_in(vec![plain(b), plain(a), plain(c)]),
+        first,
+        "the tools' contact rows are the same in either order of the two"
     );
 }

@@ -4,6 +4,8 @@ kind: issue
 title: The curve-on-face and carrier walks cut a box's widest side, whatever keeps the box undecided
 status: open
 opened: 2026-11-22
+priority: P3
+cost: M
 ---
 
 

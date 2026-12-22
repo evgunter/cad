@@ -16,7 +16,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Vec3};
 /// **How a conic edge bends off its departure tangent** at the vertex
 /// it leaves: what [`conic_bend_side`] reads one order down where the
 /// tangent lies in a plane.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct ConicBend<T: Real> {
     /// The carrier's curvature vector at the vertex: its second
     /// derivative's part normal to the tangent, per arc length squared.
@@ -26,7 +26,7 @@ pub struct ConicBend<T: Real> {
 }
 
 /// The bounds a conic's curvature keeps everywhere on its carrier.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum BendBounds<T: Real> {
     /// A circle or an ellipse: a plane curve whose curvature is at
     /// least `least`, positive, and whose points all lie within `reach`
@@ -100,6 +100,8 @@ pub fn curvature_vector<T: Real>(deriv: Vec3<T>, deriv2: Vec3<T>) -> Vec3<T> {
     let t = deriv.normalize();
     (deriv2 - t * deriv2.dot(t)) / deriv.norm_squared()
 }
+
+impl<T: Real> ConicBend<T> {}
 
 impl<T: Decide> ConicBend<T> {
     /// The bend of the conic `carrier` where an edge leaves it: `deriv`
