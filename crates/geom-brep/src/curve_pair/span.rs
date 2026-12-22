@@ -619,6 +619,25 @@ impl<'a, T: Decide> Span<'a, T> {
         Self { ends, ..self }
     }
 
+    /// **The part of the span from its `keep` end to its parameter `at`**:
+    /// the kept end's point as the span names it, the cut's the carrier's
+    /// own, the rate bounds the span's.
+    pub(super) fn cut(&self, keep: SpanEnd, at: T) -> Self {
+        let p = self.carrier.eval(at);
+        match keep {
+            SpanEnd::Start => Self {
+                t1: at,
+                ends: (self.ends.0, p),
+                ..*self
+            },
+            SpanEnd::Stop => Self {
+                t0: at,
+                ends: (p, self.ends.1),
+                ..*self
+            },
+        }
+    }
+
     /// Whether the span has ends: `false` for [`Self::endless`].
     pub fn ended(&self) -> bool {
         self.ended

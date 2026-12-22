@@ -4017,6 +4017,7 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
         v_off: cross(image.v_off),
         v_sign: cross(image.v_sign),
         pole: None,
+        apex: projected::ApexEnds::of(&lifted_net, image.apex.stated),
     };
     let (lower, uncertified) = (certified_lower, uncertified_over);
     let knots = image.breaks.knots();
@@ -9204,12 +9205,13 @@ fn placement_terms<T: Decide>(
     }
     let (arm_u, arm_v) = chart_sup_arms_at(surface, &stored.chart_box(t0, t1));
     // A row read off a pole end is placed against the image derived off
-    // that same end, at the parameter the row stores.
-    let pole = match stored {
-        Pcurve::Projected(image) => image.pole(),
-        _ => None,
+    // that same end, at the parameter the row stores, and a row read off
+    // apex ends against the image derived off those same ends.
+    let ends = match stored {
+        Pcurve::Projected(image) => image.ends_read(),
+        _ => projected::EndsRead::Stated(SingularEnds::default()),
     };
-    let derived = chart_image(carrier, Some((t0, t1)), pole, surface, band)?;
+    let derived = chart_image(carrier, Some((t0, t1)), ends, surface, band)?;
     let at = stored.eval(t0);
     let past_half = |d: T, period: Option<Period<T>>| match period {
         Some(p) => (d.abs() - p.half()).max(T::zero()),
@@ -12356,7 +12358,13 @@ pub fn chart_pcurve<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Pcurve<T>, PcurveCertifyError> {
-    chart_image(carrier, None, None, surface, band)
+    chart_image(
+        carrier,
+        None,
+        projected::EndsRead::Stated(SingularEnds::default()),
+        surface,
+        band,
+    )
 }
 
 /// [`chart_pcurve`] for an edge over `[t0, t1]`: the same image for
@@ -12375,15 +12383,23 @@ pub fn chart_pcurve_over<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Pcurve<T>, PcurveCertifyError> {
-    chart_image(carrier, Some((t0, t1)), None, surface, band)
+    chart_image(
+        carrier,
+        Some((t0, t1)),
+        projected::EndsRead::Stated(SingularEnds::default()),
+        surface,
+        band,
+    )
 }
 
 /// [`chart_pcurve_over`] for an edge whose producer states which of its
 /// ends lie on the chart's singular set (`ends`, decided where the loop
 /// walk decides those ends' joints): a conic's projected image on a sphere
 /// reads its azimuth at a pole end off the reduced radial
-/// ([`projected::PoleEnd`], [`PoleEnd::stated`]). Every other image is
-/// [`chart_pcurve_over`]'s.
+/// ([`projected::PoleEnd`], [`PoleEnd::stated`]), and a spline carrier's
+/// on a cone at each end on the apex off its end span's reduced radial
+/// (`projected`'s module docs, "An end on the apex"). Every other image
+/// is [`chart_pcurve_over`]'s.
 ///
 /// # Errors
 ///
@@ -12399,7 +12415,7 @@ pub fn chart_pcurve_over_ends<T: Decide>(
     chart_image(
         carrier,
         Some((t0, t1)),
-        PoleEnd::stated(ends, (t0, t1)),
+        projected::EndsRead::Stated(ends),
         surface,
         band,
     )
@@ -12408,7 +12424,7 @@ pub fn chart_pcurve_over_ends<T: Decide>(
 fn chart_image<T: Decide>(
     carrier: &Curve3<T>,
     span: Option<(T, T)>,
-    pole: Option<PoleEnd<T>>,
+    ends: projected::EndsRead<T>,
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Pcurve<T>, PcurveCertifyError> {
@@ -12443,7 +12459,7 @@ fn chart_image<T: Decide>(
                 ),
             );
         }
-        return projected::project(carrier, span, surface, band)
+        return projected::project_ending(carrier, span, ends, surface, band)
             .map(|image| Pcurve::Projected(Box::new(image)))
             .map_err(|refused| {
                 general_lane_refusal(refused, LaneImage::Projected, carrier, surface)
@@ -12459,7 +12475,7 @@ fn chart_image<T: Decide>(
         // with the class reading's cause where it was in band.
         Err(Underived::General { shown, undecided }) => match undecided {
             _ if projected::has_lane(carrier, surface) => {
-                projected::project_ending(carrier, span, pole, surface, band)
+                projected::project_ending(carrier, span, ends, surface, band)
                     .map(|image| Pcurve::Projected(Box::new(image)))
                     .map_err(|refused| {
                         general_lane_refusal(refused, LaneImage::Projected, carrier, surface)
@@ -16260,6 +16276,9 @@ mod analytic_image_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod analytic_net_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod apex_end_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod bisected_reads_rows;

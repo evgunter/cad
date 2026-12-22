@@ -149,9 +149,7 @@
 
 use geom::Surface;
 use geom_brep::ssi::ChartAxis;
-use geom_core::k_stats::{
-    AttemptEnd, Ended, Magnitude, decide_magnitude, read_in_turn_after, unlogged,
-};
+use geom_core::k_stats::{AttemptEnd, Ended, Magnitude, decide_magnitude, read_in_turn_after};
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Indeterminate, InfSpeed, Margin, Point2, Sign, Vec2,
@@ -2684,8 +2682,10 @@ struct FaceUv<T: Decide> {
     outer: Vec<Point2<T>>,
     /// Where the outer loop is a rectangle of the chart, four edges
     /// alternately on a row and on a column of it, the first edge (0 or 1)
-    /// on a row. Read off the edges' image kinds
-    /// ([`held_axis`]), so it is one structure at every scalar.
+    /// on a row. Read off the edges' image kinds ([`held_axis`]), never
+    /// off the corners' values. One kind is told by a value: a harmonic
+    /// image that winds is a row only where its linear term is exactly
+    /// zero, so an enclosure of zero with width reads `None` there.
     first_row: Option<usize>,
     rings: Vec<Vec<Point2<T>>>,
 }
@@ -3371,16 +3371,13 @@ impl<T: Decide + Bounds> ScaledFace<T> {
 /// # Which rotations are read
 ///
 /// This reading is for near copies, two trims the region walk cannot
-/// serve because they share their boundary. A rotation is passed over at
-/// the first pair of matched vertices not decided one point, and the walk
-/// and the witness read the pair: a choice of which reading to try (ledger
-/// row F58), not a reading of the pair, so an undecided distance leaves
-/// nothing on the record. The width of a rotation read to its end is a
-/// reading, and in band it ends the attempt undecided.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: a choice of which reading to try, which no answer rests on (ledger row F58): an undecided distance passes the rotation over"
-)]
+/// serve because they share their boundary. A rotation is read where every
+/// matched pair of vertices is decided one point (`chart_region_match`).
+/// A pair decided apart says nothing of the area, and the rotation is left
+/// unread. **An undecided distance ends the attempt undecided**, as an
+/// undecided width does: at some point of the box the match may be read,
+/// so where nothing after it answers either, the pair's refusal is an
+/// escalation, in the log and in its type.
 fn matched_area<T: Decide>(
     a: &ScaledFace<T>,
     b: &ScaledFace<T>,
@@ -3388,6 +3385,10 @@ fn matched_area<T: Decide>(
     same_face: bool,
     band: Band,
 ) -> Result<Sign, Ended<Option<Box<ChartRegionError>>>> {
+    let undecided = |diag| Ended {
+        ending: AttemptEnd::Undecided(diag),
+        report: Some(Box::new(ChartRegionError::Escalated(diag))),
+    };
     let n = a.outer.len();
     let half = T::one() / (T::one() + T::one());
     let perimeter = (a.outer_p + b.outer_p) * half;
@@ -3399,24 +3400,21 @@ fn matched_area<T: Decide>(
     let mut gap = T::zero();
     for i in 0..n {
         let apart = (a.outer[i] - b.outer[(i + shift) % n]).norm();
-        let one_point = unlogged("F58", || {
-            decide_magnitude("chart_region_match_route", Margin::of(apart), band)
-        });
-        if one_point != Ok(Magnitude::Zero) {
-            return Err(Ended {
-                ending: AttemptEnd::Unread,
-                report: None,
-            });
+        match decide_magnitude("chart_region_match", Margin::of(apart), band) {
+            Ok(Magnitude::Zero) => gap = gap.max(apart),
+            Ok(Magnitude::Positive) => {
+                return Err(Ended {
+                    ending: AttemptEnd::Unread,
+                    report: None,
+                });
+            }
+            Err(diag) => return Err(undecided(diag)),
         }
-        gap = gap.max(apart);
     }
     let width = Margin::over_lever(net_2a - gap * perimeter, tot_p);
     decide_positive("chart_region_area", width, band)
         .map(|()| Sign::Positive)
-        .map_err(|diag| Ended {
-            ending: AttemptEnd::Undecided(diag),
-            report: Some(Box::new(ChartRegionError::Escalated(diag))),
-        })
+        .map_err(undecided)
 }
 
 /// The trilean 2-D point-in-polygon verdict — [`crate::ray_walk`]'s
@@ -7261,8 +7259,8 @@ mod lane_rows {
     /// **A flush pair that is answered leaves no escalation**, so a leaf
     /// certifies on it. Two tops from one edge, the second longer by `g`:
     /// over boxes of `g` that hold zero and at an `f64` `g` in band, each
-    /// logs what the pair a millimetre apart does. Red where an undecided
-    /// match is a reading of the pair and the witness answers past it.
+    /// logs what the pair a millimetre apart does. Red where the witness is
+    /// read outside the pair's one question, past an undecided match.
     #[test]
     fn a_flush_pair_that_is_answered_certifies_over_a_box() {
         // bounds: chart-region — the door under test, at its own bound
@@ -7313,17 +7311,92 @@ mod lane_rows {
         assert_eq!(escalated, Vec::<Option<&str>>::new(), "{log:?}");
     }
 
+    /// **A match no reading settles is an escalation, in the log and in the
+    /// refusal's type.** Two tops from one edge, the second longer by `g`,
+    /// on carriers in band, so no interior witness is read. At `g = 0` the
+    /// match answers; over a box of `g` from there, and at an `f64` `g` in
+    /// band, the match is undecided and the walk stops at the boundary the
+    /// two share. Red where an undecided match is passed over in silence:
+    /// the box refuses `TouchingBoundary`, with nothing recorded.
+    #[test]
+    fn a_match_no_reading_settles_is_refused_as_an_escalation() {
+        // bounds: chart-region — the door under test, at its own bound
+        fn flush<T: crate::props::AtRestPolicy + geom_brep::ScalarLanes + CertifiedBounds>(
+            end: T,
+        ) -> Asked {
+            asked_on(
+                &top(T::zero(), T::one()),
+                &top(T::zero(), end),
+                CarrierPremise::InBand,
+            )
+        }
+        assert_eq!(flush(1.0_f64).0, Ok(ChartOverlap::PositiveArea));
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        for (what, (got, log, escalated)) in [
+            ("f64, in band", flush(1.0 + 3.0 * zero)),
+            (
+                "over a box",
+                symbolically(|| flush(over("lane_rows_unmatched", 1.0, 1.0 + 2e-3))),
+            ),
+        ] {
+            let refused = got.unwrap_err();
+            // `Margin` is the class the census reads as `CensusEscalated`.
+            assert!(
+                matches!(refused.refusal(), Ok(geom_core::ladder::Refusal::Margin(_))),
+                "{what}: {refused:?}"
+            );
+            assert_eq!(escalated, [Some("chart_region_shared")], "{what}: {log:?}");
+        }
+    }
+
     /// The wall of a unit cylinder over the azimuths `u`.
     fn wall<T: crate::props::AtRestPolicy>(u: (f64, f64)) -> (Body<T>, FaceKey) {
+        wall_over(u, (0.0, 1.0))
+    }
+
+    /// The wall of a unit cylinder over the azimuths `u` and heights `v`.
+    fn wall_over<T: crate::props::AtRestPolicy>(
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> (Body<T>, FaceKey) {
         let mut body = Body::<T>::new();
-        let face = cyl_wall_sheet(
-            &mut body,
-            CylFrame::canonical(1.0),
-            u,
-            (0.0, 1.0),
-            Tol::witness(),
-        );
+        let face = cyl_wall_sheet(&mut body, CylFrame::canonical(1.0), u, v, Tol::witness());
         (body, face)
+    }
+
+    /// Two whole turns of one wall, the second seamed at `seam` and the
+    /// longer, share the area of their heights' overlap and log alike at
+    /// every scalar.
+    fn whole_turns_overlap(seam: f64) {
+        let turn = core::f64::consts::TAU;
+        macro_rules! pair {
+            ($t:ty) => {
+                asked_on(
+                    &wall::<$t>((0.0, turn)),
+                    &wall_over::<$t>((seam, seam + turn), (0.3, 1.5)),
+                    CarrierPremise::Decided,
+                )
+            };
+        }
+        let at_f64 = pair!(f64);
+        assert_eq!(at_f64.0, Ok(ChartOverlap::PositiveArea));
+        assert_eq!(at_f64, pair!(Interval), "at Interval");
+        let symbolic = symbolically(|| pair!(Sym<Interval>));
+        assert_eq!(at_f64, symbolic, "at Sym<Interval>");
+    }
+
+    /// Red where a whole turn is read off corners that are points, which
+    /// refuses the pair as a shared boundary.
+    #[test]
+    fn a_whole_turn_overlaps_a_longer_one_from_its_seam() {
+        whole_turns_overlap(0.0);
+    }
+
+    /// Red where a whole turn is read off corners that are points, which
+    /// refuses the pair at its seams.
+    #[test]
+    fn two_whole_turns_seamed_apart_overlap() {
+        whole_turns_overlap(1.0);
     }
 
     /// Two copies of one cylinder wall go to the cylinder enclosure and log
