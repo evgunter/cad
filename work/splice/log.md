@@ -2713,6 +2713,7 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
 - **Filed:** `a-joined-runs-boundary-meeting-is-not-read-as-its-event` (P2, design; the needle's A-first cells and four unit rows refuse typed until it lands), `the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross` (P3), CENSUSREAD's `census-point-touch-re-places-a-joined-touch-by-its-chord`; `the-line-patch-arms-binomial-weights-pass-2-53-on-a-high-degree-patch` (P3, from PR 9673).
 - **Coupled:** SCALAR's `scalar/a-recorded-end-reads-its-run` rewrites `classify::edge_roots` around `window_at_an_end`, which this deletes; its row carries a note.
 
+2026-12-21 — **`[ev]` PR 9733**: the gap-band half of P0 `an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out`. Two designers (draw on `analysis/design-fork/splice-gap-band-end`, reports there), two reconciliation rounds, agreed: an end the band reads in its gap owns no meeting and is owed a meeting that holds it or lies within the escalation width of it, else it escalates; a run with a point in the gap joins neither way. One question to Ev: refuse, or report the inside meeting with the end off the face. The unit (the fold goes, every run read three ways, an end-first pass in `cross`, the oracle flips) is built after the answer. Off the question, from round 2: a live silent answer on main, a root just past the stop with the start 3ε off and read by no run (a meeting at the stop, the start silently off the face); it is this unit's to cure. Disclosed in the PR: about 5,700 newly refusing answers on the 182,160-arc end battery (the implementing lane's count for the run change, not re-run).
 2026-12-22 19:17Z: **a note from SCALAR** (shared ground: `curve_face/composite/walk.rs`).
 - SCALAR's recorded-end unit stopped on main: PR 9688 removed `window_at_an_end`, and the route through `edge_roots` was the reader deciding by the vertex's record.
 - It is re-scoped onto your ground. The branch is `scalar/a-recorded-end-is-crosss-meeting`, from main, for SCALAR P1 `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run`.
@@ -2722,3 +2723,5 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
   - your 9688 sentence: what an end owns is `cross`'s answer.
 - **Not touched:** an end the band reads in its gap, the question of your `[ev]` PR 9733. The lane is told to stop if its change would decide one.
 - The PR will announce the seam.
+
+2026-12-22 — **Ev answered `[ev]` PR 9733: refuse** ("yes, this is good", 2026-12-22T20:03Z). The C5 sentence lands with it; the design-fork row carries the decision and the label mapping. The gap-band unit is dispatched next.

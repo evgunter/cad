@@ -33,6 +33,7 @@ use geom::{
     Along, Projection2, Projection3, ProjectionRun2, ProjectionRun3, ProjectionStop,
     SurfaceProjection, SurfaceProjectionRun,
 };
+use geom_core::decision::Names;
 use geom_core::{Band, Decide, Margin, Sign};
 
 /// A run's best iterate as the door reads it: its distance and its
@@ -145,8 +146,8 @@ enum Reading {
 }
 
 /// `value` read at `band`, under `row`: the one decision this door takes.
-fn reading<T: Decide>(row: &'static str, value: T, band: Band) -> Reading {
-    match crate::dihedral::decide_reported(row, Margin::of(value), band) {
+fn reading<T: Decide, N: Names>(row: N, value: T, band: Band) -> Reading {
+    match crate::dihedral::decide_reported(row, Margin::of(value), band).map_err(N::erase) {
         Ok(decided) => Reading::Decides(decided.sign),
         Err(cause) if cause.margin.is_invalid() => Reading::Unreadable,
         Err(_) => Reading::InBand,
@@ -154,12 +155,12 @@ fn reading<T: Decide>(row: &'static str, value: T, band: Band) -> Reading {
 }
 
 /// Whether `value` decides with a sign in `signs` at `band`, under `row`.
-fn reads<T: Decide>(row: &'static str, value: T, band: Band, signs: &[Sign]) -> bool {
+fn reads<T: Decide>(row: impl Names, value: T, band: Band, signs: &[Sign]) -> bool {
     matches!(reading(row, value, band), Reading::Decides(sign) if signs.contains(&sign))
 }
 
 /// Whether `distance` decides within the band's zero, under `row`.
-pub(crate) fn stopped_within<T: Decide>(row: &'static str, distance: T, band: Band) -> bool {
+pub(crate) fn stopped_within<T: Decide>(row: impl Names, distance: T, band: Band) -> bool {
     reads(row, distance, band, &[Sign::Zero])
 }
 
@@ -167,7 +168,7 @@ pub(crate) fn stopped_within<T: Decide>(row: &'static str, distance: T, band: Ba
 /// decides zero, which bounds every residual along it (`|r_tan| ≤ |r|`,
 /// whatever a vanishing speed makes of the quotient), or else every
 /// along-residual reads as a foot's.
-fn stationary<I: Iterate>(iterate: &I, band: Band, row: &'static str) -> bool {
+fn stationary<I: Iterate>(iterate: &I, band: Band, row: impl Names) -> bool {
     stopped_within(row, *iterate.distance(), band)
         || iterate.along().iter().all(|along| match along {
             Along::Free(r) => reads(row, *r, band, &[Sign::Zero]),
@@ -183,7 +184,7 @@ fn stationary<I: Iterate>(iterate: &I, band: Band, row: &'static str) -> bool {
 ///
 /// `run` itself, its own refusal, where it held no iterate or its best
 /// iterate does not read as a foot.
-pub fn foot<R: Run>(run: R, band: Band, row: &'static str) -> Result<Foot<R::Iterate>, R>
+pub fn foot<R: Run>(run: R, band: Band, row: impl Names) -> Result<Foot<R::Iterate>, R>
 where
     R::Iterate: Clone,
 {
@@ -200,7 +201,7 @@ where
 /// end's fall decides zero or negative (out of the domain) or is a number
 /// inside the band. A fall that decides positive (into the domain), or
 /// that the band cannot read at all (a `NaN`), refuses.
-fn pressed<I: Iterate>(iterate: &I, band: Band, row: &'static str) -> bool {
+fn pressed<I: Iterate>(iterate: &I, band: Band, row: impl Names) -> bool {
     let along = iterate.along();
     along.iter().any(|along| matches!(along, Along::Edge(_)))
         && along.iter().all(|along| match along {
@@ -226,7 +227,7 @@ fn pressed<I: Iterate>(iterate: &I, band: Band, row: &'static str) -> bool {
 /// # Errors
 ///
 /// As [`foot`].
-pub fn foot_pressed<R: Run>(run: R, band: Band, row: &'static str) -> Result<Foot<R::Iterate>, R>
+pub fn foot_pressed<R: Run>(run: R, band: Band, row: impl Names) -> Result<Foot<R::Iterate>, R>
 where
     R::Iterate: Clone,
 {
@@ -243,7 +244,7 @@ where
 ///
 /// `run` itself where it held no iterate, or its best iterate does not
 /// read as a foot, or its distance does not decide zero.
-pub fn foot_on<R: Run>(run: R, band: Band, row: &'static str) -> Result<FootOn<R::Iterate>, R>
+pub fn foot_on<R: Run>(run: R, band: Band, row: impl Names) -> Result<FootOn<R::Iterate>, R>
 where
     R::Iterate: Clone,
 {
