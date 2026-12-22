@@ -43,7 +43,9 @@
 //! **The end rule** ([`Span::place_root`], C5's curve × face clause,
 //! `crates/geom-brep/README.md`), the one statement of what an end owns,
 //! which every reading of a point or a root against an end reads
-//! (`end_rule`):
+//! (`end_rule`). A reader that also holds the end's vertex reads what
+//! the vertex stands on by its own rows, and checks the two against each
+//! other ([`crate::curve_face::ends_agree`]); neither decides the other:
 //!
 //! - a point whose chord to an end's point decides zero is at that end;
 //! - a root joined to an end by a run of the carrier everywhere decided
@@ -592,6 +594,25 @@ impl<'a, T: Decide> Span<'a, T> {
             SpanEnd::Stop => (self.ends.0, point),
         };
         Self { ends, ..self }
+    }
+
+    /// **The part of the span from its `keep` end to its parameter `at`**:
+    /// the kept end's point as the span names it, the cut's the carrier's
+    /// own, the rate bounds the span's.
+    pub(super) fn cut(&self, keep: SpanEnd, at: T) -> Self {
+        let p = self.carrier.eval(at);
+        match keep {
+            SpanEnd::Start => Self {
+                t1: at,
+                ends: (self.ends.0, p),
+                ..*self
+            },
+            SpanEnd::Stop => Self {
+                t0: at,
+                ends: (p, self.ends.1),
+                ..*self
+            },
+        }
     }
 
     /// Whether the span has ends: `false` for [`Self::endless`].

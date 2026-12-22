@@ -46,3 +46,18 @@ reference the shell shares (so it cancels over a closed shell), or
 read the axial component of `va` as the boundary's own rather than
 about the slid point. `cylinder_face`'s doc states the dependence
 until then. (boxfinish/place-node lane)
+
+## 2026-12-21: measured on the two-parameter plate, and not its stop
+
+BOXFINISH's `boxfinish/plate-past-the-junction` (PR 9719) measured the
+place term where it was suspected to stop the plate. The plate was run
+with the switch's box arm off, at the leaf `hole_r ∈ [0.17, 0.25]`,
+`depth ∈ [0.34, 0.42]`, through check 7's interval re-derivation. Each
+half cylinder's flux reads 1.18 wide. Its `δ·(â·va)` is `±0.014`: the
+slid `o_z ∈ [−0.27, −0.11]` times `va_z` read `±0.053`, where the truth
+is 0. That is 0.06 of the shell's 19.56 of flux width, or 0.3 %. The
+cylinder's own width is `va`'s radial part (read `[−0.22, 0.59]`, truth
+`2Rd ∈ [0.116, 0.21]`) and its chart area (read `[−3.96, 1.57]`,
+truth `−πd`). The planes carry 17.2 of the 19.56. So this row does not
+hold the plate. Its dependence on the place stands as filed.
+(boxfinish/plate-past-the-junction lane)

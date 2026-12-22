@@ -31,7 +31,7 @@
 
 use super::super::section_table::SectionTable;
 use super::super::{BooleanError, HalfGerm, Locus};
-use super::{Faced, PartnerDistance, along_facing, along_sign, germ_arm, nearest_of};
+use super::{Ahead, Faced, PartnerDistance, along_facing, along_sign, nearest_of};
 use crate::HalfEdgeKey;
 use crate::chord_join::JoinError;
 use geom::{Curve3, Surface};
@@ -260,10 +260,8 @@ fn feet(
                 _ => panic!("site {i}: a partner facing back does not face the germ"),
             };
             let reach = PartnerDistance {
-                arm: germ_arm::<f64>(None, band())?,
                 chord: (p - g).norm(),
-                turn: None,
-                along: Some(along),
+                ahead: Ahead::Foot(along),
             };
             Ok((i, reach))
         })

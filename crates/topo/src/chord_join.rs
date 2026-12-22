@@ -1825,7 +1825,7 @@ pub(crate) struct WallReach<T: geom_core::Real> {
 /// this function's question rather than the caller's. A pair with no
 /// arm — every curved×curved pair, today — refuses typed here, which
 /// is the same discipline the germ-pair frame dispatch keeps
-/// (`boolean::join::pair_section_frame`): a missing arm is never a
+/// (`boolean::join::pair_section_straight`): a missing arm is never a
 /// straight chord.
 ///
 /// The sphere lane (M5 S13) classifies through `plane_sphere_section`

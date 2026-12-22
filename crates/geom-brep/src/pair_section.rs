@@ -766,8 +766,10 @@ pub struct SectionNode<T: Real> {
     /// a sector it holds, it is read as a smooth pair's is, by the
     /// residual's sign: the cone where the partner runs inside the cone's
     /// solid on sector 0, the partner otherwise. `topo`'s vertex faces
-    /// (`vtxfac`, `above_in`) decide on it, and no cone pair reaches them
-    /// yet.
+    /// (`vtxfac`, `above_in`) decide on it: an equal cylinder pair's node
+    /// and a cone pair's crossing tangency, where the value decided it
+    /// (`ruling_crossing_side`); no apex node reaches them, and the
+    /// apex's is a label no reader decides on.
     pub above: PairSide,
 }
 
@@ -1185,10 +1187,13 @@ pub struct SectionComponent<T: Real> {
     pub pad: f64,
     /// Its carrier.
     pub carrier: ClassCarrier<T>,
-    /// **Its two cut ends**, where the ruling sweep cut it open: the
-    /// certified roots where it crosses the boundary of the ball the
-    /// march ends at, each the end of exactly one marched branch, the
-    /// same one ([`PairSection::carry`]).
+    /// **Its two cut ends**, where the ruling sweep cut it open: where it
+    /// crosses the boundary of the ball the march ends at, each a point
+    /// of the section in the cell of the ruling angle that isolates that
+    /// crossing, within the band's escalation edge of the boundary (and
+    /// its reading's own width), not guaranteed within its zero; each the
+    /// end of exactly one marched branch, the same one, read within the
+    /// branch's pad ([`PairSection::carry`]).
     pub cut_ends: Option<[Point3<T>; 2]>,
 }
 
@@ -2526,25 +2531,10 @@ impl<T: Decide> PairSection<T> {
             .iter()
             .zip(slot)
             .map(|(c, fitted)| match (&c.carrier, fitted) {
-                (ClassCarrier::Closed(curve), _) => {
-                    let Some(turn) = curve.period() else {
-                        return Err(CarryError::Desync(
-                            "a component the classification closes on a carrier that does not repeat",
-                        ));
-                    };
-                    Ok(CarriedComponent {
-                    carrier: curve.clone(),
-                    span: (T::zero(), turn.length()),
-                    shape: ComponentShape::Loop,
-                    certificate: None,
-                    winds: c.winds,
-                    pad: 0.0,
-                    reach: 0.0,
-                    witness: curve.eval(turn.half()),
-                    boxes: Vec::new(),
-                    runs: Vec::new(),
-                })
-                }
+                (ClassCarrier::Closed(curve), _) => CarriedComponent::closed_loop(curve, c.winds)
+                    .ok_or(CarryError::Desync(
+                        "a component the classification closes on a carrier that does not repeat",
+                    )),
                 (ClassCarrier::Span { curve, span }, _) => Ok(CarriedComponent {
                     carrier: curve.clone(),
                     span: *span,
@@ -4025,6 +4015,30 @@ impl TubeRun {
 }
 
 impl<T: Decide> CarriedComponent<T> {
+    /// **A closed form's loop: the whole of `curve`**, one period of it
+    /// from parameter zero, read by its closed-form foot (no pad, no
+    /// pieces, no certificate), winding about each surface as `winds`
+    /// says. `None` where `curve` does not repeat. The classification's
+    /// closed components are these; so is a closed conic a reader orders
+    /// sites along by foot parameter with no section behind it (`topo`'s
+    /// join, a germ along a conic edge).
+    #[must_use]
+    pub fn closed_loop(curve: &Curve3<T>, winds: [bool; 2]) -> Option<Self> {
+        let turn = curve.period()?;
+        Some(CarriedComponent {
+            carrier: curve.clone(),
+            span: (T::zero(), turn.length()),
+            shape: ComponentShape::Loop,
+            certificate: None,
+            winds,
+            pad: 0.0,
+            reach: 0.0,
+            witness: curve.eval(turn.half()),
+            boxes: Vec::new(),
+            runs: Vec::new(),
+        })
+    }
+
     /// Whether it is a loop.
     #[must_use]
     pub fn closed(&self) -> bool {
