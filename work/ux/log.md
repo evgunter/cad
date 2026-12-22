@@ -3114,3 +3114,18 @@ run, add it to the body, end the turn.
 out for review** at dfbd497ab2, its body rewritten from the lane's report. The
 lane found one red of its own (`viewer-rosters.sh`) and fixes it while the
 review runs, with two tests it had named as missing.
+
+**22:53Z. 9815's review adjudicated.** One click goes to one tool over all 110
+pairs of tools, and nothing held is lost without being said. The other half,
+"a creation selects what it made", did harm in three places, and one was a
+MAJOR: adding a part dropped an unfinished outline, because the program's own
+selection closed its editor. Two rules follow, and they hold for anything the
+program selects by itself:
+
+- A selection the program makes never drops work a person has not finished.
+- Undo takes back the whole press, its selection included; redo puts it back.
+
+Also ruled: a selection that stands in no space is read as nothing selected
+when a datum asks where it goes, so New plane works after an assertion. A
+number typed on a focused field's first frame is kept; it was dropped because
+"open this field with its text selected" was written twice.
