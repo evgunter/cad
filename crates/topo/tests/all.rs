@@ -196,6 +196,8 @@ mod edge_meeting_ray_probes;
 mod euler_site_pcurve_rows;
 #[path = "every_measurement_name_takes_a_finished_body.rs"]
 mod every_measurement_name_takes_a_finished_body;
+#[path = "face_pair_door_classes.rs"]
+mod face_pair_door_classes;
 #[path = "fused_into_live_cells.rs"]
 mod fused_into_live_cells;
 #[path = "gate_reads_coincident_wedges.rs"]

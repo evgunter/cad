@@ -133,7 +133,9 @@ fn bicylinder(flip: bool) -> Body<f64> {
 /// the closed form `16r³/3`. Minted the other way round it is the same
 /// complex inside out, which the gate refuses at each of its four lunes:
 /// each one's loops, read through the rotational lane, say the material
-/// is on the side its bit does not.
+/// is on the side its bit does not; and the merge's reading of each pair
+/// of lunes refuses where a point placed inside a lune stands off the
+/// lune's own cover (its sense and its loop disagree).
 #[test]
 fn the_bicylinder_built_by_hand_is_a_finished_body() {
     let tol = Tol::witness();
@@ -161,7 +163,6 @@ fn the_bicylinder_built_by_hand_is_a_finished_body() {
         })
         .collect::<Result<_, _>>()
         .unwrap_or_else(|e| panic!("inside out, every refusal names a lune: {e}"));
-    eprintln!("RBICYL {errs:?}");
     assert_eq!(inverted.len(), 4, "inside out, each lune refused: {errs:?}");
 }
 
@@ -223,7 +224,7 @@ fn both_pieces_of_the_subtraction_as_one_body() {
 /// cylinders, so no point the boundary places stands off the other
 /// carrier and the boundary's claims leave the pair in band. The point
 /// of the first lune's carrier the placement door decides inside it
-/// ([`crate::face_reach::face_inside`]) stands past the band from the
+/// ([`crate::face_reach::face_region_inside`]) stands past the band from the
 /// other cylinder, and the door answers two carriers there, at a point
 /// that is no boundary point.
 #[test]
@@ -285,6 +286,15 @@ fn a_lune_knows_points_inside_it_on_its_carrier_and_none_off_it() {
         );
         for &(q, how) in &inside {
             assert_ne!(how, geom_brep::Placed::PlaneTrim, "a lune is curved");
+            // By a reader of the row's own: a point of the bicylinder
+            // (A ∩ B, A about z and B about y) lies within both, and on
+            // the wall of one.
+            let (ra, rb) = (q.x.hypot(q.y), q.x.hypot(q.z));
+            assert!(ra <= 1.0 + 1e-9 && rb <= 1.0 + 1e-9, "{q:?}: {ra} {rb}");
+            assert!(
+                (ra - 1.0).abs() < 1e-9 || (rb - 1.0).abs() < 1e-9,
+                "on a wall: {q:?}"
+            );
             for d in [1e-3, 0.1, 0.5] {
                 let off = Point3::new(q.x * (1.0 + d), q.y * (1.0 + d), q.z * (1.0 + d));
                 assert!(
@@ -315,6 +325,127 @@ fn a_sphere_cap_knows_a_step_in_from_each_rim_edge_put_on_the_sphere() {
     );
     for &(q, how) in &inside {
         assert!(q.z < 0.5, "inside the cap is below its rim: {q:?}");
+        // By a reader of the row's own: on the unit sphere.
+        assert!(
+            ((q - Point3::origin()).norm() - 1.0).abs() < 1e-9,
+            "on the sphere: {q:?}"
+        );
         assert_ne!(how, geom_brep::Placed::PlaneTrim, "a cap is curved");
+    }
+}
+
+// Every point minted inside a face lies in it, checked by a membership
+// test of the row's own, not the placement door.
+
+/// The band the inside rows read at.
+fn inside_band() -> geom_core::Band {
+    geom_core::Band::linear(Tol::witness()).unwrap()
+}
+
+/// Ray-casting point-in-polygon, the row's own reader.
+fn in_polygon(poly: &[(f64, f64)], x: f64, y: f64) -> bool {
+    let mut inside = false;
+    for i in 0..poly.len() {
+        let (x1, y1) = poly[i];
+        let (x2, y2) = poly[(i + 1) % poly.len()];
+        if (y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// The prism over `profile`'s top: every point minted inside it is on
+/// its plane and inside the profile, by [`in_polygon`]; at least one is.
+fn top_inside_lies_in_it(profile: &[(f64, f64)]) {
+    let tol = Tol::witness();
+    let body = crate::test_support_fixtures::prism::<f64>(profile, 1.0, tol).body;
+    let body = crate::test_support::finished("prism", body, tol);
+    let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+    let inside = crate::face_reach::inside_points_of(&body, top, inside_band());
+    assert!(!inside.is_empty(), "a point is known inside {profile:?}");
+    for &(q, _) in &inside {
+        assert!((q.z - 1.0).abs() < 1e-12, "{q:?}");
+        assert!(in_polygon(profile, q.x, q.y), "minted outside the face: {q:?}");
+    }
+}
+
+/// **A point minted inside a plane face that is not convex lies in it.**
+/// An L, whose window's middle is its reflex vertex; a U, whose window's
+/// middle is in the notch; a comb, whose steps across edges land across
+/// a narrow gap.
+#[test]
+fn points_inside_plane_faces_that_are_not_convex_lie_in_them() {
+    top_inside_lies_in_it(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)]);
+    top_inside_lies_in_it(&[
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 3.0),
+        (2.0, 3.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 3.0),
+        (0.0, 3.0),
+    ]);
+    top_inside_lies_in_it(&[
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 2.0),
+        (3.0, 2.0),
+        (3.0, 0.05),
+        (2.95, 0.05),
+        (2.95, 2.0),
+        (0.0, 2.0),
+    ]);
+}
+
+/// **A point minted inside a holed top lies on the top and not in its
+/// hole.**
+#[test]
+fn points_inside_a_holed_top_avoid_the_hole() {
+    let tol = Tol::witness();
+    let body = crate::test_support_fixtures::holed_block::<f64>(3.0, &[1.5], tol);
+    let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+    let inside = crate::face_reach::inside_points_of(&body, top, inside_band());
+    assert!(!inside.is_empty(), "a point is known inside the holed top");
+    for &(q, _) in &inside {
+        assert!((q.z - 2.0).abs() < 1e-12, "{q:?}");
+        assert!((0.0..=3.0).contains(&q.x) && (0.0..=2.0).contains(&q.y), "{q:?}");
+        assert!(
+            !((1.0..=2.0).contains(&q.x) && (0.5..=1.5).contains(&q.y)),
+            "minted in the hole: {q:?}"
+        );
+    }
+}
+
+/// **A point minted inside a cylinder wall lies on it, across the seam
+/// too.** Walls over `u ∈ (−0.3, 0.3)` (across the seam), `(0.2, 6.0)`
+/// (almost a turn) and `(−3, 3)`, each sheet sided by its loop: every
+/// point is on the unit cylinder, inside the wall's height and inside its
+/// span of `u`, read by the row's own angle.
+#[test]
+fn points_inside_a_wall_across_the_seam_lie_in_it() {
+    let tol = Tol::witness();
+    for (u0, u1) in [(-0.3, 0.3), (0.2, 6.0), (-3.0, 3.0)] {
+        let mut a = crate::Body::<f64>::new();
+        let fa = crate::test_support_fixtures::cyl_wall_sheet(
+            &mut a,
+            crate::test_support_fixtures::CylFrame::canonical(1.0),
+            (u0, u1),
+            (-0.5, 0.5),
+            tol,
+        );
+        crate::test_support_fixtures::set_sheet_sense(&mut a, fa, geom_brep::FaceSense::ALONG, tol);
+        let inside = crate::face_reach::inside_points_of(&a, fa, inside_band());
+        assert!(!inside.is_empty(), "a point is known inside the wall over ({u0}, {u1})");
+        for &(q, _) in &inside {
+            let mut u = q.y.atan2(q.x);
+            if u < u0 - 1e-12 {
+                u += core::f64::consts::TAU;
+            }
+            assert!((q.x.hypot(q.y) - 1.0).abs() < 1e-9, "{q:?}");
+            assert!((-0.5..=0.5).contains(&q.z), "{q:?}");
+            assert!(u >= u0 - 1e-12 && u <= u1 + 1e-12, "minted off the wall: {q:?} at u {u}");
+        }
     }
 }

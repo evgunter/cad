@@ -2461,8 +2461,8 @@ enum OneCarrier {
     },
     /// Definitely two carriers.
     Distinct,
-    /// No reading: the ladder's escalation where there is one, or a pair
-    /// the ladder has no description or extent for (`None`).
+    /// No reading: the face-pair door's refusal where there is one, or a
+    /// pair the door has no description or extent for (`None`).
     Unread(Option<Indeterminate>),
 }
 
@@ -26878,5 +26878,159 @@ mod edges_meet_rows {
                 "the boolean's door spells no lane: {lane}"
             );
         }
+    }
+}
+
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod in_band_readers {
+    //! **The census's three readers of the face-pair door, on a pair
+    //! tilted in band and on an unread one** (the door's input to them
+    //! moved: a pair tilted in band arrived escalated and arrives
+    //! undecided, its orientation decided). The tilted pair is two
+    //! half-turn cylinder walls of length 1 in one body, the second's
+    //! axis turned `14·ε` about `y`, each sheet sided by its loop; the
+    //! unread pair is the kissing-cylinder pillow, whose zero-area faces
+    //! hold no point inside (`tier3_tests`' `kissing_cylinder_pillow`).
+    use super::*;
+    use crate::entity::FaceKey;
+    use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed, set_sheet_sense};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The two walls, the second turned `k·ε`.
+    fn walls(k: f64) -> (Body<f64>, FaceKey, FaceKey) {
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let half = (-0.5, 0.5);
+        let (w1, _) =
+            cyl_wall_sheet_keyed(&mut body, CylFrame::canonical(1.0), CylKey::Bare, half, half, tol);
+        let theta = k * band().zero();
+        let (w2, _) =
+            cyl_wall_sheet_keyed(&mut body, CylFrame::tilted(1.0, theta), CylKey::Bare, half, half, tol);
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        set_sheet_sense(&mut body, w1, geom_brep::FaceSense::ALONG, tol);
+        set_sheet_sense(&mut body, w2, !geom_brep::FaceSense::ALONG, tol);
+        (body, w1, w2)
+    }
+
+    /// The pillow in band: radius 1 against `1/(1 − 24·ε)`.
+    fn pillow() -> (Body<f64>, FaceKey, FaceKey) {
+        let eps = band().zero();
+        let (body, [a, b], _) =
+            crate::tier3_tests::kissing_cylinder_pillow_body(Tol::witness(), 1.0 / (1.0 - 24.0 * eps));
+        (body, a, b)
+    }
+
+    /// The census of `body` with one face–face record on `(a, b)`.
+    fn census_with_record(body: &Body<f64>, a: FaceKey, b: FaceKey) -> Vec<ValidationError> {
+        let records: ContactRecords = [crate::Cited::new(
+            crate::Contact::of(crate::Cell::Face(a), crate::Cell::Face(b)).unwrap(),
+            crate::Cites::decided(0),
+        )]
+        .into_iter()
+        .collect();
+        census_and_certify(body, &records, band(), Tol::witness(), Some(RegionLane::certified()))
+    }
+
+    fn word(one: OneCarrier) -> String {
+        match one {
+            OneCarrier::Same { aligned } => format!("Same {{ aligned: {aligned} }}"),
+            OneCarrier::Distinct => "Distinct".into(),
+            OneCarrier::Unread(diag) => format!("Unread({})", diag.is_some()),
+        }
+    }
+
+    /// **`one_carrier` reads a pair in band, or unread, by its decided
+    /// orientation, and a pair two carriers apart as two.** Right for its
+    /// readers: no point of either face was read past the band, so
+    /// nothing shows two carriers, and its callers (the confirmed pairs'
+    /// contact, the crossing backing) reach it only for a pair the census
+    /// confirmed or a planar one. Red where an in-band pair reads as
+    /// unread or as two carriers, which turns a confirmed patch's area
+    /// contact into none.
+    #[test]
+    fn one_carrier_reads_in_band_and_unread_pairs_by_their_orientation() {
+        let (body, a, b) = walls(14.0);
+        assert_eq!(word(one_carrier(&body, a, b, band())), "Same { aligned: false }");
+        let (body, a, b) = walls(30.0);
+        assert_eq!(word(one_carrier(&body, a, b, band())), "Distinct");
+        let (body, a, b) = pillow();
+        let read = crate::boolean::carrier_pair_relation(&body, a, &body, b, band());
+        assert!(
+            matches!(
+                read,
+                Ok(Err(geom_brep::CarrierEqError::Undecided {
+                    coincidence: geom_brep::CoincidenceMeasure::Unread(_),
+                    ..
+                }))
+            ),
+            "the pillow's faces hold no point inside: {read:?}"
+        );
+        assert_eq!(word(one_carrier(&body, a, b, band())), "Same { aligned: false }");
+    }
+
+    /// **The face-pair arm escalates a recorded pair tilted in band,
+    /// quoting the door's reading.** Two curved faces the door leaves in
+    /// band, a point inside each known, go to the patch doors
+    /// (`confirm_patch`), whose `Rest` door escalates on the door's own
+    /// reading (`carrier_pair_every_point`): neither stale nor
+    /// contradicted. Right: a tolerance that reads the tilt decides it.
+    #[test]
+    fn a_recorded_pair_tilted_in_band_escalates_on_the_doors_reading() {
+        let (body, a, b) = walls(14.0);
+        let errors = census_with_record(&body, a, b);
+        assert!(
+            errors.iter().any(|e| matches!(
+                e,
+                ValidationError::CensusEscalated {
+                    cause: Indeterminate {
+                        predicate: Some("carrier_pair_every_point"),
+                        ..
+                    }
+                }
+            )),
+            "{errors:?}"
+        );
+        assert!(
+            !errors.iter().any(|e| matches!(
+                e,
+                ValidationError::StaleContactDeclaration { .. }
+                    | ValidationError::ContactContradicted { .. }
+            )),
+            "{errors:?}"
+        );
+    }
+
+    /// **The face-pair arm refuses a recorded unread pair as not
+    /// certifiable, unread: no escalation.** The pillow's two faces, in
+    /// band along their chord and holding no point inside, go to the
+    /// patch doors, whose `Rest` door says what it found (no point
+    /// inside either face) and refuses: the census carries it as the
+    /// pair's unsupported finding. Right: no tolerance moves a face
+    /// with no point inside, so an escalation would ask for a run that
+    /// decides nothing.
+    #[test]
+    fn a_recorded_unread_pair_is_not_certifiable_and_no_escalation() {
+        let (body, a, b) = pillow();
+        let errors = census_with_record(&body, a, b);
+        assert!(
+            errors.iter().any(|e| matches!(
+                e,
+                ValidationError::CensusUnsupported {
+                    subject: CensusSubject::FacePair(..),
+                    cause: CensusUnsupportedCause::ContactLane(
+                        crate::contact::ContactRefusal::NotCertifiable {
+                            what: crate::boolean::contact_verify::PAIR_INSIDE_UNREAD,
+                            reach: crate::contact::ContactReach::Unread,
+                        }
+                    ),
+                }
+            )),
+            "{errors:?}"
+        );
     }
 }

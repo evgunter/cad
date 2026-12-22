@@ -7,19 +7,37 @@ import os
 import subprocess
 import sys
 ROOT = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True).stdout.strip()
-F = {'claim': 'crates/geom-brep/src/claim.rs', 'verdict': 'crates/topo/src/boolean/carrier_pair/verdict.rs'}
+F = {
+    'claim': 'crates/geom-brep/src/claim.rs',
+    'verdict': 'crates/topo/src/boolean/carrier_pair/verdict.rs',
+    'face_reach': 'crates/topo/src/face_reach.rs',
+    'extent': 'crates/geom-brep/src/extent.rs',
+}
 M = {
     'datum_at_the_balls_centre': [('claim', "let site = reach.foot_on(second);", "let site = reach.ball().center();")],
-    'one_faces_claims_only': [('verdict', "for (side, seat) in sides.iter_mut().zip(&held) {", "for (side, seat) in sides.iter_mut().zip(&held).take(1) {")],
-    'one_faces_points_only': [('verdict', "    held.iter()\n        .flat_map(|seat| {", "    held.iter()\n        .take(1)\n        .flat_map(|seat| {")],
-    'tilt_definite_sign_as_two': [
-        ('verdict', "    let diag = in_band.unwrap_or_else(|| {", "    if let Ok(ext) = super::pair_extent(a.body(), fa, b.body(), fb, band) && let Ok(geom_brep::carrier_eq::PairDoorReading::Verdict(geom_brep::CarrierVerdict::Differs { .. })) = geom_brep::carrier_eq::pair_door_reading(&ca, &cb, &ext.consumed(), band) { return Ok(Ok(PairVerdict::TwoKinds)); }\n    let diag = in_band.unwrap_or_else(|| {"),
+    'one_faces_claims_only': [('verdict', "sides.iter_mut().zip(held).enumerate() {", "sides.iter_mut().zip(held).enumerate().take(1) {")],
+    'one_faces_points_only': [('verdict', "    held.iter()\n        .flat_map(|seat| {\n            seat.faces.iter().flat_map(move |(_, reach)| {", "    held.iter()\n        .take(1)\n        .flat_map(|seat| {\n            seat.faces.iter().flat_map(move |(_, reach)| {")],
+    # The tilt rung's definite sign restored as two carriers, answered as
+    # `TwoKinds`: the one verdict that holds no point.
+    'tilt_definite_sign_as_two_kinds': [
+        ('verdict', "    let (diag, quoted) = match in_band {", "    if let Ok(ext) = super::pair_extent(a.body(), fa, b.body(), fb, band) && let Ok(geom_brep::carrier_eq::PairDoorReading::Verdict(geom_brep::CarrierVerdict::Differs { .. })) = geom_brep::carrier_eq::pair_door_reading(&ca, &cb, &ext.consumed(), band) { return Ok(Ok(PairVerdict::TwoKinds)); }\n    let (diag, quoted) = match in_band {"),
     ],
     'abs_kept_on_the_witness': [('claim', "        Some((value, _)) => (value, true),", "        Some((value, _)) => (value.abs(), true),")],
     'tilt_ends_swapped': [('claim', "        (self.datum - half, self.datum + half)", "        (self.datum + half, self.datum - half)")],
-    'two_at_a_point_of_neither_face': [('verdict', "                reach.known().iter().filter_map(move |&point| {", "                reach.known().iter().map(|&p| geom_brep::KnownPoint(p.point() + geom_core::Vec3::new(T::one(), T::one(), T::one()))).filter_map(move |point| {")],
+    'two_at_a_point_of_neither_face': [('verdict', "                reach.known().iter().filter_map(move |&point| {\n                    some_point_as(reach, point, &seat.against, PAIR_SOME_POINT, band).ok()", "                reach.known().iter().map(|&p| geom_brep::KnownPoint(p.point() + geom_core::Vec3::new(T::one(), T::one(), T::one()))).filter_map(move |point| {\n                    some_point_as(reach, point, &seat.against, PAIR_SOME_POINT, band).ok()")],
+    # The point inside a face (PR 9596's design).
+    'mint_any_placement': [
+        ('face_reach', "(CurvedPlacement::Trim(Some(FaceContainment::In)), PlacementPass::Plane(margin)) => {", "(CurvedPlacement::Trim(Some(_)), PlacementPass::Plane(margin)) => {"),
+        ('face_reach', "(CurvedPlacement::Trim(Some(FaceContainment::In)), PlacementPass::CurvedInterior) => {", "(CurvedPlacement::Trim(Some(_)), PlacementPass::CurvedInterior) => {"),
+    ],
+    'inside_never_asked': [('face_reach', "    let points = inside_points(body, face, band);", "    let points: Vec<geom_brep::InsidePoint<T>> = Vec::new();")],
+    'unread_swapped': [('verdict', "CoincidenceMeasure::Undecided(diag) if !quoted_known => CoincidenceMeasure::Unread(diag),", "CoincidenceMeasure::Undecided(diag) if quoted_known => CoincidenceMeasure::Unread(diag),")],
+    'with_inside_no_hull': [('extent', "        Region::holding(region.cover.clone(), known)\n            .map(Self::Region)", "        Ok::<_, NotAPoint<T>>(Region { cover: region.cover.clone(), known })\n            .map(Self::Region)")],
+    'candidate_off_carrier': [('face_reach', "            out.extend(surface.foot(m + across * side));", "            out.push(m + across * side);")],
+    # A1: a point that stands off its face's cover is taken as known.
+    'inside_off_cover_taken': [('extent', "                Ok(d) if d.sign == geom_core::Sign::Zero => {}", "                Ok(_) | Err(_) => {}")],
 }
-TOPO = 'test(/carrier_pair|glued_pair|contact9|a_definite_sign|a_face_a_hundred|wedge_flush|refusal_routes|merge_faces|offer_rows|splitting::gate_reads/)'
+TOPO = 'test(/carrier_pair|glued_pair|contact9|a_definite_sign|a_face_a_hundred|wedge_flush|refusal_routes|merge_faces|offer_rows|splitting::gate_reads|node_probe|face_pair_door_classes|tier3|review_m2_pr3|side_reader_aims|a_ring_on_a_sphere/)'
 def run(args):
     r = subprocess.run(['cargo', 'nextest', 'run', '--profile', 'ci', '--no-fail-fast', *args],
                        cwd=ROOT, capture_output=True, text=True, timeout=1800)
@@ -36,7 +54,7 @@ for n in sys.argv[1:] or list(M):
             src = open(path).read()
             assert src.count(a) == 1, (n, a, src.count(a))
             open(path, 'w').write(src.replace(a, b))
-        b1, f1, o1 = run(['-p', 'geom-brep', '--lib', '-E', 'test(/claim::rows/)'])
+        b1, f1, o1 = run(['-p', 'geom-brep', '--lib', '-E', 'test(/claim::rows|extent::tests/)'])
         b2, f2, o2 = run(['-p', 'topo', '-E', TOPO])
         if b1 or b2:
             err = [line for line in (o1 + o2).splitlines() if line.startswith('error')][:3]

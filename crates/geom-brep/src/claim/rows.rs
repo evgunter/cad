@@ -1114,11 +1114,16 @@ fn a_tilt_past_the_band_at_the_ends_proves_no_claim_about_every_point() {
 /// **Radii that differ read as the datum, the tilt widening it.** The
 /// strip against a cylinder `20·ε` wider turned about `y` through its
 /// middle by `2·ε/50`, toward the strip: every point stands within the
-/// tilt's `2·ε` of the radii's difference inside it, so `AllNonzero`
-/// negative, its floor at most the difference less the tilt's `2·ε`.
-/// The difference is the radii's as stored (`1 + 20·ε` rounds, by a
-/// part of `ε` that grows as `ε` shrinks), read from the stored values.
-/// Red where the tilt bound is decided with its two ends swapped.
+/// tilt's reach of the radii's difference inside it, so `AllNonzero`
+/// negative, its floor at most the difference less the tilt's rate over
+/// the strip's half-length (`50`, no more than the cover's far distance
+/// from the site). Both are read from the carriers as stored (`1 + 20·ε`
+/// rounds). The floor is a stand-off of points near the unit radius,
+/// computed in `f64`, so it is held to the bound only up to the rounding
+/// of that radius, one ulp of it: a part of `ε` that grows as `ε`
+/// shrinks (a quarter ulp at `1e-9` and `1e-12`), so no slack relative
+/// to `ε` holds at every `ε`. Red where the tilt bound is decided with
+/// its two ends swapped.
 #[test]
 fn radii_that_differ_read_as_the_datum_widened_by_the_tilt() {
     let eps = band().zero();
@@ -1128,16 +1133,20 @@ fn radii_that_differ_read_as_the_datum_widened_by_the_tilt() {
     // of two of each other.
     let datum = r - 1.0;
     let (on, against) = leaning_cylinders(50.0, 2.0 * eps / 50.0, r);
+    let rate = Tilt::between(&on, &against, &face)
+        .expect("two cylinders tilt")
+        .rate();
     let got = between(&face, &on, &against);
     let Ok(All::Nonzero(c)) = got else {
         panic!("every point stands inside: {got:?}")
     };
     assert_eq!(c.side(), NonzeroSign::Negative);
     assert!(
-        c.floor() <= datum - 2.0 * eps * (1.0 - 1e-6) && c.floor() > datum - 3.0 * eps,
-        "floor {}·ε against the stored difference {}·ε",
+        c.floor() <= datum - rate * 50.0 + r * f64::EPSILON && c.floor() > datum - 3.0 * eps,
+        "floor {}·ε against the stored difference {}·ε less the stored rate's {}·ε",
         c.floor() / eps,
-        datum / eps
+        datum / eps,
+        rate * 50.0 / eps
     );
 }
 
@@ -1214,4 +1223,66 @@ fn every_kind_the_tilt_door_reads_and_the_planes_it_does_not() {
     );
     let got = between(&face, &flat, &turned);
     assert!(matches!(got, Ok(All::Zero(_))), "planes: {got:?}");
+}
+
+/// **A tilt's width widens its datum.** A meridian circle of a torus
+/// (major 2, minor ½), the tube's circle in the plane `y = 0`, against
+/// the same torus moved `20·ε` along its axis: the circle's top and
+/// bottom stand `20·ε` off the moved tube, so no claim that every point
+/// is Zero holds. The circle's own cover straddles zero, so only the
+/// tilt's range decides: red where it drops its width (`datum ±
+/// rate·far`, here `[0, 0]`).
+#[test]
+fn a_torus_moved_past_the_band_proves_no_all_zero() {
+    let eps = band().zero();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let torus = |o: Point3<f64>| Surface::Torus {
+        frame: frame(o, z),
+        ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+    };
+    let (_, meridian) = circle(p(2.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 0.5);
+    let got = between(&meridian, &torus(Point3::origin()), &torus(p(0.0, 0.0, 20.0 * eps)));
+    assert!(!matches!(got, Ok(All::Zero(_))), "the circle's top stands 20ε off: {got:?}");
+}
+
+/// **Two spheres' tilt is widened by their centres' separation.** The
+/// unit sphere's equator against the unit sphere moved `20·ε` along `x`:
+/// the equator's points at `x = ±1` stand `∓20·ε` off it, so no claim
+/// that every point is Zero holds. Red where the sphere arm drops the
+/// centres' separation (the tilt then reads `[0, 0]`, met with the
+/// cover's straddling range at zero).
+#[test]
+fn two_spheres_apart_by_their_centres_prove_no_all_zero() {
+    let eps = band().zero();
+    let (_, equator) = circle(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 1.0);
+    let got = between(
+        &equator,
+        &sphere(Point3::origin(), 1.0),
+        &sphere(p(20.0 * eps, 0.0, 0.0), 1.0),
+    );
+    assert!(!matches!(got, Ok(All::Zero(_))), "the equator's ends stand 20ε off: {got:?}");
+}
+
+/// **Two cones' tilt moves at their half-angles' difference.** A ruling
+/// 100 long from the apex of a cone of half-angle ½, against the cone on
+/// the same apex and axis whose half-angle is `20·ε/100` wider: the
+/// ruling's far end stands `20·ε` inside it, so no claim that every
+/// point is Zero holds. Red where the cone arm drops the half-angles'
+/// difference (the tilt then reads `[0, 0]`, met with the cover's range,
+/// which reaches zero at the apex).
+#[test]
+fn two_cones_apart_by_their_half_angles_prove_no_all_zero() {
+    let eps = band().zero();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let alpha = 0.5_f64;
+    let cone = |half: f64| Surface::Cone {
+        frame: frame(Point3::origin(), z),
+        half_angle: geom::HalfAngle::fixture(half),
+    };
+    let ruling = span(
+        Point3::origin(),
+        p(100.0 * alpha.sin(), 0.0, 100.0 * alpha.cos()),
+    );
+    let got = between(&ruling, &cone(alpha), &cone(alpha + 20.0 * eps / 100.0));
+    assert!(!matches!(got, Ok(All::Zero(_))), "the far end stands 20ε inside: {got:?}");
 }

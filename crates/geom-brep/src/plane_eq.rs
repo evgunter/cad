@@ -945,7 +945,7 @@ mod tests {
         );
         let err = read(plane([f64::NAN, 0.0, 5.0], [0.0, 0.0, 1.0])).unwrap_err();
         let CarrierEqError::Undecided {
-            coincidence: CoincidenceMeasure::Unreadable(diag),
+            coincidence: CoincidenceMeasure::Poisoned(diag),
             ..
         } = err
         else {

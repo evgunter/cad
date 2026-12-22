@@ -1,7 +1,8 @@
 //! `merge_coplanar_faces` — the maximal-faces normalization (M3 PR 1,
 //! fork F7; Ev's PR 7891 ruling): merge maximal runs of adjacent faces
-//! that are one carrier — by one key, or by the margins the ladder
-//! reads — killing the shared edges and re-homing rings.
+//! that are one carrier — by one key, or as the face-pair door reads
+//! their carriers over both faces — killing the shared edges and
+//! re-homing rings.
 //!
 //! **What it leaves is the definition of maximal faces.** Tier 3's
 //! check 12 refuses at rest exactly the pairs this merge would glue
@@ -982,7 +983,7 @@ impl MergeCoplanarError {
 /// edge ([`Body::faces_continue`]).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ContinuationUnread {
-    /// The carrier ladder's refusal of the pair.
+    /// The face-pair door's refusal of the pair.
     Carrier(CarrierEqError),
     /// The pair's boundaries read in band and no point inside either face
     /// is known.
@@ -1189,7 +1190,8 @@ pub(crate) fn unmerged_pairs<T: crate::props::AtRestPolicy>(
     found.into_iter().map(|(_, pair)| pair).collect()
 }
 
-/// The merge's refusal of the ladder's `error` on the pair `faces`.
+/// The merge's refusal of the face-pair door's `error` on the pair
+/// `faces`.
 fn carrier_refusal(error: CarrierEqError) -> MergeCoplanarError {
     match error {
         CarrierEqError::Undecided { coincidence, .. } => MergeCoplanarError::Escalated {
@@ -2900,16 +2902,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         )
     }
 
-    /// **The merge test** (the coincidence ladder, D10): the two faces
-    /// share a `sense` and one surface key, or their carriers' margins decide
-    /// them one carrier facing the same way across it — a continuation.
+    /// **The merge test** (D10): the two faces share a `sense` and one
+    /// surface key, or the face-pair door decides their carriers one
+    /// carrier facing the same way across them — a continuation.
     /// A pair whose margin lies in band refuses, since two faces whose
     /// carriers decide neither one nor two may not stand either side of
     /// an edge unread.
     ///
     /// Two records are read by the face-pair door
-    /// ([`crate::boolean::carrier_pair_decided`]) on every kind the
-    /// ladder holds; a kind outside it (NURBS, `Approx`) glues on one key
+    /// ([`crate::boolean::carrier_pair_decided`]) on every kind it
+    /// describes; a kind outside them (NURBS, `Approx`) glues on one key
     /// only.
     ///
     /// **Shared sense is a precondition of the one-key rung** (S10). Two
@@ -2960,9 +2962,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// `records`: the test itself, which check 12 asks of a body at rest
     /// ([`unmerged_pairs`]). One surface continues where its two faces
     /// share a sense and is a slit where they do not; two surfaces are
-    /// read by the face-pair door where both kinds are in the ladder's
-    /// inventory ([`crate::boolean::carrier_pair_decided`]), and do not
-    /// glue where either is outside it.
+    /// read by the face-pair door where both kinds are in its inventory
+    /// ([`crate::boolean::carrier_pair_decided`]), and do not glue where
+    /// either is outside it.
     fn pair_continues(
         &self,
         faces: [FaceKey; 2],

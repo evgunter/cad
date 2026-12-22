@@ -201,12 +201,16 @@ pub enum CoincidenceMeasure {
     /// ([`geom_core::Indeterminate::edge_reach`]).
     Undecided(Indeterminate),
     /// A datum is not finite: poisoned input, which no move of the
-    /// faces reads.
-    Unreadable(Indeterminate),
+    /// faces reads. A value was read and is no number; contrast
+    /// [`Self::Unread`], where every value read is a number and the
+    /// point that would decide was never found.
+    Poisoned(Indeterminate),
     /// No point the claim needs is known: the boundary's points read in
-    /// band and no point inside either face was decided to lie in it
-    /// (each face too thin, or degenerate, for the placement door to
-    /// place one). Quotes the boundary's in-band reading.
+    /// band and no point inside the face whose reading is quoted was
+    /// decided to lie in it (the placement door placed none; a face too
+    /// thin or degenerate for one is a common reason). Quotes the
+    /// boundary's in-band reading, a finite one, unlike
+    /// [`Self::Poisoned`].
     Unread(Indeterminate),
 }
 
@@ -216,7 +220,7 @@ impl CoincidenceMeasure {
     #[must_use]
     pub const fn reported(self) -> Indeterminate {
         match self {
-            Self::Undecided(diag) | Self::Unreadable(diag) | Self::Unread(diag) => diag,
+            Self::Undecided(diag) | Self::Poisoned(diag) | Self::Unread(diag) => diag,
         }
     }
 
@@ -245,7 +249,7 @@ impl CoincidenceMeasure {
     fn of_kept(kept: Kept<Indeterminate>) -> Self {
         match kept {
             Kept::InBand(diag) => Self::Undecided(diag),
-            Kept::Blocked(diag) => Self::Unreadable(diag),
+            Kept::Blocked(diag) => Self::Poisoned(diag),
         }
     }
 }
@@ -1616,7 +1620,7 @@ mod tests {
             let poisoned = sphere([apart, 0.0, 0.0], radius, true);
             match carrier_eq(&a, &poisoned, &ConsumedExtent::arm(1.0), b) {
                 Err(CarrierEqError::Undecided {
-                    coincidence: CoincidenceMeasure::Unreadable(diag),
+                    coincidence: CoincidenceMeasure::Poisoned(diag),
                     ..
                 }) => {
                     assert!(diag.margin.is_invalid(), "{radius}: {diag:?}");
@@ -1636,7 +1640,7 @@ mod tests {
             let bracket = geom_core::k_stats::Bracket::open();
             let got = CoincidenceMeasure::decide("datum", Margin::of(poison), band());
             let recorded = bracket.finish();
-            let Err(CoincidenceMeasure::Unreadable(diag)) = got else {
+            let Err(CoincidenceMeasure::Poisoned(diag)) = got else {
                 panic!("{poison}: unreadable: {got:?}")
             };
             assert!(diag.margin.is_invalid(), "{poison}: {diag:?}");

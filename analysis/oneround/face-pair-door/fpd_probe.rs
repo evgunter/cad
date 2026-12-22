@@ -82,8 +82,9 @@ fn fpd_probe_coaxial_tilted_cylinders() {
         let fa = cyl_wall_sheet(&mut a, CylFrame::canonical(1.0), (-half, half), (-0.5, 0.5), tol);
         let mut b = topo::Body::<f64>::new();
         let fb = cyl_wall_sheet(&mut b, CylFrame::tilted(1.0, theta), (-half, half), (-0.5, 0.5), tol);
-        let sense = a.get_face(fa).unwrap().sense;
-        b.set_face_sense(fb, !sense).unwrap();
+        // Each sheet sided by its loop, so each face holds its own patch.
+        topo::test_support::set_sheet_sense(&mut a, fa, geom_brep::FaceSense::ALONG, tol);
+        topo::test_support::set_sheet_sense(&mut b, fb, !geom_brep::FaceSense::ALONG, tol);
         let read = carrier_pair_relation(&a, fa, &b, fb, band);
         eprintln!(
             "PROBE cylinders eps={:e} k={k} door={}",

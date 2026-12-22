@@ -2208,7 +2208,7 @@ pub(crate) fn readable_coincidence(
     pair: [(Operand, FaceKey); 2],
 ) -> Result<Indeterminate, BooleanError> {
     match coincidence {
-        CoincidenceMeasure::Unreadable(diag) => Err(BooleanError::PoisonedCarrierDatum {
+        CoincidenceMeasure::Poisoned(diag) => Err(BooleanError::PoisonedCarrierDatum {
             pair,
             datum: PoisonedDatum::Coincidence,
             diag,
@@ -3661,7 +3661,7 @@ pub enum PoisonedDatum {
     Normal,
     /// A datum the pair's coincidence is measured on: a plane's offset,
     /// or a curved carrier's axis, centre or radius
-    /// ([`geom_brep::CoincidenceMeasure::Unreadable`]).
+    /// ([`geom_brep::CoincidenceMeasure::Poisoned`]).
     Coincidence,
 }
 

@@ -2640,6 +2640,38 @@ fn kissing_cylinder_pillow(
     [crate::entity::EdgeKey; 2],
     Vec<crate::entity::EdgeKey>,
 ) {
+    let (flipped, _, edges) = kissing_cylinder_pillow_body(tol, r2);
+    let (unread, kept): (Vec<_>, Vec<_>) = validate_geometric(&flipped, tol)
+        .unwrap_err()
+        .into_iter()
+        .partition(|e| {
+            matches!(
+                e,
+                ValidationError::MergeUndecidedAtRest { refusal, .. }
+                    if matches!(**refusal, crate::merge_faces::MergeCoplanarError::PairInsideUnknown { .. })
+            )
+        });
+    let unread = unread
+        .into_iter()
+        .map(|e| match e {
+            ValidationError::MergeUndecidedAtRest { edge, .. } => edge,
+            _ => unreachable!("partitioned on the merge scan's unread refusal"),
+        })
+        .collect();
+    (kept, edges, unread)
+}
+
+/// The digon pillow [`kissing_cylinder_pillow`] reads, its second face's
+/// material side flipped: the body, its two faces (radius 1, then `r2`),
+/// and its two edges.
+pub(crate) fn kissing_cylinder_pillow_body(
+    tol: Tol,
+    r2: f64,
+) -> (
+    Body<f64>,
+    [crate::entity::FaceKey; 2],
+    [crate::entity::EdgeKey; 2],
+) {
     let mut body = Body::<f64>::new();
     let seed = body
         .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
@@ -2694,24 +2726,7 @@ fn kissing_cylinder_pillow(
     let flipped = body
         .flipped_face_sense_for_tests(split.face, geom_core::Tol::witness())
         .unwrap();
-    let (unread, kept): (Vec<_>, Vec<_>) = validate_geometric(&flipped, tol)
-        .unwrap_err()
-        .into_iter()
-        .partition(|e| {
-            matches!(
-                e,
-                ValidationError::MergeUndecidedAtRest { refusal, .. }
-                    if matches!(**refusal, crate::merge_faces::MergeCoplanarError::PairInsideUnknown { .. })
-            )
-        });
-    let unread = unread
-        .into_iter()
-        .map(|e| match e {
-            ValidationError::MergeUndecidedAtRest { edge, .. } => edge,
-            _ => unreachable!("partitioned on the merge scan's unread refusal"),
-        })
-        .collect();
-    (kept, [seg.edge, split.edge], unread)
+    (flipped, [seed.face, split.face], [seg.edge, split.edge])
 }
 
 /// **What each verdict of the fold EMITS at tier 3, and the mark it

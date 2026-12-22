@@ -36,7 +36,7 @@ pub use verdict::{PairVerdict, SameCarrier};
 /// `Err`: a face that is not a plane, which this door has no
 /// description for ([`PairUnread::OutsideInventory`];
 /// [`carrier_pair_relation`] is where a caller asks the same question
-/// of any carrier the ladder names), or whose extent cannot be read.
+/// of any carrier the door reads), or whose extent cannot be read.
 ///
 /// # Errors
 ///
@@ -63,8 +63,8 @@ pub fn flush_pair_relation<T: geom_brep::ScalarLanes>(
 /// verdict.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PairUnread {
-    /// A face's surface kind is outside the ladder's
-    /// [`geom_brep::carrier_eq::INVENTORY`], or its key does not resolve:
+    /// A face's surface kind is outside the kinds the door describes
+    /// ([`geom_brep::carrier_eq::INVENTORY`]), or its key does not resolve:
     /// there is no description to compare.
     OutsideInventory,
     /// The face's consumed extent cannot be read ([`pair_extent`]): its
@@ -211,9 +211,9 @@ fn seated_extent<T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// [`PairUnread`]: a face whose surface kind is outside the ladder's
+/// [`PairUnread`]: a face whose surface kind is outside the door's
 /// inventory — there is no description to compare — or whose extent
-/// cannot be read. The ladder's own refusals ride inside the `Ok`.
+/// cannot be read. The door's own refusals ride inside the `Ok`.
 ///
 /// # Panics
 ///
@@ -365,10 +365,11 @@ pub fn carrier_pair_arm<T: geom_brep::ScalarLanes>(
 
 /// **Two cylinder faces' data, as the carrier ladder reads them**: the tilt levered at the pair's arm ([`carrier_pair_arm`]),
 /// the second axis's offset at the foot of the pair's extent, and the
-/// radii's difference, from the one computation the ladder decides them
-/// on. A reader deciding one cylinder under its own names reads them
-/// here, so it and the kernel decide one cylinder's data alike, each
-/// face read from its seat ([`seated_pair_decided`]). `None` where
+/// radii's difference, from the one computation the ladder reads them
+/// by. A reader deciding one cylinder under its own names reads them
+/// here, so it reads the ladder's data, each face read from its seat
+/// ([`seated_pair_decided`]); the face-pair door decides by its claims,
+/// not these data. `None` where
 /// either face is not on a cylinder.
 ///
 /// # Errors
