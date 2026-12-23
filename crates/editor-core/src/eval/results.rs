@@ -28,12 +28,12 @@ enum Under<'a, T: topo::AtRestPolicy + Decide> {
 
 impl<'a, T: topo::AtRestPolicy + Decide> Results<'a, T> {
     /// `map` as it stands.
-    pub(crate) fn of(map: &'a BTreeMap<RecipeNodeId, NodeResult<T>>) -> Self {
+    pub(in crate::eval) fn of(map: &'a BTreeMap<RecipeNodeId, NodeResult<T>>) -> Self {
         Self::over_map(map, BTreeMap::new())
     }
 
     /// `map` with each of `over` standing in for its entry.
-    pub(crate) fn over_map(
+    pub(in crate::eval) fn over_map(
         map: &'a BTreeMap<RecipeNodeId, NodeResult<T>>,
         over: BTreeMap<RecipeNodeId, NodeResult<T>>,
     ) -> Self {
@@ -44,7 +44,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> Results<'a, T> {
     }
 
     /// `under` with each of `over` standing in for its entry.
-    pub(crate) fn over(
+    pub(in crate::eval) fn over(
         under: &'a Results<'a, T>,
         over: BTreeMap<RecipeNodeId, NodeResult<T>>,
     ) -> Self {
@@ -55,7 +55,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> Results<'a, T> {
     }
 
     /// The result `id` reads as, if any.
-    pub(crate) fn get(&self, id: &RecipeNodeId) -> Option<&NodeResult<T>> {
+    pub(in crate::eval) fn get(&self, id: &RecipeNodeId) -> Option<&NodeResult<T>> {
         if let Some(result) = self.over.get(id) {
             return Some(result);
         }
