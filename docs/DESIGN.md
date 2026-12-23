@@ -5,7 +5,8 @@ it is a design decision, discussed with Ev and recorded in the PR that
 makes it, and the history behind a clause lives in that PR and in git,
 not here. The document leads with the principles; every section after
 them is an instantiation and opens by naming the principles it derives
-from.
+from. Where the code does not meet a rule yet, a *Not yet* beside the
+rule says so and links the tracker row that closes it.
 
 **Citations.** A clause is cited by its stable semantic id in
 brackets: a section's id (`[tolerance]`), or a clause's within it
@@ -33,10 +34,10 @@ detect self-intersection and to compute tolerance stackups.
 ## Principles
 
 The root principle is **functional style**: a CAD kernel's job is to
-define what a shape *is*, and the implementation reads that way —
-values rather than mutable objects, pure functions rather than hidden
-state, data rather than behaviour. The seven principles below are that
-stance applied to a solid modeler.
+define what a shape *is*, and the implementation reads that way: values
+rather than mutable objects, pure functions rather than hidden state,
+data rather than behaviour. The seven principles below are that stance
+applied to a solid modeler.
 
 ### The model is a pure function `[pure-model]`
 
@@ -45,25 +46,19 @@ stance applied to a solid modeler.
 > state. The B-rep is a derived value, never a mutated-in-place
 > object.
 
-Determinism is over the pair: the same values at the same ε give the
-same product. ε is one value per run, committed once
-([tolerance.epsilon]). Whether the findings of the at-rest checks are
-part of this function's output is open ([open.lint-output]).
+The tolerance ε is one value per run ([tolerance.epsilon]). Whether the
+findings of the at-rest checks are part of this function's output is
+open ([open.lint-output]).
 
-Everything else is derived. A body is never a source of truth: it is
-the evaluation of its construction, and where the two disagree the
-body is wrong ([topology.body]). What follows from holding this from
-day one:
+Everything else is derived. A body is never a source of truth: it is the
+evaluation of its construction, and where the two disagree the body is
+wrong ([topology.body]). What follows:
 
-- **Error propagation** is "evaluate the same function with a
-  different scalar type" (`Sym<Interval>`, an interval with its
-  expression; duals) instead of a rewrite ([scalars]).
-- **Undo, caching and diffing** are free — models are values.
+- **Error propagation** is the same function evaluated at a different
+  scalar type, not a rewrite. So geometry *evaluation* is generic over a
+  scalar `T` (default `f64`), and topology stays concrete ([scalars]).
+- **Undo, caching and diffing** are free, because models are values.
 - **Testing** is property-based testing over parameter space.
-
-The data-shape consequence: the geometry *evaluation* layer is generic
-over a scalar type `T` (default `f64`); topology stays concrete
-([scalars]).
 
 *Instantiated in:* [scalars], [topology], [recipe], [operations],
 [determinism].
@@ -75,214 +70,187 @@ everything the kernel builds is computed from it; and what was written
 is checked against what was meant.
 
 - **The document stores intent.** `[intent.stored]` A slot that admits
-  more than one value holds a variable, so a number the author wrote
-  is a value they can name, share and vary ([variables]). What the
-  kernel needs beyond that — a 3-D carrier, a pcurve, a profile's
-  loop — is a derived cache of a description of what the thing *is*,
-  certified against it ([edges], [recipe.forms]). What a
-  cache holds never flows back toward the description: a face's
-  surface is stated from its construction (a swept cap's plane is the
-  sketch plane moved by the sweep), and the vertices placed with it are
-  certified against it, never it fitted to them. An imported file has
+  more than one value holds a variable, so a number the author wrote is
+  a value they can name, share and vary ([variables]). What the kernel
+  needs beyond that (a 3-D carrier, a pcurve, a profile's loop) is a
+  derived cache of a description of what the thing *is*, certified
+  against it ([edges], [recipe.forms]). Derivation runs one way: what a
+  cache holds never flows back toward the description. So a swept cap's
+  plane is the sketch plane moved by the sweep, and its vertices are
+  certified against it, never it fitted to them. An imported file states
   no variables, so adoption recovers descriptions and never intent
   ([import]).
 - **Intent is stated one way per kind of statement.**
-  `[intent.statements]` Dependency is reading a variable
-  ([operations]); location is a placement ([placement]); that two
-  things coincide is said either by constructing them as one, which
-  proves it, or by asserting a bound, which claims it and is checked
-  ([assertions]). Nothing else carries dependency or intent, and
-  nothing restates what a construction already says.
+  `[intent.statements]` Dependency is reading a variable ([operations]);
+  location is a placement ([placement]); that two things coincide is
+  said either by constructing them as one, which proves it, or by
+  asserting a bound, which claims it and is checked ([assertions]).
+  Nothing else carries dependency or intent, and nothing restates what a
+  construction already says.
 - **Geometry follows the values.** `[intent.geometry]` What the kernel
-  builds is decided by margined verdicts on the values
-  ([intrinsic], [verdicts]), not by what anyone meant: a coincidence
-  decided Zero glues whether or not it was intended. A body is the
-  same whatever intent was stated and whichever checks are enabled.
+  builds is decided by margined verdicts on the values ([intrinsic],
+  [verdicts]), not by what anyone meant: a coincidence decided Zero
+  glues whether or not it was intended. A body is the same whatever
+  intent was stated and whichever checks are enabled.
 - **What was written is checked against intent.** `[intent.checked]`
-  Where the kernel decides something from values that the document
-  does not establish, a lint says so. The `unproven-coincidence` lint
-  checks every coincidence decided from values against what the
-  document proves, and reports one that holds only at the current
-  values together with the edit that would make it one construction;
-  an assertion that says what it decided quiets it ([coincidence],
-  [assertions.quiet]). A coincidence between quantities only the
-  operation computes (a blend turn's two feet), or between written
-  values (two radii typed alike), has no such assertion: the
-  construction is its recourse, and its finding never refuses. Where a
-  construction could also say it (one variable written for both
-  sides), the assertion quiets all the same, and the finding names
-  the edit that would make it one construction. A finding names a
-  particular edit only where the document with that edit made would
-  establish what the finding says is missing, which is checked before
-  the edit is named; where none is found, it names the kind of
-  construction and what an assertion can say. Today the edit is a mate
-  where a placed copy can still carry the relation ([placement]), and
-  otherwise one variable read in place of another. A
-  lint reports and never changes a body.
-- **What counts as established.** `[intent.structural]` The principle
-  is that an identity the document establishes is one that very likely
-  reflects intent. Its instantiation is one simple, consistent rule:
-  two cells are structurally one when the kernel's own verdict on them
-  is zero as a polynomial in the document's variables
+  Where the kernel decides something from values that the document does
+  not establish, a lint says so; a lint reports and never changes a
+  body. The `unproven-coincidence` lint reports each coincidence that
+  holds only at the current values. Its author settles a finding by
+  saying what they meant, in either way a coincidence can be said: one
+  construction, or an assertion that says what was decided
+  ([coincidence], [assertions.quiet]). A coincidence no assertion can
+  state (between a blend turn's two feet, which only the operation
+  computes, or between two radii typed alike) is settled by a
+  construction alone. A finding names an edit only after checking that
+  the document with that edit made would establish what is missing;
+  where none is found, it names the kind of construction and what an
+  assertion can say. Today the edit is a mate where a placed copy can
+  still carry the relation ([placement]), and otherwise one variable
+  read in place of another.
+- **What counts as established.** `[intent.structural]` An identity the
+  document establishes is one that very likely reflects intent. Today's
+  rule: two cells are structurally one when the kernel's own verdict on
+  them is zero as a polynomial in the document's variables
   ([coincidence.structural]). The rule may change when a change cuts
-  "confirm what I already said with numbers" noise without much more
-  "I wasn't warned about a problem in my model"; because glue is
-  decided by value, such a change moves findings and never a body.
+  "confirm what I already said with numbers" noise without much more "I
+  wasn't warned about a problem in my model"; because glue is decided by
+  value, such a change moves findings and never a body.
 
-*Instantiated in:* [variables], [operations], [repetition],
-[placement], [coincidence], [assertions], [edges], [recipe],
-[import].
+*Instantiated in:* [variables], [operations], [repetition], [placement],
+[coincidence], [assertions], [edges], [recipe], [import].
 
 ### Decide on the thing itself `[intrinsic]`
 
 A decision is taken only on unambiguous, intrinsic properties of the
-thing it is about. Two ways of missing that are kept apart:
+thing it is about.
 
 - **What is meant, not a proxy for it.** `[intrinsic.meaning]` A
   decision reads the property it is about, not one that usually goes
-  with it. Properties that are correlated but not dependent are kept
-  apart, so a thing with an unusual mix of them is handled, not
-  misread: no rule lumps them into one category and then decides on
-  whichever member it happens to read. An edge's selector asks whether
-  its curve is known in advance, of the geometry and never of where the
-  body came from ([edges]); the census reads the cells themselves,
-  never the lines or planes they lie on ([topology.census]); coincidence
-  is a margined verdict, never bit-equality ([verdicts]). Where it
-  matters that two things are exactly the same, compare their content
-  by hash, never their names: a reference pins its document's content
-  hash, and a pairing is decided by document identity, never by node
-  ids ([assemblies]).
+  with it, so a thing with an unusual mix of properties is handled, not
+  misread. An edge's selector asks whether its curve is known in
+  advance, never where the body came from ([edges]); the census reads
+  the cells themselves, never the lines or planes they lie on
+  ([topology.census]). Where it matters that two things are exactly the
+  same, their content is compared by hash, never their names
+  ([assemblies]).
 - **What matters, not something contingent.** `[intrinsic.contingent]`
   Nothing is decided on what does not matter to the answer: how
   floating-point arithmetic happened to round, the order things were
   built, enumerated or listed in, the frame something was computed in,
   how a value was spelled, a hash map's iteration order.
-
 - **Don't guess.** `[intrinsic.no-guess]` Where the geometry does not
   determine an answer at the tolerance in force, the kernel does not
   pick one. Today that is the sliver band: a margin within K·ε of zero
   refuses typed, with its decision's recourse ([verdicts]).
 - **Correct in absolute terms.** `[intrinsic.absolute]` Margined
   comparison is not transitive: a near b and b near c does not make a
-  near c. Two rules keep that from getting out of hand. Everything is
-  correct in absolute terms — within ε of what it describes — never
-  merely close to something else that is; and topology is decided
-  once, by a verdict, after which cells are one or apart by topology
-  and nothing re-asks the question from values
+  near c. So everything is correct in absolute terms (within ε of what
+  it describes), never merely close to something else that is; and
+  topology is decided once, by a verdict, after which cells are one or
+  apart by topology and nothing re-asks the question from values
   ([verdicts.closeness]).
 - **ε is a pointwise length.** `[intrinsic.epsilon]` "Correct to within
   ε" means every point lies within distance ε of where it should; a
   margin is a distance at which that does or does not hold
-  ([tolerance.margins]).
-  A quantity that is not such a distance — a mean width 2A/P, a mean
-  thickness V/A — decides nothing against ε.
+  ([tolerance.margins]). A quantity that is not such a distance (a mean
+  width 2A/P, a mean thickness V/A) decides nothing against ε.
 - **Determinism and equivariance** `[intrinsic.invariance]` are
-  `[intrinsic.contingent]` applied to the run and to space: the same inputs give the
-  same bits ([determinism]); a designed rule commutes with rigid
-  motions and reflections, preferring intrinsic quantities to orders
-  and tie-breaks ([determinism.equivariance]); and an operation's
-  computing frame changes no verdict outside the sliver band
-  ([placement.frame]).
+  `[intrinsic.contingent]` applied to the run and to space: the same
+  inputs give the same bits ([determinism]); a designed rule commutes
+  with rigid motions and reflections ([determinism.equivariance]); and
+  an operation's computing frame changes no verdict outside the sliver
+  band ([placement.frame]).
 
-*Instantiated in:* [verdicts], [tolerance], [determinism],
-[placement], [edges], [identity] (the names' N0, `crates/editor-core/src/names/README.md`).
+*Instantiated in:* [verdicts], [tolerance], [determinism], [placement],
+[edges], [identity] (the names' N0,
+`crates/editor-core/src/names/README.md`).
 
 ### Few kinds of thing, one way to do each `[one-way]`
 
 The system has as few kinds of thing as it can, and whenever possible
-one way to do each thing, done in one place and stated in one place. A
-new kind is introduced only where no existing one is it: an assembly
-is a document, and the kernel has no assembly type ([assemblies]); a
-copy, a pattern and a moved body are all placements ([placement]); a
-pattern is a binder, not an operation ([repetition]). Two ways of deciding one fact can decide it
-differently inside the band; two places stating one fact can drift
-apart. Two types carrying the same fields are a sign of a cleaner
-arrangement to find: usually kinds share part of what they are, and
-that part, named for what it means, is one type each kind holds, so a
-reader of the shared part reads that type rather than assembling its
-own. A family of authored forms is not a second way when every form
-lowers through one reading ([recipe.forms]). The canonical places are
-the next section.
+one way to do each thing, done in one place and stated in one place. Two
+ways of deciding one fact can decide it differently inside the band; two
+places stating one fact can drift apart.
+
+- A new kind is introduced only where no existing one is it: an assembly
+  is a document, and the kernel has no assembly type ([assemblies]); a
+  copy, a pattern and a moved body are all placements ([placement]); a
+  pattern is a binder, not an operation ([repetition]).
+- Two types carrying the same fields are a sign of a cleaner arrangement
+  to find: usually the part they share, named for what it means, is one
+  type each kind holds.
+- One way does not mean one spelling. A family of authored or stored
+  forms is one way when every form is read through one reading
+  ([recipe.forms]).
+
+The canonical places are the next section.
 
 ### Bad states are unrepresentable `[unrepresentable]`
 
-Before a bad state is handled at run time, ask whether a change of
-type removes it, and prefer that whenever its cost stays local
+Before a bad state is handled at run time, ask whether a change of type
+removes it, and prefer that whenever its cost stays local
 ([failure.taxonomy], row 0). Degenerate sites live in argument types,
 not behind null checks ([topology.operators]); an empty loop is a
-variant, not a sentinel ([topology]); encodings are tagged, never
-in-band magic values ([engineering]); a margin is a `Margin<T>`
-constructed only through doors that state its dimension
-([tolerance.margins]); a span borrows the structure it indexes
-(SPLINE-DESIGN S1); surface and curve kinds are closed enums
-([surfaces]).
+variant, not a sentinel ([topology]); a margin is constructed only
+through doors that state its dimension ([tolerance.margins]); a span
+borrows the structure it indexes (SPLINE-DESIGN S1); surface and curve
+kinds are closed enums ([surfaces]).
 
-A signature is a claim too. A generic bound says which types the code
-has a meaning for, not which it compiles at: where code generic over a
-scalar has no meaning at one of them (a certification at a `Dual`, a
-search at a `Sym`), its bound excludes that scalar, at compile time
-and never by a check at run time. The test of any generic signature is
-one sentence per type it admits, saying what the result means there: a
-type with no such sentence is excluded.
+**A signature is a claim too.** A generic bound says which types the
+code has a meaning for, not which it compiles at. The test is one
+sentence per type it admits, saying what the result means there; a type
+with no such sentence (a certification at a `Dual`, a search at a `Sym`)
+is excluded by the bound, never by a check at run time.
 
-A conversion between `f64` and a scalar `T`, in either direction, is
-always suspect. It is justified by showing that it is necessary, that
-the value cannot stay in the type it was computed in, and not by
-showing that it is valid where it is used; that it has callers is no
-evidence of either. One that is necessary says what makes its result
-true at every type it can produce
-(`crates/geom-core/README.md`, DL5.2 and DL5.3, is this clause at the
-scalars).
+**A conversion between `f64` and a scalar `T`, in either direction, is
+always suspect.** It is justified by showing that it is necessary, that
+the value cannot stay in the type it was computed in; that it is valid
+where it is used, or that it has callers, is no evidence. One that is
+necessary says what makes its result true at every type it can produce
+(`crates/geom-core/README.md`, DL5.2 and DL5.3).
 
-### A size is a type `[sizes]`
+**A size is a type.** `[sizes]` A length the kernel stores as a size is
+a `Size` (not the user-facing `quantity::Length`): finite and strictly
+positive. Its one mint is fallible and refuses typed, never panics, and
+finiteness is decided there and nowhere else: `decide` stays a sign
+verdict, so `decide(+∞)` is `Positive`. At an `Interval` an enclosure
+that straddles zero is still a size: it is bounded and not definitely at
+or below zero.
 
-A length the kernel stores as a size is a `Size` (not the user-facing
-`quantity::Length`). A `Size` is
-finite and strictly positive: it is bounded and not definitely at or
-below zero, so at an `Interval` an enclosure that straddles zero is
-still one. It has one mint, and that mint is fallible: a zero, a
-negative, a NaN or an unbounded value refuses with a typed error and
-never panics. Finiteness is decided at the mint and nowhere else.
-`decide` stays a sign verdict, so `decide(+∞)` is `Positive`.
+Each further fact about a size is decided once, by what makes it a
+question ([one-way.places]):
 
-- **A conic's sizes** (a circle's radius, an ellipse's semi-axes) are
-  exact `Size`s, with no band. Whether a computed conic exists is
-  its producer's pose decision, or is implied by the surface it lies
-  on. A second band decision at the mint would be a second place for
-  that fact ([one-way.places]). The readers that meter through a
-  conic decide span questions, and keep them.
-- **A surface kind's convention** is a witness decided on the run's
-  band, minted where the surface comes to exist, on the run's
-  tolerance and never on a caller's band. A cylinder's or a sphere's
-  radius is decided positive, a torus holds a `RingTorus`, and a
-  spindle holds its sheet verdict. A witness hands out `Size`s.
-  The at-rest check's radius half and the section arms' radius guards
-  re-decide this fact, and retire.
-- **A cone's half-angle** is an exact type, strictly inside
-  `(0, π/2)`. Where its band fact lives, and at which lever, is a
-  question of its own.
-- **A builder that computes a size returns `Result`.** Evaluators
-  stay total, and poison flows through numbers, never into a stored
-  size. A builder below a predicate battery hands back numbers, and
-  the entity is minted after the battery passes, from that battery's
-  decision. A blend torus's ring witness is minted from the spine
-  regularity predicate's passed decision, through a token only that
-  decision mints.
+- **A conic's sizes** (a radius, an ellipse's semi-axes) are exact
+  `Size`s, with no band, because whether a computed conic exists is
+  already its producer's pose decision, or follows from the surface it
+  lies on.
+- **A surface kind's convention** (a cylinder's or sphere's radius, a
+  ring torus, a spindle's sheet) is decided on the run's band where the
+  surface comes to exist, and held as a witness that hands out `Size`s.
+  No later reader decides it again.
+- **A cone's half-angle** is an exact type, strictly inside `(0, π/2)`.
+  Where its band fact lives, and at which lever, is open
+  (`work/germ/a-cones-half-angle-band-has-no-lever-where-the-surface-is-minted.md`).
+- **A builder that computes a size returns `Result`**, and poison flows
+  through numbers, never into a stored size. A builder below a predicate
+  battery hands back numbers; the entity is minted after the battery
+  passes, from its decision (a blend torus takes a token only the
+  spine's regularity verdict mints).
 
 ### Failure is loud, and its kind is plain `[loud-failure]`
 
 Nothing absorbs a failure: no silent discard, no hidden healing, no
 fallback that answers where a method declined, no loosening to make
-something pass. A miss is surfaced, whoever caused it: absorbing it
-hides it, and the recourse it names says whether the model or the
-kernel is at fault ([tolerance.recourse]). A failure caused
-by a kernel bug is a different kind of thing from a failure caused by
-the input, and which kind a failure is is always plain: a bug panics,
-as early as it is detectable; an input never panics and gets a typed
-error that names the failing check, the entity and the recourse; valid
-input the kernel has not built yet gets a typed refusal whose standing
-is `Refusal::Unbuilt`, naming its blocker. These are the project conventions of [failure] and
-[tolerance.recourse].
+something pass. Which kind of failure it is is always plain:
+
+- a **kernel bug** panics, as early as it is detectable;
+- an **input** never panics: it gets a typed error that names the
+  failing check, the entity and the recourse;
+- **valid input the kernel has not built yet** gets a typed refusal
+  whose standing is `Refusal::Unbuilt`, naming its blocker.
+
+The conventions that keep this are [failure] and [tolerance.recourse].
 
 ### The code is as simple as it can be `[simple]`
 
@@ -292,52 +260,50 @@ most of the weight:
 - **One uniform rule, not special cases.** `[simple.uniform]` Where one
   rule covers what a set of special cases would, the one rule is the
   design. For example, in the names
-  (`crates/editor-core/src/names/README.md`): what several members of
-  a union hold at once, a face, an edge or a vertex, is named `Merged`
-  of all of them, where each kind once had its own rule for picking
-  one; and nothing is ranked, so names that do not tell two crossings
-  apart tie. Orientation is one rule ([topology]), and so is what a
-  document establishes ([intent.structural]).
+  (`crates/editor-core/src/names/README.md`): what several members of a
+  union hold at once, a face, an edge or a vertex, is named `Merged` of
+  all of them, with no rule per kind for picking one; and nothing is
+  ranked, so names that do not tell two crossings apart tie.
 - **Checks serve the code.** `[simple.checks]` Tests, debug assertions
   and CI are tools for finding defects in the code, not a ritual:
   nothing is added to the code for a check's sake, and no
-  representation, stage or decision exists only so a check can read
-  it. Where a check needs one, the check changes or goes.
+  representation, stage or decision exists only so a check can read it.
+  Where a check needs one, the check changes or goes.
 - **Well-conditioned, then exact.** `[simple.conditioned]` Every
   computation is posed so that it is well-conditioned where its result
-  is decided, and at `f64` its values are then treated as real
-  numbers: nothing charges, pads or estimates float rounding, because
-  handling rounding everywhere is complicated and the `Interval` lane
-  exists for what must account for it. A quantity that can vanish is a
-  pose decided before anything divides by it, and a formula or stored
-  form that loses digits is re-posed or re-minted. The one statement
-  about rounding is the run's admission check
-  (`crates/geom-core/README.md`, "Float rounding").
+  is decided, and at `f64` its values are then treated as real numbers:
+  nothing charges, pads or estimates float rounding, because handling
+  rounding everywhere is complicated and the `Interval` lane exists for
+  what must account for it. A quantity that can vanish is a pose decided
+  before anything divides by it, and a formula or stored form that loses
+  digits is re-posed or re-minted. The one statement about rounding is
+  the run's admission check (`crates/geom-core/README.md`, "Float
+  rounding").
 
 ## Canonical places `[one-way.places]`
 
-The one place each of these is done or stated. A second place for any
-of them is a defect.
+The one place each of these is done or stated. A second place for any of
+them is a defect.
 
 | What | Its one place | Clause |
 |---|---|---|
 | The tolerance | one ε per run (`geom_core::Tolerance`); angles derived from it at a named lever arm | [tolerance.epsilon] |
 | A topology-determining decision | a named predicate returning a trilean and a margin | [verdicts] |
 | A question about carriers | one reading per question | [one-way.readings] |
-| The region a carrier, an edge or a face can occupy | one cover per entity: `geom`'s reading of a bounded carrier, whole or over a span, `topo`'s of an edge with its vertices and of a trimmed face; every box, support, reach and ball is a method on it, never a second reading | [one-way.readings] |
+| The region a carrier, an edge or a face can occupy | its cover | [one-way.readings] |
 | f64 rounding, a verdict's lever arm, and the extent it is consumed over | `crates/geom-core/README.md`, "Float rounding" and "Levers and extents" | [simple.conditioned], [tolerance.epsilon] |
 | What a decision may do with its answer | lane choice or structural act | [verdicts.consumers] |
-| A refusal's recourse | one per decision, written in the decision's levers; a failure carries as data what its recourse determines (the value or the cells, and the edit where its layer can name one), and its words are rendered from that | [tolerance.recourse] |
+| A refusal's recourse | one per decision, carried by the failure as data; its words are rendered from that | [tolerance.recourse] |
 | Topology construction | the Euler operators | [topology.operators] |
-| A vertex's neighbourhood cut by a surface: its sector walk, the cuts and their germs, the germs' order, the null-edge plan and the mint at a vertex | `topo::star`; a verb supplies its sides and which circle carries its chords | [one-way] |
+| A vertex's neighbourhood cut by a surface | `topo::star` | [one-way] |
 | A cavity's birth | `topo::insert_void` | [topology.conventions] |
-| A body's at-rest validity | one gate, for native and imported bodies alike: the scalar's `finish`, the one place a body's verdict is derived; a certificate is a fact about its support and is read wherever that support is bit-identical and derived wherever it is not, so a finish carries the embedding fact of each face pair it finds unchanged in a finished operand, and asks the rest, and an edge's, a pcurve row's or an approximating face's certificate is carried by every door that keeps its support; a finished body moved by an isometry stays finished and asks only the session box again; the finish also completes a body's pcurve rows before its verdict, and the same completion runs early where a reader inside the pipeline needs the rows: it drops rows on dead half-edges, keeps every stored row and derives each missing one, so no producer mints to close and a stale row is refused rather than replaced; in construction state a door keeps a stored row current or drops it; a move carries the rows under a motion, but for a stretched line's net rows, and re-derives at its door the rows it does not carry: those, and every row under a reflection;  doors take and return finished bodies, and none re-gates. One exception, Ev on PR 6371: at the box scalars (`Interval`, `Sym`) the doors that end in the scalar's leaf (`AtRestPolicy::leaf`) return tier 2 alone, and the consumer that takes a finished body finishes it (`topo::take`), until `work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`. Those doors are the sweep doors (extrude, revolve, loft, sweep, the tube) and the `⊔` graft | [topology.tiers], [import] |
+| A body's at-rest validity | the scalar's `finish`, for native and imported bodies alike | [topology.tiers], [import] |
 | Contact records across an op | one lineage, one carry | [topology.records] |
 | Which description a glued pair keeps | decided once, at the glue | [coincidence.booleans] |
 | An edge's geometry | one intensional description; every representation a certified cache | [edges] |
 | A locus one chart defines | `Chart`, one (surface, `Pcurve`) form | [edges] |
-| A loop's position in its face's chart | its lift (`topo::pcurves::Lift`), on one joint decision (`decide_joint`); every window, hull, winding and joint's chart point is a method on it (`crates/topo/README.md`, "Where in the code") | [edges] |
-| Re-describing an existing edge after a door changes its faces, span or surfaces | one door: the form read off its sides by key, the old description's data carried to the new span, the selector certified at the one write gate; no door states a description for an existing edge, only a mint does | [edges] |
+| A loop's position in its face's chart | its lift, `topo::pcurves::Lift` | [edges] |
+| Re-describing an existing edge | one door; only a mint states a new description | [edges] |
 | Dependency | reading a variable | [operations] |
 | Location | a placement | [placement] |
 | A pose's symmetry and a mate's fold | one `Subgroup` type | [variables.poses] |
@@ -350,74 +316,70 @@ of them is a defect.
 | A document's validity | `persist::check::validate_document`, at save and at load | [engineering] |
 | The frontier | refusals whose standing is `Refusal::Unbuilt` | [failure] |
 
+**A body is finished once.** A door takes finished bodies and returns
+one, and nothing downstream gates it again. What a finish has shown is a
+fact about its support, so it is carried wherever that support is
+unchanged and derived wherever it is not: a face pair's embedding, an
+edge's or a pcurve row's certificate, a moved body's verdict (an
+isometry changes only where it lies in the session box). The finish also
+completes the body's pcurve rows, so no producer mints rows to close a
+body; it derives a missing row and refuses a stale one, never replacing
+it. *Not yet at the box scalars* (`Interval`, `Sym`), where a sweep's or
+a `⊔`'s result is finished by the operation that consumes it
+(`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`).
+
 ### One reading per question `[one-way.readings]`
 
-**One reading per question.** Every decision the kernel takes about
-geometric carriers is a *reading*: of one carrier and a point (its
-residual, distance, foot and chart coordinates); of a carrier pair's
-*pose*, one classification per pair (apart, coincident ±, coaxial,
-parallel axes, point touch, line tangent, generic, in band), whose
-trileans are its parts and are decided once; or of a pair *outcome*
-(the section's carrier, C5; the section's components and their
-witnesses; two spans' meetings; a curve's crossings of a surface;
-where two curves on one surface meet).
-**Total**: a reading is one exhaustive match over its kind or kind
-pair. An unlisted arm refuses typed, naming what it lacks; no arm
-answers a default value; one method is fixed per arm at write time, and
-a second method for the same question exists only as a test oracle.
-A reading may be built of several stages, always run together in a
-fixed order, when together they decide one rule: the stages are the
-parts of one proof of that rule, not a list of heuristics tried in turn,
-and each stage decides soundly at the reading's band. A box cull before
-exact roots is such a stage. So is the interior-loop guard's loop-free
-test before C3's whole reading of a plane × spline section: the rule is
-that no closed loop of the section lies inside both faces, which the
-test proves where it holds and the whole reading proves or refuses
-where it does not. What is forbidden is a method that decides a
-different rule, a second and similar predicate for the same fact,
-reached because the first declined: that is a fallback.
+Every decision the kernel takes about geometric carriers is a *reading*:
+of one carrier and a point (its residual, distance, foot and chart
+coordinates); of a carrier pair's *pose* (apart, coincident ±, coaxial,
+parallel axes, point touch, line tangent, generic, in band); or of a
+pair *outcome* (the section's carrier, C5; its components and their
+witnesses; two spans' meetings; a curve's crossings of a surface; where
+two curves on one surface meet).
+
 **One**: each question has one reading, which every consumer reads,
-because two readings of one fact are two predicates that can decide it
-differently inside the band ([tolerance]). An outcome takes the pose reading's
-answer and decides no pose of its own. A consumer serving fewer pairs
-matches on the reading's answer and refuses the rest typed; it never
-matches on kinds to choose a method. Which pairs a reading serves is
-derived from the reading, never kept beside it: where a consumer asks
-at kind level before it holds the operands, the reading dispatches
-through its own kind-level description (kinds to arm, then the arm's
-method), so the description cannot disagree with what the reading
-does. A total evaluator's poison for a
-kind with no closed form is not a decision, and no reading reads it
-without first refusing on kind. Readings over bare carriers live in the
-lowest crate that can state them, `geom` for one carrier and a point
-and `geom-brep` for carrier pairs; readings over trimmed faces and
-solids live in `topo` and reach carrier facts only through those.
+because two readings of one fact can decide it differently inside the
+band. An outcome takes the pose reading's answer and decides no pose of
+its own. A consumer serving fewer pairs matches on the reading's answer
+and refuses the rest typed; it never matches on kinds to choose a
+method. Which pairs a reading serves is derived from the reading, never
+listed beside it.
+
+**Total**: a reading is one exhaustive match over its kind or kind pair,
+with one method fixed per arm. An unlisted arm refuses typed, naming
+what it lacks; no arm answers a default value, and a total evaluator's
+poison for a kind with no closed form is not an answer.
+
+**Stages, not fallbacks.** A reading may be built of several stages,
+always run together in a fixed order and each sound at the reading's
+band, when together they prove one rule: a box cull before exact roots,
+or the test that a section has no loop at all before the whole reading
+that finds where its loops lie. What is forbidden is a method that
+decides a different rule, reached because the first declined.
+
+**The rule binds decisions about carriers**, wherever they are taken;
+import reads the same readings with the file's own coincidence distance
+as the band. What decides nothing about a carrier is not a reading: a
+method over a cover or a box, an identity of stored bits no topology
+rests on, reading a record already decided. A test oracle is a second
+method for the same question on purpose, and nothing it answers is used.
+
 **The region an entity can occupy is a reading**, whose answer is a
-cover: the carrier's cover met with every trim constraint the reading
-proves, one arm per kind, each constraint a stage of that one rule. A
-constraint the reading does not prove (one left in band, or one it
-cannot read) adds nothing to the meet and hands to no second method;
-a reading whose meet is still the whole space refuses with a typed
-`Uncovered` naming the entity and what was not known, which a meet
-takes as its identity and a hull as its absorber, inside a reading and
-in a reader that meets two entities' covers alike. Every bound on where
-the entity is (a box in any frame, a support along a direction, a
-distance range from a point or a line, a ball) is a method on the
-cover and matches on no kind. Its values are computed as
-[simple.conditioned] computes every value: as real numbers at `f64`,
-with no rounding charged, and as an enclosure at `Interval`. No bound
-is a method on `Uncovered`, so a reader reaches it only by stating its
-own fail-loud direction: a pruning reader takes the box that overlaps everything, a granting
-reader refuses with that reason as its recourse. A reader grants on a
-cover only in the bound's conservative direction, and a tighter
-construction is written into the arm, never at a reader.
-Exempt: methods over a cover or a box (BVH, subdivision, clearance),
-identity of stored bits on which no topology decision depends, test
-oracles, and reading a record (a declaration, or an edge that already
-is the section). Import is not exempt: it reads the same readings with
-the file's own coincidence distance as the band. C5
-(`crates/geom-brep/README.md`) is this rule's instance for surface and
-curve pairs.
+*cover*: the carrier's cover met with every trim constraint the reading
+proves. A constraint it does not prove adds nothing, and where nothing
+is known the answer is a typed `Uncovered`, which has no bounds to read.
+Every bound on where the entity is (a box in any frame, a support along
+a direction, a distance range, a ball) is a method on the cover and
+matches on no kind. A reader grants on a cover only in the bound's
+conservative direction, tightens a bound only in the cover's own arm,
+and states its own fail-loud direction for `Uncovered`: a pruning reader
+takes the box that overlaps everything, a granting reader refuses with
+that reason.
+
+Readings live in the lowest crate that can state them: `geom` for one
+carrier and a point, `geom-brep` for carrier pairs, `topo` for trimmed
+faces and solids, which reach carrier facts only through those two.
 
 ## Decisions and verdicts
 
@@ -425,464 +387,364 @@ curve pairs.
 
 *From:* [pure-model], [intrinsic].
 
-- Evaluation code (evaluators, derivatives, transforms, measurements)
-  is generic over a `Real` trait we define. Instantiations: `f64`,
-  `Interval` (the in-house `interval-transcendentals` backend; the
-  scalar and the kernel's lane impls at it compile in every build),
-  `Dual<T>` (one in-house generic type; `num-dual` is a dev-only oracle
-  because its std-backed transcendentals cannot satisfy the
-  value-channel bit-identity contract), and `Sym`.
-- **`Real` trait surface**: comparison-free by construction (no
-  `PartialOrd`/`PartialEq`, plus a style rule and a CI tripwire for the
-  residual channels); all operations total with poison propagation
-  (NaN/empty) — poison flows through *values*, never *decisions*;
-  `sin_cos` is the primitive; no order-implicit reductions. **No fused
-  operations** (`hypot`, `mul_add`): a formula rounds the same way at
-  every scalar type and on every platform, so the f64 build, a dual's
-  value part and the determinism contract agree ([intrinsic],
-  [determinism]); last-ulp accuracy is the price.
-- **Interval scalar**: the *decoration as the poison channel*
-  (`decoration < Def ⇒ Indeterminate(Invalid)` — silent domain clamps
-  never decide); `Bounds` means only "carries a bracket" and
-  `CertifiedEnclosure` is the certification half, which `Dual` does not
-  implement (DUAL-DESIGN: a dual may not certify — it carries a bracket
-  in its value channel, but tangent transport is not enclosure),
-  so nothing at a dual is finished: a finish there copies the body's
-  base values out as a body at the base scalar and gates that
-  (DUAL-DESIGN DL3; [topology.tiers]);
-  poison-visible NaN brackets for empty AND NaI; tight `pown`
-  (containment of the true value is the interval contract). Its roles
-  are the arithmetic every certified enclosure is computed in, the
-  enclosure of one real at a point, and boxes in a chart's own
-  coordinates over geometry fixed at a point of the parameters; over
-  a parameter box a chart cell's coordinates are read beside the
-  parameters, through the same door; a value over a parameter box is
-  a `Sym<Interval>`, read through its expression (ERROR-DESIGN E12).
-- **`Dual<Interval>` semantics**: *value-part delegation* — `Decide`
-  classifies the value only, the derivative never influences a branch
-  (tangent-space data does not decide base-space topology). Kink
-  conventions: an f64 tangent is two lanes, the one-sided slopes as
-  the parameter decreases and as it increases, each carried by the
-  same rule, so they are bit-identical until a kink separates them
-  and a sensitivity reports both (left ≠ right is a kink). At an exact
-  value tie `min` takes the lesser tangent in each lane and `max` the
-  greater, whatever the argument order; ±0 ties; an unknown tangent on
-  a tied argument leaves that lane unknown; a jump is non-finite on the
-  side it jumps; `abs` at 0 is `max(x, −x)`'s, (−|left|, |right|).
-  The interval instantiation carries the
-  *Clarke subdifferential enclosure* (straddle hulls).
-- **Genericity boundary**: `Body<T>` = scalar-free topology arenas +
-  `T`-valued geometry arenas; topology contains no `T` and never
-  branches on it; keys are *body-lineage-scoped* (key identity across
-  same-history builds is what lets an interval replay share topology
-  with the f64 build). The certified-lane pattern is **f64 structure +
-  `T` payload**: candidate generation (`ssi::jet`/`march`/`system`)
-  is `f64`-only and untrusted, and the certificate is derived and
-  carried at `T` (`SsiCertificate<T>`, `FittedLane`). The analytic
-  composite's coefficients are enclosures built at the lane scalar, so
-  a WIDENED analytic operand is certified as the family it is rather
-  than represented by a surface picked out of it. The one reading that
-  still holds an analytic operand as `f64` structure is the chart
-  tube's partner form (`ssi::certify::chart_partner_form`), which
-  refuses a widened partner typed (`CHART_TUBE_PARTNER_INEXACT`).
-- **What a lane scalar takes from `f64` is a choice, never a claim,
-  and the same across the box.** This holds of every scalar that is
-  not `f64`, a `Dual` and a `Sym` as much as an `Interval`: at a
-  `Dual` the box is the neighbourhood its tangent speaks for, and at a
-  `Sym` the unknowns' whole range. A choice is a discrete selection
-  (a structure, a branch, an order), checked at the lane scalar to
-  stay the same over the box, or a continuous value that depends on
-  none of the document's variables. A claim (a frame, which asserts
-  that it is a rotation; a certificate; a verdict) is built at the
-  lane scalar, from its own inputs and those choices, and is held as
-  the claim it is (a frame as a `RigidMotion` or `UnitVec3`, never as
-  its entries), so no gate reads it back from entries that, at a box
-  scalar, no longer carry it. A continuous
-  value that varies over the box is no choice: chosen at the nominal
-  values, it is wrong everywhere else, so the lane builds it. The one
-  such value a lane takes from `f64` is a proposal: a solved parameter
-  with no closed form, or a fitted image, admitted by a check at the
-  lane scalar that leaves every member of the box within the band, and
-  refused where no one value does (`crates/geom-core/README.md`,
-  DL5.2).
-- **The editor-core evaluation service is generic over `Real`.** M10's
-  error-propagation UI rides the same memoization / cancelation /
-  per-node-result machinery as f64 rebuilds; no parallel path.
+Evaluation code (evaluators, derivatives, transforms, measurements) is
+generic over a `Real` trait we define. Topology is not: a `Body<T>` is
+scalar-free topology arenas beside `T`-valued geometry arenas, and
+topology never branches on `T`.
+
+| Scalar | What a value at it means |
+|---|---|
+| `f64` | the model at one point of its parameters |
+| `Interval` | an enclosure of one real, or a box in a chart's own coordinates over fixed geometry: the arithmetic every certified enclosure is computed in |
+| `Sym<Interval>` | a value over a parameter box, read through its expression (ERROR-DESIGN E12) |
+| `Dual<T>` | a value and its tangent: sensitivity transport, never a certificate (`docs/DUAL-DESIGN.md`) |
+
+- **`Real` cannot decide.** It has no `PartialOrd` or `PartialEq`, and
+  every operation is total: poison (NaN, empty) flows through *values*,
+  never *decisions*. A formula rounds the same way at every scalar and
+  on every platform, so there are no fused operations (`hypot`,
+  `mul_add`) and no order-implicit reductions; last-ulp accuracy is the
+  price ([determinism]).
+- **An `Interval` encloses the true value, or says that it does not.**
+  An operation that left its domain marks its result, and a marked value
+  is `Indeterminate`, never a decision. `Bounds` says only that a type
+  carries a bracket; `CertifiedEnclosure` says that the bracket
+  certifies.
+- **A `Dual` transports a tangent and certifies nothing**, so it does
+  not implement `CertifiedEnclosure`, and nothing at a dual is finished:
+  a finish there gates the base values ([topology.tiers], DUAL-DESIGN
+  DL3). Tangent-space data does not decide base-space topology, so a
+  verdict reads the value alone.
+- **A sensitivity at a kink is two numbers.** An `f64` tangent is the
+  one-sided slopes as the parameter decreases and as it increases, each
+  carried by the same rule, and left ≠ right is a kink. Every kink
+  convention follows: at an exact tie `min` takes the lesser tangent in
+  each lane and `max` the greater, `abs` is `max(x, −x)`, a jump is
+  non-finite on the side it jumps, and a slope that rests on an unknown
+  one is unknown. At an `Interval` the tangent encloses the
+  subdifferential.
+- **What a lane scalar takes from `f64` is a choice, never a claim, and
+  the same across the box.** This holds of every scalar that is not
+  `f64`; at a `Dual` the box is the neighbourhood its tangent speaks
+  for. A *choice* is a discrete selection (a structure, a branch, an
+  order), checked at the lane scalar to stay the same over the box, or a
+  continuous value that depends on none of the document's variables. A
+  *claim* (a frame, a certificate, a verdict) is built at the lane
+  scalar from its own inputs and those choices, and is held as the claim
+  it is, never as entries a gate would have to read it back from. A
+  continuous value that varies over the box is no choice: chosen at the
+  nominal values, it is wrong everywhere else, so the lane builds it.
+  Where the lane has no closed form to build it from (a solved
+  parameter, a fitted image), `f64` may *propose* it, and a check at the
+  lane scalar admits it only if every member of the box is then within
+  the band (`crates/geom-core/README.md`, DL5.2).
+- **So the certified lanes are `f64` structure with a `T` payload.** The
+  search for candidates runs at `f64` and is untrusted; the certificate
+  is derived and carried at `T`. An operand widened by the box is
+  certified as the family it is or refused, never as one surface picked
+  out of it.
+- **The editor-core evaluation service is generic over `Real` too**, so
+  error propagation uses the same memoization, cancelation and per-node
+  results as a rebuild, with no parallel path.
 
 ### Verdicts `[verdicts]`
 
 *From:* [intrinsic], [loud-failure], [one-way].
 
-- **The band** keeps numerical particulars (how arithmetic rounded,
-  the frame a value was computed in) from making a topological
-  difference. A length up to ε reads as zero, one between
-  ε and K·ε is indeterminate, and one above K·ε is definite. That
-  forbids deciding a sign inside the band. It does not forbid asking
-  which part of the band a length lies in: that a length is not past
-  K·ε is itself decided wherever it holds, at whatever scalar it is
-  read, and is undecided only where the reading cannot place it on one
-  side of K·ε.
-- Every topology-determining branch goes through a *named predicate
-  function* returning a trilean sign plus margin, generic over `T`. No
-  raw `<` on control-flow paths. Nor does an instrument represent a
-  tie-break the band forbids it to make: where its reading would turn
-  on a choice inside the band that its answer cannot depend on, it is
-  posed so that the choice does not arise (a ray within the band of an
-  edge meets the edge, half a crossing for each face the edge bounds;
-  within the band of a vertex it reads nothing).
-- At `T = f64` predicates are total: margins within K·ε escalate (the
-  *sliver band* — semantically indeterminate even under exact
-  arithmetic). K is a policy dial — refusal rate and f64 noise headroom
-  — not a correctness parameter: soundness rests on
-  escalate-never-guess, [tolerance.residuals] certification and interval replay, for
-  any K > 2. At K ≤ 2, two pieces decided at least K·ε apart can both
-  lie within ε of one point, so a reading that names which piece a point
-  lies on (a foot's branch of its carrier, a cut's parameter) would not
-  be unique. Above 2 the band alone makes it so, however many pieces the
-  boundary chains together: the two pieces a point is near are compared
-  with each other, never through a third ([intrinsic.absolute]). K = 10, per-run
-  configuration like ε (`Tolerance.k`).
-  K's headroom absorbs f64 rounding by the run's admission rule
-  ([simple.conditioned]): a formula whose error is amplified by a vanishing
-  quantity (a division by sin θ, |n|², a near-zero determinant) is a
-  defect, re-posed, never covered by K. Interval replay
-  does not rescue it: its enclosure lands in the band, which is
-  terminal.
-- **Closeness is not identity.** `[verdicts.closeness]` Margined
-  comparison is not transitive, so no decision is inferred from two
-  others. Cells are one only by topology or by structure
-  ([coincidence.structural]); both are transitive because neither is
-  a comparison of values. A verdict glues the cells it read, as they
-  stand: pair verdicts propose which cells may be one and never
-  compose, and an act that makes several cells one keeps one
-  description that holds, within ε, every cell it moves and the
-  description each moved cell wore, read over the region each
-  covers. The bound is the operation's: however many acts one
-  operation runs, each reads the cells and descriptions its operands
-  handed it, through the operation's lineage, never what an earlier
-  act of it left. Once glued, the cell is one, and later questions
-  read it whole. A body is valid when every question its topology
-  poses decides definite, or Zero and recorded.
-- At `T = Interval` an indeterminate predicate aborts the operation:
-  predicates return `Result<Sign, Indeterminate>` (the trichotomy is
-  the primitive; bool predicates are projections) and construction code
-  propagates with `?` to the **subdivision driver** (`editor_core::drive`,
-  ERROR-DESIGN E6), which splits the parameter box and re-runs — a pure
-  model makes re-running sub-boxes trivially correct and embarrassingly
-  parallel. Leaves take definite branch paths; outcome probabilities
-  are the distribution's measure on the sub-boxes. The sliver band is
-  *terminal* for the driver: an enclosure wholly inside (ε, Kε) never
-  refines.
-- A persisted decision log is *dropped*: reified predicates are the
-  load-bearing part.
+**The band** keeps numerical particulars (how arithmetic rounded, the
+frame a value was computed in) from making a topological difference. A
+length up to ε reads as zero, one between ε and K·ε is indeterminate
+(the *sliver band*), and one above K·ε is definite. That forbids
+deciding a sign inside the band. It does not forbid asking which part of
+the band a length lies in: that a length is not past K·ε is itself
+decided wherever it holds.
 
-- **Coincidence is a margined verdict.** Bit-equality is never the
-  test — it would make topology hinge on an UNMARGINED predicate, a
-  razor-thin equal-vs-one-ulp cliff with no escalation band, exactly
-  what the trilean rule above forbids. A margin decided Zero is a coincidence and glues; a
-  definite margin keeps the cells apart; a margin in the sliver band
-  refuses typed, its resolution an explicit construction or
-  repair/adoption — [import]'s machinery applied natively. Nothing is
-  declared. The `unproven-coincidence` lint ([coincidence]) checks whether each
-  coincidence so decided holds structurally. Consequence: topology
-  depends only on recipe structure and margined verdicts, so predicate
-  flips remain the *only* topology-change sites.
-- **K = 10 is the permanent ratified default** (#89 CLOSED,
-  `docs/K-REPORT.md`).
-- **Fillet/blend validity is reified predicates, not try-and-fail.**
-  Every classic failure is a margined predicate over the inputs — r vs.
-  1/κ_max of the support, r vs. adjacent-face extent, spine regularity,
-  corner configuration — stated in the feature definition. Payoffs:
-  typed, diagnosable pre-construction errors; the predicates are [verdicts]
-  predicates, so M10 can certify **fillet validity over a parameter
-  box**; corner reconfigurations are enumerated predicate flips,
-  extending the naming pillar to fillets. Same principle for
-  shell/offset.
+- **Every topology-determining branch is a named predicate**, returning
+  a trilean sign and a margin, generic over `T`. No raw `<` on
+  control-flow paths, and no bit-equality, which would be a predicate
+  with no margin. So predicate flips are the *only* places topology
+  changes. No log of decisions is persisted: the predicates carry it.
+- **An instrument represents no tie-break the band forbids it to make.**
+  Where its reading would turn on a choice inside the band that its
+  answer cannot depend on, it is posed so that the choice does not
+  arise: a ray within the band of an edge meets the edge, half a
+  crossing for each face the edge bounds, and within the band of a
+  vertex it reads nothing.
+- **A structural decision in the band refuses typed**
+  ([verdicts.consumers]). At `f64` the refusal reaches the user with its
+  decision's recourse ([tolerance.recourse]). At a box scalar it unwinds
+  to the **subdivision driver** (`editor_core::drive`, ERROR-DESIGN E6),
+  which splits the parameter box and replays; a pure model makes that
+  trivially correct. An enclosure wholly inside the band never refines,
+  so there it is terminal.
+- **K is a policy dial, not a correctness parameter.** It sets the
+  refusal rate and the headroom that absorbs `f64` rounding
+  ([simple.conditioned]); a formula whose error a vanishing quantity
+  amplifies is re-posed, never covered by K. Soundness holds for any K >
+  2: at K ≤ 2, two pieces decided at least K·ε apart can both lie within
+  ε of one point, and a reading that names the piece a point lies on
+  would not be unique. K = 10 is the ratified default
+  (`docs/K-REPORT.md`), configured per run like ε. *Not yet enforced:*
+  the run still admits K ≤ 2
+  (`work/onecopy/ks-admitted-floor-rises-above-2.md`).
+- **A coincidence is a margined verdict.** Zero glues, definite keeps
+  the cells apart, and in band refuses. Nothing is declared; whether
+  each coincidence also holds structurally is the `unproven-coincidence`
+  lint's question ([coincidence]).
+- **Fillet and blend validity is predicates over the inputs, not
+  try-and-fail.** Every classic failure is a margin stated before
+  anything is built (the radius against the support's curvature and
+  against the face's extent, the spine's regularity, the corner's
+  configuration), so it refuses typed and diagnosable, and a blend's
+  validity can be certified over a parameter box. The same holds of
+  shell and offset.
 
-**What a consumer does with the answer.** `[verdicts.consumers]`
-A reading of which special
-case a geometry is (a class, a pose's trilean) answers *shown* (Zero),
-*ruled out* (definite) or *in band*, and in band means only that the
-case is not shown. Its consumer is one of two kinds, and each owes the
-build and the `unproven-coincidence` lint exactly what it does with the
-answer. A **lane choice** picks a form for one certified statement the
-body has either way: a pcurve row's class, an edge's rest locus, a
-section curve's formula where both answers give the same cells, a
-carrier's recognised kind at import. Zero takes the closed form; in
-band and definite take the general lane, whose certificate does not
-rest on the answer, and every class a lane choice reads has one. A lane
-choice makes no cells one, so it is no coincidence and no finding; but
-the form it takes on a Zero is that form only while the Zero holds, so a
-proof that reads the form rests on that Zero ([coincidence.structural]).
-An edge a chart needs only to close on itself belongs to the form. A
-lane choice never ends as a kernel defect at a build, and refuses only
-where its general lane is not yet written, with the closed form's pose
-as its lever and never a tolerance offer. A closed form before the
-general lane is a stage of the one
-reading, not a fallback: both state one certificate. A **structural
-act** changes which cells the result has on the answer: a boolean's
-glue, a vertex fusion, an edge join, a split's ON verdict, a section
-trilean that decides how many curves meet and where. Zero acts and is
-recorded ([coincidence]), in band refuses with the decision's own lever ([tolerance.recourse]),
-at the reading or at the result's finished-body gate, and definite
-keeps apart. An act on a class of cells whose links each read Zero but
-which no one description holds refuses, in band or definite alike,
-with the class's lever, naming the worst cell: which link to leave
-unglued would be a guess ([intrinsic.no-guess]). At rest, only a definite contradiction of what is stored
-is a defect.
+**Closeness is not identity.** `[verdicts.closeness]` Margined
+comparison is not transitive, so no decision is inferred from two
+others. Cells are one only by topology or by structure
+([coincidence.structural]); both are transitive because neither is a
+comparison of values. A verdict glues the cells it read, as they stand:
+pair verdicts propose which cells may be one and never compose. An act
+that makes several cells one keeps one description that holds, within ε,
+every cell it moves and the description each moved cell wore, read over
+the region each covers. The bound is the operation's: however many acts
+one operation runs, each reads the cells and descriptions its operands
+handed it, never what an earlier act of it left. Once glued, the cell is
+one, and later questions read it whole. A body is valid when every
+question its topology poses decides definite, or Zero and recorded.
+
+**What a consumer does with the answer.** `[verdicts.consumers]` A
+reading of which special case a geometry is (a class, a pose's trilean)
+answers *shown* (Zero), *ruled out* (definite) or *in band*, and in band
+means only that the case is not shown. Its consumer is one of two kinds,
+and says which.
+
+A **lane choice** picks a form for one certified statement the body has
+either way: a pcurve row's class, an edge's rest locus, a section
+curve's formula where both answers give the same cells. Zero takes the
+closed form; in band and definite take the general lane, whose
+certificate does not rest on the answer.
+
+- It makes no cells one, so it is no coincidence and no finding. But the
+  form holds only while the Zero does, so a proof that reads the form
+  rests on that Zero ([coincidence.structural]). An edge a chart needs
+  only to close on itself belongs to the form.
+- It is one reading in two stages, not a fallback, because both lanes
+  state one certificate.
+- It refuses only where its general lane is not yet written, with the
+  closed form's pose as its lever and never a tolerance offer. It never
+  ends as a kernel defect at a build.
+
+A **structural act** changes which cells the result has on the answer: a
+boolean's glue, a vertex fusion, an edge join, a split's ON verdict, a
+section trilean that decides how many curves meet and where.
+
+- Zero acts and is recorded ([coincidence]); in band refuses with the
+  decision's own lever, at the reading or at the result's finished-body
+  gate; definite keeps apart.
+- Where each link of a class of cells reads Zero but no one description
+  holds the class, the act refuses with the class's lever, naming the
+  worst cell: which link to leave unglued would be a guess
+  ([intrinsic.no-guess]).
+
+At rest, only a definite contradiction of what is stored is a defect.
 
 ### Tolerance `[tolerance]`
 
 *From:* [intrinsic], [loud-failure], [one-way].
 
-No per-entity tolerances that grow as operations get sloppy (the Open
-CASCADE model). "Define what something is" applied to error handling.
-Five commitments:
+A tolerance says what "correct" means, so there is one, and no entity
+carries its own. Tolerances that grow entity by entity as operations get
+sloppy (the Open CASCADE model) say only how wrong each thing has
+become.
 
+**One number, global per run.** `[tolerance.epsilon]` A linear tolerance
+ε, one value per run (`geom_core::Tolerance`, env `CAD_TOLERANCE_EPS`),
+shared by all bodies because any two must be combinable, and never
+loosened mid-run. ε ≈ 1e-9 m covers microns to kilometres with about
+four orders of `f64` headroom at the kilometre.
 
-**One number, global per run.** `[tolerance.epsilon]`
-a linear tolerance ε, defined once in
-`geom-core` as the `Tolerance` value — once-initialized,
-env-overridable per run (`CAD_TOLERANCE_EPS`), **one value per run,
-shared by all bodies, never loosened mid-run** (per-model ε is
-rejected: any two bodies must be boolean-combinable). Per-run
-initialization lets the test suite run at several ε values.
-**Angular thresholds are always derived, never a second global**: an
-angle only means anything through the displacement it induces at a
-lever arm (d = r·θ), so a fixed εₐ would privilege a hidden length
-scale. **An angle is metered in whatever way is required to make all
-geometry correct to within ε**: a reading of an angle is right where
-what it decides is true of the geometry to within ε, and wrong where it
-is not, whichever meter it uses. How one question meets that is a
-means, which the code that asks the question owns and corrects. Today's
-means: θ = ε/r, with the lever arm r a
-`Lever` (`crates/geom-core/README.md`, "Levers and extents"), the reach at
-which the angle displaces the geometry it governs. For tangency that is
-1/κ_rel, capped by the narrower face's run across the edge; for
-parallelism, the distance of each face's own points from the other's
-carrier; and where no such geometry is in hand, the session-box extent,
-as the conservative universal arm. Where first order does not tell what
-the geometry does, the reading takes the second order too, as tier 3's
-crease does (`crates/topo/README.md`). ε ≈ 1e-9 m gives micron-to-kilometer coverage with ~4 orders of
-f64 headroom at km scale. Import does not motivate loosening ε ([import]).
-
+**There is no angular tolerance.** An angle means something only through
+the displacement it causes at a length (d = r·θ), so a fixed one would
+privilege a hidden length scale. An angle is metered in whatever way
+makes all geometry correct to within ε: a reading of an angle is right
+where what it decides is true of the geometry to within ε, and wrong
+where it is not, whichever meter it uses. How one question meets that is
+a means, which the code that asks the question owns and corrects.
+Today's means is θ = ε/r at a `Lever` r, the reach at which the angle
+displaces the geometry it governs (`crates/geom-core/README.md`, "Levers
+and extents"), with the second order read too where first order does not
+tell what the geometry does.
 
 **The two-tolerance principle.** `[tolerance.recourse]` Two roles are
-kernel-wide vocabulary: **ε_precision**, this ε (certification
-residuals, what gets built), and **ε_input**, the least precision a
-user might care about (what counts as too close to a coincidence when
-interpreting input). ε_input *is* K·ε, a synonym and not a third dial:
-K stays the one knob (`Tolerance.k`, env `CAD_AMBIGUITY_K`), and
-[import]'s ε_in is an instance of ε_input (iii). Binding consequences:
+kernel-wide vocabulary: **ε_precision**, this ε (what gets built), and
+**ε_input**, the least precision a user might care about (what counts as
+too close to a coincidence when interpreting input). ε_input *is* K·ε, a
+synonym and not a third dial. What a user is told is governed by
+ε_input: they did not choose which side of a distinction finer than that
+they landed on, so no message tells them it. What follows:
 
-- **(i) One message, one recourse per decision.** User-facing messages
-  and recourse never fork on exactly-on vs in-band below ε_input: each
-  **decision** (the one question a site asks) has one story, written
-  once in its own levers and shared by all its refused arms, with the
-  margin riding the payload as data. Kernel semantics keep the
-  distinction; this is message policy, not predicate policy.
-- **The recourse follows from the decision and its verdict.** *Make the
-  two one construction* ([coincidence]) only where the refused side is
-  a coincidence a shared construction would decide; *move the
-  geometry*, phrased as the decision's own lever, always; *tighten the
-  tolerance* only where the refused margin is a size the user may
-  intend and a smaller ε decides it, phrased conditionally and with the
-  value the margin gives, never on a sign-certain arm and never on a
-  decision that passes only at Zero. No refusal advises loosening ε,
-  except one that would otherwise name no recourse at all (a kernel
-  approximation limit), which names it as a last resort and says the
-  refusal may indicate a kernel bug. An `unproven-coincidence` finding
-  refuses nothing; its recourse is one construction or an assertion at
-  its site ([assertions]).
+- **(i) One message, one recourse per decision.** A **decision** is the
+  one question a site asks. It has one story, written once in its own
+  levers and shared by all its refused arms, exactly-on and in-band
+  alike, with the margin riding the payload as data. Kernel semantics
+  keep the distinction; this is message policy, not predicate policy.
 - **(ii) The decision is a closed type at its site**, so its recourse is
   an exhaustive match, never a lookup by predicate name. Error variants
-  may stay distinct as data; their user stories converge per decision.
-- (iv) **The rule binds a predicate's DEFINITE arms too**: a
-new definite outcome a user could reach by moving geometry tells the
-same one story with the same one recourse as its in-band sibling.
-"Definite" means the reading certainly lies on a refused side,
-whether the band, a number or a proof decided it, so a proved zero
-tells the story of its exact and in-band siblings. An approximation
-that stops short of its target (a settle, a fit, a projection, a
-refinement) is read by the value it stopped at: its refusal is definite
-only where that value certainly lies on the refused side, and otherwise
-ends as its undecided sibling does. Each decision
-says what its refused side is, and every definite reading of it ends
-by that at each door. A side the lever reaches tells the lever story
-everywhere. A contradiction between a stored description and its
-stored geometry is the kernel's defect at a build, since every build
-door that holds a carrier and a face is the kernel's own: a verb that
-takes a user's curve refuses it at its own door, with its lever. At the
-import door
-it is the file's: the import refuses typed, naming the file. Every
-defect ending a bad file reaches there past ε_in names the file,
-whether the reading compares a value the file stored or one adoption
-derived from it; a sound file such an ending reaches is a kernel bug to
-fix. Past the import door no state is reachable only through import
-([import]), so only a kernel bug reaches it, and it panics ([failure]).
-A side no kernel construction produces panics at a build and past the
-import door, and at the import door is the file's like any other. No
-refusal names a lever the decision does not.
+  may stay distinct as data.
+- **(iii) At import the same role is ε_in's**: the coincidence distance
+  the file is read at ([import]).
+- **(iv) A definite reading of the refused side tells the same story.**
+  A user reaches it by the same move of the geometry. "Definite" means
+  the reading certainly lies on the refused side, whether the band, a
+  number or a proof decided it. An approximation that stops short of its
+  target (a settle, a fit, a projection, a refinement) is read by the
+  value it stopped at, and is definite only where that value certainly
+  lies there.
 
-How each door applies these (the import door's ε_in sentences,
-`Indeterminate`'s rendering, `COINCIDENCE_RECOURSE`, the review
-checklist) is `crates/geom-core/README.md`, "The recourse rules at each
-door".
+**A recourse is a change that would answer the refusal.** So a refusal
+offers only what its decision and verdict make true:
 
+- *Move the geometry*, in the decision's own lever: always.
+- *Make the two one construction*: where the refused side is a
+  coincidence a shared construction would decide.
+- *Tighten the tolerance*: where the refused margin is a size the user
+  may intend and a smaller ε decides it. It is conditional and carries
+  the value the margin gives. It is never offered where the sign is
+  already certain, or where only Zero passes, since no smaller ε helps
+  there.
+- *Loosen the tolerance*: this gives up correctness the run asked for,
+  so it is offered only by a limit of the kernel's own approximation
+  that nothing else would answer, as a last resort, and says that the
+  refusal may indicate a kernel bug.
 
-**Chordal tolerance δ is not a tolerance in this sense.**
+**Whose fault a stored contradiction is depends on who stored it.** Each
+decision says what its refused side is. A side the lever reaches tells
+the lever story everywhere. Otherwise the side is a contradiction
+between a stored description and its geometry, or one no kernel
+construction produces:
+
+- **At the import door it is the file's**, past ε_in: the import refuses
+  typed, naming the file, whether the value read was stored in the file
+  or derived from it. A sound file that reaches such an ending is a
+  kernel bug to fix.
+- **Everywhere else it is the kernel's**, because every other door that
+  holds a carrier and a face is the kernel's own, and no state is
+  reachable only through import ([tolerance.boundary]). It panics
+  ([failure]). A verb that takes a user's curve therefore checks it at
+  its own door, and refuses there with its lever. *Not yet at rest:* the
+  validator, which the import gate also runs, still ends these as a
+  typed defect
+  (`work/encl/at-rest-stored-contradictions-and-unminted-sides-panic-once-import-validates-everything.md`).
+
+How each door words these is `crates/geom-core/README.md`, "The recourse
+rules at each door".
+
+**Chordal tolerance δ sizes an export; it judges nothing.**
 `[tolerance.chordal]`
-Tessellation/export take a per-call display parameter δ (chordal
-deviation), chosen per export, varying freely, participating in no
-kernel validity decision. The tessellation promise is
-**certified-conservative** — closed-form sagitta/deviation bounds
-guarantee the mesh lies within δ of the true surface (honestly δ+ε,
-plus ≤1 ulp per coordinate from STL's f32 narrowing) — an export
-promise, not a kernel invariant. The mesh layer never reads ε for
-sizing (each production ε read carries its class at its site, held by
-`scripts/gates/mesh-eps-reads.sh`); the one ε read
-that is a classification — pole identification — owes a guard so an
-ε flip can never move emitted coordinates with δ held fixed (#896).
-**The tessellation criterion is DISTANCE-ONLY**, as ε is
-([intrinsic.epsilon]): δ bounds how far any point of the mesh lies from
-the true surface, and nothing else. There is no angular-deflection
-criterion in the certified tessellator — every contracted consumer
-is manufacturing-shaped, and a certified angular bound would cost
-normal-variation enclosure machinery purchased only for visual
-smoothness δ already buys. A display-mesh lane, when built, gets its
-own separately-honest criterion and is never promoted into the
-certified export promise.
+Tessellation takes δ per call, chosen freely per export, and no validity
+decision reads it. The promise is that every point of the mesh lies
+within δ of the true surface, certified by closed-form deviation bounds
+(honestly δ + ε, plus the last place of STL's `f32`). It is a distance
+and nothing else, as ε is ([intrinsic.epsilon]): there is no angular
+criterion, because every contracted consumer is manufacturing-shaped and
+a certified angular bound would buy only visual smoothness that δ
+already buys. A display-mesh lane, when built, gets its own separately
+honest criterion and is never promoted into the export promise. The two
+stay independent in the other direction too: the mesher never sizes by
+ε, and where it classifies by ε (whether a point is a pole) a flip moves
+no emitted coordinate at fixed δ.
 
 **A measurement refines until a predicate over its enclosure resolves.**
 `[tolerance.measure]`
 A certified measurement (volume, area, moments) is an enclosure, never a
-number alone, and its width is part of the value. There is one door. It
-refines the measured surface where its enclosure is widest, until a
-predicate over the enclosure resolves, until refinement stops paying (a
-floor no round removes), or until the work budget the caller states with
-its predicate, in one unit for every lane, as a multiple of reading the
-measured surface once. Reading the surface once is what any answer
-costs, so no budget refuses it: a budget bounds the refinement past it.
-The kernel's own questions (the validity gate, a boolean's decisions, a
-document's assertions) state a fixed constant per question, for what they
-spend refining past the reading. What a measurement spends
-depends on what it asks and on the geometry, never on how its surface is
-cut into faces or how finely a trim curve was fitted. It returns the
-narrowest enclosure reached and why it stopped.
+number alone, and its width is part of the value. How narrow it must be
+depends only on what it is for, so there is one door, and every caller
+states its purpose and its work budget at the call; there is no default.
 
-A consumer that decides something passes its predicate: a sign, a
-relation against a bound as an assertion states it, or a containment. At
-the public doors the predicate is closed data, not a callable. A deciding
-predicate is a named predicate ([verdicts]). It settles when definite,
-refines while its enclosure straddles the threshold, stops when the
-enclosure lies wholly in the band, and is recorded at every round it is
-asked.
+- **A consumer that decides something passes its predicate**: a sign, a
+  relation against a bound, or a containment. It is a named predicate
+  ([verdicts]), and closed data at the public doors. The door refines
+  where the enclosure is widest until the predicate is definite, the
+  enclosure lies wholly in the band, refinement stops paying, or the
+  budget is spent, and records the decision at every round it asks.
+- **A consumer that wants the number and nothing else passes a
+  resolution**: the mean boundary displacement it needs over the
+  measured surface. That is a sizing and decides nothing against ε. The
+  model defines its measures only to ε of boundary displacement, so no
+  finer resolution is offered. Whoever would compare the result against
+  anything passes that comparison instead, so no decision is made on a
+  bracket sized by a guess; the same holds of any bound a kernel
+  decision stands on. A reading that only builds such a bound keeps or
+  drops what it reads on certified error, and asks no band of its own.
+- **The budget bounds refinement, not the reading.** It is a multiple of
+  reading the measured surface once, which any answer costs, so no
+  budget refuses that. The kernel's own questions each state a fixed
+  constant. What a measurement spends depends on what it asks and on the
+  geometry, never on how its surface is cut into faces or how finely a
+  trim curve was fitted.
+- **It returns the narrowest enclosure reached and why it stopped.** A
+  deciding predicate still undecided at the budget is the one quadrature
+  refusal, and carries the enclosure.
 
-A consumer that hands the number on passes a resolution, the width
-predicate: the mean boundary displacement it needs over the measured
-surface as a whole. That is a sizing,
-decides nothing against ε ([intrinsic.epsilon]), and is not recorded. It
-is for a consumer that wants the number and nothing else: one that would
-compare the result against anything passes that comparison as its
-predicate instead, so a decision is never made on a bracket sized by a
-guess. The same holds of any bound a kernel decision stands on: it is
-refined against that decision, never to a resolution chosen ahead of
-it. A reading that only builds such a bound keeps or drops what it
-reads on certified error, and asks no band of its own.
-The model defines its measures only to ε of boundary displacement, so no
-finer resolution is offered. There is no default: every caller states
-its predicate, a resolution included, and its budget at the call, so the
-precision a measurement buys, and what it may spend buying it, are always
-the ones its consumer asked for.
+**A margin is a length, by signature.** `[tolerance.margins]` ε is a
+length, so whatever is held against it is one too. Its doors make that
+structural:
 
-A deciding predicate still undecided at the budget is the one
-quadrature refusal, and it carries the enclosure. A resolution unmet
-there is the bracket, with the resolution it reached.
+- **(i) Margins are built only through doors that state the dimension**:
+  a difference of coordinates, a norm, a dimensionless quantity at its
+  lever, a measure over the lever at which it is a point's displacement.
+  There is no raw construction, and no dimension algebra. A site no door
+  honestly fits is a finding, not a cast. *Not yet everywhere:* some
+  signs are still metered as a mean width or thickness
+  (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`),
+  and the sites still to convert are marked `decide_flagged` and listed
+  in `docs/predicate-dimension-audit.md`.
+- **(ii) No field's dimension depends on a runtime tag**: kind-dependent
+  data lives in per-kind enum variants.
+- **(iii) Parameter-space values cross to model space only through
+  per-kind metric doors.**
 
-**The margin dimensional convention.** `[tolerance.margins]`
-ε is a length: the maximum
-deviation from specified geometry at a single point. Four clauses
-make that structural: (i) **Margins are lengths, by signature.** The
-classify/Band seam takes a `Margin<T>`, or a `Margin<T, Allowance>`
-where an `f64` bound enters it (DL5.2) — no dimension algebra, no
-generic dimension parameter — whose only constructors are blessed
-doors that make the dimension argument explicit at the call site (a
-coordinate difference that IS a length; a dimensionless quantity
-levered by an arm; a norm; a
-measure over the lever at which it is a point's displacement, never a
-mean such as 2A/P or V/A, [intrinsic.epsilon]); the sagitta and reciprocal
-forms are the levered door applied at named arms; there is no raw
-construction door. A site where no door honestly fits
-is a finding, not a cast. The vector/linalg interior stays bare `T`.
-(ii) **No dimensionally-heterogeneous uniform payloads**: a field
-whose dimension depends on a runtime kind tag is illegal;
-kind-dependent data lives in per-kind enum variants. (iii)
-**Parameter-space values cross to model space only through per-kind
-metric doors.** Extension is opportunistic as
-signatures get touched; the migration ledger is
-`docs/predicate-dimension-audit.md`, whose flagged rows ride
-`k_stats::decide_flagged` — visible typed debt, not casts.
-
-**Every derived cache carries a certified residual bound.**
+**Every derived cache carries a certified residual bound**
 `[tolerance.residuals]`
-against
-its intensional description ([edges]). Kernel invariant: `residual ≤ ε`
-for every derived item in a valid body; the `topo` validator checks
-it, at `f64` as a conservative estimate and at `Interval` as an
-enclosure. Whatever a certificate or a meter reads is a function of
-the geometry, so a rigid map moves it only by its rounding width. A
-bound is the common case, upper or lower, and so is a width: a
-vector-valued bound is read from the Euclidean norm of each
-coefficient, never from a per-coordinate box folded into a norm.
+against its description ([edges]), and in a valid body every residual is
+at most ε. The `topo` validator checks it, at `f64` as a conservative
+estimate and at `Interval` as an enclosure. Whatever a certificate or a
+meter reads is a function of the geometry, so a rigid map moves it only
+by its rounding width: a vector-valued bound, for example, is read from
+the Euclidean norm of each coefficient, never from a per-coordinate box.
 
-**Failure is a typed, actionable error naming the failing check and
-the entity.** `[tolerance.typed-failure]`
-consumable by humans and by the error-propagation
-machinery. The carrier is `CertifyError::ResidualExceeded { check,
-sample, margin }`, wrapped by the attachment gates and by
-`ValidationError::EdgeCertification`; the residual MAGNITUDE rides
-both arms as the classifier's reporting margin — the definite arm's
-`margin`, the escalated arm's `Indeterminate` — because no value
-projection of a generic `T` to an `f64` exists on every lane; the
-classify seam's `MarginDiag` is the one projection there is, and it
-is for reporting only, never a value a decision reads.
-Geometry that cannot meet ε is surfaced, never absorbed, whether the
-model or the kernel caused the miss ([loud-failure]).
-A typed refusal is never read as a verdict: a consumer may only
+**A miss is a typed error naming the failing check and the entity.**
+`[tolerance.typed-failure]`
+It serves the user and the error-propagation machinery alike, and it
+carries the residual's size for reporting only: no decision reads it
+back. A typed refusal is never read as a verdict. A consumer may only
 take it down a path that decides the question itself.
 
-**Fixed internal units — meters and radians — with a documented model
-size range.** `[tolerance.units]`
-the session box is 1 km, no coordinate larger
-in magnitude; geometry outside the range is rejected at
-construction. The box and K fix the smallest admissible ε
-([simple.conditioned]): a run's ε below it is refused, and no refusal offers
-to tighten the tolerance below it. User-facing units are typed
-newtypes at the API boundary only ([units]).
+**Fixed internal units, meters and radians, and a session box of 1 km.**
+`[tolerance.units]`
+No coordinate is larger in magnitude, and geometry outside the box is
+rejected at construction. The box and K fix the smallest admissible ε
+([simple.conditioned]): a run below it is refused, and no refusal offers
+to tighten below it. User-facing units are typed newtypes at the API
+boundary only ([units]).
 
 **Strictness is enforced at the boundary, not relaxed inside.**
 `[tolerance.boundary]`
-STEP
-import is an adoption stage ([import]) that brings external geometry up to
-kernel invariants *before* it becomes a kernel body; entities that
-can't be adopted fail loudly in a typed import error. An imported body
-is never distinguishable from a native one: no state is reachable only
-through import, so anything import admits is a state some native
-construction could reach, and anything else it refuses at the door.
-Conversely, a file the kernel's export writes from a finished body
-imports, at the tolerance the body was built at, to a body within ε of
-it.
+STEP import is an adoption stage that brings external geometry up to
+kernel invariants *before* it becomes a kernel body, and what cannot be
+adopted fails there, typed ([import]). So an imported body is never
+distinguishable from a native one: anything import admits is a state
+some native construction could reach. Conversely, a file the kernel
+exports from a finished body imports, at the tolerance the body was
+built at, to a body within ε of it.
 
-- **ε and persistence.** A document records the ε it was authored
-  under; the application pins the run's ε to the document's; an
-  assembly whose referenced documents disagree on ε is a typed error
-  (`ResolveFault::EpsilonSeam`). **Changing ε is a recorded
-  `SetTolerance` document edit**: apply = replay at the new ε and
-  structurally diff — the verdict-vector diff reports exactly which
-  predicates changed verdict, escalations included, and any change is
-  a typed error requiring explicit resolution. Same diff machinery as
-  the naming pillar: ε changes and parameter changes are both "same
-  recipe, different evaluation context."
+**ε belongs to the document.** A document records the ε it was authored
+under, the application pins the run's ε to it, and an assembly whose
+documents disagree is a typed error. Changing it is a recorded
+`SetTolerance` edit, handled as any parameter change is: replay at the
+new value and diff the verdicts. Any verdict that changed is a typed
+error requiring explicit resolution.
 
 ## Geometry and topology
 
