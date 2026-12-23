@@ -206,16 +206,14 @@ pub struct HeldArea {
     pub perimeter: f64,
     /// The refinement level it was read at, its lane's own lever.
     pub level: usize,
-    /// Whether no later call reads it again. Either its decision has
-    /// settled (the extent gate's, and the meter lever's `hi ≤ 3·lo`), or
-    /// no finer level could settle it: the width that stands in the way
-    /// is the area rule's own cells, which a finer polygon does not
-    /// refine. On that second arm "held" means only that a level cannot
-    /// improve the reading, not that its lever test passed. Nothing reads
-    /// this flag but the lane's own climb: the extent gate, the
-    /// convergence meter's lever (`mean_boundary_displacement`, the
-    /// area's middle) and every volume or tier above read the enclosure
-    /// itself, and refuse on their own demand.
+    /// Whether no later call reads it again. Either it meets the
+    /// decision it is refined for, the convergence meter's lever
+    /// (`hi ≤ 3·lo`), or no finer level could make it: the width in the
+    /// way is one a level does not take off. On that second arm the
+    /// reading missed its lever and stands. Only the lane's own climb
+    /// reads this flag: the meter ([`mean_boundary_displacement`], the
+    /// area's middle), the extent gate where a caller asks it, and every
+    /// volume above read the enclosure and refuse on their own demand.
     pub settled: bool,
 }
 
