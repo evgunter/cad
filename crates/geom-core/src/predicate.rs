@@ -1187,6 +1187,16 @@ impl<T: Decide, A: MarginTerms> Margin<T, A> {
     }
 }
 
+impl<T: crate::real::Real> Margin<T> {
+    /// The part of the margin past zero, `min(margin, 0)`: what a claim
+    /// that the margin is not negative is broken by, and nothing where it
+    /// is kept. Poison stays poison. Read by the one-sided doors alone
+    /// ([`crate::k_stats::decide_bound`]).
+    pub(crate) fn past_zero(self) -> Self {
+        Self::plain(self.reading.min(T::zero()))
+    }
+}
+
 impl Margin<f64, Allowance> {
     /// **The margin at `f64`, its bound applied**: the number the `f64`
     /// lane decides. A read of the concrete scalar, so nothing re-enters

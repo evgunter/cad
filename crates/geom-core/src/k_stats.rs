@@ -15,7 +15,8 @@
 //! Every classifying door — [`decide`], [`decide_reported`],
 //! [`decide_flagged`], [`decide_magnitude`], the
 //! gates ([`decide_positive`], [`decide_negative`], [`decide_nonzero`]),
-//! and the least-band doors [`prove`] (a proof's inequality, logged) and
+//! the one-sided doors ([`decide_bound`], [`decide_bound_flagged`]), and
+//! the least-band doors [`prove`] (a proof's inequality, logged) and
 //! [`choose`] (a heuristic's choice, unlogged) —
 //! delegates to one private `classify`. The name write and the verdict
 //! push therefore happen in exactly one place, so no door can carry one
@@ -525,6 +526,17 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     band: Band,
     quote: impl FnOnce(Indeterminate) -> Indeterminate,
 ) -> Result<Decided, Indeterminate> {
+    classify_by(name, || margin.sign_within(band), quote)
+}
+
+/// [`classify_quoting`]'s body over how the margin is `read`: its sign
+/// against the band, or a one-sided door's reading of it
+/// ([`classify_bound`]). The name write and the push are here alone.
+fn classify_by(
+    name: &'static str,
+    read: impl FnOnce() -> Result<Decided, Indeterminate>,
+    quote: impl FnOnce(Indeterminate) -> Indeterminate,
+) -> Result<Decided, Indeterminate> {
     // The name is SCOPED to this classification: it is restored on the
     // way out, so a decision taken outside any named door (a bare
     // `sign_within`, a comparison inside a builder) is recorded under
@@ -533,7 +545,7 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     // replay's first decisions to the previous replay's last predicate
     // until this was scoped (`assert_bound` read 9 decisions for 1).
     let prev = CURRENT.with(|c| c.replace(name));
-    let outcome = margin.sign_within(band).map_err(|e| e.with_predicate(name));
+    let outcome = read().map_err(|e| e.with_predicate(name));
     CURRENT.with(|c| c.set(prev));
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
@@ -1509,6 +1521,100 @@ pub fn decide_passing<T: Decide, A: MarginTerms, N: Names>(
     classify(name.predicate().name(), margin, band)
         .map(|d| d.sign)
         .map_err(|e| name.escalation(e.undecided_passing(passes), Mint(())))
+}
+
+/// **What a claim that a length keeps to a bound answers**
+/// ([`decide_bound`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// The length is no more than the band's zero past its bound.
+    Holds,
+    /// The length is past its bound by the band's escalation or more.
+    Fails,
+}
+
+/// **A claim that a length keeps to a bound**, `≤` or `≥`, decided one
+/// sided (DESIGN `[verdicts.bound]`). `within` is how far the length
+/// stands on the allowed side of its bound (`bound − value` for `≤`,
+/// `value − bound` for `≥`), negative past it. The claim
+///
+/// - holds where no member of `within` is more than `zero` past the
+///   bound, however near the bound it stands and however far inside it
+///   others reach;
+/// - fails where every member is `escalate` or more past it;
+/// - is undecided otherwise.
+///
+/// For a claim whose answer Zero and definitely inside share, and for no
+/// other: a question that those two answer differently (whether there is
+/// a gap at all) is [`decide`]'s, whose band stands on both sides. `=` is
+/// both claims at once, which is [`decide`]'s Zero.
+///
+/// **How it reads.** The margin's own sign first, as [`decide`] reads it.
+/// Where the band leaves that open, the part of the margin past the bound
+/// alone, `min(within, 0)`: decided Zero, no member is past the bound by
+/// more than `zero`, which is the first arm. So `within` is classified by
+/// each scalar's one classifier and by no comparison of this door's, and
+/// what stays undecided keeps the whole margin and the classifier's word
+/// on subdivision ([`Indeterminate::terminal_sliver`]), which is then a
+/// sliver past the bound.
+///
+/// One verdict or one escalation is logged under `name`, as at every
+/// door: the sign that was decided, `Zero` where the second reading
+/// decided it. At a probe build each reading leaves its own sample.
+///
+/// # Errors
+///
+/// [`decide`]'s, where some member may be more than `zero` past the bound
+/// and some less than `escalate`, or the margin is invalid.
+pub fn decide_bound<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T>,
+    band: Band,
+) -> Result<Kept, N::Escalation> {
+    classify_bound(name.predicate().name(), within, band).map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// [`decide_bound`] on the finding lane: for a comparand whose ledger row
+/// says that no construction door fits it, as [`decide_flagged`] is
+/// [`decide`]'s. The obligation is [`decide_flagged`]'s.
+///
+/// # Errors
+///
+/// As [`decide_bound`].
+pub fn decide_bound_flagged<T: Decide, N: Names>(
+    name: N,
+    within: T,
+    band: Band,
+    ledger_row: &'static str,
+) -> Result<Kept, N::Escalation> {
+    let _ = ledger_row;
+    classify_bound(name.predicate().name(), Margin::of(within), band)
+        .map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// The one-sided doors' body, over the one classification body.
+fn classify_bound<T: Decide>(
+    name: &'static str,
+    within: Margin<T>,
+    band: Band,
+) -> Result<Kept, Indeterminate> {
+    let read = || {
+        within
+            .sign_within(band)
+            .or_else(|undecided| match within.past_zero().sign_within(band) {
+                Ok(Decided {
+                    sign: Sign::Zero, ..
+                }) => Ok(Decided {
+                    sign: Sign::Zero,
+                    margin: undecided.margin,
+                }),
+                _ => Err(undecided),
+            })
+    };
+    classify_by(name, read, |source| source).map(|decided| match decided.sign {
+        Sign::Positive | Sign::Zero => Kept::Holds,
+        Sign::Negative => Kept::Fails,
+    })
 }
 
 /// **A proof's inequality, read exactly**, and logged under `name`: the
