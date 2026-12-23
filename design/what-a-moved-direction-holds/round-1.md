@@ -47,11 +47,10 @@ build up, and measured end to end it buys nothing.
   `stretch`, `Pcurve::stretched`, `PcurveCache::stretched`, `RowStretch`, `Unstretched`,
   `NurbsCurve2::knots_scaled`, `TransformError::Unrestated`, and `Mapped::dropped`'s rows.
 
-## What the issue is evidence of
-
-A type that means two things (`UnitVec3`, a decision's witness, which six doors also make
-a measured adoption of bare numbers), and a stored value that should not exist: a
-rounding-sized number that spans, chart images and rows are kept in step with by hand.
+**What the issue is evidence of.** A type that means two things (`UnitVec3`, a decision's
+witness, which six doors also make a measured adoption of bare numbers), and a stored
+value that should not exist: a rounding-sized number that spans, chart images and rows
+are kept in step with by hand.
 
 ## Measured
 
@@ -112,9 +111,7 @@ dropped and re-derived rows, removed joints, and a refusal to move a valid body.
 **C: store every image as computed.** The length walks to 477u in 10,000 moves and every
 reader inherits it. "A stored frame" already rejects this for a product.
 
-## Each type the signatures admit
-
-At `f64`, the rounding of one unit vector, within 2u of unit length. At a dual over
+**Each type the signatures admit.** At `f64`, the rounding of one unit vector, within 2u of unit length. At a dual over
 `f64`, the same in its value, with the quotient rule's tangent. At `Interval`, and duals
 or forms over it, an enclosure of one unit vector per point its inputs enclose.
 
