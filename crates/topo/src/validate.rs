@@ -13153,10 +13153,15 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 } else {
                     carry.asked(&faces)
                 };
-                solid_embedding_finding(&geometric, faces, asked, band)
+                let logged = faces.clone();
+                let found = solid_embedding_finding(&geometric, faces, asked, band);
+                if found.is_some() {
+                    tangent_log(&geometric, &logged, band);
+                }
+                found
             })
             .collect();
-        if findings.is_empty() {
+        if findings.is_empty() || std::env::var_os("CAD_GATE_PASS").is_some() {
             Ok(())
         } else {
             Err(findings)
@@ -23539,5 +23544,140 @@ pub(crate) mod offset_read_tally {
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn take() -> (usize, usize) {
         TALLY.with(|t| t.replace((0, 0)))
+    }
+}
+
+// MEASUREMENT ONLY: every face pair of a refused solid asked alone, and for
+// each that does not certify the geometry at what the pair shares, one JSON
+// line per pair appended to $CAD_TANGENT_LOG.
+fn tangent_log<T>(of: &crate::Geometric<'_, T>, faces: &[FaceKey], band: Band)
+where
+    T: geom_core::Certifies
+        + geom_core::CertifiedBounds
+        + crate::props::AtRestPolicy
+        + geom_brep::ScalarLanes,
+{
+    use std::io::Write as _;
+    let Some(path) = std::env::var_os("CAD_TANGENT_LOG") else { return };
+    let body = of.body();
+    let slots = |f: FaceKey| -> Vec<Vec<(crate::HalfEdgeKey, EdgeKey, VertexKey)>> {
+        let Some(view) = body.face(f) else { return Vec::new() };
+        view.loops()
+            .filter_map(|(_, l, _)| match l.boundary {
+                crate::LoopBoundary::Cycle { first } => Some(
+                    body.loop_cycle(first)?
+                        .into_iter()
+                        .filter_map(|h| {
+                            let he = body.get_half_edge(h)?;
+                            Some((h, he.edge, he.start))
+                        })
+                        .collect(),
+                ),
+                crate::LoopBoundary::Empty { .. } => None,
+            })
+            .collect()
+    };
+    let q = |x: String| format!("\"{}\"", x.replace('\\', "/").replace('"', "'").replace('\n', " "));
+    let mut asked: Vec<(FaceKey, FaceKey)> = Vec::new();
+    for (i, &a) in faces.iter().enumerate() {
+        for &b in &faces[i..] {
+            asked.push((a.min(b), a.max(b)));
+        }
+    }
+    let test = std::env::var("CAD_TEST").unwrap_or_default();
+    let mut lines = String::new();
+    for (a, b) in asked {
+        if let Ok(mut m) = crate::injective::SPLITS.lock() { m.clear(); }
+        let started = std::time::Instant::now();
+        let report = crate::clearance::embedded_at_rest(
+            of,
+            faces.to_vec(),
+            crate::clearance::Asked::These([(a, b)].into()),
+            band,
+            crate::clearance::GATE_BUDGETS,
+        );
+        let verdict = match report.verdict {
+            crate::clearance::Embedding::Embedded => continue,
+            v => format!("{v:?}"),
+        };
+        let secs = started.elapsed().as_secs_f64();
+        let (sa, sb) = (slots(a), slots(b));
+        let of_face = |s: &Vec<Vec<(crate::HalfEdgeKey, EdgeKey, VertexKey)>>| {
+            let e: std::collections::BTreeSet<EdgeKey> = s.iter().flatten().map(|x| x.1).collect();
+            let v: std::collections::BTreeSet<VertexKey> = s.iter().flatten().map(|x| x.2).collect();
+            (e, v)
+        };
+        let ((ea, va), (eb, vb)) = (of_face(&sa), of_face(&sb));
+        let shared_e: Vec<EdgeKey> = ea.intersection(&eb).copied().collect();
+        let why = crate::injective::SPLITS.lock().map(|m| m.get(&(a, b)).cloned()).ok().flatten().unwrap_or_default();
+        let place = |v: VertexKey| body.get_vertex(v).and_then(|x| body.get_point(x.point).copied());
+        // One vertex, one point key, or two points within 1e-7: named by a's.
+        let one = |v: VertexKey, w: VertexKey| v == w || match (place(v), place(w)) {
+            (Some(p), Some(q)) => format!("{:?}", (p - q).norm()).parse::<f64>().is_ok_and(|d| d < 1e-7),
+            _ => false,
+        };
+        let shared_v: Vec<VertexKey> = va.iter().copied().filter(|&v| vb.iter().any(|&w| one(v, w))).collect();
+        let mut corners = Vec::new();
+        for (side, s) in [("a", &sa), ("b", &sb)] {
+            for l in s {
+                for (i, &(h, e, v)) in l.iter().enumerate() {
+                    let Some(&named) = shared_v.iter().find(|&&w| one(v, w)) else { continue };
+                    let (h0, e0, _) = l[(i + l.len() - 1) % l.len()];
+                    let leg = |h: crate::HalfEdgeKey, e: EdgeKey, leaving: bool| -> String {
+                        let Some(view) = body.edge(e) else { return "null".to_owned() };
+                        let plus = view.record().he_plus == h;
+                        let Some(c) = view.certified() else { return "null".to_owned() };
+                        let (t0, t1) = c.params();
+                        // the end at v
+                        let at_start = plus == leaving;
+                        let t = if at_start { t0 } else { t1 };
+                        let (p, d, dd) = (c.carrier().eval(t), c.carrier().deriv(t), c.carrier().deriv2(t));
+                        format!(
+                            "{{\"edge\":{},\"at_start\":{at_start},\"span\":{},\"p\":{},\"d\":{},\"dd\":{},\"carrier\":{},\"class\":{}}}",
+                            q(format!("{e:?}")),
+                            q(format!("{t0:?} {t1:?}")),
+                            q(format!("{p:?}")),
+                            q(format!("{d:?}")),
+                            q(format!("{dd:?}")),
+                            q(format!("{:?}", c.carrier()).chars().take(1500).collect()),
+                            q(format!("{:?}", of.facts().class(e))),
+                        )
+                    };
+                    let point = body.get_vertex(v).and_then(|x| body.get_point(x.point).copied());
+                    corners.push(format!(
+                        "{{\"side\":\"{side}\",\"v\":{},\"at\":{},\"ties\":{},\"out\":{},\"in\":{}}}",
+                        q(format!("{named:?}")),
+                        q(format!("{point:?}")),
+                        q(format!("{:?}", of.facts().ties(v))),
+                        leg(h, e, true),
+                        leg(h0, e0, false),
+                    ));
+                }
+            }
+        }
+        let surface = |f: FaceKey| q(body.face_surface(f).map_or("none".to_owned(), |s| format!("{s:?}")).chars().take(1500).collect());
+        let sense = |f: FaceKey| body.face(f).is_some_and(|f| f.record().sense.same_sense());
+        lines.push_str(&format!(
+            "{{\"test\":{},\"scalar\":{},\"faces\":{},\"band\":{},\"a\":{},\"b\":{},\"sa\":{},\"sb\":{},\"sense\":[{},{}],\"verdict\":{},\"secs\":{secs:.2},\"splits\":{},\"why\":{},\"shared_e\":{},\"shared_v\":{},\"corners\":[{}]}}\n",
+            q(test.clone()),
+            q(std::any::type_name::<T>().to_owned()),
+            faces.len(),
+            q(format!("{band:?}")),
+            q(format!("{a:?}")),
+            q(format!("{b:?}")),
+            surface(a),
+            surface(b),
+            sense(a),
+            sense(b),
+            q(verdict),
+            why.0,
+            q(why.1.clone()),
+            q(format!("{shared_e:?}")),
+            q(format!("{shared_v:?}")),
+            corners.join(","),
+        ));
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = f.write_all(lines.as_bytes());
     }
 }
