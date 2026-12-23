@@ -10,11 +10,12 @@ use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, RigidMotion, Tol, Vec3};
+use test_utils::fuzz::Rng;
 
 use super::rows::on_body;
 use super::{PartAt, Read, STALL_CUTS, read_to_face};
 use crate::euler::{FaceSurface, MefSite, MevSite};
-use crate::spline_region::rows::{rect, ruled, sheet, square_tube};
+use crate::spline_region::rows::{rect, ruled, sheet, square_tube, twisted};
 use crate::{Body, FaceKey};
 
 fn tol() -> Tol {
@@ -519,87 +520,248 @@ fn a_part_across_a_closed_splines_seam_is_read_on_both_its_sides() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// **The hulls' gap is a distance from below**: a random rational patch, a
-/// cell of it, and a random cubic, a circle's arc or a segment, placed so
-/// that one of its points stands a known way off a point of the cell, half
-/// the time a corner of it. The gap is never more than that distance, nor
-/// than any sampled one.
+/// **Beside a saddle**, `z = c·x·y`: lines lifted off its tangent plane at
+/// its middle. Along the diagonal it falls away on, a line's distance is its
+/// lift. Along the one it rises on, it comes up through the line `√(lift/c)`
+/// from the middle. Along a line of the saddle itself, that line's lift less
+/// what the normal turns off it, under a hundredth here.
+#[test]
+fn a_line_over_a_saddles_middle_is_read_to_its_distance() {
+    let c = 0.6;
+    let chart = twisted(c);
+    let face = |s: &NurbsSurface<f64>| sheet(s, &rect((0.1, 0.9), (0.1, 0.9)));
+    let k = band().escalate();
+    let n = Vec3::new(-c * 0.5, -c * 0.5, 1.0).normalize();
+    let mid = chart.eval(0.5, 0.5);
+    let line = |bands: f64, d: Vec3<f64>, half: f64| {
+        let (at, d) = (mid + n * (bands * k), d.normalize() * half);
+        Part::Line(at - d, at + d)
+    };
+    let falls = Vec3::new(1.0, -1.0, 0.0);
+    let rises = Vec3::new(1.0, 1.0, c);
+    let iso = Vec3::new(0.0, 1.0, c * 0.5);
+    let wrong = every_row(
+        (&chart, &face),
+        &[
+            ("falling away, eleven eps", line(1.1, falls, 0.25), 1.1),
+            ("falling away, nine eps", line(0.9, falls, 0.25), 0.9),
+            (
+                "falling away under it, eleven eps",
+                line(-1.1, rises, 0.25),
+                1.1,
+            ),
+            ("rising through it, eleven eps", line(1.1, rises, 0.25), 0.0),
+            (
+                "rising through it, a hundred bands",
+                line(100.0, rises, 0.25),
+                0.0,
+            ),
+            ("along the saddle, twelve eps", line(1.2, iso, 0.05), 1.19),
+            ("along the saddle, nine eps", line(0.9, iso, 0.05), 0.9),
+        ],
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **An arc in the tangent plane of a gently twisted patch**, near and far:
+/// a quarter turn that leaves the patch's middle over the side it falls away
+/// on, so its distance is its lift. The arc bends across the direction it
+/// stands off in, which takes nothing from the gap.
 ///
-/// Red where either hull is short of a point of its own, where the gap is
-/// read along a direction whose length is not divided out, and where it is
-/// read between the hulls' far sides.
+/// Red where the arc is cut for that bend: the patch, which is what blocks,
+/// is then never cut.
+#[test]
+fn an_arc_in_a_twisted_patchs_tangent_plane_clears() {
+    let k = band().escalate();
+    // Twisted by a hundred bands from corner to corner.
+    let twist = |x: f64, y: f64| p(x, y, 100.0 * k * (x - 0.5) * (y - 0.5));
+    let chart = between(
+        [0.0, 1.0].map(|y| [0.0, 1.0].map(|x| twist(x, y)).to_vec()),
+        &[1.0; 2],
+    );
+    let arc = |bands: f64| {
+        let r = 0.4;
+        Part::Arc(
+            p(0.5, 0.5 - r, bands * k),
+            -Vec3::unit_z(),
+            Vec3::unit_y(),
+            r,
+            (0.0, 1.5),
+        )
+    };
+    let wrong = every_row(
+        (&chart, &whole),
+        &[("near", arc(1.1), 1.1), ("far", arc(10.0), 10.0)],
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The gap of a curve's piece over `t` and a chart's cell, hull against
+/// hull.
+fn gap_of(
+    curve: &Curve3<f64>,
+    t: (f64, f64),
+    chart: &NurbsSurface<f64>,
+    (u, v): ((f64, f64), (f64, f64)),
+) -> f64 {
+    let lifted = Surface::Nurbs(Arc::new(chart.clone())).fixture_at(geom_core::lift::Certified);
+    let carrier: Curve3<Interval> = geom_core::scalar_map::Reads::read_brackets(curve);
+    let piece = super::piece_of(&carrier, t, &lifted);
+    let cell = super::Cell {
+        u,
+        v,
+        enc: lifted.point_eval(u.0, v.0),
+        capped: false,
+    };
+    super::super::piece_off_cell(&lifted, cell, piece.hull.as_ref().unwrap())
+        .expect("a cell with a normal reads a gap")
+        .gap
+}
+
+/// **The hulls' gap is no more than their distance to the last bit**: a
+/// segment over a square of a plane, `lift` over it in exact `f64`, far
+/// enough from the origin that a support's rounding is more than the last
+/// bit of the gap.
+///
+/// Red where a support's rounding is taken back.
+#[test]
+fn the_gap_over_a_plane_is_its_height_from_below() {
+    for at in [2.0, 3.7, 1.0e3] {
+        for lift in [0.25, 1e-3, 1e-6] {
+            let over = at + lift;
+            let height = over - at;
+            let chart = between(
+                [0.0, 1.0].map(|y| [0.0, 1.0].map(|x| p(x, y, at)).to_vec()),
+                &[1.0; 2],
+            );
+            let line = Curve3::line(
+                p(0.25, 0.5, over),
+                geom_core::UnitVec3::chord(Vec3::unit_x()).0,
+            );
+            let gap = gap_of(&line, (0.0, 0.5), &chart, ((0.0, 1.0), (0.0, 1.0)));
+            assert!(
+                0.999 * height < gap && gap <= height,
+                "{gap:e} of {height:e} over a plane at {at}"
+            );
+        }
+    }
+}
+
+/// A clamped knot vector over `[0, 1]` with up to two interior knots, each
+/// of any multiplicity up to a crease's.
+fn any_knots(rng: &mut Rng) -> KnotVector {
+    let degree = 1 + rng.below(3);
+    let mut inner: Vec<f64> = (0..rng.below(3))
+        .map(|_| (rng.range(0.1, 0.9), 1 + rng.below(degree)))
+        .flat_map(|(knot, times)| vec![knot; times])
+        .collect();
+    inner.sort_by(f64::total_cmp);
+    let [start, end] = [0.0, 1.0].map(|x| vec![x; degree + 1]);
+    KnotVector::clamped([start, inner, end].concat(), degree).unwrap()
+}
+
+/// `n` weights, alike or as far apart as a million million.
+fn any_weights(rng: &mut Rng, n: usize) -> Vec<f64> {
+    let least = [1.0, 0.25, 1e-6, 1e-12][rng.below(4)];
+    (0..n).map(|_| rng.log_uniform(least, 1.0)).collect()
+}
+
+fn any_step(rng: &mut Rng, r: f64) -> Vec3<f64> {
+    Vec3::new(rng.range(-r, r), rng.range(-r, r), rng.range(-r, r))
+}
+
+/// A patch of any degrees, knots and weights: near a flat grid of points, or
+/// a third of the time so far off it that it folds, and a quarter of the
+/// time with a side drawn into one point.
+fn any_chart(rng: &mut Rng) -> NurbsSurface<f64> {
+    let (ku, kv) = (any_knots(rng), any_knots(rng));
+    let (nu, nv) = (ku.control_count(), kv.control_count());
+    let off = if rng.below(3) == 0 { 2.5 } else { 0.4 };
+    let drawn = rng.below(4) == 0;
+    let mut net = Vec::new();
+    for i in 0..nu {
+        for j in 0..nv {
+            #[allow(clippy::cast_precision_loss)]
+            let at = p(i as f64, j as f64, 0.0);
+            net.push(if drawn && i == 0 {
+                Point3::origin()
+            } else {
+                at + any_step(rng, off)
+            });
+        }
+    }
+    let weights = any_weights(rng, nu * nv);
+    NurbsSurface::new(ku, kv, net, weights).unwrap()
+}
+
+/// A line, a circle or a spline, and a span of it: a line's up to tens of
+/// metres long, a circle's up to two turns.
+fn any_piece(rng: &mut Rng) -> (Curve3<f64>, (f64, f64)) {
+    let (d, e) = (any_step(rng, 1.0), any_step(rng, 1.0));
+    let kind = rng.below(3);
+    let mut span = |reach: f64| {
+        let from = rng.range(-reach, reach);
+        (from, from + rng.log_uniform(1e-4, reach))
+    };
+    match kind {
+        0 => (
+            Curve3::line(Point3::origin(), geom_core::UnitVec3::chord(d).0),
+            span(50.0),
+        ),
+        1 => {
+            let t = span(12.0);
+            let r = geom_core::Size::fixture(rng.log_uniform(1e-3, 30.0));
+            (Curve3::circle(Point3::origin(), d.cross(e), r, d), t)
+        }
+        _ => {
+            let knots = any_knots(rng);
+            let n = knots.control_count();
+            let points = (0..n)
+                .map(|_| Point3::origin() + any_step(rng, 1.0))
+                .collect();
+            let weights = any_weights(rng, n);
+            let net = NurbsCurve3::new(knots, points, weights).unwrap();
+            (Curve3::Nurbs(Arc::new(net)), any_window(rng))
+        }
+    }
+}
+
+/// A stretch of `[0, 1]`, of any length down to a thousandth.
+fn any_window(rng: &mut Rng) -> (f64, f64) {
+    let long = rng.log_uniform(1e-3, 1.0);
+    let from = rng.range(0.0, 1.0 - long);
+    (from, (from + long).min(1.0))
+}
+
+/// **The hulls' gap is a distance from below**: a random patch
+/// ([`any_chart`]), a cell of it and a random piece ([`any_piece`]), placed
+/// so that one of its points stands a known way off a point of the cell,
+/// half the time a corner of it. The gap is never more than that distance,
+/// nor than any sampled one.
+///
+/// Red where either hull is short of a point of its own, and where the gap
+/// is read between the hulls' far sides.
 #[test]
 fn the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance() {
     let mut rng = test_utils::fuzz::start("the_gap_of_a_piece_and_a_cell");
     let replay = test_utils::fuzz::replay();
     for _ in 0..test_utils::fuzz::scaled(400) {
-        let mut side = |r: f64| rng.range(-r, r);
-        let net = (0..9)
-            .map(|k| {
-                let (i, j) = (f64::from(k / 3), f64::from(k % 3));
-                p(i + side(0.4), j + side(0.4), side(0.8))
-            })
-            .collect();
-        let weights = (0..9).map(|_| 1.25 + side(0.75)).collect();
-        let chart = NurbsSurface::new(knots(2), knots(2), net, weights).unwrap();
-        let mut span = |least: f64| {
-            let long = rng.log_uniform(least, 1.0);
-            let from = rng.range(0.0, 1.0 - long);
-            (from, (from + long).min(1.0))
-        };
-        let (u, v, t) = (span(1e-3), span(1e-3), span(1e-3));
+        let chart = any_chart(&mut rng);
+        let (curve, t) = any_piece(&mut rng);
+        let (u, v) = (any_window(&mut rng), any_window(&mut rng));
         let mut within = |(lo, hi): (f64, f64)| match rng.below(4) {
             0 => lo,
             1 => hi,
             _ => rng.range(lo, hi),
         };
         let (us, vs, ts) = (within(u), within(v), within(t));
-        let mut step = || {
-            Vec3::new(
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-            )
-        };
-        let (d, e, f, off) = (step(), step(), step(), step());
-        let curve = match rng.below(3) {
-            0 => Curve3::line(Point3::origin(), geom_core::UnitVec3::chord(d).0),
-            1 => Curve3::circle(
-                Point3::origin(),
-                d.cross(e),
-                geom_core::Size::fixture(rng.log_uniform(0.1, 3.0)),
-                d,
-            ),
-            _ => Curve3::Nurbs(Arc::new(
-                NurbsCurve3::new(
-                    knots(3),
-                    [Vec3::zero(), d, e, f]
-                        .map(|v| Point3::origin() + v)
-                        .to_vec(),
-                    vec![1.0, 0.7, 1.4, 1.0],
-                )
-                .unwrap(),
-            )),
-        };
-        // The point of the curve at `ts` moved to stand `off` from the
-        // cell's at `(us, vs)`, by a straight move of the chart.
+        // The curve's point at `ts` stands `apart` from the cell's at
+        // `(us, vs)`, by a straight move of the chart.
+        let off = any_step(&mut rng, 1.0);
         let apart = off * (rng.log_uniform(1e-9, 0.3) / off.norm());
         let shift = (curve.eval(ts) + apart) - chart.eval(us, vs);
         let chart = chart.map_points(|q| q + shift);
-        let lifted =
-            geom::Surface::Nurbs(Arc::new(chart.clone())).fixture_at(geom_core::lift::Certified);
-        let carrier: Curve3<Interval> = geom_core::scalar_map::Reads::read_brackets(&curve);
-        let piece = super::piece_of(&carrier, t, &lifted);
-        let cell = super::Cell {
-            u,
-            v,
-            enc: lifted.point_eval(us, vs),
-            capped: false,
-        };
-        // Two that meet may have no direction between them.
-        let Some(gap) = super::off_cell(&lifted, &piece, cell) else {
-            continue;
-        };
+        let gap = gap_of(&curve, t, &chart, (u, v));
         let mut least = apart.norm();
         let at = |(lo, hi): (f64, f64), k: u32| lo + (hi - lo) * f64::from(k) / 8.0;
         for i in 0..=8 {
@@ -610,10 +772,11 @@ fn the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance() {
                 }
             }
         }
+        // The samples' own rounding, at a size of tens of metres.
         assert!(
             gap <= least + 1e-12,
-            "a gap of {gap:e} where they stand {least:e} apart: cell {u:?} × {v:?}, piece {t:?} \
-             of {curve:?}; {replay}"
+            "a gap of {gap:e} where they stand {least:e} apart: cell {u:?} × {v:?} of {chart:?}, \
+             piece {t:?} of {curve:?}; {replay}"
         );
     }
 }
