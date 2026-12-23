@@ -57,3 +57,10 @@ designers agree. For the unit that builds it:
 - Count before landing, at ε 1e-6, 1e-9 and 1e-12: bodies that reach the
   retired default, and hole and pit poses whose knife edge moves.
 - Neither traced a curved face lying in the plane through `finish.rs`.
+
+**2026-12-23, Ev on decision 3:** "aren't knife edges generally allowed?"
+They are (tier 3, C7, PR 5395), so the text was corrected: the cut leaves
+the knife edge, and refuses a tangency only as unbuilt. The unit gives the
+refusal that meaning (`KnifeEdge` today says no input declared it, which
+tier 3 has not asked for since PR 3362). Building it is
+`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`'s.
