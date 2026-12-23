@@ -3986,3 +3986,19 @@ closes `a-callout-never-drawn-is-placed-at-a-guess` and
 failures cost 9 to 14 ms a frame where main takes up to 41. A hundred that all
 have a point on the model, seconds a frame on main at 1600 by 1000, are being
 measured on its head; a row follows if they are still slow.
+**05:33Z. 9837 is in; two reviews adjudicated.** A hundred failures
+that all have a point on the model, seconds a frame on main at 1600 by 1000 in
+the review's scene, take 16 ms with 9837, so no row is owed.
+**9783's neighbours:** no MAJOR, three should-fixes, all taken. A version of a
+body clicked takes the place of the version the group lists; the door asks
+"which one" only where the answers differ; a mate says nothing only where one
+side has nothing left outside the body that took both (my own wording had made
+a cut of the originals take two mated fillets apart).
+**9818:** a body over a caption's end alone does not make the caption its own;
+and a MAJOR, dense bodies over a caption cost 34 to 238 ms a frame at 100
+copies against a bar of 2, because every other face is read before the
+caption's own. The lane reads its own first, then only what can decide it, and
+looks at what one projection costs; the reviewer times it again.
+**9782's merge of 9153 read** (195db0706a): one rule says what each way out of
+a tool loses (`tools::Way`), the waiting boolean tool among it. Nothing to
+change; its rows are running.
