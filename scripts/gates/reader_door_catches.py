@@ -5,8 +5,8 @@ one `path:line:text` record per line) on stdin.
 Prints one `SITE <shape> <file> <line> <word>` per hazard site (`cast`,
 `unanswered`), each of which carries its decision in a `reader_door`
 marker; one `SITE logged <file> <line> <word>` per catch of a logged
-door's outcome, a debt counted against the merge base's tree; then a
-`COUNT logged <n> <file>` line per file (the merge-base delta's
+door's outcome, a debt counted against the base's tree; then a
+`COUNT logged <n> <file>` line per file (the delta's
 counter, `census_ratchet.py`), and `DONE <n>` last. `<word>` is the
 token the site's line holds (the door's name or the pattern's head),
 for `site_markers.py`'s walk.
