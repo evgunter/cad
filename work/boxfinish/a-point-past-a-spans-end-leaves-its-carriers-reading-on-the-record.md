@@ -2,13 +2,14 @@
 id: a-point-past-a-spans-end-leaves-its-carriers-reading-on-the-record
 kind: issue
 title: A point past a span's end leaves its carrier's reading on the record, so a box and its witness part with no decision turned
-status: review
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: H
 branch: boxfinish/a-foots-reading-is-recorded-once
 refs: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node]
 pr: 9931
+closed: 2026-12-23
 ---
 
 
@@ -59,3 +60,14 @@ meeting (`curve_pair::meet`) and the census's edge-face overlap
   ten decided gaps the box has no counterpart for).
 - `Foot::on_carrier` recording its answer once, alone: still parts.
 - `Span::read` recording its answer once, alone: the records are equal.
+
+## Closed
+
+PR 9931. Whether a point is on an edge's carrier (`Foot::on_carrier`), on the
+edge (`Span::read`) and near it (`Span::place`) is one question each, which
+records its answer once and nothing of how it was reached. What is left of
+the class has rows of its own: `Span::place_param` and
+`onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane`,
+where two lanes name one point's parameter a turn apart, and
+`attempts/a-foot-taken-for-a-seed-or-a-place-logs-its-search`, the readers
+that take a foot directly.

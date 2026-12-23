@@ -1214,7 +1214,6 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
 /// - A line reads its projection, whatever the seed, and an ellipse
 ///   nothing (its centre is not equidistant).
 #[test]
-#[allow(clippy::panic)]
 fn a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar() {
     use super::Nearest;
     use geom_core::{Bounds, Interval, Real, lift::Embed};
@@ -1323,7 +1322,6 @@ fn a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar() {
 /// with the distance `5` in its clearance, while `f64`'s nearest
 /// rounding keeps it and reads its angle.
 #[test]
-#[allow(clippy::panic)]
 fn a_direction_whose_squares_underflow_still_has_an_angle() {
     use super::Nearest;
     use geom_core::{Bounds, Interval, Real, lift::Embed};

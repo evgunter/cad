@@ -312,10 +312,11 @@ impl<'c, T: Decide> Foot<'c, T> {
             CarrierRead::On,
             [Reading::Gap(found), Reading::Bound],
             |reading, _| {
-                Ok::<_, core::convert::Infallible>(match reading {
+                let read = match reading {
                     Reading::Gap(found) => found().read_gap(band),
                     Reading::Bound => carrier.read_bound(q, band),
-                })
+                };
+                Ok::<_, core::convert::Infallible>(read.map_err(Unread::ended))
             },
         );
         let unanswered = match read {
@@ -377,10 +378,7 @@ impl<'c, T: Decide> Foot<'c, T> {
                 At::On { restarted: false },
                 (self.t, margin, reach),
             )),
-            _ => Err(Ended {
-                ending: ending(gap),
-                report: Unread::Reading(gap),
-            }),
+            _ => Err(Unread::Reading(gap)),
         }
     }
 }
@@ -432,6 +430,19 @@ enum Unread {
 }
 
 impl Unread {
+    /// This reading's attempt, ended without answering.
+    fn ended(self) -> Ended<Self> {
+        let ending = match &self {
+            Self::Reading(Err(diag)) => (*diag).into(),
+            Self::Reading(Ok(_)) | Self::Apart(..) => AttemptEnd::Unread,
+            Self::Unwalked(_) => AttemptEnd::Unsettled,
+        };
+        Ended {
+            ending,
+            report: self,
+        }
+    }
+
     /// The gap's reading and then the bound's, as the one refusal: a walk
     /// that could not run, else the undecided gap, else the undecided
     /// bound.
@@ -447,15 +458,7 @@ impl Unread {
 
 /// One reading's end: the place it answers with the foot's parameter, the
 /// gap's margin and the foot's reach, or why it does not answer.
-type Attempt<T> = Result<Answered<At, (T, MarginDiag, f64)>, Ended<Unread>>;
-
-/// How a reading that is no answer ends its attempt.
-fn ending(read: Result<Decided, Indeterminate>) -> AttemptEnd {
-    match read {
-        Ok(_) => AttemptEnd::Unread,
-        Err(diag) => diag.into(),
-    }
-}
+type Attempt<T> = Result<Answered<At, (T, MarginDiag, f64)>, Unread>;
 
 impl Held {
     /// How far along another candidate's point could lie, `None` where
@@ -1132,10 +1135,7 @@ impl<T: Decide> Curve3<T> {
                 }
                 Ok((Clearance::Near(near), _)) => near,
                 Err(refusal) => {
-                    return Err(Ended {
-                        ending: AttemptEnd::Unsettled,
-                        report: Unread::Unwalked(refusal),
-                    });
+                    return Err(Unread::Unwalked(refusal));
                 }
             },
         };
@@ -1144,10 +1144,7 @@ impl<T: Decide> Curve3<T> {
                 sign: Sign::Positive,
                 ..
             }) => Ok(Answered::bare(At::Off)),
-            _ => Err(Ended {
-                ending: ending(clear),
-                report: Unread::Reading(clear),
-            }),
+            _ => Err(Unread::Reading(clear)),
         }
     }
 
@@ -1624,5 +1621,5 @@ fn smaller<T: Decide>(a: T, b: T) -> bool {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod rows;
