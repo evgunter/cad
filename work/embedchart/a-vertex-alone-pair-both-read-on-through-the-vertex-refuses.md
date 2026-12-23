@@ -47,3 +47,7 @@ under the graph separator built over that conic at the vertex
   they share alone, by a conic or by a run, are typed stuck there and
   refused at once (`stuck`). Pinned by
   `a_straight_angle_of_two_conics_at_a_vertex_alone_parts_a_corner_off_it`.
+
+## 2026-12-23: two plane faces are parted in pieces
+
+Two plane faces each running on through the vertex are parted where they leave it along no common ray, each in two pieces (`cut_apart`). Refused still: a pair with a common ray, and a cylinder's face read on through the vertex.
