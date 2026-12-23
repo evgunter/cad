@@ -79,11 +79,12 @@
 //! ([`NurbsBoxes::read_so_far`]) and not in cells: a cell of a fine net of
 //! high degree costs a hundred times one of a bilinear patch.
 
-use geom::cover::Cover;
+use core::cell::Cell;
+
 use geom::{NurbsSurface, Surface};
 use geom_core::interval::certification::Certification;
 use geom_core::k_stats::decide;
-use geom_core::{Band, Bounds, Interval, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Bounds, Interval, Margin, Point3, Sign, Vec3};
 
 use super::super::ChartReach;
 use super::sweep::{self, Declined, Faces, Stands, Sweep};
@@ -95,47 +96,8 @@ use crate::ssi::exhaust::UvRect;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{ChartAxis, ChartSide};
 
-/// **Where a face on an implicit surface ends, along the surface's own
-/// coordinates**: the range of each that holds the face, from its frame.
-#[derive(Clone, Copy, Debug)]
-pub enum FaceEnds<T: Real> {
-    /// A plane's face, along the frame's two directions in the plane.
-    Plane([(T, T); 2]),
-    /// A cylinder's, cone's or sphere's face, by its heights along the
-    /// axis.
-    Axial((T, T)),
-    /// A torus's face, by its angles about the axis and round the tube.
-    Ring {
-        /// The angles about the axis its edges' images span.
-        turn: (T, T),
-        /// The angles round the tube its edges' images span.
-        tube: (T, T),
-        /// How far, in metres, an edge may sit off its image.
-        allowance: T,
-    },
-}
-
-impl<T: Real> FaceEnds<T> {
-    /// The ends of a face on `surface` that `cover` holds: `None` on a
-    /// torus, whose face's angles its cover holds only to a slack wider
-    /// than the band ([`FaceEnds::Ring`]), and on a surface with no
-    /// implicit form.
-    pub fn of_cover(surface: &Surface<T>, cover: &Cover<T>) -> Option<Self> {
-        let along = |frame: &geom::Frame<T>, dir| {
-            crate::extent::cover_range_from(cover, frame.origin(), dir)
-        };
-        match surface {
-            Surface::Plane { frame } => Some(Self::Plane([
-                along(frame, frame.u_ref()),
-                along(frame, frame.v_ref()),
-            ])),
-            Surface::Cylinder { frame, .. }
-            | Surface::Cone { frame, .. }
-            | Surface::Sphere { frame, .. } => Some(Self::Axial(along(frame, frame.axis()))),
-            _ => None,
-        }
-    }
-}
+mod ends;
+pub use ends::FaceEnds;
 
 /// **What the two faces say of a loop inside both** (module docs).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -245,7 +207,7 @@ impl Ends {
         // where it is past the band from the top, where the circle at `h` is
         // far wider than the band and the slope hardly turns over it.
         let on_circle =
-            |r: f64| move |h: f64| positive(r - h.abs()).then(|| r / (r * r - h * h).sqrt());
+            |r: f64| move |h: f64| positive(r - h.abs()).then(|| r / ((r - h) * (r + h)).sqrt());
         Some(match (partner, *face) {
             (Surface::Plane { frame }, FaceEnds::Plane([x, y])) => Self {
                 origin: frame.origin(),
@@ -289,13 +251,18 @@ impl Ends {
                 // Round the tube, by the height over the ring's plane: the
                 // face's highest point is at an edge unless it holds the
                 // tube's crown.
+                // cover-reader: refuses — the slack a torus face's ends are read with: a larger one sets less of the wall aside and declines, to the pair's own reading
                 let slack = crate::chord_slack(allowance, minor)? * minor;
+                // period: angle — a full turn by construction, of the tube and
+                // about the axis alike.
+                let whole = core::f64::consts::TAU;
                 let turns_to = |v: f64| {
-                    let k = ((tube.0 - v) / core::f64::consts::TAU).ceil();
-                    v + k * core::f64::consts::TAU <= tube.1
+                    let k = ((tube.0 - v) / whole).ceil();
+                    v + k * whole <= tube.1
                 };
                 let quarter = core::f64::consts::FRAC_PI_2;
-                let (a, b) = (minor * tube.0.sin(), minor * tube.1.sin());
+                let height = |v: f64| (partner.eval(turn.0, v) - frame.origin()).dot(frame.axis());
+                let (a, b) = (height(tube.0), height(tube.1));
                 let z = (
                     if turns_to(-quarter) { -minor } else { a.min(b) },
                     if turns_to(quarter) { minor } else { a.max(b) },
@@ -305,9 +272,10 @@ impl Ends {
                 // axis there, past which a point turns out of the face. A
                 // face no wider than a half turn lies on one side of each; a
                 // wider one leaves the wedge that is past both.
+                // cover-reader: refuses — the slack a torus face's ends are read with: a larger one sets less of the wall aside and declines, to the pair's own reading
                 let angle = crate::chord_slack(allowance, major - minor)?;
                 let width = turn.1 - turn.0;
-                if width + 2.0 * angle < core::f64::consts::TAU {
+                if width + 2.0 * angle < whole {
                     dirs[1] = frame.tangential(turn.0);
                     dirs[2] = frame.tangential(turn.1);
                     let slack = angle * (major + minor);
@@ -340,30 +308,21 @@ impl Ends {
     /// The wall read in the ends' directions: its net with each point's
     /// coordinate along each. Each is rounded, by at most the pad answered.
     fn coordinates(&self, net: &NurbsSurface<f64>) -> Option<(NurbsSurface<f64>, f64)> {
-        let mut pad = 0.0_f64;
+        let pad = Cell::new(0.0_f64);
         let o = self.origin.map(Interval::point);
-        let control = net
-            .control()
-            .iter()
-            .map(|&p| {
-                let q = p.map(Interval::point) - o;
-                let [x, y, z] = self.dirs.map(|d| {
-                    let c = q.dot(d.map(Interval::point));
-                    let m = geom::mid_param(c.lo(), c.hi());
-                    pad = pad.max(c.hi() - m).max(m - c.lo());
-                    m
-                });
-                Point3::new(x, y, z)
-            })
-            .collect();
-        NurbsSurface::new(
-            net.knots_u_f64_interim().clone(),
-            net.knots_v_f64_interim().clone(),
-            control,
-            net.weights().to_vec(),
-        )
-        .ok()
-        .map(|n| (n, pad))
+        let read = net.map_points(|p| {
+            let q = p.map(Interval::point) - o;
+            let [x, y, z] = self.dirs.map(|d| {
+                let c = q.dot(d.map(Interval::point));
+                let m = geom::mid_param(c.lo(), c.hi());
+                pad.set(pad.get().max(c.hi() - m).max(m - c.lo()));
+                m
+            });
+            Point3::new(x, y, z)
+        });
+        // A coordinate with no value leaves the pad as it was.
+        let finite = |p: &Point3<f64>| [p.x, p.y, p.z].iter().all(|c| c.is_finite());
+        (read.control().iter().all(finite) && pad.get().is_finite()).then(|| (read, pad.get()))
     }
 
     /// How the wall over `cell` stands against the face, `at` its box in

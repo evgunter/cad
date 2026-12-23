@@ -16,26 +16,33 @@ fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
-/// One chart direction of a wall: its degree and its knots.
+/// One chart direction of a wall, clamped on `[0, 1]`: its degree and its
+/// simple interior knots.
 #[derive(Clone)]
 struct Along {
     degree: usize,
-    knots: Vec<f64>,
+    inside: Vec<f64>,
 }
 
 impl Along {
-    /// Clamped on `[0, 1]`, with the simple interior `knots`.
-    fn new(degree: usize, knots: &[f64]) -> Self {
-        let mut all = vec![0.0; degree + 1];
-        all.extend(knots);
-        all.extend(vec![1.0; degree + 1]);
-        Self { degree, knots: all }
+    fn new(degree: usize, inside: &[f64]) -> Self {
+        Self {
+            degree,
+            inside: inside.to_vec(),
+        }
+    }
+
+    /// Its whole knot vector.
+    fn clamped(&self) -> Vec<f64> {
+        let end = self.degree + 1;
+        [vec![0.0; end], self.inside.clone(), vec![1.0; end]].concat()
     }
 
     /// The control coefficients of a function by its polar form.
     fn polar(&self, form: impl Fn(&[f64]) -> f64) -> Vec<f64> {
-        (0..self.knots.len() - self.degree - 1)
-            .map(|i| form(&self.knots[i + 1..=i + self.degree]))
+        let all = self.clamped();
+        (0..all.len() - self.degree - 1)
+            .map(|i| form(&all[i + 1..=i + self.degree]))
             .collect()
     }
 
@@ -103,8 +110,8 @@ fn spline(u: &Along, v: &Along, points: Vec<Point3<f64>>) -> Surface<f64> {
     let weights = vec![1.0; points.len()];
     Surface::Nurbs(Arc::new(
         NurbsSurface::new(
-            KnotVector::clamped(u.knots.clone(), u.degree).unwrap(),
-            KnotVector::clamped(v.knots.clone(), v.degree).unwrap(),
+            KnotVector::clamped(u.clamped(), u.degree).unwrap(),
+            KnotVector::clamped(v.clamped(), v.degree).unwrap(),
             points,
             weights,
         )

@@ -71,10 +71,11 @@ fn ends<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
 ) -> Option<FaceEnds<T>> {
     let Surface::Torus { .. } = row.surface() else {
-        // cover-reader: examines — the implicit face's ends for the faces-first stage: a loose cover sets less of the wall aside and declines, to the pair's own reading
+        // A loose cover sets less of the wall aside, and declines.
         return FaceEnds::of_cover(row.surface(), row.cover().as_ref().ok()?);
     };
     let whole = (T::zero(), T::tau());
+    // cover-reader: refuses — the torus face's ends for the faces-first stage: a loose window sets less of the wall aside and declines, to the pair's own reading
     let (turn, tube) = crate::cover::bounded_chart_window(body, row.face(), RowAllowance::none())
         .and_then(ChartWindow::both)
         .map_or((whole, whole), |(u, v)| ((u.lo, u.hi), (v.lo, v.hi)));
