@@ -194,17 +194,19 @@ pub trait SpanLocate: sealed::Sealed + Real {
         // the entries `i ≥ r` alone.
         let at = |r: usize, i: usize| (r - 1) * p + i - 1;
         let ratios = |u: Self| -> Vec<Self> {
-            (1..=p)
-                .flat_map(|r| (1..=p).map(move |i| (r, i)))
-                .map(|(r, i)| {
-                    if i < r {
-                        return u;
-                    }
-                    // `first + i + p + 1 − r ≤ index + p`, inside the vector.
-                    let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
-                    (u - lo) / (hi - lo)
-                })
-                .collect()
+            let mut table = Vec::with_capacity(p * p);
+            for r in 1..=p {
+                for i in 1..=p {
+                    table.push(if i < r {
+                        u
+                    } else {
+                        // `first + i + p + 1 − r ≤ index + p`, inside the vector.
+                        let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
+                        (u - lo) / (hi - lo)
+                    });
+                }
+            }
+            table
         };
         let (at_a, at_b) = if read {
             (ratios(held_ends.0), ratios(held_ends.1))

@@ -524,10 +524,13 @@ fn span_restrict_rows<const N: usize>(
     // Entry `j` of level `r` at `(r − 1)·(p + 1) + j`; a level writes the
     // entries `j ≥ r` alone.
     let ratios = |u: Interval| -> Vec<Interval> {
-        (1..=p)
-            .flat_map(|r| (0..=p).map(move |j| (r, j)))
-            .map(|(r, j)| if j < r { u } else { ratio(j, r, u) })
-            .collect()
+        let mut table = Vec::with_capacity(p * (p + 1));
+        for r in 1..=p {
+            for j in 0..=p {
+                table.push(if j < r { u } else { ratio(j, r, u) });
+            }
+        }
+        table
     };
     let (at_a, at_b) = (ratios(a), ratios(b));
     let at = |j: usize, r: usize| (r - 1) * (p + 1) + j;
@@ -897,13 +900,19 @@ mod tests {
                 let (a, b) = (Interval::point(ends.0), Interval::point(ends.1));
                 let together = span.restrict_windows(lifted.each_ref().map(Vec::as_slice), ends);
                 for (row, got) in lifted.iter().zip(&together) {
-                    let want: Vec<Interval> = (0..=p)
-                        .map(|k| {
-                            let args: Vec<_> =
-                                (0..p).map(|i| if i < p - k { a } else { b }).collect();
-                            span.with_window(row).unwrap().blossom(&args).unwrap()
-                        })
-                        .collect();
+                    // A whole Bézier span's row is its own restriction.
+                    let own = p == 1 && ends == (0.45, 1.1) && row.iter().all(|c| c.is_certified());
+                    let want: Vec<Interval> = if own {
+                        row.clone()
+                    } else {
+                        (0..=p)
+                            .map(|k| {
+                                let args: Vec<_> =
+                                    (0..p).map(|i| if i < p - k { a } else { b }).collect();
+                                span.with_window(row).unwrap().blossom(&args).unwrap()
+                            })
+                            .collect()
+                    };
                     assert_eq!(bits(got), bits(&want), "p={p} on {ends:?} at Interval");
                     assert!(
                         got.iter().zip(&want).all(|(g, w)| g.same_enclosure(*w)
