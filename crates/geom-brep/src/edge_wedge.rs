@@ -31,12 +31,12 @@ use geom_core::NonzeroSign;
 use geom_core::k_stats::{Role, recorded_as};
 use geom_core::{Band, Decide, Margin, Real};
 
-use crate::parting::Aim;
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung, classify_faces,
     decide_nonzero_reported, interior_stations, material_kappa_rel, second_order_walk,
 };
+use crate::parting::Aim;
 
 /// Whether two faces that meet smoothly along an edge separate at second
 /// order along the whole edge: the surfaces determine the locus.

@@ -1300,7 +1300,8 @@ pub(crate) fn wedge_decided<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(DihedralClass, geom_core::MarginDiag), FirstOrderEscalation> {
-    read_dihedral(s1, s2, station.p, Aim::At(station), reach, band).map(|(dihedral, margin)| (dihedral.class(), margin))
+    read_dihedral(s1, s2, station.p, Aim::At(station), reach, band)
+        .map(|(dihedral, margin)| (dihedral.class(), margin))
 }
 
 /// The wedge between two faces whose normals at the point are `n1` and
@@ -2960,6 +2961,19 @@ pub fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: crate::FaceSense) -
 }
 
 #[cfg(test)]
+/// [`wedge_decided`] at a point alone.
+fn class_at_point<T: Decide>(
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    p: Point3<T>,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> Result<(DihedralClass, geom_core::MarginDiag), FirstOrderEscalation> {
+    read_dihedral(s1, s2, p, Aim::Point, reach, band)
+        .map(|(dihedral, margin)| (dihedral.class(), margin))
+}
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use geom_core::Tol;
@@ -2969,17 +2983,6 @@ mod tests {
 
     use super::*;
 
-    /// [`wedge_decided`] at a point alone.
-    fn class_at_point<T: Decide>(
-        s1: &Surface<T>,
-        s2: &Surface<T>,
-        p: Point3<T>,
-        reach: ReachBounds<'_, T>,
-        band: Band,
-    ) -> Result<(DihedralClass, geom_core::MarginDiag), FirstOrderEscalation> {
-        read_dihedral(s1, s2, p, Aim::Point, reach, band)
-            .map(|(dihedral, margin)| (dihedral.class(), margin))
-    }
     use crate::LeverRung;
 
     fn band() -> Band {
@@ -4511,7 +4514,7 @@ mod tests {
         let p = |delta: f64| pt(0.0, i(r - delta, r + delta));
         let extent = Interval::from_f64(2.0 * r);
         let wedge = |delta: f64| {
-            class_at_point(
+            super::class_at_point(
                 &cap,
                 &cyl(delta),
                 p(delta),
@@ -4547,7 +4550,7 @@ mod tests {
             WedgeEscalation::from(LeverEscalation::reading(diag)),
             "classify_dihedral reports the same escalation it always did"
         );
-        let off_locus = class_at_point(
+        let off_locus = super::class_at_point(
             &plane(Vec3::unit_z(), Vec3::unit_x()),
             &Surface::Cylinder {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -5180,7 +5183,7 @@ mod seam_rows {
                         Some(NurbsLane::certified()),
                         band()
                     ),
-                    class_at_point(
+                    super::class_at_point(
                         a,
                         b,
                         ORIGIN,

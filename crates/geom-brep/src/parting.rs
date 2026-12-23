@@ -56,7 +56,9 @@
 //! sections' own.
 
 use geom_core::k_stats::{decide_reported, detached, gate_rejection, splice, splice_superseded};
-use geom_core::{Band, Decide, Decided, Indeterminate, Lever, Margin, Point3, Real, Sign, SizedPass, Vec3};
+use geom_core::{
+    Band, Decide, Decided, Indeterminate, Lever, Margin, Point3, Real, Sign, SizedPass, Vec3,
+};
 
 use crate::dihedral::{DIHEDRAL_WEDGE_ROWS, FaceJet, Station};
 use crate::reach::ReachBounds;
@@ -202,9 +204,7 @@ pub(crate) fn decide_parting<T: Decide>(
 ) -> Result<(Decided, Lever<T>), Indeterminate> {
     let (mut lower, mut log) = detached(|| at_run(sin, bend.above, reach.run(), band));
     let settled = matches!(&lower, Ok((d, _)) if d.sign != Sign::Zero);
-    if !settled
-        && let Some(run) = station.and_then(|station| reach.run_at(station))
-    {
+    if !settled && let Some(run) = station.and_then(|station| reach.run_at(station)) {
         splice_superseded(log);
         (lower, log) = detached(|| at_run(sin, bend.above, run, band));
     }
@@ -230,8 +230,7 @@ pub(crate) fn decide_parting<T: Decide>(
         || Lever::of_consumed_extent(sin / (T::integer(2) * bend.below)),
         |run| lever_over(sin, bend.below, run),
     );
-    let (second, log) =
-        detached(|| decide_reported(name, Margin::levered(sin, lever_above), band));
+    let (second, log) = detached(|| decide_reported(name, Margin::levered(sin, lever_above), band));
     let second = match (second, upper) {
         // A bend read as nothing from below bounds nothing: the first
         // order's reading stands.

@@ -122,11 +122,7 @@ impl<T: Decide> Rim<T> {
     /// is its window whole. A spline with a crease bounds no `M`: its
     /// window is empty, and the edge's own piece at the station reads a
     /// run of zero.
-    pub(crate) fn run_across(
-        &self,
-        own: EdgeKey,
-        station: &Station<T>,
-    ) -> Option<Lever<T>> {
+    pub(crate) fn run_across(&self, own: EdgeKey, station: &Station<T>) -> Option<Lever<T>> {
         let p = station.point();
         let tau = station.tangent().normalize();
         let level = tau.dot(p - Point3::origin());

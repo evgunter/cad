@@ -194,10 +194,10 @@ pub use dihedral::{
     MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations, MustCarryDescription,
     MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict, PairRefusal, RestLocus,
     SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, TANGENT_SECOND_ORDER, Tangency,
-    WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_across, classify_dihedral_reported,
-    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel,
-    must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
-    rest_locus, tangent_second_order,
+    WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_across,
+    classify_dihedral_reported, classify_seam, folded_lever, folded_lever_arm, gradient_alignment,
+    material_kappa_rel, must_carry_description, must_carry_over_edge, must_carry_reads,
+    reask_chart, reask_pair, rest_locus, tangent_second_order,
 };
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
@@ -333,9 +333,8 @@ pub use props::{
     require_one_chart_branch,
 };
 pub use reach::{
-    ReadAcross,
     Acts, EverySign, Levered, Order, REACH_FOLD_BINDS, ReachBounds, ReachRows, ReadAbove,
-    TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
+    ReadAcross, TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
