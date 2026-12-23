@@ -123,6 +123,9 @@ rayon = { workspace = true }
 quantity = { path = "../quantity" }
 
 [dev-dependencies]
+# The rest of the one feature set every test build resolves this crate's
+# graph with (crates/dev-externals/Cargo.toml says why).
+dev-externals = { path = "../dev-externals" }
 proptest = { workspace = true }
 # Shared fuzz harness for this crate's randomized sweeps (one RNG, the
 # per-run seed, the CAD_FUZZ_EFFORT dial). A dependency-free leaf crate
@@ -140,7 +143,7 @@ num-dual = { workspace = true }
 # integration tests under `cargo test -p` (scripts/gates/test-support-self-edge.sh),
 # and `sym-revalue-testing` for the contradiction instrument's planted
 # rows (`sym::contradiction`), which read the recorder.
-geom-core = { path = ".", features = ["test-support", "sym-revalue-testing"] }
+geom-core = { path = ".", features = ["test-support", "sym-revalue-testing", "identity-pass-testing", "sym-profile-testing"] }
 
 # ONE test binary for the whole suite (see tests/all.rs). Each extra test
 # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.

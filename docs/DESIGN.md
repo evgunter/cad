@@ -1129,8 +1129,11 @@ satisfies, which is possible because they are properties of the
 geometry, and refuses typed what it cannot explain.
 
 **Two tolerances, two roles.** **ε_in governs interpretation**, what the
-data is evidence of; it defaults to the file's declared
-`uncertainty_measure_with_unit` and can be set per call. **ε governs
+data is evidence of. The file declares it part by part, so each part of
+an assembly is read at its own (today the
+`uncertainty_measure_with_unit` of the part's representation context),
+and a call can set one for every part. No question between two parts
+reads it: their contacts are decided at ε, which the whole body shares. **ε governs
 what gets built.** Healing may move geometry by up to O(ε_in) to make
 the chosen interpretation true. That is a reported model change, never a
 loosened certification. Data ambiguous at ε_in's scale fails typed
