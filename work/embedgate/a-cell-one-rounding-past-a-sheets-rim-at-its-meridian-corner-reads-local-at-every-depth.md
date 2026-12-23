@@ -2,7 +2,7 @@
 id: a-cell-one-rounding-past-a-sheets-rim-at-its-meridian-corner-reads-local-at-every-depth
 kind: issue
 title: A cell a rounding past a curved face's rim, holding the rim's corner with a meridian, keeps an extent with no width, which the meridian then reads as reaching, so it reads Local at every depth
-status: open
+status: review
 opened: 2026-12-23
 priority: P2
 cost: E
@@ -46,10 +46,17 @@ A nearby closed row,
 read a sliver its extent's enclosure left. Here the enclosure is right
 and the width is the touch itself.
 
-## What would read it
+## The fix
 
-A cell that an `outside` line touches, and whose clip to the extent has
-no width across that line, holds the face only on the line, by the
-touch's own concession. It could be read `Vacuous`, or `vacuous` asked
-before the other axis's lines are read against a rectangle with no
-width. Neither is built or checked for soundness.
+`meets` concedes a touch at each end of the span it reads: an edge that
+runs that little into a cell reads as not reaching it. A cell under a rim
+and not clipped to the face's extent has the room for that concession,
+and is read as holding none of the face. The clip to the extent leaves
+only the overlap, a rounding wide, with no room for it. So where the clip
+leaves no more than the touch, `present_chart_in` reads whether an edge
+reaches the cell against the cell's own span. The concession is the one
+`meets` makes in every other cell; there is no new tolerance.
+
+Pinned by
+`sweep::all the_football_revolves::a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn`,
+whose needles have their rim at `v = π/2`.

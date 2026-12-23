@@ -10221,25 +10221,31 @@ fn swept_at_stall<
     }
 }
 
-/// **[`embedded`] of `faces` with `face` read off the body moved by `by`**
-/// ([`crate::transform::transform_rigid`]), so its carrier and its edges
-/// move together, and the other faces read off the body as it is. The
-/// keys are the body's in both, and tier 3's facts are the unmoved
+/// **[`embedded`] of `faces` with `face` read off the body moved by
+/// `motion`** ([`crate::transform::transform_rigid`]), so its carrier and
+/// its edges move together, and the other faces read off the body as it
+/// is. The keys are the body's in both, and tier 3's facts are the unmoved
 /// body's, so an edge `face` shares is still shared and keeps its class.
 /// No body holds such a pair; it is a row's way to put a crossing beside
 /// an edge both faces hold and tier 3 read tangent, which no body tier 3
 /// passes can. `None` where the move or the windows refuse, or `faces`
 /// does not hold `face`.
+///
+/// **It asks a reading made by value, and no other.** A body has one curve
+/// at an edge, and a separator through a shared edge holds both faces to
+/// it by the edge's key, reading no value there. A face moved off its edge
+/// breaks that, so such a separator can read a crossing pair apart here
+/// that no body would show it. A row on this door is about a pair the
+/// other face's own carrier parts, or the end arm.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn embedded_with_a_face_moved(
     of: &crate::Geometric<'_, f64>,
     faces: Vec<FaceKey>,
-    (face, by): (FaceKey, geom_core::Vec3<f64>),
+    (face, motion): (FaceKey, RigidMotion<f64>),
     band: Band,
     budgets: Budgets,
 ) -> Option<EmbeddingReport> {
     let ties = PointTies::of_tied(of.body(), of.facts().record_ties());
-    let motion = RigidMotion::translation(by).ok()?;
     let moved_body = crate::transform::transform_rigid(of.body(), &motion).ok()?;
     let read = |body, faces| {
         Side { body, faces }
@@ -10253,6 +10259,7 @@ pub(crate) fn embedded_with_a_face_moved(
     let windows = windows.reading(of.facts());
     Some(swept_at_stall(&windows, band, budgets, AtStall::Refuses))
 }
+
 /// **Which point set a side of a clearance selects** (ERROR-DESIGN E3):
 /// a body reference its material, a face reference its face alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
