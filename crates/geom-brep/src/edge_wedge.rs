@@ -329,10 +329,14 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             return implicit_turn(face.surface, span.ends[0].point(), length, band);
         };
         let (image, reader) = (image?, self.reader?);
-        let turn = reader(chart, &image.windows(span)?, resolution)?;
+        // The image runs in the chart's cover, and the chart's cells are its
+        // knot domain's.
+        let (windows, across) =
+            crate::chart_cover::windows_in_domain(chart, &image.windows(span)?, band)?;
+        let turn = reader(chart, &windows, resolution)?;
         // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — face_turn:
         //   a chart's certified normal turn over a span, entering T
-        Some(T::from_computed(turn))
+        Some(T::from_computed(turn) + across)
     }
 
     /// **The walk's spans**: each pair of neighbouring points of its

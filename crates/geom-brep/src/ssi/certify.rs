@@ -1458,9 +1458,8 @@ impl ChartEscape {
     fn seed(&self, p: geom_core::Point2<f64>) -> [f64; 2] {
         core::array::from_fn(|channel| {
             let x = [p.x, p.y][channel];
-            let (lo, hi) = self.domain[channel];
-            if self.closed[channel] && !(lo..=hi).contains(&x) {
-                lo + (x - lo).rem_euclid(hi - lo)
+            if self.closed[channel] {
+                crate::chart_cover::search_start(x, self.domain[channel])
             } else {
                 x
             }
@@ -1470,7 +1469,8 @@ impl ChartEscape {
 
 /// An escape past `chart`'s rectangle, in each channel, as metres at the
 /// chart's sup arms, rounded up; zero for none. The arms are read once, and
-/// only for an escape.
+/// only for an escape. A bound, where `chart_cover`'s `Past::over` is a
+/// scalar for the band to decide.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: the metre of limb 2's hold
 fn escape_meter<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> impl Fn((f64, f64)) -> f64 {
     let at = |x: f64| Interval::from_bounds(x, x);
