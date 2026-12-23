@@ -1099,10 +1099,9 @@ pub enum ValidationError {
     /// kernel's bound on its faces' regions is too loose to show the body
     /// in the box. A limit (`[failure.taxonomy]` row 2: a tighter bound
     /// is not built), not a finding that the body leaves the box. A body
-    /// with a spindle or spline face can be past the box and refused so:
-    /// the kernel reads no point on such a face
-    /// (`cover::face_extreme_points`), so only its vertices and edges can
-    /// show it past.
+    /// with a spline face can be past the box and refused so: the kernel
+    /// reads no point on such a face (`cover::face_extreme_points`), so
+    /// only its vertices and edges can show it past.
     /// Reported alone, as [`Self::OutsideSessionBox`] is.
     SessionBoxUnshown {
         /// Each face of the box the cover reaches past, with the box's
@@ -3498,7 +3497,7 @@ impl UncoveredCause {
                 "a face has no surface described yet: it is still pending the description a \
                  construction gives it"
                     .to_owned(),
-                geom_brep::recourse::PLACEHOLDER_RECOURSE,
+                geom_brep::recourse::PENDING_SURFACE_RECOURSE,
             ),
             Self::PoisonedNet => (
                 "a face's surface description holds invalid numbers, so it describes no shape"
@@ -4077,7 +4076,7 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
             // A face pending its description is scaffolding a finished body
             // never holds: definite, beside the lever a builder takes.
             CertifyError::PendingSurface { .. } => {
-                (crate::pcurves::PLACEHOLDER_RECOURSE.into(), Err(Aborts))
+                (crate::pcurves::PENDING_SURFACE_RECOURSE.into(), Err(Aborts))
             }
             CertifyError::Unimplemented
             | CertifyError::Row {
@@ -4498,7 +4497,7 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
         }
         M::PendingFace { .. } => reading(
             geom_brep::PENDING_SURFACE,
-            crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+            crate::pcurves::PENDING_SURFACE_RECOURSE.into(),
             Err(Aborts),
         ),
         M::NoOutline(_) => reading(LONE_LOOP, DEFECT.into(), Err(Aborts)),
@@ -4513,7 +4512,7 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             let (why, recourse, standing) = match (source.stopped_on(), &**source) {
                 (CopyStop::PendingFace(_), _) => (
                     geom_brep::PENDING_SURFACE,
-                    crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+                    crate::pcurves::PENDING_SURFACE_RECOURSE.into(),
                     Err(Aborts),
                 ),
                 (CopyStop::NoCarrier(_), _) => {
@@ -4540,7 +4539,7 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
                     }
                     C::RowOnPendingFace { .. } => (
                         geom_brep::PENDING_SURFACE,
-                        crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+                        crate::pcurves::PENDING_SURFACE_RECOURSE.into(),
                         Err(Aborts),
                     ),
                 },
@@ -4683,9 +4682,9 @@ fn classify_pcurve(
         ),
         // Never produced at rest (the pass skips a pending face);
         // classified as its Display states it.
-        M::PlaceholderChart { .. } => (
+        M::PendingChart { .. } => (
             geom_brep::PENDING_SURFACE,
-            crate::pcurves::PLACEHOLDER_RECOURSE,
+            crate::pcurves::PENDING_SURFACE_RECOURSE,
             Err(Aborts),
         ),
         M::Certify { error, .. } => {
@@ -4888,7 +4887,7 @@ pub(crate) fn classify_point_in_solid(
         S::Loop(L::CorruptLoop { .. }) => (UNWALKABLE.into(), DEFECT.into(), Err(Aborts)),
         S::PendingFace { .. } => (
             geom_brep::PENDING_SURFACE.into(),
-            crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+            crate::pcurves::PENDING_SURFACE_RECOURSE.into(),
             Err(Aborts),
         ),
         S::BaseUncopied { source, .. } => {
@@ -4906,9 +4905,6 @@ pub(crate) fn classify_point_in_solid(
                 OffPlaneCause::Loop { .. } => "a flat face's boundary does not lie in its plane",
                 OffPlaneCause::Query => {
                     "a point the check read does not lie in the plane of the flat face it tested"
-                }
-                OffPlaneCause::NormalNotUnit => {
-                    "the normal the check read for a flat face's plane is not of unit length"
                 }
             }
             .into(),
@@ -5056,7 +5052,7 @@ fn classify_chart_region(e: &ChartRegionError) -> (Cow<'static, str>, Cow<'stati
         }
         ChartRegionError::PendingFace { .. } => (
             geom_brep::PENDING_SURFACE,
-            crate::pcurves::PLACEHOLDER_RECOURSE,
+            crate::pcurves::PENDING_SURFACE_RECOURSE,
         ),
         ChartRegionError::NoOutline(_) => return (LONE_LOOP.into(), DEFECT.into(), Err(Aborts)),
         ChartRegionError::FaceUncovered(_) => {
@@ -8223,7 +8219,7 @@ enum WalkUnread {
     Unwalked,
 }
 
-impl crate::side_reader::VolumeRefusal for WalkUnread {
+impl crate::ray_walk::AttemptRefusal for WalkUnread {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         use geom_core::k_stats::AttemptEnd;
         match self {
@@ -8306,8 +8302,8 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Vec<ValidationError> {
     use crate::side_reader::{SideUnread, side_at_infinity};
-    use crate::solid_contain::SolidContainment;
     use crate::solid_contain::SolidFaces;
+    use crate::stands::Strict;
     let mut errors = Vec::new();
     if let Some(PlusVVerdict::Uncomputable(source)) = walked {
         errors.push(ValidationError::VolumeUncomputable {
@@ -8322,8 +8318,8 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
     let undecided = |reading| ValidationError::OrientationUndecided { solid, reading };
     // The walk's verdict as the reader's fallback: a side, or why not.
     let volume = || match walked {
-        Some(PlusVVerdict::Pass) => Ok(SolidContainment::Out),
-        Some(PlusVVerdict::Refuse) => Ok(SolidContainment::In),
+        Some(PlusVVerdict::Pass) => Ok(Strict::Out),
+        Some(PlusVVerdict::Refuse) => Ok(Strict::In),
         Some(PlusVVerdict::Unresolved { limit, .. }) => Err(WalkUnread::Limit(*limit)),
         Some(PlusVVerdict::Undecided(reading)) => Err(WalkUnread::Undecided(*reading)),
         Some(PlusVVerdict::Uncomputable(_)) | None => Err(WalkUnread::Unwalked),
@@ -8331,7 +8327,7 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
     let read =
         SolidFaces::select(body, faces).and_then(|sel| side_at_infinity(body, &sel, band, volume));
     match read {
-        Ok(Ok(SolidContainment::In)) => errors.push(ValidationError::NegativeVolume { solid }),
+        Ok(Ok(Strict::In)) => errors.push(ValidationError::NegativeVolume { solid }),
         // Uncomputable: reported above, the certificate's.
         // reader_door: refusal — no side read: check 7 reports the walk's own finding, or none
         Ok(Ok(_))
@@ -9253,9 +9249,7 @@ pub(crate) fn tier3_local_checks_marked<
             continue; // unreachable on tier-1 input
         };
         let wrap = curve.description().is_wrap();
-        if let Some(class) = crate::EdgeClass::of(verdict) {
-            facts.keep_class(edge_key, class);
-        }
+        facts.keep_wedge(edge_key, verdict);
         let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
         errors.extend(finding);
         if mark == ContactMark::Tangent
@@ -9711,21 +9705,6 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         let every: Vec<usize> = (0..cycles.len()).collect();
-        // A sheet's apex no door places is read by the walk of each
-        // surface cycle's chart image through the sheet's chart.
-        let walked = || -> Option<Vec<Vec<geom_brep::LoopEdge<T>>>> {
-            cycles
-                .iter()
-                .map(|cycle| {
-                    let image = crate::surface_boundary::chart_image(body, cycle)?;
-                    crate::props::run_edges(body, &image.half_edges).ok()
-                })
-                .collect()
-        };
-        let sense = body
-            .faces
-            .get(face_key)
-            .is_some_and(|f| f.sense.same_sense());
         for (point, x) in points {
             let face = face_key;
             let sheet_apex = matches!(
@@ -9766,18 +9745,8 @@ pub(crate) fn tier3_local_checks_marked<
                     // reachable only through the two readings' rounding,
                     // which the band's gap is far wider than.
                     Ok(None) if sheet_apex => {
-                        use geom_brep::chart_singularity::{Unread, holds};
-                        let read = walked().map(|images| {
-                            let loops: Vec<&[_]> = images.iter().map(Vec::as_slice).collect();
-                            holds(
-                                surface,
-                                &loops,
-                                geom_brep::FaceSense::of_same_sense(sense),
-                                point,
-                                band,
-                            )
-                        });
-                        match read {
+                        use geom_brep::chart_singularity::Unread;
+                        match crate::one_region::sheet_apex_side(body, face, point, band) {
                             Some(Ok(false)) => {}
                             Some(Ok(true)) => {
                                 errors.push(ValidationError::ChartSingularityNotAVertex {
@@ -15166,22 +15135,19 @@ mod tests {
             assert_eq!(read(e.clone()).1, super::DEFECT, "{e:?}");
         }
         assert!(read(S::CorruptFace { face }).0.contains("broken"));
-        // Each off-plane cause names what lies off the plane, and all
-        // three are the kernel's or the file's.
+        // Each off-plane cause names what lies off the plane, and both
+        // are the kernel's or the file's.
         let off_plane = |cause| read(S::Loop(L::OffPlane(crate::OffPlane { r#loop, cause })));
-        let [lp, query, normal] = [
+        let [lp, query] = [
             crate::OffPlaneCause::Loop {
                 edge: crate::entity::EdgeKey::default(),
             },
             crate::OffPlaneCause::Query,
-            crate::OffPlaneCause::NormalNotUnit,
         ]
         .map(off_plane);
-        for (cause, (why, recourse), names) in [
-            ("Loop", &lp, "boundary"),
-            ("Query", &query, "a point"),
-            ("NormalNotUnit", &normal, "normal"),
-        ] {
+        for (cause, (why, recourse), names) in
+            [("Loop", &lp, "boundary"), ("Query", &query, "a point")]
+        {
             assert_eq!(*recourse, super::DEFECT, "{cause}");
             assert!(why.contains(names), "{cause}: {why}");
         }

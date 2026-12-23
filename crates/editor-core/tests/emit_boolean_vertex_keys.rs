@@ -39,8 +39,9 @@ use crate::fixture::{
 };
 
 use editor_core::{
-    BooleanValue, CapEnd, EntityKey, EntityKind, Entry, Evaluation, NameRef, Node, ProfileDoc,
-    ProfileVertexRef, Qualifier, RecipeNodeId, RoleSeg, StableName, ValuePayload,
+    BooleanValue, CapEnd, EntityKind, Evaluation, NameRef, Node, ProfileDoc, ProfileVertexRef,
+    RecipeNodeId, RoleSeg, StableName, ValuePayload, names::EntityKey, names::Entry,
+    names::Qualifier,
 };
 use geom_core::Tol;
 use topo::BooleanResultKind;

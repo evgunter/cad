@@ -42,7 +42,6 @@ use geom_core::{Decide, Point3, Real};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::BlendError;
-use super::battery::Convexity;
 use super::build::{fan_at, outward_of};
 use super::chain::{Chain, Link};
 use super::junction::{self, Passage};
@@ -50,6 +49,7 @@ use super::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, disagrees, unbuilt_chain, unbuilt_geometry, unresolved, unwalked,
 };
 use super::trihedron::Trihedron;
+use geom_brep::Convexity;
 
 /// **One link of an admitted open band**, whose arm is plane–plane
 /// (the band between trivalent corners) or ruled (the cylinder band

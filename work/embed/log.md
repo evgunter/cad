@@ -2366,6 +2366,7 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **PR 9859** moved the endpoint census's pin for PR 9775's new read in `props/bracket.rs`. PRs 9827 and 9857 each move `injective.rs`'s by two more, so the second to merge counts again.
 - **Filed**: `green/four-sweep-slow-rows-are-red-at-f80a820d87-with-no-row`.
 - **Out**: two reviews (9856, 9857); 9827's fix pass; causes 2 and 3's units; the wiring, holding.
+- 2026-12-23 — (EMBEDGATE, `runaway-walks`) **Seam note.** `injective.rs`'s `ChartCurve` holds its row through `geom_brep::HeldRow`, and an ask's lifted edges keep their covers (`with_span_memo`): the same values, read once for each lift of a face. `runs`, `wall_told` and `Local::of` are not edited. `a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` now carries the bodies that need PR 8537: five of the six slow tests the gate's landing waits on. Filed: `the-wholeness-search-reads-a-distance-at-stations-off-the-face` (P3), `a-plane-faces-image-of-a-curved-edge-is-derived-again-at-every-presentation` (P2) and `three-readings-of-a-spline-edge-are-still-taken-afresh-for-each-ask` (P3); on EMBEDCHART, `a-torus-face-cut-by-a-planes-spline-section-is-presented-in-no-deep-cell` (P2). Closed on EMBEDWALK: `every-cell-of-a-walk-restricts-an-edges-net-again-and-most-of-a-section-pairs-time-goes-there`.
 
 - 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
   - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
@@ -2431,3 +2432,30 @@ still calls the bar less the ring untraced — the carrier moves it.
     - `embed/head-by-a-guess`, a head's end found by plain values and then certified in one piece, for the heads' cost: dual, letter M. A mistake here refuses valid bodies or lets a rest start too late, and the argument is short.
     - `embed/rest-beside-a-spline`, for `lily_leaf_a` and the teapot vessel's spline edge: dual, letter H. It is a new bound from below on a spline, where a mistake clears a real contact.
   - **Order under the wiring**: the feet's run, PR 9992, PR 9999, the cone's door, the heads' cost, the spline's rest. Then the rest ask lands (single, full, letter M).
+
+- 2026-12-23 11:17Z — From EMBEDGATE: two slow rows of `a_thin_slabs_end_face_is_read_whole` are red on main since PR 9890 (bisected to its merge). A mirrored slab's loose pair spends its run cuts where the rows pin a bracket; refused either way. Filed P1: `main-red-a-thin-slabs-loose-faces-spend-the-run-cuts-since-pr-9890`.
+
+- 2026-12-23, 10:10Z to 11:34Z (EMBED orchestrator):
+  - **Main is red by PR 9890**, as EMBEDGATE's note above says. A lane on `embed/thin-slab-spends` traces it now and fixes it first. Tier: the orchestrator's read if only the test's pin moves; single, full, letter S if kernel code does.
+  - **P0 by what waits on them** (PR 10033): EMBEDGATE's gate waits on PRs 8537 and 8634, which wait on the rest ask. A lane brings those two up to main now.
+  - **In review**, each on a frozen head with its tier set before the draw:
+    - PR 10050, a cone's door: dual, letter M.
+    - PR 10051, a boundary part read by the run of its feet: dual, letter H, a concurrent pair.
+    - PR 10052, a leg read across an edge's plane: dual, letter M. BOXFINISH's PR 9953 changed the same reading while it was in hand, so the lane joins the two on a branch of its own.
+  - **Fix passes out**: PR 9992, and PR 9999, whose two reviews raised no major finding.
+  - **A rest beside a spline** decides `lily_leaf_a` now, in at most 15 cuts a rest: the gap is read between the piece's hull and the cell's net along a direction, which needs no premise about the surface.
+  - **The teapot vessel is refused for another reason**: its spline face's trim has no certified error, so its stops are read at the whole band. That row is P0 now, and a unit of its own, `embed/spline-trim-error`, stacked on PR 9992: dual, letter M. An error read too small places a cell on the wrong side, and the argument is short.
+  - **Order under the wiring**: PR 10051, PR 9992, PR 9999, PR 10050, the heads' cost, the rest beside a spline, the spline trim's error. Then the rest ask (single, full, letter M), then 8537 with 8634.
+
+- 2026-12-23, 11:34Z to 12:35Z (EMBED orchestrator):
+  - **A wrong side, live on main**, found by PR 10052's review and not its own: a torus's parallel leg by the crest reads a spline edge off its torus at the wrong place (16 of 512 stations at the default band, with the face moved 0.9ε). P0, `embed/leg-by-the-crest`, stacked on PR 10052. It claims CPAIR's row, which had no wrong answer yet. Tier: dual, letter M, since a wrong side is a silent wrong verdict on a short argument about a near tangency.
+  - **The slab's red is traced.** The cells read a turned straight piece as its axis-aligned box, so the cuts run out on a valid pair. PR 9890 only moved the order of the cuts. The mend reads the piece as the hull of its ends: single, full, letter S.
+  - **Class**: the `ci` profile and the gate both skip `sweep`'s slow set, which is how PR 9890 put two reds on main. A change to a reading that a verdict rests on now runs it once before it lands. It is in the lanes' common rules.
+  - **Landing order**: PR 10052 before PR 9992. On a torus patch with a moved face, PR 9992 alone puts 192 of 1,512 cells on the wrong side, and the two together none. Main has none there, since it reads the whole face at the band. PR 9992 may have to wait for the crest's unit too, which is being measured.
+  - **Reviews in**: PR 10050 and PR 10052, no major finding on either unit. Fix passes are running. PR 10051 waits for its second report.
+  - **The rest ask, measured again** with PR 9992 in: the tour's 84 bodies take 432 s against 195 s. Heads are 212 s of what is added, rests 70 s. Two new units come of it:
+    - `embed/rest-on-the-axis` (P0): a rest along a revolved face's own axis. Single, full, letter M.
+    - `embed/a-stops-start-is-kept` (P0): a stop's first cover is made once and kept, where every run made it again. Single, style, letter S.
+  - **The two tipped cones hold** in the wired tree, and PR 10050's door is what cures them.
+  - **The teapot vessel**: with PR 9992 and a trim error on its spline faces supposed, every rest of it clears, and it is still refused later, for a departure at a torus/torus edge. Main is being asked for its own verdict. If main refuses it too, it does not gate the rest ask.
+  - **PRs 8537 and 8634 are merged with main.** `EngineRefusal::OpensWithinBand` goes with 8537: the proof behind it leans on the lever that PR 8452 retired, and PR 9735's sentence admits a refusal at once only where no split could show either answer.

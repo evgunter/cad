@@ -45,10 +45,10 @@ use pncad::geom_core::{Point3, Tol};
 use pncad::select::face_frame;
 use pncad::workspace::Workspace;
 use viewer::display::{AdmissionFault, DisplayFault};
+use viewer::nodes::RowStatus;
 use viewer::placement::PlacementEditor;
 use viewer::scene::SceneMesh;
 use viewer::session::{DocSession, Refusal, SessionOp};
-use viewer::tree::RowStatus;
 
 fn close(got: [f64; 3], want: [f64; 3], eps: f64, what: &str) {
     for i in 0..3 {
@@ -102,7 +102,7 @@ fn r1_the_minted_mate_reads_the_parts_own_faces_under_a_rotated_placement() {
     let outcome = session.perform(SessionOp::Open(path));
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(
             row.status,
             RowStatus::Ok,
@@ -400,7 +400,7 @@ fn r1_hide_probe_and_mate_compose_without_a_silent_state() {
 
     // A SECOND mate naming the same pair fixes the seating plane the
     // first already fixes: the edit door refuses it (the bundle rule),
-    // and the tree keeps the first mate and its values.
+    // and the graph keeps the first mate and its values.
     let second = session.perform(asm::seat_op(
         &bench,
         bench.post_b,
@@ -465,7 +465,7 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
         session.perform(SessionOp::Reevaluate);
         session.pump();
     }
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(
             row.status,
             RowStatus::Ok,
@@ -478,7 +478,7 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
     // badges its references typed: it lacks an input.
     let fresh = asm::open_bench(&bench, tol);
     let mut failed = 0usize;
-    for row in fresh.tree_rows() {
+    for row in fresh.node_rows() {
         if let RowStatus::Failed { failure, .. } = &row.status {
             assert!(
                 failure.line.to_string().contains("no document with id"),
@@ -514,9 +514,9 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
     // …and that open still SUCCEEDED, which is the revision's actual
     // win: no document is held hostage by a messy directory.
     assert_eq!(
-        broken.tree_rows().len(),
+        broken.node_rows().len(),
         4,
-        "the tree is whole: three instances, each its own placement, and the product's ⊔"
+        "the graph is whole: three instances, each its own placement, and the product's ⊔"
     );
 }
 
@@ -556,7 +556,7 @@ fn r1_save_as_rebinds_the_directory_and_the_memo_serves_the_pins() {
         elsewhere,
         "the resolver followed the file"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(
             row.status,
             RowStatus::Ok,
@@ -761,7 +761,7 @@ fn r1_two_faces_of_one_instance_author_no_mate() {
     // Nothing entered the document.
     assert!(
         !session
-            .tree_rows()
+            .node_rows()
             .iter()
             .any(|r| r.spoken.kind() == Some("Mate")),
         "an incomplete row authors nothing"
@@ -940,7 +940,7 @@ fn r1_an_assembly_alone_in_an_empty_directory_opens_and_badges() {
         "the resolver is the opened file's directory"
     );
     let rows = asm::instance_rows(&session);
-    assert_eq!(rows.len(), 3, "the tree still shows every instance");
+    assert_eq!(rows.len(), 3, "the graph still shows every instance");
     for row in &rows {
         match &row.status {
             RowStatus::Failed { failure, .. } => assert!(

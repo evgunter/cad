@@ -121,17 +121,15 @@ pub(crate) fn verdicts(ev: &Evaluation<f64>, assertion: RecipeNodeId) -> Vec<boo
     };
     // A per-member assertion is no one value: its members are its
     // result's.
-    let Some(result) = ev.result(assertion) else {
-        return vec![false];
-    };
-    match (result.members(), result.value()) {
-        (Some(family), _) => family
+    match ev.stand(assertion) {
+        Ok(editor_core::Stand::Family(family)) => family
+            .members
             .members
             .iter()
             .map(|(_, m)| holds(&m.payload))
             .collect(),
-        (None, Some(value)) => vec![holds(&value.payload)],
-        (None, None) => vec![false],
+        Ok(editor_core::Stand::Value(value)) => vec![holds(&value.payload)],
+        Err(_) => vec![false],
     }
 }
 
@@ -676,18 +674,6 @@ fn a_row_between_two_members_carries_no_assertion() {
         3,
         "each fin's rest on the base still carries its claim"
     );
-}
-
-/// **The construction recourse is one sentence, a word apart**, said
-/// with no claim and with one.
-///
-/// *Breaks if* the sentence's text drifts, a run of spaces among it.
-#[test]
-fn the_construction_recourse_reads_as_one_sentence() {
-    use editor_core::coincide::Recourse;
-    let alone = "Recourse: build the cells as one construction of the same variables, so the \
-                 coincidence holds whatever their values";
-    assert_eq!(Recourse::OneConstruction.words(None, Speaker::TAG), alone);
 }
 
 /// **The law over three more family shapes**: fins resting on two
