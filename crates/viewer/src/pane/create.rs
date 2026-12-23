@@ -15,7 +15,7 @@ use pncad::topo::BooleanOp;
 use crate::app::ViewerBehavior;
 use crate::blend::{BlendKindChoice, FREEZE_NOTE};
 use crate::combine::{AssertionMeasure, BooleanTool, PatternOutputChoice};
-use crate::drafts::{CommitFault, Drafts};
+use crate::drafts::{Buffered, CommitFault, Drafts, PROFILE_NOUN};
 use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
 use crate::frame::{self, Tone};
 use crate::marks::{PairRole, Referent, Shown};
@@ -23,9 +23,7 @@ use crate::parts::{PartChooser, PartEntry, Unpickable, UnreadFile};
 use crate::placement::{MATE_KINDS, PlacementEditor, SeatHolds, SeatSaid};
 use crate::props::{Notation, WorkingNotation as _};
 use crate::seats::{EdgeRole, NONE_PICKED, Seat, Seats, open_pick, seat_line};
-use crate::session::{
-    Creation, NodeKindWanted, PlaceTarget, Refusal, Selection, SessionOp, admits,
-};
+use crate::session::{Creation, NodeKindWanted, PlaceTarget, Selection, SessionOp, admits};
 use crate::theme::Theme;
 use crate::tools::{FormKind, ToolKind, ToolNotice};
 use crate::tree;
@@ -702,16 +700,19 @@ pub(crate) fn picks_line_ui(
 /// commit whether the caret entered the field, by a click, a drag or Tab.
 fn buffered_field<K: PartialEq>(
     ui: &mut egui::Ui,
-    edits: &mut Vec<(K, String)>,
+    edits: &mut Vec<Buffered<K>>,
     key: K,
     shown: String,
     width: f32,
     hover: Option<&str>,
 ) -> (Option<String>, bool) {
-    let held = edits.iter().position(|(k, _)| *k == key);
+    let held = edits.iter().position(|edit| edit.key == key);
     let mut text = match held {
-        Some(at) => edits[at].1.clone(),
-        None => shown,
+        Some(at) => {
+            edits[at].shown.clone_from(&shown);
+            edits[at].text.clone()
+        }
+        None => shown.clone(),
     };
     let field = ui.add(egui::TextEdit::singleline(&mut text).desired_width(width));
     let field = match hover {
@@ -720,17 +721,17 @@ fn buffered_field<K: PartialEq>(
     };
     let held = match held {
         Some(at) if field.changed() => {
-            edits[at].1 = text;
+            edits[at].text = text;
             Some(at)
         }
         None if field.changed() => {
-            edits.push((key, text));
+            edits.push(Buffered { key, shown, text });
             Some(edits.len() - 1)
         }
         held => held,
     };
     let committed = match held {
-        Some(at) if field.lost_focus() => Some(edits.remove(at).1),
+        Some(at) if field.lost_focus() => Some(edits.remove(at).text),
         _ => None,
     };
     (committed, field.gained_focus())
@@ -765,7 +766,7 @@ pub(crate) struct FormulaShown<'d, P> {
 /// room. Drawn on a horizontal line; answers as [`buffered_field`] does.
 pub(crate) fn formula_field<K: PartialEq>(
     ui: &mut egui::Ui,
-    edits: &mut Vec<(K, String)>,
+    edits: &mut Vec<Buffered<K>>,
     key: K,
     name: &str,
     field: FormulaShown<'_, impl Fn(&str) -> Option<Formula>>,
@@ -773,8 +774,8 @@ pub(crate) fn formula_field<K: PartialEq>(
 ) -> (Option<String>, bool) {
     let typed = edits
         .iter()
-        .find(|(k, _)| *k == key)
-        .map(|(_, text)| text.clone());
+        .find(|edit| edit.key == key)
+        .map(|edit| edit.text.clone());
     let read = typed.as_deref().map(|text| (field.parse)(text));
     let (text, formula) = match (&typed, &read, &field.shown) {
         (Some(text), Some(read), _) => (text.clone(), read.as_ref()),
@@ -844,7 +845,7 @@ pub(crate) const NOT_MEASURED: &str = "not measured: the mate's poses do not eva
 /// lines under it. Answers the text the field committed.
 pub(crate) fn placement_value_row(
     ui: &mut egui::Ui,
-    edits: &mut Vec<(pncad::document::Coord<pncad::document::Operand>, String)>,
+    edits: &mut Vec<Buffered<pncad::document::Coord<pncad::document::Operand>>>,
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     reading: Option<(
         &pncad::document::Doc<pncad::document::ProfileProgram>,
@@ -933,7 +934,7 @@ pub(crate) fn mate_offset_row(
     placement: pncad::document::RecipeNodeId,
     row: &crate::placement::MateRow,
     at: usize,
-    edits: &mut Vec<((pncad::document::RecipeNodeId, usize), String)>,
+    edits: &mut Vec<Buffered<(pncad::document::RecipeNodeId, usize)>>,
 ) -> (
     Option<Result<Option<pncad::document::Formula>, crate::placement::TypedValueError>>,
     bool,
@@ -1296,12 +1297,11 @@ const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on on
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
      cut along that one; a box picked in the graph re-picks the body";
 
-/// The kind nouns of the nodes the forms with no [`ToolKind`] create —
+/// The kind nouns of the nodes the other forms with no [`ToolKind`] create —
 /// `node_kind_noun`'s words, which a proposed label counts by.
 /// `creation_nouns` (below) holds the profile's, the extrude's, the
 /// revolve's, the datum's and the part chooser's to the node their op
 /// mints.
-const PROFILE_NOUN: &str = "Profile";
 const EXTRUDE_NOUN: &str = "Extrude";
 const REVOLVE_NOUN: &str = "Revolve";
 const DATUM_NOUN: &str = "Datum";
@@ -1864,7 +1864,8 @@ impl ViewerBehavior<'_> {
             // The text typed on the rows after one that left moves with
             // them.
             if edited.rows().len() < rows.len() {
-                self.drafts.mate_offset_edits.retain_mut(|((_, row), _)| {
+                self.drafts.mate_offset_edits.retain_mut(|edit| {
+                    let (_, row) = &mut edit.key;
                     let stays = *row != at;
                     *row -= usize::from(*row > at);
                     stays
@@ -2533,20 +2534,17 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The part chooser's door**, in the create bar: opening it asks
-    /// the folder again. Nothing while it is open. With no backing file
-    /// there is no folder to list, so the door is greyed with the refusal
-    /// a pick would answer ([`Refusal::NoDocumentDirectory`]).
+    /// the folder again. Nothing while it is open. With no folder to list
+    /// the door is greyed with the refusal a pick would answer
+    /// ([`StoreRead::no_folder`](crate::parts::StoreRead::no_folder)): no
+    /// file yet, or a browser's tab.
     fn add_part_door(&mut self, ui: &mut egui::Ui) {
-        let unsaved = self
-            .session
-            .path()
-            .is_none()
-            .then_some(Refusal::NoDocumentDirectory);
+        let no_folder = self.session.store_read().no_folder();
         if self.part_chooser.is_none()
             && crate::widgets::gated_button(
                 ui,
                 egui::Button::new(ADD_PART),
-                unsaved.as_ref().map(crate::shown).as_deref(),
+                no_folder.as_ref().map(crate::shown).as_deref(),
                 Some("insert an instance of another document in this one's directory"),
             )
         {
@@ -3631,30 +3629,7 @@ impl ViewerBehavior<'_> {
     /// its insert labels and selects, not the union of the symmetric part
     /// it reads into.
     fn tool_noun(&self, kind: ToolKind) -> Option<&'static str> {
-        Some(match kind {
-            // A re-pick writes a slot; it creates no node.
-            ToolKind::Place | ToolKind::Repick => return None,
-            ToolKind::Boolean => match self.tools.boolean().map(|tool| tool.operation()) {
-                Some(BooleanOp::Union) | None => "Union",
-                Some(BooleanOp::Intersect) => "Intersect",
-                Some(BooleanOp::Subtract) => "Subtract",
-            },
-            ToolKind::Split => "Split",
-            ToolKind::Mirror => "Mirror",
-            ToolKind::Pattern => match self.drafts.pattern_output {
-                PatternOutputChoice::Instances => "Place",
-                PatternOutputChoice::Fused => "Union",
-            },
-            ToolKind::Blend => match self.drafts.blend_kind {
-                BlendKindChoice::Fillet => "Fillet",
-                BlendKindChoice::Chamfer => "Chamfer",
-            },
-            ToolKind::Part => "Part",
-            ToolKind::Assertion => "Assertion",
-            ToolKind::Loft => "Loft",
-            ToolKind::Shell => "Shell",
-            ToolKind::ProfileOnFace => PROFILE_NOUN,
-        })
+        self.drafts.tool_noun(self.tools, kind)
     }
 
     /// **A create form's label field** (DESIGN.md Band 1, "Node

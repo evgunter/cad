@@ -76,6 +76,10 @@ mod bundle_editor;
 mod camera_ops;
 #[path = "cascade_delete.rs"]
 mod cascade_delete;
+#[path = "certify_reads.rs"]
+mod certify_reads;
+#[path = "certify_reads_review.rs"]
+mod certify_reads_review;
 #[path = "chrome_labels.rs"]
 mod chrome_labels;
 #[path = "clearance_consumer.rs"]
@@ -275,6 +279,10 @@ mod tree_badges;
 mod undo_tree;
 #[path = "view_toggles.rs"]
 mod view_toggles;
+#[path = "web_files.rs"]
+mod web_files;
+#[path = "web_files_review.rs"]
+mod web_files_review;
 #[path = "whole_rim_pick.rs"]
 mod whole_rim_pick;
 

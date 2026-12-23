@@ -839,6 +839,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::StopRange
         | SessionOp::Reevaluate
         | SessionOp::Open(_)
+        | SessionOp::OpenHanded(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
@@ -962,6 +963,17 @@ pub fn refusal_message(refusal: &Refusal, by: Speaker<'_>) -> Message {
     Message::new(
         Subject::Document,
         crate::shown_said(refusal, by),
+        Retold::Again,
+    )
+}
+
+/// **[`refusal_message`] for the file a person chose**, which it names:
+/// the question on screen may be about another file.
+pub fn chosen_file_refused(file: &str, refusal: &Refusal, by: Speaker<'_>) -> Message {
+    let opening = Sentence::from(format!("{file} did not open"));
+    Message::new(
+        Subject::Document,
+        Sentence::joined([opening, crate::shown_said(refusal, by)], ": "),
         Retold::Again,
     )
 }
@@ -1552,6 +1564,7 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
         maintenance,
         layout,
         history,
+        unnamed,
     } = outcome;
     Withdrawal::all(withdrawn)
         .map(|withdrawal| withdrawal.notice())
@@ -1562,6 +1575,11 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
             // is said once.
             Message::new(Subject::Document, notice.to_string(), Retold::Never)
         }))
+        .chain(
+            unnamed
+                .iter()
+                .map(|unnamed| Message::new(Subject::Document, unnamed.to_string(), Retold::Never)),
+        )
 }
 
 /// **What of a document's saved layout an open or a save did not

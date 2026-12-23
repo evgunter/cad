@@ -73,7 +73,7 @@ use pncad::workspace::{HistoryArea, Missing, Replaces, WorkspaceError};
 use crate::blend::BlendKindChoice;
 use crate::combine::{self, PatternOutputChoice, StepClearFault};
 use crate::display::{DisplayFault, DisplayState, DisplayView};
-use crate::docio::{self, DirResolver, NoFile};
+use crate::docio::{self, DirResolver, HandedDocument, NoFile};
 use crate::evalseam::{
     CertifyDone, CertifyRequest, CertifyService, DoorDone, DoorRequest, DoorService, EvalRequest,
     EvalService, InlineCertifier, InlineEvaluator, InlineProver, InlineRanger, RangeReport,
@@ -84,8 +84,10 @@ use crate::generation::Generation;
 use crate::graph::RecipeGraph;
 use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
+use crate::page::HandedFile;
 use crate::parts::{self, PartFiles};
 use crate::pickcache;
+use crate::platform::Folders;
 use crate::props::{self, Notation, SlotDriver, SlotRow, SlotValue};
 use crate::sketch;
 use crate::tree::{self, TreeRow};
@@ -100,15 +102,15 @@ pub mod select;
 pub use author::{BooleanSpec, EachMember, PartSelectSpec, PatternDirection, PatternRuleSpec};
 pub use delete::DeleteAffordance;
 pub use op::{
-    AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FreeMoveName, GestureName,
-    OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp, ToolPlane,
+    AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FreeMoveName, GestureName, Kept,
+    OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp, ToolPlane, Unnamed,
     ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
     AnywayChoice, BundleRefusal, FILE_NAME_BYTES, FileName, FileNameFault, GestureFrameFault,
     HeadChoice, NodeKindWanted, ParseRefusal, RESERVED_FILE_NAMES, Refusal, SaveChoice, Step,
-    admits, admits_read,
+    admits, admits_read, no_document_directory,
 };
 pub use select::{
     EdgeSelection, FaceSelection, Holds, HoldsNothing, Hovered, Selection, Standing,
@@ -571,15 +573,23 @@ pub struct DocSession {
     /// listing, every reference's standing, a new instance's pin and an
     /// accept's are read off.
     store: Arc<parts::StoreRead>,
+    /// **Whether this session's document can have a folder**
+    /// ([`crate::platform::folders`]; [`DocSession::set_folders`]): what
+    /// a part that cannot be found is refused in the words of.
+    folders: Folders,
     /// **The head the session last read at its file**: the version of
     /// the document opened there, or of the session's own last save,
-    /// by pin. A save at the session's file names it as the head it
+    /// by pin, or of the last file handed over by a browser build
+    /// ([`Self::handed_over`]). A save at the session's file names it as the head it
     /// replaces ([`SessionOp::Save`]); `None` for a document no file
     /// has held, whose first save replaces whatever is there. Taken by
     /// the doors that read or write the file, never by a re-read of
     /// the folder ([`Self::store`]), which leaves the session's
     /// document as it was.
     read_head: Option<ContentPin>,
+    /// **The version last handed to the browser as a download**
+    /// ([`DocSession::handed_over`]).
+    handed: Option<ContentPin>,
     /// The working notation ([`props::Notation`]): what a value nobody
     /// wrote reads in, here because the refusals this session answers
     /// read such values. Per person and never in
@@ -1350,6 +1360,7 @@ impl DocSession {
     /// in a state where the document and the picture disagree because
     /// nobody asked.
     pub fn new(doc: Doc<ProfileProgram>, tol: Tol, eval: Box<dyn EvalService>) -> Self {
+        let folders = crate::platform::folders();
         let mut session = Self {
             // A placeholder the `request_eval` below overwrites before
             // anything can read it. It is the empty document rather
@@ -1379,8 +1390,10 @@ impl DocSession {
             presses: std::collections::BTreeMap::new(),
             stepped: None,
             resolver: None,
-            store: Arc::new(parts::StoreRead::unbacked()),
+            store: Arc::new(parts::StoreRead::unbacked(folders)),
+            folders,
             read_head: None,
+            handed: None,
             notation: Notation::DEFAULT,
             offers: crate::generation::GenerationMemo::default(),
             moved: crate::generation::GenerationMemo::default(),
@@ -1393,6 +1406,18 @@ impl DocSession {
         };
         session.request_eval();
         session
+    }
+
+    /// **Give this session `folders`**, in place of this build's
+    /// ([`crate::platform::folders`]): what the app does where its files
+    /// go through a page. The run is taken again where they differ, since
+    /// a part with no folder is refused in their words.
+    pub fn set_folders(&mut self, folders: Folders) {
+        if self.folders != folders {
+            self.folders = folders;
+            self.reread_store(None);
+            self.request_eval();
+        }
     }
 
     /// This session with its coincidence door run through `door`, in
@@ -2020,7 +2045,7 @@ impl DocSession {
     fn resolver_seam(&self) -> Arc<dyn PartResolver> {
         match &self.resolver {
             Some(dir) => Arc::clone(dir) as Arc<dyn PartResolver>,
-            None => NoFile::seam(),
+            None => NoFile::seam(self.folders),
         }
     }
 
@@ -2550,11 +2575,17 @@ impl DocSession {
         // third state, so the landing owes the certifying scalar's
         // answer, and its rows read certifying until it settles
         // ([`DocSession::certified`]).
+        //
+        // Its parts are the ones this run read, not the files as they
+        // are by then: the answer is about the picture beside it.
+        if !states_a_clearance(&self.requested_doc) {
+            self.certifier.forget();
+        }
         let clearances = if holds_a_clearance(&done.evaluation) {
             self.certifier.submit(CertifyRequest {
                 generation: done.generation,
                 doc: Arc::clone(&self.requested_doc),
-                resolver: self.requested_resolver.clone(),
+                resolver: done.evaluation.parts_as_read(),
                 tol: self.tol,
             });
             Clearances::Certifying
@@ -2952,6 +2983,7 @@ impl DocSession {
             SessionOp::RemoveConstraint { mate } => self.remove_constraint(mate),
             SessionOp::IntoOwnSpace { placement } => self.own_space(placement),
             SessionOp::NewDocument { name } => self.new_document(&name),
+            SessionOp::OpenHanded(file) => self.open_handed(file),
             SessionOp::EditProfile {
                 node,
                 base,
@@ -3161,13 +3193,12 @@ impl DocSession {
     /// **Read the folder as far as `reach` says**, for the committed
     /// document's references and the part `also`.
     fn take_store_read(&mut self, also: Option<DocumentId>, reach: parts::Reach) {
-        self.store = Arc::new(parts::StoreRead::taken(
-            self.resolver.as_deref(),
-            self.committed_doc(),
-            also,
-            reach,
-            self.tol,
-        ));
+        self.store = Arc::new(match self.resolver.as_deref() {
+            Some(resolver) => {
+                parts::StoreRead::taken(resolver, self.committed_doc(), also, reach, self.tol)
+            }
+            None => parts::StoreRead::unbacked(self.folders),
+        });
     }
 
     /// **What a pick index is built from** ([`pickcache::IndexInputs`]):
@@ -4018,6 +4049,101 @@ impl DocSession {
         }
     }
 
+    /// **The document in a file a browser handed over**
+    /// ([`docio::read_handed`]), for [`SessionOp::OpenHanded`].
+    ///
+    /// # Errors
+    ///
+    /// As [`docio::read_handed`], as the refusal **Open…** answers with.
+    pub fn read_handed(&self, file: &HandedFile) -> Result<HandedDocument, Refusal> {
+        docio::read_handed(file, self.tol).map_err(|error| Refusal::Io(Box::new(error)))
+    }
+
+    /// [`Self::open`] for a document read from a file a browser handed
+    /// over ([`SessionOp::OpenHanded`]): no path, so no resolver, no store
+    /// and no layout, as [`Self::new_document`] leaves them.
+    fn open_handed(&mut self, file: HandedDocument) -> OpOutcome {
+        let HandedDocument { name, doc } = file;
+        let history = match History::new(Arc::unwrap_or_clone(doc), self.tol) {
+            Ok(history) => history,
+            Err(error) => {
+                return OpOutcome::refused(Refusal::Io(Box::new(docio::DocIoError::History(
+                    Box::new(error),
+                ))));
+            }
+        };
+        let (backing, unnamed) = match Refusal::new_document_name(&name) {
+            Ok(name) => (Backing::Named(name), None),
+            Err(refused) => (
+                Backing::Untitled,
+                Some(Unnamed {
+                    file: name,
+                    refused,
+                }),
+            ),
+        };
+        self.resolver = None;
+        self.store = Arc::new(parts::StoreRead::unbacked(self.folders));
+        self.history = history;
+        self.backing = backing;
+        self.read_head = Some(self.committed_pin());
+        self.clear_for_new_document();
+        self.request_eval();
+        OpOutcome {
+            unnamed,
+            ..OpOutcome::default()
+        }
+    }
+
+    /// **The text a file of the committed document holds**
+    /// ([`docio::text`]), for a build that hands it over
+    /// ([`crate::page`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`docio::text`], as the refusal a save answers with.
+    pub fn document_text(&self) -> Result<String, Refusal> {
+        docio::text(self.committed_doc(), self.tol).map_err(Refusal::from)
+    }
+
+    /// **The committed document was handed to the browser as a file**
+    /// ([`Kept::Handed`]). A page is told only that the browser took the
+    /// download, not that the person has it, so this is as much as can be
+    /// known of it.
+    pub fn handed_over(&mut self) {
+        self.handed = Some(self.committed_pin());
+    }
+
+    /// **Who holds the committed document as it stands**: the version
+    /// last read from or written to a file, the version last handed to
+    /// the browser, nobody.
+    ///
+    /// The committed document alone: work undone and not redone is not
+    /// counted, though **Redo** reaches it and replacing the document
+    /// takes it away.
+    #[must_use]
+    pub fn kept(&self) -> Kept {
+        let now = self.committed_pin();
+        if self.read_head == Some(now) {
+            return Kept::File;
+        }
+        if self.read_head.is_none() && self.history.current() == self.history.root() {
+            return Kept::Untouched;
+        }
+        if self.handed == Some(now) {
+            Kept::Handed
+        } else {
+            Kept::Nowhere
+        }
+    }
+
+    /// **Whether the committed document holds changes no file does**
+    /// ([`Self::kept`]).
+    #[must_use]
+    pub fn unsaved(&self) -> bool {
+        self.kept() == Kept::Nowhere
+    }
+
     /// **Read the opened document's saved layout** ([`layout::read`]),
     /// after [`DocSession::clear_for_new_document`] dropped the outgoing
     /// document's: what it skipped or could not read is answered now, and
@@ -4253,7 +4379,7 @@ impl DocSession {
             .unwrap_or_else(|error| unreachable!("an empty document saves: {error}"));
         self.backing = Backing::Named(name);
         self.resolver = None;
-        self.store = Arc::new(parts::StoreRead::unbacked());
+        self.store = Arc::new(parts::StoreRead::unbacked(self.folders));
         self.read_head = None;
         self.clear_for_new_document();
         self.request_eval();
@@ -4303,6 +4429,7 @@ impl DocSession {
     /// two are the same state under a pointer and now get the same
     /// answer ([`SessionOp::permitted_during_free_move`]).
     fn clear_for_new_document(&mut self) {
+        self.handed = None;
         // The reading goes with `Derived`; its run is stopped here too,
         // so no door that replaces the document can leave the outgoing
         // document's search stepping.
@@ -8289,6 +8416,15 @@ fn holds_a_clearance(evaluation: &Evaluation<f64>) -> bool {
     })
 }
 
+/// Whether a document states a clearance requirement, whatever it
+/// answered.
+fn states_a_clearance(doc: &Doc<ProfileProgram>) -> bool {
+    use pncad::document::{Claim, Node};
+    doc.ids()
+        .iter()
+        .any(|&id| matches!(doc.node(id), Some(Node::Assertion(Claim::Clearance { .. }))))
+}
+
 /// Whether a document instantiates a part, so has a part file to name
 /// ([`PartFiles`]).
 fn instantiates_a_part(doc: &Doc<ProfileProgram>) -> bool {
@@ -8415,6 +8551,8 @@ impl core::fmt::Debug for DocSession {
             resolver,
             store,
             read_head,
+            handed,
+            folders,
             notation,
             offers: _,
             moved: _,
@@ -8441,6 +8579,8 @@ impl core::fmt::Debug for DocSession {
             )
             .field("store", &format_args!("{}", store.summary()))
             .field("read_head", read_head)
+            .field("handed", handed)
+            .field("folders", folders)
             .field("derived", derived)
             .field("notation", notation)
             .finish_non_exhaustive()

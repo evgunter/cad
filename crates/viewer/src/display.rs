@@ -2167,6 +2167,13 @@ impl DisplayState {
         }
     }
 
+    /// Whether any committed frame draws a picture away from where the
+    /// document has it.
+    #[must_use]
+    pub fn holds_frames(&self) -> bool {
+        !self.moves.is_empty()
+    }
+
     /// **The committed frames, as a save keeps them** beside the
     /// document ([`crate::layout`]), in key order, each with how `doc`
     /// says its space or profile. A space's frame carries a witness — a
