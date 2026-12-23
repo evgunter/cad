@@ -1543,18 +1543,23 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         // ([`crate::curve_face::Place::decide`]) for every point within
         // its reach, and what it hands on is on the value channel. A
         // spline edge's proposed crossing holds no `T`.
+        //
+        // Where the edge's own section is itself undecided, so is every
+        // meeting's side of it, and each is kept unread with that evidence.
         let keep = |meetings: Vec<Meeting<T>>| -> Result<Vec<CoMeeting<T>>, MeetRefusal<T>> {
             let section = match read {
-                Read::LegOverEdge if !meetings.is_empty() => self
-                    .section_on(&curve.chart, row, band)
-                    .map_err(MeetRefusal::Section)?,
-                Read::LegOverEdge | Read::EdgeOverLeg => Section::Whole,
+                Read::LegOverEdge if !meetings.is_empty() => {
+                    self.section_on(&curve.chart, row, band)
+                }
+                Read::LegOverEdge | Read::EdgeOverLeg => Ok(Section::Whole),
             };
             let mut out = Vec::new();
             for m in meetings {
                 let section_at = |point, reach| match read {
                     Read::EdgeOverLeg => curve.section_of(point, reach, row, band),
-                    Read::LegOverEdge => section.of_its_own(point, reach, row, band),
+                    Read::LegOverEdge => section
+                        .map_err(Unreached::InBand)?
+                        .of_its_own(point, reach, row, band),
                 };
                 // A joined end's meeting is at the end's own point, which is
                 // the span's; any other is read at its point for every point
@@ -2036,13 +2041,47 @@ mod tests {
                 at.x.lo() * u.cos() + at.y.lo() * u.sin() > 5.0 - 1.5,
                 "azimuth {u}: the meeting is on the edge's side of the axis"
             );
-            assert!(meeting.sided, "azimuth {u}");
+            assert!(matches!(meeting.side, MeetSide::Own), "azimuth {u}");
             assert!(
                 record.recorded().escalations.is_empty(),
                 "azimuth {u}: {:?}",
                 record.recorded().escalations
             );
         }
+    }
+
+    /// **Where a circle's class is undecided, each meeting is kept with that
+    /// evidence, at its place**: the leg above, its class read on a chart
+    /// whose tube radius runs from 1.5 to the ring's own 5, where a meridian
+    /// and a Villarceau circle do not stand apart. The parallel's crossing on the edge comes back
+    /// unread, and its other crossing of the edge's plane, past the edge's
+    /// span, is none. Red where the undecided class refuses the whole
+    /// reading.
+    #[test]
+    fn an_undecided_class_leaves_each_meeting_unread_at_its_place() {
+        use geom_core::Interval;
+        let point = |x: f64| Interval::from_bounds(x, x);
+        let wide = |x: f64| Interval::from_bounds(x, if x == 1.5 { 5.0 } else { x });
+        let leg_on = |surface: &geom::Surface<Interval>| {
+            let start = Point2::new(point(0.2), point(1.0));
+            SurfaceCurve::parallel(&Charted::record(key(), surface), start, true).unwrap()
+        };
+        let mut leg = leg_on(&torus().fixture_at(geom_core::lift::Stated(&point)));
+        leg.chart = leg_on(&torus().fixture_at(geom_core::lift::Stated(&wide))).chart;
+        let edge = meridian_edge(0.9).fixture_at(geom_core::lift::Stated(&point));
+        let on = OnSurface::edge(key(), &edge, (point(-3.0), point(3.0)));
+        let met = on.meet(&leg, || ((point(0.0), point(6.0)), false), ROW, b());
+        let Ok(Met::Meets(meetings)) = met else {
+            panic!("{met:?}")
+        };
+        let [meeting] = &meetings[..] else {
+            panic!("one meeting on the span: {meetings:?}")
+        };
+        assert!(
+            matches!(meeting.side, MeetSide::Unread(Unreached::InBand(_)))
+                && matches!(meeting.on_edge, OnEdge::Inside { .. }),
+            "{meeting:?}"
+        );
     }
 
     /// **A near-horn ring's side is never read wrong.** A ring is minted
