@@ -47,11 +47,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom::Surface;
 use geom::SurfaceKind;
 use geom_brep::recourse::{Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
-use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
+use geom_core::k_stats::{AttemptEnd, Ended, detached, read_in_turn, splice};
 use geom_core::{Band, BandError, Decided, Indeterminate, Sign, Tol};
 use slotmap::SecondaryMap;
-
-use crate::pcurves::RingPlacementError;
 
 use crate::body::Body;
 use crate::boolean::Cell;
@@ -61,6 +59,7 @@ use crate::face_normal::{face_outward_normal, face_plane};
 use crate::geometry::SurfaceKey;
 use crate::live::{BoundaryMember, linked, proven};
 use crate::loop_winding::{LoopWinding, WINDING_PREDICATE};
+use crate::pcurves::RingPlacementError;
 use crate::validate::{ValidationError, validate_closed};
 use geom_brep::{CarrierEqError, PlaneRung};
 
@@ -310,41 +309,91 @@ impl GroupRegime {
 /// loop in it is the face's outline.
 const OUTLINE_SLOT: &str = "ring_place_outline";
 
+/// What a slot's own lift reads ([`outline_slots`]).
+enum SlotRead {
+    /// It places every ring.
+    Places,
+    /// It places some ring nowhere, or more than once, or a loop of the
+    /// face closes in no lift.
+    Misses,
+    /// It does not tell, for this reason.
+    Unread(AttemptEnd),
+}
+
+impl SlotRead {
+    fn of(lifted: Result<(), RingPlacementError>) -> Self {
+        use RingPlacementError as R;
+        match lifted {
+            Ok(()) => Self::Places,
+            Err(
+                R::OuterOpen { .. }
+                | R::RingOpen { .. }
+                | R::OuterEmpty
+                | R::RingEmpty { .. }
+                | R::NoShift { .. }
+                | R::Shifts { .. },
+            ) => Self::Misses,
+            Err(R::Undecided { cause, .. }) => Self::Unread(
+                cause
+                    .in_band()
+                    .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
+            ),
+            // A work bound on the shifts, a lift with no rows, a trim no
+            // reader read: nothing said of where the rings lie.
+            Err(R::Copies { .. } | R::Gap(_) | R::SplineTrimUnread { .. }) => {
+                Self::Unread(AttemptEnd::Unsettled)
+            }
+        }
+    }
+}
+
 /// **The slots that are the outline**, each of `slots` asked
 /// [`OUTLINE_SLOT`] through the reader door ([`Body::curved_outline_ring`]
 /// says why another slot's lift answers for one that does not settle):
-/// `lifted` is a slot's lift placing every ring, or why it does not.
+/// `lifted` is a slot's lift placing every ring, or why it does not. Each
+/// slot is lifted once, its run held for its own question's first attempt.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, inside the attempt: a slot's one lift, read ahead of the questions and spliced into its own attempt"
+)]
 fn outline_slots(
     slots: &[Option<usize>],
     lifted: impl Fn(Option<usize>) -> Result<(), RingPlacementError>,
 ) -> Vec<Option<usize>> {
+    let (reads, runs): (Vec<_>, Vec<_>) = slots
+        .iter()
+        .map(|&slot| detached(|| SlotRead::of(lifted(slot))))
+        .unzip();
+    let placed_beside = |at: usize| {
+        reads
+            .iter()
+            .enumerate()
+            .any(|(other, read)| other != at && matches!(read, SlotRead::Places))
+    };
     let ended = |ending| Err(Ended { ending, report: () });
-    let is_outline = |slot: Option<usize>| {
-        let others = slots.iter().copied().filter(|&other| other != slot);
-        let attempts = core::iter::once(slot).chain(others);
-        let read = read_in_turn(OUTLINE_SLOT, attempts, |asked| {
-            Ok::<_, core::convert::Infallible>(match lifted(asked) {
-                Ok(()) if asked == slot => Ok(Sign::Positive),
-                Ok(()) => Ok(Sign::Negative),
-                Err(RingPlacementError::Undecided { cause, .. }) => ended(
-                    cause
-                        .in_band()
-                        .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
-                ),
-                // The slot's own lift places some ring nowhere: no.
-                // Another's says nothing of this one.
-                Err(_) if asked == slot => Ok(Sign::Negative),
-                Err(_) => ended(AttemptEnd::Unread),
+    let mut outlines = Vec::new();
+    for (at, run) in runs.into_iter().enumerate() {
+        // Its own lift, then the others'.
+        let read = read_in_turn(OUTLINE_SLOT, [Some(run), None], |own| {
+            Ok::<_, core::convert::Infallible>(match own {
+                Some(run) => {
+                    splice(run);
+                    match reads[at] {
+                        SlotRead::Places => Ok(Sign::Positive),
+                        SlotRead::Misses => Ok(Sign::Negative),
+                        SlotRead::Unread(ending) => ended(ending),
+                    }
+                }
+                None if placed_beside(at) => Ok(Sign::Negative),
+                None => ended(AttemptEnd::Unread),
             })
         });
         let Ok(read) = read;
-        read == Ok(Sign::Positive)
-    };
-    slots
-        .iter()
-        .copied()
-        .filter(|&slot| is_outline(slot))
-        .collect()
+        if read == Ok(Sign::Positive) {
+            outlines.push(slots[at]);
+        }
+    }
+    outlines
 }
 
 /// The surface kind the merge asks of a face — three answers, because
@@ -3372,13 +3421,25 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// touch without crossing are covered, and any chart whose closed
     /// channels repeat by a period. A slot's answer is decided, so it holds
     /// at every member of the run's box, and so does the no it gives the
-    /// others.
+    /// others. A loop that winds closes in no lift, so while a face has one
+    /// every slot answers no by its own reading.
+    ///
+    /// **It rests on the face's loops not crossing**, which this pass takes
+    /// as given: the merge's entry gate is tier 2, which reads no geometry.
+    /// Tier 3's check 9 reads it on the finished body, off a plane at the
+    /// loops' vertices alone ([`crate::one_region`]), so a crossing that no
+    /// vertex shows passes
+    /// (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
+    /// On a face whose loops do cross, the slot chosen is the one its own
+    /// lift places, as on any face, and only the no recorded for an
+    /// unsettled slot could be wrong; and points of a ring that crosses the
+    /// outline may be placed by different shifts under one record.
     ///
     /// # Errors
     ///
     /// [`MergeCoplanarError::PeriodClosure`], naming the last edge the
     /// run killed, where no slot places every ring, or more than one does,
-    /// which only loops that cross can, and no valid face has: the
+    /// which only loops that cross can: the
     /// run is left unmerged, and a slot that did not settle leaves its
     /// undecided reading on the log beside the skip, at every scalar
     /// ([`crate::pcurves::RingPlacementError::Undecided`]). A sphere zone whose last meridian the
@@ -4139,7 +4200,8 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let ring = crate::entity::LoopKey::default();
         // A slot's lift: `p`laced, `n`owhere, `u`ndecided on a margin its
-        // reading logs.
+        // reading logs, or stopped at the bound on `c`opies, which does
+        // not tell.
         let read = |script: &'static [u8]| {
             let slots: Vec<_> = core::iter::once(None)
                 .chain((1..script.len()).map(|i| Some(i - 1)))
@@ -4148,6 +4210,7 @@ mod tests {
             let placed = outline_slots(&slots, |slot| match script[slot.map_or(0, |i| i + 1)] {
                 b'p' => Ok(()),
                 b'n' => Err(R::NoShift { ring }),
+                b'c' => Err(R::Copies { ring }),
                 _ => {
                     let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
                     let cause = crate::validate::decide("test_outline_slot", margin, band)
@@ -4178,6 +4241,8 @@ mod tests {
         assert_eq!(read(b"unp"), (vec![Some(1)], vec![no, no, yes], vec![]));
         assert_eq!(read(b"un"), (vec![], vec![no], vec![Some(OUTLINE_SLOT)]));
         assert_eq!(read(b"nn"), (vec![], vec![no, no], vec![]));
+        assert_eq!(read(b"cp"), (vec![Some(0)], vec![no, yes], vec![]));
+        assert_eq!(read(b"cn"), (vec![], vec![no], vec![]));
     }
 
     /// Runs the public door on the split ringed top — whose merge
