@@ -3908,6 +3908,14 @@ row flaked there once at 1e-6 and then passed 6 of 6:
 `undo_and_redo_while_a_placement_change_lands_draw_the_document`, the same
 panic as GREEN's `a-gated-placement-draft-row-flakes-on-an-unsettled-pick-index`.
 
+- 2026-12-23 — GRAPH closed (`docs/doc-ledger/graph-leaves-the-tracker.md`)
+  and its four live rows moved here: `the-graph-pane-starts-as-a-sliver`,
+  `graph-node-thumbnails`, `space-reads-drawn-as-their-own-arrow-class`
+  (parked) and `a-long-solid-arrow-from-a-chains-base-bends-the-chain`.
+  The same PR renames the viewer's `tree` module to `nodes`, `TreeRow`
+  to `NodeRow`, `tree_rows` to `node_rows` and `tests/tree_badges.rs` to
+  `tests/node_badges.rs`: a branch that merges main past it re-spells
+  its own new uses.
 **04:44Z. Where the six out stand.** Read, nothing to change:
 9873 at f7e4d2b771 (the coincidence door reads its replay only through
 checked reads, and both of its callers take the parts the run read), 9837 at
@@ -4004,6 +4012,25 @@ looks at what one projection costs; the reviewer times it again.
 **9782's merge of 9153 read** (195db0706a): one rule says what each way out of
 a tool loses (`tools::Way`), the waiting boolean tool among it. Nothing to
 change; its rows are running.
+**05:17Z. PR 9837 lands: every callout's size is read before
+anything is placed.** The same failures, window and view draw the same
+picture; the callouts take at most a third of it, those with a point on the
+model first; the line for the rest has one row in the top right corner. It
+closes `a-callout-never-drawn-is-placed-at-a-guess` and
+`which-failures-get-a-callout-depends-on-the-window-you-came-from`. A hundred
+failures cost 9 to 14 ms a frame where main takes up to 41. A hundred that all
+have a point on the model, seconds a frame on main at 1600 by 1000, are being
+measured on its head; a row follows if they are still slow.
+
+**06:00Z. 9810 is in; three more stand on it, landing in order.**
+9782 (two rows' words corrected by its lane), 9873 and 9816 are each merged
+onto the one before, with no conflict beyond 9782's one, so that the lanes of
+9783, 9818 and 9887 merge main once and now rather than wait for it. The fast
+suite of viewer, editor-core and pncad runs once over 9782 and 9873 together.
+**Read, nothing to change:** 9887's rulings built (831b5fe1ec), 9818's two
+fixes (030a594e84), 9783's three (e701d64bdd). 9783 keeps 56 lines where I had
+allowed 40 for one version of a body in a group: the alternative was a refusal
+that sends a person to take the old version out by hand.
 
 **05:34Z. 9810's landing.** Main with 9153, 9901 and 9837 merged in.
 One conflict, the binding census: both it and 9901 listed main's two missing
@@ -4077,3 +4104,126 @@ session of 2026-12-18.
   the first). A row that needs a name should ask `tree::name_of` for it.
 - **Next:** `extrude-on-a-face-makes-a-separate-body` came to P1 from a survey
   session: seed the tools from the selection, and select what a commit makes.
+
+**07:56Z. Five lanes out.** The P1, `extrude-on-a-face-makes-a-separate-body`,
+with two small rows beside it (`ux/open-on-the-selection`), and four batches
+of small rows whose ground this sitting knows: `ux/number-fields`,
+`ux/foot-captions`, `ux/said-at-the-button` and `ux/mate-implies-tight`. The
+last also takes GREEN's display budget row, which has been red in every
+viewer run since 12-17. Briefs are on `ux/briefs`.
+
+- **The nightly on d35fffba5b** (run 51255719130, before today's landings):
+  this program's reds in it are the display budget row and rustdoc over the
+  viewer's app half, now seven links and one dead method. Both are with the
+  lanes above. Its other reds are the kernel's.
+
+**09:10Z. 9987 lands: the display budget table reads what the mesher answers
+now.** GREEN's row, taken by `ux/mate-implies-tight`. The nightly and every
+viewer PR had been red on it since 12-16. The cause is PR 9335, whose rule Ev
+approved, and the new answers are right. What it costs a die (up to 1.27
+times the triangles) is filed on TESSLANE. The lane ran the file's 12 tests;
+after that only comments changed, so I did not wait for the queued gate.
+
+- **Merged since the last entry**: 9991, which puts 21 of 9816's tests in the
+  slow set. One read over 1 s and could have turned any PR's gate red. Its
+  lane timed them after the merge, since its first timing read a wrong path.
+- **In review**: 9981, 9989, 9994 (the P1) and 9997. 9989's reviewer found a
+  fault on main that deletes a body: a second press on the product door that
+  lands on the frame which first draws the line above it is heard by
+  **Delete**. It is with 9997, which had found the cause: egui names a widget
+  by how many came before it.
+
+**09:42Z. 9981 lands: whether a mate is held, or follows from another, is
+decided off the poses.** An Opus review found no wrong yes and no wrong no in
+over 100,000 cases. What it did find: no test told a turn's held point apart
+(two plates with a mate on each of two holes, where a wrong yes would offer to
+drop a mate that is needed), so its row is taken; and lint was red, which I
+had missed, since the gate stops at its first red step.
+
+- **Found by it**: two viewer rows are red at 1e-12, on main too, since 9796.
+  Filed P2. The nightly of 12-23 is the first to run them.
+- **A class**: a row that judges a yes, no or can't-tell against a fixed
+  length is wrong at one of the three tolerances. Measure it in bands.
+- **9994's review (the P1)**: no MAJOR. `Pick X too` offered bodies that are
+  not drawn: one whose copy went into a union, one that was cut away. I ruled
+  one rule for them all: offer what the picture draws, or nothing. A frame
+  that ends on a hold block was 3 px taller, in 9997 as in 9994.
+- **9997 found more of the Delete fault**: `Take out of the product` stood
+  where `Add to the product` had, and took its name, so a fast second press
+  took the body straight out again. A button that loses something now has an id
+  of its own.
+- **Friction**: the account's limit on open sessions refused a reviewer for
+  nine minutes. I archive a reviewer once its report is saved, which made room.
+
+**10:20Z. 9989 lands: a button that puts a body into the world says so, and
+what is asked for is shown.** The product button names the bodies that its
+press places and no others. The placement panel says each thing once. Whatever
+a person asks for comes in front of the **View** tab: a tool, a new node, and
+(added at landing) the field that a failure's button opens.
+
+- **How it was checked**: one full review, whose three should-fix items are in;
+  I read the delta. Here, on the merge with main, the whole fast viewer suite
+  and the slow rows of the files it edits: 2498 pass. Clippy, wasm32, the gates
+  and the census are clean.
+- **The generated test found what a review and I had not**, twice: a label that
+  said "place" of a body the list already held. A sentence about what a press
+  writes is worth checking both ways against the write.
+- **9997's review**: a new leg was rounded at its end and not in its length, so
+  an outline off the grid came out skewed, by up to 3 degrees. And a quarter of
+  the shortest edge is a fillet's share and no wall: it is a tenth now. The
+  reviewer also found that a press lands its number on the release, so the
+  button acted on the document from before it.
+- **In flight**: 9997's and 9994's fixes, and 10006 in review.
+
+**11:02Z. 9997 and 10031 land: numbers behave, and a fast second press no
+longer deletes a body.** A drag moves a value by a share of itself and lands
+on round numbers. Undo is live wherever it would do something. A press on a
+button under a field lands the number and does what the button says. New
+sizes are read off what is there. 10031 is two tests that asked more of a
+tolerance of 1e-12 than it can tell.
+
+- **How it was checked**: one full review and a second look at the P1's fix. I
+  read both deltas. On the merge with main, the lane ran the whole fast viewer
+  suite (2395) and its slow rows, with clippy and the gates. My own run over
+  the merge before main's rename of `tree` to `nodes` had 2549 of 2551 pass;
+  the two red looked for the product button's old words, and pass now.
+- **Two runs of one merge**: I took over the landing while the lane was
+  merging, and our messages crossed twice, so both of us ran the suite. A
+  message that takes work back from a lane should wait for its answer.
+- **10006's review**: moving the words "showing A in place of B" under the
+  body made them vanish in everyday views, where main always said them. Ruled:
+  a stand-in is always said in the picture, under its body or else in the
+  corner line that holds the failures with no place.
+- **9994**: its review's fixes are in and read; it lands next.
+- **The nightly begun at 05:23Z**: in the shards that have finished, the
+  viewer's reds are the display budget table (fixed by 9987) and one of
+  10031's two rows.
+
+**11:23Z. 9994 lands: a tool opens on what is selected, and a commit shows what
+it made.** After `Extrude`, joining a boss to its plate is
+`Boolean tool…`, `Pick Extrude 1 too`, `Commit boolean`, with nothing
+picked again, and the union's box comes into the graph strip. That was the
+last P1 that this sitting could dispatch. What is left at P1 needs a Mac
+(`quit-on-a-mac-may-close-the-window-without-asking`) or waits on the sketch
+program (`the-revolve-axis-is-not-drawn`).
+
+- **How it was checked**: one full review, whose findings are in, and I read
+  the delta. On the merge with 9997: the whole fast viewer suite and the
+  driven rows of the four files it touches, 2479 run and one red, which
+  clicked a box in the strip that is now out of view after the strip follows
+  the new node. It presses `Fit` first, as others do, and its file is green.
+  Clippy, wasm32 clippy, the gates and the census are clean.
+- **Two mechanisms became one.** 9994 let a removing button give up the
+  keyboard, and 9997 gave it an id of its own. The second does both, so the
+  four buttons that both had touched keep only that.
+- **Two rows closed because their question was answered**: 9782 made an open
+  tool the only thing in the pane, so a form no longer pushes rows down
+  (`a-repick-form-opens-at-the-panes-top`,
+  `edit-placement-opens-its-form-out-of-view`).
+- **The nightly begun at 05:23Z**, now finished: the viewer's only reds are
+  the display budget table (fixed by 9987) and two `one_mate` rows at 1e-12
+  (fixed by 10031).
+- **Dispatched** to the two lanes that know the code: the toolbar menus by
+  keyboard with the driver's disabled controls (`ux/keyboard-menu`), and a
+  typed zero read as computed with the path rows' verb menu
+  (`ux/typed-zero`). Both are easy rows, and I read them myself.

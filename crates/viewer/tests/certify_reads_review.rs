@@ -624,14 +624,14 @@ fn the_corpus_answers_as_a_run_from_nothing() {
 /// instance's row says the file has moved.
 #[test]
 fn a_changed_part_file_is_said_and_the_kept_answer_is_the_pictures() {
+    use viewer::nodes::{Certified, Readout};
     use viewer::session::{AssertedClaim, AssertedSeat, SessionOp};
-    use viewer::tree::{Certified, Readout};
     let tol = Tol::witness();
     let bench = asm::bench("certify-review-moved", tol);
     let mut session = asm::open_bench(&bench, tol);
     let answer = |session: &viewer::session::DocSession| {
         session
-            .tree_rows()
+            .node_rows()
             .into_iter()
             .find_map(|row| match row.readout {
                 Some(Readout::Clearance(cleared)) => Some(cleared.answer),
@@ -668,7 +668,7 @@ fn a_changed_part_file_is_said_and_the_kept_answer_is_the_pictures() {
         assert!(done.refusal.is_none(), "{:?}", done.refusal);
         s.pump();
         let standings: Vec<_> = s
-            .tree_rows()
+            .node_rows()
             .into_iter()
             .filter_map(|r| r.standing)
             .collect();

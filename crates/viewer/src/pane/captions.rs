@@ -417,7 +417,7 @@ impl crate::app::ViewerBehavior<'_> {
             .filter(|&(&space, _)| doc.var(space).is_some())
             .map(|(&space, &about)| {
                 let galley = painter.layout(
-                    crate::tree::said_in(doc, &Stands::at(doc, space).within()),
+                    crate::nodes::said_in(doc, &Stands::at(doc, space).within()),
                     super::viewport::label_font(),
                     ink,
                     WIDTH.min(rect.width() - 2.0 * GAP),
