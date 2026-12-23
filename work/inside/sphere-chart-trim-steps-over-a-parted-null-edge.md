@@ -53,6 +53,6 @@ Found by the sweep of `charttail/sphere-scaffolding`.
 ## Closed (`boxes/one-chart-window`, 2026-12-23)
 
 `sphere_chart_trim` is deleted with its last reader. The cover's window
-reads the loop's stored lift, which steps over a placeholder alone
-(`pcurves/lift.rs` `Lift::read_with`) and answers no window for a parted
-null edge.
+reads the loop's stored lift (`pcurves/lift.rs` `Lift::read`), in which a
+half with no row is a gap: a face with a null edge, parted or not, reads
+no window.

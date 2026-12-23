@@ -4095,7 +4095,7 @@ pub(crate) mod sphere_rect_rows {
     use super::{face_box, face_cover};
     use crate::body::Body;
     use crate::construction::{FaceSurface, MefSite, MevSite};
-    use crate::entity::{EntityId, FaceKey, GeomRef, LoopBoundary};
+    use crate::entity::{EntityId, FaceKey, LoopBoundary};
     use crate::live::OPERATORS_KEEP_LINKS;
     use crate::review_d18::{ROW_FOUR, assert_torn_op_panics};
     use geom::cover::BoxAxes;
@@ -5060,7 +5060,7 @@ pub(crate) mod sphere_rect_rows {
     }
 
     #[test]
-    fn a_torn_record_under_the_sphere_rect_panics() {
+    fn a_torn_link_under_the_sphere_rect_panics() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let frame = BoxAxes::World;
@@ -5080,18 +5080,17 @@ pub(crate) mod sphere_rect_rows {
             panic!("the zone's outer loop is a cycle");
         };
 
-        // The flattening's read: a member's curve.
+        // The window's walk: a member's edge.
         let mut torn = body.clone();
         let edge = torn.get_half_edge(first).unwrap().edge;
-        let curve = torn.get_edge(edge).unwrap().curve;
-        torn.curves.remove(curve);
+        torn.edges.remove(edge);
         let named = format!(
-            "{}'s curve names {}",
-            EntityId::Edge(edge),
-            GeomRef::Curve(curve)
+            "{}'s edge names {}",
+            EntityId::HalfEdge(first),
+            EntityId::Edge(edge)
         );
         assert_torn_op_panics(
-            "face_cover (flattening)",
+            "face_cover (the window's walk)",
             &mut torn,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
             |b| reach(b),

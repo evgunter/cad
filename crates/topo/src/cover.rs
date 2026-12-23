@@ -1880,7 +1880,7 @@ fn signed_area<T: Decide>(loops: &[WindowLoop<T>]) -> Option<SignedArea<T>> {
             slack = slack + piece_slack;
         }
         let first = *corners.first()?;
-        let turns = T::integer(lp.turns?.unsigned_abs()) * T::from_f64(core::f64::consts::TAU);
+        let turns = T::integer(lp.turns?.unsigned_abs()) * geom_brep::Period::angle().length();
         corners.push(geom_core::Point2::new(
             if lp.turns? < 0 {
                 first.x - turns
