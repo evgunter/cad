@@ -49,17 +49,24 @@
 //! **A spline face's curvature is not read** (its integral runs to
 //! infinity toward a degenerate corner). It is cut into parts
 //! ([`Parts`]). Let a part's unit normals all stand within an angle θ of
-//! one axis, and let its nearest points' `q` lie above it. Along the axis
-//! `q` is at most `ε/cos θ` above the part, or it is within `ε/cos θ` of
-//! the part's border: follow the segment from `q`'s foot on the axis
-//! toward `p`, lifted on the part, where the part climbs at most `tan θ`
-//! per metre. So those `q` fill at most `ε·a/cos θ` over a part of area
-//! `a`, and a tube of radius `ε/cos θ` round its border. A crease within
-//! the part changes nothing, the direction to `q` there being a sum of
-//! the two sides' normals; at rest a face holds none anyway. A part with
-//! no such axis (one that touches a pole) is held in a ball, and its `q`
-//! in that ball grown by ε; such a part is halved until the ball is
-//! nothing beside `ε·A`.
+//! one axis, and let `p`, inside the face, be the nearest point of a `q`
+//! at a height `t < ε` on the part's normal there. Take the axis as
+//! upright. Then `q` stands at most `ε·sin θ` to the side of `p`. Follow
+//! the part from `p` toward `q` as seen along the axis, where it climbs at
+//! most `tan θ` per metre. Either it reaches the point under `q`, and `q`
+//! is between 0 and `ε/cos θ` above it; or it runs out at a border point
+//! `b`, and `q` is within `ε·sin θ` to the side of `b` and in a range of
+//! heights `H = ε·(1 + 2·sin θ·tan θ)` over it. The first fill at most
+//! `ε·a/cos θ` over a part of area `a`. The second lie in an upright
+//! cylinder of radius `ε·sin θ` and height `H` carried along the border
+//! ([`leaning`]), which is nothing beside `ε·a` for a flat part.
+//!
+//! That asks for one normal at `p`, so a face with a crease inside it is
+//! not covered: a body at rest holds none (`topo`'s `CreasedSurface`).
+//!
+//! A part with no such axis (one that touches a pole) is held in a ball,
+//! and its `q` in that ball grown by ε. Such a part is halved until the
+//! ball is nothing beside `ε·A`, or is all ε.
 
 use geom::{NurbsSurface, Surface};
 use geom_core::interval::Interval;
@@ -97,6 +104,19 @@ fn tube(length: Interval, rho: Interval) -> Interval {
 /// The volume of a ball of radius `rho`.
 fn ball(rho: Interval) -> Interval {
     Interval::pi() * rho * rho.powi(2) * at(4.0) / at(3.0)
+}
+
+/// **The points that lean past a border of `length`** (module docs), off
+/// a part whose normals stand within an angle of sine `sine` of its axis:
+/// an upright cylinder of radius `a = ε·sin θ` and height `H` carried
+/// along the border fills at most its own volume and the border's length
+/// times the most it covers seen from any side, `2·a·H + π·a²`.
+fn leaning(length: Interval, sine: Interval, eps: Interval) -> Interval {
+    let (one, two) = (Interval::one(), at(2.0));
+    let tangent = sine / (one - sine.powi(2)).sqrt();
+    let (a, height) = (eps * sine, eps * (one + two * sine * tangent));
+    let base = Interval::pi() * a.powi(2);
+    base * height + length * (two * a * height + base)
 }
 
 /// An edge's length, from above.
@@ -183,7 +203,7 @@ pub fn face_excess(
             let trims = loops
                 .iter()
                 .flatten()
-                .fold(zero, |sum, e| sum + tube(length(e), eps * parts.steepest));
+                .fold(zero, |sum, e| sum + leaning(length(e), parts.steepest, eps));
             parts.volume + trims
         }
     };
@@ -192,15 +212,15 @@ pub fn face_excess(
 
 /// What a spline chart's parts add.
 struct PartsExcess {
-    /// What they add past `ε·A`, their borders' tubes included.
+    /// What they add past `ε·A`, what leans past their borders included.
     volume: Interval,
-    /// The greatest `1/cos θ` a part was charged at.
+    /// The greatest `sin θ` a part was charged at.
     steepest: Interval,
 }
 
 /// How one part is charged.
 enum Charge {
-    /// Its normals stand within θ of an axis: `1/cos θ`.
+    /// Its normals stand within θ of an axis: `sin θ`.
     Sheet(Interval),
     /// Held in a ball grown by ε: the ball's volume.
     Ball(Interval),
@@ -209,7 +229,7 @@ enum Charge {
 /// **A spline chart's parts** (module docs), over a face of area at most
 /// `area`: each cut in two until its normals stand close enough to one
 /// axis ([`STEEPEST`]), or the ball that holds it is small beside `ε·A`
-/// ([`POLE_SHARE`]).
+/// ([`POLE_SHARE`]) or is no wider than ε, which halving would not shrink.
 fn parts_excess(
     chart: &NurbsSurface<Interval>,
     area: Interval,
@@ -218,19 +238,19 @@ fn parts_excess(
     let parts = Parts::of(chart)?;
     let mut open: std::collections::VecDeque<SpanCell> = parts.spans().into();
     let most = open.len() + MOST_PARTS;
-    let small = (eps * area * at(POLE_SHARE)).lo();
+    let small = (eps * area * at(POLE_SHARE)).max(ball(eps * at(2.0))).lo();
     let (mut read, one, zero) = (0usize, Interval::one(), Interval::zero());
-    let (mut tilt, mut rest, mut steepest) = (zero, zero, one);
+    let (mut tilt, mut rest, mut steepest) = (zero, zero, zero);
     // First in, first read, so that a budget that runs out has read the
     // chart evenly.
     while let Some(part) = open.pop_front() {
         read += 1;
         let cell = parts.cell(part);
-        let sheet = sheet_factor(&cell);
+        let sheet = sine(&cell).filter(|_| cell.m_sup.is_finite()).map(at);
         let held = held_ball(&cell, eps);
-        let flat = sheet.filter(|_| sine(&cell).is_some_and(|s| s <= STEEPEST));
+        let flat = sheet.filter(|s| s.hi() <= STEEPEST);
         let charge = match (flat, sheet) {
-            (Some(factor), _) => Charge::Sheet(factor),
+            (Some(sine), _) => Charge::Sheet(sine),
             (None, _) if held.hi() <= small => Charge::Ball(held),
             (None, _) if read + open.len() < most => {
                 if let Some(halves) = halved(part, &cell) {
@@ -239,24 +259,23 @@ fn parts_excess(
                 }
                 sheet.map_or(Charge::Ball(held), Charge::Sheet)
             }
-            (None, Some(factor)) => Charge::Sheet(factor),
+            (None, Some(sine)) => Charge::Sheet(sine),
             (None, None) => Charge::Ball(held),
         };
         match charge {
-            Charge::Sheet(factor) => {
+            Charge::Sheet(sine) => {
                 let (du, dv) = spans_of(&cell);
                 let (su, sv) = (at(cell.s_u_sup) * du, at(cell.s_v_sup) * dv);
-                tilt = tilt + (factor - one) * at(cell.m_sup) * du * dv;
-                let rho = eps * factor;
-                rest = rest + (tube(su, rho) + tube(sv, rho)) * at(2.0);
-                steepest = steepest.max(factor);
+                tilt = tilt + (over_cosine(sine) - one) * at(cell.m_sup) * du * dv;
+                rest = rest + (leaning(su, sine, eps) + leaning(sv, sine, eps)) * at(2.0);
+                steepest = steepest.max(sine);
             }
             Charge::Ball(volume) => rest = rest + volume,
         }
     }
     // The tilt of the parts the face covers is no more than the whole
     // chart's, nor than the steepest part's over the face's own area.
-    let tilt = tilt.min((steepest - one) * area);
+    let tilt = tilt.min((over_cosine(steepest) - one) * area);
     Ok(PartsExcess {
         volume: eps * tilt + rest,
         steepest,
@@ -286,11 +305,9 @@ fn sine(cell: &PatchCell) -> Option<f64> {
     (sine < 1.0).then_some(sine)
 }
 
-/// `1/cos θ` of a part whose normals have an axis ([`sine`]).
-fn sheet_factor(cell: &PatchCell) -> Option<Interval> {
-    let cosine = (Interval::one() - at(sine(cell)?).powi(2)).sqrt();
-    let factor = Interval::one() / cosine;
-    (cosine.lo() > 0.0 && factor.is_certified() && cell.m_sup.is_finite()).then_some(factor)
+/// `1/cos θ`, off `sin θ`.
+fn over_cosine(sine: Interval) -> Interval {
+    Interval::one() / (Interval::one() - sine.powi(2)).sqrt()
 }
 
 /// The volume of a ball that holds a part, grown by `eps`: every point of
@@ -326,6 +343,7 @@ fn halved((span, u, v): SpanCell, cell: &PatchCell) -> Option<[SpanCell; 2]> {
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use geom_core::scalar_map::Included;
     use geom_core::{KnotVector, Point3};
 
     /// The octant of a sphere of radius `r` about the origin, its pole
@@ -360,20 +378,22 @@ mod tests {
     }
 
     /// **A spline that touches a pole is bounded, and no more loosely than
-    /// it need be**: over an octant of a ball of radius 40ε, `ε·A` and the
-    /// excess hold the shell ε thick over it, which is `ε·A` and 2.5% of it
-    /// more, within a tenth.
+    /// its size leaves it**: over an octant of a ball, `ε·A` and the excess
+    /// hold the shell ε thick over it, at a radius of 40ε, where what the
+    /// parts add past `ε·A` is as much again, and at 4000ε, where it is the 5% of the parts' own tilt.
     #[test]
     fn a_patch_with_a_pole_holds_the_shell_over_it() {
-        let r = 40.0;
-        let chart = Surface::Nurbs(std::sync::Arc::new(octant(r).included::<Interval>()));
-        let area = core::f64::consts::PI * r * r / 2.0;
-        let excess = face_excess(&chart, &[], Interval::from_f64(area), 1.0).expect("bounded");
-        let shell = core::f64::consts::PI / 6.0 * ((r + 1.0f64).powi(3) - r.powi(3));
-        let bound = area + excess;
-        println!("shell {shell}, bound {bound}, ε·A {area}");
-        assert!(bound >= shell, "{bound} is short of {shell}");
-        assert!(bound <= 1.1 * shell, "{bound} is far past {shell}");
+        for (r, loose) in [(40.0f64, 2.0), (4000.0, 1.06)] {
+            let chart = Surface::Nurbs(std::sync::Arc::new(octant(r).included::<Interval>()));
+            let area = core::f64::consts::PI * r * r / 2.0;
+            let excess = face_excess(&chart, &[], Interval::from_f64(area), 1.0).expect("bounded");
+            // ((r + 1)³ − r³)/3, without the cancellation.
+            let shell = core::f64::consts::PI / 2.0 * (r * r + r + 1.0 / 3.0);
+            let bound = area + excess;
+            println!("r {r}: shell {shell}, bound {bound}, ε·A {area}");
+            assert!(bound >= shell, "{r}: {bound} is short of {shell}");
+            assert!(bound <= loose * shell, "{r}: {bound} is far past {shell}");
+        }
     }
 
     /// **What a part is charged holds what it charges for**, over parts

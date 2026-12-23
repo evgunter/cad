@@ -16,7 +16,7 @@ use core::f64::consts::PI;
 use geom_core::{Decide, Point2, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::Revolution;
-use sweep::test_support::{ball_poled_z_at, brick, finished, revolved_about_y, stacked_at};
+use sweep::test_support::{ball_poled_z_at, brick, revolved_about_y, stacked_at};
 use topo::{Body, HoldsAt, MassPropsError, Settle, SettleVerdict, Stop};
 
 const NAME: &str = "a_claim_on_a_volume";
@@ -322,7 +322,7 @@ fn a_claim_that_holds_is_true_of_the_grown_body() {
 /// are what is read.
 #[test]
 fn a_join_is_held_to_its_volume_in_either_order() {
-    fn row<T: Decide + topo::AtRestPolicy + geom_core::CertifiedBounds>() {
+    fn row<T: Decide + topo::CertifiedPolicy + geom_core::CertifiedBounds>() {
         let tol = Tol::witness();
         let c = T::from_f64;
         let boxes = || {
@@ -357,9 +357,9 @@ fn a_join_is_held_to_its_volume_in_either_order() {
                 .map(|measured| measured.stop)
             };
             let holds = Ok(Stop::Settled(SettleVerdict::Holds(true)));
-            // The join's area is 13 m².
-            assert_eq!(ask(13.01 * tol.eps()), holds, "swapped {swap}");
-            match ask(12.99 * tol.eps()) {
+            // The join's area is 13.5 m².
+            assert_eq!(ask(13.51 * tol.eps()), holds, "swapped {swap}");
+            match ask(13.49 * tol.eps()) {
                 Err(MassPropsError::Undetermined { change, .. }) => told.push(change),
                 other => panic!("swapped {swap}: within less than a move changes: {other:?}"),
             }
