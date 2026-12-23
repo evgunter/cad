@@ -269,7 +269,7 @@ fn a_session_with_no_backing_file_refuses_and_names_the_recourse() {
 
     // The catalogue: there is no directory to list.
     match PartChooser::opened(session.part_census()).offered() {
-        Err(refusal @ Refusal::NoDocumentDirectory) => {
+        Err(refusal @ Refusal::NoDocumentDirectory(_)) => {
             let said = refusal.to_string();
             assert!(
                 said.contains("save it first")
@@ -285,7 +285,7 @@ fn a_session_with_no_backing_file_refuses_and_names_the_recourse() {
     let chooser = PartChooser::opened(session.part_census());
     assert!(chooser.dir().is_none());
     match chooser.offered() {
-        Err(Refusal::NoDocumentDirectory) => {}
+        Err(Refusal::NoDocumentDirectory(_)) => {}
         other => panic!("the chooser shows the refusal, got {other:?}"),
     }
 
@@ -297,7 +297,7 @@ fn a_session_with_no_backing_file_refuses_and_names_the_recourse() {
     });
     assert!(outcome.committed.is_empty(), "nothing was committed");
     match outcome.refusal {
-        Some(refusal @ Refusal::NoDocumentDirectory) => {
+        Some(refusal @ Refusal::NoDocumentDirectory(_)) => {
             assert!(refusal.to_string().contains("save it first"));
         }
         other => panic!("expected the no-directory refusal, got {other:?}"),
@@ -1550,7 +1550,7 @@ fn a_read_holds_the_heads_of_the_folder_through_nesting_and_not_its_own() {
         .expect("the directory scans")
         .create(&loose, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("the loose document stores");
-    let read = StoreRead::taken(Some(&resolver), &assembly, None, Reach::Folder, tol);
+    let read = StoreRead::taken(&resolver, &assembly, None, Reach::Folder, tol);
     assert_eq!(
         read.head(bench.post.id),
         Some(bench.post.pin),
@@ -1576,7 +1576,7 @@ fn a_read_holds_the_heads_of_the_folder_through_nesting_and_not_its_own() {
     }
     // A read for the references alone (a save's, an add's) loads no
     // document no reference names: the chooser's reach is its own.
-    let referenced = StoreRead::taken(Some(&resolver), &assembly, None, Reach::Referenced, tol);
+    let referenced = StoreRead::taken(&resolver, &assembly, None, Reach::Referenced, tol);
     assert!(
         !referenced.looked_at(loose.id()) && !referenced.reaches_the_folder(),
         "a referenced read reaches no unreferenced document"
@@ -1587,13 +1587,7 @@ fn a_read_holds_the_heads_of_the_folder_through_nesting_and_not_its_own() {
     // read through it.
     let (mut outer, _) = authored_session(&bench, "versions-read-outer", tol);
     common::instance_in(&mut outer, assembly.id());
-    let read = StoreRead::taken(
-        Some(&resolver),
-        outer.committed_doc(),
-        None,
-        Reach::Folder,
-        tol,
-    );
+    let read = StoreRead::taken(&resolver, outer.committed_doc(), None, Reach::Folder, tol);
     assert!(
         read.head(assembly.id()).is_some(),
         "the nested assembly's head"
@@ -1615,7 +1609,7 @@ fn a_read_holds_the_heads_of_the_folder_through_nesting_and_not_its_own() {
     common::instance_in(&mut post, assembly.id());
     let saved = post.perform(SessionOp::Save(post_file(&bench)));
     assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
-    let read = StoreRead::taken(Some(&resolver), &assembly, None, Reach::Folder, tol);
+    let read = StoreRead::taken(&resolver, &assembly, None, Reach::Folder, tol);
     assert!(read.head(bench.post.id).is_some(), "the post is read");
     assert!(
         !read.looked_at(assembly.id()),
