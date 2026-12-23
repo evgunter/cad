@@ -4,6 +4,8 @@ kind: issue
 title: a diff to a crate demos/tour path-depends on skips both tour-walk jobs, so a kernel change reaches main without the walk
 status: open
 opened: 2026-12-19
+priority: P4
+cost: E
 ---
 
 

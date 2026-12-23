@@ -4,6 +4,8 @@ kind: issue
 title: check-fast-set-times reads a README edit anywhere as an edit of every test file whose string literals spell README.md
 status: open
 opened: 2026-12-05
+priority: P4
+cost: E
 ---
 
 
