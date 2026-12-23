@@ -201,7 +201,21 @@ impl<T: Copy> Banked<T> {
         S: SectionSystem<M, N>,
         T: TubeCell<N>,
     {
-        let (states, end) = ends.through_seed(x, crossings)?;
+        self.traced(ends, x, ends.through_seed(x, crossings)?)
+    }
+
+    /// [`Self::through`] of the states already `traced` through `x`, with
+    /// how they end.
+    fn traced<const M: usize, const N: usize, S>(
+        &mut self,
+        ends: &Ends<'_, S, M, N>,
+        x: [f64; N],
+        (states, end): (Vec<[f64; N]>, BranchEnd),
+    ) -> Result<usize, SsiError>
+    where
+        S: SectionSystem<M, N>,
+        T: TubeCell<N>,
+    {
         let branch = ends.finish(&states, end)?;
         let tube = (self.tube_of)(&branch);
         if !tube.iter().any(|c| c.holds_state(&x)) {
@@ -247,8 +261,10 @@ impl<T: Copy> Banked<T> {
     ///
     /// A march's refusal from a seed no tube holds by the end (a march
     /// that refuses from a seed some later branch's tube turns out to
-    /// hold was a wasted march, not the operation's refusal), and any
-    /// refusal of a closed loop's fit or certificate.
+    /// hold was a wasted march, not the operation's refusal), and the
+    /// first refusal of a traced loop's or arc's fit or certificate: the
+    /// other seeds on it would trace and refuse the one curve again, each
+    /// at the certificate's full price.
     pub(crate) fn closed_loops<const M: usize, const N: usize, S>(
         &mut self,
         ends: &Ends<'_, S, M, N>,
@@ -308,8 +324,11 @@ impl<T: Copy> Banked<T> {
                     );
                     match back {
                         Ok(b) if matches!(b.end, RectEnd::Node { .. }) => {
-                            if let Err(e) = self.through(ends, landed, crossings) {
-                                refused.push((landed, e));
+                            match ends.through_seed(landed, crossings) {
+                                Ok(arc) => {
+                                    self.traced(ends, landed, arc)?;
+                                }
+                                Err(e) => refused.push((landed, e)),
                             }
                         }
                         Ok(_) => {}

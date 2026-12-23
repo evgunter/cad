@@ -11558,17 +11558,21 @@ mod tests {
         use crate::edge_nurbs::{AnalyticRung3Refusal, PlaneNurbsRefusal};
         use crate::ssi::OneArcRefusal;
         let file = FileCoincidence::new(1e-6);
-        let undecided = OneArcRefusal::Undecided(Indeterminate {
+        let undecided = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
             predicate: Some("ssi_tube_one_arc"),
             terminal_sliver: false,
-        });
+        };
         for cause in [
             OneArcRefusal::Count { solutions: 0 },
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
-            undecided,
+            OneArcRefusal::Undecided(undecided),
+            OneArcRefusal::EndUndecided {
+                end: 1,
+                cause: undecided,
+            },
             OneArcRefusal::AlongSide { chart: 0 },
             OneArcRefusal::EndOnSides { sides: 2 },
             OneArcRefusal::NodeUnclaimed {

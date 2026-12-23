@@ -223,6 +223,32 @@ impl ImplicitForm {
         self.lift
     }
 
+    /// **The frame a wall is read against this partner in**: a curved
+    /// partner's own. `None` for a plane, whose readings are the world's.
+    pub(crate) fn seat(&self) -> Option<super::enclose::Seat> {
+        self.constant_gradient().is_none().then(|| {
+            let v = |v: Vec3<Interval>| [v.x, v.y, v.z];
+            super::enclose::Seat {
+                origin: v(self.origin),
+                axes: self.frame.map(v),
+            }
+        })
+    }
+
+    /// **This partner written in its own frame**: the canonical form at
+    /// the origin on the coordinate axes, which a wall written in
+    /// [`Self::seat`] is read against.
+    pub(crate) fn in_its_frame(&self) -> Self {
+        let (o, i) = (Interval::point(0.0), Interval::point(1.0));
+        Self {
+            surface: self.surface.clone(),
+            origin: Vec3::new(o, o, o),
+            frame: [Vec3::new(i, o, o), Vec3::new(o, i, o), Vec3::new(o, o, i)],
+            form: self.form,
+            lift: self.lift,
+        }
+    }
+
     /// The form.
     pub(crate) fn form(&self) -> Form {
         self.form

@@ -1162,13 +1162,16 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
 ///   each carried to it, and each arc's whole chord certifies at rest.
 /// - At ε 1e-6 the arcs' transversality over the last window before the
 ///   node's box is in the band, and the pair escalates on it.
-/// - At ε 1e-12 an arc's end on the wall's side is not placed within ε:
-///   `φ`'s certified width at a point there, about 1e-15, over its slope
-///   of about 2e-3 per metre across the arc, is half of ε, and the
-///   reading needs a certified sign on either side of the end within ε.
-///   So limb 3's arc is not proved to reach it, and the pair refuses
-///   unaccounted
+/// - From about ε 6.5e-12 down it refuses, at one of two places. Where
+///   the node's box still certifies (6e-12, 3e-12, 1e-12), limb 3 proves
+///   each arc's boxes and links and does not place its end on the wall's
+///   side within ε: `φ`'s certified width at a point there, about 1e-15,
+///   over its slope of about 2e-3 per metre across the arc, is half of ε
+///   at 1e-12, and the reading needs a certified sign on either side of
+///   the end within ε
 ///   (`work/sectarms/a-side-end-the-arithmetic-cannot-place-within-eps-refuses-after-every-rung.md`).
+///   Between those (5e-12, 4e-12, 2e-12) no box about the node decides
+///   its clearance, and the pair is refused as pinched there.
 ///
 /// Red at the default ε against limb 3's transverse slope read at first
 /// order alone (every window of the tube straddles, at every rung, and
@@ -1196,11 +1199,13 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
         );
         return;
     }
-    if eps <= 1e-12 {
-        assert!(
-            matches!(read, Err(SectionError::Unaccounted { .. })),
-            "at {eps:e} the arcs' ends are below the arithmetic: {read:?}"
-        );
+    if eps < 6.5e-12 {
+        match &read {
+            Err(SectionError::Unaccounted { cause })
+                if cause.contains("within the tolerance of the carrier's") => {}
+            Err(SectionError::Pinched { predicate }) if *predicate == "spline_node_box" => {}
+            other => panic!("at {eps:e} neither the side end nor the node's box: {other:?}"),
+        }
         return;
     }
     let read = read.unwrap_or_else(|e| panic!("the pair is read: {e:?}"));
@@ -1221,6 +1226,48 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
         let rest = chord_at_rest(&arc.carrier, arc.span, (&ball, &wall), 0.2);
         assert!(rest.is_ok(), "arc {k} certifies at rest: {:?}", rest.err());
     }
+}
+
+/// **A node nearer a side than its box reaches refuses once, on the arc
+/// it cannot certify**: the nearly osculating pair on a wall cut a
+/// millimetre from the node, over `x` in `[−0.001, 0.199]`. Two arcs run
+/// from the node to that side, and the other two close into one loop,
+/// five hundred samples long, from the node back to it. The loop's end
+/// spans at the node are wider than any box about it inside the wall, so
+/// no node claims them, and the window at each end straddles at every
+/// rung of every grade. The closed-loop search asks that certificate once
+/// and answers its refusal; a rung stops at the first window that
+/// straddles, and the narrowest alone is read whole, to report.
+///
+/// Red against the arc's refusal held while the search certifies the same
+/// arc again from each other seed on it, and against every rung's chain
+/// read whole: the bound is on the windows whose margin is read, 17 682 at
+/// the default ε, where one certificate read whole takes over 200 000.
+#[test]
+fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
+    let wall = separable(
+        &[0.0, 0.0, 0.505],
+        (-0.001, 0.2),
+        &[0.0, 0.0, 0.495],
+        (-0.1, 0.2),
+    );
+    let ball = Surface::Sphere {
+        frame: geom::Frame::new(pt(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, Tol::witness()),
+    };
+    crate::ssi::enclose::CHART_MARGINS.with(|n| n.set(0));
+    let read = built(&ball, &wall);
+    let windows = crate::ssi::enclose::CHART_MARGINS.with(core::cell::Cell::get);
+    let eps = Tol::witness().eps();
+    assert!(read.is_err(), "at {eps:e} the pair is refused: {read:?}");
+    if (1e-9..1e-7).contains(&eps) {
+        assert!(
+            matches!(read, Err(SectionError::Pinched { predicate })
+                if predicate == "ssi_tube_transversality"),
+            "at {eps:e} the loop's tube straddles at the node: {read:?}"
+        );
+    }
+    assert!(windows <= 30_000, "at {eps:e} {windows} windows were read");
 }
 
 /// **A lemniscate a hundredth of a unit across is listed and carried**:

@@ -19,7 +19,7 @@
 //!   boxes ([`NurbsBoxes::deriv_box_closed`], [`NurbsBoxes::speed_sup`])
 //!   and `∇f` over the cell's box (the plane's unit normal), its
 //!   numerator met with its readings about the cell's middle
-//!   ([`ChartPhi::partial_closed`]), levered by the feature extent, is decided off
+//!   ([`crate::ssi::enclose::ClosedWindow::partial`]), levered by the feature extent, is decided off
 //!   zero (`spline_sweep_regular`), as the march decides
 //!   transversality;
 //! - **claimed** where a decided critical point's region holds it;
@@ -206,7 +206,7 @@ pub(super) fn sweep(
     };
     // Whether the wall's slope off the partner along `u` or `v` over a
     // cell is decided off zero: `φ`'s partial over the closed cell
-    // ([`ChartPhi::partial_closed`]), over the upper bounds of `‖∇f‖` and
+    // ([`crate::ssi::enclose::ClosedWindow::partial`]), over the upper bounds of `‖∇f‖` and
     // `‖S_d‖` there.
     let chart = ChartPhi(phi);
     let regular = |cell: UvRect| {
@@ -218,19 +218,14 @@ pub(super) fn sweep(
                 if !(speed.is_finite() && speed > 0.0) {
                     return false;
                 }
-                let slope = ChartPhi::partial_closed(boxes, &at, along_u)
-                    / (length * Interval::from_certified(speed));
+                let slope = at.partial(along_u) / (length * Interval::from_certified(speed));
                 off_as("spline_sweep_regular", Margin::levered(slope, extent))
             })
         })
     };
     // `φ` over a cell, in metres: a floor on its distance, signed.
     let value = |cell: UvRect| {
-        let b = cell
-            .window()
-            .map_or_else(crate::ssi::enclose::refused_box, |w| boxes.rect_box(w));
-        let q = phi.framed(b);
-        let metres = phi.floor_metres(phi.value(q), q);
+        let metres = chart.metres(boxes, cell.window());
         if metres.is_certified() {
             Ok(metres)
         } else {
