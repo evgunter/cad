@@ -4023,6 +4023,12 @@ impl DocSession {
             return OpOutcome::default();
         };
         match gesture.target.edit(self.committed_doc(), value) {
+            // Back where it began: the scratch document goes, and what
+            // the picture showed before it is asked for again.
+            Ok(edit) if self.writes_nothing(&edit) => {
+                self.request_eval();
+                OpOutcome::default()
+            }
             Ok(edit) => self.commit(edit),
             Err(error) => OpOutcome::refused(Refusal::Dimension(error)),
         }

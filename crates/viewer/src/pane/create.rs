@@ -1535,14 +1535,11 @@ fn revolve_axis_x(lo: f64, hi: f64) -> Result<f64, NoAxis> {
     let clear = lo - width;
     #[allow(clippy::cast_possible_truncation)]
     let exponent = libm::log10(width).floor() as i32;
-    // A power of ten divided by, not multiplied by its reciprocal, so a
-    // decimal multiple reads back as its shortest spelling.
-    let x = if exponent >= 0 {
-        let step = 10_f64.powi(exponent);
-        (clear / step).floor() * step
+    let nearest = crate::props::round_at(clear, exponent);
+    let x = if nearest > clear {
+        crate::props::round_at(nearest - 10_f64.powi(exponent), exponent)
     } else {
-        let per = 10_f64.powi(-exponent);
-        (clear * per).floor() / per
+        nearest
     };
     if x.is_finite() {
         Ok(x)

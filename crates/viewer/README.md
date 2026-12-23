@@ -78,7 +78,8 @@ its state on the row (`= t`, `5..20 mm`).
   A zero has no size of its own, so a length moves by a share of what
   the picture shows, an angle by a share of a quarter turn, and a bare
   number by a share of one. A count moves by one in ten points at the
-  least. Shift is ten times finer.
+  least. Shift is ten times finer. Dragged back to where it began, it is
+  the number it was, to the last digit.
 - **Text that is refused stays in the field**, with the reason under it,
   until something else lands or Escape puts back the document's value.
 - **A value that nobody wrote** (a result, a measurement, the camera) is

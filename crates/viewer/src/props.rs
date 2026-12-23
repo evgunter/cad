@@ -320,6 +320,8 @@ const SCRUB_SHARE: f64 = 0.01;
 /// never pass it, and a drag out and back would not come back.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Scrub {
+    /// The number the drag began on, in the field's unit.
+    began: f64,
     /// What one point of drag adds, in the field's unit.
     pub per_point: f64,
     /// The power of ten of the field's unit a drag lands on.
@@ -337,38 +339,57 @@ impl Scrub {
     /// it is scaled to what it is about: a length by the size, in
     /// metres, of what the picture shows (`shown`; `None` with no
     /// picture), an angle by a quarter turn, and a bare number by one.
+    /// A value that is float noise beside that is a zero.
     ///
     /// A count moves by one in ten points at the least, and lands on
     /// whole numbers.
     pub fn of(value: f64, dimension: Dimension, unit: Option<UnitDef>, shown: Option<f64>) -> Self {
         let whole = dimension == Dimension::Count;
-        let about = match dimension {
-            _ if value != 0.0 => value.abs(),
+        const NOISE: f64 = 1.0e-12;
+        let of_a_zero = match dimension {
             Dimension::Length => {
                 shown_in(unit, shown.unwrap_or(crate::sketch::NOTHING_DRAWN)).abs()
             }
             Dimension::Angle => shown_in(unit, core::f64::consts::FRAC_PI_2),
             Dimension::Scalar | Dimension::Count => 1.0,
         };
+        let about = Some(value.abs())
+            .filter(|&own| own > NOISE * of_a_zero)
+            .unwrap_or(of_a_zero);
         let least = if whole { 0.1 } else { f64::MIN_POSITIVE };
         let per_point = (about * SCRUB_SHARE).clamp(least, f64::MAX);
         // The least power of ten that is at least half of what a point
         // adds: a point moves the value two steps at the most.
         let step = libm::log10(per_point * 0.5).ceil() as i32;
         Self {
+            began: value,
             per_point,
             step: if whole { 0 } else { step },
             whole,
         }
     }
 
-    /// **`value` at the nearest round number of the field's unit**: a
-    /// multiple of the drag's power of ten, or of a tenth of it where the
-    /// drag is `fine` (egui's own slow drag, with Shift). Formed by one
-    /// whole number and one power of ten, so it is spelled with no float
-    /// noise after it.
-    pub fn landed(self, value: f64, fine: bool) -> f64 {
-        round_at(value, self.step - i32::from(fine && !self.whole))
+    /// What `points` of drag add, a tenth as much where the drag is
+    /// `fine` (Shift held).
+    pub fn travel(self, points: f64, fine: bool) -> f64 {
+        points * self.per_point * if fine { 0.1 } else { 1.0 }
+    }
+
+    /// **Where a drag that has added `travel` lands**: the nearest round
+    /// number of the field's unit, a multiple of the drag's power of ten,
+    /// or of a tenth of it where the drag is `fine`. Formed by one whole
+    /// number and one power of ten, so it is spelled with no float noise
+    /// after it.
+    ///
+    /// **Short of half a step it is the number the drag began on**, round
+    /// or not, so a drag out and back changes nothing.
+    pub fn landed(self, travel: f64, fine: bool) -> f64 {
+        let power = self.step - i32::from(fine && !self.whole);
+        if travel.abs() < 0.5 * 10.0_f64.powi(power) {
+            self.began
+        } else {
+            round_at(self.began + travel, power)
+        }
     }
 }
 
@@ -2823,6 +2844,8 @@ mod scrub_tests {
             (3.0, Dimension::Length, mm, 3.0),
             (-80.0, Dimension::Length, mm, 80.0),
             (0.0, Dimension::Length, mm, 50.0),
+            (3.5e-15, Dimension::Length, mm, 50.0),
+            (1.0e-6, Dimension::Length, mm, 1.0e-6),
             (90.0, Dimension::Angle, deg, 90.0),
             (0.0, Dimension::Angle, deg, 90.0),
             (0.0, Dimension::Scalar, None, 1.0),
@@ -2844,10 +2867,22 @@ mod scrub_tests {
     fn a_drag_lands_on_round_numbers() {
         let of = |value, dimension| Scrub::of(value, dimension, None, None);
         let length = of(80.0, Dimension::Length);
-        assert_eq!(length.landed(83.4567, false), 83.0);
-        assert_eq!(length.landed(83.4567, true), 83.5);
+        assert_eq!(length.landed(3.4567, false), 83.0);
+        assert_eq!(length.landed(3.4567, true), 83.5);
         let count = of(3.0, Dimension::Count);
-        assert_eq!(count.landed(4.4, true), 4.0);
+        assert_eq!(count.landed(1.4, true), 4.0);
+    }
+
+    /// **A travel short of half a step is no change**, from a number on
+    /// no round figure too, and past it the drag lands on one.
+    #[test]
+    fn a_drag_short_of_half_a_step_leaves_the_number_it_began_on() {
+        let drag = Scrub::of(12.34, Dimension::Length, None, None);
+        for travel in [0.0, 1.0e-15, 0.049, -0.049] {
+            assert_eq!(drag.landed(travel, false), 12.34, "{travel}");
+        }
+        assert_eq!(drag.landed(0.07, false), 12.4);
+        assert_eq!(drag.landed(0.049, true), 12.39);
     }
 
     /// Rounding leaves the float nearest the decimal, however the number

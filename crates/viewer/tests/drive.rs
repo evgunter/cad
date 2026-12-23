@@ -896,9 +896,9 @@ mod inspector_holds {
 
     /// **The press that lands a typed number presses the button too**,
     /// where the release comes frames later: the number is written and
-    /// the button does what it says. Red where what the number's landing
-    /// draws above the button renames it between the two, or where the
-    /// button greys while the number lands.
+    /// the button does what it says. Red where the button greys while the
+    /// number lands. (That nothing drawn above it renames it is
+    /// `in_ids_of_its_own`'s, held by its own unit test.)
     #[test]
     fn a_press_that_lands_a_typed_number_presses_the_button_under_it() {
         let mut d = empty("drive-press-lands", egui::vec2(1400.0, 900.0));
@@ -2521,10 +2521,9 @@ mod one_reader {
     }
 
     /// **A shell's wall is read off the body it hollows**: the box, 3 mm
-    /// deep, is shelled at a quarter of that rounded down to one figure.
-    /// Red at a fixed millimetre.
+    /// deep, is shelled at a tenth of that. Red at a fixed millimetre.
     #[test]
-    fn a_shells_wall_is_a_quarter_of_the_shortest_edge() {
+    fn a_shells_wall_is_a_tenth_of_the_shortest_edge() {
         let mut d = a_box("one-reader-shell-wall");
         click(&mut d, "Reshape");
         click(&mut d, "Shell tool…");
@@ -2532,7 +2531,7 @@ mod one_reader {
         click(&mut d, "Commit shell");
         let shell = selected_node(&d);
         let wall = literal(&d, shell, pncad::document::SlotId::ShellThickness);
-        assert_eq!(wall, Some(0.0007), "{}", d.dump());
+        assert_eq!(wall, Some(0.0003), "{}", d.dump());
     }
 
     /// **A drag of 100 points doubles a 3 mm depth, and takes a zero as

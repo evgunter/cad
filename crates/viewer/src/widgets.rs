@@ -648,16 +648,14 @@ pub(crate) fn number_field<Num: Held>(
     let lands = std::rc::Rc::clone(&landing);
     let mut drag = egui::DragValue::from_get_set(move |moved| {
         if let Some(moved) = moved {
-            *value = Num::holding(
-                lands
-                    .get()
-                    .map_or(moved, |(scrub, fine)| scrub.landed(moved, fine)),
-            );
+            *value = Num::holding(lands.get().unwrap_or(moved));
         }
         value.to_f64()
     });
+    let mut range = (f64::NEG_INFINITY, f64::INFINITY);
     if Num::INTEGRAL {
         drag = drag.max_decimals(0).range(Num::MIN..=Num::MAX);
+        range = (Num::MIN.to_f64(), Num::MAX.to_f64());
     }
     let drag = drag.speed(writing.tick).custom_parser(move |text| {
         if props::echoed(text, &parsed.borrow()) {
@@ -673,7 +671,8 @@ pub(crate) fn number_field<Num: Held>(
     });
     NumberField {
         drag,
-        scrubbed: (started, writing, landing),
+        scrubbed: ((started, over), writing, landing),
+        range,
         prefix: String::new(),
         rendered,
         room: None,
@@ -716,9 +715,11 @@ pub(crate) const FIELD_GLYPHS: usize = 12;
 /// text the hover says.
 pub(crate) struct NumberField<'a> {
     drag: egui::DragValue<'a>,
-    /// The number the field opened on, how it is written, and where the
-    /// field's setter reads the drag on it.
-    scrubbed: (f64, FieldWriting, Landing),
+    /// The number the field opened on and the value it is over, how it
+    /// is written, and where the field's setter reads the drag on it.
+    scrubbed: ((f64, props::FieldNumber), FieldWriting, Landing),
+    /// The least and the most the field takes.
+    range: (f64, f64),
     prefix: String,
     rendered: std::rc::Rc<core::cell::RefCell<String>>,
     /// The room the field is drawn in, where it is not the one its
@@ -733,10 +734,10 @@ pub(crate) struct NumberField<'a> {
     live: bool,
 }
 
-/// The drag on a field and whether it is a fine one ([`props::Scrub::landed`]),
-/// set as the field is drawn and read by its setter; `None` where no
-/// drag is on it.
-type Landing = std::rc::Rc<core::cell::Cell<Option<(props::Scrub, bool)>>>;
+/// The number the drag on a field has it at ([`props::Scrub::landed`]),
+/// set as the field is drawn and read by its setter in place of egui's
+/// own; `None` where no drag is on it.
+type Landing = std::rc::Rc<core::cell::Cell<Option<f64>>>;
 
 /// **The drag on a value field, as it started**: the pointer drags one
 /// field at a time.
@@ -744,6 +745,12 @@ type Landing = std::rc::Rc<core::cell::Cell<Option<(props::Scrub, bool)>>>;
 pub(crate) struct Scrubbing {
     field: egui::Id,
     scrub: props::Scrub,
+    /// The value the field was over when it started.
+    began: props::FieldNumber,
+    /// What the drag has added so far, in the field's unit, and where the
+    /// pointer was when it had.
+    travel: f64,
+    at: egui::Pos2,
 }
 
 impl Scrubbing {
@@ -780,14 +787,15 @@ impl Scrubbing {
         Some(scene.longest_side().unwrap_or(reach))
     }
 
-    /// **The drag on the field `id`**, as it was when it started, and
-    /// `None` where none is on it. The first pass of a drag reads it off
-    /// `value`, the number the field holds then.
+    /// **The drag on the field `id`**, with the pointer where it is now,
+    /// and whether it is a fine one (Shift held); `None` where none is on
+    /// it. The first pass of a drag reads it off the number the field
+    /// holds then, and the value it is over.
     fn on(
         ctx: &egui::Context,
         id: egui::Id,
-        (value, writing): (f64, FieldWriting),
-    ) -> Option<props::Scrub> {
+        ((value, over), writing): ((f64, props::FieldNumber), FieldWriting),
+    ) -> Option<(Self, bool)> {
         let held = ctx
             .data(|data| data.get_temp::<Self>(Self::slot()))
             .filter(|held| held.field == id);
@@ -797,13 +805,38 @@ impl Scrubbing {
             }
             return None;
         }
-        let held = held.unwrap_or_else(|| {
-            let scrub = props::Scrub::of(value, writing.dimension, writing.unit, Self::shown(ctx));
-            let started = Self { field: id, scrub };
-            ctx.data_mut(|data| data.insert_temp(Self::slot(), started));
-            started
+        let (at, delta, fine) = ctx.input(|input| {
+            (
+                input.pointer.interact_pos(),
+                input.pointer.delta(),
+                input.modifiers.shift_only(),
+            )
         });
-        Some(held.scrub)
+        let mut held = held.unwrap_or_else(|| Self {
+            field: id,
+            scrub: props::Scrub::of(value, writing.dimension, writing.unit, Self::shown(ctx)),
+            began: over,
+            travel: 0.0,
+            at: at.unwrap_or_default() - delta,
+        });
+        // Measured from where the pointer was last read, so a frame drawn
+        // in two passes counts its motion once.
+        if let Some(at) = at {
+            let moved = at - held.at;
+            held.travel += held.scrub.travel(f64::from(moved.x - moved.y), fine);
+            held.at = at;
+        }
+        ctx.data_mut(|data| data.insert_temp(Self::slot(), held));
+        Some((held, fine))
+    }
+
+    /// **The value the number `number` of the field `id` stands for**, the
+    /// field being over `over`: the value the drag on it began on, to its
+    /// last bit, where the drag is back there.
+    fn stands_for(ctx: &egui::Context, id: egui::Id, over: props::FieldNumber, number: f64) -> f64 {
+        ctx.data(|data| data.get_temp::<Self>(Self::slot()))
+            .filter(|held| held.field == id && held.began.shown().to_bits() == number.to_bits())
+            .map_or_else(|| over.canonical_of(number), |held| held.began.canonical())
     }
 }
 
@@ -864,6 +897,7 @@ impl<'a> NumberField<'a> {
         mut self,
         range: core::ops::RangeInclusive<Num>,
     ) -> Self {
+        self.range = (range.start().to_f64(), range.end().to_f64());
         self.drag = self.drag.range(range);
         self
     }
@@ -904,6 +938,29 @@ impl<'a> NumberField<'a> {
         self
     }
 
+    /// **`draw`, the field `id`, letting go of the keyboard at a press
+    /// outside it** rather than at the click that press may become: the
+    /// typed text lands as the button goes down, so what the release
+    /// presses is worked out from the document that has it, and a control
+    /// the new number greys does nothing. A press on the field itself
+    /// keeps its edit.
+    fn landing_at_a_press(
+        ctx: &egui::Context,
+        id: egui::Id,
+        draw: impl FnOnce() -> egui::Response,
+    ) -> egui::Response {
+        if !ctx.memory(|memory| memory.has_focus(id)) {
+            return draw();
+        }
+        let press = egui::SurrenderFocusOn::Presses;
+        let before = ctx.options_mut(|options| {
+            core::mem::replace(&mut options.input_options.surrender_focus_on, press)
+        });
+        let response = draw();
+        ctx.options_mut(|options| options.input_options.surrender_focus_on = before);
+        response
+    }
+
     /// The room a field with `prefix` has in `ui`: the prefix, then
     /// [`FIELD_GLYPHS`] of the widest glyph a number is spelled in,
     /// inside the button's padding; never under egui's own minimum.
@@ -934,6 +991,7 @@ impl egui::Widget for NumberField<'_> {
         let Self {
             mut drag,
             scrubbed: (value, writing, landing),
+            range: (least, most),
             prefix,
             rendered,
             room,
@@ -955,14 +1013,12 @@ impl egui::Widget for NumberField<'_> {
         );
         // The id the field is about to take.
         let id = child.next_auto_id();
-        if let Some(scrub) = Scrubbing::on(ui.ctx(), id, (value, writing)) {
-            drag = drag.speed(scrub.per_point);
-            landing.set(Some((
-                scrub,
-                ui.input(|input| input.modifiers.shift_only()),
-            )));
+        if let Some((held, fine)) = Scrubbing::on(ui.ctx(), id, (value, writing)) {
+            drag = drag.speed(held.scrub.per_point);
+            let lands = held.scrub.landed(held.travel, fine);
+            landing.set(Some(lands.max(least).min(most)));
         }
-        let mut response = child.add(drag);
+        let mut response = Self::landing_at_a_press(ui.ctx(), id, || child.add(drag));
         if response.has_focus() {
             let id = response.id;
             ui.data_mut(|data| {
@@ -1753,7 +1809,8 @@ pub(crate) fn value_field_ops<Op>(
     // typed arm would emit the number door's operation before that
     // match ran and for every text the widget marked changed,
     // including the echo this field is built to swallow.
-    drag_gesture_ops(&widget, over.canonical_of(number), gesture, ops);
+    let value = Scrubbing::stands_for(ui.ctx(), widget.id, over, number);
+    drag_gesture_ops(&widget, value, gesture, ops);
     let id = widget.id;
     // Every edit opens one way ([`type_over`]), whether the person's
     // click or key gave the focus this frame or the chrome did before
@@ -2029,7 +2086,7 @@ pub(crate) fn named_field(
     // otherwise round-trip its value through a divide and a multiply
     // every frame, which is a drift nobody asked for.
     if response.changed() {
-        *canonical = over.canonical_of(written);
+        *canonical = Scrubbing::stands_for(ui.ctx(), response.id, over, written);
     }
     Some(response)
 }

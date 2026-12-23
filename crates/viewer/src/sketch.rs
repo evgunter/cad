@@ -3682,6 +3682,25 @@ impl Site {
         })
     }
 
+    /// **`at`, a round step of `grid` from the pen in each coordinate**,
+    /// so a leg level with the axes stays level wherever the chain
+    /// starts: a coordinate that moves by nothing on the grid is the
+    /// pen's own. With no pen, `at` itself on the grid.
+    fn landing(&self, grid: Grid, at: [f64; 2]) -> Point2<f64> {
+        let Some(pen) = self.pen.filter(|_| grid.length.is_some()) else {
+            return grid.point(at);
+        };
+        let unit = grid.notation.length.def();
+        Point2::from_array([0, 1].map(|axis| {
+            let moved = grid.coordinate(at[axis] - pen[axis]);
+            if moved == 0.0 {
+                pen[axis]
+            } else {
+                crate::props::counted(pen[axis] + moved, unit)
+            }
+        }))
+    }
+
     /// `shape`, its numbers set by `placing` and written on `grid`.
     fn place(&self, shape: Step<f64>, placing: Placing, grid: Grid) -> Step<f64> {
         let mut step = shape;
@@ -3701,7 +3720,7 @@ impl Site {
                         Target::Start
                     }
                     _ => {
-                        *p = grid.point(target);
+                        *p = self.landing(grid, target);
                         *at
                     }
                 };
@@ -3727,7 +3746,7 @@ impl Site {
             }
             ArcData::Via { q, target: at } => {
                 point(at);
-                *q = grid.point(self.bulge(target, placing.side));
+                *q = self.landing(grid, self.bulge(target, placing.side));
             }
             ArcData::Center {
                 c,
@@ -3736,10 +3755,11 @@ impl Site {
             } => {
                 point(at);
                 let [x, y] = self.pen();
-                *c = grid.point([
+                let middle = [
                     pncad::geom::mid_param(x, target[0]),
                     pncad::geom::mid_param(y, target[1]),
-                ]);
+                ];
+                *c = self.landing(grid, middle);
                 *winding = if left { ArcSweep::Ccw } else { ArcSweep::Cw };
             }
         };
@@ -3776,7 +3796,7 @@ impl Site {
             | Step::ArcOnto(at) => {
                 point(at);
             }
-            Step::FarEndTo(at) => *at = grid.point(target),
+            Step::FarEndTo(at) => *at = self.landing(grid, target),
             Step::ArcTo(arc) => spec(arc),
             Step::Fillet { radius } => *radius = corner,
             Step::FilletArc { radius, spec: arc } | Step::ArcFillet { spec: arc, radius } => {

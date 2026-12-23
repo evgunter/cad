@@ -71,12 +71,13 @@ pub const FREEZE_NOTE: &str = "the picked faces freeze at commit: an upstream ed
      and one that removes a picked face refuses on the node rather than closing it \
      (only a deliberate rebind rewrites a stored selection)";
 
-/// **The wall a shell is inserted at**: as a blend's size is
-/// ([`crate::blend::default_size`]), a quarter of the shortest edge of
-/// the body it hollows (`shortest`, metres) at one figure of `unit`, so
-/// two walls leave half of the body's smallest feature open between
-/// them; a millimetre where no edge is to hand. A wall the body cannot
-/// take, its curvature tighter than any edge says, is the node's
+/// **The wall a shell is inserted at**: a tenth of the shortest edge of
+/// the body it hollows (`shortest`, metres), at one figure of `unit`
+/// rounded down; a millimetre where no edge is to hand. Thinner than a
+/// blend's size ([`crate::blend::default_size`]), since a wall is taken
+/// off every face, and a bore can leave a web much thinner than any
+/// edge is long. An edge says nothing of such a web, nor of a thin
+/// wedge or a tight curve: a wall the body cannot take is the node's
 /// refusal, on its badge, and the row is where it is changed.
 ///
 /// # Errors
@@ -86,7 +87,8 @@ pub fn default_thickness(
     unit: LengthUnit,
     shortest: Option<f64>,
 ) -> Result<Formula, DimensionError> {
-    crate::blend::default_size(unit, shortest)
+    const WALL_SHARE: f64 = 0.1;
+    crate::blend::share_of_edge(WALL_SHARE, unit, shortest)
 }
 
 /// **The body the tool holds**: a node picked whole in the graph, or the
