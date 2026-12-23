@@ -9,8 +9,9 @@
 //! reaches past the inner equator, and clears every pair where it stops
 //! short, so those poses answer.
 //!
-//! Other spins of the same rod, and steeper tilts, pass the join and
-//! refuse at the result gate's volume, before any body is returned.
+//! Where the rod's seam crosses the lens's rim, and at tilts whose rod
+//! crosses the inner equator below the lens, the crossings see it all and
+//! every op builds to its volume.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -74,25 +75,18 @@ type Run = (
     bool,
     &'static str,
     Result<BooleanResult<f64>, BooleanError>,
-    Option<SurfaceKind>,
 );
 
 /// Every op, in both operand orders of ∖ and ∩; the flag says whether
-/// the rod is operand A. Each run carries the surface kind of the face
-/// its result gate refused a volume on, read right after it
-/// (`topo::boolean::refused_face_kind`).
+/// the rod is operand A.
 fn every_op(h: &AtRestBody<f64>, c: &AtRestBody<f64>) -> [Run; 5] {
     let t = Tol::witness();
-    let run = |op, rod_first, what, r: Result<BooleanResult<f64>, BooleanError>| {
-        let kind = r.as_ref().err().and_then(topo::boolean::refused_face_kind);
-        (op, rod_first, what, r, kind)
-    };
     [
-        run(Op::Union, false, "h ∪ c", topo::union(h, c, t)),
-        run(Op::Intersect, false, "h ∩ c", topo::intersect(h, c, t)),
-        run(Op::Intersect, true, "c ∩ h", topo::intersect(c, h, t)),
-        run(Op::Subtract, false, "h ∖ c", topo::subtract(h, c, t)),
-        run(Op::Subtract, true, "c ∖ h", topo::subtract(c, h, t)),
+        (Op::Union, false, "h ∪ c", topo::union(h, c, t)),
+        (Op::Intersect, false, "h ∩ c", topo::intersect(h, c, t)),
+        (Op::Intersect, true, "c ∩ h", topo::intersect(c, h, t)),
+        (Op::Subtract, false, "h ∖ c", topo::subtract(h, c, t)),
+        (Op::Subtract, true, "c ∖ h", topo::subtract(c, h, t)),
     ]
 }
 
@@ -117,7 +111,7 @@ fn torus_wall(h: &AtRestBody<f64>, c: &AtRestBody<f64>) -> Vec<String> {
 }
 
 /// **The rod that pokes the lens refuses every op on the certified
-/// loop**, in both operand orders of ∖ and ∩ (tilt 0.5, spin π/2): the
+/// loop**, in both operand orders of ∖ and ∩ (tilt 0.5, spins π/2 and 2.5, whose seams miss the lens): the
 /// lens's rim is the one torus × rod-wall pair the certificate does not
 /// clear, and it reads `Err(Loop)`, a loop certified inside both faces;
 /// every other pair clears. Red against a lens pair cleared (its witness
@@ -125,8 +119,14 @@ fn torus_wall(h: &AtRestBody<f64>, c: &AtRestBody<f64>) -> Vec<String> {
 /// `Seamed` body valid at tier 3, and wrong (∪ drops the lens, `c ∖ h` keeps only the stub above the cap).
 #[test]
 fn the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop() {
-    let (h, c) = (half_donut(), rod(0.5, FRAC_PI_2));
-    for (op, rod_first, what, r, _) in every_op(&h, &c) {
+    let h = half_donut();
+    for spin in [FRAC_PI_2, 2.5] {
+        refuses_on_the_lens(&h, &rod(0.5, spin));
+    }
+}
+
+fn refuses_on_the_lens(h: &AtRestBody<f64>, c: &AtRestBody<f64>) {
+    for (op, rod_first, what, r) in every_op(h, c) {
         let (kind, other) = if rod_first {
             (SurfaceKind::Cylinder, SurfaceKind::Torus)
         } else {
@@ -147,7 +147,7 @@ fn the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop() {
             r => panic!("{what}: not refused at the certificate: {}", outcome(&r)),
         }
     }
-    let verdicts = torus_wall(&h, &c);
+    let verdicts = torus_wall(h, c);
     let loops = verdicts.iter().filter(|v| *v == "Err(Loop)").count();
     assert!(
         loops == 1
@@ -182,40 +182,15 @@ fn the_rod_short_of_the_inner_equator_answers_every_op() {
         let pose = format!("β {beta}, spin {spin:.4}");
         let axis = |t: f64| Point3::new(1.8, 0.0, 0.0) + dir(beta) * t;
         let probes = [axis(-0.15), axis(0.7), Point3::new(-2.0, 0.0, -0.1)];
-        for (op, rod_first, what, r, _) in every_op(&h, &c) {
+        for (op, rod_first, what, r) in every_op(&h, &c) {
             let (want, inside) = match (op, rod_first) {
                 (Op::Union, _) => (vh + vc - vo, [true, true, true]),
                 (Op::Intersect, _) => (vo, [false, true, false]),
                 (Op::Subtract, false) => (vh - vo, [false, false, true]),
                 (Op::Subtract, true) => (vc - vo, [true, false, false]),
             };
-            let r = r.unwrap_or_else(|e| panic!("{what} at {pose}: {e:?}"));
-            let b = r
-                .body()
-                .unwrap_or_else(|| panic!("{what} at {pose}: empty"));
-            assert_eq!(
-                topo::validate_geometric(&b.body, Tol::witness()),
-                Ok(()),
-                "{what} at {pose}: tier 3"
-            );
-            let m = topo::mass_properties(
-                &b.body,
-                Tol::witness(),
-                topo::test_support::pinned_resolution(Tol::witness()),
-            )
-            .expect("the volume integrates");
-            assert!(
-                (m.enclosure.volume - want).abs() <= volume_slack(&m.enclosure, want),
-                "{what} at {pose}: volume {} against the closed form {want}",
-                m.enclosure.volume
-            );
-            for (q, inside) in probes.into_iter().zip(inside) {
-                assert_eq!(
-                    in_solid(&b.body, q),
-                    Some(inside),
-                    "{what} at {pose}, {q:?}"
-                );
-            }
+            let probes: Vec<_> = probes.into_iter().zip(inside).collect();
+            holds(&format!("{what} at {pose}"), r, (want, 0.0), &probes);
         }
         let verdicts = torus_wall(&h, &c);
         assert!(
@@ -225,186 +200,98 @@ fn the_rod_short_of_the_inner_equator_answers_every_op() {
     }
 }
 
-/// Where one of the other spins' runs stops, by refusal variant: a
-/// volume refusal by its cause and the refused face's surface `kind`,
-/// which every word names as the torus's but where another chart's face
-/// refused.
-fn stop_word(r: &Result<BooleanResult<f64>, BooleanError>, kind: Option<SurfaceKind>) -> String {
-    use geom_brep::PropsError;
-    use topo::{MassPropsError, ValidationError};
-    let on = |word: &str| match kind {
-        Some(SurfaceKind::Torus) => word.to_owned(),
-        other => format!("{word} on a {other:?} face"),
-    };
-    match r {
-        Err(BooleanError::GermFrameUnsupported { .. }) => "frame".to_owned(),
-        Err(BooleanError::EdgeInFace {
-            gap: topo::EdgeInFaceGap::CarrierUnread,
-            ..
-        }) => "unread rider".to_owned(),
-        Err(BooleanError::CurvedBooleanUnsupported {
-            kind: SurfaceKind::Torus,
-            ..
-        }) => "curved join".to_owned(),
-        Err(BooleanError::CurvedPairUnsupported {
-            site: topo::PairRefusalSite::InteriorLoopGuard,
-            kind,
-            other_kind,
-            ..
-        }) => format!("loop guard {kind:?} × {other_kind:?}"),
-        Err(BooleanError::Pieces(topo::PieceSortError::Probe {
-            source: topo::PointInSolidError::PartialTorusFace { .. },
-            ..
-        })) => "pieces on a torus face".to_owned(),
-        Err(BooleanError::JoinCarrierUnsupported {
-            carrier: geom::CurveKind::Nurbs,
-            ..
-        }) => "spline join".to_owned(),
-        Err(BooleanError::ResultInvalid { findings: errors }) => match errors.as_slice() {
-            [
-                ValidationError::VolumeUncomputable {
-                    source: MassPropsError::RingOnCurvedFace { .. },
-                    ..
-                },
-            ] => on("ring volume"),
-            [
-                ValidationError::VolumeUncomputable {
-                    source:
-                        MassPropsError::Face {
-                            source: PropsError::QuadratureUnsupported { what },
-                            ..
-                        },
-                    ..
-                },
-            ] => {
-                if what.starts_with("a trimmed face with no volume lane on its chart") {
-                    on("torus trim volume")
-                } else if what.starts_with("a torus wall edge beside a spiric") {
-                    on("spiric wall volume")
-                } else {
-                    format!("quadrature volume: {what}")
-                }
-            }
-            other => format!("result {other:?}"),
-        },
-        other => outcome(other),
-    }
-}
-
-/// [`other_spins_and_steeper_tilts_refuse_at_their_germs`]' stops by pose
-/// and op ([`every_op`]'s order), measured at the compiled ε: each run
-/// passes the result gate, the half donut's torus wall (its chords, and
-/// its spiric where the rod's cap cuts it) measured through the
-/// rotational lane, and stops past it. Four ops stop at the crossings
-/// path's interior-loop guard on the torus wall × the rod's wall, whose
-/// section certificate refuses the pair
-/// (`work/secttorus/two-donuts-in-general-pose-stop-at-the-interior-loop-guard.md`);
-/// the fifth at the result's piece sort, where point-in-solid reads no
-/// chorded torus face (`PartialTorusFace`,
-/// `work/inside/point-in-solid-refuses-a-torus-face-bounded-by-a-spline-chord.md`). The steeper tilt's union is
-/// pinned by identity as well, at every ε row, in
-/// [`the_steeper_tilts_union_stops_by_identity`].
-const OTHER_SPINS_STOPS: [[&str; 5]; 8] = [[
-    "loop guard Torus × Cylinder",
-    "loop guard Torus × Cylinder",
-    "loop guard Cylinder × Torus",
-    "loop guard Torus × Cylinder",
-    "pieces on a torus face",
-]; 8];
-
-/// The steeper tilt, whose union `h ∪ c`
-/// [`the_steeper_tilts_union_stops_by_identity`] pins.
-const STEEP_TILT: f64 = 0.7;
-
-/// **The other spins, and the steeper tilts, refuse typed** on every
-/// op, each at its pinned door ([`OTHER_SPINS_STOPS`]): each wall germ
-/// takes its site's foot on the carried section, which each op marches
-/// once, and the run passes the join, which leaves the wall's closed
-/// spline chord's vertex standing (the chord creases there, at its
-/// clamped ends), and the result gate, to a door past it.
-#[test]
-fn other_spins_and_steeper_tilts_refuse_at_their_germs() {
-    let h = half_donut();
-    let poses = [
-        (0.5, 0.0),
-        (0.5, 0.5),
-        (0.5, 1.0),
-        (0.5, 2.5),
-        (0.6, 0.0),
-        (0.6, FRAC_PI_2),
-        (STEEP_TILT, 0.0),
-        (STEEP_TILT, FRAC_PI_2),
-    ];
-    let eps = Tol::witness().eps();
-    let want = OTHER_SPINS_STOPS;
-    let mut got = Vec::new();
-    for &(beta, spin) in &poses {
-        let c = rod(beta, spin);
-        let before = geom_brep::implicit_pair_marches();
-        let mut row = Vec::new();
-        for (_, _, _, r, kind) in every_op(&h, &c) {
-            row.push(stop_word(&r, kind));
-        }
-        let marches = geom_brep::implicit_pair_marches() - before;
-        if marches != 5 {
-            row.push(format!("{marches} marches over the five ops"));
-        }
-        got.push(row);
-    }
-    let off: Vec<String> = got
-        .iter()
-        .zip(want)
-        .zip(poses)
-        .filter(|((g, w), _)| g.iter().map(String::as_str).ne(w.iter().copied()))
-        .map(|((g, _), (beta, spin))| format!("β {beta}, spin {spin}: {g:?}"))
-        .collect();
-    assert!(off.is_empty(), "at ε {eps:e}:\n{}", off.join("\n"));
-}
-
-/// **The steeper tilt's union is the half donut and what of the rod is
-/// outside it**, at both spins and at every ε row: its volume is the half
-/// donut's by Pappus and the rod's part outside read line by line
-/// ([`donut_lines`], which reads no body), its probes those of
-/// [`the_rod_short_of_the_inner_equator_answers_every_op`] and one in the
-/// rod past the inner equator, in the hole. The interior-loop guard clears
-/// the torus wall against the rod's by the two faces, whose surfaces'
-/// section it does not read.
-#[test]
-fn the_steeper_tilts_union_builds_to_its_volume() {
-    let h = half_donut();
+/// `r` answered a body valid at tier 3 whose volume is `want` to within the
+/// lane's slack and `off`, and in which each of `probes` lies as it says.
+fn holds(
+    at: &str,
+    r: Result<BooleanResult<f64>, BooleanError>,
+    (want, off): (f64, f64),
+    probes: &[(Point3<f64>, bool)],
+) {
     let tol = Tol::witness();
-    let axis = |t: f64| Point3::new(1.8, 0.0, 0.0) + dir(STEEP_TILT) * t;
+    let r = r.unwrap_or_else(|e| panic!("{at}: {e:?}"));
+    let b = r.body().unwrap_or_else(|| panic!("{at}: empty"));
+    assert_eq!(
+        topo::validate_geometric(&b.body, tol),
+        Ok(()),
+        "{at}: tier 3"
+    );
+    let m = topo::mass_properties(&b.body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("the volume integrates")
+        .enclosure;
+    assert!(
+        (m.volume - want).abs() <= volume_slack(&m, want) + off,
+        "{at}: volume {} against {want}",
+        m.volume
+    );
+    for &(q, inside) in probes {
+        assert_eq!(in_solid(&b.body, q), Some(inside), "{at}, {q:?}");
+    }
+}
+
+/// **A rod past the inner equator builds under every op** at `spins`: each
+/// volume is the closed forms' and the rod's part outside the half donut,
+/// read line by line ([`donut_lines`], which reads no body), and each probe
+/// lies as the two operands hold it. No loop of the torus wall and the
+/// rod's lies inside both, which the interior-loop guard reads on the two
+/// faces, whose surfaces' section it refuses to read.
+fn past_the_inner_equator(beta: f64, spins: &[f64]) {
+    use core::f64::consts::PI;
+    let h = half_donut();
+    let axis = |t: f64| Point3::new(1.8, 0.0, 0.0) + dir(beta) * t;
     let donut = donut_lines::Donut {
         major: 2.0,
         minor: 0.5,
         half: true,
     };
-    let line = (axis(0.0), dir(STEEP_TILT), (-0.3, 1.4));
-    let want = donut.volume() + donut.rod_outside(line, 0.15);
-    for spin in [0.0, FRAC_PI_2] {
-        let at = format!("h ∪ c at β {STEEP_TILT}, spin {spin}, ε {:e}", tol.eps());
-        let c = rod(STEEP_TILT, spin);
-        let r = topo::union(&h, &c, tol).unwrap_or_else(|e| panic!("{at}: {e:?}"));
-        let b = r.body().unwrap_or_else(|| panic!("{at}: empty"));
-        assert_eq!(topo::validate_geometric(&b.body, tol), Ok(()), "{at}");
-        let m = topo::mass_properties(&b.body, tol, topo::test_support::pinned_resolution(tol))
-            .expect("the volume integrates")
-            .enclosure;
-        assert!(
-            (m.volume - want).abs() <= volume_slack(&m, want) + donut_lines::OFF,
-            "{at}: volume {} against the lines' {want}",
-            m.volume
-        );
-        for (q, inside) in [
-            (axis(-0.15), true),
-            (axis(0.3), true),
-            (axis(1.3), true),
-            (Point3::new(-2.0, 0.0, -0.1), true),
-            (Point3::new(1.3, 0.0, -0.3), false),
-        ] {
-            assert_eq!(in_solid(&b.body, q), Some(inside), "{at}, {q:?}");
+    let (vh, vc) = (PI * PI / 2.0, PI * 0.15 * 0.15 * 1.7);
+    let out = donut.rod_outside((axis(0.0), dir(beta), (-0.3, 1.4)), 0.15);
+    let probes = [
+        axis(-0.15),
+        axis(0.3),
+        axis(1.3),
+        Point3::new(-2.0, 0.0, -0.1),
+        Point3::new(1.3, 0.0, -0.3),
+    ];
+    for &spin in spins {
+        let c = rod(beta, spin);
+        let held = probes.map(|q| {
+            let of = |b| in_solid(b, q).expect("an operand answers");
+            (of(&h), of(&c))
+        });
+        for (op, rod_first, what, r) in every_op(&h, &c) {
+            let want = match (op, rod_first) {
+                (Op::Union, _) => vh + out,
+                (Op::Intersect, _) => vc - out,
+                (Op::Subtract, false) => vh - (vc - out),
+                (Op::Subtract, true) => out,
+            };
+            let inside = held.map(|(h, c)| match (op, rod_first) {
+                (Op::Union, _) => h || c,
+                (Op::Intersect, _) => h && c,
+                (Op::Subtract, false) => h && !c,
+                (Op::Subtract, true) => c && !h,
+            });
+            let probes: Vec<_> = probes.into_iter().zip(inside).collect();
+            let at = format!("{what} at β {beta}, spin {spin}");
+            holds(&at, r, (want, donut_lines::OFF), &probes);
         }
     }
+}
+
+#[test]
+fn a_rod_whose_seam_crosses_the_lens_builds_under_every_op() {
+    past_the_inner_equator(0.5, &[0.0, 0.5, 1.0]);
+}
+
+#[test]
+fn a_steeper_rod_builds_under_every_op() {
+    past_the_inner_equator(0.6, &[0.0, FRAC_PI_2]);
+}
+
+#[test]
+fn the_steepest_rod_builds_under_every_op() {
+    past_the_inner_equator(0.7, &[0.0, FRAC_PI_2]);
 }
 
 /// **The lens is real.** At the rod axis's closest approach to the

@@ -433,8 +433,10 @@ fn a_patch_holds_its_face_and_stands_on_the_surface() {
 /// **A patch whose rounding the band does not hold declines**: two faces
 /// metres apart, which clear, read again where a coordinate's rounding is
 /// past ε. They stand far from the origin on a turned frame, or on a
-/// cylinder of a large radius. Red without the charge against ε
-/// ([`super::PATCH_OFF`]), where each still clears.
+/// cylinder of a large radius. The large radius is red without the charge
+/// against ε ([`super::PATCH_OFF`]): there the patch stands off by little
+/// over ε, and no other check declines. Far off, the partner's ends are
+/// read as loosely and decline of themselves ([`super::PAST_AN_END`]).
 #[test]
 fn a_patch_the_band_does_not_hold_declines() {
     let eps = band().zero_width().get();
@@ -463,12 +465,12 @@ fn a_patch_the_band_does_not_hold_declines() {
     };
     // Where one step of a coordinate is `steps` of ε.
     let at = |steps: f64| steps * eps / f64::EPSILON;
-    for (what, pair) in [
-        ("far off", &far as &dyn Fn(f64) -> (Face, Face)),
-        ("a large radius", &large),
+    for (what, pair, steps) in [
+        ("far off", &far as &dyn Fn(f64) -> (Face, Face), 4.0),
+        ("a large radius", &large, 0.1),
     ] {
         let near = pair(at(1e-3));
-        let past = pair(at(4.0));
+        let past = pair(at(steps));
         assert!(cleared(&near.0, &near.1), "{what}, the band holds it");
         for f in [&past.0, &past.1] {
             let patch = Patch::of(&f.surface, &f.read().chart, band()).expect("it reads");
