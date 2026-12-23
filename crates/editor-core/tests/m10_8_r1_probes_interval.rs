@@ -132,7 +132,7 @@ fn documents(tol: Tol) -> Vec<(&'static str, ProfileDoc)> {
 /// A warm-up replay precedes the table because the shape report
 /// attributes decisions made outside any predicate scope to the LAST
 /// predicate name set on the thread (the unit's table shows this as the
-/// `assert_bound` / `witness_at_mid_parameter` 9-count shift).
+/// `AssertionRead::Bound` / `witness_at_mid_parameter` 9-count shift).
 ///
 /// EVIDENCE-ONLY.
 #[test]

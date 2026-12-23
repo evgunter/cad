@@ -4,6 +4,8 @@ kind: issue
 title: circle_lane_rows' projected-envelope fuzz draws a cone section tilted past the opening and panics in its own fixture
 status: open
 opened: 2026-11-20
+priority: P4
+cost: E
 ---
 
 
