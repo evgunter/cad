@@ -1838,7 +1838,7 @@ impl ViewerBehavior<'_> {
         // Before any field is drawn: text typed under another draft is
         // never shown or committed on this one's rows.
         self.drafts.sync_placement_door(tool.editing());
-        self.drafts.retain_placement_offsets(tool.rows());
+        self.drafts.retain_placement_offsets(&tool);
         let mut edited = tool.clone();
         // What it is doing changes as it is used: a hold block of its own.
         super::hold::block(ui, "tool_prompt", |ui| {

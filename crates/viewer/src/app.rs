@@ -11915,6 +11915,7 @@ mod properties_pane_tests {
         let name = pncad::select::all_faces(ev, copy)
             .into_iter()
             .find(|name| {
+                // standing-read: admitted — a test names a flat face
                 pncad::select::face_carrier_kind(ev, copy, name)
                     .is_ok_and(|kind| kind == pncad::geom::SurfaceKind::Plane)
             })
@@ -17074,6 +17075,82 @@ mod properties_pane_tests {
                 mated.step(0.1, vec![Mated::button(other, false)]);
                 mated.driven.quiet();
                 assert_eq!(mated.editor().active(), Some(1));
+            }
+
+            /// **An offer raised by a new row's offset is that row's once it
+            /// lands**, and the landing names it anew.
+            ///
+            /// *Red if* the offer is held under the key the row had while
+            /// it was new.
+            #[test]
+            fn an_offset_offer_follows_its_row_through_a_landing() {
+                let mut mated = Mated::new();
+                mated.click(REMOVE_CONSTRAINT, 0);
+                mated.driven.quiet();
+                mated.click("add a mate", 0);
+                let offset = mated.at("offset = ", 0);
+                let at = egui::pos2(offset.right() + 5.0, offset.center().y);
+                mated.driven.click_at(at);
+                mated
+                    .driven
+                    .frame(vec![egui::Event::Text("gap".to_owned())]);
+                mated.click("mate 1", 0);
+                mated.driven.quiet();
+                for pick in [mated.cap(1, CapEnd::Start), mated.cap(0, CapEnd::End)] {
+                    mated.driven.click_through(vec![pick]);
+                }
+                mated.driven.quiet();
+                assert_eq!(mated.bundle_mates(), 1, "premise: it landed");
+                mated.click(crate::pane::properties::NEW_VARIABLE_COMMIT, 0);
+                mated.driven.quiet();
+                let runs = mated.runs();
+                assert!(
+                    runs.iter().any(|run| run.starts_with("offset = gap = ")),
+                    "{runs:?}"
+                );
+            }
+
+            /// **Text an offset refused stands through a landing**: of
+            /// another change, and of its own new row, which the landing
+            /// names anew.
+            ///
+            /// *Red if* the landing's reload drops it, or it is held under
+            /// the key the row had while it was new.
+            #[test]
+            fn refused_offset_text_outlives_a_landing() {
+                fn refuse(mated: &mut Mated) {
+                    let offset = mated.at("offset = ", 0);
+                    let at = egui::pos2(offset.right() + 5.0, offset.center().y);
+                    mated.driven.click_at(at);
+                    let text = egui::Event::Text("5 deg".to_owned());
+                    mated.driven.frame(vec![text]);
+                    mated.click("add a mate", 0);
+                    mated.driven.quiet();
+                    let runs = mated.runs();
+                    assert!(runs.iter().any(|run| run == "5 deg"), "premise: {runs:?}");
+                }
+                let mut mated = Mated::new();
+                refuse(&mut mated);
+                mated.click("flush", 0);
+                mated.driven.quiet();
+                assert!(mated.editor().closing_loses().is_none(), "it landed");
+                let runs = mated.runs();
+                assert!(runs.iter().any(|run| run == "5 deg"), "{runs:?}");
+
+                let mut mated = Mated::new();
+                mated.click(REMOVE_CONSTRAINT, 0);
+                mated.driven.quiet();
+                assert_eq!(mated.bundle_mates(), 0, "premise: it is gone");
+                mated.click("add a mate", 0);
+                refuse(&mut mated);
+                mated.click("mate 1", 0);
+                for pick in [mated.cap(1, CapEnd::Start), mated.cap(0, CapEnd::End)] {
+                    mated.driven.click_through(vec![pick]);
+                }
+                mated.driven.quiet();
+                assert_eq!(mated.bundle_mates(), 1, "it landed");
+                let runs = mated.runs();
+                assert!(runs.iter().any(|run| run == "5 deg"), "{runs:?}");
             }
 
             /// **Changing a resting plane mate to a direction** says how the

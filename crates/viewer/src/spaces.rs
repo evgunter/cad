@@ -161,9 +161,12 @@ impl Stands {
         if self.space == VarId::WORLD {
             return self.within();
         }
-        let owner = doc
-            .operation_of(self.space)
-            .map(|node| first_placed(doc, &doc.spaces(), self.space).unwrap_or(node));
+        let owner = doc.operation_of(self.space).map(|node| {
+            let made = matches!(doc.node(node), Some(Node::Space));
+            made.then(|| first_placed(doc, &doc.spaces(), self.space))
+                .flatten()
+                .unwrap_or(node)
+        });
         let mut said = if owner == Some(node) {
             let mut said = Sentence::from("in its own space");
             said.append(NOT_IN_THE_WORLD.into());

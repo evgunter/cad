@@ -2648,14 +2648,12 @@ impl Drafts {
         });
     }
 
-    /// **Drop what is held for an offset no row of `rows` draws**: its row
+    /// **Drop what is held for an offset no row of `tool` draws**: its row
     /// removed, or of a kind that stands off by nothing. A row that landed
     /// since keeps its own.
-    pub(crate) fn retain_placement_offsets(&mut self, rows: &[crate::placement::MateRow]) {
-        for row in rows {
-            let Some(new) = row.landed_from() else {
-                continue;
-            };
+    pub(crate) fn retain_placement_offsets(&mut self, tool: &crate::placement::PlacementEditor) {
+        let rows = tool.rows();
+        for &(was, now) in tool.landed_as() {
             let held = &mut self.placement_fields;
             let fields = held.refused.iter_mut().map(|(field, _)| field);
             let dragged = held.dragged.iter_mut().map(|(field, _)| field);
@@ -2669,8 +2667,8 @@ impl Drafts {
                     EntryField::Slot { .. } | EntryField::Variable(_) => None,
                 });
             for field in fields.chain(dragged).chain(asked) {
-                if *field == PlacementField::Offset(new) {
-                    *field = PlacementField::Offset(row.key());
+                if *field == PlacementField::Offset(was) {
+                    *field = PlacementField::Offset(now);
                 }
             }
         }
