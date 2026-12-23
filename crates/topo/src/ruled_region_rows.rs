@@ -1658,8 +1658,11 @@ fn a_touch_read_in_band_is_none_where_it_stands_off_the_leg() {
 /// a rim. A ruling that meets the rim first, a millimetre or more before
 /// it, reads the rim's side; one that meets the spline first is in band
 /// on the spline's own row, the rim beyond it or not; and so is one whose
-/// rim stands within the spline's reach of it. Mutants: an unread meeting
-/// refused before the closest is asked; an unread one dropped.
+/// rim stands within the spline's reach of it, at its place or half the
+/// reach short of it, and one that starts half the reach short of it, a rim
+/// ahead of both. Mutants: an unread meeting refused before the closest is
+/// asked; an unread one dropped; one offered at its place without its
+/// reach; one the start straddles passed over.
 #[test]
 fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
     for (spline, row) in [
@@ -1700,8 +1703,25 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
         assert!(in_band(&alone), "{row}, alone: {alone:?}");
         let beyond = reads(&[(1.0, true)], 0.3);
         assert!(in_band(&beyond), "{row}, the rim beyond: {beyond:?}");
-        let within = reads(&[(0.8, true)], 0.3);
-        assert!(in_band(&within), "{row}, the rim within reach: {within:?}");
+        let half = {
+            let region = cylinder(vec![spline.clone()]);
+            let leg = region
+                .ruling(foot(&region, wall(0.0, 0.3)), true, true)
+                .expect("the leg builds");
+            let (landings, unread) =
+                crate::region::meetings(&region, &spline, &leg, b()).expect("the edge reads");
+            let ([], [meeting]) = (&landings[..], &unread[..]) else {
+                panic!("{row}, one unread meeting: {landings:?} {unread:?}")
+            };
+            0.5 * meeting.at.1.expect("a reach")
+        };
+        assert!(half > 10.0 * b().zero(), "{row}, half the reach: {half:e}");
+        for z in [0.8, 0.8 - half] {
+            let within = reads(&[(z, true)], 0.3);
+            assert!(in_band(&within), "{row}, the rim at {z}: {within:?}");
+        }
+        let straddled = reads(&[(1.0, true)], 0.8 - half);
+        assert!(in_band(&straddled), "{row}, the start: {straddled:?}");
     }
 }
 

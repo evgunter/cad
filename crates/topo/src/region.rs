@@ -302,7 +302,7 @@ pub(crate) type Landing<T> = (
 /// path's closest crossing ([`Along`]).
 #[derive(Debug)]
 pub(crate) struct UnreadMeeting<T: geom_core::Real> {
-    at: (Point3<T::Value>, Option<T::Value>),
+    pub(crate) at: (Point3<T::Value>, Option<T::Value>),
     fault: Fault,
 }
 
