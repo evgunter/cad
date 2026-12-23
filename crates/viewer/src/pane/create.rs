@@ -153,7 +153,7 @@ fn halves_drawn(
             // One button per half the KERNEL has, in its order: the row
             // offers the vocabulary, never a copy of it.
             for half in SplitHalf::ALL {
-                if ui.button(split_half_label(half)).clicked() {
+                if crate::widgets::clicked_away(&ui.button(split_half_label(half))) {
                     chosen = Some((i, half));
                 }
             }
@@ -267,7 +267,7 @@ fn members_drawn(
             ui.label(format!("{called}: read member"));
             if members.len() <= MEMBER_BUTTONS {
                 for at in &members {
-                    if ui.button(crate::seats::member_said(at)).clicked() {
+                    if crate::widgets::clicked_away(&ui.button(crate::seats::member_said(at))) {
                         chosen = Some((pick, Some(at.clone())));
                     }
                 }
@@ -278,14 +278,14 @@ fn members_drawn(
                 ui.data_mut(|d| d.insert_temp(id, position));
                 ui.label(format!("of {}", members.len()));
                 if let Some(at) = members.get(position)
-                    && ui
-                        .button(format!("read {}", crate::seats::member_said(at)))
-                        .clicked()
+                    && crate::widgets::clicked_away(
+                        &ui.button(format!("read {}", crate::seats::member_said(at))),
+                    )
                 {
                     chosen = Some((pick, Some(at.clone())));
                 }
             }
-            if widens && ui.button(EVERY_MEMBER).clicked() {
+            if widens && crate::widgets::clicked_away(&ui.button(EVERY_MEMBER)) {
                 chosen = Some((pick, None));
             }
         });
@@ -2887,7 +2887,7 @@ impl ViewerBehavior<'_> {
                         && let Some(datum) = datum
                         && picked.is_none()
                     {
-                        if ui.button(USE_THE_PICKED_DATUM).clicked() {
+                        if crate::widgets::clicked_away(&ui.button(USE_THE_PICKED_DATUM)) {
                             tool.latch_datum(datum, doc);
                         }
                     } else if ui

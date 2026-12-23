@@ -1843,11 +1843,8 @@ impl ViewerBehavior<'_> {
                         self.open_name_field(ui.ctx(), node, slot, offer.var, true);
                     }
                 }
-                if ui
-                    .button(KEEP_SEPARATE)
-                    .on_hover_text(DECLINE_HOVER)
-                    .clicked()
-                {
+                let keep = ui.button(KEEP_SEPARATE).on_hover_text(DECLINE_HOVER);
+                if crate::widgets::clicked_away(&keep) {
                     self.ops.push(SessionOp::DeclineOffer { node, slot });
                 }
             });

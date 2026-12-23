@@ -2004,10 +2004,10 @@ pub(crate) const DISCARD: &str = "Discard pending changes";
 /// clicked.
 pub(crate) fn discard_control(ui: &mut egui::Ui, pending: bool) -> bool {
     pending
-        && ui
-            .button(DISCARD)
-            .on_hover_text("drop the pending changes and show it as the document has it")
-            .clicked()
+        && crate::widgets::clicked_away(
+            &ui.button(DISCARD)
+                .on_hover_text("drop the pending changes and show it as the document has it"),
+        )
 }
 
 #[cfg(test)]
