@@ -27,8 +27,26 @@ falling span (`walk.rs`, `falls`), and `Curve3::foot_within` sorts the two;
 the side of an end (`curve_pair_span_end_side`) looks to be read as if
 they rise.
 
-**Not known:** whether any caller makes a falling span of a line. None was
-found, and none was ruled out.
+## Whether a caller makes one (2026-12-23, by reading)
+
+**None found among the callers of `curve_pair::meet`.** Looked for: every
+`meet(` and `meet_unlogged(` in `crates/` outside tests, and where each of
+its two spans gets its parameters.
+
+| caller | its spans |
+|---|---|
+| `geom-brep` `curve_face.rs` (`boundary`), from `topo`'s `face_boundary.rs` | the edges are stored; the swept span is its caller's, and those callers were not all traced |
+| `topo` `census.rs`, `census/curved.rs`, `splitting/section_loops.rs`, `boolean/reduce.rs`, `boolean/slit.rs` | stored edges, or a chord over `(0, length)` |
+| `boolean/reduce.rs` `locus_window` | a period, or a cover's range low to high |
+| `topo` `ring_path.rs` | a chord over `(0, length)`, or an arc from zero or sorted; the import's split arcs were not traced further |
+| `sweep` `loft/stacking.rs` | an edge spec's interval before it is stored |
+| `step-import` `knot_split.rs`, `normalize/singularity.rs` | a line over `(0, chord)` or sorted; an edge spec, which `build.rs` refuses where `t1 <= t0` on a spline |
+
+A stored edge cannot fall: check 2 refuses an interval that does not run
+forward (`geom-brep` `certify.rs`, `CertifyError::IntervalNotForward`).
+
+**Not looked at:** the callers that ask `Span` alone (`contact`, `place`,
+`cross`) and never `meet`.
 
 ## Owed
 
