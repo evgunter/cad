@@ -57,8 +57,7 @@ a fact about the chain, and it is wrong.
 
 ## What answers it
 
-The upstream quantity that goes to NaN, named:
-`memories/refusal-text-is-not-cause.md` applies, so the wedge
+The upstream quantity that goes to NaN, named: the wedge
 predicate's message is where the branch was refused and not where the
 poison was minted. Answered by execution in "What Phase 1 found" below.
 The pin's cylinder gradient (`geom_brep::implicit_gradient`, `w / radius`,
