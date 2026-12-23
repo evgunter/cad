@@ -1413,7 +1413,9 @@ impl StepRow {
 /// own transition table ([`sketch::admits_at`]) and, for an arc spec,
 /// off its dispatcher's forms — both projected from the declarations
 /// the replay runs, so the editor keeps no copy of the lattice. A verb
-/// picked lands in the first arc form its row takes.
+/// picked lands in the first arc form its row takes; one that takes the
+/// place of another verb keeps the numbers both have, in that verb's
+/// form where the row takes it.
 ///
 /// Rows shown as written ([`StepRow::Written`]) keep their handle. The
 /// tip after one is the evaluation's, so a row past one has no tip

@@ -155,9 +155,10 @@ mod driven {
         for _ in 0..4 {
             press_again(&mut d, at);
         }
+        // The picture's labels, since the later loops are below the fold.
         assert!(
-            d.shows("5 loop(s), drawn in the viewport") || count(&d, "circle") == 4,
-            "{}",
+            d.shows("loop 4") && !d.shows("loop 5"),
+            "five loops: {}",
             d.dump()
         );
         assert_eq!(d.find(ADD_CIRCLE, 0).expect("the button"), at);
