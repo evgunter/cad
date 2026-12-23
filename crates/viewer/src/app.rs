@@ -15871,14 +15871,30 @@ mod properties_pane_tests {
 
     const RV_BUTTON: &str = "replace mates 1 and 2 with one frame mate";
 
-    /// **A change the history would refuse gets no button, and is held
-    /// with its reason, not tried again every frame**: the pattern's
-    /// member (`work/doctail/a-mate-on-a-pattern-member-cannot-be-struck.md`).
+    /// The kinds of the mates `copy` holds in the document.
+    fn rv_kinds(driven: &Driven, copy: RecipeNodeId) -> Vec<pncad::document::VarKind> {
+        crate::placement::PlacementEditor::edit(driven.app.session.committed_doc(), copy)
+            .expect("a placement")
+            .rows()
+            .iter()
+            .map(crate::placement::MateRow::kind)
+            .collect()
+    }
+
+    /// **A mate on a pattern's member comes off as any other does**: by the
+    /// offer, which puts one frame mate in the place of two, and by
+    /// `remove`, which lets the mate it was refused over land. Red if there
+    /// is no button, or the draft is held.
     #[test]
-    fn rv_a_press_refused_where_it_lands_says_why_and_stops() {
-        let (mut driven, _) = rv_refused_tubes(true);
-        assert!(driven.each(RV_BUTTON).is_empty(), "no press would land");
-        // The landed mate taken off, which the history refuses.
+    fn rv_a_mate_on_a_patterns_member_comes_off() {
+        use pncad::document::VarKind;
+        let (mut driven, copy) = rv_refused_tubes(true);
+        driven.click(RV_BUTTON);
+        let _ = driven.quiet();
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Frame]);
+
+        let (mut driven, copy) = rv_refused_tubes(true);
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Axis], "the premise");
         let remove = driven.each(crate::pane::properties::REMOVE_CONSTRAINT)[0];
         driven.click_at(remove);
         let mut frames = Vec::new();
@@ -15889,8 +15905,9 @@ mod properties_pane_tests {
         }
         let _ = driven.quiet();
         let tool = driven.app.tools.placement().expect("open");
-        assert!(tool.pending().is_some(), "the draft says it is held");
-        assert!(!frames[5], "and is not landing for ever: {frames:?}");
+        assert!(tool.pending().is_none(), "held: {:?}", tool.pending());
+        assert!(!frames[5], "it is not landing for ever: {frames:?}");
+        assert_eq!(rv_kinds(&driven, copy), [VarKind::Plane]);
     }
 
     /// **The button stays through a drag, and the control under it stays

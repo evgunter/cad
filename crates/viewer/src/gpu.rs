@@ -2215,7 +2215,8 @@ fn fs_edge(in: EdgeOut) -> @location(0) vec4<f32> {
     }
     let lane = in.mark & {{EDGE_LANE_MASK}}u;
     // A hollow lane's middle is the body's colour in full shade, over
-    // whatever lies under it, and a dashed one leaves the gap after each dash undrawn.
+    // whatever lies under it, and a dashed one leaves the gap after each
+    // dash undrawn.
     let cut = uniforms.edge_lanes[lane].z;
     let dot = (in.mark & {{EDGE_FLAG_DOT}}u) != 0u;
     // How far from the middle, as a share of the half width.
