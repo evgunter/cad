@@ -2,10 +2,11 @@
 id: the-contact-readers-crossing-margins-take-the-contradiction-instrument-from-seconds-to-half-an-hour
 kind: issue
 title: Since the whole-edge contact reader (PR 9514) the contradiction instrument spends half an hour on documents it read in seconds, and its corpus row is killed at the nightly's 30-minute end
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P1
 cost: M
+branch: embedsmooth/contact-asks-the-tier-once
 ---
 
 Found by GREEN lane D on 2026-12-22, sorting nightlies 50735113468 and 50980679397.

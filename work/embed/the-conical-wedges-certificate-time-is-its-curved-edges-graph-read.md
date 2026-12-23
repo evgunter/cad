@@ -50,7 +50,7 @@ under `graph_read` were not timed. `plane_curve` re-derives a plane
 face's curved edge's chart pcurve (`geom_brep::chart_pcurve_over`) on
 each call, 732 times in the ask, which is a face fact too.
 
-Half of this ask's `present` calls repeat a cell already presented
-(`a-cells-presentation-is-read-again-for-every-pair-it-joins`), so a
-presentation memo would take about half of it; the per-call cost is
-this row.
+Half of this ask's `present` calls repeated a cell already presented.
+The walk keeps presentations since
+`a-cells-presentation-is-read-again-for-every-pair-it-joins` closed,
+which takes that half; the per-call cost is this row.

@@ -279,7 +279,7 @@ fn the_filleted_dome_matches_its_closed_form_volume_with_no_quadrature_pad() {
     )
     .unwrap();
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
