@@ -1760,17 +1760,9 @@ fn cylinder_anchor<T: Decide>(loops: &[&[LoopEdge<T>]]) -> Result<FaceAnchor<T>,
 /// v_a)·(Δu − Δsin u)`, `Δu` the rim's signed turn, `Δsin u` the change
 /// of `sin u` between its ends and `v − v_a` its level less the anchor's
 /// ([`ChartRim::rise`]); a ruling has no `du` and adds nothing, and the
-/// loops' zero total winding makes the sum free of the anchor's level. A
-/// rim wholly on the anchor's side of the axis (both its ends in front
-/// of it, its turn under a half) reads `Δu − Δsin u` as `g(u₁) − g(u₀)`,
-/// `g(t) = t − sin t` ([`Real::less_sin`], its series near zero), its
-/// ends' azimuths from `e` read inside a quarter turn of it, so far from
-/// any branch of the angle; there the two would cancel to the cube of the
-/// turn. Any other rim reads `Δu − Δsin u` as it stands, `sin u` read off
-/// its ends' arms ([`closure::turn_arms`]) with no angle formed, and there
-/// nothing cancels: the rim turns past a quarter of `e`, or by a half.
-/// Read the other way, a rim reads its exact negative. The second term
-/// reads `d` error-free at `f64` ([`Real::axis_foot`]): the anchor stands
+/// loops' zero total winding makes the sum free of the anchor's level.
+/// [`turn_less_sine`] reads `Δu − Δsin u` to its own digits. The second
+/// term reads `d` error-free at `f64` ([`Real::axis_foot`]): the anchor stands
 /// within the vertices' rounding of the wall, and `d` is read to its own
 /// digits wherever the axis origin lies. An enclosure reads `d` through
 /// the plain foot, since the anchor it reads is no stated point
@@ -1814,20 +1806,10 @@ fn cylinder_shape<T: Decide>(
         pick(fallback.z, radial.z),
     );
     let along = pick(va.dot(fallback) / fallback.norm(), va.dot(radial) / rho);
-    // Each rim's `Δu − Δsin u`, in its traversal: off its ends' arms
-    // about `e` (`cos u`, `sin u` times the arms' lengths).
+    // Each rim's `Δu − Δsin u`, in its traversal ([`turn_less_sine`]).
     let curvature = rims.iter().fold(T::zero(), |sum, rim| {
-        let (c0, s0) = turn_arms(axis, from, rim.start - rim.centre);
-        let (c1, s1) = turn_arms(axis, from, rim.end - rim.centre);
-        let sin = |c: T, s: T| s / (c.powi(2) + s.powi(2)).sqrt();
-        // Wholly on the anchor's side: both ends in front, under a half
-        // turn between them, so the rim runs the short way between two
-        // azimuths inside a quarter turn of `e`.
-        let front = c0.min(c1).min(T::pi() - rim.du.abs());
-        // atan2: turn — each end arm's angle from `e`, atan2(cross, dot)
-        let ahead = s1.atan2(c1).less_sin() - s0.atan2(c0).less_sin();
-        let past = rim.du - (sin(c1, s1) - sin(c0, s0));
-        sum - rim.rise * front.select_le_zero(past, ahead)
+        let arms = (rim.start - rim.centre, rim.end - rim.centre);
+        sum - rim.rise * turn_less_sine(axis, from, arms, rim.du)
     });
     let far = radius.powi(2) * curvature - foot.offset * along;
     // An anchor within half the radius of the axis (a wall spanning
@@ -6417,9 +6399,9 @@ struct ApexJump<T: Real> {
 /// own `t`, decided at the exact-order band) are one step over the span
 /// they assemble ([`loop_runs`]), so a split edge reads as the edge it
 /// was, bit for bit. The rejoin is for that stability alone: the Green
-/// form is linear in each step's `Δu` and `Δv` and takes no `sin`/`cos`
-/// of a span, so pieces left apart sum to the same integral, and
-/// nothing here is refused or re-decided.
+/// form is additive along a rim and along a meridian, so pieces left
+/// apart sum to the same integral, and nothing here is refused or
+/// re-decided.
 fn fold_torus_pieces<T: Decide>(pieces: Vec<TorusPiece<'_, T>>, minor: T) -> Vec<TorusStep<T>> {
     let joins = |a: &TorusPiece<'_, T>, b: &TorusPiece<'_, T>| {
         let (ea, eb) = (a.edge, b.edge);

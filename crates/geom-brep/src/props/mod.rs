@@ -33,19 +33,22 @@
 //!   to its vertex's stored point by a straight segment — with exact
 //!   per-carrier closed forms ([line and circular-arc][mod@self#boundary-closed-forms]),
 //!   summed about a point near the face: a plane's about the least corner
-//!   of its vertices' box, a cylinder's about its anchor's lever, the
-//!   other curved kinds' about their surface's datum. It is
+//!   of its vertices' box, a cylinder's and a torus's about their anchor's
+//!   lever, the other curved kinds' about their surface's datum. It is
 //!   automatically signed by the stored loop orientation (outward CCW,
 //!   D1), so no orientation data is needed for this term.
 //! - `∮_f (p − a)·n dA` is the **shape term**. A plane's is minus the
 //!   anchor's offset from its record times the projected area
 //!   ([`planar_face`]). A cylinder's is read at its anchor: the curvature
-//!   term and the anchor's offset term (`curved::cylinder_shape`). The
+//!   term and the anchor's offset term (`curved::cylinder_shape`). A
+//!   torus's is read loop by loop, each about a point of the torus beside
+//!   one of its own: the curvature term there and that point's offset
+//!   from the anchor (`curved::torus_loop`). The
 //!   other curved kinds' are read against their surface's datum,
-//!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`, with `c_f` the cone's apex,
-//!   or the sphere's or torus's centre: `s_f·K_f` against the chart
-//!   normal, 0 for cones (generators through the apex), `radius·Area_f`
-//!   for spheres, and an elementary trig form for tori.
+//!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`, with `c_f` the cone's apex
+//!   or the sphere's centre: `s_f·K_f` against the chart
+//!   normal, 0 for cones (generators through the apex) and `radius·Area_f`
+//!   for spheres.
 //!   `s_f = ±1` records whether the face's outward normal is the chart
 //!   normal or its negation, recovered from stored boundary data
 //!   (below).
