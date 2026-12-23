@@ -1449,3 +1449,7 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 23:19Z **PR 10248 is ready**, frozen at 49cdf94b33: M, one full review, drawn now and run on this machine after 10239's or as a slot frees. No verdict changed; one count of results holding tier 3′ improves. **PR 10218's numbers stand** after the rerun from a clean target; its two reviews (H) still wait for PR 10165 to merge.
 
 2026-12-23 23:20Z Check-in: PR 10165 and PR 10210 are in their last runs before one push each; PR 10100 waits for its build here and its hosted run; reviews of 10229 (R1), 10234 (both), 10222 (R1), 10233 and 10236 are running. Nothing is stuck but the two sessions without a container. Next check-in 00:15Z.
+
+2026-12-23 23:24Z **Spline cusp, unit 2 (a crease that closes at one vertex):** diagnosed; go, on PR 10222's branch, its own PR, **letter before any byte: H, two reviews**, after 10222 merges. PR 9191 stands: no gate on the crease's turn. What was missing: the depth counted a rate by its size, though one leaning with the bend concedes nothing. Counting only the adverse rate is the same quantity read exactly, so local; it holds only where every point is reached from the edge going into the face, which must be shown. Tier 3's tie at the vertex stays required. The test passes on the prototype at three ε. PR 10222's slow rows: 106 of 168 so far, none red.
+
+2026-12-23 23:24Z **PR 10100 builds on main 9d9e85326b8**, clippy clean; its hosted lint and topo are left.
