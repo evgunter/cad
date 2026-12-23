@@ -1558,7 +1558,7 @@ fn a_meeting_read_in_band_is_none_where_it_stands_off_the_leg() {
             matches!(
                 got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT)
+                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT.key())
             ),
             "to {end:?}: {got:?}"
         );
@@ -1592,7 +1592,7 @@ fn a_window_past_the_legs_end_is_off_it_only_where_its_reach_is() {
                     .expect("the leg builds");
                 leg.end = end.map(|place| crate::region::End {
                     place,
-                    row: RuledFaceRegion::<f64>::AT,
+                    row: RuledFaceRegion::<f64>::AT.key(),
                     open: false,
                 });
                 crate::region::landings(&region, &spline, &leg, b())
@@ -1646,7 +1646,7 @@ fn a_touch_read_in_band_is_none_where_it_stands_off_the_leg() {
             .expect("the leg builds");
         leg.end = end.map(|place| crate::region::End {
             place,
-            row: RuledFaceRegion::<f64>::AT,
+            row: RuledFaceRegion::<f64>::AT.key(),
             open: false,
         });
         crate::region::landings(&region, &spline, &leg, b())
@@ -1747,7 +1747,7 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
         let close = reads(&[(0.5, true), (0.5 + 5e-9, false)], 0.3);
         assert!(
             matches!(&close, Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0)),
+                if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0.key())),
             "{row}, two rims in band of each other: {close:?}"
         );
         let straddled = reads(&[(1.0, true)], 0.8 - half);
