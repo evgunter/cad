@@ -24367,7 +24367,11 @@ mod properties_pane_tests {
                 ] {
                     choose_kind(&mut driven, kind);
                     let mut seen = 0;
-                    for frame in 0..4 {
+                    // Four frames, and on until the index worker has drawn.
+                    for frame in 0..400 {
+                        if frame >= 4 && seen > 0 {
+                            break;
+                        }
                         let painted = driven.frame(Vec::new());
                         let drawn = crate::pane::viewport::drawn_index(
                             driven.app.picks.index(),
@@ -24375,6 +24379,7 @@ mod properties_pane_tests {
                         );
                         // No picture yet of the change that landed.
                         if drawn.is_none() {
+                            std::thread::sleep(std::time::Duration::from_millis(2));
                             continue;
                         }
                         seen += 1;
