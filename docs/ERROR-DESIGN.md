@@ -185,8 +185,10 @@ which is a rule of the kernel, held by a test.
   greatest relative width among those the first undecided node reads. If
   it reads none, no split can help, and the leaf refuses naming the
   node.
-- **A sliver is refused, never refined**: an enclosure wholly inside
-  `(ε, Kε)` stays there however small the leaf.
+- **A sliver is refused, never refined**, because no smaller leaf can
+  move it: an enclosure wholly inside `(ε, Kε)`. A margin that carries a
+  bound read off the leaf is one only where it is in that band at every
+  smaller bound too, since the bound shrinks with the leaf.
 - **A spent budget refuses**, naming the node it stopped on.
 
 **A reader that tries several sufficient readings owns its attempts.**
