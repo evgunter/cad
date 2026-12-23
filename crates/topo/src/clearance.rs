@@ -7535,6 +7535,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 .flatten();
             let Some(line) = pieces.lined.get(&ek).filter(|_| pieced.contains(&ek)) else {
                 out.edges.push(Rim {
+plane_image: injective::PlaneImage::default(),
                     pair_chart: pair_chart(plane_frame.as_ref(), curve.carrier(), (t0, t1)),
                     key: ek,
                     stated,
@@ -7627,6 +7628,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                         out_pieces.insert(
                             key,
                             Rim {
+plane_image: injective::PlaneImage::default(),
                                 // A piece's ends are read on its class's
                                 // lifted carrier, no stored-scalar row of
                                 // it: its chart ends are not read here.
@@ -7735,6 +7737,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                     curve: None,
                 };
                 out.edges.push(Rim {
+plane_image: injective::PlaneImage::default(),
                     // A slit's piece is read on its class's lifted carrier:
                     // its chart ends are not read here.
                     pair_chart: Default::default(),
