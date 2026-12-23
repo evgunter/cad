@@ -5,6 +5,8 @@ title: in the driver, a verb picked from the menu of a path row added with + lef
 status: closed
 opened: 2026-12-13
 closed: 2026-12-23
+pr: 10058
+branch: ux/typed-zero
 priority: P3
 cost: E
 ---

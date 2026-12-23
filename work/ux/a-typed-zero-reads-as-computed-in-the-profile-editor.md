@@ -5,6 +5,8 @@ title: a profile argument typed as 0 is the canonical zero, which the profile ed
 status: closed
 opened: 2026-12-13
 closed: 2026-12-23
+pr: 10058
+branch: ux/typed-zero
 priority: P3
 cost: C
 ---
