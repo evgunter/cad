@@ -1141,7 +1141,7 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
     use geom_core::Tol;
 
@@ -1192,5 +1192,84 @@ mod rows {
             .find(|f| !crate::edge_faces(&brick, edge).contains(f))
             .unwrap();
         assert!(facts.edge_run(off, edge).is_none());
+    }
+
+    /// **An edge along a face keeps its side through every door that carries
+    /// facts.** A fact stated by hand on a brick, an edge leaving a corner
+    /// against the face opposite it: turned, it is unchanged; mirrored, its
+    /// half-edge is the other of the same edge, which leaves the vertex on
+    /// the image's reversed loops, and the edge, the end it leaves by, the
+    /// face and the side are the same; grafted beside another brick, every
+    /// key is the graft's and the side the image of its side; absorbed into
+    /// the other's facts, it is still there. Red if any door drops the fact,
+    /// or turns its side or its end over.
+    #[test]
+    fn an_edge_along_a_face_keeps_its_side_through_every_carry() {
+        let tol = Tol::witness();
+        let brick = |x: f64| {
+            crate::test_support_fixtures::brick::<f64>((x, x + 1.0), (0.0, 1.0), (0.0, 1.0), tol)
+        };
+        let body = brick(0.0);
+        for (side, h) in body.half_edges() {
+            let (vertex, edge) = (h.start, h.edge);
+            let from_start = body.get_edge(edge).unwrap().he_plus == side;
+            let face = body
+                .faces()
+                .map(|(f, _)| f)
+                .find(|&f| !crate::edge_faces(&body, edge).contains(&f))
+                .unwrap();
+            for outward in [true, false] {
+                let mut facts = super::Tier3Facts::default();
+                facts.keep_edge_along(
+                    vertex,
+                    super::EdgeAlongFace {
+                        side,
+                        edge,
+                        from_start,
+                        face,
+                        outward,
+                    },
+                );
+                let read = |facts: &super::Tier3Facts<f64>, v| {
+                    let [f] = facts.edges_along(v) else {
+                        panic!("one fact kept: {:?}", facts.edges_along(v));
+                    };
+                    (f.side(), f.edge(), f.from_start(), f.face(), f.outward())
+                };
+                let z = geom_core::Vec3::unit_z();
+                let turn =
+                    geom_core::Affine3::rotation_about_axis(geom_core::Point3::origin(), z, 1.0);
+                let turned = facts.moved(&body, &turn, false).unwrap();
+                assert_eq!(
+                    read(&turned, vertex),
+                    (side, edge, from_start, face, outward)
+                );
+                let mirror = geom_core::linalg::frame::mirror_across_unit_plane(
+                    geom_core::Point3::origin(),
+                    geom_core::UnitVec3::squared(z),
+                );
+                let mirrored = facts.moved(&body, &mirror, true).unwrap();
+                let mate = crate::validate::mate(&body, side).unwrap();
+                assert_eq!(
+                    read(&mirrored, vertex),
+                    (mate, edge, from_start, face, outward)
+                );
+                let mut both = brick(5.0);
+                let keys = crate::instance::graft_disjoint_all_keyed(&mut both, &body).unwrap();
+                let grafted = facts.grafted_into(&body, &both, &keys);
+                let (v, e) = (keys.vertex(vertex).unwrap(), keys.edge(edge).unwrap());
+                let record = both.get_edge(e).unwrap();
+                let image = if from_start {
+                    record.he_plus
+                } else {
+                    record.he_minus
+                };
+                let want = (image, e, from_start, keys.face(face).unwrap(), outward);
+                assert_eq!(read(&grafted, v), want);
+                let mut held = super::Tier3Facts::default();
+                held.absorb(grafted);
+                assert_eq!(read(&held, v), want);
+            }
+        }
     }
 }

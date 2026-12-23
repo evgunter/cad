@@ -225,7 +225,6 @@ enum AtVertex<T: geom_core::Real> {
 /// [`along`]'s reading at the vertex, before the edge is read past it;
 /// `None` where the edge bounds the face, is along it outside the corner, or
 /// is not read.
-
 fn at_vertex<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     ties: &TieReads<'_, T>,
