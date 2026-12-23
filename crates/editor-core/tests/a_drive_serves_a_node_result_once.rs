@@ -10,6 +10,7 @@
 
 use std::sync::Arc;
 
+use crate::m10_8_r2_probes_interval::{pad_first_leg_by_angle, splitting_scale};
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::eval::testing::Store;
@@ -31,23 +32,17 @@ fn table() -> Arc<DriveMemo> {
 }
 
 /// A document whose replays close decisions on the retry ladder: R2's
-/// rounded pad with its first leg spelled as an angle, at `scale`, as
+/// rounded pad with its first leg spelled as an angle, as
 /// `a_nodes_result_at_the_symbolic_scalar_is_its_keys` spells it.
 ///
 /// Read at [`RETRY_TERMS`]: with the normal form in lowest terms
 /// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) nothing of
 /// the pad retries at the drive's default budget; at 64 terms its forms
-/// outgrow the budget. Since the tangent touch reads its fillet seams'
-/// identity over a box, the read door certifies the pad whole at its
-/// root box up to `3e6·ε`; at `1e7·ε` the three-leaf drive splits into
-/// two leaves and retries 15 decisions, and at `3e7·ε` it refuses
-/// (measured, the test profile). So the pad sits at the first scale that
-/// splits, a threshold: a change that lets the door certify it whole at
-/// `1e7·ε` turns the premise below red (`leaves > 1`), and the scale is
-/// re-cut.
-fn retrying(scale: f64, tol: Tol) -> Fixture {
+/// outgrow the budget. The pad sits at the scale a drive splits it from
+/// ([`splitting_scale`]).
+fn retrying(tol: Tol) -> Fixture {
     Fixture {
-        doc: crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0,
+        doc: pad_first_leg_by_angle(splitting_scale(tol), tol).0,
         terms: RETRY_TERMS,
     }
 }
@@ -144,7 +139,7 @@ fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
     let tol = Tol::witness();
     // The pad's leaves are the costliest here, so three of them.
     for (label, fixture, max_leaves) in [
-        ("retrying", retrying(1.0e7, tol), 3),
+        ("retrying", retrying(tol), 3),
         ("registering", at_default(registering(tol)), 8),
     ] {
         let doc = &fixture.doc;
@@ -830,7 +825,7 @@ fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
         5.0e-3,
     );
     for (label, fixture) in [
-        ("retrying", retrying(1.0e7, tol)),
+        ("retrying", retrying(tol)),
         ("registering", at_default(registering(tol))),
         ("notch", at_default(refusing().0)),
         ("row", at_default(row)),

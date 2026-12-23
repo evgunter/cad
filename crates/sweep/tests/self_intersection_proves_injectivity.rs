@@ -687,12 +687,16 @@ fn the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_ba
 /// **A revolved ball holds**: a half disc revolved a full turn about
 /// its diameter is one sphere face, its one meridian walked out and
 /// back, and it holds at both scalars. Cut into two lunes sharing their
-/// two meridians and both poles, each lune is read in its own half turn
-/// and the pair splits there, so the body holds only after it splits.
-/// Red if the lunes hold without a split: one was then read as holding
-/// nothing in its own window, on an extent off its sheet.
+/// two meridians and both poles, it holds again. Whole, the lunes meet
+/// only on what they share, which the one-chart reading reads off their
+/// whole windows (`topo`'s `clearance::one_sphere`), so nothing need
+/// split. With one shared meridian cut at the equator, that reading
+/// stops at the vertex in the meridian's middle, and each lune is read in
+/// its own half turn, where the pair splits: so that body holds only
+/// after it splits. Red if it holds without a split: a lune was then read
+/// as holding nothing in its own window, on an extent off its sheet.
 #[test]
-fn a_revolved_ball_holds_only_after_it_splits() {
+fn a_revolved_ball_holds_and_its_lunes_are_read_in_their_own_windows() {
     fn ball<T: Scalar>() -> Body<T> {
         let p = |y: f64, b: f64| (Point2::new(0.0, y).map(T::from_f64), T::from_f64(b));
         revolved_about_y_at(vec![p(-1.0, 1.0), p(1.0, 0.0)], Revolution::Full, tol())
@@ -709,6 +713,21 @@ fn a_revolved_ball_holds_only_after_it_splits() {
     crate::seam_region_common::two_lunes(&mut lunes, tol());
     let report = injective(&lunes, None, BUDGET);
     assert_holds("the two lunes", &report, &lunes);
+    let meridian = lunes.edges().next().expect("a meridian").0;
+    let (t0, t1) = lunes
+        .get_curve_geom(lunes.get_edge(meridian).unwrap().curve)
+        .unwrap()
+        .certified()
+        .unwrap()
+        .params();
+    use topo::construction::Construct as _;
+    lunes
+        .split_edge(meridian, 0.5 * (t0 + t1), tol())
+        .expect("the meridian is cut at the equator");
+    // Tier 3 refuses the cut for its joinable vertex alone.
+    let cut = sheet(&lunes, "JoinableVertexAtRest");
+    let report = injective_on(&cut, None, BUDGET);
+    assert_holds("the two lunes, a meridian cut", &report, &lunes);
     assert!(report.receipt.splits > 0, "{:?}", report.receipt);
 }
 
@@ -11022,7 +11041,7 @@ fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_of_one_stateme
 /// them, where the wrap edge ends: [`CAP_CUT`]'s two are one statement
 /// (`a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_of_one_statement_through_its_cap`). The wall reads its two focal
 /// arcs as one run through `V` across its seam (`injective`'s
-/// `ruled_run`), which no one-conic reading enters, so both cap cuts read
+/// `shared_run`), which no one-conic reading enters, so both cap cuts read
 /// `Embedded` at `f64` and at `Interval`, as built, turned, a hundred
 /// units out, off the dyadic grid and mirrored, at every `ε` row (all
 /// forty measured `Embedded` at 1e-12 too). Every verdict is gathered
@@ -12025,7 +12044,7 @@ fn moved_legs(legs: &[(String, SplitCone, SplitPose, Fine)]) -> Vec<String> {
 /// 1.0 ([`BASE_CUT_WRAPPED`]), the section is two arcs, the wall and the
 /// cut cap sharing both and the vertex between them. The wall reads its
 /// two focal arcs as one run through that vertex across its seam
-/// (`injective`'s `ruled_run`), and every pose is `Embedded` at both
+/// (`injective`'s `shared_run`), and every pose is `Embedded` at both
 /// scalars at `1e-11` and coarser.
 #[test]
 fn a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim() {
@@ -12240,7 +12259,7 @@ fn pencil_cut<T: Scalar>(
 /// `one_conic` does not confirm: the cap reads its corner there as one
 /// run of the two, and the wall, on its periodic chart, reads it as one
 /// run too, the second arc lifted by the turn that puts it on the seam
-/// vertex ([`topo`]'s `ruled_run`). Every body is `Embedded`, at `f64`
+/// vertex ([`topo`]'s `shared_run`). Every body is `Embedded`, at `f64`
 /// and at `Interval`, as built, turned about a generic axis, a hundred
 /// units off, moved off the dyadic grid and mirrored across a generic
 /// plane: red if a cylinder's corner of two shared arcs is read by no

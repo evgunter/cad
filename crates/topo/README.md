@@ -57,7 +57,7 @@ that what you need belongs at the root or below.
 | A face's rings in its outer loop's sheet | `src/pcurves_rings.rs` (`Body::face_lift`, `FaceLift`, `PlacedRing`, `RingPlacementError`, `place_ring`): each ring's lift moved by the one whole number of periods per closed channel that puts its first point in the region the outer loop's lift bounds, decided against the outer loop alone in the chart's cover. An analytic chart reads the point by the ray parity over the lifted rows' chart boxes, each clearance metered by the chart's inf-side arms; a spline chart reads it by its trim (`src/spline_trim.rs`), which places its own rings by the same rule. An outer loop or a ring that does not close in the chart, a ring no shift places, one two shifts place, and a spline trim that is not read (`SplineTrimGap`: a pending chart, no Bézier cells, a period stated but not decided, a lift that winds, a row moved by a period on a channel the chart states but does not decide closed or onto the twin sheet, an image with no piece reading, a box with no value, naming the ring where it is a ring's chain) each answer typed; the work bounds of both readers live beside the rule, and the ray parity both run is `src/chain_parity.rs` (`ray_parity_as` over each family's `ChainPiece`) |
 | A point against a spline face's trim | `src/spline_trim.rs` (`Trim`, `bezier_cells`, `Patch`, `ring_decks`, `chart_side`): a face's loops in its spline chart as rational Bézier pieces, each ring moved into its outer loop's cover by the ring rule, and a query placed by the ray parity of its centre (`src/chain_parity.rs`), every piece decided clear of it in metres through the chart's inf-side arms over a window; the chart's Bézier cells, which meter the window's arms and the boolean's carrier walk (`src/spline_region.rs`), each box widened by its `f64` rounding; and the side a face's loops encode in the chart, their signed area (by the strip form a cylinder face's is read by where they wind a closed channel) metered to a lower bound on the region's metric mean width over tiles of the loops' window read in the chart's cover (`Tiling`), and decided as a planar loop's winding is (`chart_side`, check 6's spline reading) |
 | A face's azimuth window on its chart | `src/chart_window.rs` (`face_azimuth_window`): the first-channel hull of the outer loop's lift, decided at the reader's band since its readers run mid-operation too, refusing in its own `ChartWindowError` |
-| Chart cells against a face's region | `src/cell_region.rs` (`cell_region`, `station_region`, `CellRegion`): a cell of a face's stored chart decided `Inside`, `Outside` or `Undecided` off the face's edges on their carriers and its point-in-face door. Both steps decide at the trim's certified error, where the face's edges carry one: the cell's ball clears each stop past how far it may lie from the face's carrier (an `Intersection` between analytic surfaces whose certificate's locus pair holds the face's carrier by value carries its locus band's zero; a line edge adds its end residuals, since the point door reads its chord; a vertex takes the greatest of its edges' there with their end residuals), and the centre is placed by the point door at a band whose top is the greatest such error. A stop with no such bound is cleared at the verdict's band: a scaffold, chart, mapped or tangent-intersection edge, a null edge, a lone vertex, an edge of a moved body (its locus is matched by value to the carrier it was certified on), and every edge at `Sym` or `Probe` (whose values are never the same). A face with any such stop, or whose chart has a singular point (a cone, sphere, torus or spindle carrier, a spline's collapsed side), places its centre at the verdict's band; `src/pcurves/tier3.rs` (`loop_windings`) |
+| Chart cells against a face's region | `src/cell_region.rs` (`cell_region`, `station_region`, `near_region_lifted`, `Near`, `CellRegion`): a cell of a face's stored chart, or a connected set of its carrier read about a piece (every carrier point within a reach of an edge's stretch or a point, on a plane of a straight piece's projection), decided `Inside`, `Outside` or `Undecided` off the face's edges on their carriers and its point-in-face door. A set is read only where its piece is shown to lie within the reach of the carrier and the reach is under a quarter of the carrier's own, so that the set is one piece; a carrier whose chart has a singular point leaves it undecided. A cell is cleared of a stop by its ball, a set by the piece's own distance to the stop (a near run) less its reach; a set's one station is placed as a cell's centre is, and an answer on the trim itself is undecided. Both steps decide at the trim's certified error, where the face's edges carry one: the cell's ball clears each stop past how far it may lie from the face's carrier (an `Intersection` between analytic surfaces whose certificate's locus pair holds the face's carrier by value carries its locus band's zero; a line edge adds its end residuals, since the point door reads its chord; a vertex takes the greatest of its edges' there with their end residuals), and the centre is placed by the point door at a band whose top is the greatest such error. A stop with no such bound is cleared at the verdict's band: a scaffold, chart, mapped or tangent-intersection edge, a null edge, a lone vertex, an edge of a moved body (its locus is matched by value to the carrier it was certified on), and every edge at `Sym` or `Probe` (whose values are never the same). A face with any such stop, or whose chart has a singular point (a cone, sphere, torus or spindle carrier, a spline's collapsed side), places its centre at the verdict's band; `src/pcurves/tier3.rs` (`loop_windings`) |
 | The clearance engine's body-level half | `src/clearance.rs` (`Side`, `Sweep`, `Candidate`, `Enclosure`, `EngineRefusal`, `min_separation`): carrier windows and the cell subdivision between two sets of faces, one fused sweep reading a pair against a lower bound, an upper bound or both (a band) with a caller's pair verifier, and the certified minimum-separation bracket the sweep suites read beside it |
 | Plane splitting | `src/splitting/` (`classify`, `neighborhood`, `rules`, `insert`, `order`, `join`, `finish`, `section`, `containment`), `src/chord_join.rs`, `src/ring_path.rs`, `src/null.rs` |
 | Shells carved out of a solid | `src/carve.rs` (`carve`, `single_solid`, `CarveError`, `NotOneSolid`): the sub-body a set of a solid's shells spans, and the one solid an operation's operand is read as |
@@ -152,10 +152,18 @@ sampled proximity. Identity is at the
 locus level: two descriptions of one locus may differ as charts
 (`u_ref`, seam), which C3's chart authorities answer for.
 
-Face-pair procedure: exclusion, structural rung, record rung, definite
+Two faces of two solids are read by the embedding question, around the
+ties between them, and each shell of either solid is decided outside the
+other (DESIGN `[topology.tiers]`, "Two solids of one body").
+
+**Where the code stands against that today.** The question is asked of
+one solid's faces only. Between two solids the census runs a face-pair
+procedure: exclusion, structural rung, record rung, definite
 separation/crossing by geometry, in-band ⇒ escalate. The exclusion step
-is `census::sweep_cross_solid_backstop`. A cross-solid pair with a curved
-side clears only
+is `census::sweep_cross_solid_backstop`, which cannot clear two curved
+faces that meet
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+A cross-solid pair with a curved side clears only
 
 - on a definitely-positive separation margin between certified reach boxes
   (`face_reach_in`), read along each world axis and then along the
@@ -213,7 +221,13 @@ tangent line runs through both, are read on the lane that confirms a
 two-carrier face–face record, where a material crescent is
 `CuspEdgesMissing` (C4).
 
-A record licenses a coincidence, never a side. Every meeting between
+A record licenses a coincidence, never a side, nor a pair of faces: no
+record excuses a meeting or a face from being read. The sides are read
+at every curve and area two solids share, and a shell that shares only
+points with the other solid is placed by one decided point of it
+(DESIGN `[topology.tiers]`).
+
+In the code today every meeting between
 two solids — found unrecorded by a sweep, named by a record, or backed by
 a recorded face pair — is read for sides, along one line between planar
 faces by tier 3′'s wedge reading where every sheet it levers runs at
@@ -225,8 +239,7 @@ point by a record or a finding — and every meeting at the point shares
 that verdict. A point two solids share a key at is read whether or not
 anything names it, and an undecided reading there refuses. A record's certificate licenses
 only what it checked (a patch record's opposed conformal interface; a
-vertex record's coincidence), so no record excuses a meeting or a face
-from being read.
+vertex record's coincidence).
 
 Refusals are typed with `CONTACT_RECOURSE`: move the geometry so the
 faces clearly touch or clearly part. There is no tolerance arm, since
@@ -278,8 +291,12 @@ pair is from the two cells' carriers:
 The shared chart comes from one of three authorities, tried in fixed
 order (`glued_pair_overlap`):
 
-1. one chart (`declared_chart`: one key, or two bit-identical
-   descriptions);
+1. one chart, where the two faces have one: one key, and, for the kinds
+   the two authorities below do not serve, two bit-identical
+   descriptions (`declared_chart`). A point scalar can read two
+   descriptions bit-identical and an enclosure with width cannot, so a
+   planar or cylinder pair under two keys takes the authority every
+   scalar asks;
 2. for a recorded **planar** pair, the shared world carrier: one plane
    description taken as the representative frame. This is legitimate by
    the frame-invariance lemma at `world_carrier` (both chart maps are
