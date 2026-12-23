@@ -23,6 +23,7 @@
 
 use core::f64::consts::PI;
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Real, Tol};
 use sweep::blend::BlendError;
 use sweep::chamfer::{Chamfered, chamfer_edges};

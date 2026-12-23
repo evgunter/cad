@@ -403,7 +403,7 @@ impl<P: Copy + PartialEq> Held<P> {
 // sole-bounds: selection — the freeze site itself, and the home of the locally-constant condition
 // DL5(b) turns on (#874)
 pub(crate) fn mid<T: Bounds>(v: T) -> f64 {
-    geom_core::bracket_mid((v.lo(), v.hi()))
+    v.middle().unwrap_or(f64::NAN)
 }
 
 #[cfg(test)]

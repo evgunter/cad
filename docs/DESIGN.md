@@ -414,9 +414,11 @@ topology never branches on `T`.
   price ([determinism]).
 - **An `Interval` encloses the true value, or says that it does not.**
   An operation that left its domain marks its result, and a marked value
-  is `Indeterminate`, never a decision. `Bounds` says only that a type
-  carries a bracket; `CertifiedEnclosure` says that the bracket
-  certifies.
+  is `Indeterminate`, never a decision. Reading a value's ends asks
+  whether it was defined on its whole box: `Bounds` answers the ends or
+  a refusal, at every scalar, and a marked value's ends are read only
+  where the site says why ([unrepresentable]). `CertifiedEnclosure` says
+  which scalars may certify.
 - **A `Dual` transports a tangent and certifies nothing**, so it does
   not implement `CertifiedEnclosure`, and nothing at a dual is finished:
   a finish there gates the base values ([topology.tiers], DUAL-DESIGN
