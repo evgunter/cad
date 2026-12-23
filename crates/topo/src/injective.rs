@@ -5339,9 +5339,9 @@ pub(crate) fn sphere_pole_slivers(
 
 /// The canonical sheet's slacks within which a sphere cell must reach a
 /// pole's latitude for [`sphere_pole_slivers`] to name it a sliver: one
-/// for how far past the pole the boundary's boxes may lie
-/// ([`on_canonical_sheet`]), whose twin latitude moves `south` or `north`
-/// by as much, and one for that fold's own rounding.
+/// for how far off the pole a boundary's box at it may lie
+/// ([`pole_band`]), past it or short, which moves `south` or `north` by as
+/// much, and one for that fold's own rounding.
 const POLE_REACH_SLACKS: f64 = 2.0;
 
 /// **The latitudes `(south, north)` the sphere readers read as the
@@ -5374,25 +5374,22 @@ fn pole_band(
 ) -> Option<(f64, f64)> {
     let (vlo, vhi) = range_hull(boundary.clone().chain(cells))?;
     let poles = (pole_latitude(false), pole_latitude(true));
-    if !on_sheet(poles, (vlo, vhi)) {
-        return None;
-    }
+    let slack = on_sheet(poles, (vlo, vhi))?;
     let pi = Interval::pi();
     let (south_twin, north_twin) = (-pi - at(vlo), pi - at(vhi));
     if !(south_twin.is_certified() && north_twin.is_certified()) {
         return None;
     }
-    let slack = sheet_slack(poles, (vlo, vhi));
-    let (at_south, at_north) = (poles.0.hi() + slack, poles.1.lo() - slack);
+    let (s, n) = (poles.0.hi(), poles.1.lo());
     let south = boundary
         .clone()
         .map(|(_, hi)| hi)
-        .filter(|&hi| hi <= at_south)
-        .fold(poles.0.hi().max(south_twin.hi()), f64::max);
+        .filter(|&hi| hi <= s + slack)
+        .fold(s.max(south_twin.hi()), f64::max);
     let north = boundary
         .map(|(lo, _)| lo)
-        .filter(|&lo| at_north <= lo)
-        .fold(poles.1.lo().min(north_twin.lo()), f64::min);
+        .filter(|&lo| n - slack <= lo)
+        .fold(n.min(north_twin.lo()), f64::min);
     (south < north).then_some((south, north))
 }
 
@@ -6435,22 +6432,17 @@ fn on_canonical_sheet(surface: &Surface<Interval>, range: (f64, f64)) -> bool {
         }
         _ => return true,
     };
-    on_sheet(singular, range)
+    on_sheet(singular, range).is_some()
 }
 
-/// [`on_canonical_sheet`] between the singular latitudes `(low, high)`.
-fn on_sheet((low, high): (Interval, Interval), (lo, hi): (f64, f64)) -> bool {
+/// [`on_canonical_sheet`] between the singular latitudes `(low, high)`:
+/// the slack the span lies on the sheet to, `None` where it does not.
+fn on_sheet((low, high): (Interval, Interval), (lo, hi): (f64, f64)) -> Option<f64> {
     if !(low.is_certified() && high.is_certified()) {
-        return false;
+        return None;
     }
-    let slack = sheet_slack((low, high), (lo, hi));
-    low.lo() - slack <= lo && hi <= high.hi() + slack
-}
-
-/// The slack a latitude span is read against the singular latitudes with
-/// ([`on_sheet`], [`pole_band`]).
-fn sheet_slack((low, high): (Interval, Interval), (lo, hi): (f64, f64)) -> f64 {
-    chart_slack(&[lo, hi, low.lo(), high.hi()])
+    let slack = chart_slack(&[lo, hi, low.lo(), high.hi()]);
+    (low.lo() - slack <= lo && hi <= high.hi() + slack).then_some(slack)
 }
 
 /// **Whether every line of the face's boundary meets `extent` and has
