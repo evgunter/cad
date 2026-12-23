@@ -12433,12 +12433,12 @@ mod properties_pane_tests {
         let under = painted.iter().rposition(|shape| {
             caption(shape) || matches!(shape, egui::Shape::Rect(rect) if rect.blur_width > 0.0)
         });
-        // The Properties pane says the same words.
+        // The Properties pane says the same words, up to the viewport's edge.
         let captions = painted
             .iter()
             .filter(|shape| caption(shape))
             .map(|shape| shape.visual_bounding_rect())
-            .filter(|at| viewport.intersects(*at))
+            .filter(|at| viewport.shrink(1.0).intersects(*at))
             .collect();
         let words_under = first.zip(under).is_some_and(|(first, under)| first < under);
         Shot {
