@@ -26,6 +26,22 @@ the same refusal. That head carries main up to 2026-12-18 20:04, and no
 clean control was run. `work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md`
 cites the row but is not about this refusal.
 
+## Which asks move
+
+Read on clean main `119f8cd08f` by LEVER's gathered-tie lane. Of the six
+asks at ε = 8.9991e-12, four read as pinned (`Embedded`). The two unions'
+12-face solids move, on the pair pinned:
+
+| ask | pinned | reads |
+|---|---|---|
+| `A ∪ B` | `Depth`, `1v1`/`7v7` | `Uncertified { 1v1, 7v7, shared: Vertex(21v1), arm: Departure }` |
+| `B ∪ A` | `Depth`, `2v1`/`9v5` | `Uncertified { 2v1, 9v5, shared: Vertex(21v1), arm: Departure }` |
+
+Both are still refusals, so no body changes its answer; the row pins the
+name on purpose. The pair is
+`work/embedwalk/two-plane-faces-converging-on-the-lying-pyramids-corner-reach-the-depth-floor.md`'s
+second instance.
+
 ## Reproduce
 
 `cargo nextest run --profile ci -p topo --ignore-default-filter -E 'test(the_corners_bodies_read_their_thin_faces_middles)'`
