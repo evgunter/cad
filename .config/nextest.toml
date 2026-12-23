@@ -1029,6 +1029,10 @@ failure-output = "immediate-final"
 # A row a docs-only edit of its file put under the added-or-edited bar,
 # the gate's hosted reading (0.43 s alone on a runner at 1.225x):
 #    0.35 s  sweep::all self_intersection_proves_injectivity::a_gap_over_a_metre_is_read_in_metres
+# Another, moved by an edit of a different row in its file:
+#    0.25 s  sweep::all self_intersection_proves_injectivity::a_turned_flush_union_holds
+# A cylinder split at Interval (0.57 s alone, locally):
+#    0.57 s  sweep::all a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width
 # The within-band reader's rows at ε 1e-12: a thin ring's Villarceau
 # circle read lying on its torus, and limb 2 alone on the lying
 # carriers its closed forms are kept for (timed before the rows were
@@ -2172,6 +2176,8 @@ not (
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_focal_section_envelope_dominates_its_residual_on_both_instances)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_gap_over_a_metre_is_read_in_metres)) |
+  (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_turned_flush_union_holds)) |
+  (binary_id(sweep::all) & test(=a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width)) |
   (binary_id(sweep::all) & (test(=split_section_rings::a_hole_in_an_island_in_a_hole_goes_to_the_island) | test(=split_section_rings::a_thin_tube_cut_at_a_tilt_is_one_annular_face_per_half) | test(=self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated))) |
   (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_circle_certifies_through_its_composite)) |
   (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_villarceau_arc_refuses_as_the_kernel_limit_on_the_work)) |
@@ -2613,6 +2619,7 @@ not (
   (binary_id(sweep::all) & test(=a_conical_ended_football_revolves::props_meets_an_independent_quadrature_on_every_band)) |
   (binary_id(sweep::all) & test(=the_football_revolves::a_football_revolved_part_way_is_its_lune)) |
   (binary_id(sweep::all) & test(=the_football_revolves::a_horns_cusp_revolved_part_way_is_its_lune)) |
+  (binary_id(sweep::all) & test(=a_sheet_face_reads_its_apex_copy_off_its_stored_lift::a_sheet_face_reads_its_apex_copy_off_its_stored_lift)) |
   (binary_id(sweep::all) & test(=the_football_revolves::a_football_revolved_half_a_turn_finishes_at_both_scalars)) |
   (binary_id(sweep::all) & test(=spheres_crossing_off_every_edge::both_witnesses_build_under_every_boolean)) |
   (binary_id(geom-brep::all) & test(=closed_form_limb2::limb_2_against_a_sheet_reads_that_sheet_up_to_its_apexes)) |
@@ -2729,6 +2736,8 @@ not (
   (binary_id(sweep::all) & test(=a_boxed_filleted_rectangle_keeps_its_fillet_axes::a_boxed_filleted_rectangle_keeps_its_fillet_axes)) |
   (binary_id(geom-brep::all) & test(=a_touch_identity_is_zero_only_where_every_member_is_on_both_operands::a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius)) |
   (binary_id(sweep::all) & test(=offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured)) |
+  (binary_id(mesh::all) & (test(=reach_probes::a_cone_face_through_its_apex_meshes_on_the_cone_row) | test(=reach_probes::a_ringless_cone_face_near_its_apex_meshes_sound))) |
+  (binary_id(sweep::all) & (test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_f64) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_boxed_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_sym))) |
   (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased))) |
   (binary_id(topo) & test(=spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side)) |
   (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6))
