@@ -432,7 +432,7 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
             rate: 1.0,
         };
         let lifted = |k| match axis {
-            // chart-branch: maker — the lifted copies the iso lane is asked to refuse
+            // chart-branch: mover — the lifted copies the iso lane is asked to refuse
             ChartAxis::U => image.shift_branch(k, Period::of_domain(0.0, 1.0)),
             ChartAxis::V => image.shift_branch_v(k, Period::of_domain(0.0, 1.0)),
         };
