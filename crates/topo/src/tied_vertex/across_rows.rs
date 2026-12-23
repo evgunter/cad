@@ -39,12 +39,12 @@ fn joined<T: Decide + geom_brep::ScalarLanes>(mut body: Body<T>, part: &Body<T>)
 }
 
 /// The two vertices nearest `p`, `body`'s own first.
-fn at_touch<T: Decide + geom_core::Bounds>(body: &Body<T>, p: [f64; 3]) -> [VertexKey; 2] {
+fn at_touch<T: Decide>(body: &Body<T>, p: [f64; 3]) -> [VertexKey; 2] {
     let near = |q: Point3<T>| {
         [q.x, q.y, q.z]
             .iter()
             .zip(p)
-            .all(|(c, w)| (c.lo() - w).abs() < 1e-3 && (c.hi() - w).abs() < 1e-3)
+            .all(|(c, w)| (c.value_channel() - w).abs() < 1e-3)
     };
     let mut at: Vec<VertexKey> = body
         .vertex_points()
@@ -59,7 +59,7 @@ fn at_touch<T: Decide + geom_core::Bounds>(body: &Body<T>, p: [f64; 3]) -> [Vert
 /// **The unit drum and a drum of radius `r` standing on its top plane, the
 /// two rims touching at `(1, 0, 1)`**, the vertex of each: inside the unit
 /// circle, or `outside` it. The second is lifted `lift` off the plane.
-fn drums<T: Decide + crate::AtRestPolicy + geom_core::Bounds>(
+fn drums<T: Decide + crate::AtRestPolicy>(
     r: f64,
     outside: bool,
     lift: f64,
@@ -106,7 +106,7 @@ fn side<T: Decide>(body: &Body<T>, v: VertexKey) -> Leaving<T> {
 /// ray is lost, a vertex left out, or the parting's order turned.
 #[test]
 fn two_rims_tangent_at_a_recorded_pair_are_tied() {
-    fn at<T: Decide + crate::AtRestPolicy + geom_core::Bounds>(what: &str) {
+    fn at<T: Decide + crate::AtRestPolicy>(what: &str) {
         for (outside, parts) in [(false, -1.0), (true, 3.0)] {
             let (body, [v, w]) = drums::<T>(0.5, outside, 0.0);
             let rims = [v, w].map(|v| side(&body, v).edge);
@@ -114,7 +114,7 @@ fn two_rims_tangent_at_a_recorded_pair_are_tied() {
             for at in [v, w] {
                 let ties = &kept[at];
                 assert_eq!(ties.len(), 2, "{what}, {outside}: one tie a ray");
-                let mut rays: Vec<f64> = ties.iter().map(|t| t.ray().y.lo()).collect();
+                let mut rays: Vec<f64> = ties.iter().map(|t| t.ray().y.value_channel()).collect();
                 rays.sort_by(f64::total_cmp);
                 assert!(
                     (rays[0] + 1.0).abs() < 1e-9 && (rays[1] - 1.0).abs() < 1e-9,
@@ -123,7 +123,7 @@ fn two_rims_tangent_at_a_recorded_pair_are_tied() {
                 for t in ties {
                     assert_eq!(t.edges(), rims, "{what}, {outside}: the first's edge first");
                     assert!(
-                        (t.parting().x.lo() - parts).abs() < 1e-9,
+                        (t.parting().x.value_channel() - parts).abs() < 1e-9,
                         "{what}, {outside}: {:?}",
                         t.parting()
                     );
