@@ -1,6 +1,6 @@
-//! **The coincidence door replays what its rows read**: each asking
-//! row's own node, the bodies its cells were read off, the profile its
-//! heading names, and what those read. A node beside them costs it
+//! **The coincidence door replays what its rows read**: the bodies each
+//! asking row's cells were read off, the profile its heading names, the
+//! node that decided it where it is not at rest, and what those read. A node beside them costs it
 //! nothing and changes no answer.
 //!
 //! Counted in nodes evaluated ([`EvalCounters::nodes_run`]), so every
@@ -69,8 +69,8 @@ fn read_and_no_identity(proofs: &[Proof]) {
 /// blocks alone, and with a fillet, a chamfer and a shell of the first
 /// beside them. The door runs the same six nodes and answers the same.
 ///
-/// Red where the door runs the row's own node alone (three nodes, and no
-/// second face to read), or the whole document.
+/// Red where the door runs the node the row stands under alone (three
+/// nodes, and a second face nothing asked for), or the whole document.
 #[test]
 fn a_row_costs_the_door_what_it_reads_and_nothing_beside_it() {
     let doc = ProfileDoc::empty_derived("door-reads-beside", Tol::witness());
