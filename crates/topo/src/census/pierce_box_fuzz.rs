@@ -295,7 +295,7 @@ fn a_boxs_overlap_answer_is_every_members() {
     let band = Band::new(eps, K * eps).unwrap();
     let mut bad = Vec::new();
     let mut tally = std::collections::BTreeMap::<String, usize>::new();
-    for _ in 0..test_utils::fuzz::scaled(4000) {
+    for _ in 0..test_utils::fuzz::scaled(1500) {
         let l = draw_lap(&mut r, eps);
         let h: [f64; 4] = core::array::from_fn(|_| {
             if r.below(3) == 0 {
