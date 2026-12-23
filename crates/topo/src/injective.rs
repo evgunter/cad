@@ -35665,8 +35665,9 @@ mod presentation_rows {
     /// **A whole face read whole is thin, convex and framed on what the
     /// pair shares, or `Local`**: in a cell listing every edge and vertex,
     /// a pentagon whose reflex corner dips below its first edge's line,
-    /// sharing nothing and sharing that edge, a parallelogram a unit across
-    /// dented by `1.1ε` at a vertex added to its far side, sharing its first
+    /// sharing nothing and sharing that edge, a face whose shared edge runs
+    /// on past its end along its own line, so that the face meets the line in
+    /// more than that edge, a parallelogram a unit across dented by `1.1ε` at a vertex added to its far side, sharing its first
     /// edge, the parallelogram of the row above shared on two opposite
     /// edges, and shared on its first edge with its far vertex shared too,
     /// and that parallelogram two and a half bands across and a unit
@@ -35698,6 +35699,12 @@ mod presentation_rows {
         let bands = vec![at(0.0, 0.0), at(5.0, 0.0), at(6.0, 5.0), at(1.0, 5.0)];
         let bands_cell = ((3.0 - s, 3.0 + 7.0 * s), (-2.0 - s, -2.0 + 6.0 * s));
         let wide_cell = ((2.0, 4.0), (-3.0, 0.0));
+        // A vertex past the shared edge on its own line, its lean zero.
+        let straight_on: Vec<(f64, f64)> =
+            [(0.0, 0.0), (0.4, 0.0), (0.9, 0.0), (0.9, 1.0), (0.0, 1.0)]
+                .iter()
+                .map(|&(x, y)| (3.0 + x, -2.0 + y))
+                .collect();
         // Its far side, `y = 1` over a base on `y = 0`, dented inward.
         let dented: Vec<(f64, f64)> = [
             (0.0, 0.0),
@@ -35733,6 +35740,12 @@ mod presentation_rows {
                 &dipped,
                 (&[0][..], &[][..]),
                 cell,
+            ),
+            (
+                "a face that runs on along its shared edge's line",
+                &straight_on,
+                (&[0][..], &[][..]),
+                wide_cell,
             ),
             (
                 "a parallelogram dented past ε",
@@ -35833,6 +35846,46 @@ mod presentation_rows {
                     }
                 }
             }
+        }
+    }
+
+    /// **A convex wall in its partner's own plane is not certified**: a
+    /// dovetail on the edge from `(3, −2)` to `(4, −2)` and a square on the
+    /// same edge, in one plane and lying over one another. The dovetail is
+    /// presented, so what refuses the pair is that no separator signs it.
+    /// Red if a side read past its edge's ends, or a face lying in the
+    /// separator, is taken as departing it.
+    #[test]
+    fn a_convex_wall_in_its_partners_plane_is_not_certified() {
+        let with_facts = |pts: &[(f64, f64)]| {
+            let (plane, mut b) = polygon_face(pts);
+            b.facts = Some(Facts {
+                edge_runs: BTreeMap::from([(
+                    edge(1),
+                    geom_core::predicate::fixture_lever(iv0(1.0)),
+                )]),
+                ..Facts::default()
+            });
+            (plane, b)
+        };
+        let wall = with_facts(&[(3.0, -2.0), (4.0, -2.0), (5.0, -1.0), (2.0, -1.0)]);
+        let square = with_facts(&[(3.0, -2.0), (4.0, -2.0), (4.0, -1.0), (3.0, -1.0)]);
+        let local = holding(&[0, 1, 2, 3], &[1, 2]);
+        let cell = ((1.0, 6.0), (-3.0, 0.0));
+        let read = present_near(&wall.0, &wall.1, cell, &local, (&[0], &[]));
+        assert!(matches!(read, Ok(Presentation::Of(_))), "the wall is read");
+        let (x, y) = (
+            cell_keyed(1, &wall, &local, cell.0, cell.1),
+            cell_keyed(2, &square, &local, cell.0, cell.1),
+        );
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: vec![vertex(1), vertex(2)],
+        };
+        let none = FacePoses::default();
+        for (x, y) in [(&x, &y), (&y, &x)] {
+            let got = departure(x, y, &near, band(), true, (&none, &none));
+            assert!(!matches!(got, Outcome::Certified { .. }), "{got:?}");
         }
     }
 
