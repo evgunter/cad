@@ -70,8 +70,6 @@ fn turned(x: Vec3<f64>, axis: Vec3<f64>, angle: f64) -> Vec3<f64> {
 struct Pose {
     torus: Surface<f64>,
     partner: Surface<f64>,
-    /// The core angle the pose is laid about.
-    near: f64,
     what: String,
 }
 
@@ -164,7 +162,6 @@ fn pose(g: &mut fuzz::Rng, kind: usize, far: f64, off: f64) -> Option<Pose> {
     Some(Pose {
         torus,
         partner,
-        near,
         what,
     })
 }
@@ -233,7 +230,7 @@ fn no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts() {
         let Some(got) = read(&pose, band) else {
             continue;
         };
-        let gap = Truth::of(&pose.torus, &pose.partner).gap(pose.near);
+        let gap = Truth::of(&pose.torus, &pose.partner).gap();
         let lost = rounding(&pose.torus, &pose.partner);
         let said = || {
             format!(
@@ -291,7 +288,6 @@ fn a_gap_on_the_bands_outer_edge_refuses_with_a_type() {
             ring: geom::RingTorus::fixture(27.874120597082527, minor, tol),
         },
         partner: partner.clone(),
-        near: 0.0,
         what: format!("minor radius {minor:?}"),
     };
     let edge = 6.655398391865312_f64;
@@ -378,12 +374,11 @@ fn two_pairs_on_an_edge_of_the_band_read_within_the_rounding() {
         1.015_550_131_269_525,
     );
     for (torus, partner, want) in [outer, zero] {
-        let gap = Truth::of(&torus, &partner).gap(0.0);
+        let gap = Truth::of(&torus, &partner).gap();
         let lost = rounding(&torus, &partner);
         let pose = Pose {
             torus,
             partner,
-            near: 0.0,
             what: format!("{want} ε from tangency"),
         };
         assert!((gap - want * 1e-12).abs() < lost, "{}: {gap:e}", pose.what);
@@ -393,6 +388,46 @@ fn two_pairs_on_an_edge_of_the_band_read_within_the_rounding() {
             None => {}
         }
     }
+}
+
+/// **The reference finds two critical points half a hundredth of a radian
+/// apart**: a cone whose axis the core passes near, where the slope turns
+/// twice within `0.003` rad. One of the two stands `10⁻¹²` from tangency and
+/// the next nearest value `3.5·10⁻⁶`; the reference that misses the pair
+/// reads the second. The true gap is that read at 60 digits.
+#[test]
+fn the_reference_finds_a_critical_value_beside_another() {
+    let tol = Tol::witness();
+    let axis = Vec3::new(
+        0.6380286439283074,
+        -0.17122222084730718,
+        -0.7507345740107626,
+    );
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(
+                -0.2627494568256293,
+                0.15623049212825696,
+                -0.9521316906117553,
+            ),
+            Vec3::new(-0.8896641922231481, -0.42116404227657805, 0.176404292944322),
+        ),
+        ring: geom::RingTorus::fixture(2.138432417468996, 0.7627856009559921, tol),
+    };
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(
+            Point3::new(-0.3108530493752435, 2.289840117478417, 1.2613337522794095),
+            axis,
+            axis.orthonormal_basis().0,
+        ),
+        half_angle: geom::HalfAngle::fixture(0.548326578657956),
+    };
+    let gap = Truth::of(&torus, &cone).gap();
+    assert!(
+        (gap - 1.00012e-12).abs() < rounding(&torus, &cone),
+        "{gap:e}"
+    );
 }
 
 /// **A gap of twenty zeros of the band is decided, whatever the partner.**
@@ -412,7 +447,7 @@ fn a_gap_of_twenty_zeros_reads_transverse_for_each_partner() {
         let Some(pose) = pose(&mut g, kind, far, 1.02 * off) else {
             continue;
         };
-        let gap = Truth::of(&pose.torus, &pose.partner).gap(pose.near);
+        let gap = Truth::of(&pose.torus, &pose.partner).gap();
         if gap < 20.0 * eps {
             continue;
         }
@@ -618,15 +653,11 @@ fn the_recorded_pipes_along_the_tangent_read_transverse() {
                     frame: geom::Frame::new(o + out * e + axis * z, along, out),
                     radius: geom::Radius::fixture(rc, Tol::witness()),
                 };
-                // The near tangent point, by the seam the sweep reads.
-                let at = out * e.signum();
-                let near = at.dot(axis.cross(seam)).atan2(at.dot(seam));
-                let gap = Truth::of(&torus, &partner).gap(near);
+                let gap = Truth::of(&torus, &partner).gap();
                 assert!(gap > 100.0 * eps, "pipe {i}: its true gap {gap:e}");
                 let pose = Pose {
                     torus,
                     partner,
-                    near,
                     what: String::new(),
                 };
                 let got = read(&pose, band);
@@ -708,7 +739,6 @@ fn pose_by_the_axis(g: &mut fuzz::Rng, cone: bool, k: f64, off: f64) -> Option<P
     Some(Pose {
         torus,
         partner,
-        near,
         what,
     })
 }
@@ -742,7 +772,7 @@ fn a_core_by_the_partners_axis_reads_no_side_its_gap_contradicts() {
         let Some(mut pose) = pose_by_the_axis(&mut g, cone, by, off) else {
             continue;
         };
-        let gap_of = |p: &Pose| Truth::of(&p.torus, &p.partner).gap(p.near);
+        let gap_of = |p: &Pose| Truth::of(&p.torus, &p.partner).gap();
         if g.unit() < 0.5 {
             let slipped = gap_of(&pose);
             let Some(back) = [slipped, -slipped]
@@ -822,7 +852,6 @@ fn relevelled(pose: &Pose, by: f64) -> Option<Pose> {
     Some(Pose {
         torus,
         partner,
-        near: pose.near,
         what,
     })
 }
@@ -855,7 +884,7 @@ fn a_pose_reads_alike_a_thousand_kilometres_out() {
         laid.partner = reseated(&laid.partner, snap);
         // The snap moved the pose off its level: back to it, by whichever
         // sign returns it, and then the drawn distance off.
-        let gap_of = |p: &Pose| Truth::of(&p.torus, &p.partner).gap(p.near);
+        let gap_of = |p: &Pose| Truth::of(&p.torus, &p.partner).gap();
         let slipped = gap_of(&laid);
         let Some(near) = [slipped, -slipped]
             .into_iter()
@@ -871,7 +900,6 @@ fn a_pose_reads_alike_a_thousand_kilometres_out() {
         let away = Pose {
             torus: reseated(&near.torus, |p| p + out),
             partner: reseated(&near.partner, |p| p + out),
-            near: near.near,
             what: String::new(),
         };
         let (Some(here), Some(there)) = (read(&near, band), read(&away, band)) else {
@@ -981,7 +1009,7 @@ fn no_other_scalar_reads_the_side_the_gap_contradicts() {
         let Some(pose) = pose(&mut g, kind, 0.0, off) else {
             continue;
         };
-        let gap = Truth::of(&pose.torus, &pose.partner).gap(pose.near);
+        let gap = Truth::of(&pose.torus, &pose.partner).gap();
         let lost = rounding(&pose.torus, &pose.partner);
         let point = |x: f64| Interval::from_bounds(x, x);
         let wide = |x: f64| Interval::from_bounds(x - 0.1 * eps, x + 0.1 * eps);

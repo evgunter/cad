@@ -7,14 +7,18 @@
 //! The angle of a critical value is found in `f64` alone. The value moves
 //! with the square of the angle's error, so it is known far past `f64`.
 //!
-//! It searches the slope's own turns first, so it does not miss a maximum
-//! between two minima a few `1e-4` of a radian apart, which is what two
-//! cores crossing almost along one tangent leave.
+//! The turn is halved until a bound on the third derivative of the squared
+//! distance proves at most one critical point to a cell, so none is passed
+//! over beside another, however close: two cores that follow each other, or
+//! cross almost along one tangent, and a core by its partner's axis. The
+//! sweep's bound (`Sweep::third`) is the same inequality, written here again
+//! from the derivatives and not read from it.
 
 use core::f64::consts::TAU;
 use geom::Surface;
 use geom_core::Vec3;
 use geom_core::exact::Dd;
+use std::collections::VecDeque;
 
 type V3 = [Dd; 3];
 
@@ -231,97 +235,109 @@ impl Truth {
         (g.sqrt(), g1.hi(), g2.hi())
     }
 
-    /// Where `f` changes sign between neighbouring `nodes`.
-    fn changes(nodes: &[f64], f: impl Fn(f64) -> f64) -> Vec<f64> {
-        let mut found = Vec::new();
-        let mut last = (nodes[0], f(nodes[0]));
-        for &x in &nodes[1..] {
-            let here = (x, f(x));
-            if (last.1 < 0.0) != (here.1 < 0.0) {
-                let (mut lo, mut hi) = (last.0, here.0);
-                loop {
-                    let mid = 0.5 * (lo + hi);
-                    if mid <= lo || mid >= hi {
-                        break;
-                    }
-                    if (f(mid) < 0.0) == (last.1 < 0.0) {
-                        lo = mid;
-                    } else {
-                        hi = mid;
-                    }
-                }
-                found.push(lo);
+    /// **`(D²)‴`'s bound over `reach` metres of core about `φ`**, from `ρ`
+    /// and `|w|` there, `None` where that much core may cross the partner's
+    /// axis. With `S = ρ²` and `|p′| = |p″| = |p‴| = R`, `|S′| ≤ 2ρR`,
+    /// `|S″| ≤ 2(R² + ρR)` and `|S‴| ≤ 2R(3R + ρ)`, which bound `ρ″` and
+    /// `ρ‴`; `(|w|²)‴ = 2w·p‴`. Each is widened by a millionth for its
+    /// rounding.
+    fn third(&self, phi: f64, reach: f64) -> Option<f64> {
+        let big = self.big.hi();
+        let swing = add(
+            scaled(self.u, Dd::of(phi.cos()) * self.big),
+            scaled(self.v, Dd::of(phi.sin()) * self.big),
+        );
+        let w = add(self.from_anchor, swing);
+        let h = dot(w, self.axis);
+        let square = add(w, scaled(self.axis, -h));
+        let rho = dot(square, square).sqrt().hi();
+        let far = dot(w, w).sqrt().hi() + reach;
+        let lo = rho - reach;
+        let sq = |x: f64| x * x;
+        let rho2 = 2.0 * sq(big) / lo + big;
+        let rho3 = (3.0 * sq(big) + lo * big) / lo
+            + 3.0 * big * (sq(big) + lo * big) / sq(lo)
+            + 3.0 * big * sq(big) / sq(lo);
+        let most = match self.partner {
+            Partner::Line => 2.0 * big * (3.0 * big + rho + reach),
+            _ if lo <= 1e-6 * rho => return None,
+            Partner::Circle(radius) => 2.0 * far * big + 2.0 * radius.hi() * rho3,
+            Partner::Cone { cos, sin } => {
+                let (cos, sin) = (cos.hi(), sin.hi());
+                2.0 * (3.0 * big * (cos * rho2 + sin * big) + far * (cos * rho3 + sin * big))
             }
-            last = here;
-        }
-        found
+        };
+        Some(most * (1.0 + 1e-6))
     }
 
-    /// Where `f` dips through zero and back between neighbours of a node:
-    /// a point past zero in each bracket `f` comes nearest zero in without
-    /// changing sign on the nodes, by golden section on it.
-    fn dips(nodes: &[f64], f: impl Fn(f64) -> f64) -> Vec<f64> {
-        let golden = 0.5 * (5f64.sqrt() - 1.0);
-        let at: Vec<f64> = nodes.iter().map(|&x| f(x)).collect();
+    /// **Whether a cell holds at most one critical point**, its middle at
+    /// `φ` and half as wide as `half`: `(D²)″` has one sign over it, or
+    /// `(D²)′` no zero, by Taylor's theorem on [`Self::third`].
+    fn parted(&self, far: bool, phi: f64, half: f64) -> bool {
+        let Some(third) = self.third(phi, self.big.hi() * half * (1.0 + 1e-6)) else {
+            return false;
+        };
+        let (_, slope, bend) = self.read(far, phi);
+        let bends = third * half;
+        bend.abs() > bends || slope.abs() > (bend.abs() + 0.5 * bends) * half
+    }
+
+    /// The critical points on one branch: the turn is halved into cells of
+    /// at most one critical point each, and the sign of `(D²)′` at a cell's
+    /// ends shows it. A kink is one, the sign jumping there.
+    fn critical(&self, far: bool) -> Vec<f64> {
+        // Cells start off the angles a pose is likely to be laid at, and a
+        // cell more than the turn is read, so a critical point on the first
+        // station is inside the last cell.
+        let at = |k: u64, depth: u32| 0.1234 + TAU * (k as f64 / (1_u64 << depth) as f64);
+        let slope = |x: f64| self.read(far, x).1;
+        let mut due: VecDeque<(u64, u32)> = (0..=1 << FIRST).map(|k| (k, FIRST)).collect();
+        let mut read = 0;
         let mut found = Vec::new();
-        for (x, y) in nodes.windows(3).zip(at.windows(3)) {
-            let side = y[1].signum();
-            let near = |k: usize| side * y[k];
-            if near(0) < near(1) || near(2) < near(1) {
+        while let Some((k, depth)) = due.pop_front() {
+            read += 1;
+            let middle = at(2 * k + 1, depth + 1);
+            let half = TAU / (1_u64 << (depth + 1)) as f64;
+            if depth < FINEST && read < CELLS && !self.parted(far, middle, half) {
+                due.extend([(2 * k, depth + 1), (2 * k + 1, depth + 1)]);
                 continue;
             }
-            let (mut lo, mut hi) = (x[0], x[2]);
-            for _ in 0..64 {
-                let step = golden * (hi - lo);
-                let (a, b) = (hi - step, lo + step);
-                let (fa, fb) = (side * f(a), side * f(b));
-                if fa.min(fb) < 0.0 {
-                    found.push(if fa < fb { a } else { b });
+            let (mut lo, mut hi) = (at(k, depth), at(k + 1, depth));
+            let side = slope(lo) < 0.0;
+            if side == (slope(hi) < 0.0) {
+                continue;
+            }
+            loop {
+                let mid = 0.5 * (lo + hi);
+                if mid <= lo || mid >= hi {
                     break;
                 }
-                if fa < fb {
-                    hi = b;
+                if (slope(mid) < 0.0) == side {
+                    lo = mid;
                 } else {
-                    lo = a;
+                    hi = mid;
                 }
             }
+            found.push(lo);
         }
         found
     }
 
     /// How far the nearest critical value stands from the nearer level.
-    /// Between consecutive turns of its slope `D²` is monotone in slope, so
-    /// it has at most one critical point there. The turns are searched on
-    /// an even grid, on points closing geometrically on `near`, the angle the
-    /// pose was laid about, and where the slope's own slope dips through
-    /// zero between neighbours of those: two turns inside one cell, as where
-    /// two cores nearly follow each other. **What it can miss** is a third
-    /// and a fourth turn inside one cell; the gap it gives is then too large.
-    pub(crate) fn gap(&self, near: f64) -> f64 {
-        // From opposite `near`, round the turn and one step more: a critical
-        // point on the first node is inside the last step.
-        let from = near - 0.5 * TAU;
-        let mut nodes: Vec<f64> = (0..=513)
-            .map(|k| from + TAU * f64::from(k) / 512.0)
-            .collect();
-        for k in 6..48 {
-            let step = 2f64.powi(-k) * TAU;
-            nodes.extend([near - step, near + step]);
-        }
-        nodes.sort_by(f64::total_cmp);
+    ///
+    /// **What it can miss**: critical points two to a cell of a cell left
+    /// undivided, at [`FINEST`] or with [`CELLS`] read. The first is a fold
+    /// to rounding. The second is a spine distance nearly level over a long
+    /// stretch, as two nearly coaxial tori's is. The gap it gives is then too
+    /// large.
+    pub(crate) fn gap(&self) -> f64 {
         let branches: &[bool] = match self.partner {
             Partner::Line => &[false],
             _ => &[false, true],
         };
         let mut least = f64::INFINITY;
         for &far in branches {
-            let bend = |x: f64| self.read(far, x).2;
-            let mut cuts = nodes.clone();
-            cuts.extend(Self::dips(&nodes, bend));
-            cuts.sort_by(f64::total_cmp);
-            cuts.extend(Self::changes(&cuts, bend));
-            cuts.sort_by(f64::total_cmp);
-            for x in Self::changes(&cuts, |x| self.read(far, x).1) {
+            for x in self.critical(far) {
                 let d = self.read(far, x).0;
                 for level in self.levels {
                     least = least.min((d - level).abs().hi());
@@ -331,3 +347,9 @@ impl Truth {
         least
     }
 }
+
+/// The halvings of a turn [`Truth::critical`]'s cells start at and end at.
+const FIRST: u32 = 5;
+const FINEST: u32 = 46;
+/// The most cells it reads on one branch before it halves no more.
+const CELLS: usize = 1 << 15;

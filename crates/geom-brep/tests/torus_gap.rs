@@ -240,7 +240,7 @@ fn gap_between(t: &Surface<f64>, partner: &Surface<f64>, levels: [f64; 2]) -> f6
     let found = oracle_gap(&values_of(t, partner), levels);
     match partner {
         Surface::Sphere { .. } => found,
-        _ => found.min(Truth::of(t, partner).gap(0.0)),
+        _ => found.min(Truth::of(t, partner).gap()),
     }
 }
 
@@ -804,7 +804,7 @@ fn tube_circles_at_scale(g: &mut fuzz::Rng, b: geom_core::Band, poses: usize) {
             let gap = gap_between(&t, &partner, [r, rho]);
             (gap, 1e-11 + 1e-14 * (scale + far))
         } else {
-            (Truth::of(&t, &partner).gap(phi), rounding(&t, &partner))
+            (Truth::of(&t, &partner).gap(), rounding(&t, &partner))
         };
         let mut reads = Vec::new();
         for (x, y) in [(&t, &partner), (&partner, &t)] {
@@ -885,7 +885,6 @@ fn a_maximum_between_two_near_touches_reads_tangent() {
                 39.72194767215002,
                 9.432458708044427,
             ),
-            3.74567488782511,
             2.8984432e-7,
         ),
         (
@@ -915,13 +914,12 @@ fn a_maximum_between_two_near_touches_reads_tangent() {
                 10.518143008255684,
                 1.0137201972560053,
             ),
-            3.141592652397078,
             7.0834759e-7,
         ),
     ];
     let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-6).unwrap();
-    for (i, (a, b, near, want)) in pairs.iter().enumerate() {
-        let gap = Truth::of(a, b).gap(*near);
+    for (i, (a, b, want)) in pairs.iter().enumerate() {
+        let gap = Truth::of(a, b).gap();
         assert!((gap - want).abs() < 1e-12, "pose {i}: its gap {gap:e}");
         for (x, y) in [(a, b), (b, a)] {
             let pose = TorusTorusPose::decide(x, y, band).unwrap().unwrap();
@@ -1289,9 +1287,7 @@ fn the_square_walls_pose_inside_the_band_is_left_undecided() {
         ),
         radius: geom::Radius::fixture(r, tol),
     };
-    let gap = (0..32)
-        .map(|k| Truth::of(&torus, &pipe).gap(TAU / 32.0 * f64::from(k)))
-        .fold(f64::INFINITY, f64::min);
+    let gap = Truth::of(&torus, &pipe).gap();
     assert!((gap - 4.638e-12).abs() < 1e-14, "its gap {gap:e}");
     let band = geom_core::Band::linear_at(tol, 1e-12).unwrap();
     assert_eq!(gap_at(&torus, &pipe, band), None);
@@ -1355,9 +1351,7 @@ fn tubes_whose_cores_cross_read_the_nearest_of_close_values() {
             frame: geom::Frame::new(p(o[0], o[1], o[2]), axis, axis.orthonormal_basis().0),
             radius: geom::Radius::fixture(rc, tol),
         };
-        let gap = (0..256)
-            .map(|k| Truth::of(&torus, &pipe).gap(TAU / 256.0 * f64::from(k)))
-            .fold(f64::INFINITY, f64::min);
+        let gap = Truth::of(&torus, &pipe).gap();
         assert!(gap < 0.1 * band.zero(), "pose {k}: its gap {gap:e}");
         assert_eq!(gap_at(&torus, &pipe, band), Some(true), "pose {k}");
     }
@@ -1381,7 +1375,7 @@ fn nearly_coaxial_tori_are_decided_at_a_loose_epsilon_and_refused_at_a_tight_one
     let read = |eps: f64| {
         let band = geom_core::Band::linear_at(tol, eps).unwrap();
         let (a, b) = (ring(0.0, 0.0, 2.0, 0.5), ring(60.0 * eps, 0.8, 1.4, 0.5));
-        let gap = Truth::of(&a, &b).gap(0.0);
+        let gap = Truth::of(&a, &b).gap();
         assert!(
             (gap / eps - 36.0).abs() < 0.1,
             "its gap {gap:e} at ε {eps:e}"
