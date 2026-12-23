@@ -6551,6 +6551,8 @@ fn present_chart_in<'a>(
             .iter()
             .zip(&cores)
             .any(|(&r, &c)| in_an_ends_enclosure(span, r, c, lines.periodic[along.index()]));
+        let joint = joint || std::env::var_os("P28_JOINT").is_some();
+        let straddles = straddles && std::env::var_os("P28_STRADDLE").is_none();
         if own && !straddles && joint {
             inside = true;
             clips.push(Clip::line(side, line, vec![ei]));
@@ -57578,6 +57580,146 @@ mod presentation_rows {
                     .is_some_and(|(_, z)| !z.contains("EdgeKey(3v1)")),
                 "{hi}: edge 2 is named past its end: {got:?}"
             );
+        }
+    }
+
+    /// The two faces of a donut's side along the parallel `v = ½`, which
+    /// share only its part past `V`, at `u = ½`; before `V` each has its
+    /// own edge on it. `gap` is how far the second's own edge ends short.
+    fn p28_meet(w: f64, hi: f64, d: f64) -> Outcome {
+        let (big, small) = (2.0_f64, 0.5_f64);
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let frame = geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0));
+        let torus = Surface::Torus {
+            frame,
+            ring: geom::RingTorus::fixture_at(big, small, geom_core::Tol::witness()),
+        };
+        // Every edge as its parallel's or its meridian's arc.
+        let arcs = |b: &mut Boundary| {
+            for r in &mut b.edges {
+                let iso = r.uses[0].iso.unwrap();
+                let [p, q] = r.uses[0].image.unwrap();
+                let along = iso.held.other();
+                let (p, q) = (along.of((p.x, p.y)), along.of((q.x, q.y)));
+                let span = (iv0(p.lo().min(q.lo())), iv0(p.hi().max(q.hi())));
+                let (c, n) = (iso.at.cos(), iso.at.sin());
+                let circle = match iso.held {
+                    Axis::V => Curve3::circle(
+                        Point3::new(iv0(0.0), iv0(0.0), iv0(small) * n),
+                        v3(0.0, 0.0, 1.0),
+                        geom_core::Size::fixture(iv0(big) + iv0(small) * c),
+                        v3(1.0, 0.0, 0.0),
+                    ),
+                    Axis::U => Curve3::circle(
+                        Point3::new(iv0(big) * c, iv0(big) * n, iv0(0.0)),
+                        Vec3::new(n, -c, iv0(0.0)),
+                        geom_core::Size::fixture(iv0(small)),
+                        Vec3::new(c, n, iv0(0.0)),
+                    ),
+                };
+                r.arc = Some((circle, span));
+            }
+        };
+        let wide = Point2::new(Interval::from_bounds(0.5 - d, 0.5 + d), iv0(0.5));
+        let mut below = staircase(&[
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 0.5),
+            (0.5, 0.5),
+            (0.5, 1.0),
+            (0.0, 1.0),
+        ]);
+        arcs(&mut below);
+        below.edges[2].uses[0].image.as_mut().unwrap()[1] = wide;
+        below.edges[3].uses[0].image.as_mut().unwrap()[0] = wide;
+        below.edges[3].uses[0].iso.as_mut().unwrap().at = wide.x;
+        let mut above = staircase(&[
+            (0.0, 0.0),
+            (0.5, 0.0),
+            (0.5, 0.5),
+            (1.0, 0.5),
+            (1.0, 1.0),
+            (0.0, 1.0),
+        ]);
+        arcs(&mut above);
+        for (i, r) in above.edges.iter_mut().enumerate() {
+            r.key = edge(20 + i as u64);
+            r.ends = [vertex(20 + i as u64), vertex(20 + (i as u64 + 1) % 6)];
+        }
+        above.edges[2].key = edge(3);
+        above.edges[1].ends[1] = vertex(4);
+        above.edges[2].ends = [vertex(4), vertex(3)];
+        above.edges[3].ends[0] = vertex(3);
+        above.edges[2].uses[0].image.as_mut().unwrap()[0] = wide;
+        above.edges[1].uses[0].image.as_mut().unwrap()[1] = wide;
+        above.edges[1].uses[0].iso.as_mut().unwrap().at = wide.x;
+        below.extent = Some([(0.0, 1.0), (0.0, 1.0)]);
+        above.extent = Some([(0.0, 1.0), (0.0, 1.0)]);
+        let (below, above) = (below.with_runs(), above.with_runs());
+        let (la, lb) = (
+            Local {
+                edges: vec![2, 3],
+                vertices: vec![vertex(4)],
+            },
+            Local {
+                edges: vec![1, 2],
+                vertices: vec![vertex(4)],
+            },
+        );
+        let at = |u: f64, v: f64| torus.eval(iv0(u), iv0(v));
+        let piece = |n: u64, b, local, v: (f64, f64)| Piece {
+            face: face(n),
+            surface: &torus,
+            whole: false,
+            boundary: b,
+            u: (hi - w, hi),
+            v,
+            local,
+            ball: Ball::holding(at(hi - w, v.0), at(hi, v.1)),
+        };
+        let (x, y) = (
+            piece(1, &below, &la, (0.5 - w, 0.5)),
+            piece(2, &above, &lb, (0.5, 0.5 + w)),
+        );
+        let near = Near {
+            edges: vec![(2, 2)],
+            vertices: vec![vertex(4)],
+        };
+        let none = FacePoses::default();
+        for p in [&x, &y] {
+            eprintln!(
+                "P28   {:?}",
+                present(
+                    p,
+                    &near
+                        .edges
+                        .iter()
+                        .map(|e| if p.face == face(1) { e.0 } else { e.1 })
+                        .collect::<Vec<_>>(),
+                    &near.vertices,
+                    band(),
+                    &Poses::of(&none)
+                )
+                .map(|q| match q {
+                    Presentation::Of(q) =>
+                        format!("x={:?} y={:?} z={:?} corner={}", q.x, q.y, q.zero, q.corner),
+                    _ => "other".into(),
+                })
+            );
+        }
+        departure(&x, &y, &near, band(), true, (&none, &none))
+    }
+
+    #[test]
+    fn p28_faces_meeting_past_the_joint() {
+        for d in [1e-14, 1e-11] {
+            for w in [0.25, 1e-2, 1e-4, 1e-6, 1e-8] {
+                for k in [1.0, 0.5] {
+                    let got = p28_meet(w, 0.5 - d * k, d);
+                    eprintln!("P28ROW d={d:e} w={w:e} k={k}: {got:?}");
+                }
+            }
         }
     }
 
