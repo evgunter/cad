@@ -5,3 +5,7 @@ Bytes (/dev/urandom): 221 (>= 86: two designers), 18 (even: Opus is A, Fable is 
 The statement given to both is statement.md.
 
 Round 0, A: tier 3 reads one sign of the relative curvature over a shared sector and keeps it (a general sector fact); the question reads it and keeps the pencil as its proof, without the sagitta. Text: yes, three edits (the depth clause at a shared edge is the decision). Framing partly rejected (who decides was settled on PR 8059). Confidence: sure on the owner, likely on the general reading.
+Round 0, B: tier 3 keeps one face tie per (vertex, face pair), built from check 4's own reading of a crease closing at an edge's end, which it reads today and drops; the question looks it up and keeps the pencil as proof, without the sagitta and the extent. For the one-arc shape the tie is composed from the arc's closing rate and the edge tie. Text: one clarifying sentence, no decision changed. Framing not rejected, sharpened. Confidence: likely (sure on the owner).
+
+Agreed at round 0: the owner (tier 3), the question reading the fact, the pencil as proof, the levered readings going, PR 9753's refusal standing. Apart: the source of the fact (a general sector reading taken from the link's lens reading, or check 4's closing rates) and the text (three edits with an offset read as a product of factors, or one sentence reading the curvature across each shared edge).
+Round 1: each is shown the other's round 0.
