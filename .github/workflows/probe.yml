@@ -1,148 +1,189 @@
 name: probe
 
-# The landing census's full run, on the census branch only (this file is
-# main's narrow probe on every other branch, and this version is never
-# merged). One build, then the whole workspace with the slow set, at each
-# eps asked for: the dear tests (probes/landing-census/dear.txt) in a shard
-# of their own, the rest hashed. Every test stops at the census cap
-# (.config/nextest-census.toml). It is a measurement, not a gate.
+# THE LANDING CENSUS'S VERSION, on its own branch and never merged: main's
+# probe with a partition, a per-test cap (.config/nextest-census.toml), the
+# tests already rerun left out (probes/landing-census/skip.txt), swap, and no
+# cancelling between dispatches. What follows is main's text.
 #
-#   gh workflow run probe.yml --ref embedgate/landing-census-run -f parts='["trial"]'
+# A narrow probe: one job running the tests one package (or a few) names, on
+# the test job's build. Dispatch it on any branch instead of dispatching
+# ci.yml, whose scope comes from the diff and takes 8+ of the jobs the account
+# can run at once:
+#
+#   gh workflow run probe.yml --ref <branch> -f package=topo \
+#     -f filter='test(=some::test)' -f eps=1e-12 [-f slow=true] [-f features=..]
+#
+# `filter` is a nextest filter expression; `slow` adds the slow set (the `ci`
+# profile's default filter leaves it out). A re-dispatch on the same ref
+# cancels the run before it. A run shown as pending is waiting for one of
+# the slots all probes share (the job's `concurrency`); one with `slow` can
+# wait for hours when many are out, so name the tests you need. Its build env and
+# opt-level-0 wrapper are ci.yml's test job's, and it restores the
+# build-default cache without saving it
+# (scripts/gates/build-default-env-agrees.sh holds the env equal). It is a
+# probe, not a gate: a red here is not a red PR, and a green here is not a
+# green one.
 
 on:
   workflow_dispatch:
     inputs:
-      parts:
-        description: "a JSON list of parts: trial, editor, 1/N .. N/N"
+      package:
+        description: "the package(s) to test, space-separated (each becomes -p <name>)"
         required: true
         type: string
-        default: '["trial"]'
+      filter:
+        description: "a nextest filter expression (-E); empty runs every test of the package(s)"
+        required: false
+        type: string
+        default: ""
       eps:
-        required: true
+        description: "CAD_TOLERANCE_EPS"
+        required: false
         type: choice
         default: default
-        options: [default, 1e-6, 1e-12]
-      mesh_meter:
+        options: [default, 1e-6, 1e-9, 1e-12]
+      slow:
+        description: "include the slow set (--ignore-default-filter)"
+        required: false
         type: boolean
         default: false
+      partition:
+        description: "a nextest partition, for example hash:1/2; empty runs all"
+        required: false
+        type: string
+        default: ""
+      features:
+        description: "a --features string; empty builds the default features"
+        required: false
+        type: string
+        default: ""
 
-concurrency:
-  group: landing-census-${{ github.ref }}-${{ inputs.eps }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
 
 env:
-  CARGO_PROFILE_DEV_DEBUG: line-tables-only
-  CARGO_PROFILE_TEST_DEBUG: line-tables-only
-  CARGO_PROFILE_TEST_STRIP: debuginfo
-  CARGO_PROFILE_DEV_OPT_LEVEL: "2"
-  CARGO_PROFILE_TEST_OPT_LEVEL: "2"
+  NEXTEST_VERSION: "0.9.140"
 
 jobs:
-  build:
+  probe:
+    name: probe (${{ inputs.package }}, eps ${{ inputs.eps }})
     runs-on: ubuntu-latest
-    timeout-minutes: 150
-    outputs:
-      matrix: ${{ steps.m.outputs.matrix }}
+    timeout-minutes: 180
+    # Every branch's probes share fifteen slots, so a batch of them queues
+    # behind itself and not in front of PR gates: five for probes with the
+    # slow set, which run up to three hours, and ten for the rest, so a quick
+    # one never waits behind those. If the account's job ceiling (ci.yml's
+    # header) moves, change the number of slots here. The slot is read off the
+    # run number's last digit, as expressions have no modulo. `queue: max`
+    # keeps up to 100 waiting on each slot; without it a slot keeps one and
+    # cancels the others.
+    concurrency:
+      group: >-
+        ${{ inputs.slow && format('probe-slow-{0}',
+        (endsWith(github.run_number, '1') || endsWith(github.run_number, '6')) && '1' ||
+        (endsWith(github.run_number, '2') || endsWith(github.run_number, '7')) && '2' ||
+        (endsWith(github.run_number, '3') || endsWith(github.run_number, '8')) && '3' ||
+        (endsWith(github.run_number, '4') || endsWith(github.run_number, '9')) && '4' || '5') ||
+        format('probe-quick-{0}',
+        endsWith(github.run_number, '1') && '1' || endsWith(github.run_number, '2') && '2' ||
+        endsWith(github.run_number, '3') && '3' || endsWith(github.run_number, '4') && '4' ||
+        endsWith(github.run_number, '5') && '5' || endsWith(github.run_number, '6') && '6' ||
+        endsWith(github.run_number, '7') && '7' || endsWith(github.run_number, '8') && '8' ||
+        endsWith(github.run_number, '9') && '9' || '0') }}
+      queue: max
+      cancel-in-progress: false
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_LTO: "off"
+      CARGO_PROFILE_TEST_LTO: "off"
     steps:
       - uses: actions/checkout@v4
-      - run: rm -rf local-scripts .claude
+      - name: prune local-only tooling (hosted CI may not depend on it)
+        run: rm -rf local-scripts .claude
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: nightly-opt2
+          shared-key: build-default
           save-if: false
-      - id: nextest
-        run: echo "version=$(scripts/ci-pin.py NEXTEST_VERSION)" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/install-nextest
-        with:
-          version: ${{ steps.nextest.outputs.version }}
-      - id: m
-        env:
-          EPS: ${{ inputs.eps }}
-          PARTS: ${{ inputs.parts }}
+      # After rust-cache, as in ci.yml's test job: the variable is RUST*-
+      # prefixed and would otherwise change the key.
+      - name: integration-test binaries build at opt-level 0
         run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, os
-          m = [{"eps": os.environ["EPS"], "part": p} for p in json.loads(os.environ["PARTS"])]
-          for x in m:
-              x["name"] = f"{x['eps']}-{x['part'].replace('/', 'of')}"
-          print("matrix=" + json.dumps({"include": m}))
-          PY
-      - run: |
-          sudo fallocate -l 20G /b.swap && sudo chmod 600 /b.swap && sudo mkswap /b.swap && sudo swapon /b.swap
-      - run: |
-          for p in viewer pncad pncad-py; do for prof in dev test; do
-            printf '[profile.%s.package."%s"]\nopt-level = 1\n' "$prof" "$p"
-          done; done >> "$CARGO_HOME/config.toml"
-      - run: nice -n 10 cargo nextest archive --workspace --archive-file "$RUNNER_TEMP/suite.tar.zst"
-      - run: cargo nextest list --workspace --ignore-default-filter --message-format json > "$RUNNER_TEMP/test-list.json"
-      - uses: actions/upload-artifact@v4
-        with: {name: census-archive, path: "${{ runner.temp }}/suite.tar.zst", if-no-files-found: error, compression-level: 0, retention-days: 1}
-      - uses: actions/upload-artifact@v4
-        with: {name: census-test-list, path: "${{ runner.temp }}/test-list.json", retention-days: 7}
-
-  run:
-    name: census ${{ matrix.name }}
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix: ${{ fromJSON(needs.build.outputs.matrix) }}
-    steps:
-      - uses: actions/checkout@v4
-      - run: rm -rf local-scripts .claude
-      - uses: dtolnay/rust-toolchain@stable
-      - id: nextest
-        run: echo "version=$(scripts/ci-pin.py NEXTEST_VERSION)" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/install-nextest
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            # Opt-0 frames need a larger test thread stack, as at the gate
+            # (ci.yml's test job; the wrapper says why).
+            echo "RUST_MIN_STACK=8388608"
+          } >> "$GITHUB_ENV"
+          touch "$RUNNER_TEMP/opt0-marker"
+      - name: install cargo-nextest (pinned, official prebuilt)
+        uses: ./.github/actions/install-nextest
         with:
-          version: ${{ steps.nextest.outputs.version }}
-      - uses: actions/download-artifact@v4
-        with: {name: census-archive, path: "${{ runner.temp }}"}
-      - run: |
-          sudo fallocate -l 12G /s.swap && sudo chmod 600 /s.swap && sudo mkswap /s.swap && sudo swapon /s.swap
+          version: ${{ env.NEXTEST_VERSION }}
+      - name: the probe's arguments
+        env:
+          PACKAGE: ${{ inputs.package }}
+          FEATURES: ${{ inputs.features }}
+          SLOW: ${{ inputs.slow }}
+        run: |
+          args=(--profile ci)
+          for p in $PACKAGE; do args+=(-p "$p"); done
+          [ "${#args[@]}" -gt 2 ] || { echo "::error::no package named"; exit 1; }
+          [ -z "$FEATURES" ] || args+=(--features "$FEATURES")
+          printf '%s\n' "${args[@]}" > "$RUNNER_TEMP/probe-args"
+          run=(--no-fail-fast)
+          [ "$SLOW" != true ] || run+=(--ignore-default-filter)
+          # `--no-run` refuses these, so the build step leaves them out.
+          printf '%s\n' "${run[@]}" > "$RUNNER_TEMP/probe-run-args"
+          echo "cargo nextest run ${args[*]} ${run[*]}"
+      - name: build
+        run: |
+          mapfile -t args < "$RUNNER_TEMP/probe-args"
+          cargo nextest run --no-run "${args[@]}"
+      - name: every integration binary built went through the opt-level-0 wrapper
+        run: |
+          built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
+            -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
+          touch "$CAD_OPT0_LOG"
+          seen=$(wc -l < "$CAD_OPT0_LOG")
+          cat "$CAD_OPT0_LOG"
+          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
+          if [ -n "$bad" ]; then
+            echo "::error::the opt-level-0 wrapper met an integration binary cargo built at neither opt 1 nor above it: $bad"
+            exit 1
+          fi
+          if [ "$seen" -ne "$built" ]; then
+            echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
+            exit 1
+          fi
+      - name: add 12 GB of swap
+        run: |
+          sudo fallocate -l 12G /c.swap && sudo chmod 600 /c.swap
+          sudo mkswap /c.swap && sudo swapon /c.swap
       - name: test
         env:
-          EPS: ${{ matrix.eps }}
-          PART: ${{ matrix.part }}
+          PARTITION: ${{ inputs.partition }}
+          FILTER: ${{ inputs.filter }}
+          EPS: ${{ inputs.eps }}
         run: |
-          [ "$EPS" = default ] || export CAD_TOLERANCE_EPS="$EPS"
-          # The slow set, less what the census already reran on this gate.
+          mapfile -t args < "$RUNNER_TEMP/probe-args"
+          mapfile -t run < "$RUNNER_TEMP/probe-run-args"
+          if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
+          echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           skip=$(sed -E 's/^(\S+) (\S+)$/(binary_id(\1) \& test(=\2))/' probes/landing-census/skip.txt | paste -sd'|')
-          rest="not default() & not ($skip)"
-          case "$PART" in
-            trial) args=(-E "not default() & binary_id(test-utils::all)") ;;
-            editor) args=(-E "$rest & (package(editor-core) | package(viewer) | package(pncad))") ;;
-            *) args=(-E "$rest & not (package(editor-core) | package(viewer) | package(pncad))" --partition "hash:$PART") ;;
-          esac
-          scripts/budgeted-run.sh 165m 5m cargo nextest run --archive-file "$RUNNER_TEMP/suite.tar.zst" \
-            --workspace-remap "$GITHUB_WORKSPACE" \
+          rc=0
+          cargo nextest run "${args[@]}" "${run[@]}" \
             --tool-config-file "census:$GITHUB_WORKSPACE/.config/nextest-census.toml" \
-            --profile ci --ignore-default-filter --no-fail-fast --no-tests=fail "${args[@]}"
-      - if: always()
-        run: cp target/nextest/ci/junit.xml "$RUNNER_TEMP/junit.xml"
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: {name: "census-junit-${{ matrix.name }}", path: "${{ runner.temp }}/junit.xml", retention-days: 14}
-
-  mesh-meter:
-    if: inputs.mesh_meter
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - run: rm -rf local-scripts .claude
-      - uses: dtolnay/rust-toolchain@stable
-      - id: nextest
-        run: echo "version=$(scripts/ci-pin.py NEXTEST_VERSION)" >> "$GITHUB_OUTPUT"
-      - uses: ./.github/actions/install-nextest
-        with:
-          version: ${{ steps.nextest.outputs.version }}
-      - run: >
-          cargo nextest run -p mesh --features budget --profile ci --no-fail-fast
-          --tool-config-file "census:$GITHUB_WORKSPACE/.config/nextest-census.toml"
+            ${PARTITION:+--partition "$PARTITION"} \
+            -E "(${FILTER:-all()}) & not ($skip)" || rc=$?
+          scripts/nextest-failures.py "eps $EPS" "$rc"
+          exit $rc
+      - name: failing tests (name, panic, seed)
+        if: failure()
+        run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
