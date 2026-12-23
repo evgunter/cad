@@ -98,13 +98,7 @@ fn a_point_reads_on_at_an_end_or_none() {
         for (label, along, off, want, placed) in [
             ("inside, on the carrier", -0.3, 0.0, "on", "inside"),
             ("inside, half a zero off", -0.3, 0.5 * ZERO, "on", "inside"),
-            (
-                "inside, off the carrier",
-                -0.3,
-                30.0 * ZERO,
-                "none",
-                "inside",
-            ),
+            ("inside, off the carrier", -0.3, 30.0 * ZERO, "none", "past"),
             (
                 "inside, in the gap off it",
                 -0.3,
@@ -175,15 +169,6 @@ fn a_point_reads_on_at_an_end_or_none() {
         ] {
             let (q, t) = at(along, off);
             assert_eq!(name(span.contact(q, t, b)), want, "{kind}, {label}");
-            // Beside the span and clear of it, a line's and a circle's
-            // nearest point is inside, and a searched kind's span is not
-            // near the point (module docs, "A side needs a nearest foot").
-            let searched = span.foot(q, t, b).nearest().is_none();
-            let placed = if searched && label == "inside, off the carrier" {
-                "past"
-            } else {
-                placed
-            };
             assert_eq!(place(span.place(q, t, b)), placed, "{kind}, {label}: place");
         }
     }
@@ -525,7 +510,10 @@ fn an_undecided_place_beside_an_off_carrier_is_off() {
     let speed = geom::carrier_speed::speed_at(&c, 1.4).unwrap();
     let t = 1.4 - 3.0 * ZERO / speed;
     let q = c.eval(t) + Vec3::unit_z() * (30.0 * ZERO);
-    assert_eq!(place(span.place(q, t, band())), "escalated");
+    assert!(
+        span.place_nearest(q, band()).is_err(),
+        "the side is in band"
+    );
     assert_eq!(read(&span, q, t), "none");
 }
 
@@ -584,7 +572,7 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
             assert!(matches!(got, Ok(None)), "{label}: {got:?}");
             assert!(placed.is_empty(), "{label}: a side was read: {placed:?}");
             assert!(
-                names.contains(&"curve_carrier_gap"),
+                names.contains(&geom::CarrierRead::Gap.key()),
                 "{label}: the carrier's reading is not recorded: {names:?}"
             );
         }
@@ -670,7 +658,7 @@ fn a_refusal_names_the_reading_it_rests_on() {
     let read = span.read(both, 0.5, band());
     assert!(
         matches!(read, Err(SpanRefusal::Both(refused))
-            if refused.escalation().is_ok_and(|d| d.predicate == Some("curve_carrier_gap"))),
+            if refused.escalation().is_ok_and(|d| d.predicate == Some(geom::CarrierRead::Gap.key()))),
         "off the carrier in band, in band of the start: {read:?}"
     );
 }
@@ -717,11 +705,12 @@ fn a_window_piece_at_the_balls_reach_or_astride_it_is_kept() {
 fn a_standings_ending_is_its_rows() {
     use geom_core::ladder::{Ending, Refusal};
     let diag = geom_core::k_stats::decide(
-        "curve_carrier_gap",
+        geom::CarrierRead::Gap,
         geom_core::Margin::of(0.5 * (band().zero() + band().escalate())),
         band(),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .erased();
     for (standing, ending, words) in [
         (
             Refusal::Margin(diag),
@@ -787,11 +776,12 @@ fn a_point_on_span_refusal_stands_as_its_carrier_refusal() {
     use geom::{CarrierEscalation, CarrierRefusal, PieceWalkRefusal};
     use geom_core::ladder::Refusal;
     let diag = geom_core::k_stats::decide(
-        "curve_carrier_gap",
+        geom::CarrierRead::Gap,
         geom_core::Margin::of(0.5 * (band().zero() + band().escalate())),
         band(),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .erased();
     for (refused, standing) in [
         (
             CarrierRefusal::Escalated(CarrierEscalation::InBand(diag)),
@@ -989,8 +979,7 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
         Interval::from_bounds(2.0 * lo.sin(), 2.0 * hi.sin()),
         iv(0.0),
     );
-    let mid = geom::mid_param(iv(0.0), iv(TAU - 1e-3));
-    let got = span.place(q, mid, band());
+    let got = span.place_nearest(q, band());
     assert!(
         !matches!(got, Ok(Place::Past)),
         "a box with feet inside the span reads past it: {got:?}"
@@ -1002,7 +991,7 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
         Interval::from_bounds(2.0 * lo.sin(), 2.0 * hi.sin()),
         iv(0.0),
     );
-    let got = span.place(q, mid, band());
+    let got = span.place_nearest(q, band());
     assert!(matches!(got, Ok(Place::Past)), "a box in the gap: {got:?}");
 }
 
@@ -1666,7 +1655,7 @@ fn a_whole_turns_end_feet_give_the_same_witnesses_in_both_lanes() {
 /// end's own point, over a box whose chord to the end decides zero and
 /// whose gap at the foot is in band: the end answers, and the carrier is
 /// not asked. Red where the carrier is read first (`f64` logs
-/// `curve_carrier_gap`, the box `curve_carrier_clear`).
+/// `CarrierRead::Gap`, the box `CarrierRead::Clear`).
 #[test]
 fn a_point_at_an_end_logs_alike_over_a_box() {
     use geom_core::k_stats::Bracket;
@@ -1942,6 +1931,8 @@ fn a_box_read_as_its_witness_holds_no_member_placed_otherwise() {
         ("short arc", ellipse(3.0, 1.0), (0.5, 2.6)),
         ("long arc", ellipse(3.0, 1.0), (0.5, 5.0)),
         ("spiric", spiric(), (0.4, 3.0)),
+        ("circle", circle(), (0.0, 1.0)),
+        ("line", line(), (0.0, 1.0)),
     ] {
         let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
         let of = |x: f64| Interval::from_bounds(x, x);
@@ -2002,6 +1993,25 @@ fn a_box_read_as_its_witness_holds_no_member_placed_otherwise() {
             }
         }
     }
+    // A circle's axis: the box has no angle, its members have, one of them
+    // the arc's own.
+    let c = circle();
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let of = |x: f64| Interval::from_bounds(x, x);
+    let (q, w) = (Point3::new(-5.0 * ZERO, 3.0 * ZERO, 1.0), 20.0 * ZERO);
+    let about = |x: f64| Interval::from_bounds(x - w, x + w);
+    let over = Point3::new(about(q.x), about(q.y), of(1.0));
+    let boxed = Span::new(&ci, (of(0.0), of(1.0)));
+    assert_eq!(boxed.place(over, of(0.5), band()), Ok(Place::Past));
+    for (x, y) in [(0.0, 0.0), (1.0, 1.0), (-1.0, 1.0), (1.0, -1.0)] {
+        let member = Point3::new(q.x + x * w, q.y + y * w, 1.0);
+        let got = Span::new(&c, (0.0, 1.0)).place(member, 0.5, band());
+        assert_eq!(got, Ok(Place::Past), "about the axis, {x} {y}");
+    }
+    assert!(
+        boxed.place_nearest(over, band()).is_err(),
+        "a box with no angle has no nearest point"
+    );
     assert!(
         inside > 10 && past > 10,
         "boxes read as their witness: {inside} inside, {past} past"
@@ -2147,69 +2157,146 @@ fn a_span_no_walk_can_read_says_so_on_the_record() {
     assert_eq!(log, ["curve_pair_span_unwalked:Zero"]);
 }
 
-// Review rows of PR 9931 at f89c5a81, never merged from this branch.
-
-/// **Two arcs that pass each other past the band are read as apart**
-/// (`curve_pair::meet`): an ellipse arc standing twelve or thirty zeros
-/// off another where the two run parallel, its plane tilted. RED at
-/// f89c5a81: `Span::place` reads the arc's points beside the other's span
-/// as past it, the window reads the span alone to first order, and it runs
-/// out of pieces (`curve_pair_pose_basin`). Apart at 3e5afd10a2.
+/// **A piece the walk only keeps puts no point inside** ([`Span::place`]):
+/// points between ten and eleven zeros beside the middle of a span, just
+/// past the band's escalation. The walk stops at a piece whose distance
+/// less its reach is in the gap, and no foot is proved near: undecided, or
+/// past where every piece clears. Red where a kept piece in the band's
+/// gap reads inside.
 #[test]
-fn two_arcs_past_the_band_apart_are_read_as_apart() {
-    let ellipse = |frame, a: f64, b: f64| {
-        Curve3::Ellipse(geom::Ellipse::new(
-            frame,
-            geom_core::Size::fixture(a),
-            geom_core::Size::fixture(b),
-        ))
-    };
-    let b = ellipse(
-        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        3.0,
-        1.0,
-    );
-    let sb = Span::new(&b, (0.5 * PI - 1.0, 0.5 * PI + 1.0));
-    let side = Vec3::unit_y() * 0.3_f64.cos() + Vec3::unit_z() * 0.3_f64.sin();
-    let mut refused = Vec::new();
-    for clear in [12.0, 30.0] {
-        for (ra, rb) in [(0.7, 0.5), (1.1, 0.4), (0.3, 1.0)] {
-            let centre = Point3::new(0.0, 1.0, 0.0) + side * (rb + clear * ZERO);
-            let frame = geom::Frame::new(centre, Vec3::unit_x().cross(side), Vec3::unit_x());
-            let a = ellipse(frame, ra, rb);
-            let sa = Span::new(&a, (-0.5 * PI - 1.0, -0.5 * PI + 1.0));
-            match crate::curve_pair::meet(&sa, &sb, band()) {
-                Ok(met) => assert!(met.points.is_empty(), "{clear} apart, {ra} by {rb}"),
-                Err(why) => refused.push(format!("{clear} apart, {ra} by {rb}: {:?}", why.fault)),
+fn a_point_just_past_the_band_beside_a_span_is_not_inside() {
+    let mut undecided = 0;
+    // Each off its carrier's plane, so the distance is the offset.
+    for (c, (t0, t1), up) in [
+        (ellipse(), (0.0, 1.0), Vec3::unit_z()),
+        (steep_ellipse(), (1.0, 2.2), Vec3::unit_z()),
+        (spiric(), (0.4, 3.0), Vec3::unit_x()),
+    ] {
+        let span = Span::new(&c, (t0, t1));
+        for i in 1..20 {
+            let t = t0 + (t1 - t0) * f64::from(i) / 20.0;
+            for tenth in 1..10 {
+                let off = (10.0 + 0.1 * f64::from(tenth)) * ZERO;
+                let q = c.eval(t) + up * off;
+                match span.place(q, t, band()) {
+                    Ok(Place::Past) => {}
+                    Err(_) => undecided += 1,
+                    got => panic!("{off:e} beside {t}: {got:?}"),
+                }
             }
         }
     }
-    assert!(refused.is_empty(), "{refused:#?}");
+    assert!(
+        undecided > 10,
+        "the walk keeps a piece in the gap: {undecided}"
+    );
 }
 
-/// **A box about a circle's axis is not placed by a parameter it has not
-/// got** (`Span::place`): the points of the box stand in every direction
-/// about the centre, so their nearest points are inside the arc and past
-/// it. The box's direction has no angle, so its foot is no nearest point,
-/// and it takes the searched kinds' road: the walk clears it, past. RED at
-/// f89c5a81, by the witness's own record; at 3e5afd10a2 the box read
-/// inside, as wrongly.
+/// **A point undecided against an end refuses on both readings**
+/// ([`Span::read`]): three zeros past an ellipse's span along it and
+/// three off it, its chord to the end and its carrier are both in the
+/// band's gap. A reader sorts the two refusals apart, a graze at the end
+/// from one of the carrier. Red where the chords are not read once the
+/// carrier is undecided.
 #[test]
-fn a_box_about_a_circles_axis_is_not_read_as_its_witness_past() {
+fn a_point_undecided_at_an_end_and_off_the_carrier_refuses_on_both() {
+    let c = ellipse();
+    let span = Span::new(&c, (0.0, 1.0));
+    let q = c.eval(1.0 + 3.0 * ZERO / c.deriv(1.0).norm()) + Vec3::unit_z() * (3.0 * ZERO);
+    let got = span.read(q, 0.5, band());
+    assert!(matches!(got, Err(super::SpanRefusal::Both(_))), "{got:?}");
+}
+
+// Review rows of PR 9931 at 54144e56, never merged from this branch.
+
+/// **A point of a circle is placed on an arc by its own distance along,
+/// however short the arc, or the gap it leaves** ([`Span::place`]): points
+/// of a circle of radius 2, twelve to twenty zeros of arc from the nearer
+/// end, inside and past it, on arcs of 40 zeros and arcs 40 zeros short of
+/// a turn. RED at 54144e56, both ways: `Curve3::distance_within` compares
+/// two cosines whose difference is under their rounding there. Green at
+/// 3e5afd10a2, which read the parameter's side.
+#[test]
+fn a_circles_point_is_placed_on_a_very_short_arc() {
+    let c = circle();
+    let mut wrong = Vec::new();
+    for i in 0..40 {
+        let t0 = 0.15 * f64::from(i);
+        let by = |zeros: f64| zeros * ZERO / 2.0;
+        for (what, t1) in [
+            ("short", t0 + by(40.0)),
+            ("nearly a turn", t0 + TAU - by(40.0)),
+        ] {
+            for along in [12.0, 16.0, 20.0] {
+                for (t, want) in [
+                    (t0 + by(along), Place::Inside),
+                    (t0 - by(along), Place::Past),
+                ] {
+                    let got = Span::new(&c, (t0, t1)).place(c.eval(t), t0, band());
+                    if got != Ok(want) {
+                        wrong.push(format!(
+                            "{what} from {t0}, {along} along: {want:?}, read {got:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{}: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(6)]
+    );
+}
+
+/// **A small box about a point of a circle is placed as the point is**
+/// ([`Span::place`]): a hundredth of a zero either way, thirty zeros
+/// inside and past the start of a millimetre's arc. RED at 54144e56: the
+/// box straddles the same comparison and hulls the arc's distance with
+/// its end's. Green at 3e5afd10a2.
+#[test]
+fn a_small_box_on_a_circle_is_placed_as_its_point_is() {
     use geom_core::Interval;
     let c = circle();
     let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let of = |x: f64| Interval::from_bounds(x, x);
-    let span = Span::new(&c, (0.0, 1.0));
-    let boxed = Span::new(&ci, (of(0.0), of(1.0)));
+    let about = |x: f64| Interval::from_bounds(x - 0.01 * ZERO, x + 0.01 * ZERO);
+    let (t0, t1) = (0.7, 0.7 + 1e6 * ZERO / 2.0);
+    for (along, want) in [(30.0, Place::Inside), (-30.0, Place::Past)] {
+        let q = c.eval(t0 + along * ZERO / 2.0);
+        let over = Point3::new(about(q.x), about(q.y), of(q.z));
+        let got = Span::new(&ci, (of(t0), of(t1))).place(over, of(t0), band());
+        assert_eq!(got, Ok(want), "{along} zeros along");
+    }
+}
+
+/// **A box about a circle's axis is placed as its members are**
+/// ([`Span::place`]): clear of the arc in every direction, past it, though
+/// the box's direction about the centre has no angle and its members'
+/// have, some of them the arc's own. Red where a circle's point is placed
+/// by the side of its nearest point.
+#[test]
+fn a_box_about_a_circles_axis_is_placed_as_its_members_are() {
+    use geom_core::Interval;
+    let c = circle();
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let of = |x: f64| Interval::from_bounds(x, x);
     let (x, y, w) = (-5.0 * ZERO, 3.0 * ZERO, 20.0 * ZERO);
     let over = |v: f64| Interval::from_bounds(v - w, v + w);
-    let witness = lane_log(|| span.place(Point3::new(x, y, 1.0), 0.5, band()));
-    let member = span.place(Point3::new(x + w, y + w, 1.0), 0.5, band());
-    assert_eq!((witness.0, member), (Ok(Place::Past), Ok(Place::Inside)));
-    let (_, log) =
+    let boxed = Span::new(&ci, (of(0.0), of(1.0)));
+    let (got, log) =
         lane_log(|| boxed.place(Point3::new(over(x), over(y), of(1.0)), of(0.5), band()));
-    assert_ne!(log, witness.1, "certified, though a member reads inside");
+    assert_eq!(got, Ok(Place::Past));
+    for i in 0..9 {
+        let m = Point3::new(
+            x + f64::from(i % 3 - 1) * w,
+            y + f64::from(i / 3 - 1) * w,
+            1.0,
+        );
+        let member = lane_log(|| Span::new(&c, (0.0, 1.0)).place(m, 0.5, band()));
+        assert_eq!(member, (Ok(Place::Past), log.clone()), "member {i}");
+    }
 }
 
 // Generators, never merged from this branch.
@@ -2288,6 +2375,8 @@ fn probe_meet_near() {
     } else {
         &[5.0, 12.0, 30.0, 100.0, 1e3, 1e4, 1e5, 1e6]
     };
+    let z: f64 = std::env::var("EPS").map_or(1e-9, |e| e.parse().unwrap());
+    let band = Band::new(z, 10.0 * z).unwrap();
     let mut n = 0;
     for &clear in clears {
         for i in 0..90 {
@@ -2333,7 +2422,7 @@ fn probe_meet_near() {
             let (e_t, e_n) = (tan, side * sgn);
             let u = e_t * ux + e_n * uy;
             let v = e_t * uy - e_n * ux;
-            let point = at + side * (clear * ZERO * if inner { -1.0 } else { 1.0 });
+            let point = at + side * (clear * z * if inner { -1.0 } else { 1.0 });
             let centre = point - (u * px + v * py);
             let a = Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(centre, u.cross(v), u),
@@ -2345,7 +2434,7 @@ fn probe_meet_near() {
             let sb = Span::new(&b, (t + shift - b_half, t + shift + b_half));
             for (way, x, y) in [("ab", &sa, &sb), ("ba", &sb, &sa)] {
                 let start = std::time::Instant::now();
-                let got = crate::curve_pair::meet(x, y, band());
+                let got = crate::curve_pair::meet(x, y, band);
                 let took = start.elapsed().as_secs_f64();
                 let says = match &got {
                     Ok(m) => format!(
@@ -2867,4 +2956,390 @@ fn sym_ask(
         },
     )
     .0
+}
+
+/// Tiny arcs and arcs a hair short of a turn: a circle's place against the
+/// arc length, exact on the circle.
+#[test]
+#[ignore = "a generator of the review of PR 9931, run by hand"]
+fn probe_circle_place_exact() {
+    use geom_core::Interval;
+    let mut tally = std::collections::BTreeMap::<String, (usize, String)>::new();
+    let mut s: u64 = 31;
+    let mut rnd = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let c = circle(); // radius 2
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let i0 = |x: f64| Interval::from_bounds(x, x);
+    for kind in ["short", "nearly whole"] {
+        for len in [25.0, 40.0, 100.0, 1e3, 1e4, 1e5, 1e6] {
+            for _ in 0..200 {
+                let t0 = rnd() * 6.0;
+                let arc = len * ZERO / 2.0;
+                let (t1, gap) = if kind == "short" {
+                    (t0 + arc, TAU - arc)
+                } else {
+                    (t0 + TAU - arc, arc)
+                };
+                let inside = t1 - t0;
+                // metres of arc from the nearer end, inside (+) or past (-)
+                let d = [11.0, 15.0, 30.0, 0.5 * len, 0.3 * len][(rnd() * 5.0) as usize] * ZERO;
+                let past = rnd() < 0.5;
+                let room = if past { gap } else { inside } * 2.0;
+                if d > 0.5 * room {
+                    continue;
+                }
+                let t = match (past, rnd() < 0.5) {
+                    (false, true) => t0 + d / 2.0,
+                    (false, false) => t1 - d / 2.0,
+                    (true, true) => t0 - d / 2.0,
+                    (true, false) => t1 + d / 2.0,
+                };
+                let q = c.eval(t);
+                let want = if d < 10.5 * ZERO {
+                    continue;
+                } else if past {
+                    "past"
+                } else {
+                    "inside"
+                };
+                let span = Span::new(&c, (t0, t1));
+                for (what, got) in [
+                    (
+                        "place",
+                        place(span.place(q, 0.5 * (t0 + t1), band())).to_owned(),
+                    ),
+                    (
+                        "contact",
+                        name(span.contact(q, 0.5 * (t0 + t1), band())).to_owned(),
+                    ),
+                    ("box place", {
+                        let si = Span::new(&ci, (i0(t0), i0(t1)));
+                        let w = 0.01 * ZERO;
+                        let b = |x: f64| Interval::from_bounds(x - w, x + w);
+                        match si.place(
+                            Point3::new(b(q.x), b(q.y), i0(q.z)),
+                            i0(0.5 * (t0 + t1)),
+                            band(),
+                        ) {
+                            Ok(Place::Inside) => "inside",
+                            Ok(Place::Past) => "past",
+                            Ok(Place::End(_)) => "end",
+                            Err(_) => "escalated",
+                        }
+                        .to_owned()
+                    }),
+                ] {
+                    let ok = got == want
+                        || (what == "contact"
+                            && ((want == "inside" && got == "on")
+                                || (want == "past" && got == "none")));
+                    let e = tally
+                        .entry(format!(
+                            "{what:10} {kind:12} {len:8} want {want:6} got {got}{}",
+                            if ok {
+                                ""
+                            } else if got == "escalated" {
+                                " (refused)"
+                            } else {
+                                " WRONG"
+                            }
+                        ))
+                        .or_insert((
+                            0,
+                            format!(
+                                "t0 {t0} t1 {t1} q at {t}, {:.1} zeros from the end",
+                                d / ZERO
+                            ),
+                        ));
+                    e.0 += 1;
+                }
+            }
+        }
+    }
+    for (k, (n, s)) in tally {
+        println!(
+            "PROBE {n:4} {k}{}",
+            if k.contains("WRONG") {
+                format!(": {s}")
+            } else {
+                String::new()
+            }
+        );
+    }
+}
+
+/// Feet over an interval kept at different places by a box and its
+/// witness, by whether their logs are equal.
+#[test]
+#[ignore = "a generator of the review of PR 9931, run by hand"]
+fn probe_foot_place() {
+    use geom_core::{Bounds, Interval};
+    let mut s: u64 = 5;
+    let mut rnd = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let i0 = |x: f64| Interval::from_bounds(x, x);
+    let mut tally = std::collections::BTreeMap::<String, (usize, String)>::new();
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let bez = |v: Vec<Point3<f64>>| {
+        Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(
+                    vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+                    3,
+                )
+                .unwrap(),
+                v,
+                vec![1.0; 4],
+            )
+            .unwrap(),
+        ))
+    };
+    for (what, c, whole) in [
+        ("ellipse", ellipse(), false),
+        ("whole ellipse", ellipse(), true),
+        (
+            "closed spline",
+            bez(vec![p(0.0, 0.0), p(1.0, 1.0), p(-1.0, 1.0), p(0.0, 0.0)]),
+            true,
+        ),
+        (
+            "hairpin 5",
+            bez(vec![
+                p(0.0, 0.0),
+                p(1.4, 0.0),
+                p(1.4, 5.0 * ZERO),
+                p(0.0, 5.0 * ZERO),
+            ]),
+            true,
+        ),
+        (
+            "hairpin 0.5",
+            bez(vec![
+                p(0.0, 0.0),
+                p(1.4, 0.0),
+                p(1.4, 0.5 * ZERO),
+                p(0.0, 0.5 * ZERO),
+            ]),
+            true,
+        ),
+    ] {
+        let spl = what.contains("spline") || what.contains("hair");
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        for i in 0..2500 {
+            let (t0, t1) = if spl {
+                (0.0, 1.0)
+            } else {
+                let t0 = rnd() * 6.0;
+                (t0, t0 + if whole { TAU } else { 0.1 + rnd() * 5.0 })
+            };
+            let near = [t0, t1, 0.5 * (t0 + t1)][i % 3];
+            let e = |at: f64| ZERO / c.deriv(at).norm().max(1e-3);
+            let at = [
+                t0 + rnd() * (t1 - t0),
+                t0 + (rnd() - 0.5) * 40.0 * e(t0),
+                t1 + (rnd() - 0.5) * 40.0 * e(t1),
+            ][(rnd() * 3.0) as usize];
+            let at = if spl { at.clamp(0.0, 1.0) } else { at };
+            let q = c.eval(at)
+                + Vec3::unit_z() * ([0.0, 0.0, 0.5, 20.0][(rnd() * 4.0) as usize] * ZERO);
+            let w = [0.02, 0.1, 0.5][(rnd() * 3.0) as usize] * ZERO;
+            let b = |x: f64| Interval::from_bounds(x - w, x + w);
+            let (f, l) = lane_log(|| c.foot_within(q, (t0, t1), near, band()));
+            let (g, x) = lane_log(|| {
+                ci.foot_within(
+                    Point3::new(b(q.x), b(q.y), b(q.z)),
+                    (i0(t0), i0(t1)),
+                    i0(near),
+                    band(),
+                )
+            });
+            let d = (f.seed() - g.seed().lo()).abs();
+            let esc = x.iter().any(|l| l.starts_with("ESC"));
+            let k = format!(
+                "{what:14} {} {}",
+                if l == x {
+                    "equal"
+                } else if esc {
+                    "escalates"
+                } else {
+                    "PARTS"
+                },
+                if d > 1e-4 {
+                    "ANOTHER PLACE"
+                } else {
+                    "one place"
+                }
+            );
+            let e = tally.entry(k).or_insert((0, String::new()));
+            e.0 += 1;
+            if d > 1e-4 {
+                e.1 = format!(
+                    "({t0}, {t1}) near {near} at {at}: {} against {:?}, gaps {:e} {:?}, box {:.2}",
+                    f.seed(),
+                    g.seed(),
+                    f.gap(),
+                    g.gap(),
+                    w / ZERO
+                );
+            }
+        }
+    }
+    for (k, (n, s)) in tally {
+        println!("PROBE place of foot {n:5} {k} {s}");
+    }
+}
+
+/// A short or nearly whole circle arc met by an ellipse passing it, and
+/// a point of truth: the least distance sampled between the two spans.
+#[test]
+#[ignore = "a generator of the review of PR 9931, run by hand"]
+fn probe_meet_short_arc() {
+    let mut s: u64 = 17;
+    let mut rnd = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for n in 0..4000 {
+        let len = [25.0, 30.0, 40.0, 60.0, 100.0][n % 5];
+        let whole = rnd() < 0.5;
+        let r = [1.0, 2.0][(rnd() * 2.0) as usize];
+        let b = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
+        let t0 = rnd() * 6.0;
+        let arc = len * ZERO / r;
+        let (t1, lo, hi) = if whole {
+            (t0 + TAU - arc, t0 - arc, t0)
+        } else {
+            (t0 + arc, t0, t0 + arc)
+        };
+        let t = lo + rnd() * (hi - lo);
+        let at = b.eval(t);
+        let tan = b.deriv(t).normalize();
+        let out = tan.cross(Vec3::unit_z());
+        let turn: f64 = [0.0, 0.3, 1.2][(rnd() * 3.0) as usize];
+        let clear = [0.0, 0.5, 5.0, 9.0, 12.0][(rnd() * 5.0) as usize] * ZERO;
+        let dir = tan * turn.cos() + Vec3::unit_z() * turn.sin();
+        let a = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(at + out * (clear + 0.5), dir.cross(out), dir),
+            geom_core::Size::fixture(0.7),
+            geom_core::Size::fixture(0.5),
+        ));
+        let (sa, sb) = (
+            Span::new(
+                &a,
+                (
+                    -core::f64::consts::FRAC_PI_2 - 0.4,
+                    -core::f64::consts::FRAC_PI_2 + 0.5,
+                ),
+            ),
+            Span::new(&b, (t0, t1)),
+        );
+        for (way, x, y) in [("ab", &sa, &sb), ("ba", &sb, &sa)] {
+            let says = match crate::curve_pair::meet(x, y, band()) {
+                Ok(m) => format!("met {}", m.points.len()),
+                Err(e) => format!(
+                    "REFUSED {}",
+                    format!("{:?}", e.fault)
+                        .chars()
+                        .take(30)
+                        .collect::<String>()
+                ),
+            };
+            println!(
+                "SHORT {n} {way} whole {whole} len {len} r {r} turn {turn} clear {:.1} from start {:.1}: {says}",
+                clear / ZERO,
+                (t - lo) * r / ZERO
+            );
+        }
+    }
+}
+
+/// Circle arcs of every length met by an ellipse passing beyond or beside
+/// an end, over boxes of the ellipse's place.
+#[test]
+#[ignore = "a generator of the review of PR 9931, run by hand"]
+fn probe_meet_arc_boxed() {
+    use geom_core::Interval;
+    let mut s: u64 = 23;
+    let mut rnd = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let part: usize = std::env::var("PART").map_or(0, |s| s.parse().unwrap());
+    for n in 0..4000 {
+        let len = [60.0, 1e3, 1e5, 1e7, 1e9][n % 5];
+        let d = [12.0, 20.0, 40.0, 200.0, 1e4][(rnd() * 5.0) as usize];
+        let clear = [0.0, 0.5, 3.0, 9.0][(rnd() * 4.0) as usize] * ZERO;
+        let turn: f64 = [0.0, 0.01, 0.3, 1.2][(rnd() * 4.0) as usize];
+        let t0 = rnd() * 6.0;
+        let w = [0.01, 0.1][(rnd() * 2.0) as usize] * ZERO;
+        if n % 4 != part {
+            continue;
+        }
+        let b = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let t1 = t0 + len * ZERO;
+        let t = t0 - d * ZERO;
+        let at = b.eval(t);
+        let tan = b.deriv(t).normalize();
+        let out = tan.cross(Vec3::unit_z());
+        let dir = tan * turn.cos() + Vec3::unit_z() * turn.sin();
+        let centre = at + out * (clear + 0.5);
+        let bi: Curve3<Interval> = b.fixture_at(geom_core::lift::Embed);
+        let i0 = |x: f64| Interval::from_bounds(x, x);
+        let bx = |x: f64| Interval::from_bounds(x - w, x + w);
+        let v = |v: Vec3<f64>| Vec3::new(i0(v.x), i0(v.y), i0(v.z));
+        let ai = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(
+                Point3::new(bx(centre.x), bx(centre.y), i0(centre.z)),
+                v(dir.cross(out)),
+                v(dir),
+            ),
+            geom_core::Size::fixture(i0(0.7)),
+            geom_core::Size::fixture(i0(0.5)),
+        ));
+        let q = core::f64::consts::FRAC_PI_2;
+        let (sa, sb) = (
+            Span::new(&ai, (i0(-q - 0.4), i0(-q + 0.5))),
+            Span::new(&bi, (i0(t0), i0(t1))),
+        );
+        for (way, x, y) in [("ab", &sa, &sb), ("ba", &sb, &sa)] {
+            let says = match crate::curve_pair::meet(x, y, band()) {
+                Ok(m) => format!("met {}", m.points.len()),
+                Err(e) => format!(
+                    "REFUSED {}",
+                    format!("{:?}", e.fault)
+                        .chars()
+                        .take(60)
+                        .collect::<String>()
+                ),
+            };
+            println!(
+                "SHORT {n} {way} len {len:e} past {d} turn {turn} clear {:.1} box {:.2}: {says}",
+                clear / ZERO,
+                w / ZERO
+            );
+        }
+    }
 }

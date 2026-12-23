@@ -3173,13 +3173,19 @@ fn carried_node_ends(
             (span.1, -1.0)
         };
         let tangent = carrier.ders1(t).1 * sense;
-        let ray =
-            spline_implicit::named_ray(image, tangent, node, lever, band).map_err(|e| match e {
-                SectionError::Escalated(cause) => CarryError::Escalated(cause),
-                _ => CarryError::Desync(
-                    "a marched arc's end names another ray than its tube's last box's sector",
-                ),
-            })?;
+        let ray = spline_implicit::named_ray(
+            spline_implicit::along_box(image, node.point),
+            tangent,
+            node,
+            lever,
+            band,
+        )
+        .map_err(|e| match e {
+            SectionError::Escalated(cause) => CarryError::Escalated(cause),
+            _ => CarryError::Desync(
+                "a marched arc's end names another ray than its tube's last box's sector",
+            ),
+        })?;
         let (line, sense) = SectionNode::<f64>::RAYS[ray];
         ends[e] = Some(NodeEnd {
             node: n,
@@ -5285,6 +5291,81 @@ mod wiring {
             "off every box: {:?}",
             at(0.25, 0.1)
         );
+    }
+
+    /// **A site on two arcs of one node, off it, escalates on its distance
+    /// from the node** ([`super::CarriedSection::site`]): two straight
+    /// arcs from a node at the origin, along `+x` and turned from it by
+    /// the band's zero in radians, a crossing no classified pair lists. A
+    /// site halfway along, midway between them, is a quarter of the band's
+    /// zero from each, so it reads on both, and it escalates on
+    /// `section_site_at_node`, whichever arc is listed first. The same two
+    /// arcs naming no node in common are a desync, and at the node the
+    /// site names the node. Red against the last arc read being kept (the
+    /// site then reads on it).
+    #[test]
+    fn a_site_on_two_arcs_of_one_node_off_it_escalates() {
+        use super::{
+            ComponentEnds, NodeEnd, NodeEnds, NodeLine, RaySense, SiteReading, SiteRefusal,
+        };
+        use geom_core::{Point3, Vec3};
+        let turn = band().zero();
+        let arc = |along: Vec3<f64>, node: usize| super::CarriedComponent {
+            witness: Point3::origin() + along * 0.5,
+            boxes: Vec::new(),
+            runs: Vec::new(),
+            carrier: geom::Curve3::line(Point3::origin(), geom::stated_direction(along)),
+            span: (0.0, 1.0),
+            shape: super::ComponentShape::Open {
+                ends: ComponentEnds {
+                    nodes: NodeEnds {
+                        start: Some(NodeEnd {
+                            node,
+                            line: NodeLine::First,
+                            sense: RaySense::Along,
+                        }),
+                        end: None,
+                    },
+                    ..ComponentEnds::default()
+                },
+            },
+            certificate: None,
+            winds: [false, false],
+            pad: 0.0,
+            reach: 0.0,
+        };
+        let node = |point: Point3<f64>| super::SectionNode {
+            point,
+            normal: Vec3::unit_z(),
+            lines: [Vec3::unit_x(), Vec3::unit_y()],
+            above: super::PairSide::First,
+        };
+        let rays = [Vec3::unit_x(), Vec3::new(turn.cos(), turn.sin(), 0.0)];
+        let section = |order: [usize; 2], nodes: [usize; 2]| super::CarriedSection {
+            components: order.map(|k| arc(rays[k], nodes[k])).to_vec(),
+            nodes: vec![node(Point3::origin()), node(Point3::new(0.0, 0.0, 1.0))],
+            lever: geom_core::test_support::fixture_lever(1.0),
+        };
+        let site = Point3::new(0.5, 0.25 * turn, 0.0);
+        for order in [[0, 1], [1, 0]] {
+            let shared = section(order, [0, 0]);
+            let read = shared.site(site, band());
+            assert!(
+                matches!(&read, Err(SiteRefusal::Escalated(e))
+                    if e.predicate == Some(super::SITE_AT_NODE)),
+                "{order:?}: between two arcs of one node: {read:?}"
+            );
+            let at = shared.site(Point3::origin(), band());
+            assert!(
+                matches!(at, Ok(SiteReading::AtNode(0))),
+                "{order:?}: at the node: {at:?}"
+            );
+            let apart = section(order, [0, 1]).site(site, band());
+            assert!(
+                matches!(apart, Err(SiteRefusal::Desync(_))),
+                "{order:?}: between two arcs that share no node: {apart:?}"
+            );
+        }
     }
 
     /// **A site on a carrier past the session box is read for every

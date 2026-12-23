@@ -15,7 +15,7 @@ crates/geom-brep/src/curve_face/composite.rs 1
 crates/geom-brep/src/curve_face/conic_oracle/exact.rs 1
 crates/geom-brep/src/curve_face/line_quadric.rs 1
 crates/geom-brep/src/curve_pair.rs 1
-crates/geom-brep/src/curve_pair/on_surface.rs 2
+crates/geom-brep/src/curve_pair/on_surface.rs 1
 crates/geom-brep/src/curve_pair/pose.rs 2
 crates/geom-brep/src/curve_pair/span.rs 4
 crates/geom-brep/src/edge_nurbs.rs 2
@@ -49,7 +49,7 @@ crates/geom/src/azimuth.rs 1
 crates/geom/src/cover.rs 1
 crates/geom/src/curves.rs 2
 crates/geom/src/curves/conic.rs 3
-crates/geom/src/curves/on_carrier.rs 2
+crates/geom/src/curves/on_carrier.rs 3
 crates/geom/src/curves/one_foot.rs 4
 crates/geom/src/frame.rs 1
 crates/geom/src/lib.rs 1

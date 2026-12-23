@@ -60,7 +60,7 @@ pub(crate) struct Drafts {
     ///
     /// The field's text is egui's while it has focus and the
     /// document's afterwards, so there is only one thing this layer
-    /// has to remember: text a parse refusal sent back
+    /// has to remember: text whose own refusal sent it back
     /// ([`crate::frame::retype_draft`]). Acting on the refusal — going off to
     /// declare the variable it named — must not cost the text that
     /// raised it, so the field keeps showing it until the next entry at
@@ -400,7 +400,7 @@ pncad::geom_brep::ended_by_write!(Pending);
 pub(crate) enum HeldEntry {
     /// Text, for the draft to parse.
     Text(String),
-    /// A typed number, as the literal it writes (`props::typed_formula`).
+    /// A typed number, as the literal it writes (`props::typed_literal`).
     Literal(Formula),
 }
 
@@ -668,14 +668,14 @@ impl ProfileEdit {
             .args()
             .into_iter()
             .find(|(each, _)| *each == arg)?;
-        let slot = Self::held_slot((loop_, row), arg);
+        let (slot, dimension) = (Self::held_slot((loop_, row), arg), arg.dimension());
         // A name typed into the draft is read as the variable `landed`
         // names so; one it does not hold reads nothing, and says why.
         Some(match landed.resolve(&formula) {
-            Ok(read) => props::formula_row(landed, slot, slot.label(), &read),
+            Ok(read) => props::formula_row(landed, (slot, dimension), slot.label(), &read),
             Err(fault) => props::SlotRow {
                 value: Err(props::SlotFault::Unresolved(fault)),
-                ..props::formula_row(landed, slot, slot.label(), &formula)
+                ..props::formula_row(landed, (slot, dimension), slot.label(), &formula)
             },
         })
     }
@@ -779,7 +779,7 @@ impl ProfileEdit {
     /// **What a held field's entry writes into argument `arg` of held
     /// row `at`** — a text, judged ([`Self::judge_text`]) and written as
     /// the formula it reads, or a number, as the literal it types
-    /// (`props::typed_formula`) — over whatever the argument held, a
+    /// (`props::typed_literal`) — over whatever the argument held, a
     /// literal or an expression alike, committed with the rest of the
     /// program. A refusal changes nothing the draft holds.
     ///
@@ -1614,6 +1614,7 @@ impl Drafts {
                 Node::Extrude { .. } => Some(SlotId::Distance),
                 Node::Fillet { .. } => Some(SlotId::Radius),
                 Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
+                Node::Assertion(_) => node.slots().first().copied(),
                 _ => None,
             };
             self.slot_focus = typed_over.map(|slot| (id, slot));

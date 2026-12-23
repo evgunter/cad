@@ -335,6 +335,19 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             }
         });
     }
+    // `geom`'s one-carrier reading, the carrier half of a point on a span.
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom::CarrierRead as C;
+        return match read {
+            C::On | C::OnRestarted | C::Gap | C::Clear | C::Straddle | C::PieceClear | C::Piece => {
+                Some("whether a point lies on an edge's carrier")
+            }
+            // The same walk with a radius, read by the pose alone: whether
+            // the window about a crossing misses an edge's span.
+            C::PieceClearBy => Some("how two edges' carriers meet"),
+            C::Unadmitted | C::Speed | C::Unwalked | C::OneWay => None,
+        };
+    }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
         // Tier 3's tied vertex, which every door's finish reads.
@@ -612,12 +625,15 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
              its tangent can be lifted through"
         }
         "bool_point_past_every_reach" => "whether a point stands past every face of the solid",
-        // The point-on-span reading's two halves, which the on-carrier
-        // crossing and the boundary pass read: `geom`'s one-carrier
-        // reading and `geom_brep::curve_pair`'s span reading.
+        // `geom_brep::curve_pair`'s span half of the point-on-span reading,
+        // which the on-carrier crossing and the boundary pass read
+        // (`geom::CarrierRead` is its carrier half, above).
         "curve_pair_span_end_chord"
         | "curve_pair_span_end_side"
         | "curve_pair_span_end_straddle"
+        | "curve_pair_span_on"
+        | "curve_pair_span_at"
+        | "curve_pair_span_within"
         // A searched crossing's chord to its edge's end, read for every
         // candidate within its reach (`geom_brep::curve_face::Along`).
         | "curve_face_cross_end_reach" => CrossingDecision::OnEdge.subject(),
@@ -640,14 +656,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // The order of that reading's probes along the edge
         // (`geom_brep::curve_face::stretch`).
         "curve_face_stretch_order" => "the order of two places along an edge beside a crossing",
-        "curve_carrier_gap"
-        | "curve_carrier_clear"
-        | "curve_carrier_straddle"
-        | "curve_carrier_piece_clear"
-        | "curve_carrier_piece" => "whether a point lies on an edge's carrier",
-        // The same walk with a radius, read by the pose alone: whether the
-        // window about a crossing misses an edge's span.
-        "curve_carrier_piece_clear_by" => "how two edges' carriers meet",
         // Every row of `geom_brep::curve_pair::pose`, by its prefix.
         p if p.starts_with("curve_pair_pose_") => "how two edges' carriers meet",
         "curve_pair_meet_same" | "curve_pair_meet_stretch" => "how two edges' carriers meet",
@@ -6339,7 +6347,8 @@ impl BooleanError {
                     geom_brep::ChartArmRefusal::Unbounded =>
                         "the face's bend at the corner has no bound",
                     geom_brep::ChartArmRefusal::Poisoned =>
-                        "the corner's position or its reach is not a number",
+                        "the corner's position or its reach is not a finite number, or not one \
+                         the scalar certifies",
                 },
             ),
             Self::CurvedSectorSideUnsupported { verdict } => write!(

@@ -1697,18 +1697,18 @@ impl ViewerBehavior<'_> {
     pub(crate) fn slot_notes_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
         let refused = (self.drafts.expr_target == Some((node, row.slot)))
             .then(|| {
-                crate::session::parse_text(self.session.committed_doc(), &self.drafts.expr_text)
-                    .err()
+                match crate::session::parse_text(
+                    self.session.committed_doc(),
+                    &self.drafts.expr_text,
+                ) {
+                    Err(refused) => Some(refused_words(&refused, row.dimension)),
+                    Ok(formula) => wrong_kind_words(row, &formula),
+                }
             })
             .flatten();
         super::hold::block(ui, ("refused", node, row.slot), |ui| {
             if let Some(refused) = refused {
-                crate::widgets::message_toned(
-                    ui,
-                    refused_words(&refused, row.dimension),
-                    &self.theme,
-                    Tone::Actionable,
-                );
+                crate::widgets::message_toned(ui, refused, &self.theme, Tone::Actionable);
             }
         });
         // The bound the node's failure states for this slot, beside the
@@ -2200,14 +2200,16 @@ impl ViewerBehavior<'_> {
     }
 }
 
-/// **An assertion's bound shape row**: the shapes its claim can take
-/// ([`crate::combine::shape_choices`]), the one it has chosen. Answers
+/// **An assertion's bound shape row**, `must be: at least`: the shapes
+/// its claim can take ([`crate::combine::shape_choices`]), the one it
+/// has chosen. It is named by what it chooses, and the value's row under
+/// it is the bound. Answers
 /// the shape a click chose, where it is another.
 pub(crate) fn bound_shape_row(ui: &mut egui::Ui, claim: &Claim) -> Option<BoundShape> {
     let held = claim.shape();
     let mut chosen = held;
     ui.horizontal(|ui| {
-        ui.label("bound");
+        ui.label("must be");
         for &(shape, label) in crate::combine::shape_choices(claim) {
             ui.radio_value(&mut chosen, shape, label);
         }
@@ -3136,6 +3138,20 @@ pub(crate) fn refused_words(
     format!("{symbol:?} is not a unit: {a} {dimension} {written}. Escape puts back the value held")
 }
 
+/// **What a slot's row says under refused text that reads as another
+/// kind of value** than the slot's, in the shape [`refused_words`] says
+/// a parse refusal; `None` where the slot takes that kind.
+fn wrong_kind_words(row: &SlotRow, typed: &pncad::document::Formula) -> Option<String> {
+    let (wanted, found) = (row.dimension, typed.dim());
+    (found != wanted && !typed.is_zero()).then(|| {
+        format!(
+            "that is {} {found}, and this is {} {wanted}. Escape puts back the value held",
+            found.article(),
+            wanted.article()
+        )
+    })
+}
+
 /// Where the variables list remembers the selection it last drew, so a
 /// variable selected since is brought into view once
 /// ([`ViewerBehavior::variables_ui`]).
@@ -3600,7 +3616,7 @@ mod layout_tests {
         );
         let refusal = Refusal::affordance_said(
             &[thickness],
-            SlotId::Distance,
+            Dimension::Length,
             Some(value),
             Notation::DEFAULT,
             pncad::document::Speaker::TAG,

@@ -105,31 +105,35 @@
 //! nearer the other end a turn away, so the side is its own to rounding;
 //! on a span of a whole turn the two read alike, the nearer end's.
 //!
-//! **A side needs a nearest foot.** Where the foot sits against the ends
-//! says where the point lies only where the foot is the point's nearest
-//! point of the carrier, which it is on a line and a circle
-//! ([`geom::Foot::nearest`]). On an ellipse, a spiric oval or a spline the
-//! foot is a stationary point a search landed on, perhaps a far branch's
-//! or an end the search is held at, and over a box another than a
-//! member's. So no parameter is read there, and the place is the point's
-//! distance from the span itself, the same whichever foot was found:
-//! - inside where the span is near the point: its foot over the span, a
-//!   point of the span, is proved not past the band's escalation `Kε`
-//!   from it (`curve_pair_span_foot_near`, DESIGN `[verdicts]`, the
-//!   band); or the piece walk over the span ([`geom::Curve3::clear_of`])
-//!   keeps a piece, and the foot searched from it is proved so, or the
-//!   piece is decided within the zero `ε`;
-//! - past where that walk clears the point of the whole span, past an end
-//!   along the carrier or beside it alike;
+//! **Whether a point is on the span** ([`Span::place`]) is asked of its
+//! distance from the span, and of no parameter: a searched foot's says
+//! which stationary point the search landed on, over a box another than a
+//! member's, and a line's or a circle's says where along the carrier the
+//! point is, near the span or not. Of a point at no end:
+//! - inside where the span is proved not past the band's escalation `Kε`
+//!   from it (`curve_pair_span_near`, DESIGN `[verdicts]`, the band);
+//! - past where the whole span is decided past the band from it, past an
+//!   end along the carrier or beside the span alike;
 //! - undecided otherwise.
 //!
-//! **No box read inside holds a member read past.** Each member's `Past`
-//! there rests on the walk, which clears only a point more than `Kε` from
-//! every point of the span. A box read inside puts each member within `Kε`
-//! of one: of a foot, by the proof, or of a kept piece's middle, whose
-//! distance less the piece's reach is at most `ε` and whose reach is at
-//! most `ε`, so `2ε` in all, and `K > 2`. A piece kept in the band's gap
-//! puts it only within `(K + 1)ε`, and decides nothing. A joined end ([`Span::joined`])
+//! On a line and a circle both read the point's distance from the span in
+//! closed form ([`geom::Curve3::distance_within`]). On the other kinds the
+//! proof is the gap at a foot over the span, a point of it, searched from
+//! the seed or from the piece the walk keeps; and past is the piece walk
+//! over the span ([`geom::Curve3::clear_of`]).
+//!
+//! **No box read inside holds a member read past.** A box read inside puts
+//! each member within `Kε` of the span: its distance from the span, or
+//! from a point of the span, is enclosed under `Kε`. A member read past is
+//! more than `Kε` from every point of it. A piece the walk only keeps puts
+//! a member within `(K + 1)ε`, and decides nothing.
+//!
+//! **A side needs a nearest foot.** Where a parameter lies against the
+//! ends says where the point lies only where the parameter is the point's
+//! own: the nearest point of a line or a circle
+//! ([`geom::Foot::nearest`]), which [`Span::place_nearest`] and an
+//! undecided carrier read, or one the carrier reads the point on at
+//! ([`Span::read`]). A joined end ([`Span::joined`])
 //! is a vertex within the band's zero `ε` of the carrier's end, so a chord
 //! to it past the band (`Kε`) puts the point past `(K − 1)ε` from the
 //! carrier's end too: still past the zero, since `K > 2`.
@@ -249,9 +253,8 @@ pub enum Place {
     Inside,
     /// The point within the band of this end's point.
     End(SpanEnd),
-    /// Past the span, clear of both its ends; on a kind whose foot is
-    /// searched, clear of the span itself, past an end or beside it (module
-    /// docs, "A side needs a nearest foot").
+    /// Off the span, clear of it, past an end or beside it
+    /// ([`Span::place`]); or, of a parameter, past an end.
     Past,
 }
 
@@ -967,20 +970,17 @@ impl<'a, T: Decide> Span<'a, T> {
         ts
     }
 
-    /// **Whether `q` is past the span** (module docs, "A side needs a
-    /// nearest foot"), the foot found from `near`. Of a point of the
-    /// carrier every kind says the same: at an end, inside, or past. Of a
-    /// point beside the span, off the carrier, a line and a circle say
-    /// where its nearest point is, and the other kinds whether the span is
-    /// near it at all, so a reader that asks it of such a point must be
-    /// right on either (`curve_pair::pose`'s window) or hold a line or a
-    /// circle (tier 3's ring window).
+    /// **Whether `q` is on the span, within the band** (module docs,
+    /// "Whether a point is on the span"): at an end, inside, or past it,
+    /// `near` a seed. It is one question on every kind: a point beside the
+    /// span and clear of it is past. It says nothing of which reading of a
+    /// neighbourhood will settle, nor where along the carrier a point off
+    /// it lies ([`Self::place_nearest`]).
     ///
     /// # Errors
     ///
-    /// The band's escalation when a decision the answer rests on falls in
-    /// its gap (the chord to an end, the side of an end, or a `Past` the
-    /// span walk does not certify), or the walk's own refusal.
+    /// The band's escalation where a chord to an end or the distance from
+    /// the span falls in its gap, or the walk's own refusal.
     pub fn place(&self, q: Point3<T>, near: T, band: Band) -> Result<Place, CarrierRefusal>
     where
         T: geom::StoresFoot,
@@ -998,36 +998,99 @@ impl<'a, T: Decide> Span<'a, T> {
     where
         T: geom::StoresFoot,
     {
+        match self.ends_read(q, band) {
+            None => {}
+            Some(EndRule::At(which, _)) => return Ok(Place::End(which)),
+            Some(EndRule::Apart(chords)) => {
+                clear_of_ends(chords)?;
+            }
+        }
+        let ends = (self.t0, self.t1);
+        let within = |distance: T, why| {
+            let within = band.escalate_width().at::<T>() - distance;
+            k_stats::proved("curve_pair_span_near", Margin::of(within), why)
+        };
+        if let Some(distance) = self.carrier.distance_within(q, ends) {
+            if within(distance, "a span not proved near is read past the band") {
+                return Ok(Place::Inside);
+            }
+            let clear = decide_reported("curve_pair_span_clear", Margin::of(distance), band)?;
+            return Ok(match clear.sign {
+                Sign::Positive => Place::Past,
+                Sign::Zero | Sign::Negative => Place::Inside,
+            });
+        }
+        let foot = self.carrier.foot_within(q, ends, near, band);
+        if within(
+            foot.gap(),
+            "a foot not proved near leaves the walk to answer",
+        ) {
+            return Ok(Place::Inside);
+        }
+        let (walked, kept) = self.carrier.clear_of_or(q, ends, band, |mid| {
+            let foot = self.carrier.foot_within(q, ends, mid, band);
+            within(
+                foot.gap(),
+                "a foot not proved near leaves the place undecided",
+            )
+        })?;
+        match (walked, kept) {
+            (Clearance::Clear, _) => Ok(Place::Past),
+            (Clearance::Near(_), Some(true)) => Ok(Place::Inside),
+            (Clearance::Near(Err(diag)), _) => Err(diag.into()),
+            // The piece is within the zero, and no foot by it is proved so.
+            (Clearance::Near(Ok(kept)), _) => Err(k_stats::gate_rejection(
+                "curve_pair_span_near",
+                kept,
+                band,
+                geom_core::SizedPass::Positive,
+            )
+            .into()),
+        }
+    }
+
+    /// **Where the point of a whole line or circle nearest `q` lies against
+    /// the span** (module docs, "A side needs a nearest foot"): at an end
+    /// where `q` is, inside, or past an end, however far `q` stands off the
+    /// carrier. It is not whether `q` is on the span ([`Self::place`]).
+    ///
+    /// # Errors
+    ///
+    /// A chord or a side in the band's gap; and where `q` has no nearest
+    /// point to read, on another kind or about a circle's axis
+    /// (`curve_pair_span_nearest_unread`).
+    pub fn place_nearest(&self, q: Point3<T>, band: Band) -> Result<Place, Indeterminate> {
+        let refused = |why: &Indeterminate| CarrierRefusal::from(*why);
+        Self::asked(
+            "curve_pair_span_nearest",
+            || self.nearest_steps(q, band).map(Answered::<_, ()>::bare),
+            refused,
+        )
+        .map(|read| read.answer)
+    }
+
+    /// [`Self::place_nearest`]'s readings, one after the other.
+    fn nearest_steps(&self, q: Point3<T>, band: Band) -> Result<Place, Indeterminate> {
+        let middle = geom::mid_param(self.t0, self.t1);
         let chords = match self.ends_read(q, band) {
             None => return Ok(Place::Inside),
             Some(EndRule::At(which, _)) => return Ok(Place::End(which)),
             Some(EndRule::Apart(chords)) => chords,
         };
-        let foot = self.foot(q, near, band);
-        if let Some(t) = foot.nearest() {
-            return Ok(self.nearest_place(t, chords, band)?.into());
-        }
-        clear_of_ends(chords)?;
-        // A foot is a point of the span, and nothing is read of where on
-        // it: a proof that it is near is one that the span is.
-        let near = |foot: &Foot<'_, T>, why| {
-            let within = band.escalate_width().at::<T>() - foot.gap();
-            k_stats::proved("curve_pair_span_foot_near", Margin::of(within), why)
-        };
-        if near(&foot, "a foot not proved near leaves the walk to answer") {
-            return Ok(Place::Inside);
-        }
-        let ends = (self.t0, self.t1);
-        let walked = self.carrier.clear_of_or(q, ends, band, |mid| {
-            near(
-                &self.carrier.foot_within(q, ends, mid, band),
-                "a foot not proved near leaves the kept piece's reading to answer",
-            )
-        })?;
-        match walked {
-            (Clearance::Clear, _) => Ok(Place::Past),
-            (_, Some(true)) | (Clearance::Near(Ok(_)), _) => Ok(Place::Inside),
-            (Clearance::Near(Err(diag)), _) => Err(diag.into()),
+        match self.carrier.nearest(q, middle) {
+            geom::Nearest::At(t) => Ok(self.param_place(t, chords, band)?.into()),
+            // The distance from the carrier is what is left to state.
+            geom::Nearest::Every { .. } | geom::Nearest::Unread => {
+                let row = "curve_pair_span_nearest_unread";
+                let off = self.carrier.clearance(q).unwrap_or_else(T::zero);
+                let off = decide_reported(row, Margin::of(off), band)?;
+                Err(k_stats::gate_rejection(
+                    row,
+                    off,
+                    band,
+                    geom_core::SizedPass::Negative,
+                ))
+            }
         }
     }
 
@@ -1100,7 +1163,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// **The place of a point at no end by the parameter `t` of its
     /// nearest point** ([`geom::Foot::nearest`]): `chords` as the end rule
     /// read them, and `t`'s side of each end.
-    fn nearest_place(
+    fn param_place(
         &self,
         t: T,
         chords: [Result<Decided, Indeterminate>; 2],
@@ -1144,7 +1207,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 None => Ok(ApartPlace::Inside),
                 Some((chord, _)) => self.past_by_walk(foot.point(), chord, band, walk),
             },
-            (FootParam::Own(_), Some(t)) => Ok(self.nearest_place(t, chords, band)?),
+            (FootParam::Own(_), Some(t)) => Ok(self.param_place(t, chords, band)?),
             (FootParam::Own(_), None) => Ok(clear_of_ends(chords)?),
         }
     }
@@ -1502,8 +1565,7 @@ impl<'a, T: Decide> Span<'a, T> {
         EndRule::Apart([start, stop])
     }
 
-    /// **Past the span on the walk's certificate** (module docs, "A side
-    /// needs a nearest foot"): `q` clear of the span itself, `chord` its
+    /// **Past the span on the walk's certificate**: `q` clear of the span itself, `chord` its
     /// chord to the end it is read past.
     fn past_by_walk(
         &self,
@@ -1737,7 +1799,7 @@ impl<'a, T: Decide> Span<'a, T> {
             // nothing puts the point past it, and the refusal is the
             // carrier's.
             (Some(chords), Err(_)) => match foot.nearest() {
-                Some(t) => self.nearest_place(t, chords, band),
+                Some(t) => self.param_place(t, chords, band),
                 None => clear_of_ends(chords),
             }
             .map_err(CarrierRefusal::from),

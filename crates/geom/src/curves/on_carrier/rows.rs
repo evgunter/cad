@@ -1,6 +1,8 @@
 //! [`Curve3::foot`] and [`Curve3::on_carrier`] on every kind: a point a
 //! stated number of zero bands off the carrier, read at its foot.
 
+use crate::curves::on_carrier::CarrierRead;
+use crate::curves::one_foot::FootRead;
 use geom_core::{Band, Point3, Vec3};
 
 use super::{CarrierEscalation, CarrierRefusal, OnCarrier, PieceWalkRefusal};
@@ -311,7 +313,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
         !rec.recorded()
             .escalations
             .iter()
-            .any(|e| e.predicate() == "curve_foot_nearer"),
+            .any(|e| e.predicate() == FootRead::Nearer.key()),
         "the polish's tie-break is a heuristic's and stays out of the log"
     );
     for r in [0.05, 1e-3] {
@@ -320,7 +322,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
             .recorded()
             .escalations
             .iter()
-            .filter(|e| e.predicate().starts_with("curve_carrier_piece"))
+            .filter(|e| e.predicate().starts_with(CarrierRead::Piece.key()))
             .count();
         assert_eq!(
             name(read),
@@ -415,7 +417,7 @@ fn a_carrier_past_the_box_reads_a_point_on_it_conservatively() {
 /// is posed shallow there, its residual reads in the band's zero, so the
 /// held end is neither claimed nor bracketed and the foot is the seed,
 /// admitted by nothing. Its gap reads zero, and that is refused
-/// (`curve_carrier_unadmitted`) rather than read `On`. Red under
+/// (`CarrierRead::Unadmitted`) rather than read `On`. Red under
 /// `ONE_FOOT_MUTANT=seed-admitted`.
 #[test]
 fn a_seed_no_search_admitted_certifies_no_parameter() {
@@ -429,7 +431,7 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
     );
     let got = foot.on_carrier(band());
     assert!(
-        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some("curve_carrier_unadmitted")),
+        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some(CarrierRead::Unadmitted.key())),
         "{got:?}"
     );
 }
@@ -614,6 +616,12 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              on a closed carrier, and its last is the far end's parameter on the kept \
              carrier: the foot's parameter taken as the end's, which no reading certifies \
              (`work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md`)",
+        ),
+        (
+            "topo/src/clearance/part_distance.rs",
+            1,
+            "the farthest-from-edge rows build a chord's ends on the edge from the foot \
+             near each: a fixture's points, which no reading decides",
         ),
         (
             "topo/src/solid_contain/curved_edges.rs",
@@ -1014,7 +1022,7 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
         "off",
         "the centre is off the circle at Interval"
     );
-    let off = vec![("curve_carrier_on", geom_core::Sign::Positive)];
+    let off = vec![(CarrierRead::On.key(), geom_core::Sign::Positive)];
     assert_eq!(logged(&at_f64), off, "the answer, once, at f64");
     assert_eq!(logged(&at_box), off, "the answer, once, over a box");
     assert!(
@@ -1341,15 +1349,15 @@ fn a_points_place_on_its_carrier_is_recorded_once() {
         Point3::new(0.0, 0.0, 0.0),
         crate::stated_direction(Vec3::unit_x()),
     );
-    let on = vec![("curve_carrier_on", Sign::Zero)];
-    let off = vec![("curve_carrier_on", Sign::Positive)];
+    let on = vec![(CarrierRead::On.key(), Sign::Zero)];
+    let off = vec![(CarrierRead::On.key(), Sign::Positive)];
     for (bands, answer, escalates) in [(0.5, on, 0), (30.0, off, 0), (5.0, vec![], 1)] {
         let q = Point3::new(2.0, bands * ZERO, 0.0);
         let (_, verdicts, escalations) = recorded(|| line.on_carrier(q, 0.0, band()));
         assert_eq!(verdicts, answer, "{bands} zeros off");
         assert_eq!(
             escalations,
-            vec!["curve_carrier_on"; escalates],
+            vec![CarrierRead::On.key(); escalates],
             "{bands} zeros off"
         );
     }
@@ -1369,7 +1377,7 @@ fn a_points_place_on_its_carrier_is_recorded_once() {
     );
     let (got, verdicts, escalations) = recorded(|| foot.on_carrier(band()));
     assert_eq!(name(got), "off");
-    assert_eq!(verdicts, vec![("curve_carrier_on", Sign::Positive)]);
+    assert_eq!(verdicts, vec![(CarrierRead::On.key(), Sign::Positive)]);
     assert_eq!(escalations, Vec::<&str>::new(), "no reading's escalation");
 }
 
@@ -1408,8 +1416,8 @@ fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
         assert_eq!(
             f64_log,
             [
-                ("curve_carrier_on", geom_core::Sign::Zero),
-                ("curve_carrier_on_restarted", geom_core::Sign::Positive),
+                (CarrierRead::On.key(), geom_core::Sign::Zero),
+                (CarrierRead::OnRestarted.key(), geom_core::Sign::Positive),
             ],
             "the record says a restart answered"
         );
@@ -1461,7 +1469,7 @@ fn piece(c: &Curve3<f64>, q: Point3<f64>, (start, mid): (f64, f64)) -> super::Pi
 /// from a piece's middle a tenth of the domain along, is found and is on,
 /// and is not taken, since the carrier's velocity changes by more than a
 /// quarter on the way; settled from beside it, it is. Red without
-/// `curve_carrier_one_way`.
+/// `CarrierRead::OneWay`.
 #[test]
 fn a_restart_the_carrier_turns_before_is_no_answer() {
     let (c, p) = hairpin(0.2);
@@ -1563,7 +1571,7 @@ fn a_carrier_no_walk_can_read_says_so_on_the_record() {
     );
     assert_eq!(
         verdicts,
-        [("curve_carrier_unwalked", geom_core::Sign::Zero)]
+        [(CarrierRead::Unwalked.key(), geom_core::Sign::Zero)]
     );
     assert!(escalations.is_empty(), "{escalations:?}");
 }
@@ -1573,12 +1581,12 @@ fn a_carrier_no_walk_can_read_says_so_on_the_record() {
 /// whose foot is searched and admitted by a logged decision, a point on
 /// and a point off each record the answer alone, and alike over a box of
 /// no width. Red where the foot is found before the question is asked:
-/// `curve_foot_on` is on the record.
+/// `FootRead::On` is on the record.
 #[test]
 fn the_search_for_a_foot_leaves_nothing_on_the_record() {
     use geom_core::{Interval, Sign};
-    let on = [("curve_carrier_on", Sign::Zero)];
-    let off = [("curve_carrier_on", Sign::Positive)];
+    let on = [(CarrierRead::On.key(), Sign::Zero)];
+    let off = [(CarrierRead::On.key(), Sign::Positive)];
     for (c, t) in [(ellipse(3.0, 1.0), 1.2), (spiric(), 0.8), (spline(), 0.35)] {
         let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
         for (bands, want) in [(0.2, on), (30.0, off)] {
