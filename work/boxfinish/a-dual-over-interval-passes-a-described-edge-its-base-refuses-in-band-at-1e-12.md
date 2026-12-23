@@ -23,7 +23,7 @@ Both scalars refuse the node, and both margins stand within 1.3 of the band's ze
 
 ## Where the readings are taken
 
-- `carrier_matches_mapped_source` is asked in two places: of a declared carrier in `mapped_source` (`crates/geom-brep/src/certify.rs:5050`) and in the scaffold arm of the edge certificate's walk (`:6499`). Both decide through `check_residual` (`:5090`). The refusal does not say which of the two leg 2's edge met.
+- `carrier_matches_mapped_source` is asked in two places: of a declared carrier in `mapped_source` (`crates/geom-brep/src/certify.rs:5052`) and in the scaffold arm of the edge certificate's walk (`:6501`). Both decide through `check_residual` (`:5092`). The refusal does not say which of the two leg 2's edge met.
 - `pcurve_envelope` is decided in `envelope_verdict` (`crates/geom-brep/src/pcurve_cache.rs:9253`).
 
 ## Not read

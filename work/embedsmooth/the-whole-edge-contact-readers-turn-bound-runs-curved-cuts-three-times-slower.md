@@ -18,9 +18,10 @@ Found by GREEN lane D on 2026-12-22, sorting nightlies 50585610945, 50735113468 
 |---|---|---|
 | `48ce8e0285` | the first parent of PR 9514's merge | 41.8 s |
 | `cee484d9fd` | PR 9514's merge | 151.9 s |
+| `6b3e57c298` | main on 2026-12-23 | 81.4 s |
 | `858c94c341` | the head of the open PR 9707 | 46.8 s |
 
-PR 9707 reads two analytic faces along a spline carrier through the identity cover, one rational piece per knot span, in place of the turn bound, and takes most of the time back on this row.
+So about half of the growth has gone since the merge, by merges not bisected here, and the rest is still on main. PR 9707 reads two analytic faces along a spline carrier through the identity cover, one rational piece per knot span, in place of the turn bound, and takes most of the time back on this row.
 
 `germ_plane_torus_frame::a_general_pose_builds_to_its_volume`, built and run the same way beside other work: 600 s at `48ce8e0285`, over 1,713 s (stopped) at `cee484d9fd`, 658 s at `858c94c341`.
 
@@ -41,7 +42,7 @@ No verdict of these rows moved (the general pose was already red at 1e-12, on `R
 
 ## Where the time goes
 
-Twelve stack samples of the donut row at `cee484d9fd`, taken over half a minute, all stand in `geom_brep::edge_wedge` under `dihedral::pair_contact_class` (`crates/geom-brep/src/dihedral.rs:1983`), called by `certify::edge_contact` (`crates/geom-brep/src/certify.rs:937`) from every certificate a boolean mints or re-takes: `topo::chord_join`'s attach, `combine::graft_solid`'s and `zip::fuse_by_joint`'s reattach. A marched cut's carrier is a spline, so two analytic faces along it take neither the line's nor the conic's cover and the class is carried by the adaptive turn bound (`WedgeWalk::covers`, `crates/geom-brep/src/edge_wedge.rs:986`), once per attach of the same edge.
+Twelve stack samples of the donut row at `cee484d9fd`, taken over half a minute, all stand in `geom_brep::edge_wedge` under `dihedral::pair_contact_class` (`crates/geom-brep/src/dihedral.rs:1979`), called by `certify::edge_contact` (`crates/geom-brep/src/certify.rs:937`) from every certificate a boolean mints or re-takes: `topo::chord_join`'s attach, `combine::graft_solid`'s and `zip::fuse_by_joint`'s reattach. A marched cut's carrier is a spline, so two analytic faces along it take neither the line's nor the conic's cover and the class is carried by the adaptive turn bound (`WedgeWalk::covers`, `crates/geom-brep/src/edge_wedge.rs:967`), once per attach of the same edge.
 
 ## What it costs main
 
@@ -49,7 +50,7 @@ The nightly's 1e-12 legs stop at their 105-minute budget: on 12-22 shards 1, 2 a
 
 ## Fix
 
-Give two analytic faces along a spline carrier a reading that costs what the line's and the conic's cost: the identity cover over the carrier's knot spans (`crates/geom-brep/src/contact.rs:1175`, `conic_first_cut`), so the class no longer falls to `WedgeWalk::covers`. The open PR 9707 does this; if it lands, time the rows above again and close this on them. If it does not, that arm can land without the rest of it. Either way an edge attached again unchanged could keep the class it was read with, in place of a second walk.
+Give two analytic faces along a spline carrier a reading that costs what the line's and the conic's cost: the identity cover over the carrier's knot spans (`crates/geom-brep/src/contact.rs:1586`, `conic_first_cut`), so the class no longer falls to `WedgeWalk::covers`. The open PR 9707 does this; if it lands, time the rows above again and close this on them. If it does not, that arm can land without the rest of it. Either way an edge attached again unchanged could keep the class it was read with, in place of a second walk.
 
 No verdict should move but where the cover reads an edge the turn bound left unread.
 
