@@ -1624,7 +1624,7 @@ impl<P> Doc<P> {
     #[must_use]
     pub fn the_slot_reading(&self, var: VarId) -> Option<(RecipeNodeId, crate::SlotId)>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let mut sites = self.read_sites().filter(|site| site.read() == var);
         let (

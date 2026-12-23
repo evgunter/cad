@@ -1981,7 +1981,7 @@ pub fn construction<P: crate::program::ProfilePayload>(
 
 /// [`construction`]'s walk, answering in `copied` the entity as the
 /// first copy it passes holds it: that copy's read and its name there.
-fn walk<P: crate::ProfilePayload>(
+fn walk<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     read: crate::VarId,
     name: &StableName,
