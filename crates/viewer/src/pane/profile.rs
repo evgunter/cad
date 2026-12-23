@@ -359,6 +359,10 @@ struct HeldArgs<'d, 'o> {
 }
 
 impl ArgDoors for HeldArgs<'_, '_> {
+    fn notation(&self) -> Notation {
+        self.notation
+    }
+
     fn field(
         &mut self,
         ui: &mut egui::Ui,
@@ -572,7 +576,7 @@ pub(crate) fn edit_door_ui(
                 .push(frame::tool_news(&FormKind::EditProfile.refuses(&fault))),
         }
     }
-    ui.label(format!("profile {}", crate::tree::name_of(landed, node)));
+    ui.label(format!("profile {}", crate::nodes::name_of(landed, node)));
     let loops = edit.loops().len();
     // Whether the draft is ahead of the landed run: it holds what the
     // document does not, or the run that answers the document is owed.
@@ -614,7 +618,14 @@ pub(crate) fn edit_door_ui(
             if loops > 1 {
                 ui.label(format!("loop {index}"));
             }
-            if ui.button(REMOVE_LOOP).clicked() {
+            // The loop's own, not its place's: the next loop moves up
+            // to the place of the one removed. A loop with no committed
+            // step goes by its number in the draft.
+            let own = loop_keys[index].ok_or(edit.loop_number(index));
+            let removes = crate::widgets::losing(ui, "remove loop", (node, own), |ui| {
+                ui.button(REMOVE_LOOP).clicked()
+            });
+            if removes {
                 removed = Some(index);
             }
         });
@@ -904,7 +915,10 @@ pub(crate) fn edit_door_ui(
             crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
         }
     });
-    if discard_control(ui, edit.discardable()) {
+    let discard = super::hold::block(ui, ("discard", node), |ui| {
+        discard_control(ui, edit.discardable())
+    });
+    if discard {
         edit.revert();
         news.standing = None;
     }
@@ -1022,8 +1036,7 @@ fn new_loop(
 ) -> Option<Change> {
     let unit = edit
         .authored_unit(StepArg::Radius, notation)
-        .unwrap_or_else(|| notation.unit_of(pncad::quantity::UnitQuantity::Length))
-        .factor();
+        .unwrap_or_else(|| notation.unit_of(pncad::quantity::UnitQuantity::Length));
     let (steps, took) = crate::drafts::template_steps(
         kind,
         crate::drafts::TemplateRoom {
@@ -1587,6 +1600,7 @@ pub(crate) fn step_rows_ui(
                                                     (index, option, state),
                                                     (&viewed, places[index], blank),
                                                     within,
+                                                    args.notation(),
                                                     tol,
                                                 ))
                                             });
@@ -1611,7 +1625,9 @@ pub(crate) fn step_rows_ui(
                         &viewed[..place.min(viewed.len())],
                         &viewed[(place + 1).min(viewed.len())..],
                     );
-                    if let Some(placed) = sketch::replaced(&was, step, around, within, tol) {
+                    if let Some(placed) =
+                        sketch::replaced(&was, step, around, within, args.notation(), tol)
+                    {
                         *step = placed;
                     }
                 }
@@ -1668,7 +1684,8 @@ pub(crate) fn step_rows_ui(
             if steps.is_empty() {
                 ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
             } else {
-                ui.button("Clear").clicked().then_some(RowEdit::Clear)
+                crate::widgets::losing(ui, "clear", salt, |ui| ui.button("Clear").clicked())
+                    .then_some(RowEdit::Clear)
             }
         })
         .inner;
@@ -1683,6 +1700,7 @@ fn reverb(
     (index, verb, state): (usize, Verb, Option<TipState>),
     (viewed, place, blank): (&[Step<f64>], usize, bool),
     within: Option<[[f64; 2]; 2]>,
+    notation: Notation,
     tol: Tol,
 ) -> RowEdit {
     let place = place.min(viewed.len());
@@ -1694,6 +1712,7 @@ fn reverb(
             state,
             (&viewed[..place], &viewed[after..]),
             within,
+            notation,
             tol,
         ),
     }
@@ -1991,10 +2010,11 @@ pub(crate) const DISCARD: &str = "Discard pending changes";
 /// clicked.
 pub(crate) fn discard_control(ui: &mut egui::Ui, pending: bool) -> bool {
     pending
-        && ui
-            .button(DISCARD)
-            .on_hover_text("drop the pending changes and show it as the document has it")
-            .clicked()
+        && crate::widgets::losing(ui, "discard", (), |ui| {
+            ui.button(DISCARD)
+                .on_hover_text("drop the pending changes and show it as the document has it")
+                .clicked()
+        })
 }
 
 #[cfg(test)]
@@ -3640,7 +3660,7 @@ mod tests {
             .collect();
         assert_eq!(
             line,
-            vec![crate::tree::said(
+            vec![crate::nodes::said(
                 &pncad::document::Said(&expected[0], pncad::document::Speaker::TAG).sentence()
             )],
             "the status line carries it in its own words"
@@ -4493,6 +4513,10 @@ mod tests {
     struct Drawn(Vec<pncad::document::StepArg>);
 
     impl crate::widgets::ArgDoors for Drawn {
+        fn notation(&self) -> crate::props::Notation {
+            crate::props::Notation::CANONICAL
+        }
+
         fn field(
             &mut self,
             _: &mut egui::Ui,

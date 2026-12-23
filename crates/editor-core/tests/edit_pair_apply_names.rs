@@ -207,6 +207,30 @@ fn a_document_against_its_own_evaluation_answers_as_it_always_did() {
     );
 }
 
+/// **The certifying vector's own pairing** (A2a): the twin's
+/// evaluation refuses either way round, and each document's own is read.
+#[test]
+fn the_certifying_vector_refuses_a_twins_evaluation() {
+    let t = Twins::build();
+    for (doc, own, twin) in [
+        (&t.square, &t.ev_square, &t.ev_triangle),
+        (&t.triangle, &t.ev_triangle, &t.ev_square),
+    ] {
+        assert_eq!(
+            editor_core::drive::certifying_vector(doc, twin).err(),
+            Some(Mispaired {
+                expected: doc.id(),
+                found: twin.document,
+            }),
+            "the twin's evaluation"
+        );
+        assert!(
+            editor_core::drive::certifying_vector(doc, own).is_ok(),
+            "the document's own evaluation"
+        );
+    }
+}
+
 /// **A false admission.** The name is absent from the document being
 /// edited and present in the twin's tables, so the carve-out fires on
 /// the twin's `Ok` value and the lookup hits the twin's row: without

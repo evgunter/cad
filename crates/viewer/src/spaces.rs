@@ -51,7 +51,7 @@ impl Stands {
     /// others: `the world`, `the space of Extrude 1`.
     #[must_use]
     pub fn name(&self) -> String {
-        crate::tree::said(&self.name)
+        crate::nodes::said(&self.name)
     }
 
     /// **The space as a target**: `the world`, or `the space of Extrude
@@ -176,6 +176,6 @@ mod tests {
         let doc = Doc::empty_derived("world", pncad::geom_core::Tol::witness());
         let world = Stands::at(&doc, VarId::WORLD);
         assert_eq!(IN_THE_WORLD, format!("in {}", world.name()));
-        assert_eq!(crate::tree::said(&world.target()), world.name());
+        assert_eq!(crate::nodes::said(&world.target()), world.name());
     }
 }
