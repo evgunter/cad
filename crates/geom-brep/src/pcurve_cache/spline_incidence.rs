@@ -21,10 +21,11 @@
 //!   flat cell has a slab nearly as thin as itself, whatever its tilt,
 //!   where its box is as thick as the cell is wide;
 //! - the slab across the cell in its own plane: the one whose normal is
-//!   square to that cross product and to the longer diagonal. Where the chart's two parameter
-//!   directions run nearly parallel (near a fold) a cell is a needle, and
-//!   only this slab is as thin as the needle is: the box and the first
-//!   slab hold a sample that many cells of a level lie beside.
+//!   square to that cross product and to the longer diagonal. Where the
+//!   chart's two parameter directions run nearly parallel (near a fold) a
+//!   cell is a needle, and only this slab is as thin as the needle is: the
+//!   box and the first slab hold a sample that many cells of a level lie
+//!   beside.
 //!
 //! A cell whose floor is decided past the band holds no point near the
 //! sample. Any other cell is halved by de Casteljau across its longer way
