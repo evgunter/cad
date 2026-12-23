@@ -2117,3 +2117,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **10086** (limb bounds are `f64`): reviewed at `7fb19a65dd0`, approved with fixes. No false certificate found. Cones moved from refused to certified (66 of 1,416 poses, none back) and the PR did not say so; and `limb_sup` was held by one row. The lane has the list.
 - **A volume held against a bound**: the two designers agree after two rounds. An excess over the area is the least distance that some point has to move, so ε may judge it, and V/A it may not. A third short round checked the text and ran the worked example. The `[ev]` PR carries two questions, the second for lengths and clearances too, and opens once 10043 has landed the row that it links to.
 - **Open sessions reached a limit** at 14:15Z, and a review could not start. The designers whose questions are with Ev, and 10043's reviewer, are archived; they can be brought back.
+
+## 2026-12-23 14:25Z — a touch that parts keeps the tangent of the held touch; 10104's head moved once
+
+- **Every stored meeting keeps its tangent**: the lane measured each arm and stopped on one question. Two circles that touch at this pose only: refuse at a dual, or answer? Answer, with the touch held. ERROR-DESIGN E4 takes a derivative at fixed topology, and E9 lets none refuse. My brief had asked for a refusal and is corrected. The tangent is kept at the source, in `meet`.
+- Reading for that, two ratified pages disagree about a tangent with no bound: filed as `a-crossings-door-refuses-an-unbounded-tangent-and-a-derivative-is-said-never-to-refuse` (P2).
+- **10104** is frozen again at `002fc531f`, the same change with main merged in. No review had begun. It began at 14:20Z.
+- **10084** waits for its own half of the parity rows, about 15:00Z.
