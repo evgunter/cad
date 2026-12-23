@@ -3953,3 +3953,4 @@ Times in this entry are clock readings where given. The first three items happen
   - Taken: the cut skips an edge with two uses in its face (the face is on both sides of a seam, so no side of it is empty). That was the bar's `f64` pose.
   - Ruled: the corner box excuses only the part of the partner that is AT the vertex. "Holds the vertex by key" would also excuse a second sheet passing within 2ε. The partner's cell must reach the vertex's own enclosure and be one sheet; the table is taken again with it. This narrows round 28's condition and changes nothing it agreed.
   - Then the missing rows, the two switches, the suites.
+- 2026-12-23 03:52Z — PR 9842's fix pass (`6d51723fda`) is read in full and accepted: the refusal's row at the certificate, the wall's turn off the dyadic line, the straddle matched by its cause, the texts. Owed: the last local runs and the PR body. Then the row and the merge into PR 7948's branch.
