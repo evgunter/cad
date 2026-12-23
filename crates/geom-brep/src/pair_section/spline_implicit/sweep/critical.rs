@@ -187,13 +187,12 @@ pub(super) fn at_crossing(
     (u, v): (f64, f64),
 ) -> Interval {
     let chart = crate::ssi::enclose::ChartPhi(phi);
-    let seated = chart.seat(boxes);
+    let at = UvWindow::new(u, u, v, v);
+    let seated = chart.seat(boxes, at);
     let phi = &*seated.form;
-    let q = phi.framed(
-        UvWindow::new(u, u, v, v).map_or_else(crate::ssi::enclose::refused_box, |w| {
-            seated.boxes.points_box(w)
-        }),
-    );
+    let q = phi.framed(at.map_or_else(crate::ssi::enclose::refused_box, |w| {
+        seated.boxes.points_box(w)
+    }));
     phi.floor_metres(phi.value(q), q)
 }
 

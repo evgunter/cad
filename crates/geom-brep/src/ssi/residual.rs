@@ -85,14 +85,14 @@ pub(crate) enum Form {
     },
 }
 
-/// What of a curved partner a rigid map of it turns
-/// ([`ImplicitForm::turns_with`]).
+/// What of a curved partner turns with it ([`ImplicitForm::turns_with`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Turns {
-    /// Nothing: it is its centre's, the same in every direction.
-    Centre,
-    /// This unit axis alone, enclosed, its sense a stored choice.
-    Axis([Interval; 3]),
+pub(crate) struct Turns {
+    /// The partner's origin: a sphere's or a torus's centre, a point of a
+    /// cylinder's axis.
+    pub(crate) centre: [Interval; 3],
+    /// Its axis, a unit vector; `None` for a sphere, which has none.
+    pub(crate) axis: Option<[Interval; 3]>,
 }
 
 impl Form {
@@ -235,16 +235,20 @@ impl ImplicitForm {
 
     /// **What of this partner turns with it**, which the frame a wall is
     /// read against it in stands on ([`super::enclose::Seat`]): a
-    /// cylinder's or a torus's axis, and nothing of a sphere, whose three
-    /// stored axes are a choice, as the other two's reference direction
+    /// cylinder's or a torus's axis, and of a sphere its centre alone: its
+    /// three stored axes are a choice, as the other two's reference direction
     /// is. `None` for a plane, whose readings are the world's.
     pub(crate) fn turns_with(&self) -> Option<Turns> {
         let [_, _, axis] = self.frame.map(|v| [v.x, v.y, v.z]);
-        match self.form {
-            Form::Plane => None,
-            Form::Sphere { .. } => Some(Turns::Centre),
-            Form::Cylinder { .. } | Form::Torus { .. } => Some(Turns::Axis(axis)),
-        }
+        let axis = match self.form {
+            Form::Plane => return None,
+            Form::Sphere { .. } => None,
+            Form::Cylinder { .. } | Form::Torus { .. } => Some(axis),
+        };
+        Some(Turns {
+            centre: [self.origin.x, self.origin.y, self.origin.z],
+            axis,
+        })
     }
 
     /// **This partner written in `seat`**, a frame that stands on what

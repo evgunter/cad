@@ -39,13 +39,15 @@ pub(crate) trait JetSource {
     /// [`NurbsBoxes::jet`].
     fn jet(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>>;
 
-    /// [`NurbsBoxes::seat_on`].
-    fn seat_on(&self, turns: Turns) -> Seat;
-
-    /// [`Self::jet`] of the wall written in the frame `seat`
-    /// ([`NurbsBoxes::seated`]).
-    fn seated_jet(&self, seat: &Seat, w: UvWindow, order: JetOrder)
-    -> Option<SurfaceJet<Interval>>;
+    /// The frame the wall is read in over `w` against a partner that
+    /// `turns`, and [`Self::jet`] of the wall written in it
+    /// ([`NurbsBoxes::seated_at`]).
+    fn seated_jet(
+        &self,
+        turns: Turns,
+        w: UvWindow,
+        order: JetOrder,
+    ) -> (Seat, Option<SurfaceJet<Interval>>);
 }
 
 impl<T: CertifiedBounds> JetSource for NurbsBoxes<'_, T> {
@@ -53,17 +55,14 @@ impl<T: CertifiedBounds> JetSource for NurbsBoxes<'_, T> {
         NurbsBoxes::jet(self, w, order)
     }
 
-    fn seat_on(&self, turns: Turns) -> Seat {
-        NurbsBoxes::seat_on(self, turns)
-    }
-
     fn seated_jet(
         &self,
-        seat: &Seat,
+        turns: Turns,
         w: UvWindow,
         order: JetOrder,
-    ) -> Option<SurfaceJet<Interval>> {
-        self.seated(seat).jet(w, order)
+    ) -> (Seat, Option<SurfaceJet<Interval>>) {
+        let (seat, boxes) = self.seated_at(turns, w);
+        (seat, boxes.jet(w, order))
     }
 }
 
@@ -80,11 +79,13 @@ pub(crate) fn jet(
     v: Interval,
     order: JetOrder,
 ) -> SurfaceJet<Interval> {
-    held(u, v, |w| jets.jet(w, order))
+    window(u, v)
+        .and_then(|w| jets.jet(w, order))
+        .unwrap_or_else(refused)
 }
 
 /// **The wall's jet over the closed box `(u, v)` in the frame the partner
-/// `phi` is read in** ([`NurbsBoxes::seat_on`]), and the partner there:
+/// `phi` is read in there** ([`NurbsBoxes::seated_at`]), and the partner there:
 /// against a curved partner the wall's coefficients are written in the
 /// frame before they are boxed, so what is read of the two is a function of
 /// their geometry; a plane's readings take the world's.
@@ -94,38 +95,35 @@ pub(crate) fn seated_jet<'p>(
     (u, v): (Interval, Interval),
     order: JetOrder,
 ) -> (SurfaceJet<Interval>, Cow<'p, ImplicitForm>) {
-    match phi.turns_with().map(|t| jets.seat_on(t)) {
-        Some(seat) => (
-            held(u, v, |w| jets.seated_jet(&seat, w, order)),
-            Cow::Owned(phi.in_seat(&seat)),
-        ),
+    match phi.turns_with().zip(window(u, v)) {
+        Some((turns, w)) => {
+            let (seat, jet) = jets.seated_jet(turns, w, order);
+            (jet.unwrap_or_else(refused), Cow::Owned(phi.in_seat(&seat)))
+        }
         None => (jet(jets, u, v, order), Cow::Borrowed(phi)),
     }
 }
 
-/// `read` over the closed box `(u, v)`, every channel refused where
-/// either side is not certified or it does not read.
-fn held(
-    u: Interval,
-    v: Interval,
-    read: impl FnOnce(UvWindow) -> Option<SurfaceJet<Interval>>,
-) -> SurfaceJet<Interval> {
+/// The closed box `(u, v)` as a window; `None` where either side is not
+/// certified.
+fn window(u: Interval, v: Interval) -> Option<UvWindow> {
     (u.is_certified() && v.is_certified())
         .then(|| UvWindow::new(u.lo(), u.hi(), v.lo(), v.hi()))
         .flatten()
-        .and_then(read)
-        .unwrap_or_else(|| {
-            let r = Interval::refused();
-            let v = Vec3::new(r, r, r);
-            SurfaceJet {
-                point: geom_core::Point3::new(r, r, r),
-                du: v,
-                dv: v,
-                duu: v,
-                duv: v,
-                dvv: v,
-            }
-        })
+}
+
+/// A jet nothing could be read for.
+fn refused() -> SurfaceJet<Interval> {
+    let r = Interval::refused();
+    let v = Vec3::new(r, r, r);
+    SurfaceJet {
+        point: geom_core::Point3::new(r, r, r),
+        du: v,
+        dv: v,
+        duu: v,
+        duv: v,
+        dvv: v,
+    }
 }
 
 /// `∇φ` and `∇²φ` over the box `(u, v)`, and `φ` there as an enclosure

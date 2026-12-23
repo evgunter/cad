@@ -390,8 +390,6 @@ impl Partner for &ImplicitForm {
             return plane_partial([g.x, g.y, g.z], boxes, w, along_u);
         }
         let chart = super::enclose::ChartPhi(self);
-        let seated = chart.seat(boxes);
-        let (form, own) = (&*seated.form, &seated.boxes);
         let n = CURVED_PARTIAL_PIECES;
         let cut = |(a, b): (f64, f64), k: u32| {
             let at = |i: u32| {
@@ -411,6 +409,8 @@ impl Partner for &ImplicitForm {
                 let Some(piece) = UvWindow::new(u0, u1, v0, v1) else {
                     return Interval::refused();
                 };
+                let seated = chart.seat(boxes, Some(piece));
+                let (form, own) = (&*seated.form, &seated.boxes);
                 let g = form.gradient(form.framed(own.rect_box(piece)));
                 count_window();
                 let d = own.deriv_box(piece, along_u);

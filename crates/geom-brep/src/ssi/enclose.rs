@@ -1058,18 +1058,23 @@ pub(crate) struct Seated<'b, 'a, T: CertifiedBounds> {
 /// written in the pair's frame ([`Seat`]), so a rigid map of the pair
 /// moves it by its rounding width, however the partner's frame is stored.
 impl ChartPhi<'_> {
-    /// The partner and the wall in the frame `φ` is read in: against a
-    /// curved partner the pair's ([`Seat`]), where the partner is its
-    /// canonical form; a plane's readings take the world's.
+    /// The partner and the wall in the frame `φ` is read in over the
+    /// window `w`: against a curved partner the pair's there ([`Seat`]),
+    /// where the partner is its canonical form; a plane's readings, and
+    /// those of no region, take the world's.
     pub(crate) fn seat<'b, 'a, T: CertifiedBounds>(
         &'b self,
         boxes: &'b NurbsBoxes<'a, T>,
+        w: Option<UvWindow>,
     ) -> Seated<'b, 'a, T> {
-        match self.0.turns_with().map(|t| boxes.seat_on(t)) {
-            Some(seat) => Seated {
-                form: Cow::Owned(self.0.in_seat(&seat)),
-                boxes: boxes.seated(&seat),
-            },
+        match self.0.turns_with().zip(w) {
+            Some((turns, w)) => {
+                let (seat, boxes) = boxes.seated_at(turns, w);
+                Seated {
+                    form: Cow::Owned(self.0.in_seat(&seat)),
+                    boxes,
+                }
+            }
             None => Seated {
                 form: Cow::Borrowed(self.0),
                 boxes: boxes.clone(),
@@ -1096,7 +1101,7 @@ impl ChartPhi<'_> {
         w: Option<UvWindow>,
         decides: impl Fn(Interval) -> bool,
     ) -> Interval {
-        let seated = self.seat(boxes);
+        let seated = self.seat(boxes, w);
         let (form, boxes) = (&*seated.form, &seated.boxes);
         let value = |b: Box3| form.value(form.framed(b));
         let b = w.map_or_else(refused_box, |w| {
@@ -1158,7 +1163,7 @@ impl ChartPhi<'_> {
         w: Option<UvWindow>,
         f: Option<Interval>,
     ) -> Interval {
-        let seated = self.seat(boxes);
+        let seated = self.seat(boxes, w);
         let form = &*seated.form;
         let q = form.framed(w.map_or_else(refused_box, |w| seated.boxes.rect_box(w)));
         form.floor_metres(f.unwrap_or_else(|| form.value(q)), q)
@@ -1186,7 +1191,7 @@ impl ChartPhi<'_> {
         boxes: &NurbsBoxes<'_, T>,
         w: UvWindow,
     ) -> f64 {
-        let seated = self.seat(boxes);
+        let seated = self.seat(boxes, Some(w));
         let form = &*seated.form;
         form.gradient_sup(form.framed(seated.boxes.rect_box(w)))
     }
@@ -1202,7 +1207,7 @@ impl ChartPhi<'_> {
     ) -> Interval {
         super::boundary::count_reading();
         w.map_or_else(Interval::refused, |w| {
-            let seated = self.seat(boxes);
+            let seated = self.seat(boxes, Some(w));
             let (form, own) = (&*seated.form, &seated.boxes);
             let first =
                 super::boundary::plane_partial(Self::gradient(form, own, Some(w)), own, w, along_u);
@@ -1219,7 +1224,7 @@ impl ChartPhi<'_> {
         boxes: &'b NurbsBoxes<'a, T>,
         w: UvWindow,
     ) -> ClosedWindow<'b, 'a, T> {
-        let seated = self.seat(boxes);
+        let seated = self.seat(boxes, Some(w));
         let form = &*seated.form;
         let q = form.framed(seated.boxes.rect_box(w));
         let g = form.constant_gradient().unwrap_or_else(|| form.gradient(q));
@@ -1432,7 +1437,7 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
     // chart unit — and by `‖∇f‖` (a unit, to its rounding, on the plane) cancels the
     // units and leaves the dimensionless sine-like quantity the ℝ³
     // lane's `(∇f₁×∇f₂)·e` already is.
-    let seated = phi.seat(boxes);
+    let seated = phi.seat(boxes, Some(rect));
     let (form, own) = (&*seated.form, &seated.boxes);
     let (n, gradient) = (
         ChartPhi::gradient(form, own, Some(rect)),
@@ -1698,18 +1703,17 @@ pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     seat: Option<Seat>,
     /// What is read once of the cells, written in that frame.
     held: Rc<Held>,
-    /// What is held of them in each partner's frame they were asked in.
+    /// The frames asked, and what is held of the cells in each.
     seated: Rc<InFrames>,
-    /// The frames asked, by the partner's axis ([`Self::seat_on`]).
-    seats: Rc<Seats>,
 }
 
-/// The seats found, each by the ends of the axis it stands on, or `None`
-/// for a partner with none.
-type Seats = RefCell<Vec<(Option<[(f64, f64); 3]>, Seat)>>;
+/// The frames [`NurbsBoxes::seated_at`] has found, by the ends of what the
+/// partner turns with and then by station, each with what is held of the
+/// wall in it.
+type InFrames = RefCell<Vec<([(f64, f64); 6], Stations)>>;
 
-/// What [`NurbsBoxes`] holds in each partner's frame asked.
-type InFrames = RefCell<Vec<(Seat, Rc<Held>)>>;
+/// One partner's frames, by station.
+type Stations = std::collections::BTreeMap<(u32, u32), (Seat, Rc<Held>)>;
 
 /// **[`NurbsBoxes`]' readings in one frame, each made on its first use.**
 #[derive(Debug)]
@@ -1743,18 +1747,23 @@ impl Held {
     }
 }
 
-/// **The frame a wall is written in against a curved partner before it is
-/// boxed** ([`NurbsBoxes::seat_on`], [`NurbsBoxes::seated`]): the
-/// partner's axis where it has one, and directions of the wall's own
-/// control net, about a point of the wall. Each is a function of the two
-/// surfaces' geometry that turns with them, so a rigid map of the pair,
-/// however either surface's frame is stored, moves a wall's boxes in it by
-/// rounding alone. An axis's sense may flip it: a box is as wide mirrored.
+/// **The frame a wall is written in over a window against a curved
+/// partner, before it is boxed** ([`NurbsBoxes::seated_at`]): the
+/// partner's own at the window's [`station`], its axis where it has one
+/// and the direction from its centre or axis to the wall's point there,
+/// with the wall's tangent across a sphere's. Each is a function of the
+/// two surfaces' geometry and of the wall's chart, which a rigid map
+/// leaves alone, so a map of the pair, however either surface's frame is
+/// stored, moves a wall's boxes in it by rounding alone.
 ///
-/// The point is the wall's and not the partner's centre, which can stand
-/// many times the wall's size off it: written about the wall, a control
-/// point rounds at the wall's scale, and so does every derivative read
-/// off the net.
+/// One frame for the whole wall would not do: a wall that turns about its
+/// partner stands along it at one place alone, and a box widens by the
+/// tilt between the two.
+///
+/// It is written about a point of the wall and not the partner's centre,
+/// which can stand many times the wall's size off it: written about the
+/// wall, a control point rounds at the wall's scale, and so does every
+/// derivative read off the net.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Seat {
     /// The wall's point: its first control point.
@@ -1764,34 +1773,43 @@ pub(crate) struct Seat {
     axes: [[Interval; 3]; 3],
 }
 
-/// The share of the widest leg a control net's leg must be longer than to
-/// give a seat its direction ([`first_long`]). No ratio of a regular net's
-/// legs, so rounding does not move a leg of one across it.
-const SEAT_LEG_SHARE: f64 = 0.313_7;
+/// How many steps of the wall's knot rectangle a window's middle is
+/// rounded to, on each axis, for the frame it is read in ([`station`]).
+/// Windows of one step share their frame and the nets written in it; the
+/// wall's turn over half a step is what they read past the frame of their
+/// own middle.
+const STATIONS: u32 = 16;
 
-/// The first of `legs` longer than [`SEAT_LEG_SHARE`] of the longest, as a
-/// unit vector to rounding; `None` where every one is zero or some length
-/// is not finite.
-///
-/// The net's corners come first ([`NurbsBoxes::seat_on`]): a chord between
-/// two of a wall's corners lies along the wall as a whole, where a leg
-/// between two neighbours lies along its slope at one corner, and a box
-/// widens by the tilt between the wall and the frame.
-///
-/// The first long enough, and not the longest: legs of one length, which a
-/// regular net has many of, would trade places by their rounding. No choice
-/// is continuous over every net, so a net with a leg within rounding of
-/// the share may take another under a rigid map; its boxes are then read
-/// in another frame, as sound and not as wide.
-fn first_long(legs: impl Iterator<Item = [f64; 3]> + Clone) -> Option<[f64; 3]> {
-    let length = |[x, y, z]: [f64; 3]| (x.powi(2) + y.powi(2) + z.powi(2)).sqrt();
-    let longest = legs.clone().map(length).fold(0.0, f64::max);
-    if !(longest.is_finite() && longest > 0.0) {
-        return None;
-    }
-    legs.into_iter()
-        .find(|&l| length(l) > SEAT_LEG_SHARE * longest)
-        .map(|l| l.map(|x| x / length(l)))
+/// The step of [`STATIONS`] nearest the middle of `r`, of the range `d`,
+/// and its parameter; the ends are steps, where a wall's nodes and rims
+/// stand.
+fn station(r: ParamRange, d: ParamRange) -> (u32, f64) {
+    let width = d.end() - d.start();
+    let at = geom_core::bracket_mid((r.start(), r.end()));
+    let share = ((at - d.start()) / width).clamp(0.0, 1.0);
+    let step = (0..STATIONS)
+        .find(|&k| share * f64::from(STATIONS) < f64::from(k) + 0.5)
+        .unwrap_or(STATIONS);
+    let t = d.start() + width * (f64::from(step) / f64::from(STATIONS));
+    (step, t.clamp(d.start(), d.end()))
+}
+
+/// The share of the longest direction in hand below which one gives a
+/// [`Seat`] no axis: past the rounding of a wall 1e9 times its size off
+/// the origin.
+const SEAT_SHARE: f64 = 1.0 / 1_048_576.0;
+
+/// The first of `parts` longer than `least`, as a unit vector to rounding.
+fn first_long(parts: impl IntoIterator<Item = [f64; 3]>, least: f64) -> Option<[f64; 3]> {
+    parts
+        .into_iter()
+        .find(|&d| length(d) > least)
+        .map(|d| d.map(|x| x / length(d)))
+}
+
+/// `‖d‖`, to rounding.
+fn length([x, y, z]: [f64; 3]) -> f64 {
+    (x.powi(2) + y.powi(2) + z.powi(2)).sqrt()
 }
 
 /// The part of `d` across the unit vector `n`.
@@ -1814,30 +1832,35 @@ fn unit(d: [Interval; 3]) -> [Interval; 3] {
 }
 
 impl Seat {
-    /// **The frame against a partner that `turns`, at the first of a net's
-    /// `points`, on the directions from it to the others, in order.** With no axis,
-    /// the first axis is the first long leg ([`first_long`]). The next is
-    /// the first long part of a leg across the axis held. Each is squared
-    /// against the one held in interval arithmetic, so the three enclose
-    /// one orthonormal frame.
+    /// **The frame against a partner that `turns`**, about `pivot`, at a
+    /// point of the wall `reach` from the partner's centre, where the
+    /// wall's chart runs along `run`, each as long as the wall is over it.
+    /// With no axis, the direction from the centre serves for one. The
+    /// next axis is the first of `reach` and `run` with a part across it
+    /// ([`SEAT_SHARE`]), squared against it in interval arithmetic, so the
+    /// three enclose one orthonormal frame.
     ///
-    /// Where no leg has a part across the axis, or the parts are rounding
-    /// alone, the wall is a line's width about it, and turning the frame
-    /// about that line moves no box by more than that width; a world axis
-    /// serves.
-    fn at(points: impl Iterator<Item = [f64; 3]> + Clone, turns: super::residual::Turns) -> Self {
-        let pivot = points.clone().next().unwrap_or([0.0; 3]);
-        let legs = points.map(|p| core::array::from_fn(|k| p[k] - pivot[k]));
-        let axis = match turns {
-            super::residual::Turns::Axis(axis) => axis,
-            super::residual::Turns::Centre => unit(
-                first_long(legs.clone())
+    /// Where none has such a part, the wall over the window is a line's
+    /// width about the axis, or stands at the centre; the world's axes
+    /// serve.
+    fn at(
+        pivot: [f64; 3],
+        turns: super::residual::Turns,
+        reach: [f64; 3],
+        run: [[f64; 3]; 2],
+    ) -> Self {
+        let legs = [reach, run[0], run[1]];
+        let longest = legs.map(length).into_iter().fold(0.0, f64::max);
+        let least = SEAT_SHARE * longest;
+        let axis = turns.axis.unwrap_or_else(|| {
+            unit(
+                first_long(legs, least)
                     .unwrap_or([0.0, 0.0, 1.0])
                     .map(Interval::point),
-            ),
-        };
+            )
+        });
         let near = axis.map(|x| geom_core::bracket_mid((x.lo(), x.hi())));
-        let first = first_long(legs.map(|l| across(l, near)))
+        let first = first_long(legs.map(|l| across(l, near)), least)
             .unwrap_or_else(|| world_across(near))
             .map(Interval::point);
         let along = dot(&first, &axis);
@@ -1848,15 +1871,6 @@ impl Seat {
             pivot: pivot.map(Interval::point),
             axes: [first, [second.x, second.y, second.z], axis],
         }
-    }
-
-    /// Whether the two are one enclosure, end for end.
-    fn is(&self, other: &Self) -> bool {
-        let ends = |s: &Self| {
-            let [a, b, c] = s.axes;
-            [s.pivot, a, b, c].map(|v| v.map(|x| (x.lo(), x.hi())))
-        };
-        ends(self) == ends(other)
     }
 
     /// The world vector `d` in the frame.
@@ -1934,59 +1948,71 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             seat: None,
             held: Rc::new(Held::over(knots)),
             seated: Rc::default(),
-            seats: Rc::default(),
         }
     }
 
-    /// **The frame the wall is read in against a partner that `turns`**
-    /// ([`Seat`]), found once for each.
-    pub(crate) fn seat_on(&self, turns: super::residual::Turns) -> Seat {
-        let ends = match turns {
-            super::residual::Turns::Centre => None,
-            super::residual::Turns::Axis(a) => Some(a.map(|x| (x.lo(), x.hi()))),
-        };
-        let mut all = self.seats.borrow_mut();
-        if let Some((_, seat)) = all.iter().find(|(e, _)| *e == ends) {
-            return *seat;
-        }
-        let net = self.surface.control();
-        let (nu, nv) = self.surface.control_counts();
-        let corners = [
-            0,
-            nu.saturating_sub(1) * nv,
-            nv.saturating_sub(1),
-            nu * nv - 1,
+    /// **The frame the wall is read in over the window `w` against a
+    /// partner that `turns`** ([`Seat`]), **and the wall boxed in it**,
+    /// each found once for each station: every control point is written in
+    /// the frame and only then boxed, so a box is a function of the wall
+    /// against that frame. A world box turned into the frame is wider by
+    /// as much as the pair sits askew to the world's axes.
+    pub(crate) fn seated_at(&self, turns: super::residual::Turns, w: UvWindow) -> (Seat, Self) {
+        let domain = [
+            self.surface.knots_u_f64_interim().domain_range(),
+            self.surface.knots_v_f64_interim().domain_range(),
         ];
-        let points = corners.into_iter().filter_map(|k| net.get(k)).chain(net);
-        let seat = Seat::at(points.map(|p| [p.x, p.y, p.z].map(Bounds::lo)), turns);
-        all.push((ends, seat));
-        seat
-    }
-
-    /// **The wall boxed in the frame `seat`**, its readings held for each
-    /// frame asked: every control point is written in the frame and only
-    /// then boxed, so a box is a function of the wall against that frame.
-    /// A rigid map that carries the wall and the frame together moves it
-    /// by its rounding width, where a world box turned into the frame is
-    /// wider by as much as the pair sits askew to the world's axes.
-    pub(crate) fn seated(&self, seat: &Seat) -> Self {
+        let [(ku, u), (kv, v)] = [station(w.u, domain[0]), station(w.v, domain[1])];
+        // No bound of a unit vector: the ends of an axis there is not.
+        let axis = turns
+            .axis
+            .map_or([(2.0, 2.0); 3], |a| a.map(|x| (x.lo(), x.hi())));
+        let [c0, c1, c2] = turns.centre.map(|x| (x.lo(), x.hi()));
+        let ends = [c0, c1, c2, axis[0], axis[1], axis[2]];
         let mut all = self.seated.borrow_mut();
-        let held = match all.iter().find(|(s, _)| s.is(seat)) {
-            Some((_, held)) => Rc::clone(held),
-            None => {
-                let fresh = Rc::new(Held::over(self.cell_knots()));
-                all.push((*seat, Rc::clone(&fresh)));
-                fresh
-            }
-        };
-        Self {
+        let k = all.iter().position(|(e, _)| *e == ends).unwrap_or_else(|| {
+            all.push((ends, Stations::new()));
+            all.len() - 1
+        });
+        let (seat, held) = all[k].1.entry((ku, kv)).or_insert_with(|| {
+            let seat = self.frame_at(turns, (u, v), domain);
+            (seat, Rc::new(Held::over(self.cell_knots())))
+        });
+        let seated = Self {
             surface: self.surface,
             grid: self.grid,
             seat: Some(*seat),
-            held,
+            held: Rc::clone(held),
             seated: Rc::clone(&self.seated),
-            seats: Rc::clone(&self.seats),
-        }
+        };
+        (*seat, seated)
+    }
+
+    /// The [`Seat`] at the chart point `(u, v)`.
+    fn frame_at(
+        &self,
+        turns: super::residual::Turns,
+        (u, v): (f64, f64),
+        [du, dv]: [ParamRange; 2],
+    ) -> Seat {
+        let mid = |x: Interval| geom_core::bracket_mid((x.lo(), x.hi()));
+        let world = Self::reading(self.surface, self.grid);
+        let jet = UvWindow::new(u, u, v, v).and_then(|w| world.jet(w, JetOrder::First));
+        let nothing = [[0.0; 3]; 3];
+        let [reach, su, sv] = jet.map_or(nothing, |j| {
+            let run = |d: Vec3<Interval>, r: ParamRange| {
+                [d.x, d.y, d.z].map(|x| mid(x) * (r.end() - r.start()))
+            };
+            let [x, y, z] = turns.centre;
+            [
+                [j.point.x - x, j.point.y - y, j.point.z - z].map(mid),
+                run(j.du, du),
+                run(j.dv, dv),
+            ]
+        });
+        let first = self.surface.control().first();
+        let pivot = first.map_or([0.0; 3], |p| [p.x, p.y, p.z].map(Bounds::lo));
+        Seat::at(pivot, turns, reach, [su, sv])
     }
 
     /// The `u` and `v` vectors the cells are spans of.
