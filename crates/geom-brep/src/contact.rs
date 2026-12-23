@@ -3957,3 +3957,7 @@ mod tests {
         assert_eq!(ends([three, &[0.0, 1.5, 2.0]], (0.0, 2.0)).len(), 3);
     }
 }
+
+#[cfg(test)]
+#[path = "contact_review_probe.rs"]
+mod review_probe;
