@@ -2683,14 +2683,11 @@ mod tests {
             })
             .collect();
         let data = CurveCertData::new(&kv, &weights, &coords).unwrap();
+        let ends = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
         let bits = |c: &BernsteinSpans| -> (Vec<u64>, Vec<(u64, u64, bool)>) {
             (
                 c.breaks.iter().map(|b| b.to_bits()).collect(),
-                c.spans
-                    .iter()
-                    .flatten()
-                    .map(|x| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified()))
-                    .collect(),
+                c.spans.iter().flatten().map(|&x| ends(x)).collect(),
             )
         };
         let at = Interval::point;
@@ -2746,8 +2743,9 @@ mod tests {
                     let x = cut.weighted_channel(d);
                     for (i, (c, wi)) in controls.iter().enumerate() {
                         let got = [c.x, c.y, c.z][d];
-                        assert!(got.same_enclosure(x.spans[j][i] / w.spans[j][i]));
-                        assert!(wi.same_enclosure(w.spans[j][i]));
+                        let want = x.spans[j][i] / w.spans[j][i];
+                        assert_eq!(ends(got), ends(want), "piece {j}, control {i}");
+                        assert_eq!(ends(*wi), ends(w.spans[j][i]), "piece {j}, weight {i}");
                     }
                 }
             }

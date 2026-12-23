@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::spline::{KnotVector, ParamRange, restrictions};
-use geom_core::{Band, CertifiedBounds, Decide, Interval, Point3, Real, SpanLocate, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Real, SpanLocate, Vec3};
 
 use super::{ChartWindow, ProjectedImage, SWEEP_CUTS, SWEEP_GRADE, project};
 
@@ -121,7 +121,7 @@ fn sides<T: SpanLocate>(w: &ChartWindow<T>) -> [(f64, f64); 4] {
     super::outward(w).expect("a window of numbers")
 }
 
-fn holds_at<T: Decide + CertifiedBounds>(at: fn(f64) -> T) {
+fn holds_at<T: Decide>(at: fn(f64) -> T) {
     let band = Band::new(1e-9, 1e-8).expect("a band");
     for (name, surface, carrier) in cases() {
         let (c, s) = (

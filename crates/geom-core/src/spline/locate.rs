@@ -194,7 +194,7 @@ pub trait SpanLocate: sealed::Sealed + Real {
         // the entries `i ≥ r` alone.
         let at = |r: usize, i: usize| (r - 1) * p + i - 1;
         let ratios = |u: Self| -> Vec<Self> {
-            let mut table = Vec::with_capacity(p * p);
+            let mut table = Vec::with_capacity(p.pow(2));
             for r in 1..=p {
                 for i in 1..=p {
                     table.push(if i < r {

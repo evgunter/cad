@@ -421,24 +421,32 @@ fn a_parts_controls_are_the_nets_restricted_to_it() {
     use geom_core::Interval;
     use geom_core::spline::ParamRange;
     use geom_core::spline::compose::{CurveCertData, HomogeneousSpans};
-    let (integral, _, _) = twin_net(&chord(6), &cylinder());
-    let weights: Vec<Interval> = (0..integral.control().len())
-        .map(|i| Interval::from_f64(1.0 + 0.3 * f64::from(u32::try_from(i % 3).unwrap())))
+    let (net, _, _) = twin_net(&chord(6), &cylinder());
+    let inner: Vec<f64> = (1..6).map(|i| f64::from(i) / 6.0).collect();
+    let knots = [0.0; 4]
+        .into_iter()
+        .chain(inner.clone())
+        .chain([1.0; 4])
         .collect();
-    let rational = NurbsCurve3::<Interval>::new(
-        integral.knot_values().clone(),
-        integral.control().to_vec(),
-        weights,
-    )
-    .unwrap();
-    for net in [integral, rational] {
+    let knots = KnotVector::clamped(knots, 3).unwrap();
+    let count = net.control().len();
+    let varied = (0..count).map(|i| [1.0, 1.3, 1.6][i % 3]).collect();
+    for weights in [vec![1.0; count], varied] {
+        let held = weights.iter().copied().map(Interval::from_f64).collect();
+        let net =
+            NurbsCurve3::<Interval>::new(knots.clone(), net.control().to_vec(), held).unwrap();
         let coords = net.certified_coords();
         let cuts = [0.05, 0.3, 0.4, 0.9];
-        let data = CurveCertData::new(net.knots_f64_interim(), net.weights_f64_interim(), &coords)
+        let data = CurveCertData::new(&knots, &weights, &coords)
             .unwrap()
             .with_breaks(&cuts);
         let rows = HomogeneousSpans::of(&data).unwrap();
-        let mut breaks: Vec<f64> = net.knots_f64_interim().breakpoints().chain(cuts).collect();
+        let mut breaks: Vec<f64> = inner
+            .iter()
+            .copied()
+            .chain(cuts)
+            .chain([0.0, 1.0])
+            .collect();
         breaks.sort_by(f64::total_cmp);
         assert_eq!(breaks.len(), 11, "six spans, four cuts");
         for (j, w) in breaks.windows(2).enumerate() {
