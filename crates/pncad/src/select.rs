@@ -90,7 +90,7 @@
 // for a consumer of `pncad::document` alone, and the cost the other
 // way is the same name on two lists.
 pub use editor_core::{
-    At, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
+    At, BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
     EntityKind, EntityNamed, GeomPred, InterrogateError, JoinShape, KindMismatch, LeafRole,
     MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NamingError, OpGroup, PieceRole,

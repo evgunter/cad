@@ -621,7 +621,7 @@ fn a_tie_between_corners_is_settled_by_their_order() {
         let Says::Frame { mate, fixes } = one.says else {
             panic!("a frame mate")
         };
-        (format!("{:?}", mate.on), fixes.expect("a turn"))
+        (format!("{:?}", mate.on), fixes.expect("a turn").written)
     });
     for (on, turn) in &taken {
         assert_eq!(on, &taken[0].0, "one corner of the copy's");
@@ -643,7 +643,7 @@ fn two_tubes_picked_by_their_walls_are_offered_the_frame() {
                 let reach = |name: &StableName| {
                     let var = scene.session.committed_doc().output(node, 0).expect("one");
                     let ends = pncad::select::boundary_corners(ev, var, &[], name).expect("reads");
-                    (ends[0][0].1.x - MATING_AT[body]).hypot(ends[0][0].1.y)
+                    (ends[0].ends[0].1.x - MATING_AT[body]).hypot(ends[0].ends[0].1.y)
                 };
                 let name = pncad::select::all_faces(ev, node)
                     .into_iter()
@@ -736,7 +736,7 @@ fn a_holes_seam_is_the_corner_taken_and_not_the_blocks() {
         let said = format!("{side:?}");
         let taken: Vec<f64> = round
             .iter()
-            .flatten()
+            .flat_map(|edge| &edge.ends)
             .filter(|(name, _)| said.contains(&format!("{name:?}")))
             .map(|(_, at)| (at.x - MATING_AT[body]).hypot(at.y))
             .collect();
@@ -892,7 +892,7 @@ fn a_change_the_history_would_refuse_is_not_offered() {
         let var = doc.output(row, 0).expect("an output");
         let round = pncad::select::boundary_corners(ev, var, &[MEMBER], &own).expect("read");
         assert_eq!(round.len(), 4, "{round:?}");
-        for (_, at) in round.iter().flatten() {
+        for (_, at) in round.iter().flat_map(|edge| &edge.ends) {
             let off = [
                 at.x.abs(),
                 (at.y - along).abs(),
@@ -1617,4 +1617,126 @@ fn rv_a_mirrored_copy_is_offered_the_frame() {
         .stands()
         .transform_point(Point3::new(MATING_AT[RIGHT] - c, -c, height));
     assert!(near(foot, [-c, -c, MATING_HEIGHT[LEFT]]), "{foot:?}");
+}
+
+/// **The turn the hover says is the turn the copy has**: what the panel's
+/// own spin row reads before the press.
+#[test]
+fn rv2_the_hover_says_the_turn_the_copy_has() {
+    let mut wrong = Vec::new();
+    for degrees in [30.0_f64, 45.0, 70.0, 120.0, 180.0, -30.0, -120.0] {
+        let mut scene = Scene::blocks(EVEN);
+        let mut tool = scene.editor();
+        let axes = scene.axes(EVEN);
+        let ends = scene.ends();
+        scene.mated(&mut tool, VarKind::Axis, false, axes);
+        assert!(scene.offered(&mut tool));
+        spun(&mut scene, &mut tool, degrees.to_radians());
+        let c0 = scene.stands().linear.c0;
+        let stands = c0.y.atan2(c0.x).to_degrees();
+        scene.mated(&mut tool, VarKind::Plane, true, ends);
+        assert!(!scene.offered(&mut tool));
+        let one = scene.session.one_mate(&tool).expect("offered");
+        let hover = one.hover();
+        let said = format!("the turn it has now, {degrees}°");
+        if !hover.contains(&said) {
+            wrong.push(format!("spin {degrees}° (turned {stands:.1}°): {hover}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **A tube whose end is chamfered, its axis picked on its outer wall**,
+/// which stops short of the end: the end's own rim, at another radius,
+/// has its seam the same way off the axis, and is the corner taken.
+#[test]
+fn a_chamfered_end_picked_by_its_wall_is_offered_the_frame() {
+    use pncad::document::{Doc, Operand};
+    use viewer::test_support::{inserted, placed_read};
+    let tol = Tol::witness();
+    let [_, outer] = TUBE_RADII;
+    let mut doc = Doc::empty_derived("chamfered-tubes", tol);
+    let mut bodies = [RecipeNodeId::WORLD; 2];
+    let mut copies = bodies;
+    let round = |session: &DocSession, node: RecipeNodeId, at: f64, of: Vec<StableName>| {
+        let (doc, ev) = session.landed_pair().expect("landed");
+        let var = doc.output(node, 0).expect("an output");
+        of.into_iter()
+            .filter(|name| {
+                pncad::select::boundary_corners(ev, var, &[], name).is_ok_and(|edges| {
+                    let mut ends = edges.iter().flat_map(|edge| &edge.ends);
+                    ends.all(|(_, p)| ((p.x - at).hypot(p.y) - outer).abs() < 1e-9)
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    for body in [LEFT, RIGHT] {
+        let at = MATING_AT[body];
+        let (with, profile) = inserted(&doc, tube_section([at, 0.0]), tol);
+        let extrude = Node::Extrude {
+            profile: profile.into(),
+            distance: len(MATING_HEIGHT[body]),
+        };
+        let (with, tube) = inserted(&with, extrude, tol);
+        let mut session = DocSession::inline(with.clone(), tol);
+        session.pump();
+        let (_, ev) = session.landed_pair().expect("landed");
+        let rims = pncad::select::all_edges(ev, tube)
+            .into_iter()
+            .filter(|name| {
+                pncad::select::edge_carrier_kind(ev, tube, name)
+                    .is_ok_and(|kind| kind == pncad::select::CurveKind::Circle)
+            })
+            .collect();
+        let rims = round(&session, tube, at, rims);
+        assert_eq!(rims.len(), 4, "two outer rims, each two arcs");
+        let (with, cut) = inserted(&with, Node::chamfer(tube, len(0.0005), rims), tol);
+        let (with, copy) = placed_read(&with, Operand::output(cut, 0), tol);
+        (doc, bodies[body], copies[body]) = (with, cut, copy);
+    }
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let scene = Scene {
+        session,
+        bodies,
+        copies,
+    };
+    let (_, ev) = scene.session.landed_pair().expect("landed");
+    let walls = |body: usize| {
+        let node = scene.bodies[body];
+        let cylinders = pncad::select::all_faces(ev, node)
+            .into_iter()
+            .filter(|name| {
+                pncad::select::face_carrier_kind(ev, node, name)
+                    .is_ok_and(|kind| kind == pncad::geom::SurfaceKind::Cylinder)
+            })
+            .collect();
+        scene.face(
+            body,
+            round(&scene.session, node, MATING_AT[body], cylinders).remove(0),
+        )
+    };
+    let end = |body: usize, up: bool| {
+        let node = scene.bodies[body];
+        let name = pncad::select::all_faces(ev, node)
+            .into_iter()
+            .find(|name| {
+                pncad::select::face_carrier_kind(ev, node, name)
+                    .is_ok_and(|kind| kind == pncad::geom::SurfaceKind::Plane)
+                    && pncad::select::face_frame(ev, node, name)
+                        .is_ok_and(|at| (at.origin.z > 0.01) == up)
+            })
+            .expect("a flat end");
+        scene.face(body, name)
+    };
+    let axes = [walls(RIGHT), walls(LEFT)];
+    let ends = [end(RIGHT, false), end(LEFT, true)];
+    let mut scene = scene;
+    let mut tool = scene.refused([(VarKind::Axis, false, axes), (VarKind::Plane, true, ends)]);
+    let one = scene.session.one_mate(&tool).expect("offered");
+    taken(&mut scene, &mut tool, &one);
+    let foot = scene
+        .stands()
+        .transform_point(Point3::new(MATING_AT[RIGHT], 0.0, 0.0));
+    assert!(near(foot, [0.0, 0.0, MATING_HEIGHT[LEFT]]), "{foot:?}");
 }

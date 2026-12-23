@@ -346,6 +346,16 @@ pub fn vertex_position<T: topo::AtRestPolicy + Decide>(
 /// A named vertex, with its stored position.
 type Corner<T> = (StableName, geom_core::Point3<T>);
 
+/// One edge of a boundary ([`boundary_corners`]).
+#[derive(Debug, Clone)]
+pub struct BoundaryEdge<T: geom_core::Real> {
+    /// Its two ends, each with its position.
+    pub ends: [Corner<T>; 2],
+    /// The centre of the circle it runs along; `None` for any other
+    /// curve.
+    pub centre: Option<geom_core::Point3<T>>,
+}
+
 /// **The boundary of the face or the edge I selected, edge by edge**:
 /// the two ends of each edge round a face in its loops' order, or of the
 /// edge itself, as of THIS evaluation; a closed edge's two ends are one.
@@ -366,7 +376,7 @@ pub fn boundary_corners<T: topo::AtRestPolicy + Decide>(
     at: impl Into<crate::At>,
     member: &[u32],
     of: &StableName,
-) -> Result<Vec<[Corner<T>; 2]>, InterrogateError> {
+) -> Result<Vec<BoundaryEdge<T>>, InterrogateError> {
     let at = at.into();
     let (var, place, table) = if member.is_empty() {
         let (var, table) = table_at(ev, at)?;
@@ -395,7 +405,10 @@ pub fn boundary_corners<T: topo::AtRestPolicy + Decide>(
     let edges: Vec<_> = edge
         .into_iter()
         .chain(round)
-        .map(|edge| <[topo::entity::VertexKey; 2]>::from(super::emit::edge_ends(body, edge)))
+        .map(|edge| {
+            let ends = <[topo::entity::VertexKey; 2]>::from(super::emit::edge_ends(body, edge));
+            (edge, ends)
+        })
         .collect();
     let named = |vertex| {
         let name = table.name_of(&crate::names::EntityRef {
@@ -404,17 +417,25 @@ pub fn boundary_corners<T: topo::AtRestPolicy + Decide>(
         })?;
         (!table.is_tied(name)).then(|| name.clone())
     };
-    let placed = |vertex| {
-        let at = readback::vertex_point(body, vertex)?;
-        Ok::<_, InterrogateError>(match framed.frame().map() {
-            None => at,
-            Some(map) => map.transform_point(at),
-        })
+    let carried = |at| match framed.frame().map() {
+        None => at,
+        Some(map) => map.transform_point(at),
+    };
+    let placed = |vertex| Ok::<_, InterrogateError>(carried(readback::vertex_point(body, vertex)?));
+    let centre = |edge| {
+        let round = readback::edge_carrier_kind(body, edge)? == CurveKind::Circle;
+        let at = round.then(|| readback::edge_pose(body, edge)).transpose()?;
+        Ok::<_, InterrogateError>(at.map(|pose| carried(pose.origin)))
     };
     edges
         .into_iter()
-        .filter_map(|[a, b]| Some([(named(a)?, a), (named(b)?, b)]))
-        .map(|[(a, at_a), (b, at_b)]| Ok([(a, placed(at_a)?), (b, placed(at_b)?)]))
+        .filter_map(|(edge, [a, b])| Some((edge, [(named(a)?, a), (named(b)?, b)])))
+        .map(|(edge, [(a, at_a), (b, at_b)])| {
+            Ok(BoundaryEdge {
+                ends: [(a, placed(at_a)?), (b, placed(at_b)?)],
+                centre: centre(edge)?,
+            })
+        })
         .collect()
 }
 

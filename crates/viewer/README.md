@@ -3206,15 +3206,18 @@ poses each mate allows and never off its kind.
 - An axis mate beside a plane mate on faces square to that axis becomes
   a frame mate, each side the frame through its axis and a corner, the
   plane mate's offset the frame's own. The two leave the copy its turn
-  and a frame fixes it, so the turn the copy stands at is written into
-  it as a number, which the button's hover says.
+  and a frame fixes it, so the frame is written to hold the turn the copy
+  stands at, the angle between its corners a number in it. The button's
+  hover says that turn as the copy's spin row reads it on the axis mate
+  alone, signed.
 - An axis mate beside a point mate off that axis becomes the frame mate
   through the same picks.
 
 **No later change of a size may turn the copy**, so the corner is one
 of the mated face whose direction off the axis a size does not move: in
 line with a corner of what the axis was picked on (a hole's or a tube's
-own seam), or, for an axis along a straight edge, beside the corner it
+own seam); failing that, in the same direction on a circle about the axis
+(the seam past a chamfer or a step); or, for an axis along a straight edge, beside the corner it
 runs through, along the face's boundary, never across the face. The pair
 of corners standing the least turn apart is taken, and among pairs that
 tie within the tolerance the first in that order, so rounding chooses

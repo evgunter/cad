@@ -67,8 +67,8 @@ pub enum Says {
         /// The mate.
         mate: Box<Mate<Formula>>,
         /// The turn of the copy the pair leaves free and the frame
-        /// fixes, in radians; `None` where the pair fixes it already.
-        fixes: Option<f64>,
+        /// fixes; `None` where the pair fixes it already.
+        fixes: Option<Turn>,
     },
     /// This row of the pair, the other struck out.
     Row(usize),
@@ -97,7 +97,7 @@ impl OneMate {
                 );
                 match fixes {
                     None => holds,
-                    Some(turn) => format!("{holds}, and keeps the turn it has now{}", turned(turn)),
+                    Some(turn) => format!("{holds}, and {}", turn.said()),
                 }
             }
             Says::Row(kept) => {
@@ -164,12 +164,13 @@ impl OneMate {
         } else if implies(b, a)? {
             (Says::Row(pair[1]), None)
         } else {
+            let turn = |plane| spin_now(doc, ev, tol, tool, plane);
             let framed = match pair.map(|row| tool.rows()[row].kind()) {
                 [VarKind::Axis, VarKind::Plane] => {
-                    through_corners(doc, ev, &proposal, [a, b], band)?
+                    through_corners(doc, ev, &proposal, [a, b], turn(pair[1]), band)?
                 }
                 [VarKind::Plane, VarKind::Axis] => {
-                    through_corners(doc, ev, &proposal, [b, a], band)?
+                    through_corners(doc, ev, &proposal, [b, a], turn(pair[0]), band)?
                 }
                 [VarKind::Axis, VarKind::Point] => through_points(doc, [a, b]),
                 [VarKind::Point, VarKind::Axis] => through_points(doc, [b, a]),
@@ -198,15 +199,44 @@ impl OneMate {
     }
 }
 
-/// `turn` radians as the hover says it: the number the frame writes, to
-/// a tenth of a degree, and nothing where that is no number to read.
-fn turned(turn: f64) -> String {
-    let tenths = (turn.abs().to_degrees() * 10.0).round() / 10.0;
-    if tenths > 0.0 {
-        format!(", {tenths}°, as a number")
-    } else {
-        String::new()
+/// **A turn a frame mate fixes**, in radians.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Turn {
+    /// The copy's spin as its row reads it on the axis mate alone, signed;
+    /// `None` where the row holds more than one number.
+    pub now: Option<f64>,
+    /// The angle the frame writes, between the corners it runs through.
+    pub written: f64,
+}
+
+impl Turn {
+    /// The spin as the hover says it, to a tenth of a degree.
+    fn said(self) -> String {
+        let now = self.now.map_or(String::new(), |now| {
+            // Adding zero drops the sign of a rounded-away negative.
+            let tenths = (now.to_degrees() * 10.0).round() / 10.0 + 0.0;
+            format!(", {tenths}°, as a number")
+        });
+        format!("keeps the turn it has now{now}")
     }
+}
+
+/// The spin row of `tool`'s draft with the pair's plane mate, at `plane`,
+/// struck out: what the copy's spin reads on the axis mate alone.
+fn spin_now(
+    doc: &Doc<ProfileProgram>,
+    ev: &Evaluation<f64>,
+    tol: Tol,
+    tool: &PlacementEditor,
+    plane: usize,
+) -> Option<f64> {
+    let mut alone = tool.clone();
+    alone.strike(plane, true);
+    let rows = alone.proposal(doc, ev, tol).ok()?.values;
+    rows.iter()
+        .find(|row| row.coord.dimension() == Dimension::Angle)?
+        .by
+        .literal_value()
 }
 
 /// Whether `refusal` is two or more mates fixing an equation twice.
@@ -295,7 +325,7 @@ fn frame_mate(on: Operand, to: Operand, opposed: bool) -> Mate<Formula> {
 struct Framed {
     mate: Mate<Formula>,
     /// [`Says::Frame`]'s own.
-    fixes: Option<f64>,
+    fixes: Option<Turn>,
     /// Where the copy stands seated on the axis alone, whose turn the
     /// frame keeps; `None` where the pair leaves no turn.
     stands: Option<Affine3<f64>>,
@@ -320,7 +350,8 @@ fn through_points(doc: &Doc<ProfileProgram>, [axis, point]: [&Asked<'_>; 2]) -> 
 }
 
 /// **The frame mate through an axis mate's axes and a corner beside
-/// each** ([`corners`]), the turn it writes, and where the copy stands
+/// each** ([`corners`]), the turn it fixes (`now` as the copy's spin row
+/// reads it), and where the copy stands
 /// seated on the axis alone, whose turn the frame keeps. Of the pairs of
 /// corners, one of the copy's and one of the target's, the first within
 /// the band of the least turn apart about the axis is taken; that turn
@@ -332,6 +363,7 @@ fn through_corners(
     ev: &Evaluation<f64>,
     proposal: &PlacementProposal,
     [axis, plane]: [&Asked<'_>; 2],
+    now: Option<f64>,
     band: Band,
 ) -> Option<Framed> {
     if drives_a_turn(doc, proposal) {
@@ -402,7 +434,7 @@ fn through_corners(
     );
     Some(Framed {
         mate: frame_mate(on, to, axis.opposed()),
-        fixes: Some(by),
+        fixes: Some(Turn { now, written: by }),
         stands: Some(axis.seat.stands()),
     })
 }
@@ -432,6 +464,8 @@ fn drives_a_turn(doc: &Doc<ProfileProgram>, proposal: &PlacementProposal) -> boo
 ///
 /// - one in line along the axis with a corner of what the axis was
 ///   picked on: a hole's or a tube's own seam, at this face;
+/// - with none of those, one on a circle about the axis, in the same
+///   direction off it: the seam at a radius a chamfer or a step changed;
 /// - where all of those are on the axis, which then runs along a
 ///   straight edge: the corners the face's boundary reaches in one edge
 ///   from the corner the axis runs through, never one across the face.
@@ -448,7 +482,7 @@ fn corners(
     let on_axis = |x: &Vec3<f64>| x.norm() <= band.zero();
     let picked: Vec<Vec3<f64>> = boundary(doc, ev, &as_written(doc, axis), &off)?
         .into_iter()
-        .flatten()
+        .flat_map(|edge| edge.ends)
         .map(|(_, x)| x)
         .collect();
     let along_an_edge = picked.iter().all(on_axis);
@@ -456,25 +490,50 @@ fn corners(
     let found: Vec<Off> = if along_an_edge {
         round
             .into_iter()
-            .filter_map(|[a, b]| match (on_axis(&a.1), on_axis(&b.1)) {
-                (true, false) => Some(b),
-                (false, true) => Some(a),
-                _ => None,
+            .filter_map(|edge| {
+                let [a, b] = edge.ends;
+                match (on_axis(&a.1), on_axis(&b.1)) {
+                    (true, false) => Some(b),
+                    (false, true) => Some(a),
+                    _ => None,
+                }
             })
             .filter(|(_, x)| clear(x))
             .collect()
     } else {
-        round
+        let along = |x: &Vec3<f64>, own: &Vec3<f64>| {
+            clear(own) && on_axis(&(*own * (x.norm() / own.norm()) - *x))
+        };
+        let mut own = Vec::new();
+        let mut turned = Vec::new();
+        for (about, end) in round
             .into_iter()
-            .flatten()
-            .filter(|(_, x)| clear(x) && picked.iter().any(|own| on_axis(&(*own - *x))))
-            .collect()
+            .flat_map(|edge| {
+                let about = edge.centre.is_some_and(|x| on_axis(&x));
+                edge.ends.map(|end| (about, end))
+            })
+            .filter(|(_, (_, x))| clear(x))
+        {
+            if picked.iter().any(|at| on_axis(&(*at - end.1))) {
+                own.push(end);
+            } else if about && picked.iter().any(|at| along(&end.1, at)) {
+                turned.push(end);
+            }
+        }
+        if own.is_empty() { turned } else { own }
     };
     (!found.is_empty()).then_some(found)
 }
 
 /// A corner as a frame's point, beside its offset from an axis.
 type Off = (Operand, Vec3<f64>);
+
+/// An edge of a side's boundary: its two ends, and the offset of its
+/// centre where it is an arc of a circle.
+struct Side {
+    ends: [Off; 2],
+    centre: Option<Vec3<f64>>,
+}
 
 /// **The two ends of each edge round the face, or of the edge, `side`
 /// reads its plane or its axis off** ([`pncad::select::boundary_corners`]).
@@ -485,7 +544,7 @@ fn boundary(
     ev: &Evaluation<f64>,
     side: &RoleRead<Operand>,
     off: impl Fn(Point3<f64>) -> Vec3<f64>,
-) -> Option<Vec<[Off; 2]>> {
+) -> Option<Vec<Side>> {
     let Operand::Pose(def) = &side.read else {
         return None;
     };
@@ -524,7 +583,10 @@ fn boundary(
     Some(
         found
             .into_iter()
-            .map(|[a, b]| [corner(a), corner(b)])
+            .map(|edge| Side {
+                ends: edge.ends.map(corner),
+                centre: edge.centre.map(&off),
+            })
             .collect(),
     )
 }
