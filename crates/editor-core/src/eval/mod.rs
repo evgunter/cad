@@ -42,7 +42,7 @@ pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
 pub(crate) use wire::Arrivals;
-pub(crate) use wire::pose::{read_directly_off, read_off_cell, read_pose};
+pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
 pub(crate) use wire::{DECISION_WORDS, EVAL_DIRECTION_NORM};
@@ -4490,15 +4490,17 @@ impl ComputingTwist {
     /// # Errors
     ///
     /// An axis no unit direction decides (refused as the map not being
-    /// rigid, `computing_twist_axis_unit`), or a part that is not finite.
+    /// rigid, scaling its axis), or a part that is not finite.
     pub(crate) fn at<T: Decide>(
         &self,
         tol: Tol,
     ) -> Result<geom_core::RigidMotion<T>, geom_core::RigidMotionError> {
         let number = geom_core::test_support::fixture::<T>;
         let lift = |v: [f64; 3]| geom_core::Vec3::new(number(v[0]), number(v[1]), number(v[2]));
+        // An axis no unit direction decides would scale the motion's
+        // axis: the first column's rigidity margin is the one it fails.
         let not_unit = geom_core::RigidMotionError::NotRigid {
-            check: "computing_twist_axis_unit",
+            check: geom_core::RigidCheck::Col0Unit,
         };
         let band = geom_core::Band::linear(tol).map_err(|_| not_unit)?;
         let axis = geom_core::UnitVec3::new(lift(self.axis), "computing twist axis", band)
@@ -4922,7 +4924,7 @@ pub fn traced_faces<T: EvalScalar + crate::mate::SolveScalar>(
 /// its own carriage decided** ([`ProfileValue::drawn_frame`]): what a
 /// reader after the profile reads, never selecting the frame again.
 /// `None` where the profile has no value.
-pub(crate) fn traced_faces_of<T: EvalScalar + crate::mate::SolveScalar>(
+fn traced_faces_of<T: EvalScalar + crate::mate::SolveScalar>(
     doc: &crate::ProfileDoc,
     ev: &Evaluation<T>,
     profile: RecipeNodeId,
@@ -5773,6 +5775,84 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
     /// [`Evaluation::prior_refused`].
     pub fn prior_refused(&self) -> Option<PriorRefusal> {
         self.0.prior_refused
+    }
+
+    /// **The check every read below makes**, for a reader that asked for
+    /// every node it reads: a completed run holds a result for each node
+    /// asked for, so one it holds none for was left out of the ask, and
+    /// answering its absence would pass a reader's mistake off as the
+    /// document's.
+    ///
+    /// # Panics
+    ///
+    /// When nothing asked for `id` in a completed run.
+    fn asked(&self, id: RecipeNodeId) {
+        assert!(
+            self.0.outcome != EvalOutcome::Completed
+                || !matches!(self.0.usable(id), Err(NodeStanding::NotEvaluated { .. })),
+            "a node is read that nothing asked this run for: {id:?}"
+        );
+    }
+
+    /// [`Self::asked`], of the node whose output `var` reads.
+    fn asked_of(&self, var: crate::VarId) {
+        if let Some((at, _)) = self.0.read_port(var) {
+            self.asked(at);
+        }
+    }
+
+    /// [`Evaluation::usable`], of a node asked for ([`Self::asked`]).
+    pub(crate) fn usable(&self, id: RecipeNodeId) -> Result<&NodeValue<T>, NodeStanding> {
+        self.asked(id);
+        self.0.usable(id)
+    }
+
+    /// [`NodeResult::coincidences`], of a node asked for
+    /// ([`Self::asked`]); `None` where it did not evaluate.
+    pub(crate) fn coincidences(
+        &self,
+        id: RecipeNodeId,
+    ) -> Option<&Arc<[crate::coincide::NamedCoincidence]>> {
+        self.asked(id);
+        self.0.result(id)?.coincidences()
+    }
+
+    /// [`Evaluation::read_port`]: the recipe's, for a node not asked for
+    /// too.
+    pub(crate) fn read_port(&self, var: crate::VarId) -> Option<(RecipeNodeId, u8)> {
+        self.0.read_port(var)
+    }
+
+    /// [`Evaluation::table`], of a node asked for ([`Self::asked`]).
+    pub(crate) fn table(&self, var: crate::VarId) -> Option<&NameTable> {
+        self.asked_of(var);
+        self.0.table(var)
+    }
+
+    /// [`Evaluation::read_body`], of a node asked for ([`Self::asked`]).
+    pub(crate) fn read_body(
+        &self,
+        var: crate::VarId,
+        index: u32,
+    ) -> Result<Result<&Framed<T>, crate::InterrogateError>, NodeStanding> {
+        self.asked_of(var);
+        self.0.read_body(var, index)
+    }
+
+    /// [`traced_faces_of`], of a profile asked for ([`Self::asked`]): the
+    /// bodies its faces are on are the profile's own reads, so asking for
+    /// it asked for them.
+    pub(crate) fn traced_faces_of(
+        &self,
+        doc: &crate::ProfileDoc,
+        profile: RecipeNodeId,
+        tol: Tol,
+    ) -> Option<Result<Vec<crate::trace::TracedFace<T>>, NodeErrorKind>>
+    where
+        T: EvalScalar + crate::mate::SolveScalar,
+    {
+        self.asked(profile);
+        traced_faces_of(doc, &self.0, profile, tol)
     }
 }
 

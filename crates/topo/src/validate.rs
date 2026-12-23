@@ -3917,6 +3917,7 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
         | CertifyError::UnresolvedSurface { .. }
         | CertifyError::IntersectionSameSurface { .. }
         | CertifyError::WrapOnNonPeriodic
+        | CertifyError::FitStated
         | CertifyError::Row {
             refusal: geom_brep::RowRefusal::Image(_),
             ..
@@ -4119,7 +4120,8 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
             CertifyError::UnresolvedSurface { .. }
             | CertifyError::IntersectionSameSurface { .. }
             | CertifyError::PeriodicView(_)
-            | CertifyError::WrapOnNonPeriodic => (DEFECT.into(), Err(Aborts)),
+            | CertifyError::WrapOnNonPeriodic
+            | CertifyError::FitStated => (DEFECT.into(), Err(Aborts)),
             // A face pending its description is scaffolding a finished body
             // never holds: definite, beside the lever a builder takes.
             CertifyError::PendingSurface { .. } => {
@@ -4707,6 +4709,8 @@ fn classify_pcurve(
         }
         // Never produced at rest: only the loop windings raise it.
         M::JointWithoutRoom { .. } => (CLOSE, NOT_YET_ENDING, Ok(Refusal::Limit)),
+        // A fit's joint gap is the drawn fit's: the lane's frontier.
+        M::FitGap { .. } => (CLOSE, NOT_YET_ENDING, Ok(Refusal::Limit)),
         M::SingularTurn { .. } => (
             "a corner of the face on its surface's pole or apex names no one side of the point",
             crate::pcurves::SINGULAR_TURN_RECOURSE,

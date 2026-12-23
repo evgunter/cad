@@ -15,3 +15,5 @@ The viewer runs the coincidence door at rest through `viewer::evalseam::DoorServ
 That contradicts `DoorService`'s promise that a landing draws at once, and Ev's "off the draw path" (PR 4644) for that build. The evaluation seam has the same posture on wasm today (`InlineEvaluator` runs inside `poll`), so the fix is the same: a Worker-backed seam, or an inline slice that spreads the door across frames.
 
 Done when the wasm build's landing draws before its door runs.
+
+**2026-12-23:** the door replays only what its asking rows read (`ux/door-cone`). For a mirror across its own face with a fillet, a chamfer and a shell beside it, that is about 0.4 s where it was 6 to 7 s (release, native, one thread). A row that stands on a filleted body still waits for the fillet, so the row stands.

@@ -206,6 +206,10 @@ lane never asks the `⊔`'s census, so the leaf matches on what was asked.
 
 This is the ratified exception's price, not a break of it, and the
 deletion ends it: with the gate at the node the leaf refuses. So the row
-is P0, and **a certificate main gives over members that differ is not
-one the deletion loses.** The drive's paragraph on what a leaf has not
+is P0, and **a certificate main gives over members that are built
+differently, or whose checks find something different, is not one the
+deletion loses.** A record that differs only because a containment ray
+grazes an edge at the nominal (`blocks_on_one_floor`, eight variables)
+is no such case: there the reader records too much, and the certificate
+is still owed. The drive's paragraph on what a leaf has not
 had now names the `⊔`.
