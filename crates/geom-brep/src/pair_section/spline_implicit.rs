@@ -408,7 +408,8 @@ impl<T: Decide> SplineImplicitPose<T> {
             .collect();
         hull_verdict(&sides, || {
             let reach = heights.iter().fold(T::zero(), |m, &h| m.max(h.abs()));
-            decide_magnitude(NurbsSectionRead::PlaneCoincident, Margin::of(reach), band).map_err(Escalation::erased)
+            decide_magnitude(NurbsSectionRead::PlaneCoincident, Margin::of(reach), band)
+                .map_err(Escalation::erased)
         })
     }
 
@@ -423,7 +424,12 @@ impl<T: Decide> SplineImplicitPose<T> {
     /// [`SectionError::Unaccounted`], naming the side.
     fn door(&self, band: Band) -> Result<(), SectionError> {
         door_on(&self.net, "plane", |p| {
-            decide(NurbsSectionRead::PlanePole, Margin::of(self.height(p)), band).ok()
+            decide(
+                NurbsSectionRead::PlanePole,
+                Margin::of(self.height(p)),
+                band,
+            )
+            .ok()
         })
     }
 
@@ -970,7 +976,6 @@ fn crossing_refused(e: crate::ssi::SsiError) -> SectionError {
 /// it were not all read (`work/sectarms/a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency.md`).
 pub(super) const CRITICAL_UNREAD: &str = "spline_critical_unread";
 
-
 /// The decided points a whole reading was handed, beside its outcome
 /// ([`listed`]): the points in the sweep's order, and each one's witness.
 pub(super) struct Listing<'d> {
@@ -995,7 +1000,6 @@ pub(super) fn witnesses(
         })
         .collect()
 }
-
 
 /// **The section a loop-free sweep's verdict is** (module docs), the
 /// pass's ends `reach` and the critical points `decided` Zero:
@@ -1545,7 +1549,7 @@ mod tests {
     #[test]
     #[allow(clippy::unwrap_used)]
     fn only_the_tubes_failure_to_read_an_arc_pinches_a_crossing() {
-        use super::{crossing_refused};
+        use super::crossing_refused;
         use crate::intersect::SectionError;
         use crate::recourse::Refused;
         use crate::ssi::{SsiError, SsiLimb};
@@ -1577,7 +1581,10 @@ mod tests {
             stop: None,
         };
         assert_eq!(crossing_refused(sliver), pinched);
-        for predicate in [crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key(), crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key()] {
+        for predicate in [
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key(),
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
+        ] {
             assert_eq!(
                 crossing_refused(escalated(predicate)),
                 pinched,

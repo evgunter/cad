@@ -442,7 +442,11 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
                 "wider than the narrowest band the re-posed Steinmetz pose builds, got {diag:?}"
             );
             assert!(
-                crate::common::frame_cost::escalated(&diag, geom_brep::WedgeRead::Wedge.key(), (1.05e-12, 1.25e-12)),
+                crate::common::frame_cost::escalated(
+                    &diag,
+                    geom_brep::WedgeRead::Wedge.key(),
+                    (1.05e-12, 1.25e-12)
+                ),
                 "the escape admits its seam wedge's geom_brep::WedgeRead::Wedge in (1.05e-12, 1.25e-12] alone; \
                  got {diag:?}"
             );

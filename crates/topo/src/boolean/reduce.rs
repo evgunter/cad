@@ -4908,11 +4908,12 @@ fn sheets_part<T: crate::props::AtRestPolicy>(
 /// ([`geom_brep::decide_at_reach`]): only a Negative parts them, so a
 /// Zero is acted on as a Positive is, and a Zero over a Positive is no
 /// straddle.
-const TOUCH_SHEETS_PART: geom_brep::ReachRows<&'static str, geom_brep::ZeroAsPositive> = geom_brep::ReachRows {
-    name: "bool_touch_sheets_part",
-    straddle: "bool_touch_sheets_part_straddle",
-    acts: geom_brep::ZeroAsPositive,
-};
+const TOUCH_SHEETS_PART: geom_brep::ReachRows<&'static str, geom_brep::ZeroAsPositive> =
+    geom_brep::ReachRows {
+        name: "bool_touch_sheets_part",
+        straddle: "bool_touch_sheets_part_straddle",
+        acts: geom_brep::ZeroAsPositive,
+    };
 
 /// An arc of `x` lying on `face`'s carrier, as [`lying_on`] reads it.
 struct ArcOnCarrier<'a, T: geom_core::Real> {
@@ -8675,7 +8676,10 @@ mod declaration_order_rows {
             BooleanDecision::ArcTorusRoots,
             "the lane's own decision"
         );
-        assert_eq!(diag.predicate, Some(geom_brep::EdgeFacePose::TorusPlaneHeight.key()));
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::EdgeFacePose::TorusPlaneHeight.key())
+        );
         let text = got.render(geom_brep::recourse::Reading::Build);
         assert!(
             text.starts_with(

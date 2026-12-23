@@ -190,7 +190,6 @@ pub fn piece_range<T: Real>(dist: T, slope: T, ell: T, curl: Option<T>) -> (T, T
 /// The most pieces [`run_on`] reads before it certifies nothing.
 const RUN_BUDGET: usize = 64;
 
-
 /// **Whether every point of `carrier` over the parameters `run`, in
 /// either order, is decided on `surface`**: within the band's zero of it
 /// ([`run_within`], by the surface's [`distance`] and [`reach`]). `false`
@@ -300,7 +299,6 @@ fn circle_centre<T: Real>(circle: &geom::Circle<T>) -> Point3<T> {
     circle.point_at(T::zero()) - circle.u_ref() * circle.radius()
 }
 
-
 /// The cylinder over a circle: its own frame's axis and seam, its radius.
 /// `None` where the frame or the radius is not decided.
 fn cylinder_over<T: Decide>(circle: &geom::Circle<T>, band: Band) -> Option<geom::Surface<T>> {
@@ -329,7 +327,11 @@ fn plane_through<T: Decide>(
     band: Band,
 ) -> Option<geom::Surface<T>> {
     let motion = geom_core::RigidMotion::from_axis_and_reference(
-        origin, normal, reference, WallRead::Frame.key(), band,
+        origin,
+        normal,
+        reference,
+        WallRead::Frame.key(),
+        band,
     )
     .ok()?;
     Some(geom::Surface::Plane {

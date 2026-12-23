@@ -1216,9 +1216,15 @@ mod tests {
             stop: None,
         };
         assert!(grades_on(&sliver));
-        assert!(grades_on(&escalated(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key())));
-        assert!(grades_on(&escalated(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key())));
-        assert!(!grades_on(&escalated(crate::ssi::certify::SectionLimbRead::TubeTransversality.key())));
+        assert!(grades_on(&escalated(
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key()
+        )));
+        assert!(grades_on(&escalated(
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key()
+        )));
+        assert!(!grades_on(&escalated(
+            crate::ssi::certify::SectionLimbRead::TubeTransversality.key()
+        )));
     }
 
     /// **A branch neither candidate certifies is short only where its

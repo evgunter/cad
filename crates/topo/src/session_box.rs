@@ -600,7 +600,8 @@ fn within<T: Decide>(
     band: Band,
 ) -> bool {
     cover.as_ref().is_ok_and(|&reach| {
-        geom_brep::session_box::past_the_box_as(geom_brep::SessionBoxRead::Reach, reach, band).is_none()
+        geom_brep::session_box::past_the_box_as(geom_brep::SessionBoxRead::Reach, reach, band)
+            .is_none()
     })
 }
 
@@ -624,7 +625,9 @@ pub(crate) fn points_reach_in_session_box(
         .into_iter()
         .map(|p| Walls::by(|wall| unread(wall.along(p))))
         .fold(Walls::zero(), Walls::max);
-    match Walls::by(|wall| reach.0[wall.slot()] + slack).past_the_box(geom_brep::SessionBoxRead::Reach, band) {
+    match Walls::by(|wall| reach.0[wall.slot()] + slack)
+        .past_the_box(geom_brep::SessionBoxRead::Reach, band)
+    {
         None => Ok(()),
         Some(walls) => Err(ValidationError::OutsideSessionBox { walls }),
     }

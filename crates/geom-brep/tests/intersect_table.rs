@@ -747,7 +747,10 @@ fn plane_cone_parabola_and_hyperbola_are_served_as_their_conic() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::SectionPoseRead::PlaneConeType.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::PlaneConeType.key())
+    );
 }
 
 /// **A plane's classification does not depend on where its origin
@@ -1109,7 +1112,11 @@ fn coaxiality_is_decided_by_the_measured_distance() {
         let s = cs_section(&cyl, &sph).unwrap();
         assert_eq!(s.counted().expect("a counted section").len(), 2, "{label}");
         let (decided, margin) = s.coincidence().expect("the coaxiality is recorded");
-        assert_eq!(decided.name(), geom_brep::CsDecision::Coaxial.key(), "{label}");
+        assert_eq!(
+            decided.name(),
+            geom_brep::CsDecision::Coaxial.key(),
+            "{label}"
+        );
         let geom_core::ErrorTextReading::Value(d) = margin.diagnostic_f64_for_error_text() else {
             panic!("{label}: the distance is a value: {margin:?}");
         };
@@ -1155,7 +1162,11 @@ fn an_off_axis_centre_takes_the_general_rung_and_an_in_band_one_escalates() {
         let SectionError::Escalated(diag) = err else {
             panic!("{label}: expected an escalation, got {err:?}");
         };
-        assert_eq!(diag.predicate, Some(geom_brep::CsDecision::Coaxial.key()), "{label}");
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::CsDecision::Coaxial.key()),
+            "{label}"
+        );
     }
 }
 
@@ -1193,7 +1204,11 @@ fn the_reach_trilean_escalates_in_band() {
         let SectionError::Escalated(diag) = cs_section(&c, &s).unwrap_err() else {
             panic!("{label}: expected an escalation");
         };
-        assert_eq!(diag.predicate, Some(geom_brep::CsDecision::WallReach.key()), "{label}");
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::CsDecision::WallReach.key()),
+            "{label}"
+        );
     }
 }
 
@@ -1735,7 +1750,10 @@ fn pn_apex_section_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::SectionPoseRead::PlaneConeApexSection.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::PlaneConeApexSection.key())
+    );
 }
 
 /// `geom_brep::SectionPoseRead::PlaneConeNormal` in band: an off-apex plane tilted so the alignment
@@ -2238,7 +2256,10 @@ fn plane_torus_cap_gap_trilean_trio() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::SectionPoseRead::PlaneTorusCap.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::PlaneTorusCap.key())
+    );
 }
 
 /// An axis-parallel plane OFF the axis cuts the spiric's two ovals:
@@ -2383,7 +2404,10 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
             Vec3::unit_z(),
         ),
     };
-    generic("geom_brep::SectionPoseRead::PlaneTorusAxisIn in band", &almost_in_plane);
+    generic(
+        "geom_brep::SectionPoseRead::PlaneTorusAxisIn in band",
+        &almost_in_plane,
+    );
     // In-band on `geom_brep::SectionPoseRead::PlaneTorusAxisGap`: axis-parallel plane 3ε off
     // containing.
     let near_containing = Surface::Plane {
@@ -2398,7 +2422,10 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::SectionPoseRead::PlaneTorusAxisGap.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::PlaneTorusAxisGap.key())
+    );
     // In-band on `geom_brep::SectionPoseRead::PlaneTorusNormal`: normal 3ε/R of a radian off the
     // axis (sine levered at R + r ⇒ margin 3ε·(1 + r/R)).
     let t = 3.0 * eps() / 0.75;
@@ -2409,7 +2436,10 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
             Vec3::unit_z(),
         ),
     };
-    generic("geom_brep::SectionPoseRead::PlaneTorusNormal in band", &almost_normal);
+    generic(
+        "geom_brep::SectionPoseRead::PlaneTorusNormal in band",
+        &almost_normal,
+    );
 }
 
 /// Every axis-normal fixture above sits at `h > 0`, which left the
@@ -2768,7 +2798,10 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::SectionPoseRead::ConeCylinderParallel.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::ConeCylinderParallel.key())
+    );
     // In-band on `geom_brep::SectionPoseRead::ConeCylinderCoaxial`: parallel, 3ε off the axis.
     let near = cyl_at(apex + u_ref * (3.0 * eps()), axis);
     let err = cone_cylinder_section(&cone, &near, fixture_lever(1.0), band())
@@ -2776,7 +2809,10 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::SectionPoseRead::ConeCylinderCoaxial.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::ConeCylinderCoaxial.key())
+    );
 }
 
 /// The convention guards, each its OWN question: a half-angle closing
@@ -2967,7 +3003,10 @@ fn cone_cylinder_parallel_lever_is_linear_in_the_extent() {
     let SectionError::Escalated(diag) = err else {
         panic!("30ε at extent 0.1 levers to 3ε and must escalate, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::SectionPoseRead::ConeCylinderParallel.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::ConeCylinderParallel.key())
+    );
 }
 
 /// **The aperture guard's lever is live too.** `sin α = 30ε` is a
@@ -2993,7 +3032,10 @@ fn cone_cylinder_aperture_guard_is_levered() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected the aperture escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::SectionPoseRead::ConeCylinderSin.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::ConeCylinderSin.key())
+    );
 }
 
 /// **The admission criterion is the STATION, and this is the table it
@@ -3073,7 +3115,10 @@ fn cone_cylinder_station_reach_is_the_admission_criterion() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected the station escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::SectionPoseRead::ConeCylinderStation.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::ConeCylinderStation.key())
+    );
 }
 
 /// **A coaxial torus crosses a cone in circles that lie on both**

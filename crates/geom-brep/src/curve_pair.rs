@@ -57,23 +57,43 @@ pub mod pose;
 pub mod span;
 mod walk;
 
-pub use walk::PairWalkRead;
-pub use span::SpanRead;
-pub use pose::PairWindowRead;
-pub use pose::EdgePairPose;
-pub use polish::PolishRead;
 pub use on_surface::OnSurfaceRead;
+pub use polish::PolishRead;
+pub use pose::EdgePairPose;
+pub use pose::PairWindowRead;
 pub use pose::{Candidate, Pose, PoseRefusal, Sense, WindowBound, WindowSpans, pose};
+pub use span::SpanRead;
 pub use span::{
     AtFoot, EndRun, GapMeter, Hit, Joins, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd,
     SpanRefusal,
 };
+pub use walk::PairWalkRead;
 
 use geom::CurveKind;
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Point3};
 
 use crate::roots::{RootRefusal, Unsettled};
+
+/// Whether `predicate` is decided by the curve-pair reader: a name of a
+/// family declared in this module or under it.
+#[must_use]
+pub fn decided_by_curve_pair(predicate: &str) -> bool {
+    fn of<D: geom_core::decision::Decision>(predicate: &str) -> bool {
+        D::of_key(predicate).is_some()
+    }
+    [
+        of::<MeetRead>,
+        of::<SpanRead>,
+        of::<EdgePairPose>,
+        of::<PairWindowRead>,
+        of::<PolishRead>,
+        of::<PairWalkRead>,
+        of::<OnSurfaceRead>,
+    ]
+    .iter()
+    .any(|decided| decided(predicate))
+}
 
 geom_core::decisions! {
     /// How two edges' meetings stand to each other and to the edges'
@@ -545,11 +565,8 @@ fn ringed_by<T: Decide>(
     band: Band,
 ) -> bool {
     found.into_iter().any(|m| {
-        geom_core::k_stats::decide(
-            MeetRead::Same,
-            geom_core::Margin::norm3(m - point),
-            band,
-        ) != Ok(geom_core::Sign::Positive)
+        geom_core::k_stats::decide(MeetRead::Same, geom_core::Margin::norm3(m - point), band)
+            != Ok(geom_core::Sign::Positive)
     })
 }
 
@@ -815,7 +832,15 @@ impl<T: Decide> Found<T> {
         self.offer(
             c.point,
             || match on_both(how) {
-                (Ok(None), gap) => window_off(a, b, c, bound, (floor.map_err(Escalation::erased), gap), posed, band),
+                (Ok(None), gap) => window_off(
+                    a,
+                    b,
+                    c,
+                    bound,
+                    (floor.map_err(Escalation::erased), gap),
+                    posed,
+                    band,
+                ),
                 (read, _) => read.map_err(MeetFault::from),
             },
             band,
@@ -1080,7 +1105,8 @@ fn stretches<T: geom::StoresFoot>(
             MeetRead::Same,
             geom_core::Margin::norm3(m.point - n.point),
             band,
-        ).map_err(Escalation::erased)?;
+        )
+        .map_err(Escalation::erased)?;
         // Two meetings both stand only apart past the band, and a point
         // read on a span is read in its zero band.
         if on.sign != geom_core::Sign::Zero || apart.sign != geom_core::Sign::Positive {
@@ -1088,12 +1114,9 @@ fn stretches<T: geom::StoresFoot>(
                 readings: "two meetings of one stretch read apart and a point between them read on",
             });
         }
-        return Err(MeetFault::Escalated(geom_core::k_stats::straddle(
-            MeetRead::Stretch,
-            on,
-            apart,
-            band,
-        ).erased()));
+        return Err(MeetFault::Escalated(
+            geom_core::k_stats::straddle(MeetRead::Stretch, on, apart, band).erased(),
+        ));
     }
     Ok(())
 }
@@ -1106,7 +1129,11 @@ fn before<T: Decide>(s: T, t: T) -> bool {
 
 /// [`geom_core::k_stats::param_order`], `None` where an enclosure
 /// straddles.
-pub fn compare<N: geom_core::decision::Names, T: Decide>(name: N, s: T, t: T) -> Option<geom_core::Sign> {
+pub fn compare<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    s: T,
+    t: T,
+) -> Option<geom_core::Sign> {
     geom_core::k_stats::param_order(name, s, t).ok()
 }
 

@@ -863,7 +863,8 @@ impl<'a, T: Decide> Span<'a, T> {
             geom::carrier_speed::turn_defect_rate(self.carrier, self.t0, extent),
             band,
         );
-        read.map_err(|undecided| undecided.diag).map_err(Escalation::erased)
+        read.map_err(|undecided| undecided.diag)
+            .map_err(Escalation::erased)
     }
 
     /// **`t` on the turn from the start**, `[t0, t0 + P)` on a closed
@@ -968,9 +969,8 @@ impl<'a, T: Decide> Span<'a, T> {
             return false;
         }
         let q = foot.point();
-        let (gap, gap_record) = k_stats::detached(|| {
-            decide_reported(SpanRead::FootGap, Margin::of(foot.gap()), band)
-        });
+        let (gap, gap_record) =
+            k_stats::detached(|| decide_reported(SpanRead::FootGap, Margin::of(foot.gap()), band));
         if !matches!(
             gap,
             Ok(Decided {
@@ -1114,12 +1114,9 @@ impl<'a, T: Decide> Span<'a, T> {
         let mut undecided = Vec::new();
         let mut side = |m: T, chord: &Result<Decided, Indeterminate>| {
             let (read, record) = k_stats::detached(|| {
-                let side = decide_reported(
-                    SpanRead::EndSide,
-                    Margin::metered_sup(m, self.hi),
-                    band,
-                )
-                .map_err(Escalation::erased)?;
+                let side =
+                    decide_reported(SpanRead::EndSide, Margin::metered_sup(m, self.hi), band)
+                        .map_err(Escalation::erased)?;
                 match (side.sign, chord) {
                     (Sign::Positive, _) => Ok(Side::Clear),
                     (Sign::Negative, _) => Ok(Side::Past),
@@ -1386,7 +1383,10 @@ impl<'a, T: Decide> Span<'a, T> {
         let [Some(start), Some(stop)] = chords else {
             unreachable!("both chords are read above")
         };
-        EndRule::Apart([start.map_err(Escalation::erased), stop.map_err(Escalation::erased)])
+        EndRule::Apart([
+            start.map_err(Escalation::erased),
+            stop.map_err(Escalation::erased),
+        ])
     }
 
     /// [`Self::place`] at a foot already found over this span
@@ -1453,11 +1453,8 @@ impl<'a, T: Decide> Span<'a, T> {
     /// inside the span from the end and `chord` the point's chord to the
     /// end's point, decided past the band (module docs).
     fn side(&self, m: T, chord: Decided, band: Band) -> Result<(Side, Decided), Indeterminate> {
-        let side = decide_reported(
-            SpanRead::EndSide,
-            Margin::metered_sup(m, self.hi),
-            band,
-        ).map_err(Escalation::erased)?;
+        let side = decide_reported(SpanRead::EndSide, Margin::metered_sup(m, self.hi), band)
+            .map_err(Escalation::erased)?;
         match side.sign {
             Sign::Positive => Ok((Side::Clear, side)),
             Sign::Negative => Ok((Side::Past, side)),
@@ -1523,11 +1520,8 @@ impl<'a, T: Decide> Span<'a, T> {
         }
         for (_, end) in self.ends() {
             let chord = q - end;
-            let lower = decide_reported(
-                SpanRead::PastReach,
-                Margin::of(chord.norm() - reach),
-                band,
-            );
+            let lower =
+                decide_reported(SpanRead::PastReach, Margin::of(chord.norm() - reach), band);
             if matches!(
                 lower,
                 Ok(Decided {
@@ -1539,11 +1533,8 @@ impl<'a, T: Decide> Span<'a, T> {
             }
             if let Some((other, bend)) = run
                 && let Some(clear) = other.clearance(end)
-                && k_stats::decide(
-                    SpanRead::RunEnd,
-                    Margin::of(clear - bend - bend),
-                    band,
-                ) == Ok(Sign::Positive)
+                && k_stats::decide(SpanRead::RunEnd, Margin::of(clear - bend - bend), band)
+                    == Ok(Sign::Positive)
             {
                 continue;
             }
@@ -1554,12 +1545,9 @@ impl<'a, T: Decide> Span<'a, T> {
                     // the two disagree on the band's side no straddle is
                     // claimed, and the reach clears nothing.
                     match decide_reported(SpanRead::EndChord, Margin::norm3(chord), band) {
-                        Ok(upper) if lower.sign < upper.sign => PastBy::Near(straddle(
-                            SpanRead::PastReachStraddle,
-                            lower,
-                            upper,
-                            band,
-                        ).erased()),
+                        Ok(upper) if lower.sign < upper.sign => PastBy::Near(
+                            straddle(SpanRead::PastReachStraddle, lower, upper, band).erased(),
+                        ),
                         Ok(_) => PastBy::Not,
                         Err(diag) => PastBy::Near(diag.erased()),
                     }

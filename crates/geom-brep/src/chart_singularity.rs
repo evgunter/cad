@@ -75,9 +75,9 @@
 //! face's structure (`topo::surface_boundary`): this home sees no keys.
 
 use geom::{ChartArm, ChartInverse, Curve3, Nearest, Surface};
-use geom_core::decision::Escalation;
 use geom_core::NonzeroSign;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, decide_nonzero};
 use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, SizedPass, Vec3};
@@ -660,7 +660,9 @@ pub struct Located<T: Real> {
 ///
 /// The escalation of a distance in the band.
 fn on_boundary<T: Decide>(d: T, band: Band) -> Result<bool, Indeterminate> {
-    decide(ChartSingularityRead::OnBoundary, Margin::of(d), band).map(|s| s == Sign::Zero).map_err(Escalation::erased)
+    decide(ChartSingularityRead::OnBoundary, Margin::of(d), band)
+        .map(|s| s == Sign::Zero)
+        .map_err(Escalation::erased)
 }
 
 /// **Whether the vertex whose stored point is `vertex` lies on the
@@ -682,7 +684,9 @@ pub fn vertex_at_singular_point<T: Decide>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     let d = (vertex - point).norm();
-    decide(ChartSingularityRead::AtVertex, Margin::of(d), band).map(|s| s == Sign::Zero).map_err(Escalation::erased)
+    decide(ChartSingularityRead::AtVertex, Margin::of(d), band)
+        .map(|s| s == Sign::Zero)
+        .map_err(Escalation::erased)
 }
 
 /// **Every singular point of `surface` against the face** whose loops
@@ -1260,7 +1264,11 @@ pub fn walk_loop<T: Decide>(
         let uv = if chart_read.singular {
             let on_point = points.iter().any(|&(_, s)| {
                 !matches!(
-                    decide(ChartSingularityRead::Sample, Margin::of((s - p).norm()), band),
+                    decide(
+                        ChartSingularityRead::Sample,
+                        Margin::of((s - p).norm()),
+                        band
+                    ),
                     Ok(Sign::Positive)
                 )
             });
@@ -2092,7 +2100,10 @@ mod axis_rows {
                     at_f64,
                     (
                         "off",
-                        vec![(crate::chart_singularity::ChartSingularityRead::OnBoundary.key(), Sign::Positive)]
+                        vec![(
+                            crate::chart_singularity::ChartSingularityRead::OnBoundary.key(),
+                            Sign::Positive
+                        )]
                     ),
                     "{o:e} {arc:?}: off on the one distance at f64"
                 );
@@ -2141,9 +2152,9 @@ mod axis_rows {
         let (answer, record) = read(&e, Point3::new(0.0, 0.0, 0.0) + axis * 4.0);
         assert_eq!(answer, "off", "off by its end gap at f64");
         assert!(
-            !record
-                .iter()
-                .any(|(p, _)| *p == crate::chart_singularity::ChartSingularityRead::OnBoundary.key()),
+            !record.iter().any(
+                |(p, _)| *p == crate::chart_singularity::ChartSingularityRead::OnBoundary.key()
+            ),
             "no distance read at f64: {record:?}"
         );
     }

@@ -104,7 +104,11 @@ fn split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64() {
     let topo::JoinReading::Regularity(diag) = &reading.reading else {
         panic!("the regularity reading: {reading:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::WedgeRead::Arm.key()), "{diag:?}");
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::WedgeRead::Arm.key()),
+        "{diag:?}"
+    );
     let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
     assert_eq!(
         undecided.render(geom_brep::recourse::Reading::AtRest),

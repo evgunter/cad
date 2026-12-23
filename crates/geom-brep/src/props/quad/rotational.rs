@@ -3216,7 +3216,8 @@ mod tests {
             &mut to_target(eps),
         ) {
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(FaceRead::RingWinding.key()) && cause.terminal_sliver =>
+                if cause.predicate == Some(FaceRead::RingWinding.key())
+                    && cause.terminal_sliver =>
             {
                 cause.margin
             }

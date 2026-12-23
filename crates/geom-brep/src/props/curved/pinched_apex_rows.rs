@@ -276,7 +276,10 @@ fn lobes_meeting_off_the_apex_refuse() {
         sector(1.0, 0.0, FRAC_PI_2, (1, 2)),
         sector(1.0, FRAC_PI_2, PI, (2, 3)),
     );
-    assert_eq!(measured(&edges), refused(ConeFaceRead::ApexLobeVertex.key()));
+    assert_eq!(
+        measured(&edges),
+        refused(ConeFaceRead::ApexLobeVertex.key())
+    );
 }
 
 /// `edges` turned to start at each of its edges in turn.

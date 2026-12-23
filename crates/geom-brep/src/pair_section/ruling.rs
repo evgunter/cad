@@ -117,7 +117,7 @@ fn off_a_zero(at: f64, width: f64) -> impl Iterator<Item = f64> {
 
 geom_core::decisions! {
     /// **The rows the sweep decides on.**
-    enum RulingRead {
+    pub enum RulingRead {
         /// `Δ`'s sign, as a margin in metres.
         Discriminant,
         /// [`RulingRead::Discriminant`]'s two bounds disagree.
@@ -2034,8 +2034,11 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
 
     /// Whether `Δ`'s side decides at the single angle `phi`.
     fn discriminant_reads(&self, phi: f64) -> bool {
-        self.reads(RulingRead::Discriminant, self.ruled.discriminant(&Cell::at(phi)))
-            .is_some()
+        self.reads(
+            RulingRead::Discriminant,
+            self.ruled.discriminant(&Cell::at(phi)),
+        )
+        .is_some()
     }
 
     /// **A cut near `at`, within a cell of `width`, where `decides`**: the
@@ -2123,7 +2126,12 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         if !monotone {
             return None;
         }
-        let end = |phi: f64| self.reads(RulingRead::Discriminant, self.ruled.discriminant(&Cell::at(phi)));
+        let end = |phi: f64| {
+            self.reads(
+                RulingRead::Discriminant,
+                self.ruled.discriminant(&Cell::at(phi)),
+            )
+        };
         match (end(cell.lo), end(cell.hi)) {
             (Some(Reads::Below), Some(Reads::Above)) => Some(Disc::Rise),
             (Some(Reads::Above), Some(Reads::Below)) => Some(Disc::Fall),
@@ -2145,10 +2153,18 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         if self.ruled.ceiling(&Cell::at(cell.mid())).is_none() {
             return Ok(None);
         }
-        let disc =
-            |phi: f64| self.reads(RulingRead::Discriminant, self.ruled.discriminant(&Cell::at(phi)));
-        let slope =
-            |phi: f64| self.reads(RulingRead::Slope, self.ruled.discriminant_slope(&Cell::at(phi)));
+        let disc = |phi: f64| {
+            self.reads(
+                RulingRead::Discriminant,
+                self.ruled.discriminant(&Cell::at(phi)),
+            )
+        };
+        let slope = |phi: f64| {
+            self.reads(
+                RulingRead::Slope,
+                self.ruled.discriminant_slope(&Cell::at(phi)),
+            )
+        };
         let (left, right, crossing) =
             match (disc(cell.lo), disc(cell.hi), slope(cell.lo), slope(cell.hi)) {
                 (
@@ -2379,14 +2395,19 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             if self.spent_on(&cell) {
                 return Err(match side {
                     None => self.escalate(RulingRead::Branch, both),
-                    Some(_) => self.escalate(RulingRead::Discriminant, self.ruled.discriminant(&cell)),
+                    Some(_) => {
+                        self.escalate(RulingRead::Discriminant, self.ruled.discriminant(&cell))
+                    }
                 });
             }
             // Cut where `Δ`'s side decides, off the middle where the zero
             // stands within the band of it.
             let cut = off_a_zero(cell.mid(), cell.width()).find_map(|at| {
-                self.reads(RulingRead::Discriminant, self.ruled.discriminant(&Cell::at(at)))
-                    .map(|reads| (at, reads == Reads::Above))
+                self.reads(
+                    RulingRead::Discriminant,
+                    self.ruled.discriminant(&Cell::at(at)),
+                )
+                .map(|reads| (at, reads == Reads::Above))
             });
             let Some((at, positive)) = cut else {
                 // The branch point placed to within the band of the zero:
@@ -2394,7 +2415,9 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
                 // boundary within band of it.
                 return Err(match side {
                     None => self.escalate(RulingRead::Branch, both),
-                    Some(_) => self.escalate(RulingRead::Discriminant, self.ruled.discriminant(&cell)),
+                    Some(_) => {
+                        self.escalate(RulingRead::Discriminant, self.ruled.discriminant(&cell))
+                    }
                 });
             };
             let (l, r) = (Cell::new(cell.lo, at), Cell::new(at, cell.hi));
@@ -2450,8 +2473,11 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
                 return Err(self.escalate(RulingRead::Branch, h));
             }
             let cut = off_a_zero(cell.mid(), cell.width()).find_map(|at| {
-                self.reads(RulingRead::Discriminant, self.ruled.discriminant(&Cell::at(at)))
-                    .map(|reads| (at, reads))
+                self.reads(
+                    RulingRead::Discriminant,
+                    self.ruled.discriminant(&Cell::at(at)),
+                )
+                .map(|reads| (at, reads))
             });
             let Some((at, reads)) = cut else {
                 return Err(self.escalate(RulingRead::Branch, h));
@@ -2530,7 +2556,10 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         sheet: Sheet,
         x: V3<T>,
     ) -> Result<Option<Leaf<T>>, SweepRefusal> {
-        if !self.positive(RulingRead::Discriminant, Margin::of(self.ruled.smooth(cell).lo)) {
+        if !self.positive(
+            RulingRead::Discriminant,
+            Margin::of(self.ruled.smooth(cell).lo),
+        ) {
             return Ok(None);
         }
         let dx = self.ruled.velocity(cell, sheet);
@@ -2540,11 +2569,13 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         // `(x − c)·x′` over `|x − c|·|x′|`, the cosine between the sheet's
         // tangent and the ray from the centre, levered by the ruling's.
         let lever = self.ruled.lever();
-        let monotone = self.positive(RulingRead::Monotone, Margin::levered(along.lo / scale, lever))
-            || self.positive(
-                RulingRead::Monotone,
-                Margin::levered((T::zero() - along.hi) / scale, lever),
-            );
+        let monotone = self.positive(
+            RulingRead::Monotone,
+            Margin::levered(along.lo / scale, lever),
+        ) || self.positive(
+            RulingRead::Monotone,
+            Margin::levered((T::zero() - along.hi) / scale, lever),
+        );
         if !monotone {
             return Ok(None);
         }
@@ -2747,8 +2778,11 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
             }
             Piece::Branch { rising, .. } => {
                 let cut = off_a_zero(cell.mid(), cell.width()).find_map(|at| {
-                    self.reads(RulingRead::Discriminant, self.ruled.discriminant(&Cell::at(at)))
-                        .map(|reads| (at, reads == Reads::Above))
+                    self.reads(
+                        RulingRead::Discriminant,
+                        self.ruled.discriminant(&Cell::at(at)),
+                    )
+                    .map(|reads| (at, reads == Reads::Above))
                 });
                 let Some((at, positive)) = cut else {
                     return Err(UNCUT);

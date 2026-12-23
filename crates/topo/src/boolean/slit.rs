@@ -3015,11 +3015,12 @@ const RIDER_WALL_BEND_ACROSS_ROWS: geom_brep::ReachRows<&'static str, geom_brep:
 
 /// The wall's side at its reach ([`geom_brep::decide_at_reach`]): inside,
 /// outside, and the bend across are three actions.
-const RIDER_WALL_SIDE_ROWS: geom_brep::ReachRows<&'static str, geom_brep::EverySign> = geom_brep::ReachRows {
-    name: "bool_rider_wall_side",
-    straddle: "bool_rider_wall_side_straddle",
-    acts: geom_brep::EverySign,
-};
+const RIDER_WALL_SIDE_ROWS: geom_brep::ReachRows<&'static str, geom_brep::EverySign> =
+    geom_brep::ReachRows {
+        name: "bool_rider_wall_side",
+        straddle: "bool_rider_wall_side_straddle",
+        acts: geom_brep::EverySign,
+    };
 
 /// **Whether a wall lying on the floor's own sheet along the line goes
 /// into the floor's material** (`bool_rider_wall_coplanar`): never.

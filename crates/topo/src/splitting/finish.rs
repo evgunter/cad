@@ -3498,7 +3498,10 @@ mod smooth_arm_rows {
                 assert_eq!(refused, edge, "the refusal names the edge");
                 assert_eq!(
                     (escalation.rung(), escalation.diag().predicate),
-                    (geom_brep::WedgeRung::Sign, Some(geom_brep::WedgeRead::Sign.key())),
+                    (
+                        geom_brep::WedgeRung::Sign,
+                        Some(geom_brep::WedgeRead::Sign.key())
+                    ),
                     "the corner's sign, read along an edge square to its crease"
                 );
             }

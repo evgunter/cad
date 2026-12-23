@@ -175,9 +175,8 @@ fn a_multi_wrap_span_is_refused_at_the_parse() {
         matches!(
             curved_face(&sphere(), &pair, geom_brep::FaceSense::ALONG, band),
             Err(PropsError::SphereLoop {
-                what: geom_brep::SphereFaceRead::ArcSpanWinding.key()
-            })
-        ),
+                what
+            }) if what == geom_brep::SphereFaceRead::ArcSpanWinding.key()),
         "a 3π meridian span is past the per-edge winding bound and refuses by its name"
     );
 }
@@ -247,9 +246,8 @@ fn two_distinct_near_polar_rims_are_not_one_level() {
         matches!(
             geom_brep::props::require_iso_rectangle(&sphere(), &edges, band),
             Err(PropsError::NotIsoRectangle {
-                what: geom_brep::RimRead::Level.key()
-            })
-        ),
+                what
+            }) if what == geom_brep::RimRead::Level.key()),
         "two near-polar rims 10·escalate apart must not pass as one level"
     );
     let area = curved_face(&sphere(), &edges, geom_brep::FaceSense::ALONG, band)

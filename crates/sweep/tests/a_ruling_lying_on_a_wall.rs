@@ -902,7 +902,11 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 };
                 let coincidence = |c| BooleanDecision::Coincidence(c, DeclarationRead::Moot);
                 match (k as u32, first) {
-                    (80, true) => escalated(&res, coincidence(Coincide::SectorSide), geom_brep::ConicBendRead::Bend.key()),
+                    (80, true) => escalated(
+                        &res,
+                        coincidence(Coincide::SectorSide),
+                        geom_brep::ConicBendRead::Bend.key(),
+                    ),
                     // At ε 1e-12 the coplanar walk reads a's rim at a point
                     // 1.5525e-12 from b's, clear inside the band: in band.
                     (80, false) if tol.eps() == 1e-12 => {

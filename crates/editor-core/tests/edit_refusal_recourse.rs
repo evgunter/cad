@@ -305,7 +305,10 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // (`topo::bound_side`), a declared tangency's lump, a curve
         // against a plane, so no one decision's words are true of them.
         "one parting, several decisions",
-        &[geom_brep::EntersRead::SectorOrder2.key(), geom_brep::EntersRead::SectorOrder2Arm.key()],
+        &[
+            geom_brep::EntersRead::SectorOrder2.key(),
+            geom_brep::EntersRead::SectorOrder2Arm.key(),
+        ],
     ),
     (
         // Filed: work/doctail/flip-reports-name-no-decision-for-most-predicates.md.

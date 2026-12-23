@@ -48,7 +48,7 @@ fn edge_face_lane(e: &ValidationError) -> bool {
     if cause.decided::<geom::CarrierRead>().is_some() || cause.predicate.is_some_and(|p| {
         p.starts_with("pm_census_ef_")
             || p == "pm_census_vf_residual"
-            || p.starts_with("curve_pair_")
+            || geom_brep::curve_pair::decided_by_curve_pair(p)
     }))
 }
 

@@ -107,7 +107,10 @@ pub enum Unmarched {
 }
 
 /// The apex-on-torus row, read across its rounding.
-const APEX_ON_TORUS: [&str; 2] = [ConeTorusRead::ApexOnTorus.key(), ConeTorusRead::ApexOnTorusFloor.key()];
+const APEX_ON_TORUS: [&str; 2] = [
+    ConeTorusRead::ApexOnTorus.key(),
+    ConeTorusRead::ApexOnTorusFloor.key(),
+];
 
 /// **Which question of a cone × torus pose was left undecided.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

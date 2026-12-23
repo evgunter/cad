@@ -439,7 +439,9 @@ fn the_recorded_verdicts_are_a_face_fact_under_re_anchoring() {
     };
     let first = verdict_multiset(&rotated(0));
     assert!(
-        first.iter().all(|(k, _)| !k.starts_with("geom_brep::RimRead::Side ")),
+        first
+            .iter()
+            .all(|(k, _)| !k.starts_with("geom_brep::RimRead::Side ")),
         "the flux lane reads no rim side: {first:?}"
     );
     for k in 0..patch.len() {

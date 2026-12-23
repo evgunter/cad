@@ -156,7 +156,6 @@ geom_core::decisions! {
     }
 }
 
-
 /// How many times a cell is halved at most. The chart's cell walks'
 /// knobs differ by what each walk asks: this one halves until a crossing
 /// reads or a region is within the band, and narrows a found one to the
@@ -994,13 +993,25 @@ fn row_parity<T: Decide>(row: &[[T; 3]], read: Read, depth: usize) -> Option<boo
     // A decision in the gap is the cut's, not the line's: it reads
     // nothing, and is not reported.
     let side = |values: &mut dyn Iterator<Item = T>| {
-        one_side_as(LinePatchRead::Winding, LinePatchRead::NarrowWinding, values, read, &mut None)
+        one_side_as(
+            LinePatchRead::Winding,
+            LinePatchRead::NarrowWinding,
+            values,
+            read,
+            &mut None,
+        )
     };
     if side(&mut y()).is_some() || side(&mut x()) == Some(Sign::Negative) {
         return Some(false);
     }
     if side(&mut x()) == Some(Sign::Positive) {
-        let end = |h: &[T; 3]| read.side_as(LinePatchRead::Winding, LinePatchRead::NarrowWinding, h[1] / h[2]);
+        let end = |h: &[T; 3]| {
+            read.side_as(
+                LinePatchRead::Winding,
+                LinePatchRead::NarrowWinding,
+                h[1] / h[2],
+            )
+        };
         if let (Some(first), Some(last)) = (row.first(), row.last()) {
             match (end(first), end(last)) {
                 (

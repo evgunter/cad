@@ -148,7 +148,11 @@ fn in_band(result: Result<Filleted<f64>, BlendRefusal>, what: &str) -> (f64, Str
                     error_at = error.render(geom_brep::recourse::Reading::Build)
                 );
             };
-            assert_eq!(source.predicate, Some(geom_brep::WedgeRead::SecondOrder.key()), "{what}");
+            assert_eq!(
+                source.predicate,
+                Some(geom_brep::WedgeRead::SecondOrder.key()),
+                "{what}"
+            );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {
                 panic!("{what}: the margin is not a value: {source:?}");
             };
@@ -599,8 +603,11 @@ fn r2_the_rules_stations_scale_with_the_contact_edge_count() {
             2 * request.len(),
             "two contact edges per requested crease"
         );
-        let finish =
-            crate::contact_edge_must_carry::finish_spend(&out.body, geom_brep::WedgeRead::SecondOrder.key(), tol());
+        let finish = crate::contact_edge_must_carry::finish_spend(
+            &out.body,
+            geom_brep::WedgeRead::SecondOrder.key(),
+            tol(),
+        );
         assert_eq!(
             finish,
             contact * 2 * interior,
@@ -614,7 +621,9 @@ fn r2_the_rules_stations_scale_with_the_contact_edge_count() {
         );
         seen.push((request.len(), contact, spent));
     }
-    println!("D-rod geom_brep::WedgeRead::SecondOrder samples (creases, contact edges, samples): {seen:?}");
+    println!(
+        "D-rod geom_brep::WedgeRead::SecondOrder samples (creases, contact edges, samples): {seen:?}"
+    );
     assert_eq!(seen[1].2, 2 * seen[0].2, "the count is per contact edge");
 }
 

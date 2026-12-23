@@ -2453,16 +2453,23 @@ fn the_closure_tangent_arm_that_refuses_a_cusp_or_crossing() {
     // refusal it produces is pinned by its payload and message — which
     // is what a consumer actually sees.
     let b = band();
-    let closed =
-        geom_core::k_stats::decide(geom_brep::MarchRead::ClosureTangent, Margin::of(definitely_positive()), b)
-            .unwrap();
+    let closed = geom_core::k_stats::decide(
+        geom_brep::MarchRead::ClosureTangent,
+        Margin::of(definitely_positive()),
+        b,
+    )
+    .unwrap();
     assert_eq!(closed, geom_core::Sign::Positive, "a genuine closure");
     let perpendicular =
-        geom_core::k_stats::decide(geom_brep::MarchRead::ClosureTangent, Margin::of(0.0), b).unwrap();
-    assert_eq!(perpendicular, geom_core::Sign::Zero, "a crossing");
-    let reversed =
-        geom_core::k_stats::decide(geom_brep::MarchRead::ClosureTangent, Margin::of(-definitely_positive()), b)
+        geom_core::k_stats::decide(geom_brep::MarchRead::ClosureTangent, Margin::of(0.0), b)
             .unwrap();
+    assert_eq!(perpendicular, geom_core::Sign::Zero, "a crossing");
+    let reversed = geom_core::k_stats::decide(
+        geom_brep::MarchRead::ClosureTangent,
+        Margin::of(-definitely_positive()),
+        b,
+    )
+    .unwrap();
     assert_eq!(reversed, geom_core::Sign::Negative, "a cusp / retrace");
     // Both non-Positive arms produce this refusal, and it says so.
     let err = SsiError::SelfCrossingLocus {

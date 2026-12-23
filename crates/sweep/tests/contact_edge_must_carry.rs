@@ -776,8 +776,11 @@ fn each_contact_edge_spends_the_rules_stations_once_beside_the_certificates() {
         contact, 4,
         "the rod's four trimlines store the intrinsic tangency"
     );
-    let finish =
-        crate::contact_edge_must_carry::finish_spend(&out.body, geom_brep::WedgeRead::SecondOrder.key(), tol());
+    let finish = crate::contact_edge_must_carry::finish_spend(
+        &out.body,
+        geom_brep::WedgeRead::SecondOrder.key(),
+        tol(),
+    );
     assert_eq!(
         finish,
         contact * 2 * interior,

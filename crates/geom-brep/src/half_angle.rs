@@ -84,8 +84,8 @@
 //! division, the rescale, the depression) is left to its band decisions.
 
 pub use crate::rows::{HalfAngleRows, SubdivisionRows, TouchRows};
-use geom_core::decision::Escalation;
 use geom_core::bisect::{Step, bisect};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::decide;
 use geom_core::ladder::{Answering, Climb, Rung, climb, decided};
 use geom_core::period::Period;
@@ -1068,7 +1068,10 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                     Ok(s @ (Sign::Positive | Sign::Negative)) => s,
                     _ => sl,
                 };
-                sign_change(&|t| Side::of(side(t).map_err(Escalation::erased), start), (l, r))
+                sign_change(
+                    &|t| Side::of(side(t).map_err(Escalation::erased), start),
+                    (l, r),
+                )
             };
             let (lo, hi) = close(l, r);
             // A root is reported on the copy of the turn nearest the arc's
@@ -1096,7 +1099,13 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                 // Definitely off beside a sign change: the residual's
                 // step between adjacent scalars is past the band.
                 Ok(Sign::Positive | Sign::Negative) => {
-                    return Step::Stop((None, Unsettled::Meter { row: rows.side().predicate().name() }.into()));
+                    return Step::Stop((
+                        None,
+                        Unsettled::Meter {
+                            row: rows.side().predicate().name(),
+                        }
+                        .into(),
+                    ));
                 }
             }
             if let Some(meter) = slack {
@@ -1105,16 +1114,18 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                 // that far ([`RootSlack`]).
                 let reach = meter.f_per_metre_hi * (meter.residual)(root).magnitude();
                 let at_root = taylor(root);
-                let lever = at_root[1]
-                    .divisor(HalfAngleRead::SlopeRoom)
-                    .map_or(least_slope, |_| {
-                        // Any width will do: `reach ≤ window · w` below is
-                        // what admits the window's slope. The room is the one
-                        // the divisor just read positive.
-                        let w = (two * reach / at_root[1].room()).min(half);
-                        let window = Taylor::over(at_root, fourth_hi, w).least_slope;
-                        (reach - window * w).select_le_zero(window.max(least_slope), least_slope)
-                    });
+                let lever =
+                    at_root[1]
+                        .divisor(HalfAngleRead::SlopeRoom)
+                        .map_or(least_slope, |_| {
+                            // Any width will do: `reach ≤ window · w` below is
+                            // what admits the window's slope. The room is the one
+                            // the divisor just read positive.
+                            let w = (two * reach / at_root[1].room()).min(half);
+                            let window = Taylor::over(at_root, fourth_hi, w).least_slope;
+                            (reach - window * w)
+                                .select_le_zero(window.max(least_slope), least_slope)
+                        });
                 let arc = speed_hi * reach / lever;
                 match decide(meter.row, Margin::of(arc), band) {
                     Ok(Sign::Zero | Sign::Negative) => {}
@@ -1130,7 +1141,10 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                                     speed_hi,
                                 },
                             }),
-                            Unsettled::Meter { row: meter.row.predicate().name() }.into(),
+                            Unsettled::Meter {
+                                row: meter.row.predicate().name(),
+                            }
+                            .into(),
                         ));
                     }
                 }
@@ -1162,7 +1176,8 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                             geom_core::k_stats::prove(
                                 HalfAngleRead::TurnSlope,
                                 Margin::sign_of(slope(t)),
-                            ).map_err(Escalation::erased),
+                            )
+                            .map_err(Escalation::erased),
                             Sign::Negative,
                         )
                     },
@@ -1271,7 +1286,8 @@ mod subdivision_guard_rows {
     use super::fixture::{DegreeTwo, TrigPoly};
     use super::*;
 
-    const ROWS: SubdivisionRows<crate::ConicQuadricRead> = *crate::rows::CONIC_QUADRIC_LADDER.verify();
+    const ROWS: SubdivisionRows<crate::ConicQuadricRead> =
+        *crate::rows::CONIC_QUADRIC_LADDER.verify();
 
     fn walk(
         f: &TrigPoly<f64>,
@@ -1640,7 +1656,7 @@ mod subdivision_guard_rows {
             )
         };
         let meter = RootSlack {
-            row: "half_angle_guard_root_slack",
+            row: crate::ConicQuadricRead::ConeRootSlack,
             residual: &residual,
             f_per_metre_hi: 1.0,
         };
@@ -1693,7 +1709,7 @@ mod subdivision_guard_rows {
                 &frame,
                 &ROWS,
                 Some(&RootSlack {
-                    row: "half_angle_guard_root_slack",
+                    row: crate::ConicQuadricRead::ConeRootSlack,
                     residual: &residual,
                     f_per_metre_hi: 1.0,
                 }),
@@ -1708,9 +1724,8 @@ mod subdivision_guard_rows {
             matches!(
                 metered(1e-7),
                 Err(RootRefusal::Unsettled(Unsettled::Meter {
-                    row: "half_angle_guard_root_slack"
-                }))
-            ),
+                    row
+                })) if row == crate::ConicQuadricRead::ConeRootSlack.key()),
             "a slack of ten bands on the piece's slope is certified"
         );
     }
@@ -1763,7 +1778,7 @@ mod subdivision_guard_rows {
             &frame,
             &ROWS,
             Some(&RootSlack {
-                row: "half_angle_guard_root_slack",
+                row: crate::ConicQuadricRead::ConeRootSlack,
                 residual: &residual,
                 f_per_metre_hi: 1.0,
             }),
@@ -1773,9 +1788,8 @@ mod subdivision_guard_rows {
             matches!(
                 got,
                 Err(RootRefusal::Unsettled(Unsettled::Meter {
-                    row: "half_angle_guard_root_slack"
-                }))
-            ),
+                    row
+                })) if row == crate::ConicQuadricRead::ConeRootSlack.key()),
             "{got:?}: a slack of two bands on the piece's slope is certified"
         );
     }
@@ -1829,7 +1843,7 @@ mod subdivision_guard_rows {
                 &frame,
                 &ROWS,
                 Some(&RootSlack {
-                    row: "half_angle_guard_root_slack",
+                    row: crate::ConicQuadricRead::ConeRootSlack,
                     residual: &residual,
                     f_per_metre_hi: Interval::one(),
                 }),
@@ -1844,9 +1858,8 @@ mod subdivision_guard_rows {
             matches!(
                 metered(1e-7),
                 Err(RootRefusal::Unsettled(Unsettled::Meter {
-                    row: "half_angle_guard_root_slack"
-                }))
-            ),
+                    row
+                })) if row == crate::ConicQuadricRead::ConeRootSlack.key()),
             "a slack of ten bands on the piece's slope is certified"
         );
     }
@@ -1951,7 +1964,8 @@ mod review_5993_recut_rows {
     use super::fixture::{DegreeTwo, TrigPoly};
     use super::*;
 
-    const ROWS: SubdivisionRows<crate::ConicQuadricRead> = *crate::rows::CONIC_QUADRIC_LADDER.verify();
+    const ROWS: SubdivisionRows<crate::ConicQuadricRead> =
+        *crate::rows::CONIC_QUADRIC_LADDER.verify();
 
     fn walk(f: &TrigPoly<f64>, eps: f64) -> Result<TrigRoots<f64>, RootRefusal> {
         let frame = SubdivisionFrame {
@@ -2143,7 +2157,8 @@ mod review3_fault_rows {
     use super::fixture::DegreeTwo;
     use super::*;
 
-    const ROWS: SubdivisionRows<crate::ConicQuadricRead> = *crate::rows::CONIC_QUADRIC_LADDER.verify();
+    const ROWS: SubdivisionRows<crate::ConicQuadricRead> =
+        *crate::rows::CONIC_QUADRIC_LADDER.verify();
 
     #[test]
     #[ignore = "review probe"]

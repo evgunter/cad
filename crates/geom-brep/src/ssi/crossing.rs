@@ -57,8 +57,6 @@ geom_core::decisions! {
     }
 }
 
-
-
 /// **A cone, cylinder or sphere as a quadric** (module docs):
 /// `c|q|² − s(a·q)² + k`, `q = p − o`.
 #[derive(Clone, Copy, Debug)]

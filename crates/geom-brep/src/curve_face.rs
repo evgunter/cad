@@ -32,24 +32,24 @@
 //! spans, in the face's walk order, and its lone vertices, so it serves
 //! every face kind alike.
 
-pub use stretch::StretchRead;
-pub use store::LiftRead;
-pub use spline_face::SplineFaceRead;
-pub use spiric_plane::SpiricOvalRead;
-pub use pose::EdgeFacePose;
-pub use line_quadric::LineQuadricRead;
-pub use line_patch::LinePatchRead;
-pub use end_root::EndRootRead;
-pub use cross::CrossRead;
-pub use conic_quadric::ConicQuadricRead;
-pub use composite::CompositeRead;
-pub use ellipse_torus::EllipseTorusRead;
-pub use circle_torus::CircleTorusRead;
-pub use carrier_distance::WallRead;
 pub use carrier_distance::EndRunRead;
+pub use carrier_distance::WallRead;
+pub use circle_torus::CircleTorusRead;
+pub use composite::CompositeRead;
+pub use conic_quadric::ConicQuadricRead;
+pub use cross::CrossRead;
+pub use ellipse_torus::EllipseTorusRead;
+pub use end_root::EndRootRead;
 use geom::{CurveKind, SurfaceKind};
 use geom_core::decision::{Decision, Escalation};
 use geom_core::{Band, Decide, Indeterminate, Point3};
+pub use line_patch::LinePatchRead;
+pub use line_quadric::LineQuadricRead;
+pub use pose::EdgeFacePose;
+pub use spiric_plane::SpiricOvalRead;
+pub use spline_face::SplineFaceRead;
+pub use store::LiftRead;
+pub use stretch::StretchRead;
 
 use crate::curve_pair::{Hit, MeetFault, MeetKind, Meetings, Span, meet};
 
@@ -469,11 +469,8 @@ pub(crate) fn window_gap<T: Decide>(
     speed: T,
     band: Band,
 ) -> Result<geom_core::Sign, Indeterminate> {
-    geom_core::k_stats::decide(
-        WindowRead::Gap,
-        geom_core::Margin::of(gap * speed),
-        band,
-    ).map_err(Escalation::erased)
+    geom_core::k_stats::decide(WindowRead::Gap, geom_core::Margin::of(gap * speed), band)
+        .map_err(Escalation::erased)
 }
 
 /// A gap of zero or more, decided: what stands past it misses what it

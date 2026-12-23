@@ -25,9 +25,9 @@
 //! ([`WedgeVerdict::InBand`]), tagged with the rung that raised it
 //! ([`crate::WedgeRung`]); no verdict is read past one.
 
-use crate::dihedral_side::WedgeChartRead;
-use crate::dihedral::WedgeRead;
 use crate::contact::ContactRead;
+use crate::dihedral::WedgeRead;
+use crate::dihedral_side::WedgeChartRead;
 use core::ops::ControlFlow;
 
 use geom_core::NonzeroSign;
@@ -885,7 +885,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
             band,
         );
         match read {
-            None if tangency => Err(span(crate::dihedral_side::unread(WedgeChartRead::Span, band))),
+            None if tangency => Err(span(crate::dihedral_side::unread(
+                WedgeChartRead::Span,
+                band,
+            ))),
             None => self
                 .covers(stations, reach, band)
                 .map(|()| None)
@@ -898,9 +901,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
             Some(Ok(Contact::Crossing(raw))) if !tangency => Ok(Some(raw)),
             // A crease whose sign jumps at a knot of a face's chart is no
             // one convexity, and no turn the stations' words name.
-            Some(Ok(Contact::Crossings { .. })) => {
-                Err(span(crate::dihedral_side::unread(ContactRead::Crossing, band)))
-            }
+            Some(Ok(Contact::Crossings { .. })) => Err(span(crate::dihedral_side::unread(
+                ContactRead::Crossing,
+                band,
+            ))),
             Some(Ok(Contact::Touching | Contact::Crossing(_))) => Err(ContactRefusal::Contrary),
         }
     }
@@ -2140,7 +2144,10 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Conditioning.key()));
+                assert_eq!(
+                    stop.diag().predicate,
+                    Some(WedgeChartRead::Conditioning.key())
+                );
             }
             other => panic!("sheared: {other:?}"),
         }
@@ -2172,7 +2179,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(stop.diag().predicate, Some(SideRead::Regular.key()));
+                assert_eq!(stop.diag().predicate, Some(crate::SideRead::Regular.key()));
             }
             other => panic!("irregular: {other:?}"),
         }

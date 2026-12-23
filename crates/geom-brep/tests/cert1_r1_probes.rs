@@ -241,9 +241,8 @@ fn probe_near_polar_separation_ladder() {
                     matches!(
                         got,
                         Err(PropsError::NotIsoRectangle {
-                            what: geom_brep::RimRead::Level.key()
-                        })
-                    ),
+                            what
+                        }) if what == geom_brep::RimRead::Level.key()),
                     "sep {sep:e}: staircase must refuse by geom_brep::RimRead::Level: {got:?}"
                 );
                 let exact = RS * RS * ((v2 - dv).sin() + v2.sin() - 2.0 * 0.2_f64.sin());
@@ -281,9 +280,8 @@ fn probe_lever_is_latitude_uniform() {
             matches!(
                 require_iso_rectangle(&sphere::<f64>(), &edges, b),
                 Err(PropsError::NotIsoRectangle {
-                    what: geom_brep::RimRead::Level.key()
-                })
-            ),
+                    what
+                }) if what == geom_brep::RimRead::Level.key()),
             "staircase at base latitude {base} must refuse at the door"
         );
         let exact = RS * RS * (v1.sin() + v2.sin() - 2.0 * 0.05_f64.sin());

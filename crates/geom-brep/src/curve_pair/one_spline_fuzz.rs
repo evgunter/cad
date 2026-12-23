@@ -16,10 +16,10 @@ test_utils::gated_to![
     "crates/geom-brep/src/curve_pair.rs",
 ];
 
-use crate::curve_pair::walk::PairWalkRead;
-use crate::curve_pair::span::SpanRead;
-use crate::curve_pair::pose::EdgePairPose;
 use crate::curve_pair::MeetRead;
+use crate::curve_pair::pose::EdgePairPose;
+use crate::curve_pair::span::SpanRead;
+use crate::curve_pair::walk::PairWalkRead;
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, StoresFoot};

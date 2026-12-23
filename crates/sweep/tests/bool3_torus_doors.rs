@@ -780,8 +780,9 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // twice (the circle's belly against the plane, once per side of
         // the cut), and a third read is a reader of the ring.
         let named = [geom_brep::OnSurfaceRead::CircleFrame.key()];
-        let is_belly =
-            |h: &&margin_watch::Hit| crossing && h.predicate == geom_brep::EdgeFacePose::BellyGraze.key();
+        let is_belly = |h: &&margin_watch::Hit| {
+            crossing && h.predicate == geom_brep::EdgeFacePose::BellyGraze.key()
+        };
         for (run, hits) in [("the boolean", &during_values), ("tier 3", &tier3_values)] {
             let bellies = hits.iter().filter(is_belly).count();
             assert!(

@@ -352,7 +352,10 @@ fn an_undecided_parallelism_keeps_the_measure_doors_sentence() {
     let editor_core::NodeErrorKind::MeasureEscalated { source } = kind else {
         panic!("a tilt inside the band escalates at the measure door: {kind:?}");
     };
-    assert_eq!(source.predicate, Some(geom_brep::PoseRead::PlanesParallel.key()));
+    assert_eq!(
+        source.predicate,
+        Some(geom_brep::PoseRead::PlanesParallel.key())
+    );
     let shown = kind.to_string();
     assert_eq!(
         shown,

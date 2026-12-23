@@ -189,6 +189,14 @@ pub use curvature_arm::{
     chart_curvature_arm, circle_curvature_arm, curvature_lever_arm, parallel_curvature_arm,
     uniform_curvature_arm, within_carrier_bend,
 };
+pub use curve_face::{
+    CircleTorusRead, CompositeRead, ConicQuadricRead, CrossRead, EdgeFacePose, EllipseTorusRead,
+    EndRootRead, EndRunRead, LiftRead, LinePatchRead, LineQuadricRead, SpiricOvalRead,
+    SplineFaceRead, StretchRead, WallRead, WindowRead,
+};
+pub use curve_pair::{
+    EdgePairPose, MeetRead, OnSurfaceRead, PairWalkRead, PairWindowRead, PolishRead, SpanRead,
+};
 pub use description::RowChannel;
 pub use description::{
     ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, SharedRow,
@@ -271,6 +279,7 @@ pub use intersect::{
     plane_torus_axis_normal, plane_torus_section, route, route_pose, sphere_sphere_section,
     tilted_section_major,
 };
+pub use intersect::{ConicArcRead, SectionPoseRead};
 pub use keys::{CurveKey, PENDING_SURFACE, PointKey, SurfaceKey, SurfaceMiss, SurfacePair};
 pub use locus::LocusRead;
 pub use locus::{
@@ -311,9 +320,9 @@ pub use pair_section::{
     PtPinch, PtStance, RaySense, Reached, RegionPlacement, Ring, SectionComponent, SectionDecision,
     SectionNode, SectionPick, SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd,
     SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,
-    TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement,
-    TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, Turn, Winding,
-    WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle,
+    TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap,
+    TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, Turn, Winding, WindsRefusal,
+    ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle,
     coaxial_tangent_kinds, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
     square_part, tori_coincide,
 };
@@ -321,6 +330,10 @@ pub use pair_section::{
 /// roster that samples every arm.
 #[cfg(any(test, feature = "test-support"))]
 pub use pair_section::{CarryErrorKind, CarryRefusalKind};
+pub use pair_section::{
+    CellRead, ConeDecision, ConeTorusRead, CurvedPartnerRead, GapSweepRead, NurbsSectionRead,
+    PlaneTorusRead, RulingRead, SectionSiteRead, TorusArmRead, TorusPairRead,
+};
 pub use patch_carrier::patch_distance_sup;
 pub use pcurve::{
     PCURVE_FIT_SAMPLES, PcurveError, ellipse_pcurve_on_cylinder, ellipse_pcurve_on_plane,
@@ -383,6 +396,7 @@ pub use ssi::{
     march_cylinder_torus, march_torus_torus, plane_nurbs_ssi, sphere_torus_ssi, torus_torus_ssi,
     trace_plane_nurbs_uncertified,
 };
+pub use ssi::{BoundaryRead, MarchRead, PartnerZeroRead, SectionLimbRead};
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
@@ -392,8 +406,3 @@ pub use tangent::{
 };
 pub use within_band::WithinBandRead;
 pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
-pub use curve_face::{WindowRead, EndRunRead, WallRead, CircleTorusRead, EllipseTorusRead, CompositeRead, ConicQuadricRead, CrossRead, EndRootRead, LinePatchRead, LineQuadricRead, EdgeFacePose, SpiricOvalRead, SplineFaceRead, LiftRead, StretchRead};
-pub use curve_pair::{MeetRead, OnSurfaceRead, PolishRead, EdgePairPose, PairWindowRead, SpanRead, PairWalkRead};
-pub use pair_section::{SectionSiteRead, ConeTorusRead, GapSweepRead, PlaneTorusRead, NurbsSectionRead, CurvedPartnerRead, CellRead, TorusPairRead, TorusArmRead};
-pub use intersect::{SectionPoseRead, ConicArcRead};
-pub use ssi::{BoundaryRead, MarchRead, SectionLimbRead, PartnerZeroRead};

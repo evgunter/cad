@@ -121,8 +121,8 @@
 
 pub(crate) use crate::rows::GapRows;
 use geom::Conic as _;
-use geom_core::decision::Escalation;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, decide_reported, gate_rejection, straddle};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Rounded, Sign, SizedPass, Vec3,
@@ -639,11 +639,14 @@ impl<N: geom_core::decision::Names, T: Decide> Sweep<'_, N, T> {
         let big = self.core.circle.radius();
         let two = T::from_f64(2.0);
         let slope = |phi: T| read(self.core, self.spine, far, phi).g1.value;
-        let side = |phi: T| geom_core::k_stats::prove(GapSweepRead::TurnSlope, Margin::sign_of(slope(phi)));
+        let side = |phi: T| {
+            geom_core::k_stats::prove(GapSweepRead::TurnSlope, Margin::sign_of(slope(phi)))
+        };
         let (a, b) = match side(lo) {
-            Ok(start @ (Sign::Positive | Sign::Negative)) => {
-                sign_change(&|phi| Side::of(side(phi).map_err(Escalation::erased), start), (lo, hi))
-            }
+            Ok(start @ (Sign::Positive | Sign::Negative)) => sign_change(
+                &|phi| Side::of(side(phi).map_err(Escalation::erased), start),
+                (lo, hi),
+            ),
             // The turn is located inside `[lo, hi]` and bounds nothing:
             // an end whose slope is not proved leaves the whole of it.
             _ => (lo, hi),
@@ -689,9 +692,12 @@ impl<N: geom_core::decision::Names, T: Decide> Sweep<'_, N, T> {
             (Ok(lower), Ok(upper)) if lower.sign < upper.sign => {
                 N::erase(straddle(self.rows.straddle(), lower, upper, self.band))
             }
-            (Ok(_), Ok(upper)) => {
-                N::erase(gate_rejection(self.rows.gap(), upper, self.band, SizedPass::Positive))
-            }
+            (Ok(_), Ok(upper)) => N::erase(gate_rejection(
+                self.rows.gap(),
+                upper,
+                self.band,
+                SizedPass::Positive,
+            )),
         }
     }
 }
@@ -871,7 +877,7 @@ mod tests {
         let got = sweep.floor_refusal(r, 1e-12);
         assert_eq!(
             got.predicate,
-            Some(TorusPairRead::CylinderGapStraddle.key()),
+            Some(crate::TorusPairRead::CylinderGapStraddle.key()),
             "{got:?}: a gap within its rounding of a level refused off the straddle"
         );
     }

@@ -286,7 +286,11 @@ fn a_spur_along_a_long_arc_is_refused_on_the_lesser_reading() {
             edge(normal(y, x, 0.0), y, x, false, (2, 3), &mut rng),
             edge(normal(x, v, 0.0), x, v, false, (3, 0), &mut rng),
         ];
-        assert_eq!(props_refusal(&lp), Some(geom_brep::SphereFaceRead::LoopCusp.key()), "{name}");
+        assert_eq!(
+            props_refusal(&lp),
+            Some(geom_brep::SphereFaceRead::LoopCusp.key()),
+            "{name}"
+        );
         held_in_band_ending_on(
             name,
             &lp,
@@ -333,7 +337,11 @@ fn a_near_tangent_horn_is_refused_on_its_turn_at_the_shorter_reach() {
             ]
         };
         let name = format!("the long arc arriving: {long_arriving}");
-        assert_eq!(props_refusal(&lp), Some(geom_brep::SphereFaceRead::LoopTurn.key()), "{name}");
+        assert_eq!(
+            props_refusal(&lp),
+            Some(geom_brep::SphereFaceRead::LoopTurn.key()),
+            "{name}"
+        );
         held_in_band_ending_on(
             &name,
             &lp,
@@ -429,7 +437,11 @@ fn a_ball_with_two_touching_flats_ends_on_reshaping_its_corner() {
             edge(-n2, u, u, true, (0, 0), &mut rng),
         ];
         let name = format!("caps {b1}, {b2}");
-        assert_eq!(props_refusal(&lp), Some(geom_brep::SphereFaceRead::LoopTurn.key()), "{name}");
+        assert_eq!(
+            props_refusal(&lp),
+            Some(geom_brep::SphereFaceRead::LoopTurn.key()),
+            "{name}"
+        );
         let got = located(&lp);
         assert_eq!(got.len(), 2, "{name}: both poles read");
         for l in &got {

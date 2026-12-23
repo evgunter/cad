@@ -806,7 +806,6 @@ pub enum Each<R> {
 /// bracket of more is a stretch.
 const EACH_SCALARS: usize = 4;
 
-
 /// **Every scalar of the bracket `(lo, hi)`**, ascending, where a few
 /// readings cover it ([`EACH_SCALARS`]).
 ///
@@ -2140,21 +2139,18 @@ pub(super) fn place_past<T: Decide>(
             // neither is a found meeting: found meetings sit outside every
             // window.
             let chord = item.2 - before.2;
-            let apart =
-                match (stated(&item), stated(before)) {
-                    (None, None) => decide(CrossRead::Apart, Margin::norm3(chord), band)
-                        .map(|sign| match sign {
-                            Sign::Zero => EveryCandidate::Within,
-                            Sign::Positive | Sign::Negative => EveryCandidate::Apart,
-                        }),
-                    (Some(a), Some(b)) => {
-                        a.with(b)
-                            .decide_every(CrossRead::Apart, chord, band)
-                    }
-                    (Some(along), None) | (None, Some(along)) => {
-                        along.decide_every(CrossRead::Apart, chord, band)
-                    }
-                };
+            let apart = match (stated(&item), stated(before)) {
+                (None, None) => {
+                    decide(CrossRead::Apart, Margin::norm3(chord), band).map(|sign| match sign {
+                        Sign::Zero => EveryCandidate::Within,
+                        Sign::Positive | Sign::Negative => EveryCandidate::Apart,
+                    })
+                }
+                (Some(a), Some(b)) => a.with(b).decide_every(CrossRead::Apart, chord, band),
+                (Some(along), None) | (None, Some(along)) => {
+                    along.decide_every(CrossRead::Apart, chord, band)
+                }
+            };
             match apart {
                 Ok(EveryCandidate::Within) => {
                     refused.push((window, PlaceWhy::Together(before.0)));
@@ -2390,7 +2386,6 @@ fn located_place<T: Decide>(
     Err(windows)
 }
 
-
 /// **Whether a searched root at `t` is apart from both the span's ends at
 /// every candidate** (`along`, its reach): its point's chord to each end
 /// decided past the band by more than the reach
@@ -2415,7 +2410,10 @@ fn clear_of_ends<T: Decide>(
         None => Ok(EveryCandidate::Apart),
     };
     let mut ends = span.ends();
-    let (start, stop) = (read(ends.next()).map_err(geom_core::decision::Escalation::erased)?, read(ends.next()).map_err(geom_core::decision::Escalation::erased)?);
+    let (start, stop) = (
+        read(ends.next()).map_err(geom_core::decision::Escalation::erased)?,
+        read(ends.next()).map_err(geom_core::decision::Escalation::erased)?,
+    );
     Ok(start == EveryCandidate::Apart && stop == EveryCandidate::Apart)
 }
 

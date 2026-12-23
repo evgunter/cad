@@ -319,11 +319,10 @@ fn long_band_bracket_refuses_reach(fx: &Fx) -> bool {
             w.why,
             crate::curve_face::CrossWhy::Method {
                 fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter {
-                    row: CompositeRead::Posed.key()
+                    row
                 }),
                 ..
-            }
-        )
+            } if row == CompositeRead::Posed.key())
     };
     if refusal.windows.iter().all(posed) {
         assert!(
@@ -763,10 +762,10 @@ fn the_shallow_fixtures_hold_the_models_root() {
                 crate::curve_face::CrossWhy::Method {
                     fault:
                         crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter {
-                            row: CompositeRead::Posed.key(),
+                            row,
                         }),
                     ..
-                } => "posed",
+                } if row == CompositeRead::Posed.key() => "posed",
                 crate::curve_face::CrossWhy::Method {
                     fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Reach),
                     ..
@@ -948,11 +947,10 @@ fn numbers_past_the_box_read_no_pose() {
                     w.why,
                     crate::curve_face::CrossWhy::Method {
                         fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter {
-                            row: CompositeRead::Posed.key()
+                            row
                         }),
                         ..
-                    }
-                ))),
+                    } if row == CompositeRead::Posed.key()))),
                 "{kind}, ε {zero:e}: no pose reads past the box: {answer:?}"
             );
             let lift = |v: f64| Interval::from_bounds(v, v);
@@ -1116,11 +1114,10 @@ fn the_composites_remaining_refusals_hold_what_they_refuse() {
                 w.why,
                 CrossWhy::Method {
                     fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter {
-                        row: CompositeRead::Posed.key()
+                        row
                     }),
                     ..
-                }
-            ))),
+                } if row == CompositeRead::Posed.key()))),
             "zero {zero:e}: the slope's pose refuses: {answer:?}"
         );
     }

@@ -2593,8 +2593,12 @@ mod undecided_text {
     /// lever alone, with the unreadable note where its margin is poison.
     #[test]
     fn the_booleans_undecided_join_ends_once() {
-        let regularity =
-            |margin| boolean_text(JoinReading::Regularity(diag(geom_brep::WedgeRead::Arm.key(), margin)));
+        let regularity = |margin| {
+            boolean_text(JoinReading::Regularity(diag(
+                geom_brep::WedgeRead::Arm.key(),
+                margin,
+            )))
+        };
         let chart_class = |margin| {
             boolean_text(JoinReading::ChartClass(
                 geom_brep::IsoFamilyRefusal::Undecided(diag(

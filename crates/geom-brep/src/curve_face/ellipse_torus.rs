@@ -41,7 +41,8 @@ geom_core::decisions! {
     }
 }
 /// The torus arm's subdivision rows (module docs).
-pub(super) const TORUS_ROWS: SubdivisionRows<crate::curve_face::ellipse_torus::EllipseTorusRead> = crate::rows::ELLIPSE_TORUS;
+pub(super) const TORUS_ROWS: SubdivisionRows<crate::curve_face::ellipse_torus::EllipseTorusRead> =
+    crate::rows::ELLIPSE_TORUS;
 
 /// The certified crossings of the `carrier` ellipse with the `surface`
 /// torus, reported within `π` of the midpoint of `[t0, t1]` (module

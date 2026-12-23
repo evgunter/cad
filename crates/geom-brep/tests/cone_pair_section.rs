@@ -1450,9 +1450,8 @@ fn the_degenerate_poses_refuse_typed() {
     assert!(matches!(
         read(&unit_cone(), &along, region()),
         Err(SectionError::Pinched {
-            predicate: geom_brep::ConeDecision::GeneratorAlongAxis.key()
-        })
-    ));
+            predicate
+        }) if predicate == geom_brep::ConeDecision::GeneratorAlongAxis.key()));
 }
 
 /// The certificate's widest node cube at `extent`,
@@ -2471,9 +2470,8 @@ fn a_ball_tangent_beside_a_crossing_refuses_by_its_tangency() {
                 matches!(
                     read(a, b, region()),
                     Err(SectionError::Pinched {
-                        predicate: geom_brep::ConeDecision::SphereTangency.key()
-                    })
-                ),
+                        predicate
+                    }) if predicate == geom_brep::ConeDecision::SphereTangency.key()),
                 "{what}: refused by its tangency, got {:?}",
                 read(a, b, region()).map(|_| ())
             );
@@ -2577,9 +2575,8 @@ fn both_lines_zero_inside_a_nappe_refuses() {
             matches!(
                 read(a, b, region()),
                 Err(SectionError::Pinched {
-                    predicate: geom_brep::ConeDecision::SphereTangency.key()
-                })
-            ),
+                    predicate
+                }) if predicate == geom_brep::ConeDecision::SphereTangency.key()),
             "refused by its tangency: {:?}",
             read(a, b, region()).map(|_| ())
         );

@@ -24,8 +24,8 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use crate::curve_pair::walk::PairWalkRead;
 use crate::curve_pair::pose::EdgePairPose;
+use crate::curve_pair::walk::PairWalkRead;
 use geom::{Conic, Curve3, Ellipse};
 use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
 

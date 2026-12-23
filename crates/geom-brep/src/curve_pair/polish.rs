@@ -47,7 +47,6 @@ geom_core::decisions! {
 /// The steps each polish takes.
 const STEPS: usize = 4;
 
-
 /// A parameter run a polish is held to, `None` for none.
 pub(super) type Hold<T> = Option<(T, T)>;
 

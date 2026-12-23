@@ -2122,7 +2122,8 @@ mod arc_end_rows {
         let (body, cap, end) = half_disc_cap(0.0, tol);
         let q = beside_the_arc_end(end, zero);
         let narrow = Band::new(zero, 1.25 * zero).unwrap();
-        let is_straddle = |d: &Indeterminate| d.predicate == Some(geom_brep::SpanRead::EndStraddle.key());
+        let is_straddle =
+            |d: &Indeterminate| d.predicate == Some(geom_brep::SpanRead::EndStraddle.key());
         assert!(
             matches!(
                 contains((&body, cap, PairSide::First), q, narrow),

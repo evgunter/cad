@@ -603,7 +603,8 @@ fn touch<T: Decide>(
         crate::Levered::first(magnitude),
         arms.touching,
         band,
-    ).map_err(Escalation::erased)?;
+    )
+    .map_err(Escalation::erased)?;
     Ok(match decided.sign {
         Sign::Zero => geom_core::k_stats::Magnitude::Zero,
         Sign::Positive | Sign::Negative => geom_core::k_stats::Magnitude::Positive,
@@ -860,7 +861,8 @@ pub(crate) fn decide_cover<T: Decide>(
                 ContactRead::Crossing,
                 Margin::levered(least, arm),
                 band,
-            ).map_err(Escalation::erased)?;
+            )
+            .map_err(Escalation::erased)?;
         }
         for (p, got) in &read {
             if let PieceRead::Closing(..) = got {
@@ -1073,7 +1075,9 @@ fn field<T: Decide>(
     ]
     .into_iter()
     .fold(T::zero(), |m, x| m.max(x.abs()));
-    match crate::dihedral::decide_magnitude(ContactRead::Meridian, Margin::of(departure), band).map_err(Escalation::erased)? {
+    match crate::dihedral::decide_magnitude(ContactRead::Meridian, Margin::of(departure), band)
+        .map_err(Escalation::erased)?
+    {
         geom_core::k_stats::Magnitude::Zero => Ok(Field::Meridian(centre)),
         geom_core::k_stats::Magnitude::Positive => Ok(signed),
     }
@@ -1130,7 +1134,8 @@ fn along<T: Decide>(
             ContactRead::RulingApex,
             Margin::of((p - apex).dot(axis)),
             band,
-        ).map_err(Escalation::erased)?;
+        )
+        .map_err(Escalation::erased)?;
         Ok(decided.sign)
     };
     match (side(0)?, side(last)?) {
@@ -1464,7 +1469,8 @@ fn net_pieces<T: Decide>(
     band: Band,
 ) -> Result<Vec<Piece<T>>, Indeterminate> {
     use geom_core::Sign;
-    let way = crate::dihedral::decide_nonzero(ContactRead::RowWay, Margin::of(rate), band).map_err(Escalation::erased)?;
+    let way = crate::dihedral::decide_nonzero(ContactRead::RowWay, Margin::of(rate), band)
+        .map_err(Escalation::erased)?;
     // The sine is read as `(N₊ × N₋)·C′`: the posed charts' normals
     // turned back to the faces' own, and `C′` along the carrier. A plane
     // that is the plus face swaps the order.
@@ -1508,7 +1514,9 @@ fn net_pieces<T: Decide>(
         // within the band of its far knot is read by its neighbour, whose
         // piece starts at the edge's end itself, a sliver before its own
         // knot included.
-        if place(b1 - ua).map_err(Escalation::erased)? != Sign::Positive || place(ub - b0).map_err(Escalation::erased)? != Sign::Positive {
+        if place(b1 - ua).map_err(Escalation::erased)? != Sign::Positive
+            || place(ub - b0).map_err(Escalation::erased)? != Sign::Positive
+        {
             continue;
         }
         let span = b1 - b0;
@@ -1554,7 +1562,8 @@ fn net_pieces<T: Decide>(
             let ((lo, hi), (least, _)) = (off.hull(), w0.hull());
             let gap = lo.abs().max(hi.abs()) / least;
             // question-mark: not-a-search — every span of the row must lie on the plane.
-            if crate::dihedral::decide_magnitude(ContactRead::RowOnPlane, Margin::of(gap), band).map_err(Escalation::erased)?
+            if crate::dihedral::decide_magnitude(ContactRead::RowOnPlane, Margin::of(gap), band)
+                .map_err(Escalation::erased)?
                 != geom_core::k_stats::Magnitude::Zero
             {
                 return Err(crate::dihedral_side::unread(ContactRead::RowOnPlane, band));

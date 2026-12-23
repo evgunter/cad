@@ -900,8 +900,11 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
     // station for the smooth pair and the crossing alike, and the
     // second-order pass read on the smooth pair only.
     let first_order = |samples: &[geom_core::k_stats::MarginSample]| {
-        [geom_brep::WedgeRead::Arm.key(), geom_brep::WedgeRead::Wedge.key()]
-            .map(|name| samples.iter().filter(|s| s.predicate == name).count())
+        [
+            geom_brep::WedgeRead::Arm.key(),
+            geom_brep::WedgeRead::Wedge.key(),
+        ]
+        .map(|name| samples.iter().filter(|s| s.predicate == name).count())
     };
     for (label, (s1, s2, carrier), verdict, stations, second) in [
         (
@@ -1006,8 +1009,11 @@ fn a_filleted_block_spends_the_rules_stations_once_per_smooth_strut() {
         SMOOTH_STRUTS,
         "the block's eight struts store the intrinsic tangency"
     );
-    let finish =
-        crate::contact_edge_must_carry::finish_spend(&body, geom_brep::WedgeRead::SecondOrder.key(), Tol::witness());
+    let finish = crate::contact_edge_must_carry::finish_spend(
+        &body,
+        geom_brep::WedgeRead::SecondOrder.key(),
+        Tol::witness(),
+    );
     assert_eq!(
         finish,
         2 * SMOOTH_STRUTS * interior,

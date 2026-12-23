@@ -545,10 +545,9 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
         matches!(
             off,
             Err(Unadmitted::Off {
-                row: CompositeRead::RootOn.key(),
+                row,
                 ..
-            })
-        ),
+            }) if row == CompositeRead::RootOn.key()),
         "a candidate whose point reads definitely off the plane refuses by the door's row: {off:?}"
     );
     // Between the band's zero and its escalation: a door deciding

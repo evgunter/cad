@@ -233,7 +233,9 @@ fn a_tilted_plane_through_a_cap_vertex_cuts_by_the_arcs_bend() {
             let n = Vec3::new(alpha.cos(), 0.0, alpha.sin()) * s;
             let (parts, verdicts) = split_reading(&body, o, n, tol);
             assert!(
-                verdicts.iter().any(|v| v.predicate == geom_brep::ConicBendRead::Side.key()),
+                verdicts
+                    .iter()
+                    .any(|v| v.predicate == geom_brep::ConicBendRead::Side.key()),
                 "{alpha} {s}: the in-plane arc departure is read by its bend"
             );
             let held = hold_membership(
@@ -287,13 +289,14 @@ fn a_plane_just_off_a_quarter_arc_cap_leaves_the_cylinder_above() {
         assert!(
             verdicts
                 .iter()
-                .any(|v| v.predicate == geom_brep::ConicBendRead::Side.key() && v.sign == Sign::Positive),
+                .any(|v| v.predicate == geom_brep::ConicBendRead::Side.key()
+                    && v.sign == Sign::Positive),
             "m = {m}: the cap arcs bend Above"
         );
         assert!(
-            !verdicts
-                .iter()
-                .any(|v| v.predicate == geom_brep::ConicBendRead::Flat.key() && v.sign == Sign::Zero),
+            !verdicts.iter().any(
+                |v| v.predicate == geom_brep::ConicBendRead::Flat.key() && v.sign == Sign::Zero
+            ),
             "m = {m}: a cap arc standing {m}·ε off the plane does not lie in it"
         );
     }

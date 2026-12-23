@@ -1329,7 +1329,10 @@ fn classify_as<N: geom_core::decision::Names, T: Decide>(
     band: Band,
     check: PropsCheck,
 ) -> Result<Sign, PropsError> {
-    decide(name, margin, band).map_err(|cause| PropsError::Escalated { cause: N::erase(cause), check })
+    decide(name, margin, band).map_err(|cause| PropsError::Escalated {
+        cause: N::erase(cause),
+        check,
+    })
 }
 
 /// **Which premise a consistency residual checks** — the split
@@ -1976,12 +1979,7 @@ fn cylinder_chart<T: Decide>(
     let (area, length) = loop_chart(&rims, length);
     if spans.len() > 1 {
         let holes = cylinder_holes(&rims, &spans, &windings, loop_chart, radius);
-        require_holes_wound_against(
-            FaceRead::AreaSide,
-            (radius * area, length),
-            &holes,
-            band,
-        )?;
+        require_holes_wound_against(FaceRead::AreaSide, (radius * area, length), &holes, band)?;
     }
     Ok(CylinderChart { area, length })
 }
@@ -2732,15 +2730,18 @@ fn apex_loop_sweep<T: Decide>(total: T, arm: T, band: Band) -> Result<NonzeroSig
         check: PropsCheck::Inventory,
     };
     let (sense, extent) =
-        Extent::decide_signed(ConeFaceRead::ApexLoopNet, total, InfSpeed::new(arm), band)
-            .map_err(
-                |e: geom_core::decision::Escalation<ConeFaceRead>| match e.source().margin.rejected_sign() {
-                    Some(Sign::Zero) => PropsError::ConeLoop {
-                        what: ConeFaceRead::ApexLoopNet.key(),
-                    },
-                    _ => escalated(e.erased()),
+        Extent::decide_signed(ConeFaceRead::ApexLoopNet, total, InfSpeed::new(arm), band).map_err(
+            |e: geom_core::decision::Escalation<ConeFaceRead>| match e
+                .source()
+                .margin
+                .rejected_sign()
+            {
+                Some(Sign::Zero) => PropsError::ConeLoop {
+                    what: ConeFaceRead::ApexLoopNet.key(),
                 },
-            )?;
+                _ => escalated(e.erased()),
+            },
+        )?;
     let sweep = ConeFaceRead::ApexLoopSweep;
     match Period::angle().not_over(TurnRows::exact(sweep), extent, Exact::new(arm), band) {
         Ok(true) => Ok(sense),
@@ -4606,7 +4607,9 @@ fn require_solid_angle_as<N: geom_core::decision::Names, T: Decide>(
         PropsCheck::Inventory,
     )? {
         Sign::Positive => Ok(()),
-        Sign::Zero | Sign::Negative => Err(PropsError::SphereLoop { what: name.predicate().name() }),
+        Sign::Zero | Sign::Negative => Err(PropsError::SphereLoop {
+            what: name.predicate().name(),
+        }),
     }
 }
 
@@ -4838,7 +4841,9 @@ fn require_on_loop<N: geom_core::decision::Names, T: Decide>(
 ) -> Result<(), PropsError> {
     match classify_as(name, margin, band, PropsCheck::Inventory)? {
         Sign::Zero => Ok(()),
-        Sign::Positive | Sign::Negative => Err(PropsError::SphereLoop { what: name.predicate().name() }),
+        Sign::Positive | Sign::Negative => Err(PropsError::SphereLoop {
+            what: name.predicate().name(),
+        }),
     }
 }
 
@@ -4939,11 +4944,8 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
         // An arc within the band of the other's ends gives no reading;
         // at least one does, past the check above.
         let reads = |g: &crate::SpanGap<T>| {
-            decide(
-                SphereFaceRead::LoopCuspReach,
-                Margin::of(g.past_ends),
-                band,
-            ) == Ok(Sign::Positive)
+            decide(SphereFaceRead::LoopCuspReach, Margin::of(g.past_ends), band)
+                == Ok(Sign::Positive)
         };
         let number = match (reads(&ab), reads(&ba)) {
             (true, true) => ab.gap.min(ba.gap),
@@ -7519,18 +7521,21 @@ fn torus_meridian_orient<T: Decide>(
         .as_ref(),
     );
     let reach = meridian.lever_from(center);
-    let aim = UnitVec3::levered(axis, MeridianRead::TorusAxis, band, reach).map_err(|e| match e {
-        LeveredUnitError::Direction(e) => {
-            torus_frame_refused(e, MeridianRead::TorusAxis.key(), "torus axis length not measurable")
-        }
-        LeveredUnitError::Arm(Some(cause)) => PropsError::Escalated {
-            cause,
-            check: PropsCheck::Inventory,
-        },
-        LeveredUnitError::Arm(None) => PropsError::Defect {
-            what: UnitDirection::Arm.key(),
-        },
-    })?;
+    let aim =
+        UnitVec3::levered(axis, MeridianRead::TorusAxis, band, reach).map_err(|e| match e {
+            LeveredUnitError::Direction(e) => torus_frame_refused(
+                e,
+                MeridianRead::TorusAxis.key(),
+                "torus axis length not measurable",
+            ),
+            LeveredUnitError::Arm(Some(cause)) => PropsError::Escalated {
+                cause,
+                check: PropsCheck::Inventory,
+            },
+            LeveredUnitError::Arm(None) => PropsError::Defect {
+                what: UnitDirection::Arm.key(),
+            },
+        })?;
     let frame = RigidMotion::from_aim_and_reference(
         center,
         aim,
@@ -7961,12 +7966,8 @@ mod ruling_scale_rows {
                 );
                 match (generator, &read) {
                     (true, Ok(())) => {}
-                    (
-                        false,
-                        Err(PropsError::NotIsoRectangle {
-                            what,
-                        }),
-                    ) if *what == MeridianRead::Generator.key() => {}
+                    (false, Err(PropsError::NotIsoRectangle { what }))
+                        if *what == MeridianRead::Generator.key() => {}
                     _ => panic!("shift {shift:e}, dir ×{k}: {read:?}"),
                 }
             }

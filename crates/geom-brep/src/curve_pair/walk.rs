@@ -301,7 +301,12 @@ impl<T: Decide> Piece<T> {
 
 /// Whether a walk decision definitely came out `sign`; an escalation
 /// keeps the piece open.
-fn surely<N: geom_core::decision::Names, T: Decide>(name: N, margin: T, band: Band, sign: Sign) -> bool {
+fn surely<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    margin: T,
+    band: Band,
+    sign: Sign,
+) -> bool {
     matches!(decide(name, Margin::of(margin), band), Ok(read) if read == sign)
 }
 
@@ -331,7 +336,12 @@ fn step_taken<T: Decide>(moved: T, slack: T) -> bool {
 /// Whether a piece of reach `reach` is small enough to stop at, decided on
 /// `row`: within the floor, or within the band where there is no finite
 /// floor.
-fn stops<N: geom_core::decision::Names, T: Decide>(row: N, reach: T, floor: Option<T>, band: Band) -> bool {
+fn stops<N: geom_core::decision::Names, T: Decide>(
+    row: N,
+    reach: T,
+    floor: Option<T>,
+    band: Band,
+) -> bool {
     let within_as = |margin: T| {
         matches!(
             decide(row, Margin::of(margin), band),
@@ -816,7 +826,6 @@ fn one_spline_over<T: Decide>(
     Ok(true)
 }
 
-
 /// Whether two carriers are splines on one basis: one degree, equal knots
 /// and equal weights, read exactly.
 fn one_basis<T: Decide>(a: &Curve3<T>, b: &Curve3<T>) -> bool {
@@ -1101,7 +1110,10 @@ fn return_in<T: geom::StoresFoot>(
         let kept = super::Hit::End(keep);
         let point = carrier.eval(part.at(kept));
         let chord = Margin::norm3(point - q);
-        if decide(SpanRead::EndChord, chord, band).map_err(geom_core::decision::Escalation::erased)? == Sign::Zero {
+        if decide(SpanRead::EndChord, chord, band)
+            .map_err(geom_core::decision::Escalation::erased)?
+            == Sign::Zero
+        {
             return Ok(Meeting {
                 point,
                 on_a: kept,
@@ -1110,7 +1122,8 @@ fn return_in<T: geom::StoresFoot>(
         }
     }
     let foot = carrier.foot_within(q, run.ends, run.first, band);
-    let gap = decide_reported(PairWalkRead::PairGap, Margin::of(foot.gap()), band).map_err(geom_core::decision::Escalation::erased)?;
+    let gap = decide_reported(PairWalkRead::PairGap, Margin::of(foot.gap()), band)
+        .map_err(geom_core::decision::Escalation::erased)?;
     if gap.sign == Sign::Zero {
         // The carrier's own certificate names the parameter: this foot where
         // it was admitted, and where not a foot it found from another place,
@@ -1131,13 +1144,11 @@ fn return_in<T: geom::StoresFoot>(
     }
     let floor = run.floors.iter().copied().reduce(T::min);
     let floor = floor.unwrap_or_else(|| unreachable!("a run holds the piece that began it"));
-    let floor = decide_reported(PairWalkRead::FootClear, Margin::of(floor), band).map_err(geom_core::decision::Escalation::erased)?;
-    Err(MeetFault::Escalated(straddle(
-        PairWalkRead::Return,
-        floor,
-        gap,
-        band,
-    ).erased()))
+    let floor = decide_reported(PairWalkRead::FootClear, Margin::of(floor), band)
+        .map_err(geom_core::decision::Escalation::erased)?;
+    Err(MeetFault::Escalated(
+        straddle(PairWalkRead::Return, floor, gap, band).erased(),
+    ))
 }
 
 /// **The meetings of `a` and `b` by the walk** (module docs).

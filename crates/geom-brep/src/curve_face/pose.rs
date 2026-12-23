@@ -1809,12 +1809,8 @@ pub(super) fn line_cone_read<T: Decide>(
         unreachable!("a line's reach from a point is read off its own cover")
     };
     let lead = || {
-        decide(
-            EdgeFacePose::ConeLead,
-            Margin::levered(a2 / dd, run),
-            band,
-        )
-        .map_err(|e| PoseRefusal::in_band(PoseRung::ConeLead)(e.erased()))
+        decide(EdgeFacePose::ConeLead, Margin::levered(a2 / dd, run), band)
+            .map_err(|e| PoseRefusal::in_band(PoseRung::ConeLead)(e.erased()))
     };
     // `Lies` on the run's whole reach through the cone's floor
     // (`EdgeFacePose::ConeOnSurface`), never on the apex's and the
@@ -2732,12 +2728,9 @@ fn torus_parallel<T: Decide>(
         Ok((_, above)) if above.sign == Sign::Zero => {
             Some(zero_band(PoseRung::Contour, height, above, band))
         }
-        Ok((below, above)) => Some(in_band(straddle(
-            EdgeFacePose::TorusPlaneHeight,
-            below,
-            above,
-            band,
-        ).erased())),
+        Ok((below, above)) => Some(in_band(
+            straddle(EdgeFacePose::TorusPlaneHeight, below, above, band).erased(),
+        )),
         Err(diag) => Some(in_band(diag.erased())),
     };
     let residual = EdgeFacePose::ContourResidual.key();
@@ -2754,12 +2747,9 @@ fn torus_parallel<T: Decide>(
             (_, Sign::Zero) => return Err(zero_band(PoseRung::Contour, residual, above, band)),
             // A definite straddle of the extreme's value and its charge.
             (Sign::Negative, Sign::Positive) => {
-                return Err(in_band(straddle(
-                    EdgeFacePose::ContourResidual,
-                    below,
-                    above,
-                    band,
-                ).erased()));
+                return Err(in_band(
+                    straddle(EdgeFacePose::ContourResidual, below, above, band).erased(),
+                ));
             }
         }
         let read = geom_core::k_stats::decide_reported(

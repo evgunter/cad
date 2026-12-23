@@ -112,8 +112,8 @@
 //! PR 9 builds those; consumers here must refuse to construct from
 //! them (the split/boolean lanes do, typed).
 
-pub use conic_arc::ConicArcRead;
 use crate::pair_section::cylinders::CcDecision;
+pub use conic_arc::ConicArcRead;
 use geom::Surface;
 use geom::{Curve3, EllipseInvalid, Frame, SpiricInvalid, SquareFrame, SurfaceKind};
 use geom_core::decision::Escalation;
@@ -1459,7 +1459,8 @@ pub(crate) fn ruled_parallel<T: Decide>(
         SectionPoseRead::PlaneCylinderParallel,
         Margin::levered(frame.c, frame.lever),
         band,
-    ).map_err(Escalation::erased)
+    )
+    .map_err(Escalation::erased)
 }
 
 /// The axis-in-plane lane's answer once the tilt row has read
@@ -1534,7 +1535,10 @@ pub(crate) struct RuledFrame<T: Real> {
 /// which is how the tangent-locus lane refuses a pair the axis row
 /// leaves in band ([`crate::tangent_locus`]).
 /// `SectionPoseRead::PlaneCylinderGap` and its floor row ([`ruled_gap`]).
-pub(crate) const PC_PARALLEL_GAP: [&str; 2] = [SectionPoseRead::PlaneCylinderGap.key(), SectionPoseRead::PlaneCylinderGapFloor.key()];
+pub(crate) const PC_PARALLEL_GAP: [&str; 2] = [
+    SectionPoseRead::PlaneCylinderGap.key(),
+    SectionPoseRead::PlaneCylinderGapFloor.key(),
+];
 
 pub(crate) fn ruled_gap<T: Decide>(
     pc: &PlaneCylinder<T>,
@@ -1803,8 +1807,12 @@ pub fn plane_sphere_section_read<T: Decide>(
     );
     let s = site.offset(c);
     let foot = c - n * s;
-    let gap = decide_reported(SectionPoseRead::PlaneSphereGap, Margin::of(r.get() - s.abs()), band)
-        .map_err(|e| SectionError::Escalated(e.erased()))?;
+    let gap = decide_reported(
+        SectionPoseRead::PlaneSphereGap,
+        Margin::of(r.get() - s.abs()),
+        band,
+    )
+    .map_err(|e| SectionError::Escalated(e.erased()))?;
     let section = match gap.sign {
         Sign::Positive => {
             // Both factors are positive under the gap's verdict, the
@@ -1959,15 +1967,26 @@ pub fn sphere_sphere_section_read<T: Decide>(
     let (r1, r2) = (r1.get(), r2.get());
     let at = geom_core::Circles::new((c2 - c1).norm(), r1, r2).at(c1, c2);
     let pair = at.pair();
-    match decide(SectionPoseRead::SpheresOne, Margin::of(pair.identity()), band)
-        .map_err(|e| SectionError::Escalated(e.erased()))?
+    match decide(
+        SectionPoseRead::SpheresOne,
+        Margin::of(pair.identity()),
+        band,
+    )
+    .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         Sign::Zero | Sign::Negative => Err(SectionError::CoincidentSurfaces),
         Sign::Positive => {
-            let external = decide_reported(SectionPoseRead::SpheresExternal, Margin::of(pair.external()), band)
-                .map_err(|e| SectionError::Escalated(e.erased()))?;
+            let external = decide_reported(
+                SectionPoseRead::SpheresExternal,
+                Margin::of(pair.external()),
+                band,
+            )
+            .map_err(|e| SectionError::Escalated(e.erased()))?;
             match external.sign {
-                Sign::Positive => Ok((SphereSphereSection::Empty, (SectionPoseRead::SpheresExternal.key(), external))),
+                Sign::Positive => Ok((
+                    SphereSphereSection::Empty,
+                    (SectionPoseRead::SpheresExternal.key(), external),
+                )),
                 // Externally tangent: `d = r₁ + r₂ ≥` the definite
                 // identity margin, so the division is safe. The contact
                 // is the degenerate section circle, `c₁ + n̂·a` at
@@ -1980,8 +1999,12 @@ pub fn sphere_sphere_section_read<T: Decide>(
                     (SectionPoseRead::SpheresExternal.key(), external),
                 )),
                 Sign::Negative => {
-                    let internal = decide_reported(SectionPoseRead::SpheresInternal, Margin::of(pair.internal()), band)
-                        .map_err(|e| SectionError::Escalated(e.erased()))?;
+                    let internal = decide_reported(
+                        SectionPoseRead::SpheresInternal,
+                        Margin::of(pair.internal()),
+                        band,
+                    )
+                    .map_err(|e| SectionError::Escalated(e.erased()))?;
                     let row = (SectionPoseRead::SpheresInternal.key(), internal);
                     match internal.sign {
                         Sign::Negative => Ok((SphereSphereSection::Empty, row)),
@@ -2249,7 +2272,8 @@ pub fn cylinder_axes_parallel_reported<T: Decide>(
             reach.lever_between(line1, line2),
         ),
         band,
-    ).map_err(Escalation::erased)
+    )
+    .map_err(Escalation::erased)
 }
 
 /// **How far two near-parallel axes' distance moves across the reach**
@@ -2348,7 +2372,8 @@ pub fn cylinder_axes_coplanar_reported<T: Decide>(
         CcDecision::AxesMeet,
         Margin::of(w.dot(cross) / cross.norm()),
         band,
-    ).map_err(Escalation::erased)
+    )
+    .map_err(Escalation::erased)
 }
 
 /// The feet of `reach` on two axes `oᵢ + s·aᵢ` ([`Reach::foot_on`]),
@@ -2416,7 +2441,10 @@ pub(crate) fn parallel_cylinder_gap_reported<T: Decide>(
     band: Band,
 ) -> Result<(Sign, MarginDiag), Indeterminate> {
     decide_across_reported(
-        [CcDecision::ParallelGap.key(), CcDecision::ParallelGapFloor.key()],
+        [
+            CcDecision::ParallelGap.key(),
+            CcDecision::ParallelGapFloor.key(),
+        ],
         r1 + r2 - d,
         swing,
         band,
@@ -2983,7 +3011,10 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         // plane dips in by more than the band past its offset, and
         // the apex point only where it clears by as much.
         let (verdict, section_margin) = decide_across_reported(
-            [SectionPoseRead::PlaneConeApexSection.key(), SectionPoseRead::PlaneConeApexSectionFloor.key()],
+            [
+                SectionPoseRead::PlaneConeApexSection.key(),
+                SectionPoseRead::PlaneConeApexSectionFloor.key(),
+            ],
             Margin::levered(discr, extent).value(),
             apex_gap,
             band,
@@ -3004,8 +3035,14 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
                     (apex_gap, c),
                 ),
             ),
-            Sign::Zero => (SectionPoseRead::PlaneConeApexTangent.key(), Margin::of(size / steep)),
-            Sign::Negative => (SectionPoseRead::PlaneConeApexPoint.key(), Margin::of(size / discr.abs())),
+            Sign::Zero => (
+                SectionPoseRead::PlaneConeApexTangent.key(),
+                Margin::of(size / steep),
+            ),
+            Sign::Negative => (
+                SectionPoseRead::PlaneConeApexPoint.key(),
+                Margin::of(size / discr.abs()),
+            ),
         };
         if decide_magnitude(name, bound, band).map_err(SectionError::ApexStandOff)?
             == Magnitude::Zero
@@ -3090,8 +3127,12 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         radius: rim_r,
     })
     .map_or(extent, |c| ExtentBall::of_cover(&c).lever().max(extent));
-    match closed_form_shown(SectionPoseRead::PlaneConeNormal, Margin::levered(s, arm), band)
-        .map_err(|e| SectionError::Escalated(e.erased()))?
+    match closed_form_shown(
+        SectionPoseRead::PlaneConeNormal,
+        Margin::levered(s, arm),
+        band,
+    )
+    .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         // The cone's own frame at the circle's centre: held, so nothing
         // is decided or re-squared. The radius `|δ/c|·tan α` is never
@@ -3111,8 +3152,12 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         )),
         false => {
             let tilt = ConeTilt::new(c, s, (sin_a, cos_a), discr);
-            match decide(SectionPoseRead::PlaneConeType, Margin::levered(discr, extent), band)
-                .map_err(|e| SectionError::Escalated(e.erased()))?
+            match decide(
+                SectionPoseRead::PlaneConeType,
+                Margin::levered(discr, extent),
+                band,
+            )
+            .map_err(|e| SectionError::Escalated(e.erased()))?
             {
                 Sign::Negative => {
                     let major = tilt.half_axis(apex_gap.abs());
@@ -3484,7 +3529,11 @@ pub(crate) fn plane_torus_tangent_circle<T: Decide>(
     let (n, a) = (parts.site.normal(), parts.frame.axis());
     let class = ClassRead::Structural;
     if class
-        .shown(SectionPoseRead::PlaneTorusAxisIn, Margin::levered(a.dot(n), extent), band)
+        .shown(
+            SectionPoseRead::PlaneTorusAxisIn,
+            Margin::levered(a.dot(n), extent),
+            band,
+        )
         .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         return Ok(None);
@@ -3583,7 +3632,10 @@ fn plane_torus_read<T: Decide>(
             // by up to the levered tilt, read beside its own gap.
             let d = T::zero() - site.offset(c);
             match decide_across(
-                [SectionPoseRead::PlaneTorusAxisGap.key(), SectionPoseRead::PlaneTorusAxisGapFloor.key()],
+                [
+                    SectionPoseRead::PlaneTorusAxisGap.key(),
+                    SectionPoseRead::PlaneTorusAxisGapFloor.key(),
+                ],
                 d,
                 r * a.dot(n),
                 band,
@@ -3705,7 +3757,10 @@ fn axis_normal_reported<T: Decide>(
     let h = (T::zero() - site.offset(c)) / a.dot(n);
     let center = c + a * h;
     let (cap, margin) = decide_across_reported(
-        [SectionPoseRead::PlaneTorusCap.key(), SectionPoseRead::PlaneTorusCapFloor.key()],
+        [
+            SectionPoseRead::PlaneTorusCap.key(),
+            SectionPoseRead::PlaneTorusCapFloor.key(),
+        ],
         r - h.abs(),
         tilt.value(),
         band,
@@ -3874,8 +3929,12 @@ fn coaxial_cone_sphere<T: Decide>(
         // interval arithmetic it encloses the unit axis.
         dir: UnitVec3::checked(a),
     };
-    match decide(SectionPoseRead::ConeSphereCoaxial, Margin::of(axis.distance(center)), band)
-        .map_err(|e| SectionError::Escalated(e.erased()))?
+    match decide(
+        SectionPoseRead::ConeSphereCoaxial,
+        Margin::of(axis.distance(center)),
+        band,
+    )
+    .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         Sign::Zero => {}
         Sign::Positive | Sign::Negative => {
@@ -3899,13 +3958,19 @@ fn coaxial_cone_sphere<T: Decide>(
     let cos2 = cos_a.powi(2);
     let reach = radius - c.abs() * sin_a;
     Ok(
-        match decide(SectionPoseRead::ConeSphereReach, Margin::of(reach), band).map_err(|e| SectionError::Escalated(e.erased()))? {
+        match decide(SectionPoseRead::ConeSphereReach, Margin::of(reach), band)
+            .map_err(|e| SectionError::Escalated(e.erased()))?
+        {
             Sign::Positive => {
                 let root = (reach * (radius + c.abs() * sin_a)).sqrt() * cos_a;
                 let mut circles = Vec::with_capacity(2);
                 for h in [c * cos2 + root, c * cos2 - root] {
-                    match decide(SectionPoseRead::ConeSphereStation, Margin::of(h.abs()), band)
-                        .map_err(|e| SectionError::Escalated(e.erased()))?
+                    match decide(
+                        SectionPoseRead::ConeSphereStation,
+                        Margin::of(h.abs()),
+                        band,
+                    )
+                    .map_err(|e| SectionError::Escalated(e.erased()))?
                     {
                         Sign::Positive => circles.push(circle(h)?),
                         Sign::Zero | Sign::Negative => {}
@@ -4031,7 +4096,11 @@ fn coaxial_cone_torus<T: Decide>(
         dir: UnitVec3::checked(a),
     };
     let off_axis = [
-        decide(SectionPoseRead::ConeTorusCoaxial, Margin::of(cone_axis.distance(center)), band),
+        decide(
+            SectionPoseRead::ConeTorusCoaxial,
+            Margin::of(cone_axis.distance(center)),
+            band,
+        ),
         decide(
             SectionPoseRead::ConeTorusParallel,
             Margin::levered(a.cross(torus_axis).norm(), below),
@@ -4077,7 +4146,9 @@ fn coaxial_cone_torus<T: Decide>(
             ))
         };
         // question-mark: not-a-search — the reach on each nappe; the section needs both.
-        match decide(SectionPoseRead::ConeTorusReach, Margin::of(reach), band).map_err(|e| SectionError::Escalated(e.erased()))? {
+        match decide(SectionPoseRead::ConeTorusReach, Margin::of(reach), band)
+            .map_err(|e| SectionError::Escalated(e.erased()))?
+        {
             Sign::Positive => {
                 let root = (reach * (r + d)).sqrt();
                 for lambda in [foot + root, foot - root] {
@@ -4324,8 +4395,16 @@ pub fn cone_cylinder_section<T: Decide>(
     let (near, far) = separation_range(cone_axis, cylinder_axis, above.length());
     let swing =
         (far - d).abs().max((d - near).abs()) + big_r.get() * a.cross(b.get()).norm().powi(2);
-    match decide_across([SectionPoseRead::ConeCylinderCoaxial.key(), SectionPoseRead::ConeCylinderCoaxialFloor.key()], d, swing, band)
-        .map_err(SectionError::Escalated)?
+    match decide_across(
+        [
+            SectionPoseRead::ConeCylinderCoaxial.key(),
+            SectionPoseRead::ConeCylinderCoaxialFloor.key(),
+        ],
+        d,
+        swing,
+        band,
+    )
+    .map_err(SectionError::Escalated)?
     {
         Sign::Zero => {
             // Coaxial. On the cone `S(u, v) = apex + a·(v·cos α) +
@@ -4729,7 +4808,8 @@ mod frame_seam_rows {
             Lever::curvature_radius(lever),
             band(),
         )
-        .map(|v| [v.x, v.y, v.z]).map_err(geom_core::decision::Escalation::erased)
+        .map(|v| [v.x, v.y, v.z])
+        .map_err(geom_core::decision::Escalation::erased)
     }
 
     /// A unit section axis in the chart's `xy` plane whose `|n̂ × û|` is

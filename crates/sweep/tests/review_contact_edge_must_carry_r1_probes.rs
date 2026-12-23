@@ -76,7 +76,11 @@ fn contact_in_band_margin(result: Result<Filleted<f64>, BlendRefusal>, what: &st
                     error_at = error.render(geom_brep::recourse::Reading::Build)
                 );
             };
-            assert_eq!(source.predicate, Some(geom_brep::WedgeRead::SecondOrder.key()), "{what}");
+            assert_eq!(
+                source.predicate,
+                Some(geom_brep::WedgeRead::SecondOrder.key()),
+                "{what}"
+            );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {
                 panic!("{what}: the deciding station's margin is a value, got {source:?}");
             };
@@ -447,8 +451,11 @@ fn r1_the_die_spends_the_rules_stations_once_per_contact_edge_beside_the_certifi
         .count();
     let contact = intrinsic_edges(&out.body);
     assert_eq!(contact, 48, "the die's 24 trimlines and 24 corner arcs");
-    let finish =
-        crate::contact_edge_must_carry::finish_spend(&out.body, geom_brep::WedgeRead::SecondOrder.key(), tol());
+    let finish = crate::contact_edge_must_carry::finish_spend(
+        &out.body,
+        geom_brep::WedgeRead::SecondOrder.key(),
+        tol(),
+    );
     assert_eq!(
         finish,
         contact * 2 * interior,

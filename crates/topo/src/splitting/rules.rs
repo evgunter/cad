@@ -1113,7 +1113,11 @@ mod tests {
         else {
             panic!("{label}: {e:?}");
         };
-        assert_eq!(diag.predicate, Some(geom_brep::EntersRead::Enters.key()), "{label}");
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::EntersRead::Enters.key()),
+            "{label}"
+        );
         assert_eq!(
             diag.margin.rejected_sign(),
             Some(Sign::Zero),

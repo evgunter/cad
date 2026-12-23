@@ -3,8 +3,8 @@
 //! configurations whose locus is closed-form. Every numeric decision is
 //! a named row through `dihedral::decide`.
 
-use crate::pair_section::cylinders::CcDecision;
 use crate::intersect::SectionPoseRead;
+use crate::pair_section::cylinders::CcDecision;
 use geom::Surface;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, UnitVec3, Vec3,
@@ -536,7 +536,9 @@ fn cylinders_locus<T: Decide>(
             // LARGER radius from the larger axis. With coaxial axes
             // (dist in the zero band AND radii in the zero band) the
             // locus direction is ill-posed — refuse typed.
-            match decide(LocusRead::Side, Margin::of(dist), band).map_err(|e| escalate(e.erased()))? {
+            match decide(LocusRead::Side, Margin::of(dist), band)
+                .map_err(|e| escalate(e.erased()))?
+            {
                 Sign::Positive => {}
                 _ => {
                     return Err(TangentLocusError::Unsupported {
@@ -747,13 +749,9 @@ impl<T: Decide> Section<T> {
             .find_map(|(i, extent)| {
                 let (lo, hi) = extent?;
                 let s = (lo - self.at).max(self.at - hi);
-                decide_reported(
-                    LocusRead::FaceClear,
-                    Margin::of(self.clearance(i, s)),
-                    band,
-                )
-                .ok()
-                .filter(|decided| decided.sign == Sign::Positive)
+                decide_reported(LocusRead::FaceClear, Margin::of(self.clearance(i, s)), band)
+                    .ok()
+                    .filter(|decided| decided.sign == Sign::Positive)
             })
     }
 }
@@ -1153,7 +1151,10 @@ mod tests {
         }
         match tangent_locus(&plane, &cyl(1.0), ten, band) {
             Err(TangentLocusError::Escalated(d)) => {
-                assert_eq!(d.predicate, Some(SectionPoseRead::PlaneCylinderParallel.key()));
+                assert_eq!(
+                    d.predicate,
+                    Some(SectionPoseRead::PlaneCylinderParallel.key())
+                );
             }
             other => panic!("at the tangent height the tilt escalates: {other:?}"),
         }
@@ -1271,7 +1272,11 @@ mod tests {
         ] {
             match read {
                 Err(TangentLocusError::Escalated(d)) => {
-                    assert_eq!(d.predicate, Some(SectionPoseRead::PlaneCylinderGap.key()), "{why}");
+                    assert_eq!(
+                        d.predicate,
+                        Some(SectionPoseRead::PlaneCylinderGap.key()),
+                        "{why}"
+                    );
                 }
                 other => panic!("{why}: the gap row escalates: {other:?}"),
             }
@@ -1305,7 +1310,11 @@ mod tests {
             }
         };
         for (other, gap_row, why) in [
-            (along(2.0 + g, 1.0), CcDecision::ParallelGap.key(), "outside"),
+            (
+                along(2.0 + g, 1.0),
+                CcDecision::ParallelGap.key(),
+                "outside",
+            ),
             (along(0.8 - g, 0.2), LocusRead::InternalGap.key(), "inside"),
         ] {
             let first = along(0.0, 1.0);

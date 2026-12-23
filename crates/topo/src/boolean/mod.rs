@@ -370,34 +370,149 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     if predicate == geom_brep::CarrierEqRead::CylAxisParallel.key() {
         return Some(refusal_routes::CYLINDER_AXES_PARALLEL);
     }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::ContactRead as R;
+        return Some(match read {
+            // The one reading of how an edge's faces meet along all of it.
+            R::Crossing => "whether an edge's faces cross one way along all of the edge",
+            R::Touch => "whether an edge's faces touch along all of the edge",
+            R::RulingApex => {
+                "which side of a cone's apex an end of a straight edge on the cone lies"
+            }
+            R::Meridian => "whether a curved edge on a spindle face is one of its meridians",
+            R::TouchStraddle => {
+                "whether an edge's faces touch along all of the edge at every reach of it"
+            }
+            R::EndOrder => {
+                "whether an edge's faces part one way from an end of the edge where they meet flush"
+            }
+            R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
+            _ => return None,
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::WedgeWalkRead as R;
+        return Some(match read {
+            R::ContactStations => {
+                "whether an edge's faces meet along all of it as they meet where it is read"
+            }
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::SessionBoxRead as R;
+        return Some(match read {
+            R::Reach => "whether a body lies inside the session box",
+            R::Point => "whether a point of a body lies past the session box",
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::EdgeFacePose as R;
+        return Some(match read {
+            R::PlaneOffset | R::PlaneParallel => Coincide::EdgeOnPlane.subject(),
+            // A straight edge's pose rung against a plane or a cylinder wall:
+            // whether it runs along the plane, or along the wall's axis, and at
+            // what offset.
+            R::AxisParallel | R::AxisOffset => {
+                "whether a straight edge of one solid runs along a face of the other, flat or a \
+             cylinder wall's axis"
+            }
+            _ => return None,
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::WallRead as R;
+        return Some(match read {
+            // Where an edge leaving a shared vertex goes past it against a face
+            // of the other solid (`curve_face::carrier_distance::departure`), and
+            // which way the face's carrier faces there.
+            R::Departure => Coincide::SectorSide.subject(),
+            R::Kind => Coincide::Sectors.subject(),
+            _ => return None,
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::PlaneEqRead as R;
+        return Some(match read {
+            R::Parallel => PlaneRung::Parallel.subject(),
+            R::Orient => PlaneRung::Orientation.subject(),
+            _ => return None,
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::CrossRead as R;
+        return Some(match read {
+            R::Order | R::Apart => CrossingDecision::Order.subject(),
+            R::EndReach => CrossingDecision::OnEdge.subject(),
+            _ => return None,
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::SplineFaceRead as R;
+        return Some(match read {
+            R::RootsApart => CrossingDecision::Order.subject(),
+            R::RootAtEnd => CrossingDecision::OnEdge.subject(),
+            R::RootOn => "whether a meeting found on a spline face lies on it",
+            _ => return None,
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::CompositeRead as R;
+        return Some(match read {
+            R::EndStretch | R::RootAtCrease => CrossingDecision::OnEdge.subject(),
+            R::RootOn => "whether a crossing found along a spline edge lies on the face",
+            _ => return None,
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::LiftRead as R;
+        return Some(match read {
+            // The storing door's dual side (`geom_brep::curve_face::store`).
+            R::Slope => {
+                "whether a searched crossing's curve leaves the face's carrier at a slope \
+             its tangent can be lifted through"
+            }
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::SpanRead as R;
+        return Some(match read {
+            // `geom_brep::curve_pair`'s span half of the point-on-span reading,
+            // which the on-carrier crossing and the boundary pass read
+            // (`geom::CarrierRead` is its carrier half, above).
+            // A searched crossing's chord to its edge's end, read for every
+            // candidate within its reach (`geom_brep::curve_face::Along`).
+            R::EndChord | R::EndSide | R::EndStraddle => CrossingDecision::OnEdge.subject(),
+            _ => return None,
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::EndRunRead as R;
+        return Some(match read {
+            // The end rule's run, read on the face's carrier
+            // (`geom_brep::curve_face::carrier_distance::run_within`): whether
+            // a crossing is its edge's end's.
+            R::Run | R::At | R::OffAxis | R::Plane => CrossingDecision::OnEdge.subject(),
+            _ => return None,
+        });
+    }
+    if geom_brep::EdgePairPose::of_key(predicate).is_some() {
+        return Some("how two edges' carriers meet");
+    }
+    if geom_brep::PolishRead::of_key(predicate).is_some() {
+        return Some("how two edges' carriers meet");
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::MeetRead as R;
+        return Some(match read {
+            R::Same | R::Stretch => "how two edges' carriers meet",
+            _ => return None,
+        });
+    }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
         // Tier 3's tied vertex, which every door's finish reads.
         "tied_vertex_ray" => "whether two edges leave a vertex along one direction",
         "tied_vertex_sense" => "whether two edges along one line leave a vertex the same way",
-        // The one reading of how an edge's faces meet along all of it.
-        "contact_crossing" => {
-            "whether an edge's faces cross one way along all of the edge"
-        }
-        "contact_touch" => "whether an edge's faces touch along all of the edge",
-        "contact_ruling_apex" => {
-            "which side of a cone's apex an end of a straight edge on the cone lies"
-        }
-        "contact_meridian" => {
-            "whether a curved edge on a spindle face is one of its meridians"
-        }
-        "contact_touch_straddle" => {
-            "whether an edge's faces touch along all of the edge at every reach of it"
-        }
-        "contact_end_order" => {
-            "whether an edge's faces part one way from an end of the edge where they meet flush"
-        }
-        "wedge_contact_stations" => {
-            "whether an edge's faces meet along all of it as they meet where it is read"
-        }
-        "contact_row_on_plane" => {
-            "whether a spline face's edge lies on the plane it meets"
-        }
         crate::side_reader::SIDE => "which side of a selection of faces lies outside every face",
         "bool_overlap_cut_order" => "where along an edge its meetings with a face's boundary lie",
         "bool_overlap_senses" => "whether two faces on one carrier face one way",
@@ -419,32 +534,14 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             "whether a face of the other solid is tangent at a vertex to a face its plane cuts there"
         }
         crate::euler::VERTICES_JOIN => "whether two stored points are one point",
-        "session_box_reach" => "whether a body lies inside the session box",
-        "session_box_point" => {
-            "whether a point of a body lies past the session box"
-        }
         "bool_held_carrier_datum" => {
             "whether a face lies on the carrier of a face its pierce point's vertex bounds"
         }
-        "curve_face_pose_plane_offset" | "curve_face_pose_plane_parallel" => {
-            Coincide::EdgeOnPlane.subject()
-        }
-        // A straight edge's pose rung against a plane or a cylinder wall:
-        // whether it runs along the plane, or along the wall's axis, and at
-        // what offset.
-        "curve_face_pose_axis_parallel" | "curve_face_pose_axis_offset" => {
-            "whether a straight edge of one solid runs along a face of the other, flat or a \
-             cylinder wall's axis"
-        }
         slit::RIDER_ON_CURVED => Coincide::EdgeOnCurvedFace.subject(),
-        // Where an edge leaving a shared vertex goes past it against a face
-        // of the other solid (`curve_face::carrier_distance::departure`), and
-        // which way the face's carrier faces there.
-        "curve_face_departure" | "bool_departure_sense" => Coincide::SectorSide.subject(),
+        "bool_departure_sense" => Coincide::SectorSide.subject(),
         "bool_sector_within"
         | "bool_sector_wall"
         | "bool_cut_on_ray"
-        | "curve_face_wall_kind"
         | "bool_divider_section"
         | "bool_moved_ray"
         | "bool_fan_side"
@@ -488,7 +585,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "pm_census_ve_curved_sweep_end" => {
             "whether a vertex of the body lies at an end of a curved edge of it"
         }
-        "pm_census_vf_residual" => "how far a vertex of the body lies off the plane of a face of it",
+        "pm_census_vf_residual" => {
+            "how far a vertex of the body lies off the plane of a face of it"
+        }
         "pm_census_ef_residual" => {
             "how far an end of an edge of the body lies off the plane of a face of it"
         }
@@ -506,9 +605,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         }
         "pm_census_span_gap" => "whether two cuts along an edge of the body lie apart",
         "pm_census_arc_cut_order" => "the order of two points along a curved edge",
-        "pm_census_arc_piece" => {
-            "whether a piece of a curved edge between two cuts has any length"
-        }
+        "pm_census_arc_piece" => "whether a piece of a curved edge between two cuts has any length",
         "pm_census_ef_cross_chord" => "whether a boundary edge of a face has any length",
         "pm_census_ef_cross_arc_span" | "pm_census_ef_cross_arc_straddle" => {
             "where an edge of the body crosses an arc bounding a face of it"
@@ -589,8 +686,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "pm_census_wedge_straddle"
         | "pm_census_wedge_bend"
         | "pm_census_wedge_bend_straddle" => BooleanDecision::LineWedges.subject(),
-        "plane_eq_parallel" => PlaneRung::Parallel.subject(),
-        "plane_eq_orient" => PlaneRung::Orientation.subject(),
         crate::query::POSE_UNIT_NORM
         | join::BOOL_GERM_PLANE_NORMAL
         | crate::cover::SPHERE_AXIS
@@ -613,47 +708,11 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             "whether a point stands clear of the locus where a face's carrier has no one \
              nearest point: a cylinder's axis, a sphere's centre, or a cone's apex plane"
         }
-        "curve_face_cross_order" | "curve_face_cross_apart" | "spline_face_roots_apart" => {
-            CrossingDecision::Order.subject()
-        }
-        "spline_composite_end_stretch"
-        | "spline_composite_root_at_crease"
-        | "spline_face_root_at_end" => CrossingDecision::OnEdge.subject(),
-        "spline_composite_root_on" => {
-            "whether a crossing found along a spline edge lies on the face"
-        }
-        "spline_face_root_on" => "whether a meeting found on a spline face lies on it",
         face_reading::RUN_BOX_APART => {
             "whether a face's boundary edge stands clear of the ball that holds a \
              crossing's run to its edge's end"
         }
-        // The storing door's dual side (`geom_brep::curve_face::store`).
-        "curve_face_lift_slope" => {
-            "whether a searched crossing's curve leaves the face's carrier at a slope \
-             its tangent can be lifted through"
-        }
         "bool_point_past_every_reach" => "whether a point stands past every face of the solid",
-        // `geom_brep::curve_pair`'s span half of the point-on-span reading,
-        // which the on-carrier crossing and the boundary pass read
-        // (`geom::CarrierRead` is its carrier half, above).
-        "curve_pair_span_end_chord"
-        | "curve_pair_span_end_side"
-        | "curve_pair_span_end_straddle"
-        // A searched crossing's chord to its edge's end, read for every
-        // candidate within its reach (`geom_brep::curve_face::Along`).
-        | "curve_face_cross_end_reach" => CrossingDecision::OnEdge.subject(),
-        // The end rule's run, read on the face's carrier
-        // (`geom_brep::curve_face::carrier_distance::run_within`): whether
-        // a crossing is its edge's end's.
-        "curve_face_end_run"
-        | "curve_face_end_run_at"
-        | "curve_face_end_run_off_axis"
-        | "curve_face_end_run_plane" => {
-            CrossingDecision::OnEdge.subject()
-        }
-        // Every row of `geom_brep::curve_pair::pose`, by its prefix.
-        p if p.starts_with("curve_pair_pose_") => "how two edges' carriers meet",
-        "curve_pair_meet_same" | "curve_pair_meet_stretch" => "how two edges' carriers meet",
         "bool_face_disc_carrier"
         | "bool_contact_arc_end_vertex"
         | "bool_curved_contain_carrier"
@@ -11434,7 +11493,10 @@ mod tests {
             Err(BooleanError::Escalated {
                 decision: BooleanDecision::Coincidence(Coincide::TangentSide, _),
                 diag,
-            }) => assert_eq!(diag.predicate, Some(geom_brep::EntersRead::SectorOrder2.key())),
+            }) => assert_eq!(
+                diag.predicate,
+                Some(geom_brep::EntersRead::SectorOrder2.key())
+            ),
             other => panic!("at the shared run the side is in band: {other:?}"),
         }
         let own_reach = sectors::SecondArm::<f64>::OwnReach;
@@ -12959,7 +13021,11 @@ mod tests {
         let Err(BooleanError::PoisonedCarrierDatum { diag, .. }) = &poisoned else {
             panic!("the reading is the poisoned datum: {coincidence:?}");
         };
-        assert_eq!(diag.predicate, Some(geom_brep::PlaneEqRead::Offset.key()), "{diag:?}");
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::PlaneEqRead::Offset.key()),
+            "{diag:?}"
+        );
         let text = poisoned
             .expect_err("the poisoned datum")
             .render(geom_brep::recourse::Reading::Build);

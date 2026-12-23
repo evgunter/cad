@@ -229,9 +229,9 @@ fn r2_a_saturated_span_with_the_pole_antipodal_to_its_midpoint() {
         if !matches!(
             &fc,
             Err(PropsError::SphereLoop {
-                what: geom_brep::SphereFaceRead::ArcSpanWinding.key()
-            })
-        ) {
+                what
+            }) if *what == geom_brep::SphereFaceRead::ArcSpanWinding.key())
+        {
             fold_wrong.push((delta, format!("{fc:?}")));
         }
         if k <= 3 {
@@ -349,9 +349,9 @@ fn r2_the_saturated_span_sign_is_a_rounding_residual() {
         if !matches!(
             area,
             Err(PropsError::SphereLoop {
-                what: geom_brep::SphereFaceRead::ArcSpanWinding.key()
-            })
-        ) {
+                what
+            }) if what == geom_brep::SphereFaceRead::ArcSpanWinding.key())
+        {
             answered += 1;
             println!("R2-RESIDUAL delta={delta:.6} f={f:e}: answered {area:?}");
         }

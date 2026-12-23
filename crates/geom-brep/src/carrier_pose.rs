@@ -108,8 +108,7 @@ impl<T: Decide> PlanePair<T> {
     /// poisoned, or decided zero.
     pub fn facing(&self, band: Band) -> Result<MaterialPairing, Indeterminate> {
         let [a, b] = self.outward;
-        crate::dihedral::normals_alignment(PoseRead::PlanesFacing, a, b, self.arm, band)
-?
+        crate::dihedral::normals_alignment(PoseRead::PlanesFacing, a, b, self.arm, band)?
             .pairing()
             .map_err(geom_core::decision::Escalation::erased)
     }
@@ -257,7 +256,11 @@ pub fn directions_parallel<T: Decide>(
     arm: Lever<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    Ok(decide(what.name(), Margin::levered(a.cross(b).norm(), arm), band).map_err(Escalation::erased)? == Sign::Zero)
+    Ok(
+        decide(what.name(), Margin::levered(a.cross(b).norm(), arm), band)
+            .map_err(Escalation::erased)?
+            == Sign::Zero,
+    )
 }
 
 /// **`carrier_pose`** — the pose `first` and `second` stand in: two
@@ -570,7 +573,7 @@ mod tests {
         assert_eq!(
             pose(&floor, &tilted).map(|_| ()),
             Err(CarrierPoseRefusal::NotParallel(
-                PoseRead::PlanesParallel
+                PoseRead::PlanesParallel.key()
             )),
             "tilted past the band"
         );
@@ -684,7 +687,7 @@ mod tests {
             )
             .map(|_| ()),
             Err(CarrierPoseRefusal::NotParallel(
-                PoseRead::AxesParallel
+                PoseRead::AxesParallel.key()
             )),
             "skew rods"
         );

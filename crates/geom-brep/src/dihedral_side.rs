@@ -339,7 +339,10 @@ fn foot_normal<T: Decide>(
         match e.best.map(|best| {
             crate::dihedral::decide_reported(SideRead::Foot, Margin::of(best.distance), band)
         }) {
-            Some(Err(diag)) => SideEscalation::FootUndecided { role, diag: diag.erased() },
+            Some(Err(diag)) => SideEscalation::FootUndecided {
+                role,
+                diag: diag.erased(),
+            },
             _ => SideEscalation::FootInconclusive {
                 role,
                 last_distance: crate::stopped_foot::best_distance(&e),
@@ -557,7 +560,11 @@ pub fn chart_normal_at<T: Decide>(
 
 /// A length the foot lies within: `Some` with its reading where the band
 /// does not decide it positive (zero or in band), `None` past the band.
-fn near_as<N: geom_core::decision::Names, T: Decide>(name: N, distance: T, band: Band) -> Option<CreaseReading> {
+fn near_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    distance: T,
+    band: Band,
+) -> Option<CreaseReading> {
     match crate::dihedral::decide_magnitude_reported(name, Margin::of(distance), band) {
         Ok((Magnitude::Positive, _)) => None,
         Ok((Magnitude::Zero, margin)) => Some(Ok(margin)),
@@ -756,9 +763,11 @@ pub(crate) enum Runs {
 /// on the frame's log as it records any unreadable margin; an unreadable
 /// margin never classifies positive.
 pub(crate) fn unread<N: geom_core::decision::Names>(name: N, band: Band) -> Indeterminate {
-    N::erase(crate::dihedral::decide_positive(name, Margin::of(f64::NAN), band)
-        .err()
-        .unwrap_or_else(|| unreachable!("an unreadable margin never classifies positive")))
+    N::erase(
+        crate::dihedral::decide_positive(name, Margin::of(f64::NAN), band)
+            .err()
+            .unwrap_or_else(|| unreachable!("an unreadable margin never classifies positive")),
+    )
 }
 
 /// `jet`, gated where its normal is defined and well-conditioned: past
@@ -779,12 +788,8 @@ fn conditioned<T: Decide>(
     )
     .map_err(Escalation::erased)?;
     let sine = jet.du.cross(jet.dv).norm() / (jet.du.norm() * jet.dv.norm());
-    crate::dihedral::decide_positive(
-        WedgeChartRead::Conditioning,
-        Margin::of(sine * reach),
-        band,
-    )
-    .map_err(Escalation::erased)?;
+    crate::dihedral::decide_positive(WedgeChartRead::Conditioning, Margin::of(sine * reach), band)
+        .map_err(Escalation::erased)?;
     Ok(jet)
 }
 
@@ -863,7 +868,8 @@ pub(crate) fn chart_station_jets<T: Decide>(
                     SideRead::Crease,
                     Margin::of((on_line(c) - at).norm()),
                     band,
-                ).map_err(Escalation::erased)?;
+                )
+                .map_err(Escalation::erased)?;
             }
         }
         let (c0, c1) = (runs_at[0], runs_at[last]);
@@ -905,7 +911,8 @@ pub(crate) fn chart_station_jets<T: Decide>(
             // question-mark: not-a-search — every crease run the station is not on must lie off it
             // in space, in both chart directions (another sheet escalates); every line is needed,
             // so the first refusal is as good as any.
-            crate::dihedral::decide_positive(SideRead::Crease, Margin::of(far), band).map_err(Escalation::erased)?;
+            crate::dihedral::decide_positive(SideRead::Crease, Margin::of(far), band)
+                .map_err(Escalation::erased)?;
             None
         };
         let (run, c, seam) = match (lines.as_slice(), end) {
@@ -930,7 +937,9 @@ pub(crate) fn chart_station_jets<T: Decide>(
                     Runs::Against => T::from_f64(-1.0),
                     // An end of a chart that does not close there is the
                     // face's one side, whichever side the loop is on.
-                    Runs::Unknown if seam.is_some() && !closed().map_err(Escalation::erased)? => continue,
+                    Runs::Unknown if seam.is_some() && !closed().map_err(Escalation::erased)? => {
+                        continue;
+                    }
                     Runs::Unknown => return Err(unread(WedgeChartRead::LoopSide, band)),
                 };
                 // The loop's left, `(−b, a)` rotated from its direction,
@@ -944,7 +953,8 @@ pub(crate) fn chart_station_jets<T: Decide>(
                     WedgeChartRead::LoopSide,
                     Margin::of(left * other_speed * lever),
                     band,
-                ).map_err(Escalation::erased)?;
+                )
+                .map_err(Escalation::erased)?;
                 let up = (side == geom_core::NonzeroSign::Positive) == sense.same_sense();
                 [up, up]
             }

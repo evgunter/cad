@@ -239,7 +239,8 @@ mod shallow_sweep;
 mod ladder_lane_fuzz;
 
 /// The ladder's rows.
-const LADDER_ROWS: HalfAngleRows<crate::curve_face::conic_quadric::ConicQuadricRead> = crate::rows::CONIC_QUADRIC_LADDER;
+const LADDER_ROWS: HalfAngleRows<crate::curve_face::conic_quadric::ConicQuadricRead> =
+    crate::rows::CONIC_QUADRIC_LADDER;
 
 /// The refusal of a carrier or a surface of a kind the door does not
 /// read.
@@ -510,7 +511,6 @@ fn ladder_frame<T: Decide>(
     }
 }
 
-
 /// The cone's quadric form `F = Q/R` along `conic` (module docs,
 /// "Against a cone").
 pub(super) fn cone_form<T: Decide>(
@@ -572,7 +572,6 @@ fn cone_ladder<T: Decide>(
         ),
     )
 }
-
 
 /// The deflated form about the apex's anomaly `θ_a` (module docs,
 /// "Through the apex"): `G = k + R cos(φ − β)`, as `(k, R, (R cos β,
@@ -687,7 +686,11 @@ fn deflated_roots<T: Decide>(
     // `G`'s own roots: none where `|k| − R` is definite, two where it is
     // definitely negative, a tangency between.
     let depth = k.abs() - r;
-    match decide(ConicQuadricRead::ConeDeflatedDepth, Margin::of(depth - rounding), band) {
+    match decide(
+        ConicQuadricRead::ConeDeflatedDepth,
+        Margin::of(depth - rounding),
+        band,
+    ) {
         Ok(Sign::Positive) => return Ok(CircleRoots::Miss),
         Ok(Sign::Negative) => {}
         Ok(Sign::Zero) | Err(_) => return Err(Unsettled::Tangency),
@@ -764,7 +767,11 @@ fn deflated_roots<T: Decide>(
 /// (`bool_conic_cone_deflated_side`), `None` where its rounding or the
 /// band holds it.
 fn side_past_rounding<T: Decide>(res: Rounded<T>, band: Band) -> Option<Sign> {
-    match decide(ConicQuadricRead::ConeDeflatedSide, Margin::of(res.toward_zero()), band) {
+    match decide(
+        ConicQuadricRead::ConeDeflatedSide,
+        Margin::of(res.toward_zero()),
+        band,
+    ) {
         Ok(sign @ (Sign::Positive | Sign::Negative)) => Some(sign),
         _ => None,
     }
@@ -826,7 +833,11 @@ fn off_the_apex<T: Decide>(
         return Ok(roots);
     };
     for &theta in found.roots() {
-        match decide(ConicQuadricRead::ConeApex, Margin::norm3(conic.point_at(theta) - apex), band) {
+        match decide(
+            ConicQuadricRead::ConeApex,
+            Margin::norm3(conic.point_at(theta) - apex),
+            band,
+        ) {
             Ok(Sign::Positive) => {}
             Ok(Sign::Zero | Sign::Negative) | Err(_) => return Err(Unsettled::AtApex),
         }

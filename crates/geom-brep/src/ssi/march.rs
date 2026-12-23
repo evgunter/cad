@@ -1029,7 +1029,11 @@ mod open_end {
         mode: StepperMode,
         band: Band,
     ) -> Result<(), SsiError> {
-        match decide(crate::ssi::march::MarchRead::BranchOpenEnd, Margin::of(margin), band) {
+        match decide(
+            crate::ssi::march::MarchRead::BranchOpenEnd,
+            Margin::of(margin),
+            band,
+        ) {
             Ok(Sign::Positive) => Ok(()),
             Ok(Sign::Zero) if held => Ok(()),
             Ok(Sign::Zero | Sign::Negative) => Err(SsiError::SeedOffDomain {
@@ -1049,7 +1053,11 @@ mod open_end {
         holds: impl Fn(&[f64; 3]) -> bool,
         band: Band,
     ) -> Result<Option<SlabEnd>, SsiError> {
-        match decide(crate::ssi::march::MarchRead::BranchOpenEnd, Margin::of(margin), band) {
+        match decide(
+            crate::ssi::march::MarchRead::BranchOpenEnd,
+            Margin::of(margin),
+            band,
+        ) {
             Ok(Sign::Positive) => Ok(None),
             Ok(Sign::Zero | Sign::Negative) => {
                 push_boundary(sys, states, inside, next, ctx, holds);

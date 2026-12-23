@@ -697,7 +697,10 @@ fn fixed_sub_epsilon_extent_true_corner_escalates() {
     .unwrap_err();
     assert_eq!(
         (err.rung(), err.diag().predicate),
-        (geom_brep::WedgeRung::Arm, Some(geom_brep::WedgeRead::Arm.key())),
+        (
+            geom_brep::WedgeRung::Arm,
+            Some(geom_brep::WedgeRead::Arm.key())
+        ),
         "zero extent"
     );
 }

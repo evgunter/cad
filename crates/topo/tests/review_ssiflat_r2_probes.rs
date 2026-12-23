@@ -258,7 +258,10 @@ fn the_interval_escalation_carries_an_enclosure() {
     let SsiError::CertificateEscalated { ref cause, .. } = err else {
         panic!("the door must refuse through its escalation arm: {err:?}");
     };
-    assert_eq!(cause.predicate, Some(geom_brep::SectionLimbRead::HullSup.key()));
+    assert_eq!(
+        cause.predicate,
+        Some(geom_brep::SectionLimbRead::HullSup.key())
+    );
     let ErrorTextReading::Enclosure { lo, hi } =
         MarginDiag::diagnostic_f64_for_error_text(cause.margin)
     else {

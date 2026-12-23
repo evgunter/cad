@@ -299,7 +299,10 @@ fn a_right_angled_cone_refuses_the_axis_normal_division() {
     else {
         panic!("the in-band aperture must escalate");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::SectionPoseRead::PlaneConeCos.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::PlaneConeCos.key())
+    );
 }
 
 /// **The apex lane's `sin α` clause, decided on the band.** A cone
@@ -321,7 +324,10 @@ fn a_closed_cone_refuses_the_apex_lane_division() {
     else {
         panic!("the in-band aperture must escalate");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::SectionPoseRead::PlaneConeSin.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::SectionPoseRead::PlaneConeSin.key())
+    );
     // A cone well inside its convention keeps its lanes.
     assert!(matches!(
         plane_cone_section(&through, &cone_z(PI_6), &at_apex(1.0), band()),

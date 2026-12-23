@@ -19,9 +19,7 @@
 
 /// Every registry's roster, by crate.
 fn rosters() -> Vec<(&'static str, &'static [&'static [&'static str]])> {
-    vec![
-        ("topo", topo::rows::ROSTER),
-    ]
+    vec![("topo", topo::rows::ROSTER)]
 }
 
 #[test]

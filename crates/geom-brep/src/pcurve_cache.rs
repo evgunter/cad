@@ -18391,7 +18391,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(SectionLimbRead::HullSupChart.key()),
+            predicate: Some(crate::SectionLimbRead::HullSupChart.key()),
             terminal_sliver: false,
         };
         for margin in [cause.margin, geom_core::MarginDiag::INVALID] {

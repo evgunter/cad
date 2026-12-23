@@ -407,7 +407,9 @@ impl<T: Decide> OpenConicSection<T> {
         // copysign-mint: asked — the seed's side of the centre, signed by δσ and decided after the
         // transfer: a δσ that straddles zero hulls the side and refuses rather than naming a branch
         let side = (self.frame.in_plane(seed).0 - centre) * self.delta_sigma.unit_sign();
-        match decide(ConicArcRead::Branch, Margin::of(side), band).map_err(|e| ConicArcError::Escalated(e.erased()))? {
+        match decide(ConicArcRead::Branch, Margin::of(side), band)
+            .map_err(|e| ConicArcError::Escalated(e.erased()))?
+        {
             Sign::Positive => Ok(self.near()),
             Sign::Negative => Ok(self.far()),
             Sign::Zero => Err(ConicArcError::SeedBetweenBranches),

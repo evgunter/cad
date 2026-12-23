@@ -19,7 +19,6 @@ use super::meet_rows::{ZERO, band, u_for};
 use super::pose::{Pose, pose};
 use super::span::Span;
 
-
 /// A carrier, built at each scalar from its stated data (a direction
 /// is not carried into a box lane, only built there).
 #[derive(Clone, Copy)]

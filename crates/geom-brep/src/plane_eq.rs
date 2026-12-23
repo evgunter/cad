@@ -301,7 +301,8 @@ pub(crate) fn unreadable_norm(norm: Decided, band: Band) -> CarrierEqError {
             norm,
             band,
             geom_core::SizedPass::NonNegative,
-        ).erased(),
+        )
+        .erased(),
     }
 }
 

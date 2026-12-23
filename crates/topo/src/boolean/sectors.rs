@@ -6008,7 +6008,10 @@ mod tests {
                 DeclarationRead::Spent(GlueClass::Tangent)
             )
         );
-        assert_eq!(diag.predicate, Some(geom_brep::EntersRead::SectorOrder2.key()));
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::EntersRead::SectorOrder2.key())
+        );
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -6475,7 +6478,10 @@ mod tests {
         let inband_arm = (b.zero() * b.escalate()).sqrt().sqrt();
         match run(inband_arm) {
             Err(BooleanError::Escalated { diag, .. }) => {
-                assert_eq!(diag.predicate, Some(geom_brep::EntersRead::SectorOrder2.key()));
+                assert_eq!(
+                    diag.predicate,
+                    Some(geom_brep::EntersRead::SectorOrder2.key())
+                );
             }
             other => panic!("an in-band sagitta must escalate: {other:?}"),
         }

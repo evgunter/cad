@@ -74,7 +74,6 @@ geom_core::decisions! {
     }
 }
 
-
 /// **How the plane cuts the torus**, decided over a transverse gap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PtCut {
@@ -385,16 +384,26 @@ impl<T: Decide> PlaneTorusMeridian<T> {
             Ok(d) => Ok(d.sign == Sign::Positive),
             Err(diag) => Err(PtPinch::Undecided(diag.erased())),
         };
-        let near = read(PlaneTorusRead::NearTube, r - (h - s * big_r).abs(), Some(true))?;
-        let far = read(PlaneTorusRead::FarTube, r - (h + s * big_r).abs(), Some(false))?;
+        let near = read(
+            PlaneTorusRead::NearTube,
+            r - (h - s * big_r).abs(),
+            Some(true),
+        )?;
+        let far = read(
+            PlaneTorusRead::FarTube,
+            r - (h + s * big_r).abs(),
+            Some(false),
+        )?;
         Ok(match (near, far) {
             (true, true) => PtCut::AroundAxis,
             (true, false) => PtCut::Null { near: true },
             (false, true) => PtCut::Null { near: false },
-            (false, false) => match read(PlaneTorusRead::BetweenTubes, s * big_r - r - h.abs(), None)? {
-                true => PtCut::AroundTube,
-                false => PtCut::Empty,
-            },
+            (false, false) => {
+                match read(PlaneTorusRead::BetweenTubes, s * big_r - r - h.abs(), None)? {
+                    true => PtCut::AroundTube,
+                    false => PtCut::Empty,
+                }
+            }
         })
     }
 

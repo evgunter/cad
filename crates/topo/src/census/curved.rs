@@ -1794,7 +1794,9 @@ mod tests {
     fn the_census_reads_a_curved_meeting_off_the_log() {
         fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<&'static str> {
             let verdicts = log.recorded().verdicts.iter().map(|v| v.predicate);
-            verdicts.filter(|p| p.starts_with("curve_pair")).collect()
+            verdicts
+                .filter(|p| geom_brep::curve_pair::decided_by_curve_pair(p))
+                .collect()
         }
         fn read<T: geom_core::Decide + crate::props::AtRestPolicy>(tol: Tol) -> Option<bool> {
             let (body, a, b) = two_quarters::<T>(tol);
@@ -1891,7 +1893,7 @@ mod tests {
             .recorded()
             .verdicts
             .iter()
-            .filter(|v| v.predicate.starts_with("curve_pair"));
+            .filter(|v| geom_brep::curve_pair::decided_by_curve_pair(v.predicate));
         assert_eq!(route.count(), 0, "the meeting's route reached the log");
     }
 

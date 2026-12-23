@@ -971,7 +971,10 @@ fn a_parting_at_no_mark_falls_to_the_group_size_rung() {
         (
             "another predicate",
             at(vec![same(), c("bool_point_in_solid_plane")], vec![]),
-            at(vec![same(), c(geom_brep::PlaneEqRead::Parallel.key())], vec![]),
+            at(
+                vec![same(), c(geom_brep::PlaneEqRead::Parallel.key())],
+                vec![],
+            ),
             FirstTurn::Parted(Parting::Step { step: 1 }),
         ),
         (

@@ -110,7 +110,9 @@ geom_core::decisions! {
 }
 
 /// The circle × torus lane's ladder rows.
-const CIRCLE_TORUS_ROWS: crate::half_angle::SubdivisionRows<crate::curve_face::circle_torus::CircleTorusRead> = crate::rows::CIRCLE_TORUS;
+const CIRCLE_TORUS_ROWS: crate::half_angle::SubdivisionRows<
+    crate::curve_face::circle_torus::CircleTorusRead,
+> = crate::rows::CIRCLE_TORUS;
 
 /// The refusal of a carrier or a surface of a kind the door does not
 /// read.
@@ -1307,12 +1309,12 @@ mod tests {
             assert!(
                 matches!(
                     &got,
-                    Ok(Err(_))
-                        | Err(DoorRefusal::Escalated(geom_core::Indeterminate {
-                            predicate: Some(EdgeFacePose::ContourResidual.key()),
-                            ..
-                        },))
-                ),
+                    Ok(Err(_)) | Err(DoorRefusal::Escalated(_))
+                ) && got.as_ref().err().is_none_or(|refused| matches!(
+                        refused,
+                        DoorRefusal::Escalated(diag)
+                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.key())
+                )),
                 "tilt {tilt}: the in-band bump is not two crossings, got {got:?}"
             );
         }
@@ -1534,14 +1536,12 @@ mod tests {
             fixed_band(),
         );
         assert!(
-            matches!(
-                &got,
-                Ok(Err(_))
-                    | Err(DoorRefusal::Escalated(geom_core::Indeterminate {
-                        predicate: Some(EdgeFacePose::ContourResidual.key()),
-                        ..
-                    },))
-            ),
+            matches!(&got, Ok(Err(_)) | Err(DoorRefusal::Escalated(_)))
+                && got.as_ref().err().is_none_or(|refused| matches!(
+                        refused,
+                        DoorRefusal::Escalated(diag)
+                            if diag.predicate == Some(crate::EdgeFacePose::ContourResidual.key())
+                )),
             "the charged bump is inside the band: {got:?}"
         );
     }

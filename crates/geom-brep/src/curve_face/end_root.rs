@@ -484,8 +484,10 @@ impl<T: Decide> Pivot<'_, T> {
                     let (mut lo, mut hi) = (T::zero(), s_w);
                     for _ in 0..HALVINGS {
                         let mid = geom_core::mid_param(lo, hi);
-                        if geom_core::k_stats::prove(EndRootRead::Spread, Margin::sign_of(excess(mid)))
-                            == Ok(Sign::Positive)
+                        if geom_core::k_stats::prove(
+                            EndRootRead::Spread,
+                            Margin::sign_of(excess(mid)),
+                        ) == Ok(Sign::Positive)
                         {
                             hi = mid;
                         } else {
@@ -507,7 +509,6 @@ impl<T: Decide> Pivot<'_, T> {
         Err(EndRootRefusal::Window(in_band))
     }
 }
-
 
 /// **Whether `carrier` is the circle of `radius` about `center` in the
 /// plane normal to the unit `axis`**: a circle whose points a third of a

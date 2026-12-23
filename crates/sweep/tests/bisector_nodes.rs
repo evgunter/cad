@@ -2734,7 +2734,8 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
                     let unmeasured = zero < 1e-11
                         && r.as_ref().is_err_and(|e| {
                             matches!(e, topo::BooleanError::ResultInvalid { .. })
-                                && format!("{e:?}").contains(geom_brep::ChartLoopRead::JunctionClosed.key())
+                                && format!("{e:?}")
+                                    .contains(geom_brep::ChartLoopRead::JunctionClosed.key())
                         });
                     if unmeasured {
                         continue;

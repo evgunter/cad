@@ -296,7 +296,11 @@ fn the_bisector_pose_lists_two_nodes_and_four_arcs() {
         );
         let zero = section.tangency().expect("the node is a Zero tangency");
         assert_eq!(zero.decision.kind(), ZeroKind::Tangency, "{label}");
-        assert_eq!(zero.decision.name(), geom_brep::CcDecision::CrossingNest.key(), "{label}");
+        assert_eq!(
+            zero.decision.name(),
+            geom_brep::CcDecision::CrossingNest.key(),
+            "{label}"
+        );
         let listed = section.counted().expect("counted");
         assert_eq!(listed.len(), 4, "{label}: four arcs");
         for c in listed {
@@ -412,7 +416,8 @@ fn thin_rods_read_crossing_at_the_region_and_refuse_typed() {
     if band().zero() < 1e-10 {
         match geom_brep::pair_section(&a, &b, Some(far_region), None::<geom_core::NoLane>, band()) {
             Err(SectionError::Escalated(diag)) => assert!(
-                diag.predicate.is_some_and(|p| p.starts_with(geom_brep::RulingRead::Cut.key())),
+                diag.predicate
+                    .is_some_and(|p| p.starts_with(geom_brep::RulingRead::Cut.key())),
                 "on the cut: {diag:?}"
             ),
             other => panic!("at ε {:e} the sweep escalates: {other:?}", band().zero()),

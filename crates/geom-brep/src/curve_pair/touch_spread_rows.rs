@@ -17,7 +17,6 @@ use super::meet_rows::{circle, flat_ellipse, line};
 use super::{MeetFault, Meetings, Span, meet};
 use crate::roots::Unsettled;
 
-
 /// A touching pair: its name, the two carriers and spans, and where it
 /// touches.
 type Pair = (
@@ -119,8 +118,12 @@ enum Expect {
 fn held<T: geom_core::Real>(got: &Result<Meetings<T>, MeetFault>, expect: Expect) -> bool {
     match (got, expect) {
         (Ok(m), Expect::One) => m.points.len() == 1,
-        (Err(MeetFault::Escalated(gap)), Expect::Spread) => gap.predicate == Some(EdgePairPose::TouchSpread.key()),
-        (Err(MeetFault::Unsettled(Unsettled::Meter { row })), Expect::Past) => *row == EdgePairPose::TouchSpread.key(),
+        (Err(MeetFault::Escalated(gap)), Expect::Spread) => {
+            gap.predicate == Some(EdgePairPose::TouchSpread.key())
+        }
+        (Err(MeetFault::Unsettled(Unsettled::Meter { row })), Expect::Past) => {
+            *row == EdgePairPose::TouchSpread.key()
+        }
         (Err(MeetFault::Escalated(gap)), Expect::Extreme) => {
             gap.predicate == Some(EdgePairPose::Extreme.key())
         }

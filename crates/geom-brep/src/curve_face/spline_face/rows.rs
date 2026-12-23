@@ -1142,9 +1142,8 @@ fn a_stored_meeting_is_admitted_by_its_check_at_interval() {
         matches!(
             off,
             Err(SplineFaceRefusal::Unsettled(Unsettled::Meter {
-                row: SplineFaceRead::RootOn.key()
-            }))
-        ),
+                row
+            })) if row == SplineFaceRead::RootOn.key()),
         "a candidate whose point reads definitely off the chart refuses by the door's row: {off:?}"
     );
     // Between the band's zero and its escalation: a door deciding

@@ -6,7 +6,6 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use crate::curve_face::carrier_distance::EndRunRead;
 use core::f64::consts::{PI, TAU};
 
 use geom::Curve3;
@@ -298,11 +297,10 @@ fn a_higher_order_contact_escalates_on_kappa() {
                         Err(super::Undecided {
                             why: PoseRefusal::Meter {
                                 rung: PoseRung::Kappa,
-                                row: EndRunRead::Budget.key(),
+                                row,
                             },
                             ..
-                        })
-                    ),
+                        }) if row == crate::EndRunRead::Budget.key()),
                     "{label}: {got:?}"
                 );
             } else {
@@ -907,9 +905,8 @@ fn a_near_tangent_line_trimmed_beside_its_touch_refuses_through_the_pose() {
                 w.why,
                 CrossWhy::Pose(PoseRefusal::Meter {
                     rung: PoseRung::Kappa,
-                    row: EndRunRead::Budget.key(),
-                })
-            )),
+                    row,
+                }) if row == crate::EndRunRead::Budget.key())),
             "refused through the pose, on the run budget, got {:?}",
             refusal.windows
         ),

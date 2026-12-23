@@ -92,8 +92,8 @@
 
 use crate::pcurve_cache::projected::Meters;
 use geom::{NurbsCurve3, Surface};
-use geom_core::decision::Escalation;
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, prove};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
@@ -135,7 +135,6 @@ geom_core::decisions! {
         Posed,
     }
 }
-
 
 /// **The shortest piece cut**, as a share of the span: `2⁻⁴⁰`. A piece
 /// is cut no finer, and one at the floor its readings do not settle
@@ -316,14 +315,20 @@ fn read<T: crate::ScalarLanes>(
             };
             // The monotone verdict is read only where its own pose holds.
             if !posed(slope_lever(&piece, &slope)) {
-                return Err(Unsettled::Meter { row: CompositeRead::Posed.key() }.into());
+                return Err(Unsettled::Meter {
+                    row: CompositeRead::Posed.key(),
+                }
+                .into());
             }
             let shallow = |left: Sign, part: &Piece<T>| -> Result<bool, CompositeRefusal> {
                 // Where `L` itself passes the box, a sign decided past the
                 // band is read on numbers that round past the headroom,
                 // and is not the model's: no pose reads there.
                 if !posed(far) {
-                    return Err(Unsettled::Meter { row: CompositeRead::Posed.key() }.into());
+                    return Err(Unsettled::Meter {
+                        row: CompositeRead::Posed.key(),
+                    }
+                    .into());
                 }
                 Ok(!posed(far * root_lever(part, left, meters, &read)?))
             };
@@ -499,7 +504,10 @@ fn pieces<T: Decide>(
             [g.dot(e[0]), g.dot(e[1]), g.dot(e[2])]
         }),
     );
-    if !matches!(prove(CompositeRead::Divisor, Margin::sign_of(divisor)), Ok(Sign::Positive)) {
+    if !matches!(
+        prove(CompositeRead::Divisor, Margin::sign_of(divisor)),
+        Ok(Sign::Positive)
+    ) {
         return Err(CompositeRefusal::FaceDegenerate(
             "the form's distance divisor is not shown positive",
         ));
@@ -853,7 +861,8 @@ fn closed<T: Decide>(
             prove(CompositeRead::BracketSide, Margin::sign_of(residual(t))).map(Some)
         }
     };
-    let decided = |read: &Result<Option<Sign>, Escalation<CompositeRead>>| matches!(read, Ok(Some(_)));
+    let decided =
+        |read: &Result<Option<Sign>, Escalation<CompositeRead>>| matches!(read, Ok(Some(_)));
     let (mut lo, mut hi) = (lo, hi);
     let (mut l, mut r) = (side(lo), side(hi));
     if shallow {
@@ -880,7 +889,11 @@ fn closed<T: Decide>(
             }
         }
     }
-    let row = if shallow { CompositeRead::BracketBand.key() } else { CompositeRead::BracketSide.key() };
+    let row = if shallow {
+        CompositeRead::BracketBand.key()
+    } else {
+        CompositeRead::BracketSide.key()
+    };
     // The sign at `lo`, and the end a joined bracket keeps.
     let (start, kept) = match (&l, &r) {
         (Ok(Some(a @ Sign::Positive)), Ok(Some(Sign::Negative)))
@@ -1249,7 +1262,10 @@ fn near_end<T: Decide>(
 ) -> Result<Meeting<T>, CompositeRefusal> {
     let end = if at_start { piece.a } else { piece.b };
     let run = || end_run(piece, at_start, read);
-    match prove(CompositeRead::Side, Margin::sign_of(end_value(piece, at_start))) {
+    match prove(
+        CompositeRead::Side,
+        Margin::sign_of(end_value(piece, at_start)),
+    ) {
         Ok(s @ (Sign::Positive | Sign::Negative)) if s != far => {
             let speed = sup_speed(piece).ok_or(Unsettled::Reach)?;
             let shallow = shallow(if at_start { s } else { far }, piece)?;
@@ -1299,9 +1315,9 @@ fn near_end<T: Decide>(
                 // piece's window: band-decided sides cannot show that the
                 // end's own zero holds a change (a joined bracket is
                 // `closed`'s answer where they show one beside it).
-                Err(
-                    refusal @ CompositeRefusal::Unsettled(Unsettled::Meter { row }),
-                ) if row == CompositeRead::BracketBand.key() => {
+                Err(refusal @ CompositeRefusal::Unsettled(Unsettled::Meter { row }))
+                    if row == CompositeRead::BracketBand.key() =>
+                {
                     return match decide(CompositeRead::RootOn, off(end).1, band) {
                         Ok(Sign::Positive | Sign::Negative) => Ok(Meeting::Past),
                         _ => Err(refusal),
@@ -1326,7 +1342,14 @@ fn near_end<T: Decide>(
                 Ok(Sign::Positive | Sign::Negative) | Err(_) => false,
             };
             if is_zero(decide(CompositeRead::RootOn, off(end).1, band).map_err(Escalation::erased))
-                && is_zero(decide(CompositeRead::EndStretch, Margin::of(reach_to_end * speed), band).map_err(Escalation::erased))
+                && is_zero(
+                    decide(
+                        CompositeRead::EndStretch,
+                        Margin::of(reach_to_end * speed),
+                        band,
+                    )
+                    .map_err(Escalation::erased),
+                )
             {
                 // The bracket is closed on the surface's residual, the run
                 // on the form's rows: the end's run holds both. The bracket
@@ -1340,7 +1363,8 @@ fn near_end<T: Decide>(
         Ok(Sign::Zero) => Ok(Meeting::End(end, run(), None)),
         Ok(_) => past_the_end(piece, at_start, far, (off, &run), band),
         Err(_) => {
-            let proved = |v: T| matches!(prove(CompositeRead::Side, Margin::sign_of(v)), Ok(s) if s == far);
+            let proved =
+                |v: T| matches!(prove(CompositeRead::Side, Margin::sign_of(v)), Ok(s) if s == far);
             let until = stretch(piece, at_start, proved);
             let window = if at_start { (end, until) } else { (until, end) };
             match decide(
@@ -1440,7 +1464,10 @@ fn past_the_end<T: Decide>(
             continue;
         }
         // Its far end proved past zero on the other side: it crosses.
-        match prove(CompositeRead::Side, Margin::sign_of(end_value(&beyond, at_start))) {
+        match prove(
+            CompositeRead::Side,
+            Margin::sign_of(end_value(&beyond, at_start)),
+        ) {
             Ok(s @ (Sign::Positive | Sign::Negative)) if s != far => {}
             _ => continue,
         }
@@ -1457,11 +1484,13 @@ fn past_the_end<T: Decide>(
         let inward = sup_speed(piece).ok_or(Unsettled::Reach)?;
         // The meeting's arc: the continuation's root past the end, by its
         // chord bound; the piece holds no crossing inward.
-        return Ok(match decide(CompositeRead::EndStretch, Margin::of(reach * speed), band) {
-            Ok(Sign::Zero) => end_meeting(end, run(), inward, reach * speed),
-            Ok(_) => tangency(),
-            Err(diag) => Meeting::Stretch(run(), MeetFault::Escalated(diag.erased())),
-        });
+        return Ok(
+            match decide(CompositeRead::EndStretch, Margin::of(reach * speed), band) {
+                Ok(Sign::Zero) => end_meeting(end, run(), inward, reach * speed),
+                Ok(_) => tangency(),
+                Err(diag) => Meeting::Stretch(run(), MeetFault::Escalated(diag.erased())),
+            },
+        );
     }
     Ok(tangency())
 }
@@ -1553,9 +1582,12 @@ fn sup_speed<T: Decide>(piece: &Piece<T>) -> Option<T> {
 /// (`CompositeRead::Weight`).
 fn positive<T: Decide>(row: &[T]) -> bool {
     !row.is_empty()
-        && row
-            .iter()
-            .all(|&w| matches!(prove(CompositeRead::Weight, Margin::sign_of(w)), Ok(Sign::Positive)))
+        && row.iter().all(|&w| {
+            matches!(
+                prove(CompositeRead::Weight, Margin::sign_of(w)),
+                Ok(Sign::Positive)
+            )
+        })
 }
 
 /// **How far a near end's stretch runs** along the monotone `piece`
@@ -1652,18 +1684,22 @@ fn settle<T: Decide>(
         let along = Held::Composite(bracket).along();
         let (p, on) = off(t);
         for &crease in &creases {
-            let refusal: CompositeRefusal = match decide(CompositeRead::RootAtCrease, Margin::norm3(p - crease), band)
-            {
-                Ok(Sign::Zero) => Unsettled::Crease.into(),
-                // Apart from the crease at every parameter that reads ON,
-                // or its place against the crease is not read.
-                Ok(_) => match along.decide_every(CompositeRead::RootAtCrease, p - crease, band) {
-                    Ok(EveryCandidate::Apart) => continue,
-                    Ok(EveryCandidate::Within | EveryCandidate::Neither) => Unsettled::Reach.into(),
+            let refusal: CompositeRefusal =
+                match decide(CompositeRead::RootAtCrease, Margin::norm3(p - crease), band) {
+                    Ok(Sign::Zero) => Unsettled::Crease.into(),
+                    // Apart from the crease at every parameter that reads ON,
+                    // or its place against the crease is not read.
+                    Ok(_) => {
+                        match along.decide_every(CompositeRead::RootAtCrease, p - crease, band) {
+                            Ok(EveryCandidate::Apart) => continue,
+                            Ok(EveryCandidate::Within | EveryCandidate::Neither) => {
+                                Unsettled::Reach.into()
+                            }
+                            Err(diag) => CompositeRefusal::Escalated(diag.erased()),
+                        }
+                    }
                     Err(diag) => CompositeRefusal::Escalated(diag.erased()),
-                },
-                Err(diag) => CompositeRefusal::Escalated(diag.erased()),
-            };
+                };
             // An end's meeting at a crease is refused over its run; no row
             // reaches that case, which review PR 9249's census never did.
             walked.push_window((held, refusal.fault()));
@@ -1679,7 +1715,9 @@ fn settle<T: Decide>(
             (Ok(_), true) => {}
             (Ok(_), false) => walked.push_window((
                 held,
-                MeetFault::Unsettled(Unsettled::Meter { row: CompositeRead::RootOn.key() }),
+                MeetFault::Unsettled(Unsettled::Meter {
+                    row: CompositeRead::RootOn.key(),
+                }),
             )),
             // An end's point in the gap: the end's own meeting is
             // undecided, over the run that holds it.

@@ -430,12 +430,15 @@ fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band)
     if !at.value.is_certified() {
         return undecided;
     }
-    let margin =
-        match decide_magnitude_reported(NurbsSectionRead::CriticalValue, Margin::of(at.ceiling), band) {
-            Ok((Magnitude::Zero, margin)) => margin,
-            Ok((Magnitude::Positive, _)) => return Isolated::Past,
-            Err(why) => return Isolated::InBand(at_mid, why.erased()),
-        };
+    let margin = match decide_magnitude_reported(
+        NurbsSectionRead::CriticalValue,
+        Margin::of(at.ceiling),
+        band,
+    ) {
+        Ok((Magnitude::Zero, margin)) => margin,
+        Ok((Magnitude::Positive, _)) => return Isolated::Past,
+        Err(why) => return Isolated::InBand(at_mid, why.erased()),
+    };
     let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
     let kind = if !det.is_certified() {
         return undecided;

@@ -9823,9 +9823,7 @@ pub(crate) fn tier3_local_checks_marked<
                     // other reading in band is the side's.
                     Err(diag) => {
                         let reading = if diag.decided::<geom::CarrierRead>().is_some()
-                            || diag
-                                .predicate
-                                .is_some_and(|p| p.starts_with("curve_pair_span_"))
+                            || diag.decided::<geom_brep::SpanRead>().is_some()
                         {
                             Undecided::Boundary(diag)
                         } else {

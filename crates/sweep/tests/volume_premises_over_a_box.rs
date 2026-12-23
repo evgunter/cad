@@ -455,7 +455,9 @@ fn refusal_of<V: core::fmt::Debug>(read: &Result<V, topo::MassPropsError>) -> (S
         .into_iter()
         .find(|kind| text.contains(kind))
         .unwrap_or("other");
-    let named = text.split('"').find(|part| part.starts_with("props_"));
+    let named = text
+        .split('"')
+        .find(|part| geom_brep::props::decided_by_props(part));
     (kind.into(), named.unwrap_or("none").into())
 }
 
@@ -499,8 +501,16 @@ fn a_false_premise_is_refused_at_every_scalar() {
     // Each premise with its kind over the box at the interval scalar and
     // at the symbolic one, where it is read there.
     for (named, at_interval, at_symbolic) in [
-        (geom_brep::RimRead::Fit.key(), Some("Escalated"), Some("OffSurface")),
-        (geom_brep::CylinderFaceRead::CircleOffAxis.key(), None, Some("OffSurface")),
+        (
+            geom_brep::RimRead::Fit.key(),
+            Some("Escalated"),
+            Some("OffSurface"),
+        ),
+        (
+            geom_brep::CylinderFaceRead::CircleOffAxis.key(),
+            None,
+            Some("OffSurface"),
+        ),
         (geom_brep::MeridianRead::OnSurface.key(), None, None),
     ] {
         let (body, hits) = false_premise::<f64>(named, R, tol);

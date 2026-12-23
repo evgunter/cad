@@ -1695,9 +1695,8 @@ mod line_cone_rows {
             matches!(
                 got,
                 Ok(Err(Unsettled::Meter {
-                    row: LineQuadricRead::ConeRootSlack.key()
-                }))
-            ),
+                    row
+                })) if row == LineQuadricRead::ConeRootSlack.key()),
             "the meter refuses, got {got:?}"
         );
     }
@@ -2030,8 +2029,17 @@ mod door_rows {
             panic!("the torus arm escalates: {got:?}");
         };
         assert!(
-            diag.predicate
-                .is_some_and(|p| p.starts_with("line_quadric_torus_")),
+            matches!(
+                diag.decided(),
+                Some(
+                    LineQuadricRead::TorusDisc
+                        | LineQuadricRead::TorusShape
+                        | LineQuadricRead::TorusDepth
+                        | LineQuadricRead::TorusOdd
+                        | LineQuadricRead::TorusSplit
+                        | LineQuadricRead::TorusSplitLead
+                )
+            ),
             "named by the quartic's rows: {diag:?}"
         );
     }

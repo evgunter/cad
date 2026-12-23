@@ -411,19 +411,25 @@ mod rows {
             (
                 "plane touching",
                 plane(c + k, k),
-                Some(Some(crate::intersect::SectionPoseRead::PlaneSphereGap.key())),
+                Some(Some(
+                    crate::intersect::SectionPoseRead::PlaneSphereGap.key(),
+                )),
             ),
             ("plane clear", plane(c + k * 1.5, k), None),
             ("sphere crossing", sphere(c + k * 1.2, 0.5), Some(None)),
             (
                 "sphere touching outside",
                 sphere(c + k * 1.5, 0.5),
-                Some(Some(crate::intersect::SectionPoseRead::SpheresExternal.key())),
+                Some(Some(
+                    crate::intersect::SectionPoseRead::SpheresExternal.key(),
+                )),
             ),
             (
                 "sphere touching inside",
                 sphere(c + k * 0.5, 0.5),
-                Some(Some(crate::intersect::SectionPoseRead::SpheresInternal.key())),
+                Some(Some(
+                    crate::intersect::SectionPoseRead::SpheresInternal.key(),
+                )),
             ),
             ("sphere clear", sphere(c + k * 3.0, 0.5), None),
             ("sphere nested", sphere(c + k * 0.1, 0.5), None),
@@ -531,7 +537,10 @@ mod rows {
             panic!("{:?}", listed(&s))
         };
         assert!(matches!(line.carrier, ClassCarrier::Unminted(_)));
-        assert_eq!(tangent_row(&s), Some(crate::intersect::SectionPoseRead::PlaneCylinderGap.key()));
+        assert_eq!(
+            tangent_row(&s),
+            Some(crate::intersect::SectionPoseRead::PlaneCylinderGap.key())
+        );
         assert!(matches!(
             read(&tilted, &wall(), None),
             Err(SectionError::NoRegion { .. })
@@ -589,7 +598,10 @@ mod rows {
         let region = ExtentBall::fixture(Point3::origin(), 10.0);
         match read(&leaning, &wall(), Some(region)) {
             Err(SectionError::Escalated(diag)) => {
-                assert_eq!(diag.predicate, Some(crate::intersect::SectionPoseRead::PlaneCylinderParallel.key()));
+                assert_eq!(
+                    diag.predicate,
+                    Some(crate::intersect::SectionPoseRead::PlaneCylinderParallel.key())
+                );
             }
             other => panic!("the tilt reads in band across the region: {other:?}"),
         }

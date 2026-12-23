@@ -3287,6 +3287,7 @@ fn a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency() {
 #[test]
 fn the_curved_stage6_scenes_refuse_at_their_unions() {
     use editor_core::NodeErrorKind::Boolean;
+    use geom_brep::ConicQuadricRead as R;
     use topo::BooleanError as B;
     let refused = |cd: crate::corpus::CorpusDoc, kind: &dyn Fn(&B) -> bool| {
         let ev = run(&cd.doc);
@@ -3299,8 +3300,14 @@ fn the_curved_stage6_scenes_refuse_at_their_unions() {
     refused(crate::corpus::cone_on_sphere::document(), &|e| {
         matches!(e, B::CurvedPierceUnsupported { .. })
             || matches!(e, B::Escalated { diag, .. } | B::CurvedPierceEscalated { diag, .. }
-                if diag.predicate.is_some_and(|p| p.starts_with("conic_quadric_")
-                    && !p.starts_with("conic_quadric_cone_")))
+            if diag.decided::<R>().is_some_and(|read| !matches!(
+                read,
+                R::ConeRootSlack
+                    | R::ConeApex
+                    | R::ConeDeflatedDepth
+                    | R::ConeDeflatedSide
+                    | R::ConeDeflatedClear
+            )))
     });
 }
 

@@ -174,6 +174,28 @@ pub use loop_area::{
     vector_area_reads,
 };
 
+/// Whether `predicate` is decided by a face's mass-properties reading:
+/// a name of a family declared in this module or under it.
+#[must_use]
+pub fn decided_by_props(predicate: &str) -> bool {
+    fn of<D: geom_core::decision::Decision>(predicate: &str) -> bool {
+        D::of_key(predicate).is_some()
+    }
+    [
+        of::<FaceRead>,
+        of::<ChartLoopRead>,
+        of::<RimRead>,
+        of::<MeridianRead>,
+        of::<CylinderFaceRead>,
+        of::<ConeFaceRead>,
+        of::<SphereFaceRead>,
+        of::<TorusFaceRead>,
+        of::<QuadRead>,
+    ]
+    .iter()
+    .any(|decided| decided(predicate))
+}
+
 /// One traversed boundary edge of a face loop: a key-free view of
 /// (carrier, certified `he_plus`-forward parameter interval, traversal
 /// direction within this loop, loop-local endpoint tags). The owning

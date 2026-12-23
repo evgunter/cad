@@ -714,7 +714,10 @@ fn equal_walls_with_meeting_axes_are_one_component_essential_on_both() {
         on_both(witness(&s), &a, &b);
     }
     let thin = cylinder(p(0.0, 0.5, 0.0), Vec3::unit_x(), 0.5);
-    assert_eq!(tangent(&classify(&a, &thin)), geom_brep::CcDecision::CrossingNest.key());
+    assert_eq!(
+        tangent(&classify(&a, &thin)),
+        geom_brep::CcDecision::CrossingNest.key()
+    );
 }
 
 /// **The `|d₁ × d₂|` decision**: two walls whose tilt, levered by the
@@ -726,7 +729,10 @@ fn equal_walls_with_meeting_axes_are_one_component_essential_on_both() {
 fn near_parallel_walls_refuse_as_a_tangency() {
     let a = cylinder(p(0.0, 0.0, 0.0), Vec3::unit_z(), 1.0);
     let b = cylinder(p(1.3, 0.0, 0.0), v(0.0, in_sliver() / LEVER, 1.0), 0.5);
-    assert_eq!(tangent(&classify(&a, &b)), geom_brep::CcDecision::Parallel.key());
+    assert_eq!(
+        tangent(&classify(&a, &b)),
+        geom_brep::CcDecision::Parallel.key()
+    );
 }
 
 /// **A cylinder pair the region cuts is counted, and its cut arcs clear
@@ -948,13 +954,21 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
     let origin = p(0.0, 0.0, 0.0);
     let ball = sphere(origin, 1.0);
     // Sphere × plane.
-    let t = touch_both_ways(&ball, &plane(origin + k, k), geom_brep::SectionPoseRead::PlaneSphereGap.key());
+    let t = touch_both_ways(
+        &ball,
+        &plane(origin + k, k),
+        geom_brep::SectionPoseRead::PlaneSphereGap.key(),
+    );
     assert!(
         (t.at - (origin + k)).norm() < 1e-12,
         "tangent at {:?}",
         t.at
     );
-    let t = touch_both_ways(&ball, &plane(origin + k * (1.0 - push), k), geom_brep::SectionPoseRead::PlaneSphereGap.key());
+    let t = touch_both_ways(
+        &ball,
+        &plane(origin + k * (1.0 - push), k),
+        geom_brep::SectionPoseRead::PlaneSphereGap.key(),
+    );
     let rad = (1.0 - (1.0 - push).powi(2)).sqrt();
     centres(
         "sphere × plane",
@@ -964,8 +978,18 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
     // Sphere × sphere, outside and inside, the ball as F and as the
     // larger or the smaller.
     for (label, r2, d, name) in [
-        ("outside", 0.3, 1.3, geom_brep::SectionPoseRead::SpheresExternal.key()),
-        ("inside", 0.4, 0.6, geom_brep::SectionPoseRead::SpheresInternal.key()),
+        (
+            "outside",
+            0.3,
+            1.3,
+            geom_brep::SectionPoseRead::SpheresExternal.key(),
+        ),
+        (
+            "inside",
+            0.4,
+            0.6,
+            geom_brep::SectionPoseRead::SpheresInternal.key(),
+        ),
     ] {
         let t = touch_both_ways(&ball, &sphere(origin + k * d, r2), name);
         assert!(
@@ -993,13 +1017,21 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
         ("ball deep in a wall", 1.0, 0.02, 0.98),
     ] {
         let wall = cylinder(origin, Vec3::unit_z(), rc);
-        let t = touch_both_ways(&sphere(p(e, 0.0, 0.0), rho), &wall, geom_brep::CsDecision::NearReach.key());
+        let t = touch_both_ways(
+            &sphere(p(e, 0.0, 0.0), rho),
+            &wall,
+            geom_brep::CsDecision::NearReach.key(),
+        );
         assert!(
             (t.at - p(rc, 0.0, 0.0)).norm() < 1e-12,
             "{label}: tangent at {:?}",
             t.at
         );
-        let t = touch_both_ways(&sphere(p(e, 0.0, 0.0), rho + push), &wall, geom_brep::CsDecision::NearReach.key());
+        let t = touch_both_ways(
+            &sphere(p(e, 0.0, 0.0), rho + push),
+            &wall,
+            geom_brep::CsDecision::NearReach.key(),
+        );
         centres(label, &t, &ball_wall_loop(rc, e, rho + push));
     }
     // Skew walls outside one another, square and 5.7° apart.
@@ -1033,12 +1065,21 @@ fn a_touch_is_the_centre_of_every_loop_its_margin_admits() {
 fn pinches_and_undecided_tangencies_are_not_touches() {
     let ball = sphere(p(0.0, 0.0, 0.0), 1.0);
     let pl = plane(p(0.0, 0.0, 1.0 - in_sliver()), Vec3::unit_z());
-    assert_eq!(tangent(&classify(&ball, &pl)), geom_brep::SectionPoseRead::PlaneSphereGap.key());
+    assert_eq!(
+        tangent(&classify(&ball, &pl)),
+        geom_brep::SectionPoseRead::PlaneSphereGap.key()
+    );
     let girdle = cylinder(p(0.5, 0.0, -2.0), Vec3::unit_z(), 0.5);
-    assert_eq!(tangent(&classify(&ball, &girdle)), geom_brep::CsDecision::FarReach.key());
+    assert_eq!(
+        tangent(&classify(&ball, &girdle)),
+        geom_brep::CsDecision::FarReach.key()
+    );
     let fat = cylinder(p(0.0, 0.0, 0.0), Vec3::unit_z(), 1.0);
     let inner = cylinder(p(0.0, 0.8, 0.0), Vec3::unit_x(), 0.2);
-    assert_eq!(tangent(&classify(&fat, &inner)), geom_brep::CcDecision::CrossingNest.key());
+    assert_eq!(
+        tangent(&classify(&fat, &inner)),
+        geom_brep::CcDecision::CrossingNest.key()
+    );
     let same = cylinder(p(0.0, 0.0, 3.0), Vec3::unit_z(), 1.0);
     assert_eq!(tangent(&classify(&fat, &same)), "pair_section_coincident");
     // A ball about a wall's axis touches it all round, and two spheres
@@ -1211,7 +1252,12 @@ fn torus_tangencies_at_an_extreme_are_touches_off_the_outer_half_too() {
     let n = v(s, 0.0, (1.0 - s * s).sqrt());
     let tilted = plane(p(0.0, 0.0, 0.0) + n * (2.0 * s + 0.5), n);
     let rows = [
-        ("tilted plane on the top", tilted, geom_brep::PlaneTorusRead::NearTube.key(), None),
+        (
+            "tilted plane on the top",
+            tilted,
+            geom_brep::PlaneTorusRead::NearTube.key(),
+            None,
+        ),
         (
             "wall in the hole",
             cylinder(p(1.0, 0.0, -1.0), z, 0.5),
@@ -1309,7 +1355,9 @@ fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
         at: p(0.0, 0.0, 1.0),
         apex: false,
     });
-    let tan = Err(Refusal::Tangent(geom_brep::SectionPoseRead::PlaneSphereGap.key()));
+    let tan = Err(Refusal::Tangent(
+        geom_brep::SectionPoseRead::PlaneSphereGap.key(),
+    ));
     let rule = |evented: bool, place: [Option<FaceContainment>; 2]| {
         certify_section_pair(&s, evented, band(), |_| Sheet::Not, |_, _| place)
     };

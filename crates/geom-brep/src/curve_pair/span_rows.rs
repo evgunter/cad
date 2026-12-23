@@ -565,7 +565,7 @@ fn a_point_on_a_circles_axis_is_off_with_no_place_read() {
                 .collect();
             let placed: Vec<&&str> = names
                 .iter()
-                .filter(|n| n.starts_with("curve_pair_span_"))
+                .filter(|n| <super::SpanRead as geom_core::decision::Decision>::of_key(n).is_some())
                 .collect();
             let label = format!("span ({t0}, {t1}), seed {seed}");
             assert!(matches!(got, Ok(None)), "{label}: {got:?}");
@@ -1590,7 +1590,9 @@ fn an_undecided_whole_turn_escalates_with_the_sides_record() {
     );
     assert!(
         log.iter().any(|l| l == "ESC geom_brep::SpanRead::EndSide")
-            || log.iter().any(|l| l == "ESC geom_brep::SpanRead::EndStraddle"),
+            || log
+                .iter()
+                .any(|l| l == "ESC geom_brep::SpanRead::EndStraddle"),
         "the undecided side's record is on the log: {log:?}"
     );
 }

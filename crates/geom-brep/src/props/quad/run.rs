@@ -229,8 +229,12 @@ pub(super) fn classify_len_as<N: geom_core::decision::Names, T: Decide>(
     band: Band,
     check: PropsCheck,
 ) -> Result<Sign, PropsError> {
-    geom_core::k_stats::decide(name, Margin::<T>::bound_of(margin), band)
-        .map_err(|cause| PropsError::Escalated { cause: N::erase(cause), check })
+    geom_core::k_stats::decide(name, Margin::<T>::bound_of(margin), band).map_err(|cause| {
+        PropsError::Escalated {
+            cause: N::erase(cause),
+            check,
+        }
+    })
 }
 
 /// **The face-extent gate**, asked of the enclosure a lane answers an

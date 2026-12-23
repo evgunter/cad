@@ -406,8 +406,13 @@ fn a_face_crossing_the_apex_refuses_by_name() {
         );
         let v = verdicts(&loops);
         assert!(
-            v.contains(&(geom_brep::ConeFaceRead::Nappe.key().to_string(), Sign::Negative))
-                && v.contains(&(geom_brep::ConeFaceRead::Nappe.key().to_string(), Sign::Positive)),
+            v.contains(&(
+                geom_brep::ConeFaceRead::Nappe.key().to_string(),
+                Sign::Negative
+            )) && v.contains(&(
+                geom_brep::ConeFaceRead::Nappe.key().to_string(),
+                Sign::Positive
+            )),
             "the refusal is geom_brep::ConeFaceRead::Nappe's, both ends decided: {v:?}"
         );
     }

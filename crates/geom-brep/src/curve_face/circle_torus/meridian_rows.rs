@@ -30,8 +30,8 @@ test_utils::gated_to![
     "crates/geom-core/src/linalg/",
 ];
 
-use crate::curve_face::pose::EdgeFacePose;
 use super::*;
+use crate::curve_face::pose::EdgeFacePose;
 use geom_core::Tol;
 
 /// A torus as the door reads it, and the frame the oracle reads it in.

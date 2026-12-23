@@ -301,7 +301,11 @@ fn pipe_at_interval(
                     ),
             }),
             Some(band),
-        ) if cause.predicate == Some(geom_brep::SectionLimbRead::HullSup.key()) && within(cause.margin, band) => None,
+        ) if cause.predicate == Some(geom_brep::SectionLimbRead::HullSup.key())
+            && within(cause.margin, band) =>
+        {
+            None
+        }
         (built, pinned) => panic!(
             "frame {o:?} axis {axis:?}, {:?}: pinned to stall on the cylinder, geom_brep::SectionLimbRead::HullSup \
              in {pinned:?}; got {:?}",

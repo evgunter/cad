@@ -327,7 +327,11 @@ fn the_parabola_and_hyperbola_refuse_naming_their_conic() {
         let SplitError::Join(JoinError::Escalated { diag, .. }) = &err else {
             panic!("{k}ε: expected the in-band escalation, got {err:?}");
         };
-        assert_eq!(diag.predicate, Some(geom_brep::SectionPoseRead::PlaneConeType.key()), "{k}ε");
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::SectionPoseRead::PlaneConeType.key()),
+            "{k}ε"
+        );
     }
 }
 

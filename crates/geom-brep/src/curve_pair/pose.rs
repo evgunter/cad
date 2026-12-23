@@ -906,15 +906,15 @@ pub enum PoseRefusal {
 }
 
 /// The predicate rows the pose reads under.
-mod row {
-}
+mod row {}
 
 /// The coplanar conic subdivision's rows.
 const COPLANAR_ROWS: SubdivisionRows<crate::curve_pair::pose::EdgePairPose> = crate::rows::COPLANAR;
 
 /// The coplanar subdivision's touch rows (module docs, "A touch in the
 /// subdivision").
-const COPLANAR_TOUCH: TouchRows<crate::curve_pair::pose::EdgePairPose> = crate::rows::COPLANAR_TOUCH;
+const COPLANAR_TOUCH: TouchRows<crate::curve_pair::pose::EdgePairPose> =
+    crate::rows::COPLANAR_TOUCH;
 
 /// **The pose of `a`'s and `b`'s carriers** (module docs), dispatched
 /// through the table ([`super::method`]).
@@ -1090,7 +1090,9 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
 /// reads zero: carriers the pose read as one curve whose runs read square
 /// to each other, which only a degenerate frame gives.
 fn sense<T: Decide>(cosine: T, lever: Lever<T>, band: Band) -> Result<Sense, MeetFault> {
-    match decide(EdgePairPose::Sense, Margin::levered(cosine, lever), band).map_err(geom_core::decision::Escalation::erased)? {
+    match decide(EdgePairPose::Sense, Margin::levered(cosine, lever), band)
+        .map_err(geom_core::decision::Escalation::erased)?
+    {
         Sign::Positive => Ok(Sense::Same),
         Sign::Negative => Ok(Sense::Opposite),
         Sign::Zero => Err(MeetFault::Unsupported {
@@ -1176,8 +1178,9 @@ impl<T: Decide> Side<'_, T> {
         };
         let (t0, t1) = span.params();
         let short = T::tau() - (t1 - t0).abs() - reach / k.speed_lo();
-        (geom_core::k_stats::prove(EdgePairPose::HeldOnePiece, Margin::of(short)) == Ok(Sign::Positive))
-            .then_some(side)
+        (geom_core::k_stats::prove(EdgePairPose::HeldOnePiece, Margin::of(short))
+            == Ok(Sign::Positive))
+        .then_some(side)
     }
 
     /// The most metres the carrier runs between the parameters `t0` and
@@ -1220,7 +1223,9 @@ impl<T: Decide> Side<'_, T> {
         let whole = (T::pi() * k.speed_hi(), T::pi());
         let half = T::pi() / T::from_f64(2.0);
         let rho = half * radius / k.jet_at(t).1.norm();
-        if geom_core::k_stats::param_order(EdgePairPose::WindowHalf, T::pi(), rho) != Ok(Sign::Positive) {
+        if geom_core::k_stats::param_order(EdgePairPose::WindowHalf, T::pi(), rho)
+            != Ok(Sign::Positive)
+        {
             return whole;
         }
         let (from, to) = (t - rho, t + rho);
@@ -1405,8 +1410,12 @@ impl<T: Decide> Polish<'_, T> {
         if let Some(side) = held_a {
             along = along.held_across(p - q, db, into(da, side));
         }
-        let two_sided =
-            super::polish::bound((EdgePairPose::Basin.key(), Some(self.lever)), along, curvature, (e, span));
+        let two_sided = super::polish::bound(
+            (EdgePairPose::Basin.key(), Some(self.lever)),
+            along,
+            curvature,
+            (e, span),
+        );
         // The walk's fallback (`polish::two_or_one_sided`), differing from
         // the walk's window in three ways: the carriers' own derivatives,
         // a conic's and a line's, which have no crease, so the
@@ -1424,7 +1433,9 @@ impl<T: Decide> Polish<'_, T> {
             )
         };
         let Some(bound) = super::polish::two_or_one_sided(two_sided, one) else {
-            return Err(MeetFault::Unsettled(Unsettled::Meter { row: EdgePairPose::Basin.key() }));
+            return Err(MeetFault::Unsettled(Unsettled::Meter {
+                row: EdgePairPose::Basin.key(),
+            }));
         };
         let bound = WindowBound {
             spans: WindowSpans::Held,
@@ -1529,9 +1540,9 @@ fn route<T: Decide>(
     }
     let offset = decide(EdgePairPose::Offset, Margin::of(offset), band);
     match (offset, offset_is) {
-        (Ok(Sign::Positive | Sign::Negative), _) => {
-            Err(MeetFault::Unsettled(Unsettled::Meter { row: EdgePairPose::Offset.key() }))
-        }
+        (Ok(Sign::Positive | Sign::Negative), _) => Err(MeetFault::Unsettled(Unsettled::Meter {
+            row: EdgePairPose::Offset.key(),
+        })),
         (Ok(Sign::Zero), _) | (Err(_), Offset::Height) => Ok(Route::Level),
         (Err(gap), Offset::Distance) => Err(MeetFault::Escalated(gap.erased())),
     }
@@ -1642,8 +1653,12 @@ fn line_line<T: Decide>(
         // Level where they can meet but apart past the band along a span:
         // a shallow corner, read as the crossing the farther span's tilt
         // decides.
-        Route::Level if definite_as(EdgePairPose::Tilt, Margin::levered(s, arm), band)? => Ok(crossing()),
-        Route::Level => Err(MeetFault::Unsettled(Unsettled::Meter { row: EdgePairPose::Tilt.key() })),
+        Route::Level if definite_as(EdgePairPose::Tilt, Margin::levered(s, arm), band)? => {
+            Ok(crossing())
+        }
+        Route::Level => Err(MeetFault::Unsettled(Unsettled::Meter {
+            row: EdgePairPose::Tilt.key(),
+        })),
     }
 }
 
@@ -1899,7 +1914,8 @@ impl<T: Decide> Slant<T> {
         let width = up - tau * (up / tau).floor();
         let to = from + width;
         let half = T::pi();
-        if geom_core::k_stats::prove(EdgePairPose::LevelArc, Margin::of(half - width)) != Ok(Sign::Positive)
+        if geom_core::k_stats::prove(EdgePairPose::LevelArc, Margin::of(half - width))
+            != Ok(Sign::Positive)
         {
             return Err(MeetFault::Unsettled(Unsettled::Meter {
                 row: EdgePairPose::LevelArc.key(),
@@ -1992,7 +2008,10 @@ fn conic_conic<T: geom::StoresFoot>(
     // The one reading of a conic's height against the other's plane:
     // clear of it all round is apart, whatever the swing reads.
     for h in sides {
-        if matches!(extremes_as(EdgePairPose::PlaneApart, (h.lo, h.hi), band), Ok(true)) {
+        if matches!(
+            extremes_as(EdgePairPose::PlaneApart, (h.lo, h.hi), band),
+            Ok(true)
+        ) {
             return Ok(Pose::Apart);
         }
     }
@@ -2210,7 +2229,11 @@ fn constant_as<N: geom_core::decision::Names, T: Decide>(
 /// # Errors
 ///
 /// An end in the band's gap, or ends that straddle the band.
-fn extremes_as<N: geom_core::decision::Names, T: Decide>(row: N, ends: (T, T), band: Band) -> Result<bool, MeetFault> {
+fn extremes_as<N: geom_core::decision::Names, T: Decide>(
+    row: N,
+    ends: (T, T),
+    band: Band,
+) -> Result<bool, MeetFault> {
     match ends_as(row, ends, band).map_err(N::erase)? {
         TwoEnds::Apart => Ok(true),
         TwoEnds::Lies(_) => Ok(false),
@@ -2682,7 +2705,10 @@ impl<T: Decide> Range<T> {
         Result<Sign, geom_core::Indeterminate>,
     ) {
         let read = |x: T| decide(EdgePairPose::Extreme, Margin::of(x), band);
-        (read(self.lo).map_err(geom_core::decision::Escalation::erased), read(self.hi).map_err(geom_core::decision::Escalation::erased))
+        (
+            read(self.lo).map_err(geom_core::decision::Escalation::erased),
+            read(self.hi).map_err(geom_core::decision::Escalation::erased),
+        )
     }
 
     /// **Its two roots**, `[θ_hi + ψ, θ_hi − ψ]` about its crest: the
@@ -3176,8 +3202,7 @@ mod polish_rows {
         assert!(
             matches!(
                 got,
-                Err(MeetFault::Unsettled(Unsettled::Meter { row: EdgePairPose::Basin.key() }))
-            ),
+                Err(MeetFault::Unsettled(Unsettled::Meter { row })) if row == EdgePairPose::Basin.key()),
             "{got:?}"
         );
     }

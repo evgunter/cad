@@ -217,7 +217,12 @@ pub fn axis_pose<T: Decide>(
             tilt,
             offset: e,
         });
-    match decide_across_reported([TorusPairRead::AxesOffset, TorusPairRead::AxesOffsetFloor], e, swing, band) {
+    match decide_across_reported(
+        [TorusPairRead::AxesOffset, TorusPairRead::AxesOffsetFloor],
+        e,
+        swing,
+        band,
+    ) {
         Ok((Sign::Zero, margin)) => AxisPose::Coaxial {
             slack: e + swing,
             margin,
@@ -637,8 +642,8 @@ impl<T: Decide> SphereTorusPose<T> {
         Some((|| {
             let q = center - ring.center;
             let (perp, s) = square_part(q, ring.axis.get());
-            let coaxial =
-                decide_reported(TorusPairRead::SphereCoaxial, Margin::of(s), band).map_err(|e| undecided_symmetry(e.erased()))?;
+            let coaxial = decide_reported(TorusPairRead::SphereCoaxial, Margin::of(s), band)
+                .map_err(|e| undecided_symmetry(e.erased()))?;
             let h = q.dot(ring.axis.get());
             let (stance, gap) = if coaxial.sign == Sign::Zero {
                 // The centre's distance from every core point as the
@@ -650,7 +655,10 @@ impl<T: Decide> SphereTorusPose<T> {
                 let cut = (d + ring.r() - radius.get()).min(radius.get() - (d - ring.r()).abs());
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let tube = decide_across_reported(
-                    [TorusPairRead::SphereTube.key(), TorusPairRead::SphereTubeFloor.key()],
+                    [
+                        TorusPairRead::SphereTube.key(),
+                        TorusPairRead::SphereTubeFloor.key(),
+                    ],
                     cut,
                     s + rounding_charge(ring.size() + radius.get() + d),
                     band,
@@ -795,8 +803,8 @@ fn sphere_gap<T: Decide>(
     let gap = near.min(far);
     let size = ring.size() + radius + rho + h.abs();
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let read =
-        decide_across_reported(ST_GAP, gap, rounding_charge(size), band).map_err(|e| undecided_gap(e.erased()))?;
+    let read = decide_across_reported(ST_GAP, gap, rounding_charge(size), band)
+        .map_err(|e| undecided_gap(e.erased()))?;
     let side = (near - far).select_le_zero(T::one(), T::zero() - T::one());
     let at = ring.center + perp / rho * (ring.big_r() * side);
     Ok(closed_gap(ST_GAP[0], read, Some(at)))
@@ -946,7 +954,10 @@ impl<T: Decide> CylinderTorusPose<T> {
                 match axis_pose(ring_axis, cylinder_axis, |_| T::zero(), ring.ball(), band) {
                     AxisPose::Coaxial { slack, margin } => {
                         let wall = decide_across_reported(
-                            [TorusPairRead::CoaxialWall.key(), TorusPairRead::CoaxialWallFloor.key()],
+                            [
+                                TorusPairRead::CoaxialWall.key(),
+                                TorusPairRead::CoaxialWallFloor.key(),
+                            ],
                             ring.r() - (radius.get() - ring.big_r()).abs(),
                             slack,
                             band,
@@ -1193,7 +1204,6 @@ pub struct TorusTorusPose<T: Real> {
     gap: TorusGap<T>,
 }
 
-
 impl<T: Decide> TorusTorusPose<T> {
     /// **Decides the pose of two tori**: whether
     /// they are one surface ([`tori_coincide`]); the axis pose of the
@@ -1247,7 +1257,10 @@ impl<T: Decide> TorusTorusPose<T> {
                         r2.r(),
                     );
                     let mut tube = None;
-                    for (row, m) in [(TorusPairRead::TubeReach, tubes.reach()), (TorusPairRead::TubeNest, tubes.internal())] {
+                    for (row, m) in [
+                        (TorusPairRead::TubeReach, tubes.reach()),
+                        (TorusPairRead::TubeNest, tubes.internal()),
+                    ] {
                         let read = decide_across_reported([row, floor_of(row)], m, slack, band)
                             .map_err(|e| undecided_gap(e.erased()))?;
                         match (read.0, tube) {

@@ -76,8 +76,6 @@ geom_core::decisions! {
     }
 }
 
-
-
 /// **The spiric × plane method**: the span's parameters at which `line`
 /// (the pose's `P ∩ Q`, with `across` its unit square to it in `P` and
 /// `sine` the planes' tilt sine) meets its oval, each within half a turn
@@ -141,8 +139,12 @@ fn spiric_roots<T: Decide>(
     // and any point's side of the moved lines is the whole oval's.
     if found.is_empty() {
         let across_line = (span.carrier().eval(mid) - line.origin).dot(across);
-        match decide(SpiricOvalRead::InBand, Margin::of(across_line.abs() - shift), band)
-            .map_err(|e| MeetFault::Escalated(e.erased()))?
+        match decide(
+            SpiricOvalRead::InBand,
+            Margin::of(across_line.abs() - shift),
+            band,
+        )
+        .map_err(|e| MeetFault::Escalated(e.erased()))?
         {
             Sign::Positive => {}
             Sign::Zero | Sign::Negative => return Err(MeetFault::Unsettled(Unsettled::Tangency)),

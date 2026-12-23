@@ -310,7 +310,7 @@ pub enum CertCheck {
     /// the sample point's enclosure. Named when the margin is undefined
     /// because one is not (a point on a cylinder's axis, a sphere's
     /// centre, or an enclosure reaching one). A cone's apex never reaches
-    /// this check: the arm gate refuses there first (`WedgeRead::Arm`).
+    /// this check: the arm gate refuses there first (`crate::WedgeRead::Arm`).
     TangentPlanes,
     /// TangentIntersection: the normal-parallelism defect at an
     /// interior sample — `sin θ` metered at the lever arm `1/κ_rel`
@@ -5267,13 +5267,16 @@ fn gap_orientation<T: Decide>(
             extent,
             band,
         )?;
-        reading.pairing().map_err(Escalation::erased).map(|pairing| {
-            let sign = match pairing {
-                crate::MaterialPairing::Aligned => geom_core::NonzeroSign::Positive,
-                crate::MaterialPairing::Opposed => geom_core::NonzeroSign::Negative,
-            };
-            (sign, reading.decided())
-        })
+        reading
+            .pairing()
+            .map_err(Escalation::erased)
+            .map(|pairing| {
+                let sign = match pairing {
+                    crate::MaterialPairing::Aligned => geom_core::NonzeroSign::Positive,
+                    crate::MaterialPairing::Opposed => geom_core::NonzeroSign::Negative,
+                };
+                (sign, reading.decided())
+            })
     });
     let cause = match oriented {
         Ok(read) => {
@@ -7993,7 +7996,7 @@ mod tests {
             cause: Indeterminate {
                 margin: MarginDiag::INVALID,
                 band: band(),
-                predicate: Some(WedgeRead::Wedge.key()),
+                predicate: Some(crate::WedgeRead::Wedge.key()),
                 terminal_sliver: false,
             },
         };
@@ -11034,7 +11037,7 @@ mod tests {
              forward over a clear length; no tolerance a run admits decides this length",
             "the whole sentence, so a second statement of the floor goes red"
         );
-        for cause in [rejected, in_band] {
+        for cause in [rejected.erased(), in_band] {
             let error = CertifyError::Escalated {
                 check: CertCheck::ParamSpan,
                 sample: 0,
@@ -11654,7 +11657,7 @@ mod tests {
         let undecided = OneArcRefusal::Undecided(Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(SectionLimbRead::TubeOneArc.key()),
+            predicate: Some(crate::SectionLimbRead::TubeOneArc.key()),
             terminal_sliver: false,
         });
         for cause in [
@@ -12043,7 +12046,7 @@ mod tests {
             let cause = Indeterminate {
                 margin: MarginDiag::value(margin),
                 band,
-                predicate: Some(WedgeRead::Arm.key()),
+                predicate: Some(crate::WedgeRead::Arm.key()),
                 terminal_sliver: false,
             };
             let render = |check| {

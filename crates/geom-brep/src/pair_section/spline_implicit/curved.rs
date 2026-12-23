@@ -292,11 +292,8 @@ pub(super) fn hull(
             .iter()
             .fold(0.0_f64, |m, f| m.max(f.lo().abs()).max(f.hi().abs()));
         let ceiling = form.ceiling_metres(reach, box_);
-        decide_magnitude(
-            CurvedPartnerRead::Coincident,
-            Margin::of(ceiling),
-            band,
-        ).map_err(Escalation::erased)
+        decide_magnitude(CurvedPartnerRead::Coincident, Margin::of(ceiling), band)
+            .map_err(Escalation::erased)
     })
 }
 

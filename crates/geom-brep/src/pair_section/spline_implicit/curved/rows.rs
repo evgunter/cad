@@ -9,9 +9,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::ssi::march::MarchRead;
-use crate::ssi::boundary::BoundaryRead;
 use crate::pair_section::spline_implicit::NurbsSectionRead;
+use crate::ssi::boundary::BoundaryRead;
+use crate::ssi::march::MarchRead;
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, Vec3};
@@ -571,9 +571,8 @@ fn a_wall_leaving_a_large_cylinder_in_the_band_is_held_tangent() {
         matches!(
             got,
             Err(SectionError::Pinched {
-                predicate: BoundaryRead::Strip.key()
-            })
-        ),
+                predicate
+            }) if predicate == BoundaryRead::Strip.key()),
         "a wall leaving the cylinder at {theta:e} reads {got:?}"
     );
 }

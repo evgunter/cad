@@ -66,7 +66,7 @@ fn vectors(doc: &ProfileDoc) -> (VerdictVector, VerdictVector) {
 fn props(v: &VerdictVector) -> BTreeMap<&'static str, usize> {
     counts(v)
         .into_iter()
-        .filter(|(name, _)| name.starts_with("props_"))
+        .filter(|(name, _)| geom_brep::props::decided_by_props(name))
         .collect()
 }
 

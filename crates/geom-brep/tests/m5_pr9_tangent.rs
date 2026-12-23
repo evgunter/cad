@@ -274,7 +274,10 @@ fn an_in_band_second_order_margin_escalates_f6() {
         panic!("in-band second order escalates (F6): {err}");
     };
     assert_eq!(check, geom_brep::CertCheck::TangentSecondOrder);
-    assert_eq!(cause.predicate, Some(geom_brep::WedgeRead::SecondOrder.key()));
+    assert_eq!(
+        cause.predicate,
+        Some(geom_brep::WedgeRead::SecondOrder.key())
+    );
 }
 
 #[test]
@@ -1030,7 +1033,8 @@ fn a_definite_second_order_refusal_leaves_the_naming_escalation_off_the_log() {
         recorded
             .verdicts
             .iter()
-            .any(|v| v.predicate == geom_brep::WedgeRead::SecondOrder.key() && v.sign == geom_core::Sign::Zero),
+            .any(|v| v.predicate == geom_brep::WedgeRead::SecondOrder.key()
+                && v.sign == geom_core::Sign::Zero),
         "the definite second-order verdict left the verdict channel: {:?}",
         recorded.verdicts
     );

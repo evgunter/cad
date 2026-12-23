@@ -10,8 +10,8 @@
 //! [`ConicBendRead::Side`] turns them into a side of a plane.
 
 use crate::enters::{EntersMaterial, ReferenceNormal};
-use geom_core::decision::Escalation;
 use geom_core::NonzeroSign;
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Vec3};
 
 geom_core::decisions! {
@@ -262,12 +262,15 @@ pub fn conic_bend_side<T: Decide>(
         ConicBendRead::Bend,
         Margin::of(lift.abs() - residue(l).abs()),
         band,
-    ).map_err(Escalation::erased)?;
+    )
+    .map_err(Escalation::erased)?;
     // The signed lift is the one that just cleared, so its sign is
     // decided wherever the margin was; the arm refuses rather than
     // trusting that.
     Ok(
-        match crate::dihedral::decide_nonzero(ConicBendRead::Side, Margin::of(lift), band).map_err(Escalation::erased)? {
+        match crate::dihedral::decide_nonzero(ConicBendRead::Side, Margin::of(lift), band)
+            .map_err(Escalation::erased)?
+        {
             NonzeroSign::Negative => EntersMaterial::Enters,
             NonzeroSign::Positive => EntersMaterial::Exits,
         },

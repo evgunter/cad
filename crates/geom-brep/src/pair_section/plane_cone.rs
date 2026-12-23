@@ -60,7 +60,6 @@ use crate::intersect::{
     OpenConic, PlaneConeRows, PlaneConeSection, SectionError, SectionPlane, plane_cone_section_read,
 };
 
-
 /// **A plane and a cone, their pose decided across the operation's
 /// region** ([`crate::plane_cone_section`] at [`Reach::Ball`]).
 #[derive(Clone, Debug)]

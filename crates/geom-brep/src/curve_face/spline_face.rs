@@ -178,9 +178,6 @@ pub struct ChartMeeting<T: Real> {
     pub point: Point3<T>,
 }
 
-
-
-
 /// How far past each end of the span that no sector holds the walk reads
 /// the carrier, in escalation lengths at the span's pace (a lower bound
 /// on its mean speed). A meeting at an end is a split point decided ON
@@ -662,7 +659,11 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             e.at.within(x)
                 && solution_reach(e.f, jac, self.speeds).is_some_and(|r| {
                     matches!(
-                        decide(SplineFaceRead::AtTheEnd, Margin::of(Interval::from_bounds(0.0, r)), band),
+                        decide(
+                            SplineFaceRead::AtTheEnd,
+                            Margin::of(Interval::from_bounds(0.0, r)),
+                            band
+                        ),
                         Ok(Sign::Zero)
                     )
                 })

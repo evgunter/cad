@@ -350,7 +350,8 @@ pub(crate) fn the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that
             built = Some(the_tongue_in(5.0 * band(), 1e-2, 0.2, 1.5, pose, mirrored));
         })) {
             assert!(
-                message.contains(geom_brep::NewellRead::PlaneResidual.key()) || message.contains("NotPlanar"),
+                message.contains(geom_brep::NewellRead::PlaneResidual.key())
+                    || message.contains("NotPlanar"),
                 "the tongue {name} at {SCALAR} builds or fails at the Newell plane: {message}"
             );
             unbuilt.push(name);
@@ -585,7 +586,10 @@ fn the_pair_read(
     {
         let named = [
             (geom_brep::WedgeRead::Wedge.key(), Unbuilt::DihedralWedge),
-            (geom_brep::NewellRead::PlaneResidual.key(), Unbuilt::NewellPlaneResidual),
+            (
+                geom_brep::NewellRead::PlaneResidual.key(),
+                Unbuilt::NewellPlaneResidual,
+            ),
             ("SurfaceResidual", Unbuilt::SurfaceResidual),
         ];
         return match named.iter().find(|(name, _)| message.contains(name)) {
@@ -989,7 +993,12 @@ fn the_hinge_is_embedded(
                         !measured
                             && SCALAR == "Interval"
                             && (message.contains(geom_brep::NewellRead::PlaneResidual.key())
-                                || message.contains("carrier_on_surface"))
+                                || [
+                                    geom_brep::CertifyRead::OnSurface1,
+                                    geom_brep::CertifyRead::OnSurface2,
+                                ]
+                                .iter()
+                                .any(|read| message.contains(read.key())))
                     }
                 },
                 "{what}, {name} at {SCALAR}, ε {eps:e}: builds, or fails as pinned \

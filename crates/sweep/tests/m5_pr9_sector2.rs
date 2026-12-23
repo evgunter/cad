@@ -67,7 +67,11 @@ fn the_tangent_graze_resolves_past_first_order() {
     let out = split(&body, &plane, Tol::witness());
     let v = bracket.finish().verdicts;
     // The second-order lane ran, by name (telemetry from birth).
-    for name in [geom_brep::ConicBendRead::Bend.key(), geom_brep::ConicBendRead::Side.key(), "tangent_sector_osculation"] {
+    for name in [
+        geom_brep::ConicBendRead::Bend.key(),
+        geom_brep::ConicBendRead::Side.key(),
+        "tangent_sector_osculation",
+    ] {
         assert!(
             v.iter().any(|x| x.predicate == name),
             "{name} never reached the funnel (recorded: {:?})",
@@ -80,7 +84,8 @@ fn the_tangent_graze_resolves_past_first_order() {
     // (`geom_brep::EntersRead::WallBend`) sends the seam with its material, and the
     // whole cylinder lands Below.
     assert!(
-        v.iter().any(|x| x.predicate == geom_brep::EntersRead::WallBend.key()),
+        v.iter()
+            .any(|x| x.predicate == geom_brep::EntersRead::WallBend.key()),
         "the wall's convexity was never read"
     );
     let r = out.expect("a tangent plane lands a convex body whole on its material's side");

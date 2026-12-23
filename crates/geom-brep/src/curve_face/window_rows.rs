@@ -437,7 +437,8 @@ fn half_cosine() -> crate::half_angle::fixture::TrigPoly<f64> {
     }
 }
 
-const WALK_ROWS: crate::half_angle::SubdivisionRows<crate::ConicQuadricRead> = *crate::rows::CONIC_QUADRIC_LADDER.verify();
+const WALK_ROWS: crate::half_angle::SubdivisionRows<crate::ConicQuadricRead> =
+    *crate::rows::CONIC_QUADRIC_LADDER.verify();
 
 /// **A turn with one refused piece and one decided crossing answers both,
 /// with no fault**: `F = cos θ − ½`, its residual read in the band's gap
@@ -509,7 +510,7 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         error: 1e-6,
     };
     let meter = crate::half_angle::RootSlack {
-        row: "half_angle_guard_root_slack",
+        row: crate::ConicQuadricRead::ConeRootSlack,
         residual: &rounded,
         f_per_metre_hi: 1.0,
     };

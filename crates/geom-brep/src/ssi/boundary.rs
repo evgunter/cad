@@ -827,8 +827,7 @@ impl<P: Partner> Pass<'_, P> {
         }
         if zero && covered {
             let margin = Margin::of(apart);
-            if let Some(verdict) = band_verdict(BoundaryRead::SideCoincidence, margin, self.band)
-            {
+            if let Some(verdict) = band_verdict(BoundaryRead::SideCoincidence, margin, self.band) {
                 // Every rung's cover distance read past ε, so none decides
                 // Zero; a `Refused` verdict here is the decision and the
                 // cover disagreeing, a defect, still refused typed.

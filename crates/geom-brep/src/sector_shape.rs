@@ -508,7 +508,10 @@ pub fn sector_shape<T: Decide>(
             let rung = SectorRung::Straight { full_circle };
             let straight = arm
                 .decide(
-                    (SectorRead::Straight.key(), SectorRead::StraightStraddle.key()),
+                    (
+                        SectorRead::Straight.key(),
+                        SectorRead::StraightStraddle.key(),
+                    ),
                     |l| Margin::levered(a.dot(b), l),
                     band,
                 )
@@ -518,12 +521,10 @@ pub fn sector_shape<T: Decide>(
             // two distinct edges only θ ≈ π (a negative `cos θ`) is a
             // corner; a spike has no interior direction to guess.
             if !full_circle && straight.sign != Sign::Negative {
-                return Err(refused(rung)(gate_rejection(
-                    SectorRead::Straight,
-                    straight,
-                    band,
-                    SizedPass::Negative,
-                ).erased()));
+                return Err(refused(rung)(
+                    gate_rejection(SectorRead::Straight, straight, band, SizedPass::Negative)
+                        .erased(),
+                ));
             }
             // 90° into the interior, valid throughout the band.
             Some(UnitVec3::squared(n.cross(b)))
@@ -559,12 +560,9 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     if decided.sign == Sign::Positive {
         Ok(())
     } else {
-        Err(refused(SectorRung::Arm)(gate_rejection(
-            SectorRead::Arm,
-            decided,
-            band,
-            SizedPass::Positive,
-        ).erased()))
+        Err(refused(SectorRung::Arm)(
+            gate_rejection(SectorRead::Arm, decided, band, SizedPass::Positive).erased(),
+        ))
     }
 }
 
@@ -1029,9 +1027,13 @@ mod tests {
             "a straddle is no convex verdict: {shape:?}"
         );
         assert_eq!(
-            arm.decide_levered((SectorRead::Reflex.key(), SectorRead::ReflexStraddle.key()), t, band)
-                .expect_err("Zero at 1, Positive at 10")
-                .predicate,
+            arm.decide_levered(
+                (SectorRead::Reflex.key(), SectorRead::ReflexStraddle.key()),
+                t,
+                band
+            )
+            .expect_err("Zero at 1, Positive at 10")
+            .predicate,
             Some(SectorRead::ReflexStraddle.key())
         );
     }

@@ -527,8 +527,8 @@ mod reach_rows {
         let straddle = decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band())
             .unwrap_err();
         assert_eq!(
-            straddle.predicate,
-            Some(DIHEDRAL_WEDGE_ROWS.straddle),
+            straddle.decision(),
+            DIHEDRAL_WEDGE_ROWS.straddle,
             "refused on the straddle row"
         );
     }
@@ -562,8 +562,8 @@ mod reach_rows {
         )
         .unwrap_err();
         assert_eq!(
-            other.predicate,
-            Some(rows.straddle),
+            other.decision(),
+            rows.straddle,
             "a Zero over a Negative straddles"
         );
     }
@@ -581,8 +581,8 @@ mod reach_rows {
         let zero = decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band())
             .unwrap_err();
         assert_eq!(
-            zero.predicate,
-            Some(DIHEDRAL_WEDGE_ROWS.name),
+            zero.decision(),
+            DIHEDRAL_WEDGE_ROWS.name,
             "the Zero is refused on its own row"
         );
     }
@@ -667,7 +667,7 @@ mod reach_rows {
         );
         assert_eq!(
             read.unwrap_err().diag().predicate,
-            Some(crate::ENTERS_MATERIAL_ROWS.straddle),
+            Some(crate::ENTERS_MATERIAL_ROWS.straddle.key()),
             "refused on the straddle row"
         );
     }

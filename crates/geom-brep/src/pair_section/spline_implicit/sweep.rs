@@ -264,8 +264,7 @@ pub(super) fn sweep(
     // where it reads within the band, decided Zero or in band. A cell
     // decided within zero of the partner is nearer than one in band.
     let in_band =
-        |metres: Interval| match decide_reported(CellRead::Excluded, Margin::of(metres), band)
-        {
+        |metres: Interval| match decide_reported(CellRead::Excluded, Margin::of(metres), band) {
             Ok(d) if d.sign == Sign::Zero => Some(gate_rejection(
                 CellRead::Excluded,
                 d,
@@ -297,7 +296,10 @@ pub(super) fn sweep(
         match read {
             Point::Open => false,
             Point::Undecided(at) => {
-                stopped.set(Some(Declined::Floor(at, cell_in_band(cell).map(Escalation::erased))));
+                stopped.set(Some(Declined::Floor(
+                    at,
+                    cell_in_band(cell).map(Escalation::erased),
+                )));
                 false
             }
             Point::InBand(at, why) => {

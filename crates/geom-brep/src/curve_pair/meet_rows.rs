@@ -6,9 +6,9 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use crate::curve_pair::walk::PairWalkRead;
-use crate::curve_pair::pose::EdgePairPose;
 use crate::curve_pair::MeetRead;
+use crate::curve_pair::pose::EdgePairPose;
+use crate::curve_pair::walk::PairWalkRead;
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom::{Curve3, CurveKind};

@@ -101,16 +101,16 @@
 //! tangency is its critical gap's ([`gap`]), the one place it is
 //! decided.
 
-pub use torus_arms::TorusArmRead;
-pub use torus::TorusPairRead;
-pub use spline_implicit::{CellRead, CurvedPartnerRead, NurbsSectionRead};
-pub use plane_torus::PlaneTorusRead;
-pub use gap::GapSweepRead;
 pub use cone_torus::ConeTorusRead;
+pub use gap::GapSweepRead;
 use geom::{Curve3, Surface, SurfaceKind};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
 };
+pub use plane_torus::PlaneTorusRead;
+pub use spline_implicit::{CellRead, CurvedPartnerRead, NurbsSectionRead};
+pub use torus::TorusPairRead;
+pub use torus_arms::TorusArmRead;
 
 use crate::ExtentBall;
 use crate::intersect::{SectionError, route};
@@ -142,6 +142,7 @@ pub use plane_cone::PlaneConePose;
 pub use plane_torus::{
     PlaneTorusMeridian, PlaneTorusPose, PtCut, PtPinch, PtStance, plane_torus_closed_form,
 };
+pub use ruling::RulingRead;
 pub use spline_implicit::SplineImplicitPose;
 pub use spline_pair::{KnownPair, KnownRow, SplinePairPose};
 pub use torus::{
@@ -150,8 +151,7 @@ pub use torus::{
 };
 pub use torus_arms::{Pinch, SquareWall, signs_across, signs_as};
 pub use torus_coincidence::{
-    TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement,
-    tori_coincide,
+    TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, tori_coincide,
 };
 pub use winds::{Winding, WindsRefusal};
 
@@ -899,8 +899,12 @@ impl<T: Decide> SectionNode<T> {
             if sine != Sign::Zero {
                 continue;
             }
-            let sense = decide(SectionSiteRead::NodeRaySense, Margin::levered(dir.dot(ray), lever), band)
-                .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+            let sense = decide(
+                SectionSiteRead::NodeRaySense,
+                Margin::levered(dir.dot(ray), lever),
+                band,
+            )
+            .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
             if sense == Sign::Positive && along.replace(j).is_some() {
                 return Err(SiteRefusal::Desync(
                     "a direction leaving a node runs along two of its rays",
@@ -910,7 +914,6 @@ impl<T: Decide> SectionNode<T> {
         Ok(along)
     }
 }
-
 
 /// **The sides of a surface's parameter rectangle a component reaches**,
 /// each named by the parameter it holds fixed and the end it holds it
@@ -2635,12 +2638,15 @@ impl<T: Decide> PairSection<T> {
                     Sign::Positive => true,
                     Sign::Negative => false,
                     Sign::Zero => {
-                        return Err(CarryError::Escalated(geom_core::k_stats::gate_rejection(
-                            SectionSiteRead::CutEndSide,
-                            side,
-                            band,
-                            geom_core::SizedPass::NonZero,
-                        ).erased()));
+                        return Err(CarryError::Escalated(
+                            geom_core::k_stats::gate_rejection(
+                                SectionSiteRead::CutEndSide,
+                                side,
+                                band,
+                                geom_core::SizedPass::NonZero,
+                            )
+                            .erased(),
+                        ));
                     }
                 };
                 // And the branch ends there: its end stands within the
@@ -4226,7 +4232,11 @@ impl<T: Decide> CarriedComponent<T> {
         let r = off.norm() + arc;
         let (decided, record) = detached(|| {
             // The curvature radius less the site's reach, a length.
-            let bend = decide_reported(SectionSiteRead::SiteFootBend, Margin::of(T::one() / kappa - r), band)?;
+            let bend = decide_reported(
+                SectionSiteRead::SiteFootBend,
+                Margin::of(T::one() / kappa - r),
+                band,
+            )?;
             if bend.sign != Sign::Positive {
                 return Err(gate_rejection(
                     SectionSiteRead::SiteFootBend,
@@ -4272,7 +4282,9 @@ impl<T: Decide> CarriedComponent<T> {
         }
         splice_superseded(end_record);
         splice(record);
-        decided.map(|()| t).map_err(|e| SiteRefusal::Escalated(e.erased()))
+        decided
+            .map(|()| t)
+            .map_err(|e| SiteRefusal::Escalated(e.erased()))
     }
 
     /// **The witness `t` settled on the site's orthogonal foot**
@@ -4483,19 +4495,24 @@ impl<T: Decide> CarriedComponent<T> {
         };
         if along > 0.0 {
             let within = |by: f64| span.end_gap(t, SpanEnd::Start, GapMeter::Clear).less(by);
-            let past_start = decide_nonzero_reported(SectionSiteRead::SiteInSpan, within(along), band)
-                .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+            let past_start =
+                decide_nonzero_reported(SectionSiteRead::SiteInSpan, within(along), band)
+                    .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
             if past_start.0 == NonzeroSign::Negative {
                 // `t` at or above the start: its own gap, less the reach
                 // read the other way, is no reading past it.
-                let own = decide_nonzero_reported(SectionSiteRead::SiteInSpan, within(-along), band)
-                    .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
-                return Err(SiteRefusal::Escalated(straddle(
-                    SectionSiteRead::SiteInSpanPastStraddle,
-                    decided_of(past_start),
-                    decided_of(own),
-                    band,
-                ).erased()));
+                let own =
+                    decide_nonzero_reported(SectionSiteRead::SiteInSpan, within(-along), band)
+                        .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+                return Err(SiteRefusal::Escalated(
+                    straddle(
+                        SectionSiteRead::SiteInSpanPastStraddle,
+                        decided_of(past_start),
+                        decided_of(own),
+                        band,
+                    )
+                    .erased(),
+                ));
             }
         }
         Ok(clear_of(&span, t, SpanEnd::Stop, along, band)?.then_some(t))
@@ -4748,16 +4765,6 @@ pub enum ArcPlace<T: Real> {
     At(T),
 }
 
-
-
-
-
-
-
-
-
-
-
 /// `sign` as a [`Decided`]'s sign, with its margin.
 fn decided_of(
     (sign, margin): (geom_core::NonzeroSign, geom_core::MarginDiag),
@@ -4801,20 +4808,27 @@ fn clear_of<T: Decide>(
     if far.0 == NonzeroSign::Negative {
         return Ok(false);
     }
-    let near = decide_nonzero_reported(SectionSiteRead::SiteInSpanPastNear, past(GapMeter::Within), band)
-        .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+    let near = decide_nonzero_reported(
+        SectionSiteRead::SiteInSpanPastNear,
+        past(GapMeter::Within),
+        band,
+    )
+    .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
     match near.0 {
         NonzeroSign::Positive => Err(SiteRefusal::Desync(
             "a witness read past the span reads inside it nearer by twice the zero",
         )),
         // Past by more than the reach at the sup, nearer at the inf:
         // the carrier's speed over the gap leaves the site undecided.
-        NonzeroSign::Negative => Err(SiteRefusal::Escalated(straddle(
-            SectionSiteRead::SiteInSpanPastStraddle,
-            decided_of(near),
-            decided_of(far),
-            band,
-        ).erased())),
+        NonzeroSign::Negative => Err(SiteRefusal::Escalated(
+            straddle(
+                SectionSiteRead::SiteInSpanPastStraddle,
+                decided_of(near),
+                decided_of(far),
+                band,
+            )
+            .erased(),
+        )),
     }
 }
 
@@ -4830,9 +4844,12 @@ fn at_node<T: Decide>(
     let mut found = None;
     let mut apart = Vec::with_capacity(nodes.len());
     for (n, node) in nodes.iter().enumerate() {
-        let d =
-            geom_core::k_stats::decide_reported(SectionSiteRead::SiteAtNode, Margin::norm3(p - node.point), band)
-                .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+        let d = geom_core::k_stats::decide_reported(
+            SectionSiteRead::SiteAtNode,
+            Margin::norm3(p - node.point),
+            band,
+        )
+        .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
         match d.sign {
             Sign::Zero if found.is_some() => {
                 return Err(SiteRefusal::Desync(
@@ -4917,12 +4934,15 @@ impl<T: Decide> CarriedSection<T> {
                     // The site's distance from the node, decided off
                     // it, rejected: the reading near the crossing needs
                     // the site at it.
-                    Some(n) => SiteRefusal::Escalated(geom_core::k_stats::gate_rejection(
-                        SectionSiteRead::SiteAtNode,
-                        apart[n],
-                        band,
-                        geom_core::SizedPass::Zero,
-                    ).erased()),
+                    Some(n) => SiteRefusal::Escalated(
+                        geom_core::k_stats::gate_rejection(
+                            SectionSiteRead::SiteAtNode,
+                            apart[n],
+                            band,
+                            geom_core::SizedPass::Zero,
+                        )
+                        .erased(),
+                    ),
                     None => SiteRefusal::Desync("a site lies on two components of its section"),
                 });
             }
@@ -4950,12 +4970,15 @@ impl<T: Decide> CarriedSection<T> {
             let at = apart.get(n).copied().ok_or(SiteRefusal::Desync(
                 "a node's box names a node not in its section",
             ))?;
-            return Err(SiteRefusal::Escalated(geom_core::k_stats::gate_rejection(
-                SectionSiteRead::SiteAtNode,
-                at,
-                band,
-                geom_core::SizedPass::Zero,
-            ).erased()));
+            return Err(SiteRefusal::Escalated(
+                geom_core::k_stats::gate_rejection(
+                    SectionSiteRead::SiteAtNode,
+                    at,
+                    band,
+                    geom_core::SizedPass::Zero,
+                )
+                .erased(),
+            ));
         }
         let on = &self.components[component];
         let t = on.foot_along(p, witness, band)?;

@@ -252,9 +252,11 @@ fn the_hairline_ladder_is_decided_by_the_cusp_alone() {
             }
             Err(PropsError::Escalated { .. }) => "escalated",
             Err(PropsError::DegenerateFace) => "degenerate",
-            Err(PropsError::SphereLoop {
-                what: geom_brep::SphereFaceRead::LoopCusp.key(),
-            }) => "slit",
+            Err(PropsError::SphereLoop { what })
+                if what == geom_brep::SphereFaceRead::LoopCusp.key() =>
+            {
+                "slit"
+            }
             Err(_) => "other refusal",
         };
         seen.push((f, tag));

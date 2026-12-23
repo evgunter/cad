@@ -175,8 +175,8 @@ use core::ops::ControlFlow;
 
 use crate::enters::{LeverEscalation, OutwardNormal};
 use geom::Surface;
-use geom_core::decision::Escalation;
 use geom_core::NonzeroSign;
+use geom_core::decision::Escalation;
 use geom_core::decision::Names;
 use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
@@ -1273,7 +1273,12 @@ fn wedge_of<T: Decide>(
     // below proves ([`ReachBounds::below`]).
     let lo = arm.below();
     decide_positive(WedgeRead::Arm, Margin::of(lo.length()), band).map_err(|gate| {
-        FirstOrderEscalation::Lever(at_wedge(LeverEscalation::arm(gate.erased()), lo, sin_theta, band))
+        FirstOrderEscalation::Lever(at_wedge(
+            LeverEscalation::arm(gate.erased()),
+            lo,
+            sin_theta,
+            band,
+        ))
     })?;
     // The cause of an invalid margin, read only once the decision has
     // refused, so no verdict can move. Past a certified arm, `sin θ` is
@@ -1497,7 +1502,8 @@ fn second_order_verdict<T: Decide>(
         Levered::second(jet.kappa_rel.abs()),
         arm,
         band,
-    ).map_err(Escalation::erased)
+    )
+    .map_err(Escalation::erased)
 }
 
 /// **The edge-level stations**: the certification schedule's interior
@@ -1667,7 +1673,8 @@ pub(crate) fn tube_separation<T: Decide>(
         Levered::second(kappa_min - drift),
         arm,
         band,
-    ).map_err(Escalation::erased)
+    )
+    .map_err(Escalation::erased)
 }
 
 /// The least `|κ_rel|` and the least arm over the stations read so far
@@ -2714,7 +2721,8 @@ pub(crate) fn normals_alignment<N: geom_core::decision::Names, T: Decide>(
         Sign::Positive => GradientAlignment::Same,
         Sign::Negative => GradientAlignment::Reversed,
         Sign::Zero => {
-            decide_positive(WedgeRead::AlignmentLever, Margin::of(lever.length()), band).map_err(Escalation::erased)?;
+            decide_positive(WedgeRead::AlignmentLever, Margin::of(lever.length()), band)
+                .map_err(Escalation::erased)?;
             GradientAlignment::Perpendicular
         }
     };
@@ -2946,7 +2954,10 @@ mod tests {
             decide_positive(WedgeRead::Arm, Margin::of(x * three / three - x), b).unwrap_err()
         });
         assert_eq!(
-            (proved.source().margin.rejected_sign(), proved.source().margin.proven()),
+            (
+                proved.source().margin.rejected_sign(),
+                proved.source().margin.proven()
+            ),
             (Some(Sign::Zero), true),
             "the proved zero is a gate's rejection: {proved:?}"
         );
@@ -2962,7 +2973,10 @@ mod tests {
             terminal_sliver: false,
         };
         let negative = reject(Margin::of(-1e-3));
-        assert_eq!(negative.source().margin.rejected_sign(), Some(Sign::Negative));
+        assert_eq!(
+            negative.source().margin.rejected_sign(),
+            Some(Sign::Negative)
+        );
 
         let lever = "Recourse: move the geometry so that edge's faces clearly run farther and none \
                      curves tightly there";
@@ -2983,22 +2997,22 @@ mod tests {
         let rows: [(&str, &Indeterminate, [String; 3]); 6] = [
             (
                 "a read zero",
-                &read,
+                &read.erased(),
                 [noted.clone(), noted.clone(), format!("{untold}{lever}")],
             ),
             (
                 "a proved zero",
-                &proved,
+                &proved.erased(),
                 [noted.clone(), noted.clone(), format!("{untold}{lever}")],
             ),
             (
                 "a rounded zero",
-                &rounded,
+                &rounded.erased(),
                 [floor.clone(), floor.clone(), format!("{untold}{floor}")],
             ),
             (
                 "a small size",
-                &small,
+                &small.erased(),
                 [
                     offer.clone(),
                     offer,
@@ -3016,7 +3030,7 @@ mod tests {
             ),
             (
                 "a rejected Negative",
-                &negative,
+                &negative.erased(),
                 [noted.clone(), noted.clone(), noted.clone()],
             ),
         ];
@@ -3050,7 +3064,7 @@ mod tests {
         ] {
             assert_eq!(
                 DIHEDRAL_ARM.recourse(definite.arm(), at),
-                DIHEDRAL_ARM.recourse(RefusedArm::Undecided(&negative), at),
+                DIHEDRAL_ARM.recourse(RefusedArm::Undecided(&negative.erased()), at),
                 "a definite Negative: the sign-certain arm and the undecided arm agree at {at:?}"
             );
         }
@@ -3089,7 +3103,11 @@ mod tests {
             if b.offer_deciding(extent).is_none() {
                 // The arm offers no tolerance (D4 ¶4), so there is none
                 // to decide the wedge by: the arm keeps its own margin.
-                assert_eq!(err.diag().predicate, Some(WedgeRead::Arm.key()), "{extent:e}");
+                assert_eq!(
+                    err.diag().predicate,
+                    Some(WedgeRead::Arm.key()),
+                    "{extent:e}"
+                );
                 assert_eq!(m, extent, "{extent:e}");
                 continue;
             }
@@ -3713,7 +3731,11 @@ mod tests {
                 .diag()
                 .predicate
             };
-            assert_eq!(quoted(1.5e-9, 0.5), Some(WedgeRead::ArmWedge.key()), "{lane}");
+            assert_eq!(
+                quoted(1.5e-9, 0.5),
+                Some(WedgeRead::ArmWedge.key()),
+                "{lane}"
+            );
             let arm = 7.123_456_789e-9;
             let (told, raw) = (b.offer_deciding(arm).unwrap(), b.tolerance_deciding(arm));
             assert!(
@@ -3762,8 +3784,16 @@ mod tests {
                 .unwrap_err()
                 .predicate
             };
-            assert_eq!(refused(0.2, 4e-9), Some(WedgeRead::PairingWedge.key()), "{lane}");
-            assert_eq!(refused(0.05, 4e-9), Some(WedgeRead::MaterialSide.key()), "{lane}");
+            assert_eq!(
+                refused(0.2, 4e-9),
+                Some(WedgeRead::PairingWedge.key()),
+                "{lane}"
+            );
+            assert_eq!(
+                refused(0.05, 4e-9),
+                Some(WedgeRead::MaterialSide.key()),
+                "{lane}"
+            );
             let arm = 7.123_456_789e-9;
             let k = b.k();
             let cosine = (1.0 / k).atan().cos() * arm;

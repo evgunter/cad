@@ -573,7 +573,10 @@ fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
             .filter(|v| format!("{v:?}").contains(name))
             .count()
     };
-    for name in ["bool_vertex_face_side", geom_brep::PlaneEqRead::Parallel.key()] {
+    for name in [
+        "bool_vertex_face_side",
+        geom_brep::PlaneEqRead::Parallel.key(),
+    ] {
         assert!(
             count(&leaf, name) > count(&witness, name),
             "{name}: the leaf's subtract decides {} against the witness's {}",

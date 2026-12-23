@@ -1573,7 +1573,11 @@ pub fn decide_at_lever_off<T: geom_core::Decide>(
 /// # Errors
 ///
 /// Either bound's refusal, or the straddle.
-pub fn settle_at_bounds<N: geom_core::decision::Names, T: geom_core::Real, E: From<geom_core::Indeterminate>>(
+pub fn settle_at_bounds<
+    N: geom_core::decision::Names,
+    T: geom_core::Real,
+    E: From<geom_core::Indeterminate>,
+>(
     straddle_name: N,
     lever: LeverBounds<T>,
     settle: impl Fn(Lever<T>) -> Result<geom_core::Decided, E>,
@@ -1734,7 +1738,11 @@ pub enum LeverSide {
 /// # Errors
 ///
 /// Either side's refusal, or the straddle.
-pub fn settle_at_sides<N: geom_core::decision::Names, B: Bounded, E: From<geom_core::Indeterminate>>(
+pub fn settle_at_sides<
+    N: geom_core::decision::Names,
+    B: Bounded,
+    E: From<geom_core::Indeterminate>,
+>(
     straddle_name: N,
     of: &[B],
     settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
@@ -1748,7 +1756,8 @@ pub fn settle_at_sides<N: geom_core::decision::Names, B: Bounded, E: From<geom_c
         settle(LeverSide::Below)?,
         settle(LeverSide::Above)?,
         band,
-    ).map_err(N::erase)?)
+    )
+    .map_err(N::erase)?)
 }
 
 /// One reading `m` taken off the point it stands for by up to `gap`:

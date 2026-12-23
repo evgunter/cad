@@ -244,7 +244,10 @@ pub(crate) mod tests {
         }
         // In-band (margin −3ε): typed escalation, named.
         let diag = roots_of(on_plane(&c, 0.1, 6.0, &plane_y(1.0 + 3e-9), band())).unwrap_err();
-        assert_eq!(diag.predicate, Some(crate::curve_face::pose::EdgeFacePose::BellyGraze.key()));
+        assert_eq!(
+            diag.predicate,
+            Some(crate::curve_face::pose::EdgeFacePose::BellyGraze.key())
+        );
     }
 
     /// Under `Interval` the graze root is the extremum to the phase's
@@ -298,7 +301,10 @@ pub(crate) mod tests {
         // In-band: a root 5e-9 (meters, meter = r = 1) inside the
         // span end — typed escalation, named.
         let diag = roots_of(on_plane(&c, -5e-9, 2.0, &plane_y(0.0), band())).unwrap_err();
-        assert_eq!(diag.predicate, Some(crate::curve_pair::span::SpanRead::EndChord.key()));
+        assert_eq!(
+            diag.predicate,
+            Some(crate::curve_pair::span::SpanRead::EndChord.key())
+        );
     }
 
     /// `EdgeFacePose::PlaneParallel`'s `Zero` arm reads the conic's

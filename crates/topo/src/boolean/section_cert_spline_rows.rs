@@ -602,7 +602,8 @@ fn a_spline_wall_touching_a_sphere_is_read_as_a_touch() {
         panic!("a touch: {s:?}");
     };
     assert!(
-        t.name == geom_brep::NurbsSectionRead::CriticalValue.key() && (t.at - p(0.5, 0.5, 0.0)).norm() <= 1e-6,
+        t.name == geom_brep::NurbsSectionRead::CriticalValue.key()
+            && (t.at - p(0.5, 0.5, 0.0)).norm() <= 1e-6,
         "the touch at the dome's top: {t:?}"
     );
 }

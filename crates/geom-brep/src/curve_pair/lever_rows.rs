@@ -15,7 +15,6 @@ use geom_core::{Point3, Sign};
 use super::meet_rows::{band, circle, ellipse, line, over_an_arcs_far_side};
 use super::{MeetFault, Meetings, Span, meet};
 
-
 /// `meet(a, b, band)` and the signs its tilt reads decided.
 fn meet_and_tilts<'a>(
     a: &Span<'a, f64>,

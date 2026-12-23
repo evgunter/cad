@@ -8,7 +8,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::ssi::certify::SectionLimbRead;
+use crate::pair_section::SectionSiteRead;
 use crate::pair_section::spline_implicit::NurbsSectionRead;
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
@@ -760,9 +760,8 @@ fn a_node_the_reading_cannot_account_for_reads_as_a_tangency() {
         matches!(
             got,
             Err(SectionError::Pinched {
-                predicate: SectionLimbRead::TubeTransversality.key()
-            })
-        ),
+                predicate
+            }) if predicate == crate::SectionLimbRead::TubeTransversality.key()),
         "{:?}",
         got.map(|s| s.nodes().len())
     );

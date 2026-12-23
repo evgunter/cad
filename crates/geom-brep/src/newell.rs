@@ -197,7 +197,12 @@ pub fn newell_plane<T: Decide>(
             Ok(Sign::Positive | Sign::Negative) => {
                 return Err(NewellError::NotPlanar { vertex: i });
             }
-            Err(cause) => return Err(NewellError::Escalated { vertex: i, cause: cause.erased() }),
+            Err(cause) => {
+                return Err(NewellError::Escalated {
+                    vertex: i,
+                    cause: cause.erased(),
+                });
+            }
         }
     }
     Ok(plane)

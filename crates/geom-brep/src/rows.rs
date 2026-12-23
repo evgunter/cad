@@ -341,16 +341,15 @@ pub(crate) const KT_GAP: GapRows<ConeTorusRead> = GapRows {
 /// A span's whole turn, as the end rule reads it (`curve_pair::Span`'s
 /// `place_root`): its extent against its carrier's period, and the
 /// straddle of a bounded channel's two readings.
-pub const CURVE_PAIR_SPAN_WHOLE_TURN: geom_core::period::TurnRows<SpanRead, SpanRead> = geom_core::period::TurnRows::straddling(
-    SpanRead::WholeTurn,
-    SpanRead::WholeTurnStraddle,
-);
+pub const CURVE_PAIR_SPAN_WHOLE_TURN: geom_core::period::TurnRows<SpanRead, SpanRead> =
+    geom_core::period::TurnRows::straddling(SpanRead::WholeTurn, SpanRead::WholeTurnStraddle);
 
 /// A cone face's ellipse rim's span winding (`props::curved`).
-pub const PROPS_CONE_ELLIPSE_SPAN_WINDING: geom_core::period::TurnRows<ConeFaceRead, ConeFaceRead> = geom_core::period::TurnRows::straddling(
-    ConeFaceRead::EllipseSpanWinding,
-    ConeFaceRead::EllipseSpanWindingStraddle,
-);
+pub const PROPS_CONE_ELLIPSE_SPAN_WINDING: geom_core::period::TurnRows<ConeFaceRead, ConeFaceRead> =
+    geom_core::period::TurnRows::straddling(
+        ConeFaceRead::EllipseSpanWinding,
+        ConeFaceRead::EllipseSpanWindingStraddle,
+    );
 
 // ------------------------------------------------- topo's readers
 

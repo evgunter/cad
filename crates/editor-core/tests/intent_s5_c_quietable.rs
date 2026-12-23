@@ -832,8 +832,14 @@ fn a_tilted_press_fit_is_quiet_and_its_axes_are_decided_in_band() {
             );
             if quiets {
                 for (site, sign) in [
-                    (geom_brep::PoseRead::AxesParallel.key(), geom_core::Sign::Zero),
-                    (geom_brep::PoseRead::RoundSide.key(), geom_core::Sign::Negative),
+                    (
+                        geom_brep::PoseRead::AxesParallel.key(),
+                        geom_core::Sign::Zero,
+                    ),
+                    (
+                        geom_brep::PoseRead::RoundSide.key(),
+                        geom_core::Sign::Negative,
+                    ),
                 ] {
                     assert!(
                         recorded

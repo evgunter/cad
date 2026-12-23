@@ -516,7 +516,8 @@ fn an_apex_cap_is_a_tiling_and_the_families_that_are_not_refuse() {
     let refuses = |name: &str, edges: &[LoopEdge<f64>]| {
         match require_iso_rectangle(&cone(), edges, band()) {
             Err(PropsError::NotIsoRectangle { what })
-                if what == geom_brep::ConeFaceRead::RimOnlyClosed.key() || what == "props_rim_only_join" =>
+                if what == geom_brep::ConeFaceRead::RimOnlyClosed.key()
+                    || what == "props_rim_only_join" =>
             {
                 println!("  {name:<40} door REFUSE {what}")
             }
@@ -824,7 +825,9 @@ fn the_cone_gate_reads_one_side_at_every_anchor() {
             let want = if reversed { want.flip() } else { want };
             let (_, first) = verdicts(&rotated(0, reversed));
             assert!(
-                first.iter().all(|v| !v.starts_with("geom_brep::RimRead::Side ")),
+                first
+                    .iter()
+                    .all(|v| !v.starts_with("geom_brep::RimRead::Side ")),
                 "the gate reads no rim side: {first:?}"
             );
             for k in 0..patch.len() {

@@ -3998,7 +3998,9 @@ mod tests {
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
                         margin: MarginDiag::enclosure(-1e-3, 1e-3),
-                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversalityStraddle.key()),
+                        predicate: Some(
+                            geom_brep::SectionLimbRead::TubeTransversalityStraddle.key(),
+                        ),
                         ..undecided
                     },
                 },
@@ -4010,7 +4012,9 @@ mod tests {
                     operand: None,
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
-                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd.key()),
+                        predicate: Some(
+                            geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
+                        ),
                         ..undecided
                     },
                 },

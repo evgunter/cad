@@ -137,7 +137,11 @@ pub(super) fn near_cells(
 /// the pose, so no distance measured from the carriers' degeneracies
 /// bounds such a refusal.
 pub(super) fn region_cut(row: &str) -> bool {
-    const ROWS: [&str; 3] = [geom_brep::RulingRead::Cut.key(), geom_brep::RulingRead::Monotone.key(), geom_brep::RulingRead::Branch.key()];
+    const ROWS: [&str; 3] = [
+        geom_brep::RulingRead::Cut.key(),
+        geom_brep::RulingRead::Monotone.key(),
+        geom_brep::RulingRead::Branch.key(),
+    ];
     ROWS.iter()
         .any(|r| row == *r || row.strip_suffix("_straddle") == Some(*r))
 }

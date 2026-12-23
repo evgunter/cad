@@ -445,11 +445,12 @@ fn turn_at_reach<T: Decide>(
 
 /// The singular-set turn's rows at its reach ([`turn_at_reach`]): a
 /// branch and the mark are different turns.
-const SINGULAR_TURN: geom_brep::ReachRows<&'static str, geom_brep::EverySign> = geom_brep::ReachRows {
-    name: "pcurve_singular_turn",
-    straddle: "pcurve_singular_turn_straddle",
-    acts: geom_brep::EverySign,
-};
+const SINGULAR_TURN: geom_brep::ReachRows<&'static str, geom_brep::EverySign> =
+    geom_brep::ReachRows {
+        name: "pcurve_singular_turn",
+        straddle: "pcurve_singular_turn_straddle",
+        acts: geom_brep::EverySign,
+    };
 
 /// Why the singular-set rule decided no turn ([`singular_turn`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -127,7 +127,8 @@ fn every_closed_pose_lists_the_closed_forms_curves() {
             let row = section.tangency().map(|z| z.decision.name());
             assert_eq!(
                 row,
-                (listed == Listed::Tangent).then_some(geom_brep::SectionPoseRead::PlaneTorusCap.key()),
+                (listed == Listed::Tangent)
+                    .then_some(geom_brep::SectionPoseRead::PlaneTorusCap.key()),
                 "{what}, plane first {plane_first}: the decided tangency"
             );
         }

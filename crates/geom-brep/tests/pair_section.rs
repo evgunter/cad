@@ -65,7 +65,10 @@ fn the_coaxial_pose_is_two_circles_and_records_its_coincidence() {
     let (decided, _) = section.coincidence().expect("the coaxiality is recorded");
     assert_eq!(
         (decided.name(), decided),
-        (geom_brep::CsDecision::Coaxial.key(), Coincident::CylinderSphere)
+        (
+            geom_brep::CsDecision::Coaxial.key(),
+            Coincident::CylinderSphere
+        )
     );
     assert!(section.tangency().is_none(), "no tangency");
     assert_eq!(
@@ -244,8 +247,18 @@ fn a_pose_in_the_band_escalates() {
     let mid = (b.zero() + b.escalate()) / 2.0;
     for (label, d, big, want) in [
         ("offset", mid, 0.75, geom_brep::CsDecision::Coaxial.key()),
-        ("far reach", 0.25, 0.75 + mid, geom_brep::CsDecision::FarReach.key()),
-        ("wall reach", 0.0, 0.5 + mid, geom_brep::CsDecision::WallReach.key()),
+        (
+            "far reach",
+            0.25,
+            0.75 + mid,
+            geom_brep::CsDecision::FarReach.key(),
+        ),
+        (
+            "wall reach",
+            0.0,
+            0.5 + mid,
+            geom_brep::CsDecision::WallReach.key(),
+        ),
     ] {
         match geom_brep::pair_section(
             &cylinder(0.5),
@@ -1231,10 +1244,9 @@ fn a_tilted_plane_counts_its_loops_on_the_torus() {
         matches!(
             section.decided(),
             [geom_brep::ZeroVerdict {
-                decision: geom_brep::SectionDecision::Tangency(geom_brep::PlaneTorusRead::NearTube.key()),
+                decision: geom_brep::SectionDecision::Tangency(read),
                 ..
-            }]
-        ),
+            }] if read == geom_brep::PlaneTorusRead::NearTube.key()),
         "touching the near tube circle: {:?}",
         section.decided()
     );

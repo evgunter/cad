@@ -77,7 +77,10 @@ fn an_indeterminate_minted_after_a_definite_verdict_is_on_the_escalation_log() {
     );
     let recorded = bracket.finish();
     let escalated = out.expect_err("the predicate escalates to its caller");
-    assert_eq!(escalated.diag().predicate, Some(geom_brep::EntersRead::EntersArm.key()));
+    assert_eq!(
+        escalated.diag().predicate,
+        Some(geom_brep::EntersRead::EntersArm.key())
+    );
     assert_eq!(
         (
             escalated.diag().margin.diagnostic_f64_for_error_text(),
@@ -158,7 +161,10 @@ fn the_dihedral_arm_gate_records_its_escalation() {
         out.expect_err("a collapsed arm escalates").diag().predicate,
         Some(geom_brep::WedgeRead::Arm.key())
     );
-    assert_eq!(verdicts(&recorded), [(geom_brep::WedgeRead::Arm.key(), Sign::Zero)]);
+    assert_eq!(
+        verdicts(&recorded),
+        [(geom_brep::WedgeRead::Arm.key(), Sign::Zero)]
+    );
     assert_eq!(
         sole_escalation(&recorded),
         (
@@ -205,7 +211,10 @@ fn the_dihedral_sign_gate_records_its_escalation() {
     let geom_brep::WedgeVerdict::InBand(escalation) = out else {
         panic!("a zero sign escalates, got {out:?}");
     };
-    assert_eq!(escalation.diag().predicate, Some(geom_brep::WedgeRead::Sign.key()));
+    assert_eq!(
+        escalation.diag().predicate,
+        Some(geom_brep::WedgeRead::Sign.key())
+    );
     let signs: Vec<_> = verdicts(&recorded)
         .into_iter()
         .filter(|(name, _)| *name == geom_brep::WedgeRead::Sign.key())

@@ -211,7 +211,10 @@ fn parallel_tori_every_class_against_the_trace() {
 /// gap read past (the arm's level rows name them).
 #[test]
 fn level_ends_with_the_node_inside_refuse_as_a_tangency() {
-    for (h, row) in [(0.0, geom_brep::TorusPairRead::ToriGap.key()), (1.0, geom_brep::TorusPairRead::ToriGap.key())] {
+    for (h, row) in [
+        (0.0, geom_brep::TorusPairRead::ToriGap.key()),
+        (1.0, geom_brep::TorusPairRead::ToriGap.key()),
+    ] {
         let s = classify(
             &torus(p(0.0, 0.0, 0.0), 2.0, 0.5),
             &torus(p(1.0, 0.0, h), 2.0, 0.5),
@@ -334,7 +337,12 @@ fn a_level_end_off_level_refuses_within_its_neck_and_reads_past_it() {
             0.25 + 0.9 * esc,
             geom_brep::TorusArmRead::ToriTop.key(),
         ),
-        ("the bottom", 0.25, -0.25 + 0.9 * esc, geom_brep::TorusPairRead::ToriGap.key()),
+        (
+            "the bottom",
+            0.25,
+            -0.25 + 0.9 * esc,
+            geom_brep::TorusPairRead::ToriGap.key(),
+        ),
     ] {
         let f = torus(p(0.0, 0.0, 0.0), 2.0, 0.5);
         let near = torus(p(4.0 + 0.8 * s, 0.0, h), 2.0, r2);
@@ -516,7 +524,8 @@ fn a_tilt_within_the_band_routes_parallel_and_the_gap_reads_the_operands() {
             "tilted by {t}: one loop"
         );
         assert!(
-            tangent(&classify(&f, &partner(3.0, t))).starts_with(geom_brep::TorusPairRead::ToriGap.key()),
+            tangent(&classify(&f, &partner(3.0, t)))
+                .starts_with(geom_brep::TorusPairRead::ToriGap.key()),
             "tilted by {t}: the gap in the band"
         );
     }

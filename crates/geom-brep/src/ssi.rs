@@ -122,10 +122,10 @@ pub(crate) mod residual;
 pub mod section;
 pub mod system;
 
-pub use crossing::PartnerZeroRead;
-pub use certify::SectionLimbRead;
-pub use march::MarchRead;
 pub use boundary::BoundaryRead;
+pub use certify::SectionLimbRead;
+pub use crossing::PartnerZeroRead;
+pub use march::MarchRead;
 use std::rc::Rc;
 
 use geom::cover::Lattice;
@@ -1490,8 +1490,12 @@ impl SsiError {
         };
         match self {
             Self::TransversalityBand { .. } => Some(MarchRead::Transversality.key()),
-            Self::BoundaryGraze { verdict, .. } => Some(named(verdict, BoundaryRead::Crossing.key())),
-            Self::BoundaryTangent { verdict, .. } => Some(named(verdict, BoundaryRead::Strip.key())),
+            Self::BoundaryGraze { verdict, .. } => {
+                Some(named(verdict, BoundaryRead::Crossing.key()))
+            }
+            Self::BoundaryTangent { verdict, .. } => {
+                Some(named(verdict, BoundaryRead::Strip.key()))
+            }
             Self::PairRowTangent => Some("ssi_pair_row"),
             Self::PairBoundaryUnresolved {
                 cause: PairBoundaryCause::Unresolved,

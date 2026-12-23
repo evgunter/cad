@@ -534,7 +534,10 @@ fn trio_convexity_sign() {
     let recorded = bracket.finish();
     let link = verdict.chains[0].first();
     assert_eq!(link.convexity, Convexity::Convex);
-    assert_eq!(link.convexity_margin.predicate, geom_brep::WedgeRead::Sign.key());
+    assert_eq!(
+        link.convexity_margin.predicate,
+        geom_brep::WedgeRead::Sign.key()
+    );
     assert_eq!(link.convexity_margin.sign, Sign::Positive);
     // The sign decides which body the blend builds, so the blend records
     // it as a choice, which the flip lane reads, and none of it as a

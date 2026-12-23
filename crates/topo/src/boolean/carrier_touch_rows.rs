@@ -1241,7 +1241,10 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
     // at `10⁻¹²`
     // (`work/splice/a-span-grazing-a-faces-edge-at-slope-1e-4-is-off-it-at-one-eps-row-alone.md`).
     let (at_1e_4, at_minus_1e_4) = if zero > 1e-7 {
-        (geom_brep::MeetRead::Stretch.key(), geom_brep::MeetRead::Stretch.key())
+        (
+            geom_brep::MeetRead::Stretch.key(),
+            geom_brep::MeetRead::Stretch.key(),
+        )
     } else if zero > 1e-10 {
         ("off", geom_brep::MeetRead::Window.key())
     } else {

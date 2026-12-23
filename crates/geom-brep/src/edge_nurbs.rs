@@ -88,10 +88,10 @@
 //! one class of margin decides and nothing about the certificate, and
 //! a bound says that without an impl to write.
 
-use crate::ssi::certify::SectionLimbRead;
 use crate::carrier_image::WallFoot;
 use crate::pcurve_cache::IsoImageRead;
 use crate::pcurve_cache::Pcurve;
+use crate::ssi::certify::SectionLimbRead;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::decision::Escalation;
@@ -2772,15 +2772,14 @@ fn measured_ends(
         }
         match decided {
             Ok(_) => Rung::Passes,
-            Err(cause) if geom_core::Bounds::lo(distance) > 0.0 => {
-                Rung::kept(cause.erased()).map_kept(|cause| {
+            Err(cause) if geom_core::Bounds::lo(distance) > 0.0 => Rung::kept(cause.erased())
+                .map_kept(|cause| {
                     Some(AnalyticRung3Refusal::Escalated {
                         operand: Some(operand),
                         limb: Rung3Limb::HullValue,
                         cause,
                     })
-                })
-            }
+                }),
             Err(_) => Rung::Unsettled(None),
         }
     });
@@ -2854,7 +2853,11 @@ fn measured_miss<T: Decide>(
     floor: T,
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
-    match crate::dihedral::decide_reported(SectionLimbRead::HullValue, geom_core::Margin::of(floor), band) {
+    match crate::dihedral::decide_reported(
+        SectionLimbRead::HullValue,
+        geom_core::Margin::of(floor),
+        band,
+    ) {
         Ok(Decided {
             sign: Sign::Zero, ..
         }) => Ok(()),
@@ -2888,7 +2891,11 @@ fn upper_bound<T: Decide>(
         width: size.width,
         extent: size.extent,
     };
-    match crate::dihedral::decide_reported(SectionLimbRead::HullSup, geom_core::Margin::of(bound), band) {
+    match crate::dihedral::decide_reported(
+        SectionLimbRead::HullSup,
+        geom_core::Margin::of(bound),
+        band,
+    ) {
         Ok(Decided {
             sign: Sign::Zero,
             margin,

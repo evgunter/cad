@@ -8,10 +8,10 @@
 //! and the eccentric ellipse where a site is `Bounded`. Every case the
 //! two disagree on is listed, and every listed case occurs.
 
-use crate::props::curved::SphereFaceRead;
-use crate::props::curved::RimRead;
-use crate::props::curved::MeridianRead;
 use crate::props::curved::ConeFaceRead;
+use crate::props::curved::MeridianRead;
+use crate::props::curved::RimRead;
+use crate::props::curved::SphereFaceRead;
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom_core::k_stats::decide;
@@ -109,7 +109,10 @@ fn the_circle_span_doors_agree_with_the_old_pair() {
     let band = band();
     let names = [
         [RimRead::SpanForward.key(), RimRead::SpanWinding.key()],
-        [MeridianRead::SpanForward.key(), MeridianRead::SpanWinding.key()],
+        [
+            MeridianRead::SpanForward.key(),
+            MeridianRead::SpanWinding.key(),
+        ],
         [
             SphereFaceRead::ArcSpanForward.key(),
             SphereFaceRead::ArcSpanWinding.key(),

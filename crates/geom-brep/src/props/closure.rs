@@ -110,7 +110,9 @@ pub(super) fn require_junction_closed<T: Decide, A: geom_core::MarginTerms>(
     gap: JunctionExcess<T, A>,
     band: Band,
 ) -> Result<(), PropsError> {
-    if decide(ChartLoopRead::JunctionClosed, gap.hi, band).map_err(|e| escalated(e.erased()))? == Sign::Zero {
+    if decide(ChartLoopRead::JunctionClosed, gap.hi, band).map_err(|e| escalated(e.erased()))?
+        == Sign::Zero
+    {
         return Ok(());
     }
     Err(
@@ -387,7 +389,8 @@ pub(super) struct ChartLoop<T, const N: usize> {
 /// narrower than `Kε` is within its own band, and this closed form has
 /// no reading of it ([`PropsError::NotIsoRectangle`]).
 pub(super) fn require_axis_inside<T: Decide>(radius: T, band: Band) -> Result<(), PropsError> {
-    if decide(ChartLoopRead::AxisInside, Margin::of(radius), band).map_err(|e| escalated(e.erased()))?
+    if decide(ChartLoopRead::AxisInside, Margin::of(radius), band)
+        .map_err(|e| escalated(e.erased()))?
         == Sign::Positive
     {
         Ok(())
@@ -546,9 +549,8 @@ pub(super) fn require_gap_closed<T: Decide>(gap: T, band: Band) -> Result<(), Pr
 /// number, so the loop does not close. Whether `W` is that whole number
 /// is the caller's decision ([`closed_form_windings`]).
 fn loop_turns<T: Decide>(w: T, lever: T, band: Band) -> Result<i64, PropsError> {
-    let classify_as = |name: ChartLoopRead, margin| {
-        decide(name, margin, band).map_err(|e| escalated(e.erased()))
-    };
+    let classify_as =
+        |name: ChartLoopRead, margin| decide(name, margin, band).map_err(|e| escalated(e.erased()));
     let half = |halves: T| Margin::metered(T::pi() * halves - w.abs(), InfSpeed::new(lever));
     match classify_as(ChartLoopRead::LoopTurns, half(T::one()))? {
         Sign::Positive => return Ok(0),
