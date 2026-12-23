@@ -3982,9 +3982,9 @@ pub(crate) fn shared_line(
 /// `None` where no such line runs beside the cell, its edge read over
 /// its possible range ([`along`]).
 ///
-/// Only an edge the face uses once: a seam's two halves are the chart's
-/// identification, the face goes on across its line, and no part beside
-/// it is empty. A halving instead never lands on the bound, so a cell
+/// Only an edge the face uses once: one it uses twice, a seam, has the
+/// face on both its sides, so no part beside its line is empty and the
+/// cut has nothing to stand on. A halving instead never lands on the bound, so a cell
 /// beside a wide line would keep a part of the enclosure at every depth.
 pub(crate) fn line_cut(
     b: &Boundary,
@@ -20491,10 +20491,11 @@ impl<'r> PlaneCorner<'r> {
 }
 
 /// **Whether one cell of the pair lies whole inside a joint of the two
-/// faces**, the vertex `V` they share: the faces then meet in it, if at
-/// all, within the ball the joint concession (the module docs) already
-/// takes as the one point `V`. A verdict on where they can meet, not a
-/// separator: nothing is signed. Read, each of them:
+/// faces**, the vertex `V` they share, and the other is the partner's
+/// part at `V`: the faces then meet in the pair, if at all, within the
+/// ball the joint concession (the module docs) already takes as the one
+/// point `V`. A verdict on where they can meet, not a separator: nothing
+/// is signed. Read, each of them:
 ///
 /// - `V` is a vertex the pair is near, by key, on both faces;
 /// - exactly two of the cell's face's half-edges end at `V`, by key, on
@@ -20502,44 +20503,60 @@ impl<'r> PlaneCorner<'r> {
 ///   inside the enclosures of both;
 /// - no other vertex's joint reaches the cell;
 /// - the cell's ball is no wider than the `4ε` of metres a joint
-///   concedes.
+///   concedes;
+/// - the partner's cell is its part at `V`, one sheet: an end at `V` of
+///   one of its edges reaches the cell ([`reaches`]), and its rectangle
+///   is one-to-one onto a plane ([`monotone`]). That the partner holds
+///   `V` by key says nothing of which part of it is in the pair: another
+///   sheet of it may pass by `V`. A partner cell too wide to say so
+///   splits.
 fn joint_box(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> bool {
     let of = |p: &Piece<'_>, q: &Piece<'_>| {
-        // The span on `axis`, and a chart value's copies about it.
-        let span = |axis: Axis| axis.of((p.u, p.v));
-        let copies = |x: Interval, axis: Axis| {
-            let (lo, hi) = span(axis);
-            turned_copies(x, geom::mid_param(lo, hi), periodic(p.surface, axis))
-        };
         let inside = |iso: Iso| {
-            let (lo, hi) = span(iso.held);
-            iso.at.is_certified() && copies(iso.at, iso.held).any(|c| c.lo() <= lo && hi <= c.hi())
+            let (lo, hi) = iso.held.of((p.u, p.v));
+            iso.at.is_certified()
+                && turned_copies(
+                    iso.at,
+                    geom::mid_param(lo, hi),
+                    periodic(p.surface, iso.held),
+                )
+                .any(|c| c.lo() <= lo && hi <= c.hi())
         };
-        let reaches = |end: Point2<Interval>| {
-            [(end.x, Axis::U), (end.y, Axis::V)]
-                .into_iter()
-                .all(|(x, axis)| {
-                    let (lo, hi) = span(axis);
-                    copies(x, axis).any(|c| !(c.hi() < lo || hi < c.lo()))
-                })
-        };
-        let alone = |v: VertexKey| {
-            p.boundary.edges.iter().all(|e| {
-                e.ends.iter().enumerate().all(|(k, &w)| {
-                    w == v
-                        || e.uses
-                            .iter()
-                            .all(|u| u.image.is_some_and(|image| !reaches(image[k])))
+        // Whether an end of one of `p`'s edges, at `V` or at any other
+        // vertex, reaches `p`'s cell; an end with no image reads `unread`.
+        let an_end = |p: &Piece<'_>, at: &dyn Fn(VertexKey) -> bool, unread: bool| {
+            p.boundary.edges.iter().any(|e| {
+                (0..2).filter(|&k| at(e.ends[k])).any(|k| {
+                    e.uses.iter().any(|u| match u.image {
+                        Some(image) => reaches(p, image[k]),
+                        None => unread,
+                    })
                 })
             })
         };
-        let holds = |v: VertexKey| q.boundary.edges.iter().any(|e| e.ends.contains(&v));
         p.ball.reach().hi() <= 2.0 * band.zero()
             && chart_corners(p.boundary).into_iter().any(|(v, [a, b])| {
-                near.vertices.contains(&v) && holds(v) && inside(a.2) && inside(b.2) && alone(v)
+                near.vertices.contains(&v)
+                    && inside(a.2)
+                    && inside(b.2)
+                    && !an_end(p, &|w| w != v, true)
+                    && an_end(q, &|w| w == v, false)
             })
+            && monotone(q.surface, q.u, q.v)
     };
     of(x, y) || of(y, x)
+}
+
+/// Whether an edge's end, its chart image's enclosure `end`, meets `p`'s
+/// cell, on a copy moved by whole turns on a periodic axis.
+fn reaches(p: &Piece<'_>, end: Point2<Interval>) -> bool {
+    [(end.x, Axis::U), (end.y, Axis::V)]
+        .into_iter()
+        .all(|(x, axis)| {
+            let (lo, hi) = axis.of((p.u, p.v));
+            turned_copies(x, geom::mid_param(lo, hi), periodic(p.surface, axis))
+                .any(|c| c.is_certified() && c.lo() <= hi && lo <= c.hi())
+        })
 }
 
 /// [`departure`]'s separators, before a tied vertex is read.
@@ -57528,115 +57545,208 @@ mod presentation_rows {
         }
     }
 
-    /// What [`joint_box`] says of the box about the reflex corner
-    /// `(½, ½)` of [`notched_wide`]'s face, both its lines and both
-    /// its edges' ends `δ` wide, against a partner of the upright plane
-    /// `x = ½`, which crosses the face in the box. The corner's two edges
-    /// end at `ends`, the partner's vertices are `partner`'s, and the box
-    /// reaches `half` past the corner each way.
-    fn joint_box_of(ends: [u64; 2], partner: u64, d: f64, half: f64) -> bool {
-        joint_box_with(ends, partner, d, half, false)
+    /// The partner of [`the_box`]: its face, and the cell of it in the
+    /// pair.
+    #[derive(Clone, Copy)]
+    enum Partner {
+        /// On the upright plane `x = ½`, a corner at `(½, ½)`, `V`.
+        AtV,
+        /// The same face, a cell half a unit off `V`.
+        AwayFromV,
+        /// On that plane too, across the point `(½, ½)`, which is no
+        /// vertex of it.
+        Across,
+        /// A cylinder's cell from `V` through 3.5 radians.
+        Turning,
     }
 
-    /// [`joint_box_of`], the face's edge 0 ending in the box too where `second`.
-    fn joint_box_with(ends: [u64; 2], partner: u64, d: f64, half: f64, second: bool) -> bool {
-        let wide = Interval::from_bounds(0.5 - d, 0.5 + d);
-        let mut b = notched_wide(d);
+    /// The box about the reflex corner `(½, ½)` of [`notched_wide`]'s
+    /// face, `half` past it each way, both the corner's lines and both
+    /// its edges' ends `δ` wide.
+    #[derive(Clone, Copy)]
+    struct CornerBox {
+        /// The vertices the corner's two edges end at; the first is `V`.
+        ends: [u64; 2],
+        d: f64,
+        half: f64,
+        /// Another of the face's vertices has its end in the box.
+        second: bool,
+    }
+
+    /// `V`'s own box.
+    const AT_V: CornerBox = CornerBox {
+        ends: [4, 4],
+        d: 1e-14,
+        half: 1e-14,
+        second: false,
+    };
+
+    /// The pair of that box and `partner`, as `read` reads it.
+    fn the_box<R>(
+        at_v: CornerBox,
+        partner: Partner,
+        read: impl Fn(&Piece<'_>, &Piece<'_>, &Near) -> R,
+    ) -> R {
+        let wide = Interval::from_bounds(0.5 - at_v.d, 0.5 + at_v.d);
+        let corner = Point2::new(wide, wide);
+        let mut b = notched_wide(at_v.d);
         b.edges[2].uses[0].iso.as_mut().unwrap().at = wide;
-        b.edges[2].uses[0].image.as_mut().unwrap()[1] = Point2::new(wide, wide);
-        b.edges[3].uses[0].image.as_mut().unwrap()[0] = Point2::new(wide, wide);
-        b.edges[2].ends[1] = vertex(ends[0]);
-        b.edges[3].ends[0] = vertex(ends[1]);
-        if second {
-            b.edges[0].uses[0].image.as_mut().unwrap()[1] = Point2::new(wide, wide);
+        b.edges[2].uses[0].image.as_mut().unwrap()[1] = corner;
+        b.edges[3].uses[0].image.as_mut().unwrap()[0] = corner;
+        b.edges[2].ends[1] = vertex(at_v.ends[0]);
+        b.edges[3].ends[0] = vertex(at_v.ends[1]);
+        if at_v.second {
+            b.edges[0].uses[0].image.as_mut().unwrap()[1] = corner;
         }
-        let mut q = staircase(&[(0.5, -1.0), (2.0, -1.0), (2.0, 1.0), (0.5, 1.0)]);
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let upright = Surface::Plane {
+            frame: geom::Frame::new(p3(0.5, 0.0, 0.0), v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0)),
+        };
+        // `V` at `(u, v) = (½, 0)`.
+        let round = Surface::Cylinder {
+            frame: geom::Frame::new(
+                p3(0.5 - 0.5_f64.cos(), 0.5 - 0.5_f64.sin(), 0.0),
+                v3(0.0, 0.0, 1.0),
+                v3(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        };
+        let (surface, first, far, cell) = match partner {
+            Partner::AtV => (&upright, (0.5, 0.0), 2.0, ((0.5, 0.75), (0.0, 0.25))),
+            Partner::AwayFromV => (&upright, (0.5, 0.0), 2.0, ((1.0, 1.25), (0.5, 0.75))),
+            Partner::Across => (&upright, (-1.0, -1.0), 2.0, ((0.25, 0.75), (-0.25, 0.25))),
+            Partner::Turning => (&round, (0.5, 0.0), 5.0, ((0.5, 4.0), (0.0, 0.25))),
+        };
+        let mut q = staircase(&[first, (far, first.1), (far, 1.0), (first.0, 1.0)]);
         for (i, r) in q.edges.iter_mut().enumerate() {
             r.key = edge(40 + i as u64);
             r.ends = [vertex(40 + i as u64), vertex(40 + (i as u64 + 1) % 4)];
         }
-        q.edges[0].ends[0] = vertex(partner);
-        q.edges[3].ends[1] = vertex(partner);
+        if !matches!(partner, Partner::Across) {
+            q.edges[0].ends[0] = vertex(at_v.ends[0]);
+            q.edges[3].ends[1] = vertex(at_v.ends[0]);
+        }
         let (b, q) = (b.with_runs(), q.with_runs());
+        let local = |edges| Local {
+            edges,
+            vertices: vec![vertex(at_v.ends[0])],
+        };
+        let (la, lb) = (local(vec![2, 3]), local(vec![]));
         let s = floor();
-        let upright = Surface::Plane {
-            frame: geom::Frame::new(
-                Point3::new(iv0(0.5), iv0(0.0), iv0(0.0)),
-                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
-                Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
-            ),
-        };
-        let at = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
-        let la = Local {
-            edges: vec![2, 3],
-            vertices: vec![vertex(ends[0])],
-        };
-        let lb = Local {
-            edges: vec![],
-            vertices: vec![vertex(partner)],
-        };
-        let span = (0.5 - half, 0.5 + half);
-        let x = Piece {
-            face: face(1),
-            surface: &s,
+        let span = (0.5 - at_v.half, 0.5 + at_v.half);
+        let boxed = Interval::from_bounds(span.0, span.1);
+        let v = p3(0.5, 0.5, 0.0);
+        let piece = |n, surface, boundary, (u, w), local, held| Piece {
+            face: face(n),
+            surface,
             whole: false,
-            boundary: &b,
-            u: span,
-            v: span,
-            local: &la,
-            ball: Ball::holding(
-                at(0.5, 0.5),
-                Point3::new(
-                    Interval::from_bounds(span.0, span.1),
-                    Interval::from_bounds(span.0, span.1),
-                    iv0(0.0),
-                ),
-            ),
+            boundary,
+            u,
+            v: w,
+            local,
+            ball: Ball::holding(v, held),
         };
-        let y = Piece {
-            face: face(2),
-            surface: &upright,
-            whole: false,
-            boundary: &q,
-            u: (0.5, 0.75),
-            v: (-0.25, 0.25),
-            local: &lb,
-            ball: Ball::holding(at(0.5, 0.5), at(0.5, 0.75)),
-        };
+        let x = piece(
+            1,
+            &s,
+            &b,
+            (span, span),
+            &la,
+            Point3::new(boxed, boxed, iv0(0.0)),
+        );
+        let y = piece(2, surface, &q, cell, &lb, p3(0.5, 2.0, 1.0));
         let near = Near {
             edges: vec![],
-            vertices: vec![vertex(ends[0])],
+            vertices: vec![vertex(at_v.ends[0])],
         };
-        joint_box(&x, &y, &near, band())
+        read(&x, &y, &near)
+    }
+
+    /// What [`joint_box`] says of that pair, in either order.
+    fn is_the_joint(at_v: CornerBox, partner: Partner) -> bool {
+        the_box(at_v, partner, |x, y, near| {
+            let got = joint_box(x, y, near, band());
+            assert_eq!(got, joint_box(y, x, near, band()), "either order");
+            got
+        })
     }
 
     /// **A corner's box is its vertex's joint**: a cell whole inside the
-    /// enclosures of both lines at a vertex the partner holds. The rows
-    /// below it drop one of [`joint_box`]'s readings each, and the box is
-    /// then read like any cell.
+    /// enclosures of both lines at `V`, against the partner's part at
+    /// `V`. Each row below drops one of [`joint_box`]'s readings, and the
+    /// box is then read like any cell.
     #[test]
     fn the_corner_box_is_its_vertexs_joint() {
-        assert!(joint_box_of([4, 4], 4, 1e-14, 1e-14));
+        assert!(is_the_joint(AT_V, Partner::AtV));
     }
+
+    /// The whole departure certifies the pair, and does not where the
+    /// partner crosses at the point and has no vertex there. Red where the
+    /// departure does not ask [`joint_box`].
+    #[test]
+    fn the_departure_certifies_a_corners_box_at_its_vertex_alone() {
+        let none = FacePoses::default();
+        let certified = |partner| {
+            the_box(AT_V, partner, |x, y, near| {
+                let got = departure(x, y, near, band(), true, (&none, &none));
+                matches!(got, Outcome::Certified { .. })
+            })
+        };
+        assert!(certified(Partner::AtV));
+        assert!(!certified(Partner::Across));
+    }
+
     #[test]
     fn a_box_whose_partner_lacks_the_vertex_is_no_joint() {
-        assert!(!joint_box_of([4, 4], 40, 1e-14, 1e-14));
+        assert!(!is_the_joint(AT_V, Partner::Across));
     }
+
+    #[test]
+    fn a_box_beside_a_part_of_the_partner_away_from_the_vertex_is_no_joint() {
+        assert!(!is_the_joint(AT_V, Partner::AwayFromV));
+    }
+
+    #[test]
+    fn a_box_beside_a_partner_cell_that_is_not_one_sheet_is_no_joint() {
+        assert!(!is_the_joint(AT_V, Partner::Turning));
+    }
+
     #[test]
     fn a_box_of_two_edges_ends_is_no_joint() {
-        assert!(!joint_box_of([4, 30], 4, 1e-14, 1e-14));
+        let two = CornerBox {
+            ends: [4, 30],
+            ..AT_V
+        };
+        assert!(!is_the_joint(two, Partner::AtV));
     }
+
     #[test]
     fn a_box_two_joints_reach_is_no_joint() {
-        assert!(!joint_box_with([4, 4], 4, 1e-14, 1e-14, true));
+        let two = CornerBox {
+            second: true,
+            ..AT_V
+        };
+        assert!(!is_the_joint(two, Partner::AtV));
     }
+
     #[test]
     fn a_box_past_the_lines_enclosures_is_no_joint() {
-        assert!(!joint_box_of([4, 4], 4, 1e-14, 2e-14));
+        let past = CornerBox {
+            half: 2e-14,
+            ..AT_V
+        };
+        assert!(!is_the_joint(past, Partner::AtV));
     }
+
     #[test]
     fn a_box_wider_than_the_joint_concedes_is_no_joint() {
-        assert!(!joint_box_of([4, 4], 4, 1e-3, 1e-3));
+        let wide = CornerBox {
+            d: 1e-3,
+            half: 1e-3,
+            ..AT_V
+        };
+        assert!(!is_the_joint(wide, Partner::AtV));
     }
 
     /// **A seam's line cuts no cell at its near bound**: the cell off a
