@@ -14967,6 +14967,15 @@ fn reading_in(
     if c.on == OnShared::Nothing {
         return None;
     }
+    if let Some(path) = std::env::var_os("JTRACE").filter(|_| c.on == OnShared::Both) {
+        use std::io::Write;
+        let arc = |r: &Rim| r.arc.as_ref().map(|(k, t)| match k { Curve3::Circle(k) => { let f = k.frame(); let (o, a, u) = (pmid(f.origin()), vmid(k.axis()), pmid(Curve3::Circle(k.clone()).eval(at(0.0)))); format!("circle o {:?} axis {:?} at0 {:?} r {:?} t {:?}", [o.x, o.y, o.z], [a.x, a.y, a.z], [u.x, u.y, u.z], mid(k.radius()), [mid(t.0), mid(t.1)]) } _ => "other".into() });
+        let line = format!("{:?} at {:?} read {:?} {} other {:?} {}: curve {} {} reads {} {} continues {} back {:?} one_conic both_arcs {} one_way {} lies_back {} runs_through {} lean {:?}\n   e {:?}\n   o {:?}\n", s.kind(), c.vertex, e.key, e.uses.len(), o.key, o.uses.len(), e.uses.first().is_some_and(|u| u.curve.is_some()), o.uses.first().is_some_and(|u| u.curve.is_some()), reads_curve(s, e, band), reads_curve(s, o, band), continues(e, o, c.vertex), o.ends.iter().find(|&&w| w != c.vertex).map(|&w| continues(o, e, w)), both_arcs(e, o, c.vertex), one_way(e, o, c.vertex), lies_back(e, o, c.vertex), runs_through(s), corner_lean(s, b, c.vertex, e, o, band), arc(e), arc(o));
+        static SEEN: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+        if SEEN.lock().expect("log").insert(line.clone()) {
+            std::fs::OpenOptions::new().create(true).append(true).open(path).expect("log").write_all(line.as_bytes()).expect("log");
+        }
+    }
     // A curve no presentation reads is read by no corner: `Structural`,
     // as [`present_curved`] types it unread on the shared cell.
     if curved(e) && reads_curve(s, e, band) && continues(e, o, c.vertex) {
