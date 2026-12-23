@@ -2,10 +2,11 @@
 id: a-refusal-calls-a-lofts-height-section-2-slide
 kind: issue
 title: a refusal of a loft's height calls it section 2 slide, where the row it is typed in says height
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-said
 ---
 
 

@@ -94,8 +94,9 @@ pncad = { path = "../../crates/pncad", features = ["test-support"] }
 # this the tour was the one lane exercising the kernel with every
 # `debug_assert` compiled out — D9's operator postconditions, the
 # Euler-vector arena deltas, the N6 bitwise-agreement check, all vacuous.
-# (The shipped configuration, assertions off, has its own row: ci.yml's
-# `corrupt input (release profile)`.)
+# (The shipped configuration, assertions off, has its own row: nightly.yml's
+# `corrupt input (release profile)`. ci.yml's job of that name has the
+# assertions off at opt 0.)
 #
 # Re-arming them here rather than dropping `--release` is deliberate:
 # this is a DETACHED workspace ([workspace] above), so the root
