@@ -5969,3 +5969,25 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   **Class:** a row that holds an `f64` value to an enclosure's far end
   tests the enclosure's width without saying so. Ask for membership, and
   bound the width by its own assertion.
+
+## 2026-12-23 20:35Z: PR 9931 merged; two reviews with a MAJOR each
+
+- **PR 9931 is on main** (f770efc109): a point's place on an edge is
+  recorded once. The deletion now waits for 10036 (and RESTFRONT's 10099
+  before it), 10113, 10183 and 10137.
+- **PR 10183's first review**: splits over a box of ±1e-6 certify with
+  chords and refuse on the planes' line (8 of 400). The pick reads the
+  line's miss at an end as the offset across it, and the certificate reads
+  the same miss coordinate by coordinate, looser. **Class:** where a pick
+  is meant to guarantee a later check, both must ask one reading. A share
+  of the band held back ("half, to spare") does not stand in for that over
+  a box.
+- **PR 10191's review**: two arcs that each run over the other's gap still
+  lose a meeting, because the second pass reads a list that the first has
+  already shortened. **Class:** two passes over one list that each removes
+  from: decide from the list as found, and combine once. And a table that
+  counts answers without comparing them cannot see two wrong lists of the
+  same length.
+- **Twice today a kernel fault rested on K ≥ 2 or K ≥ 3** (PRs 10117 and
+  10191), where the run admits any K over 1. The lane is reading every such
+  fault in `curve_pair` for the K that its argument needs.
