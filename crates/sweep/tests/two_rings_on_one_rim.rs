@@ -101,24 +101,32 @@ fn rings(what: &str, (end, bulge): (f64, f64)) -> Rings {
 }
 
 /// What the gate reads of `r` on the rims' record: what the sides refuse,
-/// and the question's verdict.
-fn asked(r: &Rings) -> (Vec<ValidationError>, Embedding) {
+/// and the question's verdict on `faces`.
+fn asked(r: &Rings, faces: Vec<FaceKey>) -> (Vec<ValidationError>, Embedding) {
     let [a, b] = r.rims;
     let [v, w] = [a, b].map(|e| r.body.edge_vertices(e).unwrap().0);
     let cells = [
         (Cell::Edge(a), Cell::Edge(b)),
         (Cell::Vertex(v), Cell::Vertex(w)),
     ];
-    asked_on(&r.body, cells)
+    asked_on(&r.body, cells, faces)
 }
 
-/// What the gate reads of `body` with `cells` recorded.
+/// Every face of `body`.
+fn every_face(body: &Body<f64>) -> Vec<FaceKey> {
+    body.faces().map(|(f, _)| f).collect()
+}
+
+/// What the gate reads of `body` with `cells` recorded, the question asked
+/// of `faces`.
 fn asked_on(
     body: &Body<f64>,
     cells: impl IntoIterator<Item = (Cell, Cell)>,
+    faces: Vec<FaceKey>,
 ) -> (Vec<ValidationError>, Embedding) {
     let records = topo::test_support::records(body, cells);
-    topo::test_support::asked_on_records(body, &records, tol()).expect("every record is read")
+    topo::test_support::asked_on_records(body, &records, faces, tol())
+        .expect("every record is read")
 }
 
 /// **A ring resting on another's rim, a gap between their lips, is
@@ -126,7 +134,8 @@ fn asked_on(
 /// read by no tie.
 #[test]
 fn two_rings_with_a_gap_between_their_lips_are_embedded_on_their_record() {
-    let (sides, verdict) = asked(&rings("a gap", (1.4, 0.0)));
+    let r = rings("a gap", (1.4, 0.0));
+    let (sides, verdict) = asked(&r, every_face(&r.body));
     assert!(sides.is_empty(), "{sides:?}");
     assert!(matches!(verdict, Embedding::Embedded), "{verdict:?}");
 }
@@ -135,13 +144,13 @@ fn two_rings_with_a_gap_between_their_lips_are_embedded_on_their_record() {
 /// is refused at that pair of faces.** The underside leaves 30° above the
 /// flat top and arches down through it near radius 2.7, so the wedges read
 /// apart at every point of the rim and the sides say nothing. The question
-/// names the two lips, which share the tied rim and nothing else. *Breaks
-/// if* a pair of faces is not asked because a tie names an edge of both, or
+/// is asked of the two lips alone, which share the tied rim and nothing
+/// else (the whole body crosses elsewhere too), and names them. *Breaks if* a pair of faces is not asked because a tie names an edge of both, or
 /// if tier 3′'s sides are taken for the whole of the tie.
 #[test]
 fn a_lip_that_comes_back_through_the_other_is_refused_at_that_pair() {
     let r = rings("back through", (0.9, -0.3356));
-    let (sides, verdict) = asked(&r);
+    let (sides, verdict) = asked(&r, r.lips.to_vec());
     assert!(sides.is_empty(), "{sides:?}");
     assert!(
         crosses_at(&verdict, &r.lips[..1], &r.lips[1..]),
@@ -167,7 +176,8 @@ fn crosses_at(verdict: &Embedding, a: &[FaceKey], b: &[FaceKey]) -> bool {
 /// *Breaks if* that refusal is dropped as one the sides already make.
 #[test]
 fn two_lips_tangent_along_the_rim_are_refused_by_the_question_alone() {
-    let (sides, verdict) = asked(&rings("tangent", (1.16, 0.099_02)));
+    let r = rings("tangent", (1.24, 0.146_77));
+    let (sides, verdict) = asked(&r, r.lips.to_vec());
     assert!(sides.is_empty(), "{sides:?}");
     assert!(
         matches!(
@@ -186,9 +196,12 @@ fn two_lips_tangent_along_the_rim_are_refused_by_the_question_alone() {
 /// of radius 3 (axis `y`), cut square at `z = 0`, and round the upper or
 /// lower half of that cut a collar whose bore is the cone about the cut's
 /// own axis, of radius 1 at `z = 0` and opening by `flare` a unit. What the
-/// gate reads of it, and which of the solid's faces are the tube's walls and
-/// the bore.
-fn collared(flare: f64) -> (Vec<ValidationError>, Embedding, Vec<FaceKey>, Vec<FaceKey>) {
+/// gate reads of it, the question asked of every face or of the tube's walls
+/// and the bore alone, and which faces those are.
+fn collared(
+    flare: f64,
+    lips_alone: bool,
+) -> (Vec<ValidationError>, Embedding, Vec<FaceKey>, Vec<FaceKey>) {
     let what = format!("the collar flared {flare}");
     let round = |pts: &[(f64, f64, f64)], turn| {
         let loop_ = pts
@@ -264,11 +277,16 @@ fn collared(flare: f64) -> (Vec<ValidationError>, Embedding, Vec<FaceKey>, Vec<F
             .filter(|&f| body.face(f).unwrap().surface().unwrap().kind() == kind)
             .collect()
     };
-    let (walls, bore) = (
+    let (walls, bore): (Vec<_>, Vec<_>) = (
         of_kind(geom::SurfaceKind::Torus),
         of_kind(geom::SurfaceKind::Cone),
     );
-    let (sides, verdict) = asked_on(&body, cells);
+    let faces = if lips_alone {
+        [&walls[..], &bore[..]].concat()
+    } else {
+        every_face(&body)
+    };
+    let (sides, verdict) = asked_on(&body, cells, faces);
     (sides, verdict, walls, bore)
 }
 
@@ -278,19 +296,19 @@ fn collared(flare: f64) -> (Vec<ValidationError>, Embedding, Vec<FaceKey>, Vec<F
 /// flared bore by one angle everywhere: the wedges read apart at every
 /// point, and the order of the sheets at the rim never changes. The tube
 /// then bends toward its own axis, and on that side alone comes out through
-/// the bore, at `z` about four times the flare. The finding names a wall of
-/// the tube and the bore. Flared past what the tube bends over the collar's
+/// the bore, at `z` about four times the flare. The question, asked of the
+/// tube's walls and the bore alone, names two of them. Flared past what the tube bends over the collar's
 /// height, the solid is embedded. *Breaks if* the sides read at the rim are
 /// taken for the whole of the tie, or the two lips are not asked.
 #[test]
 fn a_lip_that_crosses_the_other_part_of_the_way_round_is_refused() {
-    let (sides, verdict, ..) = collared(1.0);
+    let (sides, verdict, ..) = collared(1.0, false);
     assert!(sides.is_empty(), "the bore clear of the tube: {sides:?}");
     assert!(
         matches!(verdict, Embedding::Embedded),
         "the bore clear of the tube: {verdict:?}"
     );
-    let (sides, verdict, walls, bore) = collared(0.05);
+    let (sides, verdict, walls, bore) = collared(0.05, true);
     assert!(sides.is_empty(), "the bore it crosses: {sides:?}");
     assert!(
         crosses_at(&verdict, &walls, &bore),

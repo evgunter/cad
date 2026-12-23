@@ -1344,8 +1344,8 @@ pub mod test_support {
     /// **A tied solid asked as the gate asks it, whatever tier 3 finds**:
     /// for a row about two sheets on one curve whose body no door builds.
     /// What confirming `records` and reading their sides refuses, and the
-    /// embedding question's verdict over every pair of `body`'s faces, apart,
-    /// so a row can say which of the two holds it.
+    /// embedding question's verdict over every pair of `faces`, apart, so a row
+    /// can say which of the two holds it, and at which pair.
     ///
     /// # Errors
     ///
@@ -1358,12 +1358,13 @@ pub mod test_support {
     pub fn asked_on_records(
         body: &Body<f64>,
         records: &crate::ContactRecords,
+        faces: Vec<crate::FaceKey>,
         tol: geom_core::Tol,
     ) -> Result<(Vec<crate::ValidationError>, crate::clearance::Embedding), Vec<crate::UnreadTie>>
     {
         let band = geom_core::Band::linear(tol).expect("the tolerance has a band");
         let fixture = crate::Geometric::fixture(body);
-        crate::AtRestBody::<f64>::asked_on_records(body, records, fixture.facts(), band)
+        crate::AtRestBody::<f64>::asked_on_records(body, records, fixture.facts(), faces, band)
     }
 
     /// **`body` with its rows completed**, the finish's first act

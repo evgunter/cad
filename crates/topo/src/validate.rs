@@ -12829,7 +12829,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// **What the gate reads of `body` on `records`, tier 3's findings set
     /// aside** ([`crate::test_support::asked_on_records`]): what confirming
     /// the records and reading their sides refuses, and the embedding
-    /// question's verdict over every pair of its faces, the ties kept as
+    /// question's verdict over every pair of `faces`, the ties kept as
     /// [`Self::read_ties`] keeps them.
     ///
     /// # Errors
@@ -12841,6 +12841,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: &crate::boolean::ContactRecords,
         facts: &crate::Tier3Facts<T>,
+        faces: Vec<FaceKey>,
         band: Band,
     ) -> Result<(Vec<ValidationError>, crate::clearance::Embedding), Vec<crate::UnreadTie>>
     where
@@ -12860,7 +12861,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         let mut facts = facts.clone();
         facts.keep_record_ties(body, ties, band);
         let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
-        let faces = body.faces().map(|(f, _)| f).collect();
         let budgets = crate::clearance::GATE_BUDGETS;
         let verdict = crate::clearance::embedded(&of, faces, band, budgets).verdict;
         Ok((read.refused.into_iter().chain(sides).collect(), verdict))
