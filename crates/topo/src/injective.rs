@@ -15851,8 +15851,9 @@ fn leaves_curve(
 ///
 /// **Planes are the scope, not a condition of the argument.** The bend and
 /// the depth are read in the chart on any surface. On a chart with a
-/// periodic axis [`reading_in`] gives two tangent curves no reading, and
-/// no body measured needs one there.
+/// periodic axis [`reading_in`] gives two tangent curves no reading, so a
+/// cylinder's horn beside a shared arc is not read
+/// (`work/embedgate/a-cylinders-horn-of-two-arcs-beside-a-shared-arc-is-read-from-neither-arc.md`).
 fn horn_beside(
     piece: &Piece<'_>,
     th: &Through,
@@ -51464,6 +51465,7 @@ mod presentation_rows {
                         edges: [edge(10), edge(11)],
                         ends: [End::Start; 2],
                         ray: v3(-sin, cos, 0.0),
+                        parting: v3(0.0, 0.0, 1.0),
                         parting_dir: v3(0.0, 0.0, 1.0),
                         arm: geom_core::test_support::fixture_lever(iv0(0.5)),
                     }],
@@ -75296,6 +75298,7 @@ mod lens_reading_rows {
         let [(o, o_far), (e, e_far)] = bends.map(arc);
         let tie = Tie {
             ray: v3(cos, sin, 0.0),
+            parting: v3(-sin, cos, 0.0) * iv0(bends[1] - bends[0]),
             parting_dir: v3(-sin, cos, 0.0),
             ..tie(keys, 1.0, 1.0, 0.5)
         };
