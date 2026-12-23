@@ -2,10 +2,11 @@
 id: the-contact-reader-picks-an-arm-and-a-closest-piece-by-same-value-so-a-symbolic-build-takes-the-other
 kind: issue
 title: The contact reader picks a verdict's closest piece by Real::same_value, so a symbolic build records the last one
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: embedsmooth/contact-asks-the-tier-once
 ---
 
 
