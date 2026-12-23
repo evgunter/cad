@@ -5781,7 +5781,7 @@ fn canonical_of<T: Decide>(
             wrap,
             declared: _,
         } => {
-            let pcurve = match image {
+            let pcurve = match image.as_deref() {
                 // D4, the stated half: a spline chart's image IS the
                 // constructor's own iso data, exactly, and a
                 // re-certification restates the image the edge already
@@ -5817,7 +5817,7 @@ fn canonical_of<T: Decide>(
             };
             EdgeDescription::Chart(ChartCurve {
                 surface: *key,
-                pcurve,
+                pcurve: Box::new(pcurve),
                 wrap: *wrap,
             })
         }
@@ -7129,7 +7129,7 @@ enum Resolved<T: Real> {
         /// re-certification restates the image the edge already
         /// carries); `None` for an analytic chart, whose image is
         /// minted here through [`crate::chart_pcurve`].
-        image: Option<Pcurve<T>>,
+        image: Option<Box<Pcurve<T>>>,
         /// D1's wrap edge ([`ChartCurve::wrap`]).
         wrap: bool,
         /// U2 Q3's authority payload, carried here for ONE reason: so
@@ -8748,7 +8748,7 @@ mod tests {
             .iter()
             .map(|&(anchor, _, _)| {
                 let (chart, _) = d2_iso_chart(anchor);
-                let Pcurve::IsoLine { at0, rate, .. } = chart.pcurve else {
+                let Pcurve::IsoLine { at0, rate, .. } = *chart.pcurve else {
                     panic!("the iso arm mints an IsoLine chart image");
                 };
                 (anchor, at0.to_bits(), rate.to_bits())

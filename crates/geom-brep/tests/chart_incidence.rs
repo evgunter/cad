@@ -856,7 +856,7 @@ fn an_ellipse_edge_within_the_band_of_a_sphere_certifies() {
     assert!(
         matches!(
             edge.description(),
-            geom_brep::EdgeDescription::Chart(c) if matches!(c.pcurve, Pcurve::Projected(_))
+            geom_brep::EdgeDescription::Chart(c) if matches!(*c.pcurve, Pcurve::Projected(_))
         ),
         "{edge:?}"
     );

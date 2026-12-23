@@ -1282,13 +1282,14 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
             spec.description,
             geom_brep::EdgeDescriptionSpec::Chart {
                 surface,
-                image: Some(geom_brep::Pcurve::IsoLine { line, rate, .. }),
+                image: Some(ref image),
                 wrap: true,
                 ..
             } if surface == wall_key
-                && line.axis == geom_brep::ChartAxis::U
-                && line.value == 0.0
-                && rate == -1.0
+                && matches!(**image, geom_brep::Pcurve::IsoLine { line, rate, .. }
+                    if line.axis == geom_brep::ChartAxis::U
+                        && line.value == 0.0
+                        && rate == -1.0)
         ),
         "the wrap edge is the u = 0 wrap row of the wall's chart, run back \
          (`pl = (0, −1)`), got {:?}",

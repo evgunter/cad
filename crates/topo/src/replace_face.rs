@@ -3062,7 +3062,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     let mut iso_section = false;
     if let (EdgeDescription::Chart(c), Surface::Approx(approx)) = (&description, new_surface)
         && c.surface == old_key
-        && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. })
+        && matches!(*c.pcurve, geom_brep::Pcurve::IsoLine { .. })
     {
         let (fa, fb) = crate::readback::edge_sides_of(body, edge, edge_data.record()).faces();
         let other = if group.contains(&fa) { fb } else { fa };
@@ -3128,11 +3128,11 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             // row's own parameter, run back on a reflected carrier.
             let description = EdgeDescriptionSpec::Chart {
                 surface: old_key,
-                image: Some(geom_brep::Pcurve::IsoLine {
+                image: Some(Box::new(geom_brep::Pcurve::IsoLine {
                     line: geom_brep::ChartLine { axis, value: fixed },
                     at0: T::zero(),
                     rate: along,
-                }),
+                })),
                 wrap: c.wrap,
                 declared: None,
             };
@@ -3199,7 +3199,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         let wall_iso = matches!(new_surface, Surface::Plane { .. })
             && held.kind() == SurfaceKind::Nurbs
             && matches!(&description, EdgeDescription::Chart(c)
-                if c.surface == other_key && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. }));
+                if c.surface == other_key && matches!(*c.pcurve, geom_brep::Pcurve::IsoLine { .. }));
         if wall_iso || !crate::offset_derive::holds_the_move(old_surface, held, None, d, band) {
             // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
             return derive_edge(
@@ -3388,13 +3388,13 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 Some(intrinsic) => intrinsic,
                 None => EdgeDescriptionSpec::Chart {
                     surface: old_key,
-                    image: Some(shift_chart_v(&c.pcurve, shift).ok_or(
+                    image: Some(Box::new(shift_chart_v(&c.pcurve, shift).ok_or(
                         ReplaceFaceError::CarrierLaneUnsupported {
                             edge,
                             what: "it is drawn on a fitted or cone surface, where the offset \
                                    has no exact shift for it",
                         },
-                    )?),
+                    )?)),
                     wrap: false,
                     declared: carried_declaration()?,
                 },
@@ -3954,7 +3954,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         (_, None, Some(crate::offset_derive::SectionIso { on_second, image })) => {
             EdgeDescriptionSpec::Chart {
                 surface: if on_second { other_key } else { old_key },
-                image: Some(image),
+                image: Some(Box::new(image)),
                 wrap: false,
                 declared: None,
             }

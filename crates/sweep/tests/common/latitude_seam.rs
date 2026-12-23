@@ -504,7 +504,7 @@ pub fn plane_images(body: &Body<f64>) -> Vec<(EdgeKey, Pcurve<f64>)> {
             let curve = body.get_curve_geom(e.curve)?.certified()?;
             let c = curve.description().chart()?;
             matches!(body.get_surface(c.surface), Ok(Surface::Plane { .. }))
-                .then(|| (k, c.pcurve.clone()))
+                .then(|| (k, (*c.pcurve).clone()))
         })
         .collect()
 }
