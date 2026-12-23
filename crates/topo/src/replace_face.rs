@@ -1445,7 +1445,7 @@ type Transported<T> = Option<(Curve3<T>, Option<Vec3<T>>)>;
 /// ([`geom_core::Size::new`]), whose one refusal past a positive verdict
 /// is a sum past what the representation carries ([`Unmoved::Beyond`]).
 ///
-/// The surface's floor (`offset_radius_floor`) decides the moved
+/// The surface's floor (`geom::RadiusMint::Offset`) decides the moved
 /// surface's radius. A circle's is the stored circle's own radius
 /// moved, a different sum, so it is decided as the sum it is.
 pub(crate) fn moved_radius<T: Decide>(size: T, band: Band) -> Result<geom_core::Size<T>, Unmoved> {
@@ -3300,7 +3300,6 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 | geom_brep::SectionError::NoRegion { .. }
                 | geom_brep::SectionError::DegenerateOperand { .. }
                 | geom_brep::SectionError::ConeAtTheBand { .. }
-                | geom_brep::SectionError::BeyondOperandExtent { .. }
                 | geom_brep::SectionError::CoincidentSurfaces
                 | geom_brep::SectionError::RoutesToGeneralRung { .. }
                 | geom_brep::SectionError::Carrier(_)
@@ -3834,7 +3833,6 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         | geom_brep::SectionError::NoRegion { .. }
         | geom_brep::SectionError::DegenerateOperand { .. }
         | geom_brep::SectionError::ConeAtTheBand { .. }
-        | geom_brep::SectionError::BeyondOperandExtent { .. }
         | geom_brep::SectionError::CoincidentSurfaces
         | geom_brep::SectionError::RoutesToGeneralRung { .. }
         | geom_brep::SectionError::Carrier(_)
@@ -6682,7 +6680,7 @@ mod pose_reach_rows {
         let refusal = |cyl: &Surface<f64>| match geom_brep::cone_cylinder_section(
             &cone,
             cyl,
-            geom_brep::ExtentBall::point(Point3::origin()).lever_from(Point3::new(1.0, 0.0, 1.1)),
+            geom_brep::ExtentBall::point(Point3::new(1.0, 0.0, 1.1)),
             band(),
         ) {
             Err(geom_brep::SectionError::RoutesToGeneralRung {

@@ -170,10 +170,10 @@ fn tilted_close(off: f64, arm: f64) -> Result<ClosedLoop<f64>, PathError<f64>> {
 
 /// **The escalation message at the two new keys.** `PathError`'s
 /// `Escalated` arm composes a per-key message for
-/// `path_continuation_target_offset` and `path_leg_length` — the two
+/// `profile::Gate::PathContinuationTargetOffset` and `profile::Gate::PathLegLength` — the two
 /// sites where "declare the coincidence" is the wrong advice, because
 /// the declaration is the verb — and falls through to the JUNCTION
-/// template for every other key. `path_seam_arrival_turn` is a declared
+/// template for every other key. `profile::Gate::PathSeamArrivalTurn` is a declared
 /// site of exactly that kind (the declaration is the TARGET), and it
 /// takes the fallthrough: the message opens "path junction
 /// classification" and its recourse tail still offers "declare the
@@ -185,7 +185,7 @@ fn r2_the_new_keys_inherit_the_junction_escalation_template() {
     let msg = escalated.to_string();
     println!("R2: escalated declared arrival -> {msg}");
     assert!(
-        format!("{escalated:?}").contains("path_seam_arrival_turn"),
+        format!("{escalated:?}").contains(profile::Gate::PathSeamArrivalTurn.key()),
         "{escalated:?}"
     );
     // FIXED: the inherited junction template is gone and the recourse

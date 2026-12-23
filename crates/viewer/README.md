@@ -67,8 +67,10 @@ it does not move when the selection changes.
   pick, an undo and a redo ask for nothing.
 - Closing a tool leaves the selection alone, and a commit selects what
   it made, and brings it into view in the graph once the pointer is off
-  it. An editor that is left while it holds an unfinished draft
-  lets the draft go, and says so.
+  it. What an editor holds that the document does not is let go when the
+  editor is left, and that is said. A profile's outline is not held so:
+  each step of it is in the document ("A create gesture commits the
+  node").
 - With no tool open the pane has the node's name, its status and
   **Delete**; what can be made from it; its own values; and, folded,
   what it reads and what reads it, and how it is displayed.
@@ -701,8 +703,10 @@ only `PrefsStore` value — three places read it, all in `app.rs`.
 Each is a function of the value that it reads, so its silence can be
 tested. **The population is every
 `frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve. The checks badge is
-always there and always quiet: it counts the findings, and only a node
-that failed is a failure.
+always there. It counts the requirements that are not met before the
+findings, and is loud exactly while one is broken: the author asked for
+something, and the part does not have it. No finding makes it loud,
+since a finding remarks on a document that works.
 
 **News is ranked.** A frame's news goes through `frame::frame_status`,
 and nothing writes the line past it. A refusal comes first. Other news
@@ -742,6 +746,22 @@ fix it, which `recourse` turns into offers.
   the only place that does.
 - **The graph's box** has a glyph in its tone, and no words. **The
   toolbar** names each failed node as a link.
+- **A broken requirement is no failure, and is drawn where one is.**
+  Its node evaluated, and its answer is that the part is not what was
+  asked for. `nodes::Requirement` is that one value: broken, undecided,
+  pending or holds, with what was asked and what was measured. The
+  `checks:` badge counts it, the Checks window lists it, its box and its
+  Properties say it, and while it is broken the picture has its callout.
+  One asked of each member of a pattern stands where the worst of them
+  does, and says how many do. One whose own inputs failed has no
+  answer, and the failure says so.
+- **An answer that is owed is not a change.** While a clearance is
+  certified again, every surface goes on saying the last answer if
+  nothing it was asked of has changed, and says pending if something has.
+- **What was put away is an answer, not a sentence**: a broken
+  requirement's callout stays away over a rename, and comes back when it
+  breaks another way, or again after it has held.
+- **A callout is under every window and menu**, and over the panes.
 - **Whatever a failure only reached is quiet** and points at the cause.
   A pick whose node failed is kept, and is good again when the node is.
 
@@ -919,12 +939,19 @@ What follows:
 - **The node is selected**, and undo takes back the press with its
   selection. But a selection that the program makes never drops
   unfinished work.
-- **An edit lands as it is made**, when the document's door takes it:
-  one undo step each. A change that the door refuses is held as a draft
-  with its reason, and is committed whole with the first later change
-  that makes it pass. So an open chain is a draft that waits, and there
-  is no Apply button. Undo takes back a held change first
-  (`src/offer.rs`).
+- **An edit lands as it is made**, one undo step each, and there is no
+  Apply button. So an outline is in the document as far as it is
+  written, whether or not it has closed: it is drawn as far as its steps
+  go, it is saved, and it is there when its profile is selected again.
+  One that only has not closed yet is *unfinished*, and is said quietly
+  until something reads the profile, and then as that node's failure. A
+  step that cannot follow the one before it is a failure, said at that
+  step. A row with no verb yet has nothing to write, and is the
+  editor's. *Not yet*: an outline is held as a draft until it closes
+  (`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
+- **A change that the document's door refuses** is held as a draft with
+  its reason, and is committed whole with the first later change that
+  makes it pass. Undo takes back a held change first (`src/offer.rs`).
 - **No label is proposed.** The node is "Kind N" until someone renames
   it. An added part already has a name, its file's, and is called by it:
   `pin 1`.
@@ -939,6 +966,9 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
 - **An assertion** is inserted as *at least*, unless the finding that
   opened the tool asks for *at most*. The bound's shape is a row on the
   node, since it decides neither the kind of node nor which nodes exist.
+  Its bound opens at contact, `0` (a count of solids at `1`), with the
+  keyboard in its field: what it must be is the person's to say, and a
+  value measured off the part would be a requirement that nobody typed.
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.
@@ -1046,6 +1076,9 @@ last run, and never stored. Shows and hides are display state on top.
   picked as itself, and marked, because a failed union drawn as its two
   parts would look like one that worked. The places that the failure
   names are marked on it, and one that is not drawn is said.
+- **What a broken requirement is about is marked in the same way**, and
+  only while it is broken: the faces its answer names, and the faces,
+  edges and vertices it was asked of. A whole body is not marked.
 - **A failed profile stands in as the loops that it writes**, as far as
   they got.
 - **A body is drawn where it was written**, in its own space, and every

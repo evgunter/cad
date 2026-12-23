@@ -25,6 +25,7 @@
 //! let _ = geom::SpindleSheet { major: s, minor: s, side: geom::SheetSide::Apple };
 //! ```
 
+use geom_core::decision::Escalation;
 use geom_core::lift::{Lift, TryLift};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, Real, Sign, Size, SizeRefusal, SizeRole,
@@ -66,20 +67,21 @@ pub enum SheetSide {
     Lemon,
 }
 
-/// An end of [`Surface::Spindle`](crate::Surface::Spindle)'s datum range
-/// `r > 0`, `−r < R ≤ r`, `R ≠ 0`, in the order [`SpindleSheet::of`]
-/// decides them, each under its own row ([`SpindleEnd::row`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::VariantArray)]
-pub enum SpindleEnd {
-    /// `r > 0`: the tube, asked first.
-    Tube,
-    /// `R + r > 0`: at `R = −r` the lemon closes to a point on its axis.
-    Far,
-    /// `R ≠ 0`: at `R = 0` the sheet is a sphere, its own kind.
-    Sphere,
-    /// `r − R ≥ 0`: the horn closes the range, and past it the circle
-    /// sweeps a ring torus, its own kind.
-    Horn,
+geom_core::decisions! {
+    /// An end of [`Surface::Spindle`](crate::Surface::Spindle)'s datum range
+    /// `r > 0`, `−r < R ≤ r`, `R ≠ 0`, in the order [`SpindleSheet::of`]
+    /// decides them, each a decision of its own.
+    pub enum SpindleEnd {
+        /// `r > 0`: the tube, asked first.
+        Tube,
+        /// `R + r > 0`: at `R = −r` the lemon closes to a point on its axis.
+        Far,
+        /// `R ≠ 0`: at `R = 0` the sheet is a sphere, its own kind.
+        Sphere,
+        /// `r − R ≥ 0`: the horn closes the range, and past it the circle
+        /// sweeps a ring torus, its own kind.
+        Horn,
+    }
 }
 
 impl SpindleEnd {
@@ -102,17 +104,6 @@ impl SpindleEnd {
             Self::Far => major + minor,
             Self::Sphere => major,
             Self::Horn => major - minor,
-        }
-    }
-
-    /// The row the end is decided under.
-    #[must_use]
-    pub const fn row(self) -> &'static str {
-        match self {
-            Self::Tube => "spindle_tube_positive",
-            Self::Far => "spindle_far_end",
-            Self::Sphere => "spindle_not_sphere",
-            Self::Horn => "spindle_horn_end",
         }
     }
 }
@@ -170,16 +161,19 @@ impl core::error::Error for NotASheet {}
 
 impl<T: Decide> SpindleSheet<T> {
     /// **The mint's decision**: each end in order, its margin a length on
-    /// `band` under its row, logged once; the side of `R` as the sphere
+    /// `band` under its decision, logged once; the side of `R` as the sphere
     /// end decided it.
     fn decided(major: T, minor: T, band: Band) -> Result<SheetSide, SpindleMiss> {
         use Sign::{Negative, Positive, Zero};
         let held = |end: SpindleEnd, passes: &[Sign]| {
             let margin = Margin::of(end.margin(major, minor));
-            let verdict = geom_core::k_stats::decide_reported(end.row(), margin, band);
+            let verdict = geom_core::k_stats::decide_reported(end, margin, band);
             match verdict {
                 Ok(d) if passes.contains(&d.sign) => Ok(d.sign),
-                _ => Err(SpindleMiss { end, verdict }),
+                _ => Err(SpindleMiss {
+                    end,
+                    verdict: verdict.map_err(Escalation::erased),
+                }),
             }
         };
         held(SpindleEnd::Tube, &[Positive])?;
@@ -507,10 +501,10 @@ mod tests {
         assert_eq!(
             rows(log),
             [
-                "spindle_tube_positive",
-                "spindle_far_end",
-                "spindle_not_sphere",
-                "spindle_horn_end"
+                SpindleEnd::Tube.key(),
+                SpindleEnd::Far.key(),
+                SpindleEnd::Sphere.key(),
+                SpindleEnd::Horn.key()
             ]
         );
         let log = Bracket::open();
@@ -518,9 +512,9 @@ mod tests {
         assert_eq!(
             rows(log),
             [
-                "spindle_tube_positive",
-                "spindle_far_end",
-                "spindle_not_sphere"
+                SpindleEnd::Tube.key(),
+                SpindleEnd::Far.key(),
+                SpindleEnd::Sphere.key()
             ]
         );
         let log = Bracket::open();

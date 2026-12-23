@@ -455,10 +455,7 @@ fn readout(row: &NodeRow, theme: &Theme, notation: Notation) -> Option<egui::Ric
         return Some(egui::RichText::new(emptiness.short()));
     }
     Some(crate::pane::status::readout_said(
-        readout,
-        row.tone(),
-        theme,
-        notation,
+        row, readout, theme, notation,
     ))
 }
 
@@ -730,20 +727,11 @@ fn box_id(ui: &egui::Ui, node: RecipeNodeId) -> egui::Id {
     ui.id().with(("graph box", node))
 }
 
-/// The word a screen reader says for a status, which the box draws as
-/// a glyph only.
-fn status_word(status: &RowStatus) -> &'static str {
-    match status {
-        RowStatus::Unevaluated => "not evaluated",
-        other => other.badge(),
-    }
-}
-
 /// **A box's response**: a click on `rect`, focusable, telling a
 /// screen reader the node's name and status.
 fn box_response(ui: &egui::Ui, held: &GraphBox, rect: egui::Rect) -> egui::Response {
     let response = ui.interact(rect, box_id(ui, held.id()), egui::Sense::click());
-    let said = format!("{}, {}", label(&held.row), status_word(&held.row.status));
+    let said = format!("{}, {}", label(&held.row), held.row.status_word());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &said));
     response
 }

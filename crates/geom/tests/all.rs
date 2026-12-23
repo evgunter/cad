@@ -182,8 +182,6 @@ mod net_finiteness;
 mod net_finiteness_interval;
 #[path = "r2_turn_probes.rs"]
 mod r2_turn_probes;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "review_turn_follow_ups_probes.rs"]
 mod review_turn_follow_ups_probes;
 #[path = "span_bit_identity.rs"]
