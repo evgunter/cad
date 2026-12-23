@@ -37,3 +37,11 @@ Measured through `geom_brep::curve_pair::meet` at `Dual<f64>`, ε 1e-9, by a pro
 | the quadratic on `(−0.15, 0) (0, 0.01) (0.15, 0.03)` × the line `x = 0`, at `t = 1/2` | −3.3333, −0.1 | **0, 0** | the model's |
 
 So the door is needed at `Dual<f64>` too, for walked pairs. What is left of the idea: only pairs read in closed form reach the door at a touch, and all of those measured keep the right tangent at `Dual<f64>`. A meeting that said whether its parameters came from a polish taken wholly at `T` would let the door leave exactly those alone. That fact would have to come out of `meet` with the meeting.
+
+## What gives a touch its tangent (2026-12-23)
+
+By throwaway probes, at both duals. `w` is the vector between the two curves' points, `u` their common tangent and `n` their plane's normal.
+
+- **One Gauss–Newton step at `T`** from the pair held still is right at a crossing, at both duals, a walk's witness included. At a touch it is not: the crossing step divides by the sine, and the least-norm step answers 0.4 and 1.2 where a circle of radius 3 rolls on one of radius 1 (the model has 1 and 1).
+- **The contact's own two equations**, `u·w = 0` and `n·(a′ × b′) = 0`, solved for the two parameters, give the model's tangents on the three poses run, an ellipse against a line and against a circle at rest and rolling. They divide by the curves' relative curvature, not by the sine. The pose already says which pair is a touch (`Pose::Tangent`).
+- **A touch that parts when the parameter moves has no tangent**, and `Dual<f64>` and `Dual<Interval>` answer a finite one today (0, for the line `y = 1 + p` on the unit circle). What tells it is the rate at which the held points part across `u`: 1 on both poses run that part. On the eight run that stay in touch it is at most `1.2e-15` at `Dual<f64>`, and at `Dual<Interval>` an enclosure from 0 to at most `6.5e-14`. So an enclosure can prove a touch lost and cannot prove it kept, and at `Dual<f64>` telling the two apart needs a threshold that the code does not have.

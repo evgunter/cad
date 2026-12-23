@@ -33,3 +33,18 @@ Found by `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual
 **Why these do not take that door yet.** They read touches by design (two rims tangent on the ruling their walls share, a touch on a glued line), and the door misreads a touch: `stored-beside-reads-a-huge-tangent-off-a-touch-at-a-dual-over-f64`. Where two circles touch, `Dual<f64>` is right today, and the door would refuse it or answer about `−2·10¹⁵`.
 
 **What would fix it.** Once the door refuses a touch, the crossings take `carrier_cross::stored_meeting`, as `reduce::spline_face` does. A touch needs an answer of its own: its tangent is second order, and the closed form's pose already holds it at `Dual<f64>`.
+
+## The arms, run (2026-12-23)
+
+By throwaway probes on `9ae33103d` (PR 10047's head with main merged), whole Booleans at both duals, the tangents read where the arm hands them on and held against central differences of the `f64` build.
+
+| Arm | Pose | Model | `Dual<f64>` | `Dual<Interval>` |
+|---|---|---|---|---|
+| `boundary_crossing` for `lying_on` | two unit cylinders on one axis, overlapping in height, one turned `2 + p` | 1 on the rim, −1 where the other's ruling meets it | right | 0, 0; the body builds |
+| `slit::crossing_named` | a tube less a full-turn keel in its bore, the keel turned `1 + p` | −1 on the keel's rim, 0 on the ruling | right | 0, 0; the body builds |
+| `slit::crossing_named` | a ball less a keel turned `1.2 + p` about `x` | 6.9285, 2.5106 | right | the op refuses `FallbackExtentUnsupported`, as at `Interval` |
+| `boundary_crossing` for `interior` off the carrier, `touch_on_glued_locus` | a boss over a hole that touches its rim from inside | 1 | the op refuses `TangencyUnsupported` | the same |
+
+**No Boolean run at a dual reaches the last two arms.** Each needs a pair of faces glued tangent, and the glue's witness has no lane at a dual (`Uncertified::NoLane`, `contact_verify.rs`), so the op refuses first. Run on four kinds of touch: two rims, a slab on a rod's ruling, a slab ending on two, and a ball in a bore of its own radius. A row on either has to call the arm itself.
+
+**Another way to lose the tangent**: a coplanar ellipse and circle are read by subdivision, whose angle is a constant. Their tangents are wrong at `Dual<f64>` too. An ellipse of semi-axes 2 and 1 crossed by a circle of radius 1.5 sliding along the longer one reads 0 and 0.339, where the model has −0.873 and −0.436.
