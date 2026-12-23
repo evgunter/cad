@@ -4346,7 +4346,7 @@ mod tests {
         let zero = 1e-9;
         let band = Band::new(zero, 1.4 * zero).unwrap();
         let decided = crate::validate::decide_reported(
-            geom_brep::EntersRead::Enters,
+            geom_brep::EntersRead::Enters.key(),
             geom_core::Margin::of(1.5 * zero),
             band,
         )
@@ -4357,7 +4357,7 @@ mod tests {
             "the band decides it"
         );
         let moved = crate::validate::decide_reported(
-            geom_brep::EntersRead::Enters,
+            geom_brep::EntersRead::Enters.key(),
             geom_core::Margin::of(-0.3 * zero),
             band,
         )

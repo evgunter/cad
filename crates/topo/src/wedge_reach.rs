@@ -1083,7 +1083,7 @@ mod wedge_reach_rows {
         match crate::edge_wedge(&body, ruling, band()) {
             Some(geom_brep::WedgeVerdict::InBand(refusal)) => assert_eq!(
                 refusal.diag().predicate,
-                Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle),
+                Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle.key()),
                 "refused on the wedge's straddle row"
             ),
             other => panic!("a straddle of the band, got {other:?}"),
@@ -1302,7 +1302,7 @@ mod wedge_reach_rows {
             "the finished reader reads the covers"
         );
         let (unfinished, log) = read(super::WedgeReach::unfinished(&body, band()));
-        assert_eq!(unfinished.unwrap_err().predicate, Some(rows.name));
+        assert_eq!(unfinished.unwrap_err().decision(), rows.name);
         assert_eq!(covers_read(&log), 0, "the unfinished reader reads no cover");
     }
 }

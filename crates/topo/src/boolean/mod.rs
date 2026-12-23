@@ -487,10 +487,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             _ => return None,
         });
     }
-    if geom_brep::EdgePairPose::of_key(predicate).is_some() {
-        return Some("how two edges' carriers meet");
-    }
-    if geom_brep::PolishRead::of_key(predicate).is_some() {
+    if <geom_brep::EdgePairPose as geom_core::decision::Decision>::of_key(predicate).is_some()
+        || <geom_brep::PolishRead as geom_core::decision::Decision>::of_key(predicate).is_some()
+    {
         return Some("how two edges' carriers meet");
     }
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {

@@ -1067,6 +1067,10 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
     let lean = 5.0_f64.to_radians();
     let c2 = [1.0 + 5.0 * lean.cos(), 5.0 * lean.sin()];
     let c3 = [c2[0] - 1.46 * lean.sin(), c2[1] + 1.46 * lean.cos()];
+    const UNPLANED: &[(&str, &str)] = &[
+        ("as built", geom_brep::NewellRead::PlaneResidual.key()),
+        ("mirrored", geom_brep::NewellRead::PlaneResidual.key()),
+    ];
     the_hinge_is_embedded(
         "the hinge with an obtuse corner",
         5.0 * band(),
@@ -1075,10 +1079,7 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
         &[(
             "Interval",
             1e-12,
-            &[
-                ("as built", geom_brep::NewellRead::PlaneResidual.key()),
-                ("mirrored", geom_brep::NewellRead::PlaneResidual.key()),
-            ],
+            UNPLANED,
         )],
     );
 }

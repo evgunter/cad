@@ -3339,7 +3339,7 @@ pub(super) fn section_unbuilt(
         // The cylinder pose's parallelism, the axes' own decision with
         // its lever a turn.
         Uncarried::Section(SectionError::Escalated(diag))
-            if diag.predicate == Some(geom_brep::CcDecision::Parallel.name()) =>
+            if diag.predicate == Some(geom_brep::CcDecision::Parallel.key()) =>
         {
             BooleanError::Escalated {
                 decision: BooleanDecision::CylinderAxes,

@@ -2304,7 +2304,7 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
                     ..
                 },
                 ..
-            } if read == geom_brep::WedgeRead::SecondOrder.key())),
+            } if *read == geom_brep::WedgeRead::SecondOrder.key())),
         "{in_band:?}"
     );
 }
@@ -2519,7 +2519,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                         ..
                     },
                     ..
-                } if read == geom_brep::WedgeRead::SecondOrder.key())),
+                } if *read == geom_brep::WedgeRead::SecondOrder.key())),
         "in band: tier 3 escalates second-order: {tier3:?}"
     );
 }

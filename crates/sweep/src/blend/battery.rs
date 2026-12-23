@@ -1325,7 +1325,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
     let (convexity, convexity_margin, branch) = match wedge {
         geom_brep::WedgeVerdict::Crease { convexity, margin } => (
             convexity,
-            decided_as(geom_brep::WedgeRead::Sign, convexity, margin, band),
+            decided_as(geom_brep::WedgeRead::Sign.key(), convexity, margin, band),
             Branch::Rim,
         ),
         geom_brep::WedgeVerdict::Seam { margin, .. } => {
@@ -1334,7 +1334,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
                     sign: Sign::Zero,
                     margin: reading,
                 };
-                ClassifiedMargin::of(geom_brep::WedgeRead::Wedge, decided, band)
+                ClassifiedMargin::of(geom_brep::WedgeRead::Wedge.key(), decided, band)
             });
             return Ok(Resolved::Smooth(edge, margin));
         }
@@ -1367,7 +1367,7 @@ pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
             let toward = inward_unit(n_a, tau.normalize());
             (
                 convexity,
-                decided_as(geom_brep::WedgeRead::CuspSide, convexity, margin, band),
+                decided_as(geom_brep::WedgeRead::CuspSide.key(), convexity, margin, band),
                 Branch::Knife(toward),
             )
         }
@@ -2346,7 +2346,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
                     };
                     let convexity = Convexity::Concave;
                     let convexity_margin = decided_as(
-                        geom_brep::WedgeRead::CuspSide,
+                        geom_brep::WedgeRead::CuspSide.key(),
                         convexity,
                         measured(n_a.dot(n_b)),
                         band,
