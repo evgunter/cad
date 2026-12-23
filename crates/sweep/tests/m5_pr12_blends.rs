@@ -478,7 +478,7 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
 
 /// **A band cylinder's radius is decided once, by predicate 3, and the
 /// mint states it**: regulating a straight spine decides the ball's
-/// radius positive as the band cylinder's (`blend_cylinder_radius`), and
+/// radius positive as the band cylinder's (`geom::RadiusMint::BlendCylinder`), and
 /// the post-battery mint states the cylinder at that radius, bit for
 /// bit. A radius in the band never reaches the mint: it escalates there
 /// (as predicate 1 does on any request the doors admit).
@@ -514,7 +514,10 @@ fn a_band_cylinders_radius_is_decided_once_by_predicate_3_and_minted_as_decided(
     let in_band = 0.5 * (band.zero() + band.escalate());
     match record(in_band).regulated(band) {
         Err(Unregulated::Escalated(source)) => {
-            assert_eq!(source.predicate, Some("blend_cylinder_radius"));
+            assert_eq!(
+                source.predicate,
+                Some(geom::RadiusMint::BlendCylinder.key())
+            );
             assert_eq!(source.band, band);
         }
         other => panic!("a radius in the band is not regulated: {other:?}"),
