@@ -15,7 +15,7 @@
 
 ## R1's review (Fable, 5.2)
 
-- Reported 2026-12-23T13:10:41Z. Token figures follow once the session is idle.
+- Reported 2026-12-23T13:10:41Z. Tokens: in 143, out 95,257, cache write 248,998, cache read 16,709,570.
 - APPROVE-WITH-FIXES: 0 MAJOR / 4 MINOR / 4 NOTE, 12 style findings. Rubric 3 / 3 / 4. Executed: 4,640 parts by the feet and whole, 2,526 of them on the merge base too, 18 mutants, piece counts.
 - Blind coding byte, 2026-12-23T13:11:25Z: **145** → A = R2, B = R1.
 
@@ -38,3 +38,5 @@
 | style: one condition written twice; bare pairs of metres; three memo doors; the module's page; measured counts in a doc; the nested options; `side_of_station`; `near_piece`'s copy | eight | seven | TAKEN |
 | style: `STEEP` with no row | S8 | a green mutant | TAKEN: a row or it goes |
 | style: the doc longer than the function | S11, unsure | likely | ARGUED DOWN in part: the argument stays, the counts go |
+
+- Fix pass: session_018u3gVGdFS8Ww6Wh9G3VeQs (Opus), dispatched 2026-12-23T13:11:52Z, before the blind coding returned.
