@@ -260,7 +260,10 @@ fn zz_case() {
         &doc,
         &analyzed,
         &DriveConfig {
-            max_leaves: 8,
+            max_leaves: std::env::var("ZZ_LEAVES")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(8),
             parallel: false,
             ..DriveConfig::default()
         },
@@ -349,5 +352,89 @@ fn zz_case() {
                 );
             }
         }
+    }
+}
+
+/// The case at each half-width of `ZZ_WIDTHS`, one evaluation each: what
+/// escalates, at which node, with its margin; where the lanes part; what
+/// refuses.
+#[test]
+fn zz_width() {
+    let tol = Tol::witness();
+    let (_, name, base) = case();
+    let ids: Vec<VarId> = vars(&base).iter().map(|x| x.0).collect();
+    let widths = std::env::var("ZZ_WIDTHS").expect("ZZ_WIDTHS lists half-widths");
+    for h in widths
+        .split(',')
+        .map(|h| h.parse::<f64>().expect("a width"))
+    {
+        let doc = boxed(&base, &ids, h);
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let opts = EvalOptions {
+            param_box: Some(Arc::new(ParamBox::of(&analyzed))),
+            ..EvalOptions::default()
+        };
+        let f: Evaluation<f64> = evaluate(
+            &doc,
+            None,
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            tol,
+        );
+        let t = std::time::Instant::now();
+        geom_core::sym::with_session_rules(
+            DriveConfig::default().symbolic.budget(),
+            SymRules::shipped(),
+            || {
+                let ev: Evaluation<SI> = evaluate(&doc, None, &CancelToken::new(), &opts, tol);
+                println!("WIDTH {name} {h:e} {:.1}s", t.elapsed().as_secs_f64());
+                for id in &ev.order {
+                    let r = ev.result(*id);
+                    let node = doc
+                        .node(*id)
+                        .map(|n| format!("{n:?}").chars().take(24).collect::<String>());
+                    if let Some(e) = ev.node_error(*id) {
+                        println!(
+                            "  ERR {node:?} {}",
+                            format!("{:?}", e.kind)
+                                .chars()
+                                .take(600)
+                                .collect::<String>()
+                        );
+                    }
+                    if let Some(es) = r.and_then(|r| r.escalations()) {
+                        for e in es.iter() {
+                            println!("  ESC {node:?} {:?}", e.source);
+                        }
+                    }
+                    let (a, b) = (
+                        f.result(*id).and_then(|r| r.verdicts()),
+                        r.and_then(|r| r.verdicts()),
+                    );
+                    if let Some((x, y)) = a.zip(b) {
+                        let c = x.iter().zip(y.iter()).take_while(|(p, q)| p == q).count();
+                        if c < x.len().max(y.len()) {
+                            let near = |v: &Vec<(&'static str, geom_core::Sign)>| {
+                                v.iter()
+                                    .skip(c.saturating_sub(4))
+                                    .take(8)
+                                    .map(|v| format!("{}:{:?}", v.0, v.1))
+                                    .collect::<Vec<_>>()
+                                    .join(" ")
+                            };
+                            println!("  PART {node:?} at {c} of {}/{}", x.len(), y.len());
+                            println!(
+                                "    f64 {}",
+                                near(&x.iter().map(|v| (v.predicate, v.sign)).collect())
+                            );
+                            println!(
+                                "    box {}",
+                                near(&y.iter().map(|v| (v.predicate, v.sign)).collect())
+                            );
+                        }
+                    }
+                }
+            },
+        );
     }
 }
