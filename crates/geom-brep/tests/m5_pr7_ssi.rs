@@ -6645,7 +6645,7 @@ fn the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is() {
 /// **A plane grazing a far wall certifies, read about the pair's own
 /// point.** A plane tilted toward the wall's own normal, `(−0.3, 1, 0.1)`,
 /// through the wall's middle, with the pair moved by `(0, d, d)` at the
-/// least admitted ε at 900 m and twice it at 990 m
+/// least ε at 900 m and `2e-12` at 990 m
 /// (`crate::shared::tol::ADMITTED_EPS`): re-posed, each
 /// certifies one branch whose carrier lies on both moved surfaces within
 /// 2ε. Read in world coordinates these rows refuse `TubeNotOneArc`,
@@ -6657,8 +6657,8 @@ fn a_plane_grazing_a_far_wall_certifies_read_about_its_own_point() {
     let n = n / n.norm();
     let a = Vec3::new(1.0, 0.0, 0.0);
     let u = (a - n * a.dot(n)) / (a - n * a.dot(n)).norm();
-    let [least, twice] = crate::shared::tol::ADMITTED_EPS;
-    for (eps, d) in [(least, 900.0), (twice, 990.0)] {
+    let [least, above] = crate::shared::tol::ADMITTED_EPS;
+    for (eps, d) in [(least, 900.0), (above, 990.0)] {
         let at = format!("ε {eps:e} at {d} m");
         let off = Vec3::new(0.0, d, d);
         let wall = wall_from_cols(certifiable_cols()).map_points(|p| p + off);

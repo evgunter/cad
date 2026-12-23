@@ -555,7 +555,7 @@ fn a_millimetre_loop_is_read_within_a_few_thousand_cells() {
 /// each read the pair about its own point and write back exactly: the
 /// branch through the crease's middle lies on the moved closed form, and
 /// the section's one arc has a witness there within its pad. Read in
-/// world coordinates `branch_about` refuses from 520 m at `1.4e-12` (the
+/// world coordinates `branch_about` refuses from 520 m at the least ε (the
 /// one-arc ladder, undecided). Red under
 /// `SSI_MARCH_MUTANT=world-coordinates`.
 #[test]

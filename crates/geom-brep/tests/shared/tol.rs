@@ -56,14 +56,15 @@ pub(crate) fn eps() -> f64 {
     Tol::witness().get().eps
 }
 
-/// **The admitted ε of the far rows**: the least ε a run admits and
-/// twice it, each with the run's K. The suites here that read a far pair
-/// about its own point at a fixed ε take it from here.
-pub(crate) const ADMITTED_EPS: [f64; 2] = [1.4e-12, 2.0e-12];
+/// **The admitted ε of the far rows**: the least ε a run admits
+/// ([`geom_core::tolerance::EPS_MIN`]) and `2e-12`, an ε above it, each
+/// with the run's K. The suites here that read a far pair about its own
+/// point at a fixed ε take it from here.
+pub(crate) const ADMITTED_EPS: [f64; 2] = [geom_core::tolerance::EPS_MIN, 2.0e-12];
 
 /// **The far rows**: an ε of [`ADMITTED_EPS`] and the distance `d` a far
 /// pair is moved by along `y` and `z`: the least ε at 300, 520, 700 and
-/// 900 m, and twice it at 520, 700 and 900 m. The suites here that read a
+/// 900 m, and `2e-12` at 520, 700 and 900 m. The suites here that read a
 /// far pair about its own point share them (`m5_pr7_ssi.rs`,
 /// `nurbs_nurbs_section.rs`); topo's offset door, in another crate, holds
 /// its own copy.

@@ -5,7 +5,7 @@
 //! section is read about the pair's own point and written back
 //! (`geom_brep::ImplicitSection::read_about`, `geom_brep::Section::branch_about`),
 //! so each derives. Read in world coordinates the wall × wall section
-//! refuses from 520 m at `1.4e-12` (`TubeNotOneArc`, undecided), red under
+//! refuses from 520 m at the least ε (`TubeNotOneArc`, undecided), red under
 //! `SSI_MARCH_MUTANT=world-coordinates`. The plane × wall section derives
 //! in world coordinates too at these rows; the hazard its re-posing
 //! answers is measured on other poses at the same ε, in geom-brep's rows:
@@ -17,6 +17,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
+use geom_core::tolerance::EPS_MIN;
 use geom_core::{Band, Point3, Tol, Vec3};
 use std::sync::Arc;
 
@@ -137,10 +138,10 @@ fn along(c: &Curve3<f64>, t: f64) -> Point3<f64> {
 }
 
 const ROWS: [(f64, f64); 7] = [
-    (1.4e-12, 300.0),
-    (1.4e-12, 520.0),
-    (1.4e-12, 700.0),
-    (1.4e-12, 900.0),
+    (EPS_MIN, 300.0),
+    (EPS_MIN, 520.0),
+    (EPS_MIN, 700.0),
+    (EPS_MIN, 900.0),
     (2.0e-12, 520.0),
     (2.0e-12, 700.0),
     (2.0e-12, 900.0),
