@@ -4,6 +4,8 @@ kind: issue
 title: A rest's head beside a spline edge whose parametrisation all but stalls may be read from a foot that is not the nearest, and stop short
 status: open
 opened: 2026-12-23
+priority: P3
+cost: S
 ---
 
 Argued from the code on PR 9856's fix pass; no body or edge that shows it
