@@ -333,7 +333,6 @@ pub fn off_at_resolution(
 ) -> Option<String> {
     let j = judged_at_resolution(r, Some(want), tol, area, resolution_pad(tol, area));
     let guard = guard_at(tol, guards);
-    println!(j.pad, guard, core::any::type_name_of_val(&guards));
     match (j.verdict, guard) {
         (Verdict::Sound, Some(g)) if j.pad.is_some_and(|pad| pad > g) => {
             Some(format!("{} guard={g:.1e}", j.line))

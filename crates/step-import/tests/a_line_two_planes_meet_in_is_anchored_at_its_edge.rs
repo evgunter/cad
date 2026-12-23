@@ -27,7 +27,6 @@ fn a_big_block_with_a_skew_corner_cut_imports() {
     let text = step_string(part, &StepOptions::default(), tol).unwrap();
     let options = ImportOptions {
         eps_in: Some(1e-7),
-        ..ImportOptions::default()
     };
     if let Err(refused) = import_step(&text, &options, tol) {
         panic!("the part imports: {refused}");
