@@ -362,4 +362,6 @@ pub use tangent::{
     TANGENT_DRIFT_COAXIAL, TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet,
     tangent_span_bounds,
 };
-pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
+pub use within_band::{
+    BandReading, BandRefusal, Reader, ScalarLanes, distance_within, edge_operand,
+};

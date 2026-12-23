@@ -2408,3 +2408,16 @@ still calls the bar less the ring untraced — the carrier moves it.
   - `embed/placement-near-stops`: one stop with no error puts its whole face's stations at the band. In design.
 - **Out of the wiring's way**: an edge from a cone's apex comes with the head's unit; a circle on a cone beside a vertex (`4v3` of the tipped cones) escalates in the point door, and is with the near stops' lane.
 - **CI's busy mode is off** since 06:02Z.
+
+## 2026-12-23 08:05Z — placement on singular charts and on moved bodies is merged; the rests' cost has one cause (orchestrator)
+
+- **PR 9896 merged** (`68b1458c85`): a set about a piece is placed on a sphere, a ring torus and a cone, so an edge leaving one over its interior has its head read to its leave. Review: no major finding, five minor. Filed: a cone ruling's direction near its apex (P2, CPAIR), a reach check that guards no carrier (P3).
+- **PR 9890 merged** (`53596a168e`): a moved body's trims are placed at their own error, and that error is a distance now on a built body too. Review: no major finding, four minor. What is left of its row is spindle sheets and collapsed splines (P2).
+- **The rests' cost is one reading.** `by_placement` takes 270 s of the 271 s in the slow rests: it cuts a whole rest to the trim's distance at the head's end, about a band. `embed/rest-feet-run` replaces it. A cap in its place was tried and refuses three bodies of the tour. Two more savings, each its own change:
+  - *No ask after a held refusal* (`embed/no-ask-after-a-held-refusal`, orchestrator's read): once a refusal is held nothing reads a later pair's answer, and the pairs are asked all the same. In the teapot vessel that is 165 s of 168 s.
+  - *The heads*: a half inherits the stops its parent cleared, and a head stops once a cut gains it too little to matter. On `embed/head-on-any-carrier`, once it reports.
+- **`HeadFloor`, sorted.** Of its 20 rows about half are heads truly short, which 9890 and 9896 may clear. The others have their head at its leave and a rest beside a ring torus whose trim is not read, which is the feet's run. The refusal is to name a short head only where the head's end is within the level read from above.
+- **An edge with no certificate** (`embed/trim-error-without-locus`, dual, letter M): simpler than it was filed. PR 9890's derived reading already bounds any carrier against any analytic face, so the gate in front of it goes, and no pcurve row is read. A spline face's edges stay at the band, filed.
+- **The near stops' unit may not be needed.** One stop with no error puts its whole face at the band; with the unit above few such stops should be left. Its lane has a design (one band per edge, handed to the point door) and measures first whether any curved face still needs it.
+- **Two rests nothing under way reads**, to be filed: an edge on a revolved face's own axis, and a circle beside a spline face (`lily_leaf_a`).
+- **PR 9867's wider run**, finished after its merge on the same tree: 17,385 of 17,385 over six crates.
