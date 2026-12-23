@@ -2171,7 +2171,7 @@ otherwise.
   edit recomputes only what is downstream of it. Tessellation is
   memoized per face the same way (`crates/mesh/src/memo.rs`). *Not yet:*
   a resident cache (the memo is the prior `Evaluation` the caller hands
-  back).
+  back; `work/doctail/evaluation-has-no-resident-cache.md`).
 - **Picking**: tessellation carries source-`Face` and source-`Edge`
   keys, and one service turns a ray into a `StableName`
   (`editor_core::resolve::pick::pick_face`). Each target is read under
@@ -2187,7 +2187,8 @@ otherwise.
   stopped part-way holds no result. The budget counts index values as
   families are listed, before anything is built, and no document caps a
   family. *Not yet:* progress reporting, and yield points inside one
-  long operation.
+  long operation
+  (`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`).
 - **Selection stability across edits**, the user face of [identity]: one
   `StableName` type for recipe references and selections, with
   resolution, a diagnosis ladder, and `Rebind`, which offers and never
