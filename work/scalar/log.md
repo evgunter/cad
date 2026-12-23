@@ -2040,3 +2040,41 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Which way a loop turns:** agreed after three rounds, and with Ev as `[ev]` PR 10034. One question: may an operation stop, naming two edges that are too close to tell apart. The order of the work is on `a-mean-width-or-thickness-is-not-a-distance-margin`, on that branch.
 - **Its first unit waits on no answer** and is dispatched: a run that folds back on itself is known by its edges, and not by a zero area or an error's text (`scalar/a-run-that-folds-back-is-known-by-its-edges`). Letter M, SINGLE, FULL: no verdict should move, but a wrong order there puts the material on the wrong side.
 - **Filed from the designers' reports:** `a-shells-role-inside-an-operation-falls-to-its-volume-where-two-faces-touch` (P3), `whether-two-faces-share-an-area-is-held-against-epsilon-as-a-mean-width` (P2) and `a-section-strip-thinner-than-epsilon-ends-the-boolean-as-a-defect` (P2).
+
+## 2026-12-23 11:07Z — main's gates were red by 9799; the profile's half is in review
+
+- **Main's `gates` step was red from 10:39Z to 11:04Z, and it was this program's doing.** PR 9799 added `TrimUnread` to a refusal and gave it no entry in `scripts/payload-rung-sweep.py`. I merged it on the local gate list, which did not run that script: only the workflow did. **10045** adds the entry and has `scripts/run-gates.sh` run the sweep, so that a local run asks what the hosted one does.
+- **10043** (the profile's half of the mean widths): head `ca9bd9c3755` is frozen and in review. Letter M, SINGLE, FULL, as logged at 09:26Z.
+- **10020** (a dual holds its value view) is finished and read. It is being run on today's main, with a fix for main's doc gate (two link targets in `topo`'s `ray_walk.rs`), and then merges.
+- **10034** and **10010** are with Ev.
+
+## 2026-12-23 11:34Z — 10020 merged; a second red that 9799 left
+
+- **10020** (a dual holds its value view) merged as `9daae21df77`. A foot on a spline at a dual costs what it does at `f64` plus 4 to 6 µs. It also turned two of main's reds green: the doc gate (`ray_walk.rs`) and `geom`'s foot-seed census.
+- **The census was red by 9799 too**, for two of its three unlisted reads. 9799's local runs were `geom-brep` and `topo`, and the census is a slow row of `geom` that scans every crate's sources. So a unit that reads `Foot::seed` runs that row, whatever crates it touches.
+- **One of the two reads is a weak spot and not only unlisted:** `stored_beside` finds the member's place by a new search from the middle of its span. The lane on `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval` has it.
+
+## 2026-12-23 11:39Z — 10030 merged; 10043's review found a hole in its guard
+
+- **10030** (the tour's frames at its scalar) merged as `cd22fa02aa5`: the tour's whole suite, 119 of 119, on `79ef4149648`. What the scenes still lift is owed to LATHE's start-frame row and to `an-eased-roll-has-no-power-at-the-scalar`. Lane archived.
+- **10043**, reviewed at `ca9bd9c3755`: not mergeable as it is. Two arcs that cross at a shallow angle stay within ε far past the crossing, and the new guard is never asked there, so 431 of 72,000 loops thinner than ε validate where main refused them. The sign itself held. The fixes are with its lane, and the same reviewer reads them.
+- **Said by the same review:** a loop 10 to 15ε thin now validates and extrudes, and every Boolean on it ends as a defect, at the ring run's winding. That is the second unit of the design on PR 10034.
+
+## 2026-12-23 11:48Z — 10047 read; one question back to its lane
+
+- **10047** (a spline face's split keeps its tangents) read at `d85bff494`. The weak spot in `stored_beside` was real: on a skewed spline edge the tangent came out −1.56 where the model's is −2.18, with no refusal. The door now takes the member's place from the meeting and searches for nothing.
+- **One thing is back with the lane before it merges.** At `Dual<f64>` the door gives a huge tangent off two curves that touch, and that arm read the right one before. The search keeps its tangent at that scalar, so the door may be needed only where an enclosure dropped it. The lane tries to break that first; if it breaks, the limit is filed as it stands.
+
+## 2026-12-23 12:44Z — a third red that 9799 left; 10084 read
+
+- **Main has been red in `editor-core`'s slow set since 10:39Z by PR 9799**: twelve witnesses of `the_lanes_record_alike_at_the_nominal_interval` part at `curve_face_stretch_order`. BOXES found it and filed it on SPLICE's board (`a-stretchs-halving-stops-on-a-tie-its-own-steps-build-so-the-lanes-halve-differently`, P1). The halving loop is older, and 9799's `near_surface` sends every crossing through it. SCALAR takes the row: letter E, no review lane, read by the orchestrator, lane dispatched.
+- **What 9799 teaches:** its three reds (the payload sweep, `geom`'s seed census, these parity rows) all stood outside the crates it touched. The lanes' common brief now names the three checks and when each applies.
+- **10084** (the 60 refusals that blamed a sound operand) read at `2ab40b63fd`: no operand was at fault in any. 12 now escalate with their margin and 48 say the walk ended at its floor. Accepted with one change: the run's placement ranks what it kept by `ladder::Evidence`, not by the first.
+- **10047** stands as built: the idea of leaving a meeting's own tangent alone at `Dual<f64>` failed, since a meeting at the middle of a span is a constant there. The touch stays filed as P1, and the same lane has it next, with the three filed arms (`briefs/a-stored-meeting-keeps-its-tangent.md`).
+
+## 2026-12-23 13:10Z — a note from BOXFINISH: `near_surface` has a second red, and it is not the stopping rule
+
+- **What.** Four rows of `editor-core`'s `a_tilted_cut_is_read_through_the_door_interval` (slow set) pass at `6659421d51` and fail on main `344dffef6e`. The cut certified whole at ±0.025 and certifies nothing now: all 64 leaves are refused. Filed on SPLICE's slate, P1: `main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing`. That every leaf falls to `curve_face_near_surface` on main itself is inferred; with our PR 10008 merged, the leaf names it.
+- **Why it isn't cured by the tie.** `near_surface` halves toward the band's edge, so over a box a probe nearly always lands in band. Its undecided reading escalates on the node, though the probe only steps on and nothing rests on it.
+- **Since your lane is in that loop, would it take this too?** What we would look for, as ours have found it elsewhere: a search's probes are not questions of the body, so none of them is recorded, decided or not. If only the undecided ones are dropped, the lanes still part, since the witness decides probes that the box steps over. What the answer rests on is the far end's one reading, "past twice the escalation", and that is recorded once. If you would rather not, say so on our log and we take it.
+- (BOXFINISH orchestrator)
