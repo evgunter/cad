@@ -10687,6 +10687,9 @@ struct Curved {
 struct NextImage {
     form: Form,
     t: (f64, f64),
+    /// The parameters of it the rectangle's columns hold, from the vertex,
+    /// where it is a curve in the chart ([`Onward::run`]).
+    held: Option<(f64, f64)>,
 }
 
 /// **A corner's other edge a curved side runs on along past the
@@ -11987,7 +11990,7 @@ fn present_curved_as<'a>(
                             GraphRun::Line(share) => {
                                 run_params(piece.surface, o, th.corner.vertex, share)
                             }
-                            GraphRun::Alone | GraphRun::Curve | GraphRun::Notch => None,
+                            GraphRun::Alone | GraphRun::Curve(_) | GraphRun::Notch => None,
                         },
                     );
                     (Some(along), RunOn { edge: e.key, end }, None)
@@ -11998,7 +12001,7 @@ fn present_curved_as<'a>(
                             edge: o.key,
                             end: th.end,
                         },
-                        next_image(piece.surface, o, band),
+                        next_image(piece.surface, o, run, band),
                     )
                 })
             });
@@ -12073,8 +12076,13 @@ fn present_curved_as<'a>(
 /// **A run's next edge's own image** ([`Curved::next`]): its form on
 /// `surface` ([`form_of`]) over its whole stored span, read outward as
 /// `(span.0.lo(), span.1.hi())`, where its carrier is curved and a form
-/// reads it.
-fn next_image(surface: &Surface<Interval>, o: &Rim, band: Band) -> Option<Box<NextImage>> {
+/// reads it, with what of it `run` holds.
+fn next_image(
+    surface: &Surface<Interval>,
+    o: &Rim,
+    run: GraphRun,
+    band: Band,
+) -> Option<Box<NextImage>> {
     let (_, span) = o.arc.as_ref().filter(|(c, _)| c.is_curved())?;
     let form = form_of(surface, o, band)?;
     Some(Box::new(NextImage {
@@ -12082,6 +12090,10 @@ fn next_image(surface: &Surface<Interval>, o: &Rim, band: Band) -> Option<Box<Ne
         // A parameter read: the span is the edge's lifted one, which
         // `clearance`'s `boundary_of` admits only where it certifies.
         t: (span.0.lo(), span.1.hi()),
+        held: match run {
+            GraphRun::Curve(held) => Some(held),
+            GraphRun::Alone | GraphRun::Line(_) | GraphRun::Notch => None,
+        },
     }))
 }
 
@@ -13553,8 +13565,8 @@ fn one_vertex(gap: Interval, band: Band) -> bool {
 ///
 /// `R` is, at each caller: [`present_walls`]' cell widened to the read
 /// edge's point; [`graph_read`]'s cell widened to the vertex (and to the
-/// other edge's end where the curve stops there, and to the far vertex
-/// where it is read from both ends), for [`leaving_edge`],
+/// other edge's end where the curve stops there or the two are one run,
+/// and to the far vertex where it is read from both ends), for [`leaving_edge`],
 /// [`leaves_curve`] and [`curve_onward`]; and the presented rectangle,
 /// in its frame's coordinates ([`Presented::jet`]), for [`leaves_line`]
 /// and [`lens_leaves`]. The other edge's end may lie past `R`'s side by
@@ -15496,14 +15508,14 @@ fn leaves_curve(
 
 /// **What a run's other edge adds to `R`** ([`graph_read`]): its reach
 /// on the other axis over the columns it crosses, from the vertex to
-/// their far end; for a straight edge, no less than the share of it
-/// crossed, as a fraction of the edge from the vertex (a curve's is not
-/// read: a run is read from its other edge only where that edge is
-/// straight, [`OnShared::Run`]); and a curved edge's other runs over the
-/// columns ([`curve_onward`]), each by its reach on the other axis.
+/// their far end; the run it makes: for a straight edge, no less than the
+/// share of it crossed, as a fraction of the edge from the vertex, and for a
+/// curved one the parameters it is crossed over; and a curved edge's other
+/// runs over the columns ([`curve_onward`]), each by its reach on the other
+/// axis.
 struct Onward {
     reach: Interval,
-    share: Option<f64>,
+    run: GraphRun,
     others: Vec<Interval>,
     /// The edge's chart tangent over its run in the columns, turned to
     /// rise with them: the graph's slope past the vertex, which a wall
@@ -15557,7 +15569,7 @@ fn line_onward(
     let turn = at(if onward { 1.0 } else { -1.0 });
     Ok(Onward {
         reach,
-        share: Some(share),
+        run: GraphRun::Line(share),
         others: Vec::new(),
         slope: (
             column.of((l.d[0], l.d[1])) * turn,
@@ -15720,7 +15732,7 @@ fn curve_onward(
     let turn = at(if wanted == Sign::Positive { 1.0 } else { -1.0 });
     Ok(Onward {
         reach,
-        share: None,
+        run: GraphRun::Curve((tv.min(out), tv.max(out))),
         others,
         slope: (
             p.chart.rate(column, ts) * turn,
@@ -18439,8 +18451,9 @@ enum GraphRun {
     /// On along a straight edge, of which the columns hold no more than
     /// this fraction from the vertex ([`Onward`]).
     Line(f64),
-    /// On along a curved edge, of which no share is read.
-    Curve,
+    /// On along a curved edge, over these parameters of it: from the vertex
+    /// to past the columns' far end ([`Onward`]).
+    Curve((f64, f64)),
     /// The curve continued past the vertex, the other edge on its far
     /// side: the face in two pieces ([`present_notch`]).
     Notch,
@@ -19077,7 +19090,7 @@ fn graph_read(
                 if let Some((ends, k)) = segment {
                     no_other_copy(surface, ends, k, (x, y))?;
                 }
-                return to_vertex((x, y), on.share.map_or(GraphRun::Curve, GraphRun::Line));
+                return to_vertex((x, y), on.run);
             }
         }
     }
@@ -24838,6 +24851,10 @@ fn graph_pieces<'a>(
         Zero::Curve(_, c) => c.run,
         _ => None,
     };
+    let held = |p: &Presented<'_>| match &p.zero {
+        Zero::Curve(_, c) => c.next.as_ref().and_then(|n| n.held),
+        _ => None,
+    };
     let end = match (running(px), running(py)) {
         (None, None) => None,
         (Some(a), Some(b)) if a != b => return None,
@@ -24882,7 +24899,7 @@ fn graph_pieces<'a>(
         Some(end) => [(px, x.boundary), (py, y.boundary)]
             .into_iter()
             .filter(|(p, _)| running(p).is_some())
-            .map(|(p, b)| graph_run(piece, b, end, p.whole()))
+            .map(|(p, b)| graph_run(piece, b, end, p.whole(), held(p)))
             .collect::<Option<Vec<_>>>()?,
     };
     // Any running face's root on the next edge is one: each lies on that
@@ -25040,10 +25057,16 @@ const SQUARE_TO_BOTH_MIN: f64 = 1e-6;
 /// what of that edge the graph is read over. `piece` is what the graph
 /// holds of its own edge's carrier, and `end` where it leaves that edge
 /// for the other edge of `b`, a presentation's curved side running on
-/// along it over the image `image` of its rectangle.
+/// along it over the image `image` of its rectangle, `held` the parameters
+/// of a curved one the rectangle's columns hold ([`NextImage::held`]).
 ///
 /// - The other edge is read over every parameter of it `image` may hold
-///   ([`edge_piece`]); its slopes there are [`RunReach::slope`]'s.
+///   ([`edge_piece`]) and every one the rectangle does; its slopes there
+///   are [`RunReach::slope`]'s. Either alone may miss some: the stored
+///   carrier lies off its chart curve's image by up to the edge's
+///   certified tolerance, so where the rectangle holds little of the edge
+///   past the vertex, or its image is thin, none of the carrier need meet
+///   `image`, and the side is zero along the edge all the same.
 /// - `piece` stops at the vertex's parameter: past it `γ` is the other
 ///   edge's graph, not the carrier's. A side or curve that ends at that
 ///   vertex by key is read to it ([`Along::ending`]) and does not widen
@@ -25057,6 +25080,7 @@ fn graph_run(
     b: &Boundary,
     end: RunEnd,
     image: Point3<Interval>,
+    held: Option<(f64, f64)>,
 ) -> Option<RunReach> {
     let o = b.edges.iter().find(|r| r.key == end.edge)?;
     let (other, other_span) = o.arc.as_ref()?;
@@ -25076,7 +25100,11 @@ fn graph_run(
     if closed(o) {
         return None;
     }
-    let reached = edge_piece(&CarrierLaps::of_rim(o)?, &[image])?;
+    let met = edge_piece(&CarrierLaps::of_rim(o)?, &[image]);
+    let reached = met
+        .into_iter()
+        .chain(held)
+        .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)))?;
     let at_vertex = End::of(o, end.vertex)?;
     let u = at_vertex.pick((other_span.0.lo(), other_span.1.hi()));
     // The direction is `away · onward`: which way the other edge's
@@ -53103,7 +53131,13 @@ mod presentation_rows {
                 edge: edge(2),
                 end: End::Finish,
             }),
-            next: next.map(|(form, t)| Box::new(NextImage { form, t })),
+            next: next.map(|(form, t)| {
+                Box::new(NextImage {
+                    form,
+                    t,
+                    held: None,
+                })
+            }),
         }
     }
 
@@ -54238,7 +54272,9 @@ mod presentation_rows {
                     leaves: Leaves::Face,
                 };
                 let on = line_onward(vertex(1), &l, Axis::U, onward, a).expect("runs on");
-                let share = on.share.expect("a straight edge's share");
+                let GraphRun::Line(share) = on.run else {
+                    panic!("a straight edge's share: {:?}", on.run);
+                };
                 let (p, q) = run_params(&s, &rim, vertex(1), share).expect("parameters");
                 assert!(
                     near(p.min(q), a.0) && near(p.max(q), a.1),
@@ -57778,13 +57814,13 @@ mod presentation_rows {
         let piece = (a, a + 0.02);
         let m = Vec3::new(0.0, 0.0, 1.0);
         assert!(
-            graph_run(piece, &b, end, p.whole())
+            graph_run(piece, &b, end, p.whole(), None)
                 .and_then(|r| r.slope((lift(tangent), lift(m))))
                 .is_none(),
             "along the arc's tangent the line comes back: two-valued over s"
         );
         assert!(
-            graph_run(piece, &b, end, p.whole())
+            graph_run(piece, &b, end, p.whole(), None)
                 .and_then(|r| r.slope((lift(Vec3::new(-1.0, 0.0, 0.0)), lift(m))))
                 .is_some(),
             "along −u it runs on"
@@ -58271,7 +58307,7 @@ mod presentation_rows {
                 iv0(0.0),
             );
             let (t, m) = (Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)), x);
-            graph_run((0.98, 1.0), &b, end, image).and_then(|r| r.slope((t, m)))
+            graph_run((0.98, 1.0), &b, end, image, None).and_then(|r| r.slope((t, m)))
         };
         assert!(
             run(arc(z, (0.0, quarter), [1, 2])).is_some(),
@@ -58326,7 +58362,7 @@ mod presentation_rows {
             Interval::from_bounds(0.2f64.sin(), 0.3f64.sin()),
             iv0(0.0),
         );
-        let r = graph_run((0.5, 1.0), &b, end, image).expect("the arc reached");
+        let r = graph_run((0.5, 1.0), &b, end, image, None).expect("the arc reached");
         let onto = pmid(r.onto);
         assert!(
             (onto.x - 0.2f64.cos()).abs() < 0.02 && (onto.y - 0.2f64.sin()).abs() < 0.02,
@@ -58384,7 +58420,7 @@ mod presentation_rows {
                 at: 1.0,
                 end: End::Finish,
             };
-            graph_run((0.98, 1.0), &b, end, image).and_then(|r| r.slope((yd, xd)))
+            graph_run((0.98, 1.0), &b, end, image, None).and_then(|r| r.slope((yd, xd)))
         };
         let bx = |x: (f64, f64), y: (f64, f64)| {
             Point3::new(
@@ -60354,9 +60390,14 @@ mod presentation_rows {
         pub(super) y: (f64, f64),
     }
 
-    /// [`SeamRead`] of `piece`, or why it is none.
+    /// [`SeamRead`] of `piece`, both edges shared, or why it is none.
     pub(super) fn seam_read(piece: &Piece<'_>) -> Result<SeamRead, String> {
-        match present_chart(piece, &[0, 1], &[vertex(1)], band()) {
+        seam_read_on(piece, &[0, 1])
+    }
+
+    /// [`seam_read`], the pair sharing the edges `near`.
+    pub(super) fn seam_read_on(piece: &Piece<'_>, near: &[usize]) -> Result<SeamRead, String> {
+        match present_chart(piece, near, &[vertex(1)], band()) {
             Ok(Presentation::Of(p)) => match &p.zero {
                 Zero::Curve(side, c) => Ok(SeamRead {
                     side: *side,
@@ -60374,11 +60415,21 @@ mod presentation_rows {
 
     /// [`seam_boundary`]'s corner at vertex 1, both arcs shared.
     pub(super) fn seam_corner(s: &Surface<Interval>, b: &Boundary) -> Option<Reading> {
+        seam_corner_on(s, b, OnShared::Both)
+    }
+
+    /// [`seam_boundary`]'s corner at vertex 1 read from edge 0, shared as
+    /// `on` says.
+    pub(super) fn seam_corner_on(
+        s: &Surface<Interval>,
+        b: &Boundary,
+        on: OnShared,
+    ) -> Option<Reading> {
         let c = Corner {
             vertex: vertex(1),
             read: 0,
             other: 1,
-            on: OnShared::Both,
+            on,
             lens: false,
         };
         reading_in(s, b, false, c, band())

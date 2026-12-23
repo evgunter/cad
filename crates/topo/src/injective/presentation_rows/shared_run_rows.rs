@@ -1,7 +1,8 @@
-//! **Two shared edges drawn in a chart, read as one run through their
-//! vertex** ([`shared_run`], [`curve_onward`], [`graph_read`]): each edge a
-//! spline row through control points given in the chart, on every chart
-//! with a periodic axis. A row here shows what refuses a cell by what is
+//! **A shared edge and its next drawn in a chart, read as one run through
+//! their vertex** ([`shared_run`], [`curve_onward`], [`graph_read`]): each
+//! edge a spline row through control points given in the chart, on every
+//! chart with a periodic axis. Each cell is asked twice, the next edge
+//! shared too ([`OnShared::Both`]) and not ([`OnShared::Read`]). A row here shows what refuses a cell by what is
 //! read without it: the same cell and edges with the one thing taken away.
 
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_3};
@@ -44,7 +45,10 @@ impl On {
     }
 }
 
-/// Two shared edges meeting at vertex 1, each its control points in the
+/// How the pair shares a corner's two edges: both, or the read one alone.
+const SHARED: [OnShared; 2] = [OnShared::Both, OnShared::Read];
+
+/// Two edges meeting at vertex 1, each its control points in the
 /// chart from the vertex outward: the read one (key 10), and the other.
 #[derive(Clone, Debug)]
 struct Drawn {
@@ -126,33 +130,48 @@ impl Drawn {
         .with_vertex_runs(&[vertex(1)])
     }
 
-    fn read(&self, cell: Cell) -> Result<SeamRead, String> {
+    fn read(&self, cell: Cell, on: OnShared) -> Result<SeamRead, String> {
         let (s, b) = (self.on.surface(), self.boundary());
         let mut local = Local::of(&b, chart_ball(&s, cell.0, cell.1), band());
         local.edges = vec![0, 1];
         if !local.vertices.contains(&vertex(1)) {
             local.vertices.push(vertex(1));
         }
-        seam_read(&about_the_seam(&s, &b, &local, 1, cell))
+        let near: &[usize] = if on == OnShared::Both { &[0, 1] } else { &[0] };
+        seam_read_on(&about_the_seam(&s, &b, &local, 1, cell), near)
     }
 
-    /// Read as a run in `cell`, or why not.
+    /// Whether the corner has a run's reading at any depth.
+    fn has_a_run(&self, on: OnShared) -> bool {
+        matches!(
+            seam_corner_on(&self.on.surface(), &self.boundary(), on),
+            Some(Reading::Run(_))
+        )
+    }
+
+    /// Read as a run in `cell`: on the shared cell where both edges are,
+    /// past it at the vertex where the read one alone is.
     fn is_run(&self, cell: Cell, what: &str) {
-        let got = self.read(cell);
-        assert!(
-            got.as_ref()
-                .is_ok_and(|g| g.run == Some(edge(11)) && g.past.is_none()),
-            "{what}: read as one run: {got:?}"
-        );
+        for on in SHARED {
+            let past = (on == OnShared::Read).then(|| vertex(1));
+            let got = self.read(cell, on);
+            assert!(
+                got.as_ref()
+                    .is_ok_and(|g| g.run == Some(edge(11)) && g.past == past),
+                "{what}, {on:?}: read as one run: {got:?}"
+            );
+        }
     }
 
     fn is_unread(&self, cell: Cell, what: &str) {
-        assert!(
-            seam_corner(&self.on.surface(), &self.boundary()).is_some(),
-            "{what}: the corner has a reading"
-        );
-        let got = self.read(cell);
-        assert!(got.is_err(), "{what}: not read here: {got:?}");
+        for on in SHARED {
+            assert!(
+                self.has_a_run(on),
+                "{what}, {on:?}: the corner has a reading"
+            );
+            let got = self.read(cell, on);
+            assert!(got.is_err(), "{what}, {on:?}: not read here: {got:?}");
+        }
     }
 }
 
@@ -207,6 +226,77 @@ fn a_next_edge_folding_inside_the_columns_is_no_run() {
     }
     for (drawn, cell) in on_each(&BACK, &next(0.005), (0.02, 0.02)) {
         drawn.is_unread(cell, &format!("{:?}, folded", drawn.on));
+    }
+}
+
+/// **A corner off straight by a decided amount is no run on a periodic
+/// chart** ([`reading_in`]'s lean): the next edge leaves a thousand times
+/// ε off the read one's continuation over the half unit they run, to
+/// either side. Shared too it has no reading; shared alone it has the
+/// curve's own, which a row with no form past the vertex refuses in every
+/// cell. A tenth of ε off, it is the run.
+#[test]
+fn a_corner_off_straight_by_a_decided_amount_is_no_run() {
+    let eps = geom_core::Tol::witness().eps();
+    for side in [1.0, -1.0] {
+        let next = |lean: f64| {
+            let slope = side * lean * eps / 0.5;
+            [0.0, 0.1, 0.3, 0.5].map(|a| (a, slope * a))
+        };
+        for (drawn, cell) in on_each(&BACK, &next(0.1), (0.02, 0.02)) {
+            drawn.is_run(cell, &format!("{:?}, side {side}, a tenth of ε", drawn.on));
+        }
+        for (drawn, cell) in on_each(&BACK, &next(1e3), (0.02, 0.02)) {
+            for on in SHARED {
+                let what = format!("{:?}, {on:?}, side {side}", drawn.on);
+                assert!(!drawn.has_a_run(on), "{what}: no run's reading");
+                let got = drawn.read(cell, on);
+                assert!(got.is_err(), "{what}: not read here: {got:?}");
+            }
+        }
+    }
+}
+
+/// **A cell whose columns end at the vertex's holds the next edge's own
+/// end** ([`graph_read`]'s `near`): the next edge starts a rounding past
+/// the read one's end, on every chart, and a cell that stops at the vertex
+/// from the read edge's side is read as the run, its rectangle widened to
+/// that start. Red, unread, where the cell is widened to the vertex alone.
+///
+/// **What bounds the widening** is the vertex's concession
+/// ([`on_vertex`]): starting a thousand times ε past it the next edge is
+/// not at the vertex, and the cell is unread, though its rectangle would
+/// hold that start too. So is the cell about the vertex, which needs no
+/// widening.
+#[test]
+fn a_cell_ending_at_the_vertexs_column_reads_the_run_to_the_next_edges_end() {
+    let eps = geom_core::Tol::witness().eps();
+    let next = |past: f64| [(past, 0.0), (0.1, 0.0), (0.3, 0.0), (0.5, 0.0)];
+    // The cell of half-widths a fiftieth, its columns stopped at `V`'s.
+    let stopped = |drawn: &Drawn, over_u: bool| -> Cell {
+        let ((u0, u1), (v0, v1)) = about(V, (0.02, 0.02));
+        let (at_u, at_v) = (drawn.points[0][0].0, drawn.points[0][0].1);
+        if over_u {
+            ((u0, at_u), (v0, v1))
+        } else {
+            ((u0, u1), (v0, at_v))
+        }
+    };
+    for (i, (past, read)) in [(1e-14, true), (1e3 * eps, false)].into_iter().enumerate() {
+        for (j, (drawn, about)) in on_each(&BACK, &next(past), (0.02, 0.02))
+            .into_iter()
+            .enumerate()
+        {
+            // [`on_each`]'s last is the torus's run over `v`.
+            for cell in [stopped(&drawn, j < 3), about] {
+                let what = format!("{i}: {:?}, {past:e} past, in {cell:?}", drawn.on);
+                if read {
+                    drawn.is_run(cell, &what);
+                } else {
+                    drawn.is_unread(cell, &what);
+                }
+            }
+        }
     }
 }
 
@@ -520,13 +610,14 @@ fn a_run_presents_the_faces_part_of_the_cell_on_random_edges() {
                 On::Cone => cell.1.0 = cell.1.0.max(0.0),
                 _ => {}
             }
-            let Ok(got) = drawn.read(cell) else {
+            let on_shared = SHARED[rng.below(2)];
+            let Ok(got) = drawn.read(cell, on_shared) else {
                 continue;
             };
             presented += 1;
             let said = || {
                 format!(
-                    "case {case}: {drawn:?} in {cell:?} read {got:?}; {}",
+                    "case {case}: {drawn:?}, {on_shared:?}, in {cell:?} read {got:?}; {}",
                     test_utils::fuzz::replay()
                 )
             };
@@ -686,5 +777,86 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
     assert!(
         !matches!(crossed, Outcome::Certified { .. }),
         "across the lower branch: {crossed:?}"
+    );
+}
+
+/// **At a straight angle a conic is read alone where the next edge bends
+/// onto the face's side within ε, and as the run past it**
+/// ([`leaves_curve`] at order two, [`graph_read`]): on the unit cylinder, a
+/// shared conic row along `v = ½`, the face above it, and an unshared conic
+/// leaving it at a slope known to a bracket about zero and bending up, onto
+/// the face. It may stand across the first continued by the bracket's
+/// half-width squared over twice its bend, the depth. A tenth of ε: the shared conic is read alone,
+/// continued past the vertex, its zero on the shared cell. Five ε: the two
+/// are read as one run, past it. Bending down, away from the face, or
+/// leaving at a slope decided down: the run at any depth.
+///
+/// Red in the first where a periodic chart reads a straight angle only as
+/// the run, and in the second where the depth is not held within ε.
+#[test]
+fn a_conic_at_a_straight_angle_on_a_cylinder_is_read_alone_only_within_the_depth() {
+    const BEND: f64 = 0.5;
+    const LONG: f64 = 0.5;
+    let eps = geom_core::Tol::witness().eps();
+    let wide = |depth: f64| (2.0 * BEND * depth * eps).sqrt();
+    let read = |(lo, hi): P, bend: f64| {
+        // `v = ½ + slope·sin u + bend·(1 − cos u)`.
+        let conic = |slope: P, bend: f64| {
+            let mut h = harmonic([0.0, 0.5 + bend], 1.0, (-bend, 0.0, 0.0));
+            h.pb[1] = iv(slope);
+            h
+        };
+        let b = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![
+                harmonic_rim(10, [2, 1], conic((0.0, 0.0), 0.0), (-LONG, 0.0)),
+                harmonic_rim(11, [1, 3], conic((lo, hi), bend), (0.0, LONG)),
+            ],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cyl(0.0, 0.5)),
+                (vertex(2), on_cyl(-LONG, 0.5)),
+                (vertex(3), on_cyl(LONG, 0.5)),
+            ]),
+            extent: None,
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)]);
+        let (s, what) = (cylinder(), format!("slope {lo:e} to {hi:e}, bend {bend}"));
+        assert!(
+            matches!(
+                seam_corner_on(&s, &b, OnShared::Read),
+                Some(Reading::Run(_))
+            ),
+            "{what}: a straight angle"
+        );
+        let cell = about((0.0, 0.5), (0.02, 0.02));
+        let got = seam_read_on(&about_the_seam(&s, &b, &both_arcs(), 1, cell), &[0]);
+        let got = got.unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert_eq!(got.side, Side::YLo, "{what}: above");
+        (got.run, got.past)
+    };
+    let run = (Some(edge(11)), Some(vertex(1)));
+    let (within, past) = (wide(0.1), wide(5.0));
+    assert_eq!(
+        read((-within, within), BEND),
+        (None, None),
+        "within the depth: alone"
+    );
+    assert_eq!(read((-past, past), BEND), run, "past the depth: the run");
+    assert_eq!(
+        read((-within, within), -BEND),
+        run,
+        "bending off the face: the run"
+    );
+    assert_eq!(
+        read((-eps, -0.9 * eps), BEND),
+        run,
+        "leaving off the face: the run"
     );
 }

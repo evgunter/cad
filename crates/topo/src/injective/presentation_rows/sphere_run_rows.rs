@@ -176,6 +176,42 @@ fn a_partner_on_a_spheres_side_of_two_shared_arcs_is_not_parted() {
     assert!(!matches!(got, Outcome::Certified { .. }), "{got:?}");
 }
 
+/// **Two faces that both run on past the one edge they share are not
+/// parted** ([`past_read`]): [`against`]'s two faces, on opposite sides of
+/// the run and parted where they share both arcs, share the first alone.
+/// Each is presented, its zero past the vertex along the second arc, which
+/// is then no shared cell's though both faces reach it: the pair could
+/// meet there. Red if a past curve is read against a partner whose zero is
+/// past the shared cell too.
+#[test]
+fn two_faces_running_on_past_the_edge_they_share_are_not_parted() {
+    let (s, local) = (unit_sphere(), both_arcs());
+    let near = Near {
+        edges: vec![(0, 0)],
+        vertices: vec![vertex(1)],
+    };
+    let (face, partner) = (
+        RUN.boundary(),
+        Arcs {
+            plus: !RUN.plus,
+            ..RUN
+        }
+        .boundary(),
+    );
+    let a = about_the_seam(&s, &face, &local, 1, RUN.cell(0.02, (0.0, 0.0)));
+    let b = about_the_seam(&s, &partner, &local, 2, RUN.cell(0.02, (0.01, 0.01)));
+    for (piece, what) in [(&a, "the face"), (&b, "the partner")] {
+        let got = seam_read_on(piece, &[0]);
+        assert!(
+            got.as_ref()
+                .is_ok_and(|g| (g.run, g.past) == (Some(edge(11)), Some(vertex(1)))),
+            "{what} runs on past the vertex: {got:?}"
+        );
+    }
+    let got = certify_pair(&a, &b, &near, band());
+    assert!(!matches!(got, Outcome::Certified { .. }), "{got:?}");
+}
+
 /// **What is no run is not read as one.** Each differs from [`RUN`] in the
 /// one thing named, and is unread at any depth:
 /// - *a decided angle*: the second circle turned at `P` by a
