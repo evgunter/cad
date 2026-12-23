@@ -732,11 +732,12 @@ Local, on this pass's head before the closing merge of main (debug, `-P ci`):
   and at 1e-6; 9987 of 9988 at the least ε, the one red (`sectors`'
   lever-arm row) fixed and re-run green.
 - Every row of every edited module (1093 rows across ten packages, slow
-  rows included): at the default ε one red, at 1e-6 two, all three red on
-  main's tip `6629bfb3b` as well, run there the same way:
+  rows included): at the default ε and at 1e-6,
   `verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass`
-  (at 6629bfb3b the direct pose builds the oval at the default ε and at
-  1e-6) and, at 1e-6, `m5_pr7_ssi::a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature`.
+  is red (the direct pose builds the oval), and it is red the same way on
+  main's tip `6629bfb3b` at the default ε, run there; at 1e-6 also
+  `m5_pr7_ssi::a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature`,
+  red on `6629bfb3b` at 1e-6 with the same message.
   At the least ε every red was a count keyed to main's 1e-12 and is
   re-measured above; the re-pinned rows were re-run green at all three ε.
   Not finished at the least ε: `verbs_cylsph_opening`'s
