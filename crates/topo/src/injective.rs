@@ -49042,7 +49042,7 @@ mod presentation_rows {
                 let up = dot3(d, axis) > 0.0;
                 let v = if up { (0.5, 1.0) } else { (0.5, 0.0) };
                 let mut rim = ruling_at(n, [1, far], 1.0, v);
-                let dir = v3_at(d).checked_direction().expect("a ruling").0;
+                let dir = geom_core::UnitVec3::chord(v3_at(d)).0;
                 rim.arc = Some((
                     Curve3::line(Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)), dir),
                     (iv0(0.0), iv0(0.5)),
