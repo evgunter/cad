@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR @@PR@@**, `embed/rest-beside-a-spline`, at the frozen head `@@HEAD@@`. @@BASE@@ The kernel change is in `crates/topo/src/clearance/part_distance.rs`: the gap between a piece's hull and a cell's net along a direction (`piece_off_cell`, `off_cell`, over `support_gap`), and the cut a pair takes beside a spline face (`cut_of`, `bend_in_the_way`).
+**PR 10176**, `embed/rest-beside-a-spline`, at the frozen head `3db7cf562b72ccc3579b5dccbef58eea6f18d0f8`. It is stacked on PR 9999 at `97333fa7298b30f5006138b1e7b91e1bc576f904` and on PR 10051 at `248b568bda`, each with a review of its own. Its own commits are `git log --first-parent --no-merges -p 97333fa7298b30f5006138b1e7b91e1bc576f904..3db7cf562b72ccc3579b5dccbef58eea6f18d0f8`; read the merge `93f5e335cb` too, for how it joins them (the chart path takes the near ask's place). The kernel change is in `crates/topo/src/clearance/part_distance.rs`: the gap between a piece's hull and a cell's net along a direction (`piece_off_cell`, `off_cell`, over `support_gap`), and the cut a pair takes beside a spline face (`cut_of`, `bend_in_the_way`).
 
 Read the PR body; every tracker row it carries; `part_distance.rs` from its head to the cells' search; `support_gap` and its other callers; the restriction of a spline's net to a cell, its weights included; the cover of an edge's piece on every carrier kind; `[topology.tiers]` in `docs/DESIGN.md`.
 
