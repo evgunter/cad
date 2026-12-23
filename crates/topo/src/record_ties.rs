@@ -3807,7 +3807,7 @@ fn a_tangent_on_a_drums_rim_is_shared_by_its_parting() {
                 ..RecordTies::default()
             },
             crate::clearance::Budgets {
-                max_cell_pairs: 2_000,
+                max_cell_pairs: 600,
                 ..GATE_BUDGETS
             },
         )
@@ -3919,7 +3919,7 @@ fn a_drum_and_a_wedge_tangent_to_its_rim_finish_as_one_solid() {
 /// **A tangent tie moves with its body** ([`crate::Tier3Facts::moved`]): the
 /// drum and the wedge turned, and mirrored, each asked over the tie carried
 /// there, are `Embedded` as before. Red if a carry leaves a direction
-/// unturned or a reflection keeps the parting's sense.
+/// unturned, or a reflection turns the parting over and not the two sides.
 #[test]
 fn a_tangent_tie_moves_with_its_body() {
     let (body, _, read) = on_the_rim(tangent_wedge());
