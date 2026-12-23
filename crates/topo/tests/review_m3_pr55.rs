@@ -543,8 +543,10 @@ fn b_transformed_pocket_exact() {
 }
 
 /// A 45-degree diamond pillar THROUGH an axis-aligned brick (mixed
-/// alignment, double-ring tunnel lane): exact volumes for all ops,
-/// operand swap included.
+/// alignment, double-ring tunnel lane): volumes for all ops,
+/// operand swap included, exact but for the core's, which is read to one
+/// unit in the last place: its edges run at 45 degrees along the two
+/// planes' lines, whose direction is rounded.
 #[test]
 fn b_diamond_through_brick_exact() {
     let a = finished_brick::<f64>((0.0, 4.0), (0.0, 4.0), (0.0, 1.0));
@@ -560,12 +562,15 @@ fn b_diamond_through_brick_exact() {
     let out = sub_exact(&a, &b, 16.0 - 2.0);
     assert_eq!(vol(&out), 14.0);
     let r = run(topo::intersect, &a, &b);
-    assert_eq!(vol(&body_of(&r).body), 2.0, "diamond core");
+    let core = |v: f64, what: &str| {
+        assert!((v - 2.0).abs() <= 2.0 * f64::EPSILON, "{what}: {v}");
+    };
+    core(vol(&body_of(&r).body), "diamond core");
     let r = run(union, &a, &b);
     assert_eq!(vol(&body_of(&r).body), 16.0 + 6.0 - 2.0, "union");
     // Operand swap: same geometry from B's side.
     let r = run(topo::intersect, &b, &a);
-    assert_eq!(vol(&body_of(&r).body), 2.0, "swapped intersect");
+    core(vol(&body_of(&r).body), "swapped intersect");
     let swapped = sub_exact(&b, &a, 4.0);
     assert_eq!(vol(&swapped), 4.0);
 }
