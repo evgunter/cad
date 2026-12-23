@@ -1,0 +1,10 @@
+# Round 28: A and B agree, each before seeing the other (closed)
+
+Both answered at 02:50Z on 2026-12-23. Neither ran anything. The reports are the two messages; what each contributed:
+
+1. **The floor counts cuts (both: likely).** The floor certifies nothing, so when a cell reaches it cannot make a false claim (A). Every kind of cut costs one, a reflex corner's included; a special charge for thin parts would be area again (both). An axis with no float left between its sides is at its floor: the cell is cut on the other axis or refuses, and never makes an empty part and a copy of itself (both). Check any reader that uses a cell's share of its window as a size (B).
+2. **A cell whole inside both lines' enclosures at a vertex V is read at V (both: likely).** The claim: the two faces meet in this cell at most within V's joint enclosure, which the joint concession already covers. Conditions: both edges end at V by key (B); the partner face holds V by key (both); the box is no larger in metres than the joint already concedes (B); the box holds one vertex's joint, not two (A). Against a partner that does not hold V nothing is excused, and the box is read apart like any cell. B: it is a verdict by concession with no side read, not a name handed to the planes through the vertex, which cannot part a sliver this small.
+3. **The README sentence on hold is needed and true for ONE line's enclosure (both: likely).** The corner box is its one false case. A's wording: "…except in a cell that lies whole inside one line's enclosure: there the line is the cell's side away from the face. A cell that lies whole inside a vertex's joint enclosure is read at that vertex, by the joint concession." B adds that today's means should say the walk cuts at a line's near bound.
+4. **The agreed rule is unchanged (both: sure).**
+
+**The bar at `f64`, mirrored** (both: unsure, untraced): two spellings of one meridian. A: the cut should take the hull of every enclosure of that line in the cell. B: it is the filed row on one value per line at rest; pin the two poses with that cause. Neither would read "one ulp short" as the side.
