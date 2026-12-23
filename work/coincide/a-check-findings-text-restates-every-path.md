@@ -7,7 +7,6 @@ closed: 2026-12-23
 opened: 2026-10-31
 priority: P1
 cost: M
-branch: coincide/findings-text
 ---
 
 

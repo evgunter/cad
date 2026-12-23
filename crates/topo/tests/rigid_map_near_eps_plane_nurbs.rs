@@ -339,7 +339,7 @@ fn the_certificate_re_derives_within_rounding_under_a_rotation() {
         let rel = |a: f64, b: f64| ((a - b) / b).abs();
         // The ladder rung, in metres: the chart pads beside it divide it
         // by the frame's box-norm speeds, which a rotation may move.
-        let rung = |t: geom_brep::SsiTube<f64>| match t {
+        let rung = |t: geom_brep::SsiTube| match t {
             geom_brep::SsiTube::Chart { rung, .. } => rung,
             other => panic!("{name}: the plane × NURBS lane proves a chart tube: {other:?}"),
         };

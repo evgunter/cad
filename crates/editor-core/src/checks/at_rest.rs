@@ -381,7 +381,7 @@ where
 /// members of one family (an assertion reading both reads them by
 /// indexed reads, which the rule matches no cell by), a family some
 /// member of which does not read zero. Such a row's finding never
-/// refuses (CHECKS DS6), and its recourse names the construction alone.
+/// refuses (CHECKS DS6), and its recourse offers no assertion.
 pub(crate) fn quieting<P, T>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,

@@ -2,10 +2,12 @@
 id: certificate-bound-fields-hold-limb-bounds-as-t
 kind: issue
 title: SSI and edge certificates hold limb 2 and limb 3 bounds in T fields, so their decisions lift the bound
-status: open
+status: closed
 opened: 2026-11-20
 priority: P2
 cost: M
+closed: 2026-12-23
+pr: 10086
 ---
 
 Found building `a-bound-to-decide-against-never-becomes-a-t` (DL5.2, `crates/geom-core/README.md`).
@@ -28,3 +30,18 @@ Re-type the bound fields of `SsiCertificate` and `PlaneNurbsLimbs` to `f64` (the
 ## Same shape elsewhere
 
 `topo::replace_face`'s `corner_of_root` lifts a section's `near_gap` (an `f64` bound) into `ReplaceFaceError::ReanchorPastCarrierEnd::gap: T`, because that field also holds the walking re-anchor's measured distance `carrier.eval(t_new).distance(point)`, which is honestly `T`. The decision beside it already takes the bound as `Margin::less`. Re-typing the field to `f64` means a bracket read of the measured gap where it is reported, a `Bounds` question.
+
+## Closed by PR 10086 (2026-12-23)
+
+Every field of `SsiCertificate`, `SsiTube` and `NarrowRung` is a bound, a
+rung or a count, `f64` at every scalar, and none of them has a type
+parameter. Limb 2 decides through `Margin::bound` and limb 3 through
+`Margin::bound_levered`. An edge's `Certificate` has two fields where it
+had one: `max_residual: T` is measured and `limb_sup: f64` is certified,
+and `topo`'s `EdgeErrors::of` takes the greater.
+`ReanchorPastCarrierEnd::gap` is an `EndGap`, `Measured(T)` or
+`Bound(f64)`.
+
+A net's own envelope (`PcurveCertificate::envelope: T`) is not of this
+row: it is group 3 of `projected-hull-bounds-are-operands-of-t-arithmetic`,
+which stays open on a design question.
