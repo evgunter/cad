@@ -3551,3 +3551,11 @@ different words (P2, easy).
 back to a copy that is no longer there and leaves the viewport empty. Ruled:
 the target moves by where the member is drawn in the new picture less where
 it was drawn in the old, and by nothing where the new one doesn't draw it.
+
+**01:40Z. 9819 read on its delta: merge after two small fixes.** The camera
+one is above. The other: "Into" was drawn as a button where the press breaks
+the product, because the try looked only at nodes that lose their value and
+the product is no node. The press is judged by the same faults 9783 compares
+(a node's own failure, the product's, a body nothing uses), so the two checks
+can become one. I read the last delta and merge; 9783 follows. 9810 is back
+with its reviewer at 6ccd8a1683, while its lane merges main with 9792 in it.
