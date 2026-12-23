@@ -933,6 +933,200 @@ fn a_read_records_what_a_derivation_records() {
     assert_eq!(read, derived, "a read's frame is a derivation's");
 }
 
+/// [`EdgeCurve::attach`] at `T` of the piece `params` of `carrier`
+/// between `s1` and `s2`, `kept` in hand, at a reach of a metre.
+fn attach_piece<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    on: (Surface<T>, Surface<T>),
+    kept: &[Kept<T>],
+) -> Result<EdgeCurve<T>, CertifyError> {
+    attach_reaching(carrier, params, on, T::one(), kept)
+}
+
+/// [`attach_piece`] at a reach of `reach` metres.
+fn attach_reaching<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    (s1, s2): (Surface<T>, Surface<T>),
+    reach: T,
+    kept: &[Kept<T>],
+) -> Result<EdgeCurve<T>, CertifyError> {
+    let mut arena: SlotMap<SurfaceKey, Surface<T>> = SlotMap::with_key();
+    let (k1, k2) = (arena.insert(s1), arena.insert(s2));
+    let spec = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair: SurfacePair::new(k1, k2),
+            selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
+        },
+        carrier: carrier.clone(),
+        param_start: t0,
+        param_end: t1,
+    };
+    EdgeCurve::attach(
+        spec,
+        carrier.eval(t0),
+        carrier.eval(t1),
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(reach)),
+        band(),
+        None,
+        kept,
+    )
+}
+
+/// **A split child reads its parent's certificate, and the two scalars
+/// record it alike**: the flat quarter split at its middle, beside a
+/// joint, and a millionth of its span from its end. Each child is
+/// attached with its parent's certificate, reads it once and derives
+/// nothing, at `f64` and over a box; its frame at the two is one list of
+/// verdicts, and a child of a child reads the first proof. Red under a
+/// child that derives, whose tube over a box and at a value scalar can
+/// climb another rung near an end, and under a read that replays nothing.
+#[test]
+fn a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars() {
+    use geom_brep::Certified;
+    use geom_brep::locus_certificate::counts;
+    use geom_core::k_stats::{Bracket, Recorded};
+    fn children<T: geom_core::Certifies + geom_core::CertifiedBounds>() -> Vec<Recorded> {
+        let t = T::from_f64;
+        let carrier = Curve3::Nurbs(Arc::new(bulged(8, 0.0).fixture_at(t)));
+        let on = || (cylinder_z::<T>(), plane::<T>());
+        let whole = attach_piece(&carrier, (t(0.0), t(1.0)), on(), &[]).expect("the flat quarter");
+        let mut frames = Vec::new();
+        for at in [0.5, 0.3751, 1.0 - 1e-6] {
+            for piece in [(0.0, at), (at, 1.0)] {
+                let bracket = Bracket::open();
+                let before = counts::of(Certified::Locus);
+                let child = attach_piece(
+                    &carrier,
+                    (t(piece.0), t(piece.1)),
+                    on(),
+                    &[Kept::of_edge(&whole)],
+                )
+                .unwrap_or_else(|e| panic!("the child over {piece:?}: {e:?}"));
+                let after = counts::of(Certified::Locus);
+                frames.push(bracket.finish());
+                assert_eq!(
+                    (after.0 - before.0, after.1 - before.1),
+                    (1, 0),
+                    "the child over {piece:?} reads"
+                );
+                let held = T::held(child.certificate()).locus().expect("its locus");
+                assert_eq!(
+                    ends(held.span()),
+                    (0.0, 1.0),
+                    "the child over {piece:?} holds the proof of the whole"
+                );
+            }
+        }
+        frames
+    }
+    let (value, boxed) = (children::<f64>(), children::<Interval>());
+    for (k, (v, b)) in value.iter().zip(&boxed).enumerate() {
+        assert!(!v.verdicts.is_empty(), "child {k} records decisions");
+        assert_eq!(v, b, "child {k} records alike at the two scalars");
+    }
+}
+
+/// A span's outer ends.
+fn ends<T: geom_core::Bounds>(span: (T, T)) -> (f64, f64) {
+    (span.0.lo(), span.1.hi())
+}
+
+/// **The partner's copy, run back, reads the proof**: the flat quarter
+/// reflected through 0 over the negated interval, naming the pair the
+/// other way round, reads the forward edge's certificate. Red under a
+/// comparison of the carrier in one sense, or of the pair in one order.
+#[test]
+fn an_edge_run_back_reads_the_forward_edges_proof() {
+    use geom_brep::Certified;
+    use geom_brep::locus_certificate::counts;
+    let net = bulged(8, 0.0);
+    let forward = Curve3::Nurbs(Arc::new(net.clone()));
+    let back = Curve3::Nurbs(Arc::new(geom_brep::reversed_column(&net)));
+    let whole =
+        attach_piece(&forward, (0.0, 1.0), (cylinder_z(), plane()), &[]).expect("the flat quarter");
+    let before = counts::of(Certified::Locus);
+    attach_piece(
+        &back,
+        (-0.75, -0.25),
+        (plane(), cylinder_z()),
+        &[Kept::of_edge(&whole)],
+    )
+    .expect("a piece run back");
+    let after = counts::of(Certified::Locus);
+    assert_eq!((after.0 - before.0, after.1 - before.1), (1, 0));
+}
+
+/// **A short, shallow chord reads the proof of its curve, and its own
+/// crossing angle still refuses it**: a plane cuts a torus's tube just
+/// under its crown, at `sin θ = 0.02` all along, and an arc of that circle
+/// certifies whole. A piece of it a hundred tolerances long has its
+/// crossing in the band over that length. At a generous reach the piece's
+/// own proof stops at the tube, whose margin is levered by the piece's
+/// extent, and with the arc's certificate the piece reads and attaches. At
+/// the piece's own reach check 4 refuses it on the crossing angle,
+/// certificate or none. Red under a read that stands for the checks of the
+/// edge itself.
+#[test]
+fn a_short_shallow_chord_reads_its_curves_proof_and_check_4_still_refuses_it() {
+    use geom_brep::Certified;
+    use geom_brep::locus_certificate::counts;
+    let (ring, tube, sin) = (1.25_f64, 0.25_f64, 0.02_f64);
+    let (rho, z) = (ring + tube * sin, tube * (1.0 - sin * sin).sqrt());
+    let nodes = 64;
+    let params: Vec<f64> = (0..=nodes)
+        .map(|i| f64::from(i) / f64::from(nodes))
+        .collect();
+    let points: Vec<Point3<f64>> = params
+        .iter()
+        .map(|f| Point3::new(rho * (0.1 * f).cos(), rho * (0.1 * f).sin(), z))
+        .collect();
+    let arc = NurbsCurve3::interpolate_with_params(&points, 3, &params).unwrap();
+    let arc = Curve3::Nurbs(Arc::new(arc));
+    let on = || {
+        (
+            Surface::Plane {
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
+            },
+            Surface::Torus {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                ring: geom::RingTorus::fixture(ring, tube, geom_core::Tol::witness()),
+            },
+        )
+    };
+    let whole = attach_piece(&arc, (0.0, 1.0), on(), &[]).expect("the whole arc");
+    let kept = [Kept::of_edge(&whole)];
+    let length = 100.0 * band().zero();
+    let piece = (0.0, length / arc.ders1(0.0).1.norm());
+
+    let own = attach_piece(&arc, piece, on(), &[]);
+    assert!(
+        matches!(own, Err(CertifyError::AnalyticRung3(_))),
+        "the piece's own proof stops at the tube: {own:?}"
+    );
+    let before = counts::of(Certified::Locus);
+    attach_piece(&arc, piece, on(), &kept).expect("the piece reads the arc's proof");
+    let after = counts::of(Certified::Locus);
+    assert_eq!((after.0 - before.0, after.1 - before.1), (1, 0), "a read");
+
+    for kept in [&kept[..], &[]] {
+        let refused = attach_reaching(&arc, piece, on(), length, kept);
+        assert!(
+            matches!(
+                refused,
+                Err(CertifyError::NotTransverse { .. }
+                    | CertifyError::Escalated {
+                        check: geom_brep::CertCheck::Transversality,
+                        ..
+                    })
+            ),
+            "check 4 asks the crossing over the piece's own reach: {refused:?}"
+        );
+    }
+}
+
 /// The edge door at `T` on the flat quarter (the unit cylinder and the
 /// plane `z = 0`): [`EdgeCurve::attach`] with the stated start `shift`
 /// metres off the carrier's, then, where it attached, the edge at rest
