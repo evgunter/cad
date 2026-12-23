@@ -347,7 +347,8 @@ fn a_touch_of_the_plane_is_a_crossing_of_the_curve() {
     slopes(both!(standing), &[[1.0, 1.0]]);
 }
 
-/// **Two lines crossing.** Red where a crossing's step is dropped.
+/// **Two lines crossing.** Red where a crossing is read by a contact's
+/// equations.
 #[test]
 fn two_lines_crossing() {
     slopes(both!(lines), &[[1.0, 0.0]]);

@@ -302,8 +302,8 @@ fn stored_values<T: Bounds + AtRestPolicy>(body: &Body<T>) -> Vec<[u64; 2]> {
 }
 
 /// **A parameter whose tangent is not real is stored as any other**: a rim
-/// split at one, and its body turned, hold the numbers the base's do, bit
-/// for bit. Red where a reader on the way refuses for the tangent or lets
+/// split at one, and its body turned, hold the numbers they hold where the
+/// tangent is real, bit for bit. Red where a reader on the way refuses for the tangent or lets
 /// it into a value.
 #[test]
 fn a_tangent_that_is_not_real_moves_no_value() {
@@ -321,17 +321,19 @@ fn a_tangent_that_is_not_real_moves_no_value() {
         let turn = geom_core::test_support::rigid(&turn, Tol::witness());
         crate::transform_rigid(&a, &turn).unwrap()
     }
-    // The root's slope at zero has no bound.
-    let t: Dual<f64> = Dual::constant(0.4) + Dual::variable(0.0).sqrt();
-    assert!(t.value.to_bits() == 0.4_f64.to_bits());
-    assert!(!t.slot(TangentSlot(0)).unwrap().is_finite(), "the premise");
-    assert_eq!(stored_values(&split(t)), stored_values(&split(0.4_f64)));
-    let zero = Interval::from_f64(0.0);
-    let t = Dual::constant(Interval::from_f64(0.4)) + Dual::variable(zero).sqrt();
-    assert!(
-        !t.slot(TangentSlot(0)).unwrap().hi().is_finite(),
-        "the premise"
-    );
-    let plain = split(Interval::from_f64(0.4) + zero.sqrt());
-    assert_eq!(stored_values(&split(t)), stored_values(&plain));
+    // The root's slope at zero has no bound. The control is the same scalar
+    // with a real tangent.
+    macro_rules! at {
+        ($base:ty) => {{
+            let zero = <$base as Real>::from_f64(0.0);
+            let root = Dual::variable(zero).sqrt();
+            let t = Dual::constant(<$base as Real>::from_f64(0.4)) + root;
+            let slope = t.slot(TangentSlot(0)).unwrap();
+            assert!(!Bounds::hi(slope).is_finite(), "the premise: {t:?}");
+            let real = Dual::constant(t.value);
+            assert_eq!(stored_values(&split(t)), stored_values(&split(real)));
+        }};
+    }
+    at!(f64);
+    at!(Interval);
 }
