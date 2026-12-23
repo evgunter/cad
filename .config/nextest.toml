@@ -1252,6 +1252,10 @@ failure-output = "immediate-final"
 #    4.5 s   topo::all clearance_windows_on_a_spline_chart::the_separation_of_two_trimmed_spline_faces_reads_their_faces_alone
 #    0.47 s  topo::all clearance_windows_on_a_spline_chart::a_lamina_through_the_unused_half_of_a_trimmed_spline_chart_is_embedded
 #    1.25 s  topo::all clearance_windows_on_a_spline_chart::no_cell_of_a_trimmed_spline_face_is_dropped_holding_a_face_point
+# Pairs of cubes built at the symbolic scalar over a wide box (a local debug
+# run):
+#    0.85 s  topo separating::tests::a_leafs_box_of_turns_reads_the_axes_its_witness_does
+#    1.9 s   topo separating::tests::a_wide_box_keeps_axes_its_witness_merges
 # An approximated cap read three ways through a skew motion, each swept
 # against a moved brick under two clearance bounds (a local run, alone):
 #    2.35 s  sweep::all review_approx_through_a_motion::an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap
@@ -3447,6 +3451,7 @@ not (
   (binary_id(mesh::all) & (test(=reach_probes::a_cone_face_through_its_apex_meshes_on_the_cone_row) | test(=reach_probes::a_ringless_cone_face_near_its_apex_meshes_sound))) |
   (binary_id(sweep::all) & (test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_f64) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_boxed_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_sym))) |
   (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased))) |
+  (binary_id(topo) & (test(=separating::tests::a_leafs_box_of_turns_reads_the_axes_its_witness_does) | test(=separating::tests::a_wide_box_keeps_axes_its_witness_merges))) |
   (binary_id(topo) & test(=spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::closed_seam_rows::a_curve_on_a_wall_across_its_seam_certifies) | test(=pcurve_cache::closed_seam_rows::a_lifted_copy_on_a_closed_wall_is_refused) | test(=pcurve_cache::closed_seam_rows::a_fit_off_its_placed_copy_is_refused_and_not_moved) | test(=pcurve_cache::closed_seam_rows::a_seam_of_an_inexact_domain_is_crossed) | test(=pcurve_cache::closed_seam_rows::a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused))) |
   (binary_id(geom-core::all) & (test(=m5_pr7b_tensor_compose::the_bound_dominates_a_dense_scan_in_the_cover) | test(=m5_pr7b_tensor_compose::the_bound_holds_both_sides_of_a_seam_an_image_is_on))) |
