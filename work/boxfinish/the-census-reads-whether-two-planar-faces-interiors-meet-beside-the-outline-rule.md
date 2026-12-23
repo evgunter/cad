@@ -55,6 +55,16 @@ of a declared patch on such a pair (`tests/m9_c1_rest_face_rung.rs`,
 `pair_declined`), so it lands here, where all three readers say the same,
 and not in PR 10004.
 
+**A touch refused beside an escalation.** Where the witness declines past a
+trial point read in band, the region door records that escalation and refuses
+`TouchingBoundary` (17 of 1,800 random pairs, PR 10004's second review). The
+truth is `Escalated`. Saying so was built and taken out: `same_side_overlap`
+asks the faces' own reading past a touch and not past an escalation, so two
+definite findings of an overlap became undecidable ones
+(`coincident_line_wedges::a_prism_leaning_into_a_brick_refuses_the_axis_beside_its_caps`,
+`census::tests::a_transverse_declared_pair_holds_no_crossing_its_edges_hug`).
+With one reader there is no second reading to lose.
+
 **Which reading follows which report** is spelled in
 `chart_region::shared_area` as guards on its later readings. With one rule
 for three callers it wants to be a table: each report, and the readings that

@@ -161,9 +161,7 @@
 use geom::Surface;
 use geom_brep::outline_apart::{self, Interiors, Middle};
 use geom_brep::ssi::ChartAxis;
-use geom_core::k_stats::{
-    AttemptEnd, Ended, Magnitude, Unanswered, decide_magnitude, read_in_turn_after,
-};
+use geom_core::k_stats::{AttemptEnd, Ended, Magnitude, decide_magnitude, read_in_turn_after};
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Indeterminate, InfSpeed, Margin, Point2, Sign, Vec2,
@@ -4065,9 +4063,12 @@ impl AreaReport {
 ///
 /// Where the witness's schedule stopped short, that is the pair's refusal: a
 /// fact about the work, not left standing under a name that says the overlap
-/// is undecidably thin. Otherwise it is the first refusal of a reading that
-/// is not a boundary the two share; then the undecided reading some attempt
-/// caught, though it reported none; and a shared boundary last.
+/// is undecidably thin. Otherwise the refusal is the first a reading reports,
+/// and a shared boundary where none does. A reading in band that an attempt
+/// caught and did not report is recorded beside a shared boundary, and is not
+/// the refusal: a census caller goes on from a shared boundary to the faces'
+/// own reading, and from an undecided one it does not
+/// (`work/boxfinish/the-census-reads-whether-two-planar-faces-interiors-meet-beside-the-outline-rule.md`).
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn shared_area<T: Decide + Bounds>(
     a: &ScaledFace<T>,
@@ -4127,11 +4128,6 @@ fn shared_area<T: Decide + Bounds>(
         Err(never) => match never {},
     };
     // reader_door: refusal — every reading of the pair is behind the door; the reports choose the refusal's words
-    let undecided = match &unanswered {
-        Unanswered::Escalated { escalation, .. } => Some(*escalation),
-        Unanswered::Unrecorded { .. } => None,
-    };
-    // reader_door: refusal — the same refusal, by its reports
     let mut refusals: Vec<ChartRegionError> = unanswered
         .into_attempts()
         .into_iter()
@@ -4139,8 +4135,10 @@ fn shared_area<T: Decide + Bounds>(
             AreaReport::Stopped(refusal) => Some(*refusal),
             _ => None,
         })
-        .filter(|refusal| !matches!(refusal, ChartRegionError::TouchingBoundary))
         .collect();
+    if refusals.is_empty() {
+        return Err(ChartRegionError::TouchingBoundary);
+    }
     let capped = refusals.iter().position(|r| {
         matches!(
             r,
@@ -4148,14 +4146,7 @@ fn shared_area<T: Decide + Bounds>(
                 | ChartRegionError::WitnessCellCapExceeded { .. }
         )
     });
-    Err(if refusals.is_empty() {
-        undecided.map_or(
-            ChartRegionError::TouchingBoundary,
-            ChartRegionError::Escalated,
-        )
-    } else {
-        refusals.swap_remove(capped.unwrap_or(0))
-    })
+    Err(refusals.swap_remove(capped.unwrap_or(0)))
 }
 
 /// What the two outers say of [`shared_area`]'s question: no area where
@@ -7964,29 +7955,6 @@ mod lane_rows {
                     }
                 }
             }
-        }
-    }
-
-    /// **An undecided reading is said so.** The outlines share a run walked
-    /// the same way and no reading finds an area, and what kept the witness
-    /// from one is a reading in band. Red where the pair refuses as touching
-    /// beside the escalation it records.
-    #[test]
-    fn a_witness_stopped_in_band_is_no_touch() {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let unit = scaled(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
-        let longer = scaled(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)]);
-        for (margin, undecided) in [(3.0 * band.zero(), true), (1.0, false)] {
-            let witness = || {
-                let _ = decide("chart_region_side", Margin::of(margin), band);
-                WitnessOutcome::Declined
-            };
-            let bracket = Bracket::open();
-            let said = shared_area(&unit, &longer, false, Some(&witness), band);
-            let escalated = bracket.finish().escalations.len();
-            assert_eq!(escalated, usize::from(undecided));
-            let refused = matches!(said, Err(ChartRegionError::Escalated(_)));
-            assert_eq!(refused, undecided, "{said:?}");
         }
     }
 }
