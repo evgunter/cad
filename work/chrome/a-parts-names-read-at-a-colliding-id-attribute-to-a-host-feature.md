@@ -14,7 +14,7 @@ A mint chain starts empty in every document (`crates/editor-core/src/mint.rs`,
 (both open with the same profile and extrude) mint the same node and
 step ids. An instance's copy carries its part's names verbatim, and a
 host union of that copy names its faces `From { read: <the instance>,
-of: <the part's name> }`. `tree::feature_of` (`crates/viewer/src/tree.rs`)
+of: <the part's name> }`. `tree::feature_of` (`crates/viewer/src/nodes.rs`)
 reads the feature off `role_leaf(name).node`, which for such a face is
 the part's extrude id, equal to the host's extrude id. So:
 
@@ -50,3 +50,44 @@ click on the part copy's wall offers to delete the host's extrude
 (`feature_of` is the node that Delete deletes, `tree.rs`'s doc on it). Read
 from the code; not driven through the chrome. This row is P2 as filed; it is P1 if that workflow is
 common.
+
+## Met by a drive of assemblies (2026-12-23)
+
+Driven at 1280×800 on main `42c927aa7`. **No colliding id is needed for the
+second symptom.** Two copies of one part carry the same names, so a click on
+a face of one copy lights both copies whole: `marks::focus` marks every patch
+whose `feature_of` is the clicked face's, and both copies' faces answer the
+part's one node. Selecting a copy in the graph lights that copy alone.
+
+In a part of several bodies it goes the other way too: with a bracket and its
+pin as one part, a click on the bracket lights both brackets and neither pin.
+So the light says "these two brackets", where the person clicked one copy.
+
+With the two files made by
+`work/ux/the-offer-to-move-an-added-part-into-the-world-raises-an-alarm.md`:
+
+```text
+window 1280 800
+open a1/plate.pncad
+settle
+click "Assemble"
+click "Add part…"
+settle
+click "add" 0
+settle
+click "Assemble"
+click "Add part…"
+settle
+click "add" 0
+settle
+click "Zoom to fit"
+settle
+picture two.png                  # pin 2 selected: it alone is lit
+clickat 655 452                  # pin 2's top
+settle
+picture face.png                 # both pins lit
+```
+
+This makes the row an everyday one: any part used twice. The words that the
+same click puts in the pane are
+`work/ux/a-clicked-face-of-an-added-part-is-said-as-not-in-this-document.md`.

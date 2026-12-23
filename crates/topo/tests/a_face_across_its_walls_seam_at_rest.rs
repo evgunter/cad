@@ -254,6 +254,39 @@ fn a_face_across_its_walls_seam_certifies_its_rows_and_refuses_its_volume_by_nam
     );
 }
 
+/// **Each rim of the solid cut across the seam reads a convex crease**, the
+/// two whose images run past it as the two that do not.
+///
+/// *Breaks if* a rim's stations read the net's partials on the boundary
+/// cell's extension, or its span's normal turn over cells the knot domain
+/// ends before.
+#[test]
+fn a_rim_across_the_seam_reads_the_crease_it_makes() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let body = tube(0.3, 0.95);
+    let mut rims = 0;
+    for (k, _) in body.edges() {
+        let params = body.stored_curve(k).unwrap().params();
+        // The generators' interval; no rim's.
+        if params == (0.0, 1.0) {
+            continue;
+        }
+        rims += 1;
+        let verdict = topo::edge_wedge(&body, k, band).unwrap();
+        assert!(
+            matches!(
+                verdict,
+                geom_brep::WedgeVerdict::Crease {
+                    convexity: geom_brep::Convexity::Convex,
+                    ..
+                }
+            ),
+            "over {params:?}: {verdict:?}"
+        );
+    }
+    assert_eq!(rims, 4);
+}
+
 /// **A split places each child's row over its own span.** A rim over
 /// `[0.95, 1.3]` cut at `0.98` leaves a piece whose middle, read on the
 /// parent's placed copy, is `-0.035`; its row is the copy a period up, at
@@ -282,6 +315,9 @@ fn a_split_across_the_seam_places_each_childs_row() {
         (1, 1, 2, 1),
         "{middles:?}"
     );
+    // The cut leaves the vertex it made between two edges of one curve,
+    // which tier 3 names as joinable: the split's own mark, and nothing of
+    // the rows'.
     let findings = validate_geometric(&body, tol()).unwrap_err();
     assert!(
         findings

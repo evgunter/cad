@@ -1,26 +1,47 @@
-//! **A spline chart read in its cover** (C4): a chart coordinate is a
-//! coordinate in the chart's cover and never wraps, and a net closed in a
-//! channel ([`crate::spline_net_closes`]) has that channel's knot domain's
-//! length as its period there. So past a seam the chart is the net a whole
-//! number of domain lengths back, never the boundary cell's polynomial
-//! extension, which is what [`Surface::eval`] answers past a domain.
+//! **A spline chart read in its cover.** A chart coordinate is a
+//! coordinate in the chart's cover and never wraps (C4). This module says
+//! what the cover of a spline net is and which copy of an image a row
+//! stores (C4 keeps one stored copy, and leaves which to its reader):
+//!
+//! - **The period.** A net closed in a channel
+//!   ([`crate::spline_net_closes`]) has that channel's knot domain's
+//!   length as its period there. Past a seam the chart is the net a whole
+//!   number of domain lengths back, never the boundary cell's polynomial
+//!   extension, which is what [`Surface::eval`] answers past a domain.
+//! - **The principal window** of a net's channel is its knot domain, both
+//!   ends in it.
+//! - **The placed copy** of an image is the one whose span's midpoint lies
+//!   in the principal window, read as an angle's is
+//!   ([`crate::pcurve_cache`]'s placement); on a seam both copies are.
+//!
+//! The readers:
 //!
 //! - [`eval_in_cover`]: the chart's point at a coordinate in the cover.
-//! - [`placed_on_net`]: the copy of an image its edge's span places. The
-//!   principal window of a net's channel is its knot domain, both ends
-//!   in it, and an image's window is read at its span's midpoint, as an
-//!   angle's is ([`crate::pcurve_cache`]'s placement).
-//! - [`off_placement`]: how far a stored image is from its placed copy,
-//!   which refuses a lifted copy as a row.
+//! - [`named_in_domain`]: a coordinate by its copy in the knot domain, for
+//!   a reader of the chart's partials or lines there.
+//! - [`windows_in_domain`]: a window in the cover as windows of the
+//!   domain, and the normal's turn across the seams between them.
+//! - [`placed_on_net`] and [`off_placement`]: the placed copy of an image,
+//!   and how far a stored one is from it, which refuses a lifted copy as a
+//!   row.
 //!
 //! Whether a channel closes is asked only of a coordinate that is not in
 //! its domain.
+//!
+//! **Two more places take a coordinate back a whole number of lengths,
+//! and neither is this reading.** The composite
+//! (`geom_core::spline::compose::tensor`) counts the copies a span may
+//! meet so as to miss none, and moves the net's cells, not the coordinate.
+//! [`search_start`] is a number to start a search from, which decides
+//! nothing.
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_core::period::{BranchMiss, Period, WalkStop};
 use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Point3, SupSpeed, is_exact_zero};
 
-use crate::pcurve_cache::{Pcurve, PcurveCertifyError, PcurveCheck, spline_net_closes};
+use crate::pcurve_cache::{
+    ChartWindow, Pcurve, PcurveCertifyError, PcurveCheck, spline_net_closes,
+};
 use crate::ssi::ChartAxis;
 
 /// One channel of a net the coordinate `at` leaves the domain of, and
@@ -33,7 +54,7 @@ struct Past<T> {
 
 /// Whether every value of `x` lies in `[lo, hi]`, read as structure: an
 /// enclosure that reaches past an end is not in it.
-fn inside<T: Decide>(x: T, (lo, hi): (T, T)) -> bool {
+pub(crate) fn inside<T: Decide>(x: T, (lo, hi): (T, T)) -> bool {
     is_exact_zero((x - hi).max(T::zero())) && is_exact_zero((lo - x).max(T::zero()))
 }
 
@@ -59,7 +80,9 @@ fn past<T: Decide>(chart: &NurbsSurface<T>, axis: ChartAxis, at: T, band: Band) 
 }
 
 impl<T: Decide> Past<T> {
-    /// The coordinate's distance past the domain, in metres.
+    /// The coordinate's distance past the domain, in metres: a scalar for
+    /// the band to decide, where `ssi::certify`'s `escape_meter` is a bound
+    /// rounded up.
     fn over(&self) -> T {
         let (lo, hi) = self.domain;
         self.arm
@@ -74,16 +97,21 @@ impl<T: Decide> Past<T> {
         geom::mid_param(self.domain.0, self.domain.1)
     }
 
+    /// The whole periods from `from` to `x`, to the nearest.
+    fn turns_from(&self, x: T, from: T, band: Band) -> Result<i32, WalkStop> {
+        self.period().decide(
+            "pcurve_chart_placement",
+            x - from,
+            |g| Margin::metered(g, InfSpeed::new(self.arm.get())),
+            band,
+        )
+    }
+
     /// The whole periods to take off the coordinate to name it in the
     /// domain, decided through the marks about its centre, and both copies
     /// where it is on or in the band of a seam.
     fn turns(&self, band: Band) -> Result<[i32; 2], WalkStop> {
-        match self.period().decide(
-            "pcurve_chart_placement",
-            self.at - self.centre(),
-            |g| Margin::metered(g, InfSpeed::new(self.arm.get())),
-            band,
-        ) {
+        match self.turns_from(self.at, self.centre(), band) {
             Ok(k) => Ok([k, k]),
             Err(WalkStop {
                 astride: Some(astride),
@@ -95,8 +123,8 @@ impl<T: Decide> Past<T> {
 
     /// The coordinates in the domain whose points are the coordinate's:
     /// one, or, where its enclosure lies across a seam, the part on each
-    /// side. The coordinate itself where its turns are undecided, which is
-    /// a coordinate that is no number.
+    /// side. The coordinate itself where no count of turns is read, which
+    /// is a coordinate that is no number or lies past every count.
     fn wrapped(&self, band: Band) -> [T; 2] {
         let Ok(turns) = self.turns(band) else {
             return [self.at; 2];
@@ -108,6 +136,165 @@ impl<T: Decide> Past<T> {
             [false, false] => copies.map(|x| x.max(self.domain.0).min(self.domain.1)),
         }
     }
+
+    /// The turns that name the coordinate by one copy: none where it is on
+    /// or in the band of the domain's own end, and on another seam those of
+    /// the copy at the domain's high end.
+    fn copy(&self, band: Band) -> Result<i32, WalkStop> {
+        let turns = self.turns(band)?;
+        Ok(if turns.contains(&0) { 0 } else { turns[0] })
+    }
+}
+
+/// `x` taken back into `[lo, hi]` by whole lengths of it: where a search
+/// starts, at `f64`, which decides nothing. [`Past::wrapped`] decides the
+/// copy.
+pub(crate) fn search_start(x: f64, (lo, hi): (f64, f64)) -> f64 {
+    if (lo..=hi).contains(&x) {
+        x
+    } else {
+        lo + (x - lo).rem_euclid(hi - lo)
+    }
+}
+
+/// **The point `(u, v)` of `chart`'s cover, by its copy in the knot
+/// domain**: moved whole periods in a closed channel it lies past, so a
+/// reader of the chart's partials reads the net there and not its
+/// extension. A coordinate on or in the band of the domain's own end is
+/// left as it is: it is on that end's line, and which side of the seam is
+/// read there is its reader's question. One with no count of turns is left
+/// too, and reads as the poison it is.
+pub(crate) fn named_in_domain<T: Decide>(
+    chart: &NurbsSurface<T>,
+    (u, v): (T, T),
+    band: Band,
+) -> (T, T) {
+    let named = |axis, x: T| {
+        past(chart, axis, x, band).map_or(x, |p| match p.copy(band) {
+            Ok(k) if k != 0 => p.period().moved(x, -k),
+            _ => x,
+        })
+    };
+    (named(ChartAxis::U, u), named(ChartAxis::V, v))
+}
+
+/// **The copy of `window` beside the point `(u, v)`** of the knot domain:
+/// where a side of the window leaves the domain in a closed channel, moved
+/// the whole periods that bring its middle nearest the point. The box of an
+/// edge's half at a corner is read beside the corner's own copy so.
+pub(crate) fn window_beside<T: Decide>(
+    chart: &NurbsSurface<T>,
+    window: &ChartWindow<T>,
+    (u, v): (T, T),
+    band: Band,
+) -> ChartWindow<T> {
+    let beside = |axis, (lo, hi): (T, T), at: T| {
+        let Some(past) = past(chart, axis, lo, band).or_else(|| past(chart, axis, hi, band)) else {
+            return (lo, hi);
+        };
+        let turns = past.turns_from(geom::mid_param(lo, hi), at, band);
+        turns.map_or((lo, hi), |k| {
+            (past.period().moved(lo, -k), past.period().moved(hi, -k))
+        })
+    };
+    let (u_min, u_max) = beside(ChartAxis::U, (window.u_min, window.u_max), u);
+    let (v_min, v_max) = beside(ChartAxis::V, (window.v_min, window.v_max), v);
+    ChartWindow {
+        u_min,
+        u_max,
+        v_min,
+        v_max,
+    }
+}
+
+/// The copies of a closed channel a window over them may meet, more than
+/// which is no window an edge's span has.
+const WINDOW_COPIES: i32 = 4;
+
+/// The part of `[lo, hi]` in each copy of the domain of `chart`'s channel
+/// `axis` it meets, named in the domain, in order; itself where it lies in
+/// the domain or the channel does not close. `None` where an end names no
+/// copy, or the copies are more than [`WINDOW_COPIES`].
+fn split<T: Decide>(
+    chart: &NurbsSurface<T>,
+    axis: ChartAxis,
+    (lo, hi): (T, T),
+    band: Band,
+) -> Option<Vec<(T, T)>> {
+    let ends = [lo, hi].map(|x| past(chart, axis, x, band));
+    let Some(either) = ends.iter().flatten().next() else {
+        return Some(vec![(lo, hi)]);
+    };
+    let (period, (d0, d1)) = (either.period(), either.domain);
+    let copies = |end: &Option<Past<T>>| match end {
+        None => Some([0, 0]),
+        Some(past) => past.turns(band).ok(),
+    };
+    let (first, last) = (copies(&ends[0])?[0], copies(&ends[1])?[1]);
+    (last - first < WINDOW_COPIES).then(|| {
+        (first..=last)
+            .map(|k| {
+                let named = |x: T| period.moved(x, -k).max(d0).min(d1);
+                (named(lo), named(hi))
+            })
+            .collect()
+    })
+}
+
+/// How far `chart`'s unit normal turns across the seam of its closed
+/// channel `axis` at `beside` of the other, in radians: an angle `θ` whose
+/// unit normals' chord is `2 sin(θ/2)` is at most a right angle times it.
+fn turn_across<T: Decide>(chart: &NurbsSurface<T>, axis: ChartAxis, beside: T) -> T {
+    use geom::RunSide;
+    let knots = match axis {
+        ChartAxis::U => chart.knot_values_u(),
+        ChartAxis::V => chart.knot_values_v(),
+    };
+    let ((d0, d1), last) = (knots.domain(), knots.breakpoints().count() - 1);
+    let normal = |at: T, run: usize, side: RunSide| {
+        let jet = match axis {
+            ChartAxis::U => chart.ders_beside(at, beside, (Some((run, side)), None)),
+            ChartAxis::V => chart.ders_beside(beside, at, (None, Some((run, side)))),
+        };
+        jet.du.cross(jet.dv).normalize()
+    };
+    let chord = (normal(d1, last, RunSide::Below) - normal(d0, 0, RunSide::Above)).norm();
+    chord * T::pi() / T::from_f64(2.0)
+}
+
+/// **`windows` of `chart`'s cover as windows of its knot domain**, and how
+/// far the chart's normal turns across the seams between them, in radians.
+/// The turn of the normal over `windows` is at most that over the windows
+/// answered, summed, and the turn across the seams: two points of a window
+/// on both sides of a seam are joined by a path in its parts that crosses
+/// the seam once, where the turn is read. `None` where a window's copies
+/// are not read ([`split`]).
+pub(crate) fn windows_in_domain<T: Decide>(
+    chart: &NurbsSurface<T>,
+    windows: &[ChartWindow<T>],
+    band: Band,
+) -> Option<(Vec<ChartWindow<T>>, T)> {
+    let (mut parts, mut turn) = (Vec::with_capacity(windows.len()), T::zero());
+    for w in windows {
+        let us = split(chart, ChartAxis::U, (w.u_min, w.u_max), band)?;
+        let vs = split(chart, ChartAxis::V, (w.v_min, w.v_max), band)?;
+        let middle = |(lo, hi): (T, T)| geom::mid_param(lo, hi);
+        for _ in 1..us.len() {
+            turn = turn + turn_across(chart, ChartAxis::U, middle(vs[0]));
+        }
+        for &u in &us {
+            for _ in 1..vs.len() {
+                turn = turn + turn_across(chart, ChartAxis::V, middle(u));
+            }
+            parts.extend(vs.iter().map(|v| ChartWindow {
+                u_min: u.0,
+                u_max: u.1,
+                v_min: v.0,
+                v_max: v.1,
+            }));
+        }
+    }
+    Some((parts, turn))
 }
 
 /// **`surface`'s point at `at`, a coordinate in its chart's cover**
@@ -178,8 +365,8 @@ pub(crate) fn off_placement<T: Decide>(
     })
 }
 
-/// **The copy of `pcurve` its edge's `span` places on `surface`** (C4,
-/// module docs): a net's image in a spline chart moved whole periods until
+/// **The copy of `pcurve` its edge's `span` places on `surface`**
+/// (module docs): a net's image in a spline chart moved whole periods until
 /// its midpoint lies in the knot domain of each closed channel. `None`
 /// for an image that is that copy already: one whose midpoint does or is
 /// astride a seam, both copies of which are placed, and every image that is
@@ -207,7 +394,9 @@ pub fn placed_on_net<T: Decide>(
         else {
             continue;
         };
-        let turns = past.turns(band).map_err(|stop| match stop.miss {
+        // On or in the band of the domain's own end the image is placed,
+        // and how far past its midpoint lies is its row's to decide.
+        let k = past.copy(band).map_err(|stop| match stop.miss {
             BranchMiss::Undecided(cause) => PcurveCertifyError::Escalated {
                 check: PcurveCheck::ChartWinding,
                 sample: 0,
@@ -215,20 +404,12 @@ pub fn placed_on_net<T: Decide>(
             },
             BranchMiss::OnMark(_) => PcurveCertifyError::PlacementTurnsExceeded,
         })?;
-        // Astride a seam and one copy the image's own: it is placed, and how
-        // far past its midpoint lies is its row's to decide.
-        if turns.contains(&0) {
+        if k == 0 {
             continue;
         }
-        // Astride another: the copy whose midpoint reads in the domain, or
-        // the lower where neither's does.
-        let k = turns
-            .into_iter()
-            .find(|&k| inside(past.period().moved(past.at, -k), past.domain))
-            .unwrap_or(turns[0]);
         let from = placed.as_ref().unwrap_or(pcurve);
         placed = match axis {
-            // chart-branch: mover — C4's placement of a stated image, before any joint reads it
+            // chart-branch: mover — the placement of a stated image, before any joint reads it
             ChartAxis::U => from.shift_branch(-k, past.period()),
             ChartAxis::V => from.shift_branch_v(-k, past.period()),
         };

@@ -2095,20 +2095,14 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                 });
             }
         };
-        let mut chord = TrimChord {
+        let chord = TrimChord {
             a,
             b,
             piece,
             forward: le.forward,
             env: ring(chord_envelope(cache)),
         };
-        // An image a rounding past a closed chart's seam is read clamped to
-        // it. The chart past the seam and the lane's reading of it differ
-        // over a strip of area at most the run past times the edge's length
-        // each, so the pair of them widens the envelope by twice the run.
-        let past = Interval::point(quad::trim_past_seam(&chord, payload, band)?);
-        chord.env = chord.env + Interval::point(2.0) * past;
-        chords.push(chord);
+        chords.push(quad::trim_past_seam(chord, payload, band)?);
     }
     // **One bracket per shared vertex.** Two consecutive half-edges
     // meet at a vertex, and each reads it through its OWN pcurve —

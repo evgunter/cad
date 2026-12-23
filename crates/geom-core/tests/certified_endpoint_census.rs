@@ -142,8 +142,6 @@ test_utils::gated_to![
     "crates/bvh/src/",
     "crates/dev-externals/src/",
     "crates/editor-core/src/",
-    "crates/gate-features/src/",
-    "crates/gate-features-app/src/",
     "crates/geom/src/",
     "crates/geom-brep/src/",
     "crates/geom-core/src/",
@@ -742,7 +740,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          reading it. The other 2, `mid`'s, select the fold's centre and the preconditioner's \
          point, where any point is sound",
     ),
-    ("crates/geom-brep/src/ssi/residual.rs", 8, 8, ""),
+    ("crates/geom-brep/src/ssi/residual.rs", 10, 10, ""),
     ("crates/geom-brep/src/ssi/section.rs", 5, 5, ""),
     (
         "crates/geom-brep/src/within_band.rs",
@@ -816,16 +814,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (`work/inside/the-endpoint-census-has-no-line-for-spline-compose`)",
     ),
     ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),
-    (
-        "crates/geom-core/src/spline/compose/tensor.rs",
-        14,
-        6,
-        "the remaining 8 are safe by construction. They are the ends of a cell's breaks in a \
-         closed channel's cover, 4 where `cover_cells` meets a window and 4 where `across_seam` \
-         meets a span's end: `CoverCell::ends` moves a knot, finite, by a whole count of at most \
-         `COVER_TURNS` domain lengths. Were a length to overflow, an end that is `NaN` meets no \
-         window, and a span no cell meets keeps its `NaN` bound, which refuses",
-    ),
+    ("crates/geom-core/src/spline/compose/tensor.rs", 18, 18, ""),
     (
         "crates/geom-core/src/sym.rs",
         2,
@@ -867,9 +856,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom/src/azimuth.rs", 3, 3, ""),
     (
         "crates/geom/src/curves/nurbs.rs",
+        4,
         2,
-        0,
-        "the 2 are `restricted`'s knot clip ends, safe whatever the ask: they select a span and \
+        "the 2 asked are `held_cover`'s key, a window end's two bounds beside its certification. The other 2 are `restricted`'s knot clip ends, safe whatever the ask: they select a span and \
          are re-admitted, clamped to the span's own knots, by the blossom door (`admit`), which \
          refuses one outside it. Its hull weight (`h[3]`) is asked through \
          `certainly_positive`, which reads no endpoint here",

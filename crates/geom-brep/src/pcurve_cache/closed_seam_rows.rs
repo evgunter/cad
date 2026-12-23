@@ -1,5 +1,5 @@
 //! **An image past the seam of a spline chart closed in a channel.** The
-//! chart there is the net a period back (C4), never the boundary cell's
+//! chart there is the net a period back, never the boundary cell's
 //! polynomial extension, which leaves a curved wall.
 //!
 //! The wall is a round-cornered tube: a quadratic net through four arcs,
@@ -524,6 +524,7 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
 fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
     use crate::props::PropsError;
     use crate::props::quad::{TrimChord, TrimPiece, trim_past_seam};
+    use geom_core::Bounds as _;
     use geom_core::interval::certification::Certification as _;
     let wall = tube();
     let pt = |(u, v): (f64, f64)| (Interval::point(u), Interval::point(v));
@@ -539,7 +540,7 @@ fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
             forward: true,
             env: pt((0.0, 0.0)).0,
         };
-        trim_past_seam(&chord, &wall, band())
+        trim_past_seam(chord, &wall, band()).map(|chord| chord.env.hi())
     };
     for general in [true, false] {
         assert_eq!(read((0.0, 0.2), (1.0, 0.8), general), Ok(0.0));
@@ -552,10 +553,11 @@ fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
                 "{a:?} to {b:?}"
             );
         }
-        // The seam's speed is 8, and its sup no more than twice that.
+        // The seam's speed is 8, and its sup no more than twice that; the
+        // chord is widened by twice the run.
         let hair = 64.0 * f64::EPSILON;
         let past = read((0.9, 0.2), (1.0 + hair, 0.8), general).unwrap();
-        assert!((8.0 * hair..16.0 * hair).contains(&past), "{past:e}");
+        assert!((16.0 * hair..32.0 * hair).contains(&past), "{past:e}");
         assert_eq!(read((0.9, 0.2), (0.9, 1.1), general), Ok(0.0));
     }
 }
@@ -635,4 +637,250 @@ fn a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused() {
         "accepted {off:e} m off: {:?}",
         read.map(|row| row.certificate().envelope)
     );
+}
+
+/// The tube with its `u` over `[lo, hi]`, its bends at the quarters of it.
+fn tube_over((lo, hi): (f64, f64)) -> NurbsSurface<f64> {
+    let tube = tube();
+    let at = |&x: &f64| if x == 1.0 { hi } else { lo + x * (hi - lo) };
+    NurbsSurface::new(
+        KnotVector::clamped(tube.knot_values_u().values().iter().map(at).collect(), 2).unwrap(),
+        again(tube.knot_values_v()),
+        tube.control().to_vec(),
+        tube.weights().to_vec(),
+    )
+    .unwrap()
+}
+
+/// Domains no double holds the length of, so no copy of a break is exact.
+const INEXACT: [(f64, f64); 3] = [(0.1, 0.8), (0.1, 0.75), (-0.3, 0.4)];
+
+/// `f` of the unit domain, on `domain`.
+fn over((lo, hi): (f64, f64), f: f64) -> f64 {
+    lo + f * (hi - lo)
+}
+
+/// **A curve across a seam certifies on a domain of inexact length**: a
+/// moved break's enclosure charges its two cells and not the extension. A
+/// *description* of the same curve by a copy
+/// two periods up certifies as well, which its row does not.
+///
+/// *Breaks if* a moved break's width reaches the bound, or if the
+/// description's door does not name the image by its placed copy.
+#[test]
+fn a_seam_of_an_inexact_domain_is_crossed() {
+    use super::stated::{EdgeSpan, StatedDoor};
+    for domain in INEXACT {
+        let wall = tube_over(domain);
+        let (a, b) = ((0.88, 0.2), (1.1, 0.8));
+        let carrier = on_wall(&tube(), a, b);
+        let image = |k: f64| line((over(domain, a.0 + k), a.1), (over(domain, b.0 + k), b.1));
+        let row = certify(&carrier, &image(0.0), &wall);
+        assert!(row.is_ok(), "{domain:?}: {:?}", row.err());
+        assert!(certify(&carrier, &image(2.0), &wall).is_err(), "{domain:?}");
+        let described = PcurveCache::certify_stated_bound(
+            StatedDoor::Pcurve(&Pcurve::General(Arc::new(image(2.0)))),
+            EdgeSpan {
+                params: (0.0, 1.0),
+                outer: (0.0, 1.0),
+            },
+            &carrier,
+            &Surface::Nurbs(Arc::new(wall)),
+            band(),
+            FittedLane::<f64>::certified(),
+        );
+        assert!(described.is_ok(), "{domain:?}: {described:?}");
+    }
+}
+
+/// **An image whose midpoint is on a seam is placed on either copy of it,
+/// rounding and all**, and one on a seam further off is moved to an end of
+/// the domain.
+#[test]
+fn a_midpoint_a_rounding_off_a_seam_is_left_where_it_is() {
+    for domain in INEXACT {
+        let surface = Surface::Nurbs(Arc::new(tube_over(domain)));
+        let place = |mid: f64| {
+            let image = line((mid - 0.05, 0.2), (mid + 0.05, 0.8));
+            crate::placed_on_net(
+                &Pcurve::General(Arc::new(image)),
+                (0.0, 1.0),
+                &surface,
+                band(),
+            )
+            .unwrap()
+            .map(|placed| placed.eval(0.5).x)
+        };
+        let hair = 8.0 * f64::EPSILON;
+        for end in [domain.0, domain.1] {
+            for off in [-hair, hair] {
+                assert_eq!(place(end + off), None, "{domain:?} at {end}, {off:e}");
+            }
+        }
+        for turns in [-3.0, 3.0] {
+            let placed = place(over(domain, turns)).unwrap();
+            let near = (placed - domain.0).abs().min((placed - domain.1).abs());
+            assert!(near < 1e-12, "{domain:?}, {turns}: {placed}");
+        }
+    }
+}
+
+/// **[`crate::eval_in_cover`] is the wall a whole number of lengths back**,
+/// on, past and astride a seam, up and down, near and far; and at
+/// `Interval` it holds the wall's point at every coordinate of the box, on
+/// both sides of a seam the box is astride.
+#[test]
+fn a_point_in_the_cover_is_the_walls_a_whole_number_of_lengths_back() {
+    use geom_core::Bounds as _;
+    let unit = tube();
+    let c = Interval::from_f64;
+    for domain in [(0.0, 1.0)].into_iter().chain(INEXACT) {
+        let surface = Surface::Nurbs(Arc::new(tube_over(domain)));
+        let enclosed = surface.fixture_at(Stated(&c));
+        let want = |f: f64| unit.eval(f - f.floor(), 0.4);
+        for f in [
+            0.0,
+            1.0,
+            1.0 + 1e-13,
+            1.3,
+            2.0,
+            2.7,
+            17.25,
+            -1e-13,
+            -0.3,
+            -1.0,
+            -5.6,
+        ] {
+            let got = crate::eval_in_cover(&surface, Point2::new(over(domain, f), 0.4), band());
+            assert!(got.distance(want(f)) < 1e-11, "{domain:?} at {f}: {got:?}");
+        }
+        for (lo, hi) in [(0.99, 1.01), (1.2, 1.3), (-0.01, 0.01), (2.99, 3.02)] {
+            let x = Interval::from_bounds(over(domain, lo), over(domain, hi));
+            let got = crate::eval_in_cover(&enclosed, Point2::new(x, c(0.4)), band());
+            for k in 0..=20 {
+                let p = want(lo + (hi - lo) * f64::from(k) / 20.0);
+                for (box_, x) in [(got.x, p.x), (got.y, p.y)] {
+                    assert!(
+                        box_.lo() <= x + 1e-12 && x - 1e-12 <= box_.hi(),
+                        "{domain:?}, [{lo}, {hi}]: {got:?} misses {p:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A wedge's station past the seam reads the wall's own normal**, on
+/// every copy of its parameters: beside the seam, on it, and far past it,
+/// where the boundary cell's extension leans by up to a radian.
+#[test]
+fn a_station_past_the_seam_reads_the_walls_normal() {
+    use crate::dihedral_side::{Runs, chart_station_jets};
+    for domain in INEXACT {
+        let wall = tube_over(domain);
+        let (a, b) = ((0.8, 0.2), (1.3, 0.8));
+        let carrier = on_wall(&tube(), a, b);
+        for t in [0.1, 0.4, 0.5, 0.7, 0.95] {
+            let f = a.0 + t * (b.0 - a.0);
+            let v = a.1 + t * (b.1 - a.1);
+            let own = tube().ders(f - f.floor(), v);
+            let want = own.du.cross(own.dv).normalize();
+            for k in [-2.0, 0.0, 1.0] {
+                let (jets, _) = chart_station_jets(
+                    &wall,
+                    (over(domain, f + k), v),
+                    &crate::dihedral::Station::on(&carrier, t),
+                    (crate::FaceSense::ALONG, Runs::Along),
+                    2.0,
+                    band(),
+                )
+                .unwrap_or_else(|e| panic!("{domain:?}, {f} + {k}: {e:?}"));
+                for jet in jets {
+                    let got = jet.du.cross(jet.dv).normalize();
+                    assert!(
+                        (got - want).norm() < 1e-9,
+                        "{domain:?}, {f} + {k}: {got:?} for {want:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The square tube, closed in `u` over `[0, 1]`, its seam at a corner.
+pub(crate) fn square() -> NurbsSurface<f64> {
+    let corners = [
+        (1.0, -1.0),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+        (1.0, -1.0),
+    ];
+    let control = corners
+        .iter()
+        .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+        .collect();
+    let knots = vec![0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0];
+    NurbsSurface::new(
+        KnotVector::clamped(knots, 1).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        control,
+        vec![1.0; 10],
+    )
+    .unwrap()
+}
+
+/// **A window in the cover is read as its parts in the domain**, joined
+/// across the seams at the normal's own turn there: nothing on the tube,
+/// which is smooth at its seam, and a right angle on a square one.
+#[test]
+fn a_window_across_a_seam_is_its_parts_and_the_turn_between_them() {
+    let split = |wall: &NurbsSurface<f64>, u: (f64, f64), v: (f64, f64)| {
+        let window = super::ChartWindow {
+            u_min: u.0,
+            u_max: u.1,
+            v_min: v.0,
+            v_max: v.1,
+        };
+        crate::chart_cover::windows_in_domain(wall, &[window], band()).map(|(parts, turn)| {
+            let us: Vec<_> = parts.iter().map(|w| (w.u_min, w.u_max)).collect();
+            (us, turn)
+        })
+    };
+    let near = |got: &[(f64, f64)], want: &[(f64, f64)]| {
+        got.len() == want.len()
+            && got
+                .iter()
+                .zip(want)
+                .all(|(g, w)| (g.0 - w.0).abs().max((g.1 - w.1).abs()) < 1e-12)
+    };
+    let square = square();
+    for (wall, corner) in [(&tube(), 0.0), (&square, core::f64::consts::FRAC_PI_2)] {
+        for (u, want, seams) in [
+            ((0.2, 0.4), &[(0.2, 0.4)][..], 0.0),
+            ((1.2, 1.4), &[(0.2, 0.4)], 0.0),
+            ((0.9, 1.1), &[(0.9, 1.0), (0.0, 0.1)], 1.0),
+            ((-0.1, 0.1), &[(0.9, 1.0), (0.0, 0.1)], 1.0),
+            ((0.9, 2.1), &[(0.9, 1.0), (0.0, 1.0), (0.0, 0.1)], 2.0),
+        ] {
+            let (parts, turn) = split(wall, u, (0.2, 0.8)).unwrap();
+            assert!(near(&parts, want), "{u:?}: {parts:?}");
+            // At least the corner's turn, and at most √2 of it.
+            let turned = seams * corner;
+            assert!(
+                turned - 1e-12 <= turn && turn <= 1.42 * turned + 1e-12,
+                "{u:?}: {turn} of {turned}"
+            );
+        }
+        assert!(split(wall, (0.0, 9.0), (0.2, 0.8)).is_none());
+        // The other channel's seam is charged as this one's.
+        let (_, along) = split(wall, (0.9, 1.1), (0.2, 0.8)).unwrap();
+        let (_, turned) = split(&wall.transposed(), (0.2, 0.8), (0.9, 1.1)).unwrap();
+        assert!((along - turned).abs() < 1e-12, "{along} and {turned}");
+    }
+    // An open channel's window is its reader's.
+    let (parts, _) = split(&tube(), (0.2, 0.4), (0.9, 1.1)).unwrap();
+    assert_eq!(parts, [(0.2, 0.4)]);
+    let (parts, turn) = split(&doughnut(), (0.9, 1.1), (0.9, 1.1)).unwrap();
+    assert!(parts.len() == 4 && turn < 1e-12, "{parts:?}, {turn}");
 }

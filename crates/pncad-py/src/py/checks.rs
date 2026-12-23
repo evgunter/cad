@@ -698,6 +698,16 @@ impl CheckFinding {
         self.finding.quiet.map(NodeId)
     }
 
+    /// What a person acts on, in one line: what was found, of which cells
+    /// or bodies, and what to do. `str()` is the whole, with what it
+    /// stands on.
+    #[getter]
+    fn headline(&self) -> String {
+        self.finding
+            .headline(d::Speaker::of(&*self.doc))
+            .to_string()
+    }
+
     /// The finding as the library renders one: its subject, then the
     /// kernel's own story, each placement spoken from the document the
     /// checks ran over. The recourse is in that story; nothing is

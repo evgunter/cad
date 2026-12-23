@@ -329,10 +329,14 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             return implicit_turn(face.surface, span.ends[0].point(), length, band);
         };
         let (image, reader) = (image?, self.reader?);
-        let turn = reader(chart, &image.windows(span)?, resolution)?;
+        // The image runs in the chart's cover, and the chart's cells are its
+        // knot domain's.
+        let (windows, across) =
+            crate::chart_cover::windows_in_domain(chart, &image.windows(span)?, band)?;
+        let turn = reader(chart, &windows, resolution)?;
         // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — face_turn:
         //   a chart's certified normal turn over a span, entering T
-        Some(T::from_computed(turn))
+        Some(T::from_computed(turn) + across)
     }
 
     /// **The walk's spans**: each pair of neighbouring points of its
@@ -2935,6 +2939,63 @@ mod tests {
         let reach = crate::ReachBounds::exact(fixture_lever(2.0));
         let read = edge_wedge_over(&walk, reach, band());
         assert!(crease(read).is_some(), "{read:?}");
+    }
+
+    /// **A span across a seam's crease carries the crease's turn**: the rim
+    /// of a teardrop tube, smooth but for the corner its seam is at, turns
+    /// there by what the two sides' tangents do, `(−2, 1)` and `(2, 1)`,
+    /// where beside the seam it hardly turns.
+    #[test]
+    fn a_span_across_a_seams_crease_turns_by_it() {
+        use crate::pcurve_cache::closed_seam_rows::line as image;
+        let knots = |ks: &[f64]| geom_core::spline::KnotVector::clamped(ks.to_vec(), 2).unwrap();
+        let control = [(0.0, 0.0), (2.0, 1.0), (2.0, -1.0), (0.0, 0.0)]
+            .iter()
+            .flat_map(|&(x, y)| [0.0, 0.5, 1.0].map(|z| Point3::new(x, y, z)))
+            .collect();
+        let wall = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                knots(&[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0]),
+                knots(&[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                control,
+                vec![1.0; 12],
+            )
+            .unwrap(),
+        ));
+        let floor = plane(Vec3::unit_z());
+        let turned = |from: f64, to: f64| {
+            let image = crate::Pcurve::General(std::sync::Arc::new(image((from, 0.0), (to, 0.0))));
+            let axis = line(-1.0, 1.0);
+            let walk = WedgeWalk::along_edge(
+                face(&wall, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::AGAINST),
+                &axis,
+                0.0,
+                1.0,
+            )
+            .on_charts(Some(SideImage::of_edge(image)), None)
+            .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+            walk.spans()
+                .iter()
+                .map(|span| {
+                    walk.face_turn(
+                        walk.plus,
+                        walk.images[0].as_ref(),
+                        span,
+                        (*crate::CellResolution::LADDER.last().unwrap(), 1.0),
+                        band(),
+                    )
+                    .unwrap()
+                })
+                .sum::<f64>()
+        };
+        let across = turned(0.999, 1.001);
+        let parts = turned(0.998, 0.999) + turned(1.001, 1.002);
+        let corner = 2.0 * 2f64.atan();
+        assert!(
+            parts < 0.1 && corner <= across,
+            "{across} of {corner}, {parts}"
+        );
     }
 
     /// A bilinear chart: `A(u) = a0 + u·(a1 − a0)` along `v = 0` and
