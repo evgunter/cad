@@ -12,14 +12,19 @@
 //! full multiplicity by Boehm's insertion, exact in ℝ). With every weight
 //! positive, a rational Bézier cell lies in the convex hull of its
 //! control points out of homogeneous form, so in any convex set holding
-//! them. Two such sets are read, and the larger distance to them is the
+//! them. Three such sets are read, and the largest distance to them is the
 //! cell's **floor**:
 //!
 //! - the control points' axis-aligned box;
 //! - the slab between the two planes, normal to the cross product of the
 //!   net's corner diagonals, that hold every control point. A nearly
 //!   flat cell has a slab nearly as thin as itself, whatever its tilt,
-//!   where its box is as thick as the cell is wide.
+//!   where its box is as thick as the cell is wide;
+//! - the slab normal to that direction and to the longer diagonal, so
+//!   across the cell in its own plane. Where the chart's two parameter
+//!   directions run nearly parallel (near a fold) a cell is a needle, and
+//!   only this slab is as thin as the needle is: the box and the first
+//!   slab hold a sample that many cells of a level lie beside.
 //!
 //! A cell whose floor is decided past the band holds no point near the
 //! sample. Any other cell is halved by de Casteljau across its longer way
@@ -275,6 +280,7 @@ pub(super) fn unreadable(band: Band) -> Indeterminate {
 }
 
 /// What one sample's walk found.
+#[derive(Debug)]
 enum Read<T> {
     /// The chart's point at a kept cell's centre was decided within the
     /// zero band of it.
@@ -584,8 +590,8 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
     }
 
     /// **The cell's floor against the moved sample `q`** (module docs,
-    /// *The bound*): the larger of its distances to the control points'
-    /// box and slab.
+    /// *The bound*): the largest of its distances to the control points'
+    /// box and two slabs.
     /// The poison where a weight is not shown positive.
     fn floor(&self, cell: &Cell<T>, q: Point3<T>) -> T {
         if !cell.net.iter().all(|h| h[3].structure_positive()) {
@@ -600,11 +606,10 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 .reduce(T::min)
                 .unwrap_or_else(|| T::from_f64(f64::NAN));
         }
-        let gap = box_gap(&points, q);
-        match slab_gap(&points, self.pu, self.pv, q) {
-            Some(slab) => gap.max(slab),
-            None => gap,
-        }
+        slab_normals(&points, self.pu, self.pv)
+            .into_iter()
+            .filter_map(|n| slab_gap(&points, n, q))
+            .fold(box_gap(&points, q), T::max)
     }
 }
 
@@ -1072,19 +1077,32 @@ fn box_gap<T: Real>(points: &[Point3<T>], q: Point3<T>) -> T {
         .sqrt()
 }
 
-/// The distance from `q` to the slab of `points` normal to the cross
-/// product of the net's corner diagonals, which holds their hull for any
-/// direction; `None` where that direction has no length (a cell whose
-/// diagonals are parallel or a point).
-fn slab_gap<T: Real>(points: &[Point3<T>], pu: usize, pv: usize, q: Point3<T>) -> Option<T> {
+/// The directions a cell's slabs are normal to (module docs, *The
+/// bound*): the cross product of the net's corner diagonals, and the
+/// direction square to it and to the longer diagonal, chosen on the
+/// brackets' middles.
+fn slab_normals<T: SpanLocate>(points: &[Point3<T>], pu: usize, pv: usize) -> [Vec3<T>; 2] {
     let corner = |a: usize, b: usize| points[a * (pv + 1) + b];
-    let n = (corner(pu, pv) - corner(0, 0)).cross(corner(0, pv) - corner(pu, 0));
-    let height = |p: Point3<T>| (p - Point3::origin()).dot(n);
-    let mut heights = points.iter().map(|&p| height(p));
+    let (d, e) = (corner(pu, pv) - corner(0, 0), corner(0, pv) - corner(pu, 0));
+    let n = d.cross(e);
+    let longer = if middle(d.norm()) >= middle(e.norm()) {
+        d
+    } else {
+        e
+    };
+    [n, n.cross(longer)]
+}
+
+/// The distance from `q` to the slab of `points` normal to `n`, which
+/// holds their hull for any direction; `None` where `n` has no length (a
+/// cell whose diagonals are parallel or a point). Heights are taken from
+/// `q`, so an enclosure of `n` widens them by the cell's distance from the
+/// sample, not by its place on the patch.
+fn slab_gap<T: Real>(points: &[Point3<T>], n: Vec3<T>, q: Point3<T>) -> Option<T> {
+    let mut heights = points.iter().map(|&p| (p - q).dot(n));
     let first = heights.next()?;
     let (lo, hi) = heights.fold((first, first), |(lo, hi), h| (lo.min(h), hi.max(h)));
-    let at = height(q);
-    let gap = (lo - at).max(at - hi).max(T::zero()) / n.norm();
+    let gap = lo.max(-hi).max(T::zero()) / n.norm();
     gap.is_bounded().then_some(gap)
 }
 

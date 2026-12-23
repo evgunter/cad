@@ -215,10 +215,83 @@ fn a_sample_on_the_chart_reads_on_it() {
         let read = Net::of(&chart, band).expect("the patch cuts").read(q, band);
         assert!(
             matches!(read, Read::On),
-            "case {case} ({mode}): a chart point does not read on the chart: {}",
+            "case {case} ({mode}): a chart point does not read on the chart but {read:?}: {}",
             test_utils::fuzz::replay()
         );
     }
+}
+
+/// Asserts the walk reads `q` on `chart` at `T`.
+fn reads_on<T: geom_core::Decide<Value = T>>(
+    chart: &NurbsSurface<f64>,
+    q: Point3<f64>,
+    label: &str,
+) {
+    let band = run_band();
+    let lifted = chart.fixture_at(T::from_f64);
+    let read = Net::of(&lifted, band)
+        .expect("the patch cuts")
+        .read(q.map(T::from_f64), band);
+    assert!(
+        matches!(read, Read::On),
+        "{label}, at {}: {read:?}",
+        T::NAME
+    );
+}
+
+/// **A sample on a sheared chart reads on it**: where the two parameter
+/// directions run nearly parallel a cell is a needle, and the walk reaches
+/// the sample's only by a floor as thin as the needle. Read on a tilted
+/// parallelogram, its sides at a sine of `1e-2` down to `1e-4`, and on
+/// case 14 of [`a_sample_on_the_chart_reads_on_it`]'s sweep at a pinned
+/// seed: a folded chart of 48 control points, too big to write out, whose
+/// directions meet at a sine of `2.5e-3` at the sample. Red at ε = 1e-12
+/// without the slab across a cell's longer diagonal. At `Interval` the
+/// sheet is read down to `3e-3`: past that the enclosure of the slab's
+/// normal is wider than the needle
+/// (`work/pcert/the-spline-incidence-read-dives-where-its-floors-already-decide.md`).
+#[test]
+fn a_sample_on_a_sheared_chart_reads_on_it() {
+    let line = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let (along, across) = (
+        Vec3::new(2.0, 1.0, -2.0) / 3.0,
+        Vec3::new(1.0, 2.0, 2.0) / 3.0,
+    );
+    for sine in [1e-2, 3e-3, 1e-3, 1e-4] {
+        let (du, dv) = (along * 2.5, (along + across * sine) * -1.8);
+        let o = Point3::new(-7.0, 0.3, -4.6);
+        let sheet = NurbsSurface::new(
+            line(),
+            line(),
+            vec![o, o + dv, o + du, o + du + dv],
+            vec![1.0; 4],
+        )
+        .unwrap();
+        for (u, v) in [(0.123_276, 0.745_554), (0.61, 0.37), (0.873, 0.219)] {
+            let label = format!("sides at a sine of {sine:e}, at ({u}, {v})");
+            reads_on::<f64>(&sheet, sheet.eval(u, v), &label);
+            if sine >= 3e-3 {
+                reads_on::<Interval>(&sheet, sheet.eval(u, v), &label);
+            }
+        }
+    }
+
+    let mut rng = test_utils::fuzz::pinned_sweep("spline-chart-on", 0x9e88_337b_6562_4e3f);
+    let draw = |rng: &mut test_utils::fuzz::Rng| {
+        let (chart, _) = near_patch(rng);
+        let ((u0, u1), (v0, v1)) = (
+            chart.knot_values_u().domain(),
+            chart.knot_values_v().domain(),
+        );
+        let q = chart.eval(rng.range(u0, u1), rng.range(v0, v1));
+        (chart, q)
+    };
+    for _ in 0..14 {
+        draw(&mut rng);
+    }
+    let (chart, q) = draw(&mut rng);
+    reads_on::<f64>(&chart, q, "the folded chart");
+    reads_on::<Interval>(&chart, q, "the folded chart");
 }
 
 /// [`patch`] at a scale of a tenth to ten, placed within ten of the
