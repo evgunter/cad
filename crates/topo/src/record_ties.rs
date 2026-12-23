@@ -2661,6 +2661,202 @@ fn a_slit_reads_as_its_records_say() {
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// The other two edges of a part below the cube's floor, its first
+/// edge along the floor's diagonal; and the same turned up into the cube.
+const BELOW: [[f64; 3]; 2] = [[0.2, -0.2, -0.1], [0.0, 0.0, -0.3]];
+const ABOVE: [[f64; 3]; 2] = [[0.0, 0.0, 0.3], [0.2, -0.2, 0.1]];
+
+/// What [`a_slit_and_a_span`]'s records leave out.
+#[derive(Clone, Copy, PartialEq)]
+enum Without {
+    Nothing,
+    /// The corner and the second edge's start as one point.
+    TheCorner,
+    /// The second edge on the floor.
+    TheSecondOnTheFloor,
+}
+
+/// **An edge in the cube's floor and tied to another edge past it**: the
+/// unit cube and a part whose edge runs along the diagonal of the cube's
+/// floor from `(1/2, 1/2, 0)` out through the corner `(1, 1, 0)` to
+/// `(1.3, 1.3, 0)`, a slit of the floor up to the corner; and a second part
+/// below the floor, its edge on the same line from `(start, start, 0)` to
+/// `(3/2, 3/2, 0)`, on the other side of the first's wedge. With a block
+/// through the floor beside the slit where `blocked`. The body, the ties
+/// read of its records but what `without` names, the two edges and the
+/// floor.
+fn a_slit_and_a_span(
+    [b, c]: [[f64; 3]; 2],
+    start: f64,
+    blocked: bool,
+    without: Without,
+) -> (
+    Body<f64>,
+    crate::census::SelfTies<f64>,
+    [crate::EdgeKey; 2],
+    crate::FaceKey,
+) {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Edge, Face, Vertex};
+    let diagonal = |from: f64, to: f64, b: [f64; 3], c: [f64; 3]| -> Part {
+        ([from, from, 0.0], [to - from, to - from, 0.0], b, c)
+    };
+    let block: Part = (
+        [0.6, 0.3, -0.1],
+        [0.1, 0.0, 0.0],
+        [0.0, 0.1, 0.0],
+        [0.0, 0.0, 0.2],
+    );
+    let mut parts = vec![
+        diagonal(0.5, 1.3, b, c),
+        diagonal(start, 1.5, [-0.05, 0.05, -0.3], [-0.2, 0.2, -0.1]),
+    ];
+    parts.extend(blocked.then_some(block));
+    let (body, corners, _) = cube_and_parts(&parts);
+    let floor = cube_floor(&body, &corners);
+    let at = |x: f64| {
+        body.vertex_points()
+            .find(|(v, p)| p.equals_exactly(Point3::new(x, x, 0.0)) && !corners.contains(v))
+            .map(|(v, _)| v)
+            .expect("a vertex on the diagonal")
+    };
+    // Each part's far end, by the edge from its corner to it.
+    let far = |k: usize, x: f64| {
+        body.edges()
+            .map(|(e, _)| e)
+            .find_map(|e| {
+                let (s, t) = crate::query::edge_ends(&body, e);
+                let other = [(s, t), (t, s)]
+                    .into_iter()
+                    .find_map(|(a, b)| (a == corners[k]).then_some(b))?;
+                let (_, p) = body.vertex_points().find(|&(v, _)| v == other)?;
+                ((p.x - x).abs() < 1e-9 && (p.y - x).abs() < 1e-9).then_some((e, other))
+            })
+            .expect("the part's edge on the diagonal")
+    };
+    let ((first, first_end), (second, _)) = (far(0, 1.3), far(1, 1.5));
+    let corner = at(1.0);
+    let mut pairs = vec![
+        (Edge(first), Face(floor)),
+        (Vertex(corners[0]), Face(floor)),
+        (Vertex(corner), Edge(first)),
+        (Edge(first), Edge(second)),
+        (Vertex(corners[1]), Edge(first)),
+        (Vertex(first_end), Edge(second)),
+    ];
+    if start == 1.0 && without != Without::TheCorner {
+        pairs.push((Vertex(corner), Vertex(corners[1])));
+    }
+    if start < 1.0 {
+        pairs.push((Vertex(corners[1]), Face(floor)));
+        pairs.push((Vertex(corner), Edge(second)));
+        if without != Without::TheSecondOnTheFloor {
+            pairs.push((Edge(second), Face(floor)));
+        }
+    }
+    let ties = crate::census::self_ties(&body, &decided(&pairs), false, band());
+    (body, ties, [first, second], floor)
+}
+
+/// **A slit of a face and a span on one edge are both read where they
+/// share no piece of it** ([`a_slit_and_a_span`]): the second edge starting
+/// past the corner, or at it, the two vertices joined by a record. One slit
+/// and one span, embedded, and crossing with a block through the floor. The
+/// first part turned up into the cube, the ties are read alike and the
+/// slit's sides cross.
+#[test]
+fn a_slit_beside_a_span_of_its_edge_is_read() {
+    let ties = |got: &crate::census::SelfTies<f64>| {
+        got.unread.is_empty() && (got.ties.slits.len(), got.ties.spans.len()) == (1, 1)
+    };
+    for (start, blocked) in [(1.1, false), (1.0, false), (1.0, true)] {
+        let (body, got, ..) = a_slit_and_a_span(BELOW, start, blocked, Without::Nothing);
+        assert!(
+            ties(&got) && got.sides.is_empty(),
+            "from {start}: one slit and one span, nothing refuses: {got:?}"
+        );
+        let verdict = verdict_tied(&body, got.ties);
+        assert!(
+            match verdict {
+                Embedding::Embedded => !blocked,
+                Embedding::Crosses(_) => blocked,
+                Embedding::Refused(_) => false,
+            },
+            "from {start}, a block through the floor {blocked}: {verdict:?}"
+        );
+    }
+    let (_, got, ..) = a_slit_and_a_span(ABOVE, 1.1, false, Without::Nothing);
+    assert!(
+        ties(&got)
+            && got
+                .sides
+                .iter()
+                .any(|f| matches!(f, crate::ValidationError::FaceThroughEdgeWedge { .. })),
+        "turned up into the cube, its sides cross: {got:?}"
+    );
+}
+
+/// **A piece of an edge in a slit and in a span both refuses**
+/// ([`a_slit_and_a_span`]):
+///
+/// - the second edge starting at the corner with no record joining the two
+///   vertices: `EdgeFaceOnTiedEdge`, two ends at one place;
+/// - starting at `(0.9, 0.9, 0)`, inside the floor, so that the two edges
+///   share the slit's last piece: `EdgeFaceOnTiedEdge` with both edges
+///   recorded on the floor, and with only the first,
+///   `EdgeFaceUnrecordedPair`, naming the second edge and the floor. The
+///   question, handed that slit, reads the solid embedded: it would infer
+///   the tie.
+#[test]
+fn a_piece_in_a_slit_and_a_span_both_refuses() {
+    use crate::UnreadTie as U;
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Edge, Face};
+    let kinds = |got: &crate::census::SelfTies<f64>| -> Vec<_> {
+        got.unread.iter().map(|&(_, cells, k)| (cells, k)).collect()
+    };
+    let (_, got, [first, _], floor) = a_slit_and_a_span(BELOW, 1.0, false, Without::TheCorner);
+    assert_eq!(
+        kinds(&got),
+        [([Edge(first), Face(floor)], U::EdgeFaceOnTiedEdge)],
+        "two ends at one place that nothing joins"
+    );
+    let (_, got, [first, second], floor) = a_slit_and_a_span(BELOW, 0.9, false, Without::Nothing);
+    let mut found = kinds(&got);
+    found.sort_by_key(|(cells, _)| *cells);
+    let mut want = [first, second].map(|e| ([Edge(e), Face(floor)], U::EdgeFaceOnTiedEdge));
+    want.sort_by_key(|(cells, _)| *cells);
+    assert_eq!(found, want, "a piece in both ties, every record held");
+    let (body, got, [first, second], floor) =
+        a_slit_and_a_span(BELOW, 0.9, false, Without::TheSecondOnTheFloor);
+    assert_eq!(
+        kinds(&got),
+        [([Edge(second), Face(floor)], U::EdgeFaceUnrecordedPair)],
+        "a piece in both ties, the second edge's record on the floor missing"
+    );
+    assert!(got.ties.slits.is_empty(), "no slit is read: {got:?}");
+    let corner = body
+        .vertex_points()
+        .find(|(_, p)| p.equals_exactly(Point3::new(1.0, 1.0, 0.0)))
+        .map(|(v, _)| v)
+        .expect("the cube's corner");
+    let start = got.ties.on_faces.iter().map(|&(v, _)| v).find(|&v| {
+        let (s, t) = crate::query::edge_ends(&body, first);
+        v == s || v == t
+    });
+    let mut handed = got.ties;
+    handed.slits.push(crate::rest_facts::SlitTie {
+        edge: first,
+        face: floor,
+        ends: [start.expect("the slit's start in the floor"), corner],
+    });
+    let verdict = verdict_tied(&body, handed);
+    assert!(
+        matches!(verdict, Embedding::Embedded),
+        "handed the slit, the question infers the second edge's: {verdict:?}"
+    );
+}
+
 /// **An edge that leaves a face and enters it again is no slit.** An
 /// L-shaped prism over `z ∈ [0, 1]` and a part whose edge lies in its
 /// floor from one arm across the notch to the other, both ends inside the

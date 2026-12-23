@@ -4,7 +4,7 @@
 //! reads a shared vertex or edge, and the sides at every tied point. A
 //! kind the question has no reading for refuses, naming it.
 
-use geom_core::Band;
+use geom_core::{Band, Indeterminate, Sign};
 
 use super::{edge_geo, edge_is_line};
 use crate::body::Body;
@@ -87,6 +87,17 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   the question cannot cut ([`UnreadTie::EdgePointOffPlanes`]),
 ///   and an edge another tie already reads as pieces
 ///   ([`UnreadTie::EdgeMeetingOnTiedEdge`]).
+/// - **A line edge** a record ties along a planar face's interior is a
+///   slit of the face, a rim with the face on both its sides
+///   (`clearance::PointTies::slits`), its sides read at the middle of the
+///   overlap ([`one_overlap`]). Where another record ties the same edge
+///   along a span, the two are read beside each other: the question names
+///   the edge's pieces one by one, each by one tie. A piece in both would
+///   put the span's other edge in the face as well, which only a record
+///   of that edge on the face states: with none, the pair refuses
+///   ([`UnreadTie::EdgeFaceUnrecordedPair`]), and with one the piece still
+///   refuses ([`UnreadTie::EdgeFaceOnTiedEdge`]), as every piece of an
+///   edge tied end to end to another does.
 /// - Every other kind refuses, named ([`UnreadTie`]).
 pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -277,18 +288,31 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
             out.ties.spans.push(span);
         }
     }
-    // A slit is read on an edge no other tie reads as pieces of a class:
-    // one tie reading per piece.
-    let spanned = |e: EdgeKey| out.ties.spans.iter().any(|s| s.edges.contains(&e));
+    // One tie reading per piece: a slit is read beside a span of its edge,
+    // and never over a piece another tie names.
+    let in_face: Vec<(EdgeKey, crate::FaceKey)> =
+        slits.iter().map(|(_, _, s, _)| (s.edge, s.face)).collect();
     let mut slit_sides = Vec::new();
     for (solid, cells, slit, sides) in slits {
-        if whole(slit.edge) || spanned(slit.edge) {
-            out.unread
-                .push((solid, cells, UnreadTie::EdgeFaceOnTiedEdge));
-        } else {
+        let over = tied_over(body, &slit, &out.ties, &pairs, band);
+        if over.is_empty() {
             out.ties.slits.push(slit);
             slit_sides.extend(sides);
+            continue;
         }
+        // An edge tied to the slit's over a piece of the slit lies in the
+        // face there too, which only a record of its own states.
+        let unrecorded =
+            |&&(t, shown): &&(EdgeKey, bool)| shown && !in_face.contains(&(t, slit.face));
+        out.unread.push(match over.iter().find(unrecorded) {
+            Some(&(t, _)) => (
+                solid,
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+                [crate::Cell::Edge(t), crate::Cell::Face(slit.face)],
+                UnreadTie::EdgeFaceUnrecordedPair,
+            ),
+            None => (solid, cells, UnreadTie::EdgeFaceOnTiedEdge),
+        });
     }
     for (solid, cells, v, e) in on_edges {
         if out.ties.edges.iter().flatten().any(|&(t, _)| t == e) {
@@ -688,6 +712,93 @@ fn slit_ends<T: crate::props::AtRestPolicy>(
         }
         _ => Err(UnreadTie::EdgeFaceEndUnrecorded),
     }
+}
+
+/// **The edges a tie names as one with `slit`'s edge over a piece of the
+/// slit**: every other edge of its end-to-end class, and the other edge
+/// of each span not shown to lie beside the slit ([`lie_beside`]). Each
+/// with whether the shared piece is shown, not only left undecided.
+fn tied_over<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    slit: &SlitTie,
+    ties: &RecordTies<T>,
+    pairs: &[[VertexKey; 2]],
+    band: Band,
+) -> Vec<(EdgeKey, bool)> {
+    let mut over = Vec::new();
+    for class in &ties.edges {
+        if class.iter().any(|&(e, _)| e == slit.edge) {
+            over.extend(class.iter().map(|&(e, _)| (e, true)));
+        }
+    }
+    for span in ties.spans.iter().filter(|s| s.edges.contains(&slit.edge)) {
+        let beside = lie_beside(body, slit.edge, [slit.ends, span.ends], pairs, band);
+        // An order not decided is no order: the slit refuses.
+        let shown = match beside {
+            Ok(Some(true)) => continue,
+            Ok(Some(false)) => true,
+            Ok(None) | Err(_) => false,
+        };
+        over.extend(span.edges.map(|e| (e, shown)));
+    }
+    over.retain(|&(e, _)| e != slit.edge);
+    over
+}
+
+/// **Whether two stretches of line edge `e`, each named by its two ends,
+/// lie beside each other on it, sharing no piece**: `Some(true)` where
+/// one ends before the other starts, or at its start, the two ends then
+/// one point to the question ([`one_point`]); `Some(false)` where each
+/// starts before the other ends; `None` where two ends lie at one place
+/// that no record or key joins.
+///
+/// The ends are named by records. Only their order along `e` is read, the
+/// gap between two of them decided as two cuts along an edge are
+/// (`pm_census_span_gap`).
+///
+/// # Errors
+///
+/// A gap in band.
+fn lie_beside<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    e: EdgeKey,
+    stretches: [[VertexKey; 2]; 2],
+    pairs: &[[VertexKey; 2]],
+    band: Band,
+) -> Result<Option<bool>, Indeterminate> {
+    let Some(line) = edge_geo(body, e) else {
+        return Ok(None);
+    };
+    let at = |v: VertexKey| Some(*body.points.get(body.vertices.get(v)?.point)?);
+    // Which way `w` lies from `v` along the edge.
+    let from = |v: VertexKey, w: VertexKey| match (at(v), at(w)) {
+        (Some(p), Some(q)) => {
+            let gap = geom_core::Margin::of((q - p).dot(line.dir.get()));
+            super::decide("pm_census_span_gap", gap, band)
+        }
+        _ => Ok(Sign::Zero),
+    };
+    let along = |[v, w]: [VertexKey; 2]| {
+        Ok::<_, Indeterminate>(match from(v, w)? {
+            Sign::Positive => Some([v, w]),
+            Sign::Negative => Some([w, v]),
+            Sign::Zero => None,
+        })
+    };
+    let (Some([a0, a1]), Some([b0, b1])) = (along(stretches[0])?, along(stretches[1])?) else {
+        return Ok(None);
+    };
+    for (end, start) in [(a1, b0), (b1, a0)] {
+        if one_point(body, pairs, end, start) {
+            return Ok(Some(true));
+        }
+        match from(end, start)? {
+            Sign::Positive => return Ok(Some(true)),
+            Sign::Negative => {}
+            Sign::Zero => return Ok(None),
+        }
+    }
+    Ok(Some(false))
 }
 
 /// **Whether two vertices are one point to the question**: one vertex,

@@ -694,7 +694,10 @@ of both faces:
   they share. Each is cut where the other ends inside it.
 - **A line edge along a planar face's interior** is a slit of that face:
   a rim on no loop, used once each way. An edge that lies in the face
-  over more than one cell refuses.
+  over more than one cell refuses. An edge may be a slit along one part and
+  tied to another edge along the next, since each piece is named by one
+  tie. A piece in both refuses: the other edge would lie in the face there
+  too, and only a record of its own can say so.
 - **Two edges that cross at one point inside both**, at first order, are
   one vertex there. The record names the tie and the gate's own reading
   places it, so a record whose edges no longer meet names none. A tangent
