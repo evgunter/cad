@@ -1840,9 +1840,15 @@ fn station_near(
 /// 1e-9) and 105 over the rests (the slotted pyramid's walls at ε 1e-12,
 /// 75 at 1e-9;
 /// `rest_rows::oracle::every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance`
-/// reads them at half the stall). The constant stands over twice that. The slit ring's edge
-/// at the band, which no cut decides, runs idle past it and stalls
-/// (`share_nothing_rows::a_slit_ring_is_refused_by_the_caps_edge_across_its_slit`).
+/// reads them at half the stall). The longest measured on any body is 215,
+/// on a thin lemon's lune (`sweep`'s
+/// `the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`, read
+/// on the at-rest gate, ε 1e-9): a point against a spindle's wall. The
+/// constant stands a sixth over that, no more, so a body a little worse
+/// refuses. The tour's coil springs run 46. The slit ring's edge at the
+/// band, which no cut decides, runs idle past it and stalls
+/// (`share_nothing_rows::a_slit_ring_is_refused_by_the_caps_edge_across_its_slit`),
+/// and at 1024 its row no longer refuses as it states.
 ///
 /// It is not `geom_brep::descent`'s stop rule: that one tracks one
 /// bound over rounds that each rebuild the whole object, at a patience
