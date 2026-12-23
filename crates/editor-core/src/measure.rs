@@ -560,12 +560,12 @@ pub enum Claim<S: crate::expr::Slot = crate::VarId> {
     Value {
         /// The value checked: any scalar variable, typically an observed
         /// one (a measure's output, or a definition over outputs). Not a
-        /// slot: a slot's address fixes its dimension, and this one's is
+        /// slot: it says what the claim is about, and its dimension is
         /// whatever the variable's is.
         value: S,
-        /// The bound, in the value's dimension; a mismatch is a typed
-        /// document error at every door, never a silent comparison of
-        /// radians with metres.
+        /// The bound ([`crate::SlotId::Bound`]), in the value's
+        /// dimension; a mismatch is a typed document error at every
+        /// door, never a silent comparison of radians with metres.
         bound: S,
         /// How the value must relate to the bound: `>=`, `<=` or `=`.
         relation: AssertionRelation,
@@ -594,7 +594,16 @@ impl<S: crate::expr::Slot> Claim<S> {
         }
     }
 
-    /// The payload expressions in their one order: a value claim's value
+    /// The expression no slot addresses: a value claim's value. A
+    /// claim's bounds are slots.
+    pub(crate) fn payload(&self) -> Option<&S> {
+        match self {
+            Self::Value { value, .. } => Some(value),
+            Self::Clearance { .. } => None,
+        }
+    }
+
+    /// The claim's expressions in their one order: a value claim's value
     /// then bound, a clearance's bounds low to high.
     pub fn exprs(&self) -> Vec<&S> {
         match self {

@@ -166,7 +166,8 @@ re-posing that empties a file lowers or drops its row in the same change.
   `topo::splitting::section_loops::conics_clear` (deleted by PR 7436;
   the nesting reads `curve_pair::meet`).
 - `topo::injective::few_ulps`, `topo::separation::image`'s slop,
-  `topo::props::rounding_bound`, `topo::props::quad_lane::end_slack`.
+  `topo::props::rounding_bound` (deleted: a dual's role is its base's
+  read), `topo::props::quad_lane::end_slack`.
 - `topo::cover::holds_points` (`re-pose`): whether a face's cover holds
   its stored vertices, decided on the nearest distance moved toward zero
   by a short chain's charge at the point's distance from the origin plus
