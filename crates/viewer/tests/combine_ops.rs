@@ -5286,6 +5286,24 @@ fn a_boolean_reads_the_pattern_member_picked_in_the_viewport() {
     assert_volume(&mut session, cut, one - small, tol);
 }
 
+/// **A relation over one copy of a family names the copy**: the control
+/// that places two members of one pattern says which two, and not the
+/// pattern twice.
+#[test]
+fn a_relation_over_a_member_names_which_member() {
+    let tol = Tol::witness();
+    let (session, body, pattern) = box_and_pattern(tol);
+    let doc = session.committed_doc();
+    let into = doc.output(body, 0).expect("the box's body");
+    let place = |at| viewer::session::Relation::Place {
+        body: member(pattern, at),
+        into,
+    };
+    let words = viewer::combine::relating_words(doc, BooleanOp::Union, &[place(0), place(1)])
+        .expect("two relations");
+    assert!(words.contains("[0]") && words.contains("[1]"), "{words}");
+}
+
 /// **A family picked in the graph is read whole, and a member chosen
 /// reads that member alone**: a graph pick names the node, so a boolean
 /// seat reads every member (`D10 [repetition]`) and the line says so;
