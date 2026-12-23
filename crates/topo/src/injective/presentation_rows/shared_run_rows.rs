@@ -258,7 +258,7 @@ fn a_corner_off_straight_by_a_decided_amount_is_no_run() {
 }
 
 /// **A cell whose columns end at the vertex's holds the next edge's own
-/// end** ([`graph_read`]'s `near`): the next edge starts a rounding past
+/// end** ([`graph_read`]'s `near`): the next edge starts a tenth of ε past
 /// the read one's end, on every chart, and a cell that stops at the vertex
 /// from the read edge's side is read as the run, its rectangle widened to
 /// that start. Red, unread, where the cell is widened to the vertex alone.
@@ -282,7 +282,10 @@ fn a_cell_ending_at_the_vertexs_column_reads_the_run_to_the_next_edges_end() {
             ((u0, u1), (v0, at_v))
         }
     };
-    for (i, (past, read)) in [(1e-14, true), (1e3 * eps, false)].into_iter().enumerate() {
+    for (i, (past, read)) in [(0.1 * eps, true), (1e3 * eps, false)]
+        .into_iter()
+        .enumerate()
+    {
         for (j, (drawn, about)) in on_each(&BACK, &next(past), (0.02, 0.02))
             .into_iter()
             .enumerate()
@@ -836,17 +839,21 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
 /// leaving at a slope decided down: the run at any depth.
 ///
 /// Red in the first where a periodic chart reads a straight angle only as
-/// the run, and in the second where the depth is not held within ε.
+/// the run, and in the second where the depth is not held within ε. The last
+/// is `a_cell_ending_at_the_vertexs_column_reads_the_run_to_the_next_edges_end`'s
+/// widening where the shared edge has a form past the vertex.
 #[test]
 fn a_conic_at_a_straight_angle_on_a_cylinder_is_read_alone_only_within_the_depth() {
     const BEND: f64 = 0.5;
     const LONG: f64 = 0.5;
     let eps = geom_core::Tol::witness().eps();
     let wide = |depth: f64| (2.0 * BEND * depth * eps).sqrt();
-    let read = |(lo, hi): P, bend: f64| {
+    // In the cell about the vertex, its columns up to `end`; the unshared
+    // conic starting `past` it.
+    let read_in = |(lo, hi): P, bend: f64, past: f64, end: f64| {
         // `v = ½ + slope·sin u + bend·(1 − cos u)`.
-        let conic = |slope: P, bend: f64| {
-            let mut h = harmonic([0.0, 0.5 + bend], 1.0, (-bend, 0.0, 0.0));
+        let conic = |from: f64, slope: P, bend: f64| {
+            let mut h = harmonic([from, 0.5 + bend], 1.0, (-bend, 0.0, 0.0));
             h.pb[1] = iv(slope);
             h
         };
@@ -857,8 +864,8 @@ fn a_conic_at_a_straight_angle_on_a_cylinder_is_read_alone_only_within_the_depth
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![
-                harmonic_rim(10, [2, 1], conic((0.0, 0.0), 0.0), (-LONG, 0.0)),
-                harmonic_rim(11, [1, 3], conic((lo, hi), bend), (0.0, LONG)),
+                harmonic_rim(10, [2, 1], conic(0.0, (0.0, 0.0), 0.0), (-LONG, 0.0)),
+                harmonic_rim(11, [1, 3], conic(past, (lo, hi), bend), (0.0, LONG)),
             ],
             vertices: BTreeMap::from([
                 (vertex(1), on_cyl(0.0, 0.5)),
@@ -879,12 +886,13 @@ fn a_conic_at_a_straight_angle_on_a_cylinder_is_read_alone_only_within_the_depth
             ),
             "{what}: a straight angle"
         );
-        let cell = about((0.0, 0.5), (0.02, 0.02));
+        let cell = ((-0.02, end), (0.48, 0.52));
         let got = seam_read_on(&about_the_seam(&s, &b, &both_arcs(), 1, cell), &[0]);
         let got = got.unwrap_or_else(|e| panic!("{what}: {e}"));
         assert_eq!(got.side, Side::YLo, "{what}: above");
         (got.run, got.past)
     };
+    let read = |slope: P, bend: f64| read_in(slope, bend, 0.0, 0.02);
     let run = (Some(edge(11)), Some(vertex(1)));
     let (within, past) = (wide(0.1), wide(5.0));
     assert_eq!(
@@ -902,5 +910,10 @@ fn a_conic_at_a_straight_angle_on_a_cylinder_is_read_alone_only_within_the_depth
         read((-eps, -0.9 * eps), BEND),
         run,
         "leaving off the face: the run"
+    );
+    assert_eq!(
+        read_in((-within, within), -BEND, 0.1 * eps, 0.0),
+        run,
+        "the columns up to the vertex: the run, from the conic's own start"
     );
 }
