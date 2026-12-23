@@ -7345,10 +7345,7 @@ mod folded_run_rows {
     #[test]
     fn a_run_round_a_lens_winds_by_its_area() {
         let (mut on, first, home, spur) = with_a_quarter_spur();
-        let (q, w) = {
-            let e = on.red.a.get_edge(spur).unwrap();
-            (on.start(e.he_plus), on.start(e.he_minus))
-        };
+        let (q, w) = crate::query::edge_ends(&on.red.a, spur);
         let sides = MefSite::Chords {
             he1: out(&on.red.a, spur, q),
             he2: out(&on.red.a, spur, w),
