@@ -1594,7 +1594,6 @@ fn images(built: &topo::AtRestBody<f64>) -> [(&'static str, topo::AtRestBody<f64
 /// review's probe.
 #[test]
 fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
-    use topo::FinishedBody;
     let plate = finished("the holed plate", plate_with_hole(), tol());
     let cutter = finished(
         "the cutter",
@@ -1668,7 +1667,6 @@ fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
 /// one, or a mirror leaves its half-edge the old one or turns its side over.
 #[test]
 fn a_moved_edge_along_a_face_matches_a_fresh_read_of_the_image() {
-    use topo::FinishedBody;
     let mut read = 0;
     for half in crate::a_tied_vertex_is_kept_as_a_fact::bore_rim_halves_at(0.0, 1.0).0 {
         for (what, moved) in &images(&half) {
