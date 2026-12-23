@@ -21,8 +21,8 @@
 //! ([`WedgeReach::runs_from_edge`]) and its run straight across the edge
 //! there ([`crate::section_run`]). An edge a door is about to write
 //! is read so from the stored edge it stands for
-//! ([`edge_wedge_reach_over`]); one whose faces are not there yet, or not
-//! finished ([`EdgeReach::written`]), has neither, and reads its class at
+//! ([`edge_wedge_reach_over`]); one with no two faces of a width to run
+//! over yet ([`EdgeReach::written`]) has neither, and reads its class at
 //! the reach.
 //!
 //! **The reach is known from both sides** ([`geom_brep::ReachBounds`]),
@@ -113,7 +113,7 @@ pub fn edge_wedge_reach_over<'a, 'c, T: Decide>(
     band: Band,
 ) -> EdgeReach<'a, 'a, 'c, T> {
     wedge_reach(body, edge_faces(body, edge), carrier, interval, band)
-        .written(SpecEdge::Moved(edge))
+        .written(SpecEdge::Stored(edge))
 }
 
 /// [`wedge_reach`] at a door whose faces are not yet on their own
@@ -233,9 +233,6 @@ struct Stations<T: Decide> {
     /// Whether every edge of the boundary carries a certified curve: a
     /// boundary not known whole bounds no run ([`EdgeReach::bounds`]).
     whole: bool,
-    /// The edges still on a construction's chord
-    /// ([`geom_brep::EdgeDescription::Scaffold`]).
-    scaffolds: Vec<EdgeKey>,
     /// The boundary cut in pieces ([`Rim`]), on the first run asked at a
     /// station.
     rim: OnceCell<Option<crate::section_run::Rim<T>>>,
@@ -410,14 +407,6 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         }
         let stations = Rc::new(Stations {
             whole: edges.values().all(|(edge, _)| edge.certified().is_some()),
-            scaffolds: edges
-                .iter()
-                .filter(|(_, (edge, _))| {
-                    edge.certified()
-                        .is_some_and(|curve| curve.description().is_scaffold())
-                })
-                .map(|(&key, _)| key)
-                .collect(),
             of: geom_brep::BoundaryStations::of_boundary(
                 edges.values().filter_map(|&(edge, _)| {
                     let curve = edge.certified()?;
@@ -676,9 +665,6 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     /// They are not for a minted edge, nor where
     ///
     /// - one face is on both sides: the edge ends that face nowhere;
-    /// - the edge moves off the carrier it holds and a face's other edges
-    ///   are scaffolds: a construction places them one at a time, so what
-    ///   bounds the face is not its boundary yet;
     /// - a face is a sliver ([`crate::boolean::sliver_halves`]): it has no
     ///   width at all, and the op merges it away.
     ///
@@ -687,15 +673,11 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     pub(crate) fn written(self, written: SpecEdge) -> Self {
         let own = match written {
             SpecEdge::Minted => return self,
-            SpecEdge::Stored(edge) | SpecEdge::Moved(edge) | SpecEdge::Piece(edge) => [edge, edge],
+            SpecEdge::Stored(edge) | SpecEdge::Piece(edge) => [edge, edge],
             SpecEdge::Merged { edge, gone } => [edge, gone],
         };
-        let unfinished = |face: FaceKey| {
-            let scaffolds = &self.reader.face_stations(face).scaffolds;
-            (matches!(written, SpecEdge::Moved(_)) && scaffolds.iter().any(|&edge| edge != own[0]))
-                || crate::boolean::sliver_halves(self.reader.body, face).is_some()
-        };
-        if self.faces[0] == self.faces[1] || self.faces.into_iter().any(unfinished) {
+        let sliver = |face| crate::boolean::sliver_halves(self.reader.body, face).is_some();
+        if self.faces[0] == self.faces[1] || self.faces.into_iter().any(sliver) {
             return self;
         }
         Self {

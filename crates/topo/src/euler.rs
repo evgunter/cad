@@ -885,12 +885,8 @@ pub(crate) const REST_JOIN_LEVER: &str = geom_core::move_lever!(
 pub(crate) enum SpecEdge {
     /// One the door mints.
     Minted,
-    /// A stored one the door writes again on the carrier it holds, whose
-    /// neighbours stand where they will rest too.
+    /// A stored one the door writes, on the carrier it holds or another.
     Stored(EdgeKey),
-    /// A stored one the door writes on a carrier of its own or its
-    /// caller's.
-    Moved(EdgeKey),
     /// A child of a split of a stored one. The other child bounds the same
     /// faces, so what stands on their boundaries is the parent whole.
     Piece(EdgeKey),
@@ -909,10 +905,7 @@ impl SpecEdge {
     fn edge(self) -> Option<EdgeKey> {
         match self {
             Self::Minted => None,
-            Self::Stored(edge)
-            | Self::Moved(edge)
-            | Self::Piece(edge)
-            | Self::Merged { edge, .. } => Some(edge),
+            Self::Stored(edge) | Self::Piece(edge) | Self::Merged { edge, .. } => Some(edge),
         }
     }
 

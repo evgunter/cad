@@ -1262,7 +1262,7 @@ impl<T: Decide> Body<T> {
     {
         self.set_edge_curve_certifying(
             crate::policy_lane::Origin::Callers,
-            SpecEdge::Moved(edge),
+            SpecEdge::Stored(edge),
             curve,
             tol,
         )
