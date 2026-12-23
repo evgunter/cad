@@ -40,3 +40,4 @@
 | style: the doc longer than the function | S11, unsure | likely | ARGUED DOWN in part: the argument stays, the counts go |
 
 - Fix pass: session_018u3gVGdFS8Ww6Wh9G3VeQs (Opus), dispatched 2026-12-23T13:11:52Z, before the blind coding returned.
+- Blind coding (a fresh Opus agent, about 3 minutes, tokens not reported): 21 bilateral, 7 unilateral to A (R2), 5 to B (R1), none above MINOR. No tally candidate. Contradictions of fact: the near set at half its reach and the first stop dropped are red in `cell_region`'s rows by A, green by B, who ran 23 rows without those; the dear part lies tens of thousands of bands off by A, one to three by B. Sent to the fix pass.
