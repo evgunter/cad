@@ -2645,7 +2645,7 @@ fn under_module(rel: &str, module: &str) -> bool {
 /// reached only by tests reads this over every crate's `src/`.
 #[must_use]
 pub fn production_sites(src: &std::path::Path, words: &[&str]) -> Vec<String> {
-    production_hits(src, words, code_only, true)
+    production_hits(src, words, code_only, true, &|text| spells(text, words))
 }
 
 /// **Where production code under `src` writes one of `literals`**, each
@@ -2654,7 +2654,31 @@ pub fn production_sites(src: &std::path::Path, words: &[&str]) -> Vec<String> {
 /// one that blanks them, for a key or a name taken by its spelling.
 #[must_use]
 pub fn production_literal_sites(src: &std::path::Path, literals: &[&str]) -> Vec<String> {
-    production_hits(src, literals, code_and_literals, false)
+    production_literal_sites_among(src, literals, &|text| spells(text, literals))
+}
+
+/// [`production_literal_sites`] over the files `may_spell` answers for, by
+/// their text: for a caller of many literals that knows more cheaply than
+/// by a search for each which files write one.
+#[must_use]
+pub fn production_literal_sites_among(
+    src: &std::path::Path,
+    literals: &[&str],
+    may_spell: &dyn Fn(&str) -> bool,
+) -> Vec<String> {
+    production_hits(src, literals, code_and_literals, false, may_spell)
+}
+
+/// Whether `text` spells one of `needles` on a line that is not a comment
+/// alone. A line of a string that runs over several and itself opens `//`
+/// counts as one that is.
+fn spells(text: &str, needles: &[&str]) -> bool {
+    let spelled = |text: &str| needles.iter().any(|needle| text.contains(needle));
+    spelled(text)
+        && text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .any(spelled)
 }
 
 fn production_hits(
@@ -2662,6 +2686,7 @@ fn production_hits(
     needles: &[&str],
     view: fn(&str) -> String,
     whole_word: bool,
+    may_spell: &dyn Fn(&str) -> bool,
 ) -> Vec<String> {
     let files: Vec<(String, String)> = rust_sources(src)
         .into_iter()
@@ -2676,24 +2701,17 @@ fn production_hits(
             (rel, text)
         })
         .collect();
-    // Blanking a file is the cost, so one that spells the needles nowhere,
-    // or on lines that are comments alone, is not read as Rust. A line of a
-    // string that runs over several and itself opens `//` counts as one.
-    let spelled = |text: &str| {
-        let spelled = |text: &str| needles.iter().any(|needle| text.contains(needle));
-        spelled(text)
-            && text
-                .lines()
-                .filter(|line| !line.trim_start().starts_with("//"))
-                .any(spelled)
-    };
-    if !files.iter().any(|(_, text)| spelled(text)) {
+    // Blanking a file is the cost, so one that spells no needle is not
+    // read as Rust, and where none does there is no site to read.
+    let spelling: Vec<&(String, String)> =
+        files.iter().filter(|(_, text)| may_spell(text)).collect();
+    if spelling.is_empty() {
         return Vec::new();
     }
     let mounted = test_mounted(&files);
     let mut out = Vec::new();
-    for (rel, text) in &files {
-        if !spelled(text) || mounted.iter().any(|dir| under_module(rel, dir)) {
+    for (rel, text) in spelling {
+        if mounted.iter().any(|dir| under_module(rel, dir)) {
             continue;
         }
         let seen = view(text);

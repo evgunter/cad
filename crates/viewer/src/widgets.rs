@@ -4143,10 +4143,14 @@ mod tests {
                 .map(|(_, spelling)| spelling.as_str())
                 .collect();
         });
+        let writes_one = |text: &str| {
+            let written = written_glyphs(text);
+            (written.iter()).any(|(_, spelling)| missing.contains(&spelling.as_str()))
+        };
         let boxes: Vec<String> = sources
             .iter()
             .flat_map(|(name, src)| {
-                test_utils::source::production_literal_sites(src, &missing)
+                test_utils::source::production_literal_sites_among(src, &missing, &writes_one)
                     .into_iter()
                     .map(move |site| format!("{name}/{site}"))
             })
