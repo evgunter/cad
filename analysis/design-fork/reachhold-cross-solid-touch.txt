@@ -17,3 +17,8 @@ Round 2 (each shown the other's round 1), {a,b}-round2.md: both say one fact,
 two means. A moved to sides read at every curve tie and area rim, one point
 for a shell without one, point-tied shells included. B held: sides at every
 tie, points too. Left: shells tied only at points.
+
+Round 3 (each shown the other's round 2), {a,b}-round3.md: B moved to A's
+split (point-tied shells placed by a point), asked per shell and other solid;
+A held the split, narrowed to the composition. Agreed but for A's word on B's
+per-pair wording, asked after.
