@@ -326,6 +326,15 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     {
         return Some(reading.coincide.subject());
     }
+    // `geom_core`'s lever on a dimensionless direction, which the narrow
+    // phase's normals read.
+    if let Some(arm) = geom_core::decision::Decision::of_key(predicate) {
+        return Some(match arm {
+            geom_core::UnitDirection::Arm => {
+                "whether the reach a direction is read over has any length"
+            }
+        });
+    }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
         // Tier 3's tied vertex, which every door's finish reads.
@@ -554,11 +563,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | crate::solid_contain::POINT_AXIS => geom_core::DIRECTION_LENGTH_SUBJECT,
         crate::cover::SPHERE_SEAM => {
             "whether a sphere's seam direction is square to its polar axis"
-        }
-        // `geom_core`'s lever on a dimensionless direction, which the
-        // narrow phase's normals read.
-        geom_core::UNIT_DIRECTION_ARM => {
-            "whether the reach a direction is read over has any length"
         }
         crate::separating::PAIR_GAP => {
             "how far apart two faces lie along a direction that turns with them"
