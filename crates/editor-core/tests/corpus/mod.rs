@@ -47,6 +47,7 @@ use geom_core::Tol;
 use topo::Body;
 
 pub mod axis_projection;
+pub mod ball_turned_in_place;
 pub mod blocks_on_one_floor;
 pub mod boss;
 pub mod boss_tangent_by_value;

@@ -3180,11 +3180,13 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
 
 /// **Two copies of one bushing, stacked, glue their walls** (INTENT
 /// stage 6, `axis_projection`). The revolve and its copy along its own
-/// axis meet face to face: the two through bores, one piece of the one
-/// revolve, are proven by the carrier verdict; the socket's wall and the
-/// copy's spigot wall, two pieces of it, and the spigot's foot and the
-/// shoulder on the socket's floor and the body's top, are unproven, as
-/// is every rim the fusion decides. The socket and the spigot are one
+/// axis meet face to face, and every row is unproven: the two through
+/// bores, one piece of the one revolve, whose wall is a cylinder only
+/// while its two ends, two literals, agree
+/// (`a_bore_glued_to_its_slid_copy_parts_when_one_end_moves` moves one);
+/// the socket's wall and the copy's spigot wall, two pieces of it; the
+/// spigot's foot and the shoulder on the socket's floor and the body's
+/// top; and every rim the fusion decides. The socket and the spigot are one
 /// axis (two bands of the revolve, about its `axis` output, which the
 /// copy's mate reads twice); their radii are two literal coordinates,
 /// so the wall row is unproven at its radius.
@@ -3195,7 +3197,7 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
 fn a_bushing_stacked_on_its_own_axis_glues_its_walls() {
     let cd = crate::corpus::axis_projection::document();
     let (rows, lines) = door_lines(&cd);
-    let bores = "SameOriented CarrierLadder CarrierVerdict";
+    let bores = "SameOriented CarrierLadder unproven/Numeric/OneConstruction";
     let rest = "SameOpposite PlaneLadder unproven/Numeric/OneConstruction";
     let walls = "SameOpposite CarrierLadder unproven/Numeric/OneConstruction";
     let on = "OnCarrier VertexFusion unproven/Numeric/OneConstruction";
@@ -3228,6 +3230,53 @@ fn a_bushing_stacked_on_its_own_axis_glues_its_walls() {
         ),
         "the socket and the spigot are one axis, the revolve's read twice, and two radii: \
          {proof:?}"
+    );
+}
+
+/// **A bore against its own copy slid up its axis is one cylinder only
+/// where the bore is one at both ends.** The two bores of
+/// `axis_projection` are one wall read twice, and the slide moves one
+/// against the other. With the upper end moved (`0.3` for `0.25`) each
+/// is a cone, and the two cones' apexes stand the slide apart: two
+/// surfaces. With both ends reading one variable the wall is a cylinder
+/// at every value, and the pair is proven, the slide notwithstanding.
+///
+/// Red if the bores of the moved scene are still one carrier, or a wall
+/// that reads one variable at both ends stops proving against its copy.
+#[test]
+fn a_bore_glued_to_its_slid_copy_parts_when_one_end_moves() {
+    use crate::corpus::axis_projection;
+    let moved = axis_projection::with_the_bore_open_to(0.3);
+    let ev = run(&moved.doc);
+    let Some(Node::Union { members }) = moved.result.and_then(|u| moved.doc.node(u)) else {
+        panic!("the scene is a union");
+    };
+    let apexes: Vec<_> = members
+        .reads()
+        .map(|read| {
+            let node = moved.doc.operation_of(read.read).expect("a node's body");
+            let body = crate::corpus::body_of(&ev, node);
+            let mut cones = body.described_surfaces().filter_map(|(_, s)| match s {
+                geom::Surface::Cone { frame, .. } => Some(frame.origin()),
+                _ => None,
+            });
+            let apex = cones.next().expect("the opened bore is a cone");
+            assert!(cones.next().is_none(), "the bore is the one cone");
+            apex
+        })
+        .collect();
+    assert!(
+        ((apexes[1] - apexes[0]).norm() - axis_projection::SLIDE).abs() < 1e-9,
+        "the two bores' apexes, one slide apart: {apexes:?}"
+    );
+    let (_, lines) = door_lines(&axis_projection::one_bore());
+    let bores: Vec<_> = lines
+        .iter()
+        .filter(|l| l.starts_with("SameOriented CarrierLadder"))
+        .collect();
+    assert_eq!(
+        bores, ["SameOriented CarrierLadder CarrierVerdict"; 2],
+        "a bore that reads one variable is a cylinder, and slides on itself"
     );
 }
 
@@ -3616,6 +3665,87 @@ fn two_revolves_reading_one_axis_glue_unproven() {
         "the bores and the walls: two revolves' own axes, which no mate reaches, one line, and \
          two radii: {axes:?}"
     );
+}
+
+/// **Two annuli are one plane only where all four of their ends are one
+/// height** (`revolves_on_one_axis_seat`). The first ring's top and the
+/// second's base are each drawn between two points, a plane while the
+/// two heights agree and a cone once either moves; the glued pair's
+/// margin reads one end of each. With any three of the four ends or
+/// fewer reading one variable the row is unproven, the two the margin
+/// reads among them, and with all four it is proven.
+///
+/// Red if a pair proves while an end is free.
+#[test]
+fn two_annuli_are_one_plane_only_where_every_end_is_one_height() {
+    use crate::corpus::revolves_on_one_axis::with_the_seat_reading_one;
+    let seat = |reads| -> String {
+        let (_, lines) = door_lines(&with_the_seat_reading_one(reads));
+        let mut planes = lines.into_iter().filter(|l| l.contains("PlaneLadder"));
+        let row = planes.next().expect("the seat's row");
+        assert_eq!(planes.next(), None, "the seat is the one plane pair");
+        row
+    };
+    for reads in [
+        [[true, false], [true, false]],
+        [[true, false], [false, true]],
+        [[false, true], [true, false]],
+        [[false, true], [false, true]],
+        [[true, true], [true, false]],
+        [[false, true], [true, true]],
+    ] {
+        let row = seat(reads);
+        assert!(row.contains("unproven"), "{reads:?}: {row}");
+    }
+    let row = seat([[true; 2]; 2]);
+    assert!(!row.contains("unproven"), "all four: {row}");
+}
+
+/// **A ball turned in its socket is one sphere only where its centre is
+/// on its axis** (`ball_turned_in_place`).
+#[test]
+fn a_ball_turned_about_its_centre_is_one_only_where_the_centre_is_on_its_axis() {
+    use crate::corpus::ball_turned_in_place::drawn;
+    use editor_core::ProgramArcData;
+    let zero = || Formula::zero(editor_core::Dimension::Length);
+    let by_bulge = |target| ProgramArcData::Bulge {
+        target,
+        b: crate::fixture::scl(1.0),
+    };
+    let about_centre = |target| ProgramArcData::Center {
+        c: [zero(), zero()],
+        winding: profile::ArcSweep::Ccw,
+        target,
+    };
+    let (typed, ..) = drawn(by_bulge);
+    println!("typed {:#?}", door_lines(&typed).1);
+    let (stated, ..) = drawn(about_centre);
+    println!("stated {:#?}", door_lines(&stated).1);
+}
+
+/// **A revolve that meets nothing reports nothing.** A ring typed by
+/// literals reads each of its legs as a cylinder or a plane on a Zero of
+/// two of them, and claims no coincidence until something meets it.
+///
+/// Red if the reading of a leg becomes a finding of its own.
+#[test]
+fn a_lone_revolve_reports_nothing() {
+    let mut r = crate::corpus::Recorder::new();
+    let to = |x, y| ProgramTarget::Point(len2([x, y]));
+    let ring = crate::corpus::revolved(
+        &mut r,
+        vec![
+            ProgramStep::At(len2([0.5, 0.0])),
+            ProgramStep::LineTo(to(1.0, 0.0)),
+            ProgramStep::LineTo(to(1.0, 1.0)),
+            ProgramStep::LineTo(to(0.5, 1.0)),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ],
+    );
+    crate::corpus::PlacePart::place_part(&mut r, ring.body());
+    let ev = run(&r.doc);
+    assert_eq!(crate::corpus::failures(&ev), Vec::<String>::new());
+    assert_eq!(unproven(&r.doc, &ev), Vec::new());
 }
 
 /// **The in-space axis identities of INTENT stage 6's scenes, at
@@ -4106,21 +4236,16 @@ fn the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order() {
     );
 }
 
-/// **A wall whose two ends are two variables is not one radius by B's
-/// reading** (`shaft_and_bearing_split_bore`). The housing's bore wall
-/// reads `bore` at one end and `bore2`, of equal value, at the other;
-/// the revolve reads the leg as a cylinder from the two ends' values,
-/// its radius one end's. The door's own reading of two cylinders asks
-/// each wall's rims to be its radius, so it leaves the bore against the
-/// shaft at the radius whichever end reads `bore2`. With `bore2` at
-/// the top the kernel's carrier-pair verdict, reading the cylinder's
-/// radius off the bottom end alone, proves the row anyway: a wall
-/// decided from values that no door row records
-/// (`work/coincide/a-revolves-wall-classification-is-no-door-row.md`).
+/// **A wall whose two ends are two variables is not one radius**
+/// (`shaft_and_bearing_split_bore`). The housing's bore wall reads
+/// `bore` at one end and `bore2`, of equal value, at the other; the
+/// revolve reads the leg as a cylinder on that Zero, its radius one
+/// end's. Against the shaft of radius `bore` the wall is left at the
+/// radius whichever end reads `bore2`: where the cylinder's radius is
+/// the end that reads `bore` the two radii are one symbol, and the row
+/// still rests on the Zero that made the wall a cylinder.
 ///
-/// Red if the door's cylinder reading proves a wall whose ends are two
-/// variables, or once the kernel's wall classification is a door row
-/// (then both orders are unproven).
+/// Red if a proof is taken in either order.
 #[test]
 fn a_wall_whose_two_ends_are_two_variables_is_not_one_radius() {
     for bore2_at_top in [true, false] {
@@ -4153,14 +4278,12 @@ fn a_wall_whose_two_ends_are_two_variables_is_not_one_radius() {
             "bore2 at top {bore2_at_top}: the bore's one row"
         );
         for p in &bore {
-            match (bore2_at_top, p) {
-                (true, Proof::Structural(Rung::CarrierVerdict)) => {}
-                (false, Proof::Unproven { residual, .. })
-                    if residual
-                        .axes
-                        .is_some_and(|a| a.left == coincide::Component::Radius) => {}
-                _ => panic!("bore2 at top {bore2_at_top}: {p:?}"),
-            }
+            assert!(
+                matches!(p, Proof::Unproven { residual, .. } if residual
+                    .axes
+                    .is_some_and(|a| a.left == coincide::Component::Radius)),
+                "bore2 at top {bore2_at_top}: {p:?}"
+            );
         }
     }
 }

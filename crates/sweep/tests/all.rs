@@ -222,6 +222,8 @@ mod a_reflex_corner_on_a_cells_side;
 mod a_revolve_takes_a_profile_on_either_side_of_its_axis;
 #[path = "a_revolved_torus_holds_the_ring_its_wall_decided.rs"]
 mod a_revolved_torus_holds_the_ring_its_wall_decided;
+#[path = "a_revolves_wall_names_the_zero_it_was_read_on.rs"]
+mod a_revolves_wall_names_the_zero_it_was_read_on;
 #[path = "a_rigid_turn_keeps_a_slivers_volume.rs"]
 mod a_rigid_turn_keeps_a_slivers_volume;
 #[path = "a_rim_arc_on_a_cylinder_beside_a_spline_wall.rs"]
