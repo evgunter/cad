@@ -125,6 +125,45 @@ fn a_change_after_each_kind_of_save_comes_back() {
     }
 }
 
+/// The files under `dir`, at any depth, that `named` picks.
+fn files(dir: &Path, named: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).expect("reads") {
+        let path = entry.expect("reads").path();
+        if path.is_dir() {
+            found.extend(files(&path, named));
+        } else if named(&path) {
+            found.push(path);
+        }
+    }
+    found
+}
+
+/// **A state the folder has lost is not kept**, though its node is still
+/// there: Redo names the change and cannot read it.
+#[test]
+fn a_change_whose_state_the_folder_lost_is_not_kept() {
+    let dir = common::tempdir("leaving-review-state-lost");
+    let path = dir.join("plate.pncad");
+    let mut mine = session();
+    run(&mut mine, SessionOp::Save(path.clone()));
+    let before = files(&dir, &|_| true);
+    let op = edit(&mine, 0.02);
+    run(&mut mine, op);
+    let mut lost = 0;
+    for made in files(&dir, &|path| !before.contains(&path.to_path_buf())) {
+        let text = std::fs::read(&made).expect("reads");
+        if !text.starts_with(b"pncad-history-node") {
+            std::fs::remove_file(&made).expect("removes");
+            lost += 1;
+        }
+    }
+    assert_eq!(lost, 1, "the premise: the edit's state alone");
+    assert!(!comes_back(&mine, &path), "the premise");
+    mine.look_at_the_file();
+    assert_eq!(mine.kept(), Kept::Nowhere);
+}
+
 #[cfg(feature = "app")]
 mod driven {
     use super::{Path, SessionOp, Tol, common, edit, run, two};
@@ -262,5 +301,127 @@ mod driven {
         click(&mut driver, "Create it");
         assert!(driver.shows("second"), "{}", driver.dump());
         assert!(!driver.closed());
+    }
+
+    /// A plate opened from `path` with its edit past a fork.
+    fn forked(dir: &Path, path: &Path) -> Driver {
+        let mut driver = start(dir);
+        driver.choose_to_open(path.to_path_buf()).expect("settles");
+        draw(&mut driver);
+        click(&mut driver, "Undo");
+        click(&mut driver, "Add");
+        click(&mut driver, "New ring tube");
+        driver
+    }
+
+    /// **Save under the question keeps the work, and yes then opens the
+    /// file that holds it**: the file asked for is the document's own,
+    /// which Save has just written.
+    #[test]
+    fn saved_under_the_question_the_own_file_opens_as_saved() {
+        let dir = common::tempdir("leaving-review-own-file");
+        let (_, _, path) = two(&dir);
+        let mut driver = forked(&dir, &path);
+        let work = driver.session().committed_doc().clone();
+        driver.choose_to_open(path).expect("settles");
+        assert!(
+            driver.dump().contains("Save keeps them."),
+            "{}",
+            driver.dump()
+        );
+        click(&mut driver, "Save");
+        assert_eq!(driver.session().kept(), viewer::session::Kept::File);
+        click(&mut driver, "Open it");
+        assert_eq!(driver.session().committed_doc(), &work, "{}", driver.dump());
+    }
+
+    /// **Yes loses only what was asked about**: the question named a
+    /// typed text, and another writer's save has since made the edit
+    /// one that no reopen reaches.
+    #[test]
+    fn yes_does_not_lose_what_came_to_be_lost_since() {
+        let dir = common::tempdir("leaving-review-since");
+        let (_, mut theirs, path) = two(&dir);
+        let mut driver = start(&dir);
+        driver.choose_to_open(path.clone()).expect("settles");
+        draw(&mut driver);
+        click(&mut driver, "New variable…");
+        driver.type_text("wall_gap").expect("typed");
+        driver.close_window().expect("settles");
+        assert!(driver.shows("Unsaved work"), "{}", driver.dump());
+        assert!(!driver.dump().contains("no file holds"), "the premise");
+        let op = edit(&theirs, 0.05);
+        run(&mut theirs, op);
+        run(&mut theirs, SessionOp::Save(path));
+        click(&mut driver, "Close the window");
+        driver.settle().expect("settles");
+        assert!(!driver.closed(), "the edit was never named");
+    }
+
+    /// **The sentence after another writer's save, done as it says**: each
+    /// of its two ways keeps the work, under the question.
+    #[test]
+    fn each_way_the_question_names_keeps_the_work() {
+        for way in [
+            "Overwrite plate.pncad",
+            "Save as a new document, plate-new.pncad",
+        ] {
+            let dir = common::tempdir("leaving-review-ways");
+            let (_, mut theirs, path) = two(&dir);
+            let mut driver = start(&dir);
+            driver.choose_to_open(path.clone()).expect("settles");
+            driver.without_dialogs();
+            let op = edit(&theirs, 0.05);
+            run(&mut theirs, op);
+            run(&mut theirs, SessionOp::Save(path));
+            draw(&mut driver);
+            driver.close_window().expect("settles");
+            assert!(
+                driver
+                    .dump()
+                    .contains(way.split(',').next().expect("a word"))
+            );
+            click(&mut driver, "Save");
+            click(&mut driver, way);
+            assert_eq!(driver.session().kept(), viewer::session::Kept::File);
+            assert!(
+                !driver.dump().contains("no file holds"),
+                "{}",
+                driver.dump()
+            );
+            click(&mut driver, "Close the window");
+            driver.settle().expect("settles");
+            assert!(driver.closed(), "{way}");
+        }
+    }
+
+    /// **No leaves the screen as it was**, an open tool with it, by Cancel
+    /// and by Escape.
+    #[test]
+    fn no_leaves_the_screen_as_it_was() {
+        let mut driver = start(&common::tempdir("leaving-review-screen"));
+        click(&mut driver, "Add");
+        click(&mut driver, "New ring tube");
+        click(&mut driver, "Combine");
+        let menu = driver.dump();
+        click(&mut driver, "Boolean tool…");
+        assert_ne!(driver.dump(), menu, "the tool is open");
+        let before = driver.dump();
+        for cancel in [true, false] {
+            driver.close_window().expect("settles");
+            assert!(driver.shows("Unsaved work"), "{}", driver.dump());
+            if cancel {
+                // The tool's own Cancel is painted before the question's.
+                driver.click("Cancel", 1).expect("clicked");
+                driver.settle().expect("settles");
+            } else {
+                driver
+                    .key(egui::Key::Escape, egui::Modifiers::NONE)
+                    .expect("pressed");
+                driver.settle().expect("settles");
+            }
+            assert!(!driver.shows("Unsaved work"), "{}", driver.dump());
+            assert_eq!(driver.dump(), before, "cancel: {cancel}");
+        }
     }
 }
