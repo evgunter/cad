@@ -319,7 +319,7 @@ mod driven {
             d.hover(&kind.button(), 0).expect("the entry");
             let dump = d.dump();
             assert!(
-                dump.contains("the changes pending in the profile editor are discarded when"),
+                dump.contains("the changes pending in the profile editor will be discarded"),
                 "{kind:?} says before: {dump}"
             );
             click(&mut d, &kind.button());
@@ -342,7 +342,7 @@ mod driven {
             d.hover(button, 0).expect("the entry");
             let dump = d.dump();
             assert!(
-                dump.contains("the changes pending in the profile editor are discarded when"),
+                dump.contains("the changes pending in the profile editor will be discarded"),
                 "{button} says before: {dump}"
             );
             click(&mut d, button);

@@ -598,6 +598,66 @@ mod tests {
         egui::Id::new(n)
     }
 
+    /// **Which presses the pane does not take** ([`judge`]): the second
+    /// at one place, soon after the first was released, where that
+    /// changed what the pane edits. Place on one placement and on another
+    /// are different things edited, though the tool is one. A refused
+    /// press takes its release with it, whichever frame brings it.
+    #[test]
+    fn a_press_is_refused_only_where_all_three_hold() {
+        use pncad::document::RecipeNodeId;
+        let place = Edited::Tool(crate::tools::ToolKind::Place);
+        let one = Some(RecipeNodeId::new(0, 1));
+        let at = egui::pos2(100.0, 100.0);
+        // What of a second press reaches the pane, both of it or none.
+        let second = |on: Option<RecipeNodeId>, by: f32, after: f64, together: bool| {
+            let ctx = egui::Context::default();
+            let frame = |time: f64, on, events: Vec<(egui::Pos2, bool)>| {
+                let events = events
+                    .into_iter()
+                    .map(|(pos, pressed)| egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    })
+                    .collect();
+                let mut input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(400.0, 400.0),
+                    )),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                };
+                judge(&ctx, &mut input);
+                let left = input.events.len();
+                let _ = ctx.run_ui(input, |ui| settle(ui, &place, on));
+                left
+            };
+            frame(0.0, one, vec![]);
+            // Held for a second: the time runs from the release.
+            assert_eq!(frame(1.0, one, vec![(at, true)]), 1);
+            assert_eq!(frame(2.0, one, vec![(at, false)]), 1);
+            frame(2.01, on, vec![]);
+            let at = at + egui::vec2(by, 0.0);
+            let time = 2.0 + after;
+            if together {
+                frame(time, on, vec![(at, true), (at, false)])
+            } else {
+                frame(time, on, vec![(at, true)]) + frame(time + 1.0, on, vec![(at, false)])
+            }
+        };
+        let other = Some(RecipeNodeId::new(0, 2));
+        for together in [true, false] {
+            assert_eq!(second(other, 5.0, 0.2, together), 0, "refused, whole");
+            assert_eq!(second(one, 5.0, 0.2, together), 2, "nothing changed");
+            assert_eq!(second(other, 7.0, 0.2, together), 2, "another place");
+            assert_eq!(second(other, 5.0, 0.35, together), 2, "later");
+        }
+    }
+
     /// Blocks above the pointer count, with arrivals, departures and
     /// resizes; one under it or holding it does not.
     #[test]

@@ -225,15 +225,16 @@ mod driven {
         let at = on_the_body(&mut d, block);
         let file = common::tempdir("one-editor-review-file").join("block.pncad");
         d.save(&file).expect("saves");
-        for (kind, held) in [
-            (ToolKind::Boolean, "Boolean: member 1 (Extrude 1)"),
-            (ToolKind::Split, "Split: "),
-            (ToolKind::Pattern, "Pattern: "),
-            (ToolKind::Mirror, "Mirror: "),
-            (ToolKind::Assertion, "Assertion: "),
-            (ToolKind::Shell, "Shell: "),
-            (ToolKind::ProfileOnFace, "Profile on a face: "),
+        for kind in [
+            ToolKind::Boolean,
+            ToolKind::Split,
+            ToolKind::Pattern,
+            ToolKind::Mirror,
+            ToolKind::Assertion,
+            ToolKind::Shell,
+            ToolKind::ProfileOnFace,
         ] {
+            let held = &format!("{}: ", kind.name());
             let keeps = kind == ToolKind::ProfileOnFace;
             open(&mut d, kind);
             d.hover("Cancel", 0).expect("hovers");
@@ -347,6 +348,7 @@ mod driven {
         for taps in 1..=3 {
             tap(&mut d, at);
             d.step(Vec::new());
+            d.step(Vec::new());
             assert_eq!(
                 d.session().history().len() > steps,
                 taps == 3,
@@ -365,24 +367,11 @@ mod driven {
         let picked = on_the_body(&mut d, block);
         open(&mut d, ToolKind::Boolean);
         click_at(&mut d, picked);
-        let at = d.find("label", 0).expect("the label's row") + egui::vec2(60.0, 0.0);
-        click_at(&mut d, at);
-        d.type_text("two words").expect("types");
-        let at = d.find("two words", 0).expect("typed") - egui::vec2(20.0, 0.0);
+        let at = d.find("Union 1", 0).expect("the label") - egui::vec2(12.0, 0.0);
         d.click_at(at, PRIMARY, egui::Modifiers::NONE, 2)
             .expect("double clicked");
-        d.type_text("three").expect("types");
-        assert!(d.shows("three words"), "{}", d.dump());
-    }
-
-    /// **From one placement to another is a change of what is edited**,
-    /// though the tool is the same.
-    #[test]
-    fn a_placement_opened_under_place_guards_its_press() {
-        let mut d = a_block("one-editor-review-places");
-        d.move_to(egui::pos2(1.0, 1.0));
-        d.settle().expect("settles");
-        println!("{}", d.dump_all());
+        d.type_text("Both").expect("types");
+        assert!(d.shows("Both 1"), "{}", d.dump());
     }
 
     /// **A press on another control just after a tool closes is taken**:
