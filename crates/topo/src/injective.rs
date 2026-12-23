@@ -14548,8 +14548,7 @@ fn up_to_the_vertex<'a>(
 ///    `V` meets it ([`only_copy_through`]).
 /// 3. `E` strictly advances across the columns wherever it is in `R`, one
 ///    run from `V` ([`leaves_line`]), and reaches the far column inside `R`.
-///    No row reaches a curve that turns back in `R`: its far end or its next
-///    copy is refused by step 2 first, so this states the premise.
+///    No row reaches a curve that turns back in `R`, so this is defence.
 ///
 /// **Why the region holds the face's part of the cell.** Take a point `p`
 /// of the face in `R`, which is convex and holds `V`, and the segment from
