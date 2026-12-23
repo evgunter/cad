@@ -1022,12 +1022,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          line `rect_corners` asks; `continues`, \
          `lies_back` and `alone_run` read `away_product`, which answers only a certified \
          product, and `lies_back` reads an undecided one as lying back, its callers' \
-         refusing answer. `holds_in_chart` (2) and `unit_iv` (1) read a plane face's \
-         lifted vertices against its frame, each lifted through `from_certified` (`clearance`'s \
-         `boundary_of` admits a face only where every lifted value certifies), so their \
-         differences and dot products certify; `unit_iv`'s length is a root of a sum of \
-         squares, read as no unit vector unless its low end is above zero. \
-         `rise_from_vertex` (1) reads the upper end of a quotient by a run `enclosure_sign_as` \
+         refusing answer. `rise_from_vertex` (1) reads the upper end of a quotient by a run `enclosure_sign_as` \
          has just decided positive, which refuses one that does not certify; its other factor \
          is a rate box `bounds` asked, or the whole line, in the affine frame \
          `present_plane_corner` asks the cell in, and a slope that is not finite is refused. \

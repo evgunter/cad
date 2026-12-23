@@ -159,133 +159,48 @@ fn shared_edge(built: &Built, a: &str, b: &str) -> EdgeKey {
         .unwrap_or_else(|| panic!("{a} and {b} share an edge"))
 }
 
-/// **The needle's tip**: the edge `Tb–Ga` that `F` and `G` share, and its
-/// two ends, `Tb` (on `B`) first.
-fn the_tip(built: &Built) -> (EdgeKey, crate::VertexKey, crate::VertexKey) {
-    let tip = shared_edge(built, "F", "G");
-    let (p, q) = crate::query::edge_ends(&built.body, tip);
-    let (s, t) = crate::query::edge_ends(&built.body, shared_edge(built, "B", "G"));
-    if [s, t].contains(&p) {
-        (tip, p, q)
-    } else {
-        (tip, q, p)
-    }
-}
-
-/// Whether `verdict` refuses the pair `x`, `y` with the needle's tip
-/// opening within the band at `vertex`.
-fn opens_at(
-    verdict: &Embedding,
-    (x, y): (FaceKey, FaceKey),
-    vertex: crate::VertexKey,
-    tip: EdgeKey,
-) -> bool {
-    matches!(
-        *verdict,
-        Embedding::Refused(EngineRefusal::OpensWithinBand { a, b, vertex: v, edge })
-            if ((a, b) == (x, y) || (a, b) == (y, x)) && v == vertex && edge == tip
-    )
-}
-
-/// Whether `verdict` refuses the pair `x`, `y` with the needle's tip
-/// opening within the band at `vertex`, or with the walk's pair budget
-/// spent on it: `A`, `F` at `Ga`, where a cell of `F` holding `Ga` may
-/// hold `Fa` too and so be read there, is refused at the corner only
-/// once its cells clear `Fa`'s edges, and at `f64` at the default ε the
-/// walk spends its budget before they do.
-fn opens_at_or_spends(
-    verdict: &Embedding,
-    (x, y): (FaceKey, FaceKey),
-    vertex: crate::VertexKey,
-    tip: EdgeKey,
-) -> bool {
-    opens_at(verdict, (x, y), vertex, tip)
-        || matches!(
-            *verdict,
-            Embedding::Refused(EngineRefusal::Budget { a, b, .. })
-                if (a, b) == (x, y) || (a, b) == (y, x)
-        )
-}
-
-/// **The control tongue is never told it crosses** (`T` five bands over
-/// `A`, `y0 = 1e-2`, `w = 0.2`, `xt = 1.5`). `B` and `G` share the edge
-/// `S1–Tb`. At `Tb`, `B`'s other edge `Tb–Te` and `G`'s `Tb–Ga` run on
-/// a chord of `0.02` apart (`1.15°`, `B` reflex there), which the
-/// departure levers at `G`'s run across `S1–Tb`, `6e-8`: `1.2e-9`,
-/// inside the band. Read at `S1`, `E`'s other end, `G`'s edge `S1–Ga`
-/// lies within `1e-7` of the line `S1–Tb`, so no reading there parts the
-/// pair either: refused at once, the needle's tip opening within the
-/// band at `Tb` ([`EngineRefusal::OpensWithinBand`]); before, it split to
-/// the depth floor or the pair budget at 55 thousand splits. `A` and `F`
-/// meet at `Ga` the same way: `F`'s `Ga–Tb` and `A`'s `Ga–S1` run on a
-/// chord of `5e-7`, levered at `F`'s run across `Ga–Fa`, `2e-3`. But a
-/// cell holding both ends of `Ga–Fa` may still read the pair at `Fa`,
-/// where `A`'s and `F`'s other edges run on a chord up to `0.98`, so the
-/// pair is refused at `Ga` only once its cells there lie clear of the
-/// two faces' edges at `Fa`. At `Interval` that is a few splits down. At
-/// `f64` at the default ε the walk splits `A`'s cells at `Ga` and keeps
-/// `F`'s whole length, `2.4`, in one cell, whose edges at `Fa` are never
-/// cleared, and spends its pair budget (65536) first: the refusal it
-/// gave before the corner was named. The row asks the corner at
-/// `Interval` and takes either at `f64`, never `Crosses` or `Embedded`.
-/// The body is refused, never told `Crosses`. Red if distance reads
-/// that pair again: the verifier then names a station `8.9e-10` off
-/// `G`'s trim as a crossing of a valid body.
-///
-/// **This refusal is a known wrong one**: the tongue is a valid body,
-/// its two pairs robustly apart, and is owed `Embedded`, which a second
-/// order reading of the corner past its chord would give
-/// (`work/embedcorner/the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge.md`).
-/// What this row holds is that it is never told it crosses, and that the
-/// refusal names the corner.
-///
-/// `B` against the wall `F` is `Embedded`: the cells distance does not
-/// clear by their boxes are cleared on the distance path by `F`'s part
-/// of its cell, before any is routed. `A` against `G` is `Embedded`:
-/// `G`'s corner at `S1` is acute, read on the edge they share.
+/// **The control tongue is `Embedded`** (`T` five bands over `A`,
+/// `y0 = 1e-2`, `w = 0.2`, `xt = 1.5`): every pair asked alone and the
+/// whole body. `B` and `G` share the edge `S1–Tb`; at `Tb`, `B`'s other
+/// edge `Tb–Te` and `G`'s `Tb–Ga` run on a chord of `0.02` apart
+/// (`1.15°`, `B` reflex there), and `G` runs `6e-8` across `S1–Tb`. `A`
+/// and `F` meet at `Ga` the same way, on a chord of `5e-7`, `F` running
+/// `2e-3` across `Ga–Fa`. Each pair is certified by the side each face
+/// leaves its separator to, however short its run: no length gates the
+/// certificate (`docs/DESIGN.md` `[topology.tiers]`). `A` against `G` is
+/// read at `G`'s acute corner at `S1`, on the edge they share. Red where
+/// a run gates a cell's certificate or refuses a corner before the walk,
+/// or if distance reads `B`, `G` again: the verifier then names a station
+/// `8.9e-10` off `G`'s trim as a crossing of a valid body.
 #[test]
-fn the_control_tongue_is_never_told_it_crosses() {
+fn the_control_tongue_is_embedded() {
     let built = the_tongue(5.0 * band(), 1e-2, 0.2, 1.5);
+    the_tongue_is_embedded("as built", &built);
+}
+
+/// Every pair of the needle's beside `A` and `B`, and the whole body,
+/// `Embedded`.
+fn the_tongue_is_embedded(name: &str, built: &Built) {
     let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the tongue");
     let band = Band::linear(tol()).unwrap();
-    let ask = |faces: Vec<FaceKey>| {
-        crate::clearance::embedded(&geometric, faces, band, budgets()).verdict
-    };
-    let whole = ask(built.body.faces().map(|(k, _)| k).collect());
-    println!(
-        "the control tongue at {SCALAR}, whole: {whole:?}, faces {:?}",
-        built.faces
-    );
-    assert!(
-        !matches!(whole, Embedding::Crosses(_) | Embedding::Embedded),
-        "the control tongue at {SCALAR} is refused, never told it crosses: {whole:?}"
-    );
     let face = |n: &str| built.faces[n];
-    for (x, y) in [("B", "F"), ("A", "G")] {
-        let verdict = ask(vec![face(x), face(y)]);
-        assert!(
-            matches!(verdict, Embedding::Embedded),
-            "{x}, {y} at {SCALAR}: {verdict:?}"
+    let pairs = [("B", "F"), ("A", "G"), ("B", "G"), ("A", "F")]
+        .map(|(x, y)| (format!("{x}, {y}"), vec![face(x), face(y)]));
+    let whole = built.body.faces().map(|(k, _)| k).collect();
+    let mut wrong = Vec::new();
+    for (what, faces) in pairs.into_iter().chain([("the body".to_owned(), whole)]) {
+        let got = crate::clearance::embedded(&geometric, faces, band, budgets());
+        println!(
+            "the control tongue {name} at {SCALAR}, {what}: {:?} {:?}",
+            got.verdict, got.receipt
         );
+        if !matches!(got.verdict, Embedding::Embedded) {
+            wrong.push(format!("{what}: {:?}", got.verdict));
+        }
     }
-    let (tip, tb, ga) = the_tip(&built);
-    let verdict = ask(vec![face("B"), face("G")]);
     assert!(
-        opens_at(&verdict, (face("B"), face("G")), tb, tip),
-        "B, G at {SCALAR}: refused, the tip {tip:?} opening within the band at {tb:?}: \
-         {verdict:?}"
-    );
-    let verdict = ask(vec![face("A"), face("F")]);
-    println!("A, F at {SCALAR}: {verdict:?}");
-    let pair = (face("A"), face("F"));
-    assert!(
-        if SCALAR == "Interval" {
-            opens_at(&verdict, pair, ga, tip)
-        } else {
-            opens_at_or_spends(&verdict, pair, ga, tip)
-        },
-        "A, F at {SCALAR}: refused, the tip {tip:?} opening within the band at {ga:?} (or, at \
-         f64, the budget spent): {verdict:?}"
+        wrong.is_empty(),
+        "the control tongue {name} at {SCALAR} is Embedded: {wrong:#?}"
     );
 }
 
@@ -322,14 +237,10 @@ const NEEDLE_POSES: [(&str, Pose, bool); 5] = [
     ),
 ];
 
-/// **The control tongue's needle is refused at its tip in each pose
-/// that builds**: `B`, `G` at `Tb`, the tip `Tb–Ga` opening within the
-/// band ([`EngineRefusal::OpensWithinBand`]), `A`, `F` refused at `Ga`
-/// or at the pair budget at either scalar (looser than
-/// [`the_control_tongue_is_never_told_it_crosses`], which holds the body
-/// as built to `Ga` at `Interval`), and the whole body at one of the two corners, in each of as built, turned, a
-/// hundred units out, at non-dyadic coordinates and mirrored that the
-/// builder builds. The body as built builds at every scalar and every ε,
+/// **The control tongue is `Embedded` in each pose that builds**: the
+/// pairs of [`the_control_tongue_is_embedded`] and the whole body, in
+/// each of as built, turned, a hundred units out, at non-dyadic
+/// coordinates and mirrored that the builder builds. The body as built builds at every scalar and every ε,
 /// and the row asks that it does. A posed body whose rounded corners
 /// leave a face's Newell plane undecided at the run's band is refused by
 /// the builder at that plane (`newell_plane_residual` at `Interval`,
@@ -342,7 +253,7 @@ const NEEDLE_POSES: [(&str, Pose, bool); 5] = [
 /// So this row reads every pose only where every pose builds; it prints
 /// the poses it read.
 #[test]
-pub(crate) fn the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds() {
+pub(crate) fn the_control_tongue_is_embedded_in_each_pose_that_builds() {
     let mut unbuilt = Vec::new();
     for (name, pose, mirrored) in NEEDLE_POSES {
         let mut built = None;
@@ -357,31 +268,7 @@ pub(crate) fn the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that
             continue;
         }
         let built = built.expect("a build that does not panic returns its body");
-        let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the tongue");
-        let band = Band::linear(tol()).unwrap();
-        let ask = |faces: Vec<FaceKey>| {
-            crate::clearance::embedded(&geometric, faces, band, budgets()).verdict
-        };
-        let face = |n: &str| built.faces[n];
-        let (tip, tb, ga) = the_tip(&built);
-        let at = [(("B", "G"), tb), (("A", "F"), ga)];
-        let verdict = ask(vec![face("B"), face("G")]);
-        assert!(
-            opens_at(&verdict, (face("B"), face("G")), tb, tip),
-            "B, G {name} at {SCALAR}: refused at {tb:?}: {verdict:?}"
-        );
-        let verdict = ask(vec![face("A"), face("F")]);
-        println!("A, F {name} at {SCALAR}: {verdict:?}");
-        assert!(
-            opens_at_or_spends(&verdict, (face("A"), face("F")), ga, tip),
-            "A, F {name} at {SCALAR}: refused at {ga:?} or the budget spent: {verdict:?}"
-        );
-        let whole = ask(built.body.faces().map(|(k, _)| k).collect());
-        assert!(
-            at.iter()
-                .any(|&((x, y), v)| opens_at(&whole, (face(x), face(y)), v, tip)),
-            "the control tongue {name} at {SCALAR}: refused at its tip: {whole:?}"
-        );
+        the_tongue_is_embedded(name, &built);
     }
     println!(
         "the control tongue at {SCALAR}: read {} of {} poses, unbuilt {unbuilt:?}",
