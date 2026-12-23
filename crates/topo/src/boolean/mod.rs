@@ -498,9 +498,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "pm_census_sheet_run" => {
             "whether a face of the body runs as far from a straight edge on it as the edge is long"
         }
-        "pm_census_ef_wall_over" => {
-            "which way over a face of the body a wall of a straight edge lying in that face leans"
-        }
         "pm_census_ef_wall_side" => {
             "which side of a face of the body a wall of a straight edge lying in that face stands on"
         }

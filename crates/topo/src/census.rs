@@ -320,7 +320,7 @@ use std::collections::BTreeSet;
 use crate::live::NAMES_ONLY_LIVE;
 use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span as CarrierSpan};
-use geom_core::k_stats::{Magnitude, QuerySite, decide_reported, straddle};
+use geom_core::k_stats::{Magnitude, Pick, QuerySite, choose_at, decide_reported, straddle};
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
 use geom_core::{
@@ -5390,8 +5390,19 @@ enum Beside {
     Clear,
     /// Into the face's material.
     Behind,
-    /// Not read, for the reason named.
-    Unread(TouchUnread),
+}
+
+/// Why a wall's side is not read ([`wall_beside`]).
+enum BesideUnread {
+    /// By the touch's own readings.
+    Touch(TouchUnread),
+    /// By the pair's `Tangent` table along the line.
+    Table(crate::contact::ContactRefusal),
+}
+
+/// A decision of [`wall_beside`]'s left in band.
+fn beside_in_band(_: Indeterminate) -> BesideUnread {
+    BesideUnread::Touch(TouchUnread::InBand)
 }
 
 /// **The sides of a line edge lying in a curved face**, read at `p`, the
@@ -5429,8 +5440,8 @@ fn edge_in_curved_face_sides<T: crate::props::AtRestPolicy>(
         match wall_beside(body, e, (wall, sheet), (face, floor), (span, p), band) {
             Ok(Beside::Clear) => {}
             Ok(Beside::Behind) => return Ok(TouchSides::Crossing),
-            Ok(Beside::Unread(why)) => unread = unread.or(Some(why)),
-            Err(why) => refused = refused.or(Some(why)),
+            Err(BesideUnread::Touch(why)) => unread = unread.or(Some(why)),
+            Err(BesideUnread::Table(why)) => refused = refused.or(Some(why)),
         }
     }
     match (refused, unread) {
@@ -5471,25 +5482,27 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
     (face, floor): (FaceKey, Vec3<T>),
     (span, p): ((T, T), Point3<T>),
     band: Band,
-) -> Result<Beside, crate::contact::ContactRefusal> {
+) -> Result<Beside, BesideUnread> {
     // How far a face runs from the line along a unit direction, from below
     // and from above.
     let run = |f: FaceKey, dir: Vec3<T>| {
-        let from = dir.dot(p - Point3::origin());
         // cover-reader: examines — a lean Zero over how far the two could run, read from above, goes to the second order's reading; a definite side is levered at the run from below, so a looser cover never makes one
-        let above = crate::cover::face_cover(body, f, band).ok()?.support(dir);
+        let cover = crate::cover::face_cover(body, f, band).ok()?;
+        let above = geom_brep::extent::cover_run_from(&cover, p, dir);
         // cover-reader: namesake — points of the face's own boundary, read off its edges and not its cover: a run it has, from below
         let below = crate::cover::boundary_support_below(body, f, dir)?;
-        Some([below - from, above - from])
+        Some((below - dir.dot(p - Point3::origin()), above))
     };
-    let lesser = |a: [T; 2], b: [T; 2]| [a[0].min(b[0]), a[1].min(b[1])];
+    type Run<T> = (T, geom_core::Lever<T>);
+    let lesser = |a: Run<T>, b: Run<T>| (a.0.min(b.0), a.1.min(b.1));
     // The face runs both ways off the line, and the wall leans over one of
     // them; over neither, square to the face, the shorter bounds both.
     let side = floor.cross(e.dir.get()).normalize();
-    let over = match decide("pm_census_ef_wall_over", Margin::of(side.dot(sheet)), band) {
-        Ok(Sign::Positive) => Some(side),
-        Ok(Sign::Negative) => Some(-side),
-        Ok(Sign::Zero) | Err(_) => None,
+    let leans_over = Margin::of(side.dot(sheet));
+    let over = match choose_at("pm_census_ef_wall_over", leans_over, "F59", band) {
+        Pick::Positive => Some(side),
+        Pick::Negative => Some(-side),
+        Pick::Tie => None,
     };
     let face_run = match over {
         Some(over) => run(face, over),
@@ -5497,26 +5510,17 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
             .zip(run(face, -side))
             .map(|(a, b)| lesser(a, b)),
     };
-    let Some([below, above]) = run(wall, sheet).zip(face_run).map(|(a, b)| lesser(a, b)) else {
-        return Ok(Beside::Unread(TouchUnread::Curved(
+    let Some((below, above)) = run(wall, sheet).zip(face_run).map(|(a, b)| lesser(a, b)) else {
+        return Err(BesideUnread::Touch(TouchUnread::Curved(
             CurvedUnread::Unreadable,
         )));
     };
     let lean = sheet.dot(floor);
-    let read = |name, arm| {
-        decide(
-            name,
-            // Unsourced lever: a run bounded from above by two faces'
-            // covers, or from below by points of their boundaries.
-            Margin::levered(lean, geom_core::Lever::unsourced(arm)),
-            band,
-        )
-    };
-    let leans = match read("pm_census_ef_wall_side", above) {
-        Ok(Sign::Zero) => return wall_along_face(body, wall, face, (e, span), band),
-        Ok(sign) => sign,
-        Err(_) => return Ok(Beside::Unread(TouchUnread::InBand)),
-    };
+    let leans = decide("pm_census_ef_wall_side", Margin::levered(lean, above), band)
+        .map_err(beside_in_band)?;
+    if leans == Sign::Zero {
+        return wall_along_face(body, wall, face, (e, span), band);
+    }
     let bend = {
         let (sw, sf) = (
             body.proven_face(wall).expect_described(),
@@ -5528,22 +5532,23 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
     };
     // The bend that turns the wall back. The two part farthest at `r`, at
     // `|lean|/back` or at the run's end where that is nearer, by
-    // `|lean|·r − back·r²/2`.
+    // `|lean|·r − back·r²/2`, a distance, read on the lean's own side.
     let back = if leans == Sign::Positive { -bend } else { bend }.max(T::zero());
     let steep = lean.abs();
     let r = steep * below / steep.max(back * below);
-    let parts = r * (T::one() - back * r / (steep * T::from_f64(2.0)));
-    Ok(match read("pm_census_ef_wall_parts", parts) {
-        Ok(Sign::Positive) if leans == Sign::Positive => {
+    let parts = Margin::of(lean * (r * (T::one() - back * r / (steep * T::from_f64(2.0)))));
+    let parted = decide("pm_census_ef_wall_parts", parts, band).map_err(beside_in_band)?;
+    match (leans, parted) {
+        (Sign::Positive, Sign::Positive) => {
             if wall_comes_back(body, e, (wall, sheet), (face, floor), (span, p), band) {
-                Beside::Behind
+                Ok(Beside::Behind)
             } else {
-                Beside::Clear
+                Ok(Beside::Clear)
             }
         }
-        Ok(Sign::Negative) if leans == Sign::Negative => Beside::Behind,
-        _ => Beside::Unread(TouchUnread::InBand),
-    })
+        (Sign::Negative, Sign::Negative) => Ok(Beside::Behind),
+        _ => Err(BesideUnread::Touch(TouchUnread::InBand)),
+    }
 }
 
 /// **Whether a wall that leaves a cylinder's face on its empty side is
@@ -5657,22 +5662,24 @@ fn wall_along_face<T: crate::props::AtRestPolicy>(
     face: FaceKey,
     (e, span): (&EdgeGeo<T>, (T, T)),
     band: Band,
-) -> Result<Beside, crate::contact::ContactRefusal> {
+) -> Result<Beside, BesideUnread> {
     use crate::contact::{TangentRow, TangentRuling, TangentVerdict};
     use geom_brep::CarrierRelation;
-    let in_band = Ok(Beside::Unread(TouchUnread::InBand));
+    let in_band = Err(BesideUnread::Touch(TouchUnread::InBand));
     match crate::boolean::carrier_pair_relation(body, wall, body, face, band) {
         Ok(Ok(CarrierRelation::SameOpposite)) => return Ok(Beside::Clear),
         Ok(Ok(CarrierRelation::SameOriented)) => return Ok(Beside::Behind),
         Ok(Ok(CarrierRelation::Distinct)) | Err(crate::boolean::PairUnread::OutsideInventory) => {}
         Ok(Err(_)) => return in_band,
         Err(crate::boolean::PairUnread::Extent(_)) => {
-            return Ok(Beside::Unread(TouchUnread::Curved(
+            return Err(BesideUnread::Touch(TouchUnread::Curved(
                 CurvedUnread::Unreadable,
             )));
         }
     }
-    match crate::boolean::tangent_table_along(body, [wall, face], (&e.carrier(), span), band)? {
+    match crate::boolean::tangent_table_along(body, [wall, face], (&e.carrier(), span), band)
+        .map_err(BesideUnread::Table)?
+    {
         TangentVerdict::Touch(_) => Ok(Beside::Clear),
         TangentVerdict::Ruled(TangentRuling::Row {
             row: TangentRow::Overlap | TangentRow::SensesAligned,
@@ -5682,12 +5689,12 @@ fn wall_along_face<T: crate::props::AtRestPolicy>(
         // the lean's run is off it: a wall it rules out of tangency is one
         // the lean left Zero over that run.
         TangentVerdict::Ruled(_) | TangentVerdict::InBand(_) => in_band,
-        TangentVerdict::NotCertifiable(why) => {
-            Err(crate::contact::ContactRefusal::NotCertifiable {
+        TangentVerdict::NotCertifiable(why) => Err(BesideUnread::Table(
+            crate::contact::ContactRefusal::NotCertifiable {
                 what: why.what(),
                 reach: why.reach(),
-            })
-        }
+            },
+        )),
     }
 }
 
