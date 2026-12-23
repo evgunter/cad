@@ -1566,7 +1566,7 @@ fn a_meeting_read_in_band_is_none_where_it_stands_off_the_leg() {
 /// in band at the far one.
 #[test]
 fn a_window_past_the_legs_end_is_off_it_only_where_its_reach_is() {
-    for from in [0.35 + 1.0e-5, 0.35 - 6.0e-6] {
+    for from in [0.35 + 1.0e-5, 0.35 - 4.0e-6] {
         let mut windows = 0;
         for i in 0..40 {
             let t1 = from + f64::from(i) * 0.5e-9;
