@@ -1,0 +1,40 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5m 25s
+  Executable tests/all.rs (/root/.local/share/cad-work/rr-plain-review/target/debug/deps/all-256a758bffdfbca7)
+RRP tilted rod ±0.3 (31s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 7, \"out\": 2}", "Ok(())"))
+     54 drift same geom_core::sym::scalar::Sym<geom_core::interval::Interval> Ok(Positive) Ok(Positive)
+     32 turn same geom_core::sym::scalar::Sym<geom_core::interval::Interval> opaque=Some((0, 1))
+     24 turn same geom_core::sym::scalar::Sym<geom_core::interval::Interval> opaque=Some((1, 1))
+      4 turn same geom_core::sym::scalar::Sym<geom_core::interval::Interval> opaque=None p=(3,
+[]
+RRP tilted rod ±0.2 (19s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 5, \"out\": 4}", "Ok(())"))
+RRP tilted rod ±0.25 (25s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 6, \"out\": 3}", "Ok(())"))
+RRP tilted rod ±0.45 (19s): (opaque vertices, vertices, aims, finish) Err("ResultInvalid { findings: NotFinished { findings: [VolumeSignUnresolved { solid: SolidKey(1v1), limit: Quadrature, volume: Some((-1.102784723769395, 3.082058423643908)) }] } }")
+RRP tilted rod ±0.5 (19s): (opaque vertices, vertices, aims, finish) Err("ResultInvalid { findings: NotFinished { findings: [VolumeSignUnresolved { solid: SolidKey(1v1), limit: Quadrature, volume: Some((-1.3352760097367982, 3.314549709611311)) }] } }")
+RRP tilted rod ±0.55 (20s): (opaque vertices, vertices, aims, finish) Err("ResultInvalid { findings: NotFinished { findings: [VolumeSignUnresolved { solid: SolidKey(1v1), limit: Quadrature, volume: Some((-1.5677672957042017, 3.547040995578715)) }] } }")
+RRP tilted rod ±0.6 (19s): (opaque vertices, vertices, aims, finish) Err("ResultInvalid { findings: NotFinished { findings: [VolumeSignUnresolved { solid: SolidKey(1v1), limit: Quadrature, volume: Some((-1.8002585816716048, 3.779532281546119)) }] } }")
+RRP tilted rod ±0.7 (20s): (opaque vertices, vertices, aims, finish) Err("ResultInvalid { findings: NotFinished { findings: [VolumeSignUnresolved { solid: SolidKey(1v1), limit: Quadrature, volume: Some((-2.265241153606411, 4.244514853480925)) }] } }")
+[TURN]
+RRP tilted rod ±0.2 (19s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 5, \"out\": 4}", "Ok(())"))
+RRP tilted rod ±0.25 (30s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 5, \"out\": 4}", "Ok(())"))
+RRP tilted rod ±0.45 (34s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 8, \"out\": 1}", "Ok(())"))
+RRP tilted rod ±0.5 (36s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 8, \"out\": 1}", "Ok(())"))
+RRP tilted rod ±0.55 (35s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 8, \"out\": 1}", "Ok(())"))
+RRP tilted rod ±0.6 (30s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 8, \"out\": 1}", "Ok(())"))
+RRP tilted rod ±0.7 (29s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 8, \"out\": 1}", "Ok(())"))
+[]
+RRP tilted rod at the side ±0.2 (54s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 4, \"out\": 4}", "Ok(())"))
+RRP tilted rod at the side ±0.25 (50s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 6, \"out\": 2}", "Ok(())"))
+RRP tilted rod at the side ±0.45 (43s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 7, \"out\": 1}", "Ok(())"))
+RRP tilted rod at the side ±0.5 (33s): (opaque vertices, vertices, aims, finish) Err("ResultInvalid { findings: NotFinished { findings: [VolumeSignUnresolved { solid: SolidKey(1v1), limit: Quadrature, volume: Some((-1.9245499889867719, 3.9035873490951283)) }] } }")
+RRP tilted rod at the side ±0.55 (38s): (opaque vertices, vertices, aims, finish) Err("ResultInvalid { findings: NotFinished { findings: [VolumeSignUnresolved { solid: SolidKey(1v1), limit: Quadrature, volume: Some((-2.215956855890862, 4.194994215999219)) }] } }")
+RRP tilted rod at the side ±0.6 (37s): (opaque vertices, vertices, aims, finish) Err("ResultInvalid { findings: NotFinished { findings: [VolumeSignUnresolved { solid: SolidKey(1v1), limit: Quadrature, volume: Some((-2.507363722794952, 4.486401082903307)) }] } }")
+RRP tilted rod at the side ±0.7 (3s): (opaque vertices, vertices, aims, finish) Err("Escalated { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.009202739428492026, hi: 1.2194128472180317, tag: None, zero: ZeroWord(0) }), terminal")
+[TURN]
+RRP tilted rod at the side ±0.2 (55s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 4, \"out\": 4}", "Ok(())"))
+RRP tilted rod at the side ±0.25 (44s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 5, \"out\": 3}", "Ok(())"))
+RRP tilted rod at the side ±0.45 (48s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 6, \"out\": 2}", "Ok(())"))
+RRP tilted rod at the side ±0.5 (39s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 7, \"out\": 1}", "Ok(())"))
+RRP tilted rod at the side ±0.55 (35s): (opaque vertices, vertices, aims, finish) Err("ResultInvalid { findings: NotFinished { findings: [VolumeSignUnresolved { solid: SolidKey(1v1), limit: Quadrature, volume: Some((-2.215956855890862, 4.194994215999219)) }] } }")
+RRP tilted rod at the side ±0.6 (30s): (opaque vertices, vertices, aims, finish) Err("ResultInvalid { findings: NotFinished { findings: [VolumeSignUnresolved { solid: SolidKey(1v1), limit: Quadrature, volume: Some((-2.507363722794952, 4.486401082903307)) }] } }")
+RRP tilted rod at the side ±0.7 (2s): (opaque vertices, vertices, aims, finish) Err("Escalated { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -0.009202739428492026, hi: 1.2194128472180317, tag: None, zero: ZeroWord(0) }), terminal")
+DONE7

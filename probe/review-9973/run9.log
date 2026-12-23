@@ -1,0 +1,18 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5m 36s
+  Executable tests/all.rs (/root/.local/share/cad-work/rr-plain-review/target/debug/deps/all-256a758bffdfbca7)
+RRP tilted rod ±0.3 (40s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 5, \"out\": 4}", "Ok(())"))
+RRP tilted rod ±0.45 (36s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 8, \"out\": 1}", "Ok(())"))
+RRP tilted rod ±0.5 (31s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 8, \"out\": 1}", "Ok(())"))
+RRP tilted rod at the side ±0.3 (49s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 6, \"out\": 2}", "Ok(())"))
+RRP tilted rod at the side ±0.45 (52s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 6, \"out\": 2}", "Ok(())"))
+RRP tilted rod at the side ±0.5 (53s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 7, \"out\": 1}", "Ok(())"))
+== at 1e-6 and 1e-12, head then old spelling
+1e-6 []
+RRP tilted rod ±0.45 (22s): (opaque vertices, vertices, aims, finish) Err("ResultInvalid { findings: NotFinished { findings: [VolumeSignUnresolved { solid: SolidKey(1v1), limit: Quadrature, volume: Some((-1.1027847237928647, 3.0820584236673776)) }] } }")
+1e-6 [TURN]
+RRP tilted rod ±0.45 (27s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 8, \"out\": 1}", "Ok(())"))
+1e-12 []
+RRP tilted rod ±0.45 (29s): (opaque vertices, vertices, aims, finish) Err("ResultInvalid { findings: NotFinished { findings: [VolumeSignUnresolved { solid: SolidKey(1v1), limit: Quadrature, volume: Some((-1.1027847237693948, 3.082058423643908)) }] } }")
+1e-12 [TURN]
+RRP tilted rod ±0.45 (29s): (opaque vertices, vertices, aims, finish) Ok((0, 12, "{\"aside:crossing\": 8, \"out\": 1}", "Ok(())"))
+DONE9

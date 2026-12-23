@@ -1,0 +1,14 @@
+344dffef6e2544a0642872f7ffd759ed1fde5efd
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 53s
+  Executable tests/all.rs (/root/.local/share/cad-work/rr-plain-review/target/debug/deps/all-153323f45bf35592)
+test a_tilted_cut_is_read_through_the_door_interval::the_tilted_cut_certifies_whole_through_the_door has been running for over 60 seconds
+test a_tilted_cut_is_read_through_the_door_interval::the_tilted_cut_certifies_whole_through_the_door ... FAILED
+
+--
+thread 'a_tilted_cut_is_read_through_the_door_interval::the_tilted_cut_certifies_whole_through_the_door' (31991) panicked at crates/editor-core/tests/a_tilted_cut_is_read_through_the_door_interval.rs:159:5:
+± 0.025: refused ["(-0.025, -0.02421875): Budget { kind: Leaves { max_leaves: 64 }, stopped_on: Some(Deciding { node: RecipeNodeId(MintId { ordinal: 57, digest: 11902150991596466802 }), unsettled: Undecided }) }", "(-0.02421875, -0.0234375): Budget { kind: Leaves { max_leaves: 64 }, stopped_on: Some(Deciding { node: RecipeNodeId(MintId { ordinal: 57, digest: 11902150991596466802 }), unsettled: Un
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+--
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3957 filtered out; finished in 318.86s
+
+DONE11

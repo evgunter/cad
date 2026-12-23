@@ -1,0 +1,546 @@
+diff --git a/crates/editor-core/tests/a_tilted_cut_is_read_through_the_door_interval.rs b/crates/editor-core/tests/a_tilted_cut_is_read_through_the_door_interval.rs
+index 5b9ecdd6e7..5bef7d16d2 100644
+--- a/crates/editor-core/tests/a_tilted_cut_is_read_through_the_door_interval.rs
++++ b/crates/editor-core/tests/a_tilted_cut_is_read_through_the_door_interval.rs
+@@ -603,3 +603,23 @@ fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
+         "the root leaf parts"
+     );
+ }
++
++#[test]
++fn rrp_tilted_cut_receipts() {
++    for half in [0.05, 0.1, 0.2, 0.3, 0.4] {
++        let t = std::time::Instant::now();
++        let v = driven(half, 256);
++        let mut c: Vec<_> = v.certified().iter().map(|l| span(&l.box_)).collect();
++        c.sort_by(|a, b| a.0.total_cmp(&b.0));
++        println!(
++            "RRP tilted_cut ±{half}: certified {} refused {} {:?}s | {c:?}",
++            v.certified().len(),
++            v.refused().len(),
++            t.elapsed().as_secs()
++        );
++        for l in v.refused() {
++            let r = format!("{:?}", l.reason);
++            println!("RRP    refused {:?} {}", span(&l.box_), &r[..r.len().min(160)]);
++        }
++    }
++}
+diff --git a/crates/geom-brep/src/curve_face/line_quadric.rs b/crates/geom-brep/src/curve_face/line_quadric.rs
+index 9000b9483d..988f8121db 100644
+--- a/crates/geom-brep/src/curve_face/line_quadric.rs
++++ b/crates/geom-brep/src/curve_face/line_quadric.rs
+@@ -413,6 +413,9 @@ impl<T: Decide> Moved<T> {
+             None => T::zero(),
+         };
+         let moved = w0 + d * shift;
++        if geom_core::rrp("MOVED") {
++            return Self { w0, d, shift, slope: moved.dot(d), square: moved.norm_squared() };
++        }
+         let square = T::meet_readings(moved.norm_squared(), || {
+             let (g, cross) = clamped_inputs();
+             (cross + clamped_slope(g).powi(2)) / a2
+@@ -433,6 +436,9 @@ impl<T: Decide> Moved<T> {
+     fn along(&self, v: Vec3<T>) -> T {
+         let dv = self.d.dot(v);
+         let a2 = self.d.norm_squared();
++        if geom_core::rrp("MOVED") {
++            return (self.w0 + self.d * self.shift).dot(v);
++        }
+         T::meet_readings((self.w0 + self.d * self.shift).dot(v), || {
+             self.w0.dot(v - self.d * (dv / a2)) + dv * self.slope / a2
+         })
+@@ -2561,3 +2567,67 @@ mod cone_charge_fuzz {
+         assert!(off.is_empty(), "{}: {off:#?}", fuzz::replay());
+     }
+ }
++
++/// Review probe: the drift rung's two spellings on lines parallel to a
++/// wall's axis at a plain enclosure, by run and band.
++#[cfg(test)]
++mod rrp_drift {
++    use geom_core::{Band, Bounds, Decide, Interval, Margin, Real, RigidMotion, Tol, UnitVec3, Vec3};
++
++    #[test]
++    fn rrp_drift_at_interval_on_parallel_lines() {
++        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
++        let mut unit = || {
++            state ^= state << 13;
++            state ^= state >> 7;
++            state ^= state << 17;
++            (state >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
++        };
++        let band = Band::linear(Tol::witness()).unwrap();
++        let mut table = std::collections::BTreeMap::<(String, u32), [usize; 5]>::new();
++        let mut width = std::collections::BTreeMap::<String, [f64; 2]>::new();
++        for _ in 0..4000 {
++            let v = Vec3::new(unit(), unit(), unit());
++            if v.norm() < 0.1 {
++                continue;
++            }
++            let v = v * (1.0 / v.norm());
++            let iv = |v: Vec3<f64>| v.map(Interval::from_f64);
++            let other = Vec3::new(unit(), unit(), unit());
++            let turn = RigidMotion::<Interval>::turned(
++                geom_core::Point3::new(0.0, 0.0, 0.0).map(Interval::from_f64),
++                UnitVec3::squared(iv(other)),
++                geom_core::Turns::new(1, 7).unwrap(),
++            );
++            let sq = UnitVec3::squared(iv(v));
++            for (name, a, d) in [
++                ("f64 point lifted", UnitVec3::checked(iv(v)), UnitVec3::checked(iv(v))),
++                ("squared", sq, sq),
++                ("turned once", turn.turn(sq), turn.turn(sq)),
++                ("turned twice", turn.turn(turn.turn(sq)), turn.turn(turn.turn(sq))),
++            ] {
++                let (a, d) = (a.get(), d.get());
++                let plain = (d - a * d.dot(a)).norm();
++                let cross = d.cross(a).norm();
++                let w = width.entry(name.to_owned()).or_default();
++                w[0] = w[0].max(plain.hi());
++                w[1] = w[1].max(cross.hi());
++                for run in [1u32, 100, 1000, 10000] {
++                    let zero = |s: Interval| {
++                        let r = Interval::from_f64(f64::from(run));
++                        matches!(Margin::metered(r, geom_core::InfSpeed::new(s)).value().sign_within(band), Ok(d) if d.sign == geom_core::Sign::Zero)
++                    };
++                    let t = table.entry((name.to_owned(), run)).or_default();
++                    t[0] += 1;
++                    t[1] += usize::from(zero(plain));
++                    t[2] += usize::from(zero(cross));
++                }
++            }
++        }
++        println!("RRP eps {:e}", Tol::witness().eps());
++        for (k, t) in table {
++            println!("RRP {k:?}: of {} read Zero: plain {}, cross {}", t[0], t[1], t[2]);
++        }
++        println!("RRP max upper end [plain, cross]: {width:?}");
++    }
++}
+diff --git a/crates/geom-brep/src/curve_face/pose.rs b/crates/geom-brep/src/curve_face/pose.rs
+index cac92fa56d..8b95d2cef9 100644
+--- a/crates/geom-brep/src/curve_face/pose.rs
++++ b/crates/geom-brep/src/curve_face/pose.rs
+@@ -1528,7 +1528,12 @@ pub(super) fn line_wall_read<T: Decide>(
+     let run = (t1 - t0).abs();
+     let mid = geom::mid_param(t0, t1);
+     let at_mid = wall.distance(line.origin + d.get() * mid) - radius;
+-    let speed = dp.norm();
++    let speed = if geom_core::rrp("DRIFT") { d.get().cross(wall.dir.get()).norm() } else { dp.norm() };
++    if geom_core::rrp("CMP") {
++        let k = |s: T| format!("{:?}", Margin::metered(run, geom_core::InfSpeed::new(s)).value().sign_within(band).map(|d| d.sign).map_err(|_| ()));
++        let (a, b) = (k(d.get().cross(wall.dir.get()).norm()), k(dp.norm()));
++        geom_core::rrp_log(&format!("drift {} {} {a} {b}", if a == b { "same" } else { "DIFF" }, core::any::type_name::<T>()));
++    }
+     let half_drift = speed * run / T::from_f64(2.0);
+     match axis_drift(Margin::metered(run, geom_core::InfSpeed::new(speed)), band) {
+         Ok(true) => return Ok(LineQuadric::Parallel { at_mid, half_drift }),
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index 84b5c820fb..1ec5f9bdc5 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -2725,7 +2725,7 @@ pub(super) fn level_ceiling<T: Decide>(small: T) -> (T, T) {
+ /// ([`own_extremes`]).
+ pub(crate) fn nearer_by_belly<T: Decide>((lo, hi): (T, T), belly: T) -> (T, T) {
+     let crest_nearer = hi.abs() - lo.abs();
+-    let reach = T::meet_readings(belly, || hi.min(T::zero() - lo));
++    let reach = if geom_core::rrp("BELLY") { belly } else { T::meet_readings(belly, || hi.min(T::zero() - lo)) };
+     (
+         crest_nearer.select_le_zero(lo, T::zero() - reach),
+         crest_nearer.select_le_zero(reach, hi),
+diff --git a/crates/geom-brep/src/props/closure.rs b/crates/geom-brep/src/props/closure.rs
+index 70e6d3f094..74daa52050 100644
+--- a/crates/geom-brep/src/props/closure.rs
++++ b/crates/geom-brep/src/props/closure.rs
+@@ -339,6 +339,9 @@ pub(super) fn turn_about<T: Real>(axis: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
+ /// for a value no read door encloses, at a fine band on a far wall.
+ pub(super) fn turn_arms<T: Real>(axis: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> (T, T) {
+     let (a_p, b_p) = (a - axis * a.dot(axis), b - axis * b.dot(axis));
++    if geom_core::rrp("ARMS") {
++        return (a_p.dot(b_p), a_p.cross(b_p).dot(axis));
++    }
+     let dot = T::meet_readings(a_p.dot(b_p), || a.dot(b) - a.dot(axis) * b.dot(axis));
+     let cross = T::meet_readings(a_p.cross(b_p).dot(axis), || a.cross(b).dot(axis));
+     (dot, cross)
+diff --git a/crates/geom-brep/src/quartic.rs b/crates/geom-brep/src/quartic.rs
+index 08c7baa08f..c868fd96de 100644
+--- a/crates/geom-brep/src/quartic.rs
++++ b/crates/geom-brep/src/quartic.rs
+@@ -53,7 +53,7 @@ use crate::roots::{RootRefusal, Roots, Unsettled};
+ ///   drive (every straddling reading there ended undecided).
+ pub fn quadratic_roots<T: Decide>(a: T, b: T, c: T, disc: T) -> [T; 2] {
+     let root = disc.max(T::zero()).sqrt();
+-    let (b_le, b_gt) = (b.min(T::zero()), b.max(T::zero()));
++    let (b_le, b_gt) = if geom_core::rrp("ROOTS") { (b, b) } else { (b.min(T::zero()), b.max(T::zero())) };
+     // `√disc − b` adds magnitudes for `b ≤ 0`, `−b − √disc` for `b > 0`.
+     let (plus, minus) = (root - b_le, T::zero() - b_gt - root);
+     [
+diff --git a/crates/geom-core/src/lib.rs b/crates/geom-core/src/lib.rs
+index 55cc08f008..bafb8ab80b 100644
+--- a/crates/geom-core/src/lib.rs
++++ b/crates/geom-core/src/lib.rs
+@@ -125,3 +125,18 @@ pub use tolerance::{
+     ToleranceReport,
+ };
+ pub use value_view::{OverScalar, ValueView};
++
++/// Review probe switch: whether `RRP` names `k`.
++pub fn rrp(k: &str) -> bool {
++    static S: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
++    S.get_or_init(|| std::env::var("RRP").unwrap_or_default().split(',').map(str::to_owned).collect()).iter().any(|x| x == k)
++}
++/// Review probe log.
++pub fn rrp_log(line: &str) {
++    use std::io::Write;
++    if let Ok(p) = std::env::var("RRP_LOG") {
++        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(p) {
++            let _ = f.write_all(format!("{line}\n").as_bytes());
++        }
++    }
++}
+diff --git a/crates/geom-core/src/real.rs b/crates/geom-core/src/real.rs
+index 2331c6dab3..d25eae7e1e 100644
+--- a/crates/geom-core/src/real.rs
++++ b/crates/geom-core/src/real.rs
+@@ -1619,6 +1619,9 @@ pub fn is_zero_length<T: Real>(len: T, witness: T) -> bool {
+ /// - `Dual`: the difference's tangent.
+ /// - `Sym<T>`: `T`'s value, and the zero form above.
+ pub fn radius_gap<T: Real>(norm: T, radius: T) -> T {
++    if crate::rrp("GAP") {
++        return norm - radius;
++    }
+     let sum = norm + radius;
+     (norm - radius) * sum / sum
+ }
+diff --git a/crates/geom-core/src/sym.rs b/crates/geom-core/src/sym.rs
+index 320299b596..ec405c4101 100644
+--- a/crates/geom-core/src/sym.rs
++++ b/crates/geom-core/src/sym.rs
+@@ -8669,3 +8669,19 @@ mod reading_rows {
+         }
+     }
+ }
++
++/// Review probe: whether the expression of `id` reaches an opaque node.
++pub fn rrp_reaches_opaque(id: SymId) -> bool {
++    SESSION.with(|s| s.borrow().as_ref().is_some_and(|sess| sess.reaches_op(id, |o| o == SymOp::Opaque)))
++}
++
++/// Review probe: how many of the expressions printed in `text` reach an
++/// opaque node, and how many are printed.
++pub fn rrp_opaque_in(text: &str) -> (usize, usize) {
++    let ids: Vec<u128> = text
++        .split("SymId(")
++        .skip(1)
++        .filter_map(|s| s.split(')').next().and_then(|d| d.parse().ok()))
++        .collect();
++    (ids.iter().filter(|i| rrp_reaches_opaque(SymId(**i))).count(), ids.len())
++}
+diff --git a/crates/geom-core/src/sym/read.rs b/crates/geom-core/src/sym/read.rs
+index 952faf17dd..1a07c8f8eb 100644
+--- a/crates/geom-core/src/sym/read.rs
++++ b/crates/geom-core/src/sym/read.rs
+@@ -314,7 +314,7 @@ fn read_in(
+     value: Interval,
+     band: Band,
+ ) -> Option<Result<Decided, Indeterminate>> {
+-    if !opens(sess, node) {
++    if crate::rrp("DOORSHUT") || !opens(sess, node) {
+         return None;
+     }
+     sess.reads.counts.asks += 1;
+@@ -546,7 +546,7 @@ fn make(c: Interval, k: &[Interval], r: Interval, nat: Interval) -> Option<Affin
+     } else {
+         range
+     };
+-    let (c, r) = remainder_band(cm, r, &ks, v);
++    let (c, r) = if crate::rrp("REMAINDER") { (cm, r) } else { remainder_band(cm, r, &ks, v) };
+     Some(Affine {
+         c,
+         k: ks.into(),
+diff --git a/crates/sweep/tests/an_aimed_ray_over_boxed_door_bodies.rs b/crates/sweep/tests/an_aimed_ray_over_boxed_door_bodies.rs
+index 4e5d675caf..8337b42bd2 100644
+--- a/crates/sweep/tests/an_aimed_ray_over_boxed_door_bodies.rs
++++ b/crates/sweep/tests/an_aimed_ray_over_boxed_door_bodies.rs
+@@ -1016,3 +1016,130 @@ fn the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read() {
+         }
+     }
+ }
++
++/// Review probe: a slab one of whose side corners is a value found by
++/// iteration (an opaque node), its height boxed: the read door declines
++/// on every margin levered by the body's ball.
++#[test]
++fn rrp_a_slab_with_one_opaque_corner() {
++    let opaque: &Shape = &Shape {
++        name: "opaque-corner slab",
++        middle: 1.0,
++        build: |h, tol| {
++            let mut v = straight(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]);
++            v[1].0.x = Boxed::opaque(Interval::from_f64(1.0));
++            boxed_prism(v, h, tol)
++        },
++        moving: |p, u| [u, 0.0, p],
++    };
++    let mut shut = SymRules::shipped();
++    shut.read_door = false;
++    for (door, rules, shape) in [
++        ("open", SymRules::shipped(), opaque),
++        ("shut", shut, &shapes()[0]),
++        ("open", SymRules::shipped(), &shapes()[0]),
++    ] {
++        for half in [0.05, 0.1, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5] {
++            let r = over_rules(rules, shape, 1.0 - half, 1.0 + half, |body, band| {
++                let v = topo::validate_geometric(body, Tol::witness());
++                let v = format!("{v:?}");
++                (
++                    tally(&topo::test_support::each_aim(body, band)),
++                    topo::test_support::aimed_rays(body, band)[0].chars().take(20).collect::<String>(),
++                    if v.contains("OrientationUndecided") { "ORIENTATION-UNDECIDED".to_owned() } else { v.chars().take(80).collect() },
++                )
++            });
++            println!("RRP {} door {door} ±{half}: {r:?}", shape.name);
++        }
++    }
++}
++
++/// Review probe: booleans on a boxed slab, which of them leave a vertex
++/// found by iteration, and whether each finishes.
++fn rrp_cut(case: &str, h: Boxed, tol: Tol) -> Result<Body<Boxed>, String> {
++    use geom_core::RigidMotion;
++    use sweep::test_support::{finished, prism_on};
++    let rod = |x: f64, y: f64, r: f64, z: f64, len: f64| {
++        finished(
++            "rod",
++            prism_on(
++                SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(c(x), c(y), c(z)))),
++                vec![(Point2::new(c(-r), c(0.0)), c(1.0)), (Point2::new(c(r), c(0.0)), c(1.0))],
++                c(len),
++                tol,
++            ),
++            tol,
++        )
++    };
++    let tilted = |o: [f64; 3], tilt: f64, r: f64, len: f64| {
++        let i = c;
++        let (s, co) = (tilt.sin(), tilt.cos());
++        let u = Vec3::new(i(co), i(0.0), i(-s));
++        let v = Vec3::new(i(0.0), i(1.0), i(0.0));
++        finished(
++            "tilted rod",
++            prism_on(
++                sweep::test_support::sketch_from_axes(Point3::new(c(o[0]), c(o[1]), c(o[2])), u, v, tol),
++                vec![(Point2::new(c(-r), c(0.0)), c(1.0)), (Point2::new(c(r), c(0.0)), c(1.0))],
++                c(len),
++                tol,
++            ),
++            tol,
++        )
++    };
++    let slab = finished("slab", boxed_prism(straight(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]), h, tol)?, tol);
++    let tools = match case {
++        "one rod" => vec![rod(0.5, 0.5, 0.15, -0.2, 0.4)],
++        "two rods" => vec![rod(0.42, 0.5, 0.15, -0.2, 0.4), rod(0.6, 0.53, 0.13, -0.2, 0.35)],
++        "rod at the side" => vec![rod(0.95, 0.5, 0.15, -0.2, 0.4)],
++        "tilted rod" => vec![tilted([0.4, 0.5, -0.15], 0.5, 0.12, 0.4)],
++        "tilted rod at the side" => vec![tilted([0.8, 0.5, -0.15], 0.5, 0.12, 0.5)],
++        "tilted and rod" => vec![tilted([0.4, 0.5, -0.15], 0.5, 0.12, 0.4), rod(0.55, 0.52, 0.12, -0.2, 0.35)],
++        "cross" => vec![rod(0.5, 0.5, 0.15, -0.2, 0.4), tilted([-0.2, 0.52, 0.12], core::f64::consts::FRAC_PI_2, 0.08, 0.8)],
++        _ => unreachable!(),
++    };
++    let mut at = slab;
++    for t in &tools {
++        let r = topo::subtract(&at, t, tol).map_err(|e| format!("{e:?}").chars().take(200).collect::<String>())?;
++        at = r.body().ok_or("empty")?.body.clone();
++    }
++    Ok(at.into_body())
++}
++
++#[test]
++fn rrp_booleans_over_a_box() {
++    let only = std::env::var("RRP_CASE").unwrap_or_default();
++    for case in ["one rod", "two rods", "rod at the side", "tilted rod", "tilted rod at the side", "tilted and rod", "cross"] {
++        if !only.is_empty() && only != case {
++            continue;
++        }
++        let halves: Vec<f64> = std::env::var("RRP_HALVES").map_or(vec![0.02, 0.3, 0.4], |s| s.split(',').map(|x| x.parse().unwrap()).collect());
++        for half in halves {
++            let t = std::time::Instant::now();
++            let r = std::panic::catch_unwind(|| {
++                geom_core::sym::with_session_rules(SymBudget { max_terms: 64, max_degree: 8 }, SymRules::shipped(), || {
++                    let (lo, hi) = (1.0 - half, 1.0 + half);
++                    let p = Sym::param_over(ParamSymbol::new(test_utils::symbol_id("rrp_h")), Interval::from_bounds(lo, hi), lo, hi);
++                    let body = rrp_cut(case, p, Tol::witness())?;
++                    let n = body.vertices().filter(|(_, v)| {
++                        let q = body.get_point(v.point).unwrap();
++                        [q.x, q.y, q.z].iter().any(|x| geom_core::sym::rrp_reaches_opaque(x.node()))
++                    }).count();
++                    let v = format!("{:?}", topo::validate_geometric(&body, Tol::witness()));
++                    Ok::<_, String>((
++                        n,
++                        body.vertices().count(),
++                        tally(&topo::test_support::each_aim(&body, Band::linear(Tol::witness()).unwrap())),
++                        if v.contains("OrientationUndecided") { "ORIENTATION-UNDECIDED".to_owned() } else { v.chars().take(160).collect() },
++                    ))
++                })
++                .0
++            });
++            let r = match r {
++                Ok(r) => format!("{r:?}"),
++                Err(e) => format!("PANIC {}", e.downcast_ref::<String>().map_or("?".to_owned(), |s| s.chars().take(260).collect())),
++            };
++            println!("RRP {case} ±{half} ({:.0?}): (opaque vertices, vertices, aims, finish) {r}", t.elapsed());
++        }
++    }
++}
+diff --git a/crates/topo/src/shell.rs b/crates/topo/src/shell.rs
+index b1d3f3cdf5..a23065b9d7 100644
+--- a/crates/topo/src/shell.rs
++++ b/crates/topo/src/shell.rs
+@@ -5425,7 +5425,7 @@ impl<T: Decide> MovedWall<T> {
+                 let (lo, hi) = height.extremes();
+                 let crest_nearer = hi.abs() - lo.abs();
+                 let reach =
+-                    T::meet_readings(conic.belly_along(line.origin, m), || hi.min(T::zero() - lo));
++                    if geom_core::rrp("SHELL") { conic.belly_along(line.origin, m) } else { T::meet_readings(conic.belly_along(line.origin, m), || hi.min(T::zero() - lo)) };
+                 let [falling, rising] = height.roots_from(
+                     T::zero(),
+                     (
+diff --git a/crates/topo/src/side_reader.rs b/crates/topo/src/side_reader.rs
+index b830a587ba..aef8e87bdc 100644
+--- a/crates/topo/src/side_reader.rs
++++ b/crates/topo/src/side_reader.rs
+@@ -465,7 +465,7 @@ fn loop_aim<T: Decide>(body: &Body<T>, face: FaceKey, normal: Vec3<T>) -> Option
+         if e.edge == first.edge || e.across == face {
+             continue;
+         }
+-        let room = crate::solid_contain::edge_clearance(body, e, m)? * half;
++        let room = crate::solid_contain::edge_clearance(body, e, m, Some(normal))? * half;
+         step = Some(step.map_or(room, |s: T| s.min(room)));
+     }
+     let into = crate::stands::inward(normal, tau);
+@@ -908,7 +908,7 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
+                         // it places the two crossings nowhere against
+                         // each other: the ray is set aside on it, with
+                         // its margin.
+-                        if !crate::validate::in_band(&gap) {
++                        if !geom_core::rrp("PAIR") && !crate::validate::in_band(&gap) {
+                             return Unread::Mark(SetAsideWhy::Crossing(
+                                 PointInSolidError::Escalated {
+                                     face: near,
+diff --git a/crates/topo/src/solid_contain.rs b/crates/topo/src/solid_contain.rs
+index ffc3847502..6934d4ab07 100644
+--- a/crates/topo/src/solid_contain.rs
++++ b/crates/topo/src/solid_contain.rs
+@@ -3535,7 +3535,7 @@ fn wall_crosses_by_turn<T: Decide>(
+             }
+             _ => return Ok(None),
+         };
+-        let Some(clear) = edge_clearance(body, &e, p) else {
++        let Some(clear) = edge_clearance(body, &e, p, None) else {
+             return Ok(None);
+         };
+         if decide(
+@@ -3586,12 +3586,42 @@ fn turned_inside<T: Decide>(
+ /// in): a line edge, carried to a segment, turns by the angle its ends
+ /// make at `p`, and a circle arc, carried to a circle arc, by [`arc_turn`]
+ /// over its two halves. `None` where an edge is neither.
++std::thread_local! { static RRP_FLIP: core::cell::Cell<bool> = const { core::cell::Cell::new(false) }; }
++fn rrp_dot<T: Decide>(n: Vec3<T>, u: Vec3<T>, w: Vec3<T>) -> T {
++    if geom_core::rrp("FRAME") {
++        let (b1, b2) = n.orthonormal_basis();
++        return u.dot(b1) * w.dot(b1) + u.dot(b2) * w.dot(b2);
++    }
++    if geom_core::rrp("TURN") != RRP_FLIP.with(core::cell::Cell::get) { n.cross(u).dot(n.cross(w)) } else { u.dot(w) }
++}
+ fn loop_turn<T: Decide>(
+     body: &Body<T>,
+     face: FaceKey,
+     normal: Vec3<T>,
+     p: Point3<T>,
+     map: impl Fn(Point3<T>) -> Point3<T>,
++) -> Result<Option<T>, RayFault<PointInSolidError>> {
++    if geom_core::rrp("CMP") {
++        let band = Band::linear(geom_core::Tol::witness());
++        let k = |s: &Option<T>| s.map(|s| (format!("{:?}", band.as_ref().map(|b| (s.abs() - T::pi()).sign_within(*b).map(|d| d.sign).map_err(|_| ())).map_err(|_| ())), format!("{s:?}")));
++        let now = loop_turn_in(body, face, normal, p, &map)?;
++        RRP_FLIP.with(|c| c.set(true));
++        let other = loop_turn_in(body, face, normal, p, &map);
++        RRP_FLIP.with(|c| c.set(false));
++        let other = other?;
++        let (a, b) = (k(&now), k(&other));
++        let same = a.as_ref().map(|x| &x.0) == b.as_ref().map(|x| &x.0);
++        geom_core::rrp_log(&format!("turn {} {} opaque={:?} p={:?} {}", if same { "same" } else { "DIFF" }, core::any::type_name::<T>(), a.as_ref().map(|x| geom_core::sym::rrp_opaque_in(&x.1)), geom_core::sym::rrp_opaque_in(&format!("{p:?}")), if same { String::new() } else { format!("{a:?} {b:?}") }));
++        return Ok(now);
++    }
++    loop_turn_in(body, face, normal, p, map)
++}
++fn loop_turn_in<T: Decide>(
++    body: &Body<T>,
++    face: FaceKey,
++    normal: Vec3<T>,
++    p: Point3<T>,
++    map: impl Fn(Point3<T>) -> Point3<T>,
+ ) -> Result<Option<T>, RayFault<PointInSolidError>> {
+     let corrupt = || RayFault::Fatal(PointInSolidError::CorruptFace { face });
+     let at = |v| {
+@@ -3603,7 +3633,7 @@ fn loop_turn<T: Decide>(
+     let angle = |a: Point3<T>, b: Point3<T>| {
+         let (u, w) = (a - p, b - p);
+         // atan2: turn — the angle between two directions, atan2(cross, dot)
+-        normal.dot(u.cross(w)).atan2(u.dot(w))
++        normal.dot(u.cross(w)).atan2(rrp_dot(normal, u, w))
+     };
+     let mut turn = T::zero();
+     for e in body.proven_face(face).edges() {
+@@ -3667,7 +3697,7 @@ fn arc_turn<T: Decide>(
+ ) -> T {
+     let numerator = |x: Point3<T>| {
+         let (u, w) = (x - b, x - a);
+-        (u.dot(w), normal.dot(u.cross(w)))
++        (rrp_dot(normal, u, w), normal.dot(u.cross(w)))
+     };
+     let ((pr, pi), (mr, mi)) = (numerator(p), numerator(m));
+     let zero = T::zero();
+@@ -3707,6 +3737,7 @@ pub(crate) fn edge_clearance<T: Decide>(
+     body: &Body<T>,
+     e: &crate::live::FaceEdge,
+     m: Point3<T>,
++    across: Option<Vec3<T>>,
+ ) -> Option<T> {
+     let at = |v| Some(*body.get_point(body.get_vertex(v)?.point)?);
+     let curve = body
+@@ -3715,8 +3746,13 @@ pub(crate) fn edge_clearance<T: Decide>(
+     match *curve.carrier() {
+         geom::Curve3::Line(_) => {
+             let (a, b) = (at(e.ends[0])?, at(e.ends[1])?);
+-            let (line, length) = geom::Line::chord(a, b);
+-            geom::Curve3::Line(line).distance_within(m, (T::zero(), length))
++            let o = Point3::new(T::zero(), T::zero(), T::zero());
++            let (from, to, at) = match across {
++                Some(n) if geom_core::rrp("AIM") => (o, o + n.cross(b - a), o + n.cross(m - a)),
++                _ => (a, b, m),
++            };
++            let (line, length) = geom::Line::chord(from, to);
++            geom::Curve3::Line(line).distance_within(at, (T::zero(), length))
+         }
+         geom::Curve3::Circle(_) => curve.carrier().distance_within(m, curve.params()),
+         _ => None,
+diff --git a/crates/topo/src/spline_trim.rs b/crates/topo/src/spline_trim.rs
+index bf654e848c..729ae34b2f 100644
+--- a/crates/topo/src/spline_trim.rs
++++ b/crates/topo/src/spline_trim.rs
+@@ -881,6 +881,12 @@ impl<T: Decide> TrimChart<T> {
+                 let d = [T::without_tangent(by.x), T::without_tangent(by.y)];
+                 run = run.iter().map(|p| p.shifted(d)).collect();
+             }
++            {
++                let edge = crate::live::proven(&body.half_edges, row.half_edge, crate::entity::EntityId::HalfEdge).edge;
++                let f = crate::live::proven(&body.edges, edge, crate::entity::EntityId::Edge).he_plus == row.half_edge;
++                assert_eq!(f, row.plus, "RRP spline trim");
++                geom_core::rrp_log(&format!("trim same plus={} deck=({},{}) closed={}", row.plus, row.lift.u, row.lift.v, lift.iter().count() == 1));
++            }
+             if !row.plus {
+                 run = run.into_iter().rev().map(Piece::reversed).collect();
+             }
