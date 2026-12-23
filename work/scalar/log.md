@@ -2167,3 +2167,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PR 10129 (every stored meeting keeps its tangent) is in review** at `9f2217b60ce`. My doubt about the crossing's step was right: it was off by up to 5% at a gap, and the full second-order step is in.
 - **PR 10086**: merged with main here, 13,045 of 13,046 and 35 of 35 parity rows. The one red is a row that matches `EndGap::Measured` alone, where main now sends that loft through the spline lane. With its lane.
 - One designer's session is not asked again on either changed rule: both changes loosen the rule to what its own text already said.
+
+## 2026-12-23 16:33Z — the volume door's bound, the allowed side's shape, 10104's fix read
+
+- **A claim on a volume**: the bound that the brief proposed, a fixed factor on ε·A, is false of bodies that the gate accepts (the lane found a hair that changes by 2.645·ε·A, and thinner ones do worse without limit). Approved in its place: a true bound, faces by their curvature or by a cone about each cell's normals, edges and lone vertices by tubes and balls. The clause's *Today's means* already asks for a bound, so nothing goes to Ev.
+- **A value on the allowed side**: the shape is approved, a door that answers Holds or Fails and logs that answer as one sign by every path, so that a box about a witness certifies as one leaf.
+- **PR 10104's fix pass** is read up to `38085cb7083`: the place rule is what was asked. Owed before the re-read: on a cylinder wall the text allows the arc to stand √(2rε) from the ruling, and either the chord's endpoint gate rules that out or it is a hole.
+- **PR 10086**: its one red was a fault in its own row; the lane fixes that row and one more, and merges main.
