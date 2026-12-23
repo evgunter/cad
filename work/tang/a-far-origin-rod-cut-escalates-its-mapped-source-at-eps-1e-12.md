@@ -84,4 +84,4 @@ Filed:
   `work/scalar/no-door-rejects-geometry-past-eps-f64-resolution.md`.
 - The fact that a runtime-ε stand-down reaches no reader on the gate
   is added as evidence to CIW's
-  `work/ciw/gating-nextest-jobs-discard-every-passing-tests-stdout.md`.
+  `work/vigil/gating-nextest-jobs-discard-every-passing-tests-stdout.md`.
