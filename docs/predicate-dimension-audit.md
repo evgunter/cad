@@ -737,6 +737,7 @@ which is what actually moves the number.
 | face_normal.rs (`cone_point`) | cone_off_axis / cone_at_apex | a point's distance off a cone's axis, and from its apex (m), through `Margin::norm3` | m | OK (SPLITDOOR; `cone_off_axis` was `bool_cone_off_axis`) |
 | face_normal.rs (`face_outward_normal_at_foot`) | foot_off_locus | a point's distance off a cylinder's axis or from a sphere's centre (`Margin::norm3`), and its height over a cone's apex plane along the axis (`Margin::of`), in m | m | OK (CLEAVE) |
 | splitting/classify.rs (`split_vertex_side`) | split_vertex_side | plane residual | m | OK |
+| geom-brep certify.rs (`planes_segment` and `ruling_segment`, the line a section edge is minted on) | chord_planes_sine / chord_line_holds | the sine between two planes' normals less a quarter, times the length of the chord between the edge's ends: how much further than a quarter of its length one plane leaves the other over the chord; half the band's zero less the greatest distance of the ends from the line, and of the line there from the edge's two surfaces. Each is proved on its sign alone (`k_stats::prove`), since the line and the chord can stand half the zero apart: a box that straddles either escalates | m | OK |
 | geom-brep curve_face/plane_crossing.rs and curve_face/pose.rs, curve_face/cross.rs (the plane arm's pose, `place`) | curve_face_pose_plane_parallel / curve_face_pose_belly_graze / curve_face_pose_graze_side / curve_face_cross_apart / curve_face_cross_order (a span place is `curve_pair::Span::place_param`'s, below) | plane residual; rooted amplitude; the roots' chord (`_roots_apart`), then their parameter gap × the span's sup speed (`_root_order`) | m | OK |
 | geom-brep curve_face/stretch.rs (`near_surface`, for `Stored::near`) | curve_face_near_surface / curve_face_stretch_order | the distance from the face's surface to a point of the edge (`carrier_distance::distance`; a cone's `implicit_residual`), less the band's escalation; two span parameters' difference, proved on its sign alone (`curve_pair::compare`) | m / the span's parameter | OK |
 | geom-brep curve_face/carrier_distance.rs (`run_within` and `between`, for the end rule and `Stored::until`) | curve_face_end_run_at / curve_face_end_run / curve_face_end_run_off_axis | the distance from the face's surface to a point of the edge; the upper end of its range over a piece (`piece_range`), at the band's zero and, scaled by zero over escalation, at its escalation; the medial axis's distance past the piece | m | OK |
@@ -2629,8 +2630,8 @@ Flagged, NOT fixed here (dispositions):
   keep, and of the line's points there from the edge's two surfaces,
   metres. Positive keeps the line; otherwise the next candidate is asked,
   and last the chord between the ends is drawn. Read where an edge is
-  described again (`IntersectionDraft::of`), where a section edge is minted
-  (`segment_along`) and where two planes' edges are joined (`topo` `edge_join::planar_spec`, the kept piece's line and
+  described again (`IntersectionDraft::of`) and where two planes' edges
+  are joined (`topo` `edge_join::planar_spec`, the kept piece's line and
   then the other's). What keeps it off the logged doors is that no answer
   rests on the pick: the chord is what an edge with no line gets, a kept
   line has half the zero to spare on every length the edge's certificate
@@ -2643,26 +2644,6 @@ Flagged, NOT fixed here (dispositions):
   Rows: `geom-brep` `certify::tests::a_line_is_kept_only_where_it_holds_the_edge_on_its_surfaces`;
   `topo` `boolean::edge_join::join_door`'s four on an edge's line, and
   `a_glued_class_is_read_whole::a_bump_under_eps_merges_onto_a_record_that_holds_it`.
-
-- **F61** (added by BOXFINISH's section-line unit) `planes_line_sine` —
-  `geom-brep/src/certify.rs` `planes_segment`: the sine between two
-  planes' normals less a quarter, times the length of the chord between a
-  section edge's ends, metres: how much further than a quarter of its
-  length one plane leaves the other over the chord. Positive lets the edge
-  take the planes' line, whose direction then carries at most four times
-  the normals' error; otherwise the chord is drawn. The line then has to
-  hold the edge (F59, which `ruling_segment` asks too). What keeps it off
-  the logged doors is that no answer rests on the pick: either line is
-  certified on the log where the edge is minted and again where it is
-  described. Both runs weigh the same two candidates, the planes' line and
-  the chord: which faces are cut is the join's, read before either.
-  Logged, a box that straddles the quarter would leave an
-  escalation where the chord is certified.
-
-  **Carried as `k_stats::choose(.., "F61")`**, its tie drawing the chord.
-  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
-  `geom-brep` `certify::tests::a_line_is_taken_from_two_planes_where_they_condition_it`;
-  `topo` `chord_join::planes_chord_rows`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

@@ -4907,17 +4907,21 @@ pub fn line_holds<T: Decide>(
             crate::curve_face::carrier_distance::height(surface, at).map(|(off, _)| off)
         })
     };
-    holds_between(line, ends, off, band)
+    let spare = holding_spare(line, ends, off, band);
+    let pick = geom_core::k_stats::choose("edge_line_holds", Margin::of(spare), "F59");
+    pick == geom_core::k_stats::Pick::Positive
 }
 
-/// [`line_holds`], each surface read by its signed distance from a point,
-/// `None` where it has none in closed form.
-fn holds_between<T: Decide>(
+/// **What a line holding an edge has to spare**: half the band's zero less
+/// the greatest distance of the edge's two `ends` from the line, and of the
+/// line there from the edge's two surfaces, each read by its signed
+/// distance from a point, `None` where it has none in closed form.
+fn holding_spare<T: Real>(
     line: &geom::Line<T>,
     ends: (Point3<T>, Point3<T>),
     off: impl Fn(Point3<T>) -> [Option<T>; 2],
     band: Band,
-) -> bool {
+) -> T {
     let mut miss = T::zero();
     for end in [ends.0, ends.1] {
         miss = miss.max(line.distance(end));
@@ -4925,9 +4929,7 @@ fn holds_between<T: Decide>(
             miss = miss.max(off.abs());
         }
     }
-    let spare = band.zero_width().at::<T>() * T::from_f64(0.5) - miss;
-    let pick = geom_core::k_stats::choose("edge_line_holds", Margin::of(spare), "F59");
-    pick == geom_core::k_stats::Pick::Positive
+    band.zero_width().at::<T>() * T::from_f64(0.5) - miss
 }
 
 /// **The least sine between two planes' normals at which their line is
@@ -4946,23 +4948,34 @@ const PLANES_LINE_SINE: f64 = 0.25;
 /// through the start vertex, which brings in no error that the vertex does
 /// not have.
 ///
-/// Two readings pass it over. The sine between the normals conditions the
-/// direction as the length conditions the chord's, so below
-/// [`PLANES_LINE_SINE`] the chord is drawn (`planes_line_sine`, metred by
-/// the chord's length: a choice, ledger row F61). And the line has to hold
-/// the edge ([`line_holds`]): where a vertex stands off the planes by more
-/// than the slack, the chord reaches both and the line does not.
+/// Two decisions pass it over. The sine between the normals conditions the
+/// direction as the length conditions the chord's, so up to
+/// [`PLANES_LINE_SINE`] the chord is drawn (`chord_planes_sine`, metred by
+/// the chord's length). And the line has to hold the edge
+/// (`chord_line_holds`): each end within half the band's zero of it, and
+/// it within half of it of both planes there. Where a vertex stands off by
+/// more, the chord reaches both ends and the line does not.
+///
+/// Both are read on their sign alone and logged
+/// ([`geom_core::k_stats::prove`]). The two lines are certified lines of
+/// one edge and still stand up to the slack apart, which a later decision
+/// can read. So a box some of whose members take one and some the other
+/// certifies for neither: it is undecided, and a narrower one answers.
+///
+/// # Errors
+///
+/// A box that leaves either decision undecided.
 pub fn planes_segment<T: Decide>(
     planes: [crate::PlaneSite<T>; 2],
     ends: (Point3<T>, Point3<T>),
     band: Band,
-) -> Option<EdgeCurveSpec<T>> {
-    use geom_core::k_stats::{Pick, choose};
+) -> Result<Option<EdgeCurveSpec<T>>, Indeterminate> {
     let across = planes[0].normal().cross(planes[1].normal());
     let chord = ends.1 - ends.0;
     let conditioned = (across.norm() - T::from_f64(PLANES_LINE_SINE)) * chord.norm();
-    if choose("planes_line_sine", Margin::of(conditioned), "F61") != Pick::Positive {
-        return None;
+    let sine = geom_core::k_stats::prove("chord_planes_sine", Margin::of(conditioned))?;
+    if sine != Sign::Positive {
+        return Ok(None);
     }
     segment_along(
         geom_core::UnitVec3::squared(across),
@@ -4974,18 +4987,22 @@ pub fn planes_segment<T: Decide>(
 
 /// **The scaffold of a straight edge between `ends` along the ruling a
 /// plane cuts a cylinder in**, or `None` where that line does not hold the
-/// edge ([`line_holds`]) or `wall` is no cylinder. Its direction is the
+/// edge or `wall` is no cylinder. Its direction is the
 /// axis, which the cylinder holds: the pose is conditioned however near to
 /// tangent the plane stands, and only the ruling's place is not, which the
 /// start vertex gives. As [`planes_segment`]'s otherwise.
+///
+/// # Errors
+///
+/// A box that leaves undecided whether the line holds the edge.
 pub fn ruling_segment<T: Decide>(
     plane: crate::PlaneSite<T>,
     wall: &Surface<T>,
     ends: (Point3<T>, Point3<T>),
     band: Band,
-) -> Option<EdgeCurveSpec<T>> {
+) -> Result<Option<EdgeCurveSpec<T>>, Indeterminate> {
     let Surface::Cylinder { frame, .. } = wall else {
-        return None;
+        return Ok(None);
     };
     let wall_off = |at| crate::curve_face::carrier_distance::height(wall, at).map(|(off, _)| off);
     segment_along(
@@ -5003,16 +5020,21 @@ fn segment_along<T: Decide>(
     ends: (Point3<T>, Point3<T>),
     off: impl Fn(Point3<T>) -> [Option<T>; 2],
     band: Band,
-) -> Option<EdgeCurveSpec<T>> {
+) -> Result<Option<EdgeCurveSpec<T>>, Indeterminate> {
     let line = geom::Line {
         origin: ends.0,
         dir: dir.turned_toward(ends.1 - ends.0),
     };
-    if !holds_between(&line, ends, off, band) {
-        return None;
+    let spare = holding_spare(&line, ends, off, band);
+    if geom_core::k_stats::prove("chord_line_holds", Margin::of(spare))? != Sign::Positive {
+        return Ok(None);
     }
     let length = line.param(ends.1);
-    EdgeCurveSpec::segment_of_line(Curve3::Line(line), T::zero(), length)
+    Ok(EdgeCurveSpec::segment_of_line(
+        Curve3::Line(line),
+        T::zero(),
+        length,
+    ))
 }
 
 impl<T: Decide> IntersectionDraft<T> {
@@ -8270,7 +8292,7 @@ mod tests {
             };
             // The far vertex a few roundings off the line.
             let end = Point3::new(500.001, 300.0 + 2e-13, 200.0 + lift);
-            let spec = planes_segment(planes, (start, end), band())?;
+            let spec = planes_segment(planes, (start, end), band()).unwrap()?;
             let line = spec.carrier.as_line().unwrap();
             assert!((line.at(spec.param_end) - end).norm() <= 0.5 * eps);
             Some(line.dir.get())
@@ -8298,6 +8320,48 @@ mod tests {
             line(1.0, 0.4 * eps, false).is_some(),
             "a vertex within the slack"
         );
+    }
+
+    /// **A box whose members take different lines takes neither.** A metre
+    /// edge whose far vertex stands 0.45 to 0.55 of the band's zero off the
+    /// planes' line, and one whose planes' sine is 0.24 to 0.26: a member at
+    /// one end takes the planes' line and one at the other the chord, each
+    /// with a record of its own, and the box escalates. Red where either
+    /// reading falls to the chord undecided, or is left off the record.
+    #[test]
+    fn a_box_whose_members_take_different_lines_takes_neither() {
+        use geom_core::{Interval, k_stats::Bracket};
+        fn minted<T: Decide>(sine: T, lift: T) -> (Result<bool, &'static str>, Vec<Sign>) {
+            let c = geom_core::test_support::fixture::<T>;
+            let dir = |x, y, z| geom_core::UnitVec3::squared(Vec3::new(x, y, z));
+            let start = Point3::origin();
+            let floor = crate::PlaneSite::new(start, dir(c(0.0), c(0.0), c(1.0)));
+            let up = (T::one() - sine * sine).sqrt();
+            let wall = crate::PlaneSite::new(start, dir(c(0.0), sine, up));
+            let log = Bracket::open();
+            let end = Point3::new(c(1.0), c(0.0), lift);
+            let line = planes_segment([floor, wall], (start, end), band())
+                .map(|spec| spec.is_some())
+                .map_err(|diag| diag.predicate.unwrap());
+            let log = log.finish();
+            assert_eq!(line.is_err(), !log.escalations.is_empty());
+            (line, log.verdicts.iter().map(|v| v.sign).collect())
+        }
+        let zero = band().zero();
+        for (sines, lifts, name) in [
+            ((1.0, 1.0), (0.45 * zero, 0.55 * zero), "chord_line_holds"),
+            ((0.26, 0.24), (0.0, 0.0), "chord_planes_sine"),
+        ] {
+            let (one, other) = (minted(sines.0, lifts.0), minted(sines.1, lifts.1));
+            assert_eq!(
+                (one.0, other.0),
+                (Ok(true), Ok(false)),
+                "{name}: the premise"
+            );
+            assert_ne!(one.1, other.1, "{name}: each member records its own");
+            let over = |(a, b): (f64, f64)| Interval::from_bounds(a.min(b), a.max(b));
+            assert_eq!(minted(over(sines), over(lifts)).0, Err(name));
+        }
     }
 
     /// **The box is asked before the span, whatever the span**: an edge
