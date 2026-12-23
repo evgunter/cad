@@ -334,3 +334,14 @@ fn a_split_across_the_seam_places_each_childs_row() {
 fn the_same_solid_cut_on_the_seam_finishes() {
     assert_eq!(validate_geometric(&tube(0.0, 0.5), tol()), Ok(()));
 }
+
+#[test]
+fn zz() {
+    for (a, b) in [(0.0, 0.5), (0.3, 0.95), (0.05, 0.95), (0.1, 0.35), (0.25, 0.5), (0.2, 0.7)] {
+        let body = tube(a, b);
+        let s = std::time::Instant::now();
+        let r = validate_geometric(&body, tol());
+        println!("{a} {b} {:?} {r:?}", s.elapsed());
+        if r.is_ok() { let f = topo::test_support::finished("tube", body, tol()); println!("{:?} {:?}", topo::test_support::pinned_volume("tube", &f, tol()), s.elapsed()); }
+    }
+}

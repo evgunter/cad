@@ -1434,6 +1434,11 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
                    walk read — the loop's cycle and its flattened edges disagree",
         });
     }
+    // A loop with a corner past the seam of its closed chart is no
+    // rectangle of the net's own domain, which is all this lane reads.
+    if past_its_seam(&lift, payload) {
+        return Ok(None);
+    }
     let collapsed: Vec<(geom_brep::ChartSide, f64)> =
         geom_brep::chart_singularity::collapsed_sides(payload)
             .into_iter()
@@ -1484,6 +1489,33 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         perimeter,
         boundary_defect,
     }))
+}
+
+/// Whether `lift` moved a row by a period to a corner wholly outside the
+/// net's knot domain. A line at an end of the domain moved one period is the
+/// other end, and is inside it.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn past_its_seam<T: Decide + Bounds + CertifiedEnclosure>(
+    lift: &crate::pcurves::Lift<T>,
+    payload: &geom::NurbsSurface<T>,
+) -> bool {
+    let ring = |x: T| Interval::from_certified(x);
+    let outside = |x: T, (lo, hi): (T, T)| {
+        let (x, lo, hi) = (ring(x), ring(lo), ring(hi));
+        x.hi() < lo.lo() || x.lo() > hi.hi()
+    };
+    let (du, dv) = (
+        payload.knot_values_u().domain(),
+        payload.knot_values_v().domain(),
+    );
+    (0..lift.rows().len())
+        .filter(|&i| lift.rows()[i].lift != crate::joint::Deck::IDENTITY)
+        .any(|i| {
+            [lift.joint_point(i), lift.exit_point(i)]
+                .iter()
+                .any(|p| outside(p.x, du) || outside(p.y, dv))
+        })
 }
 
 /// A rectangle of a chart, `u.0 < u.1` and `v.0 < v.1`.
@@ -2094,14 +2126,13 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                 });
             }
         };
-        let chord = TrimChord {
+        chords.push(TrimChord {
             a,
             b,
             piece,
             forward: le.forward,
             env: ring(chord_envelope(cache)),
-        };
-        chords.push(quad::trim_past_seam(chord, payload, band)?);
+        });
     }
     // **One bracket per shared vertex.** Two consecutive half-edges
     // meet at a vertex, and each reads it through its OWN pcurve —
@@ -2121,6 +2152,14 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
         );
         chords[i].b = merged;
         chords[j].a = merged;
+    }
+    // A boundary past the seam of its closed chart is read on the chart's
+    // net repeated over the laps it touches.
+    let (chords, cover) = quad::trim_in_cover(chords, payload, band)?;
+    if let Some(cover) = cover {
+        let control = about(cover.control().to_vec(), centre);
+        let net = cover.net(&control)?;
+        return quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept);
     }
     let control = about(
         payload
