@@ -48,6 +48,8 @@ geom_core::decisions! {
         Continuity,
         /// A joint has room to be read on.
         JointRoom,
+        /// Two images meet to within their fits' gaps.
+        FitGap,
     }
 }
 
@@ -2431,7 +2433,8 @@ fn fit_gap_within_allowance<T: Decide>(
         if free {
             continue;
         }
-        let sign = decide("pcurve_loop_fit_gap", gap, padded).map_err(PinMiss::Escalated)?;
+        let sign = decide(PcurveJointRead::FitGap, gap, padded)
+            .map_err(|e| PinMiss::Escalated(e.erased()))?;
         if sign == Sign::Positive {
             return Err(PinMiss::Discontinuity);
         }
