@@ -312,8 +312,9 @@ fn place<T: geom_brep::ScalarLanes>(
 ///
 /// On a spline face the errors are measured ones and can be under the
 /// door's own rounding, so it is placed at `(m, 2m)`, `m` over both. The
-/// rounding of the station is `rounded`, its distance from its own lift,
-/// which grows with how far out the face lies. What the door cuts, the
+/// rounding of the station is `rounded`, its distance from its own lift:
+/// it grows with how far out the face lies, past any floor (`1e-11` m at
+/// 980 m on the nets measured), so it is measured and not assumed. What the door cuts, the
 /// chart's cells and the trim's pieces, it holds near their own middles,
 /// and is off by less than the [`geom_core::tolerance::ADMISSION_FLOOR`]
 /// (`spline_stops::rows::the_doors_rounding_is_under_its_least_band`). So
@@ -2062,6 +2063,43 @@ mod margin_rows {
             ),
             "past the band"
         );
+    }
+
+    /// **A spline face's station is read past its own rounding.** A net at
+    /// the far corner of the session box, whose station lies farther from
+    /// its own lift than the rounding the box is admitted at
+    /// ([`geom_core::tolerance::ADMISSION_FLOOR`]): a clearance over the
+    /// band it is placed at is one, however the station was rounded, on a
+    /// trim that has no error at all. Red where the station's rounding is
+    /// left out of the band.
+    #[test]
+    fn a_spline_station_far_out_is_read_past_its_own_rounding() {
+        let k = || {
+            let knots = vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0];
+            geom_core::spline::KnotVector::clamped(knots, 3).unwrap()
+        };
+        let at = |i: usize, j: usize| {
+            let bend = ((7 * i + 3 * j) as f64).sin();
+            Point3::new(
+                980.0 + 2.5 * i as f64,
+                980.0 + 0.25 * j as f64,
+                980.0 + 0.1 * bend,
+            )
+        };
+        let control = (0..5).flat_map(|i| (0..5).map(move |j| at(i, j))).collect();
+        let weights = (0..25).map(|k| 1.0 + 0.3 * f64::from(k).sin()).collect();
+        let net = geom::NurbsSurface::new(k(), k(), control, weights).unwrap();
+        let surface = geom::Surface::Nurbs(std::sync::Arc::new(net));
+        let lifted = geom_core::scalar_map::Reads::read_brackets(&surface);
+        let station = surface
+            .eval(0.37, 0.61)
+            .map(|x| Interval::from_bounds(x, x));
+        let rounded = (station - lifted.eval_at(0.37, 0.61)).norm();
+        let off = geom_core::Bounds::hi(rounded);
+        let floor = geom_core::tolerance::ADMISSION_FLOOR;
+        assert!(off > 2.0 * floor, "the station is {off:e} from its lift");
+        let placed = placement_band(&surface, &[], rounded, band());
+        assert!(placed.escalate() > off, "{placed:?} for {off:e}");
     }
 
     /// The described cube with its top front edge restated, its carrier's

@@ -53,3 +53,32 @@ Brief: `briefs/unit-spline-trim-error.md` on `embed/w3-briefs`.
 any draw): an error read too small places a cell or a run on the wrong
 side, a silent wrong verdict, on an argument that can be written down in a
 page.
+
+## Built (`embed/spline-trim-error`)
+
+- **The error is of the trim as read.** A spline face's point door reads
+  its trim in the chart, so an edge's error bounds `sup |S(P(t)) − C(t)|`
+  (`PcurveCache::trim_error`, `crates/geom-brep/src/pcurve_cache/trim_error.rs`):
+  the envelope of the row's own check 4, at `Interval`. An edge that lies
+  on the carrier while its image runs 2ε beside it reads 2ε.
+- **A vertex's** is the farthest the chart reaches from it over its joints'
+  boxes (`crates/topo/src/spline_stops.rs`), since a joint is closed by a
+  segment, or read at the meet of a row and a column.
+- **The door is placed at `(m, 2m)`** (`placement_band`). At `(ε, 2ε)` the
+  teapot's `18v5` beside `20v1` still refused, in a scratch tree with the
+  rest ask wired; it cleared with `m` at ε/4.
+- **The tour** (84 bodies, `ci-tour` profile, ε 1e-9; old and new reading
+  from one binary): the same verdict and counts on each. Its 80 spline
+  faces have 320 edges and 320 vertices, none at the band:
+
+  | stop | count | greatest error |
+  |---|---|---|
+  | iso rows | 248 | 2.0e-6 ε |
+  | arc rims | 56 | 2.8e-6 ε |
+  | fitted rows | 16 | 0.059 ε |
+  | vertices | 320 | 0.0049 ε |
+
+- **Cost.** Only the teapot asks its spline stops: 32 lifts, 1.3 s of a
+  36 s ask (two walks at once), nearly all of it the fitted rows, 35 to
+  90 ms each. Not memoised.
+- **Left**: `a-spline-faces-door-is-placed-past-a-floor-because-it-reads-at-f64`.
