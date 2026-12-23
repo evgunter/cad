@@ -14,6 +14,15 @@
 //! the lean is `0.9ε`, under the extrude door's obliquity band whatever
 //! the rounding.
 //!
+//! **A slab at the band's edge is placed after it is built.** The extrude
+//! door reads each cap rim's crease by how far the cap and the wall part,
+//! which here is the wall's height, `Kε`. Extruded anywhere but as built,
+//! the height rounds to either side of the band's edge, and the door
+//! refuses it. At `Interval` the as-built height is an enclosure about
+//! `Kε`, so that slab is `2⁻⁴⁰` of itself taller ([`Row::edge`]): past
+//! the band by more than the enclosure's width, and still far inside the
+//! `1e-8` of itself that a placement's rounding moves it by.
+//!
 //! **What "turned" is, slab by slab** ([`Pose::ExtrudedTurned`],
 //! [`Pose::Turned`]). Past the band at `f64` the slab is extruded in the
 //! turned frame, at every `ε` row. The others are the finished as-built
@@ -61,10 +70,10 @@ enum Height {
 }
 
 impl Height {
-    /// The height in `Kε`.
-    fn in_bands(self) -> f64 {
+    /// The height in `Kε`, the band's edge at `edge`.
+    fn in_bands(self, edge: f64) -> f64 {
         match self {
-            Self::AtTheBand => 1.0,
+            Self::AtTheBand => edge,
             Self::Past(h) => h,
         }
     }
@@ -94,8 +103,12 @@ enum Pose {
     Turned,
     /// Extruded a hundred units out.
     Far,
+    /// The finished as-built slab, moved a hundred units out.
+    MovedFar,
     /// Extruded at non-dyadic coordinates.
     OffGrid,
+    /// The finished as-built slab, moved to non-dyadic coordinates.
+    MovedOffGrid,
     /// The finished as-built slab, mirrored across a generic plane.
     Mirrored,
 }
@@ -112,6 +125,8 @@ enum Reads {
 
 /// What one scalar's row asks and reads.
 struct Row {
+    /// The height of a slab at the band's edge, in `Kε`.
+    edge: f64,
     /// A slab at the band's edge: its placements, each with its verdict at
     /// the default `ε`, as measured. A refusal stands at `Kε` itself, on
     /// the side of it the rounding left it: at `f64`, `6.3e-7·Kε` inside a
@@ -125,11 +140,12 @@ struct Row {
 }
 
 const AT_F64: Row = Row {
+    edge: 1.0 + 1.0 / (1_u64 << 39) as f64,
     at_the_band: [
         (Pose::AsBuilt, Reads::Embedded),
         (Pose::Turned, Reads::BandGap),
-        (Pose::Far, Reads::Sliver),
-        (Pose::OffGrid, Reads::Embedded),
+        (Pose::MovedFar, Reads::Sliver),
+        (Pose::MovedOffGrid, Reads::Embedded),
         (Pose::Mirrored, Reads::BandGap),
     ],
     past_it: [
@@ -145,11 +161,12 @@ const AT_F64: Row = Row {
 /// At `Interval` the enclosures straddle the band's edge in every
 /// placement but as built.
 const AT_INTERVAL: Row = Row {
+    edge: 1.0 + 1.0 / (1_u64 << 28) as f64,
     at_the_band: [
         (Pose::AsBuilt, Reads::Embedded),
         (Pose::Turned, Reads::BandGap),
-        (Pose::Far, Reads::BandGap),
-        (Pose::OffGrid, Reads::BandGap),
+        (Pose::MovedFar, Reads::BandGap),
+        (Pose::MovedOffGrid, Reads::BandGap),
         (Pose::Mirrored, Reads::BandGap),
     ],
     past_it: [
@@ -175,7 +192,7 @@ impl Row {
 /// **A slab in a placement**, at `$t`, an `f64` read into `$t` by `$c`.
 /// `Err` is the extrude door's refusal; any other door's panics.
 macro_rules! placed {
-    ($t:ty, $c:expr, ($f:expr, $height:expr), $pose:expr) => {{
+    ($t:ty, $c:expr, ($f:expr, $height:expr, $edge:expr), $pose:expr) => {{
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness band");
         let c = $c;
@@ -183,16 +200,20 @@ macro_rules! placed {
         let axis = UnitVec3::new(v3(1.0, 2.0, 3.0), "a slab's placement", band).expect("an axis");
         let turn = RigidMotion::<$t>::rotation(axis, c(0.7)).expect("a turn");
         let shift = |v| RigidMotion::<$t>::translation(v).expect("a shift");
+        let far = shift(v3(100.0, -100.0, 100.0));
+        let off_grid = shift(v3(1.0 / 3.0, 0.13, -0.7));
         let pose: Pose = $pose;
         let frame = match pose {
-            Pose::AsBuilt | Pose::Turned | Pose::Mirrored => RigidMotion::identity(),
+            Pose::AsBuilt | Pose::Turned | Pose::MovedFar | Pose::MovedOffGrid | Pose::Mirrored => {
+                RigidMotion::identity()
+            }
             Pose::ExtrudedTurned => turn,
-            Pose::Far => shift(v3(100.0, -100.0, 100.0)),
-            Pose::OffGrid => shift(v3(1.0 / 3.0, 0.13, -0.7)),
+            Pose::Far => far,
+            Pose::OffGrid => off_grid,
         };
         let edge = tol.k() * tol.eps();
         let height: Height = $height;
-        let (w, h) = ($f * edge, height.in_bands() * edge);
+        let (w, h) = ($f * edge, height.in_bands($edge) * edge);
         let profile = Profile::new(
             SketchPlane::from_frame(frame),
             vec![ProfileLoop::polygon([
@@ -207,10 +228,14 @@ macro_rules! placed {
         let along = frame.transform_vec(v3(LEAN * tol.eps(), 0.0, h));
         extrude(&profile, Extrusion::Vector(along), tol).map(|built| -> AtRestBody<$t> {
             let body = topo::test_support::finished("the slab", built.body, tol);
+            let moved = |by| {
+                body.moved_by(&Isometry::Proper(by), tol)
+                    .expect("a motion keeps it finished")
+            };
             match pose {
-                Pose::Turned => body
-                    .moved_by(&Isometry::Proper(turn), tol)
-                    .expect("a turn keeps it finished"),
+                Pose::Turned => moved(turn),
+                Pose::MovedFar => moved(far),
+                Pose::MovedOffGrid => moved(off_grid),
                 Pose::Mirrored => {
                     let through = Point3::new(c(0.1), c(-0.2), c(0.3));
                     let mirror = Reflection::across(through, v3(1.0, 2.0, 3.0), tol);
@@ -277,7 +302,8 @@ struct Slab {
 
 impl Slab {
     fn of(slab: (f64, Height)) -> Self {
-        let body = placed!(f64, |x: f64| x, (slab.0, slab.1), Pose::AsBuilt).expect("it extrudes");
+        let body =
+            placed!(f64, |x: f64| x, (slab.0, slab.1, 1.0), Pose::AsBuilt).expect("it extrudes");
         let links = links!(body);
         let corners = |face: FaceKey| -> Vec<Point3<f64>> {
             body.vertex_points()
@@ -486,7 +512,7 @@ macro_rules! every_pose {
         let mut loose = Vec::new();
         for (slab, faces) in &slabs {
             for pose in row.poses(slab.1) {
-                let body = placed!($t, $c, (slab.0, slab.1), pose)
+                let body = placed!($t, $c, (slab.0, slab.1, row.edge), pose)
                     .unwrap_or_else(|e| panic!("{slab:?} {pose:?} extrudes: {e:?}"));
                 assert_eq!(links!(body), faces.links, "a face keeps its key");
                 got.push(Reading {
@@ -536,7 +562,7 @@ fn a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval() {
 fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
     let slab = SLABS[0];
     let faces = Slab::of(slab);
-    let built = placed!(f64, |x: f64| x, (slab.0, slab.1), Pose::ExtrudedTurned);
+    let built = placed!(f64, |x: f64| x, (slab.0, slab.1, 1.0), Pose::ExtrudedTurned);
     if Tol::witness().eps() == 1e-12 {
         assert!(
             matches!(built, Err(ExtrudeError::ExtrusionEscalated { .. })),

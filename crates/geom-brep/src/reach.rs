@@ -47,7 +47,7 @@ pub trait ReadAbove<T: Real> {
     fn above(&self) -> Option<Lever<T>>;
 }
 
-/// **Reads the narrower face's run across an edge** ([`crate::parting`]):
+/// **Reads the narrower face's run across an edge** ([`mod@crate::parting`]):
 /// how far, off a station, both faces go before one of them ends. Each
 /// length is the lesser of the two faces'.
 pub trait ReadAcross<T: Real> {
@@ -147,7 +147,7 @@ impl<'r, T: Real> ReachBounds<'r, T> {
 
     /// The reach with the narrower face's run across the edge read
     /// through `read`: what an edge's class is metered over
-    /// ([`crate::parting`]). A reach handed none is its own run: a
+    /// ([`mod@crate::parting`]). A reach handed none is its own run, folded: a
     /// fixture's stated scale, or an edge not yet in its faces'
     /// boundaries, whose run is no more than the reach.
     #[must_use]
@@ -183,9 +183,12 @@ impl<'r, T: Real> ReachBounds<'r, T> {
         }
     }
 
-    /// The narrower face's run from below, at every station alike.
+    /// The narrower face's run from below, at every station alike. Where
+    /// none is read the reach stands for it, folded: the reach is the
+    /// farther face's extent, and a face bends away from the section's
+    /// first two orders past its own radius of curvature.
     pub(crate) fn run(self) -> Lever<T> {
-        self.across.map_or(self.points, ReadAcross::run)
+        self.across.map_or(self.below(), ReadAcross::run)
     }
 
     /// The narrower face's run from below at one station

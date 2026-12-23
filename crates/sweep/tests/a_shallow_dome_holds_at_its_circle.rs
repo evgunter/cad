@@ -1,20 +1,22 @@
 //! **A dome meeting its wall at a shallow angle holds along their
 //! circle.** The nearly domed vessel (`shell_operands::nearly_domed_vessel`)
 //! is a cylinder under a sphere a `gap` wider, the two meeting along a
-//! full-turn circle at an angle of about `√(2·gap/r)`: micro-radians at
-//! the gaps below. Its sphere face is seamed, its outer loop closing in
+//! full-turn circle at an angle of about `√(2·gap/r)`: under a
+//! milliradian at the gaps below. Its sphere face is seamed, its outer loop closing in
 //! the chart (`injective::Boundary::closes`), so the face's latitude is
 //! read off its loop's hull though its chart has poles; a sphere cell
 //! wholly below the circle reads none of the face, and the cylinder's
 //! carrier signs the sphere across the circle at any cell size.
 //!
 //! - the vessel and its hollow (the shell's cavity at `t = 0.05`) are
-//!   embedded, every face against every face, at the three gaps of
-//!   `shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root`,
+//!   embedded, every face against every face, at two gaps past the band,
 //!   as built, turned about a generic axis, a hundred units out,
 //!   mirrored across a generic plane, and off the dyadic grid, at `f64`;
 //! - at `Interval` the vessel is, in the same poses and gaps, and its
-//!   hollow is not built (the shell refuses an inward offset), pinned.
+//!   hollow is not built (the shell refuses an inward offset), pinned;
+//! - no shallower vessel is built. The two faces part by the gap at most
+//!   (`sin²/2κ`, with `sin² = 2·gap/ρ` and `κ = 1/ρ`), so at a gap within
+//!   ε the revolve refuses the join its sliver.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -66,6 +68,14 @@ impl Vessel {
     }
 
     fn operand<T: Scalar>(self) -> topo::AtRestBody<T> {
+        sweep::test_support::taken::<T>(
+            self.revolved::<T>().expect("the vessel revolves").body,
+            tol(),
+        )
+        .expect("the vessel is a finished body")
+    }
+
+    fn revolved<T: Scalar>(self) -> Result<sweep::Revolved<T>, sweep::RevolveError> {
         let rho = self.r + self.gap;
         let polar = (self.r / rho).asin();
         let rise = rho * (1.0 - polar.cos());
@@ -87,13 +97,7 @@ impl Vessel {
             origin: Point2::new(0.0, 0.0).map(T::from_f64),
             dir: Vec2::new(0.0, 1.0).map(T::from_f64),
         };
-        sweep::test_support::taken::<T>(
-            revolve(&profile, axis, Revolution::Full, tol())
-                .unwrap()
-                .body,
-            tol(),
-        )
-        .expect("the vessel is a finished body")
+        revolve(&profile, axis, Revolution::Full, tol())
     }
 
     fn hollowed<T: Scalar>(self) -> Result<topo::AtRestBody<T>, topo::ShellError<T>> {
@@ -169,11 +173,32 @@ fn embedding<T: Scalar>(body: &topo::AtRestBody<T>) -> (Embedding, topo::clearan
     (report.verdict, report.receipt)
 }
 
-/// The gaps of `shell_curved_mouth`'s short dome: angles of about 2e-6,
-/// 5e-5 and 3e-4 at `r = 0.5`.
-fn gaps() -> [f64; 3] {
+/// Gaps past the band: angles of about 3e-4 and 9e-4 at `r = 0.5` and
+/// ε 1e-9.
+fn gaps() -> [f64; 2] {
     let eps = tol().eps();
-    [1e-3 * eps, 0.5 * eps, 20.0 * eps]
+    [20.0 * eps, 200.0 * eps]
+}
+
+/// **A vessel whose dome and wall part by less than ε is refused at the
+/// revolve**, at both scalars.
+#[test]
+fn a_dome_no_farther_off_than_the_band_is_refused_its_join() {
+    fn refused<T: Scalar>(gap: f64) -> bool {
+        let vessel = Vessel {
+            r: 0.5,
+            h: 0.6,
+            gap,
+        };
+        matches!(
+            vessel.revolved::<T>(),
+            Err(sweep::RevolveError::SliverJoin { .. })
+        )
+    }
+    for gap in [1e-3 * tol().eps(), 0.5 * tol().eps()] {
+        assert!(refused::<f64>(gap), "f64, gap {gap:e}");
+        assert!(refused::<Interval>(gap), "Interval, gap {gap:e}");
+    }
 }
 
 /// `v` in `pose`, built off the grid in that pose.
@@ -215,30 +240,8 @@ const DISCHARGED: usize = 2_000;
 /// read on the face (the walk splits to the depth floor at the circle,
 /// `Uncertified Departure`), or if the cylinder's carrier does not sign
 /// the sphere across it.
-///
-/// At ε 1e-6 that is the row's claim and not what main builds: since PR
-/// 9445's share-nothing bracket, the hollow at gap 1e-9, as built,
-/// refuses `BandGap` on a bracket that stalls with its lower end in the
-/// band and its upper end at 0.47, and the row is pinned there.
 #[test]
 fn a_shallow_dome_holds_along_its_circle_at_f64() {
-    // Pinned red at 1e-6
-    // (`work/embedwalk/a-shallow-domes-hollow-refuses-bandgap-on-a-stalled-bracket-at-1e-6-since-the-share-nothing-bracket.md`).
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &[1e-6],
-        "the shallow dome's hollow at gap 1e-9",
-        &[
-            "f64 gap 1e-9 as built: its hollow is embedded",
-            "BandGap { predicate: \"self_intersection_gap\", a: FaceKey(2v1), b: FaceKey(5v5), separation: (1.62",
-            ", 0.466",
-        ],
-        a_shallow_dome_holds_along_its_circle_at_f64_row,
-    );
-}
-
-/// The row [`a_shallow_dome_holds_along_its_circle_at_f64`] runs, under its pin.
-fn a_shallow_dome_holds_along_its_circle_at_f64_row() {
     for gap in gaps() {
         let built = Vessel {
             r: 0.5,
