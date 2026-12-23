@@ -830,6 +830,9 @@ impl Real for Interval {
     /// entry's own denominators, so an entry the plain evaluation leaves
     /// unbounded has an unbounded derivative too (over 200 000 boxes
     /// leaning degenerate, none had one without the other).
+    ///
+    /// Kept for a bare `Interval`, which has no expression to read: `Sym`
+    /// has no centered form and squares by the plain formula.
     fn square_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
         let x: [Self; 6] = [w[0], w[1], w[2], u[0], u[1], u[2]];
         if !x.iter().all(|e| e.is_finite_enclosure()) {
