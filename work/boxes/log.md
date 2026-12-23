@@ -682,3 +682,7 @@ Dispatched alongside: `cover-carrier-level-piece`'s single FULL review (PR 6631)
   - `boxes/wall-support`: letter M, tier SINGLE, FULL (a bound that drops a crest the face holds admits a body past the box).
   - `boxes/one-chart-window`: letter H, tier DUAL (some 25 readers take the cover, and a cover too tight is a silent wrong answer).
   - `boxes/axis-key`: letter M, tier SINGLE, FULL. The key is chosen by measurement, not sent to Ev: every candidate axis is sound to read or to drop, so no answer rests on it.
+- 2026-12-23 — **`boxes/wall-support` lands (PR 10001).** (BOXES orchestrator)
+  - The box bounds a face toward a wall by the lesser of its cover's reach and its own support, and `cover::carrier_crests` is the one place a carrier's extremes are named, a spindle's included. A ball or torus a cut leaves, a wedge and a lemon are admitted where they are in the box.
+  - The review (single, FULL) raised no MAJOR. Two mutants that made a bound too small survived the unit's rows; both are now red. The crest near a spindle's axis was dropped within the band's zero on an argument that was wrong; it is now dropped only across the axis, so there is nothing to argue.
+  - Merged over a red `test (kernel)`: no test failed, and the one row over the time bar is BOXFINISH's (noted on its log). `closure` was off (busy mode), so the lane ran the dependents' suites: 6,220 passed.

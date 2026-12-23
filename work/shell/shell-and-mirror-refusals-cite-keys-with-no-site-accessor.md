@@ -28,3 +28,13 @@ exhaustive with no catch-all arm). The evaluator then reads them through
 `eval::site` as it reads a boolean's (`wire_shell` and the mirror's
 door in `eval/wire.rs`), which is evaluator ground (BORDERS, TALLY)
 and a small follow-up once the accessor lands.
+
+## Met again in an exploratory drive (2026-12-23)
+
+What it costs a person (`drive.rs`, main at `0561d22df`): a box shelled with a wall too thick is
+refused with "two faces face each other across 0.03 m of material …", with no
+face lit and no button to the thickness. A fillet too large on the same box
+lights the face it runs out of and offers `radius…`, which puts the keyboard
+in the value, and that one was fixed at the first try. The shell's lengths are
+in metres in a document written in mm
+(`ux/editor-core-refusals-say-metres-and-carry-their-lever-as-prose`).
