@@ -7,7 +7,7 @@ opened: 2026-12-12
 priority: P1
 cost: M
 branch: embedcorner/crosses-trace
-blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs]
+blocked_on: [the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band]
 ---
 
 
@@ -132,3 +132,12 @@ and otherwise halves to the floor. This row's "where its fix lives"
 covers both: the three distances follow each edge from the shared
 vertex to where it leaves the band. The umbrella points here for its
 class 2.
+
+## The re-run this row asks for (2026-12-20, EMBED orchestrator)
+
+PR 8408 landed (`a2e32723fa`). Its successor unit's lane re-ran the three tests with `embedwalk/budget-remeasure-instrument`, f64, on main `b7d49949f8` and on near-run `0989f6cd3b`, which read identically:
+- `a_box_along_the_junction_at_rest`: 352/352 `Embedded`;
+- `a_box_along_the_junction_turned`: 352/352 `Embedded`;
+- `a_box_along_an_inflection_ruling`: 434 `Embedded` and 20 `Uncertified Departure` at `6v1`.
+
+No `Crosses` is left at ε 1e-9 or 1e-12. By the paragraph above, that is this row's close condition; closing it is EMBEDCORNER's call. It still names the rest-of-an-edge unit.

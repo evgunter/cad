@@ -182,6 +182,7 @@ pub(crate) fn walk<R, V, E>(
     match climb(Answering::Any, rays, |ray| match read(ray) {
         Ok(verdict) => Rung::Answers(Ok(verdict)),
         Err(RayFault::Graze | RayFault::Unread) => Rung::Passes,
+        // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — the point-in-solid rays read the next ray past one in band
         Err(RayFault::InBand(e)) => Rung::InBand(e),
         Err(RayFault::Blocked(e)) => Rung::Blocked(e),
         Err(RayFault::Fatal(e)) => Rung::Aborts(Err(e)),

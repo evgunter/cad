@@ -801,7 +801,7 @@ pub(crate) struct EdgeInputs {
     /// pcurve schedule).
     pub(crate) chord_params: Vec<f64>,
     /// The half-edge's stored pcurve, if any (the chart lane's).
-    pub(crate) pcurve: Option<Pcurve<f64>>,
+    pub(crate) pcurve: Option<geom_brep::LiftedImage<f64>>,
 }
 
 /// Everything a face's lane reads — the memo key, as a value. The
@@ -874,11 +874,11 @@ impl FaceInputs {
         // stored row in the new gauge, so it is not a function of the
         // ring's own lift bit for bit, and the key folds the image the lane
         // reads. The other lanes read no image, so there is none.
-        let mut lifted: HashMap<topo::HalfEdgeKey, Pcurve<f64>> = domain
+        let mut lifted: HashMap<topo::HalfEdgeKey, geom_brep::LiftedImage<f64>> = domain
             .map(|lift| {
                 crate::trimmed::every_loop(lift)
                     .flat_map(|l| l.rows().iter())
-                    .map(|row| (row.half_edge, row.pcurve.clone()))
+                    .map(|row| (row.half_edge, row.image.clone()))
                     .collect()
             })
             .unwrap_or_default();
@@ -1021,9 +1021,15 @@ impl FaceInputs {
                         }
                         match &e.pcurve {
                             None => w.u8(0),
-                            Some(p) => {
+                            Some(geom_brep::LiftedImage::Placed(p)) => {
                                 w.u8(1);
                                 w.pcurve(p);
+                            }
+                            Some(geom_brep::LiftedImage::Beside { stored, by }) => {
+                                w.u8(2);
+                                w.pcurve(stored);
+                                w.f64(by.x);
+                                w.f64(by.y);
                             }
                         }
                     }
@@ -1287,9 +1293,11 @@ impl KeyWriter {
                     self.channel(channel);
                 }
             }
-            Pcurve::Fitted(c) => {
+            Pcurve::Fitted(_) => {
                 self.u8(1);
-                self.nurbs2(c);
+                if let Some(c) = p.net() {
+                    self.nurbs2(c);
+                }
             }
             Pcurve::General(c) => {
                 self.u8(2);
@@ -1450,6 +1458,10 @@ impl KeyWriter {
                         self.f64(pole.at());
                     }
                 }
+                // The ends a net on a cone reads on the apex: its azimuth
+                // there is the end span's reduced radial's.
+                let apex = image.apex();
+                self.u8(u8::from(apex.start) | (u8::from(apex.end) << 1));
             }
         }
     }
@@ -1481,11 +1493,11 @@ mod tests {
             ids: ids.to_vec(),
             positions: ids.iter().map(|&i| p(f64::from(i))).collect(),
             chord_params: vec![0.0, 0.5, 1.0],
-            pcurve: Some(Pcurve::IsoLine {
+            pcurve: Some(geom_brep::LiftedImage::Placed(Pcurve::IsoLine {
                 line: geom_brep::ChartLine::column(seed),
                 at0: 0.0,
                 rate: 1.0,
-            }),
+            })),
         }
     }
 
@@ -1709,11 +1721,11 @@ mod tests {
         (
             "a pcurve",
             |f| {
-                f.loops[0][1].pcurve = Some(Pcurve::IsoLine {
+                f.loops[0][1].pcurve = Some(geom_brep::LiftedImage::Placed(Pcurve::IsoLine {
                     line: geom_brep::ChartLine::column(3.0),
                     at0: 0.0,
                     rate: 1.0,
-                })
+                }))
             },
             [false, true],
         ),
@@ -1971,6 +1983,78 @@ mod tests {
             w.0
         };
         assert_ne!(key(&leaving), key(&arriving), "the key reads the pole end");
+    }
+
+    /// **The key reads a projected image's apex ends.** A net of two spans
+    /// on a cone leaving its apex, imaged with its start stated on the apex and
+    /// with both ends stated: one carrier, one partition and one deck, the
+    /// images differing only in the ends they read on the apex (the second
+    /// reads its last span's azimuth off that span's reduced radial). The
+    /// key tells them apart (red if the key drops the apex ends). The row
+    /// pins the key only: the second image's end is not on the apex (the
+    /// carrier ends at `(2k·sin α, 2k·sin α, 2cos α)`), a statement no mint
+    /// makes, since the image derives only where every end on the apex is
+    /// stated, so no pair of one carrier differing only in its apex ends
+    /// has both ends real.
+    #[test]
+    fn the_key_reads_a_projected_images_apex_ends() {
+        let (s, c) = 0.5_f64.atan().sin_cos();
+        let k = core::f64::consts::FRAC_1_SQRT_2;
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap(),
+            // `t·((1 − t²)·sin α, 2t·sin α, (1 + t²)·cos α)`, its radial
+            // part turned by `−π/4` so every piece reads one branch.
+            vec![
+                Point3::origin(),
+                Point3::new(k * s / 3.0, -k * s / 3.0, c / 3.0),
+                Point3::new(4.0 * k * s / 3.0, 0.0, 2.0 * c / 3.0),
+                Point3::new(2.0 * k * s, 2.0 * k * s, 2.0 * c),
+            ],
+            vec![1.0; 4],
+        )
+        .unwrap()
+        .refine_knots(&[0.5])
+        .unwrap();
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
+        };
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let image = |end| {
+            let ends = geom_brep::SingularEnds { start: true, end };
+            geom_brep::chart_pcurve_over_ends(&carrier, 0.0, 1.0, ends, &cone, band).unwrap()
+        };
+        let (leaving, both) = (image(false), image(true));
+        let stated = |p: &Pcurve<f64>| p.projected().map(|i| i.apex());
+        assert_eq!(
+            stated(&leaving),
+            Some(geom_brep::SingularEnds {
+                start: true,
+                end: false
+            })
+        );
+        assert_eq!(
+            stated(&both),
+            Some(geom_brep::SingularEnds {
+                start: true,
+                end: true
+            })
+        );
+        let (a, b) = (
+            leaving.projected().expect("projected"),
+            both.projected().expect("projected"),
+        );
+        assert_eq!(a.breaks(), b.breaks(), "one partition");
+        assert_eq!(a.azimuth(), b.azimuth(), "one set of branch centres");
+        assert_eq!(a.deck(), b.deck(), "one deck");
+        let key = |p: &Pcurve<f64>| {
+            let mut w = KeyWriter::default();
+            w.pcurve(p);
+            w.0
+        };
+        assert_ne!(key(&leaving), key(&both), "the key reads the apex ends");
     }
 
     /// **The key reads every scalar the surface walk yields.** Each

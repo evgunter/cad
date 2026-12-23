@@ -1774,7 +1774,7 @@ mod crease {
                 .unwrap();
         let upper = geom::Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
-                geom_core::spline::Knots::from(kv).lift(c),
+                geom_core::spline::Knots::from(kv).fixture_at(c),
                 vec![
                     p3(1.0, 0.0),
                     p3(1.0, 1.0),

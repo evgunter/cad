@@ -591,6 +591,12 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             },
         ),
         (
+            "CountOutdated",
+            EditError::CountOutdated {
+                assertion: s(5, "Assertion"),
+            },
+        ),
+        (
             "RebindAppearanceCollision",
             EditError::RebindAppearanceCollision {
                 name: name(),
@@ -713,7 +719,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
         (
             "PinUnchanged",
             EditError::PinUnchanged {
-                node: s(6, "InstantiatePart"),
+                node: s(6, "Instance"),
                 pin: ContentPin::of_bytes(b"bracket v3"),
             },
         ),

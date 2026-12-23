@@ -432,7 +432,7 @@ fn ellipse_differential_interval_lane() {
     .unwrap();
     let oracle = rational_quadratic_arc(&e, 0.3, 2.9);
     // Lift the oracle to Interval (same structure, bracketed data).
-    let oracle_iv: geom::NurbsCurve3<Interval> = oracle.map_scalar(iv);
+    let oracle_iv: geom::NurbsCurve3<Interval> = oracle.fixture_at(iv);
     let center = Point3::new(iv(-0.5), iv(4.0), iv(1.25));
     let axis = Vec3::new(iv(2.0 / 3.0), iv(2.0 / 3.0), iv(1.0 / 3.0));
     let u_ref = Vec3::new(iv(1.0 / 3.0), iv(-2.0 / 3.0), iv(2.0 / 3.0));

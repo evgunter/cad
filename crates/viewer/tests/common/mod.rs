@@ -349,6 +349,16 @@ pub fn gallery_ring_at(tol: Tol) -> String {
 
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 
+/// **The Boolean tool's commit of `spec`**: the op it offers, carrying
+/// the placements its control names
+/// ([`viewer::session::DocSession::combine_offer`]).
+pub fn named(session: &DocSession, spec: viewer::session::BooleanSpec) -> SessionOp {
+    session
+        .combine_offer(&spec)
+        .op
+        .unwrap_or_else(|refusal| panic!("the combine is offered: {refusal}"))
+}
+
 /// **Perform one authoring op and answer the node it made**
 /// (`OpOutcome::made`), holding the session's contract on the rest of
 /// the action: every other edit inserts what the node is made of or
@@ -1238,6 +1248,66 @@ pub fn proposed(
         .proposal(doc, ev, session.tol())
 }
 
+/// **A bundle whose copy would not stand**: `tool`'s plane rest with each
+/// of its flat faces read as a point, which a flat face has none of. The
+/// editor proposes no such bundle, so it is written here.
+///
+/// # Panics
+///
+/// Where `tool`'s one mate is no plane mate of two faces.
+pub fn points_off_flat_faces(
+    session: &DocSession,
+    tool: &viewer::placement::PlacementEditor,
+) -> SessionOp {
+    use pncad::document::pose::PoseDef;
+    use pncad::document::{
+        Constraint, ConstraintKind, Coord, Formula, Operand, TargetAxis, Value, VarKind,
+    };
+    let rest = viewer::placement::PlacementChoice {
+        kind: VarKind::Plane,
+        flip: true,
+        values: Vec::new(),
+    };
+    let rest = proposed(session, tool, rest).expect("the rest proposes");
+    let SessionOp::SetBundle {
+        placement,
+        base,
+        target,
+        constraints,
+    } = rest.op()
+    else {
+        panic!("the editor writes a bundle")
+    };
+    let as_point = |read: &mut Operand| {
+        let Operand::Pose(def) = &*read else {
+            panic!("a face's plane: {read:?}")
+        };
+        let PoseDef::Plane { face } = &**def else {
+            panic!("a face's plane: {def:?}")
+        };
+        *read = Operand::Pose(Box::new(PoseDef::Point { of: face.clone() }));
+    };
+    let mut mate = constraints
+        .iter()
+        .find_map(|c| c.mate().cloned())
+        .expect("the rest's mate");
+    as_point(&mut mate.on.read);
+    as_point(&mut mate.to.read);
+    mate.sensed = None;
+    let spins = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z].map(|axis| {
+        ConstraintKind::Value(Value {
+            coord: Coord::Spin(Some(axis)),
+            by: Formula::literal(0.0, pncad::document::Dimension::Angle).expect("zero radians"),
+        })
+    });
+    SessionOp::SetBundle {
+        placement,
+        base,
+        target,
+        constraints: Constraint::numbered(std::iter::once(ConstraintKind::Mate(mate)).chain(spins)),
+    }
+}
+
 /// **The Place tool opened by a graph pick on `node`**, nothing open
 /// before ([`viewer::placement::PlacementEditor::pick_node`]): the editor,
 /// or what it said instead.
@@ -1499,9 +1569,8 @@ pub fn place_and_edit(
 
 /// **The editor's target set to the space its first live row's `to`
 /// reads, where that is not the target**, as one change of the draft
-/// made with the rest of it ([`viewer::placement::PlacementEditor::set_target`]).
-/// A row that wants the panel's two-step "Into <space>" calls
-/// `PlacementEditor::retarget_into` instead.
+/// made with the rest of it ([`viewer::placement::PlacementEditor::set_target`]),
+/// as the panel's "Into <space>" makes it.
 pub fn into_to_space(session: &DocSession, tool: &mut viewer::placement::PlacementEditor) {
     let (doc, ev) = session.landed_pair().expect("landed");
     let &(_, space) = tool
@@ -1546,7 +1615,7 @@ pub fn product_assemble(session: &DocSession) -> RecipeNodeId {
 /// is open, at the document's end otherwise. A pick on the session's
 /// index then names what the person sees.
 pub fn stand_as_the_tool_does(session: &mut DocSession, tools: &viewer::tools::Tools) {
-    if let Some(stand) = tools.standing(session.display().before()) {
+    if let Some(stand) = tools.standing(session.committed_doc(), session.display().before()) {
         let stood = session.perform(stand);
         assert!(stood.refusal.is_none(), "{:?}", stood.refusal);
     }

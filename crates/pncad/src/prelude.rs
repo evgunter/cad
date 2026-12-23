@@ -186,7 +186,7 @@ pub use quantity::{
 // FIXTURE door behind that crate's `test-support` feature — absent from
 // every shipped build, so there is nothing here to decline. Loops are
 // authored through the lattice below, and a table that already exists
-// crosses scalars through `ProfileLoop::map_scalar`.
+// crosses scalars through `ProfileLoop`'s walk.
 pub use ::profile::{
     ArcSweep, ConstructedLoop, FilletLegShape, Profile, ProfileError, ProfileLoop, SegmentKind,
     SketchPlane, ValidatedLoop, ValidatedProfile, bulge_from_center, bulge_from_via,
@@ -429,11 +429,14 @@ pub use sweep::blend::{
 // `CavityOrigin` are `Revolved::cavities`' element and its key — which
 // pocket, a hole loop or an axis gap, a cavity shell revolves — and
 // `CavityOrigin` is also `RevolveError::VoidInsertion`'s subject, so a
-// caller can match which cavity refused.
+// caller can match which cavity refused. `OneWall` is
+// `Lofted::one_wall_junctions`' reason, why a wall–wall junction is
+// stated on one wall, so a caller reading that record can match it.
 pub use sweep::{
     BandWall, Cavity, CavityOrigin, ExtrudeError, ExtrudeSide, Extruded, Extrusion, LoftError,
-    Lofted, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, SideWall, TubeError,
-    TubeWindow, extrude, loft_body, revolve, sweep_body, tube_along_arc, tube_along_arc_hollow,
+    Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, SideWall,
+    TubeError, TubeWindow, extrude, loft_body, revolve, sweep_body, tube_along_arc,
+    tube_along_arc_hollow,
 };
 
 // --- 4. Bodies and Booleans -----------------------------------

@@ -1215,6 +1215,33 @@ pub enum Carrier {
     Curve(geom::CurveKind),
 }
 
+impl Carrier {
+    /// **Whether a pose of `kind` is read off an entity on this
+    /// carrier**: a plane off a planar face; an axis off a carrier of
+    /// revolution other than a sphere, or off a line's or a centred
+    /// curve's; a point off a carrier with one centre or apex. The one
+    /// table a pose's read refuses by ([`PoseReadFault`]).
+    #[must_use]
+    pub fn has(self, kind: crate::VarKind) -> bool {
+        use crate::VarKind as K;
+        use geom::{CurveKind as C, SurfaceKind as S};
+        match kind {
+            K::Plane => matches!(self, Self::Surface(S::Plane)),
+            K::Axis => matches!(
+                self,
+                Self::Surface(S::Cylinder | S::Cone | S::Torus | S::Spindle)
+                    | Self::Curve(C::Line | C::Circle | C::Ellipse)
+            ),
+            K::Point => matches!(
+                self,
+                Self::Surface(S::Sphere | S::Torus | S::Spindle | S::Cone)
+                    | Self::Curve(C::Circle | C::Ellipse)
+            ),
+            _ => false,
+        }
+    }
+}
+
 impl core::fmt::Display for Carrier {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let name = match self {

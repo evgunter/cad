@@ -25,7 +25,7 @@ lower bound. So the range already refuses everything
 `share.is_finite()` refuses, and **no runtime value makes the
 conjunct false while its neighbour is true**.
 
-`docs/prompts/implementer-discipline.md` §2 settles the disposition:
+`docs/prompts/implementer-discipline.md` §8 settles the disposition:
 *"Write assertions a bug could break. Name the runtime value that
 would make one false; where there is none — a predicate over things
 fixed at compile time, or one its neighbours already subsume — it is

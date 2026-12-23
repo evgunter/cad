@@ -1112,16 +1112,17 @@ fn record_islands<T: geom_brep::ScalarLanes>(
     }
     let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
     let side_plane = section_loops::section_frame(plane, side);
-    let nesting = section_loops::nest(body, rings, outlines, side_plane, band).map_err(
-        |fault| match fault {
-            section_loops::NestFault::Torn(key) => {
-                SplitFinishError::Desync(FinishDesync::Unresolved(key))
+    let nesting =
+        section_loops::nest(body, rings, outlines, side_plane, band, None).map_err(|fault| {
+            match fault {
+                section_loops::NestFault::Torn(key) => {
+                    SplitFinishError::Desync(FinishDesync::Unresolved(key))
+                }
+                section_loops::NestFault::Contradiction(island) => {
+                    SplitFinishError::NestingContradiction { hole: island }
+                }
             }
-            section_loops::NestFault::Contradiction(island) => {
-                SplitFinishError::NestingContradiction { hole: island }
-            }
-        },
-    )?;
+        })?;
     for (ring, held) in nesting.regions {
         naming
             .islands
@@ -1404,8 +1405,9 @@ pub enum SplitFinishError {
     SmoothJoinRefuted {
         /// The section-boundary edge.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree, where one reads
-        /// smooth; `None` where every station reads a corner.
+        /// The readings that disagree, where one station reads smooth or
+        /// the contact reader disagrees with them; `None` where every
+        /// station reads a corner.
         mixed: Option<geom_brep::MixedStations>,
     },
     /// A section loop's winding about its chart normal has no sign, so
@@ -1819,8 +1821,11 @@ impl SplitFinishError {
                 ..
             } => write!(
                 f,
-                "along an edge the cut leaves between two faces, {stations}. Recourse: {}",
-                super::SPLIT_COINCIDENCE_RECOURSE
+                "along an edge the cut leaves between two faces, {stations}. {}",
+                stations.ending(
+                    format_args!("Recourse: {}", super::SPLIT_COINCIDENCE_RECOURSE),
+                    geom_core::KERNEL_DEFECT_ENDING,
+                )
             ),
             Self::SmoothJoinRefuted { mixed: None, .. } => write!(
                 f,
@@ -2002,6 +2007,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     red: SplitReduction<T>,
     completed: &[CompletedSection],
     joined: super::join::JoinRows,
+    solids: Option<&super::OperandSolids>,
     tol: Tol,
 ) -> Result<RawSplit<T>, SplitFinishError> {
     // **The phase boundary, asserted.** The reduce and join phases
@@ -2214,11 +2220,20 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         &mut section_side,
         &mut naming,
         red.plane.frame(),
+        solids,
         band,
         tol,
     )?;
     for (slit, side) in slits {
-        nest_slit(&mut body, slit, side, &naming, red.plane.frame(), band, tol)?;
+        nest_slit(
+            &mut body,
+            slit,
+            side,
+            &naming,
+            red.plane.frame(),
+            solids,
+            tol,
+        )?;
     }
 
     // ---- D6 (M3 PR 6a): honest descriptions on the section boundary,
@@ -2331,6 +2346,7 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
     section_side: &mut SecondaryMap<FaceKey, PlaneSide>,
     naming: &mut SplitNaming,
     plane: geom::Frame<T>,
+    solids: Option<&super::OperandSolids>,
     band: geom_core::Band,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
@@ -2349,15 +2365,13 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
             }
         }
         let side_plane = section_loops::section_frame(plane, side);
-        let nesting =
-            section_loops::nest(body, outlines, holes, side_plane, band).map_err(|fault| {
-                match fault {
-                    section_loops::NestFault::Torn(key) => {
-                        SplitFinishError::Desync(FinishDesync::Unresolved(key))
-                    }
-                    section_loops::NestFault::Contradiction((hole, _)) => {
-                        SplitFinishError::NestingContradiction { hole }
-                    }
+        let nesting = section_loops::nest(body, outlines, holes, side_plane, band, solids)
+            .map_err(|fault| match fault {
+                section_loops::NestFault::Torn(key) => {
+                    SplitFinishError::Desync(FinishDesync::Unresolved(key))
+                }
+                section_loops::NestFault::Contradiction((hole, _)) => {
+                    SplitFinishError::NestingContradiction { hole }
                 }
             })?;
         if let Some(&(hole, _)) = nesting.unplaced.first() {
@@ -2449,11 +2463,12 @@ fn ring_into<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// A face's region is its outline less its rings, every hole of the
 /// section among them ([`nest_hole_sections`]). So the holder is the
-/// innermost outline holding the vertex, none of whose rings holds it.
-/// Section loops are disjoint, so one loop
-/// lies inside another exactly when a vertex of it does. A slit lies on
-/// edges its side's material wraps round, so it lies in some section
-/// region, clear of every loop.
+/// innermost outline holding the vertex, none of whose rings holds it,
+/// among the outlines that may hold the slit at all: those of the slit's
+/// own operand solid ([`section_loops::may_hold`]). Those loops are
+/// disjoint, so one lies inside another exactly when a vertex of it
+/// does. A slit lies on edges its side's material wraps round, so it
+/// lies in some region of its own piece's section, clear of every loop.
 ///
 /// # Errors
 ///
@@ -2471,9 +2486,10 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
     side: PlaneSide,
     naming: &SplitNaming,
     plane: geom::Frame<T>,
-    band: geom_core::Band,
+    solids: Option<&super::OperandSolids>,
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
+    let band = geom_core::Band::linear(tol).map_err(SplitFinishError::Band)?;
     let slit_loop = body
         .get_face(slit)
         .ok_or(unresolved(EntityId::Face(slit)))?
@@ -2496,6 +2512,11 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
         let data = body
             .get_face(face)
             .ok_or(unresolved(EntityId::Face(face)))?;
+        if !section_loops::may_hold(body, solids, data.outer, slit_loop).map_err(
+            |section_loops::Torn(key)| SplitFinishError::Desync(FinishDesync::Unresolved(key)),
+        )? {
+            continue;
+        }
         match read(data.outer, q)? {
             LoopContainment::Out => continue,
             LoopContainment::OnBoundary => return unplaced(false),
@@ -2797,6 +2818,9 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             }
             Err(crate::pcurves::SeamUnread::Crease(_)) => {
                 return Err(undescribed(crate::EdgeDescribeFailure::Crease));
+            }
+            Err(crate::pcurves::SeamUnread::SmoothAtAFit) => {
+                return Err(undescribed(crate::EdgeDescribeFailure::SmoothAtAFit));
             }
         }
     }
@@ -4258,9 +4282,10 @@ mod parted_on_the_cut {
             Vec3::new(1.0, 0.0, 0.0),
             tol,
         );
-        let (above, below, mut naming, ..) = super::super::split_direct(&operand, &plane, tol)
-            .unwrap()
-            .into_parts();
+        let (above, below, mut naming, ..) =
+            super::super::split_direct(&operand, &plane, None, tol)
+                .unwrap()
+                .into_parts();
         let body = |p: RawPart<f64>| match p {
             RawPart::Body(b) => b,
             RawPart::Empty => panic!("a brick lies on each side"),

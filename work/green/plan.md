@@ -5,22 +5,21 @@ priority-seam cut across the infra group (`work/green/log.md`).
 
 ## State
 
-No orchestrator holds the track (`status: ready`). The 12-17 sitting
-(opened on Ev's word, with a daily read of the nightly) closed every P0 and
-P1 row on the slate: the eight open at opening (PRs 9519, 9523, 9524) and
-two filed during it, the torus shell's B5 pads (PR 9576, with five sibling
-rows and a follow-up, PR 9583) and the closure red after PR 9545 (PR 9574,
-a PR merged into `embedgate/gate`, not main). Two closure-reporter fixes
-landed: an unfinished run files nothing (PR 9511), and neither does a PR
-merged into another branch (PR 9575). Most moves were explained by a
-deliberate merge and re-blessed; PR 7884 (whole-surface resolution) moved
-eight sweep rows at once.
+No orchestrator holds the track (`status: ready`). The 12-19 sitting
+reopened the track for a P1 that reached main after the 12-18 close (the
+impl census on `Escalation`'s Debug, fixed in PR 9609 with SPLICE's
+enclosure-mints red beside it) and for nine reds the 12-19 nightly showed
+that no row held. All are closed: PRs 9611 (TAIL_TURBINE pinned, ONEROUND
+P2; the revolve washer re-blessed), 9612 (the lens cell pinned, EMBEDCHART
+P2; the fin crown's timeout held by EMBEDCHART's vertex-alone row) and 9615
+(the coaxial seam and the caps at a node re-blessed; the shallow dome
+pinned, EMBEDWALK P2).
 
-The nightly built nothing on 12-17 or 12-18: the shared build lost its
-runner both nights (92 and 83 minutes), so the last eps counts are 12-16's
-(138 failing tests). Three nightly reds no row held are filed P2 at the
-close (the viewer's display budget, `blend_junction_verdict`'s census
-floor, diecomposed's tess-budget finding).
+The nightly's shared build runs under PR 9593's memory cap and kept its
+runner on 12-19, the first full night since 12-16: 126 distinct failing
+tests across the eps legs (122 on 12-16 by the same count). The 1e-6 leg
+still stops at its 105-minute budget. The attribution job names no merge
+when more than 200 commits separate two full nights.
 
 The sitting before it (2026-12-09) closed every P0 and P1 row then open
 (PRs 8793, 8802, 8805, 8845). What a pin of a typed escalation owes:
@@ -28,7 +27,7 @@ its margin and band, not the decision's name alone
 (`crates/sweep/tests/common/escalation.rs`, `in_band_on`); the rows
 still pinned by name are `three-pierce-curvature-pins-read-the-decision-and-not-its-margin`.
 
-**Open at the 12-18 handback:**
+**Open at the 12-19 handback:**
 - **P2 and below only.** The board has them; the nightly-health rows
   (`the-nightly-is-red-on-nineteen-of-twenty-scheduled-runs`, the full
   suite's build budget) are the ones that hide new reds.
@@ -86,8 +85,7 @@ Away-channel tag `(S-TCOST orchestrator)`. Unit names occupy
 `TCOST-<n>`, kernel units `TCOST-K<n>`, build-side units `TCOST-B<n>`.
 The A/B ordinal band **S-TCOST = 1400–1499** is claimed and closed —
 three ordinals drawn (1400–1402) and no more, since the protocol is off
-for this program (§Review); `docs/MODEL-AB-LOG.md`'s banding entry is
-the record.
+for this program (§Review).
 
 ### Charter (Ev, in-chat, 2026-09-02 — in substance)
 
@@ -201,8 +199,7 @@ with high risk of being wrong which deserves a full review"*. So there
 is **one default and one exception**:
 
 - **Default: a style review** (`docs/prompts/reviewer-style-lane.md` by
-  path), plus the unit's own claims to falsify. No arm is drawn, no
-  ordinal is claimed, nothing is recorded in `docs/MODEL-AB-LOG.md`.
+  path), plus the unit's own claims to falsify.
 - **Exception: a full review**, where the unit carries a **high risk of
   being WRONG** — whether a defect could land and go unseen. What raises
   it here: a claim of bit-identical output that only a digest can check,
@@ -215,9 +212,9 @@ is **one default and one exception**:
 The orchestrator names which track a unit gets **in its dispatch**, with
 the reason, so a reviewer knows what standard is being applied to them.
 
-Hosted CI is the only gate. Implementer dispatches point at
-`docs/prompts/implementer-discipline.md` by path; reviewer dispatches
-point at `docs/prompts/reviewer-style-lane.md` by path.
+Implementer dispatches point at `docs/prompts/implementer-discipline.md`
+by path; reviewer dispatches point at
+`docs/prompts/reviewer-style-lane.md` by path.
 
 ### Process
 

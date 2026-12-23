@@ -1265,14 +1265,15 @@ fn box_check(
                 if !Frame::from_affine(drawn_at).is_finite() {
                     return Err(BoxRefusal::NonFinite);
                 }
-                pncad::topo::session_box_at(framed.body(), &rigid_of(&drawn_at), tol).map_err(
-                    |refused| match refused {
+                framed
+                    .holding()
+                    .asked_at(&rigid_of(&drawn_at), tol)
+                    .map_err(|refused| match refused {
                         pncad::topo::MoveError::NotFinished(findings) => BoxRefusal::Past(findings),
                         map @ pncad::topo::MoveError::Map(_) => {
                             BoxRefusal::Unmovable(map.under_a_motion())
                         }
-                    },
-                )?;
+                    })?;
             }
         }
     }
@@ -1911,13 +1912,13 @@ pub struct DisplayState {
     toggled: Toggled,
     /// The spaces the author hid.
     hidden_spaces: BTreeSet<VarId>,
-    /// **The node the picture stands before**, if any
-    /// ([`DisplayState::set_before`]): drawn and picked as
-    /// [`crate::world::Picture::before`] it — the bodies that node and
-    /// its readers took over shown, and their own drawings hidden —
-    /// while the re-pick tool is open on one of its reads. Not the
-    /// author's toggles, which it neither reads nor writes.
-    before: Option<RecipeNodeId>,
+    /// **The nodes the picture stands before**, none at the document's
+    /// end ([`DisplayState::set_before`]): drawn and picked as
+    /// [`crate::world::Picture::before`] them — the bodies they and
+    /// their readers took over shown, and their own drawings hidden —
+    /// while a tool is open that asks it ([`crate::tools::Tools::standing`]).
+    /// Not the author's toggles, which it neither reads nor writes.
+    before: BTreeSet<RecipeNodeId>,
     /// The committed free-move frames, keyed by the picture each was
     /// drawn for (DI5).
     moves: BTreeMap<FrameKey, Moved>,
@@ -1970,15 +1971,15 @@ impl DisplayState {
         shown_of(&self.toggled)
     }
 
-    /// **The node the picture stands before**, if any
+    /// **The nodes the picture stands before**
     /// ([`DisplayState::set_before`]).
-    pub fn before(&self) -> Option<RecipeNodeId> {
-        self.before
+    pub fn before(&self) -> &BTreeSet<RecipeNodeId> {
+        &self.before
     }
 
-    /// **Stand the picture before `node`, or again at the document's
-    /// end** (`None`): the picture drawn and picked is then
-    /// [`crate::world::Picture::before`] `node`, the toggles' shows and
+    /// **Stand the picture before each of `nodes`, or again at the
+    /// document's end** (none): the picture drawn and picked is then
+    /// [`crate::world::Picture::before`] them, the toggles' shows and
     /// hides kept over it. What the re-pick tool opens on
     /// ([`crate::combine::RepickTool`]), so that a pick on the drawn
     /// picture names only what stands upstream of the node whose read
@@ -1990,18 +1991,16 @@ impl DisplayState {
     pub fn set_before(
         &mut self,
         doc: &Doc<ProfileProgram>,
-        node: Option<RecipeNodeId>,
+        nodes: BTreeSet<RecipeNodeId>,
     ) -> Result<(), DisplayFault> {
-        if let Some(node) = node
-            && doc.node(node).is_none()
-        {
+        if let Some(&node) = nodes.iter().find(|&&node| doc.node(node).is_none()) {
             return Err(AdmissionFault::NoSuchNode {
                 node: doc.spoken(node),
             }
             .into());
         }
-        if self.before != node {
-            self.before = node;
+        if self.before != nodes {
+            self.before = nodes;
             self.revision += 1;
         }
         Ok(())
@@ -2010,20 +2009,18 @@ impl DisplayState {
     /// **How the drawn and picked picture differs from the document's
     /// default**, which the pick index's key carries
     /// ([`crate::pickindex::PictureKey`]): the toggles' shows, and the
-    /// node the picture stands before ([`DisplayState::set_before`]),
+    /// nodes the picture stands before ([`DisplayState::set_before`]),
     /// whose [`crate::world::Picture::before`] — covers and all — is
     /// what [`crate::world::Picture::showing`] then draws.
     pub fn picture_shown(&self) -> Shown {
-        self.shown().standing_before(self.before)
+        self.shown().standing_before(self.before.clone())
     }
 
-    /// The nodes the picture standing before a node leaves undrawn
+    /// The nodes the picture standing before others leaves undrawn
     /// ([`crate::world::at_and_after`]); empty while it stands at the
     /// document's end.
     fn left_out(&self, doc: &Doc<ProfileProgram>) -> BTreeSet<RecipeNodeId> {
-        self.before
-            .map(|node| crate::world::at_and_after(doc, node))
-            .unwrap_or_default()
+        crate::world::at_and_after(doc, &self.before)
     }
 
     /// **Every toggle, over `doc`** ([`Toggles`]): the world first,
@@ -2168,6 +2165,13 @@ impl DisplayState {
             self.moves.remove(&key);
             self.revision += 1;
         }
+    }
+
+    /// Whether any committed frame draws a picture away from where the
+    /// document has it.
+    #[must_use]
+    pub fn holds_frames(&self) -> bool {
+        !self.moves.is_empty()
     }
 
     /// **The committed frames, as a save keeps them** beside the
@@ -2621,12 +2625,13 @@ impl DisplayState {
                 Held::Space(space) => self.hidden_spaces.remove(&space),
             };
         }
-        // A picture standing before a node the document no longer holds
-        // stands at its end again. Not a withdrawal it reports: the
+        // A picture stands before no node the document no longer holds,
+        // and at its end again where that was the last. Not a withdrawal it reports: the
         // re-pick tool that stood it there closes on the same loss and
         // says so ([`crate::combine::RepickEvent::NodeGone`]).
-        if self.before.is_some_and(|node| doc.node(node).is_none()) {
-            self.before = None;
+        let stood = self.before.len();
+        self.before.retain(|&node| doc.node(node).is_some());
+        if self.before.len() != stood {
             self.revision += 1;
         }
         // The fault is CARRIED, not tested: `is_err()` here would
@@ -2726,7 +2731,7 @@ impl DisplayState {
         } = self;
         if !toggled.is_empty()
             || !hidden_spaces.is_empty()
-            || before.is_some()
+            || !before.is_empty()
             || !moves.is_empty()
             || free_move.held().is_some()
         {
@@ -2734,7 +2739,7 @@ impl DisplayState {
         }
         toggled.clear();
         hidden_spaces.clear();
-        *before = None;
+        before.clear();
         moves.clear();
         free_move.discard();
     }

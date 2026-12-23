@@ -164,8 +164,8 @@ impl ArcRow {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         Surface::Nurbs(std::sync::Arc::new(
             NurbsSurface::new(
-                Knots::from(ku).lift(f),
-                Knots::from(kv).lift(f),
+                Knots::from(ku).fixture_at(f),
+                Knots::from(kv).fixture_at(f),
                 control,
                 weights,
             )

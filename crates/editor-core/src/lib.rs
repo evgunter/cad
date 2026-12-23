@@ -114,11 +114,11 @@ pub use checks::at_rest::{
     CarriedFindings, CarriedInterference, CopyRef, FaceSite, InterferenceFinding, Overlap,
     PinnedDoc, Route, RouteHop, Unlocalized,
 };
-pub use checks::quieting::{OpposedPair, Quieting, QuietingRef};
+pub use checks::quieting::{OpposedPair, Quieting, QuietingRef, Recount};
 pub use checks::{
     Advisory, CheckEvidence, CheckFinding, CheckId, CheckKind, CheckRefusal, ChecksConfig,
-    ChecksError, ChecksReport, DoorFindings, DoorJob, FindingSubject, Severity, Subject,
-    enforce_checks, run_checks, run_checks_at_rest_on, run_checks_on, subject_body,
+    ChecksError, ChecksReport, DoorFindings, DoorJob, FindingSubject, PiecesAnswer, Severity,
+    Subject, enforce_checks, run_checks, run_checks_at_rest_on, run_checks_on, subject_body,
 };
 pub use coincide::{
     CitedInput, NamedCell, NamedCoincidence, Proof, Residual, RowOrigin, Rung, Unreplayed,
@@ -130,9 +130,9 @@ pub use doc::{
     OperandRead, ReadIndex, Unused, VarName,
 };
 pub use drive::{
-    BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, DriveConfig, DriveRefusal,
-    FlipEvidence, LeafResults, MeasureAccounting, MemoDial, ParamBoxVerdict, ReasonClass, Receipt,
-    RefusalReason, RefusedLeaf, StructureFlip, Turn, Unsettled, drive,
+    BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, Deciding, DriveConfig,
+    DriveRefusal, FlipEvidence, LeafResults, MeasureAccounting, MemoDial, ParamBoxVerdict,
+    ReasonClass, Receipt, RefusalReason, RefusedLeaf, StructureFlip, Turn, Unsettled, drive,
 };
 pub use edit::{
     Applied, BoundShapeFault, CarryForwardDoor, DEFINITION_NODE_BOUND, DocEdit, DrawnOnFace,
@@ -157,7 +157,8 @@ pub use eval::{
     failure_notation, traced_faces,
 };
 pub use eval::{
-    BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
+    BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, ReadEvaluation, RecordMispairing,
+    evaluate_reads, evaluate_recorded,
 };
 pub use refusal::Refusal;
 pub use sentence::{
@@ -198,18 +199,19 @@ pub use measure::{
 pub use meta::{MetaError, MetaInt, MetaValue, MetaVersionError, from_value, to_value};
 pub use mint::{Mint, MintId, Minted};
 pub use names::{
-    CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal, CrossingSensesShape,
-    CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName, EntityKey, EntityKind,
-    EntityNamed, EntityRef, Entry, FaceName, FragmentGroups, GeomPred, InterrogateError, JoinShape,
-    KindMismatch, LeafRole, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable,
-    NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole, PieceRun, ProfileEdgeRef,
-    ProfileVertexRef, Qualifier, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
-    SEL_PLANE_DISTANCE, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat,
-    SegTag, SelectRefusal, Selector, Sense, ShortTie, Side, SplitHalf, StableName, SurfaceKindSet,
-    TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute,
-    band, band_rim, carried, denotation, edge_carrier_kind, edge_frame, face_carrier_kind,
-    face_frame, family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body,
-    role_leaf, select, select_member, select_where, select_where_member, vertex_position,
+    BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
+    CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
+    EntityKey, EntityKind, EntityNamed, EntityRef, Entry, FaceName, FragmentGroups, GeomPred,
+    InterrogateError, JoinShape, KindMismatch, LeafRole, MemberAt, MeridianEnd, NameOrigin,
+    NamePat, NameRef, NameTable, NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole,
+    PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimShare, RimSupport, RolePath, RoleSeg,
+    RunLine, SEL_PLANE_DISTANCE, SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle,
+    SegPat, SegTag, SelectRefusal, Selector, Sense, ShortTie, Side, SplitHalf, StableName,
+    SurfaceKindSet, TagPat, UnionNameShape, WayShape, all_bodies, all_edges, all_faces,
+    all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
+    edge_carrier_kind, edge_frame, entity_pose, face_carrier_kind, face_frame, family_entity,
+    leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf, select,
+    select_member, select_where, select_where_member, vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,

@@ -952,7 +952,7 @@ pub(crate) trait Course<T: Decide>: Placing<T> {
 /// it (`open`): a cone's apex, where every generator meets and nothing
 /// carries a side across, so a meeting there is no crossing of the leg.
 /// A corner is closed: the path turns there.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, geom_core::MapScalar)]
 pub(crate) struct End<T: geom_core::Real> {
     pub(crate) place: T,
     pub(crate) row: &'static str,
@@ -968,15 +968,15 @@ pub(crate) struct Leg<T: geom_core::Real, C> {
 }
 
 impl<T: Decide, C: Course<T>> Leg<T, C> {
-    /// The leg on the value channel ([`Course::values`]).
+    /// The leg on the value channel: its course by [`Course::values`]
+    /// (a second type parameter, which the projection's derive refuses),
+    /// its end by its projection.
     pub(crate) fn values(&self) -> Leg<T::Value, Places<T::Value>> {
         Leg {
             course: self.course.values(),
-            end: self.end.map(|end| End {
-                place: end.place.without_tangent(),
-                row: end.row,
-                open: end.open,
-            }),
+            end: self
+                .end
+                .map(|end| geom_core::scalar_map::MapScalar::projected(&end)),
         }
     }
 }
@@ -1668,8 +1668,21 @@ macro_rules! fixture_turns {
 fixture_turns!(fixture_turn: f64, fixture_turn_interval: geom_core::Interval);
 
 /// `edge`, a circle arc, carried on the rational quadratic that is
-/// exactly that arc: one segment per quarter turn or less, run the
-/// arc's way over `[0, 1]`.
+/// exactly that arc ([`fixture_spline_of_conic`]).
+#[cfg(test)]
+pub(crate) fn fixture_spline_of_arc(edge: &RegionEdge<f64>) -> RegionEdge<f64> {
+    RegionEdge {
+        carrier: fixture_spline_of_conic(&edge.carrier, (edge.t0, edge.t1)),
+        t0: 0.0,
+        t1: 1.0,
+        turn: None,
+        ..edge.clone()
+    }
+}
+
+/// **The rational quadratic that is exactly a circle's or an ellipse's arc
+/// over `(t0, t1)`**: one segment per quarter turn or less, run the arc's
+/// way over `[0, 1]`.
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -1677,35 +1690,32 @@ fixture_turns!(fixture_turn: f64, fixture_turn_interval: geom_core::Interval);
     clippy::cast_sign_loss,
     clippy::cast_precision_loss
 )]
-pub(crate) fn fixture_spline_of_arc(edge: &RegionEdge<f64>) -> RegionEdge<f64> {
-    let Some(frame) = edge.carrier.frame() else {
-        unreachable!("a fixture arc is a circle")
+pub(crate) fn fixture_spline_of_conic(
+    conic: &geom::Curve3<f64>,
+    (t0, t1): (f64, f64),
+) -> geom::Curve3<f64> {
+    let Some(frame) = conic.frame() else {
+        unreachable!("a fixture arc is a conic's")
     };
     let centre = frame.origin();
-    let sweep = edge.t1 - edge.t0;
+    let sweep = t1 - t0;
     let segments = (sweep / core::f64::consts::FRAC_PI_2).ceil().max(1.0);
     let half = sweep / segments / 2.0;
-    let (mut control, mut weights) = (vec![edge.at(edge.t0)], vec![1.0]);
+    let (mut control, mut weights) = (vec![conic.eval(t0)], vec![1.0]);
     let mut knots = vec![0.0; 3];
     for k in 0..segments as usize {
         let k = k as f64;
-        let middle = edge.at(edge.t0 + (2.0 * k + 1.0) * half);
+        let middle = conic.eval(t0 + (2.0 * k + 1.0) * half);
         control.push(centre + (middle - centre) / half.cos());
         weights.push(half.cos());
-        control.push(edge.at(edge.t0 + (2.0 * k + 2.0) * half));
+        control.push(conic.eval(t0 + (2.0 * k + 2.0) * half));
         weights.push(1.0);
         knots.extend([(k + 1.0) / segments; 2]);
     }
     knots.push(1.0);
     let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
     let spline = geom::NurbsCurve3::new(knots, control, weights).unwrap();
-    RegionEdge {
-        carrier: geom::Curve3::Nurbs(std::sync::Arc::new(spline)),
-        t0: 0.0,
-        t1: 1.0,
-        turn: None,
-        ..edge.clone()
-    }
+    geom::Curve3::Nurbs(std::sync::Arc::new(spline))
 }
 
 /// **A door's answer as a frame pin compares it**: the answer itself,

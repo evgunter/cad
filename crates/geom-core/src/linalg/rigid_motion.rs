@@ -193,7 +193,7 @@
 //! minted frame's entries. So no chain of products drifts. It is a
 //! property of construction and nothing reads it: a frame is read as the
 //! rotation it holds, its stored axes at `f64` and the enclosure of their
-//! polar factor at `Interval` ([`RigidMotion::map_scalar`]). `mint_rows`
+//! polar factor at `Interval` (`RigidMotion`'s walk). `mint_rows`
 //! holds each mint to it (`MINT_UNITS`) against the exact distance
 //! (`crate::test_support::polar_distance`).
 //!
@@ -211,7 +211,7 @@
 //! **Two reads take a frame out of the lane that holds it**:
 //!
 //! - **its point value**, down to `f64` ([`RigidMotion::point_value`]);
-//! - **its enclosure, to `Interval`** ([`RigidMotion::map_scalar`]):
+//! - **its enclosure, to `Interval`** (`RigidMotion`'s walk):
 //!   from `Interval` the frame itself;
 //!   from `Dual` or `Sym` over an enclosure each component's bracket,
 //!   the claim the frame's value channel already makes; and from `f64`
@@ -225,17 +225,17 @@
 //! scalar's lane.** A frame at a scalar that carries derivatives or
 //! forms holds the rotation in those channels, and no read of another
 //! lane's frame supplies them; a computation there
-//! mints its frames there. `map_scalar` across witness kinds into any
+//! mints its frames there. a walk across witness kinds into any
 //! target but `Interval` is a kernel defect: it fails a debug
 //! assertion, and a release build answers the frame poisoned. Within
-//! one kind `map_scalar` carries the entries as they are, the same
+//! one kind a walk carries the entries as they are, the same
 //! claim at another spelling of the scalar.
 //!
 //! **The polar read's poison arm is unreachable from a stored frame.**
 //! It answers poison where `η` is not below ½ or the determinant is not
 //! certified positive, and every mint stores a rotation within its
 //! rounding, so a whole frame stored at `f64` never reaches it; a frame
-//! that does was built off the mints, and `map_scalar` fails a debug
+//! that does was built off the mints, and a walk fails a debug
 //! assertion on it (`a_reflected_frame_lifted_to_an_enclosure_poisons`).
 //!
 //! A skin's carry, over a path that is a constant of the model, chooses
@@ -291,6 +291,7 @@
 //! one home, [`frame`](super::frame)'s module docs; nothing is
 //! restated here.
 
+use crate::decision::Names;
 use crate::linalg::{
     Affine3, Angle, Mat3, Point3, Turns, UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3,
 };
@@ -459,17 +460,17 @@ pub enum RigidMotionError {
     /// [`RigidMotion::check_rigid`] decided a rigidity margin NON-zero:
     /// the map scales an axis, shears, or mirrors at tolerance.
     NotRigid {
-        /// The named predicate that refused ([`not_rigid_reading`]
+        /// The rigidity margin that refused ([`not_rigid_reading`]
         /// puts it in words).
-        check: &'static str,
+        check: RigidCheck,
     },
     /// [`RigidMotion::check_rigid`] could not decide a rigidity margin:
     /// its enclosure straddles the band, or it is poison. A
     /// maybe-rigid map is not admitted, and the refusal says it is
     /// undecided rather than that the map is not rigid.
     Undecided {
-        /// The named predicate that could not be decided.
-        check: &'static str,
+        /// The rigidity margin that could not be decided.
+        check: RigidCheck,
         /// The decision's own diagnostic, unaltered.
         source: Indeterminate,
     },
@@ -505,7 +506,7 @@ impl core::fmt::Display for RigidMotionError {
             Self::NotRigid { check } => write!(
                 f,
                 "the map is not rigid within its rounding: {}. Recourse: {RIGID_RECOURSE}",
-                not_rigid_reading(check)
+                not_rigid_reading(*check)
             ),
             // Only the suites' door decides a margin at a band, so only it
             // can leave one undecided; the `f64` door decides nothing.
@@ -513,7 +514,7 @@ impl core::fmt::Display for RigidMotionError {
                 .undecided(
                     format_args!(
                         "whether the map is rigid (perhaps {})",
-                        not_rigid_reading(check)
+                        not_rigid_reading(*check)
                     ),
                     source.lever_ending(RIGID_RECOURSE),
                 )
@@ -531,28 +532,36 @@ impl std::error::Error for RigidMotionError {}
 /// check is reached only by columns within their rounding of
 /// orthonormal.
 #[must_use]
-pub fn not_rigid_reading(check: &str) -> &'static str {
+pub fn not_rigid_reading(check: RigidCheck) -> &'static str {
     match check {
-        "transform_rigid_col01_orth"
-        | "transform_rigid_col12_orth"
-        | "transform_rigid_col02_orth" => "it shears",
-        "transform_rigid_det_plus_one" => "it mirrors",
-        _ => "it scales an axis",
+        RigidCheck::Col01Orth | RigidCheck::Col12Orth | RigidCheck::Col02Orth => "it shears",
+        RigidCheck::DetPlusOne => "it mirrors",
+        RigidCheck::Col0Unit | RigidCheck::Col1Unit | RigidCheck::Col2Unit => "it scales an axis",
     }
 }
 
-/// The seven rigidity margins' K rows, in [`RigidMotion::check_rigid`]'s
-/// order. They reach the funnel through a loop variable, so each is a
-/// `const` geom-core's roster declares a carrier, which is where the
-/// census reads it. A row added here is a roster change
-/// (`docs/K-REPORT.md`, "The inventory method, restated").
-const COL0_UNIT: &str = "transform_rigid_col0_unit";
-const COL1_UNIT: &str = "transform_rigid_col1_unit";
-const COL2_UNIT: &str = "transform_rigid_col2_unit";
-const COL01_ORTH: &str = "transform_rigid_col01_orth";
-const COL12_ORTH: &str = "transform_rigid_col12_orth";
-const COL02_ORTH: &str = "transform_rigid_col02_orth";
-const DET_PLUS_ONE: &str = "transform_rigid_det_plus_one";
+crate::decisions! {
+    /// **The seven rigidity margins**, in [`RigidMotion::check_rigid`]'s
+    /// order: what a rigidity refusal names ([`RigidMotionError`]'s
+    /// `check`), and the row each margin is decided under where a suite's
+    /// door decides one at a band.
+    pub enum RigidCheck {
+        /// The first column's squared length less one.
+        Col0Unit,
+        /// The second column's squared length less one.
+        Col1Unit,
+        /// The third column's squared length less one.
+        Col2Unit,
+        /// The first two columns' dot product.
+        Col01Orth,
+        /// The last two columns' dot product.
+        Col12Orth,
+        /// The first and third columns' dot product.
+        Col02Orth,
+        /// The determinant less one.
+        DetPlusOne,
+    }
+}
 
 /// The linear part's finiteness, asked of each entry as the mints ask
 /// it ([`Real::is_bounded`]).
@@ -570,19 +579,23 @@ fn finite_linear<T: Real>(map: &Affine3<T>) -> Result<(), RigidMotionError> {
 /// worst margin of an honest rotation is 0.47 of it at `f64` (2000
 /// Rodrigues rotations), 0.56 for the same rotations entered at `Interval`
 /// as points, and 0.81 for products of three: each within, with room.
-fn charged_margins<T: Real>(map: &Affine3<T>) -> [(&'static str, crate::Rounded<T>); 7] {
+fn charged_margins<T: Real>(map: &Affine3<T>) -> [(RigidCheck, crate::Rounded<T>); 7] {
     let l = &map.linear;
     let one = T::one();
     let (n0, n1, n2) = (l.c0.dot(l.c0), l.c1.dot(l.c1), l.c2.dot(l.c2));
     let mean = (n0 + n1 + n2) / T::from_f64(3.0);
     [
-        (COL0_UNIT, n0 - one, n0 + one),
-        (COL1_UNIT, n1 - one, n1 + one),
-        (COL2_UNIT, n2 - one, n2 + one),
-        (COL01_ORTH, l.c0.dot(l.c1), n0 + n1),
-        (COL12_ORTH, l.c1.dot(l.c2), n1 + n2),
-        (COL02_ORTH, l.c0.dot(l.c2), n0 + n2),
-        (DET_PLUS_ONE, l.determinant() - one, mean.powi(3) + one),
+        (RigidCheck::Col0Unit, n0 - one, n0 + one),
+        (RigidCheck::Col1Unit, n1 - one, n1 + one),
+        (RigidCheck::Col2Unit, n2 - one, n2 + one),
+        (RigidCheck::Col01Orth, l.c0.dot(l.c1), n0 + n1),
+        (RigidCheck::Col12Orth, l.c1.dot(l.c2), n1 + n2),
+        (RigidCheck::Col02Orth, l.c0.dot(l.c2), n0 + n2),
+        (
+            RigidCheck::DetPlusOne,
+            l.determinant() - one,
+            mean.powi(3) + one,
+        ),
     ]
     .map(|(check, defect, terms)| {
         (
@@ -1307,7 +1320,7 @@ impl<T: Real> RigidMotion<T> {
     /// ([`Real::stated_point`]), the frame they state does not vary over
     /// the box, so it is minted at `f64` (this squaring there) and read
     /// into the scalar by its enclosure, the polar factor of the `f64`
-    /// frame ([`RigidMotion::map_scalar`], the read a stored frame takes),
+    /// frame (`RigidMotion`'s walk, the read a stored frame takes),
     /// `origin` kept as given. Directions that are not points (a bracket,
     /// a value over the box) are a claim about the reals they enclose and
     /// are squared at the scalar, as above: where the scalar offers it
@@ -1361,7 +1374,7 @@ impl<T: Real> RigidMotion<T> {
         //   squared_as_stated: a frame stated by certified points is a choice (DESIGN [scalars]),
         //   minted at f64 and read into the scalar by its polar enclosure, the read a stored frame
         //   takes
-        Some(minted.map_scalar(T::from_f64))
+        Some(minted.walk_by(T::from_f64))
     }
 
     /// **[`RigidMotion::squared`] about a unit axis the caller holds**:
@@ -1665,7 +1678,7 @@ impl<T: Real> RigidMotion<T> {
         let along = Vec3::new(c.x, c.y, T::zero());
         // `0 − y`, not `UnitVec2::quarter_turn`'s `−y`: the turned `v` is
         // the placed left normal bit for bit, signed zero included, as
-        // the sweep spells a sketch normal (`swept::sketch_right_vector`).
+        // a difference of two placed points would.
         let left = Vec3::new(T::zero() - c.y, c.x, T::zero());
         Self::measured_frame(
             self.origin,
@@ -1744,6 +1757,16 @@ impl<T: Real> RigidMotion<T> {
         (off(on_w / lever), off(on_u / lever))
     }
 
+    /// **A test's fixture motion built at `U`**, every entry through
+    /// `f`, by the walk [`MapScalar`](crate::scalar_map::MapScalar) takes:
+    /// test builds only. Between scalars of one witness kind it carries
+    /// what `f` answers, a mirror included, so no door takes it.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(self, f: impl Fn(T) -> U) -> RigidMotion<U> {
+        self.walk_by(f)
+    }
+
     /// **This frame at another scalar**, one of the two reads the module
     /// docs' "Crossing scalars" names. `f` is a lift: it reads each
     /// entry's value at the target scalar (an embedding such as
@@ -1766,7 +1789,7 @@ impl<T: Real> RigidMotion<T> {
     /// The kind is a property of the two types, so which branch runs is
     /// fixed at compile time and reads no value.
     #[must_use]
-    pub fn map_scalar<U: Real>(self, f: impl Fn(T) -> U) -> RigidMotion<U> {
+    pub(crate) fn walk_by<U: Real>(self, f: impl Fn(T) -> U) -> RigidMotion<U> {
         let origin = self.origin.map(&f);
         if T::WITNESS == U::WITNESS {
             let carry = |d: UnitVec3<T>| UnitVec3::by_construction(d.get().map(&f));
@@ -1994,7 +2017,7 @@ impl<T: Decide> RigidMotion<T> {
     ///
     /// [`UnitVec3Error`] for the first axis whose length the band cannot
     /// decide.
-    pub fn renormalized(self, site: &'static str, band: Band) -> Result<Self, UnitVec3Error> {
+    pub fn renormalized(self, site: impl Names, band: Band) -> Result<Self, UnitVec3Error> {
         Ok(Self {
             origin: self.origin,
             u: UnitVec3::new(self.u.get(), site, band)?,
@@ -2029,7 +2052,12 @@ impl<T: Decide> RigidMotion<T> {
                     Ok(Sign::Positive | Sign::Negative) => {
                         return Err(RigidMotionError::NotRigid { check });
                     }
-                    Err(source) => return Err(RigidMotionError::Undecided { check, source }),
+                    Err(source) => {
+                        return Err(RigidMotionError::Undecided {
+                            check,
+                            source: source.erased(),
+                        });
+                    }
                 }
             }
         }
@@ -2070,7 +2098,7 @@ impl<T: Decide> RigidMotion<T> {
         origin: Point3<T>,
         u_raw: Vec3<T>,
         v_raw: Vec3<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
         let u = UnitVec3::new(u_raw, site, band).map_err(|error| OrthonormalizeError {
@@ -2092,7 +2120,7 @@ impl<T: Decide> RigidMotion<T> {
     fn residual(
         kept: UnitVec3<T>,
         raw: Vec3<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<UnitVec3<T>, OrthonormalizeError> {
         UnitVec3::new(square_part(kept.get(), raw), site, band).map_err(|error| {
@@ -2122,7 +2150,7 @@ impl<T: Decide> RigidMotion<T> {
         origin: Point3<T>,
         aim: UnitVec3<T>,
         perp_raw: Vec3<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
         let u = UnitVec3::new(perp_raw, site, band).map_err(|error| OrthonormalizeError {
@@ -2176,7 +2204,7 @@ impl<T: Decide> RigidMotion<T> {
         origin: Point3<T>,
         aim: UnitVec3<T>,
         reference: Vec3<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
         Self::residual(aim, reference, site, band)?;
@@ -2218,7 +2246,7 @@ impl<T: Decide> RigidMotion<T> {
         origin: Point3<T>,
         axis_raw: Vec3<T>,
         reference: Vec3<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
         let aim = UnitVec3::new(axis_raw, site, band).map_err(|error| OrthonormalizeError {
@@ -2274,7 +2302,7 @@ impl<T: Decide> RigidMotion<T> {
     ///   `|h| = √(2(1 + a·b))`, levered over `arm`, decided positive
     ///   against `band` (`Kε`). It refuses where the turn's answer is
     ///   within the band of having none.
-    /// - **the conditioning** (`least_turn_conditioning`): the turn's
+    /// - **the conditioning** ([`LeastTurn::Conditioning`]): the turn's
     ///   lever on its own two directions, `2·arm/|h|` (how far a point at
     ///   `arm` moves per unit of rounding in `a` or `b`), at most the
     ///   run's rounding reach ([`Tol::rounding_reach`], the one
@@ -2305,7 +2333,7 @@ impl<T: Decide> RigidMotion<T> {
         b: UnitVec3<T>,
         about: Point3<T>,
         arm: Lever<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
         tol: Tol,
     ) -> Result<Self, TurnError> {
@@ -2343,7 +2371,7 @@ impl<T: Decide> RigidMotion<T> {
         b: UnitVec3<T>,
         about: Point3<T>,
         arm: Lever<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<Self, TurnError> {
         Self::least_turn_minted(a, b, about, arm, site, band, None)
@@ -2353,12 +2381,12 @@ impl<T: Decide> RigidMotion<T> {
     /// [`Self::least_turn_selected`], deciding the conditioning against
     /// `reach` where one is given (the run's, read through
     /// [`Tol::rounding_reach`] by [`Self::least_turn`]).
-    fn least_turn_minted(
+    fn least_turn_minted<N: Names>(
         a: UnitVec3<T>,
         b: UnitVec3<T>,
         about: Point3<T>,
         arm: Lever<T>,
-        site: &'static str,
+        site: N,
         band: Band,
         reach: Option<f64>,
     ) -> Result<Self, TurnError> {
@@ -2382,7 +2410,7 @@ impl<T: Decide> RigidMotion<T> {
         let pole = match crate::k_stats::decide(site, Margin::levered(chord, arm), band) {
             Ok(Sign::Positive) => Ok(()),
             Ok(Sign::Zero | Sign::Negative) => return Err(TurnError::Opposed),
-            Err(source) => Err(source),
+            Err(source) => Err(N::erase(source)),
         };
         let Some(reach_f) = reach else {
             pole.map_err(TurnError::Undecided)?;
@@ -2392,7 +2420,7 @@ impl<T: Decide> RigidMotion<T> {
         //   an f64 reach in the room's T arithmetic
         let room = T::from_computed(reach_f) * chord - two * arm.length();
         let conditioning = crate::k_stats::decide(
-            LEAST_TURN_CONDITIONING,
+            LeastTurn::Conditioning,
             Margin::sign_of(room),
             Band::enclosure_sign(),
         );
@@ -2406,7 +2434,7 @@ impl<T: Decide> RigidMotion<T> {
         }
         pole.map_err(TurnError::Undecided)?;
         if let Err(source) = conditioning {
-            return Err(TurnError::ConditioningUndecided(source));
+            return Err(TurnError::ConditioningUndecided(source.erased()));
         }
         // The spelling, chosen by the pair (W1: by what its width scales
         // with): a choice, not a claim, read off `c`'s midpoint by
@@ -2456,7 +2484,7 @@ impl<T: Decide> RigidMotion<T> {
         self,
         direction: UnitVec3<T>,
         arm: Lever<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
         tol: Tol,
     ) -> Result<Self, TurnError> {
@@ -2521,9 +2549,15 @@ fn least_turn_rodrigues<T: Real>(a: Vec3<T>, b: Vec3<T>) -> Mat3<T> {
     )
 }
 
-/// The decision name of [`RigidMotion::least_turn`]'s conditioning: its
-/// lever against the run's rounding reach.
-pub const LEAST_TURN_CONDITIONING: &str = "least_turn_conditioning";
+crate::decisions! {
+    /// **What [`RigidMotion::least_turn`] decides of its own**, beside the
+    /// pole verdict its caller names.
+    pub enum LeastTurn {
+        /// The conditioning: the turn's lever against the run's rounding
+        /// reach.
+        Conditioning,
+    }
+}
 
 /// **Why no minimal rotation carries one direction onto another**
 /// ([`RigidMotion::least_turn`]).
@@ -2596,6 +2630,22 @@ impl std::error::Error for TurnError {}
 /// The recourse every opposed-turn refusal ends with.
 const TURN_RECOURSE: &str = "turn through an intermediate direction, or state the axis";
 
+impl RigidMotion<f64> {
+    /// **This motion with each `−0` entry read `+0`**
+    /// ([`crate::fold_signed_zero`]): the same rotation and origin at
+    /// `f64`, never squared again, for a reader that compares bits. It
+    /// moves no value.
+    #[must_use]
+    pub fn signed_zeros_folded(self) -> Self {
+        Self {
+            origin: self.origin.map(crate::fold_signed_zero),
+            u: self.u.signed_zeros_folded(),
+            v: self.v.signed_zeros_folded(),
+            w: self.w.signed_zeros_folded(),
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -2603,6 +2653,7 @@ mod tests {
     use crate::interval::Interval;
     use crate::real::Bounds;
     use crate::tolerance::Tol;
+    use geom_core::scalar_map::Included as _;
 
     pub(super) const SITE: &str = "rigid_motion_test_axis";
 
@@ -2673,7 +2724,7 @@ mod tests {
     }
 
     /// **No read carries a frame into `Dual` or `Sym`**: across witness
-    /// kinds `map_scalar` reads only to `Interval`, and a target that
+    /// kinds a walk reads only to `Interval`, and a target that
     /// carries derivatives or forms declines the enclosure
     /// ([`Real::enclose_rotation`] answers `None` there), so the map is a
     /// kernel defect, loud in a debug build and poison in release.
@@ -2695,7 +2746,7 @@ mod tests {
             .is_none()
         );
         let lifted = RigidMotion::<f64>::identity()
-            .map_scalar(|x| Dual::<Interval>::constant(Interval::from_f64(x)));
+            .fixture_at(|x| Dual::<Interval>::constant(Interval::from_f64(x)));
         assert!(
             lifted.u.get().x.is_poison(),
             "a release build answers poison"
@@ -2721,7 +2772,7 @@ mod tests {
             w: -turned.w,
             ..turned
         };
-        let lifted = reflected.map_scalar(Interval::from_f64);
+        let lifted = reflected.included::<geom_core::Interval>();
         for c in [lifted.u, lifted.v, lifted.w] {
             for x in [c.get().x, c.get().y, c.get().z] {
                 assert!(
@@ -2730,7 +2781,7 @@ mod tests {
                 );
             }
         }
-        let kept = turned.map_scalar(Interval::from_f64);
+        let kept = turned.included::<geom_core::Interval>();
         assert!(!kept.u.get().x.lo().is_nan(), "the rotation itself lifts");
     }
 
@@ -2747,7 +2798,7 @@ mod tests {
             0.83,
         )
         .unwrap();
-        let polar = turned.map_scalar(Interval::from_f64);
+        let polar = turned.included::<geom_core::Interval>();
         let width = |x: Interval| x.hi() - x.lo();
         let entries: Vec<Interval> = [polar.u, polar.v, polar.w]
             .iter()
@@ -2782,7 +2833,7 @@ mod tests {
         let origin = Point3::new(1.0, 2.0, 3.0).map(Interval::from_f64);
         let stated = RigidMotion::squared(origin, lift(w), lift(u));
         let minted = RigidMotion::<f64>::squared(Point3::new(1.0, 2.0, 3.0), w, u)
-            .map_scalar(Interval::from_f64);
+            .included::<geom_core::Interval>();
         assert_eq!(
             bits(&stated),
             bits(&minted),
@@ -3906,7 +3957,7 @@ mod motion_rows {
         assert!(matches!(
             RigidMotion::admitted_for_a_suite(&shear, band()),
             Err(RigidMotionError::NotRigid {
-                check: "transform_rigid_col1_unit"
+                check: RigidCheck::Col1Unit
             })
         ));
         let skew = Affine3::from_parts(
@@ -3916,7 +3967,7 @@ mod motion_rows {
         assert!(matches!(
             RigidMotion::admitted_for_a_suite(&skew, band()),
             Err(RigidMotionError::NotRigid {
-                check: "transform_rigid_col01_orth"
+                check: RigidCheck::Col01Orth
             })
         ));
         let scale = Affine3::from_parts(
@@ -3926,7 +3977,7 @@ mod motion_rows {
         assert!(matches!(
             RigidMotion::admitted_for_a_suite(&scale, band()),
             Err(RigidMotionError::NotRigid {
-                check: "transform_rigid_col0_unit"
+                check: RigidCheck::Col0Unit
             })
         ));
         let (zero, escalate) = (band().zero(), band().escalate());
@@ -3946,7 +3997,7 @@ mod motion_rows {
             matches!(
                 RigidMotion::admitted_for_a_suite(&straddle, band()),
                 Err(RigidMotionError::Undecided {
-                    check: "transform_rigid_col0_unit",
+                    check: RigidCheck::Col0Unit,
                     ..
                 })
             ),
@@ -4123,11 +4174,12 @@ mod motion_rows {
     /// none is reachable at f64.
     #[test]
     fn an_undecided_check_ends_in_the_lever_and_notes_a_poisoned_margin() {
-        let check = "transform_rigid_col0_unit";
+        let check = RigidCheck::Col0Unit;
         let render_as = |margin: f64| {
             let source =
                 crate::k_stats::decide(check, crate::predicate::Margin::of(margin), band())
-                    .unwrap_err();
+                    .unwrap_err()
+                    .erased();
             RigidMotionError::Undecided { check, source }.to_string()
         };
         let in_band = render_as(0.5 * (band().zero() + band().escalate()));
@@ -4340,7 +4392,7 @@ mod motion_rows {
                 matches!(
                     RigidMotion::check_rigid(&stretch(s)),
                     Err(RigidMotionError::NotRigid {
-                        check: "transform_rigid_col0_unit"
+                        check: RigidCheck::Col0Unit
                     })
                 ),
                 "a column {s} long is refused"
@@ -4404,7 +4456,7 @@ mod motion_rows {
             assert_eq!(
                 RigidMotion::check_rigid(&diag(x, 1.0, 1.0)).map(|_| ()),
                 Err(RigidMotionError::NotRigid {
-                    check: "transform_rigid_col0_unit"
+                    check: RigidCheck::Col0Unit
                 }),
                 "a {x:e} column is a defect, its square finite"
             );
@@ -4433,6 +4485,7 @@ mod crossing_and_turn_rows {
     use super::tests::{SITE, band, bits12};
     use super::*;
     use crate::interval::Interval;
+    use geom_core::scalar_map::Included as _;
 
     fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
         UnitVec3::new(v, SITE, band()).unwrap()
@@ -4753,11 +4806,11 @@ mod crossing_and_turn_rows {
                     "{at}: the suites' door admits the f64 turn entered at Interval, as given"
                 );
                 // The same two directions at `Interval`, each lifted as a
-                // direction (its polar unit enclosure, `map_scalar`): an
+                // direction (its polar unit enclosure, a walk): an
                 // enclosure of a unit vector, which the turn's rigid
                 // image door holds to, where a point box of the rounded
                 // direction encloses none.
-                let at_interval = |d: UnitVec3<f64>| d.map_scalar(Interval::from_f64);
+                let at_interval = |d: UnitVec3<f64>| d.included::<geom_core::Interval>();
                 let (ai, bi) = (at_interval(a), at_interval(b));
                 let mi = RigidMotion::least_turn(
                     ai,
@@ -5739,8 +5792,8 @@ mod least_turn_spelling_probe {
             at_f64.0 > 0.0 || at_f64.1 > 0.0,
             "a defect to measure: {at_f64:?}"
         );
-        let sym = f.map_scalar(crate::sym::Sym::<f64>::from_f64).rounding();
-        let dual = f.map_scalar(crate::dual::Dual::<f64>::from_f64).rounding();
+        let sym = f.fixture_at(crate::sym::Sym::<f64>::from_f64).rounding();
+        let dual = f.fixture_at(crate::dual::Dual::<f64>::from_f64).rounding();
         let bits = |p: (f64, f64)| (p.0.to_bits(), p.1.to_bits());
         assert_eq!(
             bits((sym.0.value(), sym.1.value())),
@@ -5950,7 +6003,7 @@ mod mint_rows {
                 ("translated", f.translated(raw.0).unwrap()),
                 ("standing_at", f.standing_at(o).unwrap()),
                 ("turn_alone", f.turn_alone()),
-                ("map_scalar", f.map_scalar(|x| x)),
+                ("fixture_at", f.fixture_at(|x| x)),
             ] {
                 note(name, &m);
             }

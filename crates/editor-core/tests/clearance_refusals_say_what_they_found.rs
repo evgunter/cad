@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use editor_core::analysis::ParamBox;
 use editor_core::clearance::{
     CellBudget, CertificateArm, ClearanceRefusal, ClearanceVerdict, EngineRefusal, FaceScope,
-    MinSeparationRefusal, Selection, SelectionRefusal, SharedCell, Which,
+    MinSeparationRefusal, NearPart, Selection, SelectionRefusal, SharedCell, StrangerPart, Which,
 };
 use editor_core::{EntityKind, Entry, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName};
 use geom_core::{BandError, Tol};
@@ -227,6 +227,7 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
         predicate: "clearance_margin",
         a: k,
         b: k,
+        near: None,
     };
     assert_eq!(
         sliver.to_string(),
@@ -258,7 +259,8 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
 /// **A bracket of two faces that share nothing names its two faces and
 /// the bracket**: at the band, and undecided at the bracket's own
 /// budget, each said with the sides like every other pair's and with
-/// what the bracket showed.
+/// what the bracket showed. A part's reading beside what two faces share
+/// that stalls at the band names the part and its own bracket.
 #[test]
 fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     let k = FaceKey::default();
@@ -267,6 +269,7 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
         a: k,
         b: k,
         separation: (5e-9, 0.05),
+        near: None,
     };
     assert_eq!(
         gap.to_string(),
@@ -280,6 +283,32 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
         "self_intersection_gap first=FaceKey(null) second=FaceKey(null) [0.000000005, 0.05]"
     );
     assert_eq!(gap.name(), "band_gap");
+    let beside = EngineRefusal::BandGap {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        separation: (5e-9, 0.05),
+        near: Some(Box::new(NearPart {
+            shared: SharedCell::Face(k),
+            of: Which::First,
+            stranger: StrangerPart::Edge(EdgeKey::default()),
+            length: (5e-9, 0.05),
+        })),
+    };
+    assert_eq!(
+        beside.to_string(),
+        "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, the least distance of the part Edge(EdgeKey(null)) of \
+         the first face to the other face lies in [5e-9, 5e-2] m, its lower end inside \
+         self_intersection_gap's ambiguity band when its refinement stalled, so the band \
+         decided nothing of it",
+        "a part's stall beside what two faces share names the part, not the two faces' distance"
+    );
+    assert_eq!(
+        beside.payload(),
+        "self_intersection_gap first=FaceKey(null) second=FaceKey(null) [0.000000005, 0.05] \
+         face FaceKey(null) first Edge(EdgeKey(null))"
+    );
     let budget = EngineRefusal::BracketBudget {
         predicate: "self_intersection_gap",
         a: k,
@@ -334,8 +363,7 @@ fn a_one_face_refusal_names_its_side() {
     assert_eq!(
         collapsed.to_string(),
         "the chart of face FaceKey(null) of the second side collapses a chart side to its vertex \
-         VertexKey(null) near a touching pair, and the monotone certificate reads no collapsed \
-         chart",
+         VertexKey(null) near a touching pair, and no certificate reads the chart there",
         "the collapsed chart names its side"
     );
     assert_eq!(

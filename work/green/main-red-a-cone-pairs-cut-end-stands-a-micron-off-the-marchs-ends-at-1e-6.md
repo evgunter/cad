@@ -47,3 +47,10 @@ Still red at ε 1e-6 on main `8b86c811aa` (hosted probe 49638768357). Not taken:
 ## Closed (2026-12-17)
 
 Pinned red at ε 1e-6 by GREEN's lane A (PR 9523) with `test_utils::pinned_red::row` on the row's message and its margin; it runs as written at every other ε. Red since the merge that added it, SECTCONE's PR 7457 (probe 50000136669 on `dcc7f8041e`), and the same on main `5e043ae29` (probe 49999632623). The bound question and the pin's lifting are SECTCONE's: `work/sectcone/the-cone-pair-rows-cut-end-bound-is-the-band-or-the-branchs-pad.md`.
+
+## Pin lifted (2026-12-21)
+
+SECTCONE's `sectcone/cone-cut-end-bound` takes the 1e-6 pin off: the cut
+end is the one off the sphere (the ruling sweep places it to the band's
+escalation edge), and the row reads it against that placement, not a
+literal `1e-6` (`work/sectcone/the-cone-pair-rows-cut-end-bound-is-the-band-or-the-branchs-pad.md`).

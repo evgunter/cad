@@ -2,13 +2,14 @@
 id: a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget
 kind: issue
 title: A thin plane face Kε wide is read by no presentation (its strip's cap reads its rise in the band), so the tight rim's faces still spend the pair budget
-status: review
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
 branch: embedcorner/thin-face-cap
 refs: [9056]
 pr: 9513
+closed: 2026-12-19
 ---
 
 
@@ -288,3 +289,10 @@ job, PR 9513 head `27172cb428`): at `1e-6` a hundred units out reads
 (`extrusion_obliquity`). The rows pin the default `ε` row exactly, and
 at every row the as-built slab embedded and no refusal naming an end
 face or off the edge.
+
+**Moved since** (2026-12-22, PR 9814): the slabs lean `0.9ε`, so all
+reach the question at both scalars. PR 8408's part ask now refuses the
+on-edge ones on a long wall and a cap (`1v1`/`3v1`) before the walk reads
+the caps. No whole-body verdict names an end face; two pairs that do, asked
+alone, refuse on a loose bound
+(`a-part-past-the-band-beside-a-plane-faces-trim-by-less-than-eps-refuses-when-turned`).

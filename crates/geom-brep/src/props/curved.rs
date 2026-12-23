@@ -31,7 +31,7 @@ use geom::Surface;
 use geom_core::period::{Exact, Extent, NotForward, TurnRate, TurnRows};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, InfSpeed, Lever, LeveredUnitError, Margin, Point3, Real,
-    RigidMotion, Sign, UNIT_DIRECTION_ARM, UnitVec3, UnitVec3Error, Vec3,
+    RigidMotion, Sign, UnitDirection, UnitVec3, UnitVec3Error, Vec3,
 };
 
 use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
@@ -1653,6 +1653,12 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
 /// with `A` the signed chart area the flux is `R·(R·A) + origin·A⃗` and
 /// the area `R·|A|` — `R²·(−Σ∮ v du) + origin·A⃗`, each ring summed with
 /// its own winding, no sense bit read (the traversal carries the side).
+///
+/// `origin` is read as a point: where the caller slid it to a place
+/// (`surface_anchored_at`), the flux's real value moves with that place
+/// by `δ·(â·A⃗)` for a slide `δ` along the axis, zero for a boundary on
+/// the cylinder and of the band's order for one on it within the band
+/// (`work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`).
 fn cylinder_face<T: Decide>(
     origin: Point3<T>,
     axis: UnitVec3<T>,
@@ -1753,9 +1759,10 @@ fn cylinder_chart<T: Decide>(
     let anchor = geom::bracket_mid((lo, hi));
     // One loop's anchored chart area and boundary length.
     let loop_chart = |rims: &[(T, T)], lines: T| {
-        rims.iter().fold((T::zero(), lines), |(a, l), &(v, du)| {
-            (a - (v - anchor) * du, l + radius * du.abs())
-        })
+        (
+            strip_area(rims.iter().copied(), anchor),
+            rims.iter().fold(lines, |l, &(_, du)| l + radius * du.abs()),
+        )
     };
     let (area, length) = loop_chart(&rims, length);
     if spans.len() > 1 {
@@ -1768,6 +1775,19 @@ fn cylinder_chart<T: Decide>(
         )?;
     }
     Ok(CylinderChart { area, length })
+}
+
+/// **The strip form of a chart's Green area**, `−Σ (v − v_m)·Δu`: each
+/// of `runs` a level `v` and the advance `Δu` taken at it, about the
+/// `anchor` `v_m`. Over runs whose advances sum to zero (a face's
+/// boundary, each loop closed or winding the closed channel `u`) the sum
+/// is the area the boundary bounds, the same about any anchor in the
+/// reals; the anchor is the conditioning, a level among the runs' own,
+/// and where the advances' sum rounds off zero by `δ` the area leans on
+/// it by `δ` times the anchor's distance from the levels.
+pub fn strip_area<T: Real>(runs: impl IntoIterator<Item = (T, T)>, anchor: T) -> T {
+    runs.into_iter()
+        .fold(T::zero(), |a, (v, du)| a - (v - anchor) * du)
 }
 
 /// **A cylinder face's loops close on its chart and wind it as a face's
@@ -2293,12 +2313,10 @@ fn cylinder_boundary<T: Decide>(
                 let (center, n_c, u_c) =
                     (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
                 let r_c = conic_k.radius();
+                let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
                 let s = classify_as(
                     "props_circle_axis_class",
-                    Margin::levered(
-                        n_c.dot(axis.get()),
-                        crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    ),
+                    Margin::levered(n_c.dot(axis.get()), rim),
                     band,
                     PropsCheck::Inventory,
                 )?;
@@ -2334,10 +2352,7 @@ fn cylinder_boundary<T: Decide>(
                 // one whose centre is `o` off the axis by `o`.
                 require_zero(
                     "props_cylinder_circle_tilt",
-                    Margin::levered(
-                        T::one() - n_c.dot(axis.get()).abs(),
-                        crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    ),
+                    Margin::levered(T::one() - n_c.dot(axis.get()).abs(), rim),
                     band,
                     Premise::OnSurface,
                 )?;
@@ -2353,13 +2368,7 @@ fn cylinder_boundary<T: Decide>(
                     band,
                     Premise::OnSurface,
                 )?;
-                require_rim_incidence(
-                    w,
-                    n_c,
-                    crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    axis.get(),
-                    band,
-                )?;
+                require_rim_incidence(w, n_c, rim, axis.get(), band)?;
                 let v = (center - origin).dot(axis.get());
                 // The axial arc length itself — meters.
                 rims.push(Rim::decided(
@@ -5883,12 +5892,10 @@ fn sphere_boundary<T: Decide>(
         let frame = conic_k.frame();
         let (c_c, n_c) = (frame.origin(), frame.axis());
         let r_c = conic_k.radius();
+        let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
         let s = classify_as(
             "props_circle_axis_class",
-            Margin::levered(
-                n_c.dot(axis.get()),
-                crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-            ),
+            Margin::levered(n_c.dot(axis.get()), rim),
             band,
             PropsCheck::Inventory,
         )?;
@@ -5905,13 +5912,7 @@ fn sphere_boundary<T: Decide>(
                 // must also point ALONG the axis (w ∥ â) with the
                 // carrier axis parallel — together they place the
                 // circle on the sphere as the iso-v rim.
-                require_rim_incidence(
-                    w,
-                    n_c,
-                    crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    axis.get(),
-                    band,
-                )?;
+                require_rim_incidence(w, n_c, rim, axis.get(), band)?;
                 let sin_v = w.dot(axis.get()) / radius;
                 let cos_v = r_c / radius;
                 // Dimensionless latitude DIRECTION pair, both
@@ -5933,6 +5934,7 @@ fn sphere_boundary<T: Decide>(
                 // no great circle is either a small circle ON the sphere,
                 // which is no iso curve of the chart, or a circle off it:
                 // the incidence is decided on that path only.
+                // reader_door: refusal — any miss ends in a refusal; a decided one is read on only to name the better one
                 if let Err(miss) = require_zero(
                     "props_meridian_great",
                     Margin::of((c_c - center).norm().max((r_c - radius).abs())),
@@ -6415,12 +6417,10 @@ fn torus_chart<T: Decide>(
             .collect();
         let (lo, hi) = min_max(lifted.iter().map(|&(v, _)| v))?;
         let anchor = lo + (hi - lo) * half;
-        let (f_m, g_m) = (f(anchor), g(anchor));
-        let (flux, area) = lifted
-            .iter()
-            .fold((T::zero(), T::zero()), |(fl, ar), &(v, du)| {
-                (fl - (f(v) - f_m) * du, ar - (g(v) - g_m) * du)
-            });
+        // Each strip at its mapped level: the flux's `f(v)`, the area's
+        // `g(v)`.
+        let flux = strip_area(lifted.iter().map(|&(v, du)| (f(v), du)), f(anchor));
+        let area = strip_area(lifted.iter().map(|&(v, du)| (g(v), du)), g(anchor));
         per_loop.push((area, length));
         total.flux = total.flux + flux;
         total.area = total.area + area;
@@ -6844,9 +6844,11 @@ fn apex_tube_angle<T: Real>(major: T, minor: T, up: bool) -> (T, T) {
 /// and with it at the lower, and the other way with the face right of
 /// it. Its size is the turn between the two meridians' half-planes,
 /// read at each meridian's middle point, taken the way the side says
-/// and so in `(0, 2π)`; a turn in the band of zero, two meridians on one
-/// half-plane, refuses (`props_sheet_apex_turn`), the face pinched to
-/// nothing there.
+/// and so in `(0, 2π)`, on the branch whose cut is the zero turn. The
+/// unsigned turn, in `[0, π]` with no cut, decides that zero: a turn in
+/// its band, two meridians on one half-plane, refuses
+/// (`props_sheet_apex_turn`), the face pinched to nothing there. Half a
+/// turn reads clear of both cuts, however its sine's sign rounds.
 fn sheet_apex_jumps<T: Decide>(
     center: Point3<T>,
     axis: UnitVec3<T>,
@@ -6882,26 +6884,21 @@ fn sheet_apex_jumps<T: Decide>(
         }
         let (d_in, d_out) = (radial(meridian_middle(into)), radial(meridian_middle(out)));
         let lever = d_in.norm().min(d_out.norm());
-        let turn = turn_about(axis.get(), d_in, d_out);
-        let positive = match classify_as(
+        let (dot, cross) = turn_arms(axis.get(), d_in, d_out);
+        let apart = geom::Azimuth::of(cross.abs(), dot).about(geom::Quarter(1));
+        if classify_as(
             "props_sheet_apex_turn",
-            Margin::metered(turn, InfSpeed::new(lever)),
+            Margin::metered(apart, InfSpeed::new(lever)),
             band,
             PropsCheck::Inventory,
-        )? {
-            Sign::Positive => true,
-            Sign::Negative => false,
-            Sign::Zero => return Err(PropsError::DegenerateFace),
-        };
+        )? == Sign::Zero
+        {
+            return Err(PropsError::DegenerateFace);
+        }
         // With `u` at the upper apex arriving up, against it at the
         // lower; the other way for a face on the right.
         let with_u = rising != (side == ApexSide::Left);
-        let du = match (with_u, positive) {
-            (true, true) | (false, false) => turn,
-            // `turn` is a turn about the axis, an angle by construction.
-            (true, false) => turn + Period::<T>::angle().length(),
-            (false, true) => turn - Period::<T>::angle().length(),
-        };
+        let du = geom::Azimuth::of(cross, dot).about(geom::Quarter(if with_u { 2 } else { -2 }));
         let (sin_v, cos_v) = apex_tube_angle(major, minor, rising);
         pieces[next].apex_before = true;
         pieces[j].apex_after = Some(ApexJump {
@@ -6999,12 +6996,10 @@ fn torus_classify<'a, T: Decide>(
         let frame = conic_k.frame();
         let (c_c, n_c) = (frame.origin(), frame.axis_unit());
         let r_c = conic_k.radius();
+        let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
         let s = classify_as(
             "props_circle_axis_class",
-            Margin::levered(
-                n_c.get().dot(axis),
-                crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-            ),
+            Margin::levered(n_c.get().dot(axis), rim),
             band,
             PropsCheck::Inventory,
         )?;
@@ -7016,7 +7011,7 @@ fn torus_classify<'a, T: Decide>(
                 // A fit missed reads the circle as coaxial: decided coaxial,
                 // it is off the torus; decided not (a Villarceau circle), on
                 // it and no rim; undecided, the escalation is the answer.
-                let rim = || crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
+                // reader_door: refusal — any miss ends in a refusal; a decided one is read on only to name the better one
                 if let Err(miss) = require_zero(
                     "props_rim_fit",
                     Margin::levered((sin_v.powi(2) + cos_v.powi(2)).sqrt() - T::one(), tube_arm),
@@ -7024,7 +7019,7 @@ fn torus_classify<'a, T: Decide>(
                     Premise::Inventory,
                 ) {
                     if matches!(miss, PropsError::NotIsoRectangle { .. }) {
-                        match require_rim_incidence(c_c - center, n_c.get(), rim(), axis, band) {
+                        match require_rim_incidence(c_c - center, n_c.get(), rim, axis, band) {
                             Ok(()) => {
                                 return Err(PropsError::OffSurface {
                                     what: "props_rim_fit",
@@ -7036,7 +7031,7 @@ fn torus_classify<'a, T: Decide>(
                     }
                     return Err(miss);
                 }
-                require_rim_incidence(c_c - center, n_c.get(), rim(), axis, band)?;
+                require_rim_incidence(c_c - center, n_c.get(), rim, axis, band)?;
                 // Dimensionless minor-angle direction pair.
                 let level = UnitLevel(sin_v, cos_v);
                 classified.push(TorusEdge::Rim(Rim::decided(
@@ -7297,7 +7292,7 @@ fn torus_meridian_orient<T: Decide>(
             check: PropsCheck::Inventory,
         },
         LeveredUnitError::Arm(None) => PropsError::Defect {
-            what: UNIT_DIRECTION_ARM,
+            what: UnitDirection::Arm.key(),
         },
     })?;
     let frame = RigidMotion::from_aim_and_reference(

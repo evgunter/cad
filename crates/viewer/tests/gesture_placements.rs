@@ -269,6 +269,7 @@ fn gestures_on(
             "combine with the other copy",
             SessionOp::AddBoolean {
                 spec: viewer::session::BooleanSpec::Union(vec![copy.into(), other.into()]),
+                relates: Vec::new(),
             },
             Reads::AsABody,
             false,
@@ -1018,6 +1019,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
                 &mut session,
                 SessionOp::AddBoolean {
                     spec: viewer::session::BooleanSpec::Union(vec![body.into(), c1.into()]),
+                    relates: Vec::new(),
                 },
             );
             session.pump();
@@ -1646,6 +1648,7 @@ fn mixed_chain(
         session,
         SessionOp::AddBoolean {
             spec: viewer::session::BooleanSpec::Union(vec![k.into(), placed.into()]),
+            relates: Vec::new(),
         },
     );
     session.pump();
@@ -2031,16 +2034,19 @@ fn a_split_of_a_body_only_placements_read_offers_the_re_point() {
 }
 
 /// **A feature on a mirror of the copy survives the re-point and its
-/// delete** (re-check m3): the forward re-point rebinds down `names::verbatim_edge`
-/// chains (`take_over::chains`: a copy, a mirror, a split of the copy);
-/// the splice's `rebinds` closes over `doc.placements()` alone. A mirror
-/// of the copy C (`C ∪ image`), and a fillet on that union picking an
-/// edge the IMAGE carries; then F = fillet(B), re-point, delete F: the
-/// document must be the one before F, every row well. Red at head
-/// `4103fdbc04` AFTER THE RE-POINT (the forward door leaves G stale);
-/// the delete itself restores the nodes.
+/// delete**: the re-point and the delete's hand-back each rebind down
+/// the `names::verbatim_edge` chains (`take_over::carrying_chains`: a
+/// copy, a mirror, a split of the copy). A mirror of the copy C
+/// (`C ∪ image`), and a fillet G on that union picking an edge the
+/// IMAGE carries; then F = fillet(B), re-point, delete F: every row is
+/// well after the re-point and after the delete, and the delete leaves
+/// the document's nodes as they were before F.
+///
+/// *Breaks if* the re-point stops after the round that rebinds the
+/// mirror's plane: the image and the union did not evaluate in that
+/// round, so G's edge, which moves only through the image's names, is
+/// left stale.
 #[test]
-#[ignore = "work/doors/a-takeover-leaves-a-feature-on-a-mirror-of-the-copy-stale.md"]
 fn a_feature_on_a_mirror_of_the_copy_survives_the_repoint_and_its_delete() {
     let tol = Tol::witness();
     let (session, body) = bracket("rc-mirror-chain", tol);

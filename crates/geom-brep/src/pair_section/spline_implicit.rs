@@ -26,8 +26,12 @@
 //! 3. **the regularity sweep** ([`sweep`]): where `∇φ` is bounded off
 //!    zero, past the band's exclusions, no component closes in the
 //!    wall's chart outside the critical points it decides Zero. That
-//!    verdict is the section: no component where the pass found no end
-//!    and no point was decided, [`Components::Reaching`] on the sides the
+//!    verdict and the pass's ends are the section: no component where the
+//!    pass found no end, no point was decided and the wall's four sides
+//!    are decided past the band ([`sides`]: the sweep answers for the
+//!    rectangle's inside, and a side within the band, which the pass
+//!    reports nothing of where the section does not meet it, escalates),
+//!    [`Components::Reaching`] on the sides the
 //!    pass found ends on, and the touches as point components where they
 //!    are all the section has; the interior-loop guard's loop-free stage
 //!    is it. Where a node, or a touch beside components with ends, meets
@@ -38,7 +42,8 @@
 //!    ([`SectionError::Escalated`]). Where
 //!    the sweep declines otherwise, the pose is read whole on the same pass, on the
 //!    1×2 trace ([`crate::ImplicitSection`]), a plane's pass carried on
-//!    the pose.
+//!    the pose; a whole reading with no component is held to the sides
+//!    too, and to the cell the sweep declined at.
 //!
 //! The order is the proof's: the sweep's loop-free verdict says nothing
 //! of a wall within the band of the partner everywhere, which the hull
@@ -144,6 +149,9 @@ mod curved;
 mod node_rows;
 #[cfg(test)]
 mod rest_rows;
+#[cfg(test)]
+mod side_rows;
+mod sides;
 mod sweep;
 
 /// **A spline wall and an implicit partner**, in the order the section
@@ -569,11 +577,20 @@ fn witness(
     net: &NurbsSurface<f64>,
     partner: Bracketed<'_>,
 ) -> Option<(Point3<f64>, f64)> {
+    let (at, window) = witness_window(b)?;
+    bracket(net, partner, at, window)
+}
+
+/// The point [`witness`] brackets from, `P(mid)`, and the window of the
+/// branch's certified chart tube, laid as the certificate records, that
+/// holds it.
+fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
     let (
         SsiTube::Chart {
             pad_u,
             pad_v,
             nodes,
+            layout,
             ..
         },
         Some(pcurve),
@@ -584,11 +601,11 @@ fn witness(
     let mid = geom::mid_param(b.params.0, b.params.1);
     // A node's box is no window of the arc's own: limb 3 holds the arc
     // one there by the node's reading alone.
-    let window = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes)?
+    let window = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout)?
         .into_iter()
         .find(|w| !w.node && w.ends.0 <= mid && mid <= w.ends.1)?;
     let at = pcurve.eval(mid);
-    bracket(net, partner, (at.x, at.y), window.rect)
+    Some(((at.x, at.y), window.rect))
 }
 
 /// The most doublings [`bracket`] takes. It is not what ends a search:
@@ -728,8 +745,9 @@ pub(super) fn classified<T: Decide>(
 /// partner, stages 1 to 3 ([`curved`]); for a plane past its door, stage
 /// 2, the boundary pass ([`crate::ImplicitSection`]'s, run once), whose
 /// grazes and side tangencies refuse by name, then stage 3, the
-/// regularity sweep ([`sweep`]). Its loop-free verdict is the section:
-/// no component where the pass found no end, else
+/// regularity sweep ([`sweep`]). Its loop-free verdict and the pass's ends
+/// are the section: no component where the pass found no end and the
+/// wall's sides are past the band ([`sides::past_the_band`]), else
 /// [`Components::Reaching`] on the sides the pass's crossings and
 /// regions lie on, the pass carried on the pose. A critical point in
 /// band escalates; where the sweep declines otherwise, the plane's
@@ -738,8 +756,12 @@ pub(super) fn classified<T: Decide>(
 /// # Errors
 ///
 /// The pass's refusal and the whole reading's, mapped (module docs);
-/// [`SectionError::Escalated`] at a critical point in band; and
-/// [`curved::section`]'s.
+/// [`SectionError::Escalated`] at a critical point in band, and, where the
+/// section would have no component, at a point of a side or a cell the
+/// sweep declined at within the band ([`never_empty_in_band`]); the
+/// sides' reading's refusal there, its cell budget spent
+/// ([`crate::ssi::SsiError::CellBudget`]) or a stretch that does not
+/// certify, mapped; and [`curved::section`]'s.
 pub(super) fn section(
     mut pose: SplineImplicitPose<f64>,
     band: Band,
@@ -775,17 +797,12 @@ pub(super) fn section(
         }
         sweep::Sweep::Declined(declined) => {
             let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
-            let section = listed(
-                pose,
-                Bracketed {
-                    surface: &pivot.plane,
-                    form: &form,
-                },
-                out,
-                None,
-                band,
-            )?;
-            return never_empty_in_band(section, declined);
+            never_empty_in_band(&out, declined, (pose.net(), &form), read_band)?;
+            let partner = Bracketed {
+                surface: &pivot.plane,
+                form: &form,
+            };
+            return listed(pose, partner, out, None, band);
         }
         sweep::Sweep::Enclosing { decided } => {
             let (out, listing) = read_listing(reading, &decided)?;
@@ -804,6 +821,9 @@ pub(super) fn section(
             form: &form,
         };
         return listed(pose, partner, out, Some(&listing.of(&decided)), band);
+    }
+    if decided.is_empty() && !reach.any() {
+        sides::past_the_band(reading.boxes(), &form, read_band)?;
     }
     let witnesses = witnesses(reading.boxes(), &decided);
     drop(reading);
@@ -879,29 +899,32 @@ pub(super) fn read_crossing(
         .map_err(crossing_refused)
 }
 
-/// **A floor cell within the band never lets the certified empty
-/// stand** (`crates/geom-brep/README.md`: anything in band escalates):
-/// the whole reading's `section`, where the sweep declined at a floor
-/// cell whose `φ` in metres reads within the band (decided Zero, or in
-/// band), escalates in its place when it lists no component and decides
-/// no tangency. Any other answer stands.
+/// **A point of the wall within the band never lets the certified empty
+/// stand** (`crates/geom-brep/README.md`: anything in band escalates), on
+/// the path where the sweep `declined` and the wall was read `whole`
+/// against `form`. A whole reading with no branch and no region is the
+/// empty, which stands only where the sweep's floor cell does not read
+/// within the band and the wall's sides are past it
+/// ([`sides::past_the_band`]). With either, nothing is asked.
 ///
 /// # Errors
 ///
-/// [`SectionError::Escalated`] with the floor cell's escalation.
+/// [`SectionError::Escalated`] with the floor cell's escalation, where its
+/// `φ` in metres reads within the band (decided Zero, or in band); and
+/// [`sides::past_the_band`]'s.
 fn never_empty_in_band(
-    section: PairSection<f64>,
+    whole: &Whole,
     declined: sweep::Declined,
-) -> Result<PairSection<f64>, SectionError> {
-    match declined {
-        sweep::Declined::Floor(_, Some(why))
-            if section.tangency().is_none()
-                && matches!(section.components(), Components::Counted(c) if c.is_empty()) =>
-        {
-            Err(SectionError::Escalated(why))
-        }
-        _ => Ok(section),
+    (net, form): (&geom::NurbsSurface<f64>, &ImplicitForm),
+    band: Band,
+) -> Result<(), SectionError> {
+    if !(whole.out.branches.is_empty() && whole.regions.is_empty()) {
+        return Ok(());
     }
+    if let sweep::Declined::Floor(_, Some(why)) = declined {
+        return Err(SectionError::Escalated(why));
+    }
+    sides::past_the_band(&NurbsBoxes::new(net), form, band)
 }
 
 /// **What a crossing section's whole reading refuses as**
@@ -1372,6 +1395,28 @@ fn ray_at(
     let pinched = || SectionError::Pinched {
         predicate: NODE_RAY,
     };
+    let last = before_node(b, end)?;
+    let image = UvWindow::new(last.u.0, last.u.1, last.v.0, last.v.1)
+        .map(|r| NurbsBoxes::new(net).rect_box(r))
+        .ok_or_else(pinched)?;
+    // The end tangent, leaving the node.
+    let (t, sense) = if end == 0 {
+        (b.params.0, 1.0)
+    } else {
+        (b.params.1, -1.0)
+    };
+    let tangent = b.carrier.ders1(t).1 * sense;
+    named_ray(image, tangent, node, extent, band)
+}
+
+/// The window of an arc's certified chart tube, laid as the certificate
+/// records, next to the node's box at its `end` ([`ray_at`]).
+///
+/// # Errors
+///
+/// [`SectionError::Unaccounted`] where the arc's tube does not end in
+/// the node's box, or holds no box of its own before it.
+fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
     let unread = |cause: &str| SectionError::Unaccounted {
         cause: cause.to_owned(),
     };
@@ -1380,6 +1425,7 @@ fn ray_at(
             pad_u,
             pad_v,
             nodes,
+            layout,
             ..
         },
         Some(pcurve),
@@ -1389,7 +1435,7 @@ fn ray_at(
             "an arc to a node holds no chart tube on the wall's pcurve",
         ));
     };
-    let windows = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes)
+    let windows = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout)
         .ok_or_else(|| unread("an arc to a node's chart tube does not read"))?;
     // The window at the end, and the one before it, toward the arc.
     let (at, before) = match end {
@@ -1412,17 +1458,7 @@ fn ray_at(
             "an arc between two nodes holds no window of its own between their boxes",
         ));
     }
-    let image = UvWindow::new(last.rect.u.0, last.rect.u.1, last.rect.v.0, last.rect.v.1)
-        .map(|r| NurbsBoxes::new(net).rect_box(r))
-        .ok_or_else(pinched)?;
-    // The end tangent, leaving the node.
-    let (t, sense) = if end == 0 {
-        (b.params.0, 1.0)
-    } else {
-        (b.params.1, -1.0)
-    };
-    let tangent = b.carrier.ders1(t).1 * sense;
-    named_ray(image, tangent, node, extent, band)
+    Ok(last.rect)
 }
 
 /// **The ray an arc end names at its node** (C5), by index in

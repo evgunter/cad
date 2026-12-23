@@ -45,7 +45,7 @@ fn run<V: geom_core::Decide<Value = V>>(c: &Curve3<f64>, q: Point3<f64>, seed: f
 where
     Curve3<V>: Clone,
 {
-    let carrier: Curve3<V> = c.map_scalar(geom_core::lift::Embed);
+    let carrier: Curve3<V> = c.fixture_at(geom_core::lift::Embed);
     let q = q.map(|x| geom_core::lift::Lift::<f64, V>::of(&geom_core::lift::Embed, x));
     let band = geom_core::Band::new(ZERO, 10.0 * ZERO).unwrap();
     super::with_reads(&carrier, |reads| {
@@ -169,7 +169,7 @@ fn review_dual_tangent_on_an_ellipse_against_finite_differences() {
     let fd_c = (foot(h, x0) - foot(-h, x0)) / (2.0 * h);
     // q.x varied.
     let lift = |x: f64| Dual64::constant(x);
-    let dual = make(0.0).map_scalar(geom_core::lift::Stated(&lift));
+    let dual = make(0.0).fixture_at(geom_core::lift::Stated(&lift));
     let qd = Point3::new(Dual64::variable(x0), lift(1.7), lift(0.0));
     let t = dual.foot(qd, lift(0.6), band).seed();
     eprintln!(

@@ -411,13 +411,16 @@ pub(crate) const BEHIND_GLYPH: &str = "↻";
 
 /// **What a box's second line says of its value**: a measure's value,
 /// an assertion's or a clearance's verdict in its tone, or which part
-/// of the value is empty. `None` on a node whose status says why it
+/// of the value is empty, whose why is the status line's. `None` on a node whose status says why it
 /// has no value, which the indicator shows.
 fn readout(row: &TreeRow, theme: &Theme, notation: Notation) -> Option<egui::RichText> {
     if !matches!(row.status, RowStatus::Ok) {
         return None;
     }
     let readout = row.readout.as_ref()?;
+    if let crate::tree::Readout::Empty(emptiness) = readout {
+        return Some(egui::RichText::new(emptiness.short()));
+    }
     Some(crate::pane::status::readout_said(
         readout,
         row.tone(),
@@ -1073,7 +1076,7 @@ mod tests {
         let profile = rows.next().expect("the profile");
         profile.placements = Vec::new();
         let instance = rows.next().expect("the extrude");
-        instance.spoken = crate::test_support::spoken(instance.id, Some("InstantiatePart"));
+        instance.spoken = crate::test_support::spoken(instance.id, Some("Instance"));
         instance.which = Some("bracket.pncad".to_owned());
         drop(rows);
         let copies = |n: u64| -> Vec<RecipeNodeId> {
@@ -1089,7 +1092,7 @@ mod tests {
             drop(rows);
             let drawn = painted(&graph, 1, &Selection::None);
             let said: Vec<&str> = drawn.iter().map(|l| l.text.as_str()).collect();
-            let named = "InstantiatePart — bracket.pncad";
+            let named = "Instance — bracket.pncad";
             assert!(said.contains(&named), "{named:?} among {said:?}");
             assert_eq!(
                 said.iter()

@@ -259,6 +259,15 @@ worst case. Not used: `monotone` over the hull.
 On a sphere the chart's injectivity is the carrier's own (`by_kind`),
 and `monotone` cannot hold over a hull that reaches a pole.
 
+**Superseded (2026-12-16).** The table below was measured before PR
+9355's fix pass, and does not hold of what merged: that pass asks the two
+carriers to be point enclosures, which this sphere's are not, so the
+reading is not asked of these bodies and `union` and `unit − off` refuse
+`Budget(Pairs)` again, as in the `main` column. That is the row
+`the-one-chart-reading-is-never-asked-of-the-lune-witnesses-whose-sphere-axis-is-no-point`,
+which the unit `sphere-key` closes. The column the table's refusal
+stopped at is placed since PR 9479.
+
 **The witnesses now refuse at the depth floor, not on the pair budget.**
 Hosted `probe.yml`, `sweep`, a measurement test asking
 `clearance::embedded` at the gate's budgets (depth 40, 65,536 pairs),
@@ -318,3 +327,9 @@ is left as it is.
   refused `Budget(Pairs)` on Sphere `4v3` / Sphere `5v3`. Those two
   faces share three circle edges, `3v5`, `5v3` and `8v3`, and the body
   is four sphere faces. The ask takes 180 s at opt-level 1.
+
+**The three `seam_siblings_flipped_together` tests are traced
+(2026-12-22).** With the two faces read as one sphere, the one-chart
+reading declines them at the north pole they share, whose joints round
+short of its latitude:
+`the-one-chart-reading-misses-a-shared-pole-whose-joints-round-an-ulp-short-of-the-poles-latitude`.

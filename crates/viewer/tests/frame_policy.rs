@@ -857,12 +857,13 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
                     findings: vec![CheckFinding {
                         check: CheckId::Connectedness,
                         subject: editor_core::FindingSubject::Output {
-                            placement: RecipeNodeId::new(0, tagged(3)),
-                            output_ix: 0,
+                            read: editor_core::VarId(RecipeNodeId::new(0, tagged(3)).0),
+                            member: Vec::new(),
                         },
                         evidence: CheckEvidence::Connectedness {
                             actual: 2,
                             expected: 1,
+                            answer: editor_core::PiecesAnswer::None,
                         },
                         quiet: None,
                     }],
@@ -1419,10 +1420,10 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 11, "the badge family");
+    assert_eq!(badge_doors, 12, "the badge family");
     assert!(
         readme.contains(
-            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven"
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve"
         ),
         "the README states the badge population as a word and it must be the counted one"
     );
@@ -1466,6 +1467,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
             CheckEvidence::Connectedness {
                 actual: 2,
                 expected: 1,
+                answer: editor_core::PiecesAnswer::None,
             },
             quiet,
         )
@@ -1504,7 +1506,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
                 Vec::new(),
                 Vec::new(),
             )),
-            "checks: 1 warning, 2 notes",
+            "checks: 1 caution, 2 notes",
         ),
         (
             "a finding an assertion quiets is a note, whatever its check",
@@ -1563,6 +1565,19 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
         frame::check_severity(&unused()),
         frame::CheckSeverity::Note,
         "and unused is the lowest there is"
+    );
+    let uncounted = finding(
+        CheckId::Connectedness,
+        CheckEvidence::NotAtRest { errors: Vec::new() },
+        None,
+    );
+    assert_eq!(
+        (
+            frame::check_severity(&split(None)),
+            frame::check_severity(&uncounted)
+        ),
+        (frame::CheckSeverity::Caution, frame::CheckSeverity::Warning),
+        "a body in pieces holds at today's values; one that cannot be counted is unchecked"
     );
 }
 
@@ -1817,12 +1832,13 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         findings: vec![CheckFinding {
             check: CheckId::Connectedness,
             subject: editor_core::FindingSubject::Output {
-                placement: RecipeNodeId::new(0, tagged(3)),
-                output_ix: 0,
+                read: editor_core::VarId(RecipeNodeId::new(0, tagged(3)).0),
+                member: Vec::new(),
             },
             evidence: CheckEvidence::Connectedness {
                 actual: 2,
                 expected: 1,
+                answer: editor_core::PiecesAnswer::None,
             },
             quiet: None,
         }],
@@ -1831,7 +1847,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
     };
     let badge = frame::checks_badge(Some(&report), None);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
-    assert_eq!(badge.label(), "checks: 1 warning");
+    assert_eq!(badge.label(), "checks: 1 caution");
     assert!(
         badge.detail().is_some(),
         "and it says what opening it does — the hover is the invitation, \
@@ -3791,7 +3807,7 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
         panic!("a discarded placement is news, not silence: {verdict:?}");
     };
     assert!(
-        message.text().contains("InstantiatePart's free-move moves"),
+        message.text().contains("Instance's free-move moves"),
         "the line names the user's placement that went, by its kind: {message}"
     );
     assert_eq!(
@@ -3837,9 +3853,9 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
     // placement went: two typed values, each rendering itself, which
     // is the join's rule.
     // The space is named by its kind, never its tag (GUI-DESIGN G4).
-    let in_the_world = "InstantiatePart is in the world, the product's space, so the free-move \
+    let in_the_world = "Instance is in the world, the product's space, so the free-move \
          probe refuses. Free-move moves another shown space";
-    let not_shown = "InstantiatePart's free-move moves Space, which is not shown — every body \
+    let not_shown = "Instance's free-move moves Space, which is not shown — every body \
          in it is read by an operation and drawn there — so there is no picture of it to move";
     assert_eq!(
         line.text(),
@@ -4200,10 +4216,6 @@ fn a_panel_refusal_opens_with_its_panels_name_and_is_said_again() {
 
     let why = "the distance is not a number";
     let forms = [
-        (
-            FormKind::ProfileOnFace,
-            "profile on a face: the distance is not a number",
-        ),
         (FormKind::Extrude, "extrude: the distance is not a number"),
         (FormKind::Revolve, "revolve: the distance is not a number"),
         (FormKind::Tube, "tube: the distance is not a number"),

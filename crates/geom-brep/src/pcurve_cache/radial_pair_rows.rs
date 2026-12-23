@@ -257,7 +257,7 @@ fn a_pole_start_reads_its_residual_as_one_pair() {
     let mut terms_i = EnvelopeTerms::new();
     incidence(
         form_i,
-        &unit_sphere().map_scalar(geom_core::lift::Stated(&f)),
+        &unit_sphere().fixture_at(geom_core::lift::Stated(&f)),
         derivation,
         f(1.0),
         &mut terms_i,
@@ -322,12 +322,12 @@ fn a_still_parallel_reads_its_pair_whole() {
     .unwrap()
     .total();
     let f = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
+    let carrier_i = carrier.fixture_at(geom_core::lift::Stated(f));
     let at_interval = periodic_envelope(
         channels_of(&lift_pcurve(&image)),
         &carrier_i,
         carrier_harmonic(&carrier_i).unwrap(),
-        &sphere.map_scalar(geom_core::lift::Stated(&f)),
+        &sphere.fixture_at(geom_core::lift::Stated(&f)),
         (f(span.0), f(span.1)),
         f(TAU),
         band(),
@@ -363,7 +363,8 @@ fn a_stored_image_moved_in_both_channels_reads_one_displacement() {
     let d = 0.6 * zero();
     let stored = chart_pcurve(&carrier, &cyl, band())
         .unwrap()
-        .translate(d / r, d);
+        .translate(d / r, d)
+        .unwrap();
     certifies(
         "fidelity, both channels",
         &stored,
@@ -392,7 +393,8 @@ fn the_cones_fidelity_channels_add() {
     );
     let stored = chart_pcurve(&carrier, &surface, band())
         .unwrap()
-        .translate(1.0, v);
+        .translate(1.0, v)
+        .unwrap();
     let (t0, t1) = (0.0, TAU);
     let sup =
         super::harmonic_sup_rows::sampled_residual(&stored, (t0, t1), &carrier, &surface, 4096);
@@ -413,12 +415,12 @@ fn the_cones_fidelity_channels_add() {
     .unwrap()
     .total();
     let f = Interval::from_f64;
-    let carrier_i = carrier.map_scalar(geom_core::lift::Stated(f));
+    let carrier_i = carrier.fixture_at(geom_core::lift::Stated(f));
     let at_interval = periodic_envelope(
         channels_of(&lift_pcurve(&stored)),
         &carrier_i,
         carrier_harmonic(&carrier_i).unwrap(),
-        &surface.map_scalar(geom_core::lift::Stated(&f)),
+        &surface.fixture_at(geom_core::lift::Stated(&f)),
         (f(t0), f(t1)),
         f(t1),
         band(),
@@ -510,8 +512,8 @@ fn a_projected_cone_reads_its_half_angle_drift_at_its_norm() {
     );
     let f = Interval::from_f64;
     let (carrier_i, surface_i) = (
-        carrier.map_scalar(geom_core::lift::Stated(f)),
-        surface.map_scalar(geom_core::lift::Stated(&f)),
+        carrier.fixture_at(geom_core::lift::Stated(f)),
+        surface.fixture_at(geom_core::lift::Stated(&f)),
     );
     let mut image_i =
         projected::project(&carrier_i, Some((f(t0), f(t1))), &surface_i, band()).unwrap();

@@ -1431,10 +1431,13 @@ fn a_conventional_form_stated_over_a_corner_is_a_defect() {
         pair,
         declared: Some(geom_brep::MappedCurve::whole(
             geom_brep::MappedSource::PlacedSegment {
-                segment: geom_brep::SketchSegment::Line {
-                    a: Point2::new(p0.x, p0.y),
-                    b: Point2::new(p1.x, p1.y),
-                },
+                segment: geom_brep::SketchSegment::Line(
+                    geom_brep::SketchLine::through(
+                        Point2::new(p0.x, p0.y),
+                        Point2::new(p1.x, p1.y),
+                    )
+                    .expect("two distinct points"),
+                ),
                 place: geom_core::Affine3::translation(Vec3::new(0.0, 0.0, 1.0)),
             },
         )),
@@ -1496,7 +1499,7 @@ fn a_wrap_seam_is_left_alone() {
 ///
 /// At each vertex the carried and fresh ties are as many, and each carried
 /// one has a fresh one on the same two edges in the same order, agreeing on
-/// the sides, the ray with its sign, `across`, the parting, `parting_dir`
+/// the sides, the ends, the ray with its sign, `across`, the parting, `parting_dir`
 /// (what the second-order arm reads), `kappa_rel`, the arm and the horn.
 /// Red if a move leaves a tie's directions where they were, a mirror leaves
 /// one direction un-negated (`parting_dir` included), or a mirror leaves its
@@ -1576,6 +1579,7 @@ fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
                     }
                 };
                 no("sides", c.sides() == f.sides());
+                no("from_start", c.from_start() == f.from_start());
                 no("ray (signed)", close(c.ray(), f.ray()));
                 no("across", close(c.across(), f.across()));
                 no("parting", close(c.parting(), f.parting()));

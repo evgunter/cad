@@ -50,8 +50,32 @@ name, at the poses where it occurs).
 
 ## Reproduce
 
-`cargo nextest run -p sweep --test all --run-ignored all -E 'test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval)'`,
-or `gh workflow run probe.yml --ref <branch> -f package=sweep -f slow=true -f filter='test(/a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval/)'`.
+`cargo nextest run -p sweep --test all --run-ignored all -E 'test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval)'`,
+or `gh workflow run probe.yml --ref <branch> -f package=sweep -f slow=true -f filter='test(/a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval/)'`.
 The row is pinned red at every ε (`test_utils::pinned_red::row`) on
 that refusal, so it goes red the day the arm holds the pair or stops
 another way; take the pin out in the PR that settles this.
+
+## Note (2026-12-20, EMBED, `embed/collapsed-side-certificate`)
+
+The wall's self-pair at its collapsed side now certifies (the blow-up
+`S − x = t·D`, `injective::certify_self` and `monotone_at_collapse`), so
+the row was re-stated to expect `Embedded` in every pose and renamed
+`a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval`; it
+stays pinned red on this refusal, which is now the only stop. Measured with
+the self-pair and the side's monotone pairs certified: at `Interval` the
+pinned corner is `Embedded` as built and a hundred units out, and refuses
+this payload turned, on non-dyadic coordinates and mirrored. Since PR 9654's
+fix pass each pose is its own assertion: the two embedded poses in
+`a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out`, the
+three refusing ones pinned red by name in
+`a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval`.
+
+For whoever takes this, **unmeasured**: the blow-up's plane may also part the pair (3, 6). No run
+read a plane on that pair.
+- Measured: each wall's fan of headings at `V` is 20.15° wide. That is a probe of `S_u` along each
+  wall's collapsed side on the f64 pinned corner as built and turned.
+- Computed by hand, not run: the two fans are about 90° apart, on either side of a plane through
+  `V` square to the turn's axis `(1, −1, 0)`.
+- `parted_at_collapse` reads one face's two cells; a two-face pair would need the departure to read
+  it.
