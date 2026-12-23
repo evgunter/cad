@@ -1399,7 +1399,6 @@ mod corner_solve {
     #![allow(clippy::expect_used)]
 
     use super::solve_planar_corner;
-    use crate::entity::VertexKey;
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// **A corner far from the origin is solved to its own size.** Three

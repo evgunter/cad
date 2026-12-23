@@ -832,23 +832,40 @@ fn a_wall_that_reaches_another_solid_refuses() {
     ));
 }
 
-/// Two blocks that touch at one corner: a draft that moves the corner is
-/// refused unread, and one that does not carries the record.
+/// Two blocks that touch at one corner, and a third apart from both: a
+/// draft that changes a face at the corner is refused unread, and one of
+/// the third block carries the record.
 #[test]
-fn a_recorded_touch_refuses_where_the_draft_moves_it() {
-    let far = slab::<f64>(&[&rect((4.0, 6.0), (3.0, 5.0))], (2.0, 4.0));
-    let touching = topo::union(&at_rest(block::<f64>()), &at_rest(far), tol()).unwrap();
-    let operand = touching.body().unwrap().body.clone();
+fn a_recorded_touch_refuses_where_the_draft_changes_its_face() {
+    let boxed = |x, y, z| at_rest(slab::<f64>(&[&rect(x, y)], z));
+    let join = |a: &Done<f64>, b: &Done<f64>| {
+        topo::union(a, b, tol())
+            .unwrap()
+            .body()
+            .unwrap()
+            .body
+            .clone()
+    };
+    let touching = join(
+        &at_rest(block::<f64>()),
+        &boxed((4.0, 6.0), (3.0, 5.0), (2.0, 4.0)),
+    );
+    let operand = join(&touching, &boxed((20.0, 21.0), (0.0, 1.0), (0.0, 1.0)));
     let records = topo::FinishedBody::records(&operand).len();
     assert!(records > 0, "the touch is recorded");
-    let at = facing(&operand, [1.0, 0.0, 0.0], [4.0, 0.5, 1.0]);
-    assert!(matches!(
-        draft_faces(&operand, &[at], from_level(0.0, TWO), tol()),
-        Err(DraftError::RecordedTouch { wall, .. } | DraftError::SharedPoint { wall, .. })
-            if wall == at
-    ));
-    let away = facing(&operand, [1.0, 0.0, 0.0], [6.0, 4.0, 3.0]);
-    let out = draft_faces(&operand, &[away], from_level(3.0, TWO), tol()).unwrap();
+    for (n, at) in [
+        ([1.0, 0.0, 0.0], [4.0, 0.5, 1.0]),
+        ([1.0, 0.0, 0.0], [6.0, 4.0, 3.0]),
+    ] {
+        let wall = facing(&operand, n, at);
+        assert!(matches!(
+            draft_faces(&operand, &[wall], from_level(at[2], TWO), tol()),
+            Err(DraftError::RecordedTouch { wall: w, .. } | DraftError::SharedPoint { wall: w, .. })
+                if w == wall
+        ));
+    }
+    let away = facing(&operand, [1.0, 0.0, 0.0], [21.0, 0.5, 0.5]);
+    let out = draft_faces(&operand, &[away], from_level(0.5, TWO), tol()).unwrap();
     assert_eq!(topo::FinishedBody::records(&out.body).len(), records);
 }
 

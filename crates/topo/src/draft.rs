@@ -355,18 +355,19 @@ pub enum DraftError<T: Real> {
         /// The containment reading's refusal.
         error: Box<crate::PointInSolidError>,
     },
-    /// A touch the body records is on a cell the draft changes.
+    /// A touch the body records is on a face the draft changes.
     RecordedTouch {
         /// A drafted wall.
         wall: FaceKey,
         /// The cell the record names.
         cell: Cell,
     },
-    /// A corner the draft moves shares its point with another vertex.
+    /// A corner of a face the draft changes shares its point with another
+    /// vertex.
     SharedPoint {
-        /// A drafted wall at the corner.
+        /// A drafted wall, at the corner where one is.
         wall: FaceKey,
-        /// The vertex the draft moves.
+        /// The corner.
         vertex: VertexKey,
         /// The vertex on the same point.
         other: VertexKey,
@@ -536,7 +537,7 @@ impl<T: Real> DraftError<T> {
             ),
             Self::RecordedTouch { wall, cell } => write!(
                 f,
-                "the body records a touch at {cell}, which drafting face {wall} moves. \
+                "the body records a touch at {cell}, on a face that drafting face {wall} changes. \
                  {NOT_YET_ENDING}"
             ),
             Self::SharedPoint {
@@ -545,8 +546,8 @@ impl<T: Real> DraftError<T> {
                 other,
             } => write!(
                 f,
-                "drafting face {wall} moves vertex {vertex}, which shares its point with vertex \
-                 {other}. {NOT_YET_ENDING}"
+                "drafting face {wall} changes a face at vertex {vertex}, which shares its point \
+                 with vertex {other}. {NOT_YET_ENDING}"
             ),
             Self::Undecided {
                 question, source, ..
@@ -809,9 +810,7 @@ fn turned<T: geom_brep::ScalarLanes>(
 ) -> Result<Wall<T>, DraftError<T>> {
     let wall = faces[0];
     let record = proven(&body.faces, wall, EntityId::Face);
-    let geom::Surface::Plane { frame } = body.proven_face(wall).expect_described().clone() else {
-        unreachable!("{wall:?} was read a plane when the walls were selected")
-    };
+    let frame = plane_frame(body, wall);
     let n = crate::face_normal::plane_outward_normal(record, frame.axis()).vec();
     let (p, m, o) = (
         draft.pull.get(),
@@ -827,14 +826,15 @@ fn turned<T: geom_brep::ScalarLanes>(
     };
 
     // ---- The pivot line crosses the wall. ----
-    // cover-reader: two-sided — the wall's height range over the neutral plane, off its faces' covers: on a face bounded by lines, as every wall here is, the cover's range is its vertices' own
+    let covered = |&face: &FaceKey| {
+        // cover-reader: two-sided — the wall's height range over the neutral plane, off its faces' covers: on a face bounded by lines, as every wall here is, the cover's range is its vertices' own
+        crate::cover::face_cover(body, face, band).unwrap_or_else(|_| {
+            unreachable!("{face:?} is a plane face at rest bounded by lines, so it is covered")
+        })
+    };
     let cover = faces
         .iter()
-        .map(|&face| {
-            crate::cover::face_cover(body, face, band).unwrap_or_else(|_| {
-                unreachable!("{face:?} is a plane face at rest bounded by lines, so it is covered")
-            })
-        })
+        .map(covered)
         .reduce(geom::cover::Cover::hull)
         .unwrap_or_else(|| unreachable!("a wall holds the face it was grouped from"));
     let (low, high) = cover.range_along(m);
@@ -846,10 +846,11 @@ fn turned<T: geom_brep::ScalarLanes>(
         Err(source) => return Err(undecided(DraftQuestion::Pivot)(source)),
     }
     for past in [low, -high] {
-        match decide("draft_pivot_gap", Margin::of(past), band) {
-            Ok(Sign::Positive) => return Err(DraftError::PivotMissesWall { wall, gap: past }),
-            Ok(_) => {}
-            Err(source) => return Err(undecided(DraftQuestion::Pivot)(source)),
+        // question-mark: not-a-search — both sides of the plane are needed, and a refusal is the wall's
+        let side = decide("draft_pivot_gap", Margin::of(past), band)
+            .map_err(undecided(DraftQuestion::Pivot))?;
+        if side == Sign::Positive {
+            return Err(DraftError::PivotMissesWall { wall, gap: past });
         }
     }
 
@@ -935,6 +936,14 @@ fn turned<T: geom_brep::ScalarLanes>(
     })
 }
 
+/// The frame of `face`'s plane, which its selection read.
+fn plane_frame<T: Real>(body: &Body<T>, face: FaceKey) -> geom::Frame<T> {
+    match body.proven_face(face).expect_described() {
+        geom::Surface::Plane { frame } => *frame,
+        other => unreachable!("{face:?} was selected as a plane and is {:?}", other.kind()),
+    }
+}
+
 /// Whether `sine` is decided positive levered by each of `arms`: the far
 /// end of every face of the wall stands clear.
 ///
@@ -948,6 +957,7 @@ fn clears_at_every_arm<T: Decide>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     for &arm in arms {
+        // question-mark: not-a-search — every arm has to clear, and a refusal is the wall's
         if decide(name, Margin::levered(sine, arm), band)? != Sign::Positive {
             return Ok(false);
         }
@@ -1203,9 +1213,10 @@ fn passed_at<T: Real>(
     }
 }
 
-/// **No recorded touch, and no shared point, is on what the draft
-/// moves.** Whether a touch holds after its wall turned, or two corners
-/// on one point part, is not decided here.
+/// **No recorded touch, and no shared point, is on a face the draft
+/// changes.** Whether a touch holds after its wall turned, or two corners
+/// on one point part, is not decided here, and the interference reading
+/// would take a touch that stands still on a changed face for a new one.
 fn untouched_records<T: Real>(
     body: &Body<T>,
     mut touches: impl Iterator<Item = (Cell, Cell)>,
@@ -1214,10 +1225,14 @@ fn untouched_records<T: Real>(
     let Some(wall) = plan.walls.first().map(|w| w.faces[0]) else {
         return Ok(());
     };
-    let changes = |cell: &Cell| match *cell {
-        Cell::Vertex(v) => plan.moved.iter().any(|&(w, _)| w == v),
-        Cell::Edge(e) => plan.specs.iter().any(|(f, _)| *f == e),
-        Cell::Face(f) => plan.changed.contains(&f),
+    let changes = |cell: &Cell| {
+        match *cell {
+            Cell::Vertex(v) => body.faces_of_vertex_linked(v),
+            Cell::Edge(e) => crate::edge_faces(body, e).to_vec(),
+            Cell::Face(f) => vec![f],
+        }
+        .iter()
+        .any(|f| plan.changed.contains(f))
     };
     if let Some(cell) = touches.find_map(|(a, b)| [a, b].into_iter().find(changes)) {
         return Err(DraftError::RecordedTouch { wall, cell });
