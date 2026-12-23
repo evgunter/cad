@@ -786,10 +786,12 @@ fn a_passing_first_reading_keeps_its_decisions_at_sym() {
 }
 
 /// **Limb 2 takes a torus part's lever where certification proves it
-/// positive, however small.** A ring torus whose hole is `4·10⁻⁶` wide
-/// and a meridian circle `δ = 10⁻⁸` outside its tube, over the stretch by
-/// the hole: each part's lever `ρ + R − r` is about `4·10⁻⁶`, inside the
-/// escalation band, and nothing is decided on it. It divides the form's
+/// positive, however small.** A ring torus whose hole is four of the
+/// band's zeros wide and a meridian circle `δ`, a hundredth of one,
+/// outside its tube, over the stretch by the hole: each part's lever
+/// `ρ + R − r` is about four zeros, inside the escalation band, and
+/// nothing is decided on it. The limb's band is a thousand of the run's,
+/// so the run reads the fixture's ring positive. The lever divides the form's
 /// bound, so a small one can only make the limb's bound large, which the
 /// bound's own decision refuses. The bound is over the true distance,
 /// `δ` along the whole circle, at a dense sample of it.
@@ -798,8 +800,10 @@ fn a_passing_first_reading_keeps_its_decisions_at_sym() {
 /// bound under the sample.
 #[test]
 fn a_torus_parts_lever_in_the_band_is_limb_twos_to_divide_by() {
-    let band = Band::new(1e-6, 1e-5).unwrap();
-    let (major, minor, delta) = (1.0 + 2e-6, 1.0, 1e-8);
+    let run = Band::linear(geom_core::Tol::witness()).unwrap();
+    let band = Band::new(1e3 * run.zero(), 1e3 * run.escalate()).unwrap();
+    let zero = band.zero();
+    let (major, minor, delta) = (1.0 + 2.0 * zero, 1.0, 1e-2 * zero);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
@@ -812,7 +816,8 @@ fn a_torus_parts_lever_in_the_band_is_limb_twos_to_divide_by() {
         geom_core::Size::fixture(minor + delta),
         Vec3::unit_x() * -1.0,
     );
-    let window = (-1e-3, 1e-3);
+    // The hole's edge bends by half a zero over it.
+    let window = (-zero.sqrt(), zero.sqrt());
     let locus = crate::pcurve_cache::Limb2Locus::Face;
     let net = Limb2Net::of(&circle, window, &torus, locus, band).unwrap();
     let (hull, _) = net.round(&net.grid, &[], net.per_span).unwrap();
