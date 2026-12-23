@@ -2,11 +2,12 @@
 id: a-closed-foots-zero-reach-enters-its-gap-as-an-unknown
 kind: unit
 title: A closed foot's reach of zero enters its gap as an unknown number, so over a box a point on its line or circle is undecided
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: boxfinish/an-on-carrier-gap-over-a-box
+closed: 2026-12-23
 ---
 
 
@@ -59,3 +60,7 @@ reading (PR 9853) on too; without it they are refused as `Parted`. Ordinals 1 an
 2. A bound is read over a box at its number (`Allowance::apply`): every
    margin that carries one, `section_site_foot_along` and `clear_of`
    among them. The row closes with it.
+
+## Closed
+
+PR 9962, merged as 52340b6622. A model's foot has its gap read alone, so a point that lies on its carrier at every member reads `On` over a box. The sites that take the same zero reach in `geom_brep::pair_section` (`section_site_foot_along`, `clear_of`) are PR 10008's.
