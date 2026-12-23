@@ -2391,3 +2391,12 @@ still calls the bar less the ring untraced — the carrier moves it.
   body").
   Your row that stops the census searching within one solid keeps its
   scope; the search between solids goes when REACHHOLD's build lands.
+- 2026-12-23 (from EMBEDGATE, lane arc-return): the part ask has a second reading of a
+  pair from below, along the cell's normal (`part_distance::along_the_normal`), and
+  the stall counts a cut below zero as paid once it halves how far the two ranges
+  overlap (`BELOW_ZERO_SHARE`). `STALL_CUTS` stays 256. **Why:** a part beside a
+  curved face at a slant was read by two axis-aligned boxes, which part only once each is
+  as short as the gap is wide. A bowed strip a ten-thousandth as wide as it is long
+  spent `RUN_CUTS`, or stalled first. With the new reading its longest idle run before a
+  paying cut is 393 with lows clipped at zero and 24 with the share. Raising the
+  constant to 1024 instead turns the slit ring's row red.

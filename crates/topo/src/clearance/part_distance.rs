@@ -39,7 +39,10 @@
 //! (a plane, a sphere, a cylinder, a torus, a spindle sheet's outer side,
 //! a cone), a distance to the whole carrier and so to any part of it from
 //! below; off a plane a straight piece is read exactly in any pose, where
-//! its box is as thick as it is long. The high end is a distance between a
+//! its box is as thick as it is long. A pair none of those clears is read
+//! along the cell's own normal as well ([`along_the_normal`]), which
+//! follows a part running beside a curved face at a slant, where both
+//! boxes are as thick as they are long. The high end is a distance between a
 //! point of the part and a point certainly on the face: a point of the
 //! face's boundary ([`NearRun`]'s high end, over every boundary edge and
 //! vertex of the face, each over its own span), or the centre station
@@ -53,8 +56,9 @@
 //! end falls inside it, under [`RUN_CUTS`]; the boundary's bracket is
 //! first cut to where it decides, under a quarter of that. A reading
 //! whose low end is in the band and whose cuts have stopped paying (no
-//! end moved and no pair taken off those at the least low, over
-//! [`STALL_CUTS`] cuts in a row) stops at the band ([`Read::AtBand`]).
+//! end moved, no pair taken off those at the least low, and no low below
+//! zero shrunk by [`BELOW_ZERO_SHARE`], over [`STALL_CUTS`] cuts in a row)
+//! stops at the band ([`Read::AtBand`]).
 
 use geom::cover::{Cover, least_magnitude};
 use geom_brep::curve_face::carrier_distance::{self, MedialDistance};
@@ -200,7 +204,13 @@ struct Piece {
 struct Pair {
     piece: Piece,
     cell: Cell,
+    /// Below zero where nothing but [`along_the_normal`] reads the pair and
+    /// the two ranges overlap along the normal, by how far they do: no
+    /// distance, but the least of them is the pair to cut, and how far a
+    /// cut brings it up is what the cut paid ([`BELOW_ZERO_SHARE`]).
     low: f64,
+    /// Where `low` stood when a cut below zero last paid.
+    paid_at: f64,
 }
 
 /// The low end of a distance's enclosure, from below: zero where it is
@@ -641,6 +651,45 @@ fn off_carrier_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 
     if least.is_finite() { least } else { 0.0 }
 }
 
+/// **The gap between a stretch and a cell of `surface` along the cell's
+/// normal, from below, with its sign.** `n` is one fixed vector for the
+/// pair, square to the partials' middles over the cell. Every point of the
+/// stretch less every point of the cell, along `n`, lies in one range: each
+/// side its value at its middle and its mean value over its own whole
+/// extent ([`Stretch::mean`]; for the cell `S_u·du + S_v·dv`, the partials
+/// enclosed over it, as the segment from its middle to any point of it
+/// stays in it). Over `|n|`, enclosed, the range's end nearer zero is a
+/// distance from below, and one that holds zero reads how far the two
+/// overlap, negative.
+///
+/// **Any `n` reads a distance from below**, `|p − q| ≥ |n·(p − q)|/|n|`:
+/// one that suits the cell badly reads a weaker one. Where it suits, what
+/// each side adds to the range falls as the square of its length, where a
+/// box's thickness falls as the length.
+///
+/// `None` on a capped cell, whose enclosure stands for points of the face
+/// that are none of its rectangle's image ([`Cell`]'s `capped`); on a
+/// plane, whose own readings along its normal are exact ([`off_flat`],
+/// [`off_carrier_along`]); and where a partial or the stretch's rate does
+/// not evaluate or the partials have no normal.
+fn along_the_normal(s: &Stretch<'_>, surface: &geom::Surface<Interval>, cell: Cell) -> Option<f64> {
+    if cell.capped || is_plane(surface) {
+        return None;
+    }
+    let (du, dv, _) = crate::injective::rect_jet(surface, cell.u, cell.v);
+    let mid = |v: geom_core::Vec3<Interval>| v.map(place_mid);
+    let (n, _) = mid(du).cross(mid(dv)).checked_direction().ok()?;
+    // from_f64: concrete — a direction the reading chose, an exact f64 per component
+    let n = n.map(Interval::from_f64);
+    let step = |(a, b): (f64, f64)| Interval::from_bounds(a, b) - middle((a, b));
+    let (cu, cv) = centre(cell.u, cell.v);
+    let on = surface.point_jet(cu, cv).point;
+    let part = s.mean((s.mid - on).dot(n), s.rate()?.dot(n));
+    let gap = (part - du.dot(n) * step(cell.u) - dv.dot(n) * step(cell.v)) / n.norm();
+    let low = lo_signed(gap).max(-hi(gap));
+    low.is_finite().then_some(low)
+}
+
 /// `h` kept where it is the least distance found yet.
 fn keep_least(h: Interval, high: &mut Option<Interval>) {
     if high.is_none_or(|best| hi(h) < hi(best)) {
@@ -811,7 +860,7 @@ pub(super) fn read_to_face(
     let mut live: Vec<Pair> = Vec::new();
     let place = |cell: Cell,
                  piece: &Piece,
-                 floor: f64,
+                 (floor, paid_at): (f64, f64),
                  region: &mut Regions<'_>,
                  high: &mut Option<Interval>,
                  live: &mut Vec<Pair>| {
@@ -844,9 +893,19 @@ pub(super) fn read_to_face(
                 true
             }
         };
-        let mut low = lo(separation(&piece.enc, &cell.enc))
-            .max(piece.floor)
-            .max(floor);
+        let mut low = lo(separation(&piece.enc, &cell.enc)).max(piece.floor);
+        if !past_the_band(low.max(floor), band) {
+            let stretch = match (at, piece.t) {
+                (PartAt::Edge(carrier, _), Some(t)) => Stretch::of(carrier, t),
+                _ => Some(Stretch::point(piece.on)),
+            };
+            if let Some(along) = stretch.and_then(|s| along_the_normal(&s, w.surface, cell)) {
+                // The greater of the two where either reads a distance; how
+                // far the ranges overlap where neither does.
+                low = if low > 0.0 { low.max(along) } else { along };
+            }
+        }
+        low = low.max(floor);
         // An undecided cell of a plane face is read as the face's part of
         // it where the box does not part the pair ([`Regions::part`]):
         // every point of the face in the cell lies in that part, so the
@@ -863,9 +922,12 @@ pub(super) fn read_to_face(
             piece: piece.clone(),
             cell,
             low,
+            paid_at,
         });
     };
-    place(root, &first, 0.0, region, &mut high, &mut live);
+    // No low, and no cut yet to have paid.
+    let start = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    place(root, &first, start, region, &mut high, &mut live);
     let mut cuts = 0u32;
     // The idle cuts in a row ([`STALL_CUTS`]).
     let mut idle = 0u32;
@@ -884,7 +946,7 @@ pub(super) fn read_to_face(
                 Some((_, b)) if b <= p.low => best,
                 _ => Some((k, p.low)),
             });
-        let low = least.map_or(high_at, |(_, l)| l.min(high_at));
+        let low = least.map_or(high_at, |(_, l)| l.min(high_at)).max(0.0);
         if past_the_band(low, band) {
             return Read::Clear;
         }
@@ -914,7 +976,14 @@ pub(super) fn read_to_face(
                 } else {
                     for half in [(*t0, tm), (tm, *t1)] {
                         let piece = piece_of(carrier, half, w.surface);
-                        place(pair.cell, &piece, pair.low, region, &mut high, &mut live);
+                        place(
+                            pair.cell,
+                            &piece,
+                            (pair.low, pair.paid_at),
+                            region,
+                            &mut high,
+                            &mut live,
+                        );
                     }
                     true
                 }
@@ -932,7 +1001,14 @@ pub(super) fn read_to_face(
                     Some(halves) => {
                         for (u, v) in halves {
                             let cell = (w.cell_on)(u, v);
-                            place(cell, &pair.piece, pair.low, region, &mut high, &mut live);
+                            place(
+                                cell,
+                                &pair.piece,
+                                (pair.low, pair.paid_at),
+                                region,
+                                &mut high,
+                                &mut live,
+                            );
                         }
                         true
                     }
@@ -950,8 +1026,25 @@ pub(super) fn read_to_face(
         // Each half's low is at least its pair's, and every pair holds a
         // low at least the least's, so a cut that pays either moves an
         // end or takes one pair off those tied at the least low.
-        let paid = high.map_or(f64::INFINITY, hi) < high_at
-            || live[kept..].iter().all(|p| p.low > pair.low);
+        // Below zero a low says how far two ranges overlap, which any cut
+        // lessens a little, so there the halves pay only once they have
+        // shrunk it by its share since it last paid ([`BELOW_ZERO_SHARE`]).
+        let halves = &mut live[kept..];
+        let risen = if pair.low < 0.0 {
+            let from = if pair.paid_at.is_finite() {
+                pair.paid_at
+            } else {
+                pair.low
+            };
+            let shrunk = halves.iter().all(|p| p.low >= BELOW_ZERO_SHARE * from);
+            for p in halves {
+                p.paid_at = if shrunk { p.low } else { from };
+            }
+            shrunk
+        } else {
+            halves.iter().all(|p| p.low > pair.low)
+        };
+        let paid = risen || high.map_or(f64::INFINITY, hi) < high_at;
         idle = if paid { 0 } else { idle + 1 };
     }
 }
@@ -1716,6 +1809,17 @@ fn station_near(
 /// of two; this reading keeps two ends and cuts one pair a round.
 pub(crate) const STALL_CUTS: u32 = 256;
 
+/// **What is left of a low below zero where a cut pays** ([`STALL_CUTS`]):
+/// a cut of a pair whose ranges overlap along the cell's normal
+/// ([`along_the_normal`]) pays once both halves' overlap is at most this
+/// share of what it was when one last paid. A cut that lessens it by less is
+/// idle, so a pair whose overlap does not close stalls.
+///
+/// A choice. Clipped at zero instead, no cut pays until a half's low passes
+/// zero: a strip a ten-thousandth as wide as it is long, bowed beside a
+/// spline wall, then runs 393 cuts idle before one that pays, and 24 so.
+pub(crate) const BELOW_ZERO_SHARE: f64 = 0.5;
+
 /// **What the wholeness search came to** ([`a_point_clear_of`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Whole {
@@ -2339,7 +2443,8 @@ pub(super) mod rows {
     use geom::{Curve3, Surface};
     use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
 
-    use super::{Stretch, carrier_floor, lo_signed, off_carrier_along, piece_of};
+    use super::super::Cell;
+    use super::{Stretch, along_the_normal, carrier_floor, lo_signed, off_carrier_along, piece_of};
     use crate::test_support_fixtures::exact_segment;
 
     /// The carriers a floor reads, posed about a generic axis and off the
@@ -2381,6 +2486,79 @@ pub(super) mod rows {
                 },
             ),
         ]
+    }
+
+    /// **The reading along a cell's normal is a distance from below,
+    /// however badly the normal suits the cell** ([`along_the_normal`]):
+    /// every piece of [`pieces`] and its middle point, against cells of
+    /// each curved carrier and of a spline patch, from a hundredth to a
+    /// third of its chart across, read no farther than the least distance
+    /// a dense sample of both finds. The row's own premise: some wide
+    /// cell's reading is weak, under half the sampled least where that is a
+    /// tenth or more, and some small one's is within a hundredth of it. A
+    /// capped cell and a plane's have none. Red where a side's mean value is
+    /// taken over less than its extent, or the direction's length is dropped.
+    #[test]
+    fn a_reading_along_a_cells_normal_is_a_distance_from_below_at_any_normal() {
+        const N: u32 = 8;
+        let mut roster = carriers();
+        roster.push((
+            "spline",
+            Surface::Nurbs(std::sync::Arc::new(crate::fixtures::bowed_patch())),
+        ));
+        let at = |(a, b): (f64, f64), i: u32| a + (b - a) * f64::from(i) / f64::from(N);
+        let (mut weak, mut near) = (0, 0);
+        for (name, surface) in roster {
+            let lifted = surface.clone().fixture_at(geom_core::lift::Certified);
+            // A chart window clear of every pole and apex, and the pieces
+            // about it.
+            let ((u0, v0), reach, about) = match name {
+                "spline" => ((0.45, 0.55), 0.4, carriers().remove(0).1),
+                "cone" => ((0.8, 0.9), 0.6, surface.clone()),
+                _ => ((0.8, 0.3), 0.9, surface.clone()),
+            };
+            for share in [0.01, 0.1, 1.0] {
+                let half = reach * share;
+                let (u, v) = ((u0 - half, u0 + half), (v0 - half, v0 + half));
+                let cell = |capped| Cell {
+                    capped,
+                    ..Cell::bare(&lifted, u, v)
+                };
+                let on: Vec<Point3<f64>> = (0..=N)
+                    .flat_map(|i| (0..=N).map(move |j| (i, j)))
+                    .map(|(i, j)| surface.eval(at(u, i), at(v, j)))
+                    .collect();
+                for (carrier, t) in pieces(&about) {
+                    let lifted_carrier = carrier.clone().fixture_at(geom_core::lift::Certified);
+                    let whole = Stretch::of(&lifted_carrier, t).unwrap();
+                    let middle = Stretch::point(whole.mid);
+                    let m = f64::midpoint(t.0, t.1);
+                    for (stretch, over) in [(&whole, t), (&middle, (m, m))] {
+                        if name == "plane" {
+                            assert_eq!(along_the_normal(stretch, &lifted, cell(false)), None);
+                            continue;
+                        }
+                        assert_eq!(along_the_normal(stretch, &lifted, cell(true)), None);
+                        let Some(low) = along_the_normal(stretch, &lifted, cell(false)) else {
+                            panic!("{name}, {share}: no reading");
+                        };
+                        let least = (0..=N)
+                            .map(|i| carrier.eval(at(over, i)))
+                            .flat_map(|p| on.iter().map(move |q| p.distance(*q)))
+                            .fold(f64::INFINITY, f64::min);
+                        assert!(
+                            low <= least * (1.0 + 1e-12),
+                            "{name}, {share}: read {low}, sampled {least}"
+                        );
+                        if least >= 0.1 {
+                            weak += u32::from(share == 1.0 && low < 0.5 * least);
+                            near += u32::from(share < 0.1 && low > 0.99 * least);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(weak > 0 && near > 0, "weak {weak}, near {near}");
     }
 
     /// The distance from `p` to the whole carrier, in closed form at
@@ -3324,6 +3502,87 @@ pub(super) mod rows {
             matches!(rest, Some(Read::Clear)),
             "the shallow segment's rest: {rest:?}"
         );
+    }
+
+    /// **An arc beside a spline wall never clears inside the band, and
+    /// clears past it.** The wall is a quarter of a cylinder of radius
+    /// `1e6·ε` as a rational spline; the part a concentric quarter arc,
+    /// `gap` bands outside it all along or inside it, so the gap is the
+    /// distance. Within the band it reads `InBand`; seven bands off it
+    /// reads `Clear`, which boxes alone do not reach in `RUN_CUTS`. Red
+    /// where the reading along the cell's normal reads past the distance,
+    /// or where a cut that closes an overlap counts as idle.
+    #[test]
+    fn an_arc_beside_a_spline_wall_never_clears_inside_the_band() {
+        use super::super::{CellRegion, FaceRead, PartGap, RegionAnswer, RegionAsk, Regions};
+        use super::{Read, STALL_CUTS, read_to_face};
+        use crate::injective::near_run::{Keyed, PartAt};
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let r = 1.0e6 * tol.eps();
+        let along = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+        let up = geom_core::spline::KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let control = [(r, 0.0), (r, r), (0.0, r)]
+            .iter()
+            .flat_map(|&(x, y)| [0.0, r].map(|z| Point3::new(x, y, z)))
+            .collect();
+        let half = core::f64::consts::FRAC_1_SQRT_2;
+        let wall = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                along.unwrap(),
+                up,
+                control,
+                vec![1.0, 1.0, half, half, 1.0, 1.0],
+            )
+            .unwrap(),
+        ))
+        .fixture_at(geom_core::lift::Certified);
+        let boundary = crate::injective::Boundary::default();
+        let face = FaceRead {
+            face: crate::FaceKey::default(),
+            surface: &wall,
+            boundary: &boundary,
+            root: Cell::bare(&wall, (0.0, 1.0), (0.0, 1.0)),
+            posed: false,
+            side_b: true,
+            cell_on: Box::new(|u, v| Cell::bare(&wall, u, v)),
+        };
+        let read = |bands: f64| {
+            let arc = Curve3::circle(
+                Point3::new(0.0, 0.0, 0.5 * r),
+                Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(r + bands * band.escalate()),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+            .fixture_at(geom_core::lift::Certified);
+            // Clear of the wall's ends, so every nearest point is its own.
+            let span = [0.1, 1.4].map(|t| Interval::from_bounds(t, t));
+            let mut whole = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
+                RegionAsk::Cell(_) | RegionAsk::Near(..) => RegionAnswer::Cell(CellRegion::Inside),
+                RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::In)),
+                RegionAsk::Part(..) => RegionAnswer::Part(PartGap::Unread),
+            };
+            read_to_face(
+                &PartAt::Edge(&arc, (span[0], span[1])),
+                &face,
+                &Keyed::of(&boundary),
+                &mut Regions { read: &mut whole },
+                band,
+                STALL_CUTS,
+            )
+        };
+        for bands in [-0.9, -0.5, 0.0, 0.5, 0.9] {
+            let got = read(bands);
+            assert!(matches!(got, Read::InBand(_)), "{bands} bands: {got:?}");
+        }
+        for bands in [-0.99, 0.99] {
+            let got = read(bands);
+            assert!(!matches!(got, Read::Clear), "{bands} bands: {got:?}");
+        }
+        for bands in [-7.0, 7.0] {
+            let got = read(bands);
+            assert!(matches!(got, Read::Clear), "{bands} bands: {got:?}");
+        }
     }
 
     /// **A frontier of more pairs than the stall tied at the least low,
