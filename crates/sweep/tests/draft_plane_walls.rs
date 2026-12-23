@@ -280,8 +280,8 @@ fn angle_zero_makes_a_wall_parallel_to_the_pull() {
     let operand = at_rest(block::<f64>());
     let walls = upright(&operand);
     let still = draft_faces(&operand, &walls, from_level(0.0, 0.0), tol()).unwrap();
-    for ((_, was), (_, is)) in operand.points().zip(still.body.points()) {
-        assert!((*was - *is).norm() < 1e-14);
+    for ((v, was), (w, is)) in operand.vertex_points().zip(still.body.vertex_points()) {
+        assert!(v == w && (was - is).norm() < 1e-14);
     }
     let leaning = draft_faces(&operand, &walls, from_level(0.5, TWO), tol()).unwrap();
     let back = draft_faces(&leaning.body, &walls, from_level(0.5, 0.0), tol()).unwrap();
@@ -619,6 +619,36 @@ fn a_bore_elsewhere_in_the_part_does_not_stop_a_draft() {
     }
 }
 
+/// **A curved void, which no face joins to the wall**: the drafted wall
+/// is read against the sphere itself. A wall clear of the ball builds, one
+/// that reaches it refuses, and one that passes it whole refuses.
+#[test]
+fn a_ball_shaped_void_is_read_against_the_wall() {
+    // The ball of radius 0.25 at (9, 1.5, 15), in a block 10 across and 20
+    // high.
+    let operand = at_rest(less(
+        slab::<f64>(&[&rect((0.0, 10.0), (0.0, 3.0))], (0.0, 20.0)),
+        sweep::test_support::ball_poled_z(0.25, Vec3::new(9.0, 1.5, 15.0), tol()),
+    ));
+    let wall = facing(&operand, [1.0, 0.0, 0.0], [10.0, 0.5, 1.0]);
+    // At the ball's height the wall is in by 15·tan α.
+    let draft = |inward: f64| {
+        draft_faces(
+            &operand,
+            &[wall],
+            from_level(0.0, (inward / 15.0).atan()),
+            tol(),
+        )
+    };
+    draft(0.5).unwrap_or_else(|e| panic!("clear of the ball: {e:?}"));
+    for (inward, want) in [(1.0, Interference::Cross), (1.5, Interference::Pass)] {
+        match draft(inward) {
+            Err(DraftError::Interfere { wall: w, how, .. }) => assert_eq!((w, how), (wall, want)),
+            other => panic!("{inward}: {other:?}"),
+        }
+    }
+}
+
 /// The block with a slot across its `x = 4` wall, which leaves that wall
 /// in two faces, one below the slot and one above.
 fn slotted() -> Body<f64> {
@@ -719,6 +749,107 @@ fn pyramid() -> Body<f64> {
     let out = topo::intersect(&a, &b, tol()).expect("the roofs meet");
     let body: &Body<f64> = &out.body().expect("in a pyramid").body;
     body.clone()
+}
+
+/// **Convex and concave corners together**: an L, its walls drafted from
+/// a level inside it. The oracle moves each side of the outline inward
+/// and intersects neighbours, a shoelace area at three heights, and
+/// Simpson's rule, exact on a section quadratic in the height.
+#[test]
+fn an_l_shaped_part_matches_its_sections() {
+    let outline = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 1.0),
+        (1.5, 1.0),
+        (1.0, 3.0),
+        (0.0, 3.0),
+    ];
+    let operand = at_rest(slab::<f64>(&[&outline], (0.0, 2.0)));
+    let (z0, angle) = (0.5, 4.0 * DEG);
+    let area = |z: f64| {
+        let d = (z - z0) * angle.tan();
+        let n = outline.len();
+        // Side i as (unit inward normal, offset).
+        let side = |i: usize| {
+            let (p, q) = (outline[i % n], outline[(i + 1) % n]);
+            let (x, y) = (q.0 - p.0, q.1 - p.1);
+            let l = x.hypot(y);
+            let m = (-y / l, x / l);
+            (m, m.0 * p.0 + m.1 * p.1 + d)
+        };
+        let corner = |i: usize| {
+            let ((a, b), (c, e)) = (side(i + n - 1), side(i));
+            let det = a.0 * c.1 - a.1 * c.0;
+            ((b * c.1 - e * a.1) / det, (a.0 * e - c.0 * b) / det)
+        };
+        let pts: Vec<_> = (0..n).map(corner).collect();
+        (0..n)
+            .map(|i| {
+                let (p, q) = (pts[i], pts[(i + 1) % n]);
+                p.0 * q.1 - p.1 * q.0
+            })
+            .sum::<f64>()
+            / 2.0
+    };
+    let out = draft_faces(&operand, &upright(&operand), from_level(z0, angle), tol()).unwrap();
+    volume_is::<f64>(&out.body, (area(0.0) + 4.0 * area(1.0) + area(2.0)) / 3.0);
+    // Some of the walls alone: the others hold their planes.
+    let some = [facing(&operand, [0.0, 1.0, 0.0], [2.0, 1.0, 1.0])];
+    let one = draft_faces(&operand, &some, from_level(z0, angle), tol()).unwrap();
+    for (f, _) in operand.faces().filter(|(f, _)| !some.contains(f)) {
+        assert_eq!(
+            normal_of::<f64>(&operand, f),
+            normal_of::<f64>(&one.body, f)
+        );
+    }
+}
+
+/// **Another solid of the body is read too**: a wall that leans out over
+/// the gap reaches its neighbour, or passes a small one whole.
+#[test]
+fn a_wall_that_reaches_another_solid_refuses() {
+    let beside = |x: (f64, f64), z: (f64, f64)| {
+        at_rest(crate::shell8_common::beside(
+            &block(),
+            &slab(&[&rect((0.0, x.1 - x.0), (1.0, 2.0))], z),
+            x.0,
+        ))
+    };
+    let near = beside((4.1, 5.0), (0.0, 2.0));
+    let wall = facing(&near, [1.0, 0.0, 0.0], [4.0, 0.5, 1.0]);
+    draft_faces(&near, &[wall], from_level(0.0, -TWO), tol()).unwrap();
+    assert!(matches!(
+        draft_faces(&near, &[wall], from_level(0.0, -5.0 * DEG), tol()),
+        Err(DraftError::Interfere { wall: w, how: Interference::Cross, .. }) if w == wall
+    ));
+    // Within x 4.1..4.2 and z 1.4..1.8, where the wall is 0.5 out at 1.
+    let small = beside((4.1, 4.2), (1.4, 1.8));
+    let wall = facing(&small, [1.0, 0.0, 0.0], [4.0, 0.5, 1.0]);
+    assert!(matches!(
+        draft_faces(&small, &[wall], from_level(0.0, -(0.5_f64.atan())), tol()),
+        Err(DraftError::Interfere { wall: w, how: Interference::Pass, .. }) if w == wall
+    ));
+}
+
+/// Two blocks that touch at one corner: a draft that moves the corner is
+/// refused unread, and one that does not carries the record.
+#[test]
+fn a_recorded_touch_refuses_where_the_draft_moves_it() {
+    let far = slab::<f64>(&[&rect((4.0, 6.0), (3.0, 5.0))], (2.0, 4.0));
+    let touching = topo::union(&at_rest(block::<f64>()), &at_rest(far), tol()).unwrap();
+    let operand = touching.body().unwrap().body.clone();
+    let records = topo::FinishedBody::records(&operand).len();
+    assert!(records > 0, "the touch is recorded");
+    let at = facing(&operand, [1.0, 0.0, 0.0], [4.0, 0.5, 1.0]);
+    assert!(matches!(
+        draft_faces(&operand, &[at], from_level(0.0, TWO), tol()),
+        Err(DraftError::RecordedTouch { wall, .. } | DraftError::SharedPoint { wall, .. })
+            if wall == at
+    ));
+    let away = facing(&operand, [1.0, 0.0, 0.0], [6.0, 4.0, 3.0]);
+    let out = draft_faces(&operand, &[away], from_level(3.0, TWO), tol()).unwrap();
+    assert_eq!(topo::FinishedBody::records(&out.body).len(), records);
 }
 
 /// The selection's own faults.

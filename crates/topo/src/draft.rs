@@ -1255,7 +1255,8 @@ fn untouched_records<T: Real>(
 /// share, and the two cuts are compared off the edges and vertices they
 /// share. Parallel planes are not read: two faces that came to lie on one
 /// plane and overlap there are crossed by each other's neighbours. A
-/// planar face and a curved one are clear where their loci are proved
+/// planar face and a curved one are first read where they meet a common
+/// face ([`ring_contacts`]), and are clear where their loci are proved
 /// apart ([`crate::census::faces_apart`]), and are otherwise asked of the
 /// clearance engine.
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: asks the clearance verdict door of
@@ -1300,6 +1301,7 @@ fn interference<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
             }
         }
     }
+    ring_contacts(staged, plan, &changed, band)?;
     let pad = crate::boxes::sweep_pad(band);
     let mut geometric = None;
     let curved_faces: Vec<FaceKey> = staged
@@ -1342,6 +1344,87 @@ fn interference<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
                         other,
                         refusal,
                     });
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// **No two loops of a changed face touch.** A wall reaches a curved
+/// feature through the face they both stand on as well as directly, and
+/// there it is read exactly, loop against loop, by the reading the at-rest
+/// gate itself makes ([`crate::validate::ring_outer_contact`]).
+fn ring_contacts<T: geom_brep::ScalarLanes>(
+    staged: &Body<T>,
+    plan: &Plan<T>,
+    changed: &[FaceKey],
+    band: Band,
+) -> Result<(), DraftError<T>> {
+    use crate::validate::{RingContact as C, RingOuterVerdict, ring_outer_contact};
+    for &face in changed {
+        let loops: Vec<LoopKey> = staged
+            .proven_face(face)
+            .loops()
+            .map(|(lp, ..)| lp)
+            .collect();
+        for (i, &outer) in loops.iter().enumerate() {
+            for &ring in &loops[i + 1..] {
+                // The face across `cell` from this one, a drafted one first.
+                let across = |cell: Cell| {
+                    let beside = match cell {
+                        Cell::Edge(e) => crate::edge_faces(staged, e).to_vec(),
+                        Cell::Vertex(v) => staged.faces_of_vertex_linked(v),
+                        Cell::Face(f) => vec![f],
+                    };
+                    let mut beside: Vec<_> = beside.into_iter().filter(|&f| f != face).collect();
+                    beside.sort_by_key(|&f| plan.wall_of(f).is_none());
+                    beside.first().copied().unwrap_or(face)
+                };
+                let first = |lp| Cell::Vertex(loop_vertices(staged, lp)[0]);
+                match ring_outer_contact(staged, outer, ring, band) {
+                    RingOuterVerdict::Disjoint => {}
+                    RingOuterVerdict::Contact(contact) => {
+                        let (a, b) = match contact {
+                            C::Vertex {
+                                ring_vertex,
+                                outer_vertex,
+                            } => (Cell::Vertex(ring_vertex), Cell::Vertex(outer_vertex)),
+                            C::VertexOnEdge {
+                                ring_vertex,
+                                outer_edge,
+                            } => (Cell::Vertex(ring_vertex), Cell::Edge(outer_edge)),
+                            C::OuterVertexOnEdge {
+                                outer_vertex,
+                                ring_edge,
+                            } => (Cell::Edge(ring_edge), Cell::Vertex(outer_vertex)),
+                            C::Edge {
+                                ring_edge,
+                                outer_edge,
+                            }
+                            | C::EdgesMeet {
+                                ring_edge,
+                                outer_edge,
+                            } => (Cell::Edge(ring_edge), Cell::Edge(outer_edge)),
+                            C::Circles {
+                                ring_loop,
+                                outer_loop,
+                            } => (first(ring_loop), first(outer_loop)),
+                        };
+                        let (wall, other) = plan.named(across(a), across(b));
+                        return Err(DraftError::Interfere {
+                            wall,
+                            other,
+                            how: Interference::Cross,
+                        });
+                    }
+                    RingOuterVerdict::Escalated(source) => {
+                        return Err(DraftError::Undecided {
+                            wall: Some(plan.named(across(first(outer)), across(first(ring))).0),
+                            question: DraftQuestion::Interference,
+                            source,
+                        });
+                    }
                 }
             }
         }
