@@ -569,3 +569,39 @@ fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
         "the run's pieces read from the root's enclosure do not certify it: run {run:?}"
     );
 }
+
+/// **A run between two of a span's points stays, leaves, or is neither
+/// shown** ([`super::carrier_distance::between`]), on a unit circle whose top
+/// stands `over` zero bands above the plane `z = 0`.
+///
+/// - Nine tenths of a band over at the top, between its two crossings: within
+///   the zero throughout. `Stays`.
+/// - Five over: in the band's gap, and never past it. `Undecided`, with the
+///   diagnosis.
+/// - Twenty over, between places five over and well under the plane: the
+///   run's middle reads in the gap, and a later one off. `Leaves`.
+///
+/// Mutant: a middle in the gap ending the walk, red at the third.
+#[test]
+fn a_run_between_two_points_stays_leaves_or_is_undecided() {
+    use super::carrier_distance::{Between, between};
+    let plane = Surface::Plane { frame: frame() };
+    let read = |over: f64, from: f64, to: f64| {
+        // The circle turns from its top; a place `h` zero bands under the top
+        // stands at about `√(2h·ε)`.
+        let circle = Curve3::Circle(geom::Circle::new(
+            Frame::new(
+                Point3::new(0.0, 0.0, over * eps() - 1.0),
+                Vec3::unit_y(),
+                Vec3::unit_z(),
+            ),
+            geom_core::Size::fixture(1.0),
+        ));
+        let turn = |under: f64| under.signum() * (2.0 * under.abs() * eps()).sqrt();
+        between(&plane, &circle, (turn(from), turn(to)), band())
+    };
+    assert!(matches!(read(0.9, -0.9, 0.9), Between::Stays));
+    assert!(matches!(read(5.0, -5.0, 5.0), Between::Undecided(Some(_))));
+    // The middle is half the far place's turn: a quarter of its fall.
+    assert!(matches!(read(20.0, 0.0, 60.0), Between::Leaves));
+}

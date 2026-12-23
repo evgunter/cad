@@ -1925,7 +1925,8 @@ where
 
 /// A cone cap, the point `over` zero bands over its rim (radius 1, height 1)
 /// away from the rim's vertex, and a line's direction that crosses the cone
-/// at a sine of `10⁻³` there: along the generator and in.
+/// at a sine of `10⁻²` there: along the generator and in. (At `10⁻³` the
+/// cone's root is no longer known to the band at ε 1e-12, and refuses.)
 fn past_the_cone_cap(over: f64) -> (Body<f64>, FaceKey, Point3<f64>, Vec3<f64>) {
     let (y, face) = cone_cap(core::f64::consts::FRAC_PI_4, 1.0, tol());
     let h = core::f64::consts::FRAC_1_SQRT_2;
@@ -1933,11 +1934,11 @@ fn past_the_cone_cap(over: f64) -> (Body<f64>, FaceKey, Point3<f64>, Vec3<f64>) 
     let up = (round + Vec3::unit_z()) * h;
     let out = (round - Vec3::unit_z()) * h;
     let rim = Point3::origin() + round + Vec3::unit_z() + out * (over * band().zero());
-    (y, face, rim, (up + out * 1e-3).normalize())
+    (y, face, rim, (up + out * 1e-2).normalize())
 }
 
 /// **On a cone too**: a line leaving a cone cap across its rim at a sine of
-/// `10⁻³` reads as the table above says. A cone's distance is its elevation,
+/// `10⁻²` reads as the table above says. A cone's distance is its elevation,
 /// which no end rule reads (`carrier_distance::height`).
 ///
 /// Mutant: the cone read with no distance, red inside the zero band.
@@ -1959,7 +1960,7 @@ fn a_crossing_of_a_cone_is_read_against_its_rim_by_how_near_its_curve_passes() {
 
 /// **A meeting at the span's own end is not the crossing's**: the line of
 /// the row above, ending on the rim, half a zero band off the cone. A cone's
-/// end rule reads chords alone, so the crossing, some five hundred zero
+/// end rule reads chords alone, so the crossing, some fifty zero
 /// bands from that end, is strictly inside the span; the rim is the end
 /// vertex's, and the crossing reads `In` at its own point.
 ///

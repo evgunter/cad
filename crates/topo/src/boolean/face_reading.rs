@@ -483,7 +483,7 @@ enum OnTheTrim<T: Real> {
 /// # Errors
 ///
 /// A kernel fault of the pass, before any meeting is read; the containment
-/// door's at a point of the list, where no other point answers;
+/// door's at a meeting of the pass;
 /// [`super::reduce::disagree`] where the pass puts a point on a member and
 /// the containment door puts it on none.
 // bounds: driver — the trim side's seam: `Bounds` for the boundary prune
@@ -521,7 +521,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             .map_err(|e| super::reduce::esc(e, face_is, face))
     };
     let mut places: Vec<(T, Point3<T>, Placed)> = Vec::new();
-    let (mut stretch, mut member) = (None, None);
+    let mut stretch = None;
     for m in located.meetings() {
         let Hit::On { t, .. } = m.on_span else {
             continue;
@@ -535,13 +535,9 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             Between::Stays => {}
         }
         let p = span.carrier().eval(t);
-        match on_member(p) {
-            Ok(Some(placed)) => places.push((t, p, placed)),
-            Ok(None) => return Err(super::reduce::disagree()),
-            Err(e) if e.refusal().is_err() => return Err(e),
-            Err(e) => {
-                member.get_or_insert(e);
-            }
+        match on_member(p)? {
+            Some(placed) => places.push((t, p, placed)),
+            None => return Err(super::reduce::disagree()),
         }
     }
     // A member not read, unless the span leaves the surface before it can
@@ -604,9 +600,6 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             Ok(t) => OnTheTrim::At(t, span.carrier().eval(t), placed),
             Err(why) => OnTheTrim::Unstored(why),
         });
-    }
-    if let Some(e) = member {
-        return Err(e);
     }
     Ok(unread.map_or(OnTheTrim::Apart, |u| OnTheTrim::Unread(boundary_why(u.why))))
 }
