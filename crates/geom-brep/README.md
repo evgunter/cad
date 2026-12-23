@@ -515,7 +515,9 @@ reader.
 
 - **Stations can refute a class and never establish one.** Two stations
   that disagree have a point in the band between them that nobody
-  sampled. So the edge refuses (`MixedDihedral`) and names the two. Two
+  sampled. So the edge refuses (`MixedDihedral`) and names the two,
+  unless one is smooth because it lies beside an end toward which the
+  faces close (below). Two
   that agree say nothing of the stretch between them.
 - **A crease is an open condition**, so a bound can carry it. The sine
   of the dihedral is clear of zero at a point, and a bound on how far
@@ -524,12 +526,28 @@ reader.
   it. It is proved only where the faces' cross product along the curve
   vanishes identically, and is compared at points that both faces hold
   exactly by construction.
+- **A crease's sign is a claim about distance, not about every point.**
+  Along the edge the faces part past the band on the crease's side, and
+  nowhere do they lean the other way by more than ε. Within the band the
+  two sides are not told apart ([tolerance.epsilon]), so a lean of less
+  than ε against the crease contradicts nothing, however far along the
+  edge it lasts. A lean decided past the band does.
 - **An edge's ends are its vertices, and not part of it.** Where the
-  sine reaches zero at an end, that end is read at the next order, up to
-  the second. If that has the crease's sign, the edge is still a crease,
-  and its faces close at the vertex, flat or folded. If not, the end is
-  unread. A fold is the vertex's tie, read at the vertex
-  ([topology.tiers]).
+  faces close toward an end, so that the end is not decided past the
+  band, it is read at the next order. What the lower orders carry
+  against the crease's sign there is conceded within ε, as a distance
+  between the faces. If the first order that is not zero has the
+  crease's sign, the edge is still a crease; if none is decided, the end
+  is unread. The faces need not be exactly tangent at the vertex, and no
+  decision reads how long they stay within the band
+  ([topology.census]), so a station there refutes nothing. Today's
+  means: the lean is the dihedral's sine at its arm, and orders one and
+  two are read. A stretch within the band that lies between the ends is
+  refused as mixed.
+- **Where the sine itself closes at an end, the faces close at the
+  vertex**, flat or folded. A fold is the vertex's tie, read at the
+  vertex ([topology.tiers]). Where only the sine's arm closes, as on a
+  cone's ruling at its apex, they close neither way.
 - **The method is chosen by the geometry**, and never by the class that
   the stations suggest. The methods are today's means: a trigonometric
   polynomial along a line or conic, a B-spline along a row of spline

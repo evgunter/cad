@@ -4026,3 +4026,20 @@ coincidence door replays only the operations its rows read: a landing that
 asked it took 6 to 7 s on a mirrored block with a fillet, a chamfer and a
 shell beside it, and takes 0.3 to 0.5 s. Its own whole gate was green on
 c7117714b6 and the tree of both on the run above.
+
+**07:05Z. 9816 lands: the connectedness check counts what the document
+says is separate.** A plate less a fused row of pins lights nothing; a body
+that comes out in more pieces than its inputs state is a caution at the
+operation that did it, beside a button that asserts the count. It closes
+`a-row-of-holes-lights-the-checks` (Ev's P1).
+
+- Its lane's whole gate was green on 3dec8ce9fd but for main's reds and one
+  Python row's old words, fixed. On the tree with 9782 and 9873 I ran the fast
+  suite of viewer, editor-core and pncad and the slow rows of what it edits.
+  One red: its own row pressed "Commit boolean", and since 9153 that button
+  names where the pattern goes. The row presses the button by its name now.
+- main's rewrites of CHECKS.md and LONGTERM-IDEAS.md were merged by taking
+  main's page and writing this PR's rule in its style. No rule changed.
+- **Friction:** four slow editor-core rows took 8 to 21 minutes each in that
+  run, because my build folder compiles the libraries at opt level 0. The
+  hosted settings (1) are two to five times faster on them.
