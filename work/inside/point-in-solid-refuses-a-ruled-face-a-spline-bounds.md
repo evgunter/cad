@@ -95,12 +95,11 @@ Branch `inside/ruled-face-spline-bounds`.
   its section reading said (`MeetSide`). `region::meetings` drops it
   where it is off the leg for every point within its reach, and
   otherwise offers it to the path unread: decided farther than the
-  closest crossing it changes nothing, and anywhere else its fault is
-  the path's. A window read in band is read over all of it the same
+  closest crossing it changes nothing. Where it is the closest, or not
+  told apart from it, its fault is the path's. A window read in band is read over all of it the same
   way. Without this, balls through the moved cone's apex refused
   `CycleSideUndecided` once the cone read splines.
-- **Klein wall 4** (measured on a local merge with PR 9817, not
-  pushed): at ε 1e-6 and 1e-9 it no longer stops at this probe. It
+- **Klein wall 4** (measured 2026-12-23): at ε 1e-6 and 1e-9 it no longer stops at this probe. It
   sorts its pieces and stops later, at `CurvedPairUnsupported` for a
   cylinder against a spline in the interior-loop guard
   (`work/splice/the-interior-loop-guard-has-no-spline-by-curved-analytic-arm.md`).
