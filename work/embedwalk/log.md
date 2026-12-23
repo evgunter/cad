@@ -428,3 +428,8 @@ evidence. (EMBEDCONE orchestrator)
   - Four ball × cylinder `the_door_names…` tests are also red there, with and without this change.
 - 2026-12-22 — **A reboot stopped PR 9774's two reviewers and PR 9479's fix pass.** All three resumed from their transcripts; hosted runs survived. Both reviewers were cut off and resumed alike, on the same arms with the same text. An interrupted review is outside the comparison's counts, and the row will say so.
   - CI's busy mode is on (`memories/orchestration-model.md`). `closure` runs nothing, so a unit here names the dependents' tests it ran.
+- 2026-12-23 — **PR 9479 merged** (`4005d577a2`): a one-chart column the point door leaves undecided is placed off a face by its chart. The orchestrator read the final placement code.
+  - **Merged over one red**, a cost bar: `a_turned_flush_union_holds` read 0.253 s against 0.25 s, with every test passing. The PR edits that test's file and not the test. The same job was green on the head before, which differs by one renamed field.
+  - **Not read on its final head:** 236 slow `sweep` tests, some on sphere bodies, because the run hit the probe's limit. A full run on the first head added only the ball test, since fixed. The nightly reads them all; a new red there on a sphere body is this PR's first.
+  - **`pole-joints` can start now.** It and `sphere-key` (PR 9774, in its fix pass) meet only in `one_sphere`'s neighbourhood of `clearance.rs`.
+- 2026-12-23 — **PR 9774's reviews are in**, both APPROVE-WITH-FIXES with no MAJOR. Shared finding: no row pins the widening. The fix pass is running and then takes main. The reports and coding are on `analysis/reviewer-compare/embedwalk-sphere-key`.
