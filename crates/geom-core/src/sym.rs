@@ -1174,8 +1174,9 @@ enum SymOp {
     /// keying by bits would re-introduce the false theorem this op
     /// exists to prevent.
     Opaque,
-    /// **A place** ([`Real::from_place`]): a number the code chose to
-    /// evaluate at, minted under a name as an opaque value is and
+    /// **A number the run holds fixed over the box**
+    /// ([`Real::from_place`]): a place, which the code chose to evaluate
+    /// at, or a margin's bound, minted under a name as an opaque value is and
     /// carrying its number beside the name ([`SymNode::place`]). It is a
     /// constant of the run that chose it, so a read over that run's box
     /// takes its number as its enclosure; it is not a function of the

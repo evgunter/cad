@@ -14,6 +14,10 @@
 //! exactly what its lifted spelling proved: a form's zero through a
 //! product with a bound, nothing through a subtracted one, nothing over a
 //! bound alone, whatever its value.
+//!
+//! Over a box a bound is one number, read as that number: a margin whose
+//! reading moves is read through its expression with the bound in it,
+//! where the lifted unknown left it on its interval.
 
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
@@ -336,4 +340,90 @@ fn a_duals_tangent_is_scaled_by_a_bound_and_not_shifted() {
         (-0.25, 2.0),
         "shifted value, tangent kept"
     );
+}
+
+/// A reading that is `c` at every member of a box `x ∈ [0, 1]`, and whose
+/// interval is two wide.
+fn settled(c: f64) -> Sym<Interval> {
+    let x = Sym::param_over(
+        crate::sym::ParamSymbol::new(test_utils::symbol_id("allowance_rows_box")),
+        Interval::from_bounds(0.0, 1.0),
+        0.0,
+        1.0,
+    );
+    (x + Sym::from_f64(c)) - x
+}
+
+/// **Over a box each term reads its bound at its number**: a reading that
+/// is one length at every member decides by it, under all four terms, in
+/// each direction, and is proved zero under none. Red where a bound is an
+/// unknown to the read door (every case but the bound alone escalates), or
+/// a number to the identity test (a zero is proved).
+#[test]
+fn over_a_box_each_term_reads_its_bound_at_its_number() {
+    let ((), _) = with_session(budget(), || {
+        let less = |c, b| verdict_of(Margin::of(settled(c)).less(b));
+        let floored = |c, b| verdict_of(Margin::of(settled(c)).less_floored(b));
+        let scaled = |c, s| verdict_of(Margin::levered_at(settled(c), fixture_lever(s)));
+        let by_bound = |b, c| verdict_of(Margin::bound_levered(b, fixture_lever(settled(c))));
+        let bound = |b| verdict_of(Margin::<Sym<Interval>>::bound(b));
+        let (pos, neg, zero) = (
+            "Positive proven false",
+            "Negative proven false",
+            "Zero proven false",
+        );
+        for (got, want, what) in [
+            (less(0.25, 0.125), pos, "less: a reading past its bound"),
+            (less(0.125, 0.25), neg, "less: a reading short of it"),
+            (less(0.25, 0.25), zero, "less: a reading at it"),
+            (less(0.25, -0.125), pos, "less: a bound added"),
+            (floored(0.25, 0.125), pos, "floored: past its bound"),
+            (floored(0.125, 0.25), zero, "floored: short of it"),
+            (scaled(0.25, 0.5), pos, "scale: a length"),
+            (scaled(-0.25, 0.5), neg, "scale: a negative one"),
+            (scaled(2f64.powi(-32), 0.5), zero, "scale: one in the zero"),
+            (by_bound(0.5, 0.25), pos, "scale: a bound over a moving arm"),
+            (by_bound(-0.5, 0.25), neg, "scale: a negative bound"),
+            (bound(0.25), pos, "bound: positive"),
+            (bound(-0.25), neg, "bound: negative"),
+            (bound(0.0), zero, "bound: zero"),
+        ] {
+            assert_eq!(got, want, "{what}");
+        }
+        for got in [
+            less(0.25, f64::NAN),
+            floored(0.25, f64::NAN),
+            scaled(0.25, f64::NAN),
+            bound(f64::NAN),
+        ] {
+            assert_eq!(got, "invalid", "a NaN bound decides nothing");
+        }
+        // A value found by iteration is still an unknown: the read declines.
+        assert_eq!(
+            verdict_of(Margin::of(settled(0.25) - Sym::from_computed(0.125))),
+            "undecided(terminal false)",
+            "an iterate subtracted"
+        );
+    });
+}
+
+/// **A margin that truly moves across its bound stays undecided**, and
+/// one that clears it at every member decides: the read takes the bound at
+/// its number and the reading at its whole range.
+#[test]
+fn a_margin_that_crosses_its_bound_over_the_box_is_undecided() {
+    let ((), _) = with_session(budget(), || {
+        let x = Sym::<Interval>::param_over(
+            crate::sym::ParamSymbol::new(test_utils::symbol_id("allowance_rows_moving")),
+            Interval::from_bounds(0.25, 0.75),
+            0.25,
+            0.75,
+        );
+        // `x` itself, its interval widened by the cancelled pair.
+        let moving = (x + x) - x;
+        let less = |b| verdict_of(Margin::of(moving).less(b));
+        assert_eq!(less(0.5), "undecided(terminal false)", "inside the range");
+        assert_eq!(less(0.125), "Positive proven false", "under it");
+        assert_eq!(less(0.875), "Negative proven false", "over it");
+    });
 }

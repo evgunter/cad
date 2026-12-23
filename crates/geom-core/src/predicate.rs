@@ -1132,15 +1132,25 @@ enum Term {
 
 impl Allowance {
     /// **The margin, formed in `T`**: the reading with the bound entered
-    /// through [`crate::Real::from_computed`] (at `Sym` an unknown, at a
-    /// dual a constant, at `Interval` the point) and combined as its
-    /// lifted spelling combined it. Its callers are this module's
-    /// decision ([`MarginTerms`]) and [`Margin::at_f64`], which reads the
-    /// concrete `f64`; the `T` is decided and dropped.
+    /// through [`crate::Real::from_place`] and combined as its lifted
+    /// spelling combined it. Its callers are this module's decision
+    /// ([`MarginTerms`]) and [`Margin::at_f64`], which reads the concrete
+    /// `f64`; the `T` is decided and dropped.
+    ///
+    /// **A bound is one number for the whole box.** At a dual it is a
+    /// constant, at `Interval` the point, and at `Sym` a number the
+    /// identity test takes as an unknown, so no margin is proved zero
+    /// over it, and a read over the box takes as its point. So the read
+    /// door reads the margin's expression where the reading moves (E12:
+    /// an expression gives no enclosure only where it holds a value found
+    /// by iteration, and a bound is none), on the number the interval
+    /// already takes the bound at.
+    ///
+    /// The caller owes that its bound holds at every member of the box,
+    /// not at the nominal alone: an admission's reach, a certified
+    /// enclosure's end, or a number of the run's.
     fn apply<T: crate::real::Real>(self, reading: T) -> T {
-        // from_computed: owed(bounds-re-enter-t-through-from-computed-with-no-row) — Allowance::apply:
-        //   an allowance's f64 bound formed in T for the Sym reading
-        let lift = T::from_computed;
+        let lift = T::from_place;
         match self.0 {
             Term::Less(b) => reading - lift(b),
             Term::LessFloored(b) => (reading - lift(b)).max(T::zero()),

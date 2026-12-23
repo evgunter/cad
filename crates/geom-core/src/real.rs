@@ -608,18 +608,20 @@ pub trait Real:
     /// (`scripts/gates/from-computed-sites.sh`).
     fn from_computed(x: f64) -> Self;
 
-    /// Embeds a **place**: an `f64` the code chose to evaluate at (DL5.2),
-    /// one number for the whole run. Its value is [`Real::from_f64`]'s,
+    /// Embeds **a number the run holds fixed over the box**: a place, an
+    /// `f64` the code chose to evaluate at, or a margin's bound, formed in
+    /// `T` for its decision and dropped (DL5.2). It is one number for the
+    /// whole run. Its value is [`Real::from_f64`]'s,
     /// and at [`crate::Sym`] it is a node of its own carrying that number:
     /// a read over the box that chose it reads
     /// it as its point, while the identity test keeps it an unknown of
     /// its own and the re-valuation instrument makes no claim through
-    /// it, since a build at other values would choose another place.
+    /// it, since a build at other values would choose another number.
     /// Declared, never defaulted, like [`Real::from_computed`].
     ///
-    /// Only a place-taking evaluator's private step calls it, and a
-    /// scalar's own impl (`scripts/gates/from-computed-sites.sh` names
-    /// the steps): a value that stands in for a moving quantity entered
+    /// Only a place-taking evaluator's private step calls it, the margin's
+    /// decision (`Allowance::apply`), and a scalar's own impl
+    /// (`scripts/gates/from-computed-sites.sh` names the steps): a value that stands in for a moving quantity entered
     /// here would read as a constant of the box.
     fn from_place(x: f64) -> Self;
 

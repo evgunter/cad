@@ -16,8 +16,9 @@
 # through a method of its own, `from_place` (at `Sym` a node that reads
 # as its point over the box that chose it), so it is no class of
 # `from_computed`: the place step a place-taking evaluator keeps
-# private is the only caller of `from_place` but a scalar's own impl,
-# and the gate holds it there by name (FROM_PLACE_STEPS).
+# private, and the margin's decision, which forms its bound there and
+# drops it (`Allowance::apply`), are the only callers of `from_place` but
+# a scalar's own impl, and the gate holds them by name (FROM_PLACE_STEPS).
 #
 # THE SCAN is the production code (`lib.sh`'s reader, `#[cfg(test)]`
 # dropped) of every crate under `crates/*/src` and every demo under
@@ -156,9 +157,10 @@
 #     signature and body are what review reads.
 #   - `geom_core::sym`'s own `Sym::place`, `pub(super)` to the module
 #     that builds the node: the type confines it, and nothing scans it.
-#   - Which list a new step joins: FROM_PLACE_STEPS (a number the code
-#     chose) or FROM_COMPUTED_FOUND_STEPS (a value found by iteration,
-#     only evaluated at). That is a judgement about where every caller's
+#   - Which list a new step joins: FROM_PLACE_STEPS (a number the run
+#     holds fixed: one the code chose, or a margin's bound) or
+#     FROM_COMPUTED_FOUND_STEPS (a value found by iteration, only
+#     evaluated at). That is a judgement about where every caller's
 #     number comes from, so review checks it; no tool here does.
 #   - An alias: `let lift = T::from_computed;` is one `<fn>` site and
 #     the calls through `lift` are not read.
@@ -197,7 +199,7 @@ from_computed_rule_message() {
   case "$1" in
     ENTRY) printf '%s' "the net entry's census (geom_core::solved::admit_net): a call of the entry, or an implementor of its certificate seal, that the gate's NET_ENTRY_CALLERS or NET_CERTIFICATES does not name, or a named entry that matches nothing. A fitted net enters T only where review has read its check: add the caller or the certificate type there, by path, in the change that writes it" ;;
     UNMARKED) printf '%s' "a from_computed site outside the admitting door(s) and a scalar's impl, and not marked. A stored solved value enters through geom_core::solved::decide_admit; a place goes to a place-taking evaluator as an f64, whose private step enters it through from_place; a bound decides at f64 (crates/geom-core/README.md, DL5.2). A re-entry an open work item owns is marked '// from_computed: owed(<work item>) — <reason>', on its line or above it in the same statement" ;;
-    PLACE) printf '%s' "a from_place site outside a scalar's own fn from_place and the crate-private place steps FROM_PLACE_STEPS names, or a listed step that calls it nowhere. Only a number the code chose to evaluate at is a place (crates/geom-core/README.md, DL5.2): at Sym it reads as its point over the box, so a value standing for a moving quantity entered there would read as a constant. A new place-taking evaluator's private step is added to the list, by path, in the change that writes it" ;;
+    PLACE) printf '%s' "a from_place site outside a scalar's own fn from_place and the crate-private place steps FROM_PLACE_STEPS names, or a listed step that calls it nowhere. Only a number the run holds fixed over its box is one: a place, which the code chose to evaluate at, or a margin's bound (crates/geom-core/README.md, DL5.2): at Sym it reads as its point over the box, so a value standing for a moving quantity entered there would read as a constant. A new place-taking evaluator's private step is added to the list, by path, in the change that writes it" ;;
     STALE) printf '%s' "a '// from_computed:' marker covers no site (the walk up from every site stops before it, or its site is gone): remove it in the change that removed its site, or move it into the statement it is about" ;;
     CLASS) printf '%s' "a '// from_computed:' marker has an unknown class, an empty reason, does not parse as 'CLASS — REASON', or is owed to no work item under work/ that owns it (a status line, not closed)" ;;
     WHERE) printf '%s' "a '// from_computed:' marker's class may not stand at its site: a door only in geom-core's solved module, a scalar impl only in its own fn from_computed" ;;
@@ -273,6 +275,7 @@ FROM_COMPUTED_DOOR_RE='^crates/geom-core/src/solved([.]rs$|/)'
 FROM_PLACE_STEPS=(
   crates/geom-brep/src/extent.rs:anchor_step
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
+  crates/geom-core/src/predicate.rs:apply
   crates/topo/src/spline_trim.rs:split
 )
 # The steps that enter a number found by iteration, read at and never

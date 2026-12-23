@@ -62,7 +62,9 @@
 //!   enclosure where the lift is one (`Bracket`, `Certified`, a dual's
 //!   value part). An opaque value (a proposal admitted within the band of
 //!   its point, an iterate) is no expression of its real: the door
-//!   declines on it. A place ([`SymOp::Place`]) is a number the build
+//!   declines on it. A margin's bound is one number for the box, held at
+//!   every member, and is read at it ([`SymOp::Place`]'s node too). A
+//!   place ([`SymOp::Place`]) is a number the build
 //!   chose and computed with at every member, so both methods read it
 //!   at that number, taken from its node; what the door then certifies
 //!   is the margin at that place. That stands for each member's own
