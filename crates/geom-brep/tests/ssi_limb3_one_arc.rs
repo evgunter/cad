@@ -970,3 +970,19 @@ fn a_side_whose_hull_is_loose_is_its_region_over_the_grid() {
     grid.push(((0.6, 0.2), 10.0, 2048));
     loose_side_rows(&grid, &[64, 1024]);
 }
+
+/// Probe: a carrier 500ε from its exact arc, on a side and off any.
+#[test]
+fn zz_interior_carrier_far_from_its_arc() {
+    for s in [1.0, 0.1, 1e-2, 1e-3] {
+        for (x0, what) in [(0.0, "side"), (-1.0, "interior")] {
+            let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let mut c = Vec::new();
+            for x in [x0, 1.0] { for y in [0.0, 1.0] { c.push(Point3::new(x, y, s * x - 0.5 * eps())); } }
+            let wall = NurbsSurface::new(ku, kv, c, vec![1.0; 4]).unwrap();
+            let g = format!("{:?}", declared(&wall, (0.0, 1.0)));
+            println!("INT eps {:e} slope {s} arc {:.1} eps off, {what}: {}", eps(), 0.5 / s, &g[..g.len().min(200)]);
+        }
+    }
+}

@@ -281,3 +281,84 @@ fn a_turned_pairs_end_reads_the_same_step() {
         }
     }
 }
+
+
+/// Probe: every pose, partner, slope and end.
+#[test]
+fn zz_probe() {
+    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band()).unwrap();
+    let turn = RigidMotion::rotation(axis, 0.7).unwrap();
+    let shift = RigidMotion::translation(Vec3::new(2.0, 0.0, 0.0)).unwrap();
+    let shift3 = RigidMotion::translation(Vec3::new(1.3, -0.7, 1.1)).unwrap();
+    std::thread::scope(|sc| {
+        for (pn, by) in [("rest", RigidMotion::identity()), ("turned", turn), ("shift2", shift), ("shift3", shift3)] {
+            sc.spawn(move || {
+                for rim in rims() {
+                    if std::env::var_os("CONE").is_none() && rim.what == "the cone" { continue; }
+                    for slope in [2e-2, 0.2] {
+                        let l = slope * TALL;
+                        let t = std::time::Instant::now();
+                        let got = read(&rim, [0.0, 0.5 * l, l], &by);
+                        let g = format!("{got:?}");
+                        println!("PROBE {:e} {pn} {} slope {slope} {:.1}s: {}", band().zero(), rim.what, t.elapsed().as_secs_f64(), &g[..g.len().min(260)]);
+                    }
+                }
+            });
+        }
+    });
+}
+
+
+/// Probe: a partner whose radius is off the rim by `off` ε, and a row that
+/// waves by `wave` ε beside a tangent end.
+#[test]
+fn zz_off() {
+    let e = band().zero();
+    std::thread::scope(|sc| {
+        for off in [0.0, 1e-3, -1e-3, 0.5, -0.5, 0.9, -0.9, 1.5, -1.5] {
+            for slope in [2e-2, 0.2] {
+                sc.spawn(move || {
+                    let mut rim = cylinder();
+                    rim.partner = Surface::Cylinder {
+                        frame: upright(0.0),
+                        radius: geom::Radius::fixture(R + off * e, geom_core::Tol::witness()),
+                    };
+                    let l = slope * TALL;
+                    let g = format!("{:?}", read(&rim, [0.0, 0.5 * l, l], &RigidMotion::identity()));
+                    println!("OFF {e:e} off {off} slope {slope}: {}", &g[..g.len().min(150)]);
+                });
+            }
+        }
+    });
+}
+
+/// Probe: the row's middle control points moved by `±wave` ε off the rim.
+#[test]
+fn zz_wave() {
+    let e = band().zero();
+    std::thread::scope(|sc| {
+        for wave in [1e-4, 1e-3, 1e-2, 0.1, 0.5, 0.9] {
+            for sign in [1.0, -1.0] {
+                sc.spawn(move || {
+                    let slope = 0.2;
+                    let l = slope * TALL;
+                    let rim = cylinder();
+                    let wall = leaning(&rim, [0.0, 0.5 * l, l]);
+                    let mut c = wall.control().to_vec();
+                    let d = sign * wave * e;
+                    c[2] = pt(c[2].x + d, c[2].y + d, 0.0);
+                    let wall = NurbsSurface::new(
+                        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                        c,
+                        [1.0, 1.0, std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2, 1.0, 1.0].to_vec(),
+                    )
+                    .unwrap();
+                    let circle = Curve3::circle(pt(0.0, 0.0, 0.0), Vec3::unit_z(), geom_core::Size::fixture(R), Vec3::unit_x());
+                    let g = format!("{:?}", at_rest(&circle, (0.0, std::f64::consts::FRAC_PI_2), &rim.partner, &Surface::Nurbs(std::sync::Arc::new(wall)), 1.0).map(|_| ()));
+                    println!("WAVE {e:e} {sign} {wave}: {}", &g[..g.len().min(150)]);
+                });
+            }
+        }
+    });
+}

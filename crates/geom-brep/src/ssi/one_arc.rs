@@ -87,7 +87,7 @@ use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point2};
 
 use super::ChartAxis;
 use super::boundary::{
-    ChartEnd, ChartSide, Reading, SIDES, cut_along, read_stretch_by, side_stretch,
+    ChartEnd, ChartSide, Reading, SIDES, cut_along, read_stretch_by, side_stretch, side_stretch_about,
 };
 use super::certify::ChartWindow;
 use super::enclose::{
@@ -419,6 +419,12 @@ enum Piece {
     /// transverse enclosure and the count of the piece in it are not
     /// read, the node's four arcs meeting in it.
     Node,
+}
+
+/// Prototype switch.
+fn proto_n() -> bool {
+    static B: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *B.get_or_init(|| std::env::var_os("PROTO_N").is_some())
 }
 
 /// The coordinate `side` fixes, of `r`'s edge on that side.
@@ -905,6 +911,53 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
     let piece_at = |k: usize| {
         if windows[k].0.node {
             return Ok(Piece::Node);
+        }
+        let at_node = [
+            first.0.node.then(|| (k, at(first.0.ends.0))),
+            last.0.node.then(|| (n - k, at(last.0.ends.1))),
+        ]
+        .into_iter()
+        .flatten()
+        .min_by_key(|(far, _)| *far);
+        if let (Some((_, c)), true) = (at_node, proto_n()) {
+            let r = clipped[k];
+            let held = SIDES.into_iter().find(|&side| {
+                on_side(r, domain, side)
+                    && reader_of(&readers, side).is_some_and(|reader| {
+                        side_stretch_about(
+                            boxes,
+                            &|w, along_u| partner.partial(boxes, w, along_u),
+                            reader,
+                            (side, domain),
+                            r,
+                            band,
+                            split(c, side).1,
+                        )
+                    })
+            });
+            if let Some(side) = held {
+                return Ok(Piece::Side(side));
+            }
+            if std::env::var_os("PROTO_DBG").is_some() {
+                for side in SIDES.into_iter().filter(|&s| on_side(r, domain, s)) {
+                    if let Some(reader) = reader_of(&readers, side) {
+                        let t = super::boundary::along(side, r);
+                        eprintln!(
+                            "DBG k {k}/{n} {side} c {c:?} r {r:?} dom {domain:?} rho {:?} row {:?} about {:e} across {:?}",
+                            reader.over((split(c, side).1, split(c, side).1)),
+                            reader.over(t),
+                            reader.about(split(c, side).1, t),
+                            partner.partial(boxes, r.window(), side.fixed == ChartAxis::U),
+                        );
+                    }
+                }
+            }
+            // Alone, no other reading of the side.
+            return match boundary_zeros(boxes, partner, r) {
+                Some(2) => Ok(Piece::Crossing),
+                Some(n) => Err(Shortfall::Count(n)),
+                None => Err(Shortfall::Undecided),
+            };
         }
         piece(boxes, partner, (domain, &readers), clipped[k], band)
     };

@@ -1455,6 +1455,12 @@ fn beyond_reach<T: CertifiedBounds>(
     })
 }
 
+/// Prototype switch.
+fn proto_b() -> bool {
+    static B: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *B.get_or_init(|| std::env::var_os("PROTO_B").is_some())
+}
+
 /// **The side arm's door**: the window `r`, with an edge on `side` of
 /// `domain`, holds a stretch of that side as its piece where the
 /// stretch reads `|φ| ≤ ε` along it, decided Zero whatever its sign
@@ -1473,7 +1479,7 @@ pub(crate) fn side_stretch<T: CertifiedBounds>(
         return false;
     };
     let covered = || {
-        !beyond_reach(boxes, across, reader, (side, r), band.zero())
+        (proto_b() || !beyond_reach(boxes, across, reader, (side, r), band.zero()))
             && matches!(
                 side_cover(
                     boxes,
@@ -1484,9 +1490,41 @@ pub(crate) fn side_stretch<T: CertifiedBounds>(
                     band
                 ),
                 SideCover::Within { .. }
+            ) || proto_b() && matches!(
+                side_cover(
+                    boxes,
+                    &|w, along_u| across(Some(w), along_u),
+                    (side, domain),
+                    r,
+                    sup,
+                    band
+                ),
+                SideCover::Apart { .. }
             )
     };
     covered() || stretch_clear(across, reader, (side, r), SIDE_SIGN_HALVINGS)
+}
+
+/// Prototype: [`side_stretch`] with the pair read by the node's value, `c`
+/// the node's place along the side.
+pub(crate) fn side_stretch_about<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    across: Across<'_>,
+    reader: &super::section::SectionReader,
+    (side, domain): (ChartSide, UvRect),
+    r: UvRect,
+    band: Band,
+    c: f64,
+) -> bool {
+    let Reading::Within(_) = read_stretch_by(reader, (side, r), band.zero()) else {
+        return false;
+    };
+    let sup = reader.about(c, along(side, r));
+    sup.is_finite()
+        && matches!(
+            side_cover(boxes, &|w, along_u| across(Some(w), along_u), (side, domain), r, sup, band),
+            SideCover::Within { .. }
+        )
 }
 
 /// What a strip beside a side of the wall's domain certifies of the

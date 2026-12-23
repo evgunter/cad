@@ -502,6 +502,49 @@ impl SectionReader {
         self.pieces.scale.is_none()
     }
 
+    /// Prototype: a bound on `|φ − φ(c)|` over `[a, b]`, `c` a point of the
+    /// curve, that vanishes at `c` to first order.
+    pub(crate) fn about(&self, c: f64, (a, b): (f64, f64)) -> f64 {
+        let (d0, d1) = match (self.pieces.pieces.first(), self.pieces.pieces.last()) {
+            (Some(f), Some(l)) => (f.0.0, l.0.1),
+            _ => return f64::NAN,
+        };
+        let up = 0.5 * (a + b) >= c;
+        let (from, to) = if up { (c, d1) } else { (d0, c) };
+        let mut cuts = self.pieces.cuts(from, to);
+        if !up {
+            cuts.reverse();
+        }
+        let mut out = 0.0_f64;
+        let mut rho = None;
+        for ((k, hc, wc), cut) in cuts {
+            let (mut h, mut w) = (restrict_segment(hc, *k, cut), restrict_segment(wc, *k, cut));
+            if !up {
+                h.reverse();
+                w.reverse();
+            }
+            let first = rho.is_none();
+            let r = *rho.get_or_insert_with(|| h[0] / w[0]);
+            let least = w.iter().map(|w| w.lo()).fold(f64::INFINITY, f64::min);
+            // `φ − φ(c)`'s numerator: zero at `c`, exactly.
+            let mut d: Vec<Interval> = h.iter().zip(&w).map(|(h, w)| *h - r * *w).collect();
+            if first {
+                d[0] = Interval::point(0.0);
+            }
+            // The part of the stretch on this piece, from the piece's end
+            // nearer `c`.
+            let (lo, hi) = (cut.0.max(a), cut.1.min(b));
+            if lo > hi {
+                continue;
+            }
+            let part = if up { (lo, hi) } else { (-hi, -lo) };
+            let whole = if up { cut } else { (-cut.1, -cut.0) };
+            let d = restrict_segment(&d, whole, part);
+            out = max_bound(out, d.iter().map(|d| magnitude(*d)).fold(0.0, max_bound) / least * (1.0 + 1e-12));
+        }
+        out
+    }
+
     /// The stretch `[a, b]` of the curve: its pieces cut to it.
     pub(crate) fn stretch(&self, (a, b): (f64, f64)) -> Stretch {
         Stretch {

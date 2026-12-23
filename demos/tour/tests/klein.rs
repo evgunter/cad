@@ -122,6 +122,13 @@ mod verbs_gate_r1_probes {
     use pncad::geom_core::Tol;
 
     #[test]
+    fn zz_wall3() {
+        let tol = Tol::witness();
+        let Bottle { bulb: bulb_body, top, .. } = bottle::<f64>(tol);
+        println!("ZZ {:?}", pncad::topo::union(&bulb_body, &top, tol).map(|_| ()));
+    }
+
+    #[test]
     fn the_bottles_two_boolean_walls_name_the_pairs_the_scene_claims() {
         let tol = Tol::witness();
         let Bottle {
