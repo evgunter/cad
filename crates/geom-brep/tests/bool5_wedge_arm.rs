@@ -425,7 +425,8 @@ fn a_meridian_carrier_within_the_closure_slack_measures_and_past_it_escalates() 
 /// enclosure must contain the closed form and stay tight.
 #[test]
 fn the_wedge_arm_encloses_the_closed_form_at_interval() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let band = band();
     for theta in ANGLES {
         for reversed in [false, true] {
