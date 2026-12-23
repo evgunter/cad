@@ -308,6 +308,17 @@ separately.
 > geometry was modified only by our own tessellation (the rendered facets are
 > this kernel's chordal approximation of the model's exact surfaces); CadQuery
 > ships no NOTICE file (verified in the license audit).
+>
+> **build123d example model** (`b123d_nema17_bracket`) from
+> <https://github.com/gumyr/build123d>
+> (`docs/topology_selection/examples/nema-17-bracket.step`), used under the
+> Apache License, Version 2.0 — full text committed at
+> `crates/step-import/tests/fixtures/wild/occ-oss/LICENSE-build123d.txt`. The
+> geometry was modified only by our own tessellation (the rendered facets are
+> this kernel's chordal approximation of the model's exact surfaces). Upstream
+> NOTICE, reproduced: "Copyright (c) 2022-2025 The build123d Contributors.
+> Licensed under the Apache License, Version 2.0. build123d originated from,
+> and was inspired by, the CadQuery project."
 
 ## The UV trim-loop lane (`render-uv.sh`)
 
