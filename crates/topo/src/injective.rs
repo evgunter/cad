@@ -1553,6 +1553,9 @@ impl Facts {
                 .filter_map(|e| {
                     let pins = <T as geom_core::CertifiedEnclosure>::held(kept.end_pins(e.key)?)
                         .map(|p| p.crossed(Interval::from_certified));
+                    if std::env::var_os("PRINT_PINS").is_some() {
+                        eprintln!("PIN {:?} {:?} {:?}", e.key, e.ends, pins);
+                    }
                     let at = |k: usize| (!tied.contains(&e.ends[k])).then_some(pins[k]);
                     Some((e.key, [at(0), at(1)]))
                 })
@@ -15392,6 +15395,9 @@ fn on_vertex(a: [Interval; 2], b: [Interval; 2], (fu, fv, _): RectJet, band: Ban
     // as in it, standing in for the two edges' recorded end pins.
     let gap = (fu * (a[0] - b[0]) + fv * (a[1] - b[1])).norm();
     let hair = std::env::var_os("EXP_PIN").is_some();
+    if std::env::var_os("PRINT_PINS").is_some() && !one_vertex(gap, band) {
+        eprintln!("GAP {gap:?} {a:?} {b:?} at {:?}", std::backtrace::Backtrace::force_capture().to_string().lines().filter(|l| l.contains("topo::")).take(6).collect::<Vec<_>>());
+    }
     one_vertex(if hair { gap * at(1.0 - 1e-6) } else { gap }, band)
 }
 
