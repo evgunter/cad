@@ -934,6 +934,27 @@ pub(super) fn read_to_face(
                  region: &mut Regions<'_>,
                  high: &mut Option<Interval>,
                  live: &mut Vec<Pair>| {
+        let mut low = lo(separation(&piece.enc, &cell.enc))
+            .max(piece.floor)
+            .max(floor);
+        // Beside a spline face the two are read hull against hull, and
+        // first: past the band the pair holds nothing the reading asks, and
+        // where its cell lies about the trim is the dearer question.
+        if piece.hull.is_some() {
+            if !past_the_band(low, band)
+                && let Some(gap) = off_cell(w.surface, piece, cell)
+            {
+                low = low.max(gap);
+            }
+            if past_the_band(low, band) {
+                live.push(Pair {
+                    piece: piece.clone(),
+                    cell,
+                    low,
+                });
+                return;
+            }
+        }
         let undecided = match region.ask(w, cell) {
             CellRegion::Outside => return,
             CellRegion::Inside => {
@@ -963,9 +984,6 @@ pub(super) fn read_to_face(
                 true
             }
         };
-        let mut low = lo(separation(&piece.enc, &cell.enc))
-            .max(piece.floor)
-            .max(floor);
         // An undecided cell of a plane face is read as the face's part of
         // it where the box does not part the pair ([`Regions::part`]):
         // every point of the face in the cell lies in that part, so the
@@ -977,11 +995,6 @@ pub(super) fn read_to_face(
                 PartGap::Low(gap) => low = low.max(gap),
                 PartGap::Unread => {}
             }
-        }
-        if !past_the_band(low, band)
-            && let Some(gap) = off_cell(w.surface, piece, cell)
-        {
-            low = low.max(gap);
         }
         live.push(Pair {
             piece: piece.clone(),
