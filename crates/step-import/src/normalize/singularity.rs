@@ -440,20 +440,20 @@ fn use_edges(solid: &SolidSpec, uses: &[EdgeUse]) -> Vec<LoopEdge<f64>> {
     }
 }
 
-/// Whether face `fi`'s one loop arrives at `vertex` once and leaves it
+/// Whether face `fi`'s boundary arrives at `vertex` once and leaves it
 /// once, along one edge: the tip of a wrap edge the face walks out and
 /// back.
 fn walks_out_and_back(solid: &SolidSpec, fi: usize, vertex: u64) -> bool {
-    let [lp] = solid.faces[fi].loops.as_slice() else {
-        return false;
-    };
-    let arrive: Vec<usize> = (0..lp.uses.len())
-        .filter(|&i| use_end(solid, lp.uses[i]) == vertex)
+    let uses = || solid.faces[fi].loops.iter().flat_map(|lp| &lp.uses);
+    let arrive: Vec<u64> = uses()
+        .filter(|&&u| use_end(solid, u) == vertex)
+        .map(|u| u.edge)
         .collect();
-    let leave: Vec<usize> = (0..lp.uses.len())
-        .filter(|&i| use_start(solid, lp.uses[i]) == vertex)
+    let leave: Vec<u64> = uses()
+        .filter(|&&u| use_start(solid, u) == vertex)
+        .map(|u| u.edge)
         .collect();
-    matches!((arrive.as_slice(), leave.as_slice()), ([a], [l]) if lp.uses[*a].edge == lp.uses[*l].edge)
+    matches!((arrive.as_slice(), leave.as_slice()), ([a], [l]) if a == l)
 }
 
 /// Whether the singular point `k` of `chart` lies on the face's side of
@@ -612,10 +612,23 @@ enum Hit {
 /// A landing: how far along the ray, where, and the point.
 type Landing = (f64, Hit, Point3<f64>);
 
-/// The first point past its start at which `ray` meets the boundary of
-/// face `fi`. (The ray runs to the boundary point nearest its start,
-/// `wrap_azimuth`, so it meets the boundary before any other singular
-/// point of the surface.)
+/// The distinct edges of face `fi`'s outer loop, the boundary a wrap
+/// edge runs to.
+fn outer_edges(solid: &SolidSpec, fi: usize) -> Vec<u64> {
+    let outer = solid.faces[fi].loops.first();
+    let mut edges: Vec<u64> = outer
+        .into_iter()
+        .flat_map(|lp| lp.uses.iter().map(|u| u.edge))
+        .collect();
+    edges.sort_unstable();
+    edges.dedup();
+    edges
+}
+
+/// The first point past its start at which `ray` meets the outer loop of
+/// face `fi`. (The ray runs at the azimuth `spoke_azimuth` settles, so it
+/// meets that loop before any other singular point of the surface, and no
+/// ring.)
 ///
 /// Each edge is read against the ray by the kernel's one meeting reader
 /// ([`curve_pair::meet`]) at the pass's band. The landings it decides,
@@ -632,13 +645,7 @@ fn first_hit(
     read: &Read,
 ) -> Result<(Hit, Point3<f64>), StepImportError> {
     let face = &solid.faces[fi];
-    let mut edges: Vec<u64> = face
-        .loops
-        .iter()
-        .flat_map(|lp| lp.uses.iter().map(|u| u.edge))
-        .collect();
-    edges.sort_unstable();
-    edges.dedup();
+    let edges = outer_edges(solid, fi);
     let reach = ray.reach_on(solid, &edges, read);
     let span = ray.span(reach);
     let mut best: Option<Landing> = None;
@@ -691,7 +698,7 @@ fn first_hit(
         .ok_or(StepImportError::Topology {
             id: face.id,
             what: "internal: a wrap edge's meridian minted inside a face meets none of its \
-                   boundary",
+                   outer bound",
         })
 }
 
@@ -824,18 +831,15 @@ fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
     }
 }
 
-/// Requires every boundary carrier of face `fi` to be a line or a
-/// circle, the boundaries the pass cuts.
+/// Requires every carrier of face `fi`'s outer loop to be a line or a
+/// circle, the boundaries the pass cuts. (No wrap edge meets a ring.)
 fn require_read_carriers(solid: &SolidSpec, fi: usize) -> Result<(), StepImportError> {
-    let face = &solid.faces[fi];
-    for lp in &face.loops {
-        for u in &lp.uses {
-            if !matches!(
-                solid.edges[&u.edge].carrier,
-                Curve3::Line(_) | Curve3::Circle(..)
-            ) {
-                return Err(foreign_carrier(face.id));
-            }
+    for edge in outer_edges(solid, fi) {
+        if !matches!(
+            solid.edges[&edge].carrier,
+            Curve3::Line(_) | Curve3::Circle(..)
+        ) {
+            return Err(foreign_carrier(solid.faces[fi].id));
         }
     }
     Ok(())
@@ -912,7 +916,7 @@ fn interior(
         Chart::Cone { .. } => nappe(solid, fi, chart, read)?,
         Chart::Sphere { .. } => 1.0,
     };
-    let d = wrap_azimuth(solid, fi, chart, x, read)? * nappe;
+    let d = spoke_azimuth(solid, fi, chart, x, nappe, read)?;
     let pole = mint();
     solid.vertices.insert(pole, x);
     let ray = meridian_ray(chart, k, d, nappe);
@@ -922,9 +926,57 @@ fn interior(
     splice(solid, fi, spoke)
 }
 
-/// The azimuth of the wrap edge to the singular point `x` of `chart`
-/// on face `fi`: that of the face's boundary point nearest `x`. Answers
-/// the unit radial direction of the chosen point.
+/// The chart azimuth the wrap edge to the singular point `x` runs at, as
+/// a unit radial: that of the outer loop's point nearest `x`
+/// ([`wrap_azimuth`]), so long as no ring lies across it, and otherwise
+/// the middle of the widest gap the rings leave.
+///
+/// Off the nearest point, the meridian meets the outer loop before the
+/// surface's other singular point only where that loop goes round the
+/// axis and so parts the two. A face whose outer loop does not, or whose
+/// rings leave no gap, refuses.
+fn spoke_azimuth(
+    solid: &SolidSpec,
+    fi: usize,
+    chart: Chart,
+    x: Point3<f64>,
+    nappe: f64,
+    read: &Read,
+) -> Result<Vec3<f64>, StepImportError> {
+    let nearest = wrap_azimuth(solid, fi, chart, x, read)? * nappe;
+    let face = &solid.faces[fi];
+    if face.loops.len() == 1 {
+        return Ok(nearest);
+    }
+    let surface = chart.surface();
+    let (Surface::Sphere { frame, .. } | Surface::Cone { frame, .. }) = surface else {
+        unreachable!("a chart is a sphere's or a cone's")
+    };
+    let arcs = super::ring_arcs(solid, fi, 1, &surface, read.file)?;
+    let preferred = frame.azimuth(chart.origin() + nearest).near(0.0);
+    let clear = crate::chart::clear_azimuth(preferred, &arcs);
+    if clear == Some(preferred) {
+        return Ok(nearest);
+    }
+    let outer = crate::entities::ring_samples(&face.loops[0].uses, &solid.edges)?;
+    let winds = crate::chart::image(&surface, &outer, read.band())
+        .is_ok_and(|image| image.winding != (0, 0));
+    match clear {
+        Some(u) if winds => Ok(frame.radial(u)),
+        _ => Err(StepImportError::Topology {
+            id: face.id,
+            what: "a sphere or cone face holding its pole or apex, whose interior rings lie \
+                   between that point and the outer bound: the wrap edge the normalization \
+                   adds runs straight from the point to the outer bound, and no such line \
+                   it can choose is clear of every ring. Recourse: state the face with a \
+                   seam edge ending at the point",
+        }),
+    }
+}
+
+/// The azimuth of the point of face `fi`'s outer loop nearest the
+/// singular point `x` of `chart`. Answers the unit radial direction of
+/// the chosen point.
 ///
 /// Along a meridian from `x` (a sphere's meridian from its pole, a
 /// cone's generator from its apex) the distance from `x` only grows, so
@@ -965,14 +1017,7 @@ fn wrap_azimuth(
         (a.abs(), a)
     };
     let mut offered: Vec<Point3<f64>> = Vec::new();
-    let mut edges: Vec<u64> = solid.faces[fi]
-        .loops
-        .iter()
-        .flat_map(|lp| lp.uses.iter().map(|u| u.edge))
-        .collect();
-    edges.sort_unstable();
-    edges.dedup();
-    for e in edges {
+    for e in outer_edges(solid, fi) {
         let spec = &solid.edges[&e];
         offered.push(spec.carrier.eval(spec.t0));
         offered.push(spec.carrier.eval(spec.t1));
@@ -1033,20 +1078,14 @@ fn wrap_azimuth(
 }
 
 /// Splices the wrap edge `spoke` (an edge, and whether it runs from the
-/// pole) into face `fi`'s one loop, as a cut whose far end is attached
+/// pole) into face `fi`'s outer loop, as a cut whose far end is attached
 /// where the loop leaves it and whose pole end is free
 /// ([`surgery::relink`]): the loop arrives at the far end, walks the
 /// edge out to the pole and back, and goes on.
 fn splice(solid: &mut SolidSpec, fi: usize, spoke: (u64, bool)) -> Result<(), StepImportError> {
     let face_id = solid.faces[fi].id;
     let internal = |what| StepImportError::Topology { id: face_id, what };
-    let [lp] = solid.faces[fi].loops.as_slice() else {
-        return Err(internal(
-            "internal: a chart singularity reached on a face with rings, which the face \
-             gate admits on no sphere or cone",
-        ));
-    };
-    let loops = vec![lp.uses.clone()];
+    let loops = vec![solid.faces[fi].loops[0].uses.clone()];
     let (edge, from_pole) = spoke;
     let first = EdgeUse {
         edge,
@@ -1084,7 +1123,7 @@ fn splice(solid: &mut SolidSpec, fi: usize, spoke: (u64, bool)) -> Result<(), St
     })?;
     let [uses] = <[Vec<EdgeUse>; 1]>::try_from(cycles)
         .map_err(|_| internal("internal: a wrap edge's splice is not one cycle"))?;
-    solid.faces[fi].loops = vec![LoopSpec { outer: true, uses }];
+    solid.faces[fi].loops[0] = LoopSpec { outer: true, uses };
     Ok(())
 }
 

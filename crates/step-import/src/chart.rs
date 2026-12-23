@@ -23,19 +23,23 @@
 //! - A face with several bounds: each ring is mapped into the face
 //!   surface's own (u, v) chart by the kernel's chart reading
 //!   ([`uv_of`], `geom::Surface::chart_point` at the file's band),
-//!   sampled into a chart polygon. The **outer** ring is the
-//!   one whose polygon contains every other ring's; the signed
+//!   sampled into a chart polygon ([`image`]). The **outer** ring is the
+//!   one whose polygon contains every other ring's, a ring read at each
+//!   whole period where the chart has one; the signed
 //!   (shoelace) area supplies the independent orientation signal, and
 //!   the outer ring's sign must OPPOSE every inner ring's — a genuine
 //!   hole reverses. Both signals must agree.
+//! - A ring that winds a periodic chart has no polygon to contain
+//!   anything. What such a ring bounds is the face reader's to say
+//!   (`entities`' curved-face arm), which reads its winding here.
 //!
 //! # What refuses (D7: ambiguity is typed, never a guess)
 //!
-//! - **Seam dependence**: a ring on a periodic chart whose samples
-//!   wrap (a hole encircling the axis, or a ring straddling the seam)
-//!   has a chart image that depends on where the seam was cut. No
-//!   containment answer read there is a fact about the surface, so it
-//!   refuses.
+//! - **Seam dependence**: a ring that winds a periodic chart (a hole
+//!   encircling the axis) has a chart image that depends on where the
+//!   seam was cut. No containment answer read there is a fact about the
+//!   surface, so it refuses. A ring that only straddles the seam does
+//!   not wind, and reads whole on one lift.
 //! - **Undecidability at the file's band**: a test point whose distance
 //!   from a candidate polygon's boundary, carried out of the chart into
 //!   metres by the local metric (`|∂S/∂u|`, `|∂S/∂v|`), does not read
@@ -171,13 +175,112 @@ fn metric_floor(surface: &Surface<f64>, samples: &[Point2<f64>]) -> f64 {
     })
 }
 
-/// One bound's chart polygon, with its signed area.
-struct Ring {
-    /// The chart samples, in traversal order (u unwrapped continuously
-    /// for a periodic chart).
+/// One bound's chart image: its polygon, lifted continuously, and how
+/// often it winds each period.
+pub(crate) struct Image {
+    /// The chart samples, in traversal order (unwrapped continuously in
+    /// each periodic direction).
     poly: Vec<Point2<f64>>,
-    /// The shoelace signed area (chart units²).
-    area: f64,
+    /// The whole periods its closed walk gains in `(u, v)`: `(0, 0)` for
+    /// a ring that bounds a region of the chart.
+    pub(crate) winding: (i32, i32),
+}
+
+/// The chart image of the closed ring `ring`, its 3-D samples in
+/// traversal order.
+///
+/// # Errors
+///
+/// [`OuternessRefusal::NotOnChart`] for a sample with no one preimage,
+/// [`OuternessRefusal::SeamDependent`] for samples too sparse to unwrap.
+pub(crate) fn image(
+    surface: &Surface<f64>,
+    ring: &[Point3<f64>],
+    band: Band,
+) -> Result<Image, OuternessRefusal> {
+    let (per_u, per_v) = periodic(surface);
+    let mut poly: Vec<Point2<f64>> = Vec::with_capacity(ring.len());
+    let lifted = |prev: Point2<f64>, mut uv: Point2<f64>| {
+        if per_u {
+            uv.x = unwrap(prev.x, uv.x)?;
+        }
+        if per_v {
+            uv.y = unwrap(prev.y, uv.y)?;
+        }
+        Ok(uv)
+    };
+    for &p in ring {
+        let uv = uv_of(surface, p, Some(band)).ok_or(OuternessRefusal::NotOnChart)?;
+        poly.push(match poly.last() {
+            Some(&prev) => lifted(prev, uv)?,
+            None => uv,
+        });
+    }
+    let (Some(&first), Some(&last)) = (poly.first(), poly.last()) else {
+        return Err(OuternessRefusal::NotOnChart);
+    };
+    // The walk closed on its first sample: whole periods, up to sampling
+    // arithmetic, in each periodic direction, and nothing in the others.
+    let closed = lifted(last, first)?;
+    let turn = geom_core::period::Period::<f64>::angle().length();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a whole number no larger than the sample count"
+    )]
+    let turns = |d: f64| (d / turn).round() as i32;
+    let winding = (turns(closed.x - first.x), turns(closed.y - first.y));
+    Ok(Image { poly, winding })
+}
+
+/// The arc of azimuths a ring that does not wind keeps a meridian from:
+/// `(lo, hi)`, its samples' range widened by its longest step, which an
+/// extremum between two samples cannot pass.
+pub(crate) fn blocked_azimuths(image: &Image) -> (f64, f64) {
+    let us = || image.poly.iter().map(|p| p.x);
+    let step = us()
+        .zip(us().skip(1).chain(us().take(1)))
+        .map(|(a, b)| (b - a).abs())
+        .fold(0.0, f64::max);
+    (
+        us().fold(f64::INFINITY, f64::min) - step,
+        us().fold(f64::NEG_INFINITY, f64::max) + step,
+    )
+}
+
+/// An azimuth outside every one of `arcs`: `preferred` where it is, or
+/// the middle of the widest gap between them (the first of equals, from
+/// azimuth zero up). `None` where the arcs leave no gap.
+pub(crate) fn clear_azimuth(preferred: f64, arcs: &[(f64, f64)]) -> Option<f64> {
+    let period = geom_core::period::Period::<f64>::angle();
+    let turn = period.length();
+    let clear = |u: f64| {
+        arcs.iter().all(|&(lo, hi)| {
+            let mid = geom::mid_param(lo, hi);
+            (period.near(u, mid) - mid).abs() > 0.5 * (hi - lo)
+        })
+    };
+    if clear(preferred) {
+        return Some(preferred);
+    }
+    let mut from_zero: Vec<(f64, f64)> = arcs
+        .iter()
+        .map(|&(lo, hi)| {
+            let start = period.near(lo, 0.5 * turn);
+            (start, start + (hi - lo))
+        })
+        .collect();
+    from_zero.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let first = from_zero.first()?.0;
+    let mut reached = f64::NEG_INFINITY;
+    let mut widest: Option<(f64, f64)> = None;
+    let around = from_zero.iter().copied().chain([(first + turn, 0.0)]);
+    for (start, end) in around {
+        if reached.is_finite() && widest.is_none_or(|(w, _)| start - reached > w) {
+            widest = Some((start - reached, geom::mid_param(reached, start)));
+        }
+        reached = reached.max(end);
+    }
+    widest.map(|(_, u)| u).filter(|&u| clear(u))
 }
 
 /// Which of `rings` is the outer bound (module docs' rule). `rings`
@@ -192,81 +295,58 @@ pub(crate) fn infer_outer(
     rings: &[Vec<Point3<f64>>],
     file: FileBand,
 ) -> Result<usize, OuternessRefusal> {
-    let band = Some(file.band());
     // Outerness is inferred in the chart, and neither spline kind has
     // the closed-form inverse this needs.
     if !geom_brep::is_analytic(surface) {
         return Err(OuternessRefusal::UnsupportedChart);
     }
-    let (per_u, per_v) = periodic(surface);
+    let periods = periodic(surface);
     let mut charted = Vec::with_capacity(rings.len());
     let mut floor = f64::INFINITY;
     for ring in rings {
-        let mut poly: Vec<Point2<f64>> = Vec::with_capacity(ring.len());
-        for &p in ring {
-            let mut uv = uv_of(surface, p, band).ok_or(OuternessRefusal::NotOnChart)?;
-            // Unwrap continuously from the previous sample; a jump past
-            // half a period means the ring's image genuinely crosses
-            // the seam, which is what makes the answer seam-dependent.
-            if let Some(prev) = poly.last().copied() {
-                if per_u {
-                    uv.x = unwrap(prev.x, uv.x)?;
-                }
-                if per_v {
-                    uv.y = unwrap(prev.y, uv.y)?;
-                }
-            }
-            poly.push(uv);
-        }
-        // A closed ring must come back to where it started: a net
-        // winding in either periodic direction is a ring that encircles
-        // the axis, whose chart image is a seam artifact.
-        if let (Some(first), Some(last)) = (poly.first().copied(), poly.last().copied()) {
-            let closing = (last.x - first.x, last.y - first.y);
-            if (per_u && closing.0.abs() > core::f64::consts::PI)
-                || (per_v && closing.1.abs() > core::f64::consts::PI)
-            {
-                return Err(OuternessRefusal::SeamDependent);
-            }
+        let Image { poly, winding } = image(surface, ring, file.band())?;
+        if winding != (0, 0) {
+            return Err(OuternessRefusal::SeamDependent);
         }
         floor = floor.min(metric_floor(surface, &poly));
         let area = signed_area(&poly);
-        charted.push(Ring { poly, area });
+        charted.push((poly, area));
     }
     if !(floor.is_finite() && floor > 0.0) {
         return Err(OuternessRefusal::NotOnChart);
     }
 
     let mut outer = None;
-    for (i, candidate) in charted.iter().enumerate() {
+    for (i, (candidate, area)) in charted.iter().enumerate() {
         let mut contains_all = true;
-        for (j, other) in charted.iter().enumerate() {
+        for (j, (other, other_area)) in charted.iter().enumerate() {
             if i == j {
                 continue;
             }
-            let probe = other
-                .poly
-                .first()
-                .copied()
-                .ok_or(OuternessRefusal::NotOnChart)?;
+            let probe = other.first().copied().ok_or(OuternessRefusal::NotOnChart)?;
+            let probes = lifts(probe, candidate, periods);
             // The probe's chart distance from the candidate's boundary,
             // carried into metres by the chart's least local metric: a
             // ring that reads Zero touches the other, and one in band
             // leaves containment undecided.
-            let gap = boundary_distance(&candidate.poly, probe) * floor;
+            let gap = probes
+                .iter()
+                .map(|&p| boundary_distance(candidate, p))
+                .fold(f64::INFINITY, f64::min)
+                * floor;
             match file.read(Reading::RingContainment, gap) {
                 Read::Apart => {}
                 Read::Zero => return Err(OuternessRefusal::RingsTouch(gap)),
                 Read::InBand => return Err(OuternessRefusal::UndecidableAtEps(gap)),
             }
-            if !contains(&candidate.poly, probe) {
+            if !probes.iter().any(|&p| contains(candidate, p)) {
                 contains_all = false;
                 break;
             }
             // The independent orientation signal: a hole reverses.
-            if candidate.area == 0.0
-                || other.area == 0.0
-                || candidate.area.is_sign_positive() == other.area.is_sign_positive()
+            if *area == 0.0
+                || *other_area == 0.0
+                || area.is_sign_positive() == other_area.is_sign_positive()
             {
                 return Err(OuternessRefusal::OrientationContradicts);
             }
@@ -279,6 +359,33 @@ pub(crate) fn infer_outer(
         }
     }
     outer.ok_or(OuternessRefusal::NoUniqueOuter)
+}
+
+/// The copies of the chart point `p`, whole periods apart, that lie
+/// within a period of `poly`'s box: the one point of the surface, at
+/// every place the lifted polygon could hold it or pass near it.
+fn lifts(p: Point2<f64>, poly: &[Point2<f64>], (per_u, per_v): (bool, bool)) -> Vec<Point2<f64>> {
+    let period = geom_core::period::Period::<f64>::angle();
+    let turn = period.length();
+    let along = |x: f64, periodic: bool, at: fn(&Point2<f64>) -> f64| -> Vec<f64> {
+        if !periodic {
+            return vec![x];
+        }
+        let lo = poly.iter().map(at).fold(f64::INFINITY, f64::min);
+        let hi = poly.iter().map(at).fold(f64::NEG_INFINITY, f64::max);
+        let mut out = vec![period.near(x, lo) - turn];
+        while let Some(&last) = out.last()
+            && last <= hi
+        {
+            out.push(last + turn);
+        }
+        out
+    };
+    let vs = along(p.y, per_v, |q| q.y);
+    along(p.x, per_u, |q| q.x)
+        .into_iter()
+        .flat_map(|x| vs.iter().map(move |&y| Point2::new(x, y)))
+        .collect()
 }
 
 /// `next` moved into the branch continuous with `prev`, or the seam
@@ -439,6 +546,65 @@ mod tests {
             ),
             Ok(1)
         );
+    }
+
+    /// **A ring is one ring at every whole period**: a hole and an outer
+    /// bound whose samples start on either side of the azimuth cut lift
+    /// onto different turns, and still nest, in either order.
+    #[test]
+    fn a_ring_nests_whichever_turn_its_samples_lift_onto() {
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        // A chart rectangle's corners and sides, walked from its corner.
+        let rect = |(u0, u1): (f64, f64), (v0, v1): (f64, f64)| -> Vec<Point3<f64>> {
+            let corners = [(u0, v0), (u1, v0), (u1, v1), (u0, v1), (u0, v0)];
+            corners
+                .windows(2)
+                .flat_map(|w| (0..16).map(move |k| (w[0], w[1], f64::from(k) / 16.0)))
+                .map(|((ua, va), (ub, vb), t)| {
+                    cylinder.eval(ua + (ub - ua) * t, va + (vb - va) * t)
+                })
+                .collect()
+        };
+        let file = crate::interpret::FileBand::new(1e-9, Tol::witness()).unwrap();
+        for start in [2.0, 3.0, 3.3, 9.0] {
+            let outer = rect((start, start + 2.5), (0.0, 1.0));
+            for (u0, u1) in [(0.1, 0.4), (0.5, 1.5), (1.4, 2.2)] {
+                // A hole runs the other way round.
+                let hole = rect((start + u1, start + u0), (0.3, 0.6));
+                let what = format!("outer from {start}, hole at {u0}..{u1}");
+                let both = [outer.clone(), hole.clone()];
+                assert_eq!(infer_outer(&cylinder, &both, file), Ok(0), "{what}");
+                assert_eq!(
+                    infer_outer(&cylinder, &[hole, outer.clone()], file),
+                    Ok(1),
+                    "{what}, stated last"
+                );
+            }
+        }
+    }
+
+    /// The azimuth a seam takes: the preferred one where no ring covers
+    /// it, the middle of the widest gap otherwise, across the cut too,
+    /// and none where the rings together leave no gap.
+    #[test]
+    fn a_seam_azimuth_clears_every_ring_or_there_is_none() {
+        use super::clear_azimuth;
+        assert_eq!(clear_azimuth(0.0, &[]), Some(0.0));
+        assert_eq!(clear_azimuth(0.0, &[(0.5, 1.0), (4.0, 5.0)]), Some(0.0));
+        let at = |arcs: &[(f64, f64)]| clear_azimuth(0.0, arcs).unwrap();
+        // One ring astride zero leaves the far side.
+        assert!((at(&[(-0.5, 0.5)]) - core::f64::consts::PI).abs() < 1e-12);
+        // The same ring lifted a turn on, and a second narrowing the gap.
+        let turn = core::f64::consts::TAU;
+        assert!((at(&[(turn - 0.5, turn + 0.5), (1.0, 3.0)]) - 0.5 * (3.0 + turn - 0.5)).abs() < 1e-12);
+        assert_eq!(clear_azimuth(0.0, &[(-1.0, 2.5), (2.0, 5.5)]), None);
     }
 
     /// Two disjoint rings have no container: refused, not guessed.
