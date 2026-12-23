@@ -1,6 +1,6 @@
 # Review brief: PR 10104, a run that folds back is known by its edges
 
-- **The PR:** 10104, branch `scalar/a-run-that-folds-back-is-known-by-its-edges`, FROZEN HEAD `e97bbfc37bb85c870f110e3c8cb69a554b003bcb`. Diff: `git diff 896619002d0...e97bbfc37bb`. The PR body is the author's account, and what it says ran is a claim.
+- **The PR:** 10104, branch `scalar/a-run-that-folds-back-is-known-by-its-edges`, FROZEN HEAD `002fc531f971691f2890528b07f1ddbae1ae8c01`, a merge of main (`05d1cfe405c`) into the unit. Diff: `git diff 05d1cfe405c...002fc531f97`; compare with main at `05d1cfe405c`. The PR body is the author's account, and what it says ran is a claim.
 - **Unit row:** `work/scalar/a-run-that-folds-back-is-known-by-its-zero-area-and-an-errors-text.md` (on the branch).
 - **Implementer brief**, on `scalar/briefs`: `a-run-that-folds-back-is-known-by-its-edges.md`.
 - **Tier:** SINGLE, letter M, FULL. A wrong order here puts the material on the wrong side.
@@ -20,7 +20,7 @@ Each is my belief about the head, not a finding.
 7. **The tie answers right for a folded run**, for the run read from either end and for both operands. `tie_winding` did not change its logic, but it is asked at more places: `wall_ordered` runs before the curve.
 8. **The order of the refusals did not change what an author is told.** `PinchRaysInAFace`, `SlitFaceGlued` with each gap, and the new words of the desync: compare base and head on the bodies that end in each.
 9. **`FoldedWall` cannot reach `resolve`.** Both arms are written. If the second cannot run, it should not be there, or should say so.
-10. **The suites outside `topo` and `sweep` are unmoved.** The author did not run them. Run the fast sets of the crates that depend on `topo`, with `editor-core`'s first, and the parity rows with a Boolean in them (`the_lanes_record_alike_at_the_nominal_interval`: `boss_union`, `crossing_slots`, `die_pips`, `plate_param`, `kiss_carry`; `RUST_MIN_STACK=8388608`; not `cut_cylinder`, which takes 41 minutes). A run that is no longer asked for its area leaves one decision fewer on the log, and a parity row compares the log between scalars. `loft_prism` is main's red.
+10. **The suites outside `topo` and `sweep` are unmoved.** The author is running them on this head while you read, and will put what they say in the PR body. Do the reading first, then sample what the body claims rather than repeat all of it. The list is the fast sets of the crates that depend on `topo`, with `editor-core`'s first, and the parity rows with a Boolean in them (`the_lanes_record_alike_at_the_nominal_interval`: `boss_union`, `crossing_slots`, `die_pips`, `plate_param`, `kiss_carry`; `RUST_MIN_STACK=8388608`; not `cut_cylinder`, which takes 41 minutes). A run that is no longer asked for its area leaves one decision fewer on the log, and a parity row compares the log between scalars. `loft_prism` is main's red.
 11. **The rows can go red.** Each of the three steps, the tie, and the arc has its row. Find a change to `folds_back`, `folded_order` or `ring_winding_order` that stays green and should not.
 12. **Docs say what the code does**: the module docs of `join.rs`, `slit.rs`, `loop_winding.rs`, and what cites the names that went (`DEGENERATE_RING_WINDING`, `pinch_ray_refusal`, `glued_slit_roles`, `TieWinding`), tracker rows included.
 
