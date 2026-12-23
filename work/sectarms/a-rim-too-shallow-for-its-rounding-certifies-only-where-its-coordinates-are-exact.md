@@ -35,6 +35,12 @@ shallowest window:
 | | turned | 2.3e-14 | 1.1e-9 |
 | | spun | 2.1e-14 | 1.1e-9 |
 
+PR 9826's reviewer separated the rounding of the stored coordinates from
+the turned axes: an exact quarter turn changes none of 160 answers, and a
+turn of 1e-7 rad changes the same family as a large one. By their count 11
+to 19 of the upright certificates at size 100 rest on coordinates `f64`
+holds exactly.
+
 Upright, some of the pair's coordinates are exact in `f64` and round
 less. Both answers are sound, and the refusal is typed. The turned pose's
 own net is rounded too, so its rim does stand off the partner by a few

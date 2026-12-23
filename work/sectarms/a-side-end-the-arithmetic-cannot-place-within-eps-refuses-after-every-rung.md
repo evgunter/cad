@@ -43,6 +43,10 @@ certified sign over a stretch about 5e-13 m long, half of ε at 1e-12,
 and a proof needs a sign on each side within ε. The refusal is sound and
 typed.
 
+Rims at size 100 and ε 1e-9 that answer otherwise once turned are not
+this: there the side's cover is past ε, and not an arc's end unplaced
+(`a-rim-too-shallow-for-its-rounding-certifies-only-where-its-coordinates-are-exact`).
+
 Two things are open:
 
 - **The cost.** The stretch follows from the arithmetic at the end's

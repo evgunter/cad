@@ -1751,10 +1751,10 @@ pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     seated: Rc<InFrames>,
 }
 
-/// The frames [`NurbsBoxes::seated_at`] has found, by the ends of what the
-/// partner turns with and then by station, each with what is held of the
+/// The frames [`NurbsBoxes::seated_at`] has found, by what the partner
+/// turns with (each enclosure's ends, and whether it is certified) and then by station, each with what is held of the
 /// wall in it.
-type InFrames = RefCell<Vec<([(f64, f64); 6], Stations)>>;
+type InFrames = RefCell<Vec<([(bool, f64, f64); 6], Stations)>>;
 
 /// One partner's frames, by station.
 type Stations = std::collections::BTreeMap<(u32, u32), (Seat, Rc<Held>)>;
@@ -2024,11 +2024,12 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     pub(crate) fn seated_at(&self, turns: super::residual::Turns, w: UvWindow) -> (Seat, Self) {
         let domain = self.domain();
         let [(ku, u), (kv, v)] = [station(w.u, domain.u), station(w.v, domain.v)];
+        // The ends alone do not tell a certified enclosure from one that is
+        // not.
+        let ends = |x: Interval| (x.is_certified(), x.lo(), x.hi());
         // No bound of a unit vector: the ends of an axis there is not.
-        let axis = turns
-            .axis
-            .map_or([(2.0, 2.0); 3], |a| a.map(|x| (x.lo(), x.hi())));
-        let [c0, c1, c2] = turns.centre.map(|x| (x.lo(), x.hi()));
+        let axis = turns.axis.map_or([(false, 2.0, 2.0); 3], |a| a.map(ends));
+        let [c0, c1, c2] = turns.centre.map(ends);
         let ends = [c0, c1, c2, axis[0], axis[1], axis[2]];
         let mut all = self.seated.borrow_mut();
         let k = all.iter().position(|(e, _)| *e == ends).unwrap_or_else(|| {
@@ -4546,6 +4547,33 @@ pub(super) mod tests {
                 half_angle,
             },
             other => unreachable!("not a curved partner: {other:?}"),
+        }
+    }
+
+    /// **A partner whose axis is not certified is never given the frame of
+    /// one with the same ends that is** ([`NurbsBoxes::seated_at`]).
+    /// Red against the frames kept by the ends alone.
+    #[test]
+    fn an_uncertified_axis_takes_no_certified_frame() {
+        use super::super::residual::Turns;
+        let wall = rational_wall(0.0);
+        let boxes = NurbsBoxes::new(&wall);
+        let (o, i) = (Interval::point(0.0), Interval::point(1.0));
+        // Zero, by way of the root of an interval holding negatives.
+        let doubt = Interval::from_bounds(-1.0, 1.0).sqrt() * o;
+        let turns = |axis: [Interval; 3]| Turns {
+            centre: [o; 3],
+            axis: Some(axis),
+        };
+        let (sure, unsure) = ([o, o, i], [o + doubt, o + doubt, i + doubt]);
+        let ends = |a: [Interval; 3]| a.map(|x| (x.lo(), x.hi()));
+        assert_eq!(ends(sure), ends(unsure), "the two axes' ends");
+        assert!(unsure.iter().all(|x| !x.is_certified()), "{unsure:?}");
+        let w = UvWindow::new(0.2, 0.3, 0.2, 0.3).expect("a window");
+        for (axis, certified) in [(sure, true), (unsure, false)] {
+            let (seat, _) = boxes.seated_at(turns(axis), w);
+            let all = seat.axes.iter().flatten().all(|x| x.is_certified());
+            assert_eq!(all, certified, "the frame on {axis:?}: {:?}", seat.axes);
         }
     }
 
