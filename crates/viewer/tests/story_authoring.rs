@@ -44,9 +44,9 @@ use common::{ang, body_volume, circle_at, len, near, session_insert};
 use pncad::document::{Doc, DocEdit, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use pncad::prelude::ValuePayload;
+use viewer::nodes::RowStatus;
 use viewer::props::SlotValue;
 use viewer::session::{DocSession, PatternRuleSpec, Refusal, SessionOp};
-use viewer::tree::RowStatus;
 
 // --- the rook's dimensions (metres) --------------------------------
 //
@@ -225,6 +225,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![softened.into(), base.into()]),
+            relates: Vec::new(),
         },
     );
     let v_u1 = body_volume(&mut session, u1, tol);
@@ -250,6 +251,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![u1.into(), shaft.into()]),
+            relates: Vec::new(),
         },
     );
     let v_u2 = body_volume(&mut session, u2, tol);
@@ -269,6 +271,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![u2.into(), crown.into()]),
+            relates: Vec::new(),
         },
     );
     let v_u3 = body_volume(&mut session, u3, tol);
@@ -295,6 +298,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
                 from: u3.into(),
                 tool: vec![cutter1.into()],
             },
+            relates: Vec::new(),
         },
     );
     let v_cut1 = body_volume(&mut session, cut1, tol);
@@ -327,6 +331,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
                 from: cut1.into(),
                 tool: vec![cutter2.into()],
             },
+            relates: Vec::new(),
         },
     );
     let v_carved = body_volume(&mut session, carved, tol);
@@ -342,7 +347,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         "the picture is one body: the rook, unplaced: {:?}",
         viewer::world::drawn_nodes(session.committed_doc(), &session.run_standing())
             .into_iter()
-            .map(|node| viewer::tree::spelled(&session.committed_doc().spoken(node)))
+            .map(|node| viewer::nodes::spelled(&session.committed_doc().spoken(node)))
             .collect::<Vec<_>>()
     );
     let carved_doc = session.committed_doc().clone();
@@ -392,16 +397,22 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
     // member seat reads the family whole (D10 `[repetition]`), but the
     // family stands in the block's space and the carved rook in the
     // rook's, and the ring reads the block's edge in its own space, so
-    // no re-target can carry it over (`in_one_space`).
+    // no move can carry it over (`Refusal::TargetHeld`).
     let states = session.history().len();
     let refused = session.perform(SessionOp::AddBoolean {
         spec: BooleanSpec::Union(vec![carved.into(), pattern.into()]),
+        relates: vec![viewer::session::Relation::Move {
+            placement: pattern,
+            into: session
+                .committed_doc()
+                .node_space(carved)
+                .expect("the rook stands in a space"),
+        }],
     });
     assert!(
         matches!(
             &refused.refusal,
-            Some(Refusal::Edit(edit))
-                if matches!(edit.as_ref(), pncad::document::EditError::SpaceMismatch { .. })
+            Some(Refusal::TargetHeld { placement, .. }) if *placement == pattern
         ),
         "{:?}",
         refused.refusal
@@ -454,6 +465,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![carved.into(), crowning.into()]),
+            relates: Vec::new(),
         },
     );
     // Each merlon meets the crown in its sunk slab and nowhere else,
@@ -623,7 +635,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         carved_volume(v_plinth, DRUM_H2)
     );
     {
-        let rows = session.tree_rows();
+        let rows = session.node_rows();
         assert_eq!(
             rows.len(),
             CARVED_STATES - 1 - TRANSFORM_EDITS,

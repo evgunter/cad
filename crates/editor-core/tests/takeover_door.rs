@@ -254,7 +254,7 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
         &DocEdit::SetAppearance {
             body: copy_out,
             name: to.clone(),
-            attr: editor_core::Attr::Color(editor_core::Rgba8 {
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8 {
                 r: 1,
                 g: 2,
                 b: 3,

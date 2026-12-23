@@ -18,3 +18,10 @@ Filed by PR 9241's fix pass (`work/scalar/a-kept-crossings-place-along-a-leg-is-
 
 What the pin needs: a fixture that reaches each arm (for the stretch arm, an `Interval` edge whose end value's enclosure straddles zero), with a row that a dropped arc turns red.
 
+## 2026-12-23: what PR 9771 changed
+
+Both arms now take `walk::outward`'s bound for their outward arc, and refuse `Tangency` where it has none; `past_the_end_reach` is gone.
+- **The steep unclosed arm is pinned at `f64`**, in `crates/geom-brep/src/curve_face/composite/flattening_end_rows.rs`: its arc by `a_steep_ends_meeting_with_no_bracket_holds_the_crossing_in_its_arc`, and its refusal where `outward` has no bound by `a_steep_end_on_a_span_of_twelve_bands_refuses`. The scans above missed it; PR 9771's second review reached it 189 times (`scalar/review-recorded-end-b`). Its other refusal, an end whose own point reads in the band's gap, was never reached there and has no row.
+- **The stretch arm's arc is pinned** by the `Interval` case of `an_end_meetings_arc_holds_the_exact_crossing_a_kilometre_out`. **Its refusal where `outward` has no bound is not pinned**: 45 quadratics touching a plane within rounding of their start, with no crossing past it, never reached the arm.
+- **What newly refuses.** An end read ON on a carrier flat to order 4 or more (degree 5 and up) refuses `Tangency` where its side cannot be told from rounding within a width past it, though an earlier head of the PR answered it soundly: 132 census cases on a plane at `ε = 10⁻⁹`, and 102 on a 1 km cylinder. No end of degree 2 or 3 does.
+- **The joined end over several roots** is unchanged.

@@ -20,7 +20,7 @@
 use crate::corpus::eval;
 use crate::fixture::{desc, on_frame, square};
 use crate::wire::doctored;
-use editor_core::{DocEdit, Node, NodeErrorKind, NodeResult, ProfileDoc, apply, load, save};
+use editor_core::{DocEdit, Node, NodeErrorKind, ProfileDoc, apply, load, save};
 use geom_core::Tol;
 use profile::{ContactKind, ProfileError, SegmentRef};
 
@@ -69,15 +69,19 @@ fn a_program_failing_validate_loads_clean_and_refuses_typed_at_evaluation() {
         .record
         .minted
         .expect("the insert mints the profile");
-    match eval::<f64>(&inserted.doc).nodes.get(&id) {
-        Some(NodeResult::Failed(err)) => match &err.kind {
+    let ev = eval::<f64>(&inserted.doc);
+    match crate::fixture::own_failure(&ev, id) {
+        Some(err) => match &err.kind {
             NodeErrorKind::Profile(e) => assert!(
                 is_the_bowtie_crossing(e),
                 "evaluation names the crossing: {e:?}"
             ),
             other => panic!("expected the validate class at evaluation, got {other:?}"),
         },
-        other => panic!("the inserted bowtie must refuse at evaluation, got {other:?}"),
+        None => panic!(
+            "the inserted bowtie must refuse at evaluation, got {:?}",
+            ev.stand(id)
+        ),
     }
 
     // The same program in a file: the square's second and third
@@ -104,19 +108,17 @@ fn a_program_failing_validate_loads_clean_and_refuses_typed_at_evaluation() {
     };
 
     let ev = eval::<f64>(&loaded);
-    match ev
-        .nodes
-        .iter()
-        .find(|(n, _)| **n == profile)
-        .map(|(_, r)| r)
-    {
-        Some(NodeResult::Failed(err)) => match &err.kind {
+    match crate::fixture::own_failure(&ev, profile) {
+        Some(err) => match &err.kind {
             NodeErrorKind::Profile(e) => assert!(
                 is_the_bowtie_crossing(e),
                 "evaluation names the crossing: {e:?}"
             ),
             other => panic!("expected the validate class at evaluation, got {other:?}"),
         },
-        other => panic!("the loaded bowtie must refuse at evaluation, got {other:?}"),
+        None => panic!(
+            "the loaded bowtie must refuse at evaluation, got {:?}",
+            ev.stand(profile)
+        ),
     }
 }

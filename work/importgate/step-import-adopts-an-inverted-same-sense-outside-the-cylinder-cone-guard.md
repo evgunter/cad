@@ -79,7 +79,7 @@ the reachability claim above is derived from the adoption path and the
 guard's stated scope, not from a run. The opening step is that run.
 
 Not schedulable against a kernel fix that does not exist: the two
-kernel classes are `work/verdict/m6-sense-gate-recorded-residuals.md`'s
+kernel classes are `m6-sense-gate-recorded-residuals` (`docs/doc-ledger/verdict-leaves-the-tracker.md`)'s
 residuals 3 and 4, both with flip conditions of their own. What is
 EXCH's independently is whether import should derive the material side
 rather than adopt it on the classes the kernel cannot check — the

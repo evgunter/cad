@@ -109,7 +109,7 @@ from bench_scene import (
     SHELF_VOLUME,
     STAND_SEATS,
 )
-from pncad import CapEnd, Doc, DocEdit, DocRef, Formula, Frame, Node, SegTag, Workspace, content_pin, evaluate, m, mm
+from pncad import CapEnd, Coord, Doc, DocEdit, DocRef, Formula, Frame, MateValue, Node, Placed, SegTag, Workspace, content_pin, evaluate, m, mm
 
 from placing import placed, assemble_world_copies
 from measuring import pinned
@@ -988,6 +988,33 @@ class TestTheMemoServesWithoutTheSeamsGates(CorpusCase):
     branches `lib/g18a-r1b-probes` (two rows, red as written against
     the unstated contract) and `lib/g18a-r2-probes` (`R2P1`).
     """
+
+    def test_the_coincidence_door_reads_the_parts_the_run_read(self):
+        """`Evaluation.coincidences` is a question about a finished run:
+        two posts stood flush are answered the same after the post's
+        file is written over. Red where the door asks the store again:
+        it holds no such version, and the rows read as not built."""
+        directory = self.scratch()
+        store, docs = opened(directory)
+        post = DocRef(docs["post"].id, content_pin(docs["post"]))
+        doc = Doc()
+        for x in (0.0, POST_SECTION):
+            by = [MateValue(Coord.slide("x"), Formula.length_in(x, m))] if x else []
+            doc.insert(Node.instantiate_part(post, doc.world, Placed.unmated(by)))
+        assemble_world_copies(doc)
+        joined = doc.order()[-1]
+        ev = evaluate(doc, resolver=store)
+        self.assertEqual(failures(ev), {})
+
+        def answers():
+            return [(r.relation, r.site, r.rung, r.residual) for r in ev.coincidences(joined)]
+
+        before = answers()
+        self.assertTrue(
+            any(site == "census_at_rest" for _, site, _, _ in before), "the flush walls are a row"
+        )
+        self.rewrite_by_hand(directory, bench_scene.post(height=2 * POST_HEIGHT))
+        self.assertEqual(answers(), before)
 
     def test_a_prior_serves_a_version_not_held_without_refusing(self):
         directory = self.scratch()

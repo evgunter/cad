@@ -416,8 +416,7 @@ fn a_mate_read_below_a_placed_boolean_mints_nothing() {
     let doc = place(doc, fused, &s.opts).0;
     let ev = run(&doc, &s.opts);
     assert!(
-        ev.result(mate.placement)
-            .is_some_and(|r| r.value().is_some()),
+        ev.usable(mate.placement).is_ok(),
         "the mate's placement evaluates"
     );
 }

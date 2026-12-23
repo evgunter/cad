@@ -4,7 +4,7 @@ kind: unit
 title: A profile segment can be an ellipse arc: stored, checked at validate, lifted to Curve3::Ellipse, every pair with another segment and every sweep refusing typed
 status: open
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
 ---
@@ -113,3 +113,5 @@ lifting to the existing `Curve3::Ellipse`, as an arc lifts to
 - Review: **single (FULL)**. The consistency conditions are the
   format clause's and the refusal at the band is a margined verdict;
   one full read can check both. Difficulty **L**.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

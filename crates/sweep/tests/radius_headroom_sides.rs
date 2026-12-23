@@ -16,8 +16,7 @@ use crate::common::approx::band;
 use geom::Surface;
 use geom_brep::SurfaceSide::{self, Inner, Outer};
 use geom_core::{Band, Bounds, Decide, Interval, Point2, Point3, Real, Sign};
-use sweep::blend::BlendError;
-use sweep::blend::battery::{Convexity, ball_side, radius_headroom};
+use sweep::blend::{BlendError, Convexity, ball_side, radius_headroom};
 use sweep::test_support::{corners, revolved_about_y_at};
 use topo::{AtRestPolicy, Body, FaceKey};
 

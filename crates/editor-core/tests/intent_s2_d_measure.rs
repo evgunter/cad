@@ -10,7 +10,7 @@ use crate::fixture::{self, cap_ref, insert, len};
 use crate::wire::doctored;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CapEnd, Dimension, DocEdit, EditError, Formula,
-    MeasurePrimitive, Node, NodeResult, PersistError, ProfileDoc, RecipeNodeId, SlotId,
+    MeasurePrimitive, Node, NodeStanding, PersistError, ProfileDoc, RecipeNodeId, SlotId,
     SnapshotError, ValuePayload, VarName, apply, load, save,
 };
 use geom_core::Tol;
@@ -55,8 +55,8 @@ fn caps(node: RecipeNodeId) -> [editor_core::SitedRef; 2] {
 }
 
 fn verdict(ev: &editor_core::Evaluation<f64>, id: RecipeNodeId) -> AssertionVerdict<f64> {
-    match ev.result(id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Assertion(verdict) => verdict.clone(),
             other => panic!("{id:?} is a {}", other.kind_name()),
         },
@@ -413,12 +413,12 @@ fn an_assertion_over_a_definition_is_poisoned_by_the_measure_under_it() {
     );
     let ev = crate::corpus::eval::<f64>(&doc);
     assert!(
-        matches!(ev.result(measure), Some(NodeResult::Failed(_))),
+        matches!(ev.usable(measure), Err(NodeStanding::Failed { .. })),
         "the premise: the measure fails, got {:?}",
-        ev.result(measure)
+        ev.usable(measure)
     );
-    match ev.result(assertion) {
-        Some(NodeResult::Poisoned { through }) => assert_eq!(*through, measure),
+    match ev.usable(assertion) {
+        Err(NodeStanding::Poisoned { through, .. }) => assert_eq!(through, measure),
         other => panic!("poisoned through the measure under its value, got {other:?}"),
     }
 }

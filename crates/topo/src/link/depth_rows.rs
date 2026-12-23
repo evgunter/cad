@@ -60,7 +60,7 @@ fn a_meet_in_band_at_the_shallower_arm_places_at_the_nappes() {
             dir(Vec3::new(0.0, 0.0, 1.0), arm),
             dir(Vec3::new(1.0, 1.0, 0.0), arm),
             None,
-            rd,
+            rd.into(),
         )
     };
     assert_eq!(

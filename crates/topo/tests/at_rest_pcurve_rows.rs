@@ -66,7 +66,10 @@ fn wrong_branch_row(
         "a cylinder sheet's rows are harmonic"
     );
     let period = geom_brep::Period::new(core::f64::consts::TAU);
-    let shifted = cache.pcurve().shift_branch(1, period);
+    let shifted = cache
+        .pcurve()
+        .shift_branch(1, period)
+        .expect("a closed form takes the map");
     let edge = body.get_half_edge(he).unwrap().edge;
     let curve = body
         .get_curve_geom(body.get_edge(edge).unwrap().curve)

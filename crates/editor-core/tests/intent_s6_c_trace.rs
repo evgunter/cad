@@ -1630,7 +1630,7 @@ fn a_traced_boss_that_never_closes_refuses_at_the_door() {
 /// loop's re-resolve logs its pen walk into the node's frame.
 #[test]
 fn a_resolve_refusal_re_resolves_a_traced_loop_past_it_aside() {
-    use editor_core::{NodeResult, WrittenLoop};
+    use editor_core::WrittenLoop;
     let (doc, cylinder) = cylinder(RADIUS, None);
     let (doc, _) = fixture::step(
         doc,
@@ -1664,9 +1664,12 @@ fn a_resolve_refusal_re_resolves_a_traced_loop_past_it_aside() {
     let var = doc.var_named("hr").expect("declared");
     let (doc, _) = fixture::step(doc, DocEdit::DeleteVar { var: var.into() });
     let ev = eval(&doc);
-    let failed = |node| match ev.result(node) {
-        Some(NodeResult::Failed(err)) => err.clone(),
-        other => panic!("the premise: {node:?} refuses at resolve, got {other:?}"),
+    let failed = |node| match crate::fixture::own_failure(&ev, node) {
+        Some(err) => err.clone(),
+        None => panic!(
+            "the premise: {node:?} refuses at resolve, got {:?}",
+            ev.stand(node)
+        ),
     };
     let (traced_err, twin_err) = (failed(traced), failed(twin));
     println!("traced kind: {:?}", traced_err.kind);

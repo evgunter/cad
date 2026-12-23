@@ -4,7 +4,7 @@ kind: unit
 title: profile validation's pair pass reads the plane instance, and seg's pair reader is deleted
 status: parked
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: H
 blocked_on: [the-seg-differential-agrees-with-the-plane-instance]
 ---
@@ -117,3 +117,5 @@ LIB.
 **Dual**, difficulty **H**: the sketch door's acceptance moves for every
 profile, the refusal vocabulary changes, and the re-baselines must be
 judged.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

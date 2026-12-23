@@ -65,6 +65,8 @@ mod classify;
 pub(crate) mod finish;
 mod insert;
 pub(crate) mod join;
+#[cfg(test)]
+mod lens_rest_rows;
 #[cfg(any(test, feature = "test-support"))]
 pub mod levers;
 pub(crate) mod neighborhood;
@@ -1086,7 +1088,7 @@ impl SplitReduceError {
                 "a face of the body has no surface yet, so its sector has no carrier to read: \
                  {}. {}",
                 geom_brep::PENDING_SURFACE,
-                crate::pcurves::PLACEHOLDER_RECOURSE
+                crate::pcurves::PENDING_SURFACE_RECOURSE
             ),
             Self::CrossingInsertion {
                 edge,

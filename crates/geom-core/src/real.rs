@@ -458,8 +458,8 @@ pub trait Real:
     /// certifies, and a type with no values ([`Unadmitted`]) where it
     /// does not. A proposal is admitted by its check, which a dual never
     /// runs, so a dual body has no such variant to hold, by type and
-    /// with nothing said at run time. Made only by the admitting door
-    /// ([`CertifiedEnclosure::admit`]): the wrapper's field is this
+    /// with nothing said at run time. Made only by the net entry
+    /// ([`crate::solved::admit_net`]): the wrapper's field is this
     /// crate's, so a bare `C` is not one.
     type Admits<C: Clone + Debug + Send + Sync + 'static>: Clone + Debug + Send + Sync + 'static;
 
@@ -883,7 +883,10 @@ pub trait Real:
     /// it holds are ONE real, because the construction it just
     /// performed guarantees it — a swept arc's `‖q − c‖` and its
     /// radius, say. The scalar decides what, if anything, that is worth
-    /// to it.
+    /// to it. The guarantee is over the reals at EVERY value of the
+    /// construction's inputs, not over the box alone: a session keeps a
+    /// registration when its brackets change, though the witness that
+    /// accepted it read the box.
     ///
     /// **The default records nothing and claims nothing**
     /// ([`crate::sym::SymRegistration::Unwitnessed`]), which is what
@@ -2561,11 +2564,26 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
 
     /// `value`, admitted: the one constructor of what a proposal's
     /// variant holds ([`Real::Admits`]), on the trait a dual does not
-    /// implement, for the door that ran the proposal's check. It takes
-    /// no evidence that a check ran: that is its caller's to have done.
-    fn admit<C: Clone + Debug + Send + Sync + 'static>(value: C) -> <Self as Real>::Admits<C>
+    /// implement. Only the net entry ([`crate::solved::admit_net`]) holds
+    /// the [`door::AdmitDoor`] it takes, so no other code makes one.
+    #[doc(hidden)]
+    fn admit<C: Clone + Debug + Send + Sync + 'static>(
+        value: C,
+        door: door::AdmitDoor,
+    ) -> <Self as Real>::Admits<C>
     where
         Self: Real;
+}
+
+/// The admitting door's key: a type no other crate can name or build,
+/// so [`CertifiedEnclosure::admit`] is callable only inside this crate.
+pub(crate) mod door {
+    /// Held by [`crate::solved::admit_net`] alone.
+    #[derive(Clone, Copy, Debug)]
+    pub struct AdmitDoor(pub(crate) ());
+
+    /// The net entry's key.
+    pub(crate) const NET_ENTRY: AdmitDoor = AdmitDoor(());
 }
 
 /// The seal of [`CertifiedEnclosure`], and through it of [`Certifies`]:
@@ -2587,10 +2605,9 @@ mod enclosure_seal {
 pub struct Uncertified;
 
 /// **An admitted proposal, as a certifying scalar holds it**
-/// ([`Real::Admits`]): the value, made only by the admitting door
-/// ([`CertifiedEnclosure::admit`]) and opened only by
-/// [`Real::admitted`]. A bare value is not one, at a scalar or at the
-/// symbolic tier over it:
+/// ([`Real::Admits`]): the value, made only by the net entry
+/// ([`crate::solved::admit_net`]) and opened only by [`Real::admitted`].
+/// A bare value is not one, at a scalar or at the symbolic tier over it:
 ///
 /// ```compile_fail,E0308
 /// use geom_core::Real;
@@ -2602,19 +2619,32 @@ pub struct Uncertified;
 /// let held: <Sym<f64> as Real>::Admits<Vec<u8>> = vec![1, 2];
 /// ```
 ///
-/// and its field is not another crate's to fill:
+/// its field is not another crate's to fill:
 ///
 /// ```compile_fail,E0423
 /// let held = geom_core::Admission(vec![1_u8, 2]);
 /// ```
 ///
+/// and the admitting door's key is not another crate's to hold:
+///
+/// ```compile_fail,E0603
+/// use geom_core::CertifiedEnclosure;
+/// let _ = <f64 as CertifiedEnclosure>::admit(vec![1_u8], geom_core::real::door::NET_ENTRY);
 /// ```
-/// use geom_core::{CertifiedEnclosure, Real, Sym};
-/// let held: <f64 as Real>::Admits<Vec<u8>> = <f64 as CertifiedEnclosure>::admit(vec![1, 2]);
-/// assert_eq!(<f64 as Real>::admitted(&held), &vec![1, 2]);
-/// let held: <Sym<f64> as Real>::Admits<Vec<u8>> =
-///     <Sym<f64> as CertifiedEnclosure>::admit(vec![3]);
-/// assert_eq!(<Sym<f64> as Real>::admitted(&held), &vec![3]);
+///
+/// ```
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// use geom_core::{Real, Sym};
+/// fn admitted<T: geom_core::Certifies>(n: Vec<u8>) -> T::Admits<Vec<u8>> {
+///     admit_net(&n, |n: &Vec<u8>, _: &NetLift<'_, T>| Ok::<_, ()>(n.clone()), |_| {
+///         Ok(TestCertificate::bounding(0.0))
+///     })
+///     .map(|a| a.into_parts().0)
+///     .unwrap()
+/// }
+/// assert_eq!(<f64 as Real>::admitted(&admitted::<f64>(vec![1, 2])), &vec![1, 2]);
+/// assert_eq!(<Sym<f64> as Real>::admitted(&admitted::<Sym<f64>>(vec![3])), &vec![3]);
 /// ```
 #[derive(Clone, Debug)]
 pub struct Admission<C>(C);
@@ -2637,39 +2667,66 @@ impl<C> Admission<C> {
 /// written for every scalar opens it by an arm nothing reaches
 /// ([`Real::admitted`]).
 ///
-/// A dual cannot make one, the admitting door being on the trait it
-/// does not implement:
+/// A dual cannot make one, the net entry being declared over the bound it
+/// does not meet:
 ///
 /// ```compile_fail,E0277
-/// use geom_core::{CertifiedEnclosure, Dual64};
-/// let _ = <Dual64 as CertifiedEnclosure>::admit(1_u32);
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// let _ = admit_net(&1_u32, |n: &u32, _: &NetLift<'_, geom_core::Dual64>| Ok::<_, ()>(*n), |_| {
+///     Ok(TestCertificate::bounding(0.0))
+/// });
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use geom_core::{CertifiedEnclosure, Dual64x4};
-/// let _ = <Dual64x4 as CertifiedEnclosure>::admit(1_u32);
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// let _ = admit_net(&1_u32, |n: &u32, _: &NetLift<'_, geom_core::Dual64x4>| Ok::<_, ()>(*n), |_| {
+///     Ok(TestCertificate::bounding(0.0))
+/// });
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use geom_core::{CertifiedEnclosure, Dual64, Sym};
-/// let _ = <Sym<Dual64> as CertifiedEnclosure>::admit(1_u32);
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// use geom_core::{Dual64, Sym};
+/// let _ = admit_net(&1_u32, |n: &u32, _: &NetLift<'_, Sym<Dual64>>| Ok::<_, ()>(*n), |_| {
+///     Ok(TestCertificate::bounding(0.0))
+/// });
 /// ```
 ///
 /// and a value admitted at a certifying scalar is not one a dual holds:
 ///
 /// ```compile_fail,E0308
-/// use geom_core::{CertifiedEnclosure, Dual64, Real};
-/// let admitted: <Dual64 as Real>::Admits<u32> = <f64 as CertifiedEnclosure>::admit(1_u32);
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// use geom_core::{Dual64, Real};
+/// let admitted: <Dual64 as Real>::Admits<u32> =
+///     admit_net(&1_u32, |n: &u32, _: &NetLift<'_, f64>| Ok::<_, ()>(*n), |_| {
+///         Ok(TestCertificate::bounding(0.0))
+///     })
+///     .unwrap()
+///     .into_parts()
+///     .0;
 /// ```
 ///
 /// ```
-/// use geom_core::{CertifiedEnclosure, Interval, Real, Sym};
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// use geom_core::{Interval, Real, Sym};
 /// fn reads<T: Real>(held: &T::Admits<u32>) -> u32 {
 ///     *T::admitted(held)
 /// }
-/// assert_eq!(reads::<f64>(&<f64 as CertifiedEnclosure>::admit(1)), 1);
-/// assert_eq!(reads::<Interval>(&<Interval as CertifiedEnclosure>::admit(2)), 2);
-/// assert_eq!(reads::<Sym<f64>>(&<Sym<f64> as CertifiedEnclosure>::admit(3)), 3);
+/// fn admitted<T: geom_core::Certifies>(n: u32) -> T::Admits<u32> {
+///     admit_net(&n, |n: &u32, _: &NetLift<'_, T>| Ok::<_, ()>(*n), |_| {
+///         Ok(TestCertificate::bounding(0.0))
+///     })
+///     .map(|a| a.into_parts().0)
+///     .unwrap()
+/// }
+/// assert_eq!(reads::<f64>(&admitted::<f64>(1)), 1);
+/// assert_eq!(reads::<Interval>(&admitted::<Interval>(2)), 2);
+/// assert_eq!(reads::<Sym<f64>>(&admitted::<Sym<f64>>(3)), 3);
 /// // The reader is a function at a dual too; there is no value to call it on.
 /// let _ = reads::<geom_core::Dual64>;
 /// let _ = reads::<Sym<geom_core::Dual64>>;
@@ -2802,7 +2859,10 @@ impl CertifiedEnclosure for f64 {
         held
     }
 
-    fn admit<C: Clone + Debug + Send + Sync + 'static>(value: C) -> crate::real::Admission<C> {
+    fn admit<C: Clone + Debug + Send + Sync + 'static>(
+        value: C,
+        _: door::AdmitDoor,
+    ) -> crate::real::Admission<C> {
         crate::real::Admission::of(value)
     }
 }
@@ -2898,14 +2958,30 @@ impl<T: Bounds + CertifiedEnclosure> CertifiedBounds for T {}
 pub trait Certifies: crate::predicate::Decide<Value = Self> + certifies_seal::Sealed {}
 
 mod certifies_seal {
-    pub trait Sealed {}
+    pub trait Sealed {
+        /// [`super::CertifiedEnclosure::admit`], reached from the bound
+        /// the net entry is declared over.
+        fn admit_entered<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+            value: C,
+            door: super::door::AdmitDoor,
+        ) -> <Self as super::Real>::Admits<C>
+        where
+            Self: super::Real;
+    }
 }
 
 /// One roster, not two: a scalar certifies exactly when it decides and
 /// its computations answer a certified bracket ([`CertifiedEnclosure`],
 /// which is sealed). The bound still grants neither: code at
 /// `T: Certifies` can name no method of either trait's bracket doors.
-impl<T: CertifiedEnclosure> certifies_seal::Sealed for T {}
+impl<T: CertifiedEnclosure> certifies_seal::Sealed for T {
+    fn admit_entered<C: Clone + Debug + Send + Sync + 'static>(
+        value: C,
+        door: door::AdmitDoor,
+    ) -> <T as Real>::Admits<C> {
+        T::admit(value, door)
+    }
+}
 impl<T: crate::predicate::Decide<Value = T> + certifies_seal::Sealed> Certifies for T {}
 
 /// Exponentiation by squaring over any [`Real`], the shared implementation

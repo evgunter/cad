@@ -83,7 +83,7 @@ fn a_frame_beyond_its_rounding_refuses_at_its_door() {
             matches!(
                 RigidMotion::check_rigid(&frame(stretch)),
                 Err(RigidMotionError::NotRigid {
-                    check: "transform_rigid_col0_unit"
+                    check: geom_core::RigidCheck::Col0Unit
                 })
             ),
             "a column {stretch:e} off unit is beyond its rounding"

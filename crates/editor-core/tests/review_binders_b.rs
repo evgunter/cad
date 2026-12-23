@@ -154,7 +154,7 @@ fn rb_a_splice_alone_names_as_the_family_read_whole() {
         },
     );
     let (ea, eb) = (run(&a), run(&b));
-    assert!(ea.value(ua).is_some(), "{:?}", ea.result(ua));
+    assert!(ea.value(ua).is_some(), "{:?}", ea.stand(ua));
     assert_eq!(names(&ea, ua), names(&eb, ub));
 }
 
@@ -165,7 +165,7 @@ fn rb_a_splice_beside_a_body_names_members_by_the_binders_index() {
     let r = row_doc("rb-splice-beside", 3, true);
     let (doc, u) = put(r.doc.clone(), union_of(vec![one(r.plate), all(r.row)]));
     let ev = run(&doc);
-    assert!(ev.value(u).is_some(), "{:?}", ev.result(u));
+    assert!(ev.value(u).is_some(), "{:?}", ev.stand(u));
     let keys = member_keys(&ev, u);
     eprintln!("{keys:#?}");
     assert_eq!(keys.len(), 3, "each member keyed by k: {keys:#?}");
@@ -218,7 +218,7 @@ fn rb_names_are_stable_under_reordered_yields() {
     let (ab, u) = put(ab, union_of(vec![all(r.row), all(second)]));
     let (ba, u2) = put(ba, union_of(vec![all(r.row), all(second)]));
     let (e1, e2) = (run(&ab), run(&ba));
-    assert!(e1.value(u).is_some(), "{:?}", e1.result(u));
+    assert!(e1.value(u).is_some(), "{:?}", e1.stand(u));
     assert_eq!(u, u2, "the union is minted alike");
     assert_eq!(names(&e1, u), names(&e2, u2));
 }
@@ -285,7 +285,7 @@ fn rb_a_subtract_tool_takes_a_family_whole() {
         Err(e) => eprintln!("subtract(plate, holes) refused: {e}\n{e:?}"),
         Ok((doc, cut)) => {
             let ev = run(doc);
-            eprintln!("subtract(plate, holes) = {:?}", ev.result(*cut).map(|_| ()));
+            eprintln!("subtract(plate, holes) = {:?}", ev.stand(*cut).map(|_| ()));
         }
     }
     assert!(got.is_ok(), "subtract(plate, holes) is refused");
@@ -302,8 +302,10 @@ fn rb_splice_edge_cases_report() {
         eprintln!(
             "[plate, …xs] with {n} members: value? {} result {:?}",
             ev.value(u).is_some(),
-            ev.result(u)
-                .map(|r| format!("{r:?}").chars().take(300).collect::<String>())
+            format!("{:?} {:?}", ev.stand(u), ev.node_error(u))
+                .chars()
+                .take(300)
+                .collect::<String>()
         );
         if n == 1 {
             assert!(ev.value(u).is_some(), "a family of one splices");
@@ -333,9 +335,10 @@ fn rb_splice_edge_cases_report() {
     let doc = set_yields(&doc, k, &[doc.output(row, 0).unwrap()]).unwrap();
     let (doc, u) = put(doc, union_of(vec![one(plate), all(row)]));
     let ev = run(&doc);
-    let said = ev
-        .result(u)
-        .map(|r| format!("{r:?}").chars().take(400).collect::<String>());
+    let said = format!("{:?} {:?}", ev.stand(u), ev.node_error(u))
+        .chars()
+        .take(400)
+        .collect::<String>();
     eprintln!("[plate, …xs] with member 2 refusing: {said:?}");
     assert!(
         ev.value(u).is_none(),
@@ -393,7 +396,7 @@ fn rb_set_yields_refusals_are_typed_and_say_what_to_do() {
 fn rb_yields_nothing_refuses_at_evaluation() {
     let r = row_doc("rb-nothing", 3, false);
     let ev = run(&r.doc);
-    let res = format!("{:?}", ev.result(r.row));
+    let res = format!("{:?} {:?}", ev.stand(r.row), ev.node_error(r.row));
     assert!(res.contains("YieldsNothing"), "{res}");
 }
 

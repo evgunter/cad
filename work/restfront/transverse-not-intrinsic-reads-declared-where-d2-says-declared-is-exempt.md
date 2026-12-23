@@ -52,8 +52,9 @@ refused at rest:
 - `docs/DESIGN.md` D2: "a jet-determinate tangency must carry
   `TangentIntersection` (`TangentNotIntrinsic`, where
   `geom_brep::tangent_certificate_lane` admits the class)".
-- `crates/geom-brep/README.md` C7, a ratified clause: "the must-carry
-  rule `TangentNotIntrinsic` fires only on `ContactMark::Tangent`".
+- `crates/geom-brep/README.md` C7, a ratified clause: where the tangency
+  determines the curve (`Tangent`), a conventional description of it is refused,
+  `TangentNotIntrinsic`.
 - `geom_brep::tangent_second_order`'s doc (`crates/geom-brep/src/dihedral.rs`),
   on `Positive`: "a constructor that stores less is storing a
   description tier 3 will refuse".

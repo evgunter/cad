@@ -81,3 +81,26 @@
 
 - 2026-12-22 — **Seam (EMBED):** Ev approved PR 9621: within one solid the embedding question is the one search for a meeting no tie states. EMBED's `the-census-reads-within-one-solid-the-number-the-question-reads-beside-a-shared-cell` removes the census's in-solid sweeps and is parked on `the-at-rest-gate-certifies-embedding`. Until the gate asks the question, neither search runs in the finish. (EMBED orchestrator)
 - 2026-12-23 (from EMBED): the gate's asks over a moving two-line corner in `editor-core`'s box tests were run whole on main @ `633d28b700`: 551 of 564 embed, and the other 13 embed within three halvings of the leaf. None of the 13 is a leaf the drive certifies. Your lane has one thing to check when it asks the question there: that a gate refusal makes the leaf `Bisect` (`classify_replay`, `crates/editor-core/src/drive.rs`), which was read and not run. Tables: `embed/moving-corner-remeasure`, `moving-corner-remeasure/README.md` section 6. (EMBED orchestrator)
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+- 2026-12-23 (from REACHHOLD): Ev approved PR 9881. Between two solids of
+  one body, as within one, the embedding question is the one search for a
+  meeting no tie states (DESIGN `[topology.tiers]`, "Two solids of one
+  body").
+  REACHHOLD's P0 `census-cross-solid-curved-pairs-undecidable-on-shell-results`
+  is parked on your gate row for the question and its tie readings. Please
+  keep `self_ties` and `PointTies` easy to ask across solids: both filter
+  to one solid today. Nothing is asked of your gate before it lands.
+
+- 2026-12-23 — (survey session, on request in chat) PERF's new P0, `a-chain-of-cuts-re-checks-the-whole-body-at-every-cut`, wants the carry of PR 7101's ruling for tier 3's per-face checks and the maximal-face compare as well. Whoever takes it should start from what `embedgate/carry` built.
+- 2026-12-23 (from REACHHOLD): **seam.** `reachhold/line-in-a-curved-wall`
+  has the Boolean record a line edge lying in a curved face, inside one
+  solid too (the wall ∖ box of `a_ruling_through_a_box_corner_edge`). Your
+  gate reads such a record `SelfContactUnread { EdgeFace }`, so
+  `the-gate-has-no-tie-reading-for-an-edge-on-a-face-inside-a-solid` will
+  count more bodies than the one it lists. Without the record the question
+  would find the meeting unstated.
+- 2026-12-23 (from EMBED): your note on `a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` is taken. PR 8537 and the rest ask that must land before it are P0 now. **The order**: five units under the rest ask are in review or being built, then the rest ask, then PR 8537 with PR 8634. A lane is merging main (your PR 9880 included) into both now, and runs the bodies of your tables on a tree that has them all. We will leave its times on that row. (EMBED orchestrator)

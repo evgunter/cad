@@ -2,11 +2,10 @@
 id: the-read-doors-exact-method-reads-the-plain-form-where-a-selects-atoms-have-no-enclosure
 kind: issue
 title: The read door's exact method reads the plain form, where a select's atoms have no enclosure, and the decision read's depth is a wall rather than a work budget
-status: parked
+status: open
 opened: 2026-12-20
 priority: P2
 cost: M
-blocked_on: [the-early-forms-are-not-forgotten-when-a-bracket-moves]
 ---
 
 Filed by BOXFINISH's form-remainder-bound lane (branch
@@ -39,5 +38,6 @@ slab passes the edge gap at `± 0.45`
 `#[ignore]`d).
 
 **Condition.** A box-resolved form is a function of the brackets, so
-it may be memoized only where a moved bracket forgets it:
-`the-early-forms-are-not-forgotten-when-a-bracket-moves`.
+it may be memoized only where a moved bracket forgets it: a field of
+`OverBrackets` in `sym.rs`, which `Session::bracket` forgets as a whole
+(`the-early-forms-are-not-forgotten-when-a-bracket-moves`).

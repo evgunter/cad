@@ -2,7 +2,8 @@
 id: kernel-verbs-teapot-paragraph-predates-the-canal
 kind: issue
 title: docs/KERNEL-VERBS.md's teapot paragraph names two wrong boolean pairs and a spout the scene no longer builds
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-09-15
 priority: P4
 cost: E
@@ -60,3 +61,8 @@ because it reads `paths` globs and the charter claims the document in
 prose.
 
 Moved from PROBE to TOPO on 2026-11-20, by `git mv`, when PROBE merged into TOPO: PROBE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TOPO carries.
+
+## Closed
+
+2026-12-23. `docs/KERNEL-VERBS.md` was rewritten to list only what is
+missing, and the paragraph is gone with the rest of its history.

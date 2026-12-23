@@ -4,7 +4,7 @@ kind: unit
 title: A spheroid face tessellates on the sphere's chart and pole fans, sized by its own pinned worst-triangle theorem
 status: parked
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: M
 parent: an-ovoid-cannot-be-authored
 blocked_on: [the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis]
@@ -53,3 +53,5 @@ without a constant the README does not class, **stop and report**.
 - Runs beside units 7, 8 and 9.
 - Review: **single (FULL)**: the theorem's proof is the review.
   Difficulty **M**.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

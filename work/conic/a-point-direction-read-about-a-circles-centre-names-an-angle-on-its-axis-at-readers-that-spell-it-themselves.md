@@ -48,17 +48,6 @@ A point offset's components dotted onto a frame, read as an angle:
 - `geom-brep` `edge_nurbs.rs` (`Azimuth::of(d·v_ref, d·u_ref).principal`)
 - `geom-brep` `curve_pair/pose.rs` (`Azimuth::of(w·v_ref, w·u_ref).principal_as`)
 
-A point's direction about a circle's centre, formed as a vector with no
-angle named:
-- `topo` `clearance/part_distance.rs` (`farthest_from_edge`'s circle arm:
-  the stretch's radial vectors about the centre, held against the arc's
-  two ends by cross products). Disposition: audited, sound on the axis. A
-  stretch whose radial length is not decided above zero reads `None`
-  before any direction is taken (the row
-  `a_piece_is_read_against_an_edge_only_where_its_feet_lie_in_its_span`,
-  "through the axis"). It is a member because it spells the direction
-  itself, under its own conic-gate scope on the circle's centre.
-
 Angles formed from a sine and a cosine, not from a point, are left out:
 `circle_roots`, `curve_face/pose.rs`'s harmonic `phi`, `props/curved.rs`,
 `editor-core` `eval/wire.rs`, `mate/solve.rs`, `mesh`, and `chart_point.rs`.

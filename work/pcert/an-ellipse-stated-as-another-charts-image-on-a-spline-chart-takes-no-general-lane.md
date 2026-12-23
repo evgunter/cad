@@ -2,12 +2,13 @@
 id: an-ellipse-stated-as-another-charts-image-on-a-spline-chart-takes-no-general-lane
 kind: issue
 title: An ellipse described as another chart's image or as scaffolding on a spline chart refuses IsoUnsupported at the mint's catch-all instead of taking the general lane
-status: review
+status: closed
 opened: 2026-11-04
 priority: P2
 cost: C
 branch: pcert/ellipse-any-form-general-lane
 pr: 8881
+closed: 2026-12-10
 ---
 
 

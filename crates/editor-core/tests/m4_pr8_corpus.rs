@@ -22,7 +22,7 @@ use crate::corpus;
 
 use std::collections::BTreeSet;
 
-use editor_core::{CancelToken, EvalOptions, EvalOutcome, evaluate};
+use editor_core::{CancelToken, EvalOptions, EvalOutcome, NodeStanding, evaluate};
 use topo::{validate, validate_closed};
 
 use corpus::{
@@ -219,4 +219,49 @@ fn vocabulary_coverage_is_total() {
         "unlisted node sub-kind covered"
     );
     assert_eq!(edits.len(), EDIT_KINDS.len(), "unlisted edit kind covered");
+}
+
+/// **What a node reads, evaluated alone, is what the whole document's
+/// evaluation holds of it** ([`editor_core::eval::evaluate_reads`]): over
+/// every document, at its middle node and its last, each node the reader
+/// is downstream of holds the whole run's result by both keys and its
+/// verdict log, and every other node holds none.
+///
+/// Red if the walk stops short of a node an op reads (the reader is then
+/// refused or keyed apart), or if a node nothing asked for runs. The
+/// oracle is [`cone`], derived from the recipe apart from the evaluator.
+#[test]
+fn a_nodes_reads_evaluated_alone_are_the_whole_documents_results() {
+    for d in documents() {
+        let whole = eval::<f64>(&d.doc);
+        for reader in [whole.order[d.len() / 2], whole.order[d.len() - 1]] {
+            let alone = editor_core::eval::evaluate_reads::<f64>(
+                &d.doc,
+                &[reader],
+                None,
+                &CancelToken::new(),
+                &EvalOptions::default(),
+                Tol::witness(),
+            );
+            assert_eq!(alone.outcome(), EvalOutcome::Completed, "{}", d.name);
+            for &id in &whole.order {
+                let what = format!("{}: {id:?} read by {reader:?}", d.name);
+                let part = match alone.stand(id) {
+                    Ok(part) => part,
+                    Err(NodeStanding::NotEvaluated { .. }) => {
+                        assert!(!cone(&d.doc, id).contains(&reader), "{what} did not run");
+                        continue;
+                    }
+                    Err(standing) => panic!("{what}: {standing:?}"),
+                };
+                assert!(cone(&d.doc, id).contains(&reader), "{what}: unasked for");
+                let full = whole
+                    .stand(id)
+                    .unwrap_or_else(|standing| panic!("{what}: whole, {standing:?}"));
+                assert_eq!(part.content_key(), full.content_key(), "{what}: content");
+                assert_eq!(part.naming_key(), full.naming_key(), "{what}: names");
+                assert_eq!(part.verdicts(), full.verdicts(), "{what}: verdicts");
+            }
+        }
+    }
 }

@@ -149,7 +149,7 @@ pub struct FaceMeasure {
     /// Always 0: no band schedule projects a band onto another column
     /// count (`nurbs_cert::NurbsCellGrid::band_schedule`). The column
     /// stays for the CSV's shape until the budget lane's re-cut drops it
-    /// (`work/budget/snap-bands-column-reads-zero-since-the-snap-retired`).
+    /// (`work/instr/snap-bands-column-reads-zero-since-the-snap-retired`).
     pub snap_bands: usize,
     /// Max over bands of the emitted lattice's post-`ceil` spacing
     /// ratio `s_u/s_v`, in raw UV. The lane triangulates over the

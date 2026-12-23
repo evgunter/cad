@@ -41,7 +41,7 @@ traced.
 
 **Why the gate missed it.** The row is in the slow set, and a PR's
 slow-set step runs only slow rows whose names sit on added lines
-(`work/ciw/a-stored-data-change-runs-none-of-the-slow-rows-that-read-it.md`).
+(`work/vigil/a-stored-data-change-runs-none-of-the-slow-rows-that-read-it.md`).
 
 **The fix** is the owning lane's: say which decisions the least-turn
 mint no longer takes on these five documents (the row's own message:

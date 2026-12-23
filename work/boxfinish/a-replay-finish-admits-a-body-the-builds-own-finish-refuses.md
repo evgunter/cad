@@ -16,7 +16,7 @@ closed: 2026-12-20
 
 Measured by STRUT's support-identity probe (2026-11-30, origin/main
 `ba7956ba81`), while weighing
-`work/strut/blend-tests-same-support-pair-by-face-in-one-place-and-by-surface-in-another.md`:
+`blend-tests-same-support-pair-by-face-in-one-place-and-by-surface-in-another` (PR 7924; `docs/doc-ledger/strut-leaves-the-tracker.md`):
 
 - `topo::test_support::brick` 2³, `split_edge` at the midpoint of the
   top-front rim, then `topo::finish`:

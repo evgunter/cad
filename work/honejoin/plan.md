@@ -146,11 +146,8 @@ C/D (`intent/s4-cd-symbolic-door`) moves the door's coincidence pass.
 
 ### Review posture
 
-Per unit, at dispatch, by the review tiers of
-`memories/orchestration-model.md` and `docs/DUAL-REVIEW-PROTOCOL.md`
-(an H unit draws a concurrent pair, an M unit a urandom draw); the log
-names each tier and its reason. The A/B experiment is suspended, so the
-track carries no band.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 A lane measures its row's repro on current main before it builds.
 

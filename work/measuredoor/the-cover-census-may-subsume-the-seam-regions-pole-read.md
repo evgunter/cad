@@ -43,7 +43,6 @@ it. So the two reads differ only where the census does not read:
 
 Retiring the pole read would leave check 6 one region reading and no
 pole rule for regions. It rewrites C12 (7)'s ratified paragraph
-(`crates/geom-brep/README.md`, "a pole on an edge interior to the region
-lies inside it"), so the choice is Ev's: an `[ev]` PR, weighed first by
+(`crates/geom-brep/README.md`, "a pole inside the region tells the side"), so the choice is Ev's: an `[ev]` PR, weighed first by
 a designer pair. One loss to weigh: the pole read names each flipped
 member (`CurvedSenseInverted`), and the census names only the region.

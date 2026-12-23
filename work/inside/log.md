@@ -232,3 +232,4 @@ Process notes for a successor:
   - INSIDE P3s (from the lanes): `a-slit-is-not-paired-at-the-symbolic-scalar`, `seams-and-slits-are-two-homes-for-an-edge-the-face-lies-on-both-sides-of`, `the-planar-loop-walk-reads-an-ellipses-unplaced-reading-as-off-the-edge`;
   - INSIDE P2 (from PR 8921): `mesh-tests-all-runs-twice-its-pre-7801-time-and-the-lead-is-ssi`;
   - ONEROUND P3: `a-lever-folded-about-one-point-is-consumed-about-another` (the class from PR 8916's review).
+- 2026-12-23 — (EMBEDGATE) **Seam note.** EMBEDGATE built the cone's spline edge at the same time as PR 9891 and dropped its own; `a-spline-through-a-cones-apex-is-answered-on-one-nappe-reading` hands over a row on the walk's door and a question for 9891's review.

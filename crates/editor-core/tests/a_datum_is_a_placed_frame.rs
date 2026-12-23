@@ -9,8 +9,8 @@
 use crate::fixture::{self, len};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
-    CapEnd, Coord, DocEdit, EditError, Formula, MateFault, Node, NodeResult, Operand, ProfileDoc,
-    RecipeNodeId, RoleSeg, SlotId, SlotValue, TargetAxis, VarId,
+    CapEnd, Coord, DocEdit, EditError, Formula, MateFault, Node, Operand, ProfileDoc, RecipeNodeId,
+    RoleSeg, SlotId, SlotValue, TargetAxis, VarId,
 };
 use geom_core::Tol;
 
@@ -60,11 +60,8 @@ fn datum_at(doc: ProfileDoc, space: VarId, xyz: [f64; 3]) -> (ProfileDoc, Recipe
 /// The frame the datum `datum` placed: its origin and its `z`.
 fn frame(doc: &ProfileDoc, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]) {
     let ev = fixture::run(doc, &editor_core::EvalOptions::default());
-    match ev.nodes.get(&datum).map(|r| match r {
-        NodeResult::Ok(v) => Some(&v.payload),
-        _ => None,
-    }) {
-        Some(Some(editor_core::ValuePayload::Datum(m))) => (
+    match ev.usable(datum).map(|v| &v.payload) {
+        Ok(editor_core::ValuePayload::Datum(m)) => (
             m.frame().origin().to_array(),
             m.frame().w().get().to_array(),
         ),
@@ -76,7 +73,7 @@ fn frame(doc: &ProfileDoc, datum: RecipeNodeId) -> ([f64; 3], [f64; 3]) {
 /// ([`fixture::in_space`]).
 fn corners(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<[f64; 3]> {
     let ev = fixture::run(doc, &editor_core::EvalOptions::default());
-    let Some(NodeResult::Ok(v)) = ev.nodes.get(&node) else {
+    let Ok(v) = ev.usable(node) else {
         panic!("node {node:?} did not build")
     };
     let body = fixture::in_space(v.payload.output_body(0).expect("one body"));

@@ -157,7 +157,7 @@ fn a_bore_vanishes_after_the_size_edit(chamfer: bool) {
     };
     let want = -(section - pi * A * A);
     assert!((dv - want).abs() < 1e-12, "{verb}: ΔV {dv} vs {want}");
-    let res = editor_core::resolve_with_prior(
+    let res = editor_core::resolve::resolve_with_prior(
         editor_core::RunCtx {
             doc: &doc2,
             eval: &ev2,
@@ -182,7 +182,7 @@ fn a_bore_vanishes_after_the_size_edit(chamfer: bool) {
     assert!(
         matches!(
             diagnosis,
-            editor_core::Diagnosis::PredicateFlip {
+            editor_core::resolve::Diagnosis::PredicateFlip {
                 predicate: "fillet3_face_clearance" | "fillet3_ring_clearance",
                 from: geom_core::Sign::Positive,
                 to: geom_core::Sign::Negative,

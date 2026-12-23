@@ -193,6 +193,74 @@ prefixes. Use:
 cargo test -p step-import --test all <suite>::      # e.g. wild::
 ```
 
+### One build of each library, whatever the scope (2026-12-23)
+
+Cargo unifies features over the selected packages, dev-dependencies
+included, and hashes a crate with its whole dependency graph. The members'
+dev-dependencies each named a different subset of the testing features, so
+the 16 per-crate test scopes had 9 geom-core builds and 7 topo builds
+between them, none of them the one `--workspace` makes (counted with
+`--unit-graph`, no compile). Going from topo's tests to sweep's rebuilt the
+kernel, and one edit was compiled once per scope used after it.
+
+Now there is one build of each. `crates/dev-externals/Cargo.toml` says how,
+and `scripts/check-gate-features.py --members` holds it in the lint job.
+`cargo check -p sweep --tests` straight after topo's: 92 s to 50 s on a
+4-vCPU cloud container. What is left is sweep and the crates topo's tests do
+not use.
+
+`check`, `clippy` and `test` still do not share builds of workspace members,
+and neither does `--lib` with `--tests`, because `--lib` takes no
+dev-dependencies. In an edit loop, stay with one of each.
+
+### Hosted CI: no debuginfo, no examples (2026-12-23)
+
+The gate compiled line tables into every crate, and
+`CARGO_PROFILE_TEST_STRIP=debuginfo` took them out of every test binary at
+the link. With `CARGO_PROFILE_{DEV,TEST}_DEBUG=0` topo's unit-test harness
+compiles in 319 s against 361 s, its peak memory is 8.2 GB against 9.6 GB,
+and the binary's size differs by 160 bytes in 160 MB. An earlier reading
+(`work/ciw/the-test-jobs-build-time-candidates-measured.md`, row 8) could not
+tell the two apart over its box's noise; this pair ran alone on an idle
+4-vCPU container.
+
+The nextest calls also take `--tests`, so cargo stops linking the examples
+nextest never runs. Together, a cold build of the gate's topo scope goes from
+550 s to 497 s.
+
+The pin crates that held a gate scope to the `--workspace` feature set
+(`gate-features`, `gate-features-app`) are gone, since every member's own
+build has that set now. `cargo test --doc` compiled everything they pinned, so
+a geom-brep PR built topo, sweep and profile for its doc-tests alone: 136 to
+201 s of that step over 10 hosted runs, against 169 to 245 s for its whole
+test build. A topo PR spent 28 to 47 s there, on sweep.
+
+Local builds keep line tables (`.cargo/config.toml`), because
+a local failure can be read by its backtrace.
+
+### Unit-test harnesses at opt 0 (2026-12-23)
+
+topo's unit-test harness recompiles topo and starts only when the library is
+done, so it is the last thing a topo PR's test job waits for. At opt 1 it
+took 327 s. `scripts/rustc-test-crates-opt0.sh` now builds topo's,
+geom-brep's and editor-core's harnesses at opt 0, with every library still at
+opt 1:
+
+| opt 1 → opt 0 | topo | geom-brep | editor-core |
+|---|---|---|---|
+| harness compile | 327 s → about 120 s | 118 s → 46 s | 92 s → 42 s |
+| fast set (all pass) | 4,584 tests | 2,208 tests | 483 tests |
+| its wall time | 13.0 s → 20.5 s | 6.8 s → 10.2 s | 1.3 s → 1.6 s |
+| slowest test | under 0.25 s → 0.54 s | 0.26 s → 0.66 s | under 0.25 s → 0.37 s |
+| tests at 0.25 s or over | 0 → 26 | 1 → 18 | 0 → 2 |
+
+The times are one 4-vCPU container's, with the tests run in parallel. The
+2026-11-02 trial (`work/green/kernel-shard-long-pole-is-one-test-binary.md`)
+put every crate's harness at opt 0, saw 14 tests cross 1 s, and was not taken;
+none of these three harnesses has one over 0.7 s. Editing one of the 46 tests
+at 0.25 s or over now meets the 0.25 s bar. sweep's harness compiles in 12 s at opt 1 and
+is left there.
+
 ## 4. Operational traps found along the way
 
 * **Killing a slot-wrapped build does NOT free the mutex.** Children

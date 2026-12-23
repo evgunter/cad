@@ -30,10 +30,10 @@ A spline face's turn is `NurbsLane::window_normal_turn`, whose lane wrapper
 `certified_points`: one number a control coordinate, NaN for one that has width. The bound then
 answers `None`, and the walk reports the span unread. Halving the span or the box cannot help.
 
-**A second lane split in the same finish.** With `half = 0`, `f64` and `Interval` log the same number
-of decisions and part at entry 1797: `contact_crossing` at `f64` against `contact_touch` at
-`Interval`, 12 of 20 edges. `contact::record` logs the touch's margin for a piece it left
-undecided, so the net's cover decides these creases at `f64` and not at `Interval`, even at a point.
+**A second lane split in the same finish is its own row**, fixed there: with `half = 0`, `f64` and
+`Interval` part at entry 1797, `contact_crossing` against `contact_touch`. The box lane read no arm for a
+crossing over a reach one rounding wide
+(`a-spline-walls-crossing-arm-is-read-only-where-the-reach-is-an-exact-number-so-a-lofts-finish-parts-the-lanes`).
 
 **What it costs once the switch is gone.** Nothing that certified before (measured on this document):
 on main the same row is red already, at the loft's build
@@ -42,4 +42,4 @@ how it refuses: main's one leaf ends `flip_crossing` in 0.3 s, and here the fini
 reading makes the drive bisect to its budget.
 
 **Fix, not designed:** bound a moving net's normal turn over its box (the cells' quotients read on
-the coordinates' brackets), and have the contact reader's cover decide a flat pair at `Interval`.
+the coordinates' brackets).
