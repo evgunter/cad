@@ -299,6 +299,10 @@ jobs:
           python3 scripts/ci-filter.py --selftest
           python3 scripts/check-gate-features.py --selftest
           python3 scripts/check-mono-anchors.py --selftest
+      # `cargo tree` only, no compile. A drift costs every build after it and
+      # nothing else shows it (crates/dev-externals/Cargo.toml).
+      - name: every per-crate test build resolves its libraries as --workspace does
+        run: python3 scripts/check-gate-features.py --members
       - name: install ruff (pinned, official prebuilt)
         # The release download has gone 504 for whole mornings, failing every
         # lint job on an outage. The same pinned version from PyPI is the
