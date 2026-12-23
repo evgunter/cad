@@ -34,7 +34,8 @@ use topo::validate::{ValidationError, validate_geometric};
 ///   `PropsError::SeamRegionSensesDisagree`, the finding tier 3 names
 ///   `LaminaWedge` (the seam meridians read as conformal contact). That
 ///   tier 3 names a lamina rather than an inverted face is still a
-///   finding (`work/verdict/m6-sense-gate-recorded-residuals.md`).
+///   finding
+///   (`work/restfront/same-surface-faces-sharing-an-edge-need-not-carry-one-sense-bit.md`).
 #[test]
 fn a_reversed_band_is_refused_as_a_lamina_by_both_doors() {
     // The ball cut into two lunes: a full revolve's ball is one face, and
