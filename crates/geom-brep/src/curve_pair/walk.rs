@@ -318,10 +318,10 @@ struct NearRun<T> {
     first: T,
     /// Its two ends.
     ends: (T, T),
-    /// The floor on each of its pieces' distance from the point.
-    floors: Vec<T>,
-    /// The ceiling on each of its pieces' distance from the point.
-    ceilings: Vec<T>,
+    /// The least of the floors on its pieces' distances from the point.
+    floor: T,
+    /// The greatest of the ceilings on them.
+    ceiling: T,
     /// Whether it begins at the span's start, and ends at its stop.
     at_end: [bool; 2],
 }
@@ -359,14 +359,14 @@ fn near_runs<T: Decide>(
                 _ if clear => {}
                 Some(run) if in_a_run => {
                     run.ends.1 = p.span.1;
-                    run.floors.push(floor);
-                    run.ceilings.push(ceiling);
+                    run.floor = run.floor.min(floor);
+                    run.ceiling = run.ceiling.max(ceiling);
                 }
                 _ => out.push(NearRun {
                     first: p.mid,
                     ends: p.span,
-                    floors: vec![floor],
-                    ceilings: vec![ceiling],
+                    floor,
+                    ceiling,
                     at_end: [first, false],
                 }),
             }
@@ -1008,17 +1008,21 @@ fn beside_the_run<T: geom::StoresFoot>(
 /// members and no part at others. The middle is asked first, since a middle
 /// that straddles leaves the pieces nothing to decide cheaply.
 ///
+/// [`returns`] walks the pieces of a part that leaves again: the middle
+/// mostly answers with none walked, so there is mostly none to hand on.
+///
 /// # Errors
 ///
 /// That straddle, and the piece walk's budget.
 pub(super) fn leaves<T: Decide>(part: &Span<'_, T>, at: T, band: Band) -> Result<bool, MeetFault> {
+    use super::FarEdge::{Open, Past, Short};
     let (q, (t0, t1)) = (part.carrier().eval(at), part.params());
     let middle = part.carrier().eval(geom::mid_param(t0, t1));
     let row = "curve_pair_walk_part";
-    match super::ringed(row, Margin::norm3(middle - q), band) {
-        super::Ring::Out => return Ok(true),
-        super::Ring::Open(open) => return Err(MeetFault::Escalated(open.stands())),
-        super::Ring::In => {}
+    match super::far_edge(row, Margin::norm3(middle - q), band) {
+        Past(_) => return Ok(true),
+        Open(open) => return Err(MeetFault::Escalated(open.stands())),
+        Short => {}
     }
     let Ok(runs) = near_runs(part, q, band) else {
         return Err(MeetFault::Unsettled(Unsettled::Exhausted));
@@ -1029,21 +1033,13 @@ pub(super) fn leaves<T: Decide>(part: &Span<'_, T>, at: T, band: Band) -> Result
     if run.at_end != [true, true] {
         return Ok(true);
     }
-    let most = |of: &[T]| of.iter().copied().reduce(T::max);
-    let (Some(floor), Some(ceiling)) = (most(&run.floors), most(&run.ceilings)) else {
-        unreachable!("a run holds the piece that began it")
-    };
-    match super::ringed(row, Margin::of(ceiling), band) {
-        super::Ring::In => Ok(false),
-        super::Ring::Open(open) => Err(MeetFault::Escalated(open.stands())),
-        // A piece may lie past the edge. None is clear of the point, and a
-        // piece's floor is within twice the zero of its ceiling, so the
-        // greatest floor is in the gap: the piece may lie short of it too.
-        super::Ring::Out => {
-            decide(row, Margin::of(floor), band)?;
-            Err(MeetFault::Contradiction {
-                readings: "a piece past the band's edge read neither clear of its point nor open",
-            })
+    match super::far_edge(row, Margin::of(run.ceiling), band) {
+        Short => Ok(false),
+        Open(open) => Err(MeetFault::Escalated(open.stands())),
+        // A piece may reach past the edge, and none is clear of the point.
+        Past(ceiling) => {
+            let floor = decide_reported("curve_pair_walk_foot_clear", Margin::of(run.floor), band)?;
+            Err(MeetFault::Escalated(straddle(row, floor, ceiling, band)))
         }
     }
 }
@@ -1094,11 +1090,12 @@ fn returns<T: geom::StoresFoot>(
 /// **A run is never read as no return.** A kept piece is one no reading
 /// cleared of the point, and a foot off it decides nothing of the rest of
 /// the run: over a box no search may have proved it a foot, and it can lie
-/// anywhere in the run. So a foot decided off the point leaves the run's distance between
-/// its pieces' floor and that gap, and escalates: on the floor's own reading
-/// where that lies in the band's gap (`curve_pair_walk_foot_clear`), as a
-/// near miss just past the band does at `f64`, and otherwise as the two
-/// bounds' straddle (`curve_pair_walk_return`), as over a box.
+/// anywhere in the run. So a foot decided off the point leaves the run's
+/// distance between its pieces' floor and that gap, and escalates: on the
+/// floor's own reading where that lies in the band's gap
+/// (`curve_pair_walk_foot_clear`), as a near miss just past the band does at
+/// `f64`, and otherwise as the two bounds' straddle
+/// (`curve_pair_walk_return`), as over a box.
 ///
 /// # Errors
 ///
@@ -1146,9 +1143,7 @@ fn return_in<T: geom::StoresFoot>(
             })),
         };
     }
-    let floor = run.floors.iter().copied().reduce(T::min);
-    let floor = floor.unwrap_or_else(|| unreachable!("a run holds the piece that began it"));
-    let floor = decide_reported("curve_pair_walk_foot_clear", Margin::of(floor), band)?;
+    let floor = decide_reported("curve_pair_walk_foot_clear", Margin::of(run.floor), band)?;
     Err(MeetFault::Escalated(straddle(
         "curve_pair_walk_return",
         floor,

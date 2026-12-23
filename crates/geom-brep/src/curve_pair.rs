@@ -547,21 +547,35 @@ enum Ring {
     /// A decided or in-band point reading is never open, since the gap
     /// itself is within the escalation. A poisoned reading is, the side that
     /// claims nothing.
-    Open(OpenRing),
+    Open(OpenDistance),
 }
 
-/// **An open ring's distances, off the log until its reader settles them**:
-/// they stand ([`Self::stands`]) where its answer or refusal rests on the
-/// point's place, and are superseded ([`Self::passed`]) where a later
-/// reading answers without it.
+/// **A distance read against the band's far edge** ([`far_edge`]), the
+/// escalation, short of which no two points read apart.
+#[derive(Debug)]
+enum FarEdge {
+    /// Decided past the band, with its reading.
+    Past(geom_core::Decided),
+    /// Short of the edge, at every member of a box: decided within the band's
+    /// zero, or in its gap.
+    Short,
+    /// Past it at some member, as far as the reading tells, and short of it
+    /// at another. A point reading is never open but a poisoned one.
+    Open(OpenDistance),
+}
+
+/// **Distances left open at the band's far edge, off the log until their
+/// reader settles them**: they stand ([`Self::stands`]) where its answer or
+/// refusal rests on them, and are superseded ([`Self::passed`]) where a later
+/// reading answers without them.
 #[must_use = "an open distance is on no log until it stands or is passed"]
 #[derive(Debug)]
-struct OpenRing {
+struct OpenDistance {
     first: Indeterminate,
     records: Vec<geom_core::k_stats::Detached>,
 }
 
-impl OpenRing {
+impl OpenDistance {
     /// The distances on the log, and the first.
     fn stands(self) -> Indeterminate {
         self.records
@@ -578,45 +592,45 @@ impl OpenRing {
     }
 }
 
-/// **Where a distance stands to the band's escalation**, on `row`, as a
-/// [`Ring`] of one. A distance in the gap answers [`Ring::In`] and stays on
-/// the log as undecided
+/// **Where a distance stands to the band's far edge**, on `row`. One in the
+/// gap answers [`FarEdge::Short`] and stays on the log as undecided
 /// (`work/cpair/a-ring-answered-from-the-gap-leaves-its-escalation-on-the-log.md`).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a distance left open, held until its ring's reader settles it"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a distance left open, held until its reader settles it"
 )]
-fn ringed<T: Decide>(row: &'static str, distance: geom_core::Margin<T>, band: Band) -> Ring {
+fn far_edge<T: Decide>(row: &'static str, distance: geom_core::Margin<T>, band: Band) -> FarEdge {
     let (read, record) =
-        geom_core::k_stats::detached(|| geom_core::k_stats::decide(row, distance, band));
-    let ring = match read {
+        geom_core::k_stats::detached(|| geom_core::k_stats::decide_reported(row, distance, band));
+    let edge = match read {
         Err(first) if first.edge_reach().above => {
             let records = vec![record];
-            return Ring::Open(OpenRing { first, records });
+            return FarEdge::Open(OpenDistance { first, records });
         }
-        Ok(geom_core::Sign::Positive) => Ring::Out,
-        Ok(geom_core::Sign::Zero | geom_core::Sign::Negative) | Err(_) => Ring::In,
+        Ok(past) if past.sign == geom_core::Sign::Positive => FarEdge::Past(past),
+        Ok(_) | Err(_) => FarEdge::Short,
     };
     geom_core::k_stats::splice(record);
-    ring
+    edge
 }
 
-/// [`Ring`] about the meetings at `found`, each distance [`ringed`]. One left
-/// open is no part of the answer where a later one puts the point in a ring,
-/// so its record waits for the rest.
+/// [`Ring`] about the meetings at `found`: in it, short of the far edge
+/// ([`far_edge`]) from one. A distance left open is no part of the answer
+/// where a later one puts the point in a ring, so its record waits for the
+/// rest.
 fn ring<T: Decide>(
     found: impl IntoIterator<Item = Point3<T>>,
     point: Point3<T>,
     band: Band,
 ) -> Ring {
-    let mut open: Option<OpenRing> = None;
+    let mut open: Option<OpenDistance> = None;
     for m in found {
         let distance = geom_core::Margin::norm3(m - point);
-        match (ringed("curve_pair_meet_same", distance, band), &mut open) {
-            (Ring::Out, _) => {}
-            (Ring::Open(more), Some(open)) => open.records.extend(more.records),
-            (Ring::Open(first), None) => open = Some(first),
-            (Ring::In, _) => {
+        match (far_edge("curve_pair_meet_same", distance, band), &mut open) {
+            (FarEdge::Past(_), _) => {}
+            (FarEdge::Open(more), Some(open)) => open.records.extend(more.records),
+            (FarEdge::Open(first), None) => open = Some(first),
+            (FarEdge::Short, _) => {
                 if let Some(open) = open {
                     open.passed();
                 }

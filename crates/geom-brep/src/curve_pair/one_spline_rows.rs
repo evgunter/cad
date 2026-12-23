@@ -622,3 +622,134 @@ fn a_loop_near_the_bands_edge_is_no_part_a_part_or_refused() {
         "a piece may, over a box",
     );
 }
+
+/// The polyline through `corners`, each in units of `10⁻⁹` m.
+fn wire(corners: &[[f64; 2]]) -> Curve3<f64> {
+    let control = corners.iter().map(|&[x, y]| at([x * 1e-9, y * 1e-9, 0.0]));
+    spline(1, control.collect(), &vec![1.0; corners.len()])
+}
+
+/// **A loop short of the band's far edge is the run's end**: a triangle that
+/// reaches five times the zero from the run's start reads as nothing beside
+/// it, in either order, where a loop well past the edge at the run's stop
+/// reads its crossing. No point of the triangle reads apart from the end that
+/// it closes at, so it is that one meeting (C5). Red where every part is
+/// walked, which reads the triangle's start as a crossing too.
+#[test]
+fn a_loop_short_of_the_bands_edge_is_the_runs_end() {
+    let loops = [
+        [0.0, 0.0],
+        [-5.0, 2.0],
+        [-5.0, -2.0],
+        [0.0, 0.0],
+        [100.0, 0.0],
+        [140.0, 12.0],
+        [140.0, -12.0],
+        [100.0, 0.0],
+    ];
+    let (c, copy) = (wire(&loops), wire(&loops));
+    let (a, b) = (whole(&c), Span::new(&copy, (3.0 / 7.0, 4.0 / 7.0)));
+    for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
+        is_a_run(&met, "a triangle short of the edge");
+        let beside = met.unwrap().beside;
+        let [m] = &*beside else {
+            panic!("the far loop's crossing alone: {beside:?}")
+        };
+        let off = (m.point - at([1e-7, 0.0, 0.0])).norm();
+        assert!(off < 1e-9, "at the run's stop: {m:?}");
+    }
+}
+
+/// **A part whose middle lies at its cut is a part where a piece of it is
+/// clear.** A bow tie about the cut, its middle parameter at the cut's own
+/// point, before a run: it crosses the run's end twice, at its middle and at
+/// its start. Red where a near middle with a piece clear is taken for no
+/// part, which answers the run with nothing beside it.
+#[test]
+fn a_part_whose_middle_lies_at_its_cut_is_a_part() {
+    let bow = [
+        [0.0, 0.0],
+        [-40.0, 40.0],
+        [40.0, -40.0],
+        [0.0, 0.0],
+        [200.0, 20.0],
+    ];
+    let (c, copy) = (wire(&bow), wire(&bow));
+    let part = Span::new(&c, (0.0, 0.75));
+    assert!(matches!(super::walk::leaves(&part, 0.75, band()), Ok(true)));
+    let (a, b) = (whole(&c), Span::new(&copy, (0.75, 1.0)));
+    for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
+        let beside = match met {
+            Ok(met) => met.beside,
+            Err(refusal) => refusal.beside,
+        };
+        assert!(!beside.is_empty(), "the bow tie's crossings go unsaid");
+    }
+}
+
+/// **A part refused keeps the other part's crossing.** One loop reaches the
+/// band's edge at the run's start, and one well past it closes at the run's
+/// stop. Red where the first part's refusal ends the reading.
+#[test]
+fn a_refused_part_keeps_the_other_parts_crossing() {
+    let loops = [
+        [0.0, 0.0],
+        [-9.8, 2.94],
+        [-9.8, -2.94],
+        [0.0, 0.0],
+        [100.0, 0.0],
+        [140.0, 12.0],
+        [140.0, -12.0],
+        [100.0, 0.0],
+    ];
+    let (c, copy) = (wire(&loops), wire(&loops));
+    let (a, b) = (whole(&c), Span::new(&copy, (3.0 / 7.0, 4.0 / 7.0)));
+    for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
+        let Err(MeetRefusal {
+            fault: MeetFault::Escalated(diag),
+            shared,
+            beside,
+            ..
+        }) = met
+        else {
+            panic!("a loop at the band's edge refuses: {met:?}")
+        };
+        assert_eq!(diag.predicate, Some("curve_pair_walk_part"));
+        assert_eq!(shared, Some(Sense::Same), "the run is read");
+        assert_eq!(beside.len(), 1, "the far loop's crossing: {beside:?}");
+    }
+}
+
+/// **A small loop is no kernel fault under any `K`**, the ratio of the band's
+/// escalation to its zero, which `CAD_AMBIGUITY_K` sets anywhere above one.
+/// Below three a piece's floor can lie in the zero while its ceiling lies past
+/// the edge: a reading left open, and no contradiction. Red where the floor is
+/// held to be in the gap.
+#[test]
+fn a_loop_near_a_narrow_bands_edge_is_no_contradiction() {
+    let mut faults = Vec::new();
+    for k in [1.5, 2.0, 2.5, 3.0, 10.0] {
+        let narrow = Band::new(1e-9, k * 1e-9).unwrap();
+        for step in 1..=60 {
+            let far = 1.3 * k * f64::from(step) / 60.0;
+            let corners = [
+                [0.0, 0.0],
+                [-far, 0.4 * far],
+                [-far, -0.4 * far],
+                [0.0, 0.0],
+                [40.0, 0.0],
+            ];
+            let (c, copy) = (wire(&corners), wire(&corners));
+            let met = meet(&whole(&c), &Span::new(&copy, (0.75, 1.0)), narrow);
+            if let Err(MeetRefusal {
+                fault: MeetFault::Contradiction { .. },
+                ..
+            }) = met
+            {
+                faults.push((k, far));
+            }
+        }
+    }
+    let n = faults.len();
+    assert!(faults.is_empty(), "{n} loops abort: {faults:?}");
+}
