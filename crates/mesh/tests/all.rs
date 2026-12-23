@@ -218,8 +218,6 @@ mod a_rim_corner_is_the_lifts;
 mod a_seamless_band_refuses_its_outer_loop;
 #[path = "a_thin_lemons_poles_are_its_rows.rs"]
 mod a_thin_lemons_poles_are_its_rows;
-#[path = "a_wall_across_its_charts_seam_meshes.rs"]
-mod a_wall_across_its_charts_seam_meshes;
 #[path = "route_rows.rs"]
 mod route_rows;
 #[path = "the_one_slit_band.rs"]

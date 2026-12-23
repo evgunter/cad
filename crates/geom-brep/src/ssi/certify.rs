@@ -1527,6 +1527,43 @@ pub(crate) fn chart_escape<T: Decide + Bounds + CertifiedEnclosure>(
     })
 }
 
+/// **How far `image` runs past the seams of the channels `chart` closes
+/// in**, over its whole domain, in metres at the chart's sup arms: a
+/// certified upper bound, zero where it stays on the knot rectangle in
+/// them, and `None` where an enclosure of the image refuses. The bound a
+/// reader of the net on its own domain owes, the mirror of
+/// [`ChartEscape`]'s reach in the channels that do not close.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: the escape reading limb 2 makes, of the
+// channels it leaves out, for the trimmed quadrature lane
+pub(crate) fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
+    image: CurveOperand<'_>,
+    chart: &NurbsSurface<T>,
+    band: Band,
+) -> Option<f64> {
+    let at_up = |x: f64| Interval::from_bounds(x, x);
+    let metered = |(over_u, over_v): (f64, f64)| {
+        if (over_u, over_v) == (0.0, 0.0) {
+            return 0.0;
+        }
+        let (arm_u, arm_v) = chart.stretch_sup();
+        (at_up(arm_u.get().hi()) * at_up(over_u) + at_up(arm_v.get().hi()) * at_up(over_v)).hi()
+    };
+    let open = [crate::ChartAxis::U, crate::ChartAxis::V].map(|axis| {
+        core::cell::LazyCell::new(move || !crate::spline_net_closes(chart, axis, band))
+    });
+    let (over, _) = image_escape(
+        image,
+        image.0.domain(),
+        [
+            chart.knots_u_f64_interim().domain(),
+            chart.knots_v_f64_interim().domain(),
+        ],
+        |channel| *open[channel],
+        |past| clears(metered(past), band),
+    )?;
+    Some(metered(over))
+}
+
 /// **Limb 2's hold of the image to its chart's knot rectangle**: how far
 /// it leaves the rectangle in a channel the net does not close in, in
 /// metres, decided at `ssi_chart_domain` and refused under `arm`'s bound
@@ -1590,8 +1627,8 @@ struct Escaped {
 
 /// **Certified upper bounds of a 2-D image's escape past the rectangle
 /// `domain`** over the pieces of its Bernstein form that meet `span`, in
-/// the channels that do not close (`closes`, asked of a channel only once
-/// a piece leaves the rectangle in it):
+/// the channels its reader holds (`exempt`, asked of a channel only once
+/// a piece leaves the rectangle in it, names the others):
 /// each piece's coordinate enclosure
 /// ([`geom_core::spline::compose::CurveCertData::coordinate_spans`]),
 /// a piece cut in half while it leaves the rectangle, for
@@ -1613,7 +1650,7 @@ fn image_escape(
     (knots, weights, coords): (&KnotVector, &[f64], &[Vec<Interval>]),
     (lo, hi): (f64, f64),
     domain: [(f64, f64); 2],
-    closes: impl Fn(usize) -> bool,
+    exempt: impl Fn(usize) -> bool,
     clears: impl Fn((f64, f64)) -> bool,
 ) -> Option<((f64, f64), Vec<Escaped>)> {
     let at = |x: f64| Interval::from_bounds(x, x);
@@ -1622,7 +1659,7 @@ fn image_escape(
         let below = Bounds::hi(at(d0) - at(Bounds::lo(x)));
         let above = Bounds::hi(at(Bounds::hi(x)) - at(d1));
         let over = below.max(above).max(0.0);
-        if over > 0.0 && closes(channel) {
+        if over > 0.0 && exempt(channel) {
             0.0
         } else {
             over

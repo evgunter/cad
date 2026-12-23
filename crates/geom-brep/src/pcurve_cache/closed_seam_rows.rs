@@ -447,3 +447,50 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
         }
     }
 }
+
+/// **The trimmed quadrature lane holds an image to a closed channel's
+/// domain, and to nothing past an open one's end**, which check 4 holds.
+/// *Breaks if* a run past the seam is read clamped (the first arm answers),
+/// a rounding past it is dropped and not answered for the pad, or an iso
+/// row's chord is not asked.
+#[test]
+fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
+    use crate::props::PropsError;
+    use crate::props::quad::{TrimChord, TrimPiece, trim_past_seam};
+    let wall = tube();
+    let pt = |(u, v): (f64, f64)| (Interval::point(u), Interval::point(v));
+    let read = |a, b, general: bool| {
+        let chord = TrimChord {
+            a: pt(a),
+            b: pt(b),
+            piece: general.then(|| {
+                let image = line(a, b);
+                TrimPiece::new(
+                    image.knots_f64_interim().clone(),
+                    vec![pt(a), pt(b)],
+                    vec![1.0; 2],
+                )
+                .unwrap()
+            }),
+            forward: true,
+            env: Interval::zero(),
+        };
+        trim_past_seam(&chord, &wall, band())
+    };
+    for general in [true, false] {
+        assert_eq!(read((0.0, 0.2), (1.0, 0.8), general), Ok(0.0));
+        for (a, b) in [((0.9, 0.2), (1.1, 0.8)), ((-0.1, 0.2), (0.1, 0.2))] {
+            assert!(
+                matches!(
+                    read(a, b, general),
+                    Err(PropsError::QuadratureUnsupported { what }) if what.contains("past the seam")
+                ),
+                "{a:?} to {b:?}"
+            );
+        }
+        let hair = read((0.9, 0.2), (1.0 + 1e-13, 0.8), general).unwrap();
+        // The seam's speed is 8, and its sup no more than twice that.
+        assert!((8e-13..2e-12).contains(&hair), "{hair:e}");
+        assert_eq!(read((0.9, 0.2), (0.9, 1.1), general), Ok(0.0));
+    }
+}

@@ -438,11 +438,19 @@ function's value refined onto that union: the same curve in the chart
 as the image taken on that chart alone, to rounding, and not the same
 control points. A stored pcurve is the function's value remembered: the
 value itself for one wall, the value on the union for a pair. An image is evidence: limb 2 bounds its distance from the
-carrier on the wall's knot rectangle, and holds the image to the
-rectangle, since past it the composite reads the boundary cell's
-polynomial extension (`ssi::certify::chart_domain_limb`: an escape in
-the band is added to the bound, one past it refuses). A pcurve row's
-check 4 holds its fitted image the same way. The image function's own
+carrier on the wall. In a channel the wall's net closes in, the
+composite reads the wall in the chart's cover (C4): past the seam, the
+net a whole number of domain lengths back, bounded on both sides of a
+seam wherever the image may be on either, so the gap the band let the
+closure keep is charged where the image meets the seam
+(`tensor::SurfaceCertData::closed_in`). In every other channel it holds
+the image to the knot rectangle, since past it the composite reads the
+boundary cell's polynomial extension (`ssi::certify::chart_domain_limb`:
+an escape in the band is added to the bound, one past it refuses). A
+pcurve row's check 4 reads and holds its fitted image the same way, and
+since every copy of the image is one curve in the cover, it also decides
+that the row is the placed one: its midpoint in the knot domain of a
+closed channel, on a seam either copy (`chart_cover`). The image function's own
 images lie in the rectangle, since a control point its interpolation
 puts past a side is put on it and the cost is read with the image's
 miss, so the hold is read on images the function did not make. The certificate records the tube
