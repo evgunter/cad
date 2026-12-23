@@ -1195,8 +1195,8 @@ impl<T: Real> Windows<'_, T> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum EngineRefusal {
     /// A genuine semantic sliver: the deciding enclosure sits WHOLLY
-    /// inside the ambiguity band, so the separation being decided IS in
-    /// the band and refinement cannot move it out ([`sliver`]).
+    /// inside the ambiguity band and no smaller cell could decide it
+    /// ([`sliver`]).
     Sliver {
         /// The funnel site that could not decide.
         predicate: &'static str,
@@ -2098,9 +2098,9 @@ pub enum CellBudget {
     WitnessFloor,
 }
 
-/// The predicate name of an escalation whose enclosure sits WHOLLY
-/// inside the ambiguity band `(ε, Kε)` — the ratified terminal-sliver
-/// test, the classifier's own verdict
+/// The predicate name of an escalation that no smaller box could decide,
+/// its enclosure WHOLLY inside the ambiguity band `(ε, Kε)` — the
+/// ratified terminal-sliver test, the classifier's own verdict
 /// ([`geom_core::Indeterminate::terminal_sliver`]) — or `None` when
 /// refinement could still decide it.
 ///

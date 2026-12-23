@@ -1506,13 +1506,19 @@ impl crate::spline::SpanLocate for Interval {
 /// reading in `crate::predicate`'s module docs), so certifying the point
 /// changes nothing.
 ///
-/// **Driver termination rule.** The second consequence generalizes: an
-/// [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) lying **wholly inside one open sliver band**
-/// `(zero, escalate)` — or its mirror `(-escalate, -zero)` — is
-/// **terminal**. No subdivision refines it: the band is semantically
-/// indeterminate at *any* width, down to a point, so the driver escalates
-/// it as a genuine D4 ¶3 sliver, never retries it as a resolution
-/// failure. [`MarginKind::Invalid`](crate::MarginKind::Invalid) outcomes split for the driver too: a
+/// **Driver termination rule.** The second consequence generalizes: a
+/// refusal is **terminal** where no smaller box could decide it, and the
+/// driver then escalates it as a genuine D4 ¶3 sliver, never retries it as
+/// a resolution failure. A plain reading's
+/// [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) lying **wholly
+/// inside one open sliver band** `(zero, escalate)`, or its mirror
+/// `(-escalate, -zero)`, is one: a smaller box's lies inside it, and the
+/// band is semantically indeterminate at *any* width, down to a point.
+/// That is what this impl classifies. A margin less a bound can still
+/// leave the band as the bound shrinks, so its decision asks more
+/// ([`Indeterminate::terminal_sliver`],
+/// `Allowance::in_band_at_every_smaller_bound`).
+/// [`MarginKind::Invalid`](crate::MarginKind::Invalid) outcomes split for the driver too: a
 /// domain-clamp `Invalid` (`Trv` from partial clamping) may cure under
 /// subdivision — the violating sub-box shrinks away — while a NaI
 /// `Invalid` never cures.
@@ -1541,7 +1547,7 @@ impl Decide for Interval {
             Sign::Negative
         } else {
             // The curability verdict: wholly inside one open sliver
-            // band, no subdivision decides it.
+            // band, no subdivision decides a plain reading.
             let (zero, escalate) = (band.zero(), band.escalate());
             let terminal_sliver = (zero < lo && hi < escalate) || (-escalate < lo && hi < -zero);
             return Err(Indeterminate {

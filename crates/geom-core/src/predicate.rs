@@ -1175,6 +1175,11 @@ impl Allowance {
     /// decide on a smaller one; staying in band at every smaller bound is
     /// how the final ones are told today.
     ///
+    /// For example, at ε = 1 nm and `K·ε` = 10 nm, 13.1 nm less
+    /// `10·y·(1 − y)` nm. Over `y ∈ [0, 1]` the bound's interval ends at
+    /// 10 nm and the margin reads 3.1 nm, in the band; over any sixteenth
+    /// it ends under 2.9 nm, and the margin is decided positive.
+    ///
     /// The margin runs one way in the bound, so its two ends hold what
     /// lies between. At a bound of zero a difference is its reading, which
     /// is the margin with the bound put back, rounded outward; a scaled
@@ -1844,14 +1849,18 @@ pub enum MarginKind {
     /// An enclosure: what interval classification saw, or the hull of two
     /// sound bounds on one quantity ([`crate::k_stats::straddle`]). When
     /// it rides an [`Indeterminate`], the enclosure straddles a decision
-    /// boundary or lies inside the ambiguity band. Q1's subdivision driver responds
-    /// by splitting the parameter box and re-evaluating at a tighter
-    /// enclosure — with one **terminal** case: an enclosure lying wholly
-    /// inside one open sliver band (`zero`, `escalate`), or its mirror on
-    /// the negative side, is not refinable by subdivision at all (the
-    /// band is semantically indeterminate at any width, even for a point
-    /// — module docs); the driver escalates it as a genuine D4 ¶3
-    /// sliver, not a resolution failure.
+    /// boundary or lies inside the ambiguity band. Q1's subdivision driver
+    /// responds by splitting the parameter box and re-evaluating at a
+    /// tighter enclosure, except where no smaller box could decide it.
+    /// That is the **terminal** case, which the driver escalates as a
+    /// genuine D4 ¶3 sliver and not a resolution failure. A plain
+    /// reading's enclosure wholly inside one open sliver band
+    /// (`zero`, `escalate`), or its mirror on the negative side, is
+    /// terminal: a smaller box's lies inside it, and the band is
+    /// indeterminate at any width, even for a point (module docs). A
+    /// margin less a bound can still leave the band as the bound shrinks
+    /// ([`Indeterminate::terminal_sliver`],
+    /// `Allowance::in_band_at_every_smaller_bound`).
     Enclosure,
     /// The margin was poisoned: NaN at `f64`, or — at the interval
     /// scalar — an empty/ill-formed enclosure or a decoration recording

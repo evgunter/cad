@@ -5599,6 +5599,75 @@ mod wiring {
         assert_eq!(got, Ok(true), "at the start, no reach");
     }
 
+    /// **A site that moves along its arc is placed where its foot has no
+    /// reach, and not under a reach of zero**
+    /// ([`super::CarriedComponent::foot_along`],
+    /// `section_site_foot_along`): a unit circle's arc and a site turned
+    /// round it with its foot, by an angle in a box. The residual along
+    /// the circle is zero by `sin² + cos² = 1`, which the identity test
+    /// proves at any width where it is read alone. Under a bound nothing
+    /// is proved, and its enclosure is second order in the box.
+    ///
+    /// Red against: no reach read as a reach of zero
+    /// (`decide_lengthened`), over the wider boxes.
+    #[test]
+    fn a_site_turned_along_its_arc_is_placed_only_by_a_foot_with_no_reach() {
+        use geom_core::sym::with_session;
+        use geom_core::{Interval, ParamSymbol, Point3, Real, Size, Sym, SymBudget, Vec3};
+        type Boxed = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 64,
+        };
+        let placed = |w: f64, reach: Option<f64>| {
+            with_session(budget, || {
+                let turn = Boxed::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("site_turn")),
+                    Interval::from_bounds(0.3 - w, 0.3 + w),
+                    0.3 - w,
+                    0.3 + w,
+                );
+                let (s, c) = turn.sin_cos();
+                let site = Point3::new(c, s, Boxed::zero());
+                let component = super::CarriedComponent {
+                    witness: site,
+                    boxes: Vec::new(),
+                    runs: Vec::new(),
+                    carrier: geom::Curve3::circle(
+                        Point3::origin(),
+                        Vec3::unit_z(),
+                        Size::fixture(Boxed::one()),
+                        Vec3::unit_x(),
+                    ),
+                    span: (Boxed::zero(), Boxed::one()),
+                    shape: super::ComponentShape::Open {
+                        ends: super::ComponentEnds::cut(),
+                    },
+                    certificate: None,
+                    winds: [false, false],
+                    pad: 0.0,
+                    reach: 0.0,
+                };
+                match component.foot_along(site, (turn, reach), band()) {
+                    Ok(_) => Ok(()),
+                    Err(super::SiteRefusal::Escalated(e)) => Err(e.predicate),
+                    Err(e) => unreachable!("the reading decides or escalates: {e:?}"),
+                }
+            })
+            .0
+        };
+        for w in [1e-6, 1e-3, 1e-1] {
+            assert_eq!(placed(w, None), Ok(()), "±{w:e}, no reach");
+        }
+        for w in [1e-3, 1e-1] {
+            assert_eq!(
+                placed(w, Some(0.0)),
+                Err(Some(super::SITE_FOOT_ALONG)),
+                "±{w:e}, a reach of zero"
+            );
+        }
+    }
+
     /// **A site is inside an arc's span only past its foot's reach of the
     /// stop** ([`super::CarriedComponent::within_span`]): an in-box
     /// shallow foot (reach `a`, about a micrometre) on an arc whose stop

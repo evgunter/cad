@@ -702,8 +702,9 @@ pub struct StructureFlip {
 pub enum RefusalReason {
     /// A genuine semantic sliver (the ratified PR-7 semantics): the
     /// deciding enclosure sits WHOLLY inside the ambiguity band
-    /// `(ε, Kε)`, so the quantity being decided is itself in the band
-    /// and refinement cannot move it out. Refused, never refined.
+    /// `(ε, Kε)` and no smaller box could decide it, as its classifier
+    /// recorded ([`geom_core::Indeterminate::terminal_sliver`]). Refused,
+    /// never refined.
     SliverTerminal {
         /// The predicate that could not be decided.
         predicate: &'static str,
@@ -2227,9 +2228,9 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     decisions: SymCounts,
 ) -> LeafVerdict {
     // (i) Definiteness. An indeterminacy anywhere is the cue to
-    // bisect — unless the enclosure that could not be classified sits
-    // wholly inside the band, in which case refinement provably cannot
-    // help and the leaf is a terminal sliver.
+    // bisect — unless no smaller box could decide the enclosure that
+    // could not be classified, as its classifier recorded, and the leaf
+    // is a terminal sliver.
     //
     // A node that refused for a reason this driver cannot PROVE
     // definite is treated as indeterminate too, and that is the
@@ -2453,7 +2454,7 @@ fn turns_at(node: RecipeNodeId, compared: &NodeComparison) -> Vec<Turn> {
 /// What one escalation makes of the node that holds it.
 #[derive(Debug, PartialEq, Eq)]
 enum Undecided {
-    /// Its enclosure sits wholly inside the band: a terminal sliver,
+    /// No smaller box could decide its enclosure: a terminal sliver,
     /// naming the predicate.
     Sliver(&'static str),
     /// The cue to bisect.
@@ -2484,8 +2485,8 @@ fn log_read(escalations: &[geom_core::k_stats::Escalation]) -> Option<Undecided>
         .map(|first| indeterminate(&first.source))
 }
 
-/// What one escalation makes of its node: a terminal sliver when its
-/// enclosure sits wholly inside the band ([`topo::clearance::sliver`]), otherwise the
+/// What one escalation makes of its node: a terminal sliver when no
+/// smaller box could decide it ([`topo::clearance::sliver`]), otherwise the
 /// cue to bisect. One spelling for the three reads of `classify_replay`.
 fn indeterminate(source: &geom_core::Indeterminate) -> Undecided {
     topo::clearance::sliver(source).map_or(Undecided::Refinable, Undecided::Sliver)
