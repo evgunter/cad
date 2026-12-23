@@ -65,7 +65,7 @@ impl CopyIndex {
     }
 
     /// One walk of `doc`'s placements.
-    fn of<P: crate::ProfilePayload>(doc: &Doc<P>) -> Self {
+    fn of<P: crate::program::ProfilePayload>(doc: &Doc<P>) -> Self {
         let mut reach = Reach::new(doc);
         let mut counted: BTreeMap<(Copied, bool), usize> = BTreeMap::new();
         let mut index = BTreeMap::new();
@@ -126,7 +126,7 @@ impl core::fmt::Debug for KeptCopies {
     }
 }
 
-impl<P: crate::ProfilePayload> Doc<P> {
+impl<P: crate::program::ProfilePayload> Doc<P> {
     /// **Every placement by what it copies** ([`CopyIndex`]): one walk,
     /// taken once per document however often it is asked.
     pub fn copy_index(&self) -> &CopyIndex {

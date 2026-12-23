@@ -28,8 +28,8 @@ use crate::emit_union_rim_piece_ranks::signature;
 use crate::fixture::{insert, len, slid, table, union_over};
 
 use editor_core::{
-    EntityKey, Entry, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
-    RoleSeg, Sense, StableName,
+    Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, Sense,
+    StableName, names::EntityKey, names::Entry,
 };
 use geom_core::{Point3, Tol};
 

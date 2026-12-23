@@ -37,7 +37,7 @@ use pncad::document::Speaker;
 use pncad::document::SplitSide;
 use pncad::document::{
     Axis3, Dimension, DimensionError, Doc, DocEdit, EditError, Expr, Formula, LoopProgram, Node,
-    NodeError, NodeErrorKind, NodeResult, Operand, OperandSlot, ProfileProgram, RecipeNodeId,
+    NodeError, NodeErrorKind, NodeStanding, Operand, OperandSlot, ProfileProgram, RecipeNodeId,
     SlotId,
 };
 use pncad::geom_core::Tol;
@@ -866,7 +866,7 @@ fn a_live_splits_plane_re_picks_onto_another_face_in_one_undo_step() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a plane is held");
     assert!(
         tools.commits_open_tool(&op),
@@ -1021,7 +1021,7 @@ fn a_re_pick_stands_before_its_node_with_each_upstream_bodys_covers() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a body is held");
     let steps = session.history().len();
     let outcome = session.perform(op);
@@ -1189,7 +1189,11 @@ fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
         "{refusal:?}"
     );
     assert!(
-        tools.repick().expect("still open").op().is_err(),
+        tools
+            .repick()
+            .expect("still open")
+            .op(session.committed_doc(), session.evaluation())
+            .is_err(),
         "nothing is held"
     );
     // The commit of the pick the tool declined: the datum's frame read
@@ -2925,28 +2929,28 @@ fn a_zero_count_is_a_family_of_no_member_and_a_negative_one_refuses() {
         let eval = session.evaluation().expect("the inline seam landed");
         if count == 0 {
             let members = eval
-                .result(pattern)
-                .and_then(pncad::document::NodeResult::members)
+                .stand(pattern)
+                .ok()
+                .and_then(pncad::document::Stand::family)
                 .unwrap_or_else(|| panic!("a family of count {count} evaluates"))
+                .members
                 .members
                 .len();
             assert_eq!(members, 0, "a family of count {count} has no member");
         } else {
             assert!(
                 matches!(
-                    eval.result(pattern),
-                    Some(pncad::document::NodeResult::Failed(
-                        pncad::document::NodeError {
-                            kind: pncad::document::NodeErrorKind::IndexCountOutOfRange {
-                                count: -3,
-                                ..
-                            },
+                    own_failure(eval, pattern),
+                    Some(pncad::document::NodeError {
+                        kind: pncad::document::NodeErrorKind::IndexCountOutOfRange {
+                            count: -3,
                             ..
-                        }
-                    ))
+                        },
+                        ..
+                    })
                 ),
                 "a family of count {count} refuses typed: {:?}",
-                eval.result(pattern)
+                eval.stand(pattern)
             );
         }
     }
@@ -4089,48 +4093,48 @@ fn the_body_seats_admissions_evaluate_as_bodies() {
     let pumped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| landed.pump()));
     assert!(pumped.is_ok(), "evaluating what the seat admitted panicked");
     let eval = landed.evaluation().expect("the inline seam landed");
-    let said = |result: Option<&NodeResult<f64>>| {
-        result.map(|result| match result {
-            NodeResult::Ok(_) => "Ok".to_string(),
-            NodeResult::Members(_) => "Members".to_string(),
-            NodeResult::Failed(error) => format!("{:?}", error.kind),
-            NodeResult::Poisoned { through } => format!("poisoned through {through:?}"),
-        })
+    let said = |id| match eval.stand(id) {
+        Ok(pncad::document::Stand::Value(_)) => Some("Ok".to_string()),
+        Ok(pncad::document::Stand::Family(_)) => Some("Members".to_string()),
+        Err(NodeStanding::Failed { .. }) => {
+            own_failure(eval, id).map(|error| format!("{:?}", error.kind))
+        }
+        Err(NodeStanding::Poisoned { through, .. }) => {
+            Some(format!("poisoned through {through:?}"))
+        }
+        Err(_) => None,
     };
     for (name, candidate, shell) in shells {
-        let (own, read) = (eval.result(candidate), eval.result(shell));
+        let (own, read) = (eval.stand(candidate), own_failure(eval, shell));
         let as_expected = match name {
             "empty intersect" => {
-                matches!(own, Some(NodeResult::Ok(_)))
+                matches!(own, Ok(pncad::document::Stand::Value(_)))
                     && matches!(
                         read,
-                        Some(NodeResult::Failed(NodeError {
+                        Some(NodeError {
                             kind: NodeErrorKind::EmptyOperand { input },
                             ..
-                        })) if *input == candidate
+                        }) if *input == candidate
                     )
             }
             _ => {
                 // A pattern is a family, evaluated once per member.
-                matches!(own, Some(NodeResult::Ok(_) | NodeResult::Members(_)))
-                    && matches!(
-                        read,
-                        Some(
-                            NodeResult::Ok(_)
-                                | NodeResult::Members(_)
-                                | NodeResult::Failed(NodeError {
-                                    kind: NodeErrorKind::Shell(_),
-                                    ..
-                                })
-                        )
-                    )
+                own.is_ok()
+                    && (eval.stand(shell).is_ok()
+                        || matches!(
+                            read,
+                            Some(NodeError {
+                                kind: NodeErrorKind::Shell(_),
+                                ..
+                            })
+                        ))
             }
         };
         assert!(
             as_expected,
             "the seat admits a {name} that evaluates as {:?}, its shell as {:?}",
-            said(own),
-            said(read)
+            said(candidate),
+            said(shell)
         );
     }
 }
@@ -4580,7 +4584,7 @@ fn the_part_seats_track_the_part_door() {
                     probe.pump();
                     let eval = probe.evaluation().expect("the inline seam landed");
                     matches!(
-                        eval.result(part).and_then(NodeResult::error),
+                        own_failure(eval, part),
                         Some(NodeError {
                             kind: NodeErrorKind::WrongOperand { .. },
                             ..
@@ -5757,9 +5761,9 @@ fn a_transform_of_a_pattern_seats_where_evaluation_takes_it() {
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
     assert!(
-        eval.result(made).and_then(NodeResult::error).is_none(),
+        own_failure(eval, made).is_none(),
         "the union of the family evaluates: {:?}",
-        eval.result(made).and_then(NodeResult::error)
+        own_failure(eval, made)
     );
 }
 
@@ -5790,6 +5794,7 @@ fn a_subtractions_kept_body_re_picks_onto_another_member_at_its_index() {
     );
     assert_volume(&mut session, cut, one, tol);
 
+    crate::re_pick_holds_its_read::assert_opens_on_what_it_reads(&session, &["body"]);
     let mut tools = Tools::new();
     tools.open_repick(
         viewer::combine::RepickTool::aimed(
@@ -5812,7 +5817,7 @@ fn a_subtractions_kept_body_re_picks_onto_another_member_at_its_index() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a member is held");
     assert!(
         matches!(
@@ -5883,4 +5888,16 @@ fn a_re_pick_whose_node_is_undone_away_closes_and_says_so() {
             && said.contains("is gone, so its tool has nothing to write: the tool closed"),
         "the tool's name once, as its prefix: {said}"
     );
+}
+
+/// **The error `id` itself failed with**: `Some` exactly where its
+/// standing is `Failed` (a poisoned node's cause is its ancestor's).
+fn own_failure(
+    ev: &pncad::document::Evaluation<f64>,
+    id: pncad::document::RecipeNodeId,
+) -> Option<&pncad::document::NodeError> {
+    match ev.usable(id) {
+        Err(pncad::document::NodeStanding::Failed { .. }) => ev.node_error(id),
+        _ => None,
+    }
 }

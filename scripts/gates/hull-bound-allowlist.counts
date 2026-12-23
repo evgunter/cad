@@ -1,0 +1,14 @@
+# Margins marked a bound over a stretch, counted per file
+# (scripts/gates/hull-bound-allowlist.sh), each with what it bounds and the
+# side its verdict uses.
+#
+# contact.rs, over one piece of an edge's cover:
+#   the touch: the greatest magnitude of the sine's coefficients over its
+#     least norms, from above; a zero of it is what is used.
+#   the crossing: the least of the signed sine over its greatest norms,
+#     from below; a positive sign of it is what is used.
+#   the end's order: the least coefficient of the signed quotient over the
+#     sine's greatest norms, from below; positive.
+#   the row on its plane: the greatest magnitude of the row's height over
+#     its least weight, from above; zero.
+crates/geom-brep/src/contact.rs 4

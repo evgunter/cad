@@ -37,7 +37,7 @@
 //! - a decision a [`aside`](crate::sym::aside) discarded, which the record no longer
 //!   holds;
 //! - a margin that is a bound over a stretch
-//!   ([`Report::bounds`](crate::sym::contradiction::Report::bounds));
+//!   ([`Report::hull_bounds`](crate::sym::contradiction::Report::hull_bounds));
 //! - a retry attempt the cap withheld
 //!   ([`Report::withheld`](crate::sym::contradiction::Report::withheld));
 //! - and what no test hands it. The corpus lane (`editor-core`'s
@@ -110,13 +110,17 @@ pub struct Report {
     /// (taken in another session): nothing can be asked of them here.
     pub absent: usize,
     /// Definite decisions left unasked because the margin is a bound over
-    /// a stretch ([`Decide::bound_within`](crate::Decide::bound_within)):
-    /// a hull over every coefficient of a form and of its norms, whose
-    /// normal form costs seconds to minutes a margin. What a false
-    /// identity would make zero there it makes zero in the values the
-    /// form is built from, and the decisions on those at a point are
-    /// asked: a contact's are its stations' dihedral margins.
-    pub bounds: usize,
+    /// a stretch ([`Asks::HullBound`](super::Asks::HullBound)). Its normal
+    /// form runs over every coefficient of the form it bounds and costs
+    /// this instrument the most by far, so the instrument does not ask.
+    ///
+    /// **So nothing here speaks for these.** A false identity among the
+    /// values a bound is built from shows on any other margin of those
+    /// values. One in what only the bound computes (its products of
+    /// coefficients, its `min`, `max` and `abs`, the roots of its norms)
+    /// shows only where another margin uses the same rule. A `Zero` of
+    /// one is in no count, as no `Zero` is.
+    pub hull_bounds: usize,
     /// Times a retry attempt was not offered because its memo was at
     /// the cap ([`INSTRUMENT_RETRY_FORMS`]): each is a question the
     /// report does not speak for.
@@ -162,8 +166,8 @@ pub fn check(decisions: &[Decision]) -> Option<Report> {
             let Some(sign @ (Sign::Positive | Sign::Negative)) = d.sign else {
                 continue;
             };
-            if d.bound {
-                report.bounds += 1;
+            if d.asks == super::Asks::HullBound {
+                report.hull_bounds += 1;
                 continue;
             }
             if sess.node_of(d.node).is_none() {

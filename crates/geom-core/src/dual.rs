@@ -1359,10 +1359,6 @@ where
         self.value.sign_within(band)
     }
 
-    fn bound_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        self.value.bound_within(band)
-    }
-
     /// The value channel's: the sign is decided on it.
     fn enclosure_probe(self) -> Option<(f64, f64)> {
         self.value.enclosure_probe()

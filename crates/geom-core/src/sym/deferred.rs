@@ -58,7 +58,7 @@ pub fn with_deferred_session<R>(
     })
 }
 
-/// The hook `Sym::sign_within` calls with the numeric channel's answer
+/// The hook `Sym`'s decisions call with the numeric channel's answer
 /// and the margin's enclosure: `None` outside a deferring session, where
 /// the decision goes on to the tier; inside one, that answer, a `Zero`'s
 /// margin stamped with its place on the list.
@@ -101,9 +101,9 @@ pub(crate) fn join(a: Pending, b: Pending) -> Option<u32> {
 /// in no other session.
 static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// The last number an entry can carry: the margin's word spends two
-/// values on "none" and "proven".
-const LAST: u32 = u32::MAX - 2;
+/// The last number an entry can carry: the margin's word spends three
+/// values on "none", "proven" and "unasked".
+const LAST: u32 = u32::MAX - 3;
 
 fn push(list: &mut std::collections::HashMap<u32, Pending>, entry: Pending) -> Option<u32> {
     use std::sync::atomic::Ordering;

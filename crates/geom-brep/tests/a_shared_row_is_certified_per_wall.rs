@@ -284,13 +284,18 @@ fn a_rim_on_both_walls_rows_is_a_certified_shared_row() {
                     .unwrap_or_else(|e| panic!("{what}: the shared row certifies: {e}"));
                 let bound = wall_bound(&pair, &carrier, params);
                 assert!(bound > 0.0, "{what}: the walls' rows bound a real residual");
+                let certificate = edge.certificate();
+                let recorded = certificate.max_residual.max(certificate.limb_sup);
                 assert!(
-                    edge.certificate().max_residual >= bound,
-                    "{what}: the edge's residual bound {:e} reads each wall's row certificate \
-                     ({bound:e})",
-                    edge.certificate().max_residual
+                    certificate.limb_sup > 0.0,
+                    "{what}: the walls' envelopes are recorded as the limbs' bound"
                 );
-                assert!(edge.certificate().max_residual <= eps(), "{what}: within ε");
+                assert!(
+                    recorded >= bound,
+                    "{what}: the edge's recorded {recorded:e} reads each wall's row certificate \
+                     ({bound:e})"
+                );
+                assert!(recorded <= eps(), "{what}: within ε");
                 let EdgeDescription::Intersection {
                     selector: CurveSelector::Structural(Structural::SharedRow(row)),
                     ..
@@ -1228,6 +1233,53 @@ fn a_shared_row_along_a_vanishing_normal_certifies_nothing() {
         got.is_err(),
         "the flange tangent on one sub-arc, at v²: {got:?}"
     );
+}
+
+/// **Nor does one a wall leaves only by its rounding.** A straight row in
+/// the floor, a flat wall beside it and an upright one whose first two net
+/// rows are that row under weights `0.1` and `0.3`: across the row its
+/// derivative is zero in exact arithmetic and rounding at `f64`, whose
+/// direction is anything. With the second row parted from the first the
+/// same two walls certify their right angle. Red where that rounding is
+/// read as a normal.
+#[test]
+fn a_shared_row_left_only_by_rounding_certifies_nothing() {
+    let wall = |rows: &[[[f64; 3]; 2]], weights: &[f64]| {
+        let n = rows.len();
+        let clamped = [0.0, 1.0].map(|x| vec![x; n]).concat();
+        Surface::Nurbs(Arc::new(
+            NurbsSurface::new(
+                KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                KnotVector::clamped(clamped, n - 1).unwrap(),
+                (0..2)
+                    .flat_map(|i| {
+                        rows.iter().map(move |r| {
+                            let [x, y, z] = r[i];
+                            Point3::new(x, y, z)
+                        })
+                    })
+                    .collect(),
+                [weights, weights].concat(),
+            )
+            .unwrap(),
+        ))
+    };
+    let at = |z: f64| [[0.0, 0.1, z], [0.6, 0.9, z]];
+    let flat = wall(
+        &[at(0.0), [[-0.8, 0.7, 0.0], [-0.2, 1.5, 0.0]]],
+        &[0.1, 1.0],
+    );
+    let carrier = Curve3::line(
+        Point3::new(0.0, 0.1, 0.0),
+        geom::stated_direction(Vec3::new(0.6, 0.8, 0.0)),
+    );
+    for (parted, certifies) in [(0.1, true), (0.0, false)] {
+        let up = wall(&[at(0.0), at(parted), at(1.0)], &[0.1, 0.3, 1.0]);
+        let pair = Pair::of(up, flat.clone());
+        let image = || Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+        let got = pair.certify(shared(&pair, [image(), image()]), &carrier, (0.0, 1.0));
+        assert_eq!(got.is_ok(), certifies, "parted by {parted}: {got:?}");
+    }
 }
 
 /// A ring of revolution about `z` through `turn` in `m` rational quadratic

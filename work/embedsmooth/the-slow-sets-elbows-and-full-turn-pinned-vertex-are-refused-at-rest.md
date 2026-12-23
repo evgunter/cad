@@ -16,18 +16,18 @@ go red at the default ε. Each loft refuses `NotFinished` with
 `SliverDihedral { check: Span }` on its rims (`contact_crossing`, margin
 `Invalid`):
 
-- `a_full_turns_pinned_vertex_builds` (`:89`)
-- `a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`
-  (`:745`), first at tilt 0, turn 0.1, d 3e-7
-- `a_circle_elbows_pinched_wall_is_embedded` (`:790`), because none of
+- `a_full_turns_pinned_vertex_builds`
+- `a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`,
+  first at tilt 0, turn 0.1, d 3e-7
+- `a_circle_elbows_pinched_wall_is_embedded`, because none of
   its 21 elbows builds
-- `an_elbow_reads_alike_from_every_spelling` (`:869`), first at tilt
+- `an_elbow_reads_alike_from_every_spelling`, first at tilt
   0.3, axis 1.001, turn 0.1
 
 The gate's slow-set job on PR 9707 while it carried the refusal (job
 156463383003) shows the four.
 The mesh row `trimmed::collapsed_rows::a_collapsed_side_walls_samples_stay_under_their_certificates`
-(`crates/mesh/src/trimmed_collapsed_rows.rs:143`) refuses the same way in
+(`crates/mesh/src/trimmed_collapsed_rows.rs`) refuses the same way in
 the budget-meter job (job 156463382880): its class holds a corner pinned
 through three sections at v-degree 2, the apex of
 `the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`.

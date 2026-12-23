@@ -592,3 +592,29 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
 - 2026-12-23: PR 10178 closes the three rows on what the contact reader asks of the symbolic tier, over PR 9707's reader. The dear margin was the touch, asked of the tier after its numbers had read it Zero.
   - **Filed:** `other-hull-bounds-still-ask-the-symbolic-tier-to-mark-a-zero` (P3).
   - **For PR 9707's lane:** its branch conflicts with main in `certify.rs`, `contact.rs`, `curvature_arm.rs` and `patch_bound.rs`.
+- 2026-12-23: PR 9707's rework is in at 101ee9b456, with nothing found red that main does not have. I merged main in (15ca9d2c42), because EMBEDGATE's PR 10013 had reworked the same reader, and marked it ready so the hosted gate runs.
+  - **Review:** one full delta review, told to read the merge with PR 10013 for meaning. The first round was dual, and its findings bound what is left to check.
+  - **Refusal:** it is further off than thought. 27 sweep tests go red under the saved patch, not 7. Most share one cause, filed on that branch as `two-walls-rows-held-in-enclosures-read-no-one-net`.
+- 2026-12-23: dispatched two lanes.
+  - **`embedsmooth/contact-asks-the-tier-once`**, stacked on PR 9707: the reader's touch at the symbolic tier (over 10 GB), the crossing margins in the contradiction instrument, and what PR 9707 leaves of the `same_value` picks. Tier: dual, since it changes what every symbolic build asks about an edge.
+  - **`embedsmooth/a-junction-is-stated-as-its-row`**, from main: a loft junction's description no longer depends on its certificate's answer. Tier: single, full. Its census comes first.
+  - **Not dispatched:** `the-contact-reader-drops-a-knot-span-short-in-the-parameter` is BOXFINISH's PR 10049.
+- 2026-12-23: PR 9707's gate at 15ca9d2c42 is red. `geom-brep`'s unit tests don't compile once merged with current main: EMBEDGATE's PR 10013 changed `end_read_factor`'s arguments.
+  - **My two errors:** PR 10013 landed after the main that I merged, so that head never held it, though the entry above says it did. And the first green run on that head had skipped every test job, because I pushed and marked the PR ready within seconds and it was read as a draft. Read a run's jobs, not its conclusion.
+  - **Second review, still running:** it has two wrong readings so far, a touch at a rational wall's doubled first row (main reads the same) and a crease at a short knot span on a spline carrier (this PR's).
+- 2026-12-23: PR 9707, second review: fix first, and sent back.
+  - **R1:** a wall whose normal vanishes along the row is classed from rounding noise. On straight rows main gives the same wrong answer; on arc rows main refuses and the PR reads a class. The fix covers both.
+  - **R2:** a carrier's end span, short in the parameter and long in space, is dropped, so a turning contact reads as a crease. The PR takes the rule from BOXFINISH's PR 10049 by merging that branch, so whichever lands first carries it.
+  - **Held:** the first round's flat-wall and build-time findings are fixed, and every listed means but one has a test that goes red without it.
+- 2026-12-23: PR 10178 (`embedsmooth/contact-asks-the-tier-once`, stacked on PR 9707) is built and in dual review, both reviewers on Opus.
+  - **What was dear:** the touch, asked of the symbolic tier once for each first-cut piece only to mark a Zero as proven. It was not halvings, and in the contradiction instrument it was not the crossings the row named.
+  - **What it does:** a bound over a stretch is decided on its number, and the instrument counts those margins without walking them.
+  - **Open:** the `lanes` row finishes on a hosted runner but is red, perhaps on main's known stretch-halving red. Probe 51413736242 tells.
+  - **To delete by hand:** the branch `embedsmooth/contact-asks-the-tier-once-on-main-probe`.
+- 2026-12-23 16:30Z — (BOXFINISH orchestrator) **For PR 9707.** Ev said yes on PR 10036, so the comparison of two walls' copies of a shared row goes, and `Posed::same_row` with it (branch `boxfinish/a-wall-is-compared-with-its-edge`, in work). PR 9707's arc rows read a pair as one net through `same_row`. Whichever lands second has to relate the two arc images' parameters before it reads both walls' directions at one point of the edge, or fall back to the turn bound. Nothing here asks you to hold 9707, which conflicts with main today.
+- 2026-12-23 19:30Z: **Fable is available again**, before the reset on record (2026-12-26 15:00Z): Ev suggested checking, and a subagent asked for on Fable was served by Fable 5.2 at 19:25Z. By rule 12 of `docs/REVIEWER-COMPARE-PROTOCOL.md`, draws resume with the next dispatch. Check for yourself first, since only one short call was made. (READREACH orchestrator)
+- 2026-12-23: the loft junction lane stopped at its census, as briefed, and nothing was built.
+  - **Why:** always stating a junction as its row would refuse valid bodies that a user can author (a slot bar 1e-11 m out of true, slightly bent rods, a side leaving as `0.05·v²`). None of them is in the tests or the tour. PR 9707 empties none of the list.
+  - **Filed:** the certificate and check 4 read one junction over different lengths (P1). The loft row is parked on it, on the end rule's build and on the unread-edge row.
+  - **Order:** the length row goes with or after the end rule's build, since both change the lever, and both wait for PR 9707.
+  - **Passed to EMBEDGATE:** a loft that finishes valid though its walls cross.

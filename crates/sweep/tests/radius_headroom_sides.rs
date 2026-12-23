@@ -1,4 +1,4 @@
-//! **`fillet3_radius_headroom` is read on the ball's side of each
+//! **`sweep::blend::BlendDecision::RadiusHeadroom` is read on the ball's side of each
 //! support**: a bend limits the radius only where it turns toward the
 //! ball. Each curved kind is pinned on both sides, at a radius past the
 //! bend's own, through `battery::radius_headroom` with the side chosen by

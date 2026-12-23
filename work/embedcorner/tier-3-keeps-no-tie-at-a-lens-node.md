@@ -56,8 +56,11 @@ What the unit makes true:
   whose reading this is). It shares its form with the link's lens reading
   (`link::second_order`) and does not make a second one.
 - Where a rim is a shared crease, tier 3 takes the sign of check 4's
-  closing reading (`geom_brep::contact::end_read`, which today drops the
-  end and the order it closed at) and does not decide that number again.
+  closing reading (`geom_brep::contact::end_read`, kept with its end and
+  order as `Tier3Facts::closes`) and does not decide that number again. It
+  is the crease's sign at that order to within ε, as a distance between the
+  faces, and not the sine's derivative at the vertex
+  (`geom_brep::contact::CloseOrder`).
 - `injective::pencil` and its one-arc form keep the factors' signs and the
   rest within ε, look the fact up, hold the side they prove to it, and lose
   every rate levered at an extent. With no fact the question refuses,
@@ -68,3 +71,39 @@ What the unit makes true:
 
 Left to the build: a crease that closes past order one at the vertex may
 refuse there, or be read by the sector's own form.
+
+## What PR 9903 leaves to it (EMBEDGATE, 2026-12-23)
+
+`injective::arc_pencil` rests on the nearest fact tier 3 holds: its tie
+between the two walls' own edges at the node, read along the walls' common
+normal (`tied_vertex::parting_along`, a stopgap that goes with this unit). A
+pair of edges stands in for the two faces only where both leave along one
+ray.
+
+**A valid body it refuses, and this unit must certify**:
+`sweep::all rim_star_nodes::a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name`,
+"a mouth at z = y/2 against two rods, one turned, as built, x ∩ y". One rod's
+seam runs through the node at `(−1, 0, 0)` and splits its wall there. Keys and
+directions as built on main:
+
+- `9v3` against `17v3` share the walls' ellipse, leaving along
+  `(0, −0.707, 0.707)`. `9v3`'s other edge leaves along
+  `(0, −0.894, −0.447)` and `17v3`'s is the seam, along `(0, −1, 0)`. The
+  corners overlap over all of `17v3`'s, and no tie joins the two other edges.
+- `9v3` against `12v5`, the split wall's other half, share the vertex alone:
+  `12v5`'s corner, from the seam to its own ellipse arc, lies inside
+  `9v3`'s. Tier 3 ties that arc to `9v3`'s own edge; something must read the
+  two faces' fact there too.
+
+**With no edge shared at all**, from the lane on
+`embedgate/tangent-at-a-vertex`: `sweep::all
+sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op`.
+A rod of radius 1 about `(1, 0)` under `z = y·tan t_a`, and one of radius 2
+about the origin over `z = y·tan t_b`: the walls touch along the ruling
+`x = 2, y = 0` and the rims cross at `(2, 0, 0)`. One corner there is a
+straight angle and the other the sector between the rims, `|t_a − t_b|` wide,
+inside it: 57.3° at `(0, 1.0)`, 2.9° at the narrowest, `(0.45, 0.5)`. The
+relative curvature is about 0.15 to 0.50 per metre at the sector's rims and
+zero along the ruling alone, which is outside the sector at every tilt. The
+same bodies hold a second pair at that vertex whose corners do not overlap,
+which is not this contact.

@@ -12,19 +12,19 @@ cost: M
 **What happens.** A v-degree-1 wall with a collapsed side that is not
 flat, such as the quarter walls of
 `a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one`
-at v-degree 1 (`crates/sweep/tests/pinned_corners_at_the_loft_door.rs:188`),
+at v-degree 1 (`crates/sweep/tests/pinned_corners_at_the_loft_door.rs`),
 has rims the contact reader reads to the corner: its pieces are decided
 off zero (least sine about 0.99 at depth 8–9 on the plane rims) but each
 crossing is levered at the walk's crossing arm
-(`WedgeWalk::crossing_arm`, `crates/geom-brep/src/edge_wedge.rs:904`),
+(`WedgeWalk::crossing_arm`, `crates/geom-brep/src/edge_wedge.rs`),
 and the wall's arm is unread. `chart_arm_over`
-(`crates/geom-brep/src/curvature_arm.rs:131`) asks the chart's cells
-(`ChartArmCells::arm_within`, `crates/geom-brep/src/offset_meters.rs:1046`),
+(`crates/geom-brep/src/curvature_arm.rs`) asks the chart's cells
+(`ChartArmCells::arm_within`, `crates/geom-brep/src/offset_meters.rs`),
 and the cell holding the collapsed side bounds no curvature: the chart
 normal `S_u × S_v` vanishes along that side, so the cell bound reads
 none (`ChartArmRefusal::Unbounded`), at the span cells and again at the
 finer ones. Every piece then reads `contact_crossing` unread
-(`classify`, `crates/geom-brep/src/contact.rs:765`), the end piece's
+(`classify`, `crates/geom-brep/src/contact.rs`), the end piece's
 order-down read (`end_read`) has no arm to lever its quotient at, and
 the rims are refused at rest (`SliverDihedral { check: Span }`, margin
 `Invalid`).
@@ -42,9 +42,9 @@ as a cone's ruling and a spindle's meridian are in the reader's
 
 **The same corner at `Interval`.** The pinned square's wall
 (`a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out`,
-`crates/sweep/tests/a_wall_against_itself_at_its_collapsed_side.rs:208`)
+`crates/sweep/tests/a_wall_against_itself_at_its_collapsed_side.rs`)
 has a rim against its turned cap plane that ends at the collapsed
-corner. `end_read` (`crates/geom-brep/src/contact.rs:803`) concedes the
+corner. `end_read` (`crates/geom-brep/src/contact.rs`) concedes the
 sine's lower orders there only when every coefficient is exactly zero,
 since the norms' bound is unbounded where the chart's normal vanishes;
 at `Interval` the order-0 coefficient at that end reads

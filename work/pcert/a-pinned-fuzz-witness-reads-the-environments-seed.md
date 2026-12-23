@@ -45,3 +45,9 @@ set, which hosted CI runs at the default ε only, so no CI leg runs it at
 companion `a_line_near_a_ruling_pinned_where_the_frame_cost_refuses` is
 still green there. `projected.rs` is unchanged since e31690767a (2026-12-03),
 so the draw it pins moved under it.
+
+**2026-12-23 (`pcert/mirrored-images`).** The two rows are now
+`a_line_near_a_ruling_certifies_where_a_frame_squared_twice_refuses` and
+`a_carrier_on_its_chart_certifies_where_a_frame_squared_twice_refuses`,
+and assert that every draw certifies. An environment's seed can no
+longer red them, but it still replaces the draw that makes them a guard.

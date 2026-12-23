@@ -25,7 +25,8 @@ both are in [`GUI-DESIGN.md`](GUI-DESIGN.md).
 | Left click | select what is under the pointer |
 | Hover | highlight what is under the pointer |
 
-The toolbar's **Controls** button shows the same table. It is
+The toolbar's **Controls** button shows the same table, with the keys
+under it. It is
 `InputMap::DEFAULT.bindings` (`src/input.rs`), which the viewer itself
 reads, and a test holds this copy to it.
 
@@ -40,6 +41,50 @@ reads, and a test holds this copy to it.
   Properties pane, under *Display*, move the space that the selected
   body is in, with everything in it. That changes only how it is drawn.
   A body in the world cannot be moved.
+
+## Keys
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+N | start a new document |
+| Ctrl+O | open a document |
+| Ctrl+S | save the document |
+| Ctrl+Shift+S | save the document to another file |
+| Ctrl+Z | undo the last change |
+| Ctrl+Shift+Z or Ctrl+Y | redo the change last undone |
+
+On a Mac it is ⌘ in place of Ctrl. Each button's hover says its keys,
+and the **Controls** window lists them. The table is `Control::keyed`
+(`src/app/keys.rs`), which the hovers, the window and the reader of the
+keys all read, and a test holds this copy to it.
+
+- **A key does what its button does.** Where the button is greyed, the
+  status line says why, in the words of the button's hover.
+- **In a text field, Undo and Redo are the field's first.** Once what
+  was typed there since it took the keyboard is taken back, the next
+  Undo is the document's, as a click on the button would be. Moving the
+  caret does not count as something to take back. While the field holds
+  text that is not entered, a Redo with nothing to put back leaves both
+  alone, and says so. Keys that are held down and began in the field stay
+  the field's: the document is reached by a new press.
+- **Any of these keys but a field's own Undo or Redo leaves the field**,
+  as a click on the button does. So what is typed is entered before the
+  save, and text that is refused stays, with its reason.
+- **What a person did is done in the order they did it**, even when one
+  slow frame brings all of it: a key is done, and the window drawn with
+  it done, before what comes after it is read. So a click that comes with
+  a key waits for it. If the thing under the pointer is another one by
+  then, the click is dropped, and the status line says so. A press on the
+  picture that can only move the camera is not dropped for a changed
+  document. The repeats of held keys that piled up in a slow frame are
+  one, also where the mouse moved among them.
+- **Text typed in a field and not in the document goes with what the
+  field was of**, and the status line says so: by an Undo or a Redo, by
+  the button or by the key, by a Delete, and, in the profile editor, by
+  selecting something else.
+- **A page has only the keys that a browser gives it.** Ctrl+N is the
+  browser's, and on a Mac so is ⌘Y, so a page neither says nor reads
+  them.
 
 ## Working in it
 
@@ -67,8 +112,10 @@ it does not move when the selection changes.
   pick, an undo and a redo ask for nothing.
 - Closing a tool leaves the selection alone, and a commit selects what
   it made, and brings it into view in the graph once the pointer is off
-  it. An editor that is left while it holds an unfinished draft
-  lets the draft go, and says so.
+  it. What an editor holds that the document does not is let go when the
+  editor is left, and that is said. A profile's outline is not held so:
+  each step of it is in the document ("A create gesture commits the
+  node").
 - With no tool open the pane has the node's name, its status and
   **Delete**; what can be made from it; its own values; and, folded,
   what it reads and what reads it, and how it is displayed.
@@ -93,8 +140,15 @@ its state on the row (`= t`, `5..20 mm`).
   number by a share of one. A count moves by one in ten points at the
   least. Shift is ten times finer. Dragged back to where it began, it is
   the number it was, to the last digit.
-- **Text that is refused stays in the field**, with the reason under it,
+- **Text that is refused stays in the field**, a variable's row and the
+  placement editor's fields included, with the reason under it,
   until something else lands or Escape puts back the document's value.
+  If the document comes to accept it, the line under the field says that
+  it is not entered yet, and Enter enters it.
+- **A count is a whole number.** One typed with a fraction is refused, and
+  never cut to the whole number under it. `2.0` is `2`. *Not yet* in a
+  form's own count, as which copy of a pattern to read
+  ([its row](../../work/ux/a-count-in-a-form-cuts-its-fraction.md)).
 - **A value that nobody wrote** (a result, a measurement, the camera) is
   shown in your own units: metres and `pi rad` until you pick others.
   Pick them in the **written in** row at the top of the profile editor.
@@ -112,15 +166,40 @@ it comes to, `[ w = 2 * t = 40 mm ]`.
   under a field that reads `t`, goes to its row and leaves the selection
   alone.
 - **New variable…** asks for a name and a dimension, and **Create
-  variable** then makes it at zero and puts the cursor in its value. A
-  formula that names an undeclared variable is refused, and offers to
-  declare it.
+  variable**, or Enter, then makes it at zero and puts the cursor in its
+  value.
+- **A formula that names an undeclared variable is refused, and offers to
+  make it.** Taking the offer makes the variable and enters the formula,
+  as one undo step. A variable of the field's own dimension starts at
+  the number the field has, so typing a name alone changes nothing that
+  is built. A factor or a count starts at one, and anything else at
+  zero. The form asks for the dimension only where more than one would
+  fit the formula. Where the field has no one number (a value for each
+  copy, or none that evaluates), the form says what the variable starts
+  at, and why. Where the formula names a second unknown variable, that
+  one is offered next.
+- **The offer is for the text that asked, while it stands in its field.**
+  Once it is typed over, put back or gone with what the field was of, the
+  form closes with it. A form in which the person typed another name is
+  their own: it stays, and enters nothing.
 
 **A profile is a list of steps**: `☰ 1  line to  [10 mm] [0 mm]`. The
 handle drags a step, or opens a menu to insert, remove or move one. The
 step's number is drawn at its point, and clicking a segment opens its
-row.
+row. Where a profile has several loops, a loop's first number has the
+loop's name before it, `loop 2: 0`, and a loop of one step is said by its
+name alone. A loop's name is placed where it covers no other, and a step's
+number that would cover a label is left out, but the lit step's never is.
 
+- **Add step**, under the last row of a path that is still open, adds the
+  next one: the last step's verb again, or a line where that verb cannot
+  follow, with the cursor in its first number. So a corner of a polygon is
+  one press and two numbers. Where a line cannot follow either, the new
+  row asks for its verb.
+- **A step whose verb is changed keeps every number both verbs have**, as
+  it was written: a centre, a radius, a leg's end, and a variable that one
+  of them reads. An arc switched to another mode does the same. The other
+  numbers are placed by what is drawn around the step.
 - **A move is greyed exactly where it would make the path build fewer of
   its steps**, and says why. Each move is judged by itself, so a
   reordering that has to get worse before it gets better is greyed:
@@ -403,6 +482,7 @@ changes the rule above.
 | `session::product` | every act that brings a body into the product or takes one out, and whether an act answers the fault that it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
+| `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
 | `app::page` | the file controls of a build that runs in a page |
 | `pane` | the pane bodies' parent |
@@ -416,7 +496,10 @@ changes the rule above.
 | `pane::captions` | the captions under the bodies of a space that is not the world, and under a stand-in |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the helpers over `egui::Ui` that the panes share |
+| `widgets::arrival` | whether a button came to stand under a resting pointer |
 | `widgets::escape` | every read of the Escape key |
+| `widgets::tabbing` | where the keyboard goes on from a field that Enter or Escape left |
+| `widgets::typing` | the one record of the text field with the keyboard: whether it was typed in, how far its own undo reaches, leaving it |
 | `gpu` | the wgpu viewport renderer |
 
 `session` is a driver and also the parent of the vocabularies below, so
@@ -688,8 +771,10 @@ only `PrefsStore` value — three places read it, all in `app.rs`.
 Each is a function of the value that it reads, so its silence can be
 tested. **The population is every
 `frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve. The checks badge is
-always there and always quiet: it counts the findings, and only a node
-that failed is a failure.
+always there. It counts the requirements that are not met before the
+findings, and is loud exactly while one is broken: the author asked for
+something, and the part does not have it. No finding makes it loud,
+since a finding remarks on a document that works.
 
 **News is ranked.** A frame's news goes through `frame::frame_status`,
 and nothing writes the line past it. A refusal comes first. Other news
@@ -729,6 +814,22 @@ fix it, which `recourse` turns into offers.
   the only place that does.
 - **The graph's box** has a glyph in its tone, and no words. **The
   toolbar** names each failed node as a link.
+- **A broken requirement is no failure, and is drawn where one is.**
+  Its node evaluated, and its answer is that the part is not what was
+  asked for. `nodes::Requirement` is that one value: broken, undecided,
+  pending or holds, with what was asked and what was measured. The
+  `checks:` badge counts it, the Checks window lists it, its box and its
+  Properties say it, and while it is broken the picture has its callout.
+  One asked of each member of a pattern stands where the worst of them
+  does, and says how many do. One whose own inputs failed has no
+  answer, and the failure says so.
+- **An answer that is owed is not a change.** While a clearance is
+  certified again, every surface goes on saying the last answer if
+  nothing it was asked of has changed, and says pending if something has.
+- **What was put away is an answer, not a sentence**: a broken
+  requirement's callout stays away over a rename, and comes back when it
+  breaks another way, or again after it has held.
+- **A callout is under every window and menu**, and over the panes.
 - **Whatever a failure only reached is quiet** and points at the cause.
   A pick whose node failed is kept, and is good again when the node is.
 
@@ -762,13 +863,43 @@ is a policy of the chrome, and is said as one.
 **What arrives, leaves or changes height in the Properties pane moves no
 row under the pointer**, and a second click on the same spot does not
 press what has come to stand there. `pane::hold`'s header has the rule
-for a new block. The toolbar's height is one number, whatever it holds,
+for a new block. **A button that loses something and comes to stand under
+a resting pointer waits**, faded, until the pointer has left it and come
+back, however slow the second click is. So does one that a closing menu or
+window uncovers under a pointer, resting or not. A press on it says why at
+the pointer, at once (`widgets::losing`, `widgets::arrival`). The toolbar's height is one number, whatever it holds,
 for the same reason.
 
 **The keyboard stays with the button a person reached for, or with
 none.** A button that takes itself away lets go of it, and one that
 arrives, or comes to stand in another's place, does not get it: a change
-of selection leaves it on no button of what is selected now.
+of selection leaves it on no button of what is selected now. Two presses
+hand it on, since what they hand it to is what the person does next:
+
+- A press that settles what a tool's commit waited for, as taking its
+  offer or choosing a split's half does: from the keyboard, it hands the
+  keyboard to the commit.
+- A button that makes a value to be typed hands it to that value's field
+  (**Create variable**, **Add step**).
+
+**A menu is used by keys as by a pointer.** `Tab` in it stops on its
+entries only, and picking one closes it. *Not yet* in a menu inside a
+menu, whose own background is a stop
+(`work/ux/a-menu-in-a-menu-has-an-empty-tab-stop.md`).
+
+**A field is another case: the keyboard goes on from it.** Enter on a
+value field that Tab has just reached opens it, its text selected, and
+the Enter that lands a value leaves the keyboard on nothing, where the
+window's own keys are heard. Tab then goes on from that field, and
+Shift+Tab back from it, until the pointer is pressed. `widgets::tabbing`
+is the one place, for every text field in the window. **Which text field
+has the keyboard, and whether a person has typed in it, is one record**
+(`widgets::typing`), and each rule about a field between frames reads
+it. Text, a paste, a cut, a deletion and an input method's commit are
+typing. A Tab or an Enter is the last thing that its frame is handed, so
+what was pressed after it goes where the keyboard then is, however slow
+the frame. The size that a node is inserted at has the keyboard at once,
+whether or not the node built (`Drafts::creation_landed`).
 
 **Where a MESSAGE wraps** is a question about its region. So one home
 answers it, `widgets::message` with `widgets::message_link` and
@@ -890,12 +1021,19 @@ What follows:
 - **The node is selected**, and undo takes back the press with its
   selection. But a selection that the program makes never drops
   unfinished work.
-- **An edit lands as it is made**, when the document's door takes it:
-  one undo step each. A change that the door refuses is held as a draft
-  with its reason, and is committed whole with the first later change
-  that makes it pass. So an open chain is a draft that waits, and there
-  is no Apply button. Undo takes back a held change first
-  (`src/offer.rs`).
+- **An edit lands as it is made**, one undo step each, and there is no
+  Apply button. So an outline is in the document as far as it is
+  written, whether or not it has closed: it is drawn as far as its steps
+  go, it is saved, and it is there when its profile is selected again.
+  One that only has not closed yet is *unfinished*, and is said quietly
+  until something reads the profile, and then as that node's failure. A
+  step that cannot follow the one before it is a failure, said at that
+  step. A row with no verb yet has nothing to write, and is the
+  editor's. *Not yet*: an outline is held as a draft until it closes
+  (`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
+- **A change that the document's door refuses** is held as a draft with
+  its reason, and is committed whole with the first later change that
+  makes it pass. Undo takes back a held change first (`src/offer.rs`).
 - **No label is proposed.** The node is "Kind N" until someone renames
   it. An added part already has a name, its file's, and is called by it:
   `pin 1`.
@@ -910,6 +1048,18 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
 - **An assertion** is inserted as *at least*, unless the finding that
   opened the tool asks for *at most*. The bound's shape is a row on the
   node, since it decides neither the kind of node nor which nodes exist.
+  Its bound opens at contact, `0` (a count of solids at `1`), with the
+  keyboard in its field: what it must be is the person's to say, and a
+  value measured off the part would be a requirement that nobody typed.
+  A gap or a distance is offered on two faces as the measure itself would
+  answer (`DocSession::pair_reads`): greyed in its own words where it
+  would refuse them, and waited for, not greyed, while the picture is
+  behind on a pick. A gap that is negative because the two faces look
+  away from each other says so, and that a distance says how far apart
+  they are, in the tool and beside the number.
+- **Each choice in a tool says on hover what a person would use it for**,
+  in one sentence. *Not yet* in the profile editor's arc menus
+  ([their row](../../work/ux/the-profile-editors-arc-menus-say-nothing-of-their-choices.md)).
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.
@@ -952,6 +1102,22 @@ a placement has its own editor. At a profile it is called **Draw on**.
 It holds its pick as the tool that made the node did, and commits one
 edit.
 
+**It opens on what the slot reads now**, held as if each part had been
+picked there, so a person changes the picks and does not make them all
+again. The picture lights what is held, as the inserting tool does. In a
+set, a second click on an entity lets it go, and the set has the
+inserting tool's own controls, a blend's `Select all edges` among them
+(`Tools::edges`); where the slot reads one thing, another pick takes its
+place. While what is held is what the slot reads there is nothing to
+commit, and closing loses nothing. What the slot reads is asked of the
+document each time: an Undo that changes it under the open tool changes
+what is held too, unless the person has changed the picks, which then
+stay. It opens with nothing held where no pick writes
+what is read: a selection of every member of a family, or a pose that
+was moved off its face. **After the commit the changed node is
+selected**, since that is what the person is at, and not the last thing
+picked for it.
+
 **While it is open, the picture stands before its node.** A fillet takes
 over the body that it reads. So at the document's end every face that
 can be clicked is the node's own result, and picking one would make a
@@ -973,6 +1139,16 @@ body that face is on, by name, as the other pick, where the picture draws
 that body or what one feature made of it. It is seated first, so
 that a subtraction keeps it. It is offered and never taken unasked: two
 bodies are what the person made.
+
+**A click on that body is the offer taken**, while the one pick held is
+what the tool opened on: it is seated first under every operation, so
+that a change of operation does not turn a cut round. While a
+subtraction waits for that click, the line under the offer says who will
+be kept. Once a person has picked, their order is what they said, and
+every pick goes after the ones before it. The order decides more than a
+subtraction: a union or an intersection stands in its first member's
+space, where that one can hold it, and a merged face keeps the first
+member's frame.
 
 A seat that takes one body, handed a family, refuses. Where that would
 land, it offers **each member**, which writes the operation inside the
@@ -1017,6 +1193,9 @@ last run, and never stored. Shows and hides are display state on top.
   picked as itself, and marked, because a failed union drawn as its two
   parts would look like one that worked. The places that the failure
   names are marked on it, and one that is not drawn is said.
+- **What a broken requirement is about is marked in the same way**, and
+  only while it is broken: the faces its answer names, and the faces,
+  edges and vertices it was asked of. A whole body is not marked.
 - **A failed profile stands in as the loops that it writes**, as far as
   they got.
 - **A body is drawn where it was written**, in its own space, and every
@@ -1040,13 +1219,27 @@ takes is drawn too**, since no part of a body is an axis, and a lit wall
 does not say what it gives. That drawing is solid for what a seat holds,
 and dashed for what a click would give.
 
+**The plane that a split or a mirror takes is drawn the same way, across
+the body that it is taken for** and a little past it, wherever the plane
+is, since the body is what it cuts or reflects. It is read as the commit
+reads it, off the document that the picture is of, so it goes with the
+body through a drag. A body that is drawn as its copies has it on each
+of them. It is not drawn where a face has no plane, or where the plane
+is in another space than the body. It is drawn about a pattern, though
+the commit refuses one, since it shows where the plane lies.
+
+**An arrowhead stands at the tip of a normal, as at the end of an axis**:
+the two sides of a plane are named by the way that it points.
+
 **A profile is drawn on the frame that it is drawn on**, its edit
 preview too. A revolve's axis is drawn while the revolve or its profile
 is selected, and cannot be picked.
 
 **The viewport carries its bearings.** The picture is fitted to what is
 drawn, so a small part and a large one look alike. So a triad shows the
-axes, and a bar shows a round length at the target's depth.
+axes, and a bar shows a round length at the target's depth. No callout
+is drawn over either, unless the window is so small that no callout
+would be drawn at all: a failure is worth more than the scale.
 
 **A space that is not the world is captioned where the picture can be
 misread**: "in the space of Extrude 1, not in the world", under its
@@ -1101,6 +1294,13 @@ of Extrude 1", "copy 2 of Extrude 1", "the pattern of Extrude 1".
   yet*: a sentence with no document at hand says the placement's kind
   (`work/ux/a-node-said-as-plain-text-still-spells-its-tag.md`).
 
+**A space with neither name nor label is said by what stands in it**: a
+construction's by its construction ("the space of Extrude 1"), and one
+that an added part was given by the first body placed into it ("the
+space of pin 1"). One that nothing is left in is "Space". Two that would
+read alike are numbered in the document's order, as copies are: "space 2
+of pin", "Space 2" (`spaces::name_of`).
+
 ### The placement editor commits a placement's whole bundle
 
 A copy is made by a placement, and its *bundle* is its mates and the
@@ -1127,10 +1327,27 @@ decisions are:
 - **A new row with an empty seat is not part of the placement yet**, and
   stops nothing. A row that was loaded and lost its pick holds the
   draft, because leaving it out would delete the mate.
+- **A new row opens in the sense that agrees with a mate before it**,
+  whatever their kinds and whichever side was picked first. The mates
+  that stay are asked in turn, then the landed ones being removed, and
+  the first that fixes the row's direction answers; where none does, the
+  row opens in its kind's own sense. A sense that a person chose is never
+  changed.
 - **A mate that repeats an equation is refused where it is written**,
-  whether it agrees or not. Where one mate says what two refused ones
-  do, a button offers it, but only where one press lands and the copy
-  keeps its turn (`src/one_mate.rs`).
+  whether it agrees or not. Two that ask the copy to face opposite ways
+  are said to, with the sense that would agree where one would. Where one mate says what
+  two refused ones do, a button offers it, but only where one press lands
+  and the copy keeps its turn (`src/one_mate.rs`).
+- **A change that lands selects the placement**, as any commit selects
+  what it wrote. A pick that a row takes answers the row and leaves the
+  selection as it is; one that no row takes selects. Where nothing is
+  selected when the editor closes, its copy is.
+- **Its slides, spins and offsets are the field that every value has**: a
+  click selects the text, a bare number is read in the unit shown, and
+  text that is refused stays in its field with the reason under it,
+  whatever the other fields take, until the field takes a value, Escape,
+  or its row goes. Closing the editor over it says so. A drag is taken
+  when it is let go. An offset of `0` is no offset.
 - **A copy that would not stand is not written.** The draft is held,
   says why, and is not drawn. One that the door would take, and that
   only waits for the picture to catch up, is drawn where the door would
@@ -1160,6 +1377,8 @@ before a second copy shares it.
 **A new body lands unplaced** (Ev, 2026-10-31), where DESIGN
 `[placement.spaces]` puts it, and no gesture writes a placement in the
 world on someone's behalf. An inserted part gets a new space of its own.
+It is drawn clear of the rest by a display frame, which is nobody's work:
+when it goes, nothing is said, unless a person has moved the part since.
 
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a

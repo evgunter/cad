@@ -66,10 +66,9 @@
 //! apex the edge reaches is an end where the margin closes, read one
 //! order down there as any closing crease is.
 //!
-//! **Each of these margins is a bound over its piece** (a hull of
-//! coefficients over a hull of norms), so it is decided as one
-//! ([`Margin::hull_bound`]): on its number where that decides, and at a
-//! symbolic scalar through its expression only where it does not.
+//! **The crossing, the touch, the end's order and a row's distance from
+//! its plane are bounds over their piece** (a hull of coefficients over a
+//! hull of norms), so each is decided as one ([`Margin::hull_bound`]).
 
 use std::borrow::Cow;
 
@@ -113,13 +112,17 @@ pub const CONTACT_END_ORDER: &str = "contact_end_order";
 /// span, within the band.
 pub const CONTACT_ROW_ON_PLANE: &str = "contact_row_on_plane";
 
-/// The decision of where a row's knots lie against the edge's ends
-/// ([`entered_spans`]).
-const CONTACT_ROW_SPAN: &str = "contact_row_span";
+/// The decision of which way an edge runs along a spline wall's row
+/// ([`net_cover`]): the length it runs, signed.
+pub const CONTACT_ROW_WAY: &str = "contact_row_way";
 
-/// The decision that no norm of a row's sine vanishes identically on a
-/// knot span ([`Forms::regular`]).
-const CONTACT_ROW_REGULAR: &str = "contact_row_regular";
+/// The decision of a knot span's place against an end of the edge
+/// ([`net_cover`]): the length along the row between them.
+pub const CONTACT_ROW_SPAN: &str = "contact_row_span";
+
+/// The decision that a row, and each chart that leaves it, has a direction
+/// over a knot span ([`Regular`]): how far each runs, past the band.
+pub const CONTACT_ROW_REGULAR: &str = "contact_row_regular";
 
 /// How many times the cover halves a piece it cannot decide.
 const DEPTH: u8 = 10;
@@ -154,6 +157,56 @@ impl core::fmt::Display for CoverPoint {
     }
 }
 
+/// **The order a crease's faces close at, at an end of its edge** (C7).
+///
+/// It is decided as a distance between the faces, over the stretch of the
+/// edge at that end that the reader settled: what the lower orders of the
+/// dihedral's sine carry there is within ε, and with them set aside the
+/// sine has the crease's sign over the whole stretch, one factor of the
+/// distance from the end taken out for each order.
+///
+/// So a reader may take the crease's own sign at this order, to within ε.
+/// It may not take the sine's derivative at the vertex: a slope that leans
+/// the other way by less than ε over the stretch is conceded, and its size
+/// is not kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloseOrder {
+    /// The sine's value at the end is conceded.
+    First,
+    /// Its value and its slope there are conceded. Pinned on stated forms
+    /// alone: no pair of faces is known to close so.
+    Second,
+}
+
+/// **Where a crease's faces close toward its edge's ends** (C7), where
+/// both ends were read: at each, the order they close at with the crease's
+/// own sign, or `None` where they are decided apart up to that end. Closed
+/// there, the two faces are tangent at that vertex, flat or folded, to
+/// within ε.
+///
+/// Both ends are read of every crease between two analytic faces along a
+/// line, a conic or a spline carrier, whose cover runs from the span's
+/// start to its end. They
+/// are not of a crease beside a spline face, whose cover may run against
+/// the edge, or of one its faces' turn bound carried
+/// ([`crate::WedgeWalk`]), which no cover read: that crease holds no
+/// `CreaseCloses` at all.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CreaseCloses {
+    /// At the span's start.
+    pub start: Option<CloseOrder>,
+    /// At the span's end.
+    pub end: Option<CloseOrder>,
+}
+
+/// A crossing along the whole edge ([`Contact::Crossing`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Crossed {
+    pub(crate) sign: NonzeroSign,
+    /// `None` where the cover does not name the edge's ends.
+    pub(crate) closes: Option<CreaseCloses>,
+}
+
 /// What the reader decided of the contact along the whole edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Contact<T> {
@@ -161,7 +214,7 @@ pub(crate) enum Contact<T> {
     /// throughout, in the faces' chart normals and the carrier's
     /// direction, or closes at an end read one order down there
     /// ([`end_read`]) with that sign.
-    Crossing(NonzeroSign),
+    Crossing(Crossed),
     /// The faces touch along all of it.
     Touching,
     /// The contact turns inside the edge: between `from` and `to` (carrier
@@ -618,15 +671,6 @@ impl<'a, T: geom_core::spline::SpanLocate> RowRun<'a, T> {
         }
     }
 
-    /// The moving coordinate's rate along the carrier, up to a positive
-    /// factor: its sign is the way the image runs along the row.
-    fn rate(self) -> T {
-        match self {
-            Self::Line { rate, .. } => rate,
-            Self::Arc { gd, .. } => gd,
-        }
-    }
-
     /// The carrier's map over the moving coordinate's stretch `(s, e)`.
     fn map(self, (s, e): (T, T)) -> ParamMap<T> {
         match self {
@@ -683,15 +727,75 @@ pub(crate) struct Piece<T> {
     sine: Bern<T>,
     up: Vec<Bern<T>>,
     down: Vec<Bern<T>>,
-    /// Whether no norm of `up` or `down` vanishes identically on the first
-    /// cut, so each vanishes at isolated points at most, on every part of
-    /// it: a premise of conceding a form that vanishes identically
-    /// ([`Norms::magnitude`]).
-    regular: bool,
+    /// Whether the directions the sine is between are there on the first
+    /// cut: a premise of every reading ([`norm_bounds`]).
+    regular: Regular,
     /// Each cone's arm along the ruling the piece lies on.
     rulings: Vec<Ruling<T>>,
     /// Each cone's parallel radius along a spline carrier.
     parallels: Vec<Parallel<T>>,
+}
+
+/// **Whether the directions a piece's sine is between are defined along
+/// it**: the carrier's tangent and each face's normal, so no norm the
+/// sine is over vanishes identically and each vanishes at isolated points
+/// at most. Where one does vanish identically its numerator is nothing but
+/// rounding, finite and of some sign, and any class read off it is
+/// noise's: so a piece is read only where this holds ([`norm_bounds`]).
+#[derive(Clone, Copy, Debug)]
+enum Regular {
+    /// Not asked: it holds of every such piece. A line's or a conic's
+    /// derivative vanishes nowhere, and an analytic face's field along
+    /// one ([`Field`]) at a chart's singular points alone.
+    ByConstruction,
+    /// Asked, and decided ([`Regular::decide`]).
+    Decided,
+    /// Asked, and not decided: the piece reads no class.
+    Undecided(Indeterminate),
+}
+
+impl Regular {
+    /// Decided past the band ([`CONTACT_ROW_REGULAR`]) in metres: how far
+    /// the row runs over the span, and how far each chart leaves it square
+    /// to it, `|Bn × Dn| / |Bn|`, from the squares `run` and `normals` of
+    /// `Bn` and each `Bn × Dn`, over the row's `weight`². The greatest
+    /// coefficient of a square stands for it: a square is identically zero
+    /// only where all of them are, and a chart collapsed at one end alone
+    /// keeps the others. A chart whose second net row is its first, or
+    /// slides along it, leaves the row nowhere and has no normal there.
+    fn decide<T: Decide>(run: &Bern<T>, normals: &[Bern<T>], weight: &Bern<T>, band: Band) -> Self {
+        use geom_core::k_stats::{Ended, Unanswered, read_in_turn};
+        let top = |b: &Bern<T>| b.hull().1;
+        let along = top(run);
+        let least = normals
+            .iter()
+            .map(|n| (top(n) / along).sqrt())
+            .fold(along.sqrt(), T::min);
+        let read = read_in_turn(
+            CONTACT_ROW_REGULAR,
+            [least / top(weight).powi(2)],
+            |length| {
+                Ok::<_, core::convert::Infallible>(
+                    crate::dihedral::decide_positive(CONTACT_ROW_REGULAR, Margin::of(length), band)
+                        .map(|_| Sign::Positive)
+                        .map_err(|cause| Ended {
+                            ending: cause.into(),
+                            report: (),
+                        }),
+                )
+            },
+        );
+        let Ok(read) = read;
+        match read {
+            Ok(_) => Self::Decided,
+            // reader_door: refusal — the piece reads no class, and hands this escalation on as its own
+            Err(Unanswered::Escalated { escalation, .. }) => Self::Undecided(escalation),
+            // reader_door: refusal — as above, with no margin to hand on
+            Err(Unanswered::Unrecorded { .. }) => {
+                Self::Undecided(crate::dihedral_side::unread(CONTACT_ROW_REGULAR, band))
+            }
+        }
+    }
 }
 
 /// **A cone's parallel radius along a spline carrier, over a piece**:
@@ -739,13 +843,13 @@ struct Ruling<T> {
 }
 
 impl<T: Real> Piece<T> {
-    /// A first cut `origin` of the cover, mapped to the carrier by `map`,
-    /// its norms not known regular.
-    pub(crate) fn first(
+    /// A first cut `origin` of the cover, mapped to the carrier by `map`.
+    fn first(
         origin: u32,
         map: ParamMap<T>,
         sine: Bern<T>,
         (up, down): (Vec<Bern<T>>, Vec<Bern<T>>),
+        regular: Regular,
     ) -> Self {
         Self {
             origin,
@@ -755,7 +859,7 @@ impl<T: Real> Piece<T> {
             sine,
             up,
             down,
-            regular: false,
+            regular,
             rulings: Vec::new(),
             parallels: Vec::new(),
         }
@@ -864,13 +968,24 @@ enum End {
     Finish,
 }
 
+/// What a piece read one order down at an end of the edge
+/// ([`end_read`]).
+#[derive(Clone, Copy, Debug)]
+struct EndRead {
+    /// The crossing's.
+    sign: NonzeroSign,
+    /// The order the faces close at there; `None` where only a cone's arm
+    /// closes, at its apex, and the faces stay apart.
+    order: Option<CloseOrder>,
+}
+
 /// One piece's reading.
 #[derive(Clone, Copy, Debug)]
 enum PieceRead {
     Crossing(NonzeroSign),
     /// A crossing read one order down at an end of the edge
     /// ([`end_read`]).
-    Closing(NonzeroSign, End),
+    Closing(End, EndRead),
     Touching,
     Undecided(Indeterminate),
 }
@@ -879,7 +994,7 @@ impl PieceRead {
     /// The crossing's sign, read whole or one order down.
     fn crossing(self) -> Option<NonzeroSign> {
         match self {
-            Self::Crossing(sign) | Self::Closing(sign, ..) => Some(sign),
+            Self::Crossing(sign) | Self::Closing(_, EndRead { sign, .. }) => Some(sign),
             Self::Touching | Self::Undecided(_) => None,
         }
     }
@@ -896,26 +1011,24 @@ impl PieceRead {
 }
 
 /// A piece's `√(Π up / Π down)` bounded from below (`least`) and from
-/// above (`most`), and whether no norm in it vanishes identically
-/// ([`Piece::regular`]).
+/// above (`most`), of a piece none of whose norms vanishes identically
+/// ([`norm_bounds`]).
 #[derive(Clone, Copy, Debug)]
 struct Norms<T> {
     least: T,
     most: T,
-    regular: bool,
 }
 
 impl<T: Decide> Norms<T> {
     /// The magnitude, bounded from above, of a form of coefficients at
     /// most `bound` over these norms. A form whose coefficients are all
-    /// exactly zero ([`exactly_zero`]) vanishes identically, so where no
-    /// norm does ([`Piece::regular`]) the magnitude is zero at every point
-    /// but the isolated ones where a norm vanishes, whatever `most` reads:
-    /// it is unbounded beside a collapsed side's vertex, where the chart's
-    /// normal vanishes. Where a norm may vanish identically the magnitude
-    /// is `0/0`, which nothing concedes.
+    /// exactly zero ([`exactly_zero`]) vanishes identically, and no norm
+    /// does, so its magnitude is zero at every point but the isolated ones
+    /// where a norm vanishes, whatever `most` reads: it is unbounded
+    /// beside a collapsed side's vertex, where the chart's normal
+    /// vanishes.
     fn magnitude(self, bound: T) -> T {
-        if self.regular && exactly_zero(bound) {
+        if exactly_zero(bound) {
             T::zero()
         } else {
             bound * self.most
@@ -930,8 +1043,17 @@ fn exactly_zero<T: Decide>(x: T) -> bool {
     x.same_structure(T::zero())
 }
 
-/// The norms of `p` ([`Norms`]).
-fn norm_bounds<T: Decide>(p: &Piece<T>) -> Norms<T> {
+/// **The norms of `p`** ([`Norms`]), which every reading of its sine is
+/// over: the one door to them, so a piece whose directions are not decided
+/// there ([`Regular`]) reads no touch, no crossing and no end.
+///
+/// # Errors
+///
+/// The escalation [`Regular::decide`] left.
+fn norm_bounds<T: Decide>(p: &Piece<T>) -> Result<Norms<T>, Indeterminate> {
+    if let Regular::Undecided(cause) = p.regular {
+        return Err(cause);
+    }
     let zero = T::zero();
     let product = |f: &[Bern<T>]| {
         f.iter().fold((T::one(), T::one()), |(lo, hi), b| {
@@ -941,11 +1063,10 @@ fn norm_bounds<T: Decide>(p: &Piece<T>) -> Norms<T> {
     };
     let (ulo, uhi) = product(&p.up);
     let (dlo, dhi) = product(&p.down);
-    Norms {
+    Ok(Norms {
         least: (ulo / dhi).sqrt(),
         most: (uhi / dlo).sqrt(),
-        regular: p.regular,
-    }
+    })
 }
 
 /// A form's bounds over a piece whose norms are `norms`: from below where
@@ -961,8 +1082,12 @@ fn form_bounds<T: Decide>(form: &Bern<T>, norms: Norms<T>) -> (T, T, T) {
 }
 
 /// A piece's sine bounded as [`form_bounds`] bounds it.
-fn sine_bounds<T: Decide>(p: &Piece<T>) -> (T, T, T) {
-    form_bounds(&p.sine, norm_bounds(p))
+///
+/// # Errors
+///
+/// [`norm_bounds`]'s.
+fn sine_bounds<T: Decide>(p: &Piece<T>) -> Result<(T, T, T), Indeterminate> {
+    norm_bounds(p).map(|norms| form_bounds(&p.sine, norms))
 }
 
 /// **The arm a factor's crossing is decided over**: the caller's arm
@@ -1072,7 +1197,7 @@ fn touch<T: Decide>(
 ) -> Result<geom_core::k_stats::Magnitude, Indeterminate> {
     let decided = crate::decide_at_reach(
         CONTACT_TOUCH_ROWS,
-        crate::Levered::first_bound(magnitude),
+        crate::Levered::first_hull_bound(magnitude),
         touching,
         band,
     )?;
@@ -1159,8 +1284,11 @@ fn classify<T: Decide>(
     faces: Option<AlongFaces<'_, T>>,
     band: Band,
 ) -> PieceRead {
+    let norms = match norm_bounds(p) {
+        Ok(norms) => norms,
+        Err(cause) => return PieceRead::Undecided(cause),
+    };
     let factors = factors(p, arms, faces);
-    let norms = norm_bounds(p);
     // A touch decided at the reach rules out a crossing at the crossing's
     // arm, which is no longer than the reach's bound from below: so the
     // touch is asked first, and the crossing's arm read only past it.
@@ -1189,23 +1317,26 @@ fn classify<T: Decide>(
 /// and the quotient by the next order decided off zero
 /// (`"contact_end_order"`), with the crease's sign. Order one, then two.
 /// In Bernstein form the quotient is exact:
-/// `Bᵢⁿ(x) = C(n,i)/C(n−k,i−k)·xᵏ·Bᵢ₋ₖⁿ⁻ᵏ(x)` for `i ≥ k`. `None` where
-/// the lower orders are not conceded or the quotient is not decided by
-/// order two.
+/// `Bᵢⁿ(x) = C(n,i)/C(n−k,i−k)·xᵏ·Bᵢ₋ₖⁿ⁻ᵏ(x)` for `i ≥ k`. Answers the
+/// sign and the order it was read at; `None` where the lower orders are not
+/// conceded or the quotient is not decided by order two.
 fn end_read_factor<T: Decide>(
     f: &Factor<'_, T>,
     conceding: crate::ReachBounds<'_, T>,
     norms: Norms<T>,
     end: End,
     band: Band,
-) -> Option<NonzeroSign> {
+) -> Option<(NonzeroSign, CloseOrder)> {
     let arm = f.crossing.get()?;
     let coefficients: Vec<T> = match end {
         End::Start => f.form.0.clone(),
         End::Finish => f.form.0.iter().rev().copied().collect(),
     };
     let n = coefficients.len() - 1;
-    for order in 1..=2_usize.min(n) {
+    for (order, named) in [(1, CloseOrder::First), (2, CloseOrder::Second)] {
+        if order > n {
+            break;
+        }
         let lower = coefficients[..order]
             .iter()
             .fold(T::zero(), |m, b| m.max(b.abs()));
@@ -1248,8 +1379,8 @@ fn end_read_factor<T: Decide>(
             },
         );
         match read {
-            Ok(Ok(Sign::Positive)) => return Some(NonzeroSign::Positive),
-            Ok(Ok(Sign::Negative)) => return Some(NonzeroSign::Negative),
+            Ok(Ok(Sign::Positive)) => return Some((NonzeroSign::Positive, named)),
+            Ok(Ok(Sign::Negative)) => return Some((NonzeroSign::Negative, named)),
             // Neither sign answered at this order: the next order is read,
             // or the piece stays undecided.
             _ => {}
@@ -1271,8 +1402,8 @@ fn end_read<T: Decide>(
     arms: ContactArms<'_, T>,
     faces: Option<AlongFaces<'_, T>>,
     band: Band,
-) -> Option<NonzeroSign> {
-    let norms = norm_bounds(p);
+) -> Option<EndRead> {
+    let norms = norm_bounds(p).ok()?;
     // The sine's lower orders are conceded at the edge's arms, not the
     // piece's: an arm alone closes no end but a ruling's at its apex, so
     // a face's arm shrinking toward an end concedes nothing the edge's
@@ -1281,24 +1412,30 @@ fn end_read<T: Decide>(
         Some(Some((_, Some(hi)))) => arms.touching.folded(hi),
         _ => arms.touching,
     };
-    let mut sign = None;
+    let (mut sign, mut order) = (None, None);
     for f in &factors(p, arms, faces) {
         let conceding = match f.closes {
             Closes::EitherEnd => edge_touching,
             Closes::Apex(_) => f.touching,
         };
-        let closing = f
+        let one_down = f
             .closes_at(end)
             .then(|| end_read_factor(f, conceding, norms, end, band));
-        let read = closing
-            .flatten()
-            .or_else(|| crossing_sign(core::slice::from_ref(f), norms, band))?;
+        let read = match one_down.flatten() {
+            Some((read, at)) => {
+                if matches!(f.closes, Closes::EitherEnd) {
+                    order = Some(at);
+                }
+                read
+            }
+            None => crossing_sign(core::slice::from_ref(f), norms, band)?,
+        };
         if sign.is_some_and(|s| s != read) {
             return None;
         }
         sign = Some(read);
     }
-    sign
+    sign.map(|sign| EndRead { sign, order })
 }
 
 /// **What a piece's verdict is recorded by**: the margin its crossing is
@@ -1311,7 +1448,9 @@ fn crossing_margin<T: Decide>(
     arms: ContactArms<'_, T>,
     faces: Option<AlongFaces<'_, T>>,
 ) -> T {
-    let norms = norm_bounds(p);
+    let Ok(norms) = norm_bounds(p) else {
+        return T::zero();
+    };
     factors(p, arms, faces)
         .iter()
         .map(|f| {
@@ -1373,10 +1512,14 @@ fn record<T: Decide>(
     band: Band,
 ) {
     // Each decision is the piece's reading again, already taken detached:
-    // recorded here, its outcome is that reading's.
-    let norms = norm_bounds(p);
+    // recorded here, its outcome is that reading's. A piece with no norms
+    // to read over took none: its escalation is on the frame already, from
+    // where its cut was made ([`Regular::decide`]).
+    let Ok(norms) = norm_bounds(p) else {
+        return;
+    };
     match got {
-        PieceRead::Closing(_, end) => {
+        PieceRead::Closing(end, _) => {
             let _recorded = end_read(p, end, arms, faces, band);
         }
         PieceRead::Crossing(sign) => {
@@ -1449,12 +1592,17 @@ pub(crate) fn decide_cover<T: Decide>(
             let closing = ends(&piece).into_iter().flatten().find_map(|end| {
                 geom_core::k_stats::detached(|| end_read(&piece, end, arms, faces, band))
                     .0
-                    .map(|sign| PieceRead::Closing(sign, end))
+                    .map(|read| PieceRead::Closing(end, read))
             });
             got = closing.unwrap_or(got);
         }
         match got {
-            PieceRead::Undecided(_) if piece.depth < DEPTH && spent + queue.len() < READS => {
+            // Halving finds no direction where the cut has none.
+            PieceRead::Undecided(_)
+                if norm_bounds(&piece).is_ok()
+                    && piece.depth < DEPTH
+                    && spent + queue.len() < READS =>
+            {
                 queue.extend(piece.halves());
             }
             got => read.push((piece, got)),
@@ -1464,8 +1612,8 @@ pub(crate) fn decide_cover<T: Decide>(
     // A piece's decisions recorded in the caller's frame (`record`), a
     // touch's by the factor found aside to decide it.
     let take = |p: &Piece<T>, got: PieceRead| {
-        let touched = matches!(got, PieceRead::Touching).then(|| {
-            let norms = norm_bounds(p);
+        let touched = matches!(got, PieceRead::Touching).then(|| -> Option<usize> {
+            let norms = norm_bounds(p).ok()?;
             factors(p, arms, faces).iter().position(|f| {
                 matches!(
                     geom_core::k_stats::detached(|| factor_touch(f, norms, band)).0,
@@ -1534,12 +1682,28 @@ pub(crate) fn decide_cover<T: Decide>(
             Some(k) => Contact::Crossings {
                 at: read[k].0.start(),
             },
-            None => Contact::Crossing(sign),
+            None => {
+                let at = |end: End| {
+                    read.iter().find_map(|(_, got)| match *got {
+                        PieceRead::Closing(e, EndRead { order, .. }) if e == end => order,
+                        _ => None,
+                    })
+                };
+                // A spline row's cover may run against the carrier, so only
+                // a cover between analytic faces names the edge's ends.
+                let closes = faces.map(|_| CreaseCloses {
+                    start: at(End::Start),
+                    end: at(End::Finish),
+                });
+                Contact::Crossing(Crossed { sign, closes })
+            }
         });
     }
     match *verdict {
         PieceRead::Touching => {
-            let touches = read.iter().map(|(p, got)| ((p, *got), sine_bounds(p).2));
+            let touches = read
+                .iter()
+                .filter_map(|(p, got)| Some(((p, *got), sine_bounds(p).ok()?.2)));
             if let Some((p, got)) = closest(touches, Closest::Greatest) {
                 take(p, got);
             }
@@ -1563,6 +1727,15 @@ struct Homogeneous<T> {
     x: BVec<T>,
     q: Bern<T>,
     d: BVec<T>,
+}
+
+impl<T: Real> Homogeneous<T> {
+    /// A spline's row over a stretch of one knot span. `None` past the
+    /// degree a product is exact at.
+    fn of((x, q): (BVec<T>, Bern<T>)) -> Option<Self> {
+        let d = row_derivative(&x, &q)?;
+        Some(Self { x, q, d })
+    }
 }
 
 /// A line's span, whole: `x` its points from `t0` to `t1`, `q = 1`, `d` its
@@ -1616,39 +1789,136 @@ fn conic_piece<T: Decide>(
     (Homogeneous { x, q, d }, ParamMap::HalfAngle(c, tau))
 }
 
-/// One knot span of a spline carrier: its homogeneous row and the map
-/// from its own parameter to the carrier's.
-type SpanPiece<T> = (Homogeneous<T>, ParamMap<T>);
+// ---------------------------------------------------------------------
+// A row's knot spans
+// ---------------------------------------------------------------------
 
-/// **A spline carrier over `(t0, t1)`, one piece per knot span the edge
-/// reaches past the band**: each span's homogeneous point `x` and weight
-/// `q` in Bernstein form, by the blossom
-/// ([`geom_core::spline::pieces::span_row`]) restricted to the edge, and
-/// `d = x′q − xq′`, a positive multiple of the carrier's derivative on
-/// the span (its weight positive), so its tangent along the carrier's
-/// own direction, as a conic's is. A span is read on its own, so a knot
-/// of any multiplicity between two spans is a cut between two pieces and
-/// never crossed by one. `None` where a span's row is not formed or the
-/// span does not run forward; an error where a cut's place is not
-/// decided.
-fn nurbs_pieces<T: Decide>(
-    curve: &geom::NurbsCurve3<T>,
+/// Each nonempty knot span's knot index, the one it starts at, in order.
+fn span_indices<T: Real>(knots: &geom_core::spline::Knots<T>) -> Vec<usize> {
+    let runs: Vec<(T, usize)> = knots.runs().collect();
+    runs[..runs.len() - 1]
+        .iter()
+        .scan(0, |last, &(_, multiplicity)| {
+            *last += multiplicity;
+            Some(*last - 1)
+        })
+        .collect()
+}
+
+/// The knot span starting at knot index `k` of the homogeneous `net`, its
+/// point and weight in Bernstein form, by the blossom
+/// ([`geom_core::spline::pieces::span_row`]).
+fn span_row<T: Decide>(
+    knots: &geom_core::spline::Knots<T>,
+    net: &[[T; 4]],
+    k: usize,
+) -> Option<(BVec<T>, Bern<T>)> {
+    let (p, values) = (knots.degree(), knots.values());
+    let channel = |c: usize| {
+        let active: Vec<T> = net[k - p..=k].iter().map(|q| q[c]).collect();
+        geom_core::spline::pieces::span_row(&active, values, k - p, (values[k], values[k + 1]))
+            .map(Bern)
+    };
+    Some(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))
+}
+
+/// `row`, over a whole knot span, over `(xa, xb)` of it.
+fn row_part<T: Real>((a, w): &(BVec<T>, Bern<T>), (xa, xb): (T, T)) -> (BVec<T>, Bern<T>) {
+    let cut = |b: &Bern<T>| b.split_at(xb).0.split_at(xa / xb).1;
+    (a.clone().map(|c| cut(&c)), cut(w))
+}
+
+/// The numerator of a homogeneous row's derivative over its weight
+/// squared.
+fn row_derivative<T: Real>(a: &BVec<T>, w: &Bern<T>) -> Option<BVec<T>> {
+    Some(bvec_minus(
+        &bvec_times(&a.clone().map(|c| c.derivative()), w)?,
+        &bvec_times(a, &w.derivative())?,
+    ))
+}
+
+/// **How long the row runs from `u0` to `u1` over each knot span, from
+/// above** and signed by the way it runs: the part of the span between them
+/// times the row's greatest speed on it. `breaks` are the row's knots and
+/// `speeds` its speeds on the spans between them ([`RowSpans`]). A
+/// span the two do not reach into reads zero.
+fn runs_over<T: Real>(breaks: &[T], speeds: &[T], (u0, u1): (T, T)) -> Vec<T> {
+    breaks
+        .windows(2)
+        .zip(speeds)
+        .map(|(b, &speed)| {
+            let within = |u: T| u.max(b[0]).min(b[1]);
+            (within(u1) - within(u0)) * speed
+        })
+        .collect()
+}
+
+/// **The knot spans the edge `[ua, ub]` is read over**, first and last, and
+/// where in each of those two it is read from and to, as fractions of the
+/// span (`0` and `1` at its knots). Two lengths along the row place it: a
+/// span is left out where the edge runs within the band from its own end to
+/// the span's far knot, and is read from its near knot where what of it lies
+/// outside the edge is within the band. Both are bounds from above
+/// ([`runs_over`]), so nothing longer than the band is left out or added.
+///
+/// # Errors
+///
+/// A length in band ([`CONTACT_ROW_SPAN`]), which a bound far above its
+/// length can be; and an edge every span of which is left out.
+fn spans_within<T: Decide>(
+    breaks: &[T],
+    speeds: &[T],
     (ua, ub): (T, T),
     band: Band,
-) -> Result<Option<Vec<SpanPiece<T>>>, Indeterminate> {
-    let knots = curve.knot_values();
-    if crate::dihedral::decide(CONTACT_ROW_SPAN, Margin::of(ub - ua), band)? != Sign::Positive {
-        return Ok(None);
+) -> Result<[(usize, T); 2], Indeterminate> {
+    use geom_core::Sign;
+    let past = |x: T| {
+        crate::dihedral::decide(CONTACT_ROW_SPAN, Margin::of(x), band)
+            .map(|sign| sign == Sign::Positive)
+    };
+    let inside = runs_over(breaks, speeds, (ua, ub));
+    // The first span, in `order`, that the edge runs past the band to.
+    let reached = |order: &mut dyn Iterator<Item = usize>| {
+        let mut run = T::zero();
+        for j in order {
+            run = run + inside[j];
+            if past(run)? {
+                return Ok(j);
+            }
+        }
+        Err(crate::dihedral_side::unread(CONTACT_ROW_SPAN, band))
+    };
+    let first = reached(&mut (0..inside.len()))?;
+    let last = reached(&mut (0..inside.len()).rev())?;
+    if first > last {
+        return Err(crate::dihedral_side::unread(CONTACT_ROW_SPAN, band));
     }
-    let spans = entered_spans(knots, (ua, ub), band)?;
-    let net = homogeneous_net(curve);
-    Ok(spans
-        .into_iter()
-        .map(|span| {
-            let h = nurbs_span(curve, &net, span.last, span.part)?;
-            Some((h, ParamMap::Affine(span.from, span.to)))
-        })
-        .collect())
+    // How much of span `j`, a parameter, lies outside the edge before `ua`
+    // and after `ub`.
+    let before = |j: usize| (ua - breaks[j]).max(T::zero());
+    let after = |j: usize| (breaks[j + 1] - ub).max(T::zero());
+    let fraction = |j: usize, x: T| x / (breaks[j + 1] - breaks[j]);
+    let start = if past(before(first) * speeds[first])? {
+        fraction(first, before(first))
+    } else {
+        T::zero()
+    };
+    let end = if past(after(last) * speeds[last])? {
+        fraction(last, ub - breaks[last])
+    } else {
+        T::one()
+    };
+    Ok([(first, start), (last, end)])
+}
+
+/// **A row's nonempty knot spans, each with the row's greatest speed on
+/// it**, in metres per unit of its parameter: the one place an edge along
+/// a spline carrier, or along a row of a spline chart, is told which of
+/// them it runs over.
+struct RowSpans<T> {
+    breaks: Vec<T>,
+    last: Vec<usize>,
+    speeds: Vec<T>,
 }
 
 /// A knot span an edge enters: its place among the row's nonempty spans
@@ -1663,57 +1933,95 @@ struct EnteredSpan<T> {
     to: T,
 }
 
-/// `b`, a form over a whole knot span, over `(xa, xb)` of it.
-fn over_part<T: Real>(b: &Bern<T>, (xa, xb): (T, T)) -> Bern<T> {
-    b.split_at(xb).0.split_at(xa / xb).1
+impl<T: Decide> RowSpans<T> {
+    /// The spans of `row` ([`geom::NurbsCurve3::span_speed_upper_bounds`]).
+    /// `None` where its degree is past that bound's.
+    fn of(row: &geom::NurbsCurve3<T>) -> Option<Self> {
+        let knots = row.knot_values();
+        let speeds = row.span_speed_upper_bounds()?;
+        Some(Self {
+            breaks: knots.breakpoints().collect(),
+            last: span_indices(knots),
+            speeds: speeds.into_iter().map(|(_, speed)| speed).collect(),
+        })
+    }
+
+    /// How long the row runs from `u0` to `u1`, from above and signed by
+    /// the way it runs ([`runs_over`]).
+    fn length(&self, ends: (T, T)) -> T {
+        runs_over(&self.breaks, &self.speeds, ends)
+            .into_iter()
+            .fold(T::zero(), |sum, x| sum + x)
+    }
+
+    /// The spans the edge `(ua, ub)` is read over ([`spans_within`]), in
+    /// order.
+    ///
+    /// # Errors
+    ///
+    /// [`spans_within`]'s.
+    fn entered(&self, (ua, ub): (T, T), band: Band) -> Result<Vec<EnteredSpan<T>>, Indeterminate> {
+        let [(first, start), (last, end)] =
+            spans_within(&self.breaks, &self.speeds, (ua, ub), band)?;
+        Ok((first..=last)
+            .map(|index| {
+                let (b0, b1) = (self.breaks[index], self.breaks[index + 1]);
+                let xa = if index == first { start } else { T::zero() };
+                let xb = if index == last { end } else { T::one() };
+                EnteredSpan {
+                    index,
+                    last: self.last[index],
+                    part: (xa, xb),
+                    from: b0 + (b1 - b0) * xa,
+                    to: b0 + (b1 - b0) * xb,
+                }
+            })
+            .collect())
+    }
 }
 
-/// **The knot spans of a row the edge `(ua, ub)` enters past the band**,
-/// in the row's parameter ([`CONTACT_ROW_SPAN`]), in order, each on its
-/// own, so a knot between two of them is a cut and crossed by neither. A
-/// span the edge enters only within the band of its far knot is left to
-/// its neighbour, whose polynomial is read from the edge's end itself,
-/// that sliver included: over the sliver it is the neighbour's
-/// polynomial that is read, not the span's own.
-///
-/// # Errors
-///
-/// Where a knot's place against the edge's ends lands in the band.
-fn entered_spans<T: Decide>(
-    knots: &geom_core::spline::Knots<T>,
-    (ua, ub): (T, T),
+/// One knot span of a spline carrier: its homogeneous row and the map
+/// from its own parameter to the carrier's.
+type SpanPiece<T> = (Homogeneous<T>, ParamMap<T>);
+
+/// **A spline carrier over `(t0, t1)`, one piece per knot span the edge
+/// runs over** ([`RowSpans::entered`], the rule a row of a chart is read
+/// by): each span's homogeneous point `x` and weight `q` in Bernstein
+/// form restricted to the edge, and `d = x′q − xq′`, a positive multiple
+/// of the carrier's derivative on the span (its weight positive), so its
+/// tangent along the carrier's own direction, as a conic's is. A span is
+/// read on its own, so a knot of any multiplicity between two spans is a
+/// cut between two pieces and never crossed by one. `None` where a span's
+/// row or its speed is not formed; an error where the edge is not decided to
+/// run past the band along the carrier, or a cut's place is not.
+fn nurbs_pieces<T: Decide>(
+    curve: &geom::NurbsCurve3<T>,
+    edge: (T, T),
     band: Band,
-) -> Result<Vec<EnteredSpan<T>>, Indeterminate> {
-    let place = |x: T| crate::dihedral::decide(CONTACT_ROW_SPAN, Margin::of(x), band);
-    let breaks: Vec<(T, usize)> = knots.runs().collect();
-    let mut last = 0_usize;
-    let mut spans = Vec::new();
-    for (index, w) in breaks.windows(2).enumerate() {
-        last += w[0].1;
-        let ((b0, _), (b1, _)) = (w[0], w[1]);
-        if place(b1 - ua)? != Sign::Positive || place(ub - b0)? != Sign::Positive {
-            continue;
-        }
-        let span = b1 - b0;
-        let xa = if place(ua - b0)? == Sign::Negative {
-            T::zero()
-        } else {
-            (ua - b0) / span
-        };
-        let xb = if place(b1 - ub)? == Sign::Negative {
-            T::one()
-        } else {
-            (ub - b0) / span
-        };
-        spans.push(EnteredSpan {
-            index,
-            last: last - 1,
-            part: (xa, xb),
-            from: b0 + span * xa,
-            to: b0 + span * xb,
-        });
-    }
-    Ok(spans)
+) -> Result<Option<Vec<SpanPiece<T>>>, Indeterminate> {
+    let Some(rows) = nurbs_rows(curve) else {
+        return Ok(None);
+    };
+    let Some(spans) = RowSpans::of(curve) else {
+        return Ok(None);
+    };
+    Ok(spans
+        .entered(edge, band)?
+        .into_iter()
+        .map(|span| {
+            let h = Homogeneous::of(row_part(&rows[span.index], span.part))?;
+            Some((h, ParamMap::Affine(span.from, span.to)))
+        })
+        .collect())
+}
+
+/// Each knot span of a spline carrier whole, its homogeneous row.
+fn nurbs_rows<T: Decide>(curve: &geom::NurbsCurve3<T>) -> Option<Vec<(BVec<T>, Bern<T>)>> {
+    let (knots, net) = (curve.knot_values(), homogeneous_net(curve));
+    span_indices(knots)
+        .into_iter()
+        .map(|k| span_row(knots, &net, k))
+        .collect()
 }
 
 /// A spline carrier's control net as homogeneous points `(w·P, w)`.
@@ -1726,41 +2034,12 @@ fn homogeneous_net<T: Real>(curve: &geom::NurbsCurve3<T>) -> Vec<[T; 4]> {
         .collect()
 }
 
-/// The knot span ending at knot index `k + 1` of `curve` (homogeneous
-/// net `net`), restricted to `part` of it, as [`nurbs_pieces`] reads
-/// it. `None` where a row or product is not formed.
-fn nurbs_span<T: Decide>(
-    curve: &geom::NurbsCurve3<T>,
-    net: &[[T; 4]],
-    k: usize,
-    part: (T, T),
-) -> Option<Homogeneous<T>> {
-    let knots = curve.knot_values();
-    let (p, values) = (knots.degree(), knots.values());
-    let channel = |c: usize| {
-        let active: Vec<T> = net[k - p..=k].iter().map(|q| q[c]).collect();
-        geom_core::spline::pieces::span_row(&active, values, k - p, (values[k], values[k + 1]))
-            .map(|row| over_part(&Bern(row), part))
-    };
-    let (x, q) = ([channel(0)?, channel(1)?, channel(2)?], channel(3)?);
-    let d = bvec_minus(
-        &bvec_times(&x.clone().map(|c| c.derivative()), &q)?,
-        &bvec_times(&x, &q.derivative())?,
-    );
-    Some(Homogeneous { x, q, d })
-}
-
 /// Every knot span of a spline carrier whole, one piece each: a hull
 /// over them bounds the carrier's over any part of it.
 fn nurbs_spans_whole<T: Decide>(curve: &geom::NurbsCurve3<T>) -> Option<Vec<Homogeneous<T>>> {
-    let net = homogeneous_net(curve);
-    let mut last = 0_usize;
-    let runs: Vec<(T, usize)> = curve.knot_values().runs().collect();
-    runs.windows(2)
-        .map(|w| {
-            last += w[0].1;
-            nurbs_span(curve, &net, last - 1, (T::zero(), T::one()))
-        })
+    nurbs_rows(curve)?
+        .into_iter()
+        .map(Homogeneous::of)
         .collect()
 }
 
@@ -1981,8 +2260,14 @@ fn gradient_piece<T: Decide>(
     let (g1, g2) = (&a1.gradient, &a2.gradient);
     let formed = || -> Option<Piece<T>> {
         let sine = bvec_dot(&bvec_cross(g1, g2)?, &h.d)?;
-        let down = vec![bvec_dot(g1, g1)?, bvec_dot(g2, g2)?, bvec_dot(&h.d, &h.d)?];
-        let mut piece = Piece::first(origin, map, sine, (Vec::new(), down));
+        let run = bvec_dot(&h.d, &h.d)?;
+        let regular = if spline {
+            Regular::decide(&run, &[], &h.q, band)
+        } else {
+            Regular::ByConstruction
+        };
+        let down = vec![bvec_dot(g1, g1)?, bvec_dot(g2, g2)?, run];
+        let mut piece = Piece::first(origin, map, sine, (Vec::new(), down), regular);
         if spline {
             for face in [plus, minus] {
                 if let Surface::Cone { frame, .. } = face {
@@ -1990,10 +2275,6 @@ fn gradient_piece<T: Decide>(
                     piece.parallels.push(Parallel::along(axis, h)?);
                 }
             }
-        } else {
-            // A line's or a conic's derivative vanishes nowhere, and each
-            // face's field ([`Field`]) at a chart's singular points alone.
-            piece.regular = true;
         }
         piece.rulings = [&a1, &a2]
             .into_iter()
@@ -2178,9 +2459,30 @@ impl<T: Decide> Posed<T> {
             .collect()
     }
 
+    /// The control points and weights `(P, w)` of the `v`-start row as the
+    /// chart holds them, along `u`.
+    fn held_row(&self) -> impl Iterator<Item = [T; 4]> {
+        let nv = self.chart.control_counts().1;
+        let row = self.chart.control().iter().step_by(nv);
+        row.zip(self.chart.weights().iter().step_by(nv))
+            .map(|(p, &w)| [p.x, p.y, p.z, w])
+    }
+
+    /// The `v`-start row as a curve.
+    fn row_curve(&self) -> Option<geom::NurbsCurve3<T>> {
+        let nv = self.chart.control_counts().1;
+        geom::NurbsCurve3::new(
+            self.chart.knot_values_u().clone(),
+            self.chart.control().iter().step_by(nv).copied().collect(),
+            self.chart.weights().iter().step_by(nv).copied().collect(),
+        )
+        .ok()
+    }
+
     /// Whether `other`'s `v`-start row is this one's, value for value:
     /// one `u` knot structure, its knots one up to a shift (a reversed
-    /// chart's are negated), one row net and weights. Each value is read
+    /// chart's are negated), one row net and weights, read as held and not
+    /// as products, which an enclosure forms wide. Each value is read
     /// on the value channel ([`geom_core::SpanLocate::same_structure`]),
     /// one point each and the same real: the identity is a premise of the
     /// reading, which a dual or a symbolic build reads as its base does
@@ -2197,10 +2499,9 @@ impl<T: Decide> Posed<T> {
                 .zip(b.values())
                 .all(|(&x, &y)| same(x - a0, y - b0))
             && self
-                .row(0)
-                .iter()
-                .zip(other.row(0))
-                .all(|(p, q)| p.iter().zip(q).all(|(&x, y)| same(x, y)))
+                .held_row()
+                .zip(other.held_row())
+                .all(|(p, q)| p.into_iter().zip(q).all(|(x, y)| same(x, y)))
     }
 }
 
@@ -2213,50 +2514,6 @@ struct Forms<T> {
     down: Vec<Bern<T>>,
     tangent: Bern<T>,
     normals: Vec<Bern<T>>,
-}
-
-impl<T: Decide> Forms<T> {
-    /// **Whether no norm of the sine vanishes identically on the span**
-    /// ([`Piece::regular`]), decided off zero (`"contact_row_regular"`) in
-    /// metres: how far the row runs over the span, and how far each chart
-    /// leaves it square to it, `|Bn × Dn| / |Bn|`, the greatest
-    /// coefficient of each square standing for it (a square is identically
-    /// zero only where all of its coefficients are), over `weight`² the
-    /// row's own. A chart leaving its row along the row itself, or not at
-    /// all, has no normal there to compare. Asked only where the sine is
-    /// exactly zero at an end of the span, where alone a reading concedes
-    /// anything on it.
-    fn regular(&self, weight: &Bern<T>, band: Band) -> bool {
-        let ends = [self.sine.0.first(), self.sine.0.last()];
-        if !ends.into_iter().flatten().any(|&c| exactly_zero(c)) {
-            return false;
-        }
-        let top = |b: &Bern<T>| b.hull().1;
-        let (run, w) = (top(&self.tangent), top(weight));
-        let least = self
-            .normals
-            .iter()
-            .map(|n| (top(n) / run).sqrt())
-            .fold(run.sqrt(), T::min);
-        // Undecided, the zero is not conceded and the reading goes on
-        // without it: the reader door's question, its one attempt.
-        let read =
-            geom_core::k_stats::read_in_turn(CONTACT_ROW_REGULAR, [least / w.powi(2)], |length| {
-                Ok::<_, core::convert::Infallible>(
-                    crate::dihedral::decide_positive(
-                        CONTACT_ROW_REGULAR,
-                        Margin::of(length).hull_bound(),
-                        band,
-                    )
-                    .map(|_| Sign::Positive)
-                    .map_err(|cause| geom_core::k_stats::Ended {
-                        ending: cause.into(),
-                        report: (),
-                    }),
-                )
-            });
-        matches!(read, Ok(Ok(Sign::Positive)))
-    }
 }
 
 /// **The cover of a row of both faces' spline charts** over the edge's
@@ -2276,8 +2533,9 @@ impl<T: Decide> Forms<T> {
 ///
 /// # Errors
 ///
-/// Where the image's way along the row, or a knot span's place against
-/// the edge's ends, lands in the band.
+/// Where the edge is not decided to run past the band along the row
+/// ([`CONTACT_ROW_WAY`]), or a knot span's place against its ends is in
+/// band ([`CONTACT_ROW_SPAN`]).
 pub(crate) fn net_cover<T: Decide>(
     [(plus, image_plus), (minus, image_minus)]: [(&geom::NurbsSurface<T>, &crate::Pcurve<T>); 2],
     (t0, t1): (T, T),
@@ -2372,7 +2630,17 @@ fn net_pieces<T: Decide>(
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Vec<Piece<T>>, Indeterminate> {
-    let way = crate::dihedral::decide_nonzero("contact_row_way", Margin::of(run.rate()), band)?;
+    let knots = plus.chart.knot_values_u();
+    let unread = || crate::dihedral_side::unread(CONTACT_CROSSING, band);
+    let plus_rows = [plus.row(0), plus.row(1)];
+    let spans = plus
+        .row_curve()
+        .and_then(|row| RowSpans::of(&row))
+        .ok_or_else(|| crate::dihedral_side::unread(CONTACT_ROW_WAY, band))?;
+    // Which way the edge runs along the row, read as the length it runs.
+    let ends = (run.at(t0), run.at(t1));
+    let way =
+        crate::dihedral::decide_nonzero(CONTACT_ROW_WAY, Margin::of(spans.length(ends)), band)?;
     // The sine is read as `(N₊ × N₋)·C′`: the posed charts' normals
     // turned back to the faces' own, and `C′` along the carrier. A plane
     // that is the plus face swaps the order.
@@ -2381,47 +2649,27 @@ fn net_pieces<T: Decide>(
         Partner::Plane { plus: first, .. } => plus.flips != *first,
     };
     let flip = matches!(way, NonzeroSign::Negative) != negated;
-    let (ua, ub) = {
-        let (a, b) = (run.at(t0), run.at(t1));
-        match way {
-            NonzeroSign::Positive => (a, b),
-            NonzeroSign::Negative => (b, a),
-        }
+    let (ua, ub) = match way {
+        NonzeroSign::Positive => ends,
+        NonzeroSign::Negative => (ends.1, ends.0),
     };
-    let knots = plus.chart.knot_values_u();
-    let p = knots.degree();
-    let values = knots.values();
     /// The partner as each span reads it.
     enum Across<T: Real> {
         /// The other chart's two rows.
         Rows([Vec<[T; 4]>; 2]),
         Normal(Vec3<T>, Vec3<T>),
     }
-    let rows = |posed: &Posed<T>| [posed.row(0), posed.row(1)];
-    let plus_rows = rows(plus);
     let across_side = match &partner {
-        Partner::Row(minus) => Across::Rows(rows(minus)),
+        Partner::Row(minus) => Across::Rows([minus.row(0), minus.row(1)]),
         Partner::Plane { normal, origin, .. } => Across::Normal(*normal, *origin),
     };
     let mut pieces = Vec::new();
-    for span in entered_spans(knots, (ua, ub), band)? {
-        let k = span.last;
-        // The span's homogeneous point and weight in Bernstein form, by the
-        // blossom (`geom_core::spline::pieces::span_row`), restricted to
-        // the edge.
-        let read = |net: &[[T; 4]]| -> Result<(BVec<T>, Bern<T>), Indeterminate> {
-            let channel = |c: usize| {
-                let active: Vec<T> = net[k - p..=k].iter().map(|q| q[c]).collect();
-                geom_core::spline::pieces::span_row(
-                    &active,
-                    values,
-                    k - p,
-                    (values[k], values[k + 1]),
-                )
-                .map(|row| over_part(&Bern(row), span.part))
-                .ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))
-            };
-            Ok(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))
+    for span in spans.entered((ua, ub), band)? {
+        // A net row over the edge's part of the span.
+        let read = |net: &[[T; 4]]| {
+            span_row(knots, net, span.last)
+                .map(|row| row_part(&row, span.part))
+                .ok_or_else(unread)
         };
         let ((a0, w0), (a1, w1)) = (read(&plus_rows[0])?, read(&plus_rows[1])?);
         let minus_rows = match &across_side {
@@ -2481,18 +2729,21 @@ fn net_pieces<T: Decide>(
                 },
             })
         };
-        let forms = formed().ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))?;
-        let regular = forms.regular(&w0, band);
-        let Forms { sine, up, down, .. } = forms;
+        let Forms {
+            sine,
+            up,
+            down,
+            tangent,
+            normals,
+        } = formed().ok_or_else(unread)?;
         let sine = if flip { sine.scaled(-T::one()) } else { sine };
-        let mut piece = Piece::first(
+        pieces.push(Piece::first(
             u32::try_from(span.index).unwrap_or(u32::MAX),
             run.map((span.from, span.to)),
             sine,
             (up, down),
-        );
-        piece.regular = regular;
-        pieces.push(piece);
+            Regular::decide(&tangent, &normals, &w0, band),
+        ));
     }
     Ok(pieces)
 }
@@ -2662,8 +2913,7 @@ mod tests {
     }
 
     fn line<T: Decide>(o: [f64; 3], dir: [f64; 3]) -> Curve3<T> {
-        let dir = geom::stated_direction(Vec3::new(dir[0], dir[1], dir[2]));
-        Curve3::line(p(o), dir.fixture_at(T::from_f64))
+        Curve3::line(p(o), geom_core::UnitVec3::squared(v(dir)))
     }
 
     /// The circle of radius `r` about the z axis at height `z`.
@@ -2836,13 +3086,102 @@ mod tests {
             "the bracket [{from}, {to}] holds π/2"
         );
         assert!(
-            matches!(short, Ok(Contact::Crossing(NonzeroSign::Negative))),
+            matches!(
+                short,
+                Ok(Contact::Crossing(Crossed {
+                    sign: NonzeroSign::Negative,
+                    ..
+                }))
+            ),
             "{short:?}"
         );
         let (_, short) = case::<Interval>();
         assert!(
-            matches!(short, Ok(Contact::Crossing(NonzeroSign::Negative))),
+            matches!(
+                short,
+                Ok(Contact::Crossing(Crossed {
+                    sign: NonzeroSign::Negative,
+                    ..
+                }))
+            ),
             "{short:?}"
+        );
+    }
+
+    /// **A factor names the order it closes at.** Over `[0, 1]` the forms
+    /// `x`, `x²` and `x³` close at the start at orders one, two and past
+    /// what is read; each mirrored closes so at the finish, and each
+    /// negated so with the other sign. Red if the order is not the first
+    /// that is decided, on either sign, or either end is read as the other.
+    #[test]
+    fn a_factor_names_the_order_it_closes_at() {
+        let arm = geom_core::Lever::curvature_radius(1.0);
+        let reach = crate::ReachBounds::exact(arm);
+        for (form, order) in [
+            (vec![0.0, 1.0], Some(CloseOrder::First)),
+            (vec![0.0, 0.0, 1.0], Some(CloseOrder::Second)),
+            (vec![0.0, 0.0, 0.0, 1.0], None),
+        ] {
+            let mirrored: Vec<f64> = form.iter().rev().copied().collect();
+            let negated = |form: &[f64]| form.iter().map(|b| -b).collect::<Vec<f64>>();
+            let (above, below) = (NonzeroSign::Positive, NonzeroSign::Negative);
+            for (form, end, other, sign) in [
+                (negated(&form), End::Start, End::Finish, below),
+                (negated(&mirrored), End::Finish, End::Start, below),
+                (form, End::Start, End::Finish, above),
+                (mirrored, End::Finish, End::Start, above),
+            ] {
+                let f = Factor {
+                    form: Bern(form.clone()),
+                    crossing: CrossingArm::Folded(LazyArm::known(arm), None),
+                    touching: reach,
+                    closes: Closes::EitherEnd,
+                };
+                let unit = Norms {
+                    least: 1.0,
+                    most: 1.0,
+                };
+                let read = |end| end_read_factor(&f, reach, unit, end, band());
+                assert_eq!(
+                    read(end),
+                    order.map(|order| (sign, order)),
+                    "{form:?} at {end:?}"
+                );
+                assert_eq!(read(other), None, "{form:?} at {other:?}");
+            }
+        }
+    }
+
+    /// **A cover with no analytic faces names no end**, though its sine
+    /// closes at one: it may run against the edge's carrier, as a spline
+    /// row's can, and its start is then the edge's end. The form `x` read as
+    /// such a cover's one piece is a crossing that says nothing of the ends.
+    /// Red if the ends are named without the faces.
+    #[test]
+    fn a_cover_that_may_run_against_its_edge_names_no_end() {
+        let arm = geom_core::Lever::curvature_radius(1.0);
+        let one = || vec![Bern::constant(1.0)];
+        let piece = Piece::first(
+            0,
+            ParamMap::Affine(1.0, 0.0),
+            Bern(vec![0.0, 1.0]),
+            (one(), one()),
+            Regular::ByConstruction,
+        );
+        let arms = ContactArms {
+            crossing: LazyArm::known(arm),
+            touching: crate::ReachBounds::exact(arm),
+        };
+        let got = decide_cover(vec![piece], arms, None, band());
+        assert!(
+            matches!(
+                got,
+                Ok(Contact::Crossing(Crossed {
+                    sign: NonzeroSign::Positive,
+                    closes: None,
+                }))
+            ),
+            "{got:?}"
         );
     }
 
@@ -3078,6 +3417,131 @@ mod tests {
         assert!(got.is_err(), "leaving along the row: {got:?}");
     }
 
+    /// A wall over `[0, 1]²` whose `v`-start row is an edge: `rows[j]` its
+    /// net row `j` along `u`, weighed `along[i]·across[j]`.
+    fn weighed<T: Decide>(rows: &[&[[f64; 3]]], along: &[f64], across: &[f64]) -> Surface<T> {
+        let net = || (0..along.len()).flat_map(|i| (0..rows.len()).map(move |j| (i, j)));
+        let control = net().map(|(i, j)| p(rows[j][i])).collect();
+        let weights = net().map(|(i, j)| c(along[i] * across[j])).collect();
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(bezier(along.len()), bezier(rows.len()), control, weights)
+                .unwrap(),
+        ))
+    }
+
+    /// The faces' contact along `carrier` over `(0, 1)`, a wall's image of
+    /// it `image`'s, at a reach of one.
+    fn read_images<T: Decide>(
+        faces: [&Surface<T>; 2],
+        carrier: &Curve3<T>,
+        image: impl Fn(&Surface<T>) -> crate::Pcurve<T>,
+    ) -> Option<Result<Contact<T>, Indeterminate>> {
+        let arm = geom_core::test_support::fixture_lever(T::one());
+        let arms = ContactArms {
+            crossing: LazyArm::known(arm),
+            touching: crate::ReachBounds::exact(arm),
+        };
+        let images = faces.map(|f| f.spline_chart().map(|_| image(f)));
+        contact_over(
+            [
+                (faces[0], images[0].as_ref()),
+                (faces[1], images[1].as_ref()),
+            ],
+            carrier,
+            (T::zero(), T::one()),
+            arms,
+            band(),
+        )
+    }
+
+    /// **A row a wall leaves in no direction reads no class, whatever its
+    /// rounding says.** An upright wall whose first two net rows hold the
+    /// same points under unequal weights: the derivative across the row is
+    /// zero in exact arithmetic and about `1e-17` at `f64`, of any
+    /// direction. It stands square on the floor and on a flat wall holding
+    /// its row; straight rows, and arcs posed off the axes, the arc row's
+    /// partner in its plane. The straight one with two weights equal
+    /// along the row and unequal across is the case read a touch and
+    /// certified. The same walls with the doubled row parted read their
+    /// right angle. Red where the norms are divided by with no direction
+    /// decided.
+    #[test]
+    fn a_row_left_only_by_rounding_reads_no_class() {
+        fn cases<T: Decide + Debug>() {
+            let weights = [
+                [0.1, 0.3, 1.0],
+                [0.9, 1.3, 0.35],
+                [0.7, 1.1, 0.6],
+                [1.0, 0.7, 1.0],
+            ];
+            // A step across the row apart: zero, and a tenth of a metre.
+            for (parted, across) in [0.0, 0.1].into_iter().flat_map(|d| weights.map(|w| (d, w))) {
+                let check = |what: &str, got: Option<Result<Contact<T>, Indeterminate>>| {
+                    let read = got.as_ref().and_then(|got| got.as_ref().ok());
+                    let right = if parted > 0.0 {
+                        matches!(read, Some(Contact::Crossing(_)))
+                    } else {
+                        read.is_none()
+                    };
+                    assert!(right, "{}: {what}, {across:?}, {parted}: {got:?}", T::NAME);
+                };
+                let row = |z: f64| [[0.0, 0.1, z], [0.6, 0.9, z]];
+                let flat = [[-0.8, 0.7, 0.0], [-0.2, 1.5, 0.0]];
+                let up = weighed::<T>(&[&row(0.0), &row(parted), &row(1.0)], &[1.0; 2], &across);
+                let lying = weighed(&[&row(0.0), &flat], &[1.0; 2], &[across[0], 1.0]);
+                let carrier = line([0.0, 0.1, 0.0], [0.6, 0.8, 0.0]);
+                let image = |_: &Surface<T>| {
+                    let ends = (T::zero(), T::one());
+                    crate::Pcurve::iso_row(T::zero(), ends, ends)
+                };
+                check(
+                    "on the floor",
+                    read_images([&up, &floor()], &carrier, image),
+                );
+                check("on a wall", read_images([&up, &lying], &carrier, image));
+
+                // An arc of a radian about `a × b` through a point off the
+                // axes, from `a`.
+                let a = Vec3::new(0.36, 0.48, 0.8);
+                let b = Vec3::new(0.8, -0.6, 0.0);
+                let n = a.cross(b);
+                let (reach, w) = (1.0 / 0.5_f64.cos(), 0.5_f64.cos());
+                let ring = |r: f64, z: f64| {
+                    [(0.0_f64, 1.0), (0.5, reach), (1.0, 1.0)].map(|(t, k)| {
+                        let q = a * (r * k * t.cos()) + b * (r * k * t.sin()) + n * z;
+                        [q.x + 0.3, q.y - 0.7, q.z + 0.2]
+                    })
+                };
+                let along = [1.0, w, 1.0];
+                let rows = [ring(1.0, 0.0), ring(1.0, parted), ring(1.0, 1.0)];
+                let up = weighed::<T>(&[&rows[0], &rows[1], &rows[2]], &along, &across);
+                let lying = weighed(&[&rows[0], &ring(2.0, 0.0)], &along, &[across[0], 1.0]);
+                let carrier = Curve3::circle(
+                    p([0.3, -0.7, 0.2]),
+                    v([n.x, n.y, n.z]),
+                    geom_core::Size::fixture(T::one()),
+                    v([a.x, a.y, a.z]),
+                );
+                let rim = |s: &Surface<T>| {
+                    crate::edge_nurbs::pick_arc_rim(&carrier, (T::zero(), T::one()), s, band())
+                        .unwrap()
+                        .expect("the rim is a row of the ring")
+                };
+                let below = plane([0.3, -0.7, 0.2], [n.x, n.y, n.z]);
+                check(
+                    "an arc on its plane",
+                    read_images([&up, &below], &carrier, rim),
+                );
+                check(
+                    "an arc on a wall",
+                    read_images([&up, &lying], &carrier, rim),
+                );
+            }
+        }
+        cases::<f64>();
+        cases::<Interval>();
+    }
+
     /// `wall`'s `v`-start row along `dir` against the floor.
     fn read_slant(wall: &Surface<f64>, dir: [f64; 3]) -> Result<Contact<f64>, Indeterminate> {
         let arm = geom_core::test_support::fixture_lever(1.0);
@@ -3157,16 +3621,17 @@ mod tests {
     /// by span, and no touch.** A quadratic along the `x` axis whose speed
     /// jumps at a double knot. A plane leaning off the floor crosses it on
     /// both spans, the knot a cut. A second floor touches along it, which
-    /// a fit does not prove, and a span of repeated points has no tangent:
+    /// a fit does not prove, and a span between two others that stays at one
+    /// point has no tangent but its rounding's:
     /// both are left to the turn bound.
     /// Red where the spline carrier is not read, where its touch is taken,
     /// and where a span with no tangent reads one.
     #[test]
     fn a_spline_carrier_reads_crossings_and_no_touch() {
         fn cases<T: Decide + Debug>() {
-            let knots = [0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
+            let halved = [0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
             let xs = [0.0, 0.3, 0.6, 0.7, 1.0].map(|x| [x, 0.0, 0.0]);
-            let carrier = spline::<T>(&knots, 2, &xs);
+            let carrier = spline::<T>(&halved, 2, &xs);
             let leaning = plane([0.0; 3], [0.0, 0.6, 0.8]);
             let got = read_spline([&leaning, &floor()], &carrier);
             assert!(
@@ -3176,13 +3641,110 @@ mod tests {
             );
             let got = read_spline([&floor(), &floor()], &carrier);
             assert!(got.is_none(), "{}: a touch: {got:?}", T::NAME);
-            let still = [0.0, 0.3, 0.6, 0.6, 0.6].map(|x| [x, 0.0, 0.0]);
-            let got = read_spline([&leaning, &floor()], &spline::<T>(&knots, 2, &still));
-            assert!(got.is_none(), "{}: a span standing still: {got:?}", T::NAME);
+            // The middle span's points one point, its weights not: its
+            // derivative is rounding.
+            let still = [0.0, 0.3, 0.7, 0.7, 0.7, 0.8, 1.0].map(|x| p([x, 0.0, 0.0]));
+            let third = [0.0, 0.0, 0.0, 0.3, 0.3, 0.6, 0.6, 1.0, 1.0, 1.0];
+            for middle in [0.3, 0.9, 1.1] {
+                let weights = [1.0, 1.0, 0.1, middle, 0.7, 1.0, 1.0].map(c);
+                let curve = geom::NurbsCurve3::new(
+                    knots(third.to_vec(), 2),
+                    still.to_vec(),
+                    weights.to_vec(),
+                );
+                let carrier = Curve3::Nurbs(std::sync::Arc::new(curve.unwrap()));
+                let got = read_spline([&leaning, &floor()], &carrier);
+                assert!(got.is_none(), "{}: a span standing still: {got:?}", T::NAME);
+            }
         }
         cases::<f64>();
         cases::<Interval>();
         cases::<geom_core::Dual64>();
+    }
+
+    /// A torus and the plane tangent to it at its saddle `(1, 0, 0)`, which
+    /// meet in a figure eight through it.
+    fn eight<T: Decide>() -> [Surface<T>; 2] {
+        [
+            torus([0.0; 3], 2.0, 1.0),
+            plane([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+        ]
+    }
+
+    /// The figure eight's branch through the saddle at `y`.
+    fn on_eight(y: f64) -> [f64; 3] {
+        let rho = (1.0 + y * y).sqrt();
+        [1.0, y, y * ((3.0 - rho) / (1.0 + rho)).sqrt()]
+    }
+
+    /// **A crease along a spline carrier names the end its faces close
+    /// at**, whichever way the carrier runs: a torus and its tangent plane
+    /// along their figure eight, from the saddle out and back to it. Red
+    /// where a spline carrier's cover names no end, or names the cover's
+    /// for the edge's.
+    #[test]
+    fn a_crease_along_a_spline_carrier_names_its_closing_end() {
+        fn cases<T: Decide + Debug>() {
+            let [ring, flat] = eight::<T>();
+            let count = 256_u32;
+            let at = |k: u32| f64::from(k) / f64::from(count);
+            let knots: Vec<f64> = [0.0]
+                .into_iter()
+                .chain((0..=count).map(at))
+                .chain([1.0])
+                .collect();
+            for back in [false, true] {
+                let mut points: Vec<_> = (0..=count).map(|k| on_eight(0.5 * at(k))).collect();
+                let first = Some(CloseOrder::First);
+                let (start, end) = if back { (None, first) } else { (first, None) };
+                if back {
+                    points.reverse();
+                }
+                let got = read_spline([&ring, &flat], &spline::<T>(&knots, 1, &points));
+                assert!(
+                    matches!(
+                        got,
+                        Some(Ok(Contact::Crossing(Crossed { closes: Some(closes), .. })))
+                            if closes.start == start && closes.end == end
+                    ),
+                    "{}: back {back}: {got:?}",
+                    T::NAME
+                );
+            }
+        }
+        cases::<f64>();
+        cases::<Interval>();
+    }
+
+    /// **A spline carrier's knot span is read however short it is in the
+    /// parameter**: two chords of the figure eight, one each side of the
+    /// saddle, where the sine changes sign. The knot between them at a
+    /// half, and at half the band from either end of the parameter, half a
+    /// metre of the edge in space each time: no one crossing. Red where a
+    /// span's place is read off the parameter.
+    #[test]
+    fn a_spline_carriers_span_short_in_the_parameter_is_read() {
+        fn cases<T: Decide + Debug>() {
+            let [ring, flat] = eight::<T>();
+            let chords = [-0.5, 0.0, 0.5].map(on_eight);
+            let short = 0.5 * band().zero();
+            for knot in [0.5, short, 1.0 - short] {
+                let carrier = spline::<T>(&[0.0, 0.0, knot, 1.0, 1.0], 1, &chords);
+                let got = read_spline([&ring, &flat], &carrier);
+                assert!(
+                    matches!(
+                        got,
+                        Some(Ok(
+                            Contact::Mixed { sign: true, .. } | Contact::Crossings { .. }
+                        ))
+                    ),
+                    "{}: knot {knot:e}: {got:?}",
+                    T::NAME
+                );
+            }
+        }
+        cases::<f64>();
+        cases::<Interval>();
     }
 
     /// **A cone along a spline carrier levers each piece at its own
@@ -3280,80 +3842,180 @@ mod tests {
         );
     }
 
-    /// **A piece's margins are asked of the symbolic tier only where
-    /// their numbers do not decide.** A cylinder meets two planes along one
-    /// ruling, its tangent plane and one that crosses it. With the radius a
-    /// point, or for the crease a box, the numbers decide and nothing is
-    /// proven, each margin kept as a bound the contradiction instrument
-    /// counts and does not walk; with the radius a box the touch's numbers
-    /// straddle, and the tier proves it. The first is red where a margin
-    /// of the cover is decided as a value, the second where a bound its
-    /// number leaves undecided is not asked.
-    #[test]
-    fn a_pieces_margins_ask_the_tier_only_where_their_numbers_do_not_decide() {
-        use geom_core::sym::{contradiction, revalue, with_session};
-        type S = geom_core::Sym<Interval>;
+    /// `f` in a symbolic session holding one parameter, 1 give or take
+    /// `width`.
+    fn over_one<R>(width: f64, f: impl FnOnce(geom_core::Sym<Interval>) -> R) -> R {
         let budget = geom_core::SymBudget {
             max_terms: 4096,
             max_degree: 128,
         };
-        // Whether each margin of the cover's touches and crossings was
-        // proven, and what the instrument left unasked.
-        let run = |width: f64, touch: bool| {
-            let ((proven, bounds), _) = with_session(budget, || {
-                let r = S::param_over(
-                    geom_core::ParamSymbol::new(1),
-                    Interval::from_bounds(1.0 - width, 1.0 + width),
-                    1.0 - width,
-                    1.0 + width,
-                );
-                let (x, y) = (r * c(0.6), r * c(0.8));
-                let at = Point3::new(x, y, S::zero());
-                let ruling = Curve3::line(at, geom_core::UnitVec3::squared(v([0.0, 0.0, 1.0])));
+        let (lo, hi) = (1.0 - width, 1.0 + width);
+        let run = || {
+            let symbol = geom_core::ParamSymbol::new(1);
+            f(geom_core::Sym::param_over(
+                symbol,
+                Interval::from_bounds(lo, hi),
+                lo,
+                hi,
+            ))
+        };
+        geom_core::sym::with_session(budget, run).0
+    }
+
+    /// **A touch is asked of the identity test only where nothing cheaper
+    /// decides it.** A cylinder meets its tangent plane along a ruling, its
+    /// radius a parameter's square. At a point its numbers read the touch;
+    /// over a narrow box they straddle and the expression's first-order
+    /// enclosure reads it; over a wide one that straddles too and the test
+    /// proves it.
+    /// Red at the first two where the margin is decided as a value, and at
+    /// the last where an undecided bound is not asked.
+    #[test]
+    fn a_touch_asks_for_a_proof_only_where_nothing_cheaper_decides() {
+        for (width, proven) in [(0.0, false), (1e-6, false), (1e-2, true)] {
+            over_one(width, |root| {
+                let r = root * root;
+                let at = Point3::new(r * c(0.6), r * c(0.8), c(0.0));
                 let cylinder = Surface::Cylinder {
                     frame: frame([0.0; 3], [0.0, 0.0, 1.0]),
                     radius: geom::Radius::fixture(r, Tol::witness()),
                 };
-                let normal = if touch {
-                    [0.6, 0.8, 0.0]
-                } else {
-                    [1.0, 0.0, 0.0]
+                let tangent = Surface::Plane {
+                    frame: geom::Frame::new(at, v([0.6, 0.8, 0.0]), v([0.0, 0.0, 1.0])),
                 };
-                let other = Surface::Plane {
-                    frame: geom::Frame::new(at, v(normal), v([0.0, 0.0, 1.0])),
-                };
-                let (got, decisions) =
-                    revalue::record(|| read([&other, &cylinder], &ruling, (0.0, 1.0)));
-                let read_right = if touch {
-                    touching(&got)
-                } else {
-                    crossing(&got)
-                };
-                assert!(read_right, "{width}, {touch}: {got:?}");
-                let cover: Vec<_> = decisions
-                    .iter()
-                    .filter(|d| [CONTACT_TOUCH, CONTACT_CROSSING].contains(&d.predicate))
-                    .cloned()
-                    .collect();
-                assert!(
-                    !cover.is_empty(),
-                    "{width}, {touch}: the cover decided nothing"
-                );
-                assert!(cover.iter().all(|d| d.bound), "{width}, {touch}: a value's");
-                let report = contradiction::check(&cover).unwrap();
-                assert_eq!(report.checked, 0, "{width}, {touch}: {report:?}");
-                (cover.iter().any(|d| d.proven), report.bounds)
+                let ruling = Curve3::line(at, geom_core::UnitVec3::squared(v([0.0, 0.0, 1.0])));
+                let (got, decisions) = geom_core::sym::revalue::record(|| {
+                    read([&tangent, &cylinder], &ruling, (0.0, 1.0))
+                });
+                assert!(touching(&got), "{width}: {got:?}");
+                let any = decisions.iter().any(|d| d.proven);
+                assert_eq!(any, proven, "{width}: a proof was asked for");
             });
-            (proven, bounds > 0)
-        };
-        assert_eq!(run(0.0, true), (false, false), "a touch its numbers read");
-        assert_eq!(run(0.0, false), (false, true), "a crease its numbers read");
-        assert_eq!(run(1e-3, false), (false, true), "the crease over a box");
-        assert_eq!(
-            run(1e-3, true),
-            (true, false),
-            "a touch only the tier reads"
-        );
+        }
+    }
+
+    /// **Each margin of a cover is decided as what it is**: a bound over
+    /// its piece, or a quantity ([`CONTACT_ROW_REGULAR`], a quotient of two
+    /// bounds from above). Three walls on the floor along the `x` axis, one
+    /// flat, one leaning, one leaning up from the floor at the edge's
+    /// start, the reach's two bounds unequal. The instrument counts the
+    /// definite bounds and walks none. Red where a site changes which door
+    /// it decides through, or is read by none of the three.
+    #[test]
+    fn each_margin_of_a_cover_is_decided_as_what_it_is() {
+        use geom_core::sym::{Asks, contradiction, revalue};
+        type S = geom_core::Sym<Interval>;
+        struct Twice;
+        impl crate::ReadAbove<S> for Twice {
+            fn above(&self) -> Option<Lever<S>> {
+                Some(geom_core::test_support::fixture_lever(c(2.0)))
+            }
+        }
+        over_one(0.0, |_| {
+            let arm = geom_core::test_support::fixture_lever(S::one());
+            let arms = ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::lazy(arm, &Twice),
+            };
+            let row = crate::Pcurve::iso_row(c(0.0), (c(0.0), c(1.0)), (c(0.0), c(1.0)));
+            let x_axis = geom_core::UnitVec3::squared(v([1.0, 0.0, 0.0]));
+            let (_, decisions) = revalue::record(|| {
+                for [from, to] in [[0.0, 0.0], [0.5, 0.5], [0.0, 1.0]] {
+                    let wall = wall_of::<S>(&[&AXIS, &[[0.0, 1.0, from], [1.0, 1.0, to]]]);
+                    let got = contact_over(
+                        [(&wall, Some(&row)), (&floor(), None)],
+                        &Curve3::line(p([0.0; 3]), x_axis),
+                        (c(0.0), c(1.0)),
+                        arms,
+                        band(),
+                    )
+                    .unwrap();
+                    let right = if to == 0.0 {
+                        touching(&got)
+                    } else {
+                        crossing(&got)
+                    };
+                    assert!(right, "{from}, {to}: {got:?}");
+                }
+            });
+            for (name, asks) in [
+                (CONTACT_TOUCH, Asks::HullBound),
+                (CONTACT_CROSSING, Asks::HullBound),
+                (CONTACT_END_ORDER, Asks::HullBound),
+                (CONTACT_ROW_ON_PLANE, Asks::HullBound),
+                (CONTACT_ROW_REGULAR, Asks::Value),
+            ] {
+                let mut of = decisions.iter().filter(|d| d.predicate == name).peekable();
+                assert!(of.peek().is_some(), "{name}: no wall decided it");
+                assert!(of.all(|d| d.asks == asks), "{name}: not {asks:?}");
+            }
+            let bounds: Vec<_> = decisions
+                .into_iter()
+                .filter(|d| d.asks == Asks::HullBound)
+                .collect();
+            let definite = bounds
+                .iter()
+                .filter(|d| matches!(d.sign, Some(Sign::Positive | Sign::Negative)))
+                .count();
+            let report = contradiction::check(&bounds).unwrap();
+            assert_eq!((report.checked, report.hull_bounds), (0, definite));
+        });
+    }
+
+    /// **A cover records its closest call**: two walls over a row of two
+    /// knot spans, one leaning more than the other, decided last at the
+    /// least crossing of the two, and at the greatest touch where both
+    /// leans are within the band. Red where the two ends are swapped.
+    #[test]
+    fn a_cover_records_the_piece_closest_to_the_band() {
+        let within = 0.1 * band().zero();
+        for (lean, name) in [(1.0, CONTACT_CROSSING), (within, CONTACT_TOUCH)] {
+            // The closest call on the first span, and on the second.
+            for lean in [[lean, lean, 0.5 * lean], [0.5 * lean, lean, lean]] {
+                let run = || {
+                    read_strips::<geom_core::Sym<f64>>(
+                        [0.0, 0.5, 1.0],
+                        [off(1.0, [0.0; 3]), off(-1.0, lean)],
+                    )
+                };
+                let budget = geom_core::SymBudget {
+                    max_terms: 4096,
+                    max_degree: 128,
+                };
+                let ((got, decisions), _) =
+                    geom_core::sym::with_session(budget, || geom_core::sym::revalue::record(run));
+                assert!(got.is_ok(), "{name}: {got:?}");
+                let read: Vec<f64> = decisions
+                    .iter()
+                    .filter(|d| d.predicate == name && d.sign != Some(Sign::Negative))
+                    .filter_map(|d| d.value)
+                    .collect();
+                let (least, most) = read
+                    .iter()
+                    .fold((f64::MAX, f64::MIN), |(l, m), &x| (l.min(x), m.max(x)));
+                assert!(least < most, "{name}: the two spans read apart");
+                let closest = if name == CONTACT_TOUCH { most } else { least };
+                assert_eq!(read.last(), Some(&closest), "{name}, {lean:?}: {read:?}");
+            }
+        }
+    }
+
+    /// **A Zero that no proof was asked of is not called a size**: a touch
+    /// whose reach nothing bounds from above is refused with a margin that
+    /// is zero in exact arithmetic and `6e-17` in `f64`. Red where the
+    /// refusal calls it a near-coincidence.
+    #[test]
+    fn a_refused_touch_nobody_proved_may_be_exact() {
+        over_one(0.0, |r| {
+            let arm = geom_core::test_support::fixture_lever(c(1.0));
+            let zero = r * c(0.1) + r * c(0.2) - r * c(0.3);
+            let cause = touch(zero.abs(), crate::ReachBounds::below_only(arm), band()).unwrap_err();
+            let words = cause.to_string();
+            assert!(
+                words.contains("a zero within the tolerance, which may be exact"),
+                "{words}"
+            );
+        });
     }
 
     // -----------------------------------------------------------------
@@ -3383,7 +4045,7 @@ mod tests {
     /// Red where an arc rim's image is no row the reader takes.
     #[test]
     fn an_arc_row_reads_its_crossing_and_its_touch() {
-        fn cases<T: Decide + Debug>(one_net: bool) {
+        fn cases<T: Decide + Debug>() {
             let up = ring::<T>((1.0, 1.0));
             let carrier = circle(0.0, 1.0);
             let span = (T::zero(), T::one());
@@ -3416,26 +4078,22 @@ mod tests {
                 "{}: the floor: {got:?}",
                 T::NAME
             );
-            // A weighted row is formed wide at an enclosure, so two charts'
-            // rows are told one net only on a value scalar.
-            if one_net {
-                let got = class(&ring((2.0, 0.0)));
-                assert!(
-                    got.as_ref().is_some_and(crossing),
-                    "{}: the annulus: {got:?}",
-                    T::NAME
-                );
-                let got = class(&ring((1.0, -1.0)));
-                assert!(
-                    got.as_ref().is_some_and(touching),
-                    "{}: the wall below: {got:?}",
-                    T::NAME
-                );
-            }
+            let got = class(&ring((2.0, 0.0)));
+            assert!(
+                got.as_ref().is_some_and(crossing),
+                "{}: the annulus: {got:?}",
+                T::NAME
+            );
+            let got = class(&ring((1.0, -1.0)));
+            assert!(
+                got.as_ref().is_some_and(touching),
+                "{}: the wall below: {got:?}",
+                T::NAME
+            );
         }
-        cases::<f64>(true);
-        cases::<Interval>(false);
-        cases::<geom_core::Dual64>(true);
+        cases::<f64>();
+        cases::<Interval>();
+        cases::<geom_core::Dual64>();
     }
 
     /// **An arc rim's sub-arc map is read back as it is stated**
@@ -3470,5 +4128,383 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A row along `x` and an edge on it: its degree, its knots (each inner
+    /// one simple), its control points' `x` and weights, and the row's
+    /// parameters at the edge's two ends.
+    #[derive(Clone, Debug)]
+    struct Row {
+        degree: usize,
+        knots: Vec<f64>,
+        x: Vec<f64>,
+        weights: Vec<f64>,
+        ends: (f64, f64),
+    }
+
+    impl Row {
+        /// A row of degree 1 and equal weights.
+        fn of(knots: &[f64], x: &[f64], ends: (f64, f64)) -> Self {
+            Self {
+                degree: 1,
+                knots: knots.to_vec(),
+                x: x.to_vec(),
+                weights: vec![1.0; x.len()],
+                ends,
+            }
+        }
+
+        /// The wall stepping off the row by `step` at each control point.
+        fn wall<T: Decide>(&self, step: &[[f64; 3]]) -> geom::NurbsSurface<T> {
+            let runs = |knots: &[f64], degree: usize| {
+                let n = knots.len() - 1;
+                let run = |(i, &k): (usize, &f64)| {
+                    let times = if i == 0 || i == n { degree + 1 } else { 1 };
+                    (c(k), core::num::NonZeroUsize::new(times).unwrap())
+                };
+                geom_core::spline::Knots::new(knots.iter().enumerate().map(run).collect(), degree)
+                    .unwrap()
+            };
+            let control = self.x.iter().zip(step);
+            geom::NurbsSurface::new(
+                runs(&self.knots, self.degree),
+                runs(&[0.0, 1.0], 1),
+                control
+                    .flat_map(|(&x, &[dx, dy, dz])| [p([x, 0.0, 0.0]), p([x + dx, dy, dz])])
+                    .collect(),
+                self.weights.iter().flat_map(|&w| [c(w), c(w)]).collect(),
+            )
+            .unwrap()
+        }
+
+        /// The two walls read along the edge, at a reach of one.
+        fn read<T: Decide>(&self, steps: [&[[f64; 3]]; 2]) -> Result<Contact<T>, Indeterminate> {
+            let span = (T::zero(), T::one());
+            let ends = (c(self.ends.0), c(self.ends.1));
+            let image = crate::Pcurve::iso_row(T::zero(), ends, span);
+            let [plus, minus] =
+                steps.map(|step| Surface::Nurbs(std::sync::Arc::new(self.wall::<T>(step))));
+            let arm = geom_core::test_support::fixture_lever(T::one());
+            contact_over(
+                [(&plus, Some(&image)), (&minus, Some(&image))],
+                &line([0.0; 3], [1.0, 0.0, 0.0]),
+                span,
+                ContactArms {
+                    crossing: LazyArm::known(arm),
+                    touching: crate::ReachBounds::exact(arm),
+                },
+                band(),
+            )
+            .expect("one row of both nets")
+        }
+
+        /// The crease between a flat wall and one leaning up from it, read
+        /// along the edge.
+        fn crease<T: Decide>(&self) -> Result<Contact<T>, Indeterminate> {
+            let n = self.x.len();
+            self.read([&vec![[0.0, 1.0, 0.0]; n], &vec![[0.0, -1.0, 0.5]; n]])
+        }
+    }
+
+    /// Two walls over the row `[0,0,0] → [1,0,0] → [2,0,0]` of degree 1 on
+    /// `knots`, read along all of it.
+    fn read_strips<T: Decide>(
+        knots: [f64; 3],
+        steps: [[[f64; 3]; 3]; 2],
+    ) -> Result<Contact<T>, Indeterminate> {
+        let row = Row::of(&knots, &[0.0, 1.0, 2.0], (knots[0], knots[2]));
+        row.read([&steps[0], &steps[1]])
+    }
+
+    /// A step off the row to `y` and up by `z` at each control point.
+    fn off(y: f64, z: [f64; 3]) -> [[f64; 3]; 3] {
+        z.map(|z| [0.0, y, z])
+    }
+
+    /// **A knot span at an end of the edge is read however short it is in
+    /// the parameter**: a metre long in space and ε/2 long in the
+    /// parameter, it holds the turn of a crease whose sine is of one sign
+    /// over the other span, at either end of the edge. Red (one crossing
+    /// over the whole edge) where the span is placed by its parameters.
+    #[test]
+    fn a_short_knot_span_at_an_end_is_read() {
+        fn case<T: Decide + Debug>() {
+            let sliver = 0.5 * band().zero();
+            let flat = off(1.0, [0.0; 3]);
+            for (knots, lean) in [
+                ([0.0, 1.0, 1.0 + sliver], [0.5, 0.5, -0.5]),
+                ([0.0, sliver, 1.0], [-0.5, 0.5, 0.5]),
+            ] {
+                let got = read_strips::<T>(knots, [flat, off(-1.0, lean)]);
+                assert!(
+                    !matches!(got, Ok(Contact::Crossing(_) | Contact::Touching)),
+                    "one class over an edge whose sine turns: {got:?}"
+                );
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **A wall that leans over a span short in the parameter touches
+    /// nothing there**: it leans 45° at the edge's end and lies flat over
+    /// the other span. Red (a touch) where the span is placed by its
+    /// parameters.
+    #[test]
+    fn a_lean_over_a_short_knot_span_is_no_touch() {
+        fn case<T: Decide + Debug>() {
+            let got = read_strips::<T>(
+                [0.0, 0.5 * band().zero(), 1.0],
+                [off(1.0, [0.0; 3]), off(-1.0, [1.0, 0.0, 0.0])],
+            );
+            assert!(!touching(&got), "a touch over a wall leaning 45°: {got:?}");
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **A row on a short parameter domain is read as on a long one**: the
+    /// same crease with every knot scaled to a domain of ε/2, read a
+    /// crossing. Red (undecided) where the way along the row, or a span's
+    /// place, is read off the parameter.
+    #[test]
+    fn a_crease_reads_alike_on_a_domain_of_any_length() {
+        fn case<T: Decide + Debug>() {
+            for scale in [1.0, 0.5 * band().zero(), 1e6] {
+                let got = read_strips::<T>(
+                    [0.0, 0.25 * scale, scale],
+                    [off(1.0, [0.0; 3]), off(-1.0, [0.5; 3])],
+                );
+                assert!(crossing(&got), "{scale}: {got:?}");
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// The one sign `got` crosses at.
+    fn way<T: Decide>(got: &Result<Contact<T>, Indeterminate>) -> Option<NonzeroSign> {
+        match got {
+            Ok(Contact::Crossing(k)) => Some(k.sign),
+            _ => None,
+        }
+    }
+
+    /// **What is left out at an end is measured on its own spans**, not at
+    /// the speed of the span it is left out before: an edge that ends ε/2
+    /// past a knot, and one whose end span is ε/2 long, beside a span four
+    /// times as fast, or a parameter of 2ε long, each read their crossing.
+    /// Red (undecided) where the edge's end is placed against the first span
+    /// read as a signed difference.
+    #[test]
+    fn an_end_left_out_beside_a_fast_span_is_read() {
+        fn case<T: Decide + Debug>() {
+            let e = band().zero();
+            let knots = [0.0, 1.0, 2.0];
+            for row in [
+                Row::of(&knots, &[0.0, 1.0, 5.0], (1.0 - 0.5 * e, 2.0)),
+                Row::of(&knots, &[0.0, 4.0, 5.0], (0.0, 1.0 + 0.5 * e)),
+                Row::of(&[0.0, 0.5 * e, 1.0], &[0.0, 0.5 * e, 4.0], (0.0, 1.0)),
+                Row::of(&[0.0, 2.0 * e, 1.0], &[0.0, 0.5 * e, 1.0], (0.0, 1.0)),
+            ] {
+                let got = row.crease::<T>();
+                assert_eq!(way(&got), Some(NonzeroSign::Positive), "{row:?}: {got:?}");
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **The way along the row is the length the edge runs, signed**: an
+    /// edge against the row reads the sine the other way; one that starts on
+    /// a span ε/2 long is read; and one ε/2 long is not, in the middle of a
+    /// long span or on a slow span beside one it does not reach, however
+    /// fast.
+    #[test]
+    fn the_way_is_the_length_the_edge_runs() {
+        fn case<T: Decide + Debug>() {
+            let e = band().zero();
+            let knots = [0.0, 1.0, 2.0];
+            let even = |ends| Row::of(&knots, &[0.0, 1.0, 2.0], ends).crease::<T>();
+            assert_eq!(way(&even((0.0, 2.0))), Some(NonzeroSign::Positive));
+            assert_eq!(way(&even((2.0, 0.0))), Some(NonzeroSign::Negative));
+            let slow = Row::of(&knots, &[0.0, 0.5 * e, 1.0], (0.0, 2.0)).crease::<T>();
+            assert_eq!(way(&slow), Some(NonzeroSign::Positive), "{slow:?}");
+            for (x, ends) in [
+                ([0.0, 1.0, 2.0], (0.5, 0.5 + 0.5 * e)),
+                ([0.0, 0.5 * e, 1e3], (0.0, 1.0)),
+            ] {
+                let cause = Row::of(&knots, &x, ends)
+                    .crease::<T>()
+                    .expect_err("an edge within the band along the row");
+                assert_eq!(cause.predicate, Some(CONTACT_ROW_WAY), "{x:?}: {cause:?}");
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// A row of degree one to three and up to four spans, weighted half the
+    /// time, its steps along `x` and its spans anywhere from a twentieth of
+    /// the band to a metre, with an edge on it, either way along, whose ends
+    /// lie at or near its knots or anywhere.
+    fn drawn(rng: &mut test_utils::fuzz::Rng) -> Row {
+        let e = band().zero();
+        let size = |rng: &mut test_utils::fuzz::Rng| match rng.below(3) {
+            0 => rng.log_uniform(0.05 * e, 20.0 * e),
+            _ => rng.log_uniform(1e-2, 1.0),
+        };
+        let climb = |rng: &mut test_utils::fuzz::Rng, steps: usize| {
+            let mut at = vec![0.0];
+            for _ in 0..steps {
+                at.push(at[at.len() - 1] + size(rng));
+            }
+            at
+        };
+        let (degree, spans) = (1 + rng.below(3), 1 + rng.below(4));
+        let knots = climb(rng, spans);
+        let x = climb(rng, spans + degree - 1);
+        let weighted = rng.below(2) == 0;
+        let weights = x
+            .iter()
+            .map(|_| {
+                if weighted {
+                    rng.log_uniform(0.3, 3.0)
+                } else {
+                    1.0
+                }
+            })
+            .collect();
+        let end = |rng: &mut test_utils::fuzz::Rng| {
+            let (knot, to) = (knots[rng.below(spans + 1)], knots[spans]);
+            let near = rng.log_uniform(0.1 * e, 30.0 * e);
+            [knot, knot - near, knot + near, rng.range(0.0, to)][rng.below(4)].clamp(0.0, to)
+        };
+        let ends = (end(rng), end(rng));
+        Row {
+            degree,
+            knots,
+            x,
+            weights,
+            ends,
+        }
+    }
+
+    /// **The length read between two places on a row is no less than the
+    /// row's own**, span by span, and signed by the way between them. The
+    /// row climbs along `x`, so its length is the difference of its ends'.
+    /// Red where the row's weights are left out of its speed.
+    #[test]
+    fn a_rows_stretch_is_no_shorter_than_the_row() {
+        let mut rng = test_utils::fuzz::start("contact_row_stretch");
+        for _ in 0..test_utils::fuzz::scaled(500) {
+            let row = drawn(&mut rng);
+            let wall = row.wall::<f64>(&vec![[0.0, 1.0, 0.0]; row.x.len()]);
+            let posed = Posed {
+                chart: wall.clone(),
+                flips: false,
+            };
+            let spans = RowSpans::of(&posed.row_curve().unwrap()).unwrap();
+            let runs = runs_over(&row.knots, &spans.speeds, row.ends);
+            assert_eq!(runs.len(), row.knots.len() - 1);
+            let way = (row.ends.1 - row.ends.0).signum();
+            for (k, run) in row.knots.windows(2).zip(runs) {
+                let x = |u: f64| wall.eval(u.clamp(k[0], k[1]), 0.0).x;
+                let own = x(row.ends.1) - x(row.ends.0);
+                assert!(
+                    run * way >= own * way * (1.0 - 1e-6) - 1e-14,
+                    "{row:?} over {k:?}: read {run:e}, runs {own:e} ({})",
+                    test_utils::fuzz::replay()
+                );
+            }
+        }
+    }
+
+    /// **A class read along a row holds at the row's points**: the dihedral's
+    /// sine at samples past the band from both of the edge's ends is of the
+    /// sign a crossing is read at, and within the band under a touch. One
+    /// wall is flat and the other steps off it by the same lean throughout,
+    /// or by another at one control point. Red where a span is placed by its
+    /// parameters, and where the way along the row is lost.
+    #[test]
+    fn a_class_read_along_a_row_holds_at_its_points() {
+        let mut rng = test_utils::fuzz::start("contact_row_class");
+        let (zero, escalate) = (1.01 * band().zero(), 1.01 * band().escalate());
+        let mut read = [0; 2];
+        for _ in 0..test_utils::fuzz::scaled(1500) {
+            let row = drawn(&mut rng);
+            let n = row.x.len();
+            let (lean, odd) = [(0.5, 0.5), (0.5, -0.5), (0.0, 0.5)][rng.below(3)];
+            let mut step = vec![[0.0, -1.0, lean]; n];
+            step[rng.below(n)][2] = odd;
+            let flat = vec![[0.0, 1.0, 0.0]; n];
+            let got = row.read::<f64>([&flat, &step]);
+            let wrong = |sine: f64| match &got {
+                Ok(Contact::Crossing(k)) if k.sign == NonzeroSign::Positive => sine < -zero,
+                Ok(Contact::Crossing(_)) => sine > zero,
+                Ok(Contact::Touching) => sine.abs() > escalate,
+                _ => false,
+            };
+            read[0] += usize::from(crossing(&got));
+            read[1] += usize::from(touching(&got));
+            let walls = [&flat, &step].map(|step| row.wall::<f64>(step));
+            let (from, to) = (row.ends.0, row.ends.1);
+            let mut at = vec![from, to];
+            at.extend(row.knots.iter().filter(|&&k| (k - from) * (k - to) < 0.0));
+            at.sort_by(f64::total_cmp);
+            let x = |u: f64| walls[0].eval(u, 0.0).x;
+            for part in at.windows(2) {
+                for k in 0..8 {
+                    let u = part[0] + (part[1] - part[0]) * (f64::from(k) + 0.5) / 8.0;
+                    if (x(u) - x(from)).abs() <= zero || (x(u) - x(to)).abs() <= zero {
+                        continue;
+                    }
+                    let [a, b] = [&walls[0], &walls[1]].map(|wall| wall.ders(u, 0.0));
+                    let [m, n] = [&a, &b].map(|j| j.du.cross(j.dv).normalize());
+                    let along = a.du.normalize() * (to - from).signum();
+                    let sine = m.cross(n).dot(along);
+                    assert!(
+                        !wrong(sine),
+                        "{row:?}, {step:?}: {got:?}, the sine {sine:e} at {u} ({})",
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
+        }
+        assert!(read.iter().all(|&n| n > 0), "crossings, touches: {read:?}");
+    }
+
+    /// **The spans an edge runs over are found by length**: an edge that
+    /// ends within the band past a knot stops at the knot, and one that
+    /// ends a metre past it reads the span past it, at one difference of
+    /// parameters; an end span within the band is left out, and one in
+    /// band, or two that are together, escalate; and so does an edge whose
+    /// every span is left out.
+    #[test]
+    fn an_edges_spans_are_found_by_length() {
+        let e = band().zero();
+        let read = |breaks: &[f64], speeds: &[f64], ends| {
+            spans_within(breaks, speeds, ends, band()).map(|r| r.map(|(j, _)| j))
+        };
+        let knots = [0.0, 1.0, 2.0];
+        assert_eq!(read(&knots, &[1.0, 1.0], (0.0, 1.0 + 0.5 * e)), Ok([0, 0]));
+        assert_eq!(
+            read(&knots, &[1.0, 2.0 / e], (0.0, 1.0 + 0.5 * e)),
+            Ok([0, 1])
+        );
+        assert_eq!(read(&knots, &[1.0, 0.5 * e], (0.0, 2.0)), Ok([0, 0]));
+        assert!(read(&knots, &[1.0, 3.0 * e], (0.0, 2.0)).is_err());
+        assert!(read(&knots, &[0.5 * e, 0.25 * e], (0.0, 2.0)).is_err());
+        // Two spans each within the band are no sliver together: what is
+        // left out is measured to the edge's end, not span by span.
+        let four = [0.0, 1.0, 2.0, 3.0];
+        assert!(read(&four, &[1.0, 0.9 * e, 0.9 * e], (0.0, 3.0)).is_err());
+        assert!(read(&four, &[0.9 * e, 0.9 * e, 1.0], (0.0, 3.0)).is_err());
+        // The cut of an edge that ends inside a span is where it ends, and
+        // no piece runs past a knot its end is within the band of.
+        let at = |ends| spans_within(&knots, &[1.0, 1.0], ends, band()).unwrap();
+        assert_eq!(at((0.25, 1.5)), [(0, 0.25), (1, 0.5)]);
+        assert_eq!(at((1.0 - 0.5 * e, 2.0)), [(1, 0.0), (1, 1.0)]);
+        assert_eq!(at((0.0, 1.0 + 0.5 * e)), [(0, 0.0), (0, 1.0)]);
     }
 }

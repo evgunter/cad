@@ -16,6 +16,10 @@
 //! door names no method: [`read`] asks each method behind it in turn and
 //! intersects what each returns.
 //!
+//! A bound over a stretch ([`crate::Decide::hull_bound_within`]) is asked
+//! of the first method before the identity test, which costs least on a
+//! hull's expression ([`read_first_order`]).
+//!
 //! It is open only for a node whose expression reaches a parameter of
 //! real width in the leaf (`opens`, the one place the condition is
 //! written): at a zero-width replay, and for fixed geometry inside a wide
@@ -231,6 +235,30 @@ pub(super) fn read(
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
         read_in(sess, node, value, band)
+    })
+}
+
+/// **The door's first method alone** ([`first_order`]): the sign of
+/// `node` where the meet of `value` and its first-order enclosure settles
+/// one, for a margin whose normal form is asked last
+/// ([`Asks::HullBound`](super::Asks::HullBound)). `None` where it does
+/// not, and [`read`] is then asked as for any margin; the leaf's memo
+/// keeps the enclosure, so nothing is walked twice.
+pub(super) fn read_first_order(node: SymId, value: Interval, band: Band) -> Option<Decided> {
+    SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        if !opens(sess, node) {
+            return None;
+        }
+        let held = value.is_certified();
+        let domain = if held { Domain::Held } else { Domain::Checked };
+        let e = first_order(sess, node, domain)?;
+        let x = if held { meet(value, e)? } else { e };
+        let decided = settled(sess, x, e, band)?;
+        sess.reads.counts.asks += 1;
+        sess.reads.counts.decided += 1;
+        Some(decided)
     })
 }
 

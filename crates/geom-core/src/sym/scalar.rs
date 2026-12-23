@@ -32,7 +32,7 @@ use crate::spline::SpanLocate;
 ///
 /// Each [`Real`] operation numbers its node by the function `T`'s own
 /// run calls, so a `Sym<T>` run's numbers are a `T` run's bit for bit.
-/// Only [`crate::Decide::sign_within`] behaves differently: a margin
+/// Only its decisions ([`crate::Decide`]) behave differently: a margin
 /// whose expression is identically zero answers `Zero` without
 /// consulting the enclosure, and over a box a margin the value leaves
 /// undecided, or reads as invalid, is read on the value's enclosure met
@@ -654,14 +654,20 @@ impl<T: Decide> Sym<T> {
 /// with its expression's, after the identity test and never in place of
 /// a definite sign or an in-band `Zero` of the value.
 ///
+/// **A bound over a stretch is asked less, and the cheap reading first**
+/// ([`Decide::hull_bound_within`]; [`Asks`](super::Asks)): a `Zero` its
+/// number reads is not asked for a proof, and over a box the read door's
+/// first-order enclosure comes before the identity test. Its verdict is
+/// `sign_within`'s.
+///
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
         self.decide_noted(super::Asks::Value, band)
     }
 
-    fn bound_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        self.decide_noted(super::Asks::Bound, band)
+    fn hull_bound_within(self, band: Band) -> Result<Decided, Indeterminate> {
+        self.decide_noted(super::Asks::HullBound, band)
     }
 
     /// The named exception [`Sym::identity_over_free`], the limb identity.

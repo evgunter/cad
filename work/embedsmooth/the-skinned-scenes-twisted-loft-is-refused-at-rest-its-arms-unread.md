@@ -12,7 +12,7 @@ cost: M
 **What breaks.** The tour's skinned scene builds its twisted loft (the
 prism's square, trapezoid and square with the top authored from its
 second corner, a quarter turn, v-degree 2) with `.expect("the twisted
-loft builds")` at `demos/tour/src/skinned.rs:700`. With an unread edge
+loft builds")` at `demos/tour/src/skinned.rs`. With an unread edge
 refused at rest, the loft refuses: `NotFinished` with
 `SliverDihedral { check: Span }` on its struts and top rims
 (`contact_crossing`, margin `Invalid`), at the default ε and at 1e-12.

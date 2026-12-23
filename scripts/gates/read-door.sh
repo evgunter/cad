@@ -6,15 +6,17 @@
 # expression, and a margin's sign is read on the intersection of the
 # value's enclosure and the certified enclosures of its expression over
 # the box's brackets (`crates/geom-core/src/sym/read.rs`). A decision at
-# `Sym<T>` is `Decide::sign_within`, whose body is `Sym::decide_sign`: it
-# reads the value's own sign, the identity test, and then the door.
+# `Sym<T>` is `Decide::sign_within` or `Decide::hull_bound_within`, whose
+# one body is `Sym::decide_sign`: it reads the value's own sign, the
+# identity test, and then the door (a bound, the door's first method
+# before the identity test).
 #
 # WHAT IT COMPARES THE TREE AGAINST (`scripts/gates/README.md`, "What a
 # census compares the tree against"): no copy of the tree. Each hazard
 # site carries its decision where it is written.
 #
-#  1. A SIGN READ INSIDE THE TIER. Every production `sign_within` in
-#     geom-core's `sym.rs` and `sym/` (a call, a method path, any token
+#  1. A SIGN READ INSIDE THE TIER. Every production `sign_within` or
+#     `hull_bound_within` in geom-core's `sym.rs` and `sym/` (a call, a method path, any token
 #     but a definition; `#[cfg(test)]` code and the test-only modules a
 #     `#[cfg(test)] #[path = ...]` includes are not production) carries
 #     `// read-door: <class> — <why>` on its line or on the comment lines
@@ -114,7 +116,7 @@ gate() {
   GATE_SCAN_FILES=${#files[@]}
   local sites
   sites=$(gate_rust_code --skip-cfg-test "${files[@]}" \
-    | grep -E '\bsign_within\b' | grep -vE '\bfn[[:space:]]+sign_within\b' \
+    | grep -E '\b(sign|hull_bound)_within\b' | grep -vE '\bfn[[:space:]]+(sign|hull_bound)_within\b' \
     | sed -E 's/^([^:]+:[0-9]+):.*/\1/' || true)
   local verdicts
   verdicts=$(printf '%s\n' "$sites" | python3 -c '

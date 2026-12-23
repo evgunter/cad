@@ -12,8 +12,8 @@ use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, certifying_vector, drive};
 use editor_core::{
-    Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeResult, Operand,
-    ProfileDoc, ProfileProgram, UnitSym, VarName,
+    Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeStanding,
+    Operand, ProfileDoc, ProfileProgram, UnitSym, VarName,
 };
 use geom_core::Tol;
 
@@ -124,9 +124,8 @@ fn members_agree(v: &ParamBoxVerdict, half: f64) {
             let member = tilted_cut(0.5 + at, half);
             let ev = crate::blocks::run(&member);
             let failed = ev
-                .nodes
-                .values()
-                .filter(|r| matches!(r, NodeResult::Failed(_)))
+                .stands()
+                .filter(|(_, stand)| matches!(stand, Err(NodeStanding::Failed { .. })))
                 .count();
             assert_eq!(
                 (
@@ -498,12 +497,13 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
             ev.order
                 .iter()
                 .enumerate()
-                .map(|(i, id)| match ev.result(*id) {
-                    Some(NodeResult::Ok(v)) => {
+                .map(|(i, id)| match ev.usable(*id) {
+                    Ok(v) => {
                         let e = format!("{:?}", v.escalations);
                         format!("node {i}: ok, escalations {}", &e[..e.len().min(300)])
                     }
-                    Some(NodeResult::Failed(e)) => {
+                    Err(NodeStanding::Failed { .. }) => {
+                        let e = ev.node_error(*id).expect("a failed node has its error");
                         let k = format!("{:?}", e.kind);
                         let x = format!("{:?}", e.escalations);
                         format!(
@@ -512,8 +512,10 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
                             &x[..x.len().min(700)]
                         )
                     }
-                    Some(_) => format!("node {i}: other"),
-                    None => format!("node {i}: absent"),
+                    Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+                        format!("node {i}: absent")
+                    }
+                    Err(_) => format!("node {i}: other"),
                 })
                 .collect::<Vec<_>>()
         })
@@ -563,8 +565,8 @@ fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
         let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
             evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
         let last = *ev.order.last().expect("the cut has nodes");
-        let undecided = match ev.result(last) {
-            Some(NodeResult::Ok(v)) => format!("{:?}", v.escalations),
+        let undecided = match ev.usable(last) {
+            Ok(v) => format!("{:?}", v.escalations),
             _ => panic!("the subtract does not build over the whole box"),
         };
         (

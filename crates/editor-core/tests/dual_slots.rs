@@ -269,7 +269,7 @@ fn nodes_of_two_seedings_with_one_content_key_agree_in_every_slot() {
             for b in a + 1..runs.len() {
                 for (i, &id) in runs[a].order.iter().enumerate() {
                     let key = |ev: &Evaluation<Dual64x4>| {
-                        ev.result(id).and_then(editor_core::NodeResult::content_key)
+                        ev.stand(id).ok().map(editor_core::Stand::content_key)
                     };
                     let (Some(ka), Some(kb)) = (key(&runs[a]), key(&runs[b])) else {
                         continue;
