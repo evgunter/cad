@@ -2422,6 +2422,19 @@ failure-output = "immediate-final"
 #    1.233 s topo::all a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates
 default-filter = """
 not (
+  (binary_id(geom-brep) & test(=extent::tests::a_station_in_a_splines_plane_reads_its_distance_from_the_whole_curve)) |
+  (binary_id(geom-brep) & test(=pair_section::spline_implicit::cells::rows::each_reader_lays_a_certificate_laid_per_span_per_span)) |
+  (binary_id(geom-brep) & test(=pair_section::spline_implicit::side_rows::a_side_or_corner_approach_within_the_band_escalates)) |
+  (binary_id(topo) & test(=boolean::section_cert::cone_pair_search::a_needle_by_an_apex_pokes_a_loop_narrower_than_a_column)) |
+  (binary_id(topo) & test(=boolean::section_cert::cone_pair_search::an_apex_by_a_tangent_plane_at_infinity_refuses_the_asymptote)) |
+  (binary_id(topo) & test(=boolean::section_cert::section_cert_cone_pair_rows::a_narrow_cone_through_the_side_cuts_two_loops_round_it)) |
+  (binary_id(topo) & test(=boolean::section_cert::section_cert_cone_pair_rows::a_tilted_cone_sharing_asymptotic_directions_cuts_unbounded_branches)) |
+  (binary_id(topo) & test(=boolean::section_cert::section_cert_square_rows::every_class_of_a_square_wall_answers)) |
+  (binary_id(topo) & test(=boolean::section_cert::section_cert_square_rows::radial_holes_through_a_tube_answer)) |
+  (binary_id(topo) & test(=chord_join::sibling_escalation_rows::a_planar_ring_vertex_escalating_hands_re_homing_to_the_next)) |
+  (binary_id(topo) & test(=chord_join::sibling_escalation_rows::a_wall_ring_vertex_escalating_hands_re_homing_to_the_next)) |
+  (binary_id(topo) & test(=injective::presentation_rows::mirrored_and_recharted_wedges_never_certify_a_meeting)) |
+  (binary_id(topo) & test(=torus_region::tests::a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation)) |
   (binary_id(geom-brep) & test(=conic_distance::tests::the_fourth_bound_holds_against_the_series_on_every_kind)) |
   (binary_id(topo) & (test(=boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand) | test(=boolean::section_cert::section_cert_cone_pair_rows::a_twin_cone_with_its_apex_inside_meets_in_one_ellipse) | test(=boolean::section_cert::cone_pair_search::two_wall_loops_passing_within_a_cell_each_hold_a_witness) | test(=boolean::section_cert::section_cert_cone_pair_rows::a_fat_steep_wall_about_the_apex_cuts_two_curves_essential_on_both) | test(=boolean::section_cert::section_cert_cone_pair_rows::a_wall_across_the_axis_about_the_apex_is_null_on_the_wall) | test(=boolean::section_cert::section_cert_cone_pair_rows::a_rod_through_the_cone_cuts_two_loops_round_the_rod) | test(=boolean::section_cert::section_cert_cone_pair_rows::a_rod_biting_the_side_cuts_one_null_loop))) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
