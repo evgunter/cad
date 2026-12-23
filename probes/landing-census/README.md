@@ -25,6 +25,9 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   `tongue_rows` and `clearance.rs` were judged by the diff reader alone.
 - `ask-counts-300744510a.tsv`: what the question is asked in 60 sampled slow
   tests (`time-sample.tsv`): asks, repeats, pairs, splits, seconds.
+- `ask-counts-b000da9d4a.tsv`: the same on the merged gate.
+- `merged-gate-times.tsv`: the sample on both, taken in turn.
+- `slow-ask-pairs.tsv`: each face pair of the slowest asks, asked alone.
 - `time-bar.tsv`: the fast-set tests over their CI time bar on the merged gate.
 - `witnesses.md`: solids to ask that no test builds.
 - `raw/buckets.py`: counts the refused tests by arm, shared cell and face kinds.

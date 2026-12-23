@@ -2071,5 +2071,47 @@ across the four cost bands (`time-sample.tsv`). Weighted back to the 512:
 So a perfect cache of exact repeats makes these tests about 1.5 times
 faster. The rest has to come from the asks themselves.
 
-Every sampled test is in `ask-counts-300744510a.tsv`. The timings before
-and after PR 9880 are not in yet.
+Every sampled test is in `ask-counts-300744510a.tsv`. The timings on
+the merged gate are in the next section.
+
+## The merged gate `b000da9d4a` against `300744510a` (2026-12-23)
+
+`embedgate/merge-main-2`, which adds main's PRs 9880, 9479 and 9774 and the
+rest of main to `fdb854f90f`. The same 59 tests on both, taken in turn on
+one machine, default ε, CPU seconds.
+
+| cost band | tests | before, s | after, s | after / before |
+|---|---:|---:|---:|---:|
+| ten slowest | 10 | 441 | 318 | 0.72 |
+| over 10 times the bar | 10 | 161 | 112 | 0.69 |
+| 5 to 10 times | 12 | 96 | 82 | 0.86 |
+| 2 to 5 times | 13 | 38 | 32 | 0.86 |
+| up to twice | 14 | 24 | 22 | 0.92 |
+
+**Weighted to the 512 slow tests: 0.81, a fifth faster.** None of the 59
+drops under its time bar. Asks, face pairs and splits are the same number for
+number on both, so the whole gain is in the cost of a cut. It is of
+the merge as a whole and is not split between its PRs. A first comparison, one
+build in the morning and one at noon, read 0.98: the machine's load moves
+CPU time by 10 to 30%, so times are only compared when taken in turn.
+
+**One face pair holds nearly all of most slow asks**
+(`slow-ask-pairs.tsv`, each pair of an ask over 0.5 s asked again alone;
+30 bodies of nine of the slowest tests):
+
+| pair | share of the time | splits | ms a split | bodies |
+|---|---:|---:|---:|---|
+| Plane, Plane | 35% | 13,432 | 6.4 | the sliver just off a rim vertex: 67 s, 15 s and 4 s, one pair each |
+| Cylinder, Plane | 30% | 243,922 | 0.3 | the near graze (refused at 65,535) and the near-tangent cut along a ruling (21,443) |
+| Cone, Plane | 18% | 27,380 | 1.6 | the near-full wedge at a cone's pole; a plane grazing a short ruling at the apex |
+| Sphere, Sphere | 8% | 3,587 | 5.5 | the pierce ring beside a sphere island |
+| Plane, Torus | 8% | 16,116 | 1.2 | the hand-built Klein wall, over many pairs |
+
+These shares are of the slowest asks, not of the whole slow set.
+
+**Five of the slowest failing tests still fail there, at about the same
+cost** (82 to 232 s before, 86 to 248 s after, not taken in turn):
+`a_joint_at_a_crossing_builds_a_corner`, `a_thin_lemons_lune_and_half_take_no_row`,
+`a_tilted_dipping_round_meets_the_slab_in_its_closed_form`,
+`probe_the_dimple_lune_through_revolve_across_the_slit_window` and
+`a_cusp_whose_walls_part_definitely_builds_legal`.
