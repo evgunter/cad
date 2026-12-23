@@ -252,3 +252,23 @@ fn beside_a_circle_no_path_reads_a_wrong_side() {
 fn beside_a_spline_no_path_reads_a_wrong_side() {
     no_wrong_side(true);
 }
+
+/// **On a sphere of 200 m every path reads its side**, at every angular
+/// radius and on a spline too: the sphere square to the face stays inside
+/// the session box a spline's crossing is posed in until the leg's own
+/// plane takes over.
+#[test]
+fn on_a_wide_sphere_every_path_reads_its_side() {
+    let band = Band::new(0.5e-9, 1e-9).unwrap();
+    for psi in [0.005, 0.5, 1.2, 1.5] {
+        for (spline, moved) in [(false, 0.9e-9), (true, 0.9e-9), (true, -0.9e-9)] {
+            let paths = paths(200.0, moved, psi, band);
+            let [door, legs] = read(&cap(200.0, moved, spline), &paths, band);
+            assert_eq!(
+                (door.right, legs.right),
+                (paths.len(), 2 * paths.len()),
+                "{psi}, moved {moved:e}, spline {spline}: {door:?} {legs:?}"
+            );
+        }
+    }
+}

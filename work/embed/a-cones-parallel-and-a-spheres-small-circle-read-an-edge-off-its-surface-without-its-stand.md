@@ -97,6 +97,10 @@ surface's own section and not the plane's.
 **What it leaves.** At a tolerance of `1e-12` a small-circle leg of
 angular radius 0.005 across a rim about 1 m wide reads nothing on half its
 paths: the residual against a sphere that small is rounding over the band.
-The door reads a great circle first, and places every station. A spline
-crossing's lever holds the sphere's radius, at most 8 of the leg's, so
-across a parallel of more than about 125 m a leg may give no reading.
+The door reads a great circle first, and places every station.
+
+A spline crossing's lever holds the sphere's radius, at most 8 of the
+leg's, and past the session box of 1e3 m it is refused. Read at 20 m and
+200 m, band (0.5e-9, 1e-9): on a sphere no path and no station is lost. On
+a cone 3 of 232 stations beside splines are, at 200 m and 45° (159 read
+before, 156 now), and none beside a circle or an ellipse.

@@ -80,7 +80,8 @@ impl Pose {
         }
     }
 
-    /// The plane section at `level`, at the azimuth `u`.
+    /// The plane section whose crossing of the axis is at the slant `level`'s
+    /// height, at the azimuth `u`: a parallel's slant is its `level`.
     fn point(&self, level: f64, u: f64) -> Point3<f64> {
         let ((sin, cos), (st, ct)) = (self.half_angle.sin_cos(), self.tip().sin_cos());
         let slant = level * cos / (ct * cos - st * sin * u.cos());
@@ -273,7 +274,7 @@ fn bands(eps: f64) -> [Band; 2] {
     ]
 }
 
-/// The levels the strip's edges meet the axis's side at.
+/// The levels of the strip's edges ([`Pose::point`]).
 const LEVELS: [f64; 2] = [1.0, 3.0];
 
 /// How each pose's edges stand off the face's cone at the tolerance `eps`.
@@ -424,7 +425,7 @@ fn on_a_wide_cone_no_station_reads_a_wrong_side() {
                 moved,
             };
             // The nearer edge's parallels are about 200 m in radius.
-            let near = 200.0 / pose.half_angle.tan();
+            let near = 200.0 / pose.half_angle.sin();
             let levels = [near, 3.0 * near];
             let stations = pose.stations(levels, band);
             let [door, legs] = read(&pose.region(levels), &stations, band);
@@ -464,13 +465,11 @@ fn an_edge_on_the_other_nappe_is_no_crossing() {
             "{deg}°: {door:?} {legs:?}"
         );
         for &((u, v), want) in stations.iter().step_by(7) {
-            // The parallel whose slant is the station's.
-            let level = v * pose.half_angle.cos();
             let rings = Pose {
                 edges: Edges::Circles,
                 ..pose
             };
-            let region = both(rings.region([-level, -2.0 * level]));
+            let region = both(rings.region([-v, -2.0 * v]));
             let [door, legs] = read(&region, &[((u, v), want)], band);
             assert_eq!((door.right, legs.right), (1, 2), "{deg}° at {u}, {v}");
         }

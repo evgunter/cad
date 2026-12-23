@@ -1132,13 +1132,13 @@ impl<T: Decide> SurfaceCurve<T> {
     /// - on a torus or a spindle sheet, past `|run| = |rise|`, the cone of
     ///   the normals themselves, whose apex stays within `ρ` of the
     ///   parallel, where the sphere passes the session box a crossing is
-    ///   posed in on a torus of some tens of metres already; but where its two nappes stand
-    ///   within [`NAPPES`] of the band of each other at the parallel, by an
-    ///   equator, its own plane, `m·|rise|` from both, which is `m` times at
-    ///   most a few bands over `ρ`. Between that plane and a cone whose
-    ///   nappes the band can tell apart along an edge, the crossing reading
-    ///   leaves windows: such a leg, some `√band` from an equator, gives no
-    ///   reading.
+    ///   posed in on a torus of some tens of metres already; but where its
+    ///   two nappes stand within [`NAPPES`] of the band of each other at
+    ///   the parallel, by an equator, its own plane, `m·|rise|` from both,
+    ///   which is `m` times at most a few bands over `ρ`. Between that
+    ///   plane and a cone whose nappes the band can tell apart along an
+    ///   edge, the crossing reading leaves windows: such a leg, some
+    ///   `√band` from an equator, gives no reading.
     ///
     /// The plane cuts the face in the parallel as [`Self::section`] says.
     /// The sphere cuts a sphere in it alone, a cone in it and its mirror on
