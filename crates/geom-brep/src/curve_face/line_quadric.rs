@@ -321,21 +321,61 @@ pub(super) fn wall_quadratic<T: Decide>(
     (wall, radius): (geom::Line<T>, T),
     run: (T, T),
 ) -> Centred<T> {
+    let moved = wall_moved(line, wall, run);
+    Centred {
+        shift: moved.shift,
+        coeffs: [
+            moved.d.norm_squared(),
+            moved.slope,
+            moved.square - radius.powi(2),
+        ],
+    }
+}
+
+/// The line's offset from the wall's axis, across it, moved to its
+/// nearest approach held to `run`.
+fn wall_moved<T: Decide>(line: geom::Line<T>, wall: geom::Line<T>, run: (T, T)) -> Moved<T> {
     let geom::Line { origin: q, dir: d } = line;
     let geom::Line { origin, dir: axis } = wall;
     let w0 = q - origin;
     let w0p = wall.offset(q);
     let dp = d.get() - axis.get() * d.get().dot(axis.get());
-    let a2 = dp.norm_squared();
     // `w₀⊥` is `w₀`'s part across the axis, a difference that reads `w₀`
     // twice; `w₀⊥·d⊥ = w₀·d⊥` and `w₀⊥ × d⊥ = ((w₀ × d)·â)·â` read it once.
-    let moved = Moved::nearest_read(w0p, dp, Some(super::ascending(run)), || {
+    Moved::nearest_read(w0p, dp, Some(super::ascending(run)), || {
         (w0.dot(dp), w0.cross(d.get()).dot(axis.get()).powi(2))
-    });
-    Centred {
-        shift: moved.shift,
-        coeffs: [a2, moved.slope, moved.square - radius.powi(2)],
-    }
+    })
+}
+
+/// **A line's nearest approach to a wall's axis or a sphere's centre over
+/// a run of it** ([`wall_approach`], [`sphere_approach`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Approach<T> {
+    /// The parameter of the whole line's nearest approach, wherever the
+    /// run stands. No finite number where the line is not read as turning
+    /// from the axis (parallel to it), whose distance is then constant.
+    pub free: T,
+    /// The least distance of the run's points from the axis or the centre.
+    pub least: T,
+}
+
+/// [`Approach`] of `line` to the axis `wall` over `run`.
+pub(super) fn wall_approach<T: Decide>(
+    line: geom::Line<T>,
+    wall: geom::Line<T>,
+    run: (T, T),
+) -> Approach<T> {
+    wall_moved(line, wall, run).approach()
+}
+
+/// [`Approach`] of `line` to the point `center` over `run`.
+pub(super) fn sphere_approach<T: Decide>(
+    line: geom::Line<T>,
+    center: Point3<T>,
+    run: (T, T),
+) -> Approach<T> {
+    let run = Some(super::ascending(run));
+    Moved::nearest(line.origin - center, line.dir.get(), run).approach()
 }
 
 /// **An offset `w₀` moved along `d` by `shift`**, as a quadratic read
@@ -344,6 +384,8 @@ pub(super) fn wall_quadratic<T: Decide>(
 struct Moved<T: geom_core::Real> {
     w0: Vec3<T>,
     d: Vec3<T>,
+    /// The closest approach's own parameter, before the clamp.
+    free: T,
     shift: T,
     /// `w·d`.
     slope: T,
@@ -421,9 +463,25 @@ impl<T: Decide> Moved<T> {
         Self {
             w0,
             d,
+            free,
             shift,
             slope,
             square,
+        }
+    }
+
+    /// The approach and its distance, `|w|²` met with a third reading:
+    /// `|w_free|² + (w·d)²/|d|²`, `w_free` read at the free approach. A run
+    /// enclosed widely about the approach widens only the second term, and
+    /// that to second order.
+    fn approach(&self) -> Approach<T> {
+        let square = T::meet_readings(self.square, || {
+            (self.w0 + self.d * self.free).norm_squared()
+                + self.slope.powi(2) / self.d.norm_squared()
+        });
+        Approach {
+            free: self.free,
+            least: square.sqrt(),
         }
     }
 

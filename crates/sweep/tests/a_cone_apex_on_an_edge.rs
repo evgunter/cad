@@ -241,33 +241,30 @@ fn an_edge_along_the_axis_holds_a_quarter_of_the_cones_top() {
     );
 }
 
-/// **An edge ending a fraction of the band off the apex refuses box
-/// first, and builds cone first** (pinned as it stands; filed as
-/// `work/splitdoor/a-box-corner-just-off-a-cone-apex-refuses-box-first-edge-undescribed.md`,
-/// with the corner poses of the same root). The box
-/// `[0, 2] × [0.55, 1] × [z₀, 2.3]`, `z₀ = ±0.3` zero bands, turned `0.4`
-/// about the 45° cone's axis: its edge along `x` at `z₀` passes three
-/// tenths of a band from the apex. Cone first, the apex vertex is placed
-/// against the box's faces, and `∩` holds a quarter of the cone above
-/// `y = 0.55` less the slab `z₀` thick, `V·0.45³/4 − z₀·tan α·0.45²/2`,
-/// and `cone ∖ box` the rest, each to the band times the cut's area. Box first, `∩` and `box ∖ cone` refuse
-/// `EdgeUndescribed`: the section edge beside the apex certifies to no
-/// analytic bound (`AnalyticRung3`'s `KernelLimit`), on the `Cleared`
-/// stop: limb 2's rounds clear on the composite's spans, and the bound
-/// read over the edge's parts does not.
+/// **An edge ending a fraction of the band off the apex builds either way
+/// round.** The box `[0, 2] × [0.55, 1] × [z₀, 2.3]`, `z₀ = ±0.3` zero
+/// bands, turned `0.4` about the 45° cone's axis: its edge along `x` at
+/// `z₀` passes three tenths of a band from the apex. Whichever body is
+/// first, `∩` holds a quarter of the cone above `y = 0.55` less the slab
+/// `z₀` thick, `V·0.45³/4 − z₀·tan α·0.45²/2`, and each difference the
+/// rest of its first body, each to the band times the cut's area. A box
+/// corner as near the apex refuses, in the next row.
 #[test]
-fn an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first() {
+fn an_edge_ending_just_off_the_apex_builds_either_way_round() {
     let zero = geom_core::Band::linear(tol()).unwrap().zero();
     let r = 45f64.to_radians().tan();
     for z0 in [0.3 * zero, -0.3 * zero] {
         let (b, _) = turned_box(((0.0, 2.0), (0.55, 1.0), (z0, 2.3)), 0.4);
         let share = volume(45.0) * 0.45f64.powi(3) / 4.0 - z0 * r * 0.45f64.powi(2) / 2.0;
+        let block = 2.0 * 0.45 * (2.3 - z0);
         for (form, body) in forms(45.0) {
             let what = format!("z₀ {z0:e}, {form}");
             let c = finished("c", body, tol());
             for (op, got, want) in [
                 ("cone first ∩", intersect(&c, &b, tol()), share),
                 ("cone ∖ box", subtract(&c, &b, tol()), volume(45.0) - share),
+                ("box first ∩", intersect(&b, &c, tol()), share),
+                ("box ∖ cone", subtract(&b, &c, tol()), block - share),
             ] {
                 let Ok(BooleanResult::Body(body)) = got else {
                     panic!("{what}, {op}: builds, got {got:?}");
@@ -280,18 +277,6 @@ fn an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first() {
                     (v.volume - want).abs() <= v.volume_pad + zero,
                     "{what}, {op}: {} against {want}",
                     v.volume
-                );
-            }
-            for (op, got) in [
-                ("box first ∩", intersect(&b, &c, tol())),
-                ("box ∖ cone", subtract(&b, &c, tol())),
-            ] {
-                let named = matches!(&got, Err(topo::BooleanError::EdgeUndescribed { .. }))
-                    && format!("{got:?}").contains("AnalyticRung3(KernelLimit")
-                    && format!("{got:?}").contains("stop: Cleared");
-                assert!(
-                    named,
-                    "{what}, {op}: EdgeUndescribed at the analytic rung, got {got:?}"
                 );
             }
         }
