@@ -878,6 +878,16 @@ it. The rule (2) spelling it checks a rostered mint's `target_len`
 against, `QUAD_TARGET_LEN_FACTOR * eps`, stays the spelling the next
 ε-coupled family is held to.
 
+**Roster change (BOXES one chart window, 2026-12-23): eleven names
+retired.** A sphere or spindle face's cover reads the one chart window
+off its boundary's stored rows, which decides nothing at a band. So
+`cover_sphere_axis`, `cover_sphere_seam_unit` and `cover_sphere_seam` are
+retired, with the reading they fed: `bool_sphere_iso_meridian`,
+`bool_sphere_iso_rim`, `bool_sphere_trim_period`,
+`bool_sphere_trim_pole_interior`, `bool_sphere_trim_latitude`,
+`bool_sphere_trim_antipode`, `bool_sphere_trim_pole_end` and
+`bool_wrap_rim`.
+
 **Roster change (ONEDOOR face pair): a pairing is read only behind the
 reading that decided the faces parallel.** `geom_brep::classify_material_pairing_as`
 retires. Each of its readers reads the fact its own question is about,
