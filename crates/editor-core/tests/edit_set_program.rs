@@ -2055,8 +2055,8 @@ fn a_kept_step_whose_piece_a_reshaping_undraws_is_said_at_its_new_row() {
 /// next side's step cannot take, so the outline draws that first side
 /// alone: a shell on the third side strands, and one on the first does
 /// not, though the reshaping keeps every step. The rounded corner written
-/// whole draws the third side again, whose shell builds, and is the edit
-/// that takes the first side, for its fillet's run. Red if a
+/// whole draws the third side again under its name, and is the edit that
+/// takes the first side, for its fillet's run. Red if a
 /// program whose steps stop is asked for nothing it draws, or for all of
 /// it.
 #[test]
@@ -2126,11 +2126,10 @@ fn a_step_that_stops_an_outline_strands_the_pieces_after_it() {
         )],
         "the corner made takes the first side for the fillet's run, and nothing else"
     );
-    let ev = fixture::run(&rounded.doc, &EvalOptions::default());
+    let corners = corners_of(&rounded.doc, ext, &third);
     assert!(
-        ev.usable(on_third).is_ok(),
-        "the shell on the third side: {:?}",
-        ev.stand(on_third)
+        has_corner3(&corners, (2.0, 2.0, 0.0)) && has_corner3(&corners, (0.0, 2.0, 0.0)),
+        "the third side's name is on the wall it drew: {corners:?}"
     );
 }
 
@@ -3393,10 +3392,9 @@ fn a_later_sections_reshaping_moves_a_loft_name_only_where_it_drops_a_step() {
     );
 }
 
-/// The extrude's refusal and the profile's value under `doc`: the
-/// profile evaluates to no loops, and the extrude of it refuses
-/// `EmptyProfile` at its own door.
-fn the_empty_region_and_its_extrude(
+/// The profile and its extrude under `doc`: the profile has no value, as
+/// an outline not started, and the extrude has none through it.
+fn no_loops_and_its_extrude(
     doc: &ProfileDoc,
     profile: RecipeNodeId,
     extrude: RecipeNodeId,
@@ -3405,35 +3403,28 @@ fn the_empty_region_and_its_extrude(
     let ev = fixture::run(doc, &EvalOptions::default());
     assert!(
         matches!(
-            ev.value(profile).map(|v| &v.payload),
-            Some(editor_core::ValuePayload::Profile(p)) if p.validated.loops().is_empty()
+            crate::fixture::own_failure(&ev, profile).map(|e| &e.kind),
+            Some(NodeErrorKind::ProfileEmpty)
         ),
-        "{what}: the profile evaluates to no loops: {:?}",
-        ev.node_error(profile)
+        "{what}: the profile has no loops yet: {:?}",
+        ev.stand(profile)
     );
-    let refused = ev.node_error(extrude).map(|e| &e.kind);
     assert!(
         matches!(
-            refused,
-            Some(NodeErrorKind::Extrude(sweep::ExtrudeError::EmptyProfile))
+            ev.usable(extrude),
+            Err(editor_core::NodeStanding::Poisoned { through, .. }) if through == profile
         ),
-        "{what}: the extrude refuses at its own door: {refused:?}"
-    );
-    let words = ev.node_error(extrude).map(|e| e.kind.to_string());
-    assert!(
-        words
-            .as_deref()
-            .is_some_and(|w| w.contains("profile has no loops — nothing to sweep")),
-        "{what}: in EmptyProfile's words: {words:?}"
+        "{what}: the extrude has no profile: {:?}",
+        ev.stand(extrude)
     );
 }
 
 /// **A profile with no loops is a document state**: inserted, and
 /// reached by a `SetProgram` that drops every loop, it is admitted and
-/// evaluates to the empty region; what sweeps it refuses at its own
-/// door; and a log holding both saves, loads and replays identically.
+/// is an outline not started, which has no value; and a log holding both
+/// saves, loads and replays identically.
 #[test]
-fn a_profile_with_no_loops_is_admitted_evaluates_and_round_trips() {
+fn a_profile_with_no_loops_is_admitted_and_round_trips() {
     let empty = ProfileDoc::empty_derived("no-loops", tol());
     let inserted = DocEdit::InsertNode {
         node: Box::new(Node::Profile(ProfileProgram {
@@ -3458,7 +3449,7 @@ fn a_profile_with_no_loops_is_admitted_evaluates_and_round_trips() {
             distance: len(ROD_L),
         },
     );
-    the_empty_region_and_its_extrude(&doc, bare, bare_extrude, "inserted");
+    no_loops_and_its_extrude(&doc, bare, bare_extrude, "inserted");
 
     // The rod, emptied by `SetProgram`.
     let (doc, rod_profile) = insert(
@@ -3486,7 +3477,7 @@ fn a_profile_with_no_loops_is_admitted_evaluates_and_round_trips() {
         .expect("a SetProgram that drops every loop is admitted")
         .doc;
     assert!(ids_of(&doc, rod_profile).is_empty(), "no loop, no ids");
-    the_empty_region_and_its_extrude(&doc, rod_profile, rod_extrude, "emptied");
+    no_loops_and_its_extrude(&doc, rod_profile, rod_extrude, "emptied");
 
     // The same document as a log: it replays, and the document saves
     // and loads.
@@ -3527,8 +3518,8 @@ fn a_profile_with_no_loops_is_admitted_evaluates_and_round_trips() {
         loaded.bit_eq(&doc),
         "the loaded document is the applied one"
     );
-    the_empty_region_and_its_extrude(&loaded, bare, bare_extrude, "loaded, inserted");
-    the_empty_region_and_its_extrude(&loaded, rod_profile, rod_extrude, "loaded, emptied");
+    no_loops_and_its_extrude(&loaded, bare, bare_extrude, "loaded, inserted");
+    no_loops_and_its_extrude(&loaded, rod_profile, rod_extrude, "loaded, emptied");
 }
 
 /// **A program of no loops carries every id it has**, minted or not:
