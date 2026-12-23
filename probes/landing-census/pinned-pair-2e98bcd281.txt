@@ -1,0 +1,62 @@
+EMBEDS test:PASS 8s | a_tilted_plane_through_a_cap_vertex_cuts_by_the_arcs_bend | 
+EMBEDS test:PASS 69s | a_split_through_the_seam_builds_as_the_two_arc_form_does | 
+REFUSED test:PASS 138s | a_boss_over_a_hole_tangent_to_it_turned | same
+     x4 f64 Uncertified { a: 5v1, b: 6v3, shared: Vertex(3v1), arm: Departure } | 5v1=Plane 6v3=Plane | stuck-together-no-lens FaceKey(5v1):ok@0 FaceKey(6v3):ok@0 @@ unpresented FaceKey(5v1):Local@12205 FaceKey(6v3):Local@11299
+     x2 f64 Uncertified { a: 1v1, b: 9v3, shared: Vertex(11v1), arm: Departure } | 1v1=Plane 9v3=Plane | stuck-together-no-lens FaceKey(1v1):ok@0 FaceKey(9v3):ok@0 @@ unpresented FaceKey(1v1):Local@11299 FaceKey(9v3):Local@12205
+     x2 f64 Uncertified { a: 1v1, b: 10v5, shared: Vertex(11v3), arm: Departure } | 1v1=Plane 10v5=Plane | stuck-together-no-lens FaceKey(1v1):ok@0 FaceKey(10v5):ok@0 @@ unpresented FaceKey(1v1):Local@11299 FaceKey(10v5):Local@12205
+     x12 f64 Uncertified { a: 2v1, b: 5v5, shared: Vertex(8v1), arm: Departure } | 2v1=Plane 5v5=Plane | stuck-together-no-lens FaceKey(2v1):ok@0 FaceKey(5v5):ok@0 @@ unpresented FaceKey(2v1):Local@11302 FaceKey(5v5):Local@11299
+EMBEDS test:PASS 4s | a_pinned_sub_arc_joint_builds_as_a_pinned_corner | 
+REFUSED test:PASS 235s | a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn | same
+     x1 f64 Budget { stop: Pairs { max_cell_pairs: 65536 }, a: 2v1, b: 3v1 } | 2v1=Plane 3v1=Spindle | no-separator FaceKey(2v1):ok@0 FaceKey(3v1):ok@0 @@ unpresented FaceKey(2v1):Local@12205 FaceKey(3v1):Structural@8060
+EMBEDS test:PASS 176s | a_section_touching_a_rim_splits_at_the_closed_form | 
+REFUSED test:PASS 25s | a_rim_in_a_face_beside_a_resting_ridge_answers_every_op_as_before | same
+     x2 f64 Uncertified { a: 1v1, b: 5v1, shared: Edge(9v1), arm: Departure } | 1v1=Plane 5v1=Cylinder 9v1=Circle | unpresented FaceKey(1v1):Local@11299 FaceKey(5v1):Local@7887 @@ unpresented FaceKey(1v1):ok@0 FaceKey(5v1):Local@7887
+EMBEDS test:PASS 34s | the_boolean_reads_a_grazing_vertex_against_its_section | 
+EMBEDS test:PASS 32s | the_split_reads_a_grazing_vertex_against_its_section | 
+EMBEDS test:PASS 2s | a_full_turns_pinned_vertex_builds | 
+REFUSED test:PASS 3s | a_grazed_rim_lands_whole_or_refuses_typed | same
+     x1 f64 Uncertified { a: 8v7, b: 11v3, shared: Edge(19v1), arm: Departure } | 8v7=Plane 11v3=Cylinder 19v1=Circle | stuck-together-no-lens FaceKey(8v7):Structural@11758 FaceKey(11v3):Structural@11758
+REFUSED test:PASS 16s | the_side_readers_reach_bounds_a_section_arc_not_its_ellipse | same
+     x1 f64 Uncertified { a: 4v1, b: 8v1, shared: Vertex(1v1), arm: Departure } | 4v1=Cylinder 8v1=Plane | no-separator FaceKey(4v1):ok@0 FaceKey(8v1):ok@0 @@ unpresented FaceKey(4v1):Local@7887 FaceKey(8v1):Local@12205
+REFUSED test:PASS 170s | a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses | same
+     x10 f64 Uncertified { a: 4v1, b: 8v1, shared: Vertex(1v1), arm: Departure } | 4v1=Cylinder 8v1=Plane | no-separator FaceKey(4v1):ok@0 FaceKey(8v1):ok@0 @@ unpresented FaceKey(4v1):Local@7887 FaceKey(8v1):Local@12205
+REFUSED test:PASS 340s | ellipse_rims_tangent_outside_build_every_op | no old finding
+     x8 f64 Uncertified { a: 2v1, b: 11v1, shared: Vertex(5v5), arm: Departure } | 2v1=Cylinder 11v1=Cylinder | stuck-together-no-lens FaceKey(2v1):ok@0 FaceKey(11v1):ok@0 @@ unpresented FaceKey(2v1):Local@7887 FaceKey(11v1):Local@7887
+     x4 f64 Uncertified { a: 7v5, b: 12v3, shared: Vertex(9v1), arm: Departure } | 7v5=Cylinder 12v3=Cylinder | stuck-together-no-lens FaceKey(7v5):ok@0 FaceKey(12v3):ok@0 @@ unpresented FaceKey(7v5):Local@7887 FaceKey(12v3):Local@7887
+     x4 f64 Uncertified { a: 7v5, b: 12v3, shared: Vertex(10v5), arm: Departure } | 7v5=Cylinder 12v3=Cylinder | stuck-together-no-lens FaceKey(7v5):ok@0 FaceKey(12v3):ok@0 @@ unpresented FaceKey(7v5):Local@7887 FaceKey(12v3):Local@7887
+     x8 f64 Uncertified { a: 2v1, b: 11v1, shared: Vertex(2v3), arm: Departure } | 2v1=Cylinder 11v1=Cylinder | stuck-together-no-lens FaceKey(2v1):ok@0 FaceKey(11v1):ok@0 @@ unpresented FaceKey(2v1):Local@7887 FaceKey(11v1):Local@7887
+REFUSED test:PASS 55s | a_section_end_reads_the_same_wherever_the_part_sits | same
+     x5 f64 Uncertified { a: 4v1, b: 7v1, shared: Edge(3v1), arm: Departure } | 4v1=Cylinder 7v1=Cylinder 3v1=Line | no-separator FaceKey(4v1):ok@0 FaceKey(7v1):ok@0 @@ unpresented FaceKey(4v1):Local@7887 FaceKey(7v1):Local@7887
+EMBEDS test:PASS 103s | a_split_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round | 
+REFUSED test:TIMEOUT 900s | a_boss_over_a_hole_by_pose | same
+     x4 f64 Uncertified { a: 5v1, b: 6v3, shared: Vertex(3v1), arm: Departure } | 5v1=Plane 6v3=Plane | stuck-together-no-lens FaceKey(5v1):ok@0 FaceKey(6v3):ok@0 @@ unpresented FaceKey(5v1):Local@9640 FaceKey(6v3):ok@0
+     x2 f64 Uncertified { a: 1v1, b: 9v3, shared: Vertex(11v1), arm: Departure } | 1v1=Plane 9v3=Plane | stuck-together-no-lens FaceKey(1v1):ok@0 FaceKey(9v3):ok@0 @@ unpresented FaceKey(1v1):Local@11299 FaceKey(9v3):Local@12205
+     x2 f64 Uncertified { a: 1v1, b: 10v5, shared: Vertex(11v3), arm: Departure } | 1v1=Plane 10v5=Plane | stuck-together-no-lens FaceKey(1v1):ok@0 FaceKey(10v5):ok@0 @@ unpresented FaceKey(1v1):Local@11299 FaceKey(10v5):Local@12205
+     x12 f64 Uncertified { a: 2v1, b: 5v5, shared: Vertex(8v1), arm: Departure } | 2v1=Plane 5v5=Plane | stuck-together-no-lens FaceKey(2v1):ok@0 FaceKey(5v5):ok@0 @@ unpresented FaceKey(2v1):Local@9640 FaceKey(5v5):ok@0
+EMBEDS test:PASS 126s | planes_through_a_seam_cap_corner_chord_inside_each_wall_face | 
+EMBEDS test:PASS 198s | a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_rou | 
+EMBEDS test:PASS 3s | a_seam_split_at_a_grazing_tilt_refuses_its_vertex_as_the_kernels_limit | 
+EMBEDS test:PASS 6s | along_the_miss_the_vertex_and_its_section_end_read_one_offset | 
+REFUSED test:PASS 186s | a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_it | same
+     x3 f64 Uncertified { a: 4v1, b: 7v1, shared: Edge(3v1), arm: Departure } | 4v1=Cylinder 7v1=Cylinder 3v1=Line | no-separator FaceKey(4v1):ok@0 FaceKey(7v1):ok@0 @@ unpresented FaceKey(4v1):Local@7887 FaceKey(7v1):Local@7887
+REFUSED test:PASS 155s | a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair | no old finding
+     x4 f64 Uncertified { a: 5v1, b: 6v3, shared: Vertex(3v1), arm: Departure } | 5v1=Plane 6v3=Plane | stuck-together-no-lens FaceKey(5v1):ok@0 FaceKey(6v3):ok@0 @@ unpresented FaceKey(5v1):Local@9640 FaceKey(6v3):ok@0
+     x2 f64 Uncertified { a: 1v1, b: 9v3, shared: Vertex(11v1), arm: Departure } | 1v1=Plane 9v3=Plane | stuck-together-no-lens FaceKey(1v1):ok@0 FaceKey(9v3):ok@0 @@ unpresented FaceKey(1v1):Local@11299 FaceKey(9v3):Local@12205
+     x2 f64 Uncertified { a: 1v1, b: 10v5, shared: Vertex(11v3), arm: Departure } | 1v1=Plane 10v5=Plane | stuck-together-no-lens FaceKey(1v1):ok@0 FaceKey(10v5):ok@0 @@ unpresented FaceKey(1v1):Local@11299 FaceKey(10v5):Local@12205
+     x12 f64 Uncertified { a: 2v1, b: 5v5, shared: Vertex(8v1), arm: Departure } | 2v1=Plane 5v5=Plane | stuck-together-no-lens FaceKey(2v1):ok@0 FaceKey(5v5):ok@0 @@ unpresented FaceKey(2v1):Local@9640 FaceKey(5v5):ok@0
+REFUSED test:PASS 133s | ellipse_rims_tangent_inside_build_every_op | no old finding
+     x4 f64 Uncertified { a: 2v1, b: 5v3, shared: Vertex(5v5), arm: Departure } | 2v1=Cylinder 5v3=Plane | stuck-together-no-lens FaceKey(2v1):ok@0 FaceKey(5v3):ok@0 @@ unpresented FaceKey(2v1):Local@7887 FaceKey(5v3):Local@12205
+     x4 f64 Uncertified { a: 7v5, b: 13v1, shared: Vertex(10v5), arm: Departure } | 7v5=Cylinder 13v1=Plane | stuck-together-no-lens FaceKey(7v5):ok@0 FaceKey(13v1):ok@0 @@ unpresented FaceKey(7v5):Local@7887 FaceKey(13v1):Local@12205
+     x4 f64 Uncertified { a: 2v1, b: 14v1, shared: Vertex(1v3), arm: Departure } | 2v1=Cylinder 14v1=Cylinder | stuck-together-no-lens FaceKey(2v1):ok@0 FaceKey(14v1):ok@0 @@ unpresented FaceKey(2v1):Local@7887 FaceKey(14v1):Local@7887
+     x4 f64 Uncertified { a: 11v13, b: 12v3, shared: Vertex(13v1), arm: Departure } | 11v13=Cylinder 12v3=Cylinder | stuck-together-no-lens FaceKey(11v13):ok@0 FaceKey(12v3):ok@0 @@ unpresented FaceKey(11v13):Local@7887 FaceKey(12v3):Local@7887
+REFUSED test:TIMEOUT 900s | a_far_stated_planes_section_reading_is_the_stored_planes | same
+     x11 f64 Uncertified { a: 4v1, b: 8v1, shared: Vertex(1v1), arm: Departure } | 4v1=Cylinder 8v1=Plane | no-separator FaceKey(4v1):ok@0 FaceKey(8v1):ok@0 @@ unpresented FaceKey(4v1):Local@7887 FaceKey(8v1):Local@12205
+     x1 f64 Budget { stop: Pairs { max_cell_pairs: 65536 }, a: 3v1, b: 9v3 } | 3v1=Cylinder 9v3=Plane | no-separator FaceKey(3v1):ok@0 FaceKey(9v3):ok@0 @@ unpresented FaceKey(3v1):Local@7887 FaceKey(9v3):Local@11302
+== 1e-6
+   PASS 2 a_grazed_rim_lands_whole_or_refuses_typed [('Uncertified { a: 8v7, b: 11v3, shared: Edge(19v1), arm: Departure }', '8v7=Plane 11v3=Cylinder 19v1=Circle')]
+   PASS 170 a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn [('Budget { stop: Pairs { max_cell_pairs: 65536 }, a: 2v1, b: 3v1 }', '2v1=Plane 3v1=Spindle')]
+== 1e-12
+   PASS 3 a_grazed_rim_lands_whole_or_refuses_typed [('Uncertified { a: 8v7, b: 11v3, shared: Edge(19v1), arm: Departure }', '8v7=Plane 11v3=Cylinder 19v1=Circle')]
+   PASS 24 along_the_miss_the_vertex_and_its_section_end_read_one_offset []
+   PASS 64 a_section_end_reads_the_same_wherever_the_part_sits [('Uncertified { a: 4v1, b: 7v1, shared: Edge(3v1), arm: Departure }', '4v1=Cylinder 7v1=Cylinder 3v1=Line')]
+   PASS 174 a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn [('Budget { stop: Pairs { max_cell_pairs: 65536 }, a: 2v1, b: 3v1 }', '2v1=Plane 3v1=Spindle')]

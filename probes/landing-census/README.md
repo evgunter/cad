@@ -29,6 +29,8 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 - `merged-gate-times.tsv`: the sample on both, taken in turn.
 - `slow-ask-pairs.tsv`: each face pair of the slowest asks, asked alone.
 - `time-bar.tsv`: the fast-set tests over their CI time bar on the merged gate.
+- `pinned-pair-2e98bcd281.txt`: what the V-THROUGH tests stop on at PR 10025's
+  head. `test:PASS` there means the test ran to its end past its refusals.
 - `witnesses.md`: solids to ask that no test builds.
 - `raw/buckets.py`: counts the refused tests by arm, shared cell and face kinds.
 - `raw/`: the local runs' results and the scripts that make the tables.
