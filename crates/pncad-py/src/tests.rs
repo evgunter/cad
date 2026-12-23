@@ -3124,6 +3124,13 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         },
         &[],
     );
+    carries(
+        &E::RecountOutdated {
+            assertion: sp(1),
+            was: 2,
+        },
+        &["node"],
+    );
 }
 
 /// The workspace tags `Doc()` publishes. `randomness_unavailable` is

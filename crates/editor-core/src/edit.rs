@@ -3621,6 +3621,15 @@ pub enum EditError {
         /// The document the supplied evaluation is of.
         found: crate::ident::DocumentId,
     },
+    /// The new number of a failing count ([`crate::Recount::edit`]),
+    /// whose assertion no longer says the number it was found failing at:
+    /// writing it would replace what was written since.
+    RecountOutdated {
+        /// The assertion.
+        assertion: SpokenNode,
+        /// The number it said.
+        was: i64,
+    },
     /// A `Rebind` whose appearance-key rewrite would land two
     /// attributes of the same kind on the target name (`from`'s
     /// attribute set collides with one already attached to `to`).
@@ -4377,6 +4386,10 @@ impl EditError {
             | Self::Dimension(_)
             | Self::RebindKindMismatch { from: _, to: _ }
             | Self::EmptyWitnessBulk
+            | Self::RecountOutdated {
+                assertion: _,
+                was: _,
+            }
             | Self::EvaluationOfAnotherDocument {
                 expected: _,
                 found: _,
@@ -5621,6 +5634,14 @@ impl EditError {
                     f,
                     format_args!("evaluate this document and supply that evaluation"),
                 )
+            }
+            Self::RecountOutdated { assertion, was } => {
+                say!(
+                    f,
+                    by.mention(assertion),
+                    format_args!(" no longer says {was}, the count the checks found failing")
+                )?;
+                tail.recourse(f, format_args!("run the checks again"))
             }
             Self::RebindAppearanceCollision { name, kind } => {
                 say!(

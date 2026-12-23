@@ -172,7 +172,9 @@ fn press(doc: &ProfileDoc) -> Option<ProfileDoc> {
                 .unwrap_or_else(|e| panic!("REFUSED {e}"))
                 .doc
         }
-        CarriedAssertion::Recount(recount) => fixture::step(doc.clone(), recount.edit()).0,
+        CarriedAssertion::Recount(recount) => {
+            fixture::step(doc.clone(), recount.edit(doc).unwrap()).0
+        }
         CarriedAssertion::Pair(pair) => panic!("{pair:?}"),
     })
 }
@@ -418,6 +420,157 @@ fn a_failing_count_that_holds_at_other_members_is_pointed_at() {
         panic!("{:?}", f[0])
     };
     assert_eq!(*answer, PiecesAnswer::Failing(said));
+}
+
+/// **A member with a count of its own is not counted again**: member 1 is
+/// said to be two, and then every member comes out in two. The other two
+/// are each offered their own count.
+///
+/// *Breaks if* they are offered one over the whole family.
+#[test]
+fn members_beside_a_counted_one_are_offered_their_own() {
+    let mut w = W::new("r-fam-own");
+    let a = w.bx([[0.0, 2.0], [0.0, 2.0], [0.0, 1.0]]);
+    let s = w.bx([[-1.0, 10.0], [0.75, 1.25], [-1.0, 2.0]]);
+    let (d, _, r) = fixture::row(w.doc.clone(), a, ("k", 3), TargetAxis::X, 3.0);
+    w.doc = d;
+    let from = fixture::member_here(&w.doc, r.into());
+    let c = w.ins(Node::Subtract {
+        from,
+        tool: s.into(),
+    });
+    w.doc = fixture::yielded(w.doc.clone(), c);
+    w.doc = fixture::place_each(w.doc.clone(), c).0;
+    let one = Operand::source(BodyRead::indexed(c, vec![Formula::count(1)]));
+    w.assert_related(one, AssertionRelation::Equal, Formula::count(2));
+    let by = Speaker::of(&w.doc);
+    let xs = w.doc.output(c, 0).unwrap();
+    let offered: Vec<_> = (found(&w.doc).iter())
+        .filter(|f| f.is_loud())
+        .map(|f| match f.carried_assertion() {
+            Some(CarriedAssertion::Claim(claim)) => claim.said(by).to_string(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    let own = |k| format!("solids({}) = 2", by.body(xs, &[k]));
+    assert_eq!(offered, [own(0), own(2)]);
+    assert_eq!(presses(&w.doc, "one counted"), 2);
+}
+
+/// **A new number is written over the number it was found failing at, and
+/// over nothing else**: a formula written since, another number, or the
+/// new number itself refuses it.
+///
+/// *Breaks if* the edit writes over whatever the assertion now says.
+#[test]
+fn a_changed_count_is_not_written_over() {
+    let (w, _, said) = a_failing_count("r-outdated", |_| Formula::count(2));
+    let f = found(&w.doc);
+    let Some(CarriedAssertion::Recount(recount)) = f[0].carried_assertion() else {
+        panic!("{:?}", f[0])
+    };
+    let Some(Node::Assertion(Claim::Value { bound, .. })) = w.doc.node(said) else {
+        panic!("a value claim")
+    };
+    let sum = Formula::add(Formula::count(2), Formula::count(1)).unwrap();
+    for since in [sum, Formula::count(4), Formula::count(3)] {
+        let (d, _) = fixture::step(
+            w.doc.clone(),
+            DocEdit::DefineVar {
+                var: (*bound).into(),
+                def: VarDecl::defined(since.clone()),
+                fresh: Vec::new(),
+            },
+        );
+        let refused = recount.edit(&d).expect_err("it says something else now");
+        assert!(
+            matches!(refused, EditError::RecountOutdated { ref assertion, was: 2 }
+                if assertion.id() == said),
+            "{since:?}: {refused:?}"
+        );
+    }
+    assert!(recount.edit(&w.doc).is_ok());
+}
+
+/// **A copy has as many pieces as what it copies**, so a count of either is
+/// the count of one body: where `solids(copy) = 3` is written and fails, the
+/// break's button writes 2 in it, and that quiets the break and its every
+/// copy.
+///
+/// *Breaks if* a count is read of the body it is written over alone: the
+/// button then writes `solids(cut) = 2` beside it.
+fn counted_through(id: &str, copy: impl FnOnce(&mut W, N) -> Operand) {
+    let mut w = W::new(id);
+    let p = w.bx(PLATE);
+    let s = w.bx(saw(4.0));
+    let c = w.cut(p, s);
+    w.place(c);
+    let of = copy(&mut w, c);
+    let said = w.assert_related(of, AssertionRelation::Equal, Formula::count(3));
+    let f = found(&w.doc);
+    let [f] = f.as_slice() else { panic!("{f:?}") };
+    assert_eq!(row(&w.doc, f), (whole(c), 2, 1, true));
+    let Some(CarriedAssertion::Recount(recount)) = f.carried_assertion() else {
+        panic!("{f:?}")
+    };
+    assert_eq!(
+        (recount.assertion(), recount.was(), recount.now()),
+        (said, 3, 2)
+    );
+    let (d, _) = fixture::step(w.doc.clone(), recount.edit(&w.doc).unwrap());
+    assert_eq!(d.ids(), w.doc.ids(), "nothing is written beside it");
+    let f = found(&d);
+    let [f] = f.as_slice() else { panic!("{f:?}") };
+    assert_eq!(row(&d, f), (whole(c), 2, 1, false));
+    assert_eq!(f.quiet, Some(said));
+}
+
+#[test]
+fn a_count_of_a_placement_is_the_bodys_own() {
+    counted_through("r-of-placed", |w, c| w.place(c).into());
+}
+
+#[test]
+fn a_count_of_a_mirror_image_is_the_bodys_own() {
+    counted_through("r-of-mirrored", |w, c| {
+        let root = w.root.unwrap();
+        let plane = fixture::plane_on(&w.doc, root, [0.0, -10.0, 0.0], [0.0, 1.0, 0.0]);
+        let m = w.ins(Node::Mirror {
+            body: c.into(),
+            plane,
+        });
+        w.place(m);
+        m.into()
+    });
+}
+
+/// A copy of a copy, one of a family.
+#[test]
+fn a_count_of_one_of_a_row_is_the_bodys_own() {
+    counted_through("r-of-row", |w, c| {
+        let once = w.place(c);
+        let (d, _, r) = fixture::row(w.doc.clone(), once, ("k", 3), TargetAxis::Y, 30.0);
+        w.doc = fixture::place_each(d, r).0;
+        Operand::source(BodyRead::indexed(r, vec![Formula::count(1)]))
+    });
+}
+
+/// **Two counts of one body that both fail are pointed at**, one written
+/// on it and one on its copy: rewriting either leaves the other failing.
+#[test]
+fn a_failing_count_of_a_body_and_of_its_copy() {
+    let mut w = W::new("r-both");
+    let p = w.bx(PLATE);
+    let s = w.bx(saw(4.0));
+    let c = w.cut(p, s);
+    let copy = w.place(c);
+    let first = w.assert_solids(copy, 3);
+    w.assert_solids(c, 4);
+    let f = found(&w.doc);
+    let CheckEvidence::Connectedness { answer, .. } = &f[0].evidence else {
+        panic!("{:?}", f[0])
+    };
+    assert_eq!(*answer, PiecesAnswer::Failing(first));
 }
 
 /// Undoable: applying to the doc where the assertion already exists.

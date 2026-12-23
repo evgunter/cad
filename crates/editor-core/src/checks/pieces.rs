@@ -13,7 +13,7 @@
 //! arrivals together, and an `∩` every meeting of its members' pieces.
 //! Every other operation states what the body it works on states: a cut
 //! what it started with. A holding `solids(x) = n` states `n` for `x`, and
-//! nothing for any body but `x`: a boss joined to one of two posts said to
+//! nothing for any other body: a boss joined to one of two posts said to
 //! be two is a union in two pieces of its own.
 //!
 //! **Pieces are counted, not followed.** A cut that takes one piece away
@@ -26,9 +26,13 @@
 //! of which that is so, which is the one that broke it. Bodies that share
 //! that operation share its one finding.
 //!
+//! **A copy has as many pieces as what it copies**, so a count of either
+//! counts one body ([`Walk::copied`]).
+//!
 //! **One body has one count.** A finding offers the assertion that its
 //! count is meant ([`PiecesAnswer`]): a new one, or, where a failing count
-//! of that very body is already written, a new number in it.
+//! of that body is already written, on it or on a copy, a new number in
+//! it.
 //!
 //! It runs no predicate of its own but the shell door's
 //! ([`topo::classify_shells`]), which says of each counted body whether
@@ -71,7 +75,7 @@ struct Counted {
     /// What the recipe states of it, from what each operand states with
     /// its assertions heard.
     made: u32,
-    /// The holding assertion that counts this very body.
+    /// The holding assertion that counts this body, or a copy of it.
     asserted: Option<RecipeNodeId>,
     /// The bodies it is made from, whose pieces are its pieces.
     from: Vec<At>,
@@ -198,7 +202,8 @@ struct Walk<'a, P, T: topo::AtRestPolicy + Decide> {
     doc: &'a Doc<P>,
     ev: &'a Evaluation<T>,
     binders: Binders,
-    /// Each body's assertions that count it, in document order.
+    /// The assertions that count each body, in document order: a copy's
+    /// under the body it copies ([`Walk::copied`]).
     said: BTreeMap<At, Vec<Said>>,
     counted: BTreeMap<At, Counted>,
 }
@@ -232,7 +237,9 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
                         port,
                         member: member.clone(),
                     };
-                    let asserted = (walk.said.get(&at).into_iter().flatten())
+                    let asserted = walk
+                        .said(&at)
+                        .iter()
                         .find(|said| said.holds)
                         .map(|said| said.id);
                     let counted = walk.count(node, &reader, actual, asserted);
@@ -265,9 +272,13 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
                 }
                 let reads = self.read(&BodyRead::plain(*of), &Reader::at(at));
                 if let [Read::Body(at)] = reads.as_slice() {
-                    out.entry(at.clone())
-                        .or_default()
-                        .push(Said { id: held.id, holds });
+                    let said = out.entry(self.copied(at)).or_default();
+                    // One assertion over a family of copies of one body
+                    // counts it once, and holds where it does at each.
+                    match said.iter_mut().find(|said| said.id == held.id) {
+                        Some(said) => said.holds &= holds,
+                        None => said.push(Said { id: held.id, holds }),
+                    }
                 }
             }
         }
@@ -591,9 +602,27 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
         out
     }
 
-    /// The assertions that count the body at `at` and fail.
-    fn failing(&self, at: &At) -> impl Iterator<Item = &Said> {
-        (self.said.get(at).into_iter().flatten()).filter(|said| !said.holds)
+    /// **The body the one at `at` copies**, itself where it copies none:
+    /// through every placement and mirror image of one body, which has as
+    /// many pieces as what it is made from.
+    fn copied(&self, at: &At) -> At {
+        let mut at = at.clone();
+        loop {
+            let source = match self.doc.node(at.node) {
+                Some(Node::Place { source, .. }) => source,
+                Some(Node::Mirror { body, .. }) => body,
+                _ => return at,
+            };
+            match self.read(source, &self.reader(&at)).as_slice() {
+                [Read::Body(source)] => at = source.clone(),
+                _ => return at,
+            }
+        }
+    }
+
+    /// The assertions that count the body at `at`, on it or on a copy.
+    fn said(&self, at: &At) -> &[Said] {
+        self.said.get(&self.copied(at)).map_or(&[], Vec::as_slice)
     }
 
     /// **How the document says the count of the body at `at` is meant**
@@ -603,7 +632,7 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
             return PiecesAnswer::None;
         };
         let actual = held.actual;
-        let mut failing = self.failing(at);
+        let mut failing = self.said(at).iter().filter(|said| !said.holds);
         if let Some(first) = failing.next() {
             let recount = match failing.next() {
                 None => self.recount(first.id, actual),
@@ -615,10 +644,10 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
             return PiecesAnswer::None;
         };
         // Over a family it is one claim every member is held to, so its
-        // members must agree, and none have a count that fails.
+        // members must agree, and none have a count of its own.
         let whole = (self.counted.iter())
             .filter(|(held, _)| (held.node, held.port) == (at.node, at.port))
-            .all(|(member, held)| held.actual == actual && self.failing(member).next().is_none());
+            .all(|(member, held)| held.actual == actual && self.said(member).is_empty());
         let member = if whole {
             Vec::new()
         } else if self.indexable(at, read) {

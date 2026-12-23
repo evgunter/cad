@@ -465,13 +465,24 @@ impl Recount {
 
     /// **The one edit that writes the number**: the bound's variable,
     /// defined as [`Self::now`].
-    #[must_use]
-    pub fn edit<P: crate::ProfilePayload>(&self) -> DocEdit<P> {
-        DocEdit::DefineVar {
+    ///
+    /// # Errors
+    ///
+    /// [`EditError::RecountOutdated`] where the assertion does not say
+    /// [`Self::was`] in `doc`: it was changed since, and what is written
+    /// now is not this change's to write over.
+    pub fn edit<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> Result<DocEdit<P>, EditError> {
+        if Self::written(doc, self.bound) != Some(self.was) {
+            return Err(EditError::RecountOutdated {
+                assertion: doc.spoken(self.assertion),
+                was: self.was,
+            });
+        }
+        Ok(DocEdit::DefineVar {
             var: self.bound.into(),
             def: crate::VarDecl::defined(Formula::count(i64::from(self.now))),
             fresh: Vec::new(),
-        }
+        })
     }
 
     /// The change in words, the body as `by` speaks it:

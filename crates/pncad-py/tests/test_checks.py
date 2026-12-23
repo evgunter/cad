@@ -216,6 +216,10 @@ class TestTheConnectednessResident(unittest.TestCase):
 
         nodes = len(doc)
         self.assertEqual(doc.recount(change), said)
+        with self.assertRaises(EditError) as again:
+            doc.recount(change)
+        self.assertEqual(again.exception.variant, "recount_outdated")
+        self.assertEqual(again.exception.node, said)
         self.assertEqual(len(doc), nodes, "nothing is written beside it")
         (told,) = run_checks(doc, evaluate(doc)).findings
         self.assertEqual((told.node, told.quiet), (union, said))

@@ -4712,7 +4712,9 @@ class Doc:
         (`CheckEvidence.recount`) in its assertion, one edit. Answers the
         assertion's id, the node the quieted finding names: the same node,
         its label kept. A `recount` the checks of another document found
-        raises `EditError` with variant `evaluation_of_another_document`."""
+        raises `EditError` with variant `evaluation_of_another_document`,
+        and one whose assertion no longer says `recount.was` raises it
+        with variant `recount_outdated`, writing over nothing."""
     def place(
         self,
         source: _BodyArg,

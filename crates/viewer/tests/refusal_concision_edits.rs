@@ -591,6 +591,13 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             },
         ),
         (
+            "RecountOutdated",
+            EditError::RecountOutdated {
+                assertion: s(5, "Assertion"),
+                was: 2,
+            },
+        ),
+        (
             "RebindAppearanceCollision",
             EditError::RebindAppearanceCollision {
                 name: name(),

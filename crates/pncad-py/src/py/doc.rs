@@ -1738,8 +1738,9 @@ impl Doc {
     /// its label kept.
     ///
     /// A `recount` the checks of another document found raises `EditError`
-    /// with variant `evaluation_of_another_document`, and one whose number
-    /// this document no longer holds raises the edit's own.
+    /// with variant `evaluation_of_another_document`, and one whose
+    /// assertion no longer says `recount.was` raises it with variant
+    /// `recount_outdated`, writing over nothing.
     fn recount(&mut self, py: Python<'_>, recount: &super::checks::Recount) -> PyResult<NodeId> {
         let (recount, found) = recount.minted();
         if found.id() != self.inner.id() {
@@ -1751,7 +1752,12 @@ impl Doc {
         }
         let done = self
             .inner
-            .apply(&recount.edit(), Tol::witness())
+            .apply(
+                &recount
+                    .edit(&self.inner)
+                    .map_err(|err| edit_err(py, &err))?,
+                Tol::witness(),
+            )
             .map_err(|err| edit_err(py, &err))?;
         self.take_up(done.doc, done.maintenance);
         Ok(NodeId(recount.assertion()))

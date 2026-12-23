@@ -2300,6 +2300,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::EmptyWitnessBulk
             | EditError::NameUnresolvedInEvaluation { .. }
             | EditError::EvaluationOfAnotherDocument { .. }
+            | EditError::RecountOutdated { .. }
             | EditError::AppearanceWrongKind { .. }
             | EditError::AppearanceNamesMissingNode { .. }
             | EditError::AppearanceBodyNotARead { .. }
