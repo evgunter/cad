@@ -27,7 +27,8 @@ test_utils::gated_to![
 use geom::NurbsCurve3;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real};
 use test_utils::fuzz;
 
 /// An upper bound on the true minimum of `‖C′‖` over the domain: the

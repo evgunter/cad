@@ -52,12 +52,14 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
 ) -> Confirmation {
     let mut errors = Vec::new();
     if !contacts.is_empty() {
+        let geo = super::snapshot(body);
+        let beside = super::Declared::index(&geo, contacts);
         super::confirm_records(
             body,
-            &super::snapshot(body),
+            &geo,
             contacts,
             band,
-            (region, super::Reading::Sides),
+            (region, super::Reading::Sides, Some(&beside)),
             &mut errors,
         );
     }
@@ -164,7 +166,7 @@ pub(crate) fn decided_apart<T: crate::props::AtRestPolicy>(
         Item::Face(f) => Some((body, f)),
         _ => None,
     });
-    let mut axes = crate::separating::face_axes(faces, band, None);
+    let mut axes = crate::separating::face_axes(faces, band);
     axes.extend(crate::separating::world_axes());
     crate::separating::apart((body, x), (body, y), &axes, 0.0, band).then(|| record.kind().stale())
 }
@@ -251,11 +253,17 @@ fn reading(finding: &ValidationError) -> Reading {
         },
         // What the confirmation says of a record it read: no touch
         // behind it, a different contact than recorded, in the band, or
-        // undecided; or, of an edge–edge overlap it confirmed, two
-        // wedges that overlap or do not read.
+        // undecided; of an edge–edge overlap it confirmed, two wedges
+        // that overlap or do not read; of a line edge it confirmed in a
+        // face, an end no record bounds, or an edge's wedge the face's
+        // material overlaps or does not read against.
         ValidationError::StaleContactDeclaration { .. }
         | ValidationError::CoincidentWedgesOverlap { .. }
         | ValidationError::CoincidentWedgesOverlapUndecided { .. }
+        | ValidationError::UnrecordedContact { .. }
+        | ValidationError::FaceThroughEdgeWedge { .. }
+        | ValidationError::TouchInterference { .. }
+        | ValidationError::FaceThroughEdgeWedgeUndecided { .. }
         | ValidationError::ContactContradicted { .. }
         | ValidationError::CensusEscalated { .. }
         | ValidationError::CensusUndecidable { .. }
@@ -331,15 +339,11 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
         | ValidationError::ShellRoleUndecided { .. }
-        | ValidationError::UnrecordedContact { .. }
-        | ValidationError::FaceThroughEdgeWedge { .. }
-        | ValidationError::FaceThroughEdgeWedgeUndecided { .. }
         | ValidationError::BoundaryCrossesItself { .. }
         | ValidationError::BoundaryCrossesItselfUndecided { .. }
         | ValidationError::ArcEndOffCorner { .. }
         | ValidationError::InstanceInterference { .. }
         | ValidationError::SameSideInterference { .. }
-        | ValidationError::TouchInterference { .. }
         | ValidationError::DanglingTopology { .. }
         | ValidationError::DanglingGeometry { .. }
         | ValidationError::NextPrevMismatch { .. }

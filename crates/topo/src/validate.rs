@@ -2385,7 +2385,8 @@ pub enum ValidationError {
     /// **Tier 3′: a face passes through an edge's material wedge.** An
     /// edge lies in a face of its own solid, and on decided readings the
     /// two cells' material overlaps there: a sheet of the face lies
-    /// inside the edge's wedge, or the wedge inside the face's material.
+    /// inside the edge's wedge, or the wedge inside the face's material,
+    /// or a wall of the edge runs back through the face beside it.
     /// The material sectors on one line are disjoint (D1,
     /// `crates/topo/README.md` tier 3), so no record makes this valid.
     FaceThroughEdgeWedge {
@@ -2397,8 +2398,8 @@ pub enum ValidationError {
         witness: String,
     },
     /// **Tier 3′: whether a face passes through an edge's material wedge
-    /// is undecided.** An edge lies in a face of its own solid, and the
-    /// side reading of the two ([`Self::FaceThroughEdgeWedge`]'s) could
+    /// is undecided.** An edge lies in a face, of its own solid or, where a
+    /// record holds the two, of another, and the side reading of the two ([`Self::FaceThroughEdgeWedge`]'s) could
     /// not be taken: `why` says why.
     FaceThroughEdgeWedgeUndecided {
         /// The edge.
@@ -2517,9 +2518,10 @@ pub enum ValidationError {
         /// The face of the other, on `a`'s carrier and facing its way.
         b: FaceKey,
     },
-    /// Tier 3′ (the census's instance-containment arm): two instances
+    /// Tier 3′ (the census's instance-containment arm, and the confirm of
+    /// a recorded edge in a face): two instances
     /// touch, and the local analysis of the touch ([`crate::link`]'s
-    /// `rest::judge`) decides, on decided readings, that their
+    /// `rest::judge`, or the edge's wedge against the face) decides, on decided readings, that their
     /// materials' interiors meet there — an interference fit DECIDED at
     /// the touch, though no vertex of either need lie strictly inside the
     /// other, no edge pierce a face and no face pair share a plane. The
@@ -6060,8 +6062,8 @@ impl ValidationError {
             ),
             Self::FaceThroughEdgeWedgeUndecided { witness, why, .. } => write!(
                 f,
-                "an edge lies in a face of its own part at {witness}, and whether the face \
-                 passes through the material the edge bounds is undecided: {}",
+                "an edge lies in a face at {witness}, and whether the face passes \
+                 through the material the edge bounds is undecided: {}",
                 why.sentence()
             ),
             Self::CoincidentWedgesOverlap { witness, .. } => write!(
@@ -11938,16 +11940,12 @@ fn window<T: geom::StoresFoot>(
             }
         }
         MeetSegment::Arc { circle, t0, t1 } => {
-            let carrier = geom::Curve3::Circle(circle);
-            let span = geom_brep::curve_pair::Span::new(&carrier, (t0, t1));
-            match span.place(p, geom::mid_param(t0, t1), band) {
+            match geom_brep::curve_pair::place_nearest(circle, (t0, t1), p, band) {
                 Ok(geom_brep::curve_pair::Place::Inside | geom_brep::curve_pair::Place::End(_)) => {
                     Window::In
                 }
                 Ok(geom_brep::curve_pair::Place::Past) => Window::Out,
-                Err(refusal) => Window::Unsure(refusal.escalation().unwrap_or_else(|_| {
-                    unreachable!("a circle's foot is its nearest point: its place walks nothing")
-                })),
+                Err(source) => Window::Unsure(source),
             }
         }
     }

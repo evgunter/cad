@@ -5430,7 +5430,9 @@ impl<T: Decide> MovedWall<T> {
                 let height = conic.height_along(line.origin, m);
                 let phi = height.crest();
                 // The extreme nearer `L` read through the belly, to its
-                // own digits, so a crossing near it keeps its half-chord's.
+                // own digits, so a crossing near it keeps its half-chord's;
+                // met with the height's own reach as `geom-brep`'s
+                // `nearer_by_belly` meets it, and for its reason.
                 let (lo, hi) = height.extremes();
                 let crest_nearer = hi.abs() - lo.abs();
                 let reach =
