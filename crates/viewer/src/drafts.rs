@@ -26,6 +26,7 @@ use pncad::quantity::UnitDef;
 use crate::blend::BlendKindChoice;
 use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
+use crate::loss::Goes;
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
 use crate::session::{FaceSelection, Refusal, SessionOp, SketchTrace, SketchTraceFault};
@@ -1837,24 +1838,81 @@ impl Drafts {
             .map(|edit| edit.said.as_str())
     }
 
-    /// **The texts typed over the document and not in it**, which
-    /// [`Self::document_replaced`] drops: a value its field refused, a
-    /// name or a label typed and not committed, a number of the placement
-    /// editor's. Blank ones are among them.
-    pub(crate) fn typed_texts(&self) -> Vec<&str> {
-        let refused = self.expr_target.map(|_| self.expr_text.as_str());
-        let name = self.name_draft.as_ref().map(|draft| draft.text.as_str());
-        let rename = self.rename_draft.as_ref().and_then(|draft| {
+    /// **The texts typed in these drafts' fields and not in the
+    /// document**, of the ones that `goes` takes: a value its field
+    /// refused, a name or a label typed and not committed, a number of
+    /// the placement editor's, and, kept over a replaced document
+    /// ([`Self::document_replaced`]), what a create form's fields hold.
+    /// Blank ones are among them.
+    ///
+    /// Every field is named, so a new one is a text or not before this
+    /// compiles.
+    pub(crate) fn typed_texts(&self, goes: Goes) -> Vec<&str> {
+        let Self {
+            // Text.
+            expr_target,
+            expr_text,
+            name_draft,
+            rename_draft,
+            label_text,
+            placement_value_edits,
+            mate_offset_edits,
+            new_variable_name,
+            new_variable_offer,
+            creation_labels,
+            new_doc_name,
+            // The display δ: a way of looking, as the view's moves are.
+            delta_text: _,
+            // The profile editor's changes are its own answer
+            // ([`Self::held_profile`]).
+            profile_edit: _,
+            // Picks, and which forms are open.
+            new_variable_open: _,
+            new_variable_dimension: _,
+            on_face_open: _,
+            on_face: _,
+            on_datum: _,
+            trace_face: _,
+            on_face_curved: _,
+            on_face_before: _,
+            trace_gesture: _,
+            trace_shown: _,
+            pattern_kind: _,
+            pattern_output: _,
+            part_instance: _,
+            blend_kind: _,
+            assertion_measure: _,
+            // What a next drawing owes, and what was let go of.
+            variable_focus: _,
+            slot_focus: _,
+            step_focus: _,
+            step_lit: _,
+            placement_value_door: _,
+            dropped: _,
+        } = self;
+        let refused = expr_target.map(|_| expr_text.as_str());
+        let name = name_draft.as_ref().map(|draft| draft.text.as_str());
+        let rename = rename_draft.as_ref().and_then(|draft| {
             let seeded = draft.seeded.as_ref().map(ToString::to_string);
             (draft.text != seeded.unwrap_or_default()).then_some(draft.text.as_str())
         });
-        let label = self.label_text.as_ref().map(|(_, text)| text.as_str());
-        let values = self.placement_value_edits.iter().map(|(_, text)| text);
-        let offsets = self.mate_offset_edits.iter().map(|(_, text)| text);
+        let label = label_text.as_ref().map(|(_, text)| text.as_str());
+        let values = placement_value_edits.iter().map(|(_, text)| text);
+        let offsets = mate_offset_edits.iter().map(|(_, text)| text);
+        // The name a refusal offered is not one the person typed.
+        let offered = new_variable_offer
+            .as_ref()
+            .is_some_and(|offer| offer.as_str() == new_variable_name.trim());
+        let variable = (!offered).then_some(new_variable_name);
+        let kept = variable
+            .into_iter()
+            .chain(creation_labels.values())
+            .chain(new_doc_name)
+            .filter(|_| goes == Goes::Everything);
         [refused, name, rename, label]
             .into_iter()
             .flatten()
-            .chain(values.chain(offsets).map(String::as_str))
+            .chain(values.chain(offsets).chain(kept).map(String::as_str))
             .collect()
     }
 
@@ -3398,7 +3456,7 @@ mod tests {
         let (doc, mut drafts, profile) = authored_as_a_square();
         drafts.profile_edit(&doc, profile).expect("held");
         assert_eq!(drafts.held_profile(), None, "as committed");
-        assert!(drafts.typed_texts().is_empty());
+        assert!(drafts.typed_texts(Goes::Document).is_empty());
         let edit = drafts.profile_edit(&doc, profile).expect("held");
         edit.remove_loop(0);
         edit.changed();
@@ -3415,7 +3473,10 @@ mod tests {
             text: text.to_owned(),
         };
         drafts.rename_draft = Some(rename("width"));
-        assert!(drafts.typed_texts().is_empty(), "the name it has");
+        assert!(
+            drafts.typed_texts(Goes::Document).is_empty(),
+            "the name it has"
+        );
         drafts.expr_target = Some((profile, SlotId::Distance));
         drafts.expr_text = "3 furlongs".to_owned();
         drafts.name_draft = Some(super::NameDraft {
@@ -3430,11 +3491,38 @@ mod tests {
         drafts.placement_value_edits = vec![(Coord::slide(TargetAxis::X), "5 mm".to_owned())];
         drafts.mate_offset_edits = vec![((profile, 0), "6 mm".to_owned())];
         assert_eq!(
-            drafts.typed_texts(),
+            drafts.typed_texts(Goes::Document),
             ["3 furlongs", "depth", "breadth", "post", "5 mm", "6 mm"]
         );
+        drafts.new_variable_name = "gap".to_owned();
+        drafts.creation_labels.insert("Extrude", "plate".to_owned());
+        drafts.new_doc_name = Some("next".to_owned());
+        drafts.delta_text = Some("0.1".to_owned());
+        assert_eq!(
+            drafts.typed_texts(Goes::Document).len(),
+            6,
+            "the forms outlive the document"
+        );
+        assert_eq!(
+            drafts.typed_texts(Goes::Everything)[6..],
+            ["gap", "plate", "next"]
+        );
         drafts.document_replaced();
-        assert!(drafts.typed_texts().is_empty(), "all of them go with it");
+        assert!(
+            drafts.typed_texts(Goes::Document).is_empty(),
+            "all of them go with it"
+        );
+        assert_eq!(
+            drafts.typed_texts(Goes::Everything),
+            ["gap", "plate", "next"],
+            "and the forms' stay"
+        );
+        drafts.offer_variable(VarName::from_static("zz"));
+        assert_eq!(
+            drafts.typed_texts(Goes::Everything),
+            ["plate", "next"],
+            "a name offered is not typed"
+        );
         assert_eq!(drafts.held_profile(), None);
     }
 

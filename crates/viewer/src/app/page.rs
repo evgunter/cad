@@ -9,7 +9,7 @@ use eframe::egui;
 
 use super::{Control, Floating, UNTITLED, ViewerApp, document_name, save_as_file_name};
 use crate::frame;
-use crate::loss::Loss;
+use crate::loss::{Goes, Loss};
 use crate::page::{HandedFile, PageAnswer, PageFault, PageFiles};
 use crate::platform::Folders;
 use crate::session::{Refusal, SessionOp};
@@ -66,13 +66,15 @@ impl ViewerApp {
         self.page = page;
     }
 
-    /// **What would be lost if the document went away now**
+    /// **What would be lost if `goes` went away now**
     /// ([`crate::loss::losses`]).
-    fn losses(&self) -> Vec<Loss> {
+    fn losses(&self, ctx: &egui::Context, goes: Goes) -> Vec<Loss> {
         crate::loss::losses(
+            goes,
             self.session.kept(),
             &self.drafts,
             &self.tools,
+            crate::widgets::text_in_the_field(ctx).as_deref(),
             self.session.committed_doc(),
         )
     }
@@ -135,7 +137,7 @@ impl ViewerApp {
             }
         }
         if let Some(page) = &self.page {
-            page.ask_before_leaving(!self.losses().is_empty());
+            page.ask_before_leaving(!self.losses(ctx, Goes::Everything).is_empty());
         }
     }
 
@@ -174,10 +176,10 @@ impl ViewerApp {
     }
 
     /// **Take what the page has answered since the last frame.**
-    pub(super) fn take_page_answers(&mut self, ops: &mut Vec<SessionOp>) {
+    pub(super) fn take_page_answers(&mut self, ctx: &egui::Context, ops: &mut Vec<SessionOp>) {
         while let Some(answer) = self.page.as_ref().and_then(|page| page.poll()) {
             match answer {
-                PageAnswer::Chosen(file) => self.file_chosen(&file, ops),
+                PageAnswer::Chosen(file) => self.file_chosen(ctx, &file, ops),
                 PageAnswer::Copied(Ok(())) => self.notices.push(document_news(
                     "the document's text is on the clipboard".to_owned(),
                 )),
@@ -190,14 +192,14 @@ impl ViewerApp {
     /// that would lose work ([`Floating::OpenFile`]). One that does not
     /// read as a document is refused and replaces nothing, a question
     /// about an earlier one included.
-    fn file_chosen(&mut self, file: &HandedFile, ops: &mut Vec<SessionOp>) {
+    fn file_chosen(&mut self, ctx: &egui::Context, file: &HandedFile, ops: &mut Vec<SessionOp>) {
         match self.session.read_handed(file) {
             Err(refusal) => {
                 let by = pncad::document::Speaker::of(self.session.committed_doc());
                 let said = frame::chosen_file_refused(&file.name, &refusal, by);
                 self.notices.push(said);
             }
-            Ok(read) if self.losses().is_empty() => {
+            Ok(read) if self.losses(ctx, Goes::Document).is_empty() => {
                 self.asked_open = None;
                 ops.push(SessionOp::OpenHanded(read));
             }
@@ -219,7 +221,7 @@ impl ViewerApp {
         let here = document_name(self.session.backing());
         // Read as they stand: the document can be downloaded while the
         // question does.
-        let losses = self.losses();
+        let losses = self.losses(ctx, Goes::Document);
         let asked = format!("Opening {} closes {here}.", chosen.name);
         let file = self.download_name();
         let mut open = true;
@@ -260,15 +262,7 @@ impl ViewerApp {
         {
             ops.push(SessionOp::OpenHanded(chosen));
         } else if closing.cancel || !open {
-            self.answer_no();
-        }
-    }
-
-    /// **The person kept the document**: the chosen file goes, and a
-    /// download the question named is not asked about again.
-    pub(super) fn answer_no(&mut self) {
-        if self.asked_open.take().is_some() && self.losses().contains(&Loss::Download) {
-            self.session.download_asked_about();
+            self.asked_open = None;
         }
     }
 }

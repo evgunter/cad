@@ -580,7 +580,7 @@ pub struct DocSession {
     read_head: Option<ContentPin>,
     /// **The version last handed to the browser as a download**
     /// ([`DocSession::handed_over`]).
-    handed: Option<Handed>,
+    handed: Option<ContentPin>,
     /// The working notation ([`props::Notation`]): what a value nobody
     /// wrote reads in, here because the refusals this session answers
     /// read such values. Per person and never in
@@ -3995,24 +3995,12 @@ impl DocSession {
     /// download, not that the person has it, so this is as much as can be
     /// known of it.
     pub fn handed_over(&mut self) {
-        self.handed = Some(Handed {
-            pin: self.committed_pin(),
-            asked: false,
-        });
-    }
-
-    /// **The person was asked to look for the last download** and has
-    /// answered: it is not asked about again.
-    pub fn download_asked_about(&mut self) {
-        if let Some(handed) = &mut self.handed {
-            handed.asked = true;
-        }
+        self.handed = Some(self.committed_pin());
     }
 
     /// **Who holds the committed document as it stands**: the version
     /// last read from or written to a file, the version last handed to
-    /// the browser (a file, once the person has been asked to look for
-    /// it), nobody.
+    /// the browser, nobody.
     ///
     /// The committed document alone: work undone and not redone is not
     /// counted, though **Redo** reaches it and replacing the document
@@ -4024,8 +4012,7 @@ impl DocSession {
             return Kept::File;
         }
         match self.handed {
-            Some(handed) if handed.pin == now && handed.asked => Kept::File,
-            Some(handed) if handed.pin == now => Kept::Handed,
+            Some(handed) if handed == now => Kept::Handed,
             None if self.read_head.is_none() && self.history.current() == self.history.root() => {
                 Kept::Untouched
             }
@@ -7962,15 +7949,6 @@ fn puts_an_instance(node: &Node<ProfileProgram>) -> bool {
         | Node::Measure { .. }
         | Node::Assertion(_) => false,
     }
-}
-
-/// A version handed to the browser.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Handed {
-    pin: ContentPin,
-    /// Whether the person has been asked to look for it
-    /// ([`DocSession::download_asked_about`]).
-    asked: bool,
 }
 
 /// **What a session's document is called and where it lives** — one

@@ -597,6 +597,7 @@ pub(crate) fn number_field<Num: egui::emath::Numeric>(
         rendered,
         room: None,
         said: None,
+        live: true,
     }
     .custom_formatter(move |value, _| over.text(value))
 }
@@ -643,6 +644,37 @@ pub(crate) struct NumberField<'a> {
     /// prefix and its text, and whether its prefix cut it short
     /// ([`Self::said`]).
     said: Option<(String, bool)>,
+    /// Whether the field's value takes a number as it is typed, which is
+    /// egui's own way ([`Self::update_while_editing`]).
+    live: bool,
+}
+
+/// **The text a value field's open edit holds and nothing took**, under
+/// the field's id: written by the field each frame it has the focus
+/// ([`NumberField`]).
+#[derive(Clone)]
+struct Untaken {
+    field: egui::Id,
+    text: String,
+}
+
+/// Where [`Untaken`] is kept: one field at a time has the keyboard.
+fn untaken_slot() -> egui::Id {
+    egui::Id::new("text_in_the_field")
+}
+
+/// **The text typed over the value of the focused field, and in nothing
+/// but the field**: `None` where no value field has the focus, or it
+/// holds what it showed, or a number its value has already taken.
+///
+/// Every value field is a [`NumberField`], so this answers for all of
+/// them. A name's or a label's field keeps its text in `Drafts`, whose
+/// own answer is `Drafts::typed_texts`.
+pub(crate) fn text_in_the_field(ctx: &egui::Context) -> Option<String> {
+    let focused = ctx.memory(egui::Memory::focused)?;
+    ctx.data(|data| data.get_temp::<Untaken>(untaken_slot()))
+        .filter(|untaken| untaken.field == focused)
+        .map(|untaken| untaken.text)
 }
 
 impl<'a> NumberField<'a> {
@@ -687,6 +719,7 @@ impl<'a> NumberField<'a> {
     /// `egui::DragValue::update_while_editing`.
     pub(crate) fn update_while_editing(mut self, update: bool) -> Self {
         self.drag = self.drag.update_while_editing(update);
+        self.live = update;
         self
     }
 
@@ -746,6 +779,7 @@ impl egui::Widget for NumberField<'_> {
             rendered,
             room,
             said,
+            live,
         } = self;
         let room = room.unwrap_or_else(|| NumberField::room(ui, &prefix));
         let origin = ui.cursor().min;
@@ -761,6 +795,22 @@ impl egui::Widget for NumberField<'_> {
                 .intersect(bounds.expand2(egui::vec2(0.0, 1.0e4))),
         );
         let mut response = child.add(drag);
+        if response.has_focus() {
+            let id = response.id;
+            ui.data_mut(|data| {
+                let text = data.get_temp::<String>(id).filter(|text| {
+                    let taken =
+                        live && matches!(props::field_edit(text), props::FieldEdit::Number(_));
+                    !taken && !props::echoed(text, &rendered.borrow())
+                });
+                match text {
+                    Some(text) => {
+                        data.insert_temp(untaken_slot(), Untaken { field: id, text });
+                    }
+                    None => data.remove::<Untaken>(untaken_slot()),
+                }
+            });
+        }
         let laid = response.rect;
         let clipped = laid.width() > room;
         let rect =
@@ -1603,6 +1653,11 @@ pub(crate) fn value_field_ops<Op>(
     };
     if widget.has_focus() {
         if let Some(open) = open {
+            // The field alone would count a source it does not show, or
+            // a value that moved under an edit nobody typed in.
+            if own(&open.copy, &open) {
+                ui.data_mut(|data| data.remove::<Untaken>(untaken_slot()));
+            }
             ui.data_mut(|data| data.insert_temp(id, open));
         }
     } else {

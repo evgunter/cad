@@ -2384,7 +2384,7 @@ impl ViewerApp {
                 Floating::Checks => self.checks_shown = false,
                 Floating::Controls => self.controls_shown = false,
                 Floating::AddPart => self.part_chooser = None,
-                Floating::OpenFile => self.answer_no(),
+                Floating::OpenFile => self.asked_open = None,
             }
         }
     }
@@ -3182,7 +3182,7 @@ impl eframe::App for ViewerApp {
         }
         self.sync_scene();
         let mut ops: Vec<SessionOp> = Vec::new();
-        self.take_page_answers(&mut ops);
+        self.take_page_answers(ui.ctx(), &mut ops);
         // The palette the chrome may switch to this frame. Collected
         // like `ops` and applied after the closures rather than
         // written through `self` inside one — a theme change is
