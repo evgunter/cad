@@ -9139,17 +9139,12 @@ mod properties_pane_tests {
         gained.sort();
         units.sort();
         assert_eq!(gained, units, "the unit door says nothing, it opens");
-        let steps = pane.app.session.history().len();
         pane.click(crate::widgets::UNIT_DOOR);
         pane.click("mm");
-        let mm = Some(pncad::prelude::MM.def());
-        assert_eq!(pane.row(extrude(), SlotId::Distance).unit, mm);
-        // The unit it has, picked again, writes nothing.
-        pane.open_doors(0);
-        pane.click(crate::widgets::UNIT_DOOR);
-        pane.click("mm");
-        assert_eq!(pane.row(extrude(), SlotId::Distance).unit, mm);
-        assert_eq!(pane.app.session.history().len(), steps + 1, "one step");
+        assert_eq!(
+            pane.row(extrude(), SlotId::Distance).unit,
+            Some(pncad::prelude::MM.def())
+        );
     }
 
     /// **A driven slot's row stays inside the Properties pane however
@@ -9512,6 +9507,22 @@ mod properties_pane_tests {
             .refusal
             .map(|refusal| refusal.to_string());
         assert_eq!(refused, Some(said), "what the door answers the click");
+    }
+
+    /// **A face of a feature the document no longer holds is not said to
+    /// carry no parameters**: it carries nothing because it is not there,
+    /// though the landed run still answers for the face.
+    #[test]
+    fn a_stale_faces_feature_is_not_said_to_carry_no_parameters() {
+        let (mut pane, _) = a_face_of_the_body(true);
+        pane.settled(index_answered, Some(Driven::ELSEWHERE));
+        let painted = pane.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        let said: Vec<&String> = painted.iter().map(|(run, _)| run).collect();
+        assert!(pane.app.session.standing().live(), "the face still stands");
+        assert!(
+            !said.iter().any(|run| run.contains("carries no parameters")),
+            "{said:?}"
+        );
     }
 
     /// **The same face on a feature the document holds offers a live
@@ -24390,8 +24401,9 @@ mod properties_pane_tests {
         /// are the slot row's own operations.** The anchor's x is
         /// re-noted in millimetres first, so its point's coordinates
         /// disagree; picking centimetres at the unit door in the row's
-        /// menu writes both (`SetSlotUnit`), and the menu's first
-        /// `range…`, the x's, starts a run for that slot (`ProveRange`).
+        /// menu writes both (`SetSlotUnit`), as one action one Undo takes
+        /// back, and the menu's first `range…`, the x's, starts a run for
+        /// that slot (`ProveRange`).
         #[test]
         fn a_unit_change_and_a_range_run_at_the_field_reach_the_slot_ops() {
             let x = outline(0, StepArg::PointX);
@@ -24404,10 +24416,10 @@ mod properties_pane_tests {
                 },
                 SessionOp::Select(Selection::Node(profile())),
             ]);
-            // The unit and range doors are in the anchor row's menu.
             let units = |driven: &Driven| [x, y].map(|slot| driven.row(profile(), slot).unit);
             let before = units(&driven);
-            let steps = driven.app.session.history().len();
+            assert_ne!(before[0], before[1], "the coordinates disagree");
+            // The unit and range doors are in the anchor row's menu.
             open_first_row_menu(&mut driven);
             driven.click(crate::widgets::UNIT_DOOR);
             driven.click("cm");
@@ -24420,14 +24432,6 @@ mod properties_pane_tests {
                     slot.label()
                 );
             }
-            assert_eq!(
-                driven.app.session.history().len(),
-                steps + 1,
-                "one pick is one step"
-            );
-            driven.app.perform_batch(vec![SessionOp::Undo]);
-            assert_eq!(units(&driven), before, "one undo takes both back");
-            driven.quiet();
             // The menu lists each field's doors under its tag: the first
             // `range…` is the anchor's x.
             open_first_row_menu(&mut driven);
@@ -24447,6 +24451,8 @@ mod properties_pane_tests {
                 }),
                 "the run was started for the anchor's x"
             );
+            driven.perform(SessionOp::Undo);
+            assert_eq!(units(&driven), before, "one Undo takes back the one pick");
         }
 
         /// **What a held field's entry leaves behind**: the anchor's x

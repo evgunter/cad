@@ -25,7 +25,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Bounds, Interval, Point2, Point3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Point3, Vec3};
 use geom_core::{RigidMotion, Turns, UnitVec3};
 use profile::SketchPlane;
 use sweep::blend::BlendError;

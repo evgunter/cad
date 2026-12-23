@@ -161,15 +161,14 @@ pub enum SessionOp {
     /// the unit is stored in the document and persists, so changing it
     /// is a change to the document, not to the picture.
     ///
-    /// One pick of a unit is one of these, whatever it is picked for: a
-    /// point's coordinates are several slots, re-noted in one undo step,
-    /// and none of them where one refuses.
+    /// Every slot it names moves together: one pick on a vector's row is
+    /// one history action, and a refusal at any of them refuses it whole.
     SetSlotUnit {
         /// The node.
         node: RecipeNodeId,
-        /// The slots.
+        /// The slots: one, or a vector's written components.
         slots: Vec<SlotId>,
-        /// The unit to write them in.
+        /// The unit to write it in.
         unit: UnitDef,
     },
     /// Replace a slot's expression from source text, through the

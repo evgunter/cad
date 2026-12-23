@@ -3853,8 +3853,7 @@ impl DocSession {
         }
     }
 
-    /// Rewrite the display unit of each of `slots`, each value staying
-    /// put, as one action: all of them, or none where one refuses.
+    /// Rewrite a slot literal's display unit — the value stays put.
     ///
     /// No `guard_driven` here, and deliberately: the driven refusal
     /// is a drag's, and this op is not one. What a driven
@@ -3863,19 +3862,14 @@ impl DocSession {
     /// change.
     fn set_slot_unit(&mut self, node: RecipeNodeId, slots: &[SlotId], unit: UnitDef) -> OpOutcome {
         let doc = self.committed_doc();
-        let edits: Result<Vec<_>, _> = slots
+        let edits = slots
             .iter()
             .map(|&slot| props::slot_unit_edit(doc, node, slot, unit))
             .collect();
-        let mut edits = match edits {
-            Ok(edits) => edits,
-            Err(fault) => return OpOutcome::refused(Refusal::SlotUnit(fault)),
-        };
-        edits.retain(|edit| !self.writes_nothing(edit));
-        if edits.is_empty() {
-            return OpOutcome::default();
+        match edits {
+            Ok(edits) => self.commit_action(edits),
+            Err(fault) => OpOutcome::refused(Refusal::SlotUnit(fault)),
         }
-        self.commit_action(edits)
     }
 
     /// **What `SessionOp::SetSlotUnit` would answer for this slot
