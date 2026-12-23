@@ -44,3 +44,16 @@ Shown to all: the three second reports, three passages read on main (the census'
 
 - B's round 3: `scalar-a-loops-direction/round-3/B.md` (10:18Z). **Moved** to A and C on a pair that meets, to A on the pair's own distance, to C on check 6 (refuses), to A and C on the reader as the first unit. Adds: the slit's lookup by key exists today (`ChordJoiner.copies`), the tie's likely does (`ChordJoiner.chords`).
 - C's round 3: `scalar-a-loops-direction/round-3/C.md` (10:19Z). **Moved** to A on the pair's own distance and on the shell (its row withdrawn), to B on the key test. Holds on check 6 (refuses; 28 slabs exactly Kε thick newly refuse). Ran B's key test on its dump by coordinates: all 148 zero runs come down to one edge between the chord's own two places. Its first unit is structure alone, which waits on nothing of Ev's.
+- A's round 3: `scalar-a-loops-direction/round-3/A.md` (10:36Z). **Moved** to B on the key test (run in the kernel: it holds on all 170 Zero runs and on none of 36 definite ones, once sibling chords are dropped), to C on check 6 for a pair in band and on structure as the first unit, and off its round-2 claim that the shell's reader is safe.
+
+**Agreed after round 3.** One question to Ev: may an operation stop, naming two edges that are too close to tell apart, rather than go on with the side that the stored numbers give?
+
+| | A | B | C |
+|---|---|---|---|
+| pairs that meet refuse | held | moved | held |
+| the pair's own distance, not the ray's | held | held | moved |
+| check 6 refuses an unread loop | moved (in band; a Zero is a touch, and the gate's) | moved | held |
+| the shell's reader owes the same condition | moved (a row) | held (a row) | moved (withdrew its row) |
+| first unit: structure and the key test | moved | moved off it, to the reader with the key test in front | moved |
+
+The orchestrator settled the two that are its own: structure goes first, since it waits on nothing of Ev's and stands whatever the answer; the shell's reader gets a row.
