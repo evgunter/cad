@@ -1,7 +1,7 @@
 //! **Entities said beside one another**: the words a check's headline and
 //! its buttons say its faces and edges by.
 //!
-//! Each is said by its own words ([`words::own`]): its role, and the
+//! Each is said by its own words ([`super::own`]): its role, and the
 //! feature that made it, without the joins its name carries or what its
 //! role cites. A name so shortened can read as another's, and a reader who
 //! keeps ids out of plain view is shown fewer differences still
@@ -17,7 +17,6 @@
 //!   Extrude", "the end cap of another Extrude".
 //! - Two entities of one body still alike are one and "another such face".
 
-use super::words;
 use crate::spoken::Speaker;
 use crate::var::VarId;
 use crate::{RecipeNodeId, Sentence, StableName, sentence};
@@ -59,10 +58,10 @@ pub(crate) fn told_apart(
     let held: Vec<Held> = entities
         .iter()
         .map(|e| Held {
-            feature: super::role_leaf(e.name).node,
+            feature: crate::names::role_leaf(e.name).node,
             read: e.read,
             member: e.member,
-            carried: words::carried(e.name),
+            carried: super::carried(e.name),
         })
         .collect();
     let feature = |of: &Held| match part {
@@ -92,13 +91,13 @@ pub(crate) fn told_apart(
                 (1, true) => sentence!("a piece of ", feature),
                 (_, true) => sentence!(ordinal(which), " piece of ", feature),
                 (_, false) if copies && named_apart(&alike, by) => {
-                    let own = words::own(entity.name, by, feature.clone());
+                    let own = super::own(entity.name, by, feature.clone());
                     return sentence!(own, " in ", by.read(entity.read));
                 }
                 (_, false) if copies => sentence!(ordinal(which), " copy of ", feature),
                 (_, false) => sentence!(ordinal(which), " ", feature),
             };
-            words::own(entity.name, by, of)
+            super::own(entity.name, by, of)
         })
         .collect();
     let same = |i: usize, j: usize| held[i] == held[j] && entities[i].name == entities[j].name;

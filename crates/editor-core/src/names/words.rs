@@ -73,6 +73,8 @@
 //! The sentence is built from an explicit stack, never the call stack,
 //! so a name nested past every thread's stack renders.
 
+pub(crate) mod beside;
+
 use crate::{Sentence, sentence};
 use core::fmt;
 use std::collections::{BTreeMap, BTreeSet};
@@ -685,7 +687,7 @@ fn assembled<'n, 's>(
     items
 }
 
-/// **A name's own words** ([`super::beside`]): its role and `feature`, the
+/// **A name's own words** ([`beside`]): its role and `feature`, the
 /// words for the node that made its leaf, with no join it carries and each
 /// thing its role cites said by its kind alone.
 pub(crate) fn own(name: &StableName, by: Speaker<'_>, feature: Sentence) -> Sentence {

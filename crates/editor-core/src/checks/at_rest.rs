@@ -1306,7 +1306,7 @@ pub struct FaceSite {
 }
 
 /// **Each of `faces` as a button says it**, in order: by its own words,
-/// two that would read alike said as two (`names::beside`). `part` is the
+/// two that would read alike said as two (`names::words::beside`). `part` is the
 /// instance their copies entered through ([`CopyRef::pair_through`]).
 #[must_use]
 pub fn faces_apart(
@@ -1314,15 +1314,15 @@ pub fn faces_apart(
     part: Option<crate::RecipeNodeId>,
     by: crate::spoken::Speaker<'_>,
 ) -> Vec<crate::Sentence> {
-    let faces: Vec<crate::names::beside::Entity<'_>> = faces
+    let faces: Vec<crate::names::words::beside::Entity<'_>> = faces
         .iter()
-        .map(|site| crate::names::beside::Entity {
+        .map(|site| crate::names::words::beside::Entity {
             read: site.copy.var,
             member: site.copy.member,
             name: &site.face,
         })
         .collect();
-    crate::names::beside::told_apart(&faces, part, by)
+    crate::names::words::beside::told_apart(&faces, part, by)
 }
 
 /// **Where two copies overlap.**

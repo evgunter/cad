@@ -828,7 +828,7 @@ pub(crate) const fn relation_words(relation: topo::Relation) -> &'static str {
 /// **Each of `cells` as a headline or a button says it**, in order: an
 /// entity by its own words, without the history its name carries, a tool
 /// by its plane, a piece as the profile pane numbers it. Two different
-/// cells that would read alike are said as two (`names::beside`), and two
+/// cells that would read alike are said as two (`names::words::beside`), and two
 /// bodies that hold one feature as two copies of it.
 ///
 /// `part` is the instance the cells entered through, where they are named
@@ -839,7 +839,7 @@ pub fn cells_apart(
     part: Option<RecipeNodeId>,
     by: crate::spoken::Speaker<'_>,
 ) -> Vec<crate::Sentence> {
-    use crate::names::beside;
+    use crate::names::words::beside;
     let entities: Vec<beside::Entity<'_>> = cells
         .iter()
         .filter_map(|cell| match cell {

@@ -542,7 +542,7 @@ fn copy_said(
 }
 
 /// **Two copies as a headline says them, told apart as they are shown**
-/// ([`crate::names::beside`]): by their names, a placement with neither a
+/// ([`crate::names::words::beside`]): by their names, a placement with neither a
 /// name nor a label as a copy of its body; as two pieces of the instance
 /// they entered through, as two members of one family, and, where they
 /// would read alike, as two copies of the one body, or one body and

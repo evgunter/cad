@@ -67,5 +67,5 @@ they stand, what to do) and the whole, which `Display` prints; one
 writer says both. The Checks window lists the headline, with the cells
 as buttons, and folds the whole under "details", with an overlap's
 bounding faces as buttons there. Where two things would be shown alike,
-the headline and the buttons say they are two (`names/beside.rs`): "one
+the headline and the buttons say they are two (`names/words/beside.rs`): "one
 copy of Extrude" and "another copy of Extrude".
