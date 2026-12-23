@@ -393,7 +393,7 @@ fn two_such_walls_folded_over_each_other_are_not_parted() {
             local: &local,
             ball: Ball::holding(origin(), origin()),
         };
-        let got = first_order(&cell, &cell, &near, band(), true, (&none, &none));
+        let got = first_order(&cell, &cell, &near, band(), true, (&none, &none), None);
         assert!(
             !matches!(got, Outcome::Certified { .. }),
             "a cell of {h}: {got:?}"

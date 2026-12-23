@@ -959,8 +959,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        478,
-        199,
+        479,
+        200,
         "Pinned at main's count after EMBEDGATE's PRs 9903, 9990, 10029 and 10064 \
          (GREEN, \
          `work/green/main-red-the-endpoint-census-reads-injective-at-477-and-197-against-471-and-193`). \
@@ -969,7 +969,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          reach and the ball certify, `tangent_at_the_node`'s 2 (PR 9903) each after its \
          component asks, and `ImageOf::is_of`'s 2 (PR 10064) are a cache key compared bit for \
          bit beside the certification flag. `ImageOf::derived`'s 2 are `plane_curve`'s, moved \
-         by PR 10064. NOT DISPOSITIONED: `tied_at_vertex`'s 4 (PR 9990), the chart point's \
+         by PR 10064. `closed_line_at`'s 1, how far a rim's image runs, is read behind its \
+         own ask. NOT DISPOSITIONED: `tied_at_vertex`'s 4 (PR 9990), the chart point's \
          ends handed to `tied_read` as the side's span, and `misses_by_a_rounding`'s 1 (PR \
          10029), a rate's upper end compared with the chart's slack. \
          Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
