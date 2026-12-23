@@ -3,7 +3,7 @@
 //! goes back along its own chord by a record (a tie, a glued slit), and the
 //! runs that need one come from edges meeting along a line: a slit in a
 //! face, two lumps touching along an edge, spans that end inside each
-//! other. Two families put such bodies against each other, a seed a scene,
+//! other. Three families put such bodies against each other, a seed a scene,
 //! six ops a scene, one line an op: its result's volume, whether tier 3′
 //! passes and its cell counts, or its refusal.
 //!
@@ -19,6 +19,11 @@
 //!   united and subtracted, against a slab with a face through it at any of
 //!   eight turns. Fewer of its runs fold back. It was not compared between
 //!   the two trees.
+//!
+//! - `slits_against_ends_and_crossings`: a slab with one slit or two end to
+//!   end along the line, against lumps that touch along it and end inside
+//!   the slit, inside each half of it or past it, or whose edges lie in the
+//!   slab's top square across it.
 //!
 //! The seeds are fixed ranges so that two trees read the same scenes. To
 //! compare, put this file (and its `mod` line in `all.rs`) in both trees,
@@ -41,7 +46,7 @@
 use crate::common;
 
 use common::meeting::{Pose, posed_pyramid, poses};
-use geom_core::{Tol, Vec3};
+use geom_core::{Point3, Tol, Vec3};
 use topo::{AtRestBody, Body, BooleanError, BooleanOp, BooleanResult};
 
 type Named = (String, AtRestBody<f64>);
@@ -52,13 +57,22 @@ fn t() -> Tol {
 
 /// The prism over the `(y, z)` `profile`, counterclockwise, over `x`.
 fn prism(pose: &Pose, profile: &[(f64, f64)], x: (f64, f64)) -> AtRestBody<f64> {
+    prism_at(|q| pose.at(q), profile, x)
+}
+
+/// [`prism`], each point put where the rigid motion `at` takes it.
+fn prism_at(
+    at: impl Fn([f64; 3]) -> Point3<f64>,
+    profile: &[(f64, f64)],
+    x: (f64, f64),
+) -> AtRestBody<f64> {
     use topo::test_support::{FaceGeometry, describe_as_intersections, finished, prism_ops};
     let mut b = Body::<f64>::new();
     prism_ops(
         &mut b,
         profile,
         x,
-        |y, z, x| pose.at([x, y, z]),
+        |y, z, x| at([x, y, z]),
         FaceGeometry::Certified,
         t(),
     );
@@ -298,5 +312,83 @@ fn lumps_against_flush_slabs() {
         let first = flush(r, pose);
         let n = r.of(&[0, 0, 1, 2]);
         [x, grow(r, first, n)]
+    });
+}
+
+#[test]
+#[ignore = "a comparison of two trees; see the module docs for its run command"]
+fn slits_against_ends_and_crossings() {
+    report(|seed, r, pose| {
+        let block = [(-1.0, -0.5), (5.0, -0.5), (5.0, 1.0), (-1.0, 1.0)];
+        let mut slab = ("slab".to_string(), prism(pose, &block, (-1.0, 3.0)));
+        // One slit, or two that meet at `x = 1`.
+        let slits: &[(f64, f64)] = r.of(&[
+            &[(0.0, 2.0)][..],
+            &[(0.0, 1.0), (1.0, 2.0)][..],
+            &[(0.0, 1.0), (1.0, 1.5)][..],
+        ]);
+        for &x in slits {
+            let turn = r.of(&[(5, 1), (5, 2), (6, 1)]);
+            slab = grown(seed, BooleanOp::Subtract, slab, &wedge(pose, turn, 0.5, x));
+        }
+        // Two lumps touching along the line over `x`.
+        let pair = |r: &mut Rng, s: f64, x: (f64, f64)| {
+            let (d, w) = (r.below(8), 1 + r.below(2));
+            let second = (d + w + 1 + r.below(3), 1 + r.below(2));
+            grown(
+                seed,
+                BooleanOp::Union,
+                wedge(pose, (d, w), s, x),
+                &wedge(pose, second, 0.75 * s, x),
+            )
+        };
+        let lumps = match r.below(3) {
+            // Both ends inside, or one, or neither.
+            0 => {
+                let x = r.of(&[
+                    (0.5, 1.5),
+                    (0.25, 0.75),
+                    (0.5, 2.5),
+                    (-0.5, 1.5),
+                    (0.5, 1.0),
+                ]);
+                pair(r, 0.8, x)
+            }
+            // Two pairs, an end inside each half.
+            1 => {
+                let first = pair(r, 0.4, (-0.5, 0.5));
+                let second = pair(r, 0.4, (1.25, 2.5));
+                grown(seed, BooleanOp::Union, first, &second)
+            }
+            // A pair along the line, or none, and two touching along a
+            // line square across it at `c`.
+            _ => {
+                let c = r.of(&[0.5, 1.0, 1.5]);
+                let (a, w) = (r.below(8), 1 + r.below(2));
+                let across = |(a, w): (usize, usize), s: f64| {
+                    let (p, q) = (DIRS[a % 8], DIRS[(a + w) % 8]);
+                    let at = |d: (f64, f64)| (2.0 + s * d.0, 1.0 + s * d.1);
+                    // A quarter turn about the upright through `(c, 2)`.
+                    let turned = |[x, y, z]: [f64; 3]| pose.at([c - (y - 2.0), 2.0 + (x - c), z]);
+                    (
+                        format!("x{a}+{w}*{s}@{c}"),
+                        prism_at(turned, &[(2.0, 1.0), at(p), at(q)], (c - 1.0, c + 1.0)),
+                    )
+                };
+                let lumps = grown(
+                    seed,
+                    BooleanOp::Union,
+                    across((a, w), 0.4),
+                    &across((a + w + 1 + r.below(3), 1), 0.3),
+                );
+                if r.below(2) == 0 {
+                    let along = pair(r, 0.4, (c, 2.5));
+                    grown(seed, BooleanOp::Union, lumps, &along)
+                } else {
+                    lumps
+                }
+            }
+        };
+        [slab, lumps]
     });
 }

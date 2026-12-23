@@ -8,16 +8,19 @@
 //! role; and the chord joiner's `loop_holds_outer`, which reads
 //! which side of a one-site loop holds a face's outer. Of an OPEN run
 //! closed by the chord the join will mint: the boolean join's ring lane
-//! (`boolean::join::ring_run_ccw`), to pick an island's new outer
-//! boundary. A run that goes back along the place its own chord takes is
-//! never asked of here: it encloses nothing, which its edges' keys say
-//! (`boolean::join`'s `folds_back`), so a `Zero` on a run is a region too
-//! thin to read and not one with no inside. Of a spline face's loops in its `(u, v)` chart: tier 3's
+//! (`boolean::join::ring_run_turn`), to pick an island's new outer
+//! boundary. Of a spline face's loops in its `(u, v)` chart: tier 3's
 //! check 6 spline reading (`crate::spline_trim::chart_side`), which
 //! reads the chart's chains itself and decides their metered area
 //! through this module's ladder ([`winding_refined`]). One home is what
 //! keeps them from answering about different carrier sets, by different
 //! claims, or by different arithmetic.
+//!
+//! The ring lane asks here only of a run that no record of the operation
+//! shows going back along its own chord (`boolean::join`'s
+//! `folds_back`): one that does encloses nothing, and has no winding to
+//! read. A `Zero` on a run it does ask of is one the band cannot tell
+//! from a run with no inside, and that lane refuses it.
 //!
 //! # Dimension (audit F4, `docs/predicate-dimension-audit.md`)
 //!
@@ -282,7 +285,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// the `next`-order arc from `h1` through `h2` — closed by `closing`
     /// from `h2`'s end back to `h1`'s start: the region the boolean
     /// join's ring lane walls off as an island's new face
-    /// (`boolean::join::ring_run_ccw`). The sum, the carrier set and the
+    /// (`boolean::join::ring_run_turn`). The sum, the carrier set and the
     /// claim are [`Body::planar_loop_winding_decided`]'s; the closing
     /// curve is the one thing a run adds. `Ok(Err(_))` for a run the sum
     /// does not wind, as for a cycle; [`RunMissesEnd`]
