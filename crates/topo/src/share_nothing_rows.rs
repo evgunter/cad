@@ -103,7 +103,17 @@ macro_rules! asked {
                 max_cell_pairs: PAIRS,
             },
         );
-        (report.verdict, report.receipt, caps)
+        // The struts: the edges with one end on each cap.
+        let struts: Vec<crate::EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (u, v) = crate::query::edge_ends(&body, e);
+                let on = |v, cap: &FaceKey| body.faces_of_vertex(v).unwrap().contains(cap);
+                on(u, &caps[0]) != on(v, &caps[0])
+            })
+            .collect();
+        (report.verdict, report.receipt, caps, struts)
     }};
 }
 
@@ -146,30 +156,48 @@ fn caps_at_band(got: &Embedding, caps: [FaceKey; 2], holds: impl Fn((f64, f64)) 
 
 /// **A turned slab whose caps share nothing and stand a hair over the
 /// band's width apart refuses at its caps by one bracket across the
-/// band's edge.** `2 × 1` cm at the default band ([`rect`]), `K·ε·(1 + 10⁻⁹)` thick, turned `0.7` rad:
-/// the turn rounds the caps' gap to either side of `K·ε`, so no
-/// enclosure of it parts them, and the bracket holds the edge and stops
-/// narrowing. The question refuses [`EngineRefusal::BandGap`] naming the
-/// caps, with a bracket across `K·ε` and above `ε`, at its first level:
-/// the walk splits nothing. Asked of the caps alone and of the whole
-/// slab, at `f64` (the turned slab is not built at `Interval`: its
-/// struts round into the band). Red where the bracket parts the caps,
-/// or where they are split on toward the pair budget.
+/// band's edge, and whole at a strut with no rest.** `2 × 1` cm at the
+/// default band ([`rect`]), `K·ε·(1 + 10⁻⁹)` thick, turned `0.7` rad:
+/// - **The caps alone.** The turn rounds the caps' gap to either side of
+///   `K·ε`, so no enclosure of it parts them, and the bracket holds the
+///   edge and stops narrowing. The question refuses
+///   [`EngineRefusal::BandGap`] naming the caps, with a bracket across
+///   `K·ε` and above `ε`, at its first level: the walk splits nothing.
+/// - **The whole slab.** A strut meets the edge a cap shares with a side
+///   wall at one end and stands `K·ε·(1 + 10⁻⁹)` off that cap at the
+///   other, its farthest: under the head's level `K·ε + ε`, so the head
+///   holds the whole strut, and the pair of the cap and that wall refuses
+///   naming it (`docs/DESIGN.md` `[topology.tiers]`: an edge with no rest
+///   refuses), before the caps' bracket is read.
+///
+/// At `f64` (the turned slab is not built at `Interval`: its struts round
+/// into the band). Red where the bracket parts the caps, where they are
+/// split on toward the pair budget, or where an edge with no rest is read
+/// as clear.
 #[test]
 fn a_turned_slab_a_hair_over_the_band_refuses_at_its_caps_across_the_edge() {
     let (zero, k) = (band().zero(), band().escalate());
-    for only_caps in [true, false] {
-        let which = if only_caps { Asked::Caps } else { Asked::Whole };
-        let (got, receipt, caps) = asked!(f64, rect(), k * (1.0 + 1e-9), Pose::Turned, which);
-        assert!(
-            caps_at_band(&got, caps, |(lo, hi)| zero < lo && lo <= k && k <= hi),
-            "caps only {only_caps}: the caps refuse by a bracket across the band's edge: {got:?}"
-        );
-        assert_eq!(
-            receipt.splits, 0,
-            "caps only {only_caps}: the caps' bracket spends none of the pair budget: {receipt:?}"
-        );
-    }
+    let h = k * (1.0 + 1e-9);
+    let (got, receipt, caps, _) = asked!(f64, rect(), h, Pose::Turned, Asked::Caps);
+    assert!(
+        caps_at_band(&got, caps, |(lo, hi)| zero < lo && lo <= k && k <= hi),
+        "the caps refuse by a bracket across the band's edge: {got:?}"
+    );
+    assert_eq!(
+        receipt.splits, 0,
+        "the caps' bracket spends none of the pair budget: {receipt:?}"
+    );
+    let (got, _, _, struts) = asked!(f64, rect(), h, Pose::Turned, Asked::Whole);
+    assert_eq!(struts.len(), 4, "a strut per corner");
+    assert!(
+        matches!(
+            &got,
+            Embedding::Refused(EngineRefusal::Sliver { near: Some(n), .. })
+                if matches!(n.stranger, crate::clearance::StrangerPart::WholeEdge(e)
+                    if struts.contains(&e)) && h <= n.length.1
+        ),
+        "the whole slab refuses at a strut with no rest: {got:?}"
+    );
 }
 
 /// Whether `got` is the band's finding with a bracket `holds` reads.
@@ -189,7 +217,7 @@ macro_rules! slit_rows_at {
         let (zero, k) = (band().zero(), band().escalate());
         for pose in Pose::ALL {
             let what = format!("{}, {pose:?}", $name);
-            let (got, receipt, _) = asked!($t, slit_ring(0.5 * k), 1e-2, pose, SLIT);
+            let (got, receipt, ..) = asked!($t, slit_ring(0.5 * k), 1e-2, pose, SLIT);
             assert!(
                 at_band(&got, |(lo, _)| zero < lo && lo < k),
                 "{what}: a slit K·ε/2 wide refuses by a bracket whose lower end is in the band: \
@@ -199,7 +227,7 @@ macro_rules! slit_rows_at {
                 receipt.splits < PAIRS / 64,
                 "{what}: short of the pair budget: {receipt:?}"
             );
-            let (got, receipt, _) = asked!($t, slit_ring(k), 1e-2, pose, SLIT);
+            let (got, receipt, ..) = asked!($t, slit_ring(k), 1e-2, pose, SLIT);
             if $name == "f64" && matches!(pose, Pose::Built) {
                 assert!(
                     at_band(&got, |(lo, hi)| zero < lo && hi < k),
@@ -216,7 +244,7 @@ macro_rules! slit_rows_at {
                 receipt.splits < PAIRS / 64,
                 "{what}: short of the pair budget: {receipt:?}"
             );
-            let (got, _, _) = asked!($t, slit_ring(2.0 * k), 1e-2, pose, SLIT);
+            let (got, ..) = asked!($t, slit_ring(2.0 * k), 1e-2, pose, SLIT);
             assert_eq!(
                 got,
                 Embedding::Embedded,
@@ -260,7 +288,7 @@ macro_rules! whole_slit_rows_at {
         let (zero, k) = (band().zero(), band().escalate());
         for pose in Pose::ALL {
             let what = format!("{}, {pose:?}", $name);
-            let (got, receipt, _) = asked!($t, slit_ring(0.5 * k), 1e-2, pose, Asked::Whole);
+            let (got, receipt, ..) = asked!($t, slit_ring(0.5 * k), 1e-2, pose, Asked::Whole);
             assert!(
                 a_part_in_band(&got, |(lo, hi)| zero < lo && hi < k),
                 "{what}: a slit K·ε/2 wide refuses by the cap's edge across it, in the band: \
@@ -275,7 +303,7 @@ macro_rules! whole_slit_rows_at {
             // there, its bracket's low end in the band (`BandGap`); which
             // one is f64's rounding, so either refuses and neither may part
             // the slit.
-            let (got, receipt, _) = asked!($t, slit_ring(k), 1e-2, pose, Asked::Whole);
+            let (got, receipt, ..) = asked!($t, slit_ring(k), 1e-2, pose, Asked::Whole);
             assert!(
                 a_part_in_band(&got, |(lo, _)| zero < lo && lo <= k)
                     || matches!(
@@ -290,7 +318,7 @@ macro_rules! whole_slit_rows_at {
                 receipt.splits < PAIRS / 64,
                 "{what}: short of the pair budget: {receipt:?}"
             );
-            let (got, _, _) = asked!($t, slit_ring(2.0 * k), 1e-2, pose, Asked::Whole);
+            let (got, ..) = asked!($t, slit_ring(2.0 * k), 1e-2, pose, Asked::Whole);
             assert_eq!(
                 got,
                 Embedding::Embedded,
