@@ -7233,12 +7233,18 @@ mod count_site_tests {
             site.frame(vec![key(egui::Key::Tab)], &draw);
             let before = read(&site.state, &site.painted);
             site.frame(vec![key(egui::Key::ArrowUp)], &draw);
+            let on = site.ctx.memory(|m| m.focused());
+            site.frame(vec![key(egui::Key::Enter)], &draw);
             site.frame(Vec::new(), &draw);
             let after = read(&site.state, &site.painted);
             if after != before {
                 keyboard = after - before;
-                field = site.ctx.memory(|m| m.focused());
+                field = on;
                 break;
+            }
+            // Enter let the keyboard go: Tab goes on from where it was.
+            if let Some(on) = on {
+                site.ctx.memory_mut(|m| m.request_focus(on));
             }
         }
         let field = match field {

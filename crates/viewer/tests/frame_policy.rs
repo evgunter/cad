@@ -1292,7 +1292,7 @@ fn the_policies_that_expire_are_the_subjects_the_roster_names() {
         refused: None,
     };
     let moved = SessionOp::PreviewVariableGesture {
-        var: VarId::WORLD,
+        var: pncad::document::VarId::WORLD,
         value: 1.0,
     };
     let issued: Vec<frame::Subject> = [

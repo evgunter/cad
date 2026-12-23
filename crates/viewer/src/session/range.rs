@@ -559,6 +559,7 @@ mod tests {
     fn every_line_of_a_reading_is_said_in_its_words() {
         let (doc, a, b) = named();
         let node = RecipeNodeId::new(7, 0);
+        let called = editor_core::sentence!(Speaker::of(&doc).node(node)).to_string();
         let said = |said: Said| {
             spoken_by(
                 &Line {
@@ -626,8 +627,10 @@ mod tests {
                     }),
                     more_time_helps: false,
                 },
-                "above: not decided past 3 mm: the ground is as narrow as the number grid \
-                 allows; more time will not help",
+                &format!(
+                    "above: not decided past 3 mm: the ground is as narrow as the number grid \
+                     allows, and {called} does not settle; more time will not help"
+                ),
             ),
             (
                 Said::BuildsDifferently(Side::Above, 0.0035),
@@ -717,6 +720,7 @@ mod tests {
     fn every_unproven_arm_is_said_in_plain_words() {
         let doc: Doc<ProfileProgram> = Doc::empty_derived("reasons", Tol::witness());
         let node = RecipeNodeId::new(7, 0);
+        let called = editor_core::sentence!(Speaker::of(&doc).node(node)).to_string();
         let said = |reason: Unproven| {
             spoken_by(
                 &Reason {
@@ -790,7 +794,10 @@ mod tests {
                         unsettled: Unsettled::Undecided,
                     }),
                 }),
-                "the search halved this side as finely as it may (32 halvings)",
+                &format!(
+                    "the search halved this side as finely as it may (32 halvings), and {called} \
+                     does not settle"
+                ),
             ),
             (
                 Unproven::Floor(RefusalReason::Budget {
@@ -801,13 +808,29 @@ mod tests {
             ),
             (
                 Unproven::Floor(RefusalReason::Budget {
+                    kind: BudgetKind::Leaves { max_leaves: 9 },
+                    stopped_on: Some(Deciding {
+                        node,
+                        unsettled: Unsettled::Failed {
+                            class: NodeErrorClass::Extrude,
+                            cause: "a sliver".into(),
+                        },
+                    }),
+                }),
+                &format!("the search spent its 9 leaves, and {called} fails (a sliver)"),
+            ),
+            (
+                Unproven::Floor(RefusalReason::Budget {
                     kind: BudgetKind::Resolution,
                     stopped_on: Some(Deciding {
                         node,
                         unsettled: Unsettled::Undecided,
                     }),
                 }),
-                "the ground is as narrow as the number grid allows",
+                &format!(
+                    "the ground is as narrow as the number grid allows, and {called} does not \
+                     settle"
+                ),
             ),
         ] {
             assert_eq!(said(reason), words);

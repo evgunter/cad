@@ -151,9 +151,9 @@ its state on the row (`= t`, `5..20 mm`).
   If the document comes to accept it, the line under the field says that
   it is not entered yet, and Enter enters it.
 - **A count is a whole number.** One typed with a fraction is refused, and
-  never cut to the whole number under it. `2.0` is `2`. *Not yet* in a
-  form's own count, as which copy of a pattern to read
-  ([its row](../../work/ux/a-count-in-a-form-cuts-its-fraction.md)).
+  never cut to the whole number under it. `2.0` is `2`. A form's own
+  count, as which copy of a pattern to read, is the same, and refuses a
+  number past its ends as well.
 - **A value that nobody wrote** (a result, a measurement, the camera) is
   shown in your own units: metres and `pi rad` until you pick others.
   Pick them in the **written in** row at the top of the profile editor.
@@ -757,8 +757,8 @@ state is a strong sign, and does not decide it. `frame`'s header has the
 hard cases.
 
 **Each carries its `Subject`**: the stream of events whose next event
-makes it the wrong answer, as the camera, the cursor, the document or
-the picture. The subject never decides the channel. A message is stored,
+makes it the wrong answer, as the camera, the cursor, the document, the
+picture or a drag's moves. The subject never decides the channel. A message is stored,
 so the chrome retires it: on the next event of its subject, or, whole,
 on the next act that the document accepts. A badge goes when what it
 reads does.

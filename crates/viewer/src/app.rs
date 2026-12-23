@@ -12336,8 +12336,9 @@ mod properties_pane_tests {
         );
     }
 
-    /// **Text refused in an offset goes with its row**: it is on no field
-    /// a person could look at, and is not counted as typed and unsaved.
+    /// **Text refused in an offset goes with its row**, and the line says
+    /// so: it is on no field a person could look at, and is not counted as
+    /// typed and unsaved.
     #[test]
     fn rv_an_offsets_refused_text_goes_with_its_row() {
         let (dir, mut driven, _) = two_copies("rv offset");
@@ -12350,8 +12351,10 @@ mod properties_pane_tests {
         driven.click(crate::pane::properties::REMOVE_CONSTRAINT);
         driven.settle();
         driven.quiet();
-        assert!(!rv_shows(&mut driven, "5 deg"), "the row left");
+        assert!(!rv_shows(&mut driven, "offset = "), "the row left");
         assert!(driven.app.drafts.placement_fields.refused.is_empty());
+        let said = status(&driven).unwrap_or_default();
+        assert!(said.contains("“5 deg”, typed in a field"), "{said}");
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
@@ -15780,6 +15783,32 @@ mod properties_pane_tests {
         }
         driven.perform(SessionOp::Undo);
         assert_eq!(kinds(&driven), [VarKind::Axis], "one undo gives it back");
+    }
+
+    /// **The refusal of a door's target change names the button that the
+    /// editor it opens draws**, and the button takes the marked rows. Red
+    /// where the two have other words.
+    #[test]
+    fn a_held_target_change_names_the_button_drawn_beside_it() {
+        let (mut driven, copy) = rv_refused_tubes(false);
+        let space = |driven: &Driven| driven.app.session.committed_doc().node_space(copy);
+        let before = space(&driven);
+        driven.click(crate::widgets::CLOSE);
+        driven.settle();
+        driven
+            .app
+            .perform_batch(vec![SessionOp::IntoOwnSpace { placement: copy }]);
+        driven.settle();
+        let said = status(&driven).unwrap_or_default();
+        let named = (said.split("press \"").nth(1))
+            .and_then(|rest| rest.split('"').next())
+            .unwrap_or_else(|| panic!("the refusal names a button: {said}"))
+            .to_owned();
+        assert!(named.starts_with("remove the 1 that reads "), "{said}");
+        driven.click(&named);
+        driven.settle();
+        assert!(driven.each(&named).is_empty(), "the button is spent");
+        assert_ne!(space(&driven), before, "and the copy goes where it was sent");
     }
 
     /// Reviewer (9796): the tubes scene with the pair refused and the
