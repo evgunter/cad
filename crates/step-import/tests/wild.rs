@@ -36,7 +36,7 @@ use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 
 /// The imports-class corpus: files that import to a first-class,
 /// tier-valid body, each with an oracle-derived `.expect` sidecar.
-pub(crate) const WILD_IMPORTS: [&str; 12] = [
+pub(crate) const WILD_IMPORTS: [&str; 13] = [
     "adafruit/328_2500mAh_battery.step",
     "adafruit/1982_MPR121.step",
     "adafruit/805_slide_switch.step",
@@ -56,6 +56,9 @@ pub(crate) const WILD_IMPORTS: [&str; 12] = [
     "zoo/helix_defaults_negative_extrude_output.step",
     // Five solids placed as an assembly, AP242.
     "partcad/Arm.step",
+    // Autodesk's translator: a plane × torus edge printed against the
+    // marched section's own sense, so its carrier is that section run back.
+    "low_cost_robot/gripper_trigger.step",
 ];
 
 /// A refusal class pinned not here but by ε, in `tier_gate`'s cells
@@ -66,7 +69,7 @@ const TAIL_TURBINE_BY_EPS: &str = "tier_gate's cell at this ε";
 /// contract being pinned. Each entry is the fixture and the substring
 /// its message must carry — the class, not the prose — or, for a file
 /// that refuses by ε, [`TAIL_TURBINE_BY_EPS`].
-const WILD_REFUSALS: [(&str, &str); 11] = [
+const WILD_REFUSALS: [(&str, &str); 10] = [
     // **Two refusals retired under this row, and it is still a
     // refusal.** The M7-4 Leg D instancing gate went in M8 (all seven
     // occurrences materialize under their own frames); the D7 ladder's
@@ -122,12 +125,6 @@ const WILD_REFUSALS: [(&str, &str); 11] = [
     (
         "openbot/glue_connector_top_A.step",
         "(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset",
-    ),
-    // `a-built-spline-edge-run-against-its-printed-one-refuses-as-an-internal-error`:
-    // a kernel bug on a sound file, pinned until it is fixed.
-    (
-        "low_cost_robot/gripper_trigger.step",
-        "internal: a built carrier that does not reverse",
     ),
     // `an-untyped-uncertainty-value-refuses`.
     (

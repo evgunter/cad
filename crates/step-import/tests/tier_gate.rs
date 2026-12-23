@@ -988,7 +988,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/low_cost_robot/gripper_trigger.step",
-        Refused("internal: a built carrier that does not reverse"),
+        Pass(1, 1, 36, 100, 62),
     ),
     (
         "tests/fixtures/wild/zoo/cube.step",
