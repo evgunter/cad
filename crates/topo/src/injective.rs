@@ -73256,20 +73256,22 @@ mod lap_review_rows {
     }
 
     /// **A cell's scans of an edge's net restrict it for the first cell
-    /// alone**: a closed net's runs on each axis with every member's image
+    /// alone**: an open net's runs on each axis with every member's image
     /// and advance, and its pieces told against a rectangle, as each cell
     /// beside the edge asks them. Asked for one cell and then for another,
-    /// the second restricts nothing. Red where the chart curve holds no
+    /// the second restricts nothing. (A closed edge's join is read at its
+    /// two ends besides, by each reader of its deck: [`ChartCurve::deck`].)
+    /// Red where the chart curve holds no
     /// readings ([`ChartCurve::holding`]), or holds other pieces than the
     /// scans cut.
     #[test]
     fn a_second_cell_beside_an_edge_restricts_its_net_no_more() {
         use geom_core::spline::restrictions;
         let pts = [(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN, 0.0)];
-        let h = closed_row(&pts, RING);
+        let h = ChartCurve::of(super::general_net(&pts, RING).0, RING, false).expect("a curve");
         let scan = |cell: ((f64, f64), (f64, f64))| {
             for (column, a) in [(Axis::U, cell.0), (Axis::V, cell.1)] {
-                let p = Pieces::of(&h, column, RING, true);
+                let p = Pieces::of(&h, column, RING, false);
                 for run in runs(&p, &torus(), a).unwrap_or_default() {
                     for m in &run {
                         let _ = (p.on(Axis::U, m), p.on(Axis::V, m), p.advance(m));
