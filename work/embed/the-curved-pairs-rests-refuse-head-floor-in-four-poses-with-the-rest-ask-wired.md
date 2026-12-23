@@ -5,6 +5,7 @@ title: The curved pair's rests refuse HeadFloor in four of its five poses at f64
 status: open
 opened: 2026-12-23
 priority: P1
+cost: M
 ---
 
 Found by PR 9867's fix pass (2026-12-23), in a scratch merge of

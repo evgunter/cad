@@ -6,6 +6,7 @@ status: closed
 opened: 2026-12-23
 priority: P1
 closed: 2026-12-23
+pr: 9867
 ---
 
 Found by the trace of the curved rests that spend the cut budget (EMBED,
