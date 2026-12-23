@@ -13771,8 +13771,8 @@ pub(crate) const SELF_INTERSECTION_CORNER_DEPARTS: &str = "self_intersection_cor
 /// end and the read edge's point (the chart's partials over the rectangle
 /// applied to that segment), and [`chord_on`]'s, the distance between
 /// two vertices' stored points and each end of a line edge off another's
-/// line, and [`present_curves_corner`]'s, each curve's end off the shared
-/// vertex's stored point. Only a definite `Zero` reads them as one point ([`one_vertex`])
+/// line, and [`slides_within`]'s, a corner's slide along its carrier from the
+/// shared vertex's stored point. Only a definite `Zero` reads them as one point ([`one_vertex`])
 /// — one of the presentation's ε concessions (the module docs list
 /// them).
 pub(crate) const SELF_INTERSECTION_CORNER_VERTEX: &str = "self_intersection_corner_vertex";
@@ -17248,11 +17248,9 @@ fn curves_lean(
 /// decided for whatever `A` and `B` are. `V` is the first curve's chart
 /// point at it, moved by whole turns nearest the cell.
 ///
-/// **What is conceded at `V` is how far each curve's end stands from the
-/// vertex the pair shares**, the whole distance decided within ε
-/// ([`one_vertex`]). [`sign_on`] reads of a corner only its offset square to
-/// the separator, so an end farther off along the separator would be conceded
-/// unread.
+/// **What is conceded at `V`**: how far each curve's end slides along the
+/// face's own carrier from the vertex the pair shares, decided within ε
+/// ([`slides_within`]).
 ///
 /// **Which of the two sectors at `V` is the face** is decided on the
 /// curves' own tangents, not on `A` or `B`: the second's lean off the
@@ -17306,8 +17304,8 @@ fn present_curves_corner<'a>(
     ];
     let raw = charts[0].at(first.1);
     let shared = b.vertices.get(&v).ok_or(Unpresented::Local(None))?;
-    let at_shared = |[u, t]: [Interval; 2]| one_vertex((surface.eval(u, t) - *shared).norm(), band);
-    if !(at_shared(raw) && at_shared(charts[1].at(second.1))) {
+    let slides = |c| slides_within(surface, c, *shared, band);
+    if !(slides(raw) && slides(charts[1].at(second.1))) {
         return Err(Unpresented::Local(None));
     }
     let vc = shifted(raw, turns_to(periodic, raw, cell_mid));
@@ -17338,6 +17336,31 @@ fn present_curves_corner<'a>(
         let axes = horn.ok_or(Unpresented::Local(None))?;
         present_quadrant(piece, v, &walls, vc, axes, &legs, band)
     }
+}
+
+/// **A corner's slide along its own carrier from the vertex `at` it is
+/// read at**, decided within ε ([`one_vertex`]): the part of `at` to the
+/// corner's point, `c` in the chart, that is square to the surface's normal
+/// there.
+///
+/// **Why the slide is read by itself.** Tier 3 holds two things apart at an
+/// edge's end, each within ε: how far the end is from its vertex, and how far
+/// the vertex is off the face. A finished corner, placed on the carrier, can
+/// so stand `√2·ε` from its vertex, and a bound on the whole distance would
+/// refuse it. Its offset off the carrier is read with the separator, as every
+/// corner's is ([`sign_on`]). The slide is not: a separator the corner slides
+/// along reads none of it, so a corner farther than ε along it would be
+/// conceded unread.
+fn slides_within(
+    surface: &Surface<Interval>,
+    c: [Interval; 2],
+    at: Point3<Interval>,
+    band: Band,
+) -> bool {
+    let jet = surface.jet(c[0], c[1]);
+    let n = jet.du.cross(jet.dv);
+    let off = surface.eval(c[0], c[1]) - at;
+    one_vertex((off - n * (off.dot(n) / n.dot(n))).norm(), band)
 }
 
 /// **A quadrant's axes about a horn's one ray** ([`present_curves_corner`]):
@@ -73306,23 +73329,36 @@ mod lens_reading_rows {
         );
     }
 
-    /// **A horn's tip off the shared vertex is conceded by its whole
-    /// distance** ([`present_curves_corner`]): two horns tip to tip, one
-    /// moved along the plane that parts them, across it, or between. Within
-    /// ε it is conceded; at 1.2 ε it is not, whichever way it was moved.
-    /// Red if only the offset square to the separator is read.
+    /// **A horn's tip is conceded where it slides from the shared vertex
+    /// within ε** ([`slides_within`]): two horns tip to tip, one moved along
+    /// the plane that parts them, across it, or between. Within ε it is
+    /// conceded; at 1.2 ε it is not, whichever way it was moved. With the
+    /// vertex 0.9 ε off the faces' plane as well, a slide of 0.9 ε is still
+    /// conceded, though the tip stands 1.27 ε from the vertex. Red if the
+    /// slide is not read, or is read with the offset.
     #[test]
-    fn a_horns_tip_off_its_vertex_is_conceded_by_its_whole_distance() {
-        let one = arc_horn(0.0, [-1.0, 1.0], [1, 2], true);
+    fn a_horns_tip_is_conceded_where_it_slides_from_its_vertex_within_eps() {
+        use super::margin_rows::key;
+        let eps = band().zero();
+        let lifted = |p: Piece<'static>, z: f64| {
+            let mut b = p.boundary.clone();
+            b.vertices
+                .insert(key(11), Point3::new(0.0, 0.0, z).map(iv0));
+            Piece {
+                boundary: Box::leak(Box::new(b)),
+                ..p
+            }
+        };
         for way in [0.0_f64, 45.0, 90.0] {
             let (sin, cos) = way.to_radians().sin_cos();
-            for (share, conceded) in [(0.5, true), (1.2, false)] {
-                let d = share * band().zero();
-                let other = arc_horn_off((d * cos, d * sin), 180.0, [-1.0, 1.0], [3, 4], true);
+            for (slide, lift, conceded) in [(0.9, 0.0, true), (0.9, 0.9, true), (1.2, 0.0, false)] {
+                let off = (slide * eps * cos, slide * eps * sin);
+                let one = lifted(arc_horn(0.0, [-1.0, 1.0], [1, 2], true), lift * eps);
+                let other = arc_horn_off(off, 180.0, [-1.0, 1.0], [3, 4], true);
                 assert_eq!(
-                    coplanar_at_v(&one, &other),
+                    coplanar_at_v(&one, &lifted(other, lift * eps)),
                     conceded,
-                    "{share} eps at {way} deg"
+                    "a slide of {slide} eps at {way} deg, the vertex {lift} eps off the plane"
                 );
             }
         }
