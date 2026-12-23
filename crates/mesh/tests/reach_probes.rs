@@ -131,10 +131,10 @@ pub(super) fn got(body: &topo::AtRestBody<f64>, delta: f64) -> Got {
 /// that encloses what `body` does (`body` split where `solid` is not:
 /// a body with a vertex `split_edge` left is not finished, and its mass
 /// properties are not read).
-pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> Got {
+pub(super) fn got_enclosing(body: &topo::AtRestBody<f64>, solid: &Body<f64>, delta: f64) -> Got {
     use mesh::TessellateError as E;
     match mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), tol()),
+        body,
         delta,
         tol(),
     ) {
@@ -150,7 +150,7 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
         },
         Err(E::UnsupportedCurve { edge, note }) if note.contains("C⁰ kink") => {
             Got::Kink(carrier_of(
-                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                body,
                 edge,
             ))
         }

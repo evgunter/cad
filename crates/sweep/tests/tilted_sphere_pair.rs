@@ -48,11 +48,11 @@ fn ball(r: f64, c: Vec3<f64>) -> AtRestBody<f64> {
 /// two (`sphere_pairs_tilted_against_both_charts…` at 2e-2,
 /// `a_pierce_off_the_seam_plane…` at 4e-2), which the mesher now drops
 /// and rebuilds, and every triangle is read for its winding.
-fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
+fn assert_body(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
     assert_solid(label, body, expected);
     for delta in [1e-2, 2e-2, 4e-2] {
         let mesh = mesh::tessellate(
-            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            body,
             delta,
             Tol::witness(),
         )
@@ -72,7 +72,7 @@ fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
 /// the kernel's mass properties — closed-form on every face here, so
 /// the slack is rounding's and a wrong arc (the complement of a cap
 /// selected) misses by the cap's own volume.
-fn assert_solid(label: &str, body: &Body<f64>, expected: f64) {
+fn assert_solid(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
     assert_eq!(topo::validate(body), Ok(()), "{label}: validate");
     assert_eq!(
         topo::validate_closed(body),
@@ -85,7 +85,7 @@ fn assert_solid(label: &str, body: &Body<f64>, expected: f64) {
         "{label}: validate_geometric"
     );
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

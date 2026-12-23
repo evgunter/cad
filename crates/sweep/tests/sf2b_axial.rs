@@ -134,7 +134,7 @@ fn wall(what: &str, body: &Body<f64>) -> f64 {
     );
     assert_eq!(hollow.shells().count(), 2, "{what}: outer + cavity");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+        &hollow,
         tol,
         topo::test_support::pinned_resolution(tol),
     )

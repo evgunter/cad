@@ -327,7 +327,7 @@ fn a_bore_inside_the_planar_bands_sliver_goes_with_it_at_interval() {
             .expect("the pinned resolution is met")
             .volume;
         let v1 = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol),
+            &out.body,
             tol,
             topo::test_support::pinned_resolution(tol),
         )

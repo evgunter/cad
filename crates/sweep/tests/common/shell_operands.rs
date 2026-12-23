@@ -380,9 +380,9 @@ pub fn outer_and_void(body: &Body<f64>) -> (ShellKey, ShellKey) {
 /// Per SOLID, the shell roles sorted — grouped by `Shell::solid`, not
 /// read as a flat multiset, because tier 3 does not check solid
 /// membership and the grouping is pinned here.
-pub fn roles_by_solid(body: &Body<f64>) -> Vec<(SolidKey, Vec<ShellRole>)> {
+pub fn roles_by_solid(body: &topo::AtRestBody<f64>) -> Vec<(SolidKey, Vec<ShellRole>)> {
     let roles = topo::classify_shells(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        body,
         Tol::witness(),
     )
     .expect("the shells classify");

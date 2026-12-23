@@ -285,7 +285,7 @@ fn r2p7_end_to_end_a_user_hollows_both_nappes_then_tries_the_per_chart_door() {
         );
         let v_wall = topo::test_support::pinned_volume(
             "props",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+            &hollow,
             tol,
         )
         .volume;

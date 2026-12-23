@@ -105,11 +105,7 @@ fn one_call_hollow_ring() {
     //   hole walls:  2π·0.5·(1.5+1.75+1.5+1.25) = 2π·3
     let pi = core::f64::consts::PI;
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&t.body),
-            Tol::witness(),
-        ),
+        &t.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -166,7 +162,7 @@ fn hollow_torus_runs_no_crossing_machinery() {
     // A = 4π²·Rc·(ro + ri).
     let pi = core::f64::consts::PI;
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&t.body), tol),
+        &t.body,
         tol,
         topo::test_support::pinned_resolution(tol),
     )
@@ -216,11 +212,7 @@ fn two_holes_two_cavities() {
     // h2 0.5·1 at r̄ 1.75.
     let pi = core::f64::consts::PI;
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&t.body),
-            Tol::witness(),
-        ),
+        &t.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -267,11 +259,7 @@ fn wire_outer_with_hole_cavity() {
     // Pappus: outer cylinder solid 2·3 at r̄ 1 minus hole 1·1 at r̄ 1.
     let pi = core::f64::consts::PI;
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&t.body),
-            Tol::witness(),
-        ),
+        &t.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -298,21 +286,13 @@ fn holed_full_revolve_replays() {
     let (a, b) = (build(), build());
     assert_eq!(counts(&a.body), counts(&b.body));
     let pa = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&a.body),
-            Tol::witness(),
-        ),
+        &a.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
     .unwrap();
     let pb = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&b.body),
-            Tol::witness(),
-        ),
+        &b.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

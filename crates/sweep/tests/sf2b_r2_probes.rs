@@ -128,11 +128,7 @@ fn r2_both_cone_nappes_hollow_to_their_closed_forms() {
                 );
                 let v = topo::test_support::pinned_volume(
                     "props",
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&hollow),
-                        tol,
-                    ),
+                    &hollow,
                     tol,
                 )
                 .volume;
@@ -269,7 +265,7 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
         );
         let measured = topo::test_support::pinned_volume(
             "props",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+            &hollow,
             tol,
         );
         let want = turn / (2.0 * PI) * frustum_volume(r0, r1, h)
@@ -379,11 +375,7 @@ fn r2_wedge_at_degenerate_turns() {
             Ok(topo::Shelled { body: hollow, .. }) => {
                 let v = topo::test_support::pinned_volume(
                     "props",
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&hollow),
-                        tol,
-                    ),
+                    &hollow,
                     tol,
                 )
                 .volume;
@@ -474,7 +466,7 @@ fn r2_the_carried_azimuth_survives_both_surfaces_moving() {
     match topo::shell_open(&finished("the operand", pot.clone(), tol), T, &mouth, tol) {
         Ok(topo::Shelled { body: cup, .. }) => {
             let props = topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(&cup), tol),
+                &cup,
                 tol,
                 topo::test_support::pinned_resolution(tol),
             )

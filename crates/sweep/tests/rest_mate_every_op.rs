@@ -93,10 +93,10 @@ fn spans(len: f64) -> [(&'static str, (f64, f64)); 5] {
     ]
 }
 
-fn volume(b: &Body<f64>) -> f64 {
+fn volume(b: &topo::AtRestBody<f64>) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
+        b,
         Tol::witness(),
     )
     .volume

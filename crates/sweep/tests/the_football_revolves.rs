@@ -911,9 +911,9 @@ fn thin_lemon_admitted((big, r): (f64, f64), tol: Tol) -> bool {
 
 /// The mesh of `body` at `delta`, closed (`check_mesh`) and wound
 /// (`check_winding`).
-fn closed_and_wound(what: &str, body: &topo::Body<f64>, delta: f64, tol: Tol) -> mesh::Mesh {
+fn closed_and_wound(what: &str, body: &topo::AtRestBody<f64>, delta: f64, tol: Tol) -> mesh::Mesh {
     let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        body,
         delta,
         tol,
     )

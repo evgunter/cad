@@ -94,13 +94,13 @@ fn r1_a_distant_box_does_not_lever_the_vessels_margins() {
     let wall = core::f64::consts::PI * (r * r * h - (r - t) * (r - t) * (h - 2.0 * t));
     let (alone, far) = (
         topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&alone), tol()),
+            &alone,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
         .expect("props"),
         topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&far), tol()),
+            &far,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )

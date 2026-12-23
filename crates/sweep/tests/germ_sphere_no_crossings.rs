@@ -101,10 +101,10 @@ fn ball_volume(r: f64) -> f64 {
     4.0 / 3.0 * PI * r * r * r
 }
 
-fn volume(b: &Body<f64>) -> f64 {
+fn volume(b: &topo::AtRestBody<f64>) -> f64 {
     topo::test_support::pinned_volume(
         "the volume integrates",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
+        b,
         Tol::witness(),
     )
     .volume

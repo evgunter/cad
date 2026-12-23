@@ -315,7 +315,7 @@ fn r2_lift_on_the_vessels_void_ceiling_alone_and_beside_a_box() {
     )
     .expect("the void ceiling opens");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&alone.body), tol()),
+        &alone.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -379,7 +379,7 @@ fn r2_lift_on_the_vessels_void_ceiling_alone_and_beside_a_box() {
     println!("[r2] box beside opened vessel: box vertices same={same} moved={moved}");
     assert_eq!((same, moved), (8, 0));
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&opened.body), tol()),
+        &opened.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -508,9 +508,9 @@ fn wall(body: &Body<f64>, solid: SolidKey, axis: Vec3<f64>, value: f64) -> FaceK
     panic!("no wall of {solid:?} normal to {axis:?} at {value}")
 }
 
-fn tess(label: &str, body: &Body<f64>) {
+fn tess(label: &str, body: &topo::AtRestBody<f64>) {
     let m = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        body,
         1e-3,
         tol(),
     )
@@ -550,11 +550,7 @@ fn r2_e2e_consumer_seat() {
     .expect("both parts hollow in one call");
     let want = one_wall(0.05) + PI * (1.0 * 2.0 - 0.95 * 0.95 * 1.9);
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&hollowed.body),
-            tol(),
-        ),
+        &hollowed.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -669,7 +665,7 @@ fn r2_e2e_consumer_seat() {
         + (box_volume(1.94, 2.94, 3.94) - box_volume(1.9, 2.9, 3.9))
         + hollow_vessel_want(0.05, 0.02, 1.0, 2.0, true);
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&opened.body), tol()),
+        &opened.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

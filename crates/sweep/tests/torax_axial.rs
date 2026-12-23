@@ -930,7 +930,7 @@ fn assert_hollow_lune(label: &str, body: &Body<f64>, r: f64, t: f64) {
     assert_eq!(topo::validate_geometric(&hollow, tol()), Ok(()), "{label}");
     let volume = topo::test_support::pinned_volume(
         "the cavity's lens measures",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol()),
+        &hollow,
         tol(),
     )
     .volume;

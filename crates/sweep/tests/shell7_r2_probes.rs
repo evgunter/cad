@@ -60,11 +60,7 @@ fn p2_the_torus_at_a_thickness_approaching_its_minor_radius() {
         match topo::shell(&finished("the operand", body.clone(), tol()), t, tol()) {
             Ok(out) => {
                 let props = topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&out.body),
-                        tol(),
-                    ),
+                    &out.body,
                     tol(),
                     topo::test_support::pinned_resolution(tol()),
                 )
@@ -138,11 +134,7 @@ fn p3b_a_band_scale_major_radius_through_the_revolve_door() {
         match topo::shell(&operand, minor * 0.1, tol()) {
             Ok(out) => {
                 let props = topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&out.body),
-                        tol(),
-                    ),
+                    &out.body,
                     tol(),
                     topo::test_support::pinned_resolution(tol()),
                 );
@@ -185,11 +177,7 @@ fn p3_the_seam_decide_at_small_major_radii() {
         match topo::shell(&finished("the operand", rev.body.clone(), tol()), t, tol()) {
             Ok(out) => {
                 let props = topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&out.body),
-                        tol(),
-                    ),
+                    &out.body,
                     tol(),
                     topo::test_support::pinned_resolution(tol()),
                 )
@@ -409,7 +397,7 @@ fn e2e_a_consumer_shells_classifies_measures_and_tessellates_tori() {
         .expect("the hollow torus shells");
     assert_eq!(topo::validate_geometric(&hs.body, tol()), Ok(()));
     let hp = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hs.body), tol()),
+        &hs.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

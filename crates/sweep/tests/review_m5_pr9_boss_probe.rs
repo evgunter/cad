@@ -228,7 +228,7 @@ fn a_second_curved_boolean_chains_on_the_first_result() {
             }
             let vol = topo::test_support::pinned_volume(
                 "the measured body",
-                &finished("the measured body", Body::clone(body), Tol::witness()),
+                body,
                 Tol::witness(),
             )
             .volume;
@@ -419,7 +419,7 @@ fn a_boss_overhanging_the_plate_edge_hits_the_curved_pierce_frontier() {
             let body = &out.body().expect("body").body;
             let vol = topo::test_support::pinned_volume(
                 "the measured body",
-                &finished("the measured body", Body::clone(body), Tol::witness()),
+                body,
                 Tol::witness(),
             )
             .volume;

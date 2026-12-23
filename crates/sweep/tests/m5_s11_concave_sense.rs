@@ -597,10 +597,10 @@ fn extruded_twin(loops: &[ProfileLoop<f64>], h: f64) -> Body<f64> {
 /// result must hit `want`, a `Budget` refusal must carry a width that
 /// really missed a target that really is `1024·ε`, and only the
 /// convergence predicate may escalate. Anything else is a real failure.
-fn assert_rational_volume(row: &str, body: &Body<f64>, want: f64) {
+fn assert_rational_volume(row: &str, body: &topo::AtRestBody<f64>, want: f64) {
     let target = 1024.0 * Tol::witness().get().eps;
     let (m, unmet) = topo::test_support::measure_with_unmet_width(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

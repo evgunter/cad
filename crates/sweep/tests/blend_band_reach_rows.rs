@@ -53,7 +53,7 @@ fn built(
     assert_eq!(validate_geometric(&f.body, tol()), Ok(()), "{what}: tier 3");
     Ok(topo::test_support::pinned_volume(
         "a volume",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&f.body), tol()),
+        &f.body,
         tol(),
     )
     .volume)

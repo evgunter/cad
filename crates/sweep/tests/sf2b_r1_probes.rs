@@ -135,7 +135,7 @@ fn r1p1_a_bulged_box_is_axial_and_hollows_to_its_closed_form() {
     assert_eq!(topo::validate_geometric(&hollow, tol), Ok(()), "tier 3");
     let got = topo::test_support::pinned_volume(
         "props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+        &hollow,
         tol,
     )
     .volume;
@@ -191,11 +191,7 @@ fn r1p2_a_sliver_wedge_with_no_cavity_must_refuse() {
         ) {
             Ok(topo::Shelled { body: hollow, .. }) => {
                 let props = topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&hollow),
-                        tol,
-                    ),
+                    &hollow,
                     tol,
                     topo::test_support::pinned_resolution(tol),
                 )

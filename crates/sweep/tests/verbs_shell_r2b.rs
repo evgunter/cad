@@ -143,7 +143,7 @@ fn r2b_squared_stepped_vase_mints_one_annular_rim() {
         (0.34 - t, 0.40 - t, h),
     ]);
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&cup), tol),
+        &cup,
         tol,
         topo::test_support::pinned_resolution(tol),
     )
@@ -215,7 +215,7 @@ fn r2b_one_holed_extrusion() {
                 });
             }
             let props = topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(cup), tol),
+                cup,
                 tol,
                 topo::test_support::pinned_resolution(tol),
             )

@@ -49,10 +49,10 @@ const ANALYTIC: Within = Within {
     angle: 1e-9,
 };
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &topo::AtRestBody<f64>) -> f64 {
     topo::test_support::pinned_volume(
         "mass properties",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        body,
         tol(),
     )
     .volume

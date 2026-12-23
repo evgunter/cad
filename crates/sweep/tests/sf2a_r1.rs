@@ -238,11 +238,7 @@ fn r1b_the_unpinned_oblique_fixtures_against_their_closed_forms() {
             Ok(topo::Shelled { body: b, .. }) => {
                 let got = topo::test_support::pinned_volume(
                     "props",
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&b),
-                        Tol::witness(),
-                    ),
+                    &b,
                     Tol::witness(),
                 )
                 .volume;
@@ -518,11 +514,7 @@ fn r1e_conditioning_verdict_moves_with_the_offset_alone() {
                 Ok(topo::Shelled { body: b, .. }) => {
                     let got = topo::test_support::pinned_volume(
                         "props",
-                        &topo::test_support::finished(
-                            "the measured body",
-                            topo::Body::clone(&b),
-                            Tol::witness(),
-                        ),
+                        &b,
                         Tol::witness(),
                     )
                     .volume;
@@ -636,7 +628,7 @@ fn r1g_box_control() {
 // the same five fixtures with those three columns added.
 // =====================================================================
 
-fn wide_dump(body: &Body<f64>) -> String {
+fn wide_dump(body: &topo::AtRestBody<f64>) -> String {
     use std::fmt::Write as _;
     let mut s = String::new();
     let _ = writeln!(
@@ -699,7 +691,7 @@ fn wide_dump(body: &Body<f64>) -> String {
         let _ = writeln!(s, "{line}");
     }
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

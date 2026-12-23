@@ -85,7 +85,7 @@ fn shelled_to_closed_form(what: &str, body: &Body<f64>) -> topo::Shelled<f64> {
     );
     assert_eq!(out.body.shells().count(), 2, "{what}: outer + cavity");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -399,7 +399,7 @@ fn shells_with_one_surface_vertices(
     );
     assert_eq!(out.body.shells().count(), 2, "{what}: outer + cavity");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -862,7 +862,7 @@ fn a_three_quarter_turn_cone_frustum_hollows() {
     let tol = tol();
     let measured = topo::test_support::pinned_volume(
         "props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+        &hollow,
         tol,
     );
     let area = frustum_wedge_cavity_area(r0, r1, h, turn, 0.0)

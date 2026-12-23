@@ -45,11 +45,7 @@ fn swept_square(path: &NurbsCurve3<f64>, place: SketchPlane<f64>, stations: usiz
 fn volume(b: &Lofted<f64>) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&b.body),
-            Tol::witness(),
-        ),
+        &b.body,
         Tol::witness(),
     )
     .volume

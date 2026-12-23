@@ -40,9 +40,9 @@ fn census(body: &Body<f64>) -> (usize, usize, usize) {
     )
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &topo::AtRestBody<f64>) -> f64 {
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

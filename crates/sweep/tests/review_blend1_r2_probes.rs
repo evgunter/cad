@@ -380,7 +380,7 @@ fn fingerprint(source: &Body<f64>, arcs: &[EdgeKey], r: f64) -> String {
         fillet_edges(&sweep::test_support::at_rest(source, tol()), arcs, r, tol()).expect("carves");
     let rec = &out.naming;
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

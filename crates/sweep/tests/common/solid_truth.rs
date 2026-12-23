@@ -215,7 +215,7 @@ pub fn assert_is(
 /// On any check failing.
 pub fn assert_body_is(
     label: &str,
-    body: &Body<f64>,
+    body: &topo::AtRestBody<f64>,
     (v, tolerance): (f64, f64),
     truth: &dyn Fn(Point3<f64>) -> f64,
     named: &[Point3<f64>],
@@ -225,7 +225,7 @@ pub fn assert_body_is(
     let band = Band::linear(tol).unwrap();
     let got_v = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol),
+        body,
         tol,
     )
     .volume;

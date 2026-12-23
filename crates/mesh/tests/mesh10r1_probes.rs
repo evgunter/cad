@@ -100,7 +100,7 @@ fn r1_every_donut_split_is_the_donut() {
     let base = donut();
     let r0 = receipts(&base);
     let mp0 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", base.clone(), tol),
+        &base,
         tol,
         topo::test_support::pinned_resolution(tol),
     )
@@ -216,7 +216,7 @@ fn r1_the_class_sweep_measured_over_the_curved_corpus() {
         let base = make();
         let r0 = receipts(&base);
         let mp0 = topo::mass_properties(
-            &topo::test_support::finished("the measured body", base.clone(), tol),
+            &base,
             tol,
             topo::test_support::pinned_resolution(tol),
         )

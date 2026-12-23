@@ -262,7 +262,7 @@ fn r2a_bevel_kite_triangle_walls_in_closed_form() {
             })
             .body;
         let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+            &hollow,
             tol,
             topo::test_support::pinned_resolution(tol),
         )
@@ -453,7 +453,7 @@ fn r2a_one_curved_face_among_oblique_planes_takes_the_axial_door() {
     assert_eq!(topo::validate_geometric(&hollow, tol), Ok(()), "tier 3");
     let got = topo::test_support::pinned_volume(
         "props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+        &hollow,
         tol,
     )
     .volume;
@@ -481,7 +481,7 @@ fn r2a_straight_vertex_prism_through_shell_at_head() {
     match topo::shell(&finished("the operand", body.clone(), tol), 0.05, tol) {
         Ok(topo::Shelled { body: hollow, .. }) => {
             let props = topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+                &hollow,
                 tol,
                 topo::test_support::pinned_resolution(tol),
             )

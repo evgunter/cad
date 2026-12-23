@@ -146,7 +146,7 @@ fn the_seamed_twins_of_the_refused_caps_mesh_watertight() {
         let (a, b) = (
             topo::test_support::pinned_volume(
                 "the measured body",
-                &topo::test_support::finished("the measured body", (seamed).clone(), tol),
+                &(seamed),
                 tol,
             )
             .volume,

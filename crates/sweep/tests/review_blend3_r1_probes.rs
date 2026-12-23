@@ -548,11 +548,7 @@ fn r1_one_request_carries_both_convexity_signs() {
     let chamfer_of = |a: f64| chamfered_cube_removed(a, D);
     let after = topo::test_support::pinned_volume(
         "closed-form props",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&out.body),
-            Tol::witness(),
-        ),
+        &out.body,
         Tol::witness(),
     )
     .volume;
@@ -628,11 +624,7 @@ fn r1_one_fillet_request_carries_both_convexity_signs() {
     let fillet_of = |a: f64| a.powi(3) - rounded_box_volume(a - 2.0 * D, D);
     let after = topo::test_support::pinned_volume(
         "closed-form props",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&out.body),
-            Tol::witness(),
-        ),
+        &out.body,
         Tol::witness(),
     )
     .volume;

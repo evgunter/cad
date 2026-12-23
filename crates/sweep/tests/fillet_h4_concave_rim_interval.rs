@@ -60,7 +60,7 @@ fn the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill() {
     assert_eq!(out.band_faces.len(), 1, "one annulus band");
     validate_geometric(&out.body, tol).unwrap_or_else(|e| panic!("tier-3 valid, got {e:?}"));
     let p1 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol),
+        &out.body,
         tol,
         topo::test_support::pinned_resolution(tol),
     )

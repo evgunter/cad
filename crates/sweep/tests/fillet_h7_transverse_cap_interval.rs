@@ -166,7 +166,7 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
     assert_naming_totality(&source, &out, &creases, "the rod at Interval");
 
     let p1 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol),
+        &out.body,
         tol,
         topo::test_support::pinned_resolution(tol),
     )

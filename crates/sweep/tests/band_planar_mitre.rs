@@ -455,7 +455,7 @@ fn the_mitre_carves_at_the_certified_scalar() {
         validate_geometric(&out.body, tol).unwrap_or_else(|e| panic!("{verb:?}: tier 3, {e:?}"));
         assert_naming_totality(&body, &out, &edges, "two adjacent top edges at Interval");
         let p = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol),
+            &out.body,
             tol,
             topo::test_support::pinned_resolution(tol),
         )

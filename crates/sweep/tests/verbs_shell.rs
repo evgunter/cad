@@ -200,11 +200,7 @@ fn a_sealed_shelled_vessel_matches_its_closed_form() {
     assert_eq!(hollow.shells().count(), 2);
 
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&hollow),
-            Tol::witness(),
-        ),
+        &hollow,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -257,7 +253,7 @@ fn an_opened_shelled_box_is_a_closed_thin_solid_with_a_rim() {
     assert_eq!(rim.rings.len(), 1, "the rim carries exactly one ring");
 
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&cup), Tol::witness()),
+        &cup,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -294,11 +290,7 @@ fn opening_two_faces_gives_two_rims_and_one_shell() {
     );
     assert_eq!(tubey.shells().count(), 1);
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&tubey),
-            Tol::witness(),
-        ),
+        &tubey,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -738,7 +730,7 @@ fn a_thick_wedge_at_the_crossing_lean_shells_to_its_closed_form() {
         .body;
     assert_eq!(topo::validate_geometric(&hollow, tol), Ok(()), "tier 3");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+        &hollow,
         tol,
         topo::test_support::pinned_resolution(tol),
     )
@@ -800,7 +792,7 @@ fn the_tilted_read_turns_at_the_crossing_foot_at_metre_and_millimetre_extents() 
             "scale {s}: tier 3"
         );
         let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+            &hollow,
             tol,
             topo::test_support::pinned_resolution(tol),
         )
@@ -955,7 +947,7 @@ fn an_adjacent_pair_crossing_away_from_its_edge_refuses_at_the_offset_door() {
     .body;
     assert_eq!(topo::validate_geometric(&hollow, tol), Ok(()), "tier 3");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+        &hollow,
         tol,
         topo::test_support::pinned_resolution(tol),
     )
@@ -2030,11 +2022,7 @@ fn a_hex_prism_with_a_coaxial_bore_hollows_to_its_closed_form() {
     assert_eq!(hollow.shells().count(), 2, "the wall and its cavity");
     let got = topo::test_support::pinned_volume(
         "props",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&hollow),
-            Tol::witness(),
-        ),
+        &hollow,
         Tol::witness(),
     )
     .volume;
@@ -2089,11 +2077,7 @@ fn assert_extrusion_hollows_axially(
     );
     let got = topo::test_support::pinned_volume(
         "props",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&hollow),
-            Tol::witness(),
-        ),
+        &hollow,
         Tol::witness(),
     )
     .volume;
@@ -2220,7 +2204,7 @@ fn a_revolved_cap_opens_to_one_annular_rim() {
             .unwrap_or_else(|e| panic!("the rim must triangulate at delta = {delta}, got {e:?}"));
     }
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&cup), tol),
+        &cup,
         tol,
         topo::test_support::pinned_resolution(tol),
     )
@@ -2305,7 +2289,7 @@ fn an_annular_cap_opens_to_two_disjoint_rims() {
             .unwrap_or_else(|e| panic!("the rims must triangulate at delta = {delta}, got {e:?}"));
     }
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&cup), tol),
+        &cup,
         tol,
         topo::test_support::pinned_resolution(tol),
     )
@@ -2557,7 +2541,7 @@ fn oblique_planar_prisms_hollow_with_their_closed_forms() {
         );
         assert_eq!(hollow.shells().count(), 2, "{what}: outer + cavity");
         let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+            &hollow,
             tol,
             topo::test_support::pinned_resolution(tol),
         )
@@ -2603,11 +2587,7 @@ fn oblique_planar_prisms_open_at_their_cap() {
         match topo::shell_open(&finished("the operand", body.clone(), tol), t, &[cap], tol) {
             Ok(s) => {
                 let props = topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&s.body),
-                        tol,
-                    ),
+                    &s.body,
                     tol,
                     topo::test_support::pinned_resolution(tol),
                 )

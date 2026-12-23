@@ -79,9 +79,9 @@ fn tiers<T: geom_core::Decide + geom_core::CertifiedBounds + topo::CertifiedPoli
 /// A body's volume and its certified half-width: a curved-cut face
 /// contributes a quadrature enclosure converged to an ε-scaled target,
 /// so the closed form is only certified within `volume ± pad`.
-fn volume(body: &Body<f64>) -> (f64, f64) {
+fn volume(body: &topo::AtRestBody<f64>) -> (f64, f64) {
     let m = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -833,11 +833,7 @@ fn a_lofted_one_segment_wall_measures_as_the_two_arc_wall() {
                 )
             });
         let m = topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&lofted.body),
-                tol(),
-            ),
+            &lofted.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )

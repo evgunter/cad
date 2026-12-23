@@ -38,7 +38,7 @@ fn a_pole_touching_ball_shells_to_the_difference_of_two_balls() {
             "{label}: the thin solid is tier-3 valid"
         );
         let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out), tol),
+            &out,
             tol,
             topo::test_support::pinned_resolution(tol),
         )

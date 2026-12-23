@@ -54,9 +54,9 @@ pub(super) fn mesh_digest(body: &Body<f64>, delta: f64) -> u64 {
 
 /// What `body` meshes to, for a row's message: the refusal, or the
 /// vertex, triangle and face (patch) counts and the enclosed volume.
-fn mesh_shape(body: &Body<f64>, delta: f64) -> String {
+fn mesh_shape(body: &topo::AtRestBody<f64>, delta: f64) -> String {
     match mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        body,
         delta,
         Tol::witness(),
     ) {
@@ -364,21 +364,21 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         };
         let run = k_digest(|| {
             let _ = mesh::tessellate(
-                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                &body,
                 5e-2,
                 Tol::witness(),
             );
         });
         let mut memo = mesh::PatchMemo::new();
         let _ = mesh::tessellate_with(
-            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            &body,
             5e-2,
             Tol::witness(),
             &mut memo,
         );
         let hit = k_digest(|| {
             let _ = mesh::tessellate_with(
-                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                &body,
                 5e-2,
                 Tol::witness(),
                 &mut memo,

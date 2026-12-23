@@ -300,7 +300,7 @@ fn sf2b_bellied_pot_sealed_and_opened() {
             "[pot] SEALED hollows: {} shells, props {:?}",
             p.shells().count(),
             topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(&p), tol),
+                &p,
                 tol,
                 topo::test_support::pinned_resolution(tol),
             )
@@ -322,7 +322,7 @@ fn sf2b_bellied_pot_sealed_and_opened() {
             "[pot] OPENED: {} shells, props {:?}",
             p.shells().count(),
             topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(&p), tol),
+                &p,
                 tol,
                 topo::test_support::pinned_resolution(tol),
             )

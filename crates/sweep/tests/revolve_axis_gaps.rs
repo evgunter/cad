@@ -28,7 +28,7 @@ const PI: f64 = core::f64::consts::PI;
 fn props(t: &Revolved<f64>) -> (f64, f64) {
     let tol = Tol::witness();
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&t.body), tol),
+        &t.body,
         tol,
         topo::test_support::pinned_resolution(tol),
     )

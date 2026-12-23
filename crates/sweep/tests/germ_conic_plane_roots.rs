@@ -51,10 +51,10 @@ fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
     .into_body()
 }
 
-fn volume(b: &Body<f64>) -> f64 {
+fn volume(b: &topo::AtRestBody<f64>) -> f64 {
     topo::test_support::pinned_volume(
         "the volume integrates",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
+        b,
         Tol::witness(),
     )
     .volume

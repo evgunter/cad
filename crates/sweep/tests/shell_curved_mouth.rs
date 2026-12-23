@@ -565,7 +565,7 @@ fn a_tangent_dome_shells_at_its_tangent_circle() {
             "r = {r}: the cavity's corner is on the tangent circle"
         );
         let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+            &hollow,
             tol,
             topo::test_support::pinned_resolution(tol),
         )
@@ -652,7 +652,7 @@ fn a_dome_short_of_tangent_shells_at_its_upper_root() {
             "gap = {gap:e}: the cavity's corner is on the upper root {corner}, got {got:?}"
         );
         let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+            &hollow,
             tol,
             topo::test_support::pinned_resolution(tol),
         )

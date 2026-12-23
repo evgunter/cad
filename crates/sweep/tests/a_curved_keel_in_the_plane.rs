@@ -81,7 +81,7 @@ fn a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur() {
                 );
                 lips_recorded(&what, &body, &plane);
                 let cut = plane_section(
-                    &finished("the body", topo::Body::clone(&body.clone()), tol()),
+                    &body.clone(),
                     &plane,
                     tol(),
                 )

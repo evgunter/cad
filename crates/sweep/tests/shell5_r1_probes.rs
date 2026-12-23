@@ -516,7 +516,7 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
         roles_by_solid(&twice.body)
     );
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&twice.body), tol()),
+        &twice.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -538,7 +538,7 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
     )
     .expect("hollow, hollow, open is three verbs");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&three.body), tol()),
+        &three.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

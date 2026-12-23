@@ -32,11 +32,11 @@ fn assert_close(what: &str, got: f64, expect: f64) {
     );
 }
 
-fn check(body: &Body<f64>, what: &str, volume: f64, area: f64) {
+fn check(body: &topo::AtRestBody<f64>, what: &str, volume: f64, area: f64) {
     validate_geometric(body, Tol::witness())
         .expect("acceptance body must be tier-3 valid (incl. +V)");
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -121,11 +121,7 @@ fn washer_matches_closed_forms() {
     let pappus = full_pappus_y(&t);
     let v = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&t.body),
-            Tol::witness(),
-        ),
+        &t.body,
         Tol::witness(),
     )
     .volume;
@@ -152,11 +148,7 @@ fn ball_matches_closed_forms() {
     let pappus = full_pappus_y(&t);
     let v = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&t.body),
-            Tol::witness(),
-        ),
+        &t.body,
         Tol::witness(),
     )
     .volume;
@@ -185,11 +177,7 @@ fn cone_matches_closed_forms() {
     let pappus = full_pappus_y(&t);
     let v = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&t.body),
-            Tol::witness(),
-        ),
+        &t.body,
         Tol::witness(),
     )
     .volume;
@@ -213,11 +201,7 @@ fn donut_matches_closed_forms() {
     let pappus = full_pappus_y(&t);
     let v = topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&t.body),
-            Tol::witness(),
-        ),
+        &t.body,
         Tol::witness(),
     )
     .volume;

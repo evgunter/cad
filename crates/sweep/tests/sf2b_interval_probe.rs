@@ -93,7 +93,7 @@ fn interval_offset_charts_together_sphere_zone() {
     };
     let want = zone(big, h / 2.0) - zone(big - t, h / 2.0 - t);
     let got = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+        &hollow,
         tol,
         topo::test_support::pinned_resolution(tol),
     )
@@ -159,7 +159,7 @@ fn interval_offset_charts_together_partial_wedge() {
     };
     let want = core::f64::consts::PI * r * r * h / 4.0 - two_chord(r - t, t) * (h - 2.0 * t);
     let got = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+        &hollow,
         tol,
         topo::test_support::pinned_resolution(tol),
     )
@@ -206,7 +206,7 @@ fn interval_offset_charts_together_cone_frustum() {
     contains(
         "cone frustum wall",
         topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+            &hollow,
             tol,
             topo::test_support::pinned_resolution(tol),
         )
@@ -244,7 +244,7 @@ fn interval_offset_charts_together_drum() {
     contains(
         "drum wall",
         topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
+            &hollow,
             tol,
             topo::test_support::pinned_resolution(tol),
         )

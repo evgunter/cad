@@ -216,11 +216,7 @@ fn p2_ring_touch_trio_through_the_front_door() {
         let want = blank_volume() - cap(PIP_R, PIP_H) - rim_fillet_extra(PIP_R, PIP_H, RIM_R);
         let v = topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&out.body),
-                Tol::witness(),
-            ),
+            &out.body,
             Tol::witness(),
         )
         .volume;
@@ -421,11 +417,7 @@ fn p3_one_and_two_pip_ladders_and_tight_pair() {
         let want = blank_volume() - 2.0 * per_pip;
         let v = topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&out.body),
-                Tol::witness(),
-            ),
+            &out.body,
             Tol::witness(),
         )
         .volume;
@@ -580,11 +572,7 @@ fn p5_seam_azimuth_rotation_certifies_identically() {
         );
         let v = topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&out.body),
-                Tol::witness(),
-            ),
+            &out.body,
             Tol::witness(),
         )
         .volume;

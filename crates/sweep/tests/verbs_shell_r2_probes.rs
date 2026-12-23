@@ -176,7 +176,7 @@ fn r2_partial_revolve_axis_touching_cap() {
                 });
             }
             let props = topo::mass_properties(
-                &topo::test_support::finished("the measured body", topo::Body::clone(cup), tol),
+                cup,
                 tol,
                 topo::test_support::pinned_resolution(tol),
             )
@@ -362,7 +362,7 @@ fn r2_my_own_annulus_splits_into_two_rims() {
             .unwrap_or_else(|e| panic!("the two rims must mesh at {delta}: {e:?}"));
     }
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&cup), tol),
+        &cup,
         tol,
         topo::test_support::pinned_resolution(tol),
     )
@@ -669,11 +669,7 @@ fn r2_box_control_fingerprint() {
         match cup {
             Ok(topo::Shelled { body: cup, .. }) => {
                 let props = topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&cup),
-                        tol,
-                    ),
+                    &cup,
                     tol,
                     topo::test_support::pinned_resolution(tol),
                 )

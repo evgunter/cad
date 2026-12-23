@@ -81,11 +81,7 @@ fn partial_wedge_pole_export_is_direction_safe_both_signs() {
         // centre and contribute no flux).
         let volume = topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&t.body),
-                Tol::witness(),
-            ),
+            &t.body,
             Tol::witness(),
         )
         .volume;
@@ -160,11 +156,7 @@ fn partial_with_hole_exports_outer_poles_and_no_hole_poles() {
         // 0.36·|θ|): (2/3)·8·|θ| − 0.36·|θ|.
         let volume = topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&t.body),
-                Tol::witness(),
-            ),
+            &t.body,
             Tol::witness(),
         )
         .volume;

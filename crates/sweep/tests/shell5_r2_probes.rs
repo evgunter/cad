@@ -148,7 +148,7 @@ fn r2_the_same_gate_hole_is_closed_on_a_single_shell_notched_operand() {
         .expect("clear of every wall");
     assert_eq!(topo::validate_geometric(&s.body, tol), Ok(()));
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&s.body), tol),
+        &s.body,
         tol,
         topo::test_support::pinned_resolution(tol),
     )
