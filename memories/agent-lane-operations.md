@@ -5,306 +5,176 @@ metadata:
   type: project
 ---
 
-The committed scripts enforce most of this; what follows is what a
-script cannot say.
+What the committed scripts cannot say. Four principles are behind nearly
+all of it:
 
-**Tooling split.** `scripts/` = what HOSTED CI runs; `local-scripts/` =
-everything local. Every workflow job does `rm -rf local-scripts` after
-checkout, so CI cannot depend on them — which is what lets ci-filter.py
-treat `local-scripts/` changes as non-triggering.
+1. **A lane's files are its own.** Two lanes that share a build
+   directory, a branch or a scratch file change each other's results,
+   and nothing says so.
+2. **A green name is not a run.** Read the record of what ran.
+3. **Silence is not death, and it is not success either.** Look for what
+   the lane is doing before you act.
+4. **What is not pushed is not saved.**
 
-**Lane creation.** Working clones and worktrees NEVER go in the /tmp
-session scratchpad (session-derived, silently reaped) — use
-`~/.local/share/cad-work/<purpose>/` or the main checkout's
-`.claude/worktrees/`. Create lanes with `local-scripts/new-lane.sh
-<lane> [branch]`: it sets `core.hooksPath` for the committed pre-push
-fmt hook, which a hand-rolled `git clone` silently lacks. Substrate
-outputs must not share a parent with the clone that cleanup is pointed
-at: outputs at `cad-work/<name>-substrate/`, the clone INSIDE it,
-remove only the clone at the seam.
+`scripts/` is what hosted CI runs. `local-scripts/` is for local use
+only: workflow jobs delete it after checkout, so that CI does not come
+to depend on it. (The lint job keeps it, to lint its Python.)
 
-**Disk.** Each lane grows a multi-GB `target/`; never share
-`CARGO_TARGET_DIR` across parallel builds — not for speed (cargo's
-lock serializes them) but for CORRECTNESS: two worktrees at different
-content produce the same artifact hash (`all-<hash>` keys on the
-crate metadata, not the source), so one lane RUNS THE OTHER'S BINARY
-— an S-TCOST review lane executed its sibling's mutated build
-(2026-09-03) and had to re-take every result privately; `~/.cache/gmp-mpfr-sys` IS shared safely. `disk-watchdog.sh`
-carries its own thresholds — read them there. Under pressure,
-`local-scripts/clean-lanes.sh [--dry-run]` re-checks pushed/clean/no-
-stash before each rm and refuses loudly, so it is safe in bulk — but it
-needs **absolute paths** (a bare lane name is refused with a message
-that reads like a missing directory). Never touch a running gate's
-target, and confirm the OWNING agent has terminated first. Before
-deleting ANY lane's repo, check for reference-clone borrowers:
-`grep -l <path> ~/.local/share/cad-work/*/cad/.git/objects/info/alternates`
-— deleting a repo that others' clones `--reference` corrupts their
-object stores mid-run (instance: verbs-azimuth deleted under
-verbs-ga2, 2026-08-31; repaired in place by removing the alternates
-file, dropping stale remote refs/tags pointing at server-deleted
-objects, and `git fetch --refetch`). A reference clone is a disk
-loan, and the loan outlives the lender's merge. After a
-disk-full crash, purge torn binaries (ELF-magic scan) and treat
-pressure-window test results as suspect. Sweep merged worktrees at
-every pipeline seam, one `git worktree remove` per Bash call — the
-permission classifier blocks batch loops.
+## Creating a lane
 
-**Reclaiming a finished lane is the ORCHESTRATOR's job**, not a lane's:
-only the orchestrator knows which agents have reported, and a lane
-cannot judge whether a sibling directory is live. That reclaim is a
-GLOB, so a target at a path the brief did not name is invisible to it:
-one lane put 4.8 GB at `/root/<lane>-target` while the sweep globbed
-`/home/user/*-target`, and it surfaced only at 2.4 GB free with five
-concurrent builds live — every one of them unsafe to touch. Before
-concluding the box is out of space, `du -sh /root/* /home/user/*` for
-a target that wandered. And check each target for writes in the last
-few minutes before deleting one: a running build's target is never
-reclaimable, so a lane that ignores the agreed path can strand
-gigabytes behind builds nobody may interrupt. Do it **when a review
-returns**, not when a lane runs out of disk — a review lane's `target/`
-is pure waste the moment its report is in hand, and review lanes are
-the biggest consumers.
+- Clones and worktrees go in `~/.local/share/cad-work/<purpose>/` or the
+  main checkout's `.claude/worktrees/`, **never in the session's
+  scratchpad**, which is deleted without notice.
+- Create one with `local-scripts/new-lane.sh <lane> [branch]`. It
+  installs the pre-push format hook, which a plain `git clone` lacks.
+- Keep outputs that must survive outside the clone, since the clone is
+  what cleanup removes.
+- **The scratchpad is shared by every agent of a session.** Each brief
+  names a private directory for the lane's scripts, logs and PR bodies.
+  In a shared one, lanes overwrite each other, and a reviewer may see
+  what must stay hidden from it.
 
-**Build concurrency.** Heavy cargo operations are bounded machine-wide
-by `local-scripts/with-build-slot.sh` — flock slot files under
-`~/.local/share/cad-work/locks/`, released on process death including
-SIGKILL/OOM. **Width is 1 (a mutex), measured not assumed**: concurrent
-warm workspace rebuilds are slower than sequential ones, and `-j` caps
-make it worse, so there is no jobs cap either. `CAD_SLOT_WIDTH=2`
-re-widens if the hardware changes; batteries then take ALL slots
-(`-x`), and two concurrent batteries are the documented OOM shape.
-`test-fast.sh` self-acquires; wrap
-raw `cargo` invocations yourself.
+## Builds
 
-- **Kill a detached job the moment its evidence is SUPERSEDED**, not at
-  its natural end — a still-running job holds the mutex against every
-  queued lane. RECORD THE PID AT LAUNCH so stopping it is a one-liner;
-  kill children first so none inherits the lock fd, then VERIFY the
-  release (`fuser -v` on the lock): "parent dead, lock still held"
-  looks identical to success from outside.
-- **Express lane** (`--express [SECS]`): short jobs (≤10 min declared
-  budget) get their own slot with a self-enforcing timeout so they never
-  starve behind a battery. Batteries and default jobs keep the main
-  mutex. Its cost model is unverified — the leading suspect for
-  pathological build waits is express-lane overlap with a main-slot
-  build on a memory-tight box, ahead of any compiler flag.
-- Choose `-n` (grab-or-exit-75, then retry) over the default blocking
-  wait for long queues — a blocking wait can eat a Bash call's 10-min
-  cap. Long rows that must survive the harness 590s timeout: launch
-  under `setsid`, then poll the output file in the foreground.
-- **A green job NAME can sit over a SKIPPED step.** Third face of the
-  silent-coverage class (after CONFLICTING-no-run and
-  queued-with-zero-jobs): the TEAPOT dual found the PR's junction
-  tables had never executed hosted — both runs' k-lint jobs were green
-  while `demos tour suite` recorded `skipped`. One reviewer read ci.yml
-  and concluded the steps ran; the other read the RUN's jobs API and
-  saw `skipped` — the run record is the instrument, the workflow source
-  is not. Verify coverage at the STEP level (`gh api .../jobs`, step
-  conclusions), never by job-name green. (Ordinal 100, 2026-08-27.)
-- **A detached job whose evidence is SUPERSEDED still takes the mutex
-  (2026-08-27, PCURVE P-1a).** The `setsid` rule keeps a long job alive
-  through a harness reap — but alive is not the same as useful. A P-1a
-  local workspace battery held `slot-1` for **2h18m** AFTER hosted CI
-  had drawn both compile modes on the same code, i.e. after its own
-  author had written that it was "a footnote, not the gate". Three
-  review lanes queued behind it, including the delta round gating that
-  unit's own merge. **Kill a detached job at the moment its evidence is
-  superseded, not at its natural end** — running is not a reason to
-  keep running. Corollary that makes the kill cheap: RECORD THE PID AT
-  LAUNCH, so stopping it is a one-liner rather than a hunt (and never
-  pattern-match a lane name — see the kill-targets rule above). Kill
-  children first so none inherits the lock fd, then VERIFY the release
-  (`fuser -v` on the lock, or watch the holder file get rewritten by
-  the next lane): "parent dead, lock still held" is the failure mode
-  that looks identical to success from outside.
-- **A CONFLICTING PR gets NO CI run — silently, and none retroactively
-  once resolved.** GitHub skips the pull_request trigger while a PR is
-  CONFLICTING; pushes during that window produce nothing, and none is
-  run for them later. The push that resolves the conflict (merging the
-  PR's base in) does get a run of its own (measured 2026-11-22, run
-  45063131261), and a red `merge ref` check names the silence while it
-  lasts (`.github/workflows/merge-ref.yml`). Always CONFIRM a run
-  started after any push that followed a moved base. (TESSFOLD fix pass, 2026-08-26.) Second face
-  of the class (OFF-D PR-2, 2026-08-27): a run can queue with ZERO
-  jobs behind a superseded run — `mergeable: CLEAN`, never starts,
-  and cancelling the superseded run does not release it; an
-  EMPTY-commit re-roll classifies docs-only and skips the code tier.
-  The reliable re-roll is a real code commit. The rule both times:
-  confirm jobs actually RUNNING, not that a run object exists.
-  Third face (VIEW, 2026-09-21): a run can also COMPLETE, every job
-  dead in 2-3 seconds with `${{ matrix.* }}` unexpanded and logs 404
-  — a healthy docs tier except for `gate ok`, so on a `crates/` diff
-  a RED `gate ok` is the tell; `git merge-tree --write-tree
-  origin/main origin/<branch>` settles it and the logs cannot.
-- **A finished agent with orphaned detached timers re-wakes forever** —
-  each expiry resumes it for a no-op "stale timer" turn, burning tokens
-  and notification spam. Once its report is final, the orchestrator
-  TaskStops the agent; a lane about to finish should cancel its own
-  detached waits before writing the final report. (OFF-D reviewer,
-  2026-08-26: a dozen no-op wakes post-report.)
-- **Never pipe a slot-wrapped command through `| tail`/`| head`** — the
-  pipe buffers the wrapper's output away, so queue/acquire progress
-  lines vanish and a live wait is indistinguishable from a hang; you
-  then kill and re-queue a healthy waiter. Let the wrapper write to the
-  terminal or a file and filter afterwards. (CYLCYL PR-B lane, 2026-08-26.)
-- **Re-issuing a timed-out call means killing your own previous waiter
-  first.** A harness-timed-out Bash call does NOT kill its flock waiter;
-  the orphan stays queued and burns a slot turn when the mutex frees.
-  Orchestrator sweeps cull same-command duplicate waiters per lane.
-- **Kill by YOUR OWN recorded PIDs, never by pgrep pattern-matching a
-  lane name** — it both over- and under-kills and trips the harness
-  security policy.
-- **A lock can outlive its holder if a CHILD inherited the fd.** Any
-  long-lived daemon spawned under a slot keeps the flock held.
-  Slot-wrapped commands must not spawn daemons; pre-start any
-  cache/watcher daemon before `with-build-slot.sh` opens its fds.
-- **An `-x` waiter is STARVED by single-slot arrivals**: exclusive mode
-  needs ALL slots, flock has no queue or priority, and grabbers
-  arriving after the waiter is armed still win. A courtesy window for
-  an `-x` job means a MACHINE-WIDE quiet period, not pausing one lane.
-  Waiting harder never wins; meanwhile the blocked lane can still push
-  and open its PR, since hosted CI needs no local slot.
-- **Re-issuing a timed-out call means killing your own previous waiter
-  first** — a harness-timed-out Bash call does not kill its flock
-  waiter, and the orphan burns a slot turn when the mutex frees.
-- **Never pipe a slot-wrapped command through `| tail`/`| head`** — the
-  pipe buffers the wrapper's progress lines away, so a live wait is
-  indistinguishable from a hang and you kill a healthy waiter.
-- **The ORCHESTRATOR's own worktree grows a stale `target/` too**, and a
-  lane sweep cannot see it because it is not a lane. Mine held 3.0G
-  untouched for two weeks (the orchestrator builds in lanes, never at
-  home) — more than every idle lane combined. Check
-  `~/.mngr/worktrees/<yours>/target` BEFORE sweeping another program's
-  live lane, which costs them a rebuild mid-unit.
-- **A hosted red step lists every failure it ran; nextest's FAIL lines
-  are not the job.** The `ci` nextest profile sets `fail-fast = false`
-  and the gate's nextest steps pass `--no-fail-fast`, so a red step's
-  log names all of its failures. The `test` job is several steps (the
-  default eps, the other eps rows, the slow set, `doc-tests`), and
-  doc-tests run under `cargo test`, outside nextest: list the job's
-  steps and open each red one. Locally, `cargo nextest run` without
-  `--profile ci` or `--no-fail-fast` stops at the first failure, so a
-  local count of one is not a count.
-- An OOM-killed test shows as a bare "Terminated" single-row FAIL —
-  check what else was running and rerun quiet before diagnosing a bug.
+- **One target directory for each worktree, never shared.** Cargo gives
+  a crate of this repo the same hash in every checkout, so a lane with a
+  shared one runs the other lane's binary. `~/.cache/gmp-mpfr-sys` can
+  be shared.
+- **Heavy cargo work takes a slot**: `local-scripts/with-build-slot.sh`,
+  whose header has the modes and the reason that the width is one.
+  `test-fast.sh` takes its own. Wrap any other `cargo` command yourself.
+  For a long queue use `-n` and retry, since a blocking wait can use up
+  a Bash call's time limit.
+- **A slot is held until every process that has its lock is gone.** So:
+  - start no daemon under a slot;
+  - when a call times out, kill its waiter before you issue it again,
+    since the waiter is still in the queue;
+  - record the PID of a detached job when you launch it, and **kill it
+    as soon as its evidence is superseded**: children first, then check
+    with `fuser -v` that the lock is free.
+- **Kill only PIDs that you recorded**, never by a pattern.
+- `-x` needs every slot at once and has no place in a queue, so any
+  later arrival can starve it. It needs the whole machine quiet.
+  Meanwhile the blocked lane can still push and open its PR, since
+  hosted CI needs no local slot.
+- Do not pipe a slot-wrapped command through `tail` or `head`. That
+  hides its progress lines, and a wait then looks like a hang.
+- A job that has to outlive a Bash call runs under `setsid`, with its
+  output in a file that you poll.
+- A test that shows only "Terminated" was probably killed for memory.
+  See what else was running, and run it again on a quiet machine before
+  you look for a bug.
 
-**The ways CI silently does not run.** An exhausted Actions SPENDING
-LIMIT kills every job seconds after creation — no steps, no logs,
-`failure` — which reads as runner loss; the tell is unrelated PRs'
-runs dying in the same minutes. No push, empty commit, or re-run
-helps until Ev raises the limit: hold, then re-run the dead head's
-failed jobs once (they died pre-step, so the re-run is legitimate).
-A PR that is CONFLICTING against
-main gets no USABLE check runs (bullet above) — pushes during that window produce
-nothing, and only the push that resolves the conflict gets a run. A run
-can also queue with ZERO jobs behind a superseded run, `mergeable:
-CLEAN`, and never start. And a green job NAME can sit over a SKIPPED
-step. A step can also
-be green having EXECUTED nothing: `cargo clippy --all-targets` and
-`cargo check --all-targets` compile the test targets and run none of
-them, so a root whose only gate row is one of those has its assertions
-type-checked and never evaluated — read a row for what it *runs*, not
-for what it names. Every push cancels the run
-in flight, so hold tracker and log commits until it concludes, then push them
-together. After any push, confirm jobs are actually RUNNING by reading the
-workflow **runs** list, not the PR's checks list; re-roll with a real
-code commit (an empty commit classifies docs-only); and verify coverage
-at the STEP level (`gh api .../jobs`, step conclusions). **The run record is
-the instrument; the workflow source is not.**
+## Disk
 
-**Merging — two rules, each guarding a silent or permanent failure
-rather than a red build.** Merge when `gate ok` is green, or when the
-red is INHERITED from main (reproduced on main's own tree, not the
-PR's): that red does not block the merge (Ev, in-chat, 2026-08-31),
-but it must be annotated on the PR with its issue, and the LANE THAT
-CAUSED IT owes the fix — record the debt on the issue and summon that
-lane; never absorb it in passing.
-**A check still running is no reason to wait** (Ev,
-in chat, 2026-11-22): where the risk is low, such as a head that was
-green and has since gained only a merge of main with a straightforward
-conflict or none, merge over the running CI, and cancel a redundant
-run freely. Resolving a
-conflict where **both sides deleted** something: take the union of the
-deletions, **derived from `main`** — "keep both sides" resurrects what
-another lane struck, and it looks clean. After any resolution, grep the
-**whole tree** for conflict markers (`git add -A && git commit
---no-edit` stages a conflicted file verbatim and prompts for nothing),
-then check the post-condition **against the merged tree**, not against
-your diff — a row you never touched cannot appear in your diff.
+- **Reclaiming a finished lane is the orchestrator's job**, since only
+  it knows which agents have reported. Do it when a review returns, and
+  not when the disk is full.
+- Use `local-scripts/clean-lanes.sh [--dry-run]` with absolute paths. It
+  refuses a lane with unpushed commits, modified tracked files or a
+  stash. It **deletes untracked files**, and handles only clones under
+  `~/.local/share/cad-work`. Remove any other target directory by hand.
+- **Before you delete a build directory**, confirm that its agent has
+  ended and that nothing was written there in the last few minutes.
+- **Before you delete a clone**, look for clones that borrow its
+  objects, since deleting it corrupts them:
+  `grep -l <path> ~/.local/share/cad-work/*/cad/.git/objects/info/alternates`. To repair
+  one, remove its `alternates` file, drop stale remote refs and tags,
+  and run `git fetch --refetch`.
+- When space is short, look for build directories in places no brief
+  named (`du -sh /root/* /home/user/*`), and in your own worktree.
+- After the disk has filled up, delete torn binaries, and do not trust
+  test results from that time.
+- Remove worktrees one `git worktree remove` to a call. The permission
+  classifier blocks loops.
 
-**Liveness.** Check every running lane at least hourly (arm
-`hourly-checkin.sh`) — lost wake-on-completion events are endemic.
-**Transcript-mtime is NOT a liveness signal**: an agent inside a
-blocking slot wait writes nothing for an hour while progressing
-normally, and a queued nudge only drains at its next tool round.
-Escalation order: nudge, then check the LANE for real progress (process
-table, lock holders via `fuser`, `target/` mtimes), and only then
-TaskStop after a full battery-length window — a wrong TaskStop costs an
-interrupted battery whose rows must be re-run untrusted. Once an
-agent's report is final, TaskStop it: orphaned detached timers re-wake
-a finished agent forever, and a lane about to finish should cancel its
-own detached waits first.
+## CI that silently does not run
 
-**Waiter self-test.** Run a background waiter's detection expression
-ONCE in the foreground before arming it — a catch-all retry arm
-(`|| echo retry`) converts a permanent error into silent eternal
-waiting.
+**The run's record says what ran, and the workflow file does not.**
+After a push whose run you rely on, look at the list of workflow *runs*
+and see that jobs are running. Judge coverage by the conclusions of the
+*steps* (`gh api .../jobs`). The ways that it goes wrong:
 
-**Lane-takeover courtesy.** When the orchestrator operates in a
-possibly-alive agent's lane, MESSAGE the incumbent first or
-simultaneously — an unannounced takeover reads as a rogue actor from
-inside the lane. The number of ALIVE agents is not capped; only
-concurrent heavy cargo is.
+| What you see | What happened |
+|---|---|
+| no run for a push | the PR conflicts with its base. GitHub starts no run then, and none later for those pushes. The push that resolves the conflict gets one. A red `merge ref` check marks the time between |
+| a run with no jobs, on a clean PR | it is stuck behind a superseded run, and cancelling that does not free it |
+| every job dead in seconds, no logs | the Actions spending limit, if unrelated PRs die in the same minutes. Nothing helps until Ev raises it. Then re-run the failed jobs once |
+| jobs dead in seconds, with `${{ matrix.* }}` in their names | the run never expanded. A red `gate ok` on a `crates/` diff is the sign. `git merge-tree --write-tree origin/main origin/<branch>` says whether the branch conflicts |
+| a green job | it may hold a skipped step, or a step that only compiles its tests (`cargo clippy` and `cargo check` with `--all-targets`) |
 
-**A restart loses the INBOX and keeps the WORKTREE**, and they then
-disagree: a queued message is dropped, while the uncommitted work done
-for it survives on disk, so a lane can wake holding a change with no
-traceable authority. **Revert first, ask second, do not conclude** —
-*"I cannot find the authority"* is evidence about the records, and
-after a restart the records are the unreliable half.
+- Start a run again with a real code commit. An empty one is classed as
+  docs only, and skips the code jobs.
+- Every push cancels the run in progress. So push tracker and log
+  commits with the code, or after the run ends.
+- **A red step lists all its failures**, since the `ci` nextest profile
+  sets `fail-fast = false`. Doc-tests are a separate step, so open every
+  red one. A local `cargo nextest run` without `--profile ci` or
+  `--no-fail-fast` stops at the first.
 
-**Death recovery.** A dead subagent's transcript AND its isolation
-worktree survive — `git worktree list` from the main checkout, then
-SendMessage resumes it. Choose **fresh over resume** when the agent has
-been stalled over an hour AND the remaining work is small and fully
-specifiable from pushed commits; resume only when the accumulated
-context is genuinely useful (mid-design state, unreported findings).
-Prevention: implementers commit AND push after every coherent unit. **A
-resume resets cwd to the orchestrator worktree** — every resumed
-command must carry `cd <clone> && ...` in the same Bash call, and
-post-resume battery claims are trusted only after verifying the
-transcript rows carried the cd.
+## Merging
 
-**Never move a live lane's branch ref from outside its worktree.** A
-lane's unit branch is checked out in its worktree; `git branch -f` /
-`git reset` on that branch from the orchestrator checkout (e.g. to
-re-gate a frozen head with an empty trailer commit) moves the lane's
-HEAD under it, orphans every unpushed lane commit, and shows the lane
-its own work as a giant staged diff on its next `git status` (M10-6
-fix pass, 2026-09-03 — recovered from `git reflog` and merged, nothing
-lost). Re-gate on a detached commit or a throwaway branch and push BY
-REF (`git push origin <sha>:refs/heads/<branch>`), or make the commit
-inside the lane's worktree while it is dead; never on the shared local
-ref. The lane then merges origin (merge-only) before its next push.
+- **Merge when the change is verified**
+  (`docs/prompts/implementer-discipline.md` §2). A check that is still
+  running is no reason to wait where the risk is low (Ev, 2026-11-22),
+  and you may cancel a redundant run.
+- **A red inherited from main does not block** (Ev, 2026-08-31), if you
+  reproduced it on main's own tree. Note it on the PR with its issue.
+  The lane that caused it owes the fix, so tell that lane, and do not
+  absorb the fix in passing.
+- **Where both sides of a conflict deleted something, take both
+  deletions**, worked out from `main`. Keeping both sides brings back
+  what another lane removed, and looks clean.
+- After you resolve a conflict, search the whole tree for conflict
+  markers, since `git add -A` stages a conflicted file as it is. Then
+  check the merged tree, and not your diff, which cannot show a row that
+  you never touched.
 
-**Where subagents share the orchestrator's checkout** (no per-lane
-worktree — the remote-session default), that hazard runs BOTH ways: a
-lane branching from the shared HEAD picks up the orchestrator's
-in-flight commits, and an orchestrator checkout or merge on the shared
-ref leaves the lane's own commit on no branch. Symptom: the lane
-reports a pushed sha the remote ref does not have, and any guard it
-ran (`work.py territory`, a test sweep) silently saw a tree without its
-work and reported a pass. The commit object survives — recover it with
-a merge, never a force-push, and confirm the remote ref actually moved.
+## Is a lane alive?
 
-**The session scratchpad is SHARED between concurrently running agents
-of one session.** PR/issue bodies, logs and run artifacts go to
-LANE-PRIVATE paths (`~/.local/share/cad-work/<lane>-*.md`,
-`cad-work/<lane>/`), never the scratchpad — filenames alone leak, which
-makes it a blinding channel as well as a confusion one. Orchestrator
-briefs state this.
-- **The session scratchpad is SHARED across every lane a session spawns**
-  (`/tmp/claude-0/<project>/<session>/scratchpad/`): two concurrent
-  reviewer lanes writing `build.sh` there overwrote each other, and one
-  ran the other's script — a v6 item 5 glimpse. Every lane brief names
-  a private scratch directory of its own beside its private target dir.
+- Look at each running lane at least once an hour, since wake-ups are
+  often lost.
+- **A transcript that is not growing proves nothing**: a lane that waits
+  for a slot writes nothing for an hour. So first send a message. Then
+  look for real progress: its processes, the lock holders, the times in
+  `target/`. Stop it only after the length of a whole battery, since
+  stopping it wrongly throws away its run.
+- **Once an agent's report is final, stop it.** Its leftover timers
+  would wake it for ever. A lane should cancel its own before it
+  reports.
+- Run a background waiter's test once in the foreground before you arm
+  it. With a catch-all retry, a permanent error is a wait that never
+  ends.
+- **Before you work in a lane whose agent may be alive, tell the
+  agent.**
+
+## Death and restart
+
+- A dead agent's transcript and worktree survive. Find it with `git
+  worktree list` from the main checkout, and a message resumes it.
+  **Start a fresh agent instead** where the old one stalled over an hour
+  ago and what is left is small and can be specified from pushed
+  commits.
+- A resumed agent starts in the orchestrator's worktree, so every
+  command needs its own `cd <clone> &&`. Trust a test result from after
+  a resume only if its command had one.
+- **A restart loses queued messages and keeps the worktree.** So a lane
+  may wake with a change that nothing on record asked for. It reverts
+  the change and asks, and does not conclude that nobody had asked.
+- Implementers commit and push after each coherent piece.
+
+## Branches
+
+**Never move a branch that is checked out in a live lane's worktree**
+(`git branch -f`, `git reset`). The lane's own commits would be left on
+no branch. To gate it again, make a real commit on a detached HEAD, or
+in the lane's worktree if its agent is dead, and push it by hash: `git
+push origin <sha>:refs/heads/<branch>`. The lane merges origin before
+its next push.
+
+Where subagents share the orchestrator's checkout, as in remote
+sessions, this goes both ways: each side's checkout or merge moves the
+other's HEAD. The sign is a lane that reports a pushed hash which the
+remote does not have. Its checks then ran on a tree without its work.
+The commit still exists: merge it, never force-push, and confirm that
+the remote moved.

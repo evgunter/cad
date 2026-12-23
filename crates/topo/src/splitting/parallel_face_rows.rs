@@ -571,3 +571,155 @@ fn a_curved_wall_oblique_at_its_reach_is_in_the_plane_only_by_its_points() {
         );
     }
 }
+
+/// **A curved wall's claim is asked at `Interval` as at `f64`.** The wall
+/// of the row above over `w = 0.3·√ε`, against its tangent plane at the
+/// corner turned `±0.2ε`, is claimed in the plane, and over `w = 3.42·√ε`,
+/// its farthest point `1.01ε` off, is not.
+#[test]
+fn a_curved_wall_is_claimed_in_the_plane_at_interval_as_at_f64() {
+    fn claimed<T>() -> Vec<bool>
+    where
+        T: geom_brep::ScalarLanes + geom_core::Decide + crate::props::AtRestPolicy,
+    {
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (eps, f) = (band.zero(), T::from_f64);
+        let (thin, wide) = (0.3 * eps.sqrt(), 3.42 * eps.sqrt());
+        [(thin, 0.2 * eps), (thin, -0.2 * eps), (wide, 0.4155 * wide)]
+            .into_iter()
+            .map(|(w, turn)| {
+                let mut body = Body::<T>::new();
+                let wall = cyl_wall_sheet(
+                    &mut body,
+                    CylFrame::canonical(1.0),
+                    (0.0, w),
+                    (0.0, 100.0),
+                    tol,
+                );
+                let plane = crate::test_support_fixtures::split_plane(
+                    Point3::new(f(1.0), f(0.0), f(0.0)),
+                    Vec3::new(f(1.0), f(turn), f(0.0)),
+                    tol,
+                );
+                FaceClaims::new(&plane, band)
+                    .beside(&body, [wall, wall])
+                    .is_some()
+            })
+            .collect()
+    }
+    let want = [true, true, false];
+    assert_eq!(claimed::<f64>(), want, "f64");
+    assert_eq!(claimed::<geom_core::Interval>(), want, "Interval");
+}
+
+/// **An edge of a face in the plane whose far vertex is recorded off it is
+/// a disagreement, and refuses**, a line and an arc alike: a cube's top
+/// and a cone cap's lid, each in the plane, read from a corner of it with
+/// the neighbour across one edge recorded Above. Recorded On, as the split
+/// records it, the corner reads.
+///
+/// Red where the edge goes by either act alone.
+#[test]
+fn an_edge_of_a_face_in_the_plane_ending_off_it_refuses() {
+    use super::{SectorReading, SplitReduceError, classify_neighborhood};
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let cube = crate::test_support_fixtures::geometric_cube::<f64>(tol).body;
+    let (lid, _) = crate::test_support_fixtures::cone_cap(0.01f64.atan(), 100.0, tol);
+    for (label, body, line) in [("the cube", cube, true), ("the lid", lid, false)] {
+        let top = body
+            .vertex_points()
+            .map(|(_, p)| p.z)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let plane = crate::test_support_fixtures::split_plane(
+            Point3::new(0.0, 0.0, top),
+            Vec3::unit_z(),
+            tol,
+        );
+        let on = |p: Point3<f64>| (p.z - top).abs() < 1e-9;
+        let mut sides: slotmap::SecondaryMap<VertexKey, PlaneSide> = body
+            .vertex_points()
+            .map(|(v, p)| {
+                (
+                    v,
+                    if on(p) {
+                        PlaneSide::On
+                    } else {
+                        PlaneSide::Below
+                    },
+                )
+            })
+            .collect();
+        let vertex = body.vertex_points().find(|&(_, p)| on(p)).unwrap().0;
+        let read = classify_neighborhood(&body, &plane, &sides, vertex, band);
+        assert!(read.is_ok(), "{label}, as recorded: {read:?}");
+        let far = body
+            .vertex_orbit_linked(vertex)
+            .into_iter()
+            .map(|he| {
+                let edge = body.half_edges[he].edge;
+                let curved = body
+                    .proven_edge(edge)
+                    .certified()
+                    .map(|c| c.carrier().clone());
+                (body.proven_half_edge_end(he), curved)
+            })
+            .find(|(v, c)| {
+                sides[*v] == PlaneSide::On && matches!(c, Some(geom::Curve3::Line(_))) == line
+            })
+            .expect("an edge of the top at the corner")
+            .0;
+        sides.insert(far, PlaneSide::Above);
+        let read = classify_neighborhood(&body, &plane, &sides, vertex, band);
+        assert!(
+            matches!(
+                read,
+                Err(SplitReduceError::SliverSector {
+                    reading: SectorReading::InPlaneFaceEndsOffIt { far: named },
+                    ..
+                }) if named == far
+            ),
+            "{label}, {far:?} recorded off the plane: {read:?}"
+        );
+    }
+}
+
+/// **The claim of a face answers no kernel fault.** A cone cap's lid in the
+/// plane, its rim's arcs read lying in it, and the record of the vertices
+/// on the plane left empty: the arcs' own reading and the record
+/// contradict, and the crossing insertion says so though the lid is proved
+/// in the plane.
+///
+/// Red where the claim is taken over whatever the edge's reading refused.
+#[test]
+fn a_kernel_fault_on_an_edge_of_a_face_in_the_plane_is_heard() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let (mut body, _) = crate::test_support_fixtures::cone_cap(0.01f64.atan(), 100.0, tol);
+    let top = body.vertex_points().next().unwrap().1.z;
+    let plane =
+        crate::test_support_fixtures::split_plane(Point3::new(0.0, 0.0, top), Vec3::unit_z(), tol);
+    let claims = &mut FaceClaims::new(&plane, band);
+    let arc = body.edges().map(|(k, _)| k).find(|&k| {
+        claims
+            .beside(&body, crate::wedge_reach::edge_faces(&body, k))
+            .is_some()
+    });
+    assert!(arc.is_some(), "the lid is proved in the plane");
+    let mut sides = body.vertices().map(|(v, _)| (v, PlaneSide::On)).collect();
+    let got = super::classify::insert_crossings(
+        &mut body,
+        (&plane, claims),
+        (&mut sides, &mut Vec::new(), &slotmap::SecondaryMap::new()),
+        tol,
+    );
+    assert!(
+        matches!(
+            &got,
+            Err(super::SplitReduceError::CrossingEscalated { fault, .. }) if fault.fault().is_some()
+        ),
+        "the arcs' reading contradicts the record: {got:?}"
+    );
+}

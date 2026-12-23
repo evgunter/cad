@@ -1050,8 +1050,8 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
             }
             error => SplitFinishError::Merge { side, error },
         })?;
-    if !merged.placeholders.is_empty() {
-        return Err(SplitFinishError::Desync(FinishDesync::MergePlaceholders {
+    if !merged.pending.is_empty() {
+        return Err(SplitFinishError::Desync(FinishDesync::MergePending {
             side,
         }));
     }
@@ -1168,7 +1168,7 @@ pub enum FinishDesync {
     /// A key the finish was reading does not resolve.
     Unresolved(Unresolved),
     /// The coplanar merge a side ends with left pending faces.
-    MergePlaceholders {
+    MergePending {
         /// The side whose merge left them.
         side: PlaneSide,
     },
@@ -1237,7 +1237,7 @@ impl core::fmt::Display for FinishDesync {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Unresolved(unresolved) => write!(f, "in the body being split, {unresolved}"),
-            Self::MergePlaceholders { side } => write!(
+            Self::MergePending { side } => write!(
                 f,
                 "the merge of the piece on the {} side of the plane left pending faces",
                 side.word()
@@ -1405,8 +1405,9 @@ pub enum SplitFinishError {
     SmoothJoinRefuted {
         /// The section-boundary edge.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree, where one reads
-        /// smooth; `None` where every station reads a corner.
+        /// The readings that disagree, where one station reads smooth or
+        /// the contact reader disagrees with them; `None` where every
+        /// station reads a corner.
         mixed: Option<geom_brep::MixedStations>,
     },
     /// A section loop's winding about its chart normal has no sign, so
@@ -1820,8 +1821,11 @@ impl SplitFinishError {
                 ..
             } => write!(
                 f,
-                "along an edge the cut leaves between two faces, {stations}. Recourse: {}",
-                super::SPLIT_COINCIDENCE_RECOURSE
+                "along an edge the cut leaves between two faces, {stations}. {}",
+                stations.ending(
+                    format_args!("Recourse: {}", super::SPLIT_COINCIDENCE_RECOURSE),
+                    geom_core::KERNEL_DEFECT_ENDING,
+                )
             ),
             Self::SmoothJoinRefuted { mixed: None, .. } => write!(
                 f,
@@ -2814,6 +2818,9 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             }
             Err(crate::pcurves::SeamUnread::Crease(_)) => {
                 return Err(undescribed(crate::EdgeDescribeFailure::Crease));
+            }
+            Err(crate::pcurves::SeamUnread::SmoothAtAFit) => {
+                return Err(undescribed(crate::EdgeDescribeFailure::SmoothAtAFit));
             }
         }
     }
@@ -4172,7 +4179,7 @@ mod desync_rows {
 
     /// **Every desync arm says what it found and ends in the defect
     /// ending at a door, and in nothing as a payload.** The arms no body
-    /// here can be built into (the merge's placeholders, a null edge's
+    /// here can be built into (the merge's pending faces, a null edge's
     /// missing copy, a section face off its loops, a side with no shell)
     /// are read as rendered.
     #[test]
@@ -4184,7 +4191,7 @@ mod desync_rows {
                 "the geometry of vertex",
             ),
             (
-                FinishDesync::MergePlaceholders {
+                FinishDesync::MergePending {
                     side: PlaneSide::Above,
                 },
                 "pending faces",

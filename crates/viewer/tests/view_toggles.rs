@@ -341,12 +341,8 @@ fn an_operand_a_boolean_took_over_can_be_shown() {
     let (doc, a) = extrude(&Doc::empty_derived("toggles-operand", tol), 0.0, tol);
     let (doc, b) = extrude(&doc, SIDE / 2.0, tol);
     let (mut session, mut cache) = landed(doc, tol);
-    let union = common::session_insert(
-        &mut session,
-        SessionOp::AddBoolean {
-            spec: BooleanSpec::Union(vec![a.into(), b.into()]),
-        },
-    );
+    let combine = common::named(&session, BooleanSpec::Union(vec![a.into(), b.into()]));
+    let union = common::session_insert(&mut session, combine);
     session.pump();
     sync(&session, &mut cache);
     let (operand, _) = row(&session, a);
@@ -432,15 +428,14 @@ fn a_drawn_bodys_toggle_hides_it() {
         session.display().toggled().is_empty(),
         "a toggle turned back on holds nothing"
     );
-    let subtract = common::session_insert(
-        &mut session,
-        SessionOp::AddBoolean {
-            spec: BooleanSpec::Subtract {
-                from: b.into(),
-                tool: vec![a.into()],
-            },
+    let combine = common::named(
+        &session,
+        BooleanSpec::Subtract {
+            from: b.into(),
+            tool: vec![a.into()],
         },
     );
+    let subtract = common::session_insert(&mut session, combine);
     session.pump();
     sync(&session, &mut cache);
     let index = cache.index().expect("indexed");
@@ -643,15 +638,14 @@ fn a_body_hidden_then_taken_over_is_shown_by_its_toggle() {
     let (doc, b) = extrude(&doc, 2.0 * SIDE, tol);
     let (mut session, mut cache) = landed(doc, tol);
     toggle(&mut session, a, false);
-    common::session_insert(
-        &mut session,
-        SessionOp::AddBoolean {
-            spec: BooleanSpec::Subtract {
-                from: b.into(),
-                tool: vec![a.into()],
-            },
+    let combine = common::named(
+        &session,
+        BooleanSpec::Subtract {
+            from: b.into(),
+            tool: vec![a.into()],
         },
     );
+    common::session_insert(&mut session, combine);
     session.pump();
     assert!(!on(&session, a), "the operand reads off");
     toggle(&mut session, a, true);
@@ -676,9 +670,8 @@ fn a_dropped_show_is_reported() {
     let (doc, a) = extrude(&Doc::empty_derived("toggles-dropped-show", tol), 0.0, tol);
     let (doc, b) = extrude(&doc, SIDE / 2.0, tol);
     let (mut session, _cache) = landed(doc, tol);
-    let outcome = session.perform(SessionOp::AddBoolean {
-        spec: BooleanSpec::Union(vec![a.into(), b.into()]),
-    });
+    let combine = common::named(&session, BooleanSpec::Union(vec![a.into(), b.into()]));
+    let outcome = session.perform(combine);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     let made = outcome.made.expect("the union");
@@ -1023,7 +1016,7 @@ fn two_copies_into_two_spaces_draw_an_outline_in_each() {
     );
     let said = refused.refusal.as_ref().expect("refused").to_string();
     for space in &in_spaces.spaces {
-        let name = viewer::tree::said(
+        let name = viewer::nodes::said(
             &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
         );
         assert!(said.contains(&name), "{said:?} names {name:?}");

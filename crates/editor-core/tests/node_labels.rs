@@ -692,7 +692,8 @@ fn the_analysis_doors_and_reports_speak_the_labelled_node() {
     use editor_core::range::{RangeField, RangeSeed, derive};
     use editor_core::{
         LeafHistogram, LiftRefusal, MassBasis, McMeasure, McRefusal, McReport, ParamBox,
-        Sensitivity, SensitivityOutcome, SlotId, StackupRefusal, render_sensitivity, sensitivities,
+        Sensitivity, SensitivityOutcome, SlotId, StackupRefusal, render_sensitivity,
+        stackup::sensitivities,
     };
 
     let doc = ProfileDoc::empty_derived("node-labels-analysis", Tol::witness());
@@ -874,12 +875,12 @@ fn a_report_rendered_from_another_document_fails_loud() {
 }
 
 /// **A checks report holds ids and speaks them from the document the
-/// checks ran over**: a connectedness finding names its placement, and
-/// the refusal `enforce_checks` raises names its placement, each as the
+/// checks ran over**: a connectedness finding names its operation, and
+/// the refusal `enforce_checks` raises names its operation, each as the
 /// document holds it, while the report's own `Display` (no document at
 /// hand) says each by its tag.
 #[test]
-fn a_checks_report_and_its_refusal_speak_the_labelled_placements() {
+fn a_checks_report_and_its_refusal_speak_the_labelled_nodes() {
     use editor_core::{CheckEvidence, ChecksConfig, Severity, enforce_checks, run_checks};
     let tol = Tol::witness();
     let doc = ProfileDoc::empty_derived("node-labels-checks", tol);
@@ -889,6 +890,17 @@ fn a_checks_report_and_its_refusal_speak_the_labelled_placements() {
     let (doc, boss) = crate::fixture::place(doc, boss);
     let doc = set_label(doc, base, Some("base"));
     let doc = set_label(doc, boss, Some("boss"));
+    let (doc, [_, left]) = block(doc, 20.0);
+    let (doc, [_, right]) = block(doc, 20.0);
+    let (doc, right) = crate::fixture::slid(doc, left, right, [3.0, 0.0, 0.0]);
+    let (doc, pair) = insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(vec![left.into(), right.into()]),
+        },
+    );
+    let (doc, _) = crate::fixture::place(doc, pair);
+    let doc = set_label(doc, pair, Some("pair"));
     let ev = evaluate::<f64>(
         &doc,
         None,
@@ -897,9 +909,13 @@ fn a_checks_report_and_its_refusal_speak_the_labelled_placements() {
         tol,
     );
     let b = tag(base.0.digest());
+    let p = tag(doc
+        .output(pair, 0)
+        .expect("the union has an output")
+        .0
+        .digest());
     let strict = ChecksConfig {
-        connectedness: Severity::Error,
-        expected_components: [((base, 0), 2)].into_iter().collect(),
+        at_rest: Severity::Error,
         ..ChecksConfig::default()
     };
     let report =
@@ -927,22 +943,21 @@ fn a_checks_report_and_its_refusal_speak_the_labelled_placements() {
     );
     let bare = report.to_string();
     assert!(
-        bare.contains(&format!("placement {b} output 0")) && !bare.contains("\"base\""),
-        "with no document at hand each placement is its tag: {bare}"
+        bare.contains(&format!("body {p}:")) && !bare.contains("\"base\""),
+        "with no document at hand each body is its tag: {bare}"
     );
 
-    let refusal = enforce_checks(&report, &strict).expect_err("connectedness is at Error");
+    let refusal = enforce_checks(&report, &strict).expect_err("the at-rest check is at Error");
     let spoken = refusal.spoken(&doc);
     assert!(
-        spoken
-            .to_string()
-            .contains(&format!("check connectedness: \"base\" ({b}) output 0:")),
+        spoken.to_string().contains(&format!("\"base\" ({b})")),
         "the refusal speaks its placement from the document: {spoken}"
     );
     assert!(
-        refusal
-            .to_string()
-            .contains(&format!("placement {b} output 0")),
+        refusal.to_string().contains(&format!(
+            "read {}",
+            tag(base_out.expect("a body").0.digest())
+        )) && !refusal.to_string().contains("\"base\""),
         "and its own Display says the tag: {refusal}"
     );
 }
@@ -1009,9 +1024,9 @@ fn a_checks_report_spoken_from_another_document_fails_loud() {
 #[test]
 fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     use editor_core::{
-        ChecksError, Cmp, Diagnosis, EntityKind, HitTestError, InterrogateError, NamePat, NodePick,
+        ChecksError, Cmp, EntityKind, HitTestError, InterrogateError, NamePat, NodePick,
         NodePickError, NodeStanding, Resolution, ResolveError, RoleSeg, RunCtx, SelectRefusal,
-        Selector, SlotId, select, select_where,
+        Selector, SlotId, resolve::Diagnosis, select, select_where,
     };
 
     let tol = Tol::witness();
@@ -1111,7 +1126,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     assert_eq!(
         ChecksError::Placement(failed).spoken(&doc),
         format!(
-            "checks: placement {plate} failed, so it has no value — fix the node's own failure"
+            "checks: a counted body: {plate} failed, so it has no value — fix the node's own failure"
         )
     );
     let changed = Diagnosis::StructuralParam {

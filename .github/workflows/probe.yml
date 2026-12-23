@@ -2,16 +2,19 @@ name: probe
 
 # A narrow probe: one job running the tests one package (or a few) names, on
 # the test job's build. Dispatch it on any branch instead of dispatching
-# ci.yml, whose scope comes from the diff and takes 8+ of the account's 20
-# concurrent jobs:
+# ci.yml, whose scope comes from the diff and takes 8+ of the jobs the account
+# can run at once:
 #
 #   gh workflow run probe.yml --ref <branch> -f package=topo \
 #     -f filter='test(=some::test)' -f eps=1e-12 [-f slow=true] [-f features=..]
 #
 # `filter` is a nextest filter expression; `slow` adds the slow set (the `ci`
 # profile's default filter leaves it out). A re-dispatch on the same ref
-# cancels the run before it. Its build env and opt-level-0 wrapper are ci.yml's
-# test job's, and it restores the build-default cache without saving it
+# cancels the run before it. A run shown as pending is waiting for one of
+# the slots all probes share (the job's `concurrency`); one with `slow` can
+# wait for hours when many are out, so name the tests you need. Its build env and
+# opt-level-0 wrapper are ci.yml's test job's, and it restores the
+# build-default cache without saving it
 # (scripts/gates/build-default-env-agrees.sh holds the env equal). It is a
 # probe, not a gate: a red here is not a red PR, and a green here is not a
 # green one.
@@ -60,9 +63,32 @@ jobs:
     name: probe (${{ inputs.package }}, eps ${{ inputs.eps }})
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    # Every branch's probes share fifteen slots, so a batch of them queues
+    # behind itself and not in front of PR gates: five for probes with the
+    # slow set, which run up to three hours, and ten for the rest, so a quick
+    # one never waits behind those. If the account's job ceiling (ci.yml's
+    # header) moves, change the number of slots here. The slot is read off the
+    # run number's last digit, as expressions have no modulo. `queue: max`
+    # keeps up to 100 waiting on each slot; without it a slot keeps one and
+    # cancels the others.
+    concurrency:
+      group: >-
+        ${{ inputs.slow && format('probe-slow-{0}',
+        (endsWith(github.run_number, '1') || endsWith(github.run_number, '6')) && '1' ||
+        (endsWith(github.run_number, '2') || endsWith(github.run_number, '7')) && '2' ||
+        (endsWith(github.run_number, '3') || endsWith(github.run_number, '8')) && '3' ||
+        (endsWith(github.run_number, '4') || endsWith(github.run_number, '9')) && '4' || '5') ||
+        format('probe-quick-{0}',
+        endsWith(github.run_number, '1') && '1' || endsWith(github.run_number, '2') && '2' ||
+        endsWith(github.run_number, '3') && '3' || endsWith(github.run_number, '4') && '4' ||
+        endsWith(github.run_number, '5') && '5' || endsWith(github.run_number, '6') && '6' ||
+        endsWith(github.run_number, '7') && '7' || endsWith(github.run_number, '8') && '8' ||
+        endsWith(github.run_number, '9') && '9' || '0') }}
+      queue: max
+      cancel-in-progress: false
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
@@ -79,7 +105,7 @@ jobs:
           save-if: false
       # After rust-cache, as in ci.yml's test job: the variable is RUST*-
       # prefixed and would otherwise change the key.
-      - name: integration-test binaries build at opt-level 0
+      - name: integration tests and three unit-test harnesses build at opt-level 0
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
@@ -99,9 +125,9 @@ jobs:
           FEATURES: ${{ inputs.features }}
           SLOW: ${{ inputs.slow }}
         run: |
-          args=(--profile ci)
+          args=(--tests --profile ci)
           for p in $PACKAGE; do args+=(-p "$p"); done
-          [ "${#args[@]}" -gt 2 ] || { echo "::error::no package named"; exit 1; }
+          [ "${#args[@]}" -gt 3 ] || { echo "::error::no package named"; exit 1; }
           [ -z "$FEATURES" ] || args+=(--features "$FEATURES")
           printf '%s\n' "${args[@]}" > "$RUNNER_TEMP/probe-args"
           run=(--no-fail-fast)
@@ -113,20 +139,20 @@ jobs:
         run: |
           mapfile -t args < "$RUNNER_TEMP/probe-args"
           cargo nextest run --no-run "${args[@]}"
-      - name: every integration binary built went through the opt-level-0 wrapper
+      - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
           cat "$CAD_OPT0_LOG"
           bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
           if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met an integration binary cargo built at neither opt 1 nor above it: $bad"
+            echo "::error::the opt-level-0 wrapper met a test binary cargo built at neither opt 1 nor above it: $bad"
             exit 1
           fi
           if [ "$seen" -ne "$built" ]; then
-            echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
+            echo "::error::the build wrote $built opt-0 test binaries and the opt-level-0 wrapper logged $seen"
             exit 1
           fi
       - name: test

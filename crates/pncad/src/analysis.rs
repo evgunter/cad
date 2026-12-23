@@ -172,13 +172,45 @@ pub use editor_core::clearance::{
     SelectionRefusal, SharedCell, StrangerPart, Which,
 };
 
+/// **The last certified run**, which [`clearances_at_nominal`] keeps
+/// for the next: only what an edit touched, of what the clearance
+/// assertions read, is evaluated again.
+///
+/// What makes a kept node this run's is the evaluation memo's own rule
+/// ([`crate::document::evaluate`]): the same document, options and
+/// expression table, and then the node's keys, which hash its evaluated
+/// inputs, everything it reads and the tolerance. A part is kept under
+/// the version its pin names, whatever the resolver now finds in its
+/// file, as an ordinary run keeps it. So once a part's file has moved, a
+/// kept part answers where a resolver of the files refuses: a caller
+/// whose answer stands beside a run hands that run's parts
+/// ([`crate::document::Evaluation::parts_as_read`]), and then what the
+/// memo holds changes only the cost. A clearance's verdict is kept only
+/// where the `f64` rebuild it was verified on reads the same.
+///
+/// **Only a run that finished is kept.** One that was stopped answered
+/// nothing and leaves the run before it in place.
+#[derive(Debug, Default)]
+pub struct ClearanceMemo {
+    run: Option<editor_core::eval::ReadEvaluation<geom_core::Interval>>,
+}
+
+impl ClearanceMemo {
+    /// A memo of no run.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
 /// **Every clearance requirement of `doc`, answered at nominal**: the
-/// document evaluated at the certifying scalar over no parameter box,
-/// its parts resolved through `resolver`, and each clearance
-/// assertion's verdict read back in plain numbers, in document order,
-/// a refusal said in `doc`'s own words. The door an at-rest certify
-/// seam submits: it is stopped by `stop` like any evaluation, and
-/// says so.
+/// clearance assertions and what they read evaluated at the certifying
+/// scalar over no parameter box, their parts resolved through
+/// `resolver`, and each assertion's verdict read back in plain numbers,
+/// in document order, a refusal said in `doc`'s own words. The door an
+/// at-rest certify seam submits: it is stopped by `stop` like any
+/// evaluation, and says so. `memo` is the run before this one, and holds
+/// this one after ([`ClearanceMemo`]).
 ///
 /// # Errors
 ///
@@ -186,28 +218,43 @@ pub use editor_core::clearance::{
 /// was canceled, or the run ran out of its member budget.
 pub fn clearances_at_nominal(
     doc: &crate::document::ProfileDoc,
+    memo: &mut ClearanceMemo,
     resolver: Option<std::sync::Arc<dyn crate::document::PartResolver>>,
     stop: &crate::document::Stop,
     tol: geom_core::Tol,
 ) -> Result<Vec<ClearanceAnswer>, crate::document::Stopped> {
-    use editor_core::{AssertionVerdict, Claim, Node, NodeResult, ValuePayload};
+    use editor_core::{AssertionVerdict, Claim, Node, Stand, ValuePayload};
     let opts = stop.options(editor_core::EvalOptions {
         resolver,
         ..editor_core::EvalOptions::default()
     });
-    let ev: editor_core::Evaluation<geom_core::Interval> =
-        editor_core::evaluate(doc, None, &stop.cancel, &opts, tol);
-    if let Some(stopped) = crate::document::Stopped::of(ev.outcome) {
-        return Err(stopped);
-    }
-    Ok(doc
+    let assertions: Vec<crate::document::RecipeNodeId> = doc
         .ids()
         .iter()
         .copied()
         .filter(|&id| matches!(doc.node(id), Some(Node::Assertion(Claim::Clearance { .. }))))
+        .collect();
+    let run = editor_core::eval::evaluate_reads(
+        doc,
+        &assertions,
+        memo.run.as_ref(),
+        &stop.cancel,
+        &opts,
+        tol,
+    );
+    // A run of another document is no memo for this one, finished or not.
+    if run.prior_refused().is_some() {
+        memo.run = None;
+    }
+    if let Some(stopped) = crate::document::Stopped::of(run.outcome()) {
+        return Err(stopped);
+    }
+    let ev = memo.run.insert(run);
+    Ok(assertions
+        .into_iter()
         .map(|assertion| {
-            let answer = match ev.result(assertion) {
-                Some(NodeResult::Ok(value)) => match &value.payload {
+            let answer = match ev.stand(assertion) {
+                Ok(Stand::Value(value)) => match &value.payload {
                     ValuePayload::Assertion(AssertionVerdict::Clearance(report)) => {
                         ClearanceOutcome::of(report.verdict(), crate::document::Speaker::of(doc))
                     }
@@ -223,20 +270,18 @@ pub fn clearances_at_nominal(
                 },
                 // A seat over a pattern's members lifts the requirement
                 // over the family: one per member.
-                Some(NodeResult::Members(_)) => ClearanceOutcome::over_members(doc, assertion),
-                Some(NodeResult::Failed(_) | NodeResult::Poisoned { .. }) | None => {
-                    ClearanceOutcome::Unanswered {
-                        sentence: ev.node_error(assertion).map_or_else(
-                            || {
-                                editor_core::sentence!(
-                                    Speaker::of(doc).node(assertion),
-                                    " did not evaluate"
-                                )
-                            },
-                            |e| e.kind_spoken(doc),
-                        ),
-                    }
-                }
+                Ok(Stand::Family(_)) => ClearanceOutcome::over_members(doc, assertion),
+                Err(_) => ClearanceOutcome::Unanswered {
+                    sentence: ev.node_error(assertion).map_or_else(
+                        || {
+                            editor_core::sentence!(
+                                Speaker::of(doc).node(assertion),
+                                " did not evaluate"
+                            )
+                        },
+                        |e| e.kind_spoken(doc),
+                    ),
+                },
             };
             ClearanceAnswer { assertion, answer }
         })

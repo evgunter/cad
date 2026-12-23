@@ -210,6 +210,9 @@ pub enum ByTag {
     /// A variable read, said by its tag where no document says what
     /// defines it ([`super::Speaker::read`]).
     Read(crate::var::VarId),
+    /// The body a variable holds, said the same way
+    /// ([`super::Speaker::body`]).
+    Body(crate::var::VarId),
     /// The read a name's carry came through (`through read <tag> at
     /// …`): the name's own, which no document is asked to say.
     Carry(crate::var::VarId),
@@ -230,12 +233,29 @@ pub enum ByTag {
 }
 
 impl ByTag {
+    /// What it is, its tag aside.
+    fn noun(&self) -> &'static str {
+        match *self {
+            Self::Absent(noun, _) | Self::Var(noun, _) => noun,
+            Self::Space(_) => "the space",
+            Self::Read(_) | Self::Carry(_) => "read",
+            Self::Body(_) => "body",
+            Self::Step(_) => "the profile step",
+            Self::Section(_) => "the loft section",
+            Self::Aside(_) => "",
+        }
+    }
+
     /// Its text: `<noun> <tag>`, `the space <id>` or `read <tag>`.
     fn spell(&self, f: &mut dyn fmt::Write) -> fmt::Result {
         match *self {
             Self::Absent(noun, id) => write!(f, "{noun} {id}"),
             Self::Space(id) => write!(f, "the space {id}"),
             Self::Read(var) | Self::Carry(var) => write!(f, "{}", super::ReadTag(var)),
+            Self::Body(var) => {
+                f.write_str("body ")?;
+                super::write_tag(f, var.0)
+            }
             Self::Aside(var) => write!(f, " ({var})"),
             Self::Step(step) => write!(f, "the profile step {step}"),
             Self::Section(section) => write!(f, "the loft section {section}"),
@@ -311,7 +331,7 @@ pub struct Sentence(Vec<Run>);
 impl Sentence {
     /// The sentence `write` writes, from empty: a [`Speaker`] helper's
     /// part of a sentence.
-    pub(super) fn written(write: impl FnOnce(&mut Sentence) -> fmt::Result) -> Self {
+    pub(crate) fn written(write: impl FnOnce(&mut Sentence) -> fmt::Result) -> Self {
         let mut out = Self::new();
         let _ = saying(|| write(&mut out));
         out
@@ -486,6 +506,46 @@ impl Sentence {
         Lines::new(lines)
     }
 
+    /// Whether one of its words runs holds `text`.
+    #[must_use]
+    pub(crate) fn words_hold(&self, text: &str) -> bool {
+        self.0
+            .iter()
+            .any(|run| matches!(run, Run::Words(words) if words.contains(text)))
+    }
+
+    /// **It parted at the last `marker` in its words**, its mentions as
+    /// they were: what it says before, without the space and stop before
+    /// the marker, and the ending the marker opens ("Recourse: ").
+    /// `None` where no words run holds `marker`.
+    #[must_use]
+    pub(crate) fn split_last(&self, marker: &str) -> Option<(Sentence, Sentence)> {
+        let (at, offset) = self
+            .0
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(at, run)| match run {
+                Run::Words(words) => words.rfind(marker).map(|offset| (at, offset)),
+                Run::Mention(_) | Run::Told(_) | Run::ByTag(_) => None,
+            })?;
+        let mut kept = Sentence(self.0[..at].to_vec());
+        let mut ending = Sentence::new();
+        if let Run::Words(words) = &self.0[at] {
+            kept.push_words(&words[..offset]);
+            ending.push_words(&words[offset..]);
+        }
+        ending.append(Sentence(self.0[at + 1..].to_vec()));
+        if let Some(Run::Words(last)) = kept.0.last_mut() {
+            let trimmed = last.trim_end().trim_end_matches(['.', ';', ',']).trim_end();
+            last.truncate(trimmed.len());
+            if last.is_empty() {
+                kept.0.pop();
+            }
+        }
+        Some((kept, ending))
+    }
+
     /// Writes `other` after it, its mentions as they were.
     pub fn append(&mut self, other: Sentence) {
         for piece in other.0 {
@@ -586,6 +646,31 @@ impl Sentence {
         let mut key = String::new();
         let _ = self.spell_into(&mut key);
         key
+    }
+
+    /// **What a reader who keeps ids out of plain view is shown of it**, as
+    /// a comparison key: each mention by its label or name alone, by its
+    /// kind where it has none, and a thing said by its tag by its noun.
+    /// Two sentences with one key are alike on screen, whatever their ids.
+    pub(crate) fn shown(&self) -> String {
+        self.0
+            .iter()
+            .map(|run| match run {
+                Run::Words(words) => words.clone(),
+                Run::Mention(mention) => match &mention.of {
+                    Mentioned::Node(node) => node
+                        .label()
+                        .map(ToString::to_string)
+                        .or_else(|| node.kind().map(str::to_owned))
+                        .unwrap_or_else(|| "node".to_owned()),
+                    Mentioned::Var(var) => var
+                        .name()
+                        .map_or_else(|| "variable".to_owned(), ToString::to_string),
+                },
+                Run::Told(told) => told.in_notation(geom_core::Notation::CANONICAL),
+                Run::ByTag(tagged) => tagged.noun().to_owned(),
+            })
+            .collect()
     }
 }
 

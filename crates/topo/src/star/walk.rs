@@ -111,11 +111,6 @@ impl<T: Real> Bound<T> {
         }
     }
 
-    /// Whether the bound is a line edge: its chord is its interior.
-    pub(crate) fn is_chord(&self) -> bool {
-        matches!(self.support(), BoundSupport::Chord { .. })
-    }
-
     /// The extent the bound is read over in a cone of directions, from
     /// below and from above: an edge's reach from the vertex, a divider's
     /// ([`Divider::reach`]), or why it has none.

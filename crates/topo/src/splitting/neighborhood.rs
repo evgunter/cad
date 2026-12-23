@@ -30,7 +30,7 @@ use super::parallel_face::FaceClaims;
 use super::rules;
 use super::{PlaneSide, SectorReading, SplitPlane, SplitReduceError};
 use crate::body::Body;
-use crate::bound_side::{BoundSide, Descent, Side};
+use crate::bound_side::{BoundSide, BoundSupport, Descent, Side};
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
@@ -128,12 +128,19 @@ pub(crate) enum EntryFault<E> {
     Far(E),
     /// A curved edge's or a divider's reading lies in the band.
     Undecided(Indeterminate),
+    /// The edge lies in the plane by the claim of a face beside it, and
+    /// its far vertex is recorded off the plane.
+    EndsOff(VertexKey),
 }
 
 /// **Which side of the plane a bound of `vertex`'s star leaves into**:
 /// its class before rules (a) and (b), the one reading the split's
 /// neighbourhood and [`crate::vertex_section`] both take.
 ///
+/// - A bound beside a face proved in the plane (`in_plane`, asked by
+///   `FaceClaims::beside`): On, every point of it being a point of that
+///   face. An edge's far vertex is one too, so one recorded off the plane
+///   (`far`) disagrees, and refuses ([`EntryFault::EndsOff`]).
 /// - A LINE edge: its far vertex's side (`far`); a straight edge's
 ///   interior is the chord.
 /// - Every other bound, a curved edge or a divider: through the one
@@ -149,11 +156,11 @@ pub(crate) enum EntryFault<E> {
 pub(crate) fn bound_side<T: Decide, E>(
     body: &Body<T>,
     bound: &Bound<T>,
-    reference: geom_brep::ReferenceNormal<T>,
+    (reference, in_plane): (geom_brep::ReferenceNormal<T>, bool),
     far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
     band: Band,
 ) -> Result<PlaneSide, EntryFault<E>> {
-    bound_reading(body, bound, reference, far, band).map(|(side, _)| side)
+    bound_reading(body, bound, (reference, in_plane), far, band).map(|(side, _)| side)
 }
 
 /// [`bound_side`], and whether an `On` is a descent that read nothing
@@ -163,11 +170,20 @@ pub(crate) fn bound_side<T: Decide, E>(
 fn bound_reading<T: Decide, E>(
     body: &Body<T>,
     bound: &Bound<T>,
-    reference: geom_brep::ReferenceNormal<T>,
+    (reference, in_plane): (geom_brep::ReferenceNormal<T>, bool),
     far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
     band: Band,
 ) -> Result<(PlaneSide, bool), EntryFault<E>> {
-    if bound.is_chord() {
+    if in_plane {
+        if bound.real() {
+            let end = body.proven_half_edge_end(bound.he);
+            if far(end).map_err(EntryFault::Far)? != PlaneSide::On {
+                return Err(EntryFault::EndsOff(end));
+            }
+        }
+        return Ok((PlaneSide::On, false));
+    }
+    if let BoundSupport::Chord { .. } = bound.support() {
         return far(body.proven_half_edge_end(bound.he))
             .map(|side| (side, false))
             .map_err(EntryFault::Far);
@@ -210,9 +226,7 @@ pub struct BoundClass {
 
 /// Builds and fully classifies ON vertex `vertex`'s neighbourhood: its
 /// star against the plane, each bound's side ([`bound_side`]), then rule
-/// (a) and rule (b) ([`rules`]). A bound beside a face proved in the plane
-/// is On by that claim (`FaceClaims`), a line edge apart, which goes by
-/// its far vertex. Public so tests and the joining step
+/// (a) and rule (b) ([`rules`]). Public so tests and the joining step
 /// can inspect classification independently of insertion.
 ///
 /// # Errors
@@ -266,25 +280,25 @@ pub(super) fn classify<T: geom_brep::ScalarLanes>(
     for (k, bound) in star.bounds.iter().enumerate() {
         // The bound lies between sector `k` and the one before it.
         let beside = [k, (k + n - 1) % n].map(|j| star.sectors[j].face);
-        if !bound.is_chord() && beside.into_iter().any(|f| claims.in_plane(body, f)) {
-            classes.push(PlaneSide::On);
-            unresolved.push(false);
-            continue;
-        }
+        let in_plane = claims.beside(body, beside).is_some();
         let far = |far| {
             sides
                 .get(far)
                 .copied()
                 .ok_or(SplitReduceError::UnrecordedSide { vertex: far })
         };
+        let refuse = |reading| SplitReduceError::SliverSector {
+            vertex,
+            face: star.sectors[k].face,
+            reading,
+        };
         let (class, tie) =
-            bound_reading(body, bound, reference, far, band).map_err(|fault| match fault {
-                EntryFault::Far(e) => e,
-                EntryFault::Undecided(diag) => SplitReduceError::SliverSector {
-                    vertex,
-                    face: star.sectors[k].face,
-                    reading: SectorReading::Escalated(diag),
-                },
+            bound_reading(body, bound, (reference, in_plane), far, band).map_err(|fault| {
+                match fault {
+                    EntryFault::Far(e) => e,
+                    EntryFault::Undecided(diag) => refuse(SectorReading::Escalated(diag)),
+                    EntryFault::EndsOff(far) => refuse(SectorReading::InPlaneFaceEndsOffIt { far }),
+                }
             })?;
         classes.push(class);
         unresolved.push(tie);
@@ -331,7 +345,7 @@ mod tests {
             let side = bound_side(
                 &body,
                 &star.bounds[k],
-                geom_brep::ReferenceNormal::of_split_plane(n),
+                (geom_brep::ReferenceNormal::of_split_plane(n), false),
                 |_| Err::<PlaneSide, ()>(()),
                 band,
             )

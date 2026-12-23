@@ -259,21 +259,16 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
             SectorReach::Apex {
                 above,
                 apex,
-                in_plane: Some(claim),
-                ..
+                claimed,
             } => {
-                let ruling = star.bounds[k].dir.get();
-                let parallel = ParallelFace::at_an_apex(claim, &apex, ruling, above, plane);
-                goes_with_its_material(&parallel, classes, k).map_err(sliver)?;
-                readings.push(WallReading::InPlane);
-                continue;
-            }
-            SectorReach::Apex {
-                apex,
-                region,
-                in_plane: None,
-                ..
-            } => {
+                if let Some(claim) = claimed.in_plane() {
+                    let ruling = star.bounds[k].dir.get();
+                    let parallel =
+                        ParallelFace::at_an_apex(claim.clone(), &apex, ruling, above, plane);
+                    goes_with_its_material(&parallel, classes, k).map_err(sliver)?;
+                    readings.push(WallReading::InPlane);
+                    continue;
+                }
                 let bounds = [&star.bounds[k], star.start(k)];
                 let reading = match apex_reading(plane, &apex, bounds, band).map_err(sliver)? {
                     ApexReading::Grazed(_) if !apex.material_inside() => {
@@ -286,7 +281,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                     // Clear only where a point known on the face stands past
                     // the band besides.
                     ApexReading::Oblique(tilt) => WallReading::Clear(
-                        clear_of(&region, plane, Some(tilt), band)
+                        clear_of(claimed.region(), plane, Some(tilt), band)
                             .map_err(|unclear| sliver(unclear.refusal(tilt, band)))?,
                     ),
                 };
@@ -399,8 +394,8 @@ fn goes_with_its_material<T: Decide>(
 /// or quarters, or an extremal ruling of the plane, `Star::refine`). A
 /// cone's face in the plane is answered ahead of this, by its claim; the
 /// apex has no tangent plane: the plane grazes the face along a ruling,
-/// and every such ruling is a bound. The sub-sector is grazed where the outward normal
-/// along either bounding ray is parallel to the plane's at that ray's
+/// and every such ruling is a bound. The sub-sector is grazed where the
+/// outward normal along either bounding ray is parallel to the plane's at that ray's
 /// reach (`split_sector_coplanar`); otherwise both read apart
 /// ([`ApexReading::Oblique`]), and the face is clear only where a point
 /// known on it stands past the band besides (the caller's
@@ -512,8 +507,8 @@ pub(super) enum WallReading<T: Real> {
     /// A face a point known on which stands past the band, on each side
     /// it was read on ([`ClearFace`]).
     Clear(ClearFace<T>),
-    /// A plane face lying in the plane, both of whose sector's entries this
-    /// rule reclassified, so neither reaches rule (b).
+    /// A face of any kind lying in the plane, both of whose sector's entries
+    /// this rule reclassified, so neither reaches rule (b).
     InPlane,
 }
 

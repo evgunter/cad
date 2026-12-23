@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # run-gates.sh [--selftest] — run every gate in scripts/gates/ (each
-# `*.sh` but lib.sh), each in its own log group, and exit 1 if any was
-# red. ci.yml's `lint` job runs it plain; nightly.yml's `gate-selftests`
-# job runs it with --selftest.
+# `*.sh` but lib.sh), each in its own log group, then the payload-rung
+# sweep (scripts/payload-rung-sweep.py), and exit 1 if any was red.
+# ci.yml's `lint` job runs it plain; nightly.yml's `gate-selftests` job
+# runs it with --selftest.
 #
 # Under --selftest a gate passes only when its output carries its own
 # `<gate> selftest OK` line, which lib.sh's harness prints after the last
@@ -33,8 +34,8 @@ fail() {
 
 # A gate whose pin or count only falls compares against GATE_BASE. ci.yml's
 # `lint` job sets it; a local plain run left without one compares against
-# the merge base with origin/main, the form lib.sh's `gate_base_file`
-# names (a tip of main would read a count main lowered as a rise).
+# the merge base with origin/main (lib.sh, "WHAT A RATCHET COMPARES WITH": a
+# tip of main would read a count main lowered as a rise).
 if [ "$mode" = plain ] && [ -z "${GATE_BASE:-}" ] \
     && GATE_BASE=$(git -C "$(dirname "$0")" merge-base HEAD origin/main 2>/dev/null); then
   export GATE_BASE
@@ -63,15 +64,17 @@ if [ "$mode" = plain ]; then
     fail "the view cache could not be built (above); every gate reads the tree directly"
   fi
 else
-  # The Python gates' shared lexer is no gate of its own, so its table
-  # runs here, beside the gates that import it.
-  if ! out=$(python3 "$(dirname "$0")/gates/rust_strip.py" --selftest 2>&1) \
-      || ! grep -q '^rust_strip selftest OK' <<<"$out"; then
+  # The Python gates' shared lexer and the ratchets' shared comparison are
+  # no gates of their own, so their tables run here, beside the gates that
+  # use them.
+  for shared in rust_strip census_ratchet; do
+    status=0
+    out=$(python3 "$(dirname "$0")/gates/$shared.py" --selftest 2>&1) || status=$?
     printf '%s\n' "$out"
-    fail "scripts/gates/rust_strip.py --selftest failed"
-  else
-    printf '%s\n' "$out"
-  fi
+    if [ "$status" != 0 ] || ! grep -q "^$shared selftest OK" <<<"$out"; then
+      fail "scripts/gates/$shared.py --selftest failed"
+    fi
+  done
 fi
 
 # One gate, its output and exit status written under $held/<name>.
@@ -113,4 +116,13 @@ for g in "${gates[@]}"; do
   printf '%s: %s s\n' "$g" "$(cat "$held/$name.secs" 2>/dev/null || echo '?')"
   endgroup
 done
+
+# The payload-rung sweep reads the façade's curated lists against every
+# crate they carry, and has readers of its own, so it is not a gate file.
+# It runs here so that a local run asks all that ci.yml's gates step does.
+sweep=$(dirname "$0")/payload-rung-sweep.py
+if [ "$mode" = plain ]; then ask=--check; else ask=--selftest; fi
+group "$sweep $ask"
+python3 "$sweep" "$ask" || fail "$sweep $ask failed"
+endgroup
 exit "$rc"

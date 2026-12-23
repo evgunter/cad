@@ -44,7 +44,7 @@ use crate::body::Body;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::entity::{FaceKey, VertexKey};
 use crate::sector_shape::SlitTips;
-use crate::splitting::{EntryFault, PlaneSide, SplitReduceError, bound_side};
+use crate::splitting::{EntryFault, PlaneSide, SectorReading, SplitReduceError, bound_side};
 use crate::star::{Bound, Corner, Datum, Orbit, Star, StarFault};
 use crate::validate::decide_reported;
 
@@ -140,7 +140,8 @@ pub(crate) enum VertexRefusal {
         why: crate::cover::FaceUncovered,
     },
     /// The split's record held no side for a far vertex the reading
-    /// asked about.
+    /// asked about, or holds it off the plane on an edge of a face proved
+    /// in it.
     Walk(SplitReduceError),
     /// The star could not read a corner the reading asked about: its
     /// face's resolution, its shape, or its refinement against the
@@ -211,9 +212,9 @@ pub(crate) fn decide_vertex_on_plane<T: geom_brep::ScalarLanes>(
 /// table's or its negation), and an in-band one escalates with the
 /// door's lever.
 ///
-/// `in_plane` answers for a face every point of which is proved within the
-/// band of the plane: each of its curved edges is On by that claim, and
-/// its bend is not read (a line edge's side is its far vertex's).
+/// `in_plane` answers whether either of the two faces beside an edge has
+/// every point proved within the band of the plane: the edge is On by that
+/// claim, no side of its own read (`splitting::bound_side`).
 ///
 /// # Errors
 ///
@@ -227,7 +228,7 @@ pub(crate) fn read_sections<T: geom_brep::ScalarLanes>(
         Decided,
         impl Fn(VertexKey) -> Result<PlaneSide, VertexRefusal>,
     ),
-    in_plane: impl FnMut(FaceKey) -> bool,
+    in_plane: impl FnMut([FaceKey; 2]) -> bool,
     band: Band,
 ) -> Result<Decided, VertexRefusal> {
     let orbit = body.vertex_orbit_linked(vertex);
@@ -450,28 +451,30 @@ fn entered_faces<T: Decide>(
     plane: SectionPlane<T>,
     (far, mut in_plane): (
         &impl Fn(VertexKey) -> Result<PlaneSide, VertexRefusal>,
-        impl FnMut(FaceKey) -> bool,
+        impl FnMut([FaceKey; 2]) -> bool,
     ),
     band: Band,
 ) -> Result<Vec<FaceKey>, VertexRefusal> {
     let orbit = Orbit::of(body, vertex).map_err(VertexRefusal::Star)?;
     let n = orbit.edges.len();
     let face_of = |i: usize| crate::sector_face::face_of(body, vertex, orbit.edges[i].he);
-    let side = |bound: &Bound<T>, face: FaceKey| {
-        bound_side(body, bound, plane.reference, far, band).map_err(|fault| match fault {
+    let side = |bound: &Bound<T>, face: FaceKey, in_plane: bool| {
+        bound_side(body, bound, (plane.reference, in_plane), far, band).map_err(|fault| match fault
+        {
             EntryFault::Far(e) => e,
             EntryFault::Undecided(diag) => VertexRefusal::Side { face, diag },
+            EntryFault::EndsOff(far) => VertexRefusal::Walk(SplitReduceError::SliverSector {
+                vertex,
+                face,
+                reading: SectorReading::InPlaneFaceEndsOffIt { far },
+            }),
         })
     };
     let edges = (0..n)
         .map(|i| {
             // An edge lies between its own corner's face and the one before.
-            let edge = &orbit.edges[i];
             let beside = [face_of(i), face_of((i + n - 1) % n)];
-            if !edge.is_chord() && beside.into_iter().any(&mut in_plane) {
-                return Ok(PlaneSide::On);
-            }
-            side(edge, face_of(i))
+            side(&orbit.edges[i], beside[0], in_plane(beside))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let mut entered = Vec::new();
@@ -509,7 +512,7 @@ fn entered_faces<T: Decide>(
                     .map_err(VertexRefusal::Star)?;
                 let mut cut_inside = false;
                 for divider in &corner.bounds[1..corner.bounds.len() - 1] {
-                    if cut(side(divider, face)?, a) {
+                    if cut(side(divider, face, false)?, a) {
                         cut_inside = true;
                         break;
                     }

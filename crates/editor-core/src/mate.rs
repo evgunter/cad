@@ -52,8 +52,8 @@ pub use orient::{Orientation, SignedAxis};
 pub use pin::{FrameMove, Placed, moved_frame, stand};
 pub use reach::{ReachRefusal, SurfaceKind, body_reach, part_reach, part_reach_from};
 pub use solve::{
-    Composing, PoseRefusal, SolveScalar, SolvedPoses, in_space, mate_coset,
-    relative_freedom_components, solve_document, solve_document_at,
+    Composing, PoseRefusal, SolveScalar, SolvedPoses, in_space, mate_coset, mate_holds,
+    mate_implies, relative_freedom_components, solve_document, solve_document_at,
 };
 pub use turn::{SNAP_TURN, least_turn_onto, slides_across, slides_left_along, turn_onto};
 pub use unobservable::{Unobservable, unobservable};
@@ -1221,7 +1221,7 @@ impl core::fmt::Display for LeverRefusal {
 /// the two documents a mispaired read named.
 ///
 /// **Which mate an arm is about is read per arm by its two consumers,
-/// `viewer::tree::blamed_mates` and `pncad_py::MateFaultPayload`.**
+/// `viewer::nodes::blamed_mates` and `pncad_py::MateFaultPayload`.**
 /// [`Self::PosesOfAnotherDocument`] names no mate and reaches no row,
 /// being raised by [`SolvedPoses::placement`] and never inserted in a
 /// fault map.
@@ -1439,34 +1439,38 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         "mate_axis_point_offset",
         "whether a mate's point lies on its axis",
     ),
+    (
+        MATE_POINT_HELD,
+        "whether a pose the copy could stand at leaves a mated point where the mate holds it",
+    ),
     // The `f64` door's rigidity margins (`geom_core::RigidMotion::
     // check_rigid`), asked of a frame a layout or a gesture hands in.
     (
-        "transform_rigid_col0_unit",
+        geom_core::RigidCheck::Col0Unit.key(),
         "whether the map keeps its first axis's length",
     ),
     (
-        "transform_rigid_col1_unit",
+        geom_core::RigidCheck::Col1Unit.key(),
         "whether the map keeps its second axis's length",
     ),
     (
-        "transform_rigid_col2_unit",
+        geom_core::RigidCheck::Col2Unit.key(),
         "whether the map keeps its third axis's length",
     ),
     (
-        "transform_rigid_col01_orth",
+        geom_core::RigidCheck::Col01Orth.key(),
         "whether the map keeps its first two axes square",
     ),
     (
-        "transform_rigid_col12_orth",
+        geom_core::RigidCheck::Col12Orth.key(),
         "whether the map keeps its last two axes square",
     ),
     (
-        "transform_rigid_col02_orth",
+        geom_core::RigidCheck::Col02Orth.key(),
         "whether the map keeps its first and third axes square",
     ),
     (
-        "transform_rigid_det_plus_one",
+        geom_core::RigidCheck::DetPlusOne.key(),
         "whether the map keeps its handedness",
     ),
     (
@@ -1478,7 +1482,7 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         "whether the mated direction lies opposite to where the orientation nearest the target puts the copy's",
     ),
     (
-        geom_core::LEAST_TURN_CONDITIONING,
+        geom_core::LeastTurn::Conditioning.key(),
         "whether a chart's least turn is determined at the tolerance by the two directions it turns between",
     ),
     (
@@ -1498,6 +1502,10 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         "whether a placement's slides, along the directions they name, are independent",
     ),
 ];
+
+/// The predicate deciding a pose a copy could stand at leaves a mated
+/// point where the mate holds it.
+pub(crate) const MATE_POINT_HELD: &str = "mate_point_held";
 
 /// The predicate deciding a read slide's stand-off is within the band:
 /// the length its value would leave the copy off what the mates leave,
@@ -1771,7 +1779,10 @@ impl MateFault {
     /// is memoized with the solve and the evaluation, so it holds ids,
     /// never a label.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::doc::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }

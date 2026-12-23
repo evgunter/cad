@@ -65,6 +65,8 @@ mod classify;
 pub(crate) mod finish;
 mod insert;
 pub(crate) mod join;
+#[cfg(test)]
+mod lens_rest_rows;
 #[cfg(any(test, feature = "test-support"))]
 pub mod levers;
 pub(crate) mod neighborhood;
@@ -811,6 +813,13 @@ pub enum SectorReading {
     /// the band across from them: the entry would go across on a side the
     /// face's claim does not give.
     ClearOnItsNeighboursSide,
+    /// A face lying in the plane, every point of it within the band, and
+    /// the far end of an edge of that face at the vertex, recorded off the
+    /// plane: two acts that give one edge two sides.
+    InPlaneFaceEndsOffIt {
+        /// The edge's far vertex.
+        far: VertexKey,
+    },
 }
 
 /// The two decided readings a [`SectorReading::SmoothEdgeDisagrees`]
@@ -837,7 +846,9 @@ impl SectorReading {
             Self::SmoothEdgeDisagrees(TangencyReadings { clear, .. }) => {
                 RefusedArm::SignCertain(*clear)
             }
-            Self::ClearOnItsNeighboursSide => RefusedArm::SignCertain(None),
+            Self::ClearOnItsNeighboursSide | Self::InPlaneFaceEndsOffIt { .. } => {
+                RefusedArm::SignCertain(None)
+            }
         }
     }
 
@@ -883,6 +894,11 @@ impl core::fmt::Display for SectorReading {
                 f,
                 "a face beside an in-plane entry is clear of the plane, and no point known on it \
                  stands past the band across from the edges beside the entry"
+            ),
+            Self::InPlaneFaceEndsOffIt { .. } => write!(
+                f,
+                "a face at the vertex lies in the plane, and an edge of it ends at a vertex read \
+                 off the plane"
             ),
         }
     }
@@ -1109,7 +1125,7 @@ impl SplitReduceError {
                 "a face of the body has no surface yet, so its sector has no carrier to read: \
                  {}. {}",
                 geom_brep::PENDING_SURFACE,
-                crate::pcurves::PLACEHOLDER_RECOURSE
+                crate::pcurves::PENDING_SURFACE_RECOURSE
             ),
             Self::CrossingInsertion {
                 edge,
