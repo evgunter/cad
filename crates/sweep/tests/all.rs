@@ -1493,6 +1493,8 @@ mod shell10_r2_cost;
 #[path = "shell10_r2_dump.rs"]
 mod shell10_r2_dump;
 
+#[path = "a_whole_rim_reads_its_gap_over_a_tilt_interval.rs"]
+mod a_whole_rim_reads_its_gap_over_a_tilt_interval;
 #[path = "cross_solid_apart.rs"]
 mod cross_solid_apart;
 

@@ -424,7 +424,7 @@ fn edge_cover_where<T: Decide>(
     ends: (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
     // cover-reader: refuses — each edge's cover with its ends as they stand (as stored, or as the image holds them under a motion): read from below on lines and conic arcs, where its box is the edge's own coordinate range, so a point past the box is a true point; elsewhere the edge's samples are read and the cover only bounds its faces' hulls from above, where a looser one refuses a body in the box as a limit, never as past it
-    crate::cover::edge_cover_over(curve.carrier(), curve.params(), ends)
+    crate::cover::edge_cover_over(curve.carrier(), curve.cover_span(), ends)
 }
 
 /// **The one reach fold**, over the body's data as `place`, `curve_of`

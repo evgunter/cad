@@ -197,7 +197,7 @@ use geom_core::{
 };
 
 use crate::azimuth::{self, Azimuth};
-use crate::cover::{Cover, EllipseGauge, ParamWindow, Pieced};
+use crate::cover::{Cover, CoverSpan, EllipseGauge, ParamWindow, Pieced};
 use crate::curves::boxes::ArcWindow;
 use crate::curves::{Curve3, Line};
 use crate::frame::Frame;
@@ -668,12 +668,13 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// stores, from which a reader builds the [`ConicPoly`] it asks.
     fn position(&self) -> Position<T>;
 
-    /// **The cover of the arc over `window`**, stated from the point
+    /// **The cover of the arc over `span`**, the whole conic's or a
+    /// window's, stated from the point
     /// the conic stores. This body is a conic held at its centre's
     /// ([`Cover::arc`] on its frame); a kind that can be held elsewhere
     /// states its own. `None` for a datum that is not a finite number.
-    fn cover_over(&self, window: ParamWindow<T>) -> Option<Cover<T>> {
-        Cover::arc(&self.frame(), self.semi_axes(), window)
+    fn cover_over(&self, span: CoverSpan<T>) -> Option<Cover<T>> {
+        Cover::arc(&self.frame(), self.semi_axes(), span)
     }
 
     /// **The arc in pieces over `windows`, read for each piece's
@@ -914,8 +915,8 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     fn extent_along(&self, window: &ArcWindow<T>, origin: Point3<T>, n: Vec3<T>) -> (T, T) {
         (**self).extent_along(window, origin, n)
     }
-    fn cover_over(&self, window: ParamWindow<T>) -> Option<Cover<T>> {
-        (**self).cover_over(window)
+    fn cover_over(&self, span: CoverSpan<T>) -> Option<Cover<T>> {
+        (**self).cover_over(span)
     }
     fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
         (**self).pieces_over(windows)
@@ -1108,10 +1109,8 @@ fn offset_extent<T: Real>(window: &ArcWindow<T>, p: T, q: T, phase: (T, T)) -> (
     };
     let (r0, r1) = (end(t0), end(t1));
     let (trough, crest) = offset_crests(p, q, phase);
-    let hi = window.crest_outside(p, q).select_le_zero(crest, r0.max(r1));
-    let lo = window
-        .crest_outside(-p, -q)
-        .select_le_zero(trough, r0.min(r1));
+    let hi = window.at_crest(p, q, crest, r0.max(r1));
+    let lo = window.at_crest(-p, -q, trough, r0.min(r1));
     (r0.min(r1).min(lo), r0.max(r1).max(hi))
 }
 
@@ -2255,17 +2254,17 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         }
     }
 
-    fn cover_over(&self, window: ParamWindow<T>) -> Option<Cover<T>> {
+    fn cover_over(&self, span: CoverSpan<T>) -> Option<Cover<T>> {
         match self.held {
-            Held::Centre => Cover::arc(&self.at, self.semi_axes(), window),
-            Held::Arc { .. } => Cover::arc_of(*self, window),
+            Held::Centre => Cover::arc(&self.at, self.semi_axes(), span),
+            Held::Arc { .. } => Cover::arc_of(*self, span),
         }
     }
 
     fn pieces_over(&self, windows: &[ParamWindow<T>]) -> Pieced<T> {
         match self.held {
             Held::Centre => Pieced::arcs(&self.at, self.semi_axes(), windows),
-            Held::Arc { .. } => Pieced::covers(windows.iter().map(|&w| self.cover_over(w))),
+            Held::Arc { .. } => Pieced::covers(windows.iter().map(|&w| self.cover_over(w.into()))),
         }
     }
 

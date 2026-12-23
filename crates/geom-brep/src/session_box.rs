@@ -15,7 +15,7 @@
 //! is a [`BoxReach`] of its own).
 
 use geom::Curve3;
-use geom::cover::{BoxAxes, Cover, ParamWindow};
+use geom::cover::{BoxAxes, Cover, CoverSpan, ParamWindow};
 use geom_core::{Band, Decide, Lever, Margin, MarginDiag, Point3, Sign};
 
 /// The decision on a region's cover: its margin the box's extent less
@@ -281,7 +281,10 @@ impl core::fmt::Display for EdgeUncoveredCause {
 /// **An edge's region, read from outside**: `carrier`'s cover over
 /// `span` hulled with the two `ends`. The one construction of an edge's
 /// cover: certification's ask ([`edge_in_box`]) and topo's every reader
-/// of an edge's cover (`topo::cover::edge_cover_over`) build it here.
+/// of an edge's cover (`topo::cover::edge_cover_over`) build it here. An
+/// edge's span is [`crate::EdgeCurve::cover_span`], but for
+/// certification's ask, which is put before the turn is stored and reads
+/// the window.
 ///
 /// # Errors
 ///
@@ -289,12 +292,10 @@ impl core::fmt::Display for EdgeUncoveredCause {
 /// finite point.
 pub fn edge_cover<T: geom_core::spline::SpanLocate>(
     carrier: &Curve3<T>,
-    (t0, t1): (T, T),
+    span: impl Into<CoverSpan<T>>,
     (a, b): (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
-    let arc = carrier
-        .cover_over(ParamWindow::new(t0, t1))
-        .map_err(EdgeUncovered::Carrier)?;
+    let arc = carrier.cover_over(span).map_err(EdgeUncovered::Carrier)?;
     let ends = Cover::points(vec![a, b]).ok_or(EdgeUncovered::Ends)?;
     Ok(arc.hull(ends))
 }
@@ -359,7 +360,7 @@ pub fn edge_in_box<T: Decide>(
     band: Band,
 ) -> Result<(), BoxRefusal<EdgeUncovered>> {
     // cover-reader: refuses — the edge's own cover, the session box's outside read at its certification: a looser one refuses as a limit (SessionBoxUnshown) an edge that lies in the box, never as past it, since past the box is read off points on the edge (edge_points_reach)
-    let cover = edge_cover(carrier, span, ends);
+    let cover = edge_cover(carrier, ParamWindow::new(span.0, span.1), ends);
     region_in_box(
         cover.as_ref().map(cover_reach).map_err(Clone::clone),
         || edge_points_reach(carrier, span, ends, cover.as_ref().ok()),

@@ -2211,8 +2211,12 @@ impl<T: SpanLocate> Pcurve<T> {
                 // `f` and `sin t` over the span, read as the carrier's
                 // cover reads its window (`geom::spiric_window`, the one
                 // home of the spiric's window reading).
-                let geom::SpiricWindow { f: (fa, fb), sin } =
-                    geom::spiric_window(*major, *minor, *offset, (t0, t1));
+                let geom::SpiricWindow { f: (fa, fb), sin } = geom::spiric_window(
+                    *major,
+                    *minor,
+                    *offset,
+                    &geom::curves::boxes::ArcWindow::new(t0, t1),
+                );
                 let (f_min, f_max) = (fa.min(fb), fa.max(fb));
                 let (s_min, s_max) = sin;
                 match image {

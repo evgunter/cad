@@ -506,7 +506,7 @@ pub(super) fn across<T: Decide>(
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use geom::Surface;
-    use geom::cover::ParamWindow;
+    use geom::cover::{CoverSpan, ParamWindow};
     use geom_core::Tol;
 
     use super::*;
@@ -528,7 +528,7 @@ mod tests {
         Cover::arc(
             &geom::Frame::new(c, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             (r, r),
-            ParamWindow::new(0.0, core::f64::consts::TAU),
+            CoverSpan::Whole,
         )
         .unwrap()
     }
@@ -791,7 +791,7 @@ mod tests {
             let patch = Cover::patch(
                 &frame,
                 (2.0, minor),
-                Some(ParamWindow::new(0.0, 1.0)),
+                ParamWindow::new(0.0, 1.0),
                 ParamWindow::new(-1.0, 1.0),
             )
             .unwrap();
