@@ -2998,6 +2998,61 @@ mod tests {
         );
     }
 
+    /// **A rim that starts on a creased seam reads its crease on every copy
+    /// it is stated on.** The rim of a teardrop wall over the first fifth of
+    /// its domain, stated in the domain and a period to each side, placed by
+    /// [`crate::placed_on_net`]. On a domain no double holds the length of,
+    /// the placed copy starts a rounding before the domain, and none of the
+    /// rim is on the seam's other side.
+    ///
+    /// *Breaks if* the span's turn is charged the seam's corner for an end a
+    /// rounding past the seam.
+    #[test]
+    fn a_placed_rim_beside_a_creased_seam_reads_its_crease() {
+        use crate::pcurve_cache::closed_seam_rows::{line as image, on_wall};
+        let ring = [(0.0, 0.0), (2.0, 1.0), (2.0, -1.0), (0.0, 0.0)];
+        let wall = |(lo, hi): (f64, f64)| {
+            let us = vec![lo, lo, lo, lo + 0.5 * (hi - lo), hi, hi, hi];
+            let vs = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+            let knots = |ks| geom_core::spline::KnotVector::clamped(ks, 2).unwrap();
+            let control = ring
+                .iter()
+                .flat_map(|&(x, y)| [0.0, 0.5, 1.0].map(|z| Point3::new(x, y, z)))
+                .collect();
+            geom::NurbsSurface::new(knots(us), knots(vs), control, vec![1.0; 12]).unwrap()
+        };
+        let carrier = on_wall(&wall((0.0, 1.0)), (0.0, 0.0), (0.2, 0.0));
+        let floor = plane(Vec3::unit_z());
+        let mut unread = Vec::new();
+        for (lo, hi) in [(0.0, 1.0), (0.1, 0.8), (0.1, 0.75), (-0.3, 0.4)] {
+            let chart = Surface::Nurbs(std::sync::Arc::new(wall((lo, hi))));
+            let length = hi - lo;
+            for start in [lo, hi, lo - length] {
+                let stated = image((start, 0.0), (start + 0.2 * length, 0.0));
+                let stated = crate::Pcurve::General(std::sync::Arc::new(stated));
+                let placed = crate::placed_on_net(&stated, (0.0, 1.0), &chart, band())
+                    .unwrap()
+                    .unwrap_or(stated);
+                let from = placed.eval(0.0).x - lo;
+                let walk = WedgeWalk::along_edge(
+                    face(&chart, crate::FaceSense::ALONG),
+                    face(&floor, crate::FaceSense::AGAINST),
+                    &carrier,
+                    0.0,
+                    1.0,
+                )
+                .on_charts(Some(SideImage::of_edge(placed)), None)
+                .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+                let reach = crate::ReachBounds::exact(fixture_lever(2.0));
+                let read = edge_wedge_over(&walk, reach, band());
+                if crease(read).is_none() {
+                    unread.push(format!("[{lo}, {hi}] stated from {start}, {from:e} off"));
+                }
+            }
+        }
+        assert!(unread.is_empty(), "no crease read: {unread:#?}");
+    }
+
     /// A bilinear chart: `A(u) = a0 + u·(a1 − a0)` along `v = 0` and
     /// `B(u)` likewise along `v = 1`, each row straight.
     fn bilinear(a: [Point3<f64>; 2], b: [Point3<f64>; 2]) -> Surface<f64> {
