@@ -1136,6 +1136,11 @@ impl<T: Decide> SurfaceCurve<T> {
             14 => matches!(prove(SQUARE_ARM, Margin::sign_of(run - rise * T::from_f64(0.17))), Ok(Sign::Positive)),
             _ => matches!(prove(SQUARE_ARM, Margin::sign_of(run - rise)), Ok(Sign::Positive)),
         };
+        // 18: the plane wherever it is off by a fiftieth of the stand or less.
+        if m == 18 && matches!(prove(SQUARE_ARM, Margin::sign_of(run * T::from_f64(0.02) - rise)), Ok(Sign::Positive)) {
+            arm(0);
+            return Ok((self.plane_surface(), self.section));
+        }
         if by_equator && m == 3 {
             return Ok((self.plane_surface(), self.section));
         }
@@ -1165,8 +1170,8 @@ impl<T: Decide> SurfaceCurve<T> {
             ));
         }
         let apart = rise * out - band.escalate_width().times(match m { 4 => geom_core::lit!(0.0), 16 => geom_core::lit!(800.0), _ => NAPPES }).at();
-        let nappes =
-            prove(SQUARE_ARM, Margin::sign_of(apart)).map_err(|_| { arm(3); MeetRefusal::NoSquare })?;
+        let nappes = if m == 10 { Ok(if apart.value_channel() > 0.0 { Sign::Positive } else { Sign::Negative }) } else {
+            prove(SQUARE_ARM, Margin::sign_of(apart)) }.map_err(|_| { arm(3); MeetRefusal::NoSquare })?;
         if nappes == Sign::Positive {
             arm(2);
             let to = out * sin / cos;
