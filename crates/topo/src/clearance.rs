@@ -16301,13 +16301,11 @@ mod one_chart_rows {
         );
     }
 
-    /// **One record is read whatever its lift**, on the meridian pair.
-    /// - The unit sphere charted with its `u` from the azimuth `0.4`: the
-    ///   lift of its frame, whose `u_ref` is no axis, is no point.
-    /// - At `Interval`, a sphere whose radius is a bracket `ε/100` wide.
-    ///
-    /// Two lifts that are no point are never read bit for bit as one
-    /// value, so nothing but the record ties the two faces here.
+    /// **One record is read whatever its lift**, on the meridian pair:
+    /// the unit sphere charted with its `u` from the azimuth `0.4`, so
+    /// its frame's `u_ref` is no axis and lifts to no point. Two lifts
+    /// that are no point are never read bit for bit as one value, so
+    /// nothing but the record ties the two faces here.
     ///
     /// *Breaks if* the reading compares the two carriers' values, beside
     /// the record or instead of it.
@@ -16327,7 +16325,17 @@ mod one_chart_rows {
         let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
         let cells = meridian_cells_turned(&x, &y, turn);
         assert!(read(&x, &y, cells, &mut place), "a turned chart");
+    }
 
+    /// **One record over a parameter box is read**, on the meridian pair:
+    /// at `Interval`, a sphere whose radius is a bracket `ε/100` wide, so
+    /// each realization is a sphere of its own.
+    ///
+    /// *Breaks if* the reading compares the two carriers' values, or asks
+    /// the record's datum to be one point.
+    #[test]
+    fn one_record_over_a_box_is_read() {
+        let tol = Tol::witness();
         let frame = Frame::<Interval>::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let radius = Interval::from_bounds(1.0, 1.0 + 1e-2 * tol.eps());
         let (body, face, other) = two_sided(sphere_lune_sheet_of(frame, radius, (0.3, 1.9), tol));
