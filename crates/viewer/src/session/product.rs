@@ -198,12 +198,15 @@ impl Door {
             })
             .collect();
         let swapped = swapped.join(" and ");
+        let changed = group.placements_changed(doc);
         match (added.is_empty(), swapped.is_empty()) {
-            (true, false) => format!("Replace {swapped} in the product"),
-            (false, false) => format!("Add {added} to the product, replacing {swapped}"),
+            (true, false) => format!("Replace {swapped} in the product{changed}"),
+            (false, false) => {
+                format!("Add {added} to the product{changed}, replacing {swapped}")
+            }
             (true, true) => format!("Add {} to the product", group.said(doc)),
             (false, true) => {
-                format!("Add {added} to the product{}", group.in_place_of(doc))
+                format!("Add {added} to the product{changed}")
             }
         }
     }
@@ -784,7 +787,7 @@ impl Current<'_> {
                 Door::Add(_) | Door::IntoWorld { .. } | Door::Place(_) => vec![stray],
             };
             if let Door::Group(group) = &door {
-                places += &group.in_place_of(doc);
+                places += &group.placements_changed(doc);
             }
             for body in bodies {
                 if !brought.contains(&body) {

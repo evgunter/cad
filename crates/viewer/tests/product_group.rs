@@ -1187,6 +1187,193 @@ fn a_member_patterned_after_the_press_is_one_entry_of_the_list() {
     assert!(session.product_fault().is_none());
 }
 
+/// **What names a piece of an entry keeps naming it when the entry
+/// before it becomes several**: the plate, listed first, split and then
+/// patterned, a face of the group's bolt stays the same name, selected
+/// and under a pointer, and a bolt mated onto that face stays where it
+/// stands.
+///
+/// Red if an entry is known by its place in the list.
+#[test]
+fn a_name_on_a_later_entry_survives_one_that_becomes_several() {
+    for made in ["split", "pattern"] {
+        let (mut session, plate, bolt) = plate_and_bolt(&format!("group-later-{made}"));
+        let copy = rested(&mut session, plate, bolt);
+        add(&mut session, copy);
+        let (place, list, listed) = group_of(&session);
+        assert_eq!(listed, [plate, copy], "premise: the plate is first");
+        let at_its_side = common::along_x(1.0, 0.0025, 0.015);
+        let index = common::plate_index(&session);
+        let top = common::displayed_face_at(&session, &index, &common::down_at(0.0025, 0.0025));
+        let picked = common::displayed_face_at(&session, &index, &at_its_side);
+        for face in [&top, &picked] {
+            assert_eq!(face.node, place, "premise: a face of the group's copy");
+        }
+        let resting = rested_in_the_world(&mut session, bolt, place, top.name);
+        let stands = |session: &DocSession| {
+            common::solve(session, session.committed_doc(), Tol::witness())
+                .relative(resting)
+                .expect("the resting bolt stands")
+                .translation
+        };
+        let stood = stands(&session);
+        did(
+            &mut session,
+            SessionOp::Select(viewer::session::Selection::Face(picked.clone())),
+        );
+        let op = if made == "split" {
+            SessionOp::AddSplit {
+                target: plate.into(),
+                plane: common::cut_across(&session, plate, 0.01),
+            }
+        } else {
+            SessionOp::AddPattern {
+                input: plate.into(),
+                count: 2,
+                rule: viewer::session::PatternRuleSpec::Linear {
+                    direction: viewer::session::PatternDirection::Axis(
+                        pncad::document::TargetAxis::X,
+                    ),
+                    spacing: common::len(0.06),
+                },
+            }
+        };
+        did(&mut session, op);
+        let (at, to, now) = group_of(&session);
+        assert_eq!((at, to), (place, list));
+        assert_ne!(now, listed, "premise: the first entry is another");
+        assert_eq!(now.last(), Some(&copy));
+        assert!(!session.run_standing().lacks(resting), "{made}: the mate");
+        assert_eq!(stands(&session), stood, "{made}: where it stands");
+        // The face is picked where it was by the name it had.
+        let index = common::plate_index(&session);
+        let again = common::displayed_face_at(&session, &index, &at_its_side);
+        assert_eq!(again, picked, "{made}: the name");
+        did(
+            &mut session,
+            SessionOp::Select(viewer::session::Selection::Face(picked.clone())),
+        );
+        assert_eq!(
+            *session.selection(),
+            viewer::session::Selection::Face(picked)
+        );
+    }
+}
+
+/// **A body split before the press comes in a half at a time, into one
+/// group**: the first click on a half adds it and the bolt mated to the
+/// plate, the second joins that group.
+///
+/// Red if the second half makes a group or a placement of its own.
+#[test]
+fn the_halves_of_a_split_mated_body_make_one_group() {
+    let (mut session, plate, bolt) = plate_and_bolt("group-half-by-half");
+    let copy = rested(&mut session, plate, bolt);
+    let plane = common::cut_across(&session, plate, 0.01);
+    let split = common::session_insert(
+        &mut session,
+        SessionOp::AddSplit {
+            target: plate.into(),
+            plane,
+        },
+    );
+    session.pump();
+    let half = |session: &DocSession, body| {
+        session
+            .product_act(split, Some(body))
+            .answer
+            .expect("a body")
+    };
+    let first = half(&session, 0);
+    assert_eq!((first.held, first.joins), (None, false));
+    did(
+        &mut session,
+        SessionOp::AddToProduct {
+            node: split,
+            body: Some(0),
+        },
+    );
+    let (place, list, mut listed) = group_of(&session);
+    listed.sort();
+    let mut want = vec![copy, split];
+    want.sort();
+    assert_eq!(listed, want);
+    let second = half(&session, 1);
+    assert_eq!((second.held, second.joins), (None, true));
+    did(
+        &mut session,
+        SessionOp::AddToProduct {
+            node: split,
+            body: Some(1),
+        },
+    );
+    let (at, to, mut listed) = group_of(&session);
+    listed.sort();
+    want.push(split);
+    want.sort();
+    assert_eq!((at, to, listed), (place, list, want), "one group, once");
+    assert!(session.product_fault().is_none());
+}
+
+/// **A press on a group the world holds twice says both**: its two
+/// placements copy one list, so a bolt mated to it since joins it in
+/// each, a take-out takes it from each, and either label names the two.
+///
+/// Red if a label is silent about a placement the press changes.
+#[test]
+fn joining_a_group_placed_twice_names_both_placements() {
+    let (mut session, plate, bolt) = plate_and_bolt("group-placed-twice");
+    let copy = rested(&mut session, plate, bolt);
+    add(&mut session, copy);
+    let (first, list, _) = group_of(&session);
+    let op = common::place_named(session.committed_doc(), list, "second");
+    let second = did(&mut session, op).expect("a copy");
+    let lift = common::placed_with(&mut session, second, &common::slides([0.0, 0.1, 0.0]));
+    did(&mut session, lift);
+    add(&mut session, second);
+    for (node, label) in [(first, "left pair"), (second, "right pair")] {
+        did(
+            &mut session,
+            SessionOp::SetLabel {
+                node,
+                label: Some(pncad::document::Label::new(label).expect("a label")),
+            },
+        );
+    }
+    let both = format!(
+        ", in {} and {}",
+        said(&session, first),
+        said(&session, second)
+    );
+    let washer = rested(&mut session, plate, bolt);
+    let act = session.product_act(washer, None).answer.expect("a body");
+    assert_eq!(act.held, None);
+    assert!(act.joins);
+    assert_eq!(
+        act.label,
+        format!("Add {} to the product{both}", said(&session, washer))
+    );
+    add(&mut session, washer);
+    let doc = session.committed_doc();
+    assert_eq!(copies(&session, first), list);
+    assert_eq!(copies(&session, second), list);
+    let products: Vec<_> = viewer::world::product_reads(doc)
+        .into_iter()
+        .map(|read| doc.operation_of(read).expect("a placement"))
+        .collect();
+    assert_eq!(products, [first, second]);
+    let Some(pncad::document::Node::Assemble { members }) = doc.node(list) else {
+        panic!("the list stays")
+    };
+    assert_eq!(members.rows().len(), 3);
+    let washer_read = doc.output(washer, 0).expect("a body");
+    assert_eq!(
+        viewer::group::take_out_label(doc, washer_read),
+        format!("Take {} out of the product{both}", said(&session, washer))
+    );
+    assert!(session.product_fault().is_none());
+}
+
 /// **A `⊔` a document already holds inside the group's is read
 /// through**: what it lists is in the product, one body of it is taken
 /// out alone, and pressing again puts that body back in the one group.

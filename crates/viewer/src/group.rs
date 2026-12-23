@@ -300,13 +300,16 @@ impl Group {
             .filter(|replaced| !replaced.now.contains(&replaced.was))
     }
 
-    /// Which placement a press re-points onto the group's `⊔`, by name:
-    /// " in place of Place 3"; nothing where it re-points none.
-    pub fn in_place_of(&self, doc: &Doc<ProfileProgram>) -> String {
-        match self.in_world {
+    /// Which placements a press changes, by name: the one it re-points
+    /// onto the group's `⊔` (" in place of Place 3"), or, where the world
+    /// holds the group more than once, every copy of it, which joining
+    /// the group changes together (", in Place 3 and Place 4").
+    pub fn placements_changed(&self, doc: &Doc<ProfileProgram>) -> String {
+        match &self.in_world {
             InWorld::OfOneMember(at) => {
-                format!(" in place of {}", crate::tree::spelled(&doc.spoken(at)))
+                format!(" in place of {}", crate::tree::spelled(&doc.spoken(*at)))
             }
+            InWorld::Copies(copies) => in_each(doc, copies),
             _ => String::new(),
         }
     }
@@ -316,6 +319,15 @@ impl Group {
         let mut members: Vec<VarId> = self.members().collect();
         members.dedup();
         named(doc, &members)
+    }
+}
+
+/// `copies` of one group by name, ", in A and B"; nothing for one, which
+/// is the group as the product has it.
+fn in_each(doc: &Doc<ProfileProgram>, copies: &[VarId]) -> String {
+    match copies {
+        [] | [_] => String::new(),
+        several => format!(", in {}", named(doc, several)),
     }
 }
 
@@ -431,16 +443,18 @@ pub fn bodies_of(doc: &Doc<ProfileProgram>, var: VarId) -> Vec<VarId> {
 
 /// **What the control that takes `var` out of the product says**: every
 /// body the press takes, by name, where it is a group or one of a
-/// group's, and the act alone for a body on its own.
+/// group's, with every copy it is taken from where the world holds the
+/// group more than once, and the act alone for a body on its own.
 pub fn take_out_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
     let group = drawn_as(doc, var)
         .and_then(|body| list_copied(doc, doc.operation_of(body)?))
         .is_some();
-    if group || listed_in_product(doc, var).is_some() {
-        format!(
-            "Take {} out of the product",
-            named(doc, &bodies_of(doc, var))
-        )
+    let taken = || named(doc, &bodies_of(doc, var));
+    if group {
+        format!("Take {} out of the product", taken())
+    } else if let Some((list, _)) = listed_in_product(doc, var) {
+        let copies = in_each(doc, &copies_in_world(doc, list));
+        format!("Take {} out of the product{copies}", taken())
     } else {
         TAKE_OUT_OF_THE_PRODUCT.to_owned()
     }

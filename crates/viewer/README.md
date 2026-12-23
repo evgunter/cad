@@ -3410,7 +3410,9 @@ holds apart, or a copy there of a member as it was before a feature.
 A press changes only the placement its label names, and takes only the
 body clicked and what is mated to it. Where a member already has a copy
 in the world, that placement is re-pointed onto the `⊔`, through a source
-of its own, so no other placement of the member follows. Where the click
+of its own, so no other placement of the member follows. Where the world
+holds the group more than once, its placements copy one list, so joining
+it or taking out of it changes each, and the label names them all. Where the click
 does not say which of several is meant there is no button, and the words
 name them and say which to click: a member the world holds twice, where
 the click is on neither copy, or a body mated to that has since become
