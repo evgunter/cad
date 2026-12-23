@@ -1641,6 +1641,8 @@ mod a_cylinder_resting_on_a_box_top_grazes_along_a_line;
 mod a_join_on_one_description_records_nothing;
 #[path = "a_joined_runs_extruded_volume_is_its_polygons.rs"]
 mod a_joined_runs_extruded_volume_is_its_polygons;
+#[path = "a_loop_a_few_eps_thin_is_extruded_and_cut.rs"]
+mod a_loop_a_few_eps_thin_is_extruded_and_cut;
 #[path = "a_near_collinear_run_extrudes_at_every_joined_offset.rs"]
 mod a_near_collinear_run_extrudes_at_every_joined_offset;
 #[path = "a_plane_near_a_needle_cones_apex.rs"]

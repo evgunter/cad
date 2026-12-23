@@ -4,7 +4,7 @@
 
 use super::turn::{LOOP_TURN, LoopTurnEdge};
 use super::*;
-use geom_core::k_stats::{Bracket, Role};
+use geom_core::k_stats::Bracket;
 use geom_core::lift::Stated;
 use geom_core::{Band, Interval, Point3};
 use slotmap::KeyData;
@@ -195,6 +195,27 @@ fn read_shapes(e: f64) -> Vec<(&'static str, Loop)> {
             ]),
         ),
         (
+            "a strip of 2.5 ε with a thin tail ten times its length",
+            polygon(&[
+                [-1.0, 0.0],
+                [10.0, 0.0],
+                [10.0, 0.3 * e],
+                [0.0, 0.3 * e],
+                [0.0, 2.5 * e],
+                [-1.0, 2.5 * e],
+            ]),
+        ),
+        ("two arcs that part by 2.6 ε, with a thin tail", {
+            let (w, a, b) = (0.3 * e, [-1.0, 0.0], [0.0, 0.0]);
+            Loop(vec![
+                (a, arc(a, b, 0.2)),
+                (b, None),
+                ([10.0, 0.0], None),
+                ([10.0, w], None),
+                ([0.0, w], arc([0.0, w], a, -(0.2 - 2.6 * e))),
+            ])
+        }),
+        (
             "a wedge read at its wide end",
             polygon(&[[0.0, 0.0], [1.0, 0.0], [1.0, 3.0 * e]]),
         ),
@@ -307,6 +328,32 @@ fn a_loop_a_movement_turns_over_refuses_naming_its_two_edges() {
     }
 }
 
+/// **A curved edge is read where it runs, never as its chord**: three arcs,
+/// two of them 1.5 ε along the third, whose chords enclose a triangle that
+/// the loop does not wind round.
+#[test]
+fn arcs_as_thin_as_a_movement_are_not_read_off_their_chords() {
+    for e in EPS {
+        let (a, b, m) = ([0.0, 0.0], [1.0, 0.0], [0.5, -0.2]);
+        // Half an arc of rise 0.2 over a chord of 1 rises so far over its own.
+        let radius = (0.25 + 0.04) / 0.4;
+        let half = norm(sub(m, a)) * 0.5;
+        let rise = radius - (radius * radius - half * half).sqrt();
+        let near = Loop(vec![
+            (a, arc(a, m, rise)),
+            (m, arc(m, b, rise)),
+            (b, arc(b, a, -(0.2 - 1.5 * e))),
+        ]);
+        for (got, _) in answers(&near, band(e)) {
+            let LoopWinding::Wound(Err(unread)) = got else {
+                panic!("ε {e:e}: {got:?}");
+            };
+            assert!(!unread.crosses, "ε {e:e}: {unread:?}");
+            assert!(!unread.touching(), "ε {e:e}: {unread:?}");
+        }
+    }
+}
+
 /// **A loop that crosses itself has no turn to read**: a figure of eight
 /// whose two lobes run opposite ways, alike or not, unless one is past
 /// what the other and the movement can take back.
@@ -321,9 +368,8 @@ fn a_figure_of_eight_is_refused_as_crossing_itself() {
     }
 }
 
-/// **The node's record holds the turn once**, whichever attempt read it,
-/// and every other verdict of it is a check: a loop read off a point, and
-/// one read off its area.
+/// **The node's record holds the turn once and nothing else of the
+/// reading**, whichever attempt read it.
 #[test]
 fn the_record_holds_the_turn_once() {
     let e = 1e-9;
@@ -336,16 +382,9 @@ fn the_record_holds_the_turn_once() {
             LoopWinding::Wound(Ok(NonzeroSign::Positive)),
             "{name}"
         );
-        let turns = log.verdicts.iter().filter(|v| v.predicate == LOOP_TURN);
-        assert_eq!(turns.count(), 1, "{name}");
+        let named: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
+        assert_eq!(named, [LOOP_TURN], "{name}");
         assert!(log.escalations.is_empty(), "{name}: {:?}", log.escalations);
-        assert!(
-            log.verdicts
-                .iter()
-                .all(|v| v.predicate == LOOP_TURN || v.role == Role::Check),
-            "{name}: {:?}",
-            log.verdicts
-        );
     }
 }
 
@@ -379,42 +418,46 @@ fn test_interval(lo: f64, hi: f64) -> Interval {
     Interval::from_bounds(lo, hi)
 }
 
-/// Whether the moved `poly` still turns the way it did, counter-clockwise:
-/// by its area, or by a point it winds round. The points are tried all the
-/// way across the loop as it stood, from the middle of each of its edges to
-/// the next one it meets.
-fn still_turns(poly: &[P], stood: &[P]) -> bool {
+/// Whether `poly` still turns counter-clockwise: by its area, or, where it
+/// crosses itself, by some region that it winds round. The region it winds
+/// round most lies on the left of a stretch of some edge, between two
+/// crossings, so a point beside the middle of each stretch finds it.
+fn still_turns(poly: &[P]) -> bool {
     if area(poly) > 0.0 {
         return true;
     }
-    let n = stood.len();
+    let n = poly.len();
+    let end = |i: usize| (poly[i], poly[(i + 1) % n]);
     (0..n).any(|i| {
-        let (a, b) = (stood[i], stood[(i + 1) % n]);
+        let (a, b) = end(i);
         let d = sub(b, a);
         let len = norm(d);
         if len == 0.0 {
             return false;
         }
-        let m = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
-        let inward = [-d[1] / len, d[0] / len];
-        // Where the ray from `m` meets another edge, as a distance along it.
-        let across = (0..n)
-            .filter(|&k| k != i)
-            .filter_map(|k| {
-                let (p, q) = (sub(stood[k], m), sub(stood[(k + 1) % n], m));
-                let side = |v: P| inward[0] * v[1] - inward[1] * v[0];
-                let along = |v: P| inward[0] * v[0] + inward[1] * v[1];
-                let (sp, sq) = (side(p), side(q));
-                (sp * sq <= 0.0 && sp != sq)
-                    .then(|| (along(p) * sq - along(q) * sp) / (sq - sp))
-                    .filter(|&t| t > 0.0)
-            })
-            .fold(f64::INFINITY, f64::min);
-        across.is_finite()
-            && (1..40).any(|s| {
-                let t = across * f64::from(s) / 40.0;
-                winds(poly, [m[0] + inward[0] * t, m[1] + inward[1] * t]) > 0.0
-            })
+        // Where the other edges cross this one, in shares of it.
+        let mut cuts = vec![0.0, 1.0];
+        for k in (0..n).filter(|&k| k != i) {
+            let (p, q) = end(k);
+            let (sp, sq) = (cross(d, sub(p, a)), cross(d, sub(q, a)));
+            if (sp <= 0.0) != (sq <= 0.0) {
+                let s = sp / (sp - sq);
+                let x = [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s];
+                let r = sub(x, a);
+                cuts.push(((r[0] * d[0] + r[1] * d[1]) / (len * len)).clamp(0.0, 1.0));
+            }
+        }
+        cuts.sort_by(f64::total_cmp);
+        cuts.windows(2).any(|w| {
+            let s = (w[0] + w[1]) * 0.5;
+            let m = [a[0] + d[0] * s, a[1] + d[1] * s];
+            let room = (0..n)
+                .filter(|&k| k != i)
+                .map(|k| off(m, end(k).0, end(k).1))
+                .fold(len, f64::min);
+            let by = room * 0.5 / len;
+            room > 0.0 && winds(poly, [m[0] - d[1] * by, m[1] + d[0] * by]) > 0.0
+        })
     })
 }
 
@@ -474,12 +517,13 @@ fn thin_loop(rng: &mut Rng, e: f64) -> Loop {
             ])
         }
         3 => {
-            // Star-shaped about the origin, so it is simple.
+            // Star-shaped about the origin, so it is simple: no two corners in
+            // turn stand half a turn apart.
             let n = 3 + rng.below(5);
             let round = core::f64::consts::TAU / n as f64;
             let corners: Vec<P> = (0..n)
                 .map(|i| {
-                    let (t, r) = ((i as f64 + 0.8 * rng.unit()) * round, w(rng));
+                    let (t, r) = ((i as f64 + 0.45 * rng.unit()) * round, w(rng));
                     [r * t.cos(), r * t.sin()]
                 })
                 .collect();
@@ -523,7 +567,7 @@ fn no_movement_within_eps_turns_over_a_loop_that_is_read() {
         for k in 0..6 {
             let to = moved(&mut rng, &stood, e, k == 0);
             assert!(
-                still_turns(&to, &stood),
+                still_turns(&to),
                 "ε {e:e}: {shape:?} turned over by {to:?}: {}",
                 fuzz::replay()
             );
@@ -607,4 +651,48 @@ fn a_loop_whose_edges_are_definitely_apart_is_read() {
         );
     }
     assert!(met > 0, "no loop has its edges definitely apart");
+}
+
+/// **What a loop runs out and back along is left out of it**: a loop that
+/// is one edge run both ways encloses nothing, and a triangle with such an
+/// edge standing in from a corner turns as the triangle does.
+#[test]
+fn an_edge_run_both_ways_is_no_part_of_the_turn() {
+    let tol = geom_core::Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let up = Vec3::unit_z();
+
+    let mut body = Body::<f64>::new();
+    let seed = body
+        .mvfs(at3([0.0, 0.0]), geom_brep::FaceSense::ALONG)
+        .unwrap();
+    let lone = crate::euler::MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    body.mev_line(lone, at3([1.0, 0.0]), tol).unwrap();
+    assert_eq!(
+        body.planar_loop_winding(seed.r#loop, up, band),
+        LoopWinding::EnclosesNothing
+    );
+
+    let mut t = crate::merge_faces::winding_arm_tests::tri(
+        at3([0.0, 0.0]),
+        at3([2.0, 0.0]),
+        at3([0.0, 2.0]),
+        tol,
+    );
+    let crate::LoopBoundary::Cycle { first } = t.body.get_loop(t.r#loop).unwrap().boundary else {
+        panic!("the triangle's loop is a cycle");
+    };
+    let fan = crate::euler::MevSite::Fan {
+        he1: first,
+        he2: first,
+    };
+    t.body.mev_line(fan, at3([0.4, 0.4]), tol).unwrap();
+    for (normal, want) in [(up, NonzeroSign::Positive), (-up, NonzeroSign::Negative)] {
+        assert_eq!(
+            t.body.planar_loop_winding(t.r#loop, normal, band),
+            LoopWinding::Wound(Ok(want))
+        );
+    }
 }

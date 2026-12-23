@@ -1283,10 +1283,10 @@ fn carrier_refusal(error: CarrierEqError) -> MergeCoplanarError {
 /// winding read about the face's outward normal.
 ///
 /// `SeveralPositive` and `AllNegative` are the ROLE decision's
-/// verdicts, not the winding's: every loop's winding was decided, and
-/// it is the count of outlines among them that is wrong. A winding the
-/// band cannot decide, or decides zero, is the winding decision's own
-/// refusal ([`MergeDecision::LoopWinding`]), never one of these.
+/// verdicts, not the winding's: every loop's turn was read, and it is
+/// the count of outlines among them that is wrong. A turn that is not
+/// read is its own refusal ([`MergeDecision::LoopTurn`]), never one of
+/// these.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OutlineVerdict {
     /// Several loops wind positively: each bounds a region of its own,

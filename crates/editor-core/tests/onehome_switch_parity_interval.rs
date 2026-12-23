@@ -81,7 +81,7 @@ fn certified(doc: &ProfileDoc) -> usize {
 /// **The reviewer's probe**: a slab of depth `1 ± half` under a
 /// one-member union, so its leaf feeds a taker. It certifies in one
 /// leaf at both half-widths; a lane that logged tier 3 at the taker on
-/// one side only would refuse `FlipCrossing` (`bool_ring_run_winding`
+/// one side only would refuse `FlipCrossing` (`loop_turn`
 /// and the battery's rows diverging).
 #[test]
 fn a_slab_under_a_union_certifies_in_one_leaf() {

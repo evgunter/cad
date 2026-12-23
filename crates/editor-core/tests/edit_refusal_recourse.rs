@@ -292,13 +292,13 @@ const WORDLESS: &[(&str, &[&str])] = &[
         &["bool_contact_vertex"],
     ),
     (
-        // Raised by the loop-winding lane for every caller that asks a
-        // ring's turning (`topo::loop_winding`): the join's ring roles,
-        // the face merge, the chord join, and tier 3's role check at the
-        // boolean door — so, as above, no one decision's words are true
-        // of it.
+        // Raised by the loop-winding lane for every caller that asks
+        // which way a loop turns (`topo::loop_winding`), on a plane and
+        // in a curved face's chart: the join's ring roles, the face
+        // merge, the chord join, and tier 3's role check at the boolean
+        // door — so, as above, no one decision's words are true of it.
         "one name, several decisions",
-        &["bool_ring_run_winding"],
+        &["loop_turn", "bool_ring_run_winding"],
     ),
     (
         // `geom_brep::parting_side`'s two gates, raised by every

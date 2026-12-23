@@ -120,21 +120,16 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// this row would see it.
 ///
 /// **The validator's own `bool_` predicates are allowed, and naming
-/// them is the point.** The verb ends in a tier-3 validation, and two of
-/// its checks decide predicates the boolean shares:
-///
-/// - `bool_ring_run_winding` — the planar-boundary check decides it
-///   through the one winding predicate the boolean's ring-run test also
-///   reads (`topo::loop_winding`).
-/// - the point-in-solid walk's two — check 10 (shell winding)
-///   probes a vertex of each shell of a multi-shell solid against the
-///   other shells through `topo::solid_contain::point_in_solid_faces`,
-///   the boolean's containment fallback. On these planar fixtures it logs
-///   two names: `bool_point_in_solid_plane`, whether the point lies on a
-///   face's plane, and `bool_point_in_solid_read`, which side of the
-///   shell a point off every face lies on, the one answer its rays leave
-///   (`topo::ray_walk::walk` records nothing of a ray). It is a
-///   containment read, never a crossing.
+/// them is the point.** The verb ends in a tier-3 validation, whose check
+/// 10 (shell winding) probes a vertex of each shell of a multi-shell solid
+/// against the other shells through
+/// `topo::solid_contain::point_in_solid_faces`, the boolean's containment
+/// fallback. On these planar fixtures it logs two names:
+/// `bool_point_in_solid_plane`, whether the point lies on a face's plane,
+/// and `bool_point_in_solid_read`, which side of the shell a point off
+/// every face lies on, the one answer its rays leave
+/// (`topo::ray_walk::walk` records nothing of a ray). It is a containment
+/// read, never a crossing.
 ///
 /// That the validator shares these names is exactly why a silent prefix
 /// filter would be the wrong shape here. Allowing them by name keeps
@@ -148,7 +143,6 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// only through that machinery, so the coverage of SSI is by
 /// composition rather than by the filter — stated rather than implied.
 const VALIDATOR_SHARED: &[&str] = &[
-    "bool_ring_run_winding",
     "bool_point_in_solid_plane",
     "bool_point_in_solid_read",
 ];

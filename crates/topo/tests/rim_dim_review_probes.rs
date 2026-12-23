@@ -37,9 +37,7 @@ const FIXED: &[&str] = &[
     "point_in_loop_arm",
     "split_join_frame_arm",
     "split_section_area",
-    // The F4 unit's site. `witness_at_mid_parameter` rides along as a
-    // CONTROL: its own samples are coincident residuals.
-    "bool_ring_run_winding",
+    // A CONTROL: its own samples are coincident residuals.
     "witness_at_mid_parameter",
 ];
 

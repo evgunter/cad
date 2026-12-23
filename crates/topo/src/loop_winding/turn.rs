@@ -451,9 +451,13 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                 unreachable!("a side that is no chord has a curve")
             };
             let mut swept = T::zero();
-            let mut pieces = vec![((t0, carrier.eval(t0)), (t1, carrier.eval(t1)))];
-            while let Some(((ta, a), (tb, b))) = pieces.pop() {
-                let length = piece_length(carrier, (ta, tb));
+            // A cut stands at an exact share of the span, so an enclosure of
+            // its parameter is as wide as the span's ends make it however
+            // often the edge is cut.
+            let at = |share: f64| t0 + (t1 - t0) * T::from_f64(share);
+            let mut pieces = vec![((0.0, carrier.eval(t0)), (1.0, carrier.eval(t1)))];
+            while let Some(((sa, a), (sb, b))) = pieces.pop() {
+                let length = piece_length(carrier, (at(sa), at(sb)));
                 let ends = self.offset(a, q).norm() + self.offset(b, q).norm();
                 let off = (ends - length) * T::from_f64(0.5);
                 // How finely an edge is cut is a choice: every piece kept
@@ -465,13 +469,13 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                     swept = swept + seen(a, b);
                     continue;
                 }
-                let t = geom::bracket_mid((ta, tb));
-                let m = carrier.eval(t);
+                let cut = geom::bracket_mid((sa, sb));
+                let m = carrier.eval(at(cut));
                 if positive(self.offset(m, q).norm() - eps)
                     && positive(length - eps * T::from_f64(FINEST_PIECE))
                 {
-                    pieces.push(((ta, a), (t, m)));
-                    pieces.push(((t, m), (tb, b)));
+                    pieces.push(((sa, a), (cut, m)));
+                    pieces.push(((cut, m), (sb, b)));
                 } else {
                     nearer(&mut clear, off);
                     break;

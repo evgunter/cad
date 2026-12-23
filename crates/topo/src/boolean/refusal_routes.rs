@@ -1054,7 +1054,8 @@ pub enum SelfCheck {
     /// reads negative, so no declaration or move of the parts reads it.
     Normals,
     /// Which way a loop on a plane turns, where the loop crosses itself
-    /// (`crate::loop_winding::turn`), or a ring run on a curved face
+    /// (`crate::loop_winding::turn`), or which way a ring run on a curved
+    /// face does
     /// (`bool_ring_run_winding`), whose zero area is a degenerate run
     /// (`JoinDesync`).
     RingWinding,
