@@ -514,6 +514,28 @@ fn window<T: Decide>(
     super::polish::two_or_one_sided(two, one).unwrap_or_else(super::polish::undecided)
 }
 
+/// **Whether two curves are proved at an angle at the pair `(s, t)`**: the
+/// sine there past the turn both can make within the band's escalation of
+/// it, on the carriers' curvature there (`curve_pair_meet_angle`). What a
+/// meeting whose reading decided no angle reads its tangent on
+/// (`super::tangent`), at a scalar that carries one.
+pub(super) fn angled<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    (s, t): (T, T),
+    band: Band,
+) -> bool {
+    let e = band.escalate_width().at::<T>();
+    let (ra, rb) = (Read::of(a), Read::of(b));
+    super::polish::bound(
+        ("curve_pair_meet_angle", None),
+        super::polish::Along::two_sided(ra.curve().ders1(s), rb.curve().ders1(t)),
+        ra.curvature_near(s, e, Arcs::Around) + rb.curvature_near(t, e, Arcs::Around),
+        (e, e),
+    )
+    .is_some()
+}
+
 /// **A polished parameter at its span's end is that end**: where the
 /// carrier's point at `u` is within the band of an end's point
 /// ([`Span::place_param`]), `u` is that end's own parameter, so the pair
@@ -576,6 +598,7 @@ fn read_polished<T: geom::StoresFoot>(
         ta: s,
         tb: t,
         bound: Some(window((ra, pa, s), (rb, pb, t), band)),
+        root: super::Root::Unread,
     };
     found.read_pair(ra.span, rb.span, candidate, (on_a, on_b), band);
 }
@@ -876,6 +899,7 @@ fn one_spline_run<T: geom::StoresFoot>(
         ta: t,
         tb: t,
         bound: None,
+        root: super::Root::Own,
     };
     let places = (
         super::PlaceRead::of(a, t, band),
@@ -1143,7 +1167,8 @@ fn walked<T: geom::StoresFoot>(
                 return Err(exhausted(found));
             };
             found.offer(
-                q,
+                (a, b),
+                (q, super::Root::Own),
                 || {
                     if first {
                         read_both((a, &[t]), (b, &feet), q, band)
@@ -1165,7 +1190,12 @@ fn walked<T: geom::StoresFoot>(
         };
         let own = vec![t];
         let (ta, tb) = if first { (own, feet) } else { (feet, own) };
-        found.offer(q, || read_both((a, &ta), (b, &tb), q, band), band);
+        found.offer(
+            (a, b),
+            (q, super::Root::Unread),
+            || read_both((a, &ta), (b, &tb), q, band),
+            band,
+        );
     }
     let floor = Some(floor(&ra, &rb, band));
     let walk = bisect(
@@ -1585,6 +1615,7 @@ mod tests {
                 ta,
                 tb: 0.0,
                 bound: None,
+                root: crate::curve_pair::Root::Own,
             };
             let mut read = None;
             let left = escalated(|| {
@@ -1637,6 +1668,7 @@ mod tests {
                 ta: 1.5,
                 tb,
                 bound: Some(bound),
+                root: crate::curve_pair::Root::Unread,
             };
             let places = (at_end(&a, 1.5, band).1, at_end(&b, tb, band).1);
             let mut found = crate::curve_pair::Found::default();
@@ -1676,6 +1708,7 @@ mod tests {
             ta: 0.5,
             tb: 0.5,
             bound: Some(crate::curve_pair::polish::undecided()),
+            root: crate::curve_pair::Root::Unread,
         };
         let places = (at_end(&a, 0.5, band).1, at_end(&b, 0.5, band).1);
         let mut found = crate::curve_pair::Found::default();
@@ -1709,6 +1742,7 @@ mod tests {
             ta: 1.5,
             tb: 0.0,
             bound: None,
+            root: crate::curve_pair::Root::Own,
         };
         let places = (at_end(&a, 1.5, band).1, at_end(&b, 0.0, band).1);
         let (read, _) = crate::curve_pair::pair_both(&a, &b, candidate, places, band);

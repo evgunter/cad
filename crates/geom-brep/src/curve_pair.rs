@@ -55,9 +55,10 @@ pub mod on_surface;
 mod polish;
 pub mod pose;
 pub mod span;
+mod tangent;
 mod walk;
 
-pub use pose::{Candidate, Pose, PoseRefusal, Sense, WindowBound, WindowSpans, pose};
+pub use pose::{Candidate, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose};
 pub use span::{
     AtFoot, EndRun, GapMeter, Hit, Joins, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd,
     SpanRefusal,
@@ -121,6 +122,12 @@ pub fn method(a: CurveKind, b: CurveKind) -> Method {
 /// A meeting at a point, a crossing or a touch: a point of both spans,
 /// and where it sits on each. A shared run, the other kind of meeting,
 /// is [`Meetings::shared`].
+///
+/// **At a scalar that carries a tangent, the point and both parameters
+/// carry the model's**, read from the equations the meeting solves and not
+/// from how it was found. At a touch it is the tangent with the touch held,
+/// and where the equations have none it is not real; nothing refuses for it
+/// (`tangent`'s module docs).
 #[derive(Clone, Copy, Debug)]
 pub struct Meeting<T: geom_core::Real> {
     /// The point.
@@ -506,6 +513,7 @@ fn candidate<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, m: &Meeting<T>) -> Can
         ta: a.at(m.on_a),
         tb: b.at(m.on_b),
         bound: None,
+        root: Root::Own,
     }
 }
 
@@ -723,7 +731,8 @@ impl<T: Decide> Found<T> {
             return;
         }
         self.offer(
-            c.point,
+            (a, b),
+            (c.point, c.root),
             || {
                 both(
                     a.contact(c.point, c.ta, band).map_err(|r| r.refused()),
@@ -803,7 +812,7 @@ impl<T: Decide> Found<T> {
             pair_both(a, b, c, *places, band)
         };
         let Some(bound) = c.bound else {
-            self.offer(c.point, || on_both(how).0, band);
+            self.offer((a, b), (c.point, c.root), || on_both(how).0, band);
             return;
         };
         if ringed(&self.points, c.point, band) {
@@ -826,7 +835,8 @@ impl<T: Decide> Found<T> {
             return;
         }
         self.offer(
-            c.point,
+            (a, b),
+            (c.point, c.root),
             || match on_both(how) {
                 (Ok(None), gap) => window_off(a, b, c, bound, (floor, gap), posed, band),
                 (read, _) => read.map_err(MeetFault::from),
@@ -841,13 +851,17 @@ impl<T: Decide> Found<T> {
         self.held.is_empty() && !self.open_ring
     }
 
-    /// `point` read on both spans by `read`, unless it is ringed.
+    /// `point` read on both spans by `read`, unless it is ringed: a meeting
+    /// with the tangents of what `root` says it solves ([`tangent`]).
     fn offer<E: Into<MeetFault>>(
         &mut self,
-        point: Point3<T>,
+        (a, b): (&Span<'_, T>, &Span<'_, T>),
+        (point, root): (Point3<T>, Root<T>),
         read: impl FnOnce() -> Result<Option<Sides<T>>, E>,
         band: Band,
-    ) {
+    ) where
+        T: geom::StoresFoot,
+    {
         match ring(self.points.iter().map(|m| m.point), point, band) {
             Ring::Out => {}
             Ring::In => return,
@@ -858,7 +872,10 @@ impl<T: Decide> Found<T> {
         }
         match read() {
             Ok(None) => {}
-            Ok(Some((on_a, on_b))) => self.points.push(Meeting { point, on_a, on_b }),
+            Ok(Some((on_a, on_b))) => {
+                let at = (point, on_a, on_b);
+                self.points.push(tangent::meeting((a, b), root, at, band));
+            }
             Err(why) => self.held.push((point, why.into())),
         }
     }

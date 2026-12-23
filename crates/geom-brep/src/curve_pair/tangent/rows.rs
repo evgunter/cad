@@ -1,0 +1,469 @@
+//! Each kind of meeting against its closed form, at both duals: the
+//! tangents [`meet`] hands out, and the base scalar's answer unmoved.
+
+use geom::{Curve3, Frame};
+use geom_core::{
+    Band, Dual, Interval, Point3, Real, Size, SpanLocate, TangentSlot, Tol, UnitVec3, Vec3,
+};
+
+use crate::curve_pair::{Hit, Meetings, Pose, Span, meet, pose};
+
+/// The poses, one body per scalar: `v` is a number that moves with the
+/// parameter at rate one (a constant at a scalar with no tangent).
+struct Lane<T> {
+    v: fn(f64) -> T,
+}
+
+type Side<T> = (Curve3<T>, (f64, f64));
+type Pair<T> = (Side<T>, Side<T>);
+
+impl<T: geom::StoresFoot> Lane<T> {
+    fn c(x: f64) -> T {
+        T::from_f64(x)
+    }
+    fn at(&self, x: T, y: T, z: T) -> Point3<T> {
+        Point3::new(x, y, z)
+    }
+    fn dir(x: f64, y: f64, z: f64) -> Vec3<T> {
+        Vec3::new(Self::c(x), Self::c(y), Self::c(z))
+    }
+    fn line(&self, o: Point3<T>, d: Vec3<T>) -> Curve3<T> {
+        Curve3::Line(geom::Line {
+            origin: o,
+            dir: UnitVec3::squared(d),
+        })
+    }
+    /// A circle in a plane of normal `z`, its angle from `+x`.
+    fn circle(&self, x: T, y: T, r: T) -> Curve3<T> {
+        Curve3::circle(
+            self.at(x, y, Self::c(0.0)),
+            Self::dir(0.0, 0.0, 1.0),
+            Size::fixture(r),
+            Self::dir(1.0, 0.0, 0.0),
+        )
+    }
+    /// The ellipse of half-axes 2 along `x` and 1, centred at `x`.
+    fn ellipse(&self, x: T) -> Curve3<T> {
+        let frame = Frame::new(
+            self.at(x, Self::c(0.0), Self::c(0.0)),
+            Self::dir(0.0, 0.0, 1.0),
+            Self::dir(1.0, 0.0, 0.0),
+        );
+        Curve3::Ellipse(geom::Ellipse::new(
+            frame,
+            Size::fixture(Self::c(2.0)),
+            Size::fixture(Self::c(1.0)),
+        ))
+    }
+    /// The parabola `y = (x − m)² + h` as a spline, its parameter
+    /// `(x − m + 1)/2`.
+    fn parabola(&self, m: T, h: T) -> Curve3<T> {
+        let one = Self::c(1.0);
+        let vector =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let knots = geom_core::spline::Knots::from(vector).fixture_at(Self::c);
+        let points = [
+            self.at(m - one, h + one, Self::c(0.0)),
+            self.at(m, h - one, Self::c(0.0)),
+            self.at(m + one, h + one, Self::c(0.0)),
+        ];
+        let net = geom::NurbsCurve3::new(knots, points.to_vec(), vec![one; 3]).unwrap();
+        Curve3::Nurbs(std::sync::Arc::new(net))
+    }
+
+    /// A circle of radius `r` rolling round the unit circle, inside or
+    /// outside, its contact at the angle `0.4 + p` of both.
+    fn rolling(&self, r: f64, outside: bool) -> Pair<T> {
+        let f = (self.v)(0.4);
+        let far = if outside { 1.0 + r } else { 1.0 - r };
+        // Outside, the rolling circle's own angle at the contact is a half
+        // turn on.
+        let own = if outside {
+            0.4 + core::f64::consts::PI
+        } else {
+            0.4
+        };
+        let still = self.circle(Self::c(0.0), Self::c(0.0), Self::c(1.0));
+        let rolls = self.circle(f.cos() * Self::c(far), f.sin() * Self::c(far), Self::c(r));
+        ((still, (-0.6, 1.4)), (rolls, (own - 1.0, own + 1.0)))
+    }
+    fn rolling_outside(&self) -> Pair<T> {
+        self.rolling(3.0, true)
+    }
+    fn rolling_inside(&self) -> Pair<T> {
+        self.rolling(0.5, false)
+    }
+    /// The unit circle, sliding along the line `y = 1`.
+    fn sliding(&self) -> Pair<T> {
+        let circle = self.circle((self.v)(0.0), Self::c(0.0), Self::c(1.0));
+        let o = self.at(Self::c(0.0), Self::c(1.0), Self::c(0.0));
+        let line = self.line(o, Self::dir(1.0, 0.0, 0.0));
+        ((circle, (0.6, 2.4)), (line, (-1.0, 1.0)))
+    }
+    /// The unit circle, and a tangent line that lifts off it.
+    fn parting(&self) -> Pair<T> {
+        let circle = self.circle(Self::c(0.0), Self::c(0.0), Self::c(1.0));
+        let o = self.at(Self::c(0.0), (self.v)(1.0), Self::c(0.0));
+        let line = self.line(o, Self::dir(1.0, 0.0, 0.0));
+        ((circle, (0.6, 2.4)), (line, (-1.0, 1.0)))
+    }
+    /// A circle of radius 1/2 rolling round the ellipse, its contact at the
+    /// ellipse's parameter `0.9 + p`.
+    fn rolling_on_an_ellipse(&self) -> Pair<T> {
+        let th = (self.v)(0.9);
+        let (px, py) = (th.cos() * Self::c(2.0), th.sin());
+        let n = Vec3::new(th.cos(), th.sin() * Self::c(2.0), Self::c(0.0)).normalize();
+        let half = Self::c(0.5);
+        let rolls = self.circle(px + n.x * half, py + n.y * half, half);
+        (
+            (self.ellipse(Self::c(0.0)), (0.2, 1.6)),
+            (rolls, (3.3, 5.3)),
+        )
+    }
+    /// The ellipse, and a circle about its centre that slides along `x`:
+    /// they cross.
+    fn crossing_ellipse(&self) -> Pair<T> {
+        let slides = self.circle((self.v)(0.0), Self::c(0.0), Self::c(1.5));
+        (
+            (self.ellipse(Self::c(0.0)), (0.1, 1.4)),
+            (slides, (0.1, 1.4)),
+        )
+    }
+    /// The ellipse, and a unit circle rolling inside it, its contact at the
+    /// ellipse's parameter `p`: it touches there and crosses the ellipse
+    /// twice more, at `x = 2/3`.
+    fn touch_beside_crossings(&self) -> Pair<T> {
+        let th = (self.v)(0.0);
+        let n = Vec3::new(th.cos(), th.sin() * Self::c(2.0), Self::c(0.0)).normalize();
+        let within = self.circle(th.cos() * Self::c(2.0) - n.x, th.sin() - n.y, Self::c(1.0));
+        (
+            (self.ellipse(Self::c(0.0)), (-1.9, 1.9)),
+            (within, (-2.6, 2.6)),
+        )
+    }
+    /// A circle standing at `(1 + p, p, 0)` on the unit circle's plane, and
+    /// the unit circle: the first touches the *plane* there, and crosses the
+    /// unit circle square on.
+    fn standing(&self) -> Pair<T> {
+        let flat = self.circle(Self::c(0.0), Self::c(0.0), Self::c(1.0));
+        let upright = Curve3::circle(
+            self.at((self.v)(1.0), (self.v)(0.0), Self::c(1.0)),
+            Self::dir(0.0, 1.0, 0.0),
+            Size::fixture(Self::c(1.0)),
+            Self::dir(0.0, 0.0, -1.0),
+        );
+        ((upright, (-0.7, 1.0)), (flat, (-1.0, 1.5)))
+    }
+    /// Two lines crossing at the origin, the second sliding along the
+    /// first.
+    fn lines(&self) -> Pair<T> {
+        let o = self.at(Self::c(0.0), Self::c(0.0), Self::c(0.0));
+        let moved = self.at((self.v)(0.0), Self::c(0.0), Self::c(0.0));
+        (
+            (self.line(o, Self::dir(1.0, 0.0, 0.0)), (-1.0, 1.0)),
+            (self.line(moved, Self::dir(1.0, 1.0, 0.0)), (-1.0, 1.0)),
+        )
+    }
+    /// The parabola, sliding along `x`, and the vertical line through its
+    /// lowest point, which it meets at its span's middle.
+    fn walked_middle(&self) -> Pair<T> {
+        let o = self.at(Self::c(0.0), Self::c(0.0), Self::c(0.0));
+        (
+            (self.parabola((self.v)(0.0), Self::c(0.0)), (0.0, 1.0)),
+            (self.line(o, Self::dir(0.0, 1.0, 0.0)), (-0.5, 0.7)),
+        )
+    }
+    /// The parabola, sliding, and the vertical line `x = 0.3`.
+    fn walked(&self) -> Pair<T> {
+        let o = self.at(Self::c(0.3), Self::c(0.0), Self::c(0.0));
+        (
+            (self.parabola((self.v)(0.0), Self::c(0.0)), (0.0, 1.0)),
+            (self.line(o, Self::dir(0.0, 1.0, 0.0)), (-0.5, 0.7)),
+        )
+    }
+}
+
+type Pick<T> = fn(&Lane<T>) -> Pair<T>;
+
+fn found<T: geom::StoresFoot>(v: fn(f64) -> T, pick: Pick<T>, swap: bool) -> Meetings<T> {
+    let (mut a, mut b) = pick(&Lane { v });
+    if swap {
+        core::mem::swap(&mut a, &mut b);
+    }
+    let over = |(lo, hi): (f64, f64)| (T::from_f64(lo), T::from_f64(hi));
+    let (a, b) = (Span::new(&a.0, over(a.1)), Span::new(&b.0, over(b.1)));
+    meet(&a, &b, Band::linear(Tol::witness()).unwrap()).unwrap()
+}
+
+/// One meeting inside both spans: each side's value and slope as a bracket.
+type Read = [(f64, (f64, f64)); 2];
+
+macro_rules! lane {
+    ($name:ident, $base:ty) => {
+        fn $name(pick: Pick<Dual<$base>>, plain: Pick<$base>) -> Vec<Read> {
+            let bracket = |x: $base| x.structure_bracket().unwrap_or((f64::NAN, f64::NAN));
+            let sides = |on_a: Hit<Dual<$base>>, on_b: Hit<Dual<$base>>| {
+                [on_a, on_b].map(|hit| {
+                    let Hit::On { t, .. } = hit else {
+                        panic!("inside both spans: {hit:?}")
+                    };
+                    let (lo, hi) = bracket(t.value);
+                    ((lo + hi) / 2.0, bracket(t.slot(TangentSlot(0)).unwrap()))
+                })
+            };
+            let base = |x: f64| <$base as Real>::from_f64(x);
+            let met = found(
+                |x| Dual::variable(<$base as Real>::from_f64(x)),
+                pick,
+                false,
+            );
+            let alone = found(base, plain, false);
+            let same = |x: $base, y: $base| {
+                let ((a, b), (c, d)) = (bracket(x), bracket(y));
+                a.to_bits() == c.to_bits() && b.to_bits() == d.to_bits()
+            };
+            assert_eq!(met.points.len(), alone.points.len(), "the base's answer");
+            for (m, n) in met.points.iter().zip(&alone.points) {
+                for (x, y) in [(m.on_a, n.on_a), (m.on_b, n.on_b)] {
+                    let (Hit::On { t, .. }, Hit::On { t: s, .. }) = (x, y) else {
+                        panic!("inside both spans: {x:?} {y:?}")
+                    };
+                    assert!(same(t.value, s), "the base's value: {t:?} {s:?}");
+                }
+                assert!(same(m.point.x.value, n.point.x) && same(m.point.y.value, n.point.y));
+            }
+            // Read with the operands exchanged, the slopes exchange too.
+            let turned = found(|x| Dual::variable(<$base as Real>::from_f64(x)), pick, true);
+            let mut out: Vec<Read> = met.points.iter().map(|m| sides(m.on_a, m.on_b)).collect();
+            let mut back: Vec<Read> = turned
+                .points
+                .iter()
+                .map(|m| sides(m.on_b, m.on_a))
+                .collect();
+            out.sort_by(|x, y| x[0].0.total_cmp(&y[0].0));
+            back.sort_by(|x, y| x[0].0.total_cmp(&y[0].0));
+            for (x, y) in out.iter().flatten().zip(back.iter().flatten()) {
+                let (near, real) = ((x.1.0 - y.1.0).abs() < 1e-5, x.1.0.is_finite());
+                assert!(near || !real, "operand order: {out:?} {back:?}");
+            }
+            out
+        }
+    };
+}
+lane!(at_f64, f64);
+lane!(at_interval, Interval);
+
+/// Both duals' readings of one pose.
+macro_rules! both {
+    ($pose:ident) => {
+        [
+            ("Dual<f64>", at_f64(Lane::$pose, Lane::$pose)),
+            ("Dual<Interval>", at_interval(Lane::$pose, Lane::$pose)),
+        ]
+    };
+}
+
+/// `read`'s slopes are `want`, one pair a meeting.
+fn slopes(read: [(&str, Vec<Read>); 2], want: &[[f64; 2]]) {
+    for (scalar, met) in read {
+        assert_eq!(met.len(), want.len(), "{scalar}: {met:?}");
+        for (m, want) in met.iter().zip(want) {
+            for ((_, (lo, hi)), want) in m.iter().zip(want) {
+                assert!(
+                    lo - 1e-6 <= *want && *want <= hi + 1e-6 && hi - lo < 1e-5,
+                    "{scalar}: {lo}..{hi}, not {want}, of {met:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **Two circles that touch, one rolling round the other**, outside and
+/// inside: the contact runs both at the parameter's own rate. Red where a
+/// contact is read by a crossing's equations.
+#[test]
+fn two_circles_rolling_contact() {
+    slopes(both!(rolling_outside), &[[1.0, 1.0]]);
+    slopes(both!(rolling_inside), &[[1.0, 1.0]]);
+}
+
+/// **A circle sliding along a line it touches**: the contact stays at the
+/// circle's top and runs along the line with it. Red as the row above.
+#[test]
+fn a_circle_sliding_on_a_line() {
+    slopes(both!(sliding), &[[0.0, 1.0]]);
+}
+
+/// **A touch that parts as the parameter moves has the tangent of the
+/// touch held** (module docs): nothing refuses, and the level, parallel
+/// place stays put. Red where a contact is asked whether it lasts, and
+/// where it is read by a crossing's equations.
+#[test]
+fn a_touch_that_parts_is_held() {
+    slopes(both!(parting), &[[0.0, 0.0]]);
+}
+
+/// **A circle rolling round an ellipse**, whose contact the subdivision
+/// places at a constant: on the ellipse at rate one, and on the circle at
+/// the normal's, `2/(cos² + 4 sin²)`. Red where a touch of the subdivision
+/// keeps the tangent of its own parameter.
+#[test]
+fn a_circle_rolling_on_an_ellipse() {
+    let (sin, cos) = 0.9_f64.sin_cos();
+    let turn = 2.0 / (cos * cos + 4.0 * sin * sin);
+    slopes(both!(rolling_on_an_ellipse), &[[1.0, turn]]);
+}
+
+/// **An ellipse and a circle that cross**: `θ′ = −2/(3 sin θ)` on the
+/// ellipse, with `cos²θ = 5/12`, and half that on the circle. Red where a
+/// crossing of the subdivision keeps the tangent of its own parameter.
+#[test]
+fn an_ellipse_and_a_circle_crossing() {
+    let slope = -2.0 / (3.0 * (7.0_f64 / 12.0).sqrt());
+    slopes(both!(crossing_ellipse), &[[slope, slope / 2.0]]);
+}
+
+/// **A touch beside two crossings, in one generic pose**: each meeting is
+/// read by what it is, the contact at rates `1` and `2` and the crossings
+/// at `−1` and `−2`. Red where the pose, and not the reading that found the
+/// candidate, says what it is.
+#[test]
+fn a_touch_beside_crossings_is_read_apart() {
+    let still = Lane { v: |x| x };
+    let (a, b) = still.touch_beside_crossings();
+    let (a, b) = (Span::new(&a.0, a.1), Span::new(&b.0, b.1));
+    let read = pose(&a, &b, Band::linear(Tol::witness()).unwrap()).unwrap();
+    assert!(matches!(read, Pose::Generic(_)), "the trap: {read:?}");
+    let want = [[-1.0, -2.0], [1.0, 2.0], [-1.0, -2.0]];
+    slopes(both!(touch_beside_crossings), &want);
+}
+
+/// **A circle that touches the other's plane where it crosses the other**
+/// is a crossing. The pose reads the pair by the steeper of the two
+/// heights, the flat circle's; the other reading, by the height's double
+/// root, is `pose::plane_touch_rows`'. Red where it is read as a contact.
+#[test]
+fn a_touch_of_the_plane_is_a_crossing_of_the_curve() {
+    slopes(both!(standing), &[[1.0, 1.0]]);
+}
+
+/// **Two lines crossing.** Red where a crossing's step is dropped.
+#[test]
+fn two_lines_crossing() {
+    slopes(both!(lines), &[[1.0, 0.0]]);
+}
+
+/// **A walked meeting, at its span's middle and off it**: the middle is
+/// the walk's own witness, a constant. Red where a walked meeting keeps the
+/// tangent of the parameter it was found at.
+#[test]
+fn a_walked_crossing() {
+    slopes(both!(walked_middle), &[[-0.5, 0.0]]);
+    slopes(both!(walked), &[[-0.5, -0.6]]);
+}
+
+/// The first meeting of a pose handed out again as `root` says, and the
+/// tangent of each side.
+macro_rules! as_root {
+    ($base:ty, $pose:ident, $root:expr) => {{
+        let lane = Lane {
+            v: |x| Dual::<$base>::variable(<$base as Real>::from_f64(x)),
+        };
+        let (a, b) = lane.$pose();
+        let over = |(lo, hi): (f64, f64)| (Real::from_f64(lo), Real::from_f64(hi));
+        let (a, b) = (Span::new(&a.0, over(a.1)), Span::new(&b.0, over(b.1)));
+        let band = Band::linear(Tol::witness()).unwrap();
+        let m = meet(&a, &b, band).unwrap().points[0];
+        let again = super::meeting((&a, &b), $root, (m.point, m.on_a, m.on_b), band);
+        [(m.on_a, again.on_a), (m.on_b, again.on_b)].map(|(was, is)| {
+            let (Hit::On { t, .. }, Hit::On { t: s, .. }) = (was, is) else {
+                panic!("inside both spans")
+            };
+            assert_eq!(
+                t.value.structure_bracket(),
+                s.value.structure_bracket(),
+                "the value stands"
+            );
+            let slope = s.slot(TangentSlot(0)).unwrap();
+            slope.structure_bracket().unwrap_or((f64::NAN, f64::NAN))
+        })
+    }};
+}
+
+/// **A pair no reading decided at an angle has a tangent only where the
+/// angle is proved**: two lines square enough are read as a crossing, and
+/// at a touch the tangent is not real, the value standing and nothing
+/// refusing. Red where the proof is not asked, which hands on a finite
+/// slope at `Dual<f64>` for a sine that is rounding.
+#[test]
+fn an_unread_pair_has_a_tangent_where_its_angle_is_proved() {
+    use crate::curve_pair::Root;
+    for [a, b] in [
+        as_root!(f64, lines, Root::Unread),
+        as_root!(Interval, lines, Root::Unread),
+    ] {
+        assert!(
+            (a.0 - 1.0).abs() < 1e-6 && (a.1 - 1.0).abs() < 1e-6,
+            "{a:?}"
+        );
+        assert!(b.0.abs() < 1e-6 && b.1.abs() < 1e-6, "{b:?}");
+    }
+    for read in [
+        as_root!(f64, rolling_outside, Root::Unread),
+        as_root!(Interval, rolling_outside, Root::Unread),
+    ] {
+        for (lo, hi) in read {
+            assert!(!lo.is_finite() && !hi.is_finite(), "not real: {lo}..{hi}");
+        }
+    }
+}
+
+/// **Beside a meeting at the other span's end the parameter is the foot**
+/// of that end, whatever the reading that found the pair: a segment ending
+/// on the unit circle at the angle `0.4 + p`. Red where such a pair is
+/// read as a crossing.
+#[test]
+fn a_parameter_beside_an_end_is_its_foot() {
+    use crate::curve_pair::{Root, SpanEnd};
+    macro_rules! at {
+        ($base:ty) => {{
+            let lane = Lane {
+                v: |x| Dual::<$base>::variable(<$base as Real>::from_f64(x)),
+            };
+            let c = |x: f64| Dual::<$base>::from_f64(x);
+            let f = (lane.v)(0.4);
+            let rim = lane.circle(c(0.0), c(0.0), c(1.0));
+            let o = lane.at(f.cos(), f.sin(), c(0.0));
+            let rod = lane.line(o, Lane::dir(1.0, 0.0, 0.0));
+            let (a, b) = (
+                Span::new(&rim, (c(-1.0), c(1.5))),
+                Span::new(&rod, (c(0.0), c(1.0))),
+            );
+            let band = Band::linear(Tol::witness()).unwrap();
+            let margin = {
+                let met = meet(&a, &b, band).unwrap();
+                let Hit::On { margin, .. } = met.points[0].on_a else {
+                    panic!("inside the rim")
+                };
+                margin
+            };
+            let (t, end) = (Dual::constant(f.value), Hit::End(SpanEnd::Start));
+            let m = super::meeting(
+                (&a, &b),
+                Root::Crossing,
+                (o, Hit::On { t, margin }, end),
+                band,
+            );
+            let Hit::On { t, .. } = m.on_a else {
+                panic!("the side stands")
+            };
+            t.slot(TangentSlot(0)).unwrap().structure_bracket().unwrap()
+        }};
+    }
+    for (lo, hi) in [at!(f64), at!(Interval)] {
+        assert!(
+            (lo - 1.0).abs() < 1e-6 && (hi - 1.0).abs() < 1e-6,
+            "{lo}..{hi}"
+        );
+    }
+}
