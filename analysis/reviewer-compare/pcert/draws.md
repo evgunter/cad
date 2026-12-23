@@ -26,6 +26,7 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 
 - Pair created 10:14:53Z (R1) and 10:14:55Z (R2), identical briefs, frozen head `d0b1c60587`. Implementation dispatched 05:00:51Z.
 - R2 report 10:39:47Z: APPROVE-WITH-FIXES, 1 / 3 / 4, ratings 3 / 3 / 3. Not adjudicated until R1 is in.
+- Implementation report 10:53:01Z; the PR was open at 10:13Z.
 - R1 report 10:52:15Z: NOT-MERGEABLE-AS-IS, 1 / 4 / 2, ratings 4 / 3 / 3. Kept rows: R1 `6f72d53b8` on `pcert/review-10026-a`, R2 `abaf83ed4` on `pcert/review-10026-b`.
 - Adjudicated union (unblinded) to the implementer's session at 10:54Z, before the blind coding returned. A span along a seam (R1 MAJOR, R2 MINOR): TAKEN. Missed readers (R2 MAJOR, R1 MINOR): TAKEN. Unpinned parts, the volume pad, the README citation, the wrap spellings: TAKEN. ARGUED DOWN: rows in the slow set, the `LazyCell` reading, the `InfSpeed` arm, the `Inventory` label, the re-exports' visibility.
 - Blind coding: byte 173, so A is R2 and B is R1. Reports in `PR-10026/`.
