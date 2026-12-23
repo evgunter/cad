@@ -29,9 +29,10 @@ is inferred from the PR, not traced.
 **The fix.** The row's `("shut", "apart")` arm expects an empty census, as
 `("open", "apart")` does, and its doc says that the shut door still
 leaves only undecided findings with the copies in one place (that arm
-runs before the red one and passes). Then read
+runs before the red one and passes).
 `the-census-between-carried-members-at-plain-interval-reads-undecided-for-copies-apart`
-again at plain `Interval`: its case may be decided too. Not measured.
+records the shut door's reading as undecided in both places, so it takes
+a dated line saying that apart is now decided.
 
 It is not part of
 `main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing`,
