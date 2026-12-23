@@ -603,3 +603,174 @@ fn the_advice_followed_for_ten_pairs() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// `rich` as written, its start fixed, and `poor` with a point per extra
+/// vertex, started where it joins the start of `rich`, wherever on its
+/// outline that is: the change as the refusal words it.
+fn started_at_the_others(poor: &[(f64, f64)], rich: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let (n, m) = (poor.len(), rich.len());
+    let mut best: Option<(f64, Vec<(f64, f64)>)> = None;
+    for shift in 0..n {
+        for mask in 0u32..(1 << m) {
+            if mask.count_ones() as usize != n {
+                continue;
+            }
+            let at: Vec<usize> = (0..m).filter(|k| mask >> k & 1 == 1).collect();
+            let mut out = vec![(0.0, 0.0); m];
+            for i in 0..n {
+                let (k, next) = (at[i], at[(i + 1) % n] + if i + 1 == n { m } else { 0 });
+                let (a, b) = (poor[(i + shift) % n], poor[(i + shift + 1) % n]);
+                for j in k..next {
+                    let t = (j - k) as f64 / (next - k) as f64;
+                    out[j % m] = (a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1));
+                }
+            }
+            let cost = out
+                .iter()
+                .zip(rich)
+                .map(|(&p, &q)| apart(p, q))
+                .fold(0.0, f64::max);
+            if best.as_ref().is_none_or(|(c, _)| cost < c - 1e-9) {
+                best = Some((cost, out));
+            }
+        }
+    }
+    best.unwrap().1
+}
+
+/// `p` drawn as rows, each point on a side by `continue_to`, the seam's
+/// too where the start is on one.
+fn drawn_from_anywhere(p: &[(f64, f64)]) -> Loop {
+    let n = p.len();
+    let (a, b, c) = (p[n - 1], p[0], p[1]);
+    let on_a_side = ((b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0)).abs() < 1e-9;
+    let LoopProgram::Chain(mut steps) = drawn(p, true) else {
+        unreachable!()
+    };
+    if on_a_side {
+        let last = steps.pop().unwrap();
+        steps.push(match last {
+            ProgramStep::ContinueTo(_) => ProgramStep::ContinueTo(ProgramTarget::StartArriving),
+            _ => ProgramStep::LineTo(ProgramTarget::StartArriving),
+        });
+    }
+    LoopProgram::Chain(steps)
+}
+
+/// Every pair of a circle, split circles, a rectangle and paths, as an
+/// outline and as a hole: the recourse names what the form takes, and
+/// following it builds with no strut past a quarter turn.
+#[test]
+fn delta_every_pair_of_forms_followed_as_worded() {
+    let corner = -PI * 0.75;
+    let square = regular(4, 2.0_f64.sqrt(), corner);
+    type Shape = (&'static str, Loop, usize, Vec<(f64, f64)>);
+    let mut shapes: Vec<Shape> = vec![
+        ("circle", circle(1.0), 2, regular(2, 1.0, 0.0)),
+        ("rect", rect(2.0), 4, square),
+    ];
+    for n in [3, 6] {
+        shapes.push((
+            "split",
+            split(1.0, n, 0.3),
+            n as usize,
+            regular(n, 1.0, 0.3),
+        ));
+    }
+    for (n, start) in [(3, -2.6), (5, 0.4), (8, 1.2)] {
+        let p = regular(n, 1.1, start);
+        shapes.push(("path", poly(&p), n as usize, p));
+    }
+    let mut wrong = Vec::new();
+    for (af, al, an, ap) in &shapes {
+        for (bf, bl, bn, bp) in &shapes {
+            if an == bn {
+                continue;
+            }
+            for hole in [false, true] {
+                let with = |l: Loop| {
+                    if hole { vec![rect(9.0), l] } else { vec![l] }
+                };
+                let text = untagged(&of(vec![with(al.clone()), with(bl.clone())]));
+                let asked = text.split_once("Recourse: ").map_or("", |t| t.1);
+                let whole = |s: &str| {
+                    if hole {
+                        format!("loop 1 of \"{s}\"")
+                    } else {
+                        format!("\"{s}\"")
+                    }
+                };
+                let first = ["write ", "split ", "draw ", "add "].iter().any(|v| {
+                    asked.starts_with(&format!("{v}{}", whole("A")))
+                        || asked.starts_with("add ")
+                            && asked.contains(&format!("to {} where the extra", whole("A")))
+                });
+                let (form, from, other, on) = if first {
+                    (*af, ap, bp, *bn)
+                } else {
+                    (*bf, bp, ap, *an)
+                };
+                let verb = asked.split(' ').next().unwrap();
+                let fits = matches!(
+                    (form, verb),
+                    ("circle", "write") | ("split", "split") | ("rect", "draw") | ("path", "add")
+                );
+                let (changed, stands) = if matches!(form, "circle" | "split") {
+                    let (on, start) = (on as u32, angle(other[0]));
+                    (split(1.0, on, start), regular(on, 1.0, start))
+                } else if from.len() > on {
+                    wrong.push(format!("{af}{an}/{bf}{bn}: asks the richer: {text}"));
+                    continue;
+                } else {
+                    let points = started_at_the_others(from, other);
+                    (drawn_from_anywhere(&points), points)
+                };
+                let turn = stands
+                    .iter()
+                    .zip(other)
+                    .map(|(&p, &q)| apart(p, q))
+                    .fold(0.0, f64::max);
+                let after = if first {
+                    vec![with(changed), with(bl.clone())]
+                } else {
+                    vec![with(al.clone()), with(changed)]
+                };
+                let built = of(after);
+                if !fits || built != "BUILDS" || turn > FRAC_PI_2 {
+                    wrong.push(format!(
+                        "{af}{an}/{bf}{bn} hole={hole}: {asked} => {built:.260}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+}
+
+/// **A circle first, with two later sections of different counts**: the
+/// recourse followed each time comes to an end. A split circle is asked
+/// to take each later count in turn. RED at 31fc3af2c6: 4 arcs, 6 arcs,
+/// 4 arcs.
+#[test]
+fn delta_a_first_circle_between_two_counts_is_not_sent_round() {
+    let hexagon = || poly(&regular(6, 1.0, 0.0));
+    let mut first = circle(1.0);
+    let mut asked = Vec::new();
+    for _ in 0..4 {
+        let text = untagged(&of(vec![vec![first], vec![rect(2.0)], vec![hexagon()]]));
+        let ask = text
+            .split_once("Recourse: ")
+            .map_or(text.clone(), |t| t.1.to_owned());
+        println!("{ask}");
+        let n = if ask.contains("\"A\" as a split circle of 4") || ask.contains("\"A\" into 4") {
+            4
+        } else if ask.contains("\"A\" as a split circle of 6") || ask.contains("\"A\" into 6") {
+            6
+        } else {
+            return;
+        };
+        assert!(!asked.contains(&n), "asked for {n} arcs twice: {asked:?}");
+        asked.push(n);
+        first = split(1.0, n, -PI * 0.75);
+    }
+}
