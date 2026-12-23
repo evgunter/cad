@@ -218,10 +218,10 @@ impl Step {
 }
 
 /// **Why the door refuses a `SetBundle`** (`DocSession::bundle_door`):
-/// the three refusals its judgement answers, each a [`Refusal`] arm's
+/// the refusals its judgement answers, each a [`Refusal`] arm's
 /// payload. Kept beside the judgement, and owned again as that arm
 /// wherever it is said or an op lands with it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum BundleRefusal {
     /// [`Refusal::BundleStale`].
     Stale {
@@ -235,6 +235,9 @@ pub enum BundleRefusal {
         /// The fault the placement would evaluate to.
         fault: Option<Box<pncad::document::MateFault>>,
     },
+    /// [`Refusal::Workspace`]: the document the bundle makes is one the
+    /// history does not hold.
+    Unsaved(std::sync::Arc<WorkspaceError>),
 }
 
 impl From<BundleRefusal> for Refusal {
@@ -243,6 +246,7 @@ impl From<BundleRefusal> for Refusal {
             BundleRefusal::Stale { node } => Self::BundleStale { node },
             BundleRefusal::Edit(error) => Self::Edit(error),
             BundleRefusal::Fails { fault } => Self::PlacementFails { fault },
+            BundleRefusal::Unsaved(error) => Self::Workspace(error),
         }
     }
 }

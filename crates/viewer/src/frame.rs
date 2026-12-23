@@ -852,6 +852,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::CancelFreeMove
         | SessionOp::AddMate { .. }
         | SessionOp::SetBundle { .. }
+        | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::NewDocument { .. }
         | SessionOp::AddProfile { .. }
         | SessionOp::AddDatum { .. }
@@ -2428,7 +2429,9 @@ pub fn tool_notice(
             | PlacementEvent::NotPlaceable { .. }
             | PlacementEvent::ChangeDropped { .. },
         ) => Retold::Never,
-        ToolNotice::Place(PlacementEvent::NotADatum { .. }) => Retold::Again,
+        ToolNotice::Place(
+            PlacementEvent::NotADatum { .. } | PlacementEvent::MovesWithTheCopy { .. },
+        ) => Retold::Again,
         // A pick answers: the same picks say it again.
         ToolNotice::OnFace(crate::onface::OnFaceEvent::DatumOver(_)) => Retold::Again,
         ToolNotice::OnFace(crate::onface::OnFaceEvent::DatumGone(_)) => Retold::Never,

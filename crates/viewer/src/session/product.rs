@@ -36,6 +36,72 @@ pub(super) struct Staged {
     seed: Option<crate::evalseam::Seed>,
 }
 
+/// **The failures a person sees in a document and its run**: each node's
+/// own, the product's, and the bodies nothing uses. Every act tried before
+/// it is offered is judged by this one list ([`Bench::leaves_clear`],
+/// [`DocSession::raised`]).
+pub(super) struct Faults {
+    nodes: BTreeSet<RecipeNodeId>,
+    product: Option<ProductErrorKind>,
+    unused: BTreeSet<RecipeNodeId>,
+}
+
+impl Faults {
+    /// Those of a scratch document `ev` answers, its product gathered to
+    /// ask.
+    pub(super) fn of(doc: &Doc<ProfileProgram>, ev: &Evaluation<f64>, tol: Tol) -> Self {
+        // standing-read: admitted — a scratch run's product, asked for its kind of refusal
+        // alone and drawn nowhere.
+        let product = product_recorded(doc, ev, tol).err().map(|e| e.kind());
+        Self::landed(doc, ev, product)
+    }
+
+    /// Those of a landed document, `product` being how its gather failed.
+    pub(super) fn landed(
+        doc: &Doc<ProfileProgram>,
+        ev: &Evaluation<f64>,
+        product: Option<ProductErrorKind>,
+    ) -> Self {
+        Self {
+            nodes: doc
+                .ids()
+                .into_iter()
+                // failure-read: admitted — asks only which nodes of a run fail of themselves,
+                // and says none of their failures.
+                .filter(|&id| crate::tree::own_error(id, ev).is_some())
+                .collect(),
+            product,
+            unused: doc
+                .unused()
+                .operations
+                .into_iter()
+                // An emptied space a person made draws nothing.
+                .filter(|&id| world::body_read(doc, id, Some(0)).is_some())
+                .collect(),
+        }
+    }
+
+    /// Whether the product fails on a node it reads.
+    fn product_reads_a_failure(&self) -> bool {
+        matches!(
+            self.product,
+            Some(ProductErrorKind::ReadFailed | ProductErrorKind::ReadPoisoned)
+        )
+    }
+
+    /// The failures here that `was` does not have. A product that failed
+    /// before and now reads a node that fails raises none: that node's
+    /// failure is the one.
+    pub(super) fn raised_since(&self, was: &Self) -> crate::placement::Raised {
+        let explained = was.product.is_some() && self.product_reads_a_failure();
+        crate::placement::Raised {
+            nodes: self.nodes.difference(&was.nodes).copied().collect(),
+            product: self.product.is_some() && self.product != was.product && !explained,
+            unused: self.unused.difference(&was.unused).copied().collect(),
+        }
+    }
+}
+
 /// **Which branch of the product door a body takes**
 /// (`crates/viewer/README.md`, *A body reaches the product through one
 /// door*).
@@ -580,63 +646,32 @@ impl Bench {
     /// the two compared: each node's own, the product's, and the bodies
     /// nothing uses.
     fn leaves_clear(&self, answers: Answers, op: &SessionOp, press: Press<'_>) -> bool {
-        let (Some(ran), Ok(Some(staged))) = (&self.evaluation, self.recordable(op, press)) else {
+        let (Some(ran), Ok(Some(staged))) = (&self.evaluation, self.staged(op, press)) else {
             return false;
         };
         let doc = &staged.recorded.doc;
-        let after: Evaluation<f64> =
-            pncad::document::evaluate(doc, Some(ran), press.cancel, &self.options, self.tol);
-        let failed = |doc: &Doc<ProfileProgram>, ev: &Evaluation<f64>| -> BTreeSet<RecipeNodeId> {
-            doc.ids()
-                .into_iter()
-                // failure-read: admitted — asks only which nodes of a scratch run failed, and
-                // says none of them.
-                .filter(|&id| crate::tree::own_error(id, ev).is_some())
-                .collect()
-        };
-        let (was, now) = (failed(&self.doc, ran), failed(doc, &after));
-        if !now.is_subset(&was) {
+        let judged = (&self.options, press.cancel);
+        let Ok(after) = super::run_as_committed(doc, Some(ran), judged, self.tol) else {
             return false;
-        }
-        let unused = |doc: &Doc<ProfileProgram>| -> BTreeSet<RecipeNodeId> {
-            doc.unused()
-                .operations
-                .into_iter()
-                // An emptied space a person made draws nothing.
-                .filter(|&id| world::body_read(doc, id, Some(0)).is_some())
-                .collect()
         };
-        let idle = unused(doc);
-        if !idle.is_subset(&unused(&self.doc)) {
-            return false;
-        }
-        // The product makes a body, or fails on a node that had failed:
-        // that node's own failure is what is left to answer.
-        // standing-read: admitted — a scratch run's product, asked for its kind of refusal
-        // alone and drawn nowhere.
-        let gather = product_recorded(doc, &after, self.tol)
-            .err()
-            .map(|e| e.kind());
-        let before = self.gather;
-        let reads_a_failure = matches!(
-            gather,
-            Some(ProductErrorKind::ReadFailed | ProductErrorKind::ReadPoisoned)
-        );
-        let gathers = match answers {
+        let was = Faults::landed(&self.doc, ran, self.gather);
+        let now = Faults::of(doc, &after, self.tol);
+        let raised = now.raised_since(&was);
+        match answers {
+            Answers::Node(node) => raised.is_empty() && !now.nodes.contains(&node),
+            Answers::Unused(node) => raised.is_empty() && !now.unused.contains(&node),
+            Answers::Probe => raised.is_empty(),
+            // The product makes a body, or fails on a node that had
+            // failed: that node's own failure is what is left to answer.
             Answers::Product => {
-                let own = world::products_own_list(doc).is_some_and(|list| now.contains(&list));
-                gather.is_none() || (reads_a_failure && world::strays(doc).is_empty() && !own)
+                let own =
+                    world::products_own_list(doc).is_some_and(|list| now.nodes.contains(&list));
+                raised.nodes.is_empty()
+                    && raised.unused.is_empty()
+                    && (now.product.is_none()
+                        || (now.product_reads_a_failure() && world::strays(doc).is_empty() && !own))
             }
-            Answers::Node(_) | Answers::Unused(_) | Answers::Probe => {
-                gather.is_none() || gather == before || (before.is_some() && reads_a_failure)
-            }
-        };
-        let answered = match answers {
-            Answers::Node(node) => !now.contains(&node),
-            Answers::Unused(node) => !idle.contains(&node),
-            Answers::Product | Answers::Probe => true,
-        };
-        gathers && answered
+        }
     }
 
     /// Why `placement`'s copy has no space of its own to go to, and the
@@ -961,7 +996,7 @@ impl DocSession {
     /// while this moment's is not in: nothing is asked while the run is
     /// not the committed document's, a gesture's preview included, and
     /// else `question` is, `selected` where the pane's subject asks.
-    fn tried<K: PartialEq + Clone, V: Clone>(
+    fn trial_of<K: PartialEq + Clone, V: Clone>(
         &self,
         memo: &RunMemo<K, V>,
         key: &K,
@@ -1005,7 +1040,7 @@ impl DocSession {
                 waits: None,
             };
         }
-        let Settled { answer, waits } = self.tried(
+        let Settled { answer, waits } = self.trial_of(
             &self.product_acts,
             &asked,
             || Question::Door(asked),
@@ -1062,7 +1097,7 @@ impl DocSession {
     fn found(&self, op: &SessionOp, answers: Option<Answers>) -> Found {
         let asked = (Box::new(op.clone()), answers);
         let question = || Question::Act(asked.clone());
-        match self.tried(&self.asked, &asked, question, false) {
+        match self.trial_of(&self.asked, &asked, question, false) {
             Settled {
                 answer: Some(false),
                 ..
@@ -1077,7 +1112,7 @@ impl DocSession {
     /// failure.
     pub fn own_space_held(&self, placement: RecipeNodeId) -> Settled<Option<&'static str>> {
         let question = || Question::OwnSpace(placement);
-        let Settled { answer, waits } = self.tried(&self.own_spaces, &placement, question, true);
+        let Settled { answer, waits } = self.trial_of(&self.own_spaces, &placement, question, true);
         Settled {
             answer: answer.flatten(),
             waits,
@@ -1108,7 +1143,7 @@ impl Current<'_> {
     pub(crate) fn into_world_label(self) -> Option<Result<String, String>> {
         let memo = &self.session.into_world;
         self.session
-            .tried(memo, &(), || Question::IntoWorld, false)
+            .trial_of(memo, &(), || Question::IntoWorld, false)
             .answer
     }
 }

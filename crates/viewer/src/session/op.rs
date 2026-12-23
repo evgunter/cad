@@ -504,19 +504,20 @@ pub enum SessionOp {
         /// On, or off.
         on: bool,
     },
-    /// **Stand the picture before `node`, or again at the document's
-    /// end** (`None`): a DISPLAY operation as [`SessionOp::SetBodyOn`]
+    /// **Stand the picture before each of `nodes`, or again at the
+    /// document's end** (none): a DISPLAY operation as [`SessionOp::SetBodyOn`]
     /// is ([`crate::display::DisplayState::set_before`]). The picture
     /// drawn and picked is then the one the document drew before
-    /// `node` ([`crate::world::Picture::before`]): what `node` and its
+    /// them ([`crate::world::Picture::before`]): what they and their
     /// readers took over shown, their own drawings hidden. The re-pick
-    /// tool stands it so while it is open on one of `node`'s reads, so
-    /// a pick names what stands upstream of `node`
-    /// ([`crate::combine::RepickTool`]). Refused for a node the
-    /// document does not hold.
+    /// tool stands it so while it is open on one of a node's reads, so
+    /// a pick names what stands upstream of the node
+    /// ([`crate::combine::RepickTool`]), and the placement editor before
+    /// the groups that hide its copy ([`crate::tools::Tools::standing`]).
+    /// Refused for a node the document does not hold.
     ShowBefore {
-        /// The node, or `None` for the document's end.
-        node: Option<RecipeNodeId>,
+        /// The nodes; none for the document's end.
+        nodes: std::collections::BTreeSet<RecipeNodeId>,
     },
     /// Hide or show a space, every body drawn in it: a DISPLAY operation
     /// as [`SessionOp::SetBodyOn`] is
@@ -652,6 +653,33 @@ pub enum SessionOp {
         /// authored.
         base: PlacementBase,
         /// The space the copy is placed into.
+        target: PlaceTarget,
+        /// The bundle, as authored, in order.
+        constraints: Vec<pncad::document::Constraint<Formula>>,
+    },
+    /// **A body placed where the placement editor's draft needs it, and
+    /// the draft written onto that copy**: one placement of `body` into
+    /// `into` by the identity bundle, then `placement`'s target and bundle
+    /// as [`Self::SetBundle`] writes them, a mate of it reading `copy`.
+    /// Nothing else is written: what reads `body` reads it still, the
+    /// product among them. One history state, one undo. `copy` is the id
+    /// the document mints for the placement, which the same edits of the
+    /// same document mint every time; where it would mint another, the
+    /// document has moved, refused [`Refusal::BundleStale`]. Otherwise
+    /// refused as [`Self::SetBundle`] is.
+    PlaceAndSetBundle {
+        /// The body, as a seat reads it.
+        body: Operand,
+        /// The space it is placed into.
+        into: VarId,
+        /// The placement this makes of it.
+        copy: RecipeNodeId,
+        /// The placement the draft is of.
+        placement: RecipeNodeId,
+        /// The target and the bundle the draft was loaded from, as
+        /// authored.
+        base: PlacementBase,
+        /// The space `placement`'s copy is placed into.
         target: PlaceTarget,
         /// The bundle, as authored, in order.
         constraints: Vec<pncad::document::Constraint<Formula>>,
@@ -1641,6 +1669,9 @@ impl SessionOp {
             // A mate is a constraint in a placement's bundle, no node.
             Self::AddMate { .. }
             | Self::SetBundle { .. }
+            // A change of one placement's bundle: the copy it places for it
+            // is no node a gesture names or labels.
+            | Self::PlaceAndSetBundle { .. }
             | Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -1767,6 +1798,7 @@ impl SessionOp {
             | Self::SetSpaceHidden { .. }
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::NewDocument { .. }
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
@@ -2019,6 +2051,7 @@ impl SessionOp {
             | Self::NewDocument { .. }
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
@@ -2173,6 +2206,7 @@ impl SessionOp {
             | Self::Redo
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
@@ -2290,6 +2324,7 @@ impl SessionOp {
             | Self::Redo
             | Self::AddMate { .. }
             | Self::SetBundle { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
