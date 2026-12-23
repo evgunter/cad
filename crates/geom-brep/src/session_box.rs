@@ -34,12 +34,21 @@ pub const SESSION_BOX_POINT: &str = "session_box_point";
 /// reaches along an axis.
 pub const SESSION_BOX_STORED_REACH: &str = "session_box_stored_reach";
 
-/// The stored extent's recourse: a limit of the kernel at this
-/// tolerance (DESIGN `[tolerance.recourse]`), so the geometry moves; a
-/// looser tolerance is named only as the last resort.
+/// The stored extent's recourse where the point keeps radii about it: a
+/// limit of the kernel at this tolerance (DESIGN `[tolerance.recourse]`),
+/// so the geometry moves; a looser tolerance is named only as the last
+/// resort.
 pub const STORED_REACH_RECOURSE: &str = concat!(
     "Recourse: draw the piece nearer the origin, with shorter radii; or loosen the \
      tolerance, ",
+    geom_core::kernel_limit_last_resort!()
+);
+
+/// [`STORED_REACH_RECOURSE`] where the point keeps no radii, so there are
+/// none to shorten: a plane's or a line's origin, an arc-held ellipse's
+/// anchor, a spiric's plane.
+pub const STORED_POINT_RECOURSE: &str = concat!(
+    "Recourse: draw the piece nearer the origin; or loosen the tolerance, ",
     geom_core::kernel_limit_last_resort!()
 );
 
@@ -141,16 +150,34 @@ pub struct PastReach {
     pub admitted_from: f64,
 }
 
+impl PastReach {
+    /// **What to do about it**, by the point refused: radii are named only
+    /// where the point keeps some.
+    #[must_use]
+    pub const fn recourse(&self) -> &'static str {
+        use geom::StoredPoint::{Anchor, AxisPoint, Centre, LineOrigin, PlaneOrigin, SpiricPlane};
+        match self.what {
+            Centre | AxisPoint => STORED_REACH_RECOURSE,
+            PlaneOrigin | LineOrigin | Anchor | SpiricPlane => STORED_POINT_RECOURSE,
+        }
+    }
+}
+
 impl core::fmt::Display for PastReach {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        use geom_core::ErrorTextReading;
+        write!(f, "its carrier stores {} reaching ", self.what)?;
+        // One number format for the sentence: the overshoot as the bound.
+        match self.margin.diagnostic_f64_for_error_text() {
+            ErrorTextReading::Value(m) => write!(f, "{:.4e}", -m)?,
+            ErrorTextReading::Enclosure { lo, hi } => write!(f, "[{:.4e}, {:.4e}]", -hi, -lo)?,
+            ErrorTextReading::Invalid => write!(f, "{}", self.margin.readable_below_zero())?,
+        }
         write!(
             f,
-            "its carrier stores {} reaching {} m past the {:.4e} m the kernel reads at this \
-             tolerance, a limit of the kernel; eps = {:.2e} would read it",
-            self.what,
-            self.margin.readable_below_zero(),
-            self.bound,
-            self.admitted_from
+            " m past the {:.4e} m the kernel reads at this tolerance, a limit of the kernel; \
+             eps = {:.2e} would read it",
+            self.bound, self.admitted_from
         )
     }
 }
@@ -180,11 +207,7 @@ fn admitting(margin: MarginDiag, bound: f64, k: f64) -> f64 {
 /// [`geom::StoredExtent`], so this is the predicate's one home: a carrier
 /// held about a point of the piece it serves lists only that point, and
 /// a cone's apex is not asked (`geom::cover::stored`). An extent in the
-/// band of the bound is within it. An extent that is no finite number is
-/// left to the checks that name it: tier 3's check 1 refuses a poisoned
-/// datum (`ValidationError::PoisonedSurfaceDatum`), and the box's cover
-/// refuses a carrier it cannot read (`geom::cover::Unknown::NonFinite`).
-/// A finite extent the door cannot show within the bound, at `Interval`
+/// band of the bound is within it. A finite extent the door cannot show within the bound, at `Interval`
 /// one whose enclosure straddles the band's edge, is refused as past it.
 pub fn stored_past_reach<T: Decide>(
     extent: geom::StoredExtent<T>,
@@ -200,6 +223,10 @@ pub fn stored_past_reach<T: Decide>(
     extent
         .iter()
         .map(|stored| (stored.what, stored.reach()))
+        // An extent that is no finite number is left to the checks that
+        // name it: tier 3's check 1 refuses a poisoned datum
+        // (`ValidationError::PoisonedSurfaceDatum`), and the box's cover a
+        // carrier it cannot read (`geom::cover::Unknown::NonFinite`).
         .filter(|&(_, reach)| geom_core::is_finite_length(reach))
         .find_map(|(what, reach)| {
             // The bound is a bound to decide against: it enters as the
@@ -213,9 +240,10 @@ pub fn stored_past_reach<T: Decide>(
 }
 
 /// **Whether the door admits one stored point with the radii it keeps
-/// about it**: [`stored_past_reach`] asked of that extent alone. The
-/// admission floor's family rows draw their stored points by it, so a
-/// door that admits more widens their draws
+/// about it**: [`stored_past_reach`] asked of that extent alone, the kind
+/// of point left out because no admission reads it (it names a refusal,
+/// and this answers none). The admission floor's family rows draw their
+/// stored points by it, so a door that admits more widens their draws
 /// (`test_utils::admission::Admits`).
 #[must_use]
 pub fn admits_stored<T: Decide>(point: Point3<T>, radii: T, band: Band) -> bool {
@@ -558,8 +586,9 @@ mod tests {
     /// the radii are each kind's own (a cylinder's, a torus's major and
     /// minor summed, a spindle's, an ellipse's larger semi-axis, a
     /// spiric's torus's), and a spiric's plane is asked at its stand-off.
-    /// *Breaks if* a kind's point or one of its radii goes unread (the
-    /// refusal is gone, or names another point), if the radii are read
+    /// A line's origin is stood farthest out along each axis in turn, either
+    /// way. *Breaks if* a coordinate goes unread, if a kind's point or one
+    /// of its radii does (the refusal is gone, or names another point), if the radii are read
     /// along the diagonal or one at a time rather than summed along an
     /// axis, or if the door's bound is not the scaled box's by 1% or more.
     #[test]
@@ -574,7 +603,41 @@ mod tests {
             geom::StoredPoint,
             Box<dyn Fn(f64) -> geom::StoredExtent<f64>>,
         );
+        let line_from = |p: fn(f64) -> Point3<f64>| {
+            Box::new(move |d| {
+                Curve3::Line(geom::Line {
+                    origin: p(d),
+                    dir: geom_core::UnitVec3::exact_x(),
+                })
+                .stored_extent()
+            })
+        };
         let kinds: Vec<Kind> = vec![
+            (
+                "line origin farthest along -x",
+                LineOrigin,
+                line_from(|d| Point3::new(-d, 0.25 * d, 0.5 * d)),
+            ),
+            (
+                "line origin farthest along y",
+                LineOrigin,
+                line_from(|d| Point3::new(0.25 * d, d, -0.5 * d)),
+            ),
+            (
+                "line origin farthest along -y",
+                LineOrigin,
+                line_from(|d| Point3::new(0.5 * d, -d, 0.25 * d)),
+            ),
+            (
+                "line origin farthest along z",
+                LineOrigin,
+                line_from(|d| Point3::new(-0.5 * d, 0.25 * d, d)),
+            ),
+            (
+                "line origin farthest along -z",
+                LineOrigin,
+                line_from(|d| Point3::new(0.25 * d, -0.5 * d, -d)),
+            ),
             (
                 "plane origin",
                 PlaneOrigin,
@@ -695,6 +758,33 @@ mod tests {
                 "{what} reaching 1% inside the bound ({near:e} m) is read"
             );
         }
+    }
+
+    /// **The recourse follows the point refused**: radii to shorten are
+    /// named for a point that keeps some, and not for a plane's or a line's
+    /// origin; the overshoot and the bound print in one format. *Breaks
+    /// if* one recourse serves every kind.
+    #[test]
+    fn the_recourse_names_radii_only_where_the_point_keeps_some() {
+        let far = out(2.0 * bound());
+        let refused = |e| stored_past_reach(e, band()).unwrap();
+        let line = refused(
+            Curve3::Line(geom::Line {
+                origin: far,
+                dir: geom_core::UnitVec3::exact_x(),
+            })
+            .stored_extent(),
+        );
+        let circle =
+            refused(Curve3::Circle(geom::Circle::new(frame(far), size(1.0))).stored_extent());
+        assert!(!line.recourse().contains("radii"), "{}", line.recourse());
+        assert!(circle.recourse().contains("shorter radii"));
+        for r in [line, circle] {
+            assert!(r.recourse().contains("last resort"), "{}", r.recourse());
+        }
+        let said = line.to_string();
+        let number = format!("{:.4e}", bound());
+        assert_eq!(said.matches(&number).count(), 2, "{number} twice: {said}");
     }
 
     /// **A cone's apex is not asked** (the geom-core README, "Stored

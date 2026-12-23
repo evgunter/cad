@@ -37,12 +37,12 @@ use topo::{AtRestBody, BooleanError, BooleanResult};
 #[allow(clippy::approx_constant)]
 const FILED_TURN: f64 = 1.5707963;
 
-/// **The unions' guards**, `(ε, half-width)`: four times the widest
+/// **The unions' guards**, `(ε row, half-width)`: four times the widest
 /// volume half-width either order measured at each ε, at either turn
-/// (`3.2e-7`, `3.5e-10`, and `3.3e-12` at the microradian turn alone).
+/// (`3.2e-7`, `3.5e-10`, and at the least ε `2.8e-12`, at the microradian turn alone).
 /// A regression guard, not a soundness claim: the resolution's ceiling
 /// is hundreds of times wider or more.
-const GUARDS: &[(f64, f64)] = &[(1e-6, 1.3e-6), (1e-9, 1.5e-9), (1e-12, 1.4e-11)];
+const GUARDS: &[(&str, f64)] = &[("1e-6", 1.3e-6), ("1e-9", 1.5e-9), ("least", 1.1e-11)];
 
 /// The two drums, B turned `turn` about `x` and moved, with the closed
 /// form of their union and the drums' surface area.

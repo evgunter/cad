@@ -8,7 +8,7 @@
 //! the general lane's) on its rational chart and its volume is the trimmed
 //! quadrature lane's rational arm. The closed form is the column under the sphere,
 //! `V = ∫∫_disc (2 − √(R² − |p|²)) dA`, measured at the run's pinned
-//! resolution at ε 1e-6 and 1e-9. At 1e-12 the cut stops at its result's
+//! resolution at ε 1e-6 and 1e-9. At the least ε the cut stops at its result's
 //! volume ([`SPAN_LIMIT`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -24,7 +24,7 @@ use topo::{Body, BooleanError, BooleanResult, Stop};
 const R: f64 = 1.5;
 
 /// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`), where
-/// the cut's volume stops at ε 1e-12: the image of the sphere's section on
+/// the cut's volume stops at the least ε: the image of the sphere's section on
 /// a wall holds more knot spans than the lane measures a face under
 /// (`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`).
 const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
@@ -68,7 +68,7 @@ fn a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form() {
         assert!(
             matches!(&cut, Err(BooleanError::ResultInvalid { findings })
                 if format!("{findings:?}").contains(SPAN_LIMIT)),
-            "at ε = 1e-12 the cut stops at its result's volume, on its section's image: {:?}",
+            "at the least ε the cut stops at its result's volume, on its section's image: {:?}",
             cut.map(|_| ())
         );
         return;

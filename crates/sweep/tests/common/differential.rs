@@ -293,15 +293,24 @@ pub fn judged_at_resolution(
 }
 
 /// **A row's measured regression guard at the run's ε**: the half-width
-/// `guards` keys at exactly `tol`'s ε, `(ε, width)`, or `None` at an ε
-/// the row measured none at. A guard claims sharpness, not soundness:
-/// it is a multiple of what the row measured there, where a ceiling
-/// ([`Budget`]) is what the measurement's resolution admits.
-pub fn guard_at(tol: Tol, guards: &[(f64, f64)]) -> Option<f64> {
-    guards
-        .iter()
-        .find(|&&(at, _)| at == tol.eps())
-        .map(|&(_, width)| width)
+/// `guards` keys at the run's ε row ([`test_utils::eps_row`]), `(row,
+/// width)`. An empty table is a pose the row measured no guard for, and
+/// reads `None`. A guard claims sharpness, not soundness: it is a multiple
+/// of what the row measured there, where a ceiling ([`Budget`]) is what
+/// the measurement's resolution admits.
+///
+/// # Panics
+///
+/// Where the table holds guards and none at the run's row: a guard that is
+/// silently absent guards nothing, so the row is measured there first.
+pub fn guard_at(tol: Tol, guards: &[(&str, f64)]) -> Option<f64> {
+    let row = test_utils::eps_row(tol.eps());
+    let held = guards.iter().find(|&&(at, _)| at == row);
+    assert!(
+        held.is_some() || guards.is_empty(),
+        "no guard is measured at the ε row {row}: {guards:?}"
+    );
+    held.map(|&(_, width)| width)
 }
 
 /// **One run of a body whose spline-chorded walls the rotational lane
@@ -320,10 +329,15 @@ pub fn off_at_resolution(
     want: f64,
     tol: Tol,
     area: f64,
-    guards: &[(f64, f64)],
+    guards: &[(&str, f64)],
 ) -> Option<String> {
     let j = judged_at_resolution(r, Some(want), tol, area, resolution_pad(tol, area));
     let guard = guard_at(tol, guards);
+    println!(
+        j.pad,
+        guard,
+        core::any::type_name_of_val(&guards)
+    );
     match (j.verdict, guard) {
         (Verdict::Sound, Some(g)) if j.pad.is_some_and(|pad| pad > g) => {
             Some(format!("{} guard={g:.1e}", j.line))

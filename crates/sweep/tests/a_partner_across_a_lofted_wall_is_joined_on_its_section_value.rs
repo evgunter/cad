@@ -55,7 +55,7 @@ fn builds_or_stops_past_the_join(
 }
 
 /// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`), where
-/// a result's volume stops at `ε = 1e-12` on a carried arc's image.
+/// a result's volume stops at the least ε on a carried arc's image.
 const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
 
 /// The balls' radius.
@@ -144,7 +144,7 @@ fn ball_row_guard(what: &str, eps: f64) -> Option<f64> {
 /// lane does not integrate
 /// (`work/quad/a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane.md`).
 ///
-/// At `ε = 1e-12` the chord certifies, and the unions and the prism less
+/// At the least ε the chord certifies, and the unions and the prism less
 /// the ball stop at their own volume instead, by name: the carried arc's
 /// image holds more knot spans than the trimmed quadrature lane measures a
 /// face under ([`SPAN_LIMIT`]). The other two stop at the wall's two-edge
@@ -205,7 +205,7 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
                 assert!(
                     matches!(&refusal, BooleanError::ResultInvalid { findings }
                         if format!("{findings:?}").contains(SPAN_LIMIT)),
-                    "{what}: at ε = 1e-12 the run stops at its result's volume, on its arc's \
+                    "{what}: at the least ε the run stops at its result's volume, on its arc's \
                      image: {refusal:?}"
                 );
                 continue;
@@ -275,7 +275,7 @@ fn two_edge_spline_trim(e: &BooleanError) -> bool {
 /// about a rung apart. What the row holds is where each run stops, in
 /// union, subtract and swapped union: past the carry, the join and the
 /// inside/outside test, built, or stopped at the result's checks
-/// (`builds_or_stops_past_the_join`). At `ε = 1e-12` each stops at its
+/// (`builds_or_stops_past_the_join`). At the least ε each stops at its
 /// result's volume, by name: the carried arc's image holds more knot
 /// spans than the trimmed quadrature lane measures a face under. That each arc's
 /// sites are read in its own cells is `geom-brep`'s to show
@@ -308,7 +308,7 @@ fn a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join()
             assert!(
                 matches!(&run, Err(BooleanError::ResultInvalid { findings })
                     if format!("{findings:?}").contains(SPAN_LIMIT)),
-                "{what}: at ε = 1e-12 the run stops at its result's volume, on its arc's \
+                "{what}: at the least ε the run stops at its result's volume, on its arc's \
                  image: {:?}",
                 run.map(|_| ())
             );

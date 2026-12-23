@@ -2,15 +2,22 @@
 """The stored-extent door's mutants: apply each, run the door's rows at default and least eps, revert.
 
 Name prefixes as arguments pick mutants. `WITH_SWEEP=1` adds sweep's rows, whose test binary relinks in
-minutes: run it on what survives without."""
+minutes: run it on what survives without. The tree is the one this file stands in; `MUTANTS_OUT` names where
+the logs go (a new temporary directory otherwise), and cargo's own variables (`CARGO_TARGET_DIR`,
+`CARGO_BUILD_JOBS`) are read as cargo reads them.
+`MUTANTS_PACKAGES` narrows the crates built and run to those a mutant's row is in."""
 
 import subprocess
 import os
 import sys
 import json
+import tempfile
 
-ROOT = "/home/user/cad"
-OUT = os.path.expanduser("~/.local/share/cad-work/admission-floor/mut4")
+ROOT = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+)
+OUT = os.environ.get("MUTANTS_OUT") or tempfile.mkdtemp(prefix="mutants-")
+os.makedirs(OUT, exist_ok=True)
 SB = "crates/geom-brep/src/session_box.rs"
 CE = "crates/geom-brep/src/certify.rs"
 TS = "crates/topo/src/session_box.rs"
@@ -118,11 +125,11 @@ M = [
     (
         "K1 certify classes it definite",
         CE,
-        """            Self::PastRoundingReach { .. } => Some(f(crate::recourse::End::Text(
-                crate::session_box::STORED_REACH_RECOURSE.into(),
+        """            Self::PastRoundingReach { past } => Some(f(crate::recourse::End::Text(
+                past.recourse().into(),
                 Ok(geom_core::ladder::Refusal::Limit),""",
-        """            Self::PastRoundingReach { .. } => Some(f(crate::recourse::End::Text(
-                crate::session_box::STORED_REACH_RECOURSE.into(),
+        """            Self::PastRoundingReach { past } => Some(f(crate::recourse::End::Text(
+                past.recourse().into(),
                 Err(geom_core::ladder::Aborts),""",
     ),
     (
@@ -146,11 +153,71 @@ M = [
     (
         "K3 recourse loosens without the last resort",
         SB,
-        """     tolerance, ",
+        """shorter radii; or loosen the \\
+     tolerance, ",
     geom_core::kernel_limit_last_resort!()""",
-        """     tolerance",
+        """shorter radii; or loosen the \\
+     tolerance",
     """
         "",
+    ),
+    (
+        "K4 one recourse for every kind",
+        SB,
+        "PlaneOrigin | LineOrigin | Anchor | SpiricPlane => STORED_POINT_RECOURSE,",
+        "PlaneOrigin | LineOrigin | Anchor | SpiricPlane => STORED_REACH_RECOURSE,",
+    ),
+    (
+        "Z1 z unread",
+        SL,
+        "v.x.abs().max(v.y.abs()).max(v.z.abs())",
+        "v.x.abs().max(v.y.abs())",
+    ),
+    (
+        "Z2 y unread",
+        SL,
+        "v.x.abs().max(v.y.abs()).max(v.z.abs())",
+        "v.x.abs().max(v.z.abs())",
+    ),
+    (
+        "T4 gate asks no face",
+        TS,
+        "    if past.is_empty() { Ok(()) } else { Err(past) }",
+        """    let past: Vec<_> = past
+        .into_iter()
+        .filter(|e| matches!(e, ValidationError::PastRoundingReach { edge: Some(_), .. }))
+        .collect();
+    if past.is_empty() { Ok(()) } else { Err(past) }""",
+    ),
+    (
+        "F3 ray clearance off by a millionth",
+        "crates/topo/src/solid_contain.rs",
+        "    let clearance = geom_brep::implicit_residual(surface, passage).abs();\n    let origin",
+        "    let clearance = geom_brep::implicit_residual(surface, passage).abs() * T::from_f64(1.000001);\n    let origin",
+    ),
+    (
+        "F4 circle foot miss off by tc e-9",
+        "crates/profile/src/seg.rs",
+        "    tc.min(line.len - tc)\n",
+        "    tc.min(line.len - tc) + tc * T::from_f64(1e-9)\n",
+    ),
+    (
+        "F5 circle-torus offset off by e-9",
+        "crates/geom-brep/src/curve_face/circle_torus.rs",
+        "        offset: w_perp.norm(),",
+        "        offset: w_perp.norm() * T::from_f64(1.000000001),",
+    ),
+    (
+        "F6 meridian tilt off by e-9",
+        "crates/geom-brep/src/curve_face/circle_torus.rs",
+        "    off_centre + (radius - r).abs() + tilt\n",
+        "    off_centre + (radius - r).abs() + tilt * T::from_f64(1.000000001)\n",
+    ),
+    (
+        "F7 discriminant off by e-9",
+        "crates/geom-brep/src/pair_section/ruling.rs",
+        "        (x.abs().from(self.r), x.times(cell.sin))",
+        "        (x.abs().from(self.r * T::from_f64(1.000000001)), x.times(cell.sin))",
     ),
     (
         "T1 topo gate never asks",
@@ -211,17 +278,15 @@ M = [
     ),
 ]
 FILTER = (
-    "(default() & test(/session_box|tolerance::tests|review_m4_pr2_transform|tier3_tests|extent|scaled_box|cones_apex|held_about_a_point|holds_its_reading_within_the_floor|round_piece|mirror_cap|slender_tank|seamless_frustum|samples|standing|past_the_reach/))"
-    " | test(holds_its_reading_within_the_floor)"
+    "(default() & test(/session_box|tolerance::tests|review_m4_pr2_transform|tier3_tests|a_face_alone_past|extent|scaled_box|cones_apex|held_about_a_point|holds_its_reading_within_the_floor|round_piece|mirror_cap|slender_tank|seamless_frustum|samples|standing|past_the_reach/))"
+    " | test(holds_its_reading_within_the_floor) | test(exact_pose) | test(recourse_names_radii)"
     " | test(a_round_piece_near_the_middle_is_asked_its_carriers_extent)"
 )
 only = sys.argv[1:]
-env0 = dict(
-    os.environ,
-    CARGO_TARGET_DIR="/home/user/admission-floor-target",
-    CARGO_BUILD_JOBS="2",
-    CARGO_INCREMENTAL="0",
-)
+env0 = dict(os.environ, CARGO_INCREMENTAL="0")
+PACKAGES = os.environ.get(
+    "MUTANTS_PACKAGES", "geom-core geom-brep topo geom profile"
+).split()
 res = []
 for name, f, old, new in M:
     if only and not any(name.startswith(o) for o in only):
@@ -246,16 +311,7 @@ for name, f, old, new in M:
                     "cargo",
                     "nextest",
                     "run",
-                    "-p",
-                    "geom-core",
-                    "-p",
-                    "geom-brep",
-                    "-p",
-                    "topo",
-                    "-p",
-                    "geom",
-                    "-p",
-                    "profile",
+                    *(a for c in PACKAGES for a in ("-p", c)),
                     *(["-p", "sweep"] if os.environ.get("WITH_SWEEP") else []),
                     "--features",
                     "test-support",

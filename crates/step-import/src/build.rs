@@ -3789,7 +3789,9 @@ mod tests {
 
     /// **A wrap edge is the surface's own generator through the printed
     /// seam**: a cylinder's ruling at the printed azimuth (not its chart's
-    /// `u = 0`), and a torus's two isos through a point, each on the torus.
+    /// `u = 0`), a slender cone's held by the printed point and not by its
+    /// apex 1,000 km off, and a torus's two isos through a point, each on
+    /// the torus. *Breaks if* the cone's ruling is stored at the apex.
     #[test]
     fn the_generators_through_a_point_lie_on_their_surface() {
         let cylinder = Surface::Cylinder {
@@ -3810,6 +3812,29 @@ mod tests {
         assert!(
             gap_to(&rulings[0], p) < 1e-15,
             "the ruling passes through the point"
+        );
+        // A cone 10 m about its axis at the point, tapering 10 µm a metre:
+        // its apex 1,000 km below, its ruling held by the point.
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -1e6),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            half_angle: geom::HalfAngle::fixture(1e-5),
+        };
+        let p = Point3::new(0.0, 10.0, 0.0);
+        let rulings = generators_through(&cone, p);
+        let [Curve3::Line(ruling)] = &rulings[..] else {
+            panic!("a cone has one generator through a point: {rulings:?}");
+        };
+        assert!(
+            (ruling.origin - p).norm() < 1e-8,
+            "held by the point, not at the apex: {ruling:?}"
+        );
+        assert!(
+            (ruling.dir.get().z.abs() - 1.0).abs() < 1e-9 && gap_to(&rulings[0], p) < 1e-8,
+            "along the wall, through the point: {ruling:?}"
         );
         let torus = Surface::Torus {
             frame: geom::Frame::new(

@@ -89,20 +89,53 @@ fn the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal(
     let f = floor();
     let tilt = one(1e-3, 2e2);
     let lengths = |rng: &mut test_utils::fuzz::Rng| [tilt(rng), 0.0, 0.0];
+    // A segment's ends keep no radii; the circle's centre stands `l0` off
+    // the first, and is a point of the box too.
+    let radii = |[off, _, _]: [f64; 3]| [off, 0.0];
     family(
         &f,
         "segment_circle",
         Held::ToTheBudget,
         lengths,
-        |rng, l| at_corners(&f, &admits, rng, l),
+        |rng, l| at_corners(&f, &admits, rng, l, radii(l)),
         reads,
     );
     family(
         &f,
         "segment_circle in the box",
         Held::ToTheBudget,
-        up_to_the_box(&f, lengths),
-        |rng, l| in_the_box(&f, &admits, rng, l),
+        up_to_the_box(lengths),
+        |rng, l| in_the_box(&f, &admits, rng, l, radii(l)),
         reads,
     );
+}
+
+/// **The circle's foot miss reads its exact pose** at both scalars: along
+/// a segment 13 long from (0, 0) to (5, 12), feet at 3, at 11 and at −2
+/// miss by 3, 2 and −2. The family measures the two lanes' distance, which
+/// a change made to the formula in both leaves alone. *Breaks if* the
+/// site's formula moves (review 2's `+ tc · 1e-9`).
+#[test]
+fn the_circle_foot_miss_reads_its_exact_pose() {
+    // sole-bounds: payload — a test's read of an exact pose's enclosure,
+    // asserted equal to the closed form at both scalars, never a decision.
+    fn lane<T: Decide + Bounds>() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let at = |x: f64, y: f64| Point2::new(T::from_f64(x), T::from_f64(y));
+        let Ok(line) = build_constructed_seg(at(0.0, 0.0), at(5.0, 12.0), Segment::Line, band)
+        else {
+            panic!("the segment builds");
+        };
+        for (tc, want) in [(3.0, 3.0), (11.0, 2.0), (-2.0, -2.0)] {
+            let got = circle_foot_miss(&line, T::from_f64(tc));
+            assert!(
+                got.lo() == want && got.hi() == want,
+                "at {tc}: reads [{:e}, {:e}], the closed form {want}",
+                got.lo(),
+                got.hi()
+            );
+        }
+    }
+    lane::<f64>();
+    lane::<Interval>();
 }

@@ -259,19 +259,19 @@ fn every_pose_of_the_family_builds_at_its_closed_form() {
     }
 }
 
-/// **The unequal radii's guards**, `(ε, half-width)`: four times the
+/// **The unequal radii's guards**, `(ε row, half-width)`: four times the
 /// widest volume half-width its two unions measured at each ε
-/// (`2.6e-6`, `7.8e-10`, `1.2e-11`). A regression guard, not a soundness
+/// (`2.6e-6`, `7.8e-10`, `1.05e-11`). A regression guard, not a soundness
 /// claim: the resolution's ceiling is hundreds of times wider or more.
-const UNEQUAL_GUARDS: &[(f64, f64)] = &[(1e-6, 1.1e-5), (1e-9, 3.2e-9), (1e-12, 5.0e-11)];
+const UNEQUAL_GUARDS: &[(&str, f64)] = &[("1e-6", 1.1e-5), ("1e-9", 3.2e-9), ("least", 4.2e-11)];
 
 /// **The skew axes' guards**, as [`UNEQUAL_GUARDS`]: measured `1.4e-6`,
 /// `8.7e-10`, `3.1e-11`.
-const SKEW_GUARDS: &[(f64, f64)] = &[(1e-6, 5.8e-6), (1e-9, 3.5e-9), (1e-12, 1.3e-10)];
+const SKEW_GUARDS: &[(&str, f64)] = &[("1e-6", 5.8e-6), ("1e-9", 3.5e-9), ("least", 1.3e-10)];
 
 /// **The rod through the drum's guards**, as [`UNEQUAL_GUARDS`], over its
-/// four runs: measured `1.24e-7`, `4.0e-11`, `1.1e-12`.
-const ROD_GUARDS: &[(f64, f64)] = &[(1e-6, 5.0e-7), (1e-9, 1.7e-10), (1e-12, 4.6e-12)];
+/// four runs: measured `1.24e-7`, `4.0e-11`, `1.21e-12`.
+const ROD_GUARDS: &[(&str, f64)] = &[("1e-6", 5.0e-7), ("1e-9", 1.7e-10), ("least", 4.9e-12)];
 
 /// **The differentials the fences promise.** None of the three poses
 /// reaches the equal-radius ARM, which is what says that arm is a
@@ -500,7 +500,7 @@ fn a_rod_through_a_drum_wall_builds_at_its_sliced_volume() {
 fn union_sound(
     a: &Body<f64>,
     b: &Body<f64>,
-    (want, area, guards): (f64, f64, &[(f64, f64)]),
+    (want, area, guards): (f64, f64, &[(&str, f64)]),
     what: &str,
 ) {
     let tol = Tol::witness();

@@ -117,7 +117,7 @@ fn unit_lens(gap: f64, clockwise: bool) -> Profile<f64> {
 /// undecided first; in band undecided; and past the band a loop. The
 /// rows past it are 7 to 10ε wide by area over perimeter, and each runs
 /// the way it was drawn. Between the gaps listed, and below 1e-9 only, some
-/// read a crossing (`work/oneround/a-crossing-of-near-concentric-arcs-at-their-shared-corner-is-read-as-a-second-contact.md`).
+/// read a crossing (`work/planar/a-crossing-of-near-concentric-arcs-at-their-shared-corner-is-read-as-a-second-contact.md`).
 #[test]
 fn two_arcs_over_one_chord_are_a_loop_by_their_gap() {
     for (gap, refuses) in [
@@ -224,7 +224,7 @@ fn arcs_the_two_ways_round_near_concentric_circles_bound_a_disc() {
 /// corner at one crossing: past the other they cross, and where the
 /// second stops short of it, its far end is on the first. At the least ε
 /// the shared corner itself is read as a crossing, so each refuses there
-/// as one (`work/oneround/a-crossing-of-near-concentric-arcs-at-their-shared-corner-is-read-as-a-second-contact.md`).
+/// as one (`work/planar/a-crossing-of-near-concentric-arcs-at-their-shared-corner-is-read-as-a-second-contact.md`).
 #[test]
 fn arcs_leaving_a_crossing_refuse_whether_or_not_they_reach_the_next() {
     let (d, g) = (17.0 * eps(), 0.5 * eps());

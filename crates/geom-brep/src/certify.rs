@@ -1459,8 +1459,8 @@ impl CertifyError {
             ))),
             // A limit of the kernel: the geometry moves, and a looser
             // tolerance is named only as the last resort.
-            Self::PastRoundingReach { .. } => Some(f(crate::recourse::End::Text(
-                crate::session_box::STORED_REACH_RECOURSE.into(),
+            Self::PastRoundingReach { past } => Some(f(crate::recourse::End::Text(
+                past.recourse().into(),
                 Ok(geom_core::ladder::Refusal::Limit),
             ))),
             // A stored-data fault reads the door's defect culprit, a
@@ -6249,7 +6249,7 @@ impl<T: Real> ReadSpec<T> {
 
 /// **Check 0**: the session box of `spec`'s carrier over its stated span
 /// with its two ends ([`crate::session_box::edge_in_box`]), then the
-/// lengths the carrier stores against the run's rounding reach
+/// carrier's stored extent against the scaled box
 /// ([`crate::session_box::stored_past_reach`]).
 fn in_the_box<T: Decide>(
     spec: &EdgeCurveSpec<T>,

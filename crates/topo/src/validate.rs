@@ -5335,7 +5335,7 @@ impl ValidationError {
                 } else {
                     "a face"
                 },
-                geom_brep::session_box::STORED_REACH_RECOURSE
+                past.recourse()
             ),
             Self::SessionBoxUncovered { cause, .. } => {
                 let (cause, recourse) = cause.words();

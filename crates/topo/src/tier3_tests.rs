@@ -3662,6 +3662,30 @@ fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bo
     true
 }
 
+/// **The gate asks a face its own carrier, whatever its edges read**: a
+/// 10 m slab at the origin whose six planes are stored half again past the
+/// scaled box, along themselves, and whose edges' lines are stored at their
+/// own ends. It is refused naming each of the six faces, by its plane's
+/// origin, and no edge; anchored at half the box instead, it is valid.
+/// *Breaks if* the gate asks only the edges' carriers, at every ε.
+#[test]
+fn a_face_alone_past_the_scaled_box_is_refused_by_the_gate() {
+    let tol = Tol::witness();
+    let bound = geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k());
+    let slab = |far| far_anchored_slab::<f64>(0.0, 10.0, 10.0, far, tol);
+    let found = validate_geometric(&slab(1.5 * bound), tol).expect_err("its planes are past");
+    assert!(
+        found.len() == 6
+            && found.iter().all(|e| matches!(
+                e,
+                ValidationError::PastRoundingReach { edge: None, past, .. }
+                    if past.what == geom::StoredPoint::PlaneOrigin
+            )),
+        "six faces, by their planes' origins: {found:?}"
+    );
+    validate_geometric(&slab(0.5 * bound), tol).unwrap_or_else(|e| panic!("within it: {e:?}"));
+}
+
 /// **A sign is read off the exact volume, not off a record's anchor.**
 /// The slab of 1 mm × 1 mm × 100 nm whose records are anchored 5 km
 /// away: each face is read at the face (`[tolerance.epsilon]`), so the
