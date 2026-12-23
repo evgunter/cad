@@ -3801,3 +3801,11 @@ reaches the picture behind it, and Undo's hover says what goes. The question
 about "Each member" found a fault: the offer outlived a pick made after it,
 which was then lost unsaid; the offer now goes first. It merges main once the
 stack is in, then its one run.
+
+**03:46Z. 9836 and 9819 are merged; 9796 and 9820 go in behind them.**
+The tip compiled on current main with every gate script green. 9796's
+reviewer had seen two slow kernel rows red
+(`every_corpus_placement_places_its_body_by_the_pinned_bits` and
+`the_migrated_world_is_the_pre_c_product`). They are main's, not 9796's: the
+values the tip computes are, all 132 placements and the one product, the
+pins that GREEN's PR 9840 put on main at the same hour.
