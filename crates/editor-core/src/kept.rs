@@ -62,6 +62,9 @@ pub(crate) fn derivations() -> usize {
     DERIVED.with(core::cell::Cell::get)
 }
 
+/// A chain's members, or `None` where a count does not evaluate.
+type Listed = Option<Vec<KeptMember>>;
+
 /// **The tables a document keeps**, each built the first time it is asked
 /// for. Derived from the document and no part of it: two documents are
 /// equal whatever either has been asked, and a clone starts with none.
@@ -88,8 +91,8 @@ pub(crate) struct Kept {
     pub(crate) env: OnceLock<VarEnv<f64>>,
     /// The members of each chain of indices an operation reaches
     /// ([`Doc::members`]), each chain's listed the first time it is asked
-    /// for: `None` where a count does not evaluate.
-    pub(crate) members: OnceLock<BTreeMap<Vec<VarId>, OnceLock<Option<Vec<KeptMember>>>>>,
+    /// for.
+    pub(crate) members: OnceLock<BTreeMap<Vec<VarId>, OnceLock<Listed>>>,
 }
 
 impl Clone for Kept {
