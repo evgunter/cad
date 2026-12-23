@@ -1932,3 +1932,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 ## 2026-12-23 07:09Z — 9245's least-tested rows pass
 
 - The eight `spline_section_trims` rows of `mesh` pass on 9245 merged with main (`d4d77607f15`, local), at the default ε. They are the slow rows the lane could not finish, and the part of that change with the least evidence. `every_op_of_a_spline_operand_refuses_typed_or_builds_right` and `crossing_rods_mesh_manifold` are still the nightly's.
+
+## 2026-12-23 07:45Z — main's rustdoc was red from 9245 for 72 minutes
+
+- PR 9245 (merged 06:32Z) left two doc links to test-only items, so the lint job's rustdoc pass was red on main, and on every PR's gate, until PR 9972 (07:44Z). Found through 9957's hosted run.
+- **Why it got through:** 9245 merged on local runs, and neither the lane's list nor mine had `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit`, which `docs/prompts/implementer-discipline.md` names as part of the gate's lint. A merge on local evidence takes the gate's list from there, not from memory. The lanes on 9771 and 9799 are told to run it.
+- **9771:** its last rows are in and read (`a44ecd7e45c`). It merges once the lane reports that pass.
+- **9957:** the hosted slow set's one red is main's, `a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound`, which the lane has filed on EMBED.
