@@ -227,9 +227,10 @@ pub struct LoopEdge<T: Real> {
     /// apex a loop passes is the lift's (`curved`'s apex jumps and tip
     /// closure). `None` where the flattening read none: a loop stated
     /// without a body ([`LoopEdge::hand_built`], which states it by
-    /// [`LoopEdge::lifted_at`]), a face of another kind, or a half-edge
-    /// that stores no row. A reader that needs it refuses an edge without
-    /// it ([`PropsError::Defect`]).
+    /// [`LoopEdge::lifted_at`]), a face of another kind, a half-edge
+    /// that stores no row, or an edge after which the chart image
+    /// dropped a spur whose tip the lift does not name once. A reader
+    /// that needs it refuses an edge without it ([`PropsError::Defect`]).
     pub lifted: Option<LiftedEnd<T>>,
 }
 

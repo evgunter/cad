@@ -6802,7 +6802,14 @@ pub(crate) fn image_of_cycle<T: Decide>(
 /// [`image_of_cycle`] with the stored point of every tip the chart image
 /// drops ([`crate::surface_boundary::tips`]), the datum of the face's
 /// side ([`geom_brep::props::boundary_material_sign_holding`]). A reader
-/// of the face's side reads the image with them, never without.
+/// of the face's side reads the image with them, never without. Each
+/// edge after which the image dropped one spur carries the `v` the
+/// face's stored lift reaches at that spur's tip
+/// ([`geom_brep::props::LiftedEnd::tip`]), read off the same detection
+/// ([`crate::surface_boundary::spurs`]). Where the image dropped more
+/// than one tip after an edge, or the lift names none at its one, the
+/// edge carries no lift: the copy of the apex there is unread, and a
+/// reader that needs it refuses.
 ///
 /// # Errors
 ///
@@ -6811,31 +6818,46 @@ pub(crate) fn image_with_tips<T: Decide>(
     body: &Body<T>,
     cycle: &[crate::entity::HalfEdgeKey],
 ) -> Result<(FlatLoop<T>, Vec<Point3<T>>), LoopEdgesError> {
-    let image =
-        crate::surface_boundary::chart_image(body, cycle).ok_or(LoopEdgesError::Corrupt {
-            what: "half-edge mate does not resolve",
-        })?;
+    let unresolved = LoopEdgesError::Corrupt {
+        what: "half-edge mate does not resolve",
+    };
+    let image = crate::surface_boundary::chart_image(body, cycle).ok_or(unresolved.clone())?;
+    let spurs = crate::surface_boundary::spurs(body, cycle).ok_or(unresolved)?;
     let tips = tip_points(body, &image.tips)?;
-    let mut edges = run_edges(body, &image.half_edges)?;
-    // The tip of the one spur the image dropped after each of its edges,
-    // as the lift reaches it.
-    let exits = lifted_exits(body, cycle);
+    let exits = lifted_exits(body, cycle)?;
     let n = cycle.len();
-    for (edge, he) in edges.iter_mut().zip(&image.half_edges) {
-        let Some(at) = cycle.iter().position(|h| h == he) else {
-            return Err(LoopEdgesError::Corrupt {
-                what: "a chart image's half-edge is not in its loop's cycle",
-            });
-        };
-        let mut spur_tips = (1..n)
+    let mut at = Vec::with_capacity(image.half_edges.len());
+    for he in &image.half_edges {
+        at.push(
+            cycle
+                .iter()
+                .position(|h| h == he)
+                .ok_or(LoopEdgesError::Corrupt {
+                    what: "a chart image's half-edge is not in its loop's cycle",
+                })?,
+        );
+    }
+    let mut edges = edges_with_exits(body, &image.half_edges, at.iter().map(|&i| exits[i]))?;
+    for (edge, &at) in edges.iter_mut().zip(&at) {
+        if edge.lifted.is_none() {
+            continue;
+        }
+        let mut dropped = (1..n)
             .map(|k| (at + k) % n)
             .take_while(|&k| !image.half_edges.contains(&cycle[k]))
-            .filter(|&k| body.half_edges.get(cycle[k]).map(|h| h.next) == body.mate(cycle[k]))
-            .map(|k| exits[k]);
-        if let (Some(lifted), Some(tip), None) =
-            (edge.lifted.as_mut(), spur_tips.next(), spur_tips.next())
-        {
-            lifted.tip = tip;
+            .filter(|k| spurs.contains(k));
+        let tip = match (dropped.next(), dropped.next()) {
+            (None, _) => Some(None),
+            (Some(k), None) => exits[k].map(Some),
+            (Some(_), Some(_)) => None,
+        };
+        match tip {
+            Some(tip) => {
+                if let Some(lifted) = edge.lifted.as_mut() {
+                    lifted.tip = tip;
+                }
+            }
+            None => edge.lifted = None,
         }
     }
     Ok(((edges, image.half_edges), tips))
@@ -6847,7 +6869,16 @@ pub(crate) fn image_with_tips<T: Decide>(
 /// readers take it ([`geom_brep::props::LiftedEnd`]). `None` on any other
 /// face, and for a half whose loop has no lift to read. `halves` may run
 /// over several loops; each is read in its own loop's lift.
-fn lifted_exits<T: Decide>(body: &Body<T>, halves: &[HalfEdgeKey]) -> Vec<Option<T>> {
+///
+/// # Errors
+///
+/// [`LoopEdgesError::Corrupt`] where a sheet loop's walk does not close
+/// on the half-edges that claim it: the raw door reads bodies tier 1 has
+/// not vouched for ([`run_edges`]), and the lift's read panics there.
+fn lifted_exits<T: Decide>(
+    body: &Body<T>,
+    halves: &[HalfEdgeKey],
+) -> Result<Vec<Option<T>>, LoopEdgesError> {
     let on_sheet = |he: HalfEdgeKey| {
         body.face_of_half_edge(he)
             .is_some_and(|f| matches!(body.face_surface(f), Ok(Surface::Spindle { .. })))
@@ -6863,6 +6894,21 @@ fn lifted_exits<T: Decide>(body: &Body<T>, halves: &[HalfEdgeKey]) -> Vec<Option
         }
     }
     for r#loop in loops {
+        // The lift walks the loop from its first half-edge, and its
+        // read's one panic left is a walk that does not close
+        // ([`crate::pcurves::Lift::read`]): the loop and its face
+        // resolve, as the half that named it reached its sheet.
+        let closes = body.loops.get(r#loop).is_some_and(|l| match l.boundary {
+            crate::entity::LoopBoundary::Cycle { first } => {
+                body.loop_cycle_of(first, r#loop).is_some()
+            }
+            crate::entity::LoopBoundary::Empty { .. } => true,
+        });
+        if !closes {
+            return Err(LoopEdgesError::Corrupt {
+                what: "a sheet loop's walk does not close on the half-edges that claim it",
+            });
+        }
         let (at, members): (Vec<usize>, Vec<HalfEdgeKey>) = halves
             .iter()
             .enumerate()
@@ -6890,7 +6936,7 @@ fn lifted_exits<T: Decide>(body: &Body<T>, halves: &[HalfEdgeKey]) -> Vec<Option
             exits[i] = Some(image.eval(if claim.plus { t1 } else { t0 }).y);
         }
     }
-    exits
+    Ok(exits)
 }
 
 /// The stored points of the tips of every loop of `face`
@@ -6959,6 +7005,16 @@ pub(crate) fn run_edges<T: Decide>(
     body: &Body<T>,
     cycle: &[crate::entity::HalfEdgeKey],
 ) -> Result<Vec<LoopEdge<T>>, LoopEdgesError> {
+    edges_with_exits(body, cycle, lifted_exits(body, cycle)?)
+}
+
+/// [`run_edges`] with each half-edge's lifted exit read
+/// ([`lifted_exits`]), in `cycle`'s order.
+fn edges_with_exits<T: Decide>(
+    body: &Body<T>,
+    cycle: &[crate::entity::HalfEdgeKey],
+    exits: impl IntoIterator<Item = Option<T>>,
+) -> Result<Vec<LoopEdge<T>>, LoopEdgesError> {
     let corrupt = |what| LoopEdgesError::Corrupt { what };
     let mut tags: Vec<VertexKey> = Vec::new();
     let mut tag_of = |v: VertexKey| -> u32 {
@@ -6970,7 +7026,6 @@ pub(crate) fn run_edges<T: Decide>(
         }
     };
     let mut edges = Vec::with_capacity(cycle.len());
-    let exits = lifted_exits(body, cycle);
     for (&he_key, exit) in cycle.iter().zip(exits) {
         let Some(he) = body.half_edges.get(he_key) else {
             return Err(corrupt("half-edge key does not resolve"));

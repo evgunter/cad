@@ -97,11 +97,14 @@ fn read(
 fn a_sheet_face_reads_its_apex_copy_off_its_stored_lift() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
-    for (what, lp, by, passes) in [
+    // `passes`: the loop passes an apex; `tip`: it does so at a wrap
+    // tip the chart image drops, not at a junction of two meridians.
+    for (what, lp, by, passes, tip) in [
         (
             "the needle",
             crate::revolve_common::needle_tip(PI / 2.0),
             Revolution::Full,
+            true,
             true,
         ),
         (
@@ -109,18 +112,27 @@ fn a_sheet_face_reads_its_apex_copy_off_its_stored_lift() {
             crate::revolve_common::needle_tip(PI / 2.0),
             Revolution::Partial(2.0),
             true,
+            false,
         ),
-        ("the lower needle", lower_needle(), Revolution::Full, true),
+        (
+            "the lower needle",
+            lower_needle(),
+            Revolution::Full,
+            true,
+            true,
+        ),
         (
             "the lower needle part way",
             lower_needle(),
             Revolution::Partial(2.0),
             true,
+            false,
         ),
         (
             "the conical-ended football",
             conical_football(),
             Revolution::Full,
+            false,
             false,
         ),
     ] {
@@ -145,6 +157,15 @@ fn a_sheet_face_reads_its_apex_copy_off_its_stored_lift() {
             assert!(
                 edges.iter().all(|e| e.lifted.is_some()),
                 "{what}: every edge of a sheet face carries its stored lift"
+            );
+            let tips_read = edges
+                .iter()
+                .filter(|e| e.lifted.is_some_and(|l| l.tip.is_some()))
+                .count();
+            assert_eq!(
+                (tips_read, held.len()),
+                if tip { (1, 1) } else { (0, 0) },
+                "{what}: an edge carries the lift's `v` at the one tip the image drops"
             );
             let (at, iv) = read(surface, &edges, &held, f.sense, band);
             let at = at.unwrap_or_else(|e| panic!("{what}: at f64: {e:?}"));
@@ -182,10 +203,11 @@ fn a_sheet_face_reads_its_apex_copy_off_its_stored_lift() {
             ] {
                 if passes {
                     assert!(
-                        moved
-                            .as_ref()
-                            .map_or(true, |&m| (m - own).abs() > 1e-6 * own.abs()),
-                        "{what} at {lane}: the other copy {moved:?} reads as its own {own}"
+                        match &moved {
+                            Ok(m) => (m - own).abs() > 1e-6 * own.abs(),
+                            Err(e) => matches!(e, PropsError::LoopsWindChart),
+                        },
+                        "{what} at {lane}: the other copy reads {moved:?}, not a move from {own}"
                     );
                     assert!(
                         matches!(refused, Err(PropsError::Defect { .. })),

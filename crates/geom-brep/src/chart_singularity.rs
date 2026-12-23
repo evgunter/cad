@@ -227,8 +227,8 @@ pub fn sheet_apexes<T: Real>(
 /// and an end at an apex reads `±v*`. The copy is the sign of the end's
 /// `v`, metred at the polar radius `minor` (`pcurve_sheet_apex_copy`), a
 /// margin of `r·v*`: positive for the copy at `+v*`
-/// ([`Singularity::SheetApexUp`]), negative for `−v*`. On a horn the two are one
-/// cusp, so only the face's own chart ends say which it reaches: the
+/// ([`Singularity::SheetApexUp`]), negative for `−v*`. On a horn the two
+/// are one cusp, so only the face's own chart ends say which it reaches: the
 /// joint decision reads it there (`topo::pcurves`), and a reader of a
 /// face's loop reads it off the stored lift's ends the same way
 /// ([`crate::props::LiftedEnd`]). `Ok(None)` where `v` decides zero.

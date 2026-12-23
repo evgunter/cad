@@ -104,7 +104,18 @@ rule the joint was decided by (option 1's plumbing):
   boundary now encodes its side (`Encoded`, matching its bit) where it
   read `Unencoded`: `the_football_revolves`'
   `a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it`
-  expects it now.
+  expects it now, from above and from below. Check 6 now compares a
+  needle cap's bit against that encoding, and no body reaches it with
+  the two apart: the cap's bit flipped, its stored rows no longer
+  close in its chart and the pcurve tier refuses it first
+  (`LoopNotClosed`), which the side row pins.
+- The spur's tip is read off the detection that drops the tips
+  (`surface_boundary::spurs`). Where the image dropped more than one
+  tip after an edge, or the lift names none at its one, the edge
+  carries no lift, so the tip closure refuses `Defect` (an unread
+  lift) rather than reading the loop as winding the chart. A sheet loop
+  whose walk does not close refuses `LoopEdgesError::Corrupt` in the
+  flattening, before the lift's read, which panics there.
 
 Pinned by `crates/sweep/tests/a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs`:
 the needle and the lower needle, full and part way, and the

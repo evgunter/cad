@@ -6753,16 +6753,19 @@ fn torus_material_sign<T: Decide>(
 
 /// The material side a spindle sheet face's loops encode. Off its
 /// apexes both readings below are the torus's ([`torus_material_sign`])
-/// and agree. Where a loop passes an apex, the chart image's run along
-/// the apex's level is either way round the axis between the two
-/// meridians, so the loops are read with the face on each side
-/// ([`ApexSide`]), and the region is the reading that closes as a
-/// boundary:
+/// and agree, and so do they at a dropped wrap tip, whose apex the
+/// stored lift names on either side ([`sheet_tip_closure`]): a needle's
+/// cap encodes its side. Where a loop passes an apex between two
+/// meridians, the chart image's run along the apex's level is either
+/// way round the axis between them, so the loops are read with the face
+/// on each side ([`ApexSide`]), and the region is the reading that
+/// closes as a boundary:
 /// - one reading closes and the other's loops wind the chart as no
-///   boundary does ([`PropsError::LoopsWindChart`], the needle's band,
-///   whose rim fixes its region): that reading's side;
-/// - both close (a face between two meridians from apex to apex, which
-///   parts the closed sheet in two, as a lune parts a sphere): no side;
+///   boundary does ([`PropsError::LoopsWindChart`]): that reading's
+///   side;
+/// - both close on opposite sides (a face between two meridians from
+///   apex to apex, which parts the closed sheet in two, as a lune parts
+///   a sphere): no side;
 /// - any other refusal of either reading, an escalation in the band
 ///   among them, is the face's: what the other reading says is no
 ///   answer while this one is unread. No row reaches it: it needs a
@@ -6880,8 +6883,9 @@ const UNREAD_LIFT: PropsError = PropsError::Defect {
 /// the copy the face reaches is the lift's, decided once where the joint
 /// was. Which way round is the face's side: with the face left of the
 /// loop, the image runs against `u` at the upper apex and with it at the
-/// lower, and the other way with the face right of it. Its size is the turn between the two meridians' half-planes,
-/// read at each meridian's middle point, taken the way the side says
+/// lower, and the other way with the face right of it. Its size is the
+/// turn between the two meridians' half-planes, read at each meridian's
+/// middle point, taken the way the side says
 /// and so in `(0, 2π)`, on the branch whose cut is the zero turn. The
 /// unsigned turn, in `[0, π]` with no cut, decides that zero: a turn in
 /// its band, two meridians on one half-plane, refuses
