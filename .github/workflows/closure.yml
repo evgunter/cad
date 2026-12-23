@@ -56,8 +56,8 @@ jobs:
     outputs:
       other_red: ${{ steps.outcome.outputs.other_red }}
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
@@ -128,7 +128,7 @@ jobs:
           jobs=""
           case " $SCOPE " in *" -p topo "*) jobs="--build-jobs 2" ;; esac
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo nextest run --no-run --profile ci $jobs $SCOPE
+          cargo nextest run --tests --no-run --profile ci $jobs $SCOPE
       - name: every integration binary built went through the opt-level-0 wrapper
         id: wrapper
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
@@ -162,7 +162,7 @@ jobs:
         run: |
           rc=0
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo nextest run --profile ci $SCOPE \
+          cargo nextest run --tests --profile ci $SCOPE \
             ${TEST_FILTER:+-E "$TEST_FILTER"} --no-fail-fast --no-tests=warn || rc=$?
           # The diff edits no test in these crates, so every test meets the 1 s
           # backstop and none the 0.25 s bar. Before nextest-failures.py, which

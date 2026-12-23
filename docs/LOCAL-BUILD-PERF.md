@@ -213,6 +213,22 @@ not use.
 and neither does `--lib` with `--tests`, because `--lib` takes no
 dev-dependencies. In an edit loop, stay with one of each.
 
+### Hosted CI: no debuginfo, no examples (2026-12-23)
+
+The gate compiled line tables into every crate, and
+`CARGO_PROFILE_TEST_STRIP=debuginfo` took them out of every test binary at
+the link. With `CARGO_PROFILE_{DEV,TEST}_DEBUG=0` topo's unit-test harness
+compiles in 319 s against 361 s, its peak memory is 8.2 GB against 9.6 GB,
+and the binary's size differs by 160 bytes in 160 MB. An earlier reading
+(`work/ciw/the-test-jobs-build-time-candidates-measured.md`, row 8) could not
+tell the two apart over its box's noise; this pair ran alone on an idle
+4-vCPU container.
+
+The nextest calls also take `--tests`, so cargo stops linking the examples
+nextest never runs. Together, a cold build of the gate's topo scope goes from
+550 s to 497 s. Local builds keep line tables (`.cargo/config.toml`), because
+a local failure can be read by its backtrace.
+
 ## 4. Operational traps found along the way
 
 * **Killing a slot-wrapped build does NOT free the mutex.** Children
