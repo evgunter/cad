@@ -33,10 +33,9 @@
 //!   against an end.
 //!
 //! **The place.** The foot's parameter is first named on the turn from the
-//! start.
-//! Each end is read by the point's raw chord
-//! to the end's own point (`curve_pair_span_end_chord`): zero puts the
-//! point at that end ([`Place::End`]), whatever the foot. Past the band,
+//! start. Each end is read by the point's raw chord to the end's own point
+//! (`curve_pair_span_end_chord`): zero puts the point at that end
+//! ([`Place::End`]), whatever the foot. Past the band,
 //! the side of each end is the sign of the foot's parameter distance `m`
 //! from it, inside the span positive, metered by the carrier's greatest
 //! speed (`curve_pair_span_end_side`). A side that reads zero beside a
@@ -102,9 +101,9 @@
 //! copy a turn on. So on a closed carrier each end's side is the greater
 //! of the parameter's own and its copy's a turn away against the other
 //! end: the side of a parameter past the stop is also its copy a turn back
-//! against the start. In the gap a closed span
-//! leaves, the stop's side is then the distance to the nearer end, and it
-//! alone reads past, wherever in the gap the parameter is.
+//! against the start. In the gap a closed span leaves, the stop's side is
+//! then the distance to the nearer end, and it alone reads past, wherever
+//! in the gap the parameter is.
 //!
 //! **Whether a point is on the span** ([`Span::place`]) is asked of its
 //! distance from the span, and of no parameter: a searched foot's says
