@@ -23,8 +23,8 @@ use geom_core::{
 use test_utils::fuzz::{self, Rng};
 
 use super::{
-    Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, Span, WindowBound, WindowSpans, meet,
-    posed,
+    Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, Ring, Span, WindowBound, WindowSpans,
+    meet, posed, ring,
 };
 
 type Boxed = Sym<Interval>;
@@ -358,8 +358,7 @@ fn round_to<T: Real>(gap: T) -> (T, T) {
 /// arc runs from its vertex to within the gap of it, the line crossing at
 /// the vertex at a degree and a half. At the gap's narrow end the arc's two
 /// ends are one meeting, at its wide end two, so the second end's ring is
-/// open and the list of ends is not whole. Red where the crossing is read
-/// on such a list.
+/// open and it is held. Red where such an end is passed over.
 #[test]
 fn an_ellipse_come_round_to_a_boxed_gap_is_not_one_meeting() {
     let (a, b, tilt) = (27.78576550413983, 0.2882194814065944, 0.0256);
@@ -375,8 +374,8 @@ fn an_ellipse_come_round_to_a_boxed_gap_is_not_one_meeting() {
 
 /// **An end held undecided leaves the list short**: the same ellipse run
 /// the other way, so the moving end is read first, reads neither on nor
-/// off, and is held with no ring open. Red where a list is called whole
-/// with an end held.
+/// off, and is held with no ring open. Red where the held end does not
+/// refuse the pair.
 #[test]
 fn an_end_held_undecided_leaves_the_list_short() {
     let (a, b, tilt) = (27.78576550413983, 0.2882194814065944, 0.0256);
@@ -442,7 +441,7 @@ fn two_circles_boxed_from_a_kiss_to_a_crossing_refuse() {
 }
 
 /// **A candidate in an open ring is held or off a span, by either door**,
-/// so a list a ring leaves short is not whole: the found meeting is the
+/// so an end a ring leaves out refuses the pair: the found meeting is the
 /// origin of the line along `x`, the candidate a line's own crossing of it
 /// at `p` in `[0, 1e-3]`, or that line's point a metre over it. The window
 /// states a floor that clears nothing. Red where the candidate is dropped
@@ -480,13 +479,38 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                 }),
             };
             posed(&mut found, &a, &b, c, band());
-            (found.points.len(), found.whole())
+            (found.points.len(), found.held.is_empty())
         })
     };
     assert_eq!(whole(0.0, false), (1, false), "read as a point, on both");
     assert_eq!(whole(0.0, true), (1, false), "read as a pair, on both");
     assert_eq!(whole(1.0, false), (1, true), "read as a point, off one");
     assert_eq!(whole(1.0, true), (1, false), "a window nothing clears");
+}
+
+/// **A ring reads the same in either order of its meetings**: a point at one
+/// and at an open distance from another is in the ring, and the open
+/// distance leaves no escalation where the other answers it. Red where the
+/// first open distance answers, and where its escalation stays on the log.
+#[test]
+fn a_ring_is_read_past_an_open_distance() {
+    over_a_box(5e-4, 5e-4, |p| {
+        let k = Boxed::from_f64;
+        let at = |x| Point3::new(x, k(0.0), k(0.0));
+        let read = |found: [Point3<Boxed>; 2]| {
+            let bracket = Bracket::open();
+            let ring = ring(found, Point3::origin(), band());
+            (ring, bracket.finish().escalations.len())
+        };
+        for found in [[at(p), at(k(0.0))], [at(k(0.0)), at(p)]] {
+            let (ring, left) = read(found);
+            assert!(matches!(ring, Ring::In), "{ring:?}");
+            assert_eq!(left, 0, "an answered ring leaves nothing open");
+        }
+        let (alone, left) = read([at(p), at(k(1.0))]);
+        assert!(matches!(alone, Ring::Open(_)), "{alone:?}");
+        assert_eq!(left, 1, "an open ring is on the log");
+    });
 }
 
 /// Whether `row` answered `sign` for the line through the conic's vertex

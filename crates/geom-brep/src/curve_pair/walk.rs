@@ -16,8 +16,8 @@
 //!
 //! **Ends first, then candidates.** Each span's ends are read against the
 //! other span at each of their feet there. Then each span's middle, and the
-//! points halfway between one span's end and the feet of the other's ends,
-//! one of which a positive-length overlap holds, are read on both spans: on
+//! points halfway between one span's end and the feet of the other's ends
+//! held to the span, one of which a positive-length overlap holds, are read on both spans: on
 //! the span each was read from at its own parameter there, and on the other
 //! at each of its feet. A foot is the carrier's closed-form parameter where
 //! it inverts (a line, a circle), and otherwise the middle of the first of
@@ -693,7 +693,7 @@ type Witness<T> = (Point3<T>, bool, T);
 
 /// **The witness points** (module docs): each span's middle, and the
 /// points halfway between each of its ends and the feet on it of the
-/// other span's ends, each with its span (`true` the first) and its
+/// other span's ends, held to it ([`Span::witness_params`]), each with its span (`true` the first) and its
 /// parameter there.
 fn witnesses<T: geom::StoresFoot>(
     ra: &Read<'_, '_, T>,
