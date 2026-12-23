@@ -25,3 +25,9 @@ rather than from a plane×cone pair. Found by the OFFSET conic-arc unit
 because the reader would have to be re-routed through the edge layer.
 
 - 2026-11-02 — moved from FOREIGN to IMPORTGATE by `git mv` when FOREIGN merged into IMPORTGATE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and FOREIGN had fallen far under it).
+
+## Third-party files (2026-12-23)
+
+Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused. One reaches this refusal:
+
+- `FreeCAD/FreeCAD-library` @ `abe9eaf52431`, `Mechanical Parts/Wheels/Wheel-RC-1:8-17mm-hex/hex_coupler/Hex_Coupler_6mm_12hex_18L.step` (FreeCAD; CC-BY-3.0; sha256 `eaf333f8ecdb`)

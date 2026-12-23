@@ -352,6 +352,27 @@ row is not a literal) is read to its literals by hand.
 None decides anything, none appears in the M7 baseline, and none has a
 comparand to dimension.
 
+**The exception: a corner's straddle name across a gap.** Where a corner
+or wedge sign is read between two rays that leave two points, the reading
+goes through `decide_across` with the corner's row as its far row and the
+row's straddle name as its floor (`geom_brep`'s `read_off`). So for the
+rows that name carries (`pm_census_overlap_corner_straddle`,
+`pinch_corner_straddle`, `bool_fate_corner_straddle`,
+`bool_rider_pass_straddle`, `split_cone_corner_straddle` and
+`bool_fate_corner_bend_straddle`) the straddle name does reach the funnel
+and does decide:
+
+- the corner's own row, across a gap, reads a magnitude: `|m| + gap`, the
+  row's margin and the distance between the two rays' points, in metres.
+  Its sign is Positive or Zero, never Negative;
+- the straddle name reads the signed one, `m` drawn toward zero by the gap,
+  in metres, and its sign is the answer.
+
+A corner that truly turns across a gap therefore flips the straddle name,
+and that is the name a drive's flip reports. A corner read with no gap (its
+own two sides, a lever with no second point) keeps its signed margin under
+its own row, and its straddle name stays an escalation's alone.
+
 **It was nine, and the ninth is why this paragraph is worth keeping.**
 `pm_census_containment` was an `invalid(band, …)` tag the tier-3′
 census minted when the point-in-face door refused for a reason that
@@ -795,7 +816,7 @@ which is what actually moves the number.
 | pcurves/decision.rs (`singular_turn`) | pcurve_singular_turn | (azimuth gap ± τ/2, against its whole-period marks) × the faces' extent, the shorter of the two edges' wedge reaches (`topo::wedge_reach`, `JointSides::lever`) | m | OK |
 | pcurves/decision.rs (`half_turn_off`) | pcurve_singular_sheet | (the unit direction an edge's carrier leaves the singular point along, its chord over an eighth of the span taken across the chart's axis) · (the unit direction of its image's azimuth there) × the faces' extent (`JointSides::lever`) | m | OK |
 | pcurves/decision.rs (`apex_nappe`) | pcurve_singular_nappe | an edge's height off the apex's normal plane, at its far end or mid-span | m | OK |
-| pcurves/decision.rs (`apex_side`) | pcurve_sheet_apex_copy | a joint end's `v` at a spindle sheet's apex × the polar radius (`v_meter`) | m | OK |
+| geom-brep chart_singularity.rs (`sheet_apex_copy`, read by `pcurves/decision.rs`'s `apex_side` and by props' sheet arm) | pcurve_sheet_apex_copy | a chart end's `v` at a spindle sheet's apex (a joint's, or a stored lift's end) × the polar radius (`v_meter`; props: the sheet's minor radius) | m | OK |
 | splitting/join.rs:377 | split_section_area | 2·\|A\|/P mean width | m | FIXED (factor-2 doc/code mismatch; dimension was already m) |
 | splitting/join.rs (`spur_tips`, retired) | split_section_spur (retired: a slit is read from topology, by its halves' point keys, `Tree::slit`) | — | — | retired |
 | splitting/finish.rs:414 | classify_dihedral arm | edge extents (m) | m | OK |
@@ -818,6 +839,7 @@ which is what actually moves the number.
 | chart_region.rs (M9-2) | chart_region_cross_order | same-edge crossing-pair advance-fraction difference (dimensionless) × the edge's own length — the crossing points' separation along the boundary (the clip walk's order certificate, union fix U2) | m | OK (new in M9-2 fix pass) |
 | chart_region.rs (M9-2) | chart_region_orientation / chart_region_area | signed loop shoelace 2A (m²) / perimeter — the loop's (resp. intersection region's) mean width, through the same `Margin::over_lever` door as `split_section_area` two dimensions up (separate accumulators — the reasons are at `chart_region.rs`'s area margin) | m | OK (new in M9-2) |
 | chart_region.rs (`matched_area`) | chart_region_match | the distance between one pair of matched vertices of two metred polygons: decided apart, their rotation is left unread; undecided, its attempt is. A rotation whose vertices are each one point is read by `chart_region_area` on the two regions' mean width, less their rings, less the greatest such distance | m | OK |
+| ray_walk.rs (`walk`) | bool_point_in_solid_read / point_in_loop_read / point_in_arc_loop_read / chart_region_point_read / bool_sphere_region_read / bool_torus_region_read / bool_ruled_region_read | the reader door's question (`geom_core::k_stats::read_in_turn`), one name for each reader of the walk: whether a point its boundary pre-pass placed off the boundary is inside, inside Negative, answered by the first ray that reads it. It carries no margin of its own; an escalation under it carries the first undecided ray's | — | OK |
 | chart_region.rs (`shared_area`) | chart_region_shared | the reader door's question (`geom_core::k_stats::read_in_turn`): whether two trims share an area, answered by the first of the matched rotations, the region walk and the interior witness that reads it. It carries no margin of its own; an escalation under it carries the first undecided reading's | — | OK |
 | chart_region.rs | chart_region_arm_inf | a chart lever arm — metres per chart unit, gated as a length (the collapsed-arm idiom, `pcurve_interval_meter`'s shape) | m | OK. The arm is a certified LOWER stretch bound (`certified_arms`), which is the side a positive-extent claim needs: an over-stated arm would inflate the metred region and certify a sliver, so the sup bounds (`geom_brep::chart_stretch_sup`) are deliberately not reachable from this lane. Definite-positive walks on; a collapsed arm is `ArmUnbounded`; an in-band arm escalates |
 | chart_region.rs (M9-2, `seam_span_over`) | chart_region_seam_span | the pair's azimuth hull against one turn through the turn rule (`Period::turn`'s row) at `Exact(r)`; `Over` refuses (the margin is the headroom, the negation of the excess it was) | m | OK (new in M9-2) |
@@ -1463,9 +1485,8 @@ Flagged, NOT fixed here (dispositions):
   (`geom_core::k_stats::read_in_turn`): the attempt's frame holds the
   escalation (the unlogged door hands it on there), the ray is set
   aside, and nothing of it reaches the node. Under the point-in-solid
-  rows the next schedule ray is read past it outside the door,
-  `ray_walk::walk`'s cast, marked at its site (`// reader_door:`) with
-  `work/boxfinish/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`.
+  rows the ray is an attempt of `ray_walk::walk`'s question through the
+  same door, and ends the same way.
   **Carried as `k_stats::check_unlogged(.., "F23")`**, the same door as
   F18, F20 and F21. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.

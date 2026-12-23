@@ -80,3 +80,5 @@ verdicts cannot differ between a box and its witness. The census's
 register lowers as each goes. (BOXFINISH reader-door lane)
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+- 2026-12-23 — `ray_walk::walk` left the list (PR 9850): its rays are attempts of the reader door. The boundary pre-passes ahead of them (`ray_walk::on_boundary`, `region`'s `on_boundary`, `solid_contain::point_in_faces`) are still ladders here. (BOXFINISH solid-rays lane)
+- 2026-12-23 — **a parting measured, outside `topo`** (PR 9850's review, `review/solid-rays-1` at `447288c86d`, `editor-core` `review_profile_rays_probe`): `profile::validate::point_in_loop` tries its 16 rays in turn and leaves a set-aside ray's steps on the node. A plate with a triangular hole whose corner slides ±1e-4 certifies in 1 leaf where the plate's corner stands 0.1 clear of the first ray's line, and in 4 leaves with 4 refused where it stands 3e-5 from it. (BOXFINISH solid-rays lane)

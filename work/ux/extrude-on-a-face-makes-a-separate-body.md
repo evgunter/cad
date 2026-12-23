@@ -2,10 +2,11 @@
 id: extrude-on-a-face-makes-a-separate-body
 kind: issue
 title: after extruding on a face, the GUI makes a person do by hand what it already knows: re-pick both bodies to join them, and find the result
-status: open
+status: dispatched
 opened: 2026-12-11
 priority: P1
 cost: M
+branch: ux/open-on-the-selection
 ---
 
 ## Finding
