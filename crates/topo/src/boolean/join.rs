@@ -7819,6 +7819,71 @@ mod folded_run_rows {
         );
     }
 
+    /// **A wall's run past a vertex of its ruling goes back along the
+    /// chord**, which is not yet computed: the segment between the run's two
+    /// ends stands for it. Out along two edges of one ruling, past a vertex
+    /// between the ends, the tie orders the run; past a vertex beyond either
+    /// end, it refuses. Red where a wall's corners are not read, and where
+    /// they are read against the whole ruling.
+    #[test]
+    fn a_walls_run_past_a_vertex_of_its_ruling_folds_back_by_the_record() {
+        let tol = Tol::witness();
+        let (sin, cos) = 0.9_f64.sin_cos();
+        let on_ruling = |z| Point3::new(cos, sin, z);
+        let section = (Point3::new(0.0, 0.0, 0.0), unit(-sin, cos, 0.0));
+        for (corner, folds) in [(0.5, true), (0.9, false), (0.1, false)] {
+            let mut body = Body::<f64>::new();
+            let (face, _) = crate::test_support_fixtures::unit_cyl_sheet(
+                &mut body,
+                None,
+                (0.2, 1.6),
+                (0.0, 1.0),
+                geom_brep::FaceSense::ALONG,
+                tol,
+            );
+            let anchor = body
+                .face(face)
+                .unwrap()
+                .area_loops()
+                .unwrap()
+                .outer()
+                .first();
+            let (p, ring) = body.ring_vertex(anchor, on_ruling(0.3), tol).unwrap();
+            let first = body
+                .mev_line(MevSite::Lone { r#loop: ring }, on_ruling(corner), tol)
+                .unwrap();
+            let back = out(&body, first.edge, first.vertex);
+            let fan = MevSite::Fan {
+                he1: back,
+                he2: back,
+            };
+            let second = body.mev_line(fan, on_ruling(0.7), tol).unwrap();
+            let run = (
+                out(&body, first.edge, p),
+                out(&body, second.edge, first.vertex),
+            );
+            let mut w = Walled {
+                run,
+                q: first.vertex,
+                back,
+                on: Ringed {
+                    red: over(&body),
+                    face,
+                    twins: Twins::new(),
+                },
+            };
+            for (tie, order) in [([run.0, back], run), ([back, run.0], (run.1, run.0))] {
+                w.on.tie(run.0, tie);
+                let read = w.order(section);
+                if folds {
+                    assert_eq!(read.unwrap(), order, "z = {corner}: the tie's order");
+                } else {
+                    assert!(unexplained(&read), "z = {corner}: {read:?}");
+                }
+            }
+        }
+    }
+
     /// **A wall's folded run builds along its ruling or refuses at its
     /// chord**, whatever the record's order, under each plane that holds
     /// the ruling's ends to ε: one through the ruling, one near tangent
