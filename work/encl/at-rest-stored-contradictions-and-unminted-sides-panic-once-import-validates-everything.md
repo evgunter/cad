@@ -3,6 +3,7 @@ id: at-rest-stored-contradictions-and-unminted-sides-panic-once-import-validates
 kind: issue
 title: geom-brep/topo: at-rest stored contradictions and unminted sides panic once the import door validates everything
 status: parked
+priority: P1
 opened: 2026-10-19
 blocked_on: [can-an-import-reach-a-state-only-a-kernel-bug-otherwise-reaches]
 ---
@@ -32,3 +33,7 @@ That leaves two ways to land the panic:
 Option 1 is what `[import]` already says; the trigger is `can-an-import-reach-a-state-only-a-kernel-bug-otherwise-reaches` closing with it true.
 
 Note (PR 5464, 2026-10-20): Ev ruled on that PR that the import door names the file for every defect ending a bad file reaches. The refusals the import door renders at `ReadAt::File` now do: adoption's certification refusals, the join (`topo::JoinRefusal::render`), the placement (`topo::TransformError::render`) and the pcurve re-mint (`topo::PcurveMintError::render`). The validator verdicts `StepImportError::TierInvalid` carries from the import gate are read at rest (`topo::validate_geometric`), so they still end in `KERNEL_OR_FILE_DEFECT_ENDING` there. Until this row lands, that gate is where a bad file is still told "kernel defect or damaged file" at the import door. (ENCL implementer)
+
+- 2026-12-23 — P1, unbanded until now: a design page marks this as *Not
+  yet*, and DESIGN `[tolerance.recourse]` and geom-core's page both
+  carve out bodies at rest because of it.

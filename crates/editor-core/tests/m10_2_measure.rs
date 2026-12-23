@@ -1254,15 +1254,16 @@ fn a_cusp_revolve_document_gathers_at_the_product_gate() {
     );
 }
 
-/// A `.cusp()` lune LOFTED between two sections gathers — but this row
-/// is **not a validation of the cusp**: loft walls are NURBS, and tier 3
-/// reads a spline face's wedge at its stations. The seam at the cusp
-/// joint reads a cusp at every station, and a tangency beside a spline
-/// face is not carried across the spans between them, so the seam earns
-/// no mark and no class (`geom_brep::WedgeRung::Span`,
-/// `work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`):
-/// it is unjudged, and the product passes because nothing about that
-/// seam was certified.
+/// A `.cusp()` lune LOFTED between two sections gathers, and its seam is
+/// judged a cusp. Loft walls are NURBS. Until PR 9514 tier 3 read a
+/// spline face's wedge only at its stations, and a tangency beside a
+/// spline face was not carried across the spans between them, so the seam
+/// earned no mark and no class and the row pinned that (its name is from
+/// then). Since PR 9514 one reader decides an edge's contact class over
+/// the whole edge (C7): the seam is marked `SmoothUnderdetermined` and
+/// classed a cusp end, as sweep's
+/// `a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged`
+/// reads the same seam.
 #[test]
 fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged() {
     let mut doc = ProfileDoc::empty(DocumentId::derive("cusp-loft-lune"), Tol::witness());
@@ -1319,13 +1320,13 @@ fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged() {
     assert_eq!(seams.len(), 1, "the cusp strut is one seam: {seams:?}");
     assert_eq!(
         marks.get(seams[0]),
-        Some(&topo::ContactMark::Unmarked),
-        "the cusp seam is unjudged"
+        Some(&topo::ContactMark::SmoothUnderdetermined),
+        "the cusp seam is marked a smooth, underdetermined contact"
     );
     assert_eq!(
-        rest.facts().class(seams[0]),
-        None,
-        "the cusp seam earns no class"
+        format!("{:?}", rest.facts().class(seams[0])),
+        "Some(End(Cusp))",
+        "the cusp seam is classed a cusp end"
     );
 }
 

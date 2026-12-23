@@ -54,11 +54,10 @@ fn insert(doc: &mut ProfileDoc, node: AuthoredNode, tol: Tol) -> RecipeNodeId {
 /// An extruded square: half-width `h` centered at `(cx, 0)` on its
 /// own `xy`, extruded `dz` up.
 fn slab(doc: &mut ProfileDoc, cx: f64, h: f64, dz: f64, tol: Tol) -> RecipeNodeId {
-    let corners = vec![(cx - h, -h), (cx + h, -h), (cx + h, h), (cx - h, h)];
     let profile = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon(corners).expect("finite corners")],
+            loops: vec![LoopProgram::rectangle(cx, 0.0, 2.0 * h, 2.0 * h).expect("finite sides")],
             ids: Vec::new(),
             on: None,
         }),
