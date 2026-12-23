@@ -133,10 +133,10 @@ use editor_core::mate::seat::{self, written_constant};
 use pncad::document::pose::RoleRead;
 use pncad::document::say;
 use pncad::document::{
-    Constraint, ConstraintId, ConstraintKind, Dimension, Doc, Evaluation, Formula, Mate, MateRef,
-    MateSense, MateSide, Node, Operand, Orientation, Placed, ProfileProgram, RecipeNodeId, Said,
-    Say, Sensed, Sentence, SitedRef, SlideAxes, SlotKind, Speaker, SpokenNode, Value, VarId,
-    VarKind, member_of, pose, sentence,
+    Constraint, ConstraintId, ConstraintKind, Dimension, Doc, Evaluation, Formula, Maintenance,
+    Mate, MateRef, MateSense, MateSide, Node, Operand, Orientation, Placed, ProfileProgram,
+    RecipeNodeId, Said, Say, Sensed, Sentence, SitedRef, SlideAxes, SlotKind, Speaker, SpokenNode,
+    Value, VarId, VarKind, member_of, pose, sentence,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -1464,10 +1464,6 @@ struct PlaceDraft {
     /// target ([`PlacementEditor::strike_reading`]): their freedoms are measured
     /// afresh.
     struck_values: Vec<ConstraintId>,
-    /// What a target change of its own set aside
-    /// ([`PlacementEditor::retarget_into`]), made again once it lands and put
-    /// back at once on every other answer of the offer.
-    held_back: Option<SetAside>,
     offer: Offer,
     /// Whether the door is a datum's: its rows' `on` is its own frame,
     /// and a fresh row opens flush, its frame's `z` along the far side's
@@ -1497,18 +1493,6 @@ impl PlaceDraft {
     fn differs_in_rows(&self) -> bool {
         self.rows != self.loaded_rows || !self.typed.is_empty() || !self.struck_values.is_empty()
     }
-}
-
-/// **What a target change of its own sets aside**: the draft's rows,
-/// numbers, struck values and active row, and the changes made after it
-/// while it waited on an earlier change landing.
-#[derive(Debug, Clone, PartialEq)]
-struct SetAside {
-    rows: Vec<MateRow>,
-    typed: Vec<(Coord, Formula)>,
-    struck_values: Vec<ConstraintId>,
-    active: Option<usize>,
-    then: Vec<Change>,
 }
 
 /// **The one body, no copy, a draft's `to` picks are on in another
@@ -1562,6 +1546,20 @@ pub enum HeldDraft {
 #[derive(Debug, Clone)]
 pub struct Held(Arc<Refusal>);
 
+impl Held {
+    /// `refusal`, held.
+    #[must_use]
+    pub fn new(refusal: Refusal) -> Self {
+        Self(Arc::new(refusal))
+    }
+
+    /// The refusal.
+    #[must_use]
+    pub fn refusal(&self) -> &Refusal {
+        &self.0
+    }
+}
+
 impl PartialEq for Held {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
@@ -1585,11 +1583,6 @@ enum Change {
     StrikeReading(Vec<Reading>),
     Type(Coord, Formula),
     Target(PlaceTarget),
-    /// `Into <space>` made while an earlier change lands: made over what
-    /// it writes as a target change of its own.
-    IntoAlone(VarId),
-    /// What a target change of its own set aside, put back whole.
-    PutBack(Box<SetAside>),
 }
 
 impl Change {
@@ -1987,6 +1980,12 @@ pub enum PlacementEvent {
         /// made.
         row: usize,
     },
+    /// A pick is on the placement edited or on what reads it, which can
+    /// be no far side of its mates ([`PlacementEditor::pick`]).
+    MovesWithTheCopy {
+        /// The node picked.
+        node: SpokenNode,
+    },
     /// A graph pick while a placement is open is on no datum: the graph
     /// seats only a datum, as a mate's far side.
     NotADatum {
@@ -2028,6 +2027,11 @@ impl Say for PlacementEvent {
                 by.mention(node),
                 ", which is no copy and no body to place"
             ),
+            Self::MovesWithTheCopy { node } => say!(
+                f,
+                by.mention(node),
+                " moves with the placement being edited, so no mate of it can meet it"
+            ),
             Self::ChangeDropped { row } => say!(
                 f,
                 format_args!(
@@ -2055,6 +2059,7 @@ impl core::fmt::Display for PlacementEvent {
             Self::Reloaded { .. }
             | Self::PlacementGone { .. }
             | Self::NotPlaceable { .. }
+            | Self::MovesWithTheCopy { .. }
             | Self::ChangeDropped { .. }
             // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG,
             // f)`): its spelling with no document, which no pane paints; a painted surface says the
@@ -2141,6 +2146,13 @@ pub struct LandedProposal<'d> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProposalInputs(Option<DraftInputs>);
 
+impl ProposalInputs {
+    /// The placement the draft is of, `None` with none open.
+    pub(crate) fn placement(&self) -> Option<RecipeNodeId> {
+        self.0.as_ref().map(|draft| draft.door.placement)
+    }
+}
+
 /// The draft's part of [`ProposalInputs`].
 #[derive(Debug, Clone, PartialEq)]
 struct DraftInputs {
@@ -2164,6 +2176,113 @@ pub fn said_target(doc: &Doc<ProfileProgram>, target: &PlaceTarget) -> String {
                 .sentence(),
         ),
     }
+}
+
+/// How many of the things one line names are said by name before the
+/// rest are counted.
+const NAMED: usize = 3;
+
+/// `names` as one list, those past [`NAMED`] counted as `one` or `more`.
+fn said_few(mut names: Vec<String>, one: &str, more: &str) -> String {
+    let rest = names.split_off(names.len().min(NAMED));
+    match rest.len() {
+        0 => {}
+        1 => names.push(format!("1 other {one}")),
+        count => names.push(format!("{count} other {more}")),
+    }
+    crate::tree::listed(&names)
+}
+
+/// **The body `read` reads, by name**: a split's by its half
+/// ([`crate::tree::spelled_body`]).
+#[must_use]
+pub fn said_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, read: &Operand) -> String {
+    match crate::world::read_output(doc, read) {
+        Some((at, Some(port))) => crate::tree::spelled_body(doc, at, u32::from(port)),
+        _ => crate::tree::spelled(&doc.spoken(node)),
+    }
+}
+
+/// **What an act leaves behind in `space`**, read off `after`, the
+/// document it makes, whose run stands as `standing`: the bodies drawn
+/// there still, each by its name, and the product where `maintenance`
+/// says it now reads outside the world. `None` where it leaves nothing.
+#[must_use]
+pub(crate) fn said_left(
+    after: &Doc<ProfileProgram>,
+    standing: &crate::world::RunStanding,
+    space: VarId,
+    maintenance: &[Maintenance],
+) -> Option<String> {
+    let picture = crate::world::Picture::of(after, standing);
+    let left: Vec<String> = picture
+        .nodes()
+        .into_iter()
+        .filter(|&node| after.node_space(node) == Some(space))
+        .map(|node| {
+            let halves: Vec<u32> = pncad::select::SplitHalf::ALL
+                .into_iter()
+                .map(pncad::select::SplitHalf::output_body)
+                .filter(|&half| picture.drawn.iter().any(|drawn| drawn.draws(node, half)))
+                .collect();
+            match halves[..] {
+                [half] => crate::tree::spelled_body(after, node, half),
+                _ => crate::tree::spelled(&after.spoken(node)),
+            }
+        })
+        .collect();
+    let bodies = (!left.is_empty()).then(|| {
+        format!(
+            "leaves {} in {}",
+            said_few(left, "body", "bodies"),
+            said_target(after, &PlaceTarget::space(space))
+        )
+    });
+    let product = maintenance
+        .iter()
+        .any(|report| matches!(report, Maintenance::ProductOutsideWorld { .. }))
+        .then(|| "leaves the product reading a body outside the world".to_owned());
+    let parts: Vec<String> = bodies.into_iter().chain(product).collect();
+    (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+/// **What an act breaks**, `red` the nodes of `after`, the document it
+/// makes, that lose their value to it: each that `maintenance` says it
+/// strands between two spaces, then each other one no stranded one
+/// explains.
+#[must_use]
+pub(crate) fn said_broken(
+    after: &Doc<ProfileProgram>,
+    maintenance: &[Maintenance],
+    red: &[RecipeNodeId],
+) -> String {
+    let stranded: Vec<RecipeNodeId> = maintenance
+        .iter()
+        .filter_map(|report| match report {
+            Maintenance::StrandedSpace { node, .. } => Some(node.id()),
+            _ => None,
+        })
+        .filter(|node| red.contains(node))
+        .collect();
+    let explained = crate::world::at_and_after(after, &stranded);
+    let named = |nodes: Vec<RecipeNodeId>, what: &str| {
+        let mut names: Vec<String> = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for node in nodes.into_iter().filter(|&node| seen.insert(node)) {
+            names.push(crate::tree::spelled(&after.spoken(node)));
+        }
+        (!names.is_empty()).then(|| format!("leaves {} {what}", said_few(names, "node", "nodes")))
+    };
+    let failing: Vec<RecipeNodeId> = red
+        .iter()
+        .copied()
+        .filter(|node| !explained.contains(node))
+        .collect();
+    let parts: Vec<String> = named(stranded, "reading two spaces")
+        .into_iter()
+        .chain(named(failing, "failing"))
+        .collect();
+    crate::tree::listed(&parts)
 }
 
 /// **A face read as its plane**: `face`, a one-name face selection,
@@ -2694,7 +2813,6 @@ impl PlacementEditor {
                 active: None,
                 focused_while_landing: false,
                 struck_values: Vec::new(),
-                held_back: None,
                 offer: Offer::Quiet,
                 datum: doc.node(placement).is_some_and(Node::is_datum),
             }),
@@ -2738,8 +2856,7 @@ impl PlacementEditor {
                     node: doc.spoken(node),
                 });
             }
-            self.pick_datum(doc, node);
-            return None;
+            return self.pick_datum(doc, node);
         }
         self.opened(doc, door_on(doc, node, None, None, Purpose::Opening))
     }
@@ -3003,37 +3120,6 @@ impl PlacementEditor {
         self.make(None, Change::Target(target));
     }
 
-    /// **`Into <space>`**, offered beside what reads `space`: a target
-    /// change of its own. The draft's other changes are set aside while
-    /// the target alone is offered, and made again once it lands, so the
-    /// target and the held mate are two steps; on any other answer of
-    /// the offer (refused, writing no bundle, writing nothing) they are
-    /// put back at once and the whole draft is offered over the new
-    /// target. Into the loaded target is the target set back, made with
-    /// the rest of the draft. Made while an earlier change lands, it
-    /// waits on it and is then a step of its own over what it wrote.
-    pub fn retarget_into(&mut self, space: VarId) {
-        let target = PlaceTarget::space(space);
-        let Some(draft) = self.draft.as_mut() else {
-            return;
-        };
-        if draft.offer.landing().is_some() {
-            self.picking_target = false;
-            self.make(None, Change::IntoAlone(space));
-            return;
-        }
-        if target != draft.target && target != draft.loaded_target && draft.differs_in_rows() {
-            draft.held_back = Some(SetAside {
-                rows: core::mem::replace(&mut draft.rows, draft.loaded_rows.clone()),
-                typed: core::mem::take(&mut draft.typed),
-                struck_values: core::mem::take(&mut draft.struck_values),
-                active: core::mem::take(&mut draft.active),
-                then: Vec::new(),
-            });
-        }
-        self.set_target(target);
-    }
-
     /// **The next pick names the target**: the space of the body it lands
     /// on, rather than a mate's seat ([`Self::pick`]).
     pub fn pick_target(&mut self) {
@@ -3156,31 +3242,16 @@ impl PlacementEditor {
         body: RecipeNodeId,
         copy: RecipeNodeId,
     ) -> Self {
-        // A copy of one output of a body evaluated once is one body,
-        // whichever port was picked; a family's copy keeps its members.
-        let once = doc.node_reach(body).is_none();
-        let at = |was: u32| if once { 0 } else { was };
         for row in self.draft.iter_mut().flat_map(|draft| &mut draft.rows) {
             for held in row.to.picks_mut() {
                 if held.pick().node() != body {
                     continue;
                 }
                 let pick: MatePick = match held.pick().clone() {
-                    MatePick::Face(face) => FaceSelection {
-                        node: copy,
-                        body: at(face.body),
-                        ..face
-                    }
-                    .into(),
-                    MatePick::Edge(edge) => EdgeSelection {
-                        node: copy,
-                        body: at(edge.body),
-                        ..edge
-                    }
-                    .into(),
+                    MatePick::Face(face) => FaceSelection { node: copy, ..face }.into(),
+                    MatePick::Edge(edge) => EdgeSelection { node: copy, ..edge }.into(),
                     MatePick::Vertex(vertex) => VertexSelection {
                         node: copy,
-                        body: at(vertex.body),
                         ..vertex
                     }
                     .into(),
@@ -3265,8 +3336,27 @@ impl PlacementEditor {
             let found = door_picked(doc, &pick, Purpose::Opening);
             return self.opened(doc, found);
         }
+        if !self.is_on_copy(doc, &pick)
+            && let Some(event) = self.no_far_side(doc, pick.node())
+        {
+            return Some(event);
+        }
         self.make(Some(doc), Change::Pick(pick));
         None
+    }
+
+    /// **Why `node` can be no far side of the draft's mates**: it is the
+    /// placement edited, or reads it (a group its copy is in, a copy or a
+    /// datum mated to one), so what it stands on would move with it. The
+    /// one rule for a body and a datum, from the picture and the graph;
+    /// `None` where it may be one.
+    fn no_far_side(&self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<PlacementEvent> {
+        let placement = self.door()?.placement;
+        crate::world::at_and_after(doc, [&placement])
+            .contains(&node)
+            .then(|| PlacementEvent::MovesWithTheCopy {
+                node: doc.spoken(node),
+            })
     }
 
     /// **A datum picked whole** (D10 `[placement.datums]`, in the graph or
@@ -3274,13 +3364,21 @@ impl PlacementEditor {
     /// side, through the role of the row's kind — its xy plane for a
     /// plane mate, its z axis for an axis, its origin for a point, its
     /// frame for a frame. With no draft open it opens nothing: a datum
-    /// is opened by a graph pick ([`Self::pick_node`]). The datum being
-    /// edited is no far side of its own.
-    pub fn pick_datum(&mut self, doc: &Doc<ProfileProgram>, datum: RecipeNodeId) {
+    /// is opened by a graph pick ([`Self::pick_node`]). One that can be no
+    /// far side ([`Self::no_far_side`]) is said, and seats nothing.
+    pub fn pick_datum(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        datum: RecipeNodeId,
+    ) -> Option<PlacementEvent> {
         if self.draft.is_none() || !doc.node(datum).is_some_and(Node::is_datum) {
-            return;
+            return None;
         }
-        self.make(Some(doc), Change::PickDatum(datum, doc.spoken(datum)));
+        let declined = self.no_far_side(doc, datum);
+        if declined.is_none() {
+            self.make(Some(doc), Change::PickDatum(datum, doc.spoken(datum)));
+        }
+        declined
     }
 
     /// Whether `pick` is on the draft's copy. A datum has no copy: its
@@ -3423,9 +3521,6 @@ impl PlacementEditor {
                 rewrite_seating(row.side_mut(side), seat, held);
             }
             Change::PickDatum(datum, said) => {
-                if draft.door.placement == datum {
-                    return false;
-                }
                 *draft.active_row(kind).side_mut(MateSide::To) = MateSideDraft::Datum(datum, said);
             }
             Change::AddMate(kind) => {
@@ -3509,40 +3604,6 @@ impl PlacementEditor {
                 }
                 draft.target = target;
             }
-            Change::IntoAlone(_) => {
-                unreachable!("made by `Self::make_deferred`, as a target change of its own")
-            }
-            Change::PutBack(aside) => {
-                let SetAside {
-                    rows,
-                    typed,
-                    struck_values,
-                    active,
-                    then: _,
-                } = *aside;
-                draft.rows = rows;
-                draft.typed = typed;
-                draft.struck_values = struck_values;
-                draft.active = active.filter(|&at| at < draft.rows.len());
-            }
-        }
-        true
-    }
-
-    /// **Put back what a target change of its own set aside**, where it
-    /// did not land: the rows, numbers and struck values, then each
-    /// change made after it. Answers whether anything was set aside.
-    fn put_back(&mut self, doc: &Doc<ProfileProgram>) -> bool {
-        let Some(aside) = self.draft.as_mut().and_then(|draft| draft.held_back.take()) else {
-            return false;
-        };
-        let then = aside.then.clone();
-        self.apply(Some(doc), Change::PutBack(Box::new(aside)));
-        for change in then {
-            self.apply(Some(doc), change);
-        }
-        if let Some(draft) = self.draft.as_mut() {
-            draft.offer.changed();
         }
         true
     }
@@ -3590,16 +3651,13 @@ impl PlacementEditor {
     }
 
     /// **Whether the draft differs from what it was loaded from**: its
-    /// rows, a number typed, a value struck, its target, or what a target
-    /// change of its own set aside — what letting go of it would lose
-    /// ([`crate::offer::Offer::holds_changes`]).
+    /// rows, a number typed, a value struck or its target — what letting go
+    /// of it would lose ([`crate::offer::Offer::holds_changes`]).
     #[must_use]
     pub fn differs_from_base(&self) -> bool {
-        self.draft.as_ref().is_some_and(|draft| {
-            draft.differs_in_rows()
-                || draft.target != draft.loaded_target
-                || draft.held_back.is_some()
-        })
+        self.draft
+            .as_ref()
+            .is_some_and(|draft| draft.differs_in_rows() || draft.target != draft.loaded_target)
     }
 
     /// **Whether letting the draft go loses anything** the document does
@@ -3680,26 +3738,14 @@ impl PlacementEditor {
                 Some(op) => door(&op).map(|()| Some(op)),
                 None => Ok(None),
             });
-        // A target change of its own that does not land puts back what it
-        // set aside, whatever the offer answered: the whole draft is then
-        // offered over the new target.
-        if !matches!(formed, Ok(Some(_))) && self.put_back(doc) {
-            return None;
-        }
         let Some(draft) = self.draft.as_mut() else {
             unreachable!("an unsettled draft is open")
         };
         match formed {
             Ok(Some(op)) => {
-                let mut deferred = Vec::new();
-                if let Some(mut aside) = draft.held_back.take() {
-                    let then = core::mem::take(&mut aside.then);
-                    deferred.push(Change::PutBack(Box::new(aside)));
-                    deferred.extend(then);
-                }
                 draft.offer = Offer::Landing {
                     op: Box::new(op.clone()),
-                    deferred,
+                    deferred: Vec::new(),
                 };
                 Some(op)
             }
@@ -3891,28 +3937,7 @@ impl PlacementEditor {
             .as_mut()
             .map(|draft| draft.offer.take_deferred())
             .unwrap_or_default();
-        let mut deferred = deferred.into_iter();
-        while let Some(change) = deferred.next() {
-            if let Change::IntoAlone(space) = change {
-                // "Into <space>" waited on the change that landed: it is a
-                // target change of its own over what that wrote, and the
-                // changes made after it wait with what it sets aside.
-                self.retarget_into(space);
-                let rest: Vec<Change> = deferred.by_ref().collect();
-                if let Some(draft) = self.draft.as_mut()
-                    && !rest.is_empty()
-                {
-                    let aside = draft.held_back.get_or_insert_with(|| SetAside {
-                        rows: draft.rows.clone(),
-                        typed: draft.typed.clone(),
-                        struck_values: draft.struck_values.clone(),
-                        active: draft.active,
-                        then: Vec::new(),
-                    });
-                    aside.then.extend(rest);
-                }
-                return;
-            }
+        for change in deferred {
             self.make(Some(doc), change);
         }
     }
@@ -4353,7 +4378,6 @@ impl PlacementEditor {
                 target,
                 loaded_target: _,
                 struck_values,
-                held_back: _,
                 offer: _,
                 datum,
             } = draft;

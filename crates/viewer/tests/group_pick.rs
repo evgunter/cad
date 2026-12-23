@@ -17,7 +17,9 @@ use crate::common;
 use pncad::document::{Bodies, BodyRead, Doc, Node, Operand, ProfileProgram, RecipeNodeId, VarId};
 use pncad::geom_core::Tol;
 use viewer::placement::{PlaceAsk, PlacementEditor};
-use viewer::session::{DocSession, FaceSelection, PatternRuleSpec, Relating, Selection, SessionOp};
+use viewer::session::{
+    DocSession, FaceSelection, PatternRuleSpec, Relating, Selection, SessionOp, Stopped,
+};
 use viewer::tools::{ToolKind, Tools};
 use viewer::tree::PickedEntity;
 use viewer::world::{Picture, placements_through};
@@ -167,7 +169,7 @@ fn a_group_in_a_group_adds_a_level_only_where_it_is_placed() {
     let (doc, inner) = group_of(&base, &[member], tol);
     let (doc, outer) = group_of(&doc, &[inner, wide], tol);
     let (doc, placed) = placed_into(&doc, outer, VarId::WORLD, tol);
-    assert_eq!(viewer::world::hiding_group(&doc, member), Some(inner));
+    assert_eq!(viewer::world::hiding_groups(&doc, member), [inner].into());
     assert_eq!(
         chains(&session(doc, tol), placed),
         BTreeSet::from([vec![placed], vec![member, placed]])
@@ -179,8 +181,8 @@ fn a_group_in_a_group_adds_a_level_only_where_it_is_placed() {
     let (doc, level) = placed_into(&doc, inner, space, tol);
     let (doc, outer) = group_of(&doc, &[level], tol);
     let (doc, placed) = placed_into(&doc, outer, VarId::WORLD, tol);
-    assert_eq!(viewer::world::hiding_group(&doc, member), Some(inner));
-    assert_eq!(viewer::world::hiding_group(&doc, level), Some(outer));
+    assert_eq!(viewer::world::hiding_groups(&doc, member), [inner].into());
+    assert_eq!(viewer::world::hiding_groups(&doc, level), [outer].into());
     assert_eq!(
         chains(&session(doc, tol), placed),
         BTreeSet::from([vec![level, placed], vec![member, level, placed]])
@@ -455,11 +457,14 @@ fn each_offer_names_what_the_document_it_makes_leaves_behind() {
     let space = doc.node_space(wide).expect("a space");
     let offers = relating(&session, &tools);
     assert_eq!(
-        offers.into.get(&space).map(String::as_str),
-        Some("leaves stay in the world")
+        offers.into.get(&space),
+        Some(&Some("leaves stay in the world".to_owned()))
     );
     let here = offers.here.expect("the second offer");
-    assert_eq!(here.leaves, "leaves peg in the space of slab");
+    assert_eq!(
+        here.leaves.as_deref(),
+        Some("leaves peg in the space of slab")
+    );
 
     // What each document holds in the space left, once made.
     let left = |session: &DocSession, space: VarId| -> Vec<String> {
@@ -479,13 +484,14 @@ fn each_offer_names_what_the_document_it_makes_leaves_behind() {
     assert_eq!(left(&session, VarId::WORLD), ["stay"]);
 }
 
-/// **"Into" names a reader it would strand**: another copy in the world
-/// is mated to the small box's, so moving the small box out leaves that
-/// mate reading two spaces. The document the press makes fails there, as
-/// said; the place offer moves nothing, and strands nobody.
+/// **"Into" is no press where it would break a reader, and names it**:
+/// another copy in the world is mated to the small box's, so moving the
+/// small box out leaves that mate reading two spaces. The document it
+/// makes fails there, as said; the place offer moves nothing, and strands
+/// nobody.
 ///
-/// *Breaks if* the reports of the act are not said, or the place offer
-/// says one.
+/// *Breaks if* the button is offered, the reader is not said, or the
+/// place offer says one.
 #[test]
 fn into_names_the_reader_it_would_strand() {
     let tol = Tol::witness();
@@ -529,11 +535,17 @@ fn into_names_the_reader_it_would_strand() {
     let offers = relating(&session, &tools);
     let space = session.committed_doc().node_space(wide).expect("a space");
     assert_eq!(
-        offers.into.get(&space).map(String::as_str),
-        Some("leaves rider in the world; rider is left reading two spaces and fails")
+        (offers.into.get(&space), &offers.stopped[..]),
+        (
+            None,
+            &[(
+                space,
+                Stopped::IntoBreaks("leaves rider reading two spaces".to_owned())
+            )][..]
+        )
     );
     let here = offers.here.expect("the second offer");
-    assert_eq!(here.leaves, "leaves nothing in the space of Extrude");
+    assert_eq!(here.leaves, None, "nothing left is not said");
     common::into_space(&mut session, placed, space);
     session.pump();
     let built = |node| {
@@ -613,9 +625,29 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
     }
     // The written mate reads the world, so the placement cannot leave it;
     // and a second plane repeats an equation of the first, so the mate
-    // would not stand on the copy either.
+    // would not stand on the copy either. Each says what stopped it.
     let offers = session.relating(editor).expect("held between two spaces");
-    assert_eq!(*offers, Relating::default(), "neither press would land");
+    assert!(
+        offers.into.is_empty() && offers.here.is_none(),
+        "{offers:?}"
+    );
+    let why: Vec<String> = offers
+        .stopped
+        .iter()
+        .map(|(_, stopped)| match stopped {
+            Stopped::Into(held) => format!("into: {}", held.refusal()),
+            Stopped::Here(body, held) => {
+                assert_eq!(body.node, other);
+                format!("here: {}", held.refusal())
+            }
+            Stopped::IntoBreaks(cost) => format!("breaks: {cost}"),
+        })
+        .collect();
+    let [into, here] = &why[..] else {
+        panic!("one line for each act tried: {why:?}")
+    };
+    assert!(into.contains("two spaces"), "{into}");
+    assert!(here.contains("already fixes"), "{here}");
 }
 
 /// **A press made over a document that has moved is refused, and writes

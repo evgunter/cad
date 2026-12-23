@@ -668,6 +668,9 @@ pub struct ViewerApp {
     /// The placement preview `scene` was built under
     /// ([`ViewerApp::placement_preview`]), derived as the focus is.
     scene_placing: Option<crate::display::PreviewedPlacement>,
+    /// Which nodes the scene stands before, and where that draws the copy
+    /// being edited.
+    scene_stands: SceneStands,
     /// **What the last scene rebuild refused**, held until one
     /// succeeds — the state [`crate::frame::scene_badge`] reads.
     ///
@@ -1161,6 +1164,27 @@ impl DocumentDerived {
     }
 }
 
+/// **Which nodes the scene drawn stands before**
+/// ([`crate::display::DisplayState::before`]), and where the copy edited
+/// is drawn in it ([`ViewerApp::seen_apart`]).
+#[derive(Debug, Default)]
+struct SceneStands {
+    before: BTreeSet<pncad::document::RecipeNodeId>,
+    apart: Option<SeenApart>,
+}
+
+/// **A group's member drawn in its own space, while its placement is
+/// edited, and not in the group's copy it was seen in.**
+#[derive(Debug, Clone)]
+struct SeenApart {
+    /// The placements that carry it from its space to where it was seen
+    /// ([`crate::world::carried_through`]).
+    way: Vec<pncad::document::RecipeNodeId>,
+    /// From the member's middle in its own space to its middle in the
+    /// group's copy.
+    by: pncad::geom_core::Vec3<f64>,
+}
+
 /// **The chrome's held picks, as one holder** (`Holds`): the forms'
 /// latched faces and the open tool's picks, handed to an operation so a
 /// takeover reads where their names go and they follow it at the
@@ -1350,6 +1374,7 @@ impl ViewerApp {
             scene_site: BTreeSet::new(),
             site: marks::SiteMark::default(),
             scene_placing: None,
+            scene_stands: SceneStands::default(),
             scene_fault: None,
             projection_fault: None,
             viewport_reads: ViewportReads::default(),
@@ -1583,6 +1608,10 @@ impl ViewerApp {
         {
             return;
         }
+        let stands = SceneStands {
+            before: index.key().shown().before().clone(),
+            apart: self.seen_apart(index, &view),
+        };
         match index.scene_marked(&view, &focus, &site) {
             Ok(mesh) => {
                 // The key is set ONLY on success: a refused build
@@ -1599,6 +1628,7 @@ impl ViewerApp {
                 self.scene_site = site;
                 self.scene_placing = placing;
                 self.scene = Arc::new(mesh);
+                self.follow_the_edited(stands);
                 self.revision = self.revision.wrapping_add(1);
                 // The badge's read, ended by the rebuild it was
                 // waiting for.
@@ -1631,6 +1661,83 @@ impl ViewerApp {
                 self.scene_placing = placing;
                 self.scene_fault = Some(error);
             }
+        }
+    }
+
+    /// **Where the copy being edited is drawn in `index`'s picture, from
+    /// where the group it is in draws it**: the picture stands before the
+    /// groups that hide the copy ([`crate::tools::Tools::standing`]), so
+    /// it is drawn in its own space, and the way back is the poses of the
+    /// placements it was seen through — those of the piece picked, else
+    /// the first that carry it, and the same ones for as long as the
+    /// picture stands there. `None` at the document's end.
+    fn seen_apart(
+        &self,
+        index: &crate::pickindex::PickIndex,
+        view: &DisplayView,
+    ) -> Option<SeenApart> {
+        let key = index.key();
+        let before = key.shown().before();
+        if before.is_empty() {
+            return None;
+        }
+        let member = self.tools.placement()?.door()?.placement;
+        let (doc, ev) = self.session.landed_pair()?;
+        let ways = crate::world::carried_through(doc, member);
+        let held = self
+            .scene_stands
+            .apart
+            .as_ref()
+            .filter(|_| self.scene_stands.before == *before)
+            .map(|apart| apart.way.clone());
+        let picked = self.session.selection();
+        let picked = picked.seat_node().map(|node| {
+            let through = crate::world::placements_through(doc, node, picked.entity_name());
+            through.into_iter().filter(|&at| at != member).collect()
+        });
+        let way = [held, picked]
+            .into_iter()
+            .flatten()
+            .find(|way| ways.contains(way))
+            .or_else(|| ways.first().cloned())?;
+        let own = index.centre_in_space(member)?;
+        let poses = pncad::document::SolvedPoses::of(doc, ev);
+        let mut seen = own;
+        for &at in &way {
+            seen = poses.relative(at)?.affine().transform_point(seen);
+        }
+        let drawn = |node: pncad::document::RecipeNodeId, at| {
+            view.space_frame(node)
+                .map_or(at, |frame| frame.affine().transform_point(at))
+        };
+        let by = drawn(*way.last()?, seen) - drawn(member, own);
+        Some(SeenApart { way, by })
+    }
+
+    /// **The camera follows the copy being edited between the two
+    /// pictures**: where the scene now drawn stands before other nodes
+    /// than the last, its target moves by as much as the copy's middle
+    /// does, so what was clicked stays where it was seen, and whatever was
+    /// panned or orbited in between is kept on the way back.
+    fn follow_the_edited(&mut self, stands: SceneStands) {
+        let switched = self.scene_stands.before != stands.before;
+        let was = core::mem::replace(&mut self.scene_stands, stands);
+        if !switched {
+            // The tool let go of the copy before its picture has gone.
+            if self.scene_stands.apart.is_none() {
+                self.scene_stands.apart = was.apart;
+            }
+            return;
+        }
+        let zero = pncad::geom_core::Vec3::new(0.0, 0.0, 0.0);
+        let by = |apart: &Option<SeenApart>| apart.as_ref().map_or(zero, |apart| apart.by);
+        // A camera that cannot follow stays: the picture is still drawn,
+        // and Fit frames it.
+        if let Ok(camera) = self
+            .camera
+            .moved_by(by(&was.apart) - by(&self.scene_stands.apart))
+        {
+            self.camera = camera;
         }
     }
 
@@ -1856,6 +1963,7 @@ impl ViewerApp {
     /// keep their chrome (typed text, which tool is open) across it.
     fn document_replaced(&mut self) {
         self.derived = DocumentDerived::owed();
+        self.scene_stands = SceneStands::default();
         // Another document's graph is fitted afresh, as its picture is.
         self.graph = crate::pane::graph::GraphView::default();
         self.drafts.document_replaced();
@@ -8996,7 +9104,7 @@ mod properties_pane_tests {
             driven.settle();
             assert_eq!(
                 driven.app.session.display().before(),
-                Some(node),
+                &std::collections::BTreeSet::from([node]),
                 "the picture stands before the node"
             );
         };
@@ -9004,7 +9112,7 @@ mod properties_pane_tests {
             assert_eq!(driven.app.tools.open_kind(), None, "closed {how}");
             assert_eq!(
                 driven.app.session.display().before(),
-                None,
+                &std::collections::BTreeSet::new(),
                 "and at the end again once the tool is closed {how}"
             );
         };
@@ -12290,12 +12398,12 @@ mod properties_pane_tests {
     /// **A piece of a placed `⊔` reaches the member's own placement and
     /// the group's**: the tube mated into the elbow's space, their `⊔`
     /// placed into the world. A pick on the tube offers both editors,
-    /// each by the body it copies, and the member's opens on the tube's
+    /// each saying what it moves, and the member's opens on the tube's
     /// placement with its space shown; a pick on the elbow, which is no
     /// copy there, offers the group's alone.
     ///
     /// *Breaks if* a piece opens the group's editor alone, the buttons do
-    /// not say which body each copies, or the member's space is not drawn
+    /// not say what each moves, or the member's space is not drawn
     /// while its editor is open, or still is once it closes.
     #[test]
     fn a_piece_of_a_placed_group_opens_its_members_own_placement() {
@@ -12346,12 +12454,11 @@ mod properties_pane_tests {
                 ..edge
             })
         };
-        let edits = |node| {
-            format!(
-                "{EDIT_PLACEMENT} of {}",
-                crate::tree::spelled(&doc.spoken(node))
-            )
-        };
+        let own = format!(
+            "{EDIT_PLACEMENT} of {} within its group",
+            crate::tree::spelled(&doc.spoken(tube))
+        );
+        let whole = format!("{EDIT_PLACEMENT} of its whole group");
         let drawn = |driven: &Driven| {
             let session = &driven.app.session;
             crate::world::Picture::showing(
@@ -12370,8 +12477,8 @@ mod properties_pane_tests {
             .map(|(run, _)| run.as_str())
             .filter(|run| run.starts_with(EDIT_PLACEMENT))
             .collect();
-        assert_eq!(offered, [edits(tube), edits(group)], "{painted:?}");
-        driven.click(&edits(tube));
+        assert_eq!(offered, [&own, &whole], "{painted:?}");
+        driven.click(&own);
         driven.quiet();
         assert_eq!(
             driven
@@ -12398,7 +12505,7 @@ mod properties_pane_tests {
             .map(|(run, _)| run.as_str())
             .filter(|run| run.starts_with(EDIT_PLACEMENT))
             .collect();
-        assert_eq!(offered, [edits(group)], "the elbow is no copy there");
+        assert_eq!(offered, [&whole], "the elbow is no copy there");
     }
 
     /// **The placement editor's "copy of" names the body it copies, and

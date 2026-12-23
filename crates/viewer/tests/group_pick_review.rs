@@ -272,17 +272,29 @@ fn the_second_offer_lands_on_ordinary_bodies() {
         assert_eq!(reds(&s), BTreeSet::new(), "{kind}");
         let left = left_in(&s, space);
         if left.is_empty() {
-            assert!(
-                here.leaves.starts_with("leaves nothing in "),
-                "{kind}: {}",
-                here.leaves
-            );
+            assert_eq!(here.leaves, None, "{kind}");
         }
         for body in &left {
             assert!(
-                here.leaves.contains(body.as_str()),
-                "{kind}: {} / {left:?}",
                 here.leaves
+                    .as_ref()
+                    .is_some_and(|said| said.contains(body.as_str())),
+                "{kind}: {:?} / {left:?}",
+                here.leaves
+            );
+        }
+        if kind == "split" {
+            let doc = s.committed_doc();
+            let split = viewer::tree::spelled(&doc.spoken(to.0));
+            assert_eq!(
+                viewer::placement::said_body(doc, here.body.node, &here.body.read),
+                format!("the below half of {split}"),
+                "the half placed"
+            );
+            let said = here.leaves.as_deref().expect("the other half");
+            assert!(
+                said.starts_with(&format!("leaves the above half of {split} in ")),
+                "the half left: {said}"
             );
         }
         assert!(s.perform(SessionOp::Undo).refusal.is_none());
@@ -312,22 +324,20 @@ fn grouped(
     (over(doc, tol), small, member, wide, placed)
 }
 
-/// **"Into" names what the space left still draws, where it breaks a
-/// reader**: the member of a placed `⊔`, taken into the world to meet a
-/// post there. The `⊔` then has no value, so the wide box it read stands
-/// alone in the space the member left.
+/// **"Into" is no press where it breaks the group, and what it breaks is
+/// said**: the member of a placed `⊔`, taken into the world to meet a post
+/// there, leaves the `⊔` reading two spaces.
 ///
-/// *Red at the head reviewed*: the words are read under the standing of the run
-/// before the press, in which the `⊔` still draws the wide box.
+/// *Red at the head reviewed*: the button was drawn, its words read under
+/// the standing of the run before the press.
 #[test]
-fn into_names_the_bodies_a_broken_reader_gives_back() {
+fn into_a_space_that_breaks_the_group_is_said_and_is_no_press() {
     let tol = Tol::witness();
     let (mut s, small, member, wide, _) = grouped(tol);
     let post = common::xy_box_in(&mut s, WIDE);
     s.pump();
     let post_placed = world_place(&mut s, post);
     label(&mut s, wide, "plate");
-    let space = s.committed_doc().node_space(member).expect("a space");
     let mut tools = editing(&s, member);
     common::stand_as_the_tool_does(&mut s, &tools);
     picks(
@@ -336,29 +346,37 @@ fn into_names_the_bodies_a_broken_reader_gives_back() {
         face(member, cap(small, CapEnd::End)),
         face(post_placed, cap(post, CapEnd::End)),
     );
-    let said = relating(&s, &tools)
-        .into
-        .get(&VarId::WORLD)
-        .cloned()
-        .expect("into the world is offered");
+    let offers = relating(&s, &tools);
+    assert!(!offers.into.contains_key(&VarId::WORLD), "{offers:?}");
+    let [
+        (VarId::WORLD, viewer::session::Stopped::IntoBreaks(cost)),
+        ..,
+    ] = &offers.stopped[..]
+    else {
+        panic!("the road is said: {offers:?}")
+    };
+    let group = s
+        .committed_doc()
+        .ids()
+        .into_iter()
+        .find(|&id| matches!(s.committed_doc().node(id), Some(Node::Assemble { .. })))
+        .expect("the group");
+    assert_eq!(
+        *cost,
+        format!("leaves {} reading two spaces", says(&s, group))
+    );
+    // Made by hand, the change does just that.
     tools
         .placement_mut()
         .expect("open")
-        .retarget_into(VarId::WORLD);
+        .set_target(viewer::session::PlaceTarget::space(VarId::WORLD));
     run_out(&mut s, &mut tools);
-    tools.close();
-    common::stand_as_the_tool_does(&mut s, &tools);
-    let left = left_in(&s, space);
     assert!(
-        left.iter().any(|body| body.contains("plate")),
-        "the premise: {left:?}"
+        reds(&s).iter().any(|row| row.starts_with(&says(&s, group))),
+        "{:?}",
+        reds(&s)
     );
-    assert!(
-        said.split(" in ")
-            .next()
-            .is_some_and(|bodies| bodies.contains("plate")),
-        "{left:?} stays there, and the words are: {said}"
-    );
+    assert_eq!(s.committed_doc().node_space(member), Some(VarId::WORLD));
 }
 
 /// **"Into" is drawn only where one press brings the pair together.** Two
@@ -384,10 +402,18 @@ fn into_is_not_offered_where_the_mate_stays_held() {
         );
     }
     let space = s.committed_doc().node_space(wide).expect("a space");
-    if !relating(&s, &tools).into.contains_key(&space) {
+    let offers = relating(&s, &tools);
+    if !offers.into.contains_key(&space) {
+        assert!(
+            matches!(offers.stopped[..], [(at, viewer::session::Stopped::Into(_)), ..] if at == space),
+            "what stopped it is said: {offers:?}"
+        );
         return;
     }
-    tools.placement_mut().expect("open").retarget_into(space);
+    tools
+        .placement_mut()
+        .expect("open")
+        .set_target(viewer::session::PlaceTarget::space(space));
     run_out(&mut s, &mut tools);
     let editor = tools.placement().expect("open");
     assert!(
@@ -520,4 +546,134 @@ fn what_a_held_pick_costs() {
             r.into.len() == 1 && r.here.is_some()
         );
     }
+}
+
+/// **A copy left out of the picture takes its body with it**: a lid in the
+/// world mated to the group's copy reads it, so it is left out with it
+/// while a member is edited, and the lid's unplaced body is not drawn at
+/// its own origin instead. The re-pick tool's picture is the same one.
+///
+/// *Breaks if* a body is given back for losing its only copy to the
+/// picture.
+#[test]
+fn a_copy_left_out_leaves_no_unplaced_body_behind() {
+    let tol = Tol::witness();
+    let (mut s, small, member, wide, placed) = grouped(tol);
+    let lid = common::xy_box_in(&mut s, WIDE);
+    s.pump();
+    let lid_placed = world_place(&mut s, lid);
+    let mut tools = editing(&s, lid_placed);
+    let (doc, ev) = s.landed_pair().expect("landed");
+    let on_member = pncad::select::all_faces(ev, placed)
+        .into_iter()
+        .find(|name| {
+            let _ = small;
+            viewer::world::placements_through(doc, placed, Some(name)).first() == Some(&member)
+        })
+        .expect("a face of the member");
+    picks(
+        &s,
+        &mut tools,
+        face(lid_placed, cap(lid, CapEnd::Start)),
+        face(placed, on_member),
+    );
+    assert_eq!(
+        run_out(&mut s, &mut tools),
+        1,
+        "the premise: the lid's mate"
+    );
+    assert_eq!(drawn(&s), [placed, lid_placed], "the premise");
+    let tools = editing(&s, member);
+    common::stand_as_the_tool_does(&mut s, &tools);
+    assert_eq!(drawn(&s), [wide, member], "no lid at its own origin");
+    let repick = s.perform(SessionOp::ShowBefore {
+        nodes: [placed].into(),
+    });
+    assert!(repick.refusal.is_none());
+    assert!(!drawn(&s).contains(&lid), "nor before the copy it reads");
+}
+
+/// **No act is offered from a run that does not answer the document, nor
+/// while a change lands**; what was last answered of the same placement is
+/// still shown, not to be pressed, and nothing of another placement's.
+///
+/// *Breaks if* [`DocSession::relating`] loses either guard, or the shown
+/// answer goes blank while the run is out.
+#[test]
+fn an_offer_waits_for_the_run_and_the_landing() {
+    let tol = Tol::witness();
+    let mut s = empty("review-guards", tol);
+    let small = common::xy_box_in(&mut s, SMALL);
+    let wide = common::xy_box_in(&mut s, WIDE);
+    s.pump();
+    let placed = world_place(&mut s, small);
+    let mut tools = editing(&s, placed);
+    picks(
+        &s,
+        &mut tools,
+        face(placed, cap(small, CapEnd::End)),
+        face(wide, cap(wide, CapEnd::End)),
+    );
+    let answered = relating(&s, &tools);
+    let here = answered.here.clone().expect("the second offer");
+    let shown = |s: &DocSession, tools: &Tools| {
+        s.relating_shown(tools.placement().expect("open"))
+            .map(|(relating, live)| ((*relating).clone(), live))
+    };
+    assert_eq!(shown(&s, &tools), Some((answered.clone(), true)));
+
+    // A change of the document whose run has not landed.
+    let name = Some(pncad::document::Label::new("slab").expect("a label"));
+    let named = s.perform(SessionOp::SetLabel {
+        node: wide,
+        label: name,
+    });
+    assert!(
+        named.refusal.is_none() && s.busy(),
+        "the premise: a run is out"
+    );
+    assert!(s.relating(tools.placement().expect("open")).is_none());
+    assert_eq!(shown(&s, &tools), Some((answered.clone(), false)));
+    assert_eq!(shown(&s, &editing(&s, wide)), None, "another's");
+    s.pump();
+    let answered = relating(&s, &tools);
+    assert!(answered.here.is_some(), "answered again");
+
+    // A change of the draft's own landing.
+    tools.placement_mut().expect("open").land(here.op);
+    assert!(s.relating(tools.placement().expect("open")).is_none());
+    assert_eq!(shown(&s, &tools), Some((answered, false)));
+}
+
+/// **A question about a placement goes with it**: the piece's two
+/// placements are offered, the group's copy is deleted, and nothing is
+/// left to choose between.
+///
+/// *Breaks if* `PlacementEditor::reconcile` keeps the question.
+#[test]
+fn a_question_over_a_deleted_placement_is_dropped() {
+    let tol = Tol::witness();
+    let (mut s, _, member, _, placed) = grouped(tol);
+    let (doc, ev) = s.landed_pair().expect("landed");
+    let name = pncad::select::all_faces(ev, placed)
+        .into_iter()
+        .find(|name| viewer::world::placements_through(doc, placed, Some(name)).len() == 2)
+        .expect("a face of the member");
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Place);
+    let editor = tools.placement_mut().expect("open");
+    assert!(editor.pick(s.doc(), face(placed, name)).is_none());
+    assert_eq!(
+        editor.asking(),
+        Some(&viewer::placement::PlaceAsk::Placement(vec![
+            member, placed
+        ]))
+    );
+    let gone = s.perform(SessionOp::DeleteNode { node: placed });
+    assert!(gone.refusal.is_none(), "{:?}", gone.refusal);
+    s.pump();
+    let committed = s.committed_doc().clone();
+    let editor = tools.placement_mut().expect("open");
+    let _ = editor.reconcile(&committed, s.landed_pair().expect("landed"));
+    assert_eq!(editor.asking(), None);
 }

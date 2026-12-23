@@ -2122,9 +2122,10 @@ pub(crate) struct PlacementDoor {
 }
 
 /// **The doors onto the editors of `placements`**
-/// ([`crate::world::placements_through`]): [`EDIT_PLACEMENT`] alone for a
-/// copy of one body, and for a piece of a placed `⊔`, whose placement and
-/// the group's are two, each by the body it copies.
+/// ([`crate::world::placements_through`]), each saying what it moves, no
+/// two alike: [`EDIT_PLACEMENT`] alone for a copy of one body; for a piece
+/// of a placed `⊔`, the piece within its group, its whole group, and each
+/// group around that. A group with a label is named by it too.
 pub(crate) fn placement_doors(
     doc: &Doc<ProfileProgram>,
     placements: &[RecipeNodeId],
@@ -2132,17 +2133,37 @@ pub(crate) fn placement_doors(
     let grouped = placements
         .iter()
         .any(|&at| crate::world::group_copied(doc, at).is_some());
+    // The first is the piece's own where it copies no group; the groups
+    // follow, innermost first.
+    let own = usize::from(
+        placements
+            .first()
+            .is_some_and(|&at| crate::world::group_copied(doc, at).is_none()),
+    );
     placements
         .iter()
-        .map(|&placement| {
+        .enumerate()
+        .map(|(i, &placement)| {
             let copied = crate::world::copy_source(doc, placement, 0)
                 .filter(|_| grouped)
                 .map(|source| doc.spoken(source.operation));
+            let moves = copied.as_ref().map(|body| {
+                let group = match i.checked_sub(own) {
+                    None => return format!("{} within its group", crate::tree::spelled(body)),
+                    Some(0) => "its whole group".to_owned(),
+                    Some(1) => "the outer group".to_owned(),
+                    Some(out) => format!("the group {out} levels out"),
+                };
+                match body.label() {
+                    Some(label) => format!("{group} ({})", label.as_str()),
+                    None => group,
+                }
+            });
             PlacementDoor {
                 placement,
-                says: copied.as_ref().map_or_else(
+                says: moves.map_or_else(
                     || EDIT_PLACEMENT.to_owned(),
-                    |body| format!("{EDIT_PLACEMENT} of {}", crate::tree::spelled(body)),
+                    |moves| format!("{EDIT_PLACEMENT} of {moves}"),
                 ),
                 hover: copied.as_ref().map(crate::tree::node_hover),
             }

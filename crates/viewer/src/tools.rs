@@ -738,22 +738,25 @@ impl Tools {
     /// batch, so the tool opening or closing — by its button, a commit,
     /// a node undone away — is what moves the picture.
     ///
-    /// The placement editor open on a copy a placed `⊔` hides stands it
-    /// before that `⊔` ([`crate::world::hiding_group`]): the copy is
-    /// drawn in its own space beside what it is mated to, and the group's
+    /// The placement editor open on a copy placed `⊔`s hide stands it
+    /// before them all ([`crate::world::hiding_groups`]): the copy is
+    /// drawn in its own space beside what it is mated to, and each group's
     /// placed copy, another drawing of the same bodies, is left out. `doc`
     /// is the committed document.
     pub fn standing(
         &self,
         doc: &Doc<ProfileProgram>,
-        stood: Option<RecipeNodeId>,
+        stood: &std::collections::BTreeSet<RecipeNodeId>,
     ) -> Option<SessionOp> {
-        let hiding = || {
-            let door = self.placement().and_then(PlacementEditor::door)?;
-            crate::world::hiding_group(doc, door.placement)
+        let nodes = match (
+            self.repick(),
+            self.placement().and_then(PlacementEditor::door),
+        ) {
+            (Some(tool), _) => std::collections::BTreeSet::from([tool.node()]),
+            (None, Some(door)) => crate::world::hiding_groups(doc, door.placement),
+            (None, None) => std::collections::BTreeSet::new(),
         };
-        let node = self.repick().map(RepickTool::node).or_else(hiding);
-        (stood != node).then_some(SessionOp::ShowBefore { node })
+        (*stood != nodes).then_some(SessionOp::ShowBefore { nodes })
     }
 
     /// Close whatever is open (the Cancel door, and the one a committed

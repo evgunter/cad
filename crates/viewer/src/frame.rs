@@ -2406,7 +2406,9 @@ pub fn tool_notice(
             | PlacementEvent::NotPlaceable { .. }
             | PlacementEvent::ChangeDropped { .. },
         ) => Retold::Never,
-        ToolNotice::Place(PlacementEvent::NotADatum { .. }) => Retold::Again,
+        ToolNotice::Place(
+            PlacementEvent::NotADatum { .. } | PlacementEvent::MovesWithTheCopy { .. },
+        ) => Retold::Again,
         ToolNotice::Mirror(event) | ToolNotice::Split(event) => plane_retold(event),
         ToolNotice::Assertion(crate::combine::AssertionEvent::FaceLost { .. }) => Retold::Never,
         ToolNotice::Assertion(crate::combine::AssertionEvent::SeveralCopies { .. }) => {

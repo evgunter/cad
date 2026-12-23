@@ -482,19 +482,20 @@ pub enum SessionOp {
         /// On, or off.
         on: bool,
     },
-    /// **Stand the picture before `node`, or again at the document's
-    /// end** (`None`): a DISPLAY operation as [`SessionOp::SetBodyOn`]
+    /// **Stand the picture before each of `nodes`, or again at the
+    /// document's end** (none): a DISPLAY operation as [`SessionOp::SetBodyOn`]
     /// is ([`crate::display::DisplayState::set_before`]). The picture
     /// drawn and picked is then the one the document drew before
-    /// `node` ([`crate::world::Picture::before`]): what `node` and its
+    /// them ([`crate::world::Picture::before`]): what they and their
     /// readers took over shown, their own drawings hidden. The re-pick
-    /// tool stands it so while it is open on one of `node`'s reads, so
-    /// a pick names what stands upstream of `node`
-    /// ([`crate::combine::RepickTool`]). Refused for a node the
-    /// document does not hold.
+    /// tool stands it so while it is open on one of a node's reads, so
+    /// a pick names what stands upstream of the node
+    /// ([`crate::combine::RepickTool`]), and the placement editor before
+    /// the groups that hide its copy ([`crate::tools::Tools::standing`]).
+    /// Refused for a node the document does not hold.
     ShowBefore {
-        /// The node, or `None` for the document's end.
-        node: Option<RecipeNodeId>,
+        /// The nodes; none for the document's end.
+        nodes: std::collections::BTreeSet<RecipeNodeId>,
     },
     /// Hide or show a space, every body drawn in it: a DISPLAY operation
     /// as [`SessionOp::SetBodyOn`] is

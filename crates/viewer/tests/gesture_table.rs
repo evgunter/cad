@@ -238,7 +238,9 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             save_to.with_file_name("forked-anyway.pncad"),
         ),
         SessionOp::SetBodyOn { node, on: false },
-        SessionOp::ShowBefore { node: Some(node) },
+        SessionOp::ShowBefore {
+            nodes: [node].into(),
+        },
         SessionOp::SetSpaceHidden {
             space: VarId::WORLD,
             hidden: true,

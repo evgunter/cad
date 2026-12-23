@@ -87,6 +87,21 @@ fn grouped(
     RecipeNodeId,
     RecipeNodeId,
 ) {
+    grouped_at(deep, at, 0.0)
+}
+/// [`grouped`], the copy turned about the target's Z by `turn` as well.
+fn grouped_at(
+    deep: bool,
+    at: f64,
+    turn: f64,
+) -> (
+    Doc<ProfileProgram>,
+    RecipeNodeId,
+    RecipeNodeId,
+    RecipeNodeId,
+    RecipeNodeId,
+    RecipeNodeId,
+) {
     let tol = pncad::tolerance::witness();
     let (session, tube, elbow) = tube_and_elbow();
     let doc = session.committed_doc();
@@ -103,15 +118,13 @@ fn grouped(
         top = outer;
     }
     let mut bundle = pncad::document::stand().bundle();
-    if at != 0.0 {
-        for c in &mut bundle {
-            if let pncad::document::ConstraintKind::Value(v) = &mut c.kind {
-                if format!("{:?}", v.coord).contains('X')
-                    && !format!("{:?}", v.coord).contains("Spin")
-                {
-                    v.by = len(at);
-                    break;
-                }
+    for c in &mut bundle {
+        if let pncad::document::ConstraintKind::Value(v) = &mut c.kind {
+            use pncad::document::{Coord, TargetAxis};
+            match v.coord {
+                Coord::Slide(Some(TargetAxis::X)) => v.by = len(at),
+                Coord::Spin(Some(TargetAxis::Z)) => v.by = crate::test_support::ang(turn),
+                _ => {}
             }
         }
     }
@@ -176,7 +189,7 @@ fn an_offer_under_the_pointer_stays_through_a_solve() {
         for runs in &seen {
             assert!(
                 runs.iter()
-                    .all(|run| run.starts_with(which) || run.starts_with("Place \"bend\"")),
+                    .all(|run| run.starts_with(which) || run.starts_with("Place bend")),
                 "resting on {which:?}, the pointer was on: {seen:?}"
             );
         }
@@ -332,4 +345,93 @@ fn the_steps_said_name_a_body_that_is_there() {
         .collect();
     assert!(said.is_empty(), "{said:?}");
     let _ = elbow;
+}
+
+/// **What was clicked stays where it was seen**, the group moved, and
+/// turned as well: opening the member's own placement draws the tube in
+/// the elbow's space, and the middle of it is at the same place on the
+/// screen, at the same distance and angle. A pan made meanwhile is kept
+/// when the tool closes and the group is drawn again.
+///
+/// *Breaks if* the camera stays, moves by the group's offset alone (the
+/// turned group), follows the wrong body, or snaps back on the way out.
+#[test]
+fn the_member_opened_stays_where_it_was_seen() {
+    for (at, turn) in [(0.3, 0.0), (0.3, 1.2)] {
+        let (doc, _, _, member, _, placed) = grouped_at(false, at, turn);
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            app.session = crate::session::DocSession::inline(doc, pncad::tolerance::witness());
+            app.session.pump();
+        });
+        let pick = piece(&driven, placed, member);
+        driven.select(pick);
+        let framed = driven.app.scene.bounds().expect("the group is drawn");
+        driven.app.camera = crate::camera::Camera::framing(Some(framed), 1.0)
+            .and_then(|camera| camera.fitted(Some(framed), 1.0))
+            .expect("a camera on the group");
+        // The member's middle, as each picture draws it: in the group's
+        // copy its pose there carries it, and alone it is drawn as it is.
+        let alone = |driven: &Driven| {
+            let index = driven.app.picks.index().expect("an index");
+            index.centre_in_space(member).expect("drawn")
+        };
+        let on_screen = |driven: &Driven, at| {
+            let [x, y, _] = driven
+                .app
+                .camera
+                .project(at, 1.0)
+                .expect("projects")
+                .expect("before the eye");
+            [x, y]
+        };
+        let was = driven.app.camera;
+        let painted = driven.quiet();
+        let own = painted
+            .iter()
+            .find(|(run, _)| run.contains("within its group"))
+            .expect("the member's own")
+            .1
+            .center();
+        driven.click_at(own);
+        driven.quiet();
+        let own_centre = alone(&driven);
+        let (doc, ev) = driven.app.session.landed_pair().expect("landed");
+        let seen = pncad::document::SolvedPoses::of(doc, ev)
+            .relative(placed)
+            .expect("stands")
+            .affine()
+            .transform_point(own_centre);
+        let open = driven.app.camera;
+        assert_eq!(
+            (open.distance(), open.yaw(), open.pitch()),
+            (was.distance(), was.yaw(), was.pitch())
+        );
+        let expected = {
+            driven.app.camera = was;
+            let at = on_screen(&driven, seen);
+            driven.app.camera = open;
+            at
+        };
+        let found = on_screen(&driven, own_centre);
+        for (a, b) in expected.into_iter().zip(found) {
+            assert!(
+                (a - b).abs() < 1e-5,
+                "turned {turn}: seen at {expected:?}, now at {found:?}"
+            );
+        }
+        // A pan, then the tool closed.
+        let pan = pncad::geom_core::Vec3::new(0.01, -0.02, 0.005);
+        driven.app.camera = open.moved_by(pan).expect("a camera");
+        driven.app.tools.close();
+        driven.quiet();
+        driven.quiet();
+        let (back, wanted) = (
+            driven.app.camera.target(),
+            was.moved_by(pan).expect("a camera").target(),
+        );
+        assert!(
+            (back - wanted).norm() < 1e-6,
+            "turned {turn}: {back:?}, wanted {wanted:?}"
+        );
+    }
 }

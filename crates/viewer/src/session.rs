@@ -669,15 +669,18 @@ impl PartialEq for Stood {
 }
 
 /// **The acts that would relate the two spaces a draft is held between**
-/// ([`DocSession::relating`]), each only where its own scratch run lands.
+/// ([`DocSession::relating`]), each tried whole on a scratch document.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Relating {
-    /// The spaces the placement itself can be moved into in one press
-    /// ([`crate::placement::PlacementEditor::retarget_into`]), each with
-    /// what that leaves behind.
-    pub into: std::collections::BTreeMap<VarId, String>,
+    /// The spaces the placement itself can be moved into in one press, the
+    /// rest of the draft written with it, each with what that leaves
+    /// behind, if anything.
+    pub into: std::collections::BTreeMap<VarId, Option<String>>,
     /// The body picked, placed where the draft is.
     pub here: Option<PlaceHere>,
+    /// The acts tried that are no press, by the space they would have
+    /// related, each with what stopped it.
+    pub stopped: Vec<(VarId, Stopped)>,
 }
 
 /// **The body picked in another space, placed where the draft is and
@@ -688,8 +691,33 @@ pub struct PlaceHere {
     pub body: crate::placement::OffTargetBody,
     /// The one act.
     pub op: SessionOp,
-    /// What it leaves behind.
-    pub leaves: String,
+    /// What it leaves behind, if anything.
+    pub leaves: Option<String>,
+}
+
+/// **Why an act that would relate two spaces is no press**, as its try
+/// found it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Stopped {
+    /// Moving the placement into the space lands, and costs this: what it
+    /// breaks, in words ([`crate::placement::said_broken`]).
+    IntoBreaks(String),
+    /// Moving the placement into the space is refused.
+    Into(crate::placement::Held),
+    /// Placing the body picked here is refused.
+    Here(crate::placement::OffTargetBody, crate::placement::Held),
+}
+
+/// **What a draft written on a scratch document did**
+/// ([`DocSession::tried`]).
+enum Tried {
+    /// It lands, the draft holds nothing after it, and nothing lost its
+    /// value: a press. With what it leaves behind.
+    Lands(Option<String>),
+    /// It lands and breaks this.
+    Breaks(String),
+    /// It lands, and the draft would write something more: no one press.
+    StillHeld,
 }
 
 /// **What [`crate::frame::placement_offers`] answers**: each row's
@@ -2822,8 +2850,8 @@ impl DocSession {
                     Err(fault) => OpOutcome::refused(Refusal::Display(fault)),
                 }
             }
-            SessionOp::ShowBefore { node } => {
-                match self.display.set_before(self.history.doc(), node) {
+            SessionOp::ShowBefore { nodes } => {
+                match self.display.set_before(self.history.doc(), nodes) {
                     Ok(()) => OpOutcome::default(),
                     Err(fault) => OpOutcome::refused(Refusal::Display(fault)),
                 }
@@ -6149,11 +6177,7 @@ impl DocSession {
                 }
                 None => body,
             };
-            let placement = run.insert(Node::place(
-                pncad::document::BodyRead::plain(read),
-                target,
-                editor_core::stand().bundle(),
-            ))?;
+            let placement = placed_as_it_stands(run, read, target)?;
             if let (None, Some(name)) = (source, name)
                 && let Some(minted) = run.doc().copied_read(placement)
             {
@@ -6249,10 +6273,10 @@ impl DocSession {
 
     /// **What would relate the bodies of the draft `tool` holds between
     /// two spaces**, read off scratch runs of each act over the committed
-    /// document: the placement moved into the space a held `to` reads, as
-    /// the editor offers that change, and the body picked placed into the
-    /// draft's target instead. Each is answered only where its own run
-    /// lands, with what it leaves behind read off the document it makes.
+    /// document: the placement moved into the space a held `to` reads,
+    /// and the body picked placed into the draft's target instead, the
+    /// draft written with either. One rule says which is a press
+    /// ([`Self::tried`]), and what stopped an act that is none is kept.
     /// `None` while the picture answers another document than the
     /// committed one or a change is landing, when neither can be asked,
     /// and where nothing in the draft reads another space.
@@ -6269,118 +6293,201 @@ impl DocSession {
                 .map(|(_, space)| space)
                 .collect();
             (!spaces.is_empty()).then(|| {
-                Arc::new(Relating {
-                    into: spaces
-                        .into_iter()
-                        .filter_map(|space| Some((space, self.left_by_into(tool, space)?)))
-                        .collect(),
-                    here: self.place_here(tool),
-                })
+                let mut relating = Relating::default();
+                for space in spaces {
+                    self.try_into(tool, space, &mut relating);
+                }
+                self.try_here(tool, &mut relating);
+                Arc::new(relating)
             })
         })
     }
 
-    /// **What moving the draft's placement into `space` leaves behind**,
-    /// where one press of it lands
-    /// ([`crate::placement::PlacementEditor::retarget_into`], tried on a
-    /// copy of the draft): in the space the placement stands in.
-    fn left_by_into(
+    /// **[`Self::relating`] as the panel shows it**: the answer, and
+    /// whether it can be pressed. While a run is out the answer last read
+    /// of this placement stands, not to be pressed, so nothing the panel
+    /// draws of it leaves under a pointer.
+    pub fn relating_shown(
+        &self,
+        tool: &crate::placement::PlacementEditor,
+    ) -> Option<(Arc<Relating>, bool)> {
+        if self.busy() || tool.landing().is_some() {
+            let placement = tool.proposal_inputs().placement();
+            let last = self.relating.last(|of| of.placement() == placement)?;
+            return Some((last?, false));
+        }
+        Some((self.relating(tool)?, true))
+    }
+
+    /// **The draft `tool` moved into `space` whole**, tried: the press the
+    /// panel makes of it ([`crate::placement::PlacementEditor::set_target`]).
+    fn try_into(
         &self,
         tool: &crate::placement::PlacementEditor,
         space: VarId,
-    ) -> Option<String> {
-        let (doc, ev) = self.landed_pair()?;
-        let placement = tool.door()?.placement;
-        let from = doc.node_space(placement)?;
-        let mut trial = tool.clone();
-        trial.retarget_into(space);
-        let door = |op: &SessionOp| {
-            let SessionOp::SetBundle {
-                placement,
-                base,
-                target,
-                constraints,
-            } = op
-            else {
-                unreachable!("the placement editor offers a `SetBundle`: {op:?}")
-            };
-            self.bundle_judged(*placement, base, target, constraints)
-                .map(drop)
-                .map_err(Refusal::from)
+        relating: &mut Relating,
+    ) {
+        let Some((doc, ev)) = self.landed_pair() else {
+            return;
         };
-        // The target alone, then the whole draft over it where the target
-        // alone does not land (`PlacementEditor::offer`).
-        let op = trial
-            .offer(doc, ev, self.tol, door)
-            .or_else(|| trial.offer(doc, ev, self.tol, door));
-        let Some(SessionOp::SetBundle {
-            target,
-            constraints,
-            ..
-        }) = op
-        else {
-            // A target set back to the one it holds writes nothing, and
-            // so leaves nothing: the draft is held no more.
-            return (trial.pending().is_none() && trial.off_target(doc, ev).is_empty())
-                .then(|| said_left(doc, &self.run_standing(), from, &[]));
+        let Some(from) = tool.door().and_then(|door| doc.node_space(door.placement)) else {
+            return;
         };
-        let mut run = Recording::start(doc, self.tol);
-        bundle_run(&mut run, placement, &target, constraints).ok()?;
-        let after = run.finish().ok()?;
-        Some(said_left(
-            &after.doc,
-            &self.run_standing(),
-            from,
-            &after.maintenance,
-        ))
+        let mut moved = tool.clone();
+        moved.set_target(PlaceTarget::space(space));
+        match self.tried(moved, Recording::start(doc, self.tol), (doc, ev), from) {
+            Ok((_, Tried::Lands(leaves))) => {
+                relating.into.insert(space, leaves);
+            }
+            Ok((_, Tried::Breaks(what))) => {
+                relating.stopped.push((space, Stopped::IntoBreaks(what)));
+            }
+            Ok((_, Tried::StillHeld)) => {}
+            Err(refusal) => {
+                let held = crate::placement::Held::new(refusal);
+                relating.stopped.push((space, Stopped::Into(held)));
+            }
+        }
     }
 
     /// **The body the draft's `to` is picked on, placed into the draft's
-    /// target and mated there**, where one press lands: its Place asks the
-    /// person nothing ([`crate::world::place_asks`]), and the draft with
-    /// those picks on the copy passes the door and stands. `None`
-    /// otherwise: a copy picked, a new space for a target, a body whose
-    /// source is still to be named or chosen.
-    fn place_here(&self, tool: &crate::placement::PlacementEditor) -> Option<PlaceHere> {
-        let (doc, ev) = self.landed_pair()?;
-        let body = tool.off_target_body(doc, ev)?;
-        let into = crate::placement::PlacementEditor::target_space(tool.target()?)?;
+    /// target and mated there**, tried. Nothing is where there is no one
+    /// such act: a copy picked, a new space for a target, a body whose
+    /// source is still to be named or chosen
+    /// ([`crate::world::place_asks`]).
+    fn try_here(&self, tool: &crate::placement::PlacementEditor, relating: &mut Relating) {
+        let Some((doc, ev)) = self.landed_pair() else {
+            return;
+        };
+        let Some(body) = tool.off_target_body(doc, ev) else {
+            return;
+        };
+        let Some(into) = tool
+            .target()
+            .and_then(crate::placement::PlacementEditor::target_space)
+        else {
+            return;
+        };
         if crate::world::place_asks(doc, &body.read) != crate::world::PlaceAsks::Nothing {
-            return None;
+            return;
         }
-        self.require_placeable(&body.read).ok()?;
-        let mut run = Recording::start(doc, self.tol);
-        let copy = place_in(&mut run, &body.read, into).ok()?;
-        let placed = run.finish().ok()?.doc;
-        let stood: Evaluation<f64> = pncad::document::evaluate(
-            &placed,
-            Some(ev),
+        let tried = self.require_placeable(&body.read).and_then(|()| {
+            let mut run = Recording::start(doc, self.tol);
+            let copy = place_in(&mut run, &body.read, into)
+                .map_err(|error| Refusal::Edit(Box::new(error.respoken(doc))))?;
+            let placed = run.doc().clone();
+            let stood = self.scratch_run(&placed, Some(ev));
+            let seated = tool.clone().seated_on_copy(&placed, body.node, copy);
+            let (proposal, tried) = self.tried(seated, run, (&placed, &stood), body.space)?;
+            Ok((copy, proposal, tried))
+        });
+        match tried {
+            Ok((copy, proposal, Tried::Lands(leaves))) => {
+                let op = SessionOp::PlaceAndSetBundle {
+                    body: body.read.clone(),
+                    into,
+                    copy,
+                    placement: proposal.door.placement,
+                    base: proposal.door.base,
+                    target: proposal.target,
+                    constraints: proposal.bundle,
+                };
+                relating.here = Some(PlaceHere { body, op, leaves });
+            }
+            // It writes to nothing already there, so it breaks nothing.
+            Ok((_, _, Tried::Breaks(_) | Tried::StillHeld)) => {}
+            Err(refusal) => {
+                let held = crate::placement::Held::new(refusal);
+                relating
+                    .stopped
+                    .push((body.space, Stopped::Here(body, held)));
+            }
+        }
+    }
+
+    /// **Whether writing `draft` whole is a press, by its outcome**: its
+    /// bundle, derived against `over`, is written on `run`, and the
+    /// document that makes is solved. It is a press where the placement
+    /// stands, the draft then holds nothing, and no node loses its value;
+    /// what it leaves behind in `from` and what it breaks are read off
+    /// that same run.
+    ///
+    /// # Errors
+    ///
+    /// What the press would be refused with.
+    fn tried(
+        &self,
+        mut draft: crate::placement::PlacementEditor,
+        mut run: Recording<'_, ProfileProgram>,
+        over: (&Doc<ProfileProgram>, &Evaluation<f64>),
+        from: VarId,
+    ) -> Result<(crate::placement::PlacementProposal, Tried), Refusal> {
+        let drafted = |error| Refusal::Draft(Box::new(error));
+        let (doc, ev) = over;
+        let proposal = draft.proposal(doc, ev, self.tol).map_err(drafted)?;
+        let placement = proposal.door.placement;
+        let refused = |error: EditError| Refusal::Edit(Box::new(error.respoken(doc)));
+        bundle_run(
+            &mut run,
+            placement,
+            &proposal.target,
+            proposal.bundle.clone(),
+        )
+        .map_err(refused)?;
+        let after = run.finish().map_err(refused)?;
+        let stood = self.stood(&after.doc, placement, Some(ev))?.evaluation;
+        draft.land(proposal.op());
+        let _ = draft.landed(&after.doc);
+        let then = draft
+            .proposal(&after.doc, &stood, self.tol)
+            .map_err(drafted)?;
+        if !bundle_writes_nothing(
+            &after.doc,
+            placement,
+            &then.door.base,
+            &then.target,
+            &then.bundle,
+        ) {
+            return Ok((proposal, Tried::StillHeld));
+        }
+        let standing = crate::world::RunStanding::of(&stood);
+        let red = standing.newly_lacking(&self.run_standing());
+        let tried = if red.is_empty() {
+            Tried::Lands(crate::placement::said_left(
+                &after.doc,
+                &standing,
+                from,
+                &after.maintenance,
+            ))
+        } else {
+            Tried::Breaks(crate::placement::said_broken(
+                &after.doc,
+                &after.maintenance,
+                &red,
+            ))
+        };
+        Ok((proposal, tried))
+    }
+
+    /// The landed evaluation, what a scratch run starts from.
+    fn landed_run(&self) -> Option<&Evaluation<f64>> {
+        self.landed_pair().map(|(_, ev)| ev)
+    }
+
+    /// **A scratch document evaluated**, only what differs from the
+    /// document `prior` answers run again; all of it with none.
+    fn scratch_run(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        prior: Option<&Evaluation<f64>>,
+    ) -> Evaluation<f64> {
+        pncad::document::evaluate(
+            doc,
+            prior,
             &pncad::document::CancelToken::new(),
             &self.eval_options(),
             self.tol,
-        );
-        let proposal = tool
-            .clone()
-            .seated_on_copy(&placed, body.node, copy)
-            .proposal(&placed, &stood, self.tol)
-            .ok()?;
-        let op = SessionOp::PlaceAndSetBundle {
-            body: body.read.clone(),
-            into,
-            copy,
-            placement: proposal.door.placement,
-            base: proposal.door.base,
-            target: proposal.target,
-            constraints: proposal.bundle,
-        };
-        let (after, stood) = self.placed_and_judged(&op).ok()?;
-        let leaves = said_left(
-            &after.doc,
-            &crate::world::RunStanding::of(&stood.evaluation),
-            body.space,
-            &after.maintenance,
-        );
-        Some(PlaceHere { body, op, leaves })
+        )
     }
 
     /// A [`SessionOp::PlaceAndSetBundle`] judged as a `SetBundle` is, and
@@ -6438,7 +6545,7 @@ impl DocSession {
         }
         bundle_run(&mut run, *placement, target, constraints.clone()).map_err(refused)?;
         let staged = run.finish().map_err(refused)?;
-        let stood = self.stood(&staged.doc, *placement)?;
+        let stood = self.stood(&staged.doc, *placement, self.landed_run())?;
         Ok((staged, stood))
     }
 
@@ -6458,23 +6565,19 @@ impl DocSession {
         let mut run = Recording::start(doc, self.tol);
         bundle_run(&mut run, placement, target, constraints.to_vec())
             .map_err(|error| BundleRefusal::Edit(Box::new(error.respoken(doc))))?;
-        self.stood(run.doc(), placement).map(Some)
+        self.stood(run.doc(), placement, self.landed_run())
+            .map(Some)
     }
 
     /// **Where `doc`, a scratch document, stands every copy**, solved
-    /// whole; refused where `placement`'s does not stand.
+    /// over the run `prior`; refused where `placement`'s does not stand.
     fn stood(
         &self,
         doc: &Doc<ProfileProgram>,
         placement: RecipeNodeId,
+        prior: Option<&Evaluation<f64>>,
     ) -> Result<Stood, BundleRefusal> {
-        let evaluation: Evaluation<f64> = pncad::document::evaluate(
-            doc,
-            None,
-            &pncad::document::CancelToken::new(),
-            &self.eval_options(),
-            self.tol,
-        );
+        let evaluation = self.scratch_run(doc, prior);
         let solved = pncad::document::SolvedPoses::of(doc, &evaluation);
         match (solved.fault(placement), solved.relative(placement)) {
             (Some(fault), _) => Err(BundleRefusal::Fails {
@@ -7751,8 +7854,22 @@ pub(crate) fn retarget(
     Ok(())
 }
 
-/// **One placement of `body` into `into`, by the identity bundle**
-/// (`editor_core::stand`), through the source it shares
+/// **One placement of what `read` reads into `into`, by the identity
+/// bundle** (`editor_core::stand`): the step every Place writes. Answers
+/// the placement.
+fn placed_as_it_stands(
+    run: &mut Recording<'_, ProfileProgram>,
+    read: Operand,
+    into: Operand,
+) -> Result<RecipeNodeId, EditError> {
+    run.insert(Node::place(
+        pncad::document::BodyRead::plain(read),
+        into,
+        editor_core::stand().bundle(),
+    ))
+}
+
+/// **A placement of `body` in `into`**, through the source it shares
 /// ([`crate::world::source_to_place`]) and with nothing taken over: what
 /// reads `body` reads it still. Answers the placement.
 fn place_in(
@@ -7764,64 +7881,7 @@ fn place_in(
         Ok(Some(source)) => Operand::Var(source),
         Ok(None) | Err(_) => body.clone(),
     };
-    run.insert(Node::place(
-        pncad::document::BodyRead::plain(read),
-        Operand::Var(into),
-        editor_core::stand().bundle(),
-    ))
-}
-
-/// How many bodies left behind are said by name before the rest are
-/// counted.
-const LEFT_NAMED: usize = 3;
-
-/// **What an act leaves behind in `space`**, read off `after`, the
-/// document it makes: the bodies drawn there still, each by its name, and
-/// each reader `maintenance` says the act stranded between two spaces or
-/// took out of the world.
-fn said_left(
-    after: &Doc<ProfileProgram>,
-    standing: &crate::world::RunStanding,
-    space: VarId,
-    maintenance: &[Maintenance],
-) -> String {
-    let left: Vec<String> = crate::world::Picture::of(after, standing)
-        .nodes()
-        .into_iter()
-        .filter(|&node| after.node_space(node) == Some(space))
-        .map(|node| crate::tree::spelled(&after.spoken(node)))
-        .collect();
-    let named = left.len().min(LEFT_NAMED);
-    let mut parts: Vec<String> = left[..named].to_vec();
-    match left.len() - named {
-        0 => {}
-        1 => parts.push("1 other body".to_owned()),
-        more => parts.push(format!("{more} other bodies")),
-    }
-    let bodies = match parts.split_last() {
-        None => "nothing".to_owned(),
-        Some((one, [])) => one.clone(),
-        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
-    };
-    let mut said = format!(
-        "leaves {bodies} in {}",
-        crate::placement::said_target(after, &PlaceTarget::space(space))
-    );
-    for report in maintenance {
-        match report {
-            Maintenance::StrandedSpace { node, .. } => {
-                said.push_str(&format!(
-                    "; {} is left reading two spaces and fails",
-                    crate::tree::spelled(node)
-                ));
-            }
-            Maintenance::ProductOutsideWorld { .. } => {
-                said.push_str("; the product is left reading a body outside the world");
-            }
-            _ => {}
-        }
-    }
-    said
+    placed_as_it_stands(run, read, Operand::Var(into))
 }
 
 /// How many rays each way [`DocSession::sketch_trace`] samples a trace

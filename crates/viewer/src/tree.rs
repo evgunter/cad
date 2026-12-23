@@ -803,6 +803,27 @@ pub fn spelled(node: &SpokenNode) -> String {
     }
 }
 
+/// **Several things said as one list**: "a, b and c".
+pub fn listed(said: &[String]) -> String {
+    match said.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        _ => said.concat(),
+    }
+}
+
+/// **A body of `node` as the viewer names it**, `body` its index: a
+/// split's by its half, in the Place tool's own words for the two
+/// ([`split_half_label`]), any other as the node ([`spelled`]).
+pub fn spelled_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> String {
+    let name = spelled(&doc.spoken(node));
+    match SplitHalf::of_output_body(body) {
+        Some(half) if matches!(doc.node(node), Some(Node::Split { .. })) => {
+            format!("the {} half of {name}", split_half_label(half))
+        }
+        _ => name,
+    }
+}
+
 /// What a node with no kind is called: one the document no longer
 /// holds, spoken from nothing.
 const UNKNOWN_KIND: &str = "node";

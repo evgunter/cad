@@ -3091,12 +3091,19 @@ the body (`PlacementEditor::awaiting_half`). A pick on a piece of a
 placed `⊔` reaches that member's own placement. The piece also stands
 through the group's, so the Place tool asks which
 (`placement::PlaceAsk::Placement`) and Properties has a button for each,
-said by the body it copies (`edit placement of Extrude`), the piece's
-own first and a level for each placed `⊔` between
+saying what it moves (`edit placement of Extrude within its group`,
+`edit placement of its whole group`, a group's label beside it), the
+piece's own first and a level for each placed `⊔` between
 (`world::placements_through`); a member native to the group's space has
 no placement, and its pieces reach the group's alone. While a member's
-placement is open the picture stands before the `⊔` that hides it
-(`world::hiding_group`), so its own space is drawn. **The opening pick only
+placement is open the picture stands before every `⊔` that hides it
+(`world::hiding_groups`), so its own space is drawn, and the camera's
+target moves by as much as the member's middle does between the two
+pictures, there and back (`ViewerApp::follow_the_edited`): what was
+clicked stays where it was seen, at the angle and distance it was. What
+reads the copy being placed moves with it, so a pick of it, body or
+datum, is no far side of its mates and is said
+(`PlacementEvent::MovesWithTheCopy`). **The opening pick only
 chooses the placement**: it seats nothing, and no row is focused when
 the editor opens. With no row focused a pick starts a new mate row, so
 mating a copy cold from the picture takes three picks (the copy, then
@@ -3252,14 +3259,19 @@ the world or a new space. A mate is a constraint of one placement and
 reads its `to` in that placement's target: a `to` picked in another
 space is held, the panel naming both spaces, and each placement that
 would relate them is offered beside it, saying what it strands: "into
-<that space>", a target change of its own, and, where the body picked
-is no copy, "place <that body> here and mate to that copy". Each is
-drawn only where its own scratch run lands in one press
-(`DocSession::relating`); the second is one action,
+<that space>", and, where the body picked is no copy, "place <that
+body> here and mate to that copy". Each is tried whole, the rest of the
+draft written with it, and is a button only where that one press lands,
+leaves the draft holding nothing and leaves no node failing that built
+before (`DocSession::relating`); what it leaves behind is said under it
+from that same run. Where moving the placement would break something,
+the way is said in words with what it breaks, and where there is no
+button what refused each try is said. While a run is out the last answer
+stands, not to be pressed. The first is the draft's one `SetBundle`; the
+second is one action,
 `SessionOp::PlaceAndSetBundle`, which places the body into the draft's
 target by the identity bundle, seats the picked entity on that copy and
-writes to nothing already there. Where neither lands, the panel says the
-steps in words. A target change keeps every
+writes to nothing already there. A target change keeps every
 value's number, now on the new target's axes, so changing the target
 back restores the document. It keeps every mate as written; a mate
 whose `to` reads the old space makes the copy fail, so the change is
