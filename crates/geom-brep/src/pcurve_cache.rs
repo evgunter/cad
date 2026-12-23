@@ -173,6 +173,7 @@
 //! store at all; until they land, a stored pcurve is exercised by its
 //! certification and by nothing else.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
@@ -4204,6 +4205,9 @@ pub(crate) enum Parts {
     ByTurn,
 }
 
+/// A Bézier part's control points and weights, in order.
+type Controls = Vec<(geom_core::Vec3<geom_core::Interval>, geom_core::Interval)>;
+
 impl Parts {
     /// The memo keys' one spelling of the rule.
     fn key(self) -> u64 {
@@ -4213,32 +4217,41 @@ impl Parts {
         }
     }
 
-    /// The parts of the knot span `(a, b)` of `net` on a chart of `form`.
+    /// The parts of the knot span `(a, b)` of `net` on a chart of `form`,
+    /// `whole` the span's own controls ([`projected::piece_controls`] over
+    /// it), which its one-part reading reads.
     fn of(
         self,
         net: &NurbsCurve3<geom_core::Interval>,
         form: &CanonicalSurface,
         (a, b): (f64, f64),
+        whole: impl FnOnce() -> Controls,
     ) -> usize {
         use geom_core::Bounds;
         let most = projected::INCIDENCE_CUTS;
         match (self, form) {
             (Self::Each(n), _) => n,
             (Self::ByTurn, CanonicalSurface::Plane) => 1,
-            (Self::ByTurn, _) => crate::props::taylor::pieces_where(
-                (a, b),
-                most,
-                |p, q| {
-                    geom_core::spline::ParamRange::new(p, q)
-                        .map(|piece| projected::piece_controls(net, piece))
-                },
-                |controls, _, _| {
-                    let Some(controls) = controls.as_ref().filter(|c| !c.is_empty()) else {
-                        return false;
-                    };
-                    let (axis, ..) = projected::part_floors(controls);
-                    let extent =
-                        |at: fn(&geom_core::Vec3<geom_core::Interval>) -> geom_core::Interval| {
+            (Self::ByTurn, _) => {
+                let whole = whole();
+                crate::props::taylor::pieces_where(
+                    (a, b),
+                    most,
+                    |p, q| {
+                        if (p, q) == (a, b) {
+                            return Some(Cow::Borrowed(whole.as_slice()));
+                        }
+                        geom_core::spline::ParamRange::new(p, q)
+                            .map(|piece| Cow::Owned(projected::piece_controls(net, piece)))
+                    },
+                    |controls, _, _| {
+                        let Some(controls) = controls.as_ref().filter(|c| !c.is_empty()) else {
+                            return false;
+                        };
+                        let (axis, ..) = projected::part_floors(controls);
+                        let extent = |at: fn(
+                            &geom_core::Vec3<geom_core::Interval>,
+                        ) -> geom_core::Interval| {
                             let (lo, hi) = controls
                                 .iter()
                                 .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (c, _)| {
@@ -4246,13 +4259,14 @@ impl Parts {
                                 });
                             hi - lo
                         };
-                    let size = libm::hypot(
-                        libm::hypot(extent(|c| c.x), extent(|c| c.y)),
-                        extent(|c| c.z),
-                    );
-                    size <= crate::props::taylor::PIECE_TURN * axis.lo()
-                },
-            ),
+                        let size = libm::hypot(
+                            libm::hypot(extent(|c| c.x), extent(|c| c.y)),
+                            extent(|c| c.z),
+                        );
+                        size <= crate::props::taylor::PIECE_TURN * axis.lo()
+                    },
+                )
+            }
         }
     }
 }
@@ -4345,7 +4359,7 @@ fn spans_of(
         parts,
         cuts,
     } = *input;
-    use geom_core::spline::compose::{CurveCertData, canonical_composite};
+    use geom_core::spline::compose::{CurveCertData, HomogeneousSpans};
     use projected::SpanHull;
     let refuse = |why| PcurveCertifyError::ImageMismatch {
         image: PcurveKind::Projected,
@@ -4360,8 +4374,9 @@ fn spans_of(
     // `f64` plan, which would re-round its controls and weights into a
     // neighbouring curve's. Each part reads the smaller of its own bound
     // and its span's, both bounds on `|f|` over the part; its floors are
-    // read off its own controls (`projected::piece_controls`, whose
-    // ratios are formed in the scalar).
+    // read off its own controls. A part is restricted once: its controls,
+    // the composite and the whole span's schedule read the same rows
+    // (`HomogeneousSpans`), and a span read in one part is its own.
     let all_certified = twin_net
         .control()
         .iter()
@@ -4369,11 +4384,9 @@ fn spans_of(
     let coords = twin_net.certified_coords();
     let data = CurveCertData::new(knots, weights, &coords)
         .map_err(|_| refuse("the re-derived net's certification data is malformed"))?;
-    let composite_of = |data: &CurveCertData<'_>| {
-        canonical_composite(data, form)
-            .map_err(|_| refuse("the canonical composite refused the re-derived net"))
-    };
-    let whole = composite_of(&data)?;
+    let composed = |_| refuse("the canonical composite refused the re-derived net");
+    let whole_rows = HomogeneousSpans::of(&data).map_err(composed)?;
+    let whole = whole_rows.composite(form);
     let (whole_breaks, whole_sup, whole_f) = (
         whole.num.breaks().to_vec(),
         whole.span_sup_bounds(),
@@ -4382,8 +4395,9 @@ fn spans_of(
     let runs: Vec<f64> = knots.breakpoints().collect();
     let mut all_cuts: Vec<f64> = runs
         .windows(2)
-        .flat_map(|w| {
-            let per_span = parts.of(twin_net, form, (w[0], w[1]));
+        .enumerate()
+        .flat_map(|(i, w)| {
+            let per_span = parts.of(twin_net, form, (w[0], w[1]), || whole_rows.controls(i));
             (1..per_span).map(move |j| {
                 #[allow(clippy::cast_precision_loss)]
                 let f = j as f64 / per_span as f64;
@@ -4397,9 +4411,12 @@ fn spans_of(
     let cut = if all_cuts.is_empty() {
         None
     } else {
-        Some(composite_of(&data.clone().with_breaks(&all_cuts))?)
+        let data = data.clone().with_breaks(&all_cuts);
+        Some(whole_rows.cut(&whole, &data, form).map_err(composed)?)
     };
-    let composite = cut.as_ref().unwrap_or(&whole);
+    let (rows, composite) = cut
+        .as_ref()
+        .map_or((&whole_rows, &whole), |(rows, composite)| (rows, composite));
     let (breaks, part_sup, part_f, values) = (
         composite.num.breaks().to_vec(),
         composite.span_sup_bounds(),
@@ -4419,7 +4436,7 @@ fn spans_of(
             // The breaks are a knot vector's, so a part's ends are
             // ordered numbers; a pair that is not names no part, and its
             // hull is the uncertified one.
-            let Some(piece) = geom_core::spline::ParamRange::new(range.0, range.1) else {
+            if geom_core::spline::ParamRange::new(range.0, range.1).is_none() {
                 return SpanHull {
                     range,
                     f_sup: f64::NAN,
@@ -4430,8 +4447,8 @@ fn spans_of(
                     floors: (0.0, 0.0),
                     signed: (f64::NAN, f64::NAN),
                 };
-            };
-            let controls = projected::piece_controls(twin_net, piece);
+            }
+            let controls = rows.controls(j);
             let (rho, far, z) = projected::part_reach(&controls);
             let ok = all_certified || !uncertified(twin_net, range);
             let f_sup = if ok { part.min(whole) } else { f64::NAN };

@@ -1240,10 +1240,14 @@ pub(super) fn net_stretches_over<T: SpanLocate, const N: usize>(
         let (span, _) = kv.span_range(stretch);
         let held_ends = (held_param(knots, ends.0), held_param(knots, ends.1));
         let window: Vec<[T; N]> = span.window().map(&homogeneous).collect();
-        let channels: [Vec<T>; N] = core::array::from_fn(|k| {
-            let line: Vec<T> = window.iter().map(|c| c[k]).collect();
-            T::restrict_window(&line, span, held, ends, held_ends)
-        });
+        let lines: [Vec<T>; N] = core::array::from_fn(|k| window.iter().map(|c| c[k]).collect());
+        let channels: [Vec<T>; N] = T::restrict_windows(
+            lines.each_ref().map(Vec::as_slice),
+            span,
+            held,
+            ends,
+            held_ends,
+        );
         let controls = (0..channels[0].len())
             .map(|j| core::array::from_fn(|k| channels[k][j]))
             .collect();

@@ -55,6 +55,7 @@ use super::hull::SplineCoeffs;
 use super::knots::{KnotVector, SplineError};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
+use crate::linalg::Vec3;
 use crate::readable::Readable;
 use std::borrow::Cow;
 
@@ -328,7 +329,30 @@ impl SplineCoeffs<'_, Interval> {
 /// cut into a span — no row inherits another's rounding.
 fn to_bezier_spans_extra(pair: SplineCoeffs<'_, Interval>, extra: &[f64]) -> BernsteinSpans {
     let kv = pair.knots();
-    let p = kv.degree();
+    let pieces = pieces_of(kv, extra);
+    let [spans] = piece_rows(kv, [pair.coeffs()], &pieces);
+    BernsteinSpans {
+        degree: kv.degree(),
+        breaks: breaks_of(&pieces),
+        spans,
+    }
+}
+
+/// One piece of a Bézier decomposition: its ends, and the knot span it
+/// lies in, by that span's place among the nonempty ones and its lower
+/// knot.
+#[derive(Clone, Copy)]
+struct Piece {
+    ends: (f64, f64),
+    span: usize,
+    from: f64,
+    /// Whether the piece is its whole span.
+    whole: bool,
+}
+
+/// The pieces of `kv`'s nonempty spans, each cut at every `extra` value
+/// strictly inside it, in order ([`to_bezier_spans_extra`]'s docs).
+fn pieces_of(kv: &KnotVector, extra: &[f64]) -> Vec<Piece> {
     let (lo, hi) = kv.domain();
     let own: Vec<f64> = kv.interior_knot_runs().map(|(v, _)| v.value()).collect();
     let mut segment_ends = Vec::with_capacity(own.len() + 2);
@@ -345,33 +369,72 @@ fn to_bezier_spans_extra(pair: SplineCoeffs<'_, Interval>, extra: &[f64]) -> Ber
         .collect();
     cuts.sort_by(f64::total_cmp);
     cuts.dedup();
-    let mut breaks = vec![lo];
-    let mut spans = Vec::with_capacity(segment_ends.len() + cuts.len() - 1);
+    let mut pieces = Vec::with_capacity(segment_ends.len() + cuts.len() - 1);
     let mut next_cut = cuts.iter().copied().peekable();
-    for ends in segment_ends.windows(2) {
+    for (span, ends) in segment_ends.windows(2).enumerate() {
         let (s0, s1) = (ends[0], ends[1]);
-        // The span starting at `s0`, nonempty: the segment ends are the
-        // vector's distinct knot values.
-        let window = pair.span_at(s0);
-        let piece = |a: f64, b: f64| {
-            window
-                .and_then(|w| w.restrict((Interval::point(a), Interval::point(b))).ok())
-                .unwrap_or_else(|| vec![Interval::refused(); p + 1])
-        };
         let mut from = s0;
         while let Some(cut) = next_cut.next_if(|&cut| cut < s1) {
-            spans.push(piece(from, cut));
-            breaks.push(cut);
+            pieces.push(Piece {
+                ends: (from, cut),
+                span,
+                from: s0,
+                whole: false,
+            });
             from = cut;
         }
-        spans.push(piece(from, s1));
-        breaks.push(s1);
+        pieces.push(Piece {
+            ends: (from, s1),
+            span,
+            from: s0,
+            whole: from == s0,
+        });
     }
-    BernsteinSpans {
-        degree: p,
-        breaks,
-        spans,
+    pieces
+}
+
+/// The breaks of consecutive `pieces`.
+fn breaks_of(pieces: &[Piece]) -> Vec<f64> {
+    let first = pieces.first().map(|p| p.ends.0);
+    first
+        .into_iter()
+        .chain(pieces.iter().map(|p| p.ends.1))
+        .collect()
+}
+
+/// Each of `N` channels' Bernstein rows on `pieces`, a channel being
+/// `kv`'s control count of coefficients: every row its span window
+/// restricted to the piece, the channels' windows together
+/// ([`super::Span::restrict_windows`]).
+fn piece_rows<const N: usize>(
+    kv: &KnotVector,
+    channels: [&[Interval]; N],
+    pieces: &[Piece],
+) -> [Vec<Vec<Interval>>; N] {
+    let lifted = channels.map(|c| {
+        c.iter()
+            .map(|&c| Interval::from_certified(c))
+            .collect::<Vec<_>>()
+    });
+    let mut rows: [Vec<Vec<Interval>>; N] =
+        core::array::from_fn(|_| Vec::with_capacity(pieces.len()));
+    for piece in pieces {
+        // The span starting at `from`, nonempty: a piece's span is one
+        // between the vector's distinct knot values.
+        let cut = kv.span_at(piece.from).map_or_else(
+            || core::array::from_fn(|_| vec![Interval::refused(); kv.degree() + 1]),
+            |span| {
+                let windows: [&[Interval]; N] = core::array::from_fn(|n: usize| {
+                    lifted[n].get(span.window()).unwrap_or_default()
+                });
+                span.restrict_windows(windows, piece.ends)
+            },
+        );
+        for (to, row) in rows.iter_mut().zip(cut) {
+            to.push(row);
+        }
     }
+    rows
 }
 
 // ---------------------------------------------------------------------
@@ -1136,22 +1199,136 @@ pub fn canonical_composite(
     data: &CurveCertData<'_>,
     surface: &CanonicalSurface,
 ) -> Result<CompositeForm, ComposeError> {
-    if data.dims() != 3 {
-        return Err(ComposeError::DimensionMismatch {
-            dims: data.dims(),
-            expected: 3,
-        });
+    Ok(HomogeneousSpans::of(data)?.composite(surface))
+}
+
+/// **A 3-D curve's homogeneous channels `(w·x, w·y, w·z, w)` in
+/// Bernstein form**, on one list of breaks: the rows a
+/// [`canonical_composite`] is formed from, held for a reader that also
+/// wants the pieces' control points, which are the same rows'
+/// ([`Self::controls`]), or the curve cut finer ([`Self::cut`]). Each
+/// piece is restricted once.
+#[derive(Clone, Debug)]
+pub struct HomogeneousSpans {
+    g: [BernsteinSpans; 3],
+    w: BernsteinSpans,
+}
+
+impl HomogeneousSpans {
+    /// `data`'s channels over its own knots and breaks.
+    ///
+    /// # Errors
+    ///
+    /// [`ComposeError::DimensionMismatch`] unless `data.dims() == 3`.
+    pub fn of(data: &CurveCertData<'_>) -> Result<Self, ComposeError> {
+        Self::on(data, &pieces_of(data.kv, data.extra))
     }
-    let w = data.weight_channel();
-    let g = [
-        data.weighted_channel(0),
-        data.weighted_channel(1),
-        data.weighted_channel(2),
-    ];
+
+    fn on(data: &CurveCertData<'_>, pieces: &[Piece]) -> Result<Self, ComposeError> {
+        let [x, y, z] = data.coords else {
+            return Err(ComposeError::DimensionMismatch {
+                dims: data.dims(),
+                expected: 3,
+            });
+        };
+        let weights: Vec<Interval> = data.weights.iter().map(|&w| Interval::point(w)).collect();
+        let weighted = |c: &[Interval]| -> Vec<Interval> {
+            weights.iter().zip(c).map(|(&w, &c)| w * c).collect()
+        };
+        let (x, y, z) = (weighted(x), weighted(y), weighted(z));
+        let rows = piece_rows(data.kv, [&x, &y, &z, &weights], pieces);
+        let breaks = breaks_of(pieces);
+        let [x, y, z, w] = rows.map(|spans| BernsteinSpans {
+            degree: data.kv.degree(),
+            breaks: breaks.clone(),
+            spans,
+        });
+        Ok(Self { g: [x, y, z], w })
+    }
+
+    /// The control points and weights of piece `j`, first to last: each
+    /// homogeneous control over its weight. Empty past the last piece.
+    #[must_use]
+    pub fn controls(&self, j: usize) -> Vec<(Vec3<Interval>, Interval)> {
+        let row = |c: &BernsteinSpans| c.spans.get(j).cloned().unwrap_or_default();
+        let ([x, y, z], w) = (self.g.each_ref().map(row), row(&self.w));
+        w.iter()
+            .zip(x.iter().zip(&y).zip(&z))
+            .map(|(&w, ((&x, &y), &z))| (Vec3::new(x, y, z) / w, w))
+            .collect()
+    }
+
+    /// **The curve cut at `data`'s breaks too, and `surface`'s composite
+    /// along it**, from this value, `data`'s channels over its knots
+    /// alone, and `form`, `surface`'s composite along them: bit for bit
+    /// [`Self::of`]`(data)` and its [`Self::composite`]. A span with no
+    /// break inside keeps its rows and its form, and only the pieces of
+    /// the others are restricted and composed.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::of`].
+    pub fn cut(
+        &self,
+        form: &CompositeForm,
+        data: &CurveCertData<'_>,
+        surface: &CanonicalSurface,
+    ) -> Result<(Self, CompositeForm), ComposeError> {
+        let pieces = pieces_of(data.kv, data.extra);
+        let fresh: Vec<Piece> = pieces.iter().copied().filter(|p| !p.whole).collect();
+        let fresh = Self::on(data, &fresh)?;
+        let fresh_form = fresh.composite(surface);
+        let breaks = breaks_of(&pieces);
+        let splice = |held: &BernsteinSpans, fresh: &BernsteinSpans| {
+            let mut fresh = fresh.spans.iter();
+            BernsteinSpans {
+                degree: held.degree,
+                breaks: breaks.clone(),
+                spans: pieces
+                    .iter()
+                    .map(|p| {
+                        let row = if p.whole {
+                            held.spans.get(p.span)
+                        } else {
+                            fresh.next()
+                        };
+                        row.cloned()
+                            .unwrap_or_else(|| vec![Interval::refused(); held.degree + 1])
+                    })
+                    .collect(),
+            }
+        };
+        Ok((
+            Self {
+                g: core::array::from_fn(|d| splice(&self.g[d], &fresh.g[d])),
+                w: splice(&self.w, &fresh.w),
+            },
+            CompositeForm {
+                num: splice(&form.num, &fresh_form.num),
+                den: splice(&form.den, &fresh_form.den),
+            },
+        ))
+    }
+
+    /// [`canonical_composite`] along these channels.
+    #[must_use]
+    pub fn composite(&self, surface: &CanonicalSurface) -> CompositeForm {
+        composite_along(&self.g, &self.w, surface)
+    }
+}
+
+/// [`canonical_composite`]'s form from the curve's homogeneous channels.
+/// Every step is span by span, so a span's form is a function of that
+/// span's rows alone.
+fn composite_along(
+    g: &[BernsteinSpans; 3],
+    w: &BernsteinSpans,
+    surface: &CanonicalSurface,
+) -> CompositeForm {
     // The weight's square, which the plane's form does not read.
-    let squared = || ch_mul(&w, &w);
+    let squared = || ch_mul(w, w);
     let radial = || ch_add(&ch_mul(&g[0], &g[0]), &ch_mul(&g[1], &g[1]));
-    let form = match *surface {
+    match *surface {
         CanonicalSurface::Plane => CompositeForm {
             num: g[2].clone(),
             den: w.clone(),
@@ -1166,7 +1343,7 @@ pub fn canonical_composite(
         CanonicalSurface::Sphere { radius } => {
             let w2 = squared();
             CompositeForm {
-                num: ch_sub(&sum_of_squares(&g), &ch_scale_left(radius.sqr(), &w2)),
+                num: ch_sub(&sum_of_squares(g), &ch_scale_left(radius.sqr(), &w2)),
                 den: w2,
             }
         }
@@ -1177,9 +1354,8 @@ pub fn canonical_composite(
             ),
             den: squared(),
         },
-        CanonicalSurface::Torus { major, minor } => torus_by_span(&g, &w, major, minor),
-    };
-    Ok(form)
+        CanonicalSurface::Torus { major, minor } => torus_by_span(g, w, major, minor),
+    }
 }
 
 /// **How one span of a net is posed against the canonical torus**: about
@@ -2480,6 +2656,101 @@ mod tests {
                 binom_row(n).iter().all(|v| v.is_finite()),
                 "row {n} is served"
             );
+        }
+    }
+
+    /// **A curve cut from its own spans is the curve decomposed at the
+    /// cuts**, bit for bit: rows, control points and the composite of
+    /// every canonical form, on a rational cubic with a double knot, for
+    /// cuts in some spans and not in others; and its controls are each
+    /// piece's channels restricted alone, over their weight. Red under a
+    /// cut that keeps a cut span's form, or puts a fresh piece in another's
+    /// place.
+    #[test]
+    fn a_curve_cut_from_its_spans_is_the_curve_decomposed_at_the_cuts() {
+        let kv = KnotVector::clamped(
+            vec![0.0, 0.0, 0.0, 0.0, 0.2, 0.5, 0.5, 0.8, 1.0, 1.0, 1.0, 1.0],
+            3,
+        )
+        .unwrap();
+        let weights = [1.0, 0.7, 1.3, 0.9, 1.1, 0.8, 1.2, 1.0];
+        #[allow(clippy::cast_precision_loss)]
+        let coords: Vec<Vec<Interval>> = (0..3)
+            .map(|d| {
+                (0..8)
+                    .map(|i| Interval::point((1.7 * i as f64 + 2.3 * d as f64).sin() + 0.1))
+                    .collect()
+            })
+            .collect();
+        let data = CurveCertData::new(&kv, &weights, &coords).unwrap();
+        let bits = |c: &BernsteinSpans| -> (Vec<u64>, Vec<(u64, u64, bool)>) {
+            (
+                c.breaks.iter().map(|b| b.to_bits()).collect(),
+                c.spans
+                    .iter()
+                    .flatten()
+                    .map(|x| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified()))
+                    .collect(),
+            )
+        };
+        let at = Interval::point;
+        let forms = [
+            CanonicalSurface::Plane,
+            CanonicalSurface::Cylinder { radius: at(0.9) },
+            CanonicalSurface::Sphere { radius: at(1.1) },
+            CanonicalSurface::Cone {
+                cos2: at(0.75),
+                sin2: at(0.25),
+            },
+            CanonicalSurface::Torus {
+                major: at(1.5),
+                minor: at(0.4),
+            },
+        ];
+        let whole = HomogeneousSpans::of(&data).unwrap();
+        for cuts in [
+            vec![],
+            vec![0.1],
+            vec![0.3, 0.6, 0.7],
+            vec![0.05, 0.35, 0.65, 0.9],
+        ] {
+            let cut = data.clone().with_breaks(&cuts);
+            let direct = HomogeneousSpans::of(&cut).unwrap();
+            for form in &forms {
+                let (rows, composite) = whole.cut(&whole.composite(form), &cut, form).unwrap();
+                for (got, want) in rows
+                    .g
+                    .iter()
+                    .chain([&rows.w])
+                    .zip(direct.g.iter().chain([&direct.w]))
+                {
+                    assert_eq!(bits(got), bits(want), "{form:?} at {cuts:?}: the rows");
+                }
+                let want = canonical_composite(&cut, form).unwrap();
+                assert_eq!(
+                    bits(&composite.num),
+                    bits(&want.num),
+                    "{form:?} at {cuts:?}"
+                );
+                assert_eq!(
+                    bits(&composite.den),
+                    bits(&want.den),
+                    "{form:?} at {cuts:?}"
+                );
+            }
+            let w = cut.weight_channel();
+            for j in 0..w.spans.len() {
+                let controls = direct.controls(j);
+                assert_eq!(controls.len(), 4, "piece {j}");
+                for d in 0..3 {
+                    let x = cut.weighted_channel(d);
+                    for (i, (c, wi)) in controls.iter().enumerate() {
+                        let got = [c.x, c.y, c.z][d];
+                        assert!(got.same_enclosure(x.spans[j][i] / w.spans[j][i]));
+                        assert!(wi.same_enclosure(w.spans[j][i]));
+                    }
+                }
+            }
         }
     }
 

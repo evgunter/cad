@@ -193,7 +193,14 @@ fn by_turn(carrier: &Curve3<f64>, surface: &Surface<f64>) -> Vec<usize> {
     };
     let runs: Vec<f64> = n.knot_values().runs().map(|(k, _)| k).collect();
     runs.windows(2)
-        .map(|w| Parts::ByTurn.of(&net, &form, (w[0], w[1])))
+        .map(|w| {
+            Parts::ByTurn.of(&net, &form, (w[0], w[1]), || {
+                projected::piece_controls(
+                    &net,
+                    geom_core::spline::ParamRange::new(w[0], w[1]).unwrap(),
+                )
+            })
+        })
         .collect()
 }
 
@@ -376,6 +383,78 @@ fn a_chord_of_short_spans_reads_one_part_a_span() {
         matches!(read.offset, projected::Offset::Bound(b, _) if b <= 4.0 * one),
         "clears"
     );
+}
+
+/// **Each part is restricted once, for its schedule, its composite and
+/// its floors.** Forty spans read in one part each cut forty windows of
+/// the four homogeneous channels; a span read in eight parts, whose
+/// schedule tried one, two and four, cuts its one whole window, the six
+/// parts of the two finer counts it tried, at most, and its eight. Red
+/// under a schedule, or floors, that restrict the part again.
+#[test]
+fn a_part_is_restricted_once_for_all_that_reads_it() {
+    use geom_core::spline::restrictions;
+    let cut = |c: &Curve3<f64>| {
+        let (net, twin, _) = twin_net(c, &cylinder());
+        span_memo::clear();
+        let (channels, hulls) = restrictions::taken_by(|| {
+            twin_span_hulls(&net, &twin, projected::Locus::Carrier, Parts::ByTurn, &[]).unwrap()
+        });
+        (channels, hulls.len())
+    };
+    assert_eq!(cut(&chord(40)), (4 * 40, 40), "forty spans in one part");
+    let (channels, parts) = cut(&quarter());
+    assert_eq!(parts, projected::INCIDENCE_CUTS, "a long span");
+    assert!(
+        channels <= 4 * (1 + 2 + 4 + 8),
+        "a long span cuts {channels} channel windows"
+    );
+}
+
+/// **A part's floors are read off the controls `piece_controls` gives
+/// it**: the composite's rows over their weight are the net restricted to
+/// the part, the same enclosures, on a rational net and an integral one,
+/// whole spans and cut ones. Red under floors read off another part's
+/// rows, or off the numerators alone.
+#[test]
+fn a_parts_controls_are_the_nets_restricted_to_it() {
+    use geom_core::Interval;
+    use geom_core::spline::ParamRange;
+    use geom_core::spline::compose::{CurveCertData, HomogeneousSpans};
+    let (integral, _, _) = twin_net(&chord(6), &cylinder());
+    let weights: Vec<Interval> = (0..integral.control().len())
+        .map(|i| Interval::from_f64(1.0 + 0.3 * f64::from(u32::try_from(i % 3).unwrap())))
+        .collect();
+    let rational = NurbsCurve3::<Interval>::new(
+        integral.knot_values().clone(),
+        integral.control().to_vec(),
+        weights,
+    )
+    .unwrap();
+    for net in [integral, rational] {
+        let coords = net.certified_coords();
+        let cuts = [0.05, 0.3, 0.4, 0.9];
+        let data = CurveCertData::new(net.knots_f64_interim(), net.weights_f64_interim(), &coords)
+            .unwrap()
+            .with_breaks(&cuts);
+        let rows = HomogeneousSpans::of(&data).unwrap();
+        let mut breaks: Vec<f64> = net.knots_f64_interim().breakpoints().chain(cuts).collect();
+        breaks.sort_by(f64::total_cmp);
+        assert_eq!(breaks.len(), 11, "six spans, four cuts");
+        for (j, w) in breaks.windows(2).enumerate() {
+            let want = projected::piece_controls(&net, ParamRange::new(w[0], w[1]).unwrap());
+            let got = rows.controls(j);
+            assert_eq!(got.len(), want.len(), "part {j}");
+            for ((g, gw), (c, cw)) in got.iter().zip(&want) {
+                let ends = |x: Interval| {
+                    use geom_core::Bounds;
+                    (x.lo().to_bits(), x.hi().to_bits(), x.is_certified())
+                };
+                let of = |c: &geom_core::Vec3<Interval>, w: Interval| [c.x, c.y, c.z, w].map(ends);
+                assert_eq!(of(g, *gw), of(c, *cw), "part {j}");
+            }
+        }
+    }
 }
 
 /// **A first reading that does not clear hands the limb to the rounds.**

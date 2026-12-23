@@ -164,36 +164,84 @@ pub trait SpanLocate: sealed::Sealed + Real {
         ends: (f64, f64),
         held_ends: (Self, Self),
     ) -> Vec<Self> {
+        let [row] = Self::restrict_windows([window], span, held, ends, held_ends);
+        row
+    }
+
+    /// [`SpanLocate::restrict_window`] of `N` channels of one curve on
+    /// one span at one pair of ends, each channel its own window's
+    /// answer. The levels' ratios read the knots and the ends alone, so
+    /// they are formed once for all of the channels, and each channel's
+    /// levels at `a` once for all of its coefficients: neither moves a
+    /// bit of any answer.
+    fn restrict_windows<const N: usize>(
+        windows: [&[Self]; N],
+        span: Span<'_>,
+        held: &[Self],
+        ends: (f64, f64),
+        held_ends: (Self, Self),
+    ) -> [Vec<Self>; N] {
         #[cfg(any(test, feature = "test-support"))]
-        super::restrictions::one();
+        super::restrictions::of(N);
         let p = span.degree();
         let knots = span.knots_f64_interim().knots();
         // Indexing justified: `p ≤ index ≤ last_span() = len − p − 2`.
         let (lo, hi) = (knots[span.index()], knots[span.index() + 1]);
         let inside = |x: f64| lo <= x && x <= hi;
-        if window.len() != p + 1 || held.len() != knots.len() || !inside(ends.0) || !inside(ends.1)
-        {
-            let poison = window
-                .first()
-                .map_or_else(|| Self::from_f64(f64::NAN), |&c| poison_from(c));
-            return vec![poison; p + 1];
-        }
+        let read = held.len() == knots.len() && inside(ends.0) && inside(ends.1);
         let first = span.first_control();
-        (0..=p)
-            .map(|k| {
-                let mut d = window.to_vec();
-                for r in 1..=p {
-                    let u = if r <= p - k { held_ends.0 } else { held_ends.1 };
-                    for i in (r..=p).rev() {
-                        // `first + i + p + 1 − r ≤ index + p`, inside the vector.
-                        let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
-                        let alpha = (u - lo) / (hi - lo);
-                        d[i] = d[i - 1] * (Self::one() - alpha) + d[i] * alpha;
+        // Entry `i` of level `r` at `(r − 1)·p + i − 1`; a level writes
+        // the entries `i ≥ r` alone.
+        let at = |r: usize, i: usize| (r - 1) * p + i - 1;
+        let ratios = |u: Self| -> Vec<Self> {
+            (1..=p)
+                .flat_map(|r| (1..=p).map(move |i| (r, i)))
+                .map(|(r, i)| {
+                    if i < r {
+                        return u;
                     }
+                    // `first + i + p + 1 − r ≤ index + p`, inside the vector.
+                    let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
+                    (u - lo) / (hi - lo)
+                })
+                .collect()
+        };
+        let (at_a, at_b) = if read {
+            (ratios(held_ends.0), ratios(held_ends.1))
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        let level = |d: &mut [Self], r: usize, alphas: &[Self]| {
+            for i in (r..=p).rev() {
+                let alpha = alphas[at(r, i)];
+                d[i] = d[i - 1] * (Self::one() - alpha) + d[i] * alpha;
+            }
+        };
+        windows.map(|window| {
+            if window.len() != p + 1 || !read {
+                let poison = window
+                    .first()
+                    .map_or_else(|| Self::from_f64(f64::NAN), |&c| poison_from(c));
+                return vec![poison; p + 1];
+            }
+            // Coefficient `k` is the `a` levels up to `p − k`, then `b`'s.
+            let mut from_a = window.to_vec();
+            let mut d = Vec::with_capacity(p + 1);
+            let mut row = vec![from_a[p]; p + 1];
+            for k in (0..=p).rev() {
+                let done = p - k;
+                if done > 0 {
+                    level(&mut from_a, done, &at_a);
                 }
-                d[p]
-            })
-            .collect()
+                d.clear();
+                d.extend_from_slice(&from_a);
+                for r in done + 1..=p {
+                    level(&mut d, r, &at_b);
+                }
+                row[k] = d[p];
+            }
+            row
+        })
     }
 
     /// The one `f64` this value locates by, or `None` when it is no
