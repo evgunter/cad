@@ -3273,7 +3273,15 @@ impl Real for f64 {
     /// representation into an exact 1 (the trait's poison-propagation
     /// clause). `(±∞)⁰` stays 1: ±∞ is not f64 poison — infinite margins
     /// are maximally definite (PR 3) — so only NaN takes the guard.
+    ///
+    /// `n == 2` is answered here with the loop's own bits: the loop
+    /// computes `1 · (x · x)`, and `× 1` is exact. Inlined, a constant
+    /// exponent folds the tests, so a square costs one multiplication.
+    #[inline]
     fn powi(self, n: i32) -> Self {
+        if n == 2 {
+            return self * self;
+        }
         if n == 0 && self.is_nan() {
             return f64::NAN;
         }
@@ -3680,6 +3688,44 @@ mod tests {
         assert_eq!(<f64 as Real>::powi(-3.0, 3), -27.0);
         assert_eq!(<f64 as Real>::powi(0.0, -1), f64::INFINITY);
         assert!(<f64 as Real>::powi(f64::NAN, 1).is_nan());
+    }
+
+    /// The bits of `x`, every NaN read as one: Rust leaves a computed
+    /// NaN's sign and payload open.
+    fn bits_or_nan(x: f64) -> Option<u64> {
+        (!x.is_nan()).then(|| x.to_bits())
+    }
+
+    /// The square is answered outside the loop, with the loop's bits:
+    /// here where the product is zero, underflows, is subnormal, rounds,
+    /// overflows, is infinite or is NaN.
+    #[test]
+    fn powi_square_is_the_loops_at_the_edges() {
+        let edges = [
+            0.0,
+            f64::from_bits(1), // the least subnormal
+            f64::MIN_POSITIVE / 4.0,
+            f64::MIN_POSITIVE,
+            1.6e-162,                              // squares to the least subnormal
+            1.1e-160,                              // squares to a rounded subnormal
+            1.5e-154,                              // squares to just above the subnormals
+            f64::from_bits(0x3FEF_FFFF_FFFF_FFFF), // 1's neighbours
+            1.0,
+            1.0 + f64::EPSILON,
+            0.1,
+            1.3407807929942596e154, // the last square that is finite
+            1.3407807929942597e154, // the first that overflows
+            f64::MAX,
+            f64::INFINITY,
+            f64::NAN,
+        ];
+        for x in edges.into_iter().flat_map(|x| [x, -x]) {
+            assert_eq!(
+                bits_or_nan(<f64 as Real>::powi(x, 2)),
+                bits_or_nan(powi_by_squaring(x, 2)),
+                "x = {x:e}"
+            );
+        }
     }
 
     #[test]
@@ -4206,6 +4252,18 @@ mod tests {
             prop_assert_eq!(
                 <f64 as Real>::powi(x, n).to_bits(),
                 naive_powi(x, n).to_bits()
+            );
+        }
+
+        /// `powi_square_is_the_loops_at_the_edges`, over every bit
+        /// pattern.
+        #[test]
+        fn powi_square_is_the_loops(bits in any::<u64>()) {
+            let x = f64::from_bits(bits);
+            prop_assert_eq!(
+                bits_or_nan(<f64 as Real>::powi(x, 2)),
+                bits_or_nan(powi_by_squaring(x, 2)),
+                "x = {:e}", x
             );
         }
 

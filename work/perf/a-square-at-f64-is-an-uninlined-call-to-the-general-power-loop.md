@@ -2,10 +2,11 @@
 id: a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop
 kind: issue
 title: a square at f64 is a call to the general power loop, which the compiler does not inline
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
+closed: 2026-12-23
 ---
 
 
@@ -24,3 +25,31 @@ With the square inlined in `powi`, same machine, two star prisms of 80 sides (st
 **The fix:** answer `n == 2` with `self * self`, inlined, before the loop, at `f64` (and at a dual, if its rule allows). The loop makes the same product for a square, so no bit moves; `powi_exact_vs_naive_small_n` holds that up to `n = 3`. The figures are one local machine's and are not committed measurements: take them again on hosted CI.
 
 Measured by a designer weighing what a stored direction holds (ONEROUND, PR 9965): `probe/lines_bench.rs` and `round-4-bench.txt` beside `design/what-a-moved-direction-holds/round-4.md`, `oneround/design-direction-1Edp` at `381fe8bff7`. The edit to `powi` is not in its patch.
+
+## Closed
+
+`f64`'s `powi` answers `n == 2` with `self * self` and is `#[inline]`, so
+a constant exponent folds the test and no call is left in any of the
+scenarios below. The loop's square is `1 · (x · x)`, so no bit moves:
+`powi_square_is_the_loops_at_the_edges` and `powi_square_is_the_loops`
+hold the two equal over the edge cases and over every bit pattern.
+
+A dual asks its base scalar for `x²`, so at `f64` its value takes the
+inlined square with no edit. Its derivative stays `(2 · x¹) · x'`, with
+`x¹` still read from the loop: the product rule's `x' · x + x · x'`
+differs from it in the last bits
+(`finding_dual_powi2_derivative_channel_not_bitwise_mul`), and reading `x`
+for `x¹` needs `powi(1)` shown to be the identity at every base scalar.
+None of the scenarios below runs a dual.
+
+Instructions per iteration at `a609516744`, before and after:
+
+| | before | after | |
+|---|---|---|---|
+| `validate` | 8,743,442 | 8,104,369 | -7.3% |
+| `extrude` | 8,194,819 | 7,253,039 | -11.5% |
+| `union` | 24,139,916 | 21,233,233 | -12.0% |
+| `revolve` | 13,996,290 | 13,071,855 | -6.6% |
+| one hole cut in a plate with 99 (`onecut 99`) | 8,928,594,902 | 7,474,127,976 | -16.3% |
+
+Two readings of the same build differ by up to 0.2%.

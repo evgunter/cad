@@ -1265,8 +1265,7 @@ fn survives_rebuild_byte_identity_zoo() {
 // =====================================================================
 
 /// f64: `Real::powi(x, 2)` is bit-identical to `x * x` — including
-/// subnormals, ±0, ±∞, and huge values (`powi_by_squaring` reduces
-/// n = 2 to `1.0 * (x*x)`, and multiplying by 1.0 is exact).
+/// subnormals, ±0, ±∞, and huge values.
 #[test]
 fn survives_powi2_bitwise_equals_mul_at_f64() {
     let cases = [
