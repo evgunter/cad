@@ -491,8 +491,8 @@ decided wherever it holds.
   decision's recourse ([tolerance.recourse]). At a box scalar it unwinds
   to the **subdivision driver** (`editor_core::drive`, ERROR-DESIGN E6),
   which splits the parameter box and replays; a pure model makes that
-  trivially correct. An enclosure wholly inside the band never refines,
-  so there it is terminal.
+  trivially correct. Where no smaller box could decide the question, the
+  refusal is terminal, as it is for an enclosure wholly inside the band.
 - **K is a policy dial, not a correctness parameter.** It sets the
   refusal rate and the headroom that absorbs `f64` rounding
   ([simple.conditioned]); a formula whose error a vanishing quantity
