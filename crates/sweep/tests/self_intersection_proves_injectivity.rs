@@ -4022,17 +4022,19 @@ fn a_flush_union_moved_off_the_dyadic_grid_holds() {
 /// so and asserts the `f64` body alone.
 #[test]
 fn a_flush_union_at_the_session_boxs_wall_holds() {
-    // Pinned red at 1e-12: the `Interval` union escalates its crossing
-    // edge's `carrier_endpoint_end` there
+    // Pinned red at 1e-12: the `Interval` union escalates an edge's
+    // endpoint check, `carrier_endpoint_end`, there: the stage that reads
+    // it (the crossing's insertion, or a minted edge's description) and
+    // the enclosure's digits move with the planes' rounding, so the pin
+    // names the check and its predicate alone
     // (`work/censusread/a-flush-union-at-the-session-boxs-wall-does-not-build-at-interval-at-the-tightest-eps.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[1e-12],
         "the flush union at the wall",
         &[
-            "the op builds: Err(CrossingInsertion { operand: A, edge: EdgeKey(11v1)",
-            "error: Escalated { check: EndpointEnd, sample: 8",
-            "hi: 1.3642420526593924e-12",
+            "the op builds: Err(",
+            "Escalated { check: EndpointEnd",
             "predicate: Some(\"carrier_endpoint_end\")",
         ],
         a_flush_union_at_the_session_boxs_wall_holds_row,
