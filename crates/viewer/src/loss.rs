@@ -171,6 +171,29 @@ mod tests {
         assert_eq!(held(asked), [Loss::Text("bracket".to_owned())]);
     }
 
+    /// **Changes the profile editor holds are lost with it**, by the
+    /// profile's words.
+    #[test]
+    fn what_the_profile_editor_holds_would_be_lost() {
+        let tol = pncad::tolerance::witness();
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate authors");
+        let profile = doc
+            .ids()
+            .iter()
+            .copied()
+            .find(|&id| matches!(doc.node(id), Some(pncad::document::Node::Profile(_))))
+            .expect("the plate is drawn");
+        let mut drafts = Drafts::default();
+        let edit = drafts.profile_edit(&doc, profile).expect("held");
+        edit.remove_loop(0);
+        edit.changed();
+        let said = crate::tree::spelled(&doc.spoken(profile));
+        assert_eq!(
+            losses(Kept::File, &drafts, &Tools::new(), &doc),
+            [Loss::Edits(said)]
+        );
+    }
+
     /// **The document's own standing** comes first, and a blank text is
     /// nothing; the View pane calls a document with anything to lose
     /// unsaved, but for a download, which it names.

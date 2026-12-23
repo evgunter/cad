@@ -52,6 +52,7 @@ fn the_repos_documents_round_trip_byte_for_byte() {
     let tol = Tol::witness();
     let dir = common::tempdir("web-review-corpus");
     for (name, text) in DOCUMENTS {
+        let text = editor_core::test_support::restamped_at(text, tol);
         let file = format!("{name}.pncad");
         let mut session = DocSession::inline(common::parametric_plate(tol).0, tol);
         let opened = open(&mut session, &file, text.as_bytes()).expect("it reads");
@@ -126,9 +127,10 @@ fn the_desktop_keeps_replaced_work_only_where_there_is_a_file() {
 #[test]
 fn a_file_with_a_name_new_would_refuse_opens_untitled() {
     let tol = Tol::witness();
+    let ring = common::gallery_ring_at(tol);
     for name in ["CON.pncad", ".hidden.pncad", "a:b.pncad"] {
         let mut session = DocSession::inline(common::parametric_plate(tol).0, tol);
-        let opened = open(&mut session, name, DOCUMENTS[0].1.as_bytes()).expect("it reads");
+        let opened = open(&mut session, name, ring.as_bytes()).expect("it reads");
         assert!(opened.refusal.is_none(), "{name}");
         assert_eq!(session.backing(), &viewer::session::Backing::Untitled);
         let refused = Refusal::new_document_name(name).expect_err("the premise");
@@ -138,7 +140,7 @@ fn a_file_with_a_name_new_would_refuse_opens_untitled() {
         );
     }
     let mut session = DocSession::inline(common::parametric_plate(tol).0, tol);
-    let opened = open(&mut session, "ring.pncad", DOCUMENTS[0].1.as_bytes()).expect("it reads");
+    let opened = open(&mut session, "ring.pncad", ring.as_bytes()).expect("it reads");
     assert!(opened.unnamed.is_none());
 }
 
