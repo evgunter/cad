@@ -28,16 +28,16 @@ fn vessel(radius: f64, taper: f64, height: f64, tol: Tol) -> topo::AtRestBody<f6
     finished("the vessel", body, tol)
 }
 
+/// `topo::intersect` or `topo::subtract`.
+type Op = fn(
+    &topo::AtRestBody<f64>,
+    &topo::AtRestBody<f64>,
+    Tol,
+) -> Result<topo::BooleanResult<f64>, topo::BooleanError>;
+
 /// `op` of the vessel and a brick on one side of a plane through its axis
 /// is a finished body of half its volume.
-fn halves(
-    (radius, taper, height): (f64, f64, f64),
-    op: fn(
-        &topo::AtRestBody<f64>,
-        &topo::AtRestBody<f64>,
-        Tol,
-    ) -> Result<topo::BooleanResult<f64>, topo::BooleanError>,
-) {
+fn halves((radius, taper, height): (f64, f64, f64), op: Op) {
     let tol = Tol::witness();
     let whole = vessel(radius, taper, height, tol);
     let side = 2.0 * radius + 1.0;
