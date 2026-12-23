@@ -1054,15 +1054,15 @@ pub fn moved_with(doc: &Doc<ProfileProgram>, profile: RecipeNodeId) -> Vec<Recip
         .collect()
 }
 
-/// **The line saying what moves** ([`moved_with`]): each reader, by
-/// `by`, as the chrome spells a node ([`crate::tree::said`]).
-pub fn moves_line(moves: &[RecipeNodeId], by: Speaker<'_>) -> String {
+/// **The line saying what moves** ([`moved_with`]): each reader, as the
+/// chrome names a node of `doc` ([`crate::tree::name_of`]).
+pub fn moves_line(moves: &[RecipeNodeId], doc: &Doc<ProfileProgram>) -> String {
     if moves.is_empty() {
         return "nothing reads it, so it moves alone".to_owned();
     }
     let readers: Vec<String> = moves
         .iter()
-        .map(|&node| crate::tree::said(&pncad::document::sentence!(by.node(node))))
+        .map(|&node| crate::tree::name_of(doc, node))
         .collect();
     format!("moves with it: {}", readers.join(", "))
 }
@@ -2263,8 +2263,9 @@ impl Say for AssertionEvent {
                     f,
                     by.or_held(&held).node(node.id()),
                     format_args!(
-                        " stands in the world {copies} times, so it names no one part — pick a \
-                     face of the copy you mean in the picture"
+                        " stands {} {copies} times, so it names no one part — pick a face of \
+                         the copy you mean in the picture",
+                        crate::spaces::IN_THE_WORLD
                     )
                 )
             }
@@ -2688,33 +2689,33 @@ pub enum StepClearFault {
     /// value, which is the evaluator's own question.
     NotOneBody {
         /// The node picked, as the landed document held it.
-        input: SpokenNode,
+        input: crate::tree::Named,
     },
     /// The input is ∅, the empty value: a body of no solids, with no
     /// material to step a copy clear of.
     Empty {
         /// The node picked, as the landed document held it.
-        input: SpokenNode,
+        input: crate::tree::Named,
     },
     /// The input reads a split's half that holds no material: the
     /// split's plane misses the body on that side.
     EmptyHalf {
         /// The split, as the landed document held it.
-        input: SpokenNode,
+        input: crate::tree::Named,
         /// The half read.
         half: SplitHalf,
     },
     /// The measuring tessellation refused.
     Unmeasured {
         /// The node picked, as the landed document held it.
-        input: SpokenNode,
+        input: crate::tree::Named,
         /// The tessellator's own refusal.
         error: pncad::mesh::TessellateError,
     },
     /// The body's mesh has no extent to step by.
     NoExtent {
         /// The node picked, as the landed document held it.
-        input: SpokenNode,
+        input: crate::tree::Named,
     },
 }
 
@@ -2741,32 +2742,24 @@ impl StepClearFault {
             Self::NotOneBody { input } => write!(
                 f,
                 "{input}'s value is several bodies; a step clears ONE — project the one you \
-                 mean first",
-                input = crate::tree::spelled(input)
+                 mean first"
             ),
             Self::Empty { input } => write!(
                 f,
-                "{input} is the empty value, which holds no material to step a copy clear of",
-                input = crate::tree::spelled(input)
+                "{input} is the empty value, which holds no material to step a copy clear of"
             ),
             Self::EmptyHalf { input, half } => write!(
                 f,
                 "{input}'s {} half holds no material: its plane misses the body on that side",
-                half.name(),
-                input = crate::tree::spelled(input)
+                half.name()
             ),
             Self::Unmeasured { input, error } => write!(
                 f,
                 "{input}'s body could not be measured for the copy's step: {}",
-                pncad::geom_brep::recourse::read_at(error, at),
-                input = crate::tree::spelled(input)
+                pncad::geom_brep::recourse::read_at(error, at)
             ),
             Self::NoExtent { input } => {
-                write!(
-                    f,
-                    "{input}'s body has no width to step a copy by",
-                    input = crate::tree::spelled(input)
-                )
+                write!(f, "{input}'s body has no width to step a copy by")
             }
         }
     }
@@ -2830,7 +2823,7 @@ pub fn step_clear_of(
         let held = held_by(&standing, doc);
         StepClearFault::NoValue { standing, held }
     })?;
-    let spoken = || doc.spoken(node);
+    let spoken = || crate::tree::Named::of(doc, node);
     // A family built, and is no one body to step clear of.
     // standing-read: admitted — `step_clear_of` reads the standing through `built` above, re-read
     // as drawn; this second read only tells a family (no one body to step clear of, `NotOneBody`)
@@ -2927,7 +2920,7 @@ impl StepClearFault {
     /// ([`crate::session::Refusal::respoken`]).
     #[must_use]
     pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
-        let again = |node: SpokenNode| node.respoken(doc);
+        let again = |node: crate::tree::Named| node.respoken(doc);
         match self {
             Self::NoValue { standing, held } => Self::NoValue {
                 standing,
@@ -3075,21 +3068,17 @@ pub fn relating_words(
     for relation in relates {
         let into = match relation {
             Relation::Move { placement, into } => {
-                moved.push(crate::tree::said(&pncad::document::sentence!(
-                    Speaker::of(doc).node(*placement)
-                )));
+                moved.push(crate::tree::name_of(doc, *placement));
                 into
             }
             Relation::Place { body, into } => {
-                placed.push(crate::tree::said(&operand_said(doc, body)));
+                placed.push(crate::tree::said_in(doc, &operand_said(doc, body)));
                 into
             }
         };
         home = Some(*into);
     }
-    let home = crate::tree::said(
-        &pncad::document::Said(&doc.spoken_space(home?), Speaker::of(doc)).sentence(),
-    );
+    let home = crate::spaces::Stands::at(doc, home?).name();
     let acts = [("move", moved), ("place", placed)]
         .into_iter()
         .filter(|(_, named)| !named.is_empty())
