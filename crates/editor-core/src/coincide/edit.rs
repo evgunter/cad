@@ -753,7 +753,7 @@ fn named_afresh(doc: &ProfileDoc, var: VarId, tol: geom_core::Tol) -> Option<Pro
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::test_support::{in_world, len};
+    use crate::test_support::{body_of, in_world, len};
     use crate::{Dimension, Node, ProgramStep, ProgramTarget, VarName};
     use geom_core::Tol;
 
@@ -798,7 +798,8 @@ mod tests {
                 angle: Formula::turn_over(1).unwrap(),
             },
         );
-        in_world(doc, revolve, &crate::Frame::IDENTITY, tol)
+        let body = body_of(&doc, revolve);
+        in_world(doc, body, &crate::Frame::IDENTITY, tol)
     }
 
     fn inserted(doc: ProfileDoc, node: crate::AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
