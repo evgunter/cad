@@ -13,6 +13,8 @@ At a vertex two faces share alone, an edge of one leaves along the other's plane
 
 Body: `blade_over_an_edge` in `crates/step-import/tests/an_edge_back_within_the_band_of_a_face_it_left.rs`, a blade that hugs the floor for 3 m over a floor cut away along an arc. At a hug of 1e-4 ε and of 0.3 ε it refuses `Budget { Pairs 65,536 }` after 106 s and 107 s (default ε, local, opt 1, before main was merged into the gate). The refusal names the two faces and not the tangency, which is what the user could act on.
 
+Two valid horns are late the same way, measured by the review of PR 10025 (default ε): one whose bend dies after 1 mm refuses after 45 to 70 s, and one whose roof rises 2 ε a metre across gave no answer in 20 minutes. Neither is wrong; each says nothing useful, late.
+
 ## Why it is not refused at once
 
 A refusal before the budget must lose no certificate a deeper walk would make (`[ev]` PR 9735). For an edge that runs inside the face's corner there is that argument (`unread_tangency`: no separator signed at order one holds the ray on one side and the corner around it on the other). Here the edge runs along the corner's own edge, and a plane through the ray that leans off the face may part the two at order one, so the order-two reading is not the only one left.

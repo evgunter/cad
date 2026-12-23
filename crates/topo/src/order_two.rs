@@ -66,9 +66,10 @@ pub(crate) fn depth_within(
 /// first derivative `first` there could carry it past zero decided within ε,
 /// at the second ([`depth_within`], whose contract the rest is).
 ///
-/// Whether a first derivative with a sign may be read here at all is each
-/// caller's: a corner's edge and a collapsed side read one at order one, and
-/// ask this only of one that holds zero.
+/// The first derivative is read by its size, whichever way it points, so no
+/// caller asks first whether it holds zero. One decided to the positive side
+/// is conceded its depth here too, which it does not need: a caller that
+/// signs it at order one asks this only where that fails.
 pub(crate) fn bends_past(
     sites: (&'static str, &'static str),
     first: Interval,

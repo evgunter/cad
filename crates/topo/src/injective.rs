@@ -389,18 +389,22 @@
 //! add over its distance from the shared cell.
 //!
 //! **Two readings of the carrier arm and the planes concede one distance
-//! each**, decided within ε, and a point nearer than that to the shared
-//! vertex, or to the other face's surface beside it, goes unread:
+//! each**, decided within ε. It bounds how deep a crossing they do not see
+//! may be, and not how long:
 //!
 //! - **where a side is tangent to the other face's own surface** at a
 //!   vertex the pair shares alone ([`tangent_at`]), DESIGN's depth: what the
 //!   first-order term read at the vertex could carry the side across
-//!   ([`bent`]). How far the two part is not read there: at the vertex it
-//!   is tier 3's tie, which the reading is held to ([`held_to_ties`]); over
-//!   the rest of the cell the bend's one sign keeps the side rising;
+//!   ([`bent`]). An edge at the height `−1.7ε·x + ε·x²` (`x` in metres) is
+//!   under the surface for 1.7 m, 0.72 ε deep at most, and is read as over it;
+//!   at `−2.5ε·x + ε·x²` it is 1.56 ε deep and is not read. How far the two
+//!   part is not read there: at the vertex it is tier 3's tie, which the
+//!   reading is held to ([`held_to_ties`]); over the rest of the cell the
+//!   bend's one sign keeps the side rising;
 //! - **beside a chart's collapsed side**, where a corner's sine is read one
-//!   chart order down, the reach within which the chart's mixed partial is
-//!   not small beside the next derivative ([`leaves_past_collapse`]).
+//!   chart order down, the reach about the side's point within which the
+//!   chart's mixed partial is not small beside the next derivative
+//!   ([`leaves_past_collapse`]): a ball, so there the crossing is short too.
 //!
 //! Membership at a listed vertex, not a value, reads a collapsed side
 //! ([`Along::at`]) zero under a plane through the stored vertex: the side's image is the cone's
@@ -1148,7 +1152,9 @@ fn own_edges(owns: &Owns<EdgeKey>, e: EdgeKey) -> Vec<EdgeKey> {
 /// face's plane: where the pair is also a second face's corner at an
 /// angle, that part drops what parts them out of the plane. `parting` is
 /// the whole of it, the second's curvature vector less the first's, whose
-/// part along another face's gradient [`held_to_ties`] decides. `ends` is
+/// part along another face's gradient [`held_to_ties`] decides; its unit is
+/// kept beside it as tier 3 divided it, and not divided again here off an
+/// enclosure. `ends` is
 /// which end of each edge leaves the vertex ([`crate::TiedVertex::from_start`]):
 /// at a vertex both ends of a closed edge are, the one fact of which of
 /// them the tie is.
@@ -21557,7 +21563,7 @@ fn sign_on(
         )
     };
     let (_, _, fxy) = p.jet();
-    let departs = |s: Side| leaves_across(psi, p, s);
+    let departs = |s: Side| leaves_across(psi, p, s).map(|(side, sine)| Departs::At(side, sine));
     match &p.zero {
         Zero::None => interval_sign_as(
             centred(psi, p, p.x, p.y)?,
@@ -21737,9 +21743,10 @@ struct Tangent {
 /// `ψ`'s derivative is decided one sign over the whole rectangle, so
 /// `ψ(a, b) ≥ ψ(a, 0)` toward that sign, strictly for `b > 0`. Along it
 /// Taylor's theorem from the vertex, where `ψ` is zero to the band, puts
-/// `ψ(a, 0)` no lower than minus the depth, and above zero past it. So off
-/// the vertex the face's part is strictly on that side, but within the
-/// depth, which DESIGN `[topology.tiers]` concedes. Both axes tangent is
+/// `ψ(a, 0)` no lower than minus the depth, and above zero once the bend has
+/// overtaken the first derivative. So off the vertex the face's part stands
+/// nowhere further than the depth past the surface, a crossing DESIGN
+/// `[topology.tiers]` concedes however long it is. Both axes tangent is
 /// two faces tangent along a sector, which no order here reads.
 fn tangent_at(
     psi: &Psi,
@@ -21747,22 +21754,14 @@ fn tangent_at(
     (v, q): (VertexKey, Point3<Interval>),
     band: Band,
 ) -> Vec<Tangent> {
-    let across = |s: Side| match leaves_across(psi, p, s)? {
-        Departs::At(side, sine) => Some(Tangent { side, sine }),
-        Departs::Clear(_) => None,
-    };
+    let across = |s: Side| leaves_across(psi, p, s).map(|(side, sine)| Tangent { side, sine });
     match &p.zero {
         Zero::Curve(s, c) if c.past == Some(v) => across(*s)
-            .filter(|t| curve_bends_to(psi, p, (*s, c), (v, q), t.side, band))
+            .filter(|t| curve_bends_to(psi, p, (*s, c), q, t.side, band))
             .into_iter()
             .collect(),
         // The corner as presented is on the surface, by value.
-        Zero::Point(s, t, w)
-            if *w == v
-                && psi
-                    .value(p.corner(*s, *t))
-                    .is_some_and(|x| is_zero(x, band)) =>
-        {
+        Zero::Point(s, t, w) if *w == v && on_surface(psi, p.corner(*s, *t), band) => {
             [(*s, *t), (*t, *s)]
                 .into_iter()
                 .filter_map(|(along, away)| {
@@ -21775,10 +21774,19 @@ fn tangent_at(
 }
 
 /// The side and the sine at which `p` leaves `psi` across its side `s`, over
-/// the whole rectangle ([`departing`]).
-fn leaves_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Departs> {
+/// the whole rectangle, each off the sine's enclosure alone ([`departing`]).
+fn leaves_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<(Sign, Interval)> {
     let rate = rate_on(psi, p, s.axis(), p.x, p.y) * at(s.into());
-    departing(rate / (psi.gradient_norm() * p.leaving(s).norm()))
+    let sine = rate / (psi.gradient_norm() * p.leaving(s).norm());
+    enclosure_sign_as(sine, SELF_INTERSECTION_DEPARTURE_SIDE).map(|side| (side, sine.abs()))
+}
+
+/// **Whether `q` lies on `psi` within the band**: `ψ` there over its
+/// gradient's norm, which is the distance off it. A carrier's `ψ` is a
+/// distance only where its stored normal is exactly unit.
+fn on_surface(psi: &Psi, q: Point3<Interval>, band: Band) -> bool {
+    psi.value(q)
+        .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
 }
 
 /// **The sine across a side beside a collapsed one, read one chart order
@@ -21875,6 +21883,8 @@ fn collapse_reach_within(
 /// theorem puts the function no lower than minus the depth whichever way
 /// the rate points, and a rate that is no rounding is deeper than ε.
 fn bent(rate: Interval, bend: Interval, side: Sign, band: Band) -> bool {
+    // The bend alone is turned to `side`: the rate is read by its size, which
+    // turning does not change.
     let toward = at(if side == Sign::Negative { -1.0 } else { 1.0 });
     crate::order_two::bends_past(
         (
@@ -21958,13 +21968,13 @@ fn curve_bends_to(
     psi: &Psi,
     p: &Presented<'_>,
     (s, c): (Side, &Curved),
-    (_, q): (VertexKey, Point3<Interval>),
+    q: Point3<Interval>,
     side: Sign,
     band: Band,
 ) -> bool {
     let norm = psi.gradient_norm();
     // The vertex on the surface, order zero, as a corner's point is read.
-    if !psi.value(q).is_some_and(|x| is_zero(x / norm, band)) {
+    if !on_surface(psi, q, band) {
         return false;
     }
     let placed = |form: &Form, span: (f64, f64)| {
@@ -22038,21 +22048,6 @@ fn curve_bends_to(
     over.is_some_and(|t| bends(&next.form, end, t))
 }
 
-/// **What tier 3 holds of a face read tangent to another's surface at a
-/// vertex the two share alone** ([`held_to_ties`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum HeldTangency {
-    /// Every edge read tangent has a kept tie with the other face, and
-    /// every such tie parts it from the surface, on the side proved.
-    Held,
-    /// Not held, by this edge: tier 3 keeps no tie between it and an edge
-    /// of the other face, or one that does not part it from the surface on
-    /// that side.
-    Unheld(EdgeKey),
-    /// No edge of the face leaves the vertex tangent to the surface.
-    NoEdge,
-}
-
 /// **Which edges of `of` leave `v` tangent to the surface `psi`**, each
 /// with its end at `v` and its ray: those whose ray's sine off it at the
 /// vertex's point `q`, levered at the pair's `extent`, is not decided past
@@ -22086,6 +22081,26 @@ fn tangent_edges(
             leaves.is_none().then_some((r.key, end, ray))
         })
         .collect()
+}
+
+/// **Every tie tier 3 kept at `v` between the end `(e, end)` of an edge of
+/// `of` there and an edge of `sep`**, each with whether it is stored `of`'s
+/// edge first ([`ties_between`]). A closed edge has two ends at one vertex,
+/// and only the tie of the end asked is its.
+fn ties_of_end<'a>(
+    of: &Piece<'a>,
+    sep: &Piece<'a>,
+    v: VertexKey,
+    (e, end): (EdgeKey, End),
+) -> impl Iterator<Item = (&'a Tie, Sign)> {
+    let sep = sep.boundary;
+    ties_between(
+        of.boundary,
+        v,
+        move |k| k == e,
+        move |k| sep.index(k).is_some(),
+    )
+    .filter(move |(t, _)| (0..2).any(|i| t.edges[i] == e && t.ends[i] == end))
 }
 
 /// **A face proved on `side` of another's surface `psi`, tangent to it at
@@ -22128,20 +22143,10 @@ fn held_to_ties(
     (v, q): (VertexKey, Point3<Interval>),
     side: Sign,
     (extent, band): (Lever<Interval>, Band),
-) -> HeldTangency {
+) -> bool {
     let tangent = tangent_edges(of, psi, (v, q), extent, band);
-    if tangent.is_empty() {
-        return HeldTangency::NoEdge;
-    }
     let held = |&(e, end, _): &(EdgeKey, End, Vec3<Interval>)| {
-        let mut ties = ties_between(
-            of.boundary,
-            v,
-            |k| k == e,
-            |k| sep.boundary.index(k).is_some(),
-        )
-        .filter(|(t, _)| (0..2).any(|i| t.edges[i] == e && t.ends[i] == end))
-        .peekable();
+        let mut ties = ties_of_end(of, sep, v, (e, end)).peekable();
         ties.peek().is_some()
             && ties.all(|(tie, order)| {
                 let off = psi.rate(q, tie.parting) / psi.gradient_norm();
@@ -22158,10 +22163,8 @@ fn held_to_ties(
                 ) == Some(Sign::Positive)
             })
     };
-    match tangent.iter().find(|e| !held(e)) {
-        None => HeldTangency::Held,
-        Some(&(e, ..)) => HeldTangency::Unheld(e),
-    }
+    // A face none of whose edges is tangent to `psi` there is held by none.
+    !tangent.is_empty() && tangent.iter().all(held)
 }
 
 /// **A tangency of the body at a vertex the pair shares alone that tier 3
@@ -22200,13 +22203,7 @@ fn unread_tangency(
         tangent_edges(of, &psi, (v, q), extent, band)
             .into_iter()
             .find(|&(e, end, ray)| {
-                let tied = ties_between(
-                    of.boundary,
-                    v,
-                    |k| k == e,
-                    |k| sep.boundary.index(k).is_some(),
-                )
-                .any(|(t, _)| (0..2).any(|i| t.edges[i] == e && t.ends[i] == end));
+                let tied = ties_of_end(of, sep, v, (e, end)).next().is_some();
                 !tied && inside_corner(sep.boundary, v, vmid(n), vmid(ray))
             })
             .map(|(e, ..)| (e, which))
@@ -22218,7 +22215,9 @@ fn unread_tangency(
 /// its loop leaves `v` along to the edge it arrives along, by a clear angle
 /// from both. `false` where the face's edges at `v` make no one corner.
 fn inside_corner(b: &Boundary, v: VertexKey, n: Vec3<f64>, ray: Vec3<f64>) -> bool {
-    /// A sine within this of an edge is the edge's.
+    /// A sine within this of an edge is the edge's. The reading is at `f64`
+    /// off points and tangents good to about 1e-15, so any number well past
+    /// that serves; a ray it takes for the edge's splits as it did before.
     const BESIDE: f64 = 1e-6;
     let n = b.sense.signed(n);
     let (mut out, mut back) = (Vec::new(), Vec::new());
@@ -23385,7 +23384,6 @@ fn first_order(
                             .find(|t| {
                                 parts([t.sine], &psi, Some(extent), band)
                                     && held_to_ties(of, sep, &psi, n, t.side, (extent, band))
-                                        == HeldTangency::Held
                             })
                             .map(|t| Departs::At(t.side, t.sine))
                     })
@@ -36851,30 +36849,18 @@ mod presentation_rows {
         let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
         let turned = tie_up([5, 3], 1.0);
         let up = Sign::Positive;
-        assert_eq!(read(&[above], up), HeldTangency::Held);
-        assert_eq!(
-            read(&[turned], up),
-            HeldTangency::Held,
-            "stored the other way"
-        );
-        assert_eq!(
-            read(&[above, turned], up),
-            HeldTangency::Held,
-            "two that agree"
-        );
+        assert!(read(&[above], up));
+        assert!(read(&[turned], up), "stored the other way");
+        assert!(read(&[above, turned], up), "two that agree");
         for (what, ties) in [
             ("no tie", vec![]),
             ("a tie with another face's edge", vec![tie_up([3, 9], -1.0)]),
             ("a tie that puts it below", vec![below]),
             ("two that disagree", vec![above, below]),
         ] {
-            assert_eq!(read(&ties, up), HeldTangency::Unheld(edge(3)), "{what}");
+            assert!(!read(&ties, up), "{what}");
         }
-        assert_eq!(
-            read(&[above], Sign::Negative),
-            HeldTangency::Unheld(edge(3)),
-            "proved below"
-        );
+        assert!(!read(&[above], Sign::Negative), "proved below");
         for (sagitta, held) in [(0.8, false), (1.25, true), (1e-5, false)] {
             // Over the unit arm a curvature stands half of itself off.
             let up_by = 2.0 * sagitta * band().escalate();
@@ -36883,26 +36869,18 @@ mod presentation_rows {
                 parting_dir: Vec3::new(iv0(0.0), iv0(1.0), iv0(-up_by)),
                 ..above
             };
-            assert_eq!(
-                read(&[beside], up) == HeldTangency::Held,
-                held,
-                "{sagitta} of the escalation up"
-            );
+            assert_eq!(read(&[beside], up), held, "{sagitta} of the escalation up");
         }
         // A tie at the edge's other end is not the edge's here.
         let far = Tie {
             ends: [End::Finish, End::Start],
             ..above
         };
-        assert_eq!(
-            read(&[far], up),
-            HeldTangency::Unheld(edge(3)),
-            "the other end"
-        );
+        assert!(!read(&[far], up), "the other end");
     }
 
     /// **A face with no edge along the other's surface is owed no tie and is
-    /// not read tangent to it** ([`HeldTangency::NoEdge`]), and an edge is
+    /// not read tangent to it** ([`held_to_ties`]), and an edge is
     /// tangent up to the band at the pair's extent: one leaving at a sine
     /// decided past it is not, the sine levered at half a metre and at
     /// eight. Red if the angle is not levered, or an edge off the surface is
@@ -36944,11 +36922,7 @@ mod presentation_rows {
                 Sign::Positive,
                 (extent, band()),
             );
-            assert_eq!(
-                held == HeldTangency::NoEdge,
-                !tangent,
-                "a sine of {sine:e}: {held:?}"
-            );
+            assert!(!held, "a sine of {sine:e}, with no tie kept");
         }
     }
 
@@ -37094,8 +37068,14 @@ mod presentation_rows {
     /// the vertex and says nothing of how high the edge stands further on, and
     /// no length limits the run (`[ev]` PR 9952). The second bends back at
     /// 0.3 ε, runs level to 3 m and lifts, and is not: its bend has no one
-    /// sign. Red if a height or a length is asked of the run, or if the bend is
-    /// read at the vertex alone.
+    /// sign.
+    ///
+    /// **What is conceded is a depth and not a length**: an edge that leaves
+    /// the vertex downward, at `−1.7ε·x + ε·x²`, is under the floor for 1.7 m
+    /// and 0.72 ε deep, and is certified; at `−2.5ε·x + ε·x²` it is 1.56 ε
+    /// deep and is not. Red if a height or a length is asked of the run, if
+    /// the bend is read at the vertex alone, or if the depth is not what
+    /// decides.
     #[test]
     fn a_run_that_rises_is_parted_at_any_height_and_a_level_one_is_not() {
         let eps = Tol::witness().eps();
@@ -37111,27 +37091,48 @@ mod presentation_rows {
                 vertices: vec![vertex(1)],
             },
         );
-        let ties = [tie_up([1, 5], -100.0 * eps)];
+        // Over the edges' own four metres.
+        let tie = |bend: f64| Tie {
+            arm: geom_core::test_support::fixture_lever(iv0(4.0)),
+            ..tie_up([1, 5], -bend)
+        };
         // The height over `[k, k']` by its slope at `k` and its bend there.
         let turn = (0.3 * eps / (100.0 * eps)).sqrt();
-        for (what, breaks, bends, certified) in [
+        for (what, leaves, breaks, bends, certified) in [
             (
                 "rising",
+                0.0,
                 [0.0, 1e-3, 3.0, 4.0],
                 [100.0 * eps, 1e-4 * eps, 0.2],
                 true,
             ),
             (
                 "level",
+                0.0,
                 [0.0, turn, 2.0 * turn, 4.0],
                 [100.0 * eps, -100.0 * eps, 0.0],
+                false,
+            ),
+            (
+                "0.72 ε under",
+                -1.7 * eps,
+                [0.0, 1.0, 2.0, 4.0],
+                [2.0 * eps, 2.0 * eps, 0.2],
+                true,
+            ),
+            (
+                "1.56 ε under",
+                -2.5 * eps,
+                [0.0, 1.0, 2.0, 4.0],
+                [2.0 * eps, 2.0 * eps, 0.2],
                 false,
             ),
         ] {
             // The control heights of a C¹ quadratic: its polar form at each
             // two knots in turn, off the height and slope at each break.
             let mut heights = vec![0.0];
-            let (mut height, mut slope) = (0.0, 0.0);
+            let ties = [tie(bends[0])];
+            let (mut height, mut slope) = (0.0, leaves);
             for (w, bend) in breaks.windows(2).zip(bends) {
                 let step = w[1] - w[0];
                 heights.push(height + 0.5 * step * slope);
@@ -71182,7 +71183,7 @@ mod tied_rows {
                 &floor,
                 &p,
                 (Side::YLo, &curved),
-                (key(1), p3(0.0, 0.0, 0.0)),
+                p3(0.0, 0.0, 0.0),
                 Sign::Positive,
                 band(),
             )
@@ -71254,7 +71255,7 @@ mod tied_rows {
                 &floor(),
                 &p,
                 (Side::YLo, &curved),
-                (key(1), p3(0.0, 0.0, 0.0)),
+                p3(0.0, 0.0, 0.0),
                 Sign::Positive,
                 band(),
             )

@@ -132,11 +132,14 @@ fn rod(tilt: f64, zero: P) -> Solid<'static> {
     }
 }
 
-/// **A rod that touches the floor at a vertex and rises from it builds**,
-/// at 0.1 rad, wherever its chart starts its angle: at the ruling through the
+/// **A rod that touches the floor at a vertex and rises from it builds**, at
+/// 0.1 rad, wherever its chart starts its angle: at the ruling through the
 /// vertex, where the two ellipses' rows lie on two turns of the chart, or
-/// across from it. Red if a side tangent to the floor and held to its ties is
-/// not read, or if an arc on another turn is not.
+/// across from it. It holds that no reading refuses the body in either pose.
+/// It does not tell which one certifies the rod against the floor: it stays
+/// green with the order-two reading of its curves broken, which the unit rows
+/// pin (`a_curve_run_on_past_the_vertex_is_read_along_both_its_arcs`,
+/// `a_next_arc_stored_on_another_turn_is_read_over_the_same_columns`).
 #[test]
 fn a_rod_that_rises_from_the_vertex_it_touches_the_floor_at_builds() {
     let (tol, tilt) = (Tol::witness(), 0.1f64);
