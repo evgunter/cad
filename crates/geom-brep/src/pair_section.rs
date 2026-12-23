@@ -3730,8 +3730,8 @@ impl CarryRefusal {
             } => write!(
                 f,
                 "a component of the section cut at ({x0}, {y0}, {z0}) and ({x1}, {y1}, {z1}) \
-                 lies, at its cut ends and at its witness where it lists one, within {a:e} m \
-                 and {b:e} m of two marched arcs, so it could not be read on one. {}",
+                 lies, at its cut ends and any witness, within {a:e} m and {b:e} m of two \
+                 marched arcs, so it could not be read on one. {}",
                 geom_core::move_recourse!(
                     "so the region's boundary cuts the section clear of a grazing crossing"
                 )
