@@ -1476,9 +1476,9 @@ macro_rules! nurbs_curve {
             /// A run proved clear of every span (wholly outside the
             /// domain) reads the whole domain's bound. "Proved clear"
             /// compares the brackets of the values
-            /// ([`geom_core::SpanLocate::structure_bracket`]), so at `Interval` a run
+            /// ([`geom_core::SpanLocate::structure_ends`]), so at `Interval` a run
             /// whose end may lie on either side of a knot counts that
-            /// knot's spans, and a poisoned bracket clears nothing.
+            /// knot's spans, and one that does not certify clears nothing.
             /// `geom-brep`'s `pcurve_cache::speed::net_stretches` reads
             /// which spans a span meets by another comparison (the held
             /// knots' ends at `f64`), because it cuts each overlap into
@@ -1486,7 +1486,7 @@ macro_rules! nurbs_curve {
             /// bound alone.
             pub fn accel_upper_bound_over(&self, (t0, t1): (T, T)) -> T {
                 let table = self.accel_spans();
-                let clear = |x: T, y: T| match (x.structure_bracket(), y.structure_bracket()) {
+                let clear = |x: T, y: T| match (x.structure_ends().map(geom_core::Ends::pair), y.structure_ends().map(geom_core::Ends::pair)) {
                     (Some((_, x_hi)), Some((y_lo, _))) => x_hi <= y_lo,
                     _ => false,
                 };
@@ -1998,7 +1998,7 @@ macro_rules! nurbs_curve {
                 };
                 let (mut from, mut to) = (first.span().index(), last.span().index());
                 let knot = self.knots.values()[from].point_value();
-                let low_end = t.structure_bracket().map(|(lo, _)| lo);
+                let low_end = t.structure_ends().map(geom_core::Ends::pair).map(|(lo, _)| lo);
                 if side == crate::ParamSide::Below && knot.is_some() && low_end == knot {
                     let kv = self.knots.structure();
                     if let Some(below) = (kv.first_span()..from).rev().find(|&j| self.span(j).is_some()) {

@@ -1467,6 +1467,10 @@ impl crate::spline::SpanLocate for Interval {
         (!self.is_poison() && lo <= hi).then_some((lo, hi))
     }
 
+    fn structure_ends(self) -> Option<crate::Ends> {
+        self.ends()
+    }
+
     fn structure_positive(self) -> bool {
         self.ends().is_some_and(|x| x.lo() > 0.0)
     }

@@ -1072,8 +1072,8 @@ fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[
 /// has no bracket or the clipped span is empty: the caller reads the
 /// whole net.
 fn net_span_box<T: SpanLocate>(image: &NurbsCurve2<T>, t0: T, t1: T) -> Option<ChartWindow<T>> {
-    let (a, _) = t0.structure_bracket()?;
-    let (_, b) = t1.structure_bracket()?;
+    let (a, _) = t0.structure_ends().map(geom_core::Ends::pair)?;
+    let (_, b) = t1.structure_ends().map(geom_core::Ends::pair)?;
     let (lo, hi) = image.domain();
     let range = geom_core::spline::ParamRange::new(a.max(lo), b.min(hi))?;
     point_hull(projected::image_controls_over(image, range)?)
@@ -11098,10 +11098,10 @@ pub fn iso_arc_spans(breaks: &KnotVector) -> usize {
 /// chart parameter `g` is the arc's own monotone map, not clamped.
 pub(crate) fn iso_arc_inside<T: SpanLocate>((t0, t1): (T, T), start: T, angle: T) -> bool {
     match (
-        t0.structure_bracket(),
-        t1.structure_bracket(),
-        start.structure_bracket(),
-        (start + angle).structure_bracket(),
+        t0.structure_ends().map(geom_core::Ends::pair),
+        t1.structure_ends().map(geom_core::Ends::pair),
+        start.structure_ends().map(geom_core::Ends::pair),
+        (start + angle).structure_ends().map(geom_core::Ends::pair),
     ) {
         (Some((a, _)), Some((_, b)), Some((_, s0)), Some((s1, _))) => a >= s0 && b <= s1,
         _ => false,
