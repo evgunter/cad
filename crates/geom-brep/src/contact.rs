@@ -1971,15 +1971,6 @@ pub(crate) fn plane_cover<T: Decide>(
     ))
 }
 
-/// The numerator of a homogeneous row's derivative over its weight
-/// squared.
-fn row_derivative<T: Real>(a: &BVec<T>, w: &Bern<T>) -> Option<BVec<T>> {
-    Some(bvec_minus(
-        &bvec_times(&a.clone().map(|c| c.derivative()), w)?,
-        &bvec_times(a, &w.derivative())?,
-    ))
-}
-
 /// **How long the row runs from `u0` to `u1` over each knot span, from
 /// above** and signed by the way it runs: the part of the span between them
 /// times the row's greatest speed on it. `breaks` are the row's knots and
@@ -1998,15 +1989,11 @@ fn runs_over<T: Real>(breaks: &[T], speeds: &[T], (u0, u1): (T, T)) -> Vec<T> {
 
 /// **The knot spans the edge `[ua, ub]` is read over**, first and last, and
 /// where in each of those two it is read from and to, as fractions of the
-/// span (`0` and `1` at its knots).
-///
-/// Each place is decided as a length along the row, never as a difference
-/// of parameters. A span at an end of the edge is left out where the
-/// edge's part of the row from that end to the span's far knot is within
-/// the band, summed over the spans between; and a span read is read from
-/// its own knot where what of it lies outside the edge is. The lengths are
-/// bounds from above ([`runs_over`]), so nothing longer than the band is
-/// left out or taken in.
+/// span (`0` and `1` at its knots). Two lengths along the row place it: a
+/// span is left out where the edge runs within the band from its own end to
+/// the span's far knot, and is read from its near knot where what of it lies
+/// outside the edge is within the band. Both are bounds from above
+/// ([`runs_over`]), so nothing longer than the band is left out or added.
 ///
 /// # Errors
 ///
@@ -2088,24 +2075,10 @@ fn net_pieces<T: Decide>(
             Some(*last - 1)
         })
         .collect();
-    let unread = || crate::dihedral_side::unread(CONTACT_CROSSING, band);
-    // A span's homogeneous point and weight in Bernstein form, by the
-    // blossom (`geom_core::spline::pieces::span_row`).
-    let read = |net: &[[T; 4]], k: usize| -> Result<(BVec<T>, Bern<T>), Indeterminate> {
-        let channel = |c: usize| {
-            let active: Vec<T> = net[k - p..=k].iter().map(|q| q[c]).collect();
-            geom_core::spline::pieces::span_row(&active, values, k - p, (values[k], values[k + 1]))
-                .map(Bern)
-                .ok_or_else(unread)
-        };
-        Ok(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))
-    };
     let plus_rows = [plus.row(0), plus.row(1)];
-    let along: Vec<(BVec<T>, Bern<T>)> = spans
-        .iter()
-        .map(|&k| read(&plus_rows[0], k))
-        .collect::<Result<_, _>>()?;
-    let speeds = plus.row_speeds().ok_or_else(unread)?;
+    let speeds = plus
+        .row_speeds()
+        .ok_or_else(|| crate::dihedral_side::unread(CONTACT_ROW_WAY, band))?;
     // Which way the edge runs along the row, read as the length it runs.
     let ends = (at0 + rate * t0, at0 + rate * t1);
     let run = runs_over(&breaks, &speeds, ends)
@@ -2141,12 +2114,28 @@ fn net_pieces<T: Decide>(
         let (b0, span) = (breaks[j], breaks[j + 1] - breaks[j]);
         let xa = if j == first { start } else { T::zero() };
         let xb = if j == last { end } else { T::one() };
-        let cut = |b: &Bern<T>| b.split_at(xb).0.split_at(xa / xb).1;
-        let restrict = |(a, w): (BVec<T>, Bern<T>)| (a.map(|c| cut(&c)), cut(&w));
-        let on_edge = |net: &[[T; 4]]| read(net, spans[j]).map(restrict);
-        let ((a0, w0), (a1, w1)) = (restrict(along[j].clone()), on_edge(&plus_rows[1])?);
+        let k = spans[j];
+        let restrict = |b: &Bern<T>| b.split_at(xb).0.split_at(xa / xb).1;
+        // The span's homogeneous point and weight in Bernstein form, by the
+        // blossom (`geom_core::spline::pieces::span_row`), restricted to
+        // the edge.
+        let read = |net: &[[T; 4]]| -> Result<(BVec<T>, Bern<T>), Indeterminate> {
+            let channel = |c: usize| {
+                let active: Vec<T> = net[k - p..=k].iter().map(|q| q[c]).collect();
+                geom_core::spline::pieces::span_row(
+                    &active,
+                    values,
+                    k - p,
+                    (values[k], values[k + 1]),
+                )
+                .map(|row| restrict(&Bern(row)))
+                .ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))
+            };
+            Ok(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))
+        };
+        let ((a0, w0), (a1, w1)) = (read(&plus_rows[0])?, read(&plus_rows[1])?);
         let minus_rows = match &across_side {
-            Across::Rows([r0, r1]) => Some((on_edge(r0)?, on_edge(r1)?)),
+            Across::Rows([r0, r1]) => Some((read(r0)?, read(r1)?)),
             Across::Normal(..) => None,
         };
         if let Across::Normal(normal, origin) = &across_side {
@@ -2165,7 +2154,10 @@ fn net_pieces<T: Decide>(
         }
         // The span's forms, `None` past the degree a product is exact at.
         let formed = || -> Option<Forms<T>> {
-            let bn = row_derivative(&a0, &w0)?;
+            let bn = bvec_minus(
+                &bvec_times(&a0.clone().map(|c| c.derivative()), &w0)?,
+                &bvec_times(&a0, &w0.derivative())?,
+            );
             let across = |row0: &BVec<T>, wt0: &Bern<T>, row1: &BVec<T>, wt1: &Bern<T>| {
                 Some(bvec_minus(&bvec_times(row1, wt0)?, &bvec_times(row0, wt1)?))
             };
@@ -2191,7 +2183,8 @@ fn net_pieces<T: Decide>(
                 ),
             })
         };
-        let (raw, up, down) = formed().ok_or_else(unread)?;
+        let (raw, up, down) =
+            formed().ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))?;
         let sine = if flip { raw.scaled(-T::one()) } else { raw };
         let (s, e) = (b0 + span * xa, b0 + span * xb);
         pieces.push(Piece::first(
@@ -2799,8 +2792,8 @@ mod tests {
             .expect("one row of both nets")
         }
 
-        /// The sign the one crossing between a flat wall and one leaning
-        /// up from it is read at.
+        /// The crease between a flat wall and one leaning up from it, read
+        /// along the edge.
         fn crease<T: Decide>(&self) -> Result<Contact<T>, Indeterminate> {
             let n = self.x.len();
             self.read([&vec![[0.0, 1.0, 0.0]; n], &vec![[0.0, -1.0, 0.5]; n]])
