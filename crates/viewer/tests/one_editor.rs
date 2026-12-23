@@ -372,7 +372,7 @@ mod driven {
             double_click(&mut d, door + egui::vec2(0.0, down));
             let dump = d.dump();
             assert!(
-                d.shows("Close") && dump.contains("editing the placement"),
+                d.shows("Close") && dump.contains("editing the copy of"),
                 "open at {down}: {dump}"
             );
             assert_eq!(d.session().history().len(), before, "{down}: {dump}");
