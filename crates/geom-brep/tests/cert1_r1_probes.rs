@@ -324,12 +324,11 @@ fn probe_full_polar_cap_disposition() {
 
 /// A GENUINE near-polar rectangular band (both rims at the extremes,
 /// domain honestly [0,1] × [v1, v2]) whose rims are 10·escalate of
-/// TRUE separation apart: the chord lever now measures them distinct,
-/// but `require_extent` and `props_rim_side` still meter the AXIAL
-/// sine difference `(hi − lo) × R ≈ 10·escalate·cos v̄` — in-band at
-/// d0 = 0.002 — so the face refuses (DegenerateFace/Escalated) even
-/// though its true width is decisively nonzero. Refusing direction —
-/// recording the disposition, not asserting it correct.
+/// TRUE separation apart measures its own area, `R²·(sin v2 − sin v1)`,
+/// though both rims' sines round to within a few ulps of each other: the
+/// face is read about its anchor, and its area premise as the region's
+/// width, not as its solid angle levered by the radius, which is
+/// `cos v̄` of that width and in band.
 #[test]
 fn probe_near_polar_true_rectangle_disposition() {
     let b = band();
@@ -344,9 +343,11 @@ fn probe_near_polar_true_rectangle_disposition() {
         great(0.0, v2, v1, 3, 0),
     ];
     let got = curved_face(&sphere::<f64>(), &edges, geom_brep::FaceSense::ALONG, b);
+    let area = 2.0 * RS * RS * (0.5 * (v1 + v2)).cos() * (0.5 * (v2 - v1)).sin();
+    let got = got.expect("the near-polar rectangle measures").area;
+    // Its corners round at the radius, over a width of `10·escalate`.
     assert!(
-        got.is_err(),
-        "recording: the near-polar true rectangle now returns {got:?}"
+        (got - area).abs() <= 8.0 * f64::EPSILON * RS / (v2 - v1) * area,
+        "near-polar true rectangle: {got:e} against {area:e}"
     );
-    eprintln!("near-polar true rectangle: {got:?}");
 }

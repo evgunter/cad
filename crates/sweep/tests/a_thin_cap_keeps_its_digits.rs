@@ -49,7 +49,6 @@ fn holds(r: f64, pole: Vec3<f64>, h: f64) {
         (props.enclosure.volume - volume) / volume,
         (props.enclosure.surface_area - area) / area,
     );
-    println!("THINCAP {r} {pole:?} {h:e} {dv:e} {da:e}");
     assert!(
         da.abs() < 4.0 * f64::EPSILON,
         "R = {r}, poled {pole:?}, h = {h:e}: area off by {da:e}"

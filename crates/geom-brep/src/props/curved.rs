@@ -4415,11 +4415,8 @@ fn cone_arm<T: Real>(rims: &[Rim<T, LengthLevel<T>>], sin_a: T) -> T {
 /// (`props_sphere_hole_area`); and the face's own area, the region less
 /// its holes, is positive (`props_sphere_face_area`, decided once, by
 /// [`sphere_loop_side`], for a face with holes — a one-loop face's is
-/// its region's). Each is read as the region's mean width, `2·A/P` over
-/// its boundary's length ([`region_width_side`]), the reading every other
-/// kind's area takes ([`mean_width_side`]): a length of the region's own
-/// size, where the solid angle levered by the radius is of the second
-/// order in it. Those see degeneracy only: a loop read under the wrong
+/// its region's). Each is read as the region's width
+/// ([`region_width_side`]), a length of its own size. Those see degeneracy only: a loop read under the wrong
 /// bit measures a complement, which is in range too. What reads the bit
 /// against the boundary is [`sphere_loop_side`], first; a bit it
 /// contradicts refuses, because the area reads the bit. Every solid
@@ -4922,9 +4919,14 @@ fn triangle_solid_angle<T: Real>(q: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
     T::from_f64(2.0) * q.dot(a.cross(b)).atan2(across)
 }
 
-/// The sign of a sphere region's mean width `2·A/P` under `name`, from
-/// its solid angle (sr) and its boundary's `length`
-/// ([`mean_width_side`]).
+/// The sign of a sphere region's width under `name`: its area `R²·angle`
+/// over half its boundary's `length`, its mean width as every other
+/// kind's area is read ([`mean_width_side`]), or over the radius where
+/// that is the shorter. A small region's is of the first order in its
+/// size, where its solid angle levered by the radius is of the second; a
+/// region whose boundary runs far round the sphere, a lune between two
+/// meridians, reads that solid angle, `2θ·R` for a lune of `θ`, and not a
+/// share `1/π` of its width.
 fn region_width_side<T: Decide>(
     name: &'static str,
     angle: T,
@@ -4932,7 +4934,13 @@ fn region_width_side<T: Decide>(
     radius: T,
     band: Band,
 ) -> Result<Sign, PropsError> {
-    mean_width_side(name, (radius.powi(2) * angle, length), band)
+    let lever = (length * T::from_f64(0.5)).min(radius);
+    classify_as(
+        name,
+        Margin::over_lever(radius.powi(2) * angle, lever),
+        band,
+        PropsCheck::Inventory,
+    )
 }
 
 /// Require the region of solid angle `angle` that `lp` bounds to have
@@ -5349,8 +5357,8 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
 ///
 /// * **A face with holes** is read by which side of its loops has
 ///   positive area, with no chart pole involved
-///   (`props_sphere_face_area`, the face's mean width under each
-///   reading, from its [`solid_angle`]). Under the true side that area is the
+///   (`props_sphere_face_area`, the face's width under each reading,
+///   from its [`solid_angle`]). Under the true side that area is the
 ///   face's, positive; under the other it is `4π(1 − r)R² − Area`,
 ///   negative for any `r ≥ 1`, so at most one reading is positive.
 ///   Neither is when the holes overlap or reach past the outer loop's
