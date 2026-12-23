@@ -10,9 +10,10 @@
 use crate::fixture::{self, len};
 use editor_core::EntityKey;
 use editor_core::{
-    Bodies, CancelToken, CapEnd, EditError, EntityKind, Entry, EvalOptions, Evaluation, NamedCell,
-    NamedCoincidence, Node, NodeErrorKind, NodeResult, Operand, OperandSlot, ProfileDoc, Proof,
-    RecipeNodeId, RoleSeg, Rung, SlotKind, StableName, VarKind, coincide, evaluate,
+    Bodies, CancelToken, CapEnd, EditError, EntityKind, Entry, EvalOptions, Evaluation, Formula,
+    LoopProgram, NamedCell, NamedCoincidence, Node, NodeErrorKind, NodeResult, Operand,
+    OperandSlot, ProfileDoc, ProfileProgram, Proof, RecipeNodeId, RoleSeg, Rung, SlotKind,
+    StableName, VarKind, coincide, evaluate,
 };
 use geom_core::Tol;
 use topo::Body;
@@ -1122,4 +1123,114 @@ fn a_slid_copys_wall_is_not_on_the_plates_plane() {
         checked += 1;
     }
     assert!(checked > 30, "{checked}");
+}
+
+/// `loop_` on the document's own `xy`, extruded `0.5`.
+fn slab(loop_: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, p) = fixture::insert(
+        ProfileDoc::empty_derived("mirror_slab", Tol::witness()),
+        Node::Profile(ProfileProgram {
+            loops: vec![loop_],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: p.into(),
+            distance: len(0.5),
+        },
+    )
+}
+
+/// The names of each row the door leaves unproven, sorted.
+fn unproven(rows: &[(NamedCoincidence, Proof)]) -> Vec<Vec<&StableName>> {
+    let mut left: Vec<_> = rows
+        .iter()
+        .filter(|(_, proof)| matches!(proof, Proof::Unproven { .. }))
+        .map(|(row, _)| names(row))
+        .collect();
+    left.sort();
+    left
+}
+
+/// The slab `[0.5, 2] × [0, 1]`'s side wall standing on `y`.
+fn wall_on(ev: &Evaluation<f64>, slab: RecipeNodeId, y: f64) -> StableName {
+    face_through(ev, slab, &[[0.5, y, 0.0], [2.0, y, 0.0], [0.5, y, 0.5]])
+}
+
+/// **A slab stated as a rectangle is square to its own walls**: drawn by
+/// the rectangle verb and mirrored across either of its `x` walls, it and
+/// its image union with every coincidence proven, the walls square to the
+/// mirror among them.
+#[test]
+fn a_rectangles_mirror_across_its_wall_proves_every_row() {
+    for x in [0.5, 2.0] {
+        let (doc, plate) = slab(LoopProgram::rectangle(1.25, 0.5, 1.5, 1.0).unwrap());
+        let at = [[x, 0.0, 0.0], [x, 1.0, 0.0], [x, 0.0, 0.5]];
+        let (doc, _, _, union) = symmetric(doc, plate, &at);
+        let ev = eval(&doc);
+        let rows = door(&doc, &ev, union);
+        let left = unproven(&rows);
+        assert!(left.is_empty(), "across x = {x}: {left:?}");
+        for wall in [0.0, 1.0].map(|y| wall_on(&ev, plate, y)) {
+            assert!(
+                rows.iter().any(|(row, _)| names(row) == [&wall, &wall]),
+                "across x = {x}: {wall:?} meets its image"
+            );
+        }
+    }
+}
+
+/// **The same slab by typed corners is square to the mirror only at the
+/// values typed**: across its `x = 0.5` wall the two walls square to the
+/// mirror are the rows left unproven, and its caps, which the extrude
+/// makes square to every side wall, are proven. The door is right to
+/// leave them: with the one corner `(2, 1)` moved to `(2, 1.25)`, the
+/// wall ending there and its image are two planes.
+#[test]
+fn typed_corners_mirror_leaves_the_square_walls_unproven() {
+    let build = |y: f64| {
+        let corners = [(0.5, 0.0), (2.0, 0.0), (2.0, y), (0.5, 1.0)];
+        let (doc, plate) = slab(LoopProgram::polygon(corners).unwrap());
+        let at = [[0.5, 0.0, 0.0], [0.5, 1.0, 0.0], [0.5, 0.0, 0.5]];
+        let (doc, _, mirror, union) = symmetric(doc, plate, &at);
+        let ev = eval(&doc);
+        let rows = door(&doc, &ev, union);
+        (plate, mirror, ev, rows)
+    };
+    let meets = |rows: &[(NamedCoincidence, Proof)], face: &StableName| {
+        rows.iter().any(|(row, _)| names(row) == [face, face])
+    };
+
+    let (plate, _, ev, rows) = build(1.0);
+    let mut walls = [0.0, 1.0].map(|y| wall_on(&ev, plate, y));
+    walls.sort();
+    assert_eq!(
+        unproven(&rows),
+        walls.each_ref().map(|wall| vec![wall, wall]),
+        "the two square walls, each against its image"
+    );
+    for end in [CapEnd::Start, CapEnd::End] {
+        let cap = fixture::fname(plate, RoleSeg::Cap(end));
+        assert!(meets(&rows, &cap), "the {end:?} cap meets its image");
+    }
+
+    let (plate, mirror, ev, rows) = build(1.25);
+    let leant = face_through(
+        &ev,
+        plate,
+        &[[0.5, 1.0, 0.0], [2.0, 1.25, 0.0], [0.5, 1.0, 0.5]],
+    );
+    let image = points(body(&ev, mirror), fixture::table(&ev, mirror), &leant);
+    assert!(
+        image.contains(&[-1.0, 1.25, 0.0]),
+        "the image leans the other way, off the wall's plane: {image:?}"
+    );
+    assert!(!meets(&rows, &leant), "two planes make no row: {rows:?}");
+    assert!(
+        meets(&rows, &wall_on(&ev, plate, 0.0)),
+        "the wall no corner moved off still meets its image"
+    );
 }
