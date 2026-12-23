@@ -13,3 +13,4 @@
 - R2 tokens 128 / 68,728 / 342,427 / 18,876,871.
 - Fix pass: session_018u3gVHg6sQx2Tsv1zJrebj (Opus), dispatched 2026-12-23T20:57:58Z, before the blind coding returned. Brief `briefs/fix-rest-beside-a-spline.md` @ 3f95848e97a. Every finding of either report is TAKEN or put as a question, but A's N1 and N3 in part (the slow set) and B's M4 (the row that did not finish: it is main's, 1,143 s there).
 - Blind coding (a fresh Opus agent, 2 minutes, 92,754 tokens in all): 12 bilateral, 9 unilateral to A (R2), 18 to B (R1), none above MINOR. No tally candidate. The two M1s are two defects: A's (R2) alone names the bend's direction and shows readings lost; B's (R1) M1 meets A's N1. Contradictions of fact sent to the fix pass.
+- R2 corrected its M1 after the report (2026-12-23T21:01:22Z): against the parent 10 random readings were gained, not 8; the 1 lost stands.
