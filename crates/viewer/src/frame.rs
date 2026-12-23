@@ -1171,7 +1171,7 @@ pub fn refusal_speaker<'d>(ops: &[SessionOp], doc: &'d Doc<ProfileProgram>) -> S
 /// labels, one per notice — is the better answer and is not this
 /// function's to give: it needs a value that carries several
 /// subjects, and
-/// `work/vnews/one-line-one-subject-loses-a-mixed-frames-expiry.md`
+/// `work/chrome/one-line-one-subject-loses-a-mixed-frames-expiry.md`
 /// owns that fork. Until then the line is one string, and one string
 /// needs a mark.
 ///
@@ -1256,7 +1256,7 @@ pub fn frame_status_untargeted(
 /// line is about `Document`, which has no [`StatusUpdate::Expire`]
 /// issuer ([`SUBJECTS_WITH_AN_EXPIRY_ISSUER`]), so the camera event
 /// that would have retired the camera half no longer can. That is
-/// `work/vnews/one-line-one-subject-loses-a-mixed-frames-expiry.md`,
+/// `work/chrome/one-line-one-subject-loses-a-mixed-frames-expiry.md`,
 /// which owns the fork; this function is the rule it is a consequence
 /// of, and the rule is unchanged.
 fn joined_subject(notices: &[Message]) -> Subject {
@@ -2323,7 +2323,14 @@ impl std::fmt::Display for StartupNotice {
 
 /// **What startup had to say**, and `None` when it had nothing.
 ///
-/// [`Subject::Preferences`]. **Typed by source, not by sentence**: the
+/// [`Subject::Preferences`], for the whole line: a [`Message`] has one
+/// subject, and this line is the settings file's but for
+/// [`StartupNotice::LaunchDirUnreadable`]. That arm is no preference, and
+/// takes the line's subject because nothing in a run retires it: the
+/// launch directory is read once, at startup. Whoever makes a write of the
+/// settings file expire this subject splits that arm out first.
+///
+/// **Typed by source, not by sentence**: the
 /// door takes [`StartupNotice`]s, so every sentence through it arrives
 /// as one of startup's source types, rendered by that type's own
 /// `Display`, and gets this subject and this [`Retold`]. The arms are
