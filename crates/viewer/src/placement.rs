@@ -6225,7 +6225,11 @@ mod side_tests {
                 let body = pncad::document::BodyRead::member(RecipeNodeId::WORLD, &[member]);
                 return SeatHold::Written(
                     reading.side(Operand::select(body, vec![name.clone()])),
-                    SeatReads::Entities(vec![name], None, reading.gives()),
+                    SeatReads::Entities(
+                        vec![name],
+                        Some(DrawnBody::new(RecipeNodeId::WORLD, member)),
+                        reading.gives(),
+                    ),
                     (kind, seat),
                 );
             }
@@ -6348,7 +6352,7 @@ mod side_tests {
             let (doc, _, copies) =
                 crate::test_support::two_blocks_apart(pncad::tolerance::witness());
             let opened = PlacementEditor::edit(&doc, copies[1]).expect("a placement");
-            let (mut said, mut silent) = (0, 0);
+            let (mut said, mut silent, mut drawn) = (0, 0, 0);
             for (from, _) in MATE_KINDS {
                 let sides = |member| {
                     every()
@@ -6374,6 +6378,23 @@ mod side_tests {
                             let cell = format!("{from} to {kind}, {on:?} and {to:?}");
                             let owed = owed(kind, on, to);
                             assert_eq!(tool.let_go(0), owed, "{cell}");
+                            // What is drawn of each is what this kind takes,
+                            // whichever kind it was written for.
+                            for pair in tool.pairs(0) {
+                                let Referent::Entity(name, _) = &pair.what else {
+                                    continue;
+                                };
+                                let takes = match (kind, name.kind) {
+                                    (VarKind::Plane, _) => Gives::Plane,
+                                    (VarKind::Direction, _) => Gives::Direction,
+                                    (VarKind::Axis, _) | (VarKind::Frame, EntityKind::Edge) => {
+                                        Gives::Axis
+                                    }
+                                    _ => Gives::Point,
+                                };
+                                assert_eq!(pair.gives, Some(takes), "{cell}");
+                                drawn += 1;
+                            }
                             // Its seats are empty where what it was
                             // given is not read, and hold it where it is.
                             let line = tool.seats(0, Speaker::of(&doc));
@@ -6410,6 +6431,7 @@ mod side_tests {
                 }
             }
             assert!(said > 1000 && silent > 1000, "{said} said, {silent} silent");
+            assert!(drawn > 1000, "{drawn} drawn");
         }
 
         /// The editor's reading and word for each entity are the tables',

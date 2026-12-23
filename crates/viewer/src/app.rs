@@ -22721,9 +22721,8 @@ mod properties_pane_tests {
         /// plane's of a plane mate, the normal alone of a direction. Removed,
         /// the mate has none from the next frame on.
         ///
-        /// *Red if* the marks are read off the seats of the kind before, or
-        /// off a removed row, or a side as written keeps drawing what the kind
-        /// it was written in takes.
+        /// *Red if* the marks or the lines are read off the seats of the kind
+        /// before, or off a removed row.
         #[test]
         fn a_kind_change_moves_the_lines_and_the_marks_together() {
             for landed in [true, false] {
