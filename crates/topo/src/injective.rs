@@ -31155,7 +31155,10 @@ mod presentation_rows {
             let h = heading(deg);
             sector_at_vertex_1(cross(h, PZ), h, PZ, (key, 20))
         };
-        let blades: [(&[(f64, f64)], &[f64], f64); 3] = [
+        /// A face's sectors, the headings its blades cross it at, and a
+        /// gap's.
+        type Crossed = (&'static [(f64, f64)], &'static [f64], f64);
+        let blades: [Crossed; 3] = [
             (&THREE, &[25.0, 10.0, 140.0, 100.0, 265.0], 70.0),
             (&[(0.0, 60.0), (40.0, 100.0)], &[20.0, 50.0, 80.0], 230.0),
             (&[(0.0, 50.0), (50.0, 100.0)], &[25.0, 50.0, 75.0], 230.0),
