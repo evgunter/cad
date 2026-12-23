@@ -2662,6 +2662,28 @@ fn edge_geo<T: Real>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
     let sides = crate::readback::edge_sides(body, key).ok()?;
     let (f_plus, f_minus) = sides.faces();
     let chord = p1 - p0;
+    let (sp0, sp1) = (p0, p1);
+    let mode = std::env::var("BF_F1").unwrap_or_default();
+    let (p0, p1, dir, len) = match (mode.as_str(), edge_line_span(body, key)) {
+        // the held direction through p0
+        ("1", Some((l, (a, b)))) => (p0, p1, l.dir, b - a),
+        // the held line itself, by its own parameters
+        ("held", Some((l, (a, b)))) => (l.at(a), l.at(b), l.dir, b - a),
+        // the held line itself, measured from the vertices' feet
+        ("foot", Some((l, _))) => {
+            let foot = |p: Point3<T>| {
+                let d = l.dir.get();
+                p - d.cross((p - l.origin).cross(d))
+            };
+            (foot(p0), foot(p1), l.dir, chord.dot(l.dir.get()))
+        }
+        _ => (p0, p1, UnitVec3::squared(chord), chord.norm()),
+    };
+    if std::env::var("BF_W").is_ok() {
+        let w = |x: T| x.told_reading().ends().map_or(-1.0, |(a, b)| b - a);
+        println!("EGW {key:?} vertex {:.2e} {:.2e} {:.2e} read {:.2e} {:.2e} {:.2e} dir {:.2e} {:.2e} {:.2e} len {:.2e}", w(sp0.x), w(sp0.y), w(sp0.z), w(p0.x), w(p0.y), w(p0.z), w(dir.get().x), w(dir.get().y), w(dir.get().z), w(len));
+    }
+    let _ = sp1;
     Some(EdgeGeo {
         key,
         v0,
@@ -2669,8 +2691,8 @@ fn edge_geo<T: Real>(body: &Body<T>, key: EdgeKey) -> Option<EdgeGeo<T>> {
         p0,
         p1,
         points: [Some(k0), Some(k1)],
-        dir: if std::env::var("BF_F1").is_ok() { edge_line(body, key).map_or(UnitVec3::squared(chord), |l| l.dir) } else { UnitVec3::squared(chord) },
-        len: if std::env::var("BF_F1").is_ok() { edge_line_span(body, key).map_or(chord.norm(), |(_, (a, b))| b - a) } else { chord.norm() },
+        dir,
+        len,
         f_plus,
         f_minus,
     })
