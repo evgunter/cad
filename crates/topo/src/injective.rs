@@ -20838,22 +20838,35 @@ pub(crate) mod rates_on_rows {
         ))
     }
 
-    /// **A spline rectangle with no extent reads its jet as the whole
+    /// **A spline rectangle with no extent reads its jet on its own
     /// line**: [`sheet`] presented over the side `u = 0.3`, its own whole
-    /// rectangle flat, reads `(Φ_x, Φ_y, Φ_xy)` as the whole space, which
-    /// decides nothing. Red if the flat rectangle defers to its own whole
-    /// rectangle's jet ([`Presented::jet_on`] reading [`Presented::jet`]
-    /// while that jet is being read): the jet's cell is then initialised
-    /// from inside itself, which panics.
+    /// rectangle flat, reads `(Φ_x, Φ_y, Φ_xy)` as `(1, 0, 0)`,
+    /// `(0, 0, 1)` and zero, each to a rounding; over the crease
+    /// `u = 0.5`, where the flat rectangle has the sheet on both sides,
+    /// `Φ_x` holds both pieces' slopes along `y`, 0 and 1. Red if the line
+    /// is read over the box beside it on one side alone ([`hair`]), or if
+    /// the flat rectangle defers to its own whole rectangle's jet
+    /// ([`Presented::jet_on`] reading [`Presented::jet`] while that jet is
+    /// being read, which panics).
     #[test]
-    fn a_flat_spline_rectangle_reads_its_jet_as_the_whole_line() {
+    fn a_flat_spline_rectangle_reads_its_jet_on_its_own_line() {
         let surface = sheet();
+        let holds = |w: Vec3<Interval>, of: [f64; 3], slack: f64| {
+            [w.x, w.y, w.z].into_iter().zip(of).all(|(c, t)| {
+                c.is_certified() && c.lo() <= t && t <= c.hi() && c.hi() - c.lo() <= slack
+            })
+        };
         let (fx, fy, fxy) = presented(&surface, (0.3, 0.3), (0.2, 0.4)).jet();
         assert!(
-            [fx, fy, fxy].iter().all(|w| [w.x, w.y, w.z]
-                .iter()
-                .all(|c| c.lo() == f64::NEG_INFINITY && c.hi() == f64::INFINITY)),
-            "the whole space: {fx:?} {fy:?} {fxy:?}"
+            holds(fx, [1.0, 0.0, 0.0], 1e-12)
+                && holds(fy, [0.0, 0.0, 1.0], 1e-12)
+                && holds(fxy, [0.0; 3], 1e-12),
+            "the line's own jet: {fx:?} {fy:?} {fxy:?}"
+        );
+        let (fx, _, _) = presented(&surface, (0.5, 0.5), (0.2, 0.4)).jet();
+        assert!(
+            holds(fx, [1.0, 0.0, 0.0], 2.0) && holds(fx, [1.0, 1.0, 0.0], 2.0),
+            "both slopes at the crease: {fx:?}"
         );
     }
 

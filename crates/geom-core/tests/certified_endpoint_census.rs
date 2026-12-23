@@ -947,8 +947,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        471,
-        193,
+        473,
+        196,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
          (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \
@@ -1031,7 +1031,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          has just decided positive, which refuses one that does not certify; its other factor \
          is a rate box `bounds` asked, or the whole line, in the affine frame \
          `present_plane_corner` asks the cell in, and a slope that is not finite is refused. \
-         (2) PARAMETER READS: an edge's lifted span (`clearance`'s `boundary_of` admits a face \
+         (2) PARAMETER READS: the ends of a horn's run, asked whether it reaches the curve's \
+         far end (`lens_leaves`, 2), an edge's lifted span (`clearance`'s `boundary_of` admits a face \
          only where every lifted value certifies), pieces cut from it, or a parameter formed \
          by sums and an exact `±1` product (`Wall::at_v`): `wall_paths`, `present_wall`, \
          `monotone_run`, `ChartCurve::reduced`, `wedge_advances`, an arc's outer ends \
