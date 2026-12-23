@@ -36,7 +36,7 @@ use super::march::{
     newton_refine,
 };
 use super::system::SectionSystem;
-use super::{SsiBranch, SsiError};
+use super::{SsiBranch, SsiError, SsiLimb};
 use geom_core::linalg::svd::Svd;
 
 /// A cell of a certified tube, read against a state of the lane's
@@ -147,6 +147,49 @@ pub(crate) struct Banked<T> {
     tube_of: fn(&SsiBranch) -> Vec<T>,
 }
 
+/// Whether the settled state `x` lies on the curve traced as `states`:
+/// within [`ON_THE_TRACE`] of a step's length of the step. A steer, never
+/// a proof: a seed taken for one on a refused arc is traced itself before
+/// anything is answered without it ([`Banked::closed_loops`]).
+fn on_the_trace<const N: usize>(states: &[[f64; N]], x: &[f64; N]) -> bool {
+    let dot = |a: &[f64; N], b: &[f64; N]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
+    states.windows(2).any(|w| {
+        let step: [f64; N] = core::array::from_fn(|k| w[1][k] - w[0][k]);
+        let to: [f64; N] = core::array::from_fn(|k| x[k] - w[0][k]);
+        let square = dot(&step, &step);
+        if square <= 0.0 {
+            return false;
+        }
+        let t = (dot(&to, &step) / square).clamp(0.0, 1.0);
+        let off: [f64; N] = core::array::from_fn(|k| to[k] - t * step[k]);
+        dot(&off, &off) <= ON_THE_TRACE * ON_THE_TRACE * square
+    })
+}
+
+/// Whether limb 3 refused the arc: at its tube, over every rung and grade.
+/// What decides there is the surfaces about the arc and its ends, and
+/// asking costs the whole ladder. Any other refusal is of the samples the
+/// carrier was fitted through, which another seed on the arc settles
+/// elsewhere, and may certify.
+fn at_the_tube(e: &SsiError) -> bool {
+    matches!(
+        e,
+        SsiError::TubeStraddles { .. }
+            | SsiError::TubeNotOneArc { .. }
+            | SsiError::TubeProbeSilent { .. }
+            | SsiError::NodeGradesExhausted { .. }
+            | SsiError::CertificateEscalated {
+                limb: SsiLimb::Tube,
+                ..
+            }
+    )
+}
+
+/// The share of a step within which a state is taken to lie on it
+/// ([`on_the_trace`]): a march's step turns little enough that its curve
+/// stands off its chord by less.
+const ON_THE_TRACE: f64 = 0.125;
+
 impl<T: Copy> Banked<T> {
     /// Nothing certified yet, each tube to be read by `tube_of`.
     pub(crate) fn new(tube_of: fn(&SsiBranch) -> Vec<T>) -> Self {
@@ -202,7 +245,22 @@ impl<T: Copy> Banked<T> {
         T: TubeCell<N>,
     {
         let (states, end) = ends.through_seed(x, crossings)?;
-        let branch = ends.finish(&states, end)?;
+        self.traced(ends, x, (&states, end))
+    }
+
+    /// [`Self::through`] of the states already `traced` through `x`, with
+    /// how they end.
+    fn traced<const M: usize, const N: usize, S>(
+        &mut self,
+        ends: &Ends<'_, S, M, N>,
+        x: [f64; N],
+        (states, end): (&[[f64; N]], BranchEnd),
+    ) -> Result<usize, SsiError>
+    where
+        S: SectionSystem<M, N>,
+        T: TubeCell<N>,
+    {
+        let branch = ends.finish(states, end)?;
         let tube = (self.tube_of)(&branch);
         if !tube.iter().any(|c| c.holds_state(&x)) {
             return Err(ends.sys.seed_outside_tube(x));
@@ -245,10 +303,14 @@ impl<T: Copy> Banked<T> {
     ///
     /// # Errors
     ///
-    /// A march's refusal from a seed no tube holds by the end (a march
-    /// that refuses from a seed some later branch's tube turns out to
-    /// hold was a wasted march, not the operation's refusal), and any
-    /// refusal of a closed loop's fit or certificate.
+    /// The first refusal of a closed loop's fit or certificate, and a
+    /// march's or a traced arc's refusal from a seed no tube holds by the
+    /// end: one some later branch's tube turns out to hold was a wasted
+    /// march, not the operation's refusal. An arc refused at its tube
+    /// ([`at_the_tube`]) is refused once: a later seed on its traced
+    /// states ([`on_the_trace`]) waits for the end, where that refusal
+    /// answers for it if its own seed is still held by no tube, and where
+    /// the seed is traced itself if it is.
     pub(crate) fn closed_loops<const M: usize, const N: usize, S>(
         &mut self,
         ends: &Ends<'_, S, M, N>,
@@ -264,6 +326,9 @@ impl<T: Copy> Banked<T> {
             bank.holding(x).is_some() || also.iter().any(|c| c.holds_state(x))
         };
         let mut refused: Vec<([f64; N], SsiError)> = Vec::new();
+        // The refused arcs' states, and the seeds on them.
+        let mut arcs: Vec<Vec<[f64; N]>> = Vec::new();
+        let mut waiting: Vec<[f64; N]> = Vec::new();
         for state in seeds {
             let landed = newton_refine(ends.sys, state, ends.ctx.tol).unwrap_or(state);
             if held(self, &landed) {
@@ -293,6 +358,10 @@ impl<T: Copy> Banked<T> {
                     self.bank(branch);
                 }
                 RectEnd::Node { .. } => {
+                    if arcs.iter().any(|arc| on_the_trace(arc, &landed)) {
+                        waiting.push(landed);
+                        continue;
+                    }
                     // The other way: a march that leaves the rectangle
                     // lies on an arc from a crossing, traced from it; one
                     // that enters a node's box too lies on an arc between
@@ -308,8 +377,16 @@ impl<T: Copy> Banked<T> {
                     );
                     match back {
                         Ok(b) if matches!(b.end, RectEnd::Node { .. }) => {
-                            if let Err(e) = self.through(ends, landed, crossings) {
-                                refused.push((landed, e));
+                            match ends.through_seed(landed, crossings) {
+                                Ok((states, end)) => {
+                                    if let Err(e) = self.traced(ends, landed, (&states, end)) {
+                                        if at_the_tube(&e) {
+                                            arcs.push(states);
+                                        }
+                                        refused.push((landed, e));
+                                    }
+                                }
+                                Err(e) => refused.push((landed, e)),
                             }
                         }
                         Ok(_) => {}
@@ -319,9 +396,22 @@ impl<T: Copy> Banked<T> {
                 RectEnd::Left { .. } => {}
             }
         }
-        match refused.into_iter().find(|(x, _)| !held(self, x)) {
-            Some((_, e)) => Err(e),
-            None => Ok(()),
+        if let Some((_, e)) = refused.into_iter().find(|(x, _)| !held(self, x)) {
+            return Err(e);
         }
+        for landed in waiting {
+            if held(self, &landed) {
+                continue;
+            }
+            let (states, end) = ends.through_seed(landed, crossings)?;
+            if let BranchEnd::Node {
+                from: BranchTip::Node(_),
+                to: BranchTip::Node(_),
+            } = end
+            {
+                self.traced(ends, landed, (&states, end))?;
+            }
+        }
+        Ok(())
     }
 }

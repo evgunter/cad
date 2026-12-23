@@ -351,6 +351,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("resolved_as"),
     NameCarrier::Call("ring_outer_contact_about_as"),
     NameCarrier::Call("side_at_closest_as"),
+    NameCarrier::Call("one_side_along"),
     NameCarrier::Call("signed_is_zero_as"),
     NameCarrier::Call("span_clear_as"),
     // The identity data's names ([`IDENTITY`]).
@@ -415,6 +416,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("LINK_TIE"),
     NameCarrier::Const("LINK_WEDGE"),
     NameCarrier::Const("SELF_INTERSECTION_MONOTONE"),
+    NameCarrier::Const("SELF_INTERSECTION_POLE_CONCESSION"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_SIDE"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_MONOTONE"),
     // The opposed pair's depth, read in turn through the reader door
@@ -505,6 +507,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("face_placement_charted"),
     NameCarrier::Call("gap_zero_reading"),
     NameCarrier::Call("interval_sign_as"),
+    NameCarrier::Call("zero_at"),
     NameCarrier::Call("lever_periods"),
     NameCarrier::Call("magnitude_door"),
     NameCarrier::Call("norm_gate"),
@@ -669,6 +672,8 @@ const INDIRECT: &[(&str, &str)] = &[
     ("boolean/reduce.rs: vf: row", NOT_A_NAME),
     ("boolean/reduce.rs: vv: row", NOT_A_NAME),
     ("region.rs: short_of_end: end.row", ROW_FIELD),
+    ("region.rs: clear_of: offset", NOT_FIRST),
+    ("region.rs: one_side_along: row", FORWARDS),
     ("region.rs: side_at_closest_as: cross", FORWARDS),
     ("rim_wedge.rs: touch: a", CARRIER_CALL),
     ("rim_wedge.rs: touch: b", CARRIER_CALL),
@@ -847,6 +852,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("injective.rs: definite_as: row", FORWARDS),
     ("injective.rs: interval_sign_as: row", FORWARDS),
     ("injective.rs: present_plane: x", CLOSURE_FORWARDS),
+    ("injective.rs: zero_at: site", FORWARDS),
     (
         "link.rs: a_corner_off_the_point_by_its_tie_reads_nothing_in_band: band",
         CARRIER_CALL,

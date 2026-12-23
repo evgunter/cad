@@ -70,13 +70,13 @@
 //! reasoning and the mint collapses (the tube door's realized-quantity
 //! lesson):
 //!
-//! - `offset_radius_floor` — cylinder / sphere / torus minor: margin
+//! - `geom::RadiusMint::Offset` — cylinder / sphere / torus minor: margin
 //!   `radius + d`. Certifiably positive mints; coincident-with-zero or
 //!   negative refuses ([`OffsetError::RadiusFloor`] — a collapsed or
 //!   near-collapsed offset is never minted); the ambiguity band
 //!   escalates.
-//! - `ring_torus_convention` ([`geom::RingTorus::of`], the ring's one
-//!   mint, on the realized minor, after its tube's `offset_radius_floor`)
+//! - `geom::RingConvention::Ring` ([`geom::RingTorus::of`], the ring's one
+//!   mint, on the realized minor, after its tube's `geom::RadiusMint::Offset`)
 //!   — torus: margin `major − (minor + d)`, the ring convention `R > r`.
 //!
 //! **Why the cone needs no refusal**: the mint carries `axis`,
@@ -340,7 +340,7 @@ impl<T: geom_core::Real> std::error::Error for OffsetError<T> {}
 /// # Errors
 ///
 /// [`OffsetError`] — the two refusal predicates
-/// (`offset_radius_floor`, `ring_torus_convention`) decided before any
+/// (`geom::RadiusMint::Offset`, `geom::RingConvention::Ring`) decided before any
 /// mint, their escalations, and the `Nurbs` non-closure refusal.
 pub fn offset_surface<T: geom_core::Decide>(
     surface: &Surface<T>,
@@ -348,7 +348,7 @@ pub fn offset_surface<T: geom_core::Decide>(
     band: Band,
 ) -> Result<Surface<T>, OffsetError<T>> {
     let esc = |source| OffsetError::Escalated { source };
-    let site = geom::RadiusMint::Offset.site();
+    let site = geom::RadiusMint::Offset;
     // A cylinder's or a sphere's floor is its radius witness's mint: the
     // same row on the same margin, and the stored radius is what it
     // decided.
