@@ -1864,6 +1864,13 @@ impl<'a> Speaker<'a> {
         SpokenVar::new(var, self.doc.and_then(|doc| doc.speak_var(var)))
     }
 
+    /// **Whether `var` has nothing to be called by** in this speaker's
+    /// document: it holds no name for it. `false` for a speaker with no
+    /// document, which says every variable by its id.
+    pub(crate) fn nameless(self, var: crate::var::VarId) -> bool {
+        self.doc.is_some() && self.held_var(var).name().is_none()
+    }
+
     /// **The variable `var`, mentioned as this speaker's document holds
     /// it** ([`Self::held_var`]): its name, else its id (`#<ordinal>:<hex>`,
     /// the text its `Display` writes), which a reader that keeps ids out of
