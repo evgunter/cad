@@ -4198,3 +4198,32 @@ tolerance of 1e-12 than it can tell.
 - **The nightly begun at 05:23Z**: in the shards that have finished, the
   viewer's reds are the display budget table (fixed by 9987) and one of
   10031's two rows.
+
+**11:23Z. 9994 lands: a tool opens on what is selected, and a commit shows what
+it made.** After `Extrude`, joining a boss to its plate is
+`Boolean tool…`, `Pick Extrude 1 too`, `Commit boolean`, with nothing
+picked again, and the union's box comes into the graph strip. That was the
+last P1 that this sitting could dispatch. What is left at P1 needs a Mac
+(`quit-on-a-mac-may-close-the-window-without-asking`) or waits on the sketch
+program (`the-revolve-axis-is-not-drawn`).
+
+- **How it was checked**: one full review, whose findings are in, and I read
+  the delta. On the merge with 9997: the whole fast viewer suite and the
+  driven rows of the four files it touches, 2479 run and one red, which
+  clicked a box in the strip that is now out of view after the strip follows
+  the new node. It presses `Fit` first, as others do, and its file is green.
+  Clippy, wasm32 clippy, the gates and the census are clean.
+- **Two mechanisms became one.** 9994 let a removing button give up the
+  keyboard, and 9997 gave it an id of its own. The second does both, so the
+  four buttons that both had touched keep only that.
+- **Two rows closed because their question was answered**: 9782 made an open
+  tool the only thing in the pane, so a form no longer pushes rows down
+  (`a-repick-form-opens-at-the-panes-top`,
+  `edit-placement-opens-its-form-out-of-view`).
+- **The nightly begun at 05:23Z**, now finished: the viewer's only reds are
+  the display budget table (fixed by 9987) and two `one_mate` rows at 1e-12
+  (fixed by 10031).
+- **Dispatched** to the two lanes that know the code: the toolbar menus by
+  keyboard with the driver's disabled controls (`ux/keyboard-menu`), and a
+  typed zero read as computed with the path rows' verb menu
+  (`ux/typed-zero`). Both are easy rows, and I read them myself.

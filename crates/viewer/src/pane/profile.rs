@@ -1179,7 +1179,7 @@ fn shape_word(kind: ShapeKind) -> &'static str {
 /// **The editor's add-loop row**, one button per template
 /// ([`ShapeKind`]): the template clicked, if one was.
 pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
-    ui.horizontal(|ui| {
+    let row = |ui: &mut egui::Ui| {
         let mut added = None;
         for (kind, _) in ShapeKind::ALL {
             if ui.button(add_loop_label(kind)).clicked() {
@@ -1187,8 +1187,21 @@ pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
             }
         }
         added
-    })
-    .inner
+    };
+    own_row(ui, "add loop", |ui| ui.horizontal(row).inner)
+}
+
+/// **A row under or between the editor's lists, drawn in ids of its
+/// own**, so its buttons keep theirs, and the keyboard with them, when a
+/// loop or a step arrives or leaves above it (egui counts a child's
+/// widgets from what came before the child).
+fn own_row<R>(
+    ui: &mut egui::Ui,
+    row: impl std::hash::Hash + core::fmt::Debug,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let id = egui::Id::new("profile editor row").with(row);
+    ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
 }
 
 /// **Why a driven argument keeps the draft pending**, if one does — said
@@ -1675,20 +1688,20 @@ pub(crate) fn step_rows_ui(
         }
     }
     rows.lit = rows.held.or(hovered);
-    let whole = ui
-        .horizontal(|ui| {
-            // **"Add step" only when there is no row to insert after.**
-            // Once the list has rows, every row's menu inserts after it
-            // — the last row's being the append — so a second control
-            // at the bottom would be the same move spelled twice.
-            if steps.is_empty() {
-                ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
-            } else {
-                crate::widgets::losing(ui, "clear", salt, |ui| ui.button("Clear").clicked())
-                    .then_some(RowEdit::Clear)
-            }
-        })
-        .inner;
+    let empty = steps.is_empty();
+    let whole = own_row(ui, (salt, empty), |ui| {
+        ui.set_min_height(ui.spacing().interact_size.y);
+        // **"Add step" only when there is no row to insert after.**
+        // Once the list has rows, every row's menu inserts after it
+        // — the last row's being the append — so a second control
+        // at the bottom would be the same move spelled twice.
+        if steps.is_empty() {
+            ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
+        } else {
+            crate::widgets::losing(ui, "clear", salt, |ui| ui.button("Clear").clicked())
+                .then_some(RowEdit::Clear)
+        }
+    });
     edit.or(whole)
 }
 
