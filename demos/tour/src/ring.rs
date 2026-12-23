@@ -269,10 +269,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let bore = ring
         .cavity(CavityOrigin::Hole { loop_index: 1 })
         .expect("the hole loop's cavity");
-    assert_ne!(bore, ring.shell, "the cavity is not the outer");
+    assert_ne!(bore, ring.regions[0].shell, "the cavity is not the outer");
     assert_eq!(
         ring.body.get_shell(bore).expect("the cavity shell").solid,
-        ring.solid,
+        ring.regions[0].solid,
         "the cavity belongs to the ring's own solid"
     );
 

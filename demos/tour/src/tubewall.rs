@@ -513,10 +513,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let bore = torus
         .cavity(CavityOrigin::Hole { loop_index: 1 })
         .expect("the bore's cavity");
-    assert_ne!(bore, torus.shell, "the cavity is not the outer");
+    assert_ne!(bore, torus.regions[0].shell, "the cavity is not the outer");
     assert_eq!(
         torus.body.get_shell(bore).expect("the cavity shell").solid,
-        torus.solid,
+        torus.regions[0].solid,
         "the cavity belongs to the tube's own solid"
     );
     assert_intent_stored_bit_exact(&torus.body, "the torus shell");
