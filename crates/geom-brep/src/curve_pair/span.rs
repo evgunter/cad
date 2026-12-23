@@ -174,6 +174,8 @@ use geom_core::scope;
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
+use crate::curve_face::carrier_distance::Run;
+
 /// **Whether [`Span::window_near`]'s walk halves a piece it did not
 /// clear**: its reach chosen past `reach`, the member's ball's radius
 /// and the escalation. A heuristic's choice ([`k_stats::choose`], ledger
@@ -936,6 +938,33 @@ impl<'a, T: Decide> Span<'a, T> {
         }
     }
 
+    /// **A parameter of this span where it comes close to `other`, and
+    /// `other`'s there**, searched from `near`: the closest pair's polish
+    /// ([`super::polish`]), held to the two spans. It is a place to read,
+    /// never a decision: a reader that finds the span's point there on
+    /// `other` holds a point of both, and one that does not has learnt
+    /// nothing.
+    pub fn beside(&self, other: &Span<'_, T>, near: T, band: Band) -> (T, T)
+    where
+        T: geom::StoresFoot,
+    {
+        let from = other
+            .foot(
+                self.carrier.eval(near),
+                geom::mid_param(other.t0, other.t1),
+                band,
+            )
+            .seed();
+        let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
+        super::polish::pair_held(
+            |s| self.carrier.ders1(s),
+            |t| other.carrier.ders1(t),
+            (near, from),
+            |_| true,
+            (hold(self), hold(other)),
+        )
+    }
+
     /// **Whether a foot inside the span is no place of `q` on it**: a
     /// foot that is not the nearest point (an ellipse's, a spiric's, a
     /// spline's) whose gap is decided past the band
@@ -1094,7 +1123,7 @@ impl<'a, T: Decide> Span<'a, T> {
     pub fn place_root(
         &self,
         t: T,
-        mut joined: impl FnMut(SpanEnd, (T, T)) -> bool,
+        mut joined: impl FnMut(SpanEnd, Run<T>) -> bool,
         band: Band,
     ) -> Result<RootPlace<T>, Indeterminate> {
         if !self.ended {
@@ -1228,7 +1257,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 _ => a,
             };
             let to = self.end(end).0;
-            let got = joined(end, (at, to)).then(|| EndRun {
+            let got = joined(end, Run { root: at, end: to }).then(|| EndRun {
                 at,
                 run: (at.min(to), at.max(to)),
             });

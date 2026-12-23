@@ -1158,8 +1158,7 @@ for its boundary pre-pass:
 
 | name | carrier |
 |---|---|
-| `bool_torus_region_component` | a bare literal: which of a plane's two curves a root lies on, in metres (a meridian plane's `(y − c)·ρ̂`, a circle's distance from its mirror and from itself, an oval's `(y − c)·m`); and whether an edge in a leg's plane is on the leg's own circle (a meridian's centre against the leg's `ρ̂`, a parallel's radius less the leg's) |
-| `bool_torus_region_family` | a bare literal: whether a circle edge is a parallel (the sine between its axis and the torus's, at its radius) off the top and bottom circles (`ρ − R`, metres): a class selection between two readings, each sound |
+| `bool_torus_region_component` | a bare literal: which of a plane's two curves a root lies on, in metres (a meridian plane's `(y − c)·ρ̂`, on a leg's meridian and on a ring torus's meridian edge alike; an oval's `(y − c)·m`; any other circle edge's distance from its own circle); which of those a ring's circle edge is (its lean off the axis at `R` less half a Villarceau circle's, `√(R² − r²)/2`); and whether an edge in a leg's plane is on the leg's own circle (a meridian's centre against the leg's `ρ̂`, a parallel's radius less the leg's) |
 | `bool_torus_region_span` | a bare literal: a crossing's parameter against its edge's span ends, at the circle's radius or the tube's; where that is in band, the cosine of its angle from the span's middle against the half-span's, at the same lever |
 | `bool_torus_region_at` | a bare literal: a crossing's place along its leg from the leg's start, at the leg's radius |
 | `bool_torus_region_corner` | a bare literal: a first leg's crossing, or an end of an edge on its circle, against its corner; on a spindle sheet, a meridian's crossing or corner against its apex |
@@ -1348,7 +1347,8 @@ third.
 `topo::point_in_loop` certifies its plane before it walks
 (`topo/src/splitting/containment.rs`'s `certify_plane`), each a bare
 literal at its `decide` site: `point_in_loop_normal` (`(|n| − 1)`
-levered by the loop's reach), `point_in_loop_plane` (a vertex, a conic
+levered by the loop's reach; since retired, the plane now arriving as a
+frame whose axis is unit by type), `point_in_loop_plane` (a vertex, a conic
 centre or control point off the plane, or a conic's or spiric's tilt
 levered by its reach), and `point_in_loop_query` (the query off the
 plane). Each is `Zero` on a well-posed call, so on the shipped callers
@@ -3431,7 +3431,7 @@ no ray through the segment. `bool_cone_apex_nappe` left the tree with
 |---|---|
 | `bool_ruled_region_frame` | a bare literal: the point's distance from a cylinder's axis, or from a cone's apex (`Zero` reads the point from the apex) |
 | `bool_ruled_region_nappe` | a bare literal: a point's height over the cone's apex along the axis — the query's, a generator's target, a conic edge's middle, a line edge's end, a conic's root on a ruling leg's meridian plane |
-| `bool_ruled_region_component` | a bare literal: which of a meridian plane's two points of an edge a root is, by its offset from the axis along the leg's radial, `2ρ` from the other |
+| `bool_ruled_region_component` | a bare literal: which curve of a leg's plane a root lies on, and an edge's offset from that plane: anywhere on an edge parallel to it, and beside a ruling leg a line edge's at its two ends and at the two ends of its stretch along the leg |
 | `bool_ruled_region_collinear` | a bare literal: whether a line edge lies on a ruling leg's line, by its ends' larger distance from it |
 | `bool_ruled_region_span` | a bare literal: a root's parameter against its edge's span ends, at the conic's smaller semi-axis or the line's unit speed |
 | `bool_ruled_region_at` | a bare literal: a crossing's, or an end of an edge on the leg's line, place along its leg from the leg's start, arc length on a parallel and metres on a ruling |
@@ -3724,9 +3724,11 @@ plane's section curve. These leave the roster:
   (`bool_{sphere,torus,ruled}_region_roots_{noise,coaxial,extreme,slack}`).
 
 These stay, read now by the shared landing:
-`bool_torus_region_component` and `bool_ruled_region_component` (a root's
-section, read through the chart's channels, and an edge's offset from a
-plane it is parallel to). `bool_ruled_region_nappe` stays, read by the
+`bool_torus_region_component` and `bool_ruled_region_component` (which
+curve of a leg's plane a root lies on, read through the chart's channels,
+and an edge's offset from that plane: anywhere on an edge parallel to it,
+and beside a ruling leg a line edge's at its two ends and at the two ends
+of its stretch along the leg). `bool_ruled_region_nappe` stays, read by the
 cone's apex reach and its generators' targets.
 
 These join:
@@ -4082,3 +4084,24 @@ only fuzz-stream labels, which are not K names).
 No committed CSV holds either spelling (`docs/k-report-data/*.csv.gz`,
 none of the twenty-six old or new). The addenda above keep the old
 spellings (`bool_conic_quadric_sub_clear` in the lily walls table).
+
+## LEVER addendum (2026-12-22): a gathered cone's readings charge the pair, not the cone
+
+**Roster: no name joins or leaves.** Every decision of a gathered cone
+(`link_plane`, `link_wedge`, `link_ahead`, `link_arc`, `link_arc_reach`,
+and their straddles) charges the distance between the two points it
+compares (`link::metric::ConeReading::ByApexes`), where it charged twice
+the cone's tie. Its first sample is as it was, but at two extents, each
+read at one point and used at another: a parity arc's reference or far
+end, at the probe's extent, and an edge-edge site's common line where it
+is the other solid's edge. Such an extent is known within the distance
+between the two points either way, so an exact one, sampled once, is
+sampled at both ends of that range, the common line's also where the two
+points read alike (`EdgeReach::placed_at` samples so too: whether an
+extent is placed is structure, and logs alike at every scalar). Its
+second sample, of the margin moved by the slack, is moved by less. Where
+the two leave one point the slack is zero, and the second sample repeats
+the first. The same holds of the sides given to the cone and to `partner_side`
+(`bool_chord_side`, `enters_material`, `tangent_sector_order2`,
+`bool_pierce_sector_side_curved`), read on `Reading::apart`; an edge-edge
+site's held face stands at the cone's point, so its slack is zero.

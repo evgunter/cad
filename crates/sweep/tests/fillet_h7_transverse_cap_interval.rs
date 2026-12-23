@@ -26,10 +26,8 @@ use geom::Curve3;
 use geom_brep::EdgeDescription;
 use geom_core::scope::Bracket;
 use geom_core::{Band, Bounds, Interval, Sign, Tol};
-use sweep::blend::BlendError;
-use sweep::blend::EndSection;
-use sweep::blend::battery::cap_transverse;
 use sweep::blend::build::fillet_edges;
+use sweep::blend::{BlendError, EndSection, cap_transverse};
 use sweep::test_support::{
     ROD_FILLET, ROD_FLAT, ROD_L, ROD_R, assert_naming_totality, rod_creases, rod_d_profile_at,
     rod_section_cut,

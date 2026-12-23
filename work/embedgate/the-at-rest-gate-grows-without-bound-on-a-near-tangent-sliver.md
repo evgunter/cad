@@ -32,7 +32,7 @@ The test ran alone under a 9 GB virtual-memory cap, under gdb, catching the allo
 
 ## A second test reaches it (2026-12-23)
 
-Main added `the_faces_beside_a_slivers_ellipse_run_its_width` to the same file (`df51e08ca9`). It splits the unit cylinder at the same eight `POSES`, so each split's finish asks the at-rest question of the same slivers. On the gate with main `fdb854f90f` merged it had no answer after 25 minutes of CPU, at a steady size, beside `a_turned_sliver_validates_and_measures_its_own_volume`, which had none either. A split that refuses is a skipped pose to it (`"split refused"`), so what it owes is time and not a verdict. It is in the fast set.
+Main added `the_faces_beside_a_slivers_ellipse_run_its_width` to the same file (`df51e08ca9`). It splits the unit cylinder at the same eight `POSES`, so each split's finish asks the at-rest question of the same slivers. On the gate with main `fdb854f90f` merged it had no answer after 25 minutes of CPU, at a steady size, beside `a_turned_sliver_validates_and_measures_its_own_volume`, which had none either. A split that refuses is a skipped pose to it (`"split refused"`), so what it owes is time and not a verdict. On the gate it is in the slow set, since it cannot end in a fast slot. It blocks the landing as its neighbour does.
 
 ## Next
 

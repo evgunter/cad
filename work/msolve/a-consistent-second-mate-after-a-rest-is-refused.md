@@ -58,3 +58,16 @@ What remains for the kernel is composition:
 
 This is a design fork: it is weighed by the designers
 (`docs/prompts/designer.md`) and goes to Ev before any code.
+
+## 2026-12-23 — met again by a drive of assemblies (UX)
+
+Driven in the viewer on main `42c927aa7`: a bracket rests on a base plate by a
+plane mate, foot to top. A second plane mate, the bracket's side to the
+plate's side, to bring the two level, is refused as overconstrained in both
+senses, `opposed` and `flush`. The panel offers no button: its offer of one
+mate (`crates/viewer/src/one_mate.rs`) covers an axis with a plane and an axis
+with a point, and not two planes.
+
+What worked was one mate and typed slides. A frame mate on two corners was
+used for the pin, and not tried here. A person setting a bracket on a plate
+meets this at their second mate.

@@ -16,9 +16,9 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, Diagnosis, EntityKind, Entry, EvalOptions, Evaluation, FragmentGroups,
-    GroupCutters, NameTable, Node, ProfileDoc, Qualifier, RecipeNodeId, Resolution, ResolveError,
-    RoleSeg, RunCtx, StableName, evaluate,
+    CancelToken, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc, RecipeNodeId,
+    Resolution, ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry,
+    names::FragmentGroups, names::Qualifier, resolve::Diagnosis, resolve::GroupCutters,
 };
 use fixture::{insert, len, minted};
 use geom_core::scope::{Mark, MarkItem, QuerySite, Role, Site, TestSite, Verdict};
@@ -281,10 +281,10 @@ fn a_unions_slide_sweep_names_the_query_its_runs_part_at() {
 // subject here — the rung's PLACE is).
 // ---------------------------------------------------------------
 
-fn body_ent(i: u32) -> editor_core::EntityRef {
-    editor_core::EntityRef {
+fn body_ent(i: u32) -> editor_core::names::EntityRef {
+    editor_core::names::EntityRef {
         body: i,
-        key: editor_core::EntityKey::Body,
+        key: editor_core::names::EntityKey::Body,
     }
 }
 
@@ -328,19 +328,12 @@ fn hand_eval(
     let mut nodes = std::collections::BTreeMap::new();
     nodes.insert(
         node,
-        editor_core::NodeResult::Ok(editor_core::NodeValue::hand_built(t, groups, Vec::new())),
+        editor_core::NodeValue::hand_built(t, groups, Vec::new()),
     );
     for (at, (verdicts, marks)) in logs {
-        let entry = nodes.entry(at).or_insert_with(|| {
-            editor_core::NodeResult::Ok(editor_core::NodeValue::hand_built(
-                NameTable::new(),
-                FragmentGroups::new(),
-                Vec::new(),
-            ))
+        let value = nodes.entry(at).or_insert_with(|| {
+            editor_core::NodeValue::hand_built(NameTable::new(), FragmentGroups::new(), Vec::new())
         });
-        let editor_core::NodeResult::Ok(value) = entry else {
-            unreachable!("every hand-built node is Ok")
-        };
         value.verdicts = std::sync::Arc::new(verdicts);
         value.marks = std::sync::Arc::new(marks);
     }
@@ -671,9 +664,9 @@ fn logged_group_diagnosis(
                 .map(|_| {
                     next += 1;
                     match kind {
-                        EntityKind::Face => editor_core::EntityRef {
+                        EntityKind::Face => editor_core::names::EntityRef {
                             body: next,
-                            key: editor_core::EntityKey::Face(topo::FaceKey::default()),
+                            key: editor_core::names::EntityKey::Face(topo::FaceKey::default()),
                         },
                         _ => body_ent(next),
                     }
@@ -721,7 +714,7 @@ fn diag(f: &editor_core::ResolutionFailure) -> &Diagnosis {
 
 fn fallback(h: &Hand) -> Diagnosis {
     Diagnosis::RecipeEdit {
-        edit: editor_core::RecipeEditRef::NodeChanged { node: h.node },
+        edit: editor_core::resolve::RecipeEditRef::NodeChanged { node: h.node },
     }
 }
 

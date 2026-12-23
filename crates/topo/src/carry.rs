@@ -512,6 +512,8 @@ impl<'a, T: geom_core::CertifiedEnclosure> Carry<'a, T> {
                                     // on two records do not allow
                                     // (`clearance::one_sphere`): an answer
                                     // may rest on the record they shared.
+                                    // One way alone: an answer given
+                                    // without the record holds with it.
                                     && (one_record(self.body, faces[i], faces[j])
                                         || !one_record(&read.operand.body, fi, fj))
                             })

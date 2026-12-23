@@ -1738,7 +1738,7 @@ impl Remerge {
             groups: earlier,
             joins: Vec::new(),
             skipped: merged.skipped,
-            placeholders: merged.placeholders,
+            pending: merged.pending,
         })
     }
 }
@@ -2271,7 +2271,7 @@ fn walk_refusal(e: &crate::pcurves::PcurveMintError) -> WalkRefusal {
     use crate::pcurves::PcurveMintError as M;
     match e {
         M::Stale { .. }
-        | M::PlaceholderChart { .. }
+        | M::PendingChart { .. }
         | M::NoCarrier { .. }
         | M::LoopDiscontinuity { .. }
         | M::LoopNotClosed { .. }
@@ -6992,7 +6992,7 @@ fn minted_meeting<T: geom::StoresFoot>(
 }
 
 /// A vertex's point.
-fn vertex_point<T: Real>(body: &Body<T>, v: VertexKey) -> Option<Point3<T>> {
+pub(super) fn vertex_point<T: Real>(body: &Body<T>, v: VertexKey) -> Option<Point3<T>> {
     body.get_vertex(v)
         .and_then(|d| body.get_point(d.point))
         .copied()

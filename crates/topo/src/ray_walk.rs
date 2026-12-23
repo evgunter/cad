@@ -217,12 +217,12 @@ enum Kept<E> {
 /// # Errors
 ///
 /// A [`RayFault::Fatal`]'s error at once: a refusal of the question, over
-/// its own ray's readings alone. Where no ray answers,
-/// [`Evidence`]'s ranking of what the rays
-/// kept, or `exhausted()` where they kept nothing ([`NoRaySettled`]); the
-/// record then holds one escalation under `question` where some ray ended
-/// undecided. **A refusal answers nothing**: a caller that goes on from
-/// one as from a side takes an answer the record does not hold.
+/// its own ray's readings alone. Where no ray answers, [`Evidence`]'s
+/// ranking of what the rays kept, or `exhausted()` where they kept nothing
+/// ([`NoRaySettled`]); the record then holds one escalation under
+/// `question` where some ray ended undecided. **A refusal answers
+/// nothing**: a caller that goes on from one as from a side takes an
+/// answer the record does not hold.
 pub(crate) fn walk<R, E: AttemptRefusal>(
     question: &'static str,
     rays: impl IntoIterator<Item = R>,

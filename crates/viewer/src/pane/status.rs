@@ -1,7 +1,7 @@
 //! **A node's status, at the top of the Properties pane** — the one
 //! place a failure is put into words (GUI-DESIGN G6, G4).
 //!
-//! The section reads the node's [`TreeRow`], the same value every
+//! The section reads the node's [`NodeRow`], the same value every
 //! other surface reads its standing from, and draws all of it: the
 //! status and what the value says, a failure's own words, the refusals
 //! they carry, where it stands (`marks::say_unlit` says why a site
@@ -22,10 +22,10 @@ use pncad::document::{
 
 use crate::app::{ViewerBehavior, toned};
 use crate::frame;
+use crate::nodes::{self, NodeRow, Readout, RowStatus};
 use crate::props::Notation;
 use crate::session::{Selection, SessionOp};
 use crate::theme::Theme;
-use crate::tree::{self, Readout, RowStatus, TreeRow};
 
 /// The deepest a line nests.
 ///
@@ -60,7 +60,7 @@ pub(crate) struct StatusClicks {
     /// sentence, the pointer at the node carrying the cause, the node
     /// to repair: a link followed.
     pub(crate) followed: Option<Selection>,
-    /// The offer among the row's [`TreeRow::offers`] whose control was
+    /// The offer among the row's [`NodeRow::offers`] whose control was
     /// clicked.
     pub(crate) offered: Option<crate::widgets::Taken>,
 }
@@ -70,14 +70,14 @@ pub(crate) struct StatusClicks {
 /// beyond that.
 ///
 /// The words are drawn quiet whatever the status: how loud the node
-/// is, is its badge's, read off [`TreeRow::tone`] on the first line.
+/// is, is its badge's, read off [`NodeRow::tone`] on the first line.
 /// Sentences are drawn against `on_screen`
 /// ([`crate::widgets::sentence`]), so a node they name in this document
 /// is a link. `loses` answers what a lead's hover says goes with the editor
 /// open ([`crate::widgets::offer_control`]).
 pub(crate) fn status_ui(
     ui: &mut egui::Ui,
-    row: &TreeRow,
+    row: &NodeRow,
     on_screen: &Doc<ProfileProgram>,
     theme: &Theme,
     notation: Notation,
@@ -184,8 +184,8 @@ fn failure_ui(
     pieces: &mut Pieces,
     (failure, carried, site): (
         &pncad::document::Failure,
-        &[crate::tree::CarriedLine],
-        &[crate::tree::SiteSaid],
+        &[crate::nodes::CarriedLine],
+        &[crate::nodes::SiteSaid],
     ),
     on_screen: &Doc<ProfileProgram>,
     theme: &Theme,
@@ -304,7 +304,7 @@ impl Pieces {
 /// an assertion's verdict at its own tone and the comparison it
 /// decided, a clearance's equation, answer and detail, or which part of
 /// the value is empty and why.
-fn verdict(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) {
+fn verdict(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) {
     match &row.status {
         RowStatus::Ok => {
             let Some(readout) = &row.readout else {
@@ -337,7 +337,7 @@ fn verdict(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) 
 /// verdict or a clearance's state in the row's `tone`. The status
 /// line's verdict draws it among the comparison and equation around it;
 /// a recipe graph box draws it alone, an empty value's in short
-/// ([`crate::tree::Emptiness::short`]).
+/// ([`crate::nodes::Emptiness::short`]).
 pub(crate) fn readout_said(
     readout: &Readout,
     tone: frame::Tone,
@@ -354,10 +354,10 @@ pub(crate) fn readout_said(
 
 /// **The links a row's status points with**: a poisoned node's
 /// pointer at the node carrying the cause, and a failed node's link to
-/// the node its words name to repair ([`TreeRow::repair_at`]). Neither
+/// the node its words name to repair ([`NodeRow::repair_at`]). Neither
 /// says why; both are a click, so the node that does say is one gesture
 /// away. The node a click selects.
-fn pointers(ui: &mut egui::Ui, row: &TreeRow) -> Option<RecipeNodeId> {
+fn pointers(ui: &mut egui::Ui, row: &NodeRow) -> Option<RecipeNodeId> {
     let mut pointed = None;
     // A chain that does not end at a failure has no pointer to draw
     // (`RowStatus::Poisoned::message`).
@@ -370,7 +370,7 @@ fn pointers(ui: &mut egui::Ui, row: &TreeRow) -> Option<RecipeNodeId> {
         pointed = Some(*through);
     }
     if let Some(to) = &row.repair_at
-        && link_line(ui, &tree::link_wording(to))
+        && link_line(ui, &nodes::link_wording(to))
     {
         pointed = Some(to.id());
     }
@@ -402,7 +402,7 @@ fn link_line(ui: &mut egui::Ui, text: &str) -> bool {
 impl ViewerBehavior<'_> {
     /// `node`'s row, where it is one of the frame's failed rows
     /// ([`ViewerBehavior::failed_rows`]).
-    pub(crate) fn failed_row(&self, node: RecipeNodeId) -> Option<&crate::tree::TreeRow> {
+    pub(crate) fn failed_row(&self, node: RecipeNodeId) -> Option<&crate::nodes::NodeRow> {
         self.failed_rows
             .iter()
             .find_map(|(id, row)| (*id == node).then_some(row))
@@ -459,6 +459,7 @@ mod tests {
     use pncad::document::{RecipeNodeId, SpokenNode};
 
     use super::{MAX_NESTING, STATUS_LEAD, StatusClicks, nested_indent, status_ui};
+    use crate::nodes::{self, CarriedLine, NodeRow, Readout, RowStatus};
     use crate::pane::INDENT_STEP;
     use crate::pane::headless::{
         Landed, SLACK, assert_under, find, landed, landed_voiced, painted, painted_after_clicking,
@@ -468,7 +469,6 @@ mod tests {
     use crate::session::Selection;
     use crate::test_support::spoken;
     use crate::theme::Theme;
-    use crate::tree::{self, CarriedLine, Readout, RowStatus, TreeRow};
     use crate::widgets::{message, message_floor};
 
     /// A failure line of the length and shape a refusal has, quoting a
@@ -482,7 +482,7 @@ mod tests {
     }
 
     /// `row`'s status section, drawn; what a click in it followed.
-    fn drawn(ui: &mut egui::Ui, row: &TreeRow) -> Option<Selection> {
+    fn drawn(ui: &mut egui::Ui, row: &NodeRow) -> Option<Selection> {
         status_ui(
             ui,
             row,
@@ -565,9 +565,9 @@ mod tests {
     }
 
     /// A mate refused because its placer (node 3) did not derive, as
-    /// `tree::rows` builds its row: `Failed`, with the link.
-    fn placer_refused_row(repair_at: Option<SpokenNode>) -> TreeRow {
-        TreeRow {
+    /// `nodes::rows` builds its row: `Failed`, with the link.
+    fn placer_refused_row(repair_at: Option<SpokenNode>) -> NodeRow {
+        NodeRow {
             id: RecipeNodeId::new(0, test_utils::refusal::tagged(7)),
             spoken: spoken(
                 RecipeNodeId::new(0, test_utils::refusal::tagged(7)),
@@ -599,7 +599,7 @@ mod tests {
     #[test]
     fn a_failures_words_changing_move_no_line_under_the_pointer() {
         let carried = "Fillet failed: the carried refusal";
-        let row = |message: &str| TreeRow {
+        let row = |message: &str| NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -672,7 +672,7 @@ mod tests {
             ("bracket.pncad", "Fillet failed: the first level"),
             ("boss.pncad", "Shell failed: the second level"),
         ];
-        let row = TreeRow {
+        let row = NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -721,7 +721,7 @@ mod tests {
 
     /// What the status of `row` follows once the text `target` is
     /// clicked, through `pane::headless`'s one click drive.
-    fn clicking(row: &TreeRow, target: &str) -> Option<Selection> {
+    fn clicking(row: &NodeRow, target: &str) -> Option<Selection> {
         let clicked = core::cell::RefCell::new(None);
         painted_after_clicking(target, |ui| {
             if let Some(to) = drawn(ui, row) {
@@ -738,7 +738,7 @@ mod tests {
     fn a_failures_link_to_the_node_to_repair_follows_to_it() {
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let row = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
-        let link = tree::link_wording(&spoken(placer, Some("Extrude")).into());
+        let link = nodes::link_wording(&spoken(placer, Some("Extrude")).into());
         assert_eq!(link, "see Extrude", "the node by its kind (GUI-DESIGN G4)");
         assert_eq!(clicking(&row, &link), Some(Selection::Node(placer)));
         assert_eq!(
@@ -760,7 +760,7 @@ mod tests {
         use core::cell::Cell;
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let short = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
-        let long = TreeRow {
+        let long = NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -836,7 +836,7 @@ mod tests {
         use core::cell::Cell;
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let short = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
-        let long = TreeRow {
+        let long = NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -894,13 +894,13 @@ mod tests {
     /// over the real hold as the Properties pane draws the status: six
     /// frames of `before` with the pointer resting on that line, then
     /// `after`.
-    fn line_tops(before: &TreeRow, after: &TreeRow, marker: &str) -> (f32, Vec<f32>) {
+    fn line_tops(before: &NodeRow, after: &NodeRow, marker: &str) -> (f32, Vec<f32>) {
         let (at, then) = line_at(before, after, marker);
         (at.y, then.into_iter().map(|at| at.y).collect())
     }
 
     /// [`line_tops`], with where the text began across too.
-    fn line_at(before: &TreeRow, after: &TreeRow, marker: &str) -> (egui::Pos2, Vec<egui::Pos2>) {
+    fn line_at(before: &NodeRow, after: &NodeRow, marker: &str) -> (egui::Pos2, Vec<egui::Pos2>) {
         use core::cell::Cell;
         let ctx = egui::Context::default();
         ctx.options_mut(|options| options.max_passes = crate::pane::hold::PASSES);
@@ -955,7 +955,7 @@ mod tests {
     /// line moves under the pointer.
     #[test]
     fn a_site_entry_arriving_ahead_moves_no_site_line_under_the_pointer() {
-        let said = |lines: &[&str]| TreeRow {
+        let said = |lines: &[&str]| NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -964,7 +964,7 @@ mod tests {
                 carried: Vec::new(),
                 site: lines
                     .iter()
-                    .map(|line| tree::SiteSaid {
+                    .map(|line| nodes::SiteSaid {
                         line: (*line).into(),
                         unlit: None,
                     })
@@ -988,7 +988,7 @@ mod tests {
     /// pointer moves nothing.
     #[test]
     fn a_site_entry_arriving_after_moves_no_site_line_under_the_pointer() {
-        let said = |lines: &[&str]| TreeRow {
+        let said = |lines: &[&str]| NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -997,7 +997,7 @@ mod tests {
                 carried: Vec::new(),
                 site: lines
                     .iter()
-                    .map(|line| tree::SiteSaid {
+                    .map(|line| nodes::SiteSaid {
                         line: (*line).into(),
                         unlit: None,
                     })
@@ -1024,7 +1024,7 @@ mod tests {
     /// if it moves under the pointer.
     #[test]
     fn a_carried_level_arriving_ahead_moves_no_carried_line_under_the_pointer() {
-        let said = |levels: &[(&str, &str)]| TreeRow {
+        let said = |levels: &[(&str, &str)]| NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -1059,7 +1059,7 @@ mod tests {
     /// lights nothing, with the pointer on entry 1.
     #[test]
     fn an_unlit_note_arriving_above_moves_no_site_line_under_the_pointer() {
-        let said = |unlit: Option<&'static str>| TreeRow {
+        let said = |unlit: Option<&'static str>| NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -1067,11 +1067,11 @@ mod tests {
                 )),
                 carried: Vec::new(),
                 site: vec![
-                    tree::SiteSaid {
+                    nodes::SiteSaid {
                         line: "a face cited first".into(),
                         unlit,
                     },
-                    tree::SiteSaid {
+                    nodes::SiteSaid {
                         line: "the edge the pointer rests on".into(),
                         unlit: None,
                     },
@@ -1092,7 +1092,7 @@ mod tests {
 
     /// **A failure's offer arriving ahead of a standing's offer under
     /// the pointer.** A row's offers are its failure's, then its
-    /// instance's standing's (`TreeRow::offers`), drawn as one wrapped
+    /// instance's standing's (`NodeRow::offers`), drawn as one wrapped
     /// line in one block. The pointer rests on a behind instance's
     /// **Accept updated version**; a run lands in which the instance
     /// fails, and the failure's own offer is drawn first. Red if the
@@ -1103,12 +1103,12 @@ mod tests {
         use crate::session::SessionOp;
         let accept = "Accept updated version";
         let standing_offer = Offer::commit(accept, SessionOp::Undo);
-        let before = TreeRow {
+        let before = NodeRow {
             offers: vec![standing_offer.clone()],
             standing: Some(crate::parts::Standing::Behind),
             ..instance_row()
         };
-        let after = TreeRow {
+        let after = NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -1170,8 +1170,8 @@ mod tests {
     #[test]
     fn a_poisoned_nodes_pointer_follows_to_the_node_it_names() {
         let through = RecipeNodeId::new(0, test_utils::refusal::tagged(7));
-        let pointer = tree::downstream_wording("Fillet");
-        let row = TreeRow {
+        let pointer = nodes::downstream_wording("Fillet");
+        let row = NodeRow {
             status: RowStatus::Poisoned {
                 through,
                 message: Some(pointer.clone()),
@@ -1185,7 +1185,7 @@ mod tests {
     /// section at all.
     #[test]
     fn a_healthy_node_with_nothing_to_say_draws_nothing() {
-        let row = TreeRow {
+        let row = NodeRow {
             status: RowStatus::Ok,
             ..placer_refused_row(None)
         };
@@ -1202,17 +1202,17 @@ mod tests {
 
     /// `row`'s status section, drawn in the default notation; what a
     /// click in it asked for.
-    fn status_drawn(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme) -> StatusClicks {
+    fn status_drawn(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme) -> StatusClicks {
         status_ui(ui, row, &screen(), theme, Notation::DEFAULT, &|_| None)
     }
 
     /// [`status_drawn`], its answer dropped.
-    fn status_shown(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme) {
+    fn status_shown(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme) {
         status_drawn(ui, row, theme);
     }
 
     /// [`status_drawn`], read in `notation`.
-    fn status_drawn_in(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) {
+    fn status_drawn_in(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) {
         status_ui(ui, row, &screen(), theme, notation, &|_| None);
     }
 
@@ -1235,7 +1235,7 @@ mod tests {
     }
 
     /// **A box's height, measured three ways over its two caps**, as
-    /// `tree::rows` builds the rows off a real evaluation: a
+    /// `nodes::rows` builds the rows off a real evaluation: a
     /// `distance`, which has a value; a distance read at the profile,
     /// which holds no face, so its node fails; and the right angle
     /// between a cap and a side. And assertions: the height, measured a
@@ -1399,8 +1399,8 @@ mod tests {
             self.evaluation.usable(id).ok().map(|value| &value.payload)
         }
 
-        fn row(&self, id: RecipeNodeId) -> TreeRow {
-            tree::rows(
+        fn row(&self, id: RecipeNodeId) -> NodeRow {
+            nodes::rows(
                 &self.doc,
                 Some(&self.evaluation),
                 &crate::parts::PartFiles::Unscanned,
@@ -1484,12 +1484,12 @@ mod tests {
     /// badge: the row is `Ok`.
     ///
     /// Red if `verdict` stops drawing `Readout::Empty`, draws it off the
-    /// status line, or re-spells `tree::Emptiness`'s phrase.
+    /// status line, or re-spells `nodes::Emptiness`'s phrase.
     #[test]
     fn an_empty_value_paints_its_phrase_on_its_status_line() {
         use pncad::select::SplitHalf;
 
-        let row = |readout| TreeRow {
+        let row = |readout| NodeRow {
             id: RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
             spoken: spoken(
                 RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
@@ -1505,17 +1505,17 @@ mod tests {
             standing: None,
         };
         for (emptiness, phrase) in [
-            (tree::Emptiness::Whole, "empty"),
+            (nodes::Emptiness::Whole, "empty"),
             (
-                tree::Emptiness::Because(tree::EmptyWhy::NothingShared),
+                nodes::Emptiness::Because(nodes::EmptyWhy::NothingShared),
                 "empty: its operands share no material",
             ),
             (
-                tree::Emptiness::Because(tree::EmptyWhy::AllRemoved { several: false }),
+                nodes::Emptiness::Because(nodes::EmptyWhy::AllRemoved { several: false }),
                 "empty: the tool removes all of it",
             ),
-            (tree::Emptiness::Half(SplitHalf::Above), "above half empty"),
-            (tree::Emptiness::Half(SplitHalf::Below), "below half empty"),
+            (nodes::Emptiness::Half(SplitHalf::Above), "above half empty"),
+            (nodes::Emptiness::Half(SplitHalf::Below), "below half empty"),
         ] {
             let painted = landed(|ui| status_shown(ui, &row(emptiness), &Theme::DEFAULT));
             beside_the_lead(&painted, find(&painted, phrase));
@@ -1588,7 +1588,7 @@ mod tests {
             vec![
                 STATUS_LEAD.to_owned(),
                 "FAILED".to_owned(),
-                crate::tree::said(&failure.line)
+                crate::nodes::said(&failure.line)
             ],
             "the status: the badge and the words"
         );
@@ -1676,11 +1676,11 @@ mod tests {
     /// `Cleared::tone` reads a violation as advisory.
     #[test]
     fn a_certified_clearance_row_paints_its_equation_and_its_answer() {
+        use nodes::{Bound, Certified, Cleared};
         use pncad::analysis::{BuriedPoint, ClearanceEvidence, ClearanceOutcome, PairOfPoints};
         use pncad::document::ClearanceBounds;
-        use tree::{Bound, Certified, Cleared};
         let id = RecipeNodeId::new(0, test_utils::refusal::tagged(9));
-        let row = |answer| TreeRow {
+        let row = |answer| NodeRow {
             readout: Some(Readout::Clearance(Cleared {
                 a: "\"left\" (0009)".to_owned(),
                 b: "\"right\" (000a)".to_owned(),
@@ -1733,9 +1733,9 @@ mod tests {
                 None,
                 false,
             ),
-            (Certified::Certifying, tree::CERTIFYING, None, false),
+            (Certified::Certifying, nodes::CERTIFYING, None, false),
         ] {
-            let row = TreeRow {
+            let row = NodeRow {
                 id,
                 status: RowStatus::Ok,
                 ..row(answer)
@@ -1905,9 +1905,9 @@ mod tests {
         );
     }
 
-    /// An instance row, as `tree::rows` builds one.
-    fn instance_row() -> TreeRow {
-        TreeRow {
+    /// An instance row, as `nodes::rows` builds one.
+    fn instance_row() -> NodeRow {
+        NodeRow {
             id: RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
             spoken: spoken(
                 RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
@@ -1928,8 +1928,8 @@ mod tests {
     /// answers that offer's operation**; an act with no door here is its
     /// words alone.
     ///
-    /// The rows are assembled here with the fields `tree::rows` and
-    /// `DocSession::tree_rows` fill: an instance drawn from the version it
+    /// The rows are assembled here with the fields `nodes::rows` and
+    /// `DocSession::node_rows` fill: an instance drawn from the version it
     /// pins while its file holds another, with its standing and the accept
     /// `recourse::standing_offers` reads off it; the same instance current;
     /// and an instance its part's tolerance refuses, with the words that
@@ -1958,7 +1958,7 @@ mod tests {
         let label = format!("Accept updated version of {PART_FILE}, at every instance of it");
         let label = label.as_str();
         let accept = SessionOp::AcceptPartVersion { id: doc_ref.id };
-        let row = TreeRow {
+        let row = NodeRow {
             offers: vec![Offer::commit(label, accept.clone())],
             standing: Some(Standing::Behind),
             ..instance_row()
@@ -1982,7 +1982,7 @@ mod tests {
         assert_eq!(clicked.into_inner(), Some(Taken::Op(accept)));
         assert_eq!(followed, None, "the control selects nothing");
 
-        let current = TreeRow {
+        let current = NodeRow {
             standing: Some(Standing::Current),
             ..instance_row()
         };
@@ -1995,7 +1995,7 @@ mod tests {
             "a current reference says nothing of its standing: {drawn}"
         );
 
-        let words = TreeRow {
+        let words = NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -2036,7 +2036,7 @@ mod tests {
             ("bracket.pncad", "Fillet failed: the first level"),
             ("boss.pncad", "Shell failed: the second level"),
         ];
-        let failed = TreeRow {
+        let failed = NodeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
@@ -2048,7 +2048,7 @@ mod tests {
                         line: line.into(),
                     })
                     .to_vec(),
-                site: vec![tree::SiteSaid {
+                site: vec![nodes::SiteSaid {
                     line: SITE.into(),
                     unlit: Some(crate::marks::Unlit::NotDrawn.words()),
                 }],
@@ -2058,7 +2058,7 @@ mod tests {
             )],
             ..placer_refused_row(Some(repair.clone()))
         };
-        let link = tree::link_wording(&repair.into());
+        let link = nodes::link_wording(&repair.into());
         let words = [
             FAILURE,
             carried[0].0,

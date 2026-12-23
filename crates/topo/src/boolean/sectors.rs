@@ -714,9 +714,9 @@ pub(super) struct BoundTie {
 }
 
 /// The one reading of a bound's side behind [`datum_code`] and
-/// [`pierce_side`], on the reading `rd`: the run band alone, or a cone's
-/// over its tie where the side is handed to it
-/// ([`crate::link::Cone::reading`]).
+/// [`pierce_side`], on the reading `rd`: the run band alone, or, where
+/// the side is handed to a cone, over the distance between the two
+/// vertices ([`crate::link::Cone::given_reading`]).
 pub(super) fn bound_read<T: Decide>(
     dir: Vec3<T>,
     reach: BoundSupport<T>,

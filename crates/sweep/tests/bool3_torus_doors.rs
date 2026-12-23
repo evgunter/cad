@@ -789,7 +789,11 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // Where the brick cuts the tube it also reads the inner equator's
         // belly past a section plane through its centre, which is its
         // radius, read as the circle's own (`curve_face_pose_belly_graze`,
-        // a plane–circle pose), once per side of the cut.
+        // a plane–circle pose), once per side of the cut. There a leg
+        // along the inner equator also crosses a meridian's plane `R − r`
+        // from the axis, and which of that plane's two circles it lies on
+        // is read by that distance (`bool_torus_region_component`,
+        // `geom_brep::curve_pair::on_surface`).
         let count = |hits: &[margin_watch::Hit], predicate: &str| {
             hits.iter().filter(|h| h.predicate == predicate).count()
         };
@@ -797,7 +801,9 @@ fn a_boolean_on_a_torus_decides_no_ring() {
             .iter()
             .filter(|h| {
                 h.predicate != "on_surface_circle_frame"
-                    && !(crossing && h.predicate == "curve_face_pose_belly_graze")
+                    && !(crossing
+                        && ["curve_face_pose_belly_graze", "bool_torus_region_component"]
+                            .contains(&h.predicate))
             })
             .collect();
         assert!(
@@ -816,7 +822,8 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // - `curve_face_pose_plane_parallel`: the leg's swing across the
         //   brick side's spiric's plane (`(R − r)·|sin θ|`, the plane
         //   parallel to the axis, so the sine is one);
-        // and `on_surface_circle_frame` again, each leg's own mint. Each
+        // and `on_surface_circle_frame` and a crossing's side of the axis
+        // again, as tier 3 reads them. Each
         // reads the leg against an edge's plane: in band it sets that path
         // aside as a graze, and the walk reads another, where the axis
         // guard refused the query. Their counts beyond tier 3's are exact,
@@ -826,6 +833,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
             "on_surface_circle_frame",
             "curve_face_pose_belly_graze",
             "curve_face_pose_plane_parallel",
+            "bool_torus_region_component",
         ];
         let others: Vec<_> = during_values
             .iter()

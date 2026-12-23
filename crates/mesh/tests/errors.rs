@@ -414,7 +414,7 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
         (
             R::SplineTrimUnread {
                 ring: None,
-                cause: SplineTrimGap::Placeholder,
+                cause: SplineTrimGap::Pending,
             },
             "spline_trim_unread",
             "spline face with a ring",

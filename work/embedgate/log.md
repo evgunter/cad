@@ -103,3 +103,4 @@
   `the-gate-has-no-tie-reading-for-an-edge-on-a-face-inside-a-solid` will
   count more bodies than the one it lists. Without the record the question
   would find the meeting unstated.
+- 2026-12-23 (from EMBED): your note on `a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` is taken. PR 8537 and the rest ask that must land before it are P0 now. **The order**: five units under the rest ask are in review or being built, then the rest ask, then PR 8537 with PR 8634. A lane is merging main (your PR 9880 included) into both now, and runs the bodies of your tables on a tree that has them all. We will leave its times on that row. (EMBED orchestrator)

@@ -2994,11 +2994,13 @@ pub(crate) const BOX_CHAIN_NEEDS_SPLINE: &str = "the ℝ³ uniqueness tube of tw
      does not have";
 
 /// [`certify_branch`]'s routing boundary for a NURBS operand whose
-/// analytic partner has no form the chart tube reads: not a plane, a
-/// cylinder, a sphere or a ring torus.
-pub(crate) const CHART_TUBE_NEEDS_FORM: &str = "the chart uniqueness tube reads a plane, a \
-     cylinder, a sphere or a ring torus against a NURBS surface; this partner has no form it \
-     reads";
+/// analytic partner has no form the chart tube reads
+/// ([`super::residual::ImplicitForm::kind`]): a spindle.
+pub(crate) const CHART_TUBE_NEEDS_FORM: &str = concat!(
+    "the chart uniqueness tube reads ",
+    implicit_partners!(),
+    " against a NURBS surface; this partner has no form it reads"
+);
 
 /// [`certify_branch`]'s refusal of a chart's partner whose parameters are
 /// not exact at the certificate's scalar: its canonical form is `f64`
@@ -3026,7 +3028,7 @@ pub(crate) const CHART_TUBE_PARTNER_INEXACT: &str = "the chart uniqueness tube r
 /// does not carry. A frame wider than rounding still refuses.
 ///
 /// **What the midpoint surface is read for**: the partner's kind (which
-/// form), its radii (exact, as before), and the form's `f64` residual and
+/// form), its radii or half-angle (exact), and the form's `f64` residual and
 /// rate ([`super::residual::ImplicitForm::residual`]), which only the
 /// boundary pass's settling reads, a seed it then holds to a tolerance.
 /// Limb 3's tube reads the form only through [`ChartPhi`] (`φ`, `∇f`,
@@ -3101,6 +3103,12 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
         Surface::Cylinder { radius, .. } => Surface::Cylinder {
             frame: mid,
             radius: radius
+                .try_lifted(&geom_core::lift::CertifiedPoint)
+                .ok_or_else(inexact)?,
+        },
+        Surface::Cone { half_angle, .. } => Surface::Cone {
+            frame: mid,
+            half_angle: half_angle
                 .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
         },
@@ -3855,7 +3863,7 @@ pub(crate) enum Lane<'a, T: geom_core::CertifiedBounds> {
     /// or a residual × NURBS search's, its chain cut to the wall's knot
     /// rectangle, which the search banks.
     Chart {
-        /// The partner: a plane, cylinder, sphere or torus.
+        /// The partner: a plane, cylinder, cone, sphere or torus.
         partner: &'a Surface<T>,
         /// The wall, its chart speeds minted.
         wall: super::ChartedNurbs<'a, T>,

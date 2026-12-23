@@ -13,11 +13,10 @@ use geom_core::Tol;
 use geom_core::{Point2, Point3, Sign, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::blend::battery::{
-    BlendRequest, chain_g1, corner_independence, face_clearance, run_battery, run_battery_for,
-    spine_regularity,
+use sweep::blend::{
+    BlendDecision, BlendError, BlendKind, BlendRequest, BlendSite, PairMiss, UnbuiltEnd, chain_g1,
+    corner_independence, face_clearance, run_battery, run_battery_for, spine_regularity,
 };
-use sweep::blend::{BlendDecision, BlendError, BlendKind, BlendSite, PairMiss, UnbuiltEnd};
 use sweep::test_support::cube;
 use sweep::test_support::disc_of_arcs;
 use sweep::{Extrusion, extrude};
