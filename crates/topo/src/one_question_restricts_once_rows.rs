@@ -31,5 +31,5 @@ fn a_cube_with_a_spline_edge_is_asked_off_one_reading_of_it() {
     };
     let (taken, report) = restrictions::taken_by(|| embedded(&of, faces, band, budgets));
     assert_eq!(report.verdict, Embedding::Embedded);
-    assert!(taken <= 34_000, "{taken} restrictions");
+    assert!(taken <= 1, "{taken} restrictions");
 }

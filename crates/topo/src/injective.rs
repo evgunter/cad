@@ -684,6 +684,29 @@ pub(crate) struct Rim {
     pub(crate) pair_chart: [[Option<Interval>; 2]; 2],
     /// The face's half-edges on it: two on a seam.
     pub(crate) uses: Vec<Use>,
+    /// **What the face's plane reads the edge as, kept once read**
+    /// ([`plane_curve`]).
+    pub(crate) plane_image: PlaneImage,
+}
+
+/// **A plane face's image of a curved edge, derived when first read**
+/// ([`plane_curve`]) and kept on the face's own [`Rim`], where a curved
+/// face's rim holds its stored row ([`Use::curve`]).
+///
+/// It is a function of the rim's carrier and span, its face's plane and
+/// the question's band, and a rim is lifted for one face and one question
+/// and not changed once a cell reads it, so nothing here can go stale. A
+/// copy of a rim keeps nothing: it is made to be changed, by the rows.
+///
+/// It is not derived with the rim, because most edges are near no cell
+/// that asks.
+#[derive(Debug, Default)]
+pub(crate) struct PlaneImage(std::sync::OnceLock<Option<Box<ChartCurve>>>);
+
+impl Clone for PlaneImage {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
 }
 
 impl Rim {
@@ -698,6 +721,7 @@ impl Rim {
             ends: [VertexKey::default(); 2],
             uses: Vec::new(),
             pair_chart: Default::default(),
+            plane_image: PlaneImage::default(),
         }
     }
 
@@ -8072,6 +8096,7 @@ fn posed_boundary(
                 // A pose is another chart: the plane's pair readings do
                 // not carry into it.
                 pair_chart: Default::default(),
+                plane_image: PlaneImage::default(),
             })
             .collect(),
         vertices: b.vertices.clone(),
@@ -10843,11 +10868,17 @@ fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> O
 
 /// A plane's image of a curved carrier over its edge's span
 /// ([`chart_curve`]); `None` for a line, which the plane's readings take
-/// as a line.
+/// as a line. Derived for the first cell that reads it and kept with the
+/// rim ([`PlaneImage`]), so what it holds of its pieces
+/// ([`ChartCurve::holding`]) serves every cell after. `surface` is the
+/// plane of the rim's own face.
 fn plane_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<ChartCurve> {
     let (carrier, (t0, t1)) = rim.arc.as_ref().filter(|(c, _)| c.is_curved())?;
-    let row = geom_brep::chart_pcurve_over(carrier, *t0, *t1, surface, band).ok()?;
-    ChartCurve::of(row, (t0.lo(), t1.hi()), closed(rim))
+    let derive = || {
+        let row = geom_brep::chart_pcurve_over(carrier, *t0, *t1, surface, band).ok()?;
+        ChartCurve::of(row, (t0.lo(), t1.hi()), closed(rim)).map(Box::new)
+    };
+    rim.plane_image.0.get_or_init(derive).as_deref().cloned()
 }
 
 /// **The form [`present_curved`] reads an edge's chart curve in on
@@ -29481,6 +29512,7 @@ mod presentation_rows {
                     iso: None,
                     curve: None,
                 }],
+                plane_image: Default::default(),
                 pair_chart: [
                     [None, None],
                     [
@@ -36233,6 +36265,28 @@ mod presentation_rows {
         let (_, b) =
             edge_piece(&CarrierLaps::of(&line, (-0.4, 1.3), false), &[bx(1.2, 2.0)]).unwrap();
         assert!(b == 1.3, "the hull ends at the span's own end: {b:e}");
+    }
+
+    /// **A plane derives its image of a curved edge once**
+    /// ([`PlaneImage`]): read for two cells, a disk's rim hands both one
+    /// curve, which holds its pieces for both. A copy of the rim derives its
+    /// own, and the two read alike, bit for bit. Red where the image is
+    /// derived for each reading, and where a copy keeps the image of the
+    /// rim it was copied from.
+    #[test]
+    fn a_plane_derives_its_image_of_a_curved_edge_once() {
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let b = disk(1.0, x, true, geom_brep::FaceSense::ALONG);
+        let (s, rim) = (floor(), &b.edges[0]);
+        let read = |rim: &Rim| plane_curve(&s, rim, band()).expect("the circle's image");
+        let (first, again) = (read(rim), read(rim));
+        assert!(std::sync::Arc::ptr_eq(&first.row, &again.row), "one image");
+        let copied = read(&rim.clone());
+        assert!(!std::sync::Arc::ptr_eq(&first.row, &copied.row), "a copy");
+        for t in pieces_of(first.span(), PIECES) {
+            let bits = |c: &ChartCurve| c.at(t).map(|x| (x.lo().to_bits(), x.hi().to_bits()));
+            assert_eq!(bits(&first), bits(&copied), "at {t:?}");
+        }
     }
 
     /// The plane `z = 0`, `u_ref = x`.

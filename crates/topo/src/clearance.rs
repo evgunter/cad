@@ -6582,6 +6582,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 .collect();
             out.edges.push(Rim {
                 pair_chart: pair_chart(plane.as_ref(), curve.carrier(), (t0, t1)),
+                plane_image: injective::PlaneImage::default(),
                 key: ek,
                 stated: (T::WITNESS == geom_core::Witness::Inexact)
                     .then(|| curve.carrier().stated_lower_ends())
