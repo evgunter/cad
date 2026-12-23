@@ -13,7 +13,7 @@
 //! going Above leaves the material — the material is Below, so both
 //! bounding edges of the sector reclassify **Below**; `Enters` ⇒
 //! **Above**. The face is held parallel to the plane by its claim (an
-//! `AllZero` over a plane face's region), so the sense is read through
+//! `AllZero` over its region), so the sense is read through
 //! the nonzero gate ([`geom_brep::parallel_sense`], the read
 //! `ParallelNormal::sense` makes of a curved wall) and has no `Tangent`: a
 //! sense decided zero is a face too short to read it at this ε, and
@@ -26,14 +26,15 @@
 //! The coplanarity gate itself is a claim over the face's region
 //! (`parallel_face::face_alignment`; its refusals' rows are in that
 //! module's docs):
-//! a plane face is in the plane where every point of it is within the
+//! a face of any kind is in the plane where every point of it is within the
 //! band of the plane, an `AllZero` read off its cover, never the book's
-//! raw `EPS²` dot test and never a tilt at the vertex levered out; it is
-//! clear where a point known on it stands past the band. A curved wall's
-//! tangency at the vertex is the sine between the two normals levered at
-//! the face's reach, a type of its own (`TangentAtVertex`) that no
-//! whole-face act takes; at a cone's apex the row is read along a bound
-//! instead (`apex_reading`, `RulingGraze`).
+//! raw `EPS²` dot test and never a tilt at the vertex levered out; a
+//! plane face is clear where a point known on it stands past the band.
+//! The tangency at the vertex of a curved wall not in the plane is the
+//! sine between the two normals levered at the face's reach, a type of
+//! its own (`TangentAtVertex`) that no whole-face act takes; at a cone's
+//! apex the row is read along a bound instead (`apex_reading`,
+//! `RulingGraze`).
 //!
 //! # Rule (b) — in-plane edges, derived (F4)
 //!
@@ -167,8 +168,8 @@ use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Real, Sign};
 
 use super::parallel_face::{
-    COPLANAR, ClearFace, FaceAlignment, ParallelFace, SectorReach, TangentAtVertex, clear_of,
-    face_alignment,
+    COPLANAR, ClearFace, FaceAlignment, FaceClaims, ParallelFace, SectorReach, TangentAtVertex,
+    clear_of, face_alignment,
 };
 use super::{
     KnifeEdge, KnifeEdgeSite, PlaneSide, SectorReading, SplitPlane, SplitReduceError,
@@ -202,7 +203,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     star: &Star<T>,
-    classes: &mut [PlaneSide],
+    (classes, claims): (&mut [PlaneSide], &mut FaceClaims<T>),
     band: Band,
 ) -> Result<Vec<WallReading<T>>, SplitReduceError> {
     let vertex = star.vertex;
@@ -223,7 +224,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
             reading,
         };
         let sliver = |diag| refuse(SectorReading::Escalated(diag));
-        let reach = SectorReach::of(body, star, k, band)?;
+        let reach = SectorReach::of(body, star, k, claims, band)?;
         let extent = reach.above();
         // Distinct K name from the shared sector rungs' `sector_arm`
         // (the shorter-chord arm): this margin is the FACE extent.
@@ -255,7 +256,19 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
         };
         let reach = match reach {
             SectorReach::Tangent(reach) => reach,
-            SectorReach::Apex { apex, region, .. } => {
+            SectorReach::Apex {
+                above,
+                apex,
+                claimed,
+            } => {
+                if let Some(claim) = claimed.in_plane() {
+                    let ruling = star.bounds[k].dir.get();
+                    let parallel =
+                        ParallelFace::at_an_apex(claim.clone(), &apex, ruling, above, plane);
+                    goes_with_its_material(&parallel, classes, k).map_err(sliver)?;
+                    readings.push(WallReading::InPlane);
+                    continue;
+                }
                 let bounds = [&star.bounds[k], star.start(k)];
                 let reading = match apex_reading(plane, &apex, bounds, band).map_err(sliver)? {
                     ApexReading::Grazed(_) if !apex.material_inside() => {
@@ -268,7 +281,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                     // Clear only where a point known on the face stands past
                     // the band besides.
                     ApexReading::Oblique(tilt) => WallReading::Clear(
-                        clear_of(&region, plane, Some(tilt), band)
+                        clear_of(claimed.region(), plane, Some(tilt), band)
                             .map_err(|unclear| sliver(unclear.refusal(tilt, band)))?,
                     ),
                 };
@@ -276,7 +289,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                 continue;
             }
         };
-        // A plane face in the plane, a curved wall tangent to it at the
+        // A face in the plane, a curved wall tangent to it at the
         // vertex, or a face clear of it (`face_alignment`).
         let n_face = reach.normal();
         let alignment = face_alignment(&reach, plane, band).map_err(sliver)?;
@@ -357,13 +370,13 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
     Ok(readings)
 }
 
-/// **A plane face lying in the split plane goes with the material it
-/// bounds** (module docs, rule (a)): both entries of its sector `k` take
+/// **A face lying in the split plane goes with the material it bounds**
+/// (module docs, rule (a)): both entries of its sector `k` take
 /// the side its material lies on, the sense of the face `parallel`
 /// claimed in the plane. It takes that claim, every point of the face
 /// within the band of the plane, since the face survives whole as a wall
-/// of that side; a curved wall's tangency at a vertex is no such claim,
-/// and no [`ParallelFace`].
+/// of that side, whatever its kind; a curved wall's tangency at a vertex
+/// is no such claim, and no [`ParallelFace`].
 fn goes_with_its_material<T: Decide>(
     parallel: &ParallelFace<T>,
     classes: &mut [PlaneSide],
@@ -379,10 +392,10 @@ fn goes_with_its_material<T: Decide>(
 /// Rule (a) at a cone's apex, for the sub-sector between the star's
 /// `bounds`: an edge, or a ruling the star cut the corner at (its halving
 /// or quarters, or an extremal ruling of the plane, `Star::refine`). A
-/// cone is never coplanar with the plane, and the apex has no tangent
-/// plane: the plane grazes the face along a ruling, and every such
-/// ruling is a bound. The sub-sector is grazed where the outward normal
-/// along either bounding ray is parallel to the plane's at that ray's
+/// cone's face in the plane is answered ahead of this, by its claim; the
+/// apex has no tangent plane: the plane grazes the face along a ruling,
+/// and every such ruling is a bound. The sub-sector is grazed where the
+/// outward normal along either bounding ray is parallel to the plane's at that ray's
 /// reach (`split_sector_coplanar`); otherwise both read apart
 /// ([`ApexReading::Oblique`]), and the face is clear only where a point
 /// known on it stands past the band besides (the caller's
@@ -494,8 +507,8 @@ pub(super) enum WallReading<T: Real> {
     /// A face a point known on which stands past the band, on each side
     /// it was read on ([`ClearFace`]).
     Clear(ClearFace<T>),
-    /// A plane face lying in the plane, both of whose sector's entries this
-    /// rule reclassified, so neither reaches rule (b).
+    /// A face of any kind lying in the plane, both of whose sector's entries
+    /// this rule reclassified, so neither reaches rule (b).
     InPlane,
 }
 
@@ -825,9 +838,15 @@ mod tests {
         let band = Band::linear(tol).unwrap();
         let (sides, _) = crate::vertex_sides(&operand, &plane, tol).unwrap();
         let tips = crate::sector_shape::SlitTips::of(&fx.body);
-        let hood =
-            super::super::neighborhood::classify(&fx.body, &plane, &sides, base, &tips, band)
-                .unwrap();
+        let hood = super::super::neighborhood::classify(
+            &fx.body,
+            &plane,
+            &sides,
+            base,
+            (&tips, &mut FaceClaims::new(&plane, band)),
+            band,
+        )
+        .unwrap();
         let n = hood.classes.len();
         let k = hood
             .star
@@ -1089,7 +1108,9 @@ mod tests {
             .iter()
             .position(|s| s.face == face)
             .expect("the face stands at the vertex");
-        let SectorReach::Tangent(reach) = SectorReach::of(body, &star, k, band).unwrap() else {
+        let SectorReach::Tangent(reach) =
+            SectorReach::of(body, &star, k, &mut FaceClaims::new(plane, band), band).unwrap()
+        else {
             panic!("a wall has a tangent plane at the vertex")
         };
         match super::super::parallel_face::wall_alignment(&reach, plane, band).unwrap() {
@@ -1125,11 +1146,12 @@ mod tests {
     fn a_face_extent_decided_zero_panics() {
         let (body, star) = corner_star();
         let band = Band::new(2.0, 4.0).unwrap();
+        let plane = corner_plane((0.0, 0.0, 1.0));
         let _ = apply_rule_a(
             &body,
-            &corner_plane((0.0, 0.0, 1.0)),
+            &plane,
             &star,
-            &mut [PlaneSide::On; 3],
+            (&mut [PlaneSide::On; 3], &mut FaceClaims::new(&plane, band)),
             band,
         );
     }
@@ -1215,11 +1237,12 @@ mod tests {
         let band = Band::new(1.1, 1.3).unwrap();
         for n in DIAGONALS {
             let label = format!("normal {n:?}");
+            let plane = corner_plane(n);
             match apply_rule_a(
                 &body,
-                &corner_plane(n),
+                &plane,
                 &star,
-                &mut [PlaneSide::On; 3],
+                (&mut [PlaneSide::On; 3], &mut FaceClaims::new(&plane, band)),
                 band,
             ) {
                 Err(e) => too_short_to_read((&body, n), &label, &e),

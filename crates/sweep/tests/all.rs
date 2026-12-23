@@ -1666,6 +1666,8 @@ mod the_football_revolves;
 mod a_ball_with_no_room_at_its_rim_refuses_typed;
 #[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
+#[path = "a_face_in_the_split_plane_goes_with_its_material_whatever_its_kind.rs"]
+mod a_face_in_the_split_plane_goes_with_its_material_whatever_its_kind;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]

@@ -1107,7 +1107,9 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         .filter(|e| e.is_edge)
         .map(|e| (e.he, e.class))
         .collect();
-    // A cone face at its apex is never coplanar with a plane: its
+    // A cone face at its apex is never read coplanar with a plane here
+    // (a split reads one that lies in its plane to the band, by a claim
+    // over the face's points, which the Boolean does not ask): its
     // directions there are rulings off every plane through the apex but
     // two, and the walk subdivided it where the plane's side turns, so
     // no sub-sector there has both bounds in the plane.
