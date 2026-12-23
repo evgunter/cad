@@ -1471,3 +1471,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 23:33Z PR 10258 merged to main (review rows for PRs 10028 and 10135; lint green, data only).
 
 2026-12-23 23:34Z **Two cylinder walls at a vertex:** the half rod is built (`embedgate/two-shared-sides` ce5ee4e640), both unions `Embedded` at three ε, no split count up over 91 asks; draft PR after sweep and the slow rows (M, one review). Ellipse rims written, uncompiled. The tangent site starts now on 10100's head.
+
+2026-12-23 23:37Z **The slab across a touch line (two landing reds):** the union never records where the line ends, because `Incidence::of` pairs a section's arc with a chord that has the same two ends. The row is HELDRECORDS' (twins read by point key, P2, to P1); EMBEDGATE's meetings lane builds it: twins from the op's copy records, **M, one review**, into main, diagnosis first, ahead of the notch trace.
