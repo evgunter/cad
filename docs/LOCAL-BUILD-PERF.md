@@ -226,7 +226,16 @@ tell the two apart over its box's noise; this pair ran alone on an idle
 
 The nextest calls also take `--tests`, so cargo stops linking the examples
 nextest never runs. Together, a cold build of the gate's topo scope goes from
-550 s to 497 s. Local builds keep line tables (`.cargo/config.toml`), because
+550 s to 497 s.
+
+The pin crates that held a gate scope to the `--workspace` feature set
+(`gate-features`, `gate-features-app`) are gone, since every member's own
+build has that set now. `cargo test --doc` compiled everything they pinned, so
+a geom-brep PR built topo, sweep and profile for its doc-tests alone: 136 to
+201 s of that step over 10 hosted runs, against 169 to 245 s for its whole
+test build. A topo PR spent 28 to 47 s there, on sweep.
+
+Local builds keep line tables (`.cargo/config.toml`), because
 a local failure can be read by its backtrace.
 
 ## 4. Operational traps found along the way

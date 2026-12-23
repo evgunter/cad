@@ -511,9 +511,6 @@ jobs:
             scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $CARRIED > "$RUNNER_TEMP/new-tests.txt"
           fi
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
-      # A resolve, no compile (crates/gate-features/Cargo.toml).
-      - name: the scope resolves every member with the --workspace features
-        run: python3 scripts/check-gate-features.py ${{ matrix.scope }}
       # `--tests` on every nextest call: without it cargo also links each
       # package's examples, which nextest never runs. Clippy checks them on the
       # PR (--all-targets), and the nightly's archive links them.
@@ -624,7 +621,7 @@ jobs:
   # diff's added lines spell it or the diff edits the file it lives in
   # (scripts/slow_set.py, `selected`), in a seed; the nightly runs the whole
   # set. The filter names the tests (SLOW_EXPR), the packages owning them
-  # with the pin crates (SLOW_SCOPE) and the test targets holding them
+  # (SLOW_SCOPE) and the test targets holding them
   # (SLOW_TARGETS): this job builds those targets alone, no example, no
   # other test binary and no doc-test (scripts/ci-filter.py, `slow_shard`).
   # The test job checks that every slow-set name exists.
@@ -667,8 +664,6 @@ jobs:
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
-      - name: the scope resolves every member with the --workspace features
-        run: python3 scripts/check-gate-features.py ${{ needs.filter.outputs.slow_scope }}
       # Four big test crates compiling at once peak past the runner's 16 GB and its 3 GB swap, and the runner is killed (exit 143): runs 50173121924 (killed) and 50176681920 (built with this swap).
       - name: a 16 GB swap file (several big test crates may compile at once)
         run: |
