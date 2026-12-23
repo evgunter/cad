@@ -1260,3 +1260,6 @@ fn no_sampled_point_of_a_placed_set_lies_across_the_trim() {
         );
     }
 }
+
+#[path = "surface_second_probe.rs"]
+mod second_probe_rows;

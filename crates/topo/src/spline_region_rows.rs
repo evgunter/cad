@@ -65,7 +65,7 @@ pub(crate) fn sheet(chart: &NurbsSurface<f64>, uv: &[(f64, f64)]) -> (Body<f64>,
 /// [`sheet`] with holes, the chart polygons `rings`, each planted through
 /// a strut from the outer polygon's third corner to the ring's first and
 /// killed (`kemr`), then closed round with its own sides (`mef`).
-fn holed_sheet(
+pub(crate) fn holed_sheet(
     chart: &NurbsSurface<f64>,
     uv: &[(f64, f64)],
     rings: &[&[(f64, f64)]],

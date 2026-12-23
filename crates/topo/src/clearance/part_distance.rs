@@ -1559,6 +1559,17 @@ pub(crate) enum HeadStop {
 /// shorter the rest's first pieces.
 const SHARE: f64 = 0.125;
 
+#[cfg(test)]
+fn mutant(k: u32) -> bool {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("HBG_MUTANT").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) == k
+}
+#[cfg(not(test))]
+fn mutant(_: u32) -> bool {
+    false
+}
+
+
 /// **Where a head may end as at its leave, in distances from the face**: from
 /// `least`, the level less [`SHARE`] of the slack, to `level`. Every end but
 /// the edge's own is held to it at one place ([`head_to`]). A guess aims at
@@ -1580,7 +1591,7 @@ struct Window {
 impl Window {
     fn of(band: Band) -> Self {
         let (top, level) = (band.escalate(), head_level(band));
-        let give = SHARE * (level - top);
+        let give = if mutant(16) { 0.9 } else if mutant(24) { 1.0 } else { SHARE } * (level - top);
         Self {
             top,
             least: level - give,
@@ -1605,7 +1616,7 @@ impl Window {
     fn ended(self, off: f64, by: RunStop) -> HeadStop {
         if off >= self.least {
             HeadStop::Leave
-        } else if off >= self.top {
+        } else if off >= self.top && !mutant(15) {
             HeadStop::Past(by)
         } else {
             HeadStop::Inside(by)
@@ -1701,7 +1712,8 @@ pub(super) fn within_band_from(
 ) -> Within {
     let mut feet = Feet::on(carrier, w.surface, head_level(band));
     let way = Way::along(span, from_end);
-    let guess = leave(feet.rate_at(way.from), way, Window::of(band), |t| {
+    let asked = if mutant(9) { way.back() } else { way };
+    let guess = leave(feet.rate_at(asked.from), asked, Window::of(band), |t| {
         feet.apart(boundary, t)
     });
     head_to(guess, &mut feet, way, (w, boundary), region, band)
@@ -1748,6 +1760,7 @@ fn head_to(
         }
     }
     stack.reverse();
+    let planned: Vec<Way> = stack.clone();
     let ran_off = ran_off.then_some(from);
     let mut reached = way.from;
     let mut cuts = 0u32;
@@ -1759,13 +1772,21 @@ fn head_to(
                     stop: None,
                 };
             }
-            let off = if ran_off == Some(reached) {
-                feet.off_trim(face.1, reached, 2.0 * window.level)
+            let off = if ran_off == Some(reached) && !mutant(12) {
+                let trim = feet.off_trim(face.1, reached, 2.0 * window.level);
+                // Mutant 40 is a candidate repair: a foot decided in the face is the face's.
+                match feet.off_face(face, region, reached) {
+                    [low, high] if mutant(40) && low == high => low,
+                    _ => trim,
+                }
             } else {
                 let [off, _] = feet.off_face(face, region, reached);
                 off
             };
-            if off >= window.least {
+            if mutant(23) {
+                return Within { reached, stop: Some(window.ended(off, RunStop::Floor)) };
+            }
+            if off >= window.least || mutant(3) || mutant(5) || (mutant(30) && off >= window.top) {
                 return Within {
                     reached,
                     stop: Some(HeadStop::Leave),
@@ -1779,11 +1800,21 @@ fn head_to(
         };
         #[cfg(test)]
         probe::head_piece();
-        if piece_within(feet, piece, face.0, face.1, region) {
+        if (mutant(1) && planned.contains(&piece))
+            || piece_within(feet, piece, face.0, face.1, region)
+        {
             reached = piece.to;
             continue;
         }
-        if gives_up(feet, face, region, reached, feet.length_of(piece), window) {
+        if mutant(2) {
+            break RunStop::Floor;
+        }
+        let length = if mutant(27) {
+            feet.rate_at(piece.from) * piece.long()
+        } else {
+            feet.length_of(piece)
+        };
+        if gives_up(feet, face, region, reached, length, window) {
             break RunStop::Floor;
         }
         if cuts >= RUN_CUTS {
@@ -1827,16 +1858,17 @@ fn course(
 ) -> (Vec<f64>, bool) {
     let (goal, boundary) = (way.to, face.1);
     let speed = feet.rate_at(way.from);
-    let vertices = leave(speed, way, window, |t| feet.off_vertices(boundary, t));
+    let vertices = leave(speed, way, window, |t| feet.off_vertices(boundary, t)).filter(|_| !mutant(17));
     let mut ends =
-        |feet: &mut Feet<'_>, t: f64| t == goal || window.holds(feet.off_face(face, region, t)[0]);
+        |feet: &mut Feet<'_>, t: f64| t == goal || !mutant(21) && window.holds(feet.off_face(face, region, t)[0]);
     let mut places: Vec<f64> = vertices.into_iter().collect();
     if vertices.is_some_and(|t| ends(feet, t)) {
         return (places, false);
     }
     let trim = leave(speed, way, window, |t| {
         feet.off_trim(boundary, t, 2.0 * window.level)
-    });
+    })
+    .filter(|_| !mutant(18));
     places.extend(trim);
     if trim.is_some_and(|t| ends(feet, t)) {
         return (places, false);
@@ -1849,7 +1881,7 @@ fn course(
         to: goal,
     };
     let off = at_goal == CellRegion::Outside;
-    let over = if at_goal == CellRegion::Inside {
+    let over = if at_goal == CellRegion::Inside || mutant(11) {
         None
     } else {
         run_off(feet, past_trim, off, face, region, window)
@@ -1890,14 +1922,20 @@ fn run_off(
         if past <= window.high {
             break;
         }
-        t = feet.no_longer(Way { from: t, ..back }, past - window.aim())?;
+        t = if mutant(4) || mutant(5) || mutant(13) {
+            let w = Way { from: t, ..back };
+            let to = w.at((past - window.aim()) / feet.rate_at(t));
+            Some(to).filter(|&to| w.passes(to) && to != w.to)?
+        } else {
+            feet.no_longer(Way { from: t, ..back }, past - window.aim())?
+        };
     }
     let stands = if off {
         feet.off_trim(boundary, t, 2.0 * window.level)
     } else {
         feet.off_face(face, region, t)[0]
     };
-    if !window.holds(stands) {
+    if !window.holds(stands) && !mutant(4) && !mutant(5) {
         return None;
     }
     // Back over the trim, to where it lets go on the face's side.
@@ -1923,7 +1961,16 @@ fn gives_up(
     if length > window.give {
         return false;
     }
-    let bars = [window.top, window.least];
+    if mutant(6) {
+        return true;
+    }
+    let bars = if mutant(7) {
+        [window.least; 2]
+    } else if mutant(8) {
+        [window.top; 2]
+    } else {
+        [window.top, window.least]
+    };
     feet.off_face(face, region, reached)
         .into_iter()
         .all(|off| bars.iter().all(|&bar| off >= bar || off + length < bar))
@@ -2155,6 +2202,9 @@ impl<'a> Feet<'a> {
     fn guessed(&mut self, t: f64) -> Option<Foot> {
         let foot = self.search(t, self.last.as_slice());
         self.last = foot.map(|f| f.at).or(self.last);
+        if mutant(14) {
+            self.seen.entry(t.to_bits()).or_insert(foot);
+        }
         foot
     }
 
@@ -2168,7 +2218,7 @@ impl<'a> Feet<'a> {
         // Well under the level the foot says enough. Near it the trim is
         // read too: a spline's foot held to the end of its domain is not
         // the nearest point there, and reads long.
-        if off <= 0.5 * self.level {
+        if off <= 0.5 * self.level || mutant(19) {
             off
         } else {
             off.min(self.off_trim(boundary, t, 2.0 * self.level))
@@ -2190,9 +2240,14 @@ impl<'a> Feet<'a> {
         let Some(foot) = self.guessed(t).filter(|foot| foot.off < trim) else {
             return [trim; 2];
         };
+        if mutant(25) {
+            return [foot.off; 2];
+        }
         match region.side(w, foot.at) {
+            CellRegion::Outside if mutant(10) => [foot.off; 2],
             CellRegion::Outside => [trim; 2],
             CellRegion::Inside => [foot.off; 2],
+            CellRegion::Undecided if mutant(28) => [trim; 2],
             CellRegion::Undecided => [foot.off, trim],
         }
     }
@@ -2252,7 +2307,7 @@ impl<'a> Feet<'a> {
         let held = spline_domain(self.surface).map(|[us, vs]| {
             let end = |x: f64, other: f64, (lo, hi): (f64, f64)| {
                 let end = if other - lo <= hi - other { lo } else { hi };
-                ((x - other).abs() >= 0.5 * (hi - lo)).then_some(end)
+                ((x - other).abs() >= 0.5 * (hi - lo) && !mutant(20)).then_some(end)
             };
             let ((u, v), (ou, ov)) = (foot.at, other.at);
             [
@@ -3634,6 +3689,10 @@ pub(super) fn ask(
     }
     None
 }
+
+#[cfg(test)]
+#[path = "second_probe.rs"]
+pub(crate) mod second_probe;
 
 #[cfg(test)]
 #[path = "head_end_rows.rs"]
