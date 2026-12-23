@@ -7,6 +7,18 @@ priority: P3
 opened: 2026-12-07
 ---
 
+**2026-12-23, `embed/rest-feet-run`:** `by_placement` is gone. The same
+term is now `cell_region::one_disc_radius`, read by `cuts_in_one_piece` for
+every set the feet run clears (`part_distance::by_feet`). The mutant that
+takes every carrier as cut in one piece is red on the cone alone
+(`feet_rows::parts_beside_a_cone_and_across_a_pole_are_placed`, a line
+between the two nappes, cleared wrongly). On a ring torus it still survives,
+the two-unit trim below included, for the run now cuts a piece until its
+own set clears. The torus fixture is still owed, or the argument that none
+exists: a line from one wall of the tube to the other has a middle as far
+from the carrier as the tube's radius, and a trim that parts the two walls
+runs no farther than that from the line.
+
 **Re-measured 2026-12-14 on `embed/near-run` after its fix pass** (gate profile, ε 1e-9): the mutant that reads the reach as infinite survives every unit row, `each_run_of_a_part_is_placed_on_its_own` included. That row calls `by_placement` directly (no floor is read before it), with the trim half a unit off: a quarter of the torus's reach (0.075) and the trim's 0.5 both keep the line's two runs apart, so the mutant's `L` of 0.5 reads them as the row expects. The red a reviewer saw there at `1c3d2264e3` came from elsewhere: `past_the_band(∞)` read false then, and the mutant's infinite quarter-reach returned `None` before placement ran.
 
 **2026-12-15, the row it owes (fix pass 2):** the same row now reads the trim two units off as well, where the mutant's ball holds the whole line as one run, placed once at its start off the face.
