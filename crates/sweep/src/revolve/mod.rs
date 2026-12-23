@@ -838,7 +838,7 @@ pub enum RevolveError {
     SmoothJoinRefuted {
         /// The edge whose stations disagree.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree ([`geom_brep::MixedStations`]).
         mixed: geom_brep::MixedStations,
     },
     /// A station INSIDE a run of walls (two segments one carrier
@@ -1177,7 +1177,7 @@ impl RevolveError {
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
                 "along the join {edge}, {mixed}. {}",
-                geom_core::MOVE_RECOURSE
+                mixed.ending(geom_core::MOVE_RECOURSE, geom_core::KERNEL_DEFECT_ENDING)
             ),
             Self::PinnedRunStation {
                 loop_index,

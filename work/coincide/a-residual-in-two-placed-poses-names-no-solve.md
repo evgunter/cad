@@ -1,82 +1,51 @@
 ---
 id: a-residual-in-two-placed-poses-names-no-solve
 kind: issue
-title: The coincidence door's recourse for a residual in two placed poses: a solved pose is no opaque atom since stage 3, so which residual is 'two placed poses' is open
+title: A coincidence finding names an edit only once it is checked, and a mate first between two placed copies
 status: open
 opened: 2026-12-21
 priority: P1
 cost: M
-design: true
+branch: coincide/a-named-edit-is-checked
 ---
 
+Decided by Ev on PR 9858 (2026-12-23): `docs/DESIGN.md`
+`[intent.checked]`, "A finding names a particular edit only where the
+document with that edit made would establish what the finding says is
+missing, which is checked before the edit is named", and
+`[placement]`'s rule for when a relation is a mate and when it is built
+from a shared variable or claimed.
 
-Split from `the-door-names-its-residual` (closed with its two-variable
-half). Ratified ground: the "recourse (Q3)" paragraph of
-`carriers-compare-in-canonical-form` (Ev, PR 4322, fork log row 93):
-"a residual in two placed poses recourses 'place one relative to the
-other'". The stage 4 spec added "Until H that names the two
-placements" (`docs/INTENT-STAGE4-SPEC.md` §4, "Recourse (Q3)"), and
-the paragraph's own sentence beside it: "Until stage 3, a solved pose
-is one opaque symbol per solve". The parent row asked for "a way to
-tell which opaque atoms came from which solve (one per solve until
-stage 3)".
+## What is wrong today
 
-## Why it cannot be built as written
-
-Stage 3 is built. The replay folds each bundle at `Sym` like any other
-operation (`coincide.rs` module docs, "A row at rest the first rung
-leaves"), and a solve records its expression: `Sym<T>`'s
-`SolveScalar` takes the tier's own `atan2`
-(`crates/editor-core/src/eval/mod.rs`, `impl SolveScalar for
-geom_core::Sym<T>`). A solved pose is a function of the bundle's
-coordinate values (slides, spins) and of the geometry its mates read,
-with `atan2`, `sqrt` and quotient atoms in it, and no atom marks a
-solve. So "a residual in two placed poses" names no shape the form
-shows, and which residual it is is a choice the ratified text leaves
-open.
-
-Evidence, from the two-variable half's probe (2026-12-21) on
-`blocks_on_one_floor` (`crates/editor-core/tests/corpus/blocks_on_one_floor.rs`),
-two cubes each rested on one floor: the union's tops read
-`|h₀ − h₁|` (the two heights; that half names it), while its side
-pairs (the other two `SameOriented PlaneLadder` rows) and the abutting
-`SameOpposite` pair read a `max` of `abs` atoms over a polynomial in a
-dozen symbols divided by a `sqrt` atom: the rests' slides, the floor's
-and the cubes' profile coordinates, multiplied by the turn the rests
-solve.
-
-## Options
-
-- **A.** A residual whose symbols include the coordinate values of two
-  placements' bundles, and none but those and constants, names the two
-  placements: "place one relative to the other", read as a mate between
-  the two copies. Needs a map from a symbol to the bundle coordinate it
-  is (a `VarId` the placement's `Place` reads), and a rule for which
-  copy is placed.
-- **B.** Read the row's cells, not the form: an unproven row between
-  two cells read through two different placements' copies (each cell's
-  `Construction::maps` holds a `Map::World` of its own) names the mate
-  that would state the pair, as the axis reading already does for two
-  axes (`checks.rs`, `Component::Axis`: "Edit, for the axis: mate X's
-  axis onto Y"), extended to a plane pair (a rest or a flush mate of
-  one copy's face onto the other's). Its cost: reading the cells, not
-  the form, it fires wherever two placed copies meet, whatever their
-  residual says. `blocks_on_one_floor`'s tops are two such cells (two
-  rests), and their residual is `|h₀ − h₁|`, two heights, which no
-  mate between the copies makes one: `OneVariable` is the right
-  recourse there, and B would have to yield to it or name the wrong
-  edit.
-- **C.** Retire the clause as superseded by stage 3: the door reads
-  what the mates state (`[placement.placement]`), and a placed pair
-  with no statement is one the user states by a mate, which the axis
-  edit already names where it can; any other placed residual recourses
+- `checks.rs`, `axes_words` (`Component::Axis`), names "mate this
+  copy's axis onto that one" without asking whether the copy's bundle
+  can take an axis mate. By reading, not run: a collar already resting
+  on a face by a plane mate is sent to an edit the editor refuses
+  `Overconstrained`.
+- An unproven coincidence between two placed copies names no mate, only
   one construction or the assertion.
+- A row at rest never reaches `one_variable` in `replay::prove_row`, so
+  the shared-variable edit is not offered there.
 
-A and B each also decide what "two placed poses" means (A: by the
-symbols the form holds, B: by the maps the cells were read through),
-which the ratified paragraph does not say, and C decides that it means
-nothing to build. So the whole question, not only C, goes to the
-designer pair and then Ev. B is the narrowest build and has a precedent
-on the door's own ground, at the cost above; A reads the residual the
-recourse is about, at the cost of a symbol-to-coordinate map; C changes
-what the ratified paragraph decides.
+## What to build
+
+- The edit is data on `coincide::Recourse`, the axis edit moved into it.
+- Between two placed copies the candidates are tried in order: a mate,
+  then one shared variable where the gap is the difference of two
+  variables. Where none passes, the finding says what it says today.
+- A mate passes where the placement can still carry it: in place of
+  typed values, or of a mate it implies, fixing no freedom twice. The
+  evidence is the bundles and the cells, read by the editor's own
+  admission rule (`mate::solve::admits`), never the residual and never
+  a second copy of that rule.
+- The mates that exist now are the plane and the axis ones, for a copy
+  placed by values alone. The rest is
+  `a-finding-names-no-flag-or-pivot-mate-between-placed-copies`.
+
+`blocks_on_one_floor` (`crates/editor-core/tests/corpus/blocks_on_one_floor.rs`)
+is the case to pin: its two tops, each fixed by its rest, name one
+variable for both heights and no mate; its side walls keep today's words.
+
+A stage 3 solve is an ordinary expression, so no residual shows that it
+came from two poses. That is why the residual is not the evidence.

@@ -115,8 +115,9 @@ pub enum WedgeVerdict {
     /// Tangent with the outward normals opposed and the jets osculating
     /// at a station: conformal contact along the locus.
     Lamina,
-    /// Neighbouring stations disagree about the class, the sign, the
-    /// pairing or the end.
+    /// Readings of the edge disagree: neighbouring stations about the
+    /// class, the sign, the pairing or the end, or the stations and the
+    /// contact reader about the class.
     Mixed(MixedStations),
     /// A decision at a station escalated.
     InBand(WedgeEscalation),
@@ -185,25 +186,24 @@ pub(crate) enum ContactRefusal {
     /// decides nothing.
     Wedge(WedgeRefusal),
     /// The reader decided the class the stations did not: a crossing of
-    /// either sign where they read a tangency, a touch where they read a
-    /// crease.
-    Contrary,
+    /// either sign where they read a tangency (`crossing`), a touch where
+    /// they read a crease.
+    Contrary {
+        /// The reader decided a crossing.
+        crossing: bool,
+    },
 }
 
 impl ContactRefusal {
-    /// The refusal as the wedge reads it. A contrary class is a
-    /// disagreement: the reader and the stations each decide a class, and
-    /// not the same one. The stations' fold has no class for that, so it
-    /// is relayed at [`WedgeRung::Span`] under [`WEDGE_CONTACT_STATIONS`],
-    /// the name a reader of the escalation tells the disagreement by: no
-    /// class is carried, and the edge is not one that nothing reads.
-    pub(crate) fn wedge(self, band: Band) -> WedgeRefusal {
+    /// The refusal as the wedge reads it. A contrary class is a decided
+    /// disagreement, the reader's class against the stations', so it is
+    /// [`MixedStations::Contrary`], not an edge nothing reads.
+    pub(crate) fn wedge(self) -> WedgeRefusal {
         match self {
             Self::Wedge(refusal) => refusal,
-            Self::Contrary => WedgeRefusal::InBand(WedgeEscalation::at(
-                WedgeRung::Span,
-                crate::dihedral_side::unread(WEDGE_CONTACT_STATIONS, band),
-            )),
+            Self::Contrary { crossing } => {
+                WedgeRefusal::Mixed(MixedStations::Contrary { crossing })
+            }
         }
     }
 }
@@ -790,17 +790,14 @@ impl<T: Decide> WedgeWalk<'_, T> {
         };
         match self
             .contact_class(tangency, stations, reach, band)
-            .map_err(|refusal| refusal.wedge(band))
+            .map_err(ContactRefusal::wedge)
         {
             Ok(None) => verdict,
             Ok(Some(raw)) => match verdict {
                 WedgeVerdict::Crease { convexity, .. } if convexity == self.convexity_of(raw) => {
                     verdict
                 }
-                _ => WedgeVerdict::InBand(WedgeEscalation::at(
-                    WedgeRung::Span,
-                    crate::dihedral_side::unread(WEDGE_CONTACT_STATIONS, band),
-                )),
+                _ => WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true }),
             },
             Err(WedgeRefusal::Mixed(mixed)) => WedgeVerdict::Mixed(mixed),
             Err(WedgeRefusal::InBand(cause)) => WedgeVerdict::InBand(cause),
@@ -859,7 +856,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         let read_arm = || self.crossing_arm(reach);
         let arms = crate::contact::ContactArms {
             crossing: crate::contact::LazyArm::new(&cell, &read_arm),
-            touching: self.touching_reach(reach),
+            touching: reach,
         };
         let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_carrier);
         let read = crate::contact::contact_over(
@@ -890,54 +887,38 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 crate::contact::CONTACT_CROSSING,
                 band,
             ))),
-            Some(Ok(Contact::Touching | Contact::Crossing(_))) => Err(ContactRefusal::Contrary),
+            Some(Ok(Contact::Touching | Contact::Crossing(_))) => {
+                Err(ContactRefusal::Contrary { crossing: tangency })
+            }
         }
     }
 
-    /// **The arm a crossing is decided over**
-    /// ([`crate::contact::ContactArms`]): the least of the reach's bound
-    /// from below and each face's curvature arm bounded from below over
-    /// the walk's span, an analytic face's from its kind
-    /// ([`crate::curvature_arm::arms_along`]), a spline face's through
-    /// the walk's arm reader ([`crate::curvature_arm::chart_arm_over`]).
-    /// `None` where a face's is not read.
+    /// **The caller's arm a crossing is decided over**
+    /// ([`crate::contact::ContactArms`]): the reach's bound from below,
+    /// folded with each spline face's curvature arm bounded from below
+    /// over the walk's span through the walk's arm reader
+    /// ([`crate::curvature_arm::chart_arm_over`]). An analytic face's arm
+    /// the reader folds over each piece of its cover itself. `None` where
+    /// a spline face's is not read.
     fn crossing_arm(&self, reach: crate::ReachBounds<'_, T>) -> Option<geom_core::Lever<T>> {
         let points = reach.below();
         [self.plus.surface, self.minus.surface]
             .into_iter()
-            .try_fold(points, |arm, surface| {
-                let below = match crate::curvature_arm::arms_along(surface, self.carrier, self.span)
-                {
-                    Some((below, _)) => Some(below),
-                    None => {
-                        surface
-                            .spline_chart()
-                            .zip(self.arm_reader)
-                            .and_then(|(chart, read)| {
-                                crate::curvature_arm::chart_arm_over(
-                                    read,
-                                    chart,
-                                    self.carrier,
-                                    self.span,
-                                    points,
-                                )
-                            })
-                    }
-                };
-                below.map(|below| arm.min(below))
+            .try_fold(points, |arm, surface| match surface.spline_chart() {
+                None => Some(arm),
+                Some(chart) => self
+                    .arm_reader
+                    .and_then(|read| {
+                        crate::curvature_arm::chart_arm_over(
+                            read,
+                            chart,
+                            self.carrier,
+                            self.span,
+                            points,
+                        )
+                    })
+                    .map(|below| arm.min(below)),
             })
-    }
-
-    /// The reach a touch is decided over ([`crate::contact::ContactArms`]):
-    /// `reach` folded with each face's arm bound from above over the edge,
-    /// where it has one.
-    fn touching_reach<'r>(&self, reach: crate::ReachBounds<'r, T>) -> crate::ReachBounds<'r, T> {
-        [self.plus.surface, self.minus.surface]
-            .into_iter()
-            .filter_map(|surface| {
-                crate::curvature_arm::arms_along(surface, self.carrier, self.span).map(|(_, hi)| hi)
-            })
-            .fold(reach, crate::ReachBounds::folded)
     }
 
     /// **Whether the faces' normals carry a crease's sign across every
@@ -1113,13 +1094,6 @@ impl<T: Decide> WedgeWalk<'_, T> {
         )
     }
 }
-
-/// K name: whether the class the contact reader decides over an edge is
-/// the one its stations read ([`ContactRefusal::wedge`]): a crossing of
-/// the stations' convexity, or a touch where they read a tangency. It is
-/// minted only where the two disagree, each decided, so an escalation
-/// under it names a disagreement, never a class unread.
-pub const WEDGE_CONTACT_STATIONS: &str = "wedge_contact_stations";
 
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.
 const SPAN_HALVINGS: u8 = 6;
@@ -3090,55 +3064,6 @@ mod tests {
         );
     }
 
-    /// The cone of half-angle `alpha` with its apex at the origin, about
-    /// the z axis, and the plane through its apex that holds its ruling
-    /// `(sin α, 0, cos α)` turned by `theta` about it.
-    fn cone_and_turned_plane(alpha: f64, theta: f64) -> (Surface<f64>, Surface<f64>) {
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(alpha),
-        };
-        let (sa, ca) = alpha.sin_cos();
-        let (st, ct) = theta.sin_cos();
-        let plane = Surface::Plane {
-            frame: geom::Frame::new(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::new(ca * ct, st, -sa * ct),
-                Vec3::new(sa, 0.0, ca),
-            ),
-        };
-        (cone, plane)
-    }
-
-    /// **A cone along a ruling levers no arm of its own** (C7). A plane
-    /// through a cone's apex, turned off its tangent plane by `θ` about a
-    /// ruling, crosses it along the ruling with the sine `sin θ`
-    /// everywhere, the cone's normal one vector along it as the plane's
-    /// is. Its parallel radius, which falls to zero at the apex, bounds no
-    /// arm of the dihedral there: the crossing is decided at the reach,
-    /// over an edge that reaches the apex as over one that stops short.
-    #[test]
-    fn a_ruling_crossing_is_decided_whatever_the_cones_parallel() {
-        let alpha = 0.5_f64;
-        let ruling = Vec3::new(alpha.sin(), 0.0, alpha.cos());
-        let edge = geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), geom::stated_direction(ruling));
-        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        let theta = (2.0 * band().escalate()).asin();
-        for span in [(1e-3, 1.0), (0.0, 1.0)] {
-            let (cone, plane) = cone_and_turned_plane(alpha, theta);
-            let read = crate::dihedral::pair_contact_class(
-                &cone,
-                &plane,
-                &edge,
-                span,
-                false,
-                reach,
-                band(),
-            );
-            assert!(matches!(read, Ok(Some(_))), "{span:?}: {read:?}");
-        }
-    }
-
     /// A bound from above read on first ask.
     struct Far(geom_core::Lever<f64>);
 
@@ -3255,5 +3180,250 @@ mod tests {
             band(),
         );
         assert!(matches!(class, Ok(Some(_))), "{class:?}");
+    }
+}
+
+/// **A cone's ruling is read at D1's arm, piece by piece** (C7: the
+/// tangency band is the same angle at a point and over a stretch). The
+/// cone has half-angle 0.5 and its apex at the origin; a plane through
+/// the apex is turned by `θ` about the ruling `(sin α, 0, cos α)`, at
+/// reach 1 in the witness band. D1 meters `sin θ · r(t)`, `r` the
+/// parallel radius, `0.479·t` along the ruling; the reader decides the
+/// same margin over each piece of its cover. The angles are review
+/// delta2's at `ε = 1e-9`, scaled with the run's ε ([`tilt`]).
+#[cfg(test)]
+mod cone_ruling_rows {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use geom::Surface;
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Point3, Vec3};
+
+    const ALPHA: f64 = 0.5;
+
+    fn band() -> Band {
+        Band::linear(geom_core::Tol::witness()).unwrap()
+    }
+
+    /// The angle whose sine is `sine` at `ε = 1e-9`, scaled with the run's
+    /// ε, so every margin keeps its place against the band.
+    fn tilt(sine: f64) -> f64 {
+        (sine * band().zero() / 1e-9).asin()
+    }
+
+    fn reach() -> crate::ReachBounds<'static, f64> {
+        crate::ReachBounds::exact(fixture_lever(1.0))
+    }
+
+    fn cone() -> Surface<f64> {
+        Surface::Cone {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(ALPHA),
+        }
+    }
+
+    /// The cone's ruling in the `xz` plane, from its apex.
+    fn ruling() -> geom::Curve3<f64> {
+        let (s, c) = ALPHA.sin_cos();
+        geom::Curve3::line(
+            Point3::new(0.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::new(s, 0.0, c)),
+        )
+    }
+
+    /// The plane tangent to the cone along the ruling, turned by `theta`
+    /// about it.
+    fn plane(theta: f64) -> Surface<f64> {
+        let (sa, ca) = ALPHA.sin_cos();
+        let (st, ct) = theta.sin_cos();
+        Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(ca * ct, st, -sa * ct),
+                Vec3::new(sa, 0.0, ca),
+            ),
+        }
+    }
+
+    /// What D1 reads at each of `ts`: `S` smooth, `T` a corner, `E` an
+    /// escalation.
+    fn d1(s1: &Surface<f64>, s2: &Surface<f64>, carrier: &geom::Curve3<f64>, ts: &[f64]) -> String {
+        ts.iter()
+            .map(|&t| {
+                match crate::dihedral::classify_dihedral(s1, s2, carrier.eval(t), reach(), band()) {
+                    Ok(crate::Dihedral::Tangent(_)) => 'S',
+                    Ok(crate::Dihedral::Corner(_)) => 'T',
+                    Err(_) => 'E',
+                }
+            })
+            .collect()
+    }
+
+    /// The reader's class over `span`, read as a touch, then as a crease.
+    fn reader(
+        s1: &Surface<f64>,
+        s2: &Surface<f64>,
+        carrier: &geom::Curve3<f64>,
+        span: (f64, f64),
+    ) -> [Result<Option<NonzeroSign>, ContactRefusal>; 2] {
+        [true, false].map(|tangency| {
+            crate::dihedral::pair_contact_class(s1, s2, carrier, span, tangency, reach(), band())
+        })
+    }
+
+    fn must_carry(
+        s1: &Surface<f64>,
+        s2: &Surface<f64>,
+        carrier: &geom::Curve3<f64>,
+        (t0, t1): (f64, f64),
+    ) -> crate::MustCarryVerdict {
+        crate::dihedral::must_carry_over_edge(s1, s2, carrier, t0, t1, reach(), band())
+    }
+
+    /// **P1, P2: a ruling D1 reads tangent at every point reads a touch.**
+    /// Over `(1e-4, 1e-3)` the margin is at most `sin θ · 4.8e-4`, within
+    /// ε at `θ = 1e-7` and `3.3e-7` (`0.05ε` and `0.16ε`): D1 reads
+    /// smooth at every station, and so must the reader. Red where the
+    /// ruling is levered at the reach (a crossing, the touch read
+    /// contrary), and where must-carry refuses the edge at its span.
+    #[test]
+    fn a_ruling_near_the_apex_within_the_band_reads_a_touch() {
+        let (cone, carrier) = (cone(), ruling());
+        let span = (1e-4, 1e-3);
+        for theta in [tilt(1e-7), tilt(3.3e-7)] {
+            let plane = plane(theta);
+            let stations = d1(&cone, &plane, &carrier, &[1e-4, 5.5e-4, 1e-3]);
+            assert_eq!(stations, "SSS", "D1 at θ = {theta}");
+            let [touch, crease] = reader(&cone, &plane, &carrier, span);
+            assert!(
+                matches!(touch, Ok(None)),
+                "the touch at θ = {theta}: {touch:?}"
+            );
+            assert!(
+                matches!(crease, Err(ContactRefusal::Contrary { crossing: false })),
+                "a crease read is refuted at θ = {theta}: {crease:?}"
+            );
+            let verdict = must_carry(&cone, &plane, &carrier, span);
+            assert!(
+                matches!(
+                    verdict,
+                    crate::MustCarryVerdict::UnderDetermined
+                        | crate::MustCarryVerdict::JetDeterminate
+                ),
+                "must-carry at θ = {theta}: {verdict:?}"
+            );
+        }
+    }
+
+    /// **P3: a ruling whose margin leaves the band along it is no one
+    /// class.** At `θ = 3.3e-7` over `(1e-3, 1)` the margin is within ε
+    /// below `t ≈ 6e-3` and past the escalation band above `t ≈ 0.06`:
+    /// D1 reads smooth at the start and a corner at the end. The reader
+    /// finds the contact turning, or leaves it unread; it never carries
+    /// one crease over the whole edge. Red where the ruling is levered at
+    /// the reach, and where the end at `1e-3`, which is not the apex, is
+    /// read one order down.
+    #[test]
+    fn a_ruling_whose_margin_leaves_the_band_is_no_one_class() {
+        let (cone, carrier, plane) = (cone(), ruling(), plane(tilt(3.3e-7)));
+        let span = (1e-3, 1.0);
+        let stations = d1(&cone, &plane, &carrier, &[1e-3, 3e-3, 0.5, 1.0]);
+        assert_eq!(stations, "SSTT", "D1 along the ruling");
+        let [_, crease] = reader(&cone, &plane, &carrier, span);
+        assert!(
+            matches!(
+                crease,
+                Err(ContactRefusal::Wedge(
+                    WedgeRefusal::Mixed(MixedStations::Turn { .. }) | WedgeRefusal::InBand(_)
+                ))
+            ),
+            "the crease read: {crease:?}"
+        );
+        let verdict = must_carry(&cone, &plane, &carrier, span);
+        assert!(
+            matches!(
+                verdict,
+                crate::MustCarryVerdict::Mixed(_) | crate::MustCarryVerdict::InBand(_)
+            ),
+            "must-carry: {verdict:?}"
+        );
+    }
+
+    /// **P4: a crease that reaches the apex is decided, its margin read
+    /// one order down there.** At `θ = 0.5` over `(0, 1)` the arm closes
+    /// at the apex, so no piece touching it decides a crossing over its
+    /// stretch; the margin's value there is conceded and its first order,
+    /// `sin θ · 0.479`, decided off zero. Red where the arm is bounded
+    /// over the whole edge (unread), and where the apex end is not read
+    /// one order down.
+    #[test]
+    fn a_crease_to_the_apex_is_decided() {
+        let (cone, carrier, plane) = (cone(), ruling(), plane(0.5));
+        let span = (0.0, 1.0);
+        assert_eq!(d1(&cone, &plane, &carrier, &[0.25, 0.5, 1.0]), "TTT");
+        let [touch, crease] = reader(&cone, &plane, &carrier, span);
+        assert!(matches!(crease, Ok(Some(_))), "the crease read: {crease:?}");
+        assert!(
+            matches!(touch, Err(ContactRefusal::Contrary { crossing: true })),
+            "a touch read is refuted: {touch:?}"
+        );
+        let verdict = must_carry(&cone, &plane, &carrier, span);
+        assert_eq!(verdict, crate::MustCarryVerdict::Transverse);
+        let walk = WedgeWalk::along_edge(
+            crate::SideFace {
+                surface: &cone,
+                sense: crate::FaceSense::ALONG,
+            },
+            crate::SideFace {
+                surface: &plane,
+                sense: crate::FaceSense::ALONG,
+            },
+            &carrier,
+            span.0,
+            span.1,
+        );
+        let wedge = edge_wedge_over(&walk, reach(), band());
+        assert!(
+            matches!(wedge, WedgeVerdict::Crease { .. }),
+            "check 4: {wedge:?}"
+        );
+    }
+
+    /// **P5: a cylinder's ruling reads as the cone's does away from its
+    /// apex.** A cylinder of radius `1e-3` and a plane turned by `1e-7`
+    /// about its ruling: the margin is `1e-10` everywhere, a touch at
+    /// every station and over the whole edge.
+    #[test]
+    fn a_cylinders_ruling_within_the_band_reads_a_touch() {
+        let r = 1e-3;
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
+        let carrier = geom::Curve3::line(
+            Point3::new(r, 0.0, 0.0),
+            geom::stated_direction(Vec3::unit_z()),
+        );
+        let theta = tilt(1e-7);
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(r, 0.0, 0.0),
+                Vec3::new(theta.cos(), theta.sin(), 0.0),
+                Vec3::unit_z(),
+            ),
+        };
+        let span = (0.0, 1.0);
+        assert_eq!(d1(&cylinder, &plane, &carrier, &[0.0, 0.5, 1.0]), "SSS");
+        let [touch, _] = reader(&cylinder, &plane, &carrier, span);
+        assert!(matches!(touch, Ok(None)), "the touch: {touch:?}");
+        let verdict = must_carry(&cylinder, &plane, &carrier, span);
+        assert!(
+            matches!(
+                verdict,
+                crate::MustCarryVerdict::UnderDetermined | crate::MustCarryVerdict::JetDeterminate
+            ),
+            "must-carry: {verdict:?}"
+        );
     }
 }
