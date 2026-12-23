@@ -726,3 +726,40 @@ fn at_interval_an_end_meetings_arc_holds_the_exact_crossing_past_a_flat_end() {
         arc.hi()
     );
 }
+
+/// **An end the band decides off the surface is no meeting, though its
+/// form reads within the band.** A straight cubic 1 m long meets the
+/// thin ring at the sine `10^-4`; at `10^-9` the span starts six zero
+/// bands short of the crossing by the residual, which decides the start
+/// off the ring, while the composite's metered form reads it within the
+/// band (`past_the_end`, its first arm). Nothing is answered and nothing
+/// refuses. Red where an end decided off is answered as the end's
+/// meeting (`past_the_end`'s and `settle`'s readings of
+/// `spline_composite_root_on` both taken as ON): the mutant stays green
+/// over the unit's rows.
+#[test]
+fn an_end_decided_off_the_surface_is_no_meeting() {
+    let zero = 1e-9;
+    let band = Band::linear_at(Tol::witness(), zero).unwrap();
+    let (sin, len) = (1e-4, 1.0);
+    let (net, surface) = straight(("torus", (100.0, 0.1)), sin, (3, len, 0.37), (NEAR, Tol::witness()));
+    let root = root_near(&net, &surface, 0.37).unwrap();
+    let start = root.0 + 6.0 * zero / (sin * len);
+    let res = crate::implicit_residual(&surface, net.eval(start));
+    assert!(
+        matches!(
+            geom_core::k_stats::decide("spline_composite_root_on", geom_core::Margin::of(res), band),
+            Ok(geom_core::Sign::Positive | geom_core::Sign::Negative)
+        ),
+        "the start is decided off: {res:e}"
+    );
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+    super::walk::ARMS.with(|a| a.borrow_mut().clear());
+    let walked = super::method(&Span::new(&carrier, (start, 1.0)), &surface, band);
+    let arms = super::walk::ARMS.with(|a| a.borrow().join(","));
+    assert_eq!(arms, "past:off", "the start is read by past_the_end's first arm");
+    assert!(
+        walked.roots.is_empty() && walked.windows.is_empty(),
+        "no meeting and no refusal: {walked:?}"
+    );
+}
