@@ -288,20 +288,6 @@ pub fn assert_legal_operand(what: &str, body: &Body<f64>, tol: Tol) {
 
 pub use topo::test_support::finished;
 
-/// **A sweep door's leaf, taken** through the one taker door
-/// ([`topo::take`]), for rows that hand a door's result to a door that
-/// takes finished bodies.
-///
-/// # Errors
-///
-/// The finish's findings, at the box scalars.
-pub fn taken<T: topo::AtRestPolicy>(
-    leaf: T::Leaf,
-    tol: Tol,
-) -> Result<T::Finished, topo::NotFinished> {
-    topo::take::<T>(&std::sync::Arc::new(leaf), tol).map(std::sync::Arc::unwrap_or_clone)
-}
-
 /// `body`, cloned and finished ([`finished`]): the operand of ONE blend
 /// door call on a fixture held by reference. Each call clones and pays
 /// tier 3, so a body handed to several doors is finished once with
@@ -3041,7 +3027,7 @@ fn completed_loft<T: topo::AtRestPolicy>(
 /// **A spline-walled body at `T` whose carriers hold `f64` values as
 /// points**: the `f64` body [`crate::loft_body`] builds over `sections`
 /// and `places`, every carrier value entered at `T` as the point it is,
-/// finished as its scalar's leaf with every key kept. A family of one
+/// finished with every key kept. A family of one
 /// whose member has `f64` values.
 ///
 /// It is NOT the loft of these sections at `T`: that one is built in
@@ -3065,7 +3051,7 @@ pub fn f64_body_held_as_points<
     v_degree: usize,
     tol: geom_core::Tol,
 ) -> Result<crate::Lofted<T>, crate::LoftError> {
-    crate::loft::f64_body_held_as_points(sections, places, v_degree, tol)?.leaf(tol)
+    crate::loft::f64_body_held_as_points(sections, places, v_degree, tol)?.finish(tol)
 }
 
 /// [`f64_body_held_as_points`] before its verdict: the body with its
@@ -3116,6 +3102,21 @@ pub fn sweep_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
     crate::loft::sweep_body_construction(profile, plane, path, stations, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// **[`crate::extrude()`] before its finish**: the built body in
+/// construction state, every key kept. For the suites that read a body
+/// over a box so wide that its finish refuses it.
+///
+/// # Errors
+///
+/// The door's own, short of its finish.
+pub fn extrude_construction<T: geom_core::Decide + topo::AtRestPolicy>(
+    profile: &profile::ValidatedProfile<T>,
+    extrusion: crate::Extrusion<T>,
+    tol: geom_core::Tol,
+) -> Result<crate::Extruded<T, topo::Body<T>>, crate::ExtrudeError> {
+    crate::extrude::extrude_construction(profile, extrusion, tol)
 }
 
 /// **[`crate::revolve()`] before its finish**: the built body in

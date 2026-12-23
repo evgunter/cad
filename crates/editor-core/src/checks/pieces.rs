@@ -850,17 +850,7 @@ fn uncountable<
     let Some(Some(body)) = walk.value(at).and_then(|value| body_at(value, at.port)) else {
         return Ok(None);
     };
-    // The shell door takes a finished body: a box scalar's leaf is taken
-    // here (`Held::finished`).
-    let finished = match body.holding().finished(tol) {
-        Ok(finished) => finished,
-        Err(findings) => {
-            return Ok(Some(CheckEvidence::NotAtRest {
-                errors: findings.as_slice().to_vec(),
-            }));
-        }
-    };
-    match classify_shells(&*finished, tol) {
+    match classify_shells(&**body.finished(), tol) {
         Ok(classes) => {
             debug_assert_eq!(
                 classes

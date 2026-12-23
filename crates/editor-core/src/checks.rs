@@ -335,15 +335,6 @@ pub enum CheckEvidence {
         /// The typed refusal from the shell door.
         source: ShellClassifyError,
     },
-    /// The subject is not a finished body: tier 3 refuses it where the
-    /// shell door takes it (at the box scalars, a sweep's leaf, the
-    /// switch at `topo::AtRestPolicy::leaf`), so its shells are not
-    /// classified and its pieces are not counted. A finding, never
-    /// a silent skip (F6), and the walk goes on to the other outputs.
-    NotAtRest {
-        /// The finish's findings on the subject, verbatim.
-        errors: Vec<topo::ValidationError>,
-    },
     /// A coincidence the finding's node decided from values that the
     /// door does not prove structural ([`crate::coincide::prove`]).
     UnprovenCoincidence {
@@ -736,7 +727,6 @@ impl<'a> SaidFinding<'a> {
             CheckEvidence::Connectedness { .. }
             | CheckEvidence::Escalated { .. }
             | CheckEvidence::Unsupported { .. }
-            | CheckEvidence::NotAtRest { .. }
             | CheckEvidence::AtRest { .. }
             | CheckEvidence::Unused { .. } => false,
         }
@@ -783,19 +773,6 @@ impl<'a> SaidFinding<'a> {
                     write!(f, ": {}", unsupported(source))?;
                 }
                 Ok(())
-            }
-            CheckEvidence::NotAtRest { errors } => {
-                f.write_str("its pieces are not counted: the body does not pass validation")?;
-                match errors.as_slice() {
-                    [first, rest @ ..] if whole => {
-                        write!(f, ": {}", not_at_rest(first))?;
-                        match rest.len() {
-                            0 => Ok(()),
-                            more => write!(f, " (and {more} more)"),
-                        }
-                    }
-                    _ => Ok(()),
-                }
             }
             CheckEvidence::UnprovenCoincidence {
                 row,
@@ -997,11 +974,6 @@ impl<'a> SaidFinding<'a> {
                     self.forwarded_recourse(|| crate::Sentence::from(unsupported(source).as_str()))
                 }
             },
-            CheckEvidence::NotAtRest { errors } => self.forwarded_recourse(|| {
-                errors.first().map_or_else(crate::Sentence::new, |first| {
-                    crate::Sentence::from(not_at_rest(first).as_str())
-                })
-            }),
             CheckEvidence::AtRest { evidence } => {
                 self.forwarded_recourse(|| crate::spoken::Said(evidence, by).sentence())
             }
@@ -1020,12 +992,6 @@ const UNCOUNTED: &str = "its pieces cannot be counted";
 fn unsupported(source: &ShellClassifyError) -> String {
     // reads-at: build — the shell door's refusal, read at the build the check ran
     source.render(geom_brep::recourse::Reading::Build)
-}
-
-/// The at-rest gate's finding, as the connectedness check reads it.
-fn not_at_rest(error: &topo::ValidationError) -> String {
-    // reads-at: at_rest — the at-rest gate's finding, read at its own door
-    error.render(geom_brep::recourse::Reading::AtRest)
 }
 
 /// **An unproven row's axes, in words** ([`crate::coincide::Axes`]):
@@ -1206,7 +1172,6 @@ impl CheckFinding {
             }
             CheckEvidence::Escalated { .. }
             | CheckEvidence::Unsupported { .. }
-            | CheckEvidence::NotAtRest { .. }
             | CheckEvidence::CarriedInterference { .. }
             | CheckEvidence::CarriedCoincidence { .. }
             | CheckEvidence::AtRest { .. }

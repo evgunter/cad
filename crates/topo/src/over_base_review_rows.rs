@@ -2,7 +2,7 @@
 //! leaves the pair holding, the records its finish is handed, which
 //! findings a dual's finish names where its base names several, and where
 //! a body past the session box stops at each scalar; and the records a
-//! dual's leaf and gather hand their base, and a dual's flush. The second review's
+//! dual's gather hands its base, and a dual's flush. The second review's
 //! moved-pair row and its finding-among-the-base's row are the first's
 //! (`a_moved_pairs_dual_body_copies_out_to_its_base`, which also mirrors;
 //! `a_duals_finish_names_one_of_the_findings_its_base_names`), kept once.
@@ -343,31 +343,6 @@ fn seat_records() -> crate::ContactRecords {
         recorded.findings
     );
     recorded.records
-}
-
-/// **A dual's leaf hands the base the records its builder handed it**,
-/// as its finish does. Red with a dual's leaf handing the base's leaf no
-/// records.
-#[test]
-fn a_duals_leaf_keeps_the_records_it_was_handed() {
-    let records = seat_records();
-    let base = <f64 as AtRestPolicy>::leaf(
-        crate::Built::of(seat::<f64>()).recording(records.clone()),
-        tol(),
-    )
-    .expect("the seat leafs at f64");
-    let pair = <Dual64 as AtRestPolicy>::leaf(
-        crate::Built::of(seat::<Dual64>()).recording(records),
-        tol(),
-    )
-    .expect("the seat leafs at Dual64");
-    let held = format!("{:?}", crate::LeafBody::records(&pair));
-    assert_eq!(
-        held,
-        format!("{:?}", crate::LeafBody::records(&base)),
-        "the pair's records are the base's own leaf's"
-    );
-    assert!(!crate::LeafBody::records(&pair).is_empty(), "and held");
 }
 
 /// The seat as a `⊔` at `T`: the seat finished with its records, grafted

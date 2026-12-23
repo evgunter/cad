@@ -64,3 +64,17 @@ comparison should know it as a theorem, and then the default-ε pin comes
 off. If the zero is accidental, the row may instead want the in-step move,
 with an apart-to-parting row holding coverage up to decision 971, as
 `plate_param` has. But that row would hold at the default ε only.
+
+## 2026-12-23: what the row's red hides, read (BOXFINISH, the leaf-switch deletion)
+
+The row reports the parting first and stops there. Its census (`REVALUE_APART=1
+REVALUE_DOC=cut_cylinder`, `revalue_census`) also lists margins that re-value away from the moved
+build before the parting: 26 predicates on main (`070c2daef1`), 32 on the deletion with the open box
+fixes, which run further (2814 choices and 16109 checks against 1155 and 2017).
+
+**All of them are rounding.** On the deletion's build all 884 such readings, over the 32 predicates,
+are within 4.9e-16 of the moved build's, the largest a `tied_vertex_ray`. Where a margin moves, by
+1e-8 to 4e-7, its re-valued reading moves with it to within 2.8e-16. So no value was read out and
+put back as a constant; the comparison is on bits, and a quantity here is computed along another
+rounding. Main's were not read one by one. Whoever takes the red off meets these next: they fail the
+row's laundering assertion as it stands.

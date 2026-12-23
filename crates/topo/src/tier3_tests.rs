@@ -4449,7 +4449,7 @@ fn tier_three_and_tier_two_record_every_decision_as_a_check() {
     let tier3 = bracket.finish();
     let bracket = Bracket::open();
     assert!(
-        crate::Replay::of(crate::Built::of(body)).is_ok(),
+        crate::finish::closed(&body).is_ok(),
         "tier 2 passes the brick"
     );
     let tier2 = bracket.finish();

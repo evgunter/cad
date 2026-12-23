@@ -8087,10 +8087,6 @@ class CheckEvidence:
     than guessing; `inner_variant` is which of the shell door's nine
     refusals it was (`band`, `props`, `escalated`, `zero_volume`,
     `straddles`, `ray_in_band`, `corner`, `ray`, `sign_unresolved`).
-    `not_at_rest` (`reason`, `inner_variant`) — the body does not pass
-    validation, so its shells are not classified and the count is not
-    read; `reason` and `inner_variant` are the validator's first finding,
-    in `ValidationError`'s vocabulary.
 
     `unused` (no payload) — the finding's subject is used by nothing:
     not the product, not an assertion, and nothing reads it.

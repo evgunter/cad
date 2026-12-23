@@ -32,6 +32,8 @@
 //! (or its pick mesh) into its space as export does, for a
 //! host-language read-out that never re-enters a document.
 
+use std::sync::Arc;
+
 use editor_core::say;
 use editor_core::{
     Evaluation, NodeStanding, ProductError, ProfileDoc, RecipeNodeId, Said, Say, Speaker,
@@ -215,17 +217,13 @@ pub fn step_for_node(
             });
         }
     };
-    let body = body_in_space(body, tol)
-        .map_err(ExportError::Compose)?
-        .finished(tol)
-        .map_err(|findings| ExportError::Compose(ComposeError::NotFinished(findings)))?;
+    let body = body_in_space(body, tol).map_err(ExportError::Compose)?;
     step_string(&body, options, tol).map_err(ExportError::Step)
 }
 
 /// **A body value as it stands in its space**, the façade's read-out
-/// door: what the value holds, moved by [`editor_core::in_space`]'s map
-/// ([`editor_core::Held::moved`]), of the same kind, its verdict carried;
-/// shared as it is where it is in its space's coordinates already.
+/// door: its finished body, moved by [`editor_core::in_space`]'s map
+/// ([`topo::FinishedBody::moved`]), its verdict carried; shared as it is where it is in its space's coordinates already.
 ///
 /// A read-out is an export in D10 `[placement.world]`'s sense: what it
 /// answers (a host-language body, its points and measures) has no way
@@ -241,12 +239,11 @@ pub fn step_for_node(
 pub fn body_in_space<T: geom_core::Decide + topo::AtRestPolicy>(
     body: &editor_core::Framed<T>,
     tol: Tol,
-) -> Result<editor_core::Held<T>, ComposeError> {
+) -> Result<Arc<T::Finished>, ComposeError> {
     match editor_core::in_space(body) {
-        None => Ok(body.holding().clone()),
-        Some(map) => body
-            .holding()
-            .moved(&map, tol)
+        None => Ok(Arc::clone(body.finished())),
+        Some(map) => topo::FinishedBody::moved(&**body.finished(), &map, tol)
+            .map(Arc::new)
             .map_err(ComposeError::NotFinished),
     }
 }

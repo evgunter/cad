@@ -56,6 +56,11 @@ pub struct Decision {
     /// refuse, so a reader of this record may align the checks apart
     /// from the choices that steered the build.
     pub role: crate::k_stats::Role,
+    /// Whether it was taken in an unlogged scope
+    /// ([`crate::k_stats::unlogged`] and its kin), so that no node's
+    /// record holds it: two builds of one document may take different
+    /// ones, which is why such a scope is off the log.
+    pub unlogged: bool,
 }
 
 thread_local! {
@@ -115,6 +120,7 @@ pub(super) fn note<T: Real>(node: SymId, value: T) -> Option<usize> {
                 sign: None,
                 proven: false,
                 role: crate::k_stats::current_role(),
+                unlogged: crate::k_stats::off_the_record::here(),
             });
             v.len() - 1
         })

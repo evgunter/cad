@@ -106,8 +106,9 @@ const PRE_PASS: usize = 56;
 /// mint and at the gate's re-certification, asks the session box of the
 /// edge first (`session_box_reach`): 24 more, and reads the edge's two
 /// faces' contact over the whole edge (`contact_crossing`, one decision
-/// on a straight edge): 24 more.
-const EXTRUDE_LOG: usize = 929;
+/// on a straight edge): 24 more. The door's finish logs its 861 on this
+/// node: 929 to 1790.
+const EXTRUDE_LOG: usize = 1790;
 /// The one-solid part's second pass: the op's own guided replay and
 /// validation, after the pre-pass in the Profile node's log.
 const LANE_OP: usize = 51;

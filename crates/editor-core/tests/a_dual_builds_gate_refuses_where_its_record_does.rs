@@ -257,17 +257,25 @@ fn the_cost_of_a_dual_build_at_one_slot() {
 }
 
 /// The documents whose dual build runs one finish more than its plain
-/// build: one `⊔` over finished arrivals each, at an `f64` base.
+/// build: one `⊔` over finished arrivals each, at either base.
 #[cfg(debug_assertions)]
-const DERIVED_AT_A_GATHER: [&str; 1] = ["cut_cylinder"];
+const DERIVED_AT_A_GATHER: [&str; 8] = [
+    "heat_sink",
+    "declared_tangency",
+    "kitchen_sink",
+    "cut_cylinder",
+    "part_select",
+    "pin_in_bore",
+    "blocks_on_one_floor",
+    "path_sweeps",
+];
 
 /// **Every inner finish copies out**: a dual build runs every finish its
 /// plain build runs (`topo::finishes_on_this_thread`, which counts the
 /// base's certifying finish), per document, at an `f64` base and at an
-/// `Interval` base, where a sweep's leaf is the base's and the taker
-/// finishes. It runs more in two places, each pinned: a `⊔` over
-/// finished arrivals, whose gate at `f64` carries their verdicts and at a
-/// dual derives them, since a dual's arrival hands the graft no verdict
+/// `Interval` base. It runs more in two places, each pinned: a `⊔` over
+/// finished arrivals, whose gate at the base carries their verdicts and at
+/// a dual derives them, since a dual's arrival hands the graft no verdict
 /// (`work/boxfinish/a-duals-gather-derives-the-verdicts-its-finished-arrivals-hold.md`),
 /// pinned by name; and a document that reads a trace, whose dual build
 /// runs its nominal build inside itself, pinned at twice its finishes.
@@ -314,8 +322,8 @@ fn a_dual_build_runs_its_plain_builds_finishes() {
         });
         total[0] += plain;
         total[1] += interval;
-        let carried = usize::from(DERIVED_AT_A_GATHER.contains(&name));
-        if (plain + carried as u64, interval) != (dual, dual_interval) {
+        let derived = u64::from(DERIVED_AT_A_GATHER.contains(&name));
+        if (plain + derived, interval + derived) != (dual, dual_interval) {
             parted_at.push(format!(
                 "{name}: f64 {plain}, Dual64 {dual}; Interval {interval}, Dual<Interval> \
                  {dual_interval}"

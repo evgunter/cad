@@ -1,30 +1,27 @@
-//! **A dual's finished body and leaf: the base's own, with the dual body
-//! beside it** (DUAL-DESIGN DL1, DL3).
+//! **A dual's finished body: the base's own, with the dual body beside
+//! it** (DUAL-DESIGN DL1, DL3).
 //!
 //! No body at a dual is finished. A finish at a dual completes the dual
 //! body's rows, copies its base values out as a body at the base scalar
 //! ([`crate::copy_out::copied_out`]) and runs the base scalar's own finish
-//! on that copy; what it keeps is the pair: the base's finished body (or
-//! leaf), and the dual body it was copied from, never itself checked.
+//! on that copy; what it keeps is the pair: the base's finished body, and
+//! the dual body it was copied from, never itself checked.
 //!
 //! **What a reader reads off which half.** A door's arithmetic and
 //! structure read the dual body, through [`OverBase`]'s `Deref` (the
-//! supertrait every scalar's finished body and leaf share,
-//! [`FinishedBody`], [`LeafBody`]). Every verdict, fact and record is the
+//! supertrait of every scalar's finished body, [`FinishedBody`]). Every verdict, fact and record is the
 //! base's, and these are held by type:
 //!
 //! - [`FinishedBody::kept_verdict`] is `None` at the pair; its records,
 //!   its recital, its census and its flush are the base's.
-//! - The session box a placement or a graft asks of a finished body or a
-//!   leaf goes through [`FinishedBody::asked_at`] and
-//!   [`FinishedBody::placed_image`] (and their [`LeafBody`] twins), which
-//!   have no default: the pair answers from its base. The box's pub door
+//! - The session box a placement or a graft asks of a finished body goes
+//!   through [`FinishedBody::asked_at`] and
+//!   [`FinishedBody::placed_image`], which have no default: the pair answers from its base. The box's pub door
 //!   ([`crate::session_box_at`]) is bounded on a scalar that carries no
 //!   tangent (`Decide<Value = T>`), so a dual body off the pair's `Deref`
 //!   cannot be handed to it. By convention only: its crate-internal body
-//!   and the move-and-ask, whose callers are `AtRestBody`'s and `Replay`'s
-//!   own impls (neither held by a dual), where the bound cannot be
-//!   spelled on their generic impls.
+//!   and the move-and-ask, whose callers are `AtRestBody`'s own impls (held
+//!   by no dual), where the bound cannot be spelled on its generic impls.
 //! - The edge door's box decision reads the value of its reach
 //!   (`geom_brep::session_box::past_the_box_as`), at a dual the base's.
 //! - Its move is the base's move.
@@ -52,20 +49,14 @@
 //! (`EdgeCertification` holding `OutsideSessionBox`) where the base names
 //! the walls (`OutsideSessionBox`).
 //!
-//! At an `f64` base the base's leaf is its finished body; at an `Interval`
-//! base it is the base's leaf, tier 2 alone, which its taker finishes
-//! ([`crate::AtRestPolicy::take`]).
-//!
 //! # A tier-3 premise at a dual
 //!
 //! A reader that states its premise as tier 3's ("tier 3 refuses it
 //! first", "tier 3 places each edge on its carriers", "the operand is a
-//! finished body") holds it at a dual of a finished pair (a dual's
-//! [`AtRestPolicy::Finished`], and its leaf at an `f64` base): the dual
-//! body's base values are the body its base finished, so every premise
-//! tier 3 holds of the base body holds of the dual body's value channel.
-//! A leaf pair over an `Interval` base holds tier 2's alone, as its base
-//! does, until its taker finishes it.
+//! finished body") holds it at a dual of the pair (a dual's
+//! [`AtRestPolicy::Finished`]): the dual body's base values are the body
+//! its base finished, so every premise tier 3 holds of the base body holds
+//! of the dual body's value channel.
 
 use std::fmt;
 use std::ops::Deref;
@@ -76,18 +67,15 @@ use geom_core::{Real, RigidMotion, Tol};
 use crate::body::Body;
 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::ContactRecords;
-use crate::finish::{FinishedBody, KeptVerdict, KernelOnly, LeafBody, MoveError, NotFinished};
+use crate::finish::{FinishedBody, KeptVerdict, KernelOnly, MoveError, NotFinished};
 use crate::props::AtRestPolicy;
 
-/// **A dual body with its base scalar's finished body or leaf beside it**:
-/// `S` is the dual scalar, `B` the base's [`AtRestPolicy::Finished`] (a
-/// dual's finished body) or its [`AtRestPolicy::Leaf`] (a dual's leaf).
+/// **A dual body with its base scalar's finished body beside it**: `S` is
+/// the dual scalar, `B` the base's [`AtRestPolicy::Finished`].
 /// No pair is formed outside this module: from a dual body by
 /// [`OverBase::over_copy`] (its base the base's own over its copy), from
-/// a pair by a step of the pair's own base ([`OverBase::stepped`], and
-/// the census's and the move's literals, each over the pair's own dual
-/// body), and from a dual graft by the base's gate over its copy, each
-/// pair over the graft's one dual body. So no pair holds two unrelated
+/// a pair by its move (each half moved by one isometry), and from a dual
+/// graft by the base's gate over its copy. So no pair holds two unrelated
 /// halves.
 pub struct OverBase<S: Real, B> {
     dual: Arc<Body<S>>,
@@ -113,8 +101,8 @@ impl<S: Real, B: fmt::Debug> fmt::Debug for OverBase<S, B> {
 }
 
 impl<S: Real, B> OverBase<S, B> {
-    /// The base scalar's own finished body or leaf, over the copy of
-    /// this dual body: where every verdict and record is read.
+    /// The base scalar's own finished body, over the copy of this dual
+    /// body: where every verdict and record is read.
     #[must_use]
     pub fn base(&self) -> &B {
         &self.base
@@ -124,18 +112,6 @@ impl<S: Real, B> OverBase<S, B> {
     #[must_use]
     pub fn into_body(self) -> Body<S> {
         Arc::unwrap_or_clone(self.dual)
-    }
-
-    /// **This pair's dual body beside a base `step` makes of this pair's
-    /// base**: a take, a census or a move.
-    pub(crate) fn stepped<C, E>(
-        &self,
-        step: impl FnOnce(&Arc<B>) -> Result<Arc<C>, E>,
-    ) -> Result<OverBase<S, C>, E> {
-        Ok(OverBase {
-            dual: Arc::clone(&self.dual),
-            base: step(&self.base)?,
-        })
     }
 }
 
@@ -153,7 +129,7 @@ where
     S::Value: AtRestPolicy,
 {
     /// **The one maker of a pair from a dual body**: `dual` copied out,
-    /// and `base` (the base scalar's own finish or leaf) run on the copy.
+    /// and `base` (the base scalar's own finish) run on the copy.
     ///
     /// # Errors
     ///
@@ -174,9 +150,6 @@ where
 /// A dual's finished body: the base's finish over the copy.
 type FinishedOver<S> = OverBase<S, <<S as Real>::Value as AtRestPolicy>::Finished>;
 
-/// A dual's leaf: the base's leaf over the copy.
-type LeafOver<S> = OverBase<S, <<S as Real>::Value as AtRestPolicy>::Leaf>;
-
 /// **A dual's finish** ([`AtRestPolicy::finish_completed`]): the base's
 /// finish of the completed body's copy, handed the records.
 ///
@@ -195,27 +168,6 @@ where
 {
     OverBase::over_copy(body.into_body(), tol, |copy| {
         <S::Value as AtRestPolicy>::finish(crate::Built::of(copy).recording(records), tol)
-    })
-}
-
-/// **A dual's leaf** ([`AtRestPolicy::leaf_completed`]): the base's leaf
-/// of the completed body's copy, handed the records.
-///
-/// # Errors
-///
-/// The copy's refusal ([`copied`]), or the base's leaf's.
-pub(crate) fn leaf_completed<S>(
-    body: crate::Completed<S>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    records: ContactRecords,
-    tol: Tol,
-) -> Result<LeafOver<S>, NotFinished>
-where
-    S: AtRestPolicy,
-    S::Value: AtRestPolicy,
-{
-    OverBase::over_copy(body.into_body(), tol, |copy| {
-        <S::Value as AtRestPolicy>::leaf(crate::Built::of(copy).recording(records), tol)
     })
 }
 
@@ -276,85 +228,6 @@ where
         rows: censused.rows,
         findings: censused.findings,
     })
-}
-
-/// **A dual `⊔`'s leaf** ([`AtRestPolicy::leaf_assembled_completed`]):
-/// the base's over the graft's copy, each pair over the graft's one dual
-/// body.
-///
-/// # Errors
-///
-/// The copy's refusal ([`copied`]), or the base's.
-pub(crate) fn leaf_assembled_completed<S>(
-    assembled: crate::CompletedAssembled<S>,
-    tol: Tol,
-) -> Result<crate::CensusedLeaf<S>, NotFinished>
-where
-    S: AtRestPolicy<Finished = FinishedOver<S>, Leaf = LeafOver<S>>,
-    S::Value: AtRestPolicy,
-{
-    let (dual, base) = graft_copied(assembled, tol)?;
-    let over = |base| OverBase {
-        dual: Arc::clone(&dual),
-        base,
-    };
-    Ok(
-        match <S::Value as AtRestPolicy>::leaf_assembled(base, tol)? {
-            crate::CensusedLeaf::Finished {
-                leaf,
-                body,
-                rows,
-                findings,
-            } => crate::CensusedLeaf::Finished {
-                leaf: Arc::new(over(leaf)),
-                body: Arc::new(OverBase {
-                    dual: Arc::clone(&dual),
-                    base: body,
-                }),
-                rows,
-                findings,
-            },
-            crate::CensusedLeaf::AtItsGate(leaf) => {
-                crate::CensusedLeaf::AtItsGate(Arc::new(over(leaf)))
-            }
-        },
-    )
-}
-
-/// **A dual's taker** ([`AtRestPolicy::take`]): the base's taker on the
-/// leaf's base, beside the same dual body.
-///
-/// # Errors
-///
-/// The base's taker's.
-pub(crate) fn take<S>(leaf: &LeafOver<S>, tol: Tol) -> Result<Arc<FinishedOver<S>>, NotFinished>
-where
-    S: AtRestPolicy,
-    S::Value: AtRestPolicy,
-{
-    leaf.stepped(|base| <S::Value as AtRestPolicy>::take(base, tol))
-        .map(Arc::new)
-}
-
-/// **What a dual `⊔`'s leaf census decided** ([`AtRestPolicy::leaf_census`]):
-/// the base's, its body beside the same dual body.
-pub(crate) fn leaf_census<S>(
-    leaf: &LeafOver<S>,
-    tol: Tol,
-) -> Option<Result<crate::LeafCensus<S>, NotFinished>>
-where
-    S: AtRestPolicy<Finished = FinishedOver<S>, Leaf = LeafOver<S>>,
-    S::Value: AtRestPolicy,
-{
-    let census = <S::Value as AtRestPolicy>::leaf_census(&leaf.base, tol)?;
-    Some(census.map(|census| crate::LeafCensus {
-        body: Arc::new(OverBase {
-            dual: Arc::clone(&leaf.dual),
-            base: census.body,
-        }),
-        rows: census.rows,
-        findings: census.findings,
-    }))
 }
 
 /// `body`'s base values as a body at its base scalar, or the finding the
@@ -426,23 +299,15 @@ fn moved_pair<S: AtRestPolicy, B>(
 }
 
 /// The image a graft places: the session box asked of the base standing
-/// under the motion (no base image built), its record relogged as the
-/// base's placed image would relog it (`logged`, or a refusal), and the
-/// dual body mapped beside it.
+/// under the motion (no base image built), logged as the base's placed
+/// image logs it, and the dual body mapped beside it.
 fn placed_dual<S: AtRestPolicy, B>(
     pair: &OverBase<S, B>,
     motion: &RigidMotion<S>,
-    logged: bool,
     tol: Tol,
     base_asked: impl FnOnce(&B, &RigidMotion<S::Value>) -> Result<(), MoveError>,
 ) -> Result<Body<S>, MoveError> {
-    let scope = geom_core::k_stats::Bracket::open();
-    let asked = base_asked(&pair.base, &base_motion(motion));
-    let record = scope.finish();
-    if asked.is_err() || logged {
-        geom_core::k_stats::relog(&record);
-    }
-    asked?;
+    base_asked(&pair.base, &base_motion(motion))?;
     moved_dual(&pair.dual, &crate::Isometry::Proper(*motion), tol)
 }
 
@@ -452,7 +317,6 @@ where
     S: AtRestPolicy<Finished = Self, Value = B::Scalar>,
 {
     type Scalar = S;
-    const MOVE_LOGS_ITS_ASK: bool = B::MOVE_LOGS_ITS_ASK;
 
     fn into_body(self) -> Body<S> {
         Self::into_body(self)
@@ -484,52 +348,8 @@ where
         self.base.asked_at(&base_motion(motion), tol)
     }
 
-    fn placed_image(
-        &self,
-        motion: &RigidMotion<S>,
-        logged: bool,
-        tol: Tol,
-    ) -> Result<Body<S>, MoveError> {
-        placed_dual(self, motion, logged, tol, |base, at| base.asked_at(at, tol))
-    }
-}
-
-/// The leaf's twin of the finished pair's impl above: `B` is the base's
-/// leaf here, whose methods are [`LeafBody`]'s and not
-/// [`FinishedBody`]'s, so each delegation is spelled once per trait over
-/// the shared helpers (`moved_pair`, `placed_dual`, `base_motion`).
-impl<S, B> LeafBody for OverBase<S, B>
-where
-    B: LeafBody,
-    S: AtRestPolicy<Leaf = Self, Value = B::Scalar>,
-{
-    type Scalar = S;
-    const MOVE_LOGS_ITS_ASK: bool = B::MOVE_LOGS_ITS_ASK;
-
-    fn into_body(self) -> Body<S> {
-        Self::into_body(self)
-    }
-
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    fn records(&self) -> &ContactRecords {
-        self.base.records()
-    }
-
-    fn moved_by(&self, iso: &crate::Isometry<S>, tol: Tol) -> Result<Self, MoveError> {
-        moved_pair(self, iso, tol, |base, iso| base.moved_by(iso, tol))
-    }
-
-    fn asked_at(&self, motion: &RigidMotion<S>, tol: Tol) -> Result<(), MoveError> {
-        self.base.asked_at(&base_motion(motion), tol)
-    }
-
-    fn placed_image(
-        &self,
-        motion: &RigidMotion<S>,
-        logged: bool,
-        tol: Tol,
-    ) -> Result<Body<S>, MoveError> {
-        placed_dual(self, motion, logged, tol, |base, at| base.asked_at(at, tol))
+    fn placed_image(&self, motion: &RigidMotion<S>, tol: Tol) -> Result<Body<S>, MoveError> {
+        placed_dual(self, motion, tol, |base, at| base.asked_at(at, tol))
     }
 }
 
@@ -725,22 +545,6 @@ mod rows {
                  {findings:?}"
             );
         }
-    }
-
-    /// At an `Interval` base the leaf is the base's leaf, and the taker
-    /// finishes it: a refusing body leafs and refuses at its take.
-    #[test]
-    fn at_an_interval_base_the_taker_finishes() {
-        let leaf = <DualInterval as AtRestPolicy>::leaf(
-            crate::Built::of(inside_out::<DualInterval>()),
-            tol(),
-        )
-        .expect("the leaf is tier 2 at its base");
-        let taken = crate::take::<DualInterval>(&std::sync::Arc::new(leaf), tol())
-            .map(drop)
-            .expect_err("the taker finishes at the base")
-            .into_findings();
-        assert_eq!(taken, refused(inside_out::<Interval>()));
     }
 
     /// A finished 2³ brick at `T`, and a translation 2 km along x.

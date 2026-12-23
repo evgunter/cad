@@ -12,7 +12,7 @@ use geom::SurfaceKind;
 use geom_core::{Point3, RigidMotion, Tol, Vec3};
 use topo::{
     Assembled, AtRestBody, Body, BooleanResult, Built, Cell, Cited, Cites, Contact, ContactRecords,
-    FaceKey, FinishedBody, Isometry, LeafBody, ValidationError, finish, finish_assembled, union,
+    FaceKey, FinishedBody, Isometry, ValidationError, finish, finish_assembled, union,
 };
 
 fn tol() -> Tol {
@@ -144,9 +144,8 @@ fn kiss() -> AtRestBody<f64> {
 }
 
 /// A finished body moved, or mirrored, holds the records it held, on
-/// the cells it held them on: an isometry re-mints no key. As a leaf at
-/// `f64` the image is finished again, and its gate confirms them. Red
-/// on a move that drops the records.
+/// the cells it held them on: an isometry re-mints no key. Red on a move
+/// that drops the records.
 #[test]
 fn a_move_and_a_mirror_keep_the_records() {
     let kiss = kiss();
@@ -159,79 +158,19 @@ fn a_move_and_a_mirror_keep_the_records() {
     );
     for (what, iso) in [("moved", &slide), ("mirrored", &flip)] {
         let image = FinishedBody::moved_by(&kiss, iso, tol()).unwrap();
-        assert_eq!(
-            image.records().kinds().collect::<Vec<_>>(),
-            held,
-            "{what}: a finished body"
-        );
-        let image = LeafBody::moved_by(&kiss, iso, tol()).unwrap();
-        assert_eq!(
-            LeafBody::records(&image).kinds().collect::<Vec<_>>(),
-            held,
-            "{what}: a leaf"
-        );
+        assert_eq!(image.records().kinds().collect::<Vec<_>>(), held, "{what}");
     }
-}
-
-/// **A box scalar's taker finishes its leaf with the leaf's records.**
-/// At `Interval` a leaf is tier 2 alone and holds its records unread;
-/// the taker's gate is the one that reads them. A cube's leaf handed a
-/// record of two opposite faces, which do not meet, is taken: the gate
-/// refuses the record. Red on a taker that finishes the leaf's body
-/// without its records: the take succeeds.
-#[test]
-fn a_box_scalars_taker_reads_the_records_its_leaf_holds() {
-    use geom_core::Interval;
-    use topo::AtRestPolicy;
-    let body = common::brick::<Interval>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
-    let corners = |f: FaceKey| -> std::collections::BTreeSet<_> {
-        body.half_edges()
-            .filter(|(he, _)| body.face_of_half_edge(*he) == Some(f))
-            .map(|(_, h)| h.start)
-            .collect()
-    };
-    let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
-    let a = faces[0];
-    let b = *faces
-        .iter()
-        .find(|&&f| corners(f).is_disjoint(&corners(a)))
-        .expect("a cube's face has an opposite");
-    let record: ContactRecords = [Cited::new(
-        Contact::new(&body, Cell::Face(a), Cell::Face(b)).unwrap(),
-        Cites::decided(0),
-    )]
-    .into_iter()
-    .collect();
-    let leaf = <Interval as AtRestPolicy>::leaf(Built::of(body).recording(record), tol())
-        .expect("a leaf at a box scalar is tier 2 alone");
-    assert_eq!(
-        LeafBody::records(&leaf).len(),
-        1,
-        "the leaf holds it unread"
-    );
-    let taken = topo::take::<Interval>(&std::sync::Arc::new(leaf), tol());
-    let findings = taken
-        .map(|finished| finished.records().len())
-        .expect_err("the taker's gate reads the leaf's record");
-    assert!(
-        matches!(
-            findings.as_slice(),
-            [ValidationError::ContactContradicted { .. }]
-        ),
-        "{findings:?}"
-    );
 }
 
 /// **A finished body names the bar its gate paid on its records**
 /// (`[topology.tiers]`), at each door that makes one. A brick holds no
 /// record: tier 3. A kiss holds its record, confirmed: tier 3′ over its
-/// records, and so do its image under a move, as a finished body and as
-/// a leaf, the side of a split that keeps the kiss, and its shell. A
-/// `⊔` of two cubes apart, whose census decided between them and found
-/// nothing, is tier 3′, and stays so moved as a leaf, though it holds no
-/// record; a `⊔` of one brick, which had nothing to decide, is tier 3.
-/// Red where a leaf's move reads the bar off its image's records alone,
-/// or a `⊔` claims tier 3′ for a census that had one arrival.
+/// records, and so do its image under a move, the side of a split that
+/// keeps the kiss, and its shell. A `⊔` of two cubes apart, whose census
+/// decided between them and found nothing, is tier 3′, and stays so
+/// moved, though it holds no record; a `⊔` of one brick, which had
+/// nothing to decide, is tier 3. Red where a move reads the bar off its
+/// image's records alone, or a `⊔` claims tier 3′ for a census that had one arrival.
 #[test]
 fn a_finished_body_names_the_bar_its_gate_paid() {
     use topo::Bar;
@@ -243,11 +182,6 @@ fn a_finished_body_names_the_bar_its_gate_paid() {
         FinishedBody::moved_by(&kiss, &slide, tol()).unwrap().bar(),
         Bar::Tier3Prime,
         "a kiss, moved"
-    );
-    assert_eq!(
-        LeafBody::moved_by(&kiss, &slide, tol()).unwrap().bar(),
-        Bar::Tier3Prime,
-        "a kiss, moved as a leaf"
     );
     let plane = common::split_plane(Point3::new(0.0, 0.0, -5.0), Vec3::new(0.0, 0.0, 1.0), tol());
     let split = topo::split(&kiss, &plane, tol()).unwrap();
@@ -265,9 +199,9 @@ fn a_finished_body_names_the_bar_its_gate_paid() {
     assert!(apart.records().is_empty(), "two cubes apart touch nowhere");
     assert_eq!(apart.bar(), Bar::Tier3Prime, "a join of two arrivals");
     assert_eq!(
-        LeafBody::moved_by(&apart, &slide, tol()).unwrap().bar(),
+        FinishedBody::moved_by(&apart, &slide, tol()).unwrap().bar(),
         Bar::Tier3Prime,
-        "a join of two arrivals, moved as a leaf"
+        "a join of two arrivals, moved"
     );
     let mut alone = Assembled::<f64>::new();
     alone

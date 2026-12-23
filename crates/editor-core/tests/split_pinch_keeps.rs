@@ -1300,7 +1300,7 @@ fn assert_sides_pass_tier_3_prime(ev: &Evaluation<f64>, sp: RecipeNodeId, what: 
             .output_body(side.output_body())
             .unwrap();
         let body = framed.body();
-        let records = framed.holding().records();
+        let records = framed.records();
         assert_eq!(
             topo::test_support::unrecorded_shared_segments(body, records.edge_edge()),
             Vec::<[topo::EdgeKey; 2]>::new(),
@@ -1592,7 +1592,7 @@ fn assert_diamond_pocket_split(moat: Vec<(f64, f64)>, union_area: f64, moat_area
             (got - want).abs() < 1e-9,
             "{moat:?} {side:?}: volume {got}, want {want}"
         );
-        let records = framed.holding().records();
+        let records = framed.records();
         assert_eq!(
             topo::test_support::unrecorded_shared_segments(body, records.edge_edge()),
             Vec::<[topo::EdgeKey; 2]>::new(),

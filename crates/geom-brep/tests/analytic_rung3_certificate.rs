@@ -900,7 +900,7 @@ fn a_mapped_edges_locus_is_derived_again_where_the_map_moved_it() {
 /// certifying it with nothing kept (a derivation) leaves, and the frame
 /// is not empty, so the comparison has decisions to compare. Red under a
 /// read that records nothing, which breaks the subdivision driver's
-/// lane parity (`onehome_switch_parity_interval`), or one that records
+/// lane parity (`a_sweeps_finish_is_logged_alike_by_a_drives_two_lanes_interval`), or one that records
 /// its derivation twice.
 #[test]
 fn a_read_records_what_a_derivation_records() {

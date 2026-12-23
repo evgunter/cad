@@ -1662,7 +1662,7 @@ fn a_boolean_over_a_nested_seat_decides_it_as_over_the_seat() {
         else {
             panic!("{node:?} makes a body: {:?}", value.payload);
         };
-        value.carry.contacts(body.holding().records()).len()
+        value.carry.contacts(body.records()).len()
     };
     let reads = [bolt, plate].map(|n| doc.output(n, 0).unwrap());
     for (op, nodes) in [("cut", &cuts), ("meet", &meets)] {
@@ -1813,7 +1813,7 @@ fn a_census_row_is_cited_only_at_its_own_seat() {
         // The value lists every row its records cite, a census's among
         // them.
         let listed = &value.coincidences;
-        let records = value.carry.contacts(body.holding().records()).into_owned();
+        let records = value.carry.contacts(body.records()).into_owned();
         let mut cited: std::collections::BTreeMap<u32, std::collections::BTreeSet<&str>> =
             Default::default();
         for (record, kind) in records.rows().iter().zip(records.kinds()) {

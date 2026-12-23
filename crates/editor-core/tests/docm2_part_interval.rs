@@ -100,9 +100,12 @@ fn assert_parts_are_their_bodies(ev: &Evaluation<Sym<Interval>>, doc: &ProfileDo
             panic!("{label}: a body value");
         };
         let family = crate::fixture::gathered(ev, of);
-        let read: &editor_core::Held<Sym<Interval>> =
-            crate::fixture::every_body(&family)[1].holding();
-        assert!(part.holding().same(read), "{label}: node {}'s Arc", id.0);
+        let read = crate::fixture::every_body(&family)[1].finished();
+        assert!(
+            std::sync::Arc::ptr_eq(part.finished(), read),
+            "{label}: node {}'s Arc",
+            id.0
+        );
         assert_eq!(bits(part.body()), bits(read), "{label}: node {}", id.0);
     }
 }

@@ -71,7 +71,7 @@ fn rod<T: Scalar>(h: f64) -> Body<T> {
     let profile = Profile::new(plane, vec![lp.into()])
         .validate(tol())
         .unwrap();
-    topo::LeafBody::into_body(
+    topo::FinishedBody::into_body(
         extrude(
             &profile,
             Extrusion::Distance {

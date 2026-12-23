@@ -20,8 +20,6 @@
 //!
 //! **The wrappers rendered.** A could-not-look finding's evidence, an
 //! operation's finish refusing its own result (`NodeErrorKind::NotFinished`),
-//! a consumer's finish refusing a box scalar's sweep leaf
-//! (`NodeErrorKind::UnfinishedLeaf`),
 //! and the product gate's refusal, alone and as the registry's refusal.
 //!
 //! **What a row here cannot see.** A refusal listing several findings
@@ -71,15 +69,6 @@ fn renderings(error: &ValidationError) -> Vec<(&'static str, String)> {
             }
             .to_string(),
         ),
-        (
-            "leaf",
-            NodeErrorKind::UnfinishedLeaf {
-                input: editor_core::RecipeNodeId::new(0, test_utils::refusal::tagged(3)),
-                into: None,
-                findings,
-            }
-            .to_string(),
-        ),
         ("product", product.to_string()),
         (
             "checks, product",
@@ -125,7 +114,7 @@ fn every_at_rest_finding_renders_to_the_standard() {
             // One finding line, under a header where the wrapper writes
             // one: a line break inside a finding (a `\` continuation left
             // inside a literal) would split it across the list.
-            let lines = if matches!(route, "at rest" | "finish" | "leaf") {
+            let lines = if matches!(route, "at rest" | "finish") {
                 1
             } else {
                 2

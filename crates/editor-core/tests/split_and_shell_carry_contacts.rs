@@ -269,7 +269,7 @@ fn a_sides_records_cite_the_operands_across_a_retired_one() {
         editor_core::SplitSide::Body(body) => value
             .carry
             .member(half.output_body() as usize)
-            .contacts(body.holding().records())
+            .contacts(body.records())
             .into_owned(),
         editor_core::SplitSide::Empty => topo::ContactRecords::default(),
     })

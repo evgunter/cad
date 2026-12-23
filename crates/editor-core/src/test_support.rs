@@ -1481,7 +1481,7 @@ pub fn subtract_names_of<R>(f: impl FnOnce() -> R) -> (R, Vec<(crate::RecipeNode
 pub(crate) fn probe_subtract_names<T: topo::AtRestPolicy, D: std::fmt::Debug>(
     node: crate::RecipeNodeId,
     names: &D,
-    operands: [(&crate::eval::Framed<T>, &std::sync::Arc<T::Finished>); 2],
+    operands: [&crate::eval::Framed<T>; 2],
     computing: &crate::eval::Frame<T>,
     tol: geom_core::Tol,
     names_again: impl FnOnce(&T::Finished, &T::Finished) -> Option<D>,
@@ -1489,9 +1489,9 @@ pub(crate) fn probe_subtract_names<T: topo::AtRestPolicy, D: std::fmt::Debug>(
     if !SUBTRACT_NAMES.collecting() {
         return;
     }
-    let by_hand = |(framed, held): (&crate::eval::Framed<T>, &std::sync::Arc<T::Finished>)| {
+    let by_hand = |framed: &crate::eval::Framed<T>| {
         let motion = computing.relative(framed.frame()).ok()??;
-        topo::FinishedBody::moved(&**held, &motion, tol).ok()
+        topo::FinishedBody::moved(&**framed.finished(), &motion, tol).ok()
     };
     let [a, b] = operands;
     let (moved_a, moved_b) = (by_hand(a), by_hand(b));
@@ -1499,8 +1499,8 @@ pub(crate) fn probe_subtract_names<T: topo::AtRestPolicy, D: std::fmt::Debug>(
         return;
     }
     let again = names_again(
-        moved_a.as_ref().unwrap_or(&**a.1),
-        moved_b.as_ref().unwrap_or(&**b.1),
+        moved_a.as_ref().unwrap_or(&**a.finished()),
+        moved_b.as_ref().unwrap_or(&**b.finished()),
     );
     let alike = again.is_some_and(|again| format!("{again:?}") == format!("{names:?}"));
     SUBTRACT_NAMES.record((node, alike));

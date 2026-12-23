@@ -45,8 +45,8 @@ fn swept(outline: ProfileLoop<Boxed>, depth: Boxed) -> Arc<AtRestBody<Boxed>> {
         depth,
         side: ExtrudeSide::Along,
     };
-    let leaf = extrude(&profile, depth, tol()).expect("it extrudes").body;
-    topo::take::<Boxed>(&Arc::new(leaf), tol()).expect("it finishes in its own frame")
+    let swept = extrude(&profile, depth, tol()).expect("it extrudes and finishes in its own frame");
+    Arc::new(swept.body)
 }
 
 /// What the gate of a pin and, where `cube` gives one, a cube at that
@@ -83,10 +83,8 @@ fn undecided(
         assembled.graft_finished(&cube, None, tol()).unwrap();
     }
     let bracket = Bracket::open();
-    let leaf = <Boxed as topo::AtRestPolicy>::leaf_assembled(assembled, tol())
-        .map_err(|e| format!("{e}"))?
-        .into_leaf();
-    topo::take::<Boxed>(&leaf, tol()).map_err(|e| format!("{e}"))?;
+    <Boxed as topo::AtRestPolicy>::finish_assembled(assembled, tol())
+        .map_err(|e| format!("{e}"))?;
     let left = bracket.finish().escalations;
     Ok(left.iter().map(Escalation::predicate).collect())
 }

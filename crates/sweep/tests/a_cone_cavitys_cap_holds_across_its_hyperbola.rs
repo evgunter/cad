@@ -111,18 +111,14 @@ impl Cavity {
             origin: Point2::new(0.0, 0.0).map(T::from_f64),
             dir: Vec2::new(0.0, 1.0).map(T::from_f64),
         };
-        let operand = sweep::test_support::taken::<T>(
-            revolve(
-                &profile,
-                axis,
-                Revolution::Partial(T::from_f64(self.turn)),
-                tol(),
-            )
-            .unwrap()
-            .body,
+        let operand = revolve(
+            &profile,
+            axis,
+            Revolution::Partial(T::from_f64(self.turn)),
             tol(),
         )
-        .expect("the operand is a finished body");
+        .unwrap()
+        .body;
         topo::shell(&operand, T::from_f64(self.t), tol()).map(|s| s.body)
     }
 

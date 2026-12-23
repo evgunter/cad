@@ -22,7 +22,6 @@ use profile::SketchPlane;
 use profile::test_support::bulge_loop;
 use topo::Body;
 use topo::FinishedBody as _;
-use topo::LeafBody as _;
 
 /// A fixture's driving number at `Self`, with a tangent of one where
 /// the scalar carries one.

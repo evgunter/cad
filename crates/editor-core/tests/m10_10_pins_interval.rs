@@ -201,8 +201,7 @@ fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u6
 /// 214/56 (270/0). `profile::Gate::LineSpan` held, and every one the algebra took
 /// before it still takes.
 ///
-/// **ONEHOME, a move carries its verdict** (`topo::FinishedBody::moved`,
-/// `Held::moved`): the cut reads each hole into the plate's frame as the
+/// **ONEHOME, a move carries its verdict** (`topo::FinishedBody::moved`): the cut reads each hole into the plate's frame as the
 /// hole's body moved, its certificates and rows carried, so the rims are
 /// certified once, where each hole is built, and not again in the plate's
 /// frame. Every count returns to its value before FORK-REST:
@@ -220,6 +219,14 @@ fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u6
 /// now takes an adjacent line pair's shared vertex by construction
 /// (`profile::seg`'s `line_line`), so the row pins that none is asked,
 /// with the algebra off or on.
+///
+/// **The holes finish at their own nodes.** An extrude's tier 3 runs at
+/// its door at every scalar, and its edge check certifies each edge
+/// against its two faces again: `carrier_on_surface` 360 -> 720 and
+/// `witness_on_surface` 40 -> 80, the plate's and both holes' alike, and
+/// `carrier_matches_mapped_source` 252 -> 288, on the lines. What the
+/// algebra takes is taken again on each repeat, so every one is a theorem
+/// still, and `pcurve_map_residual` does not move.
 #[test]
 fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     let tol = Tol::witness();
@@ -237,28 +244,28 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
         core::array::from_fn::<u64, 2, _>(|i| a[i] + b[i])
     };
     // The split with the algebra off.
-    assert_eq!(row(&off, "carrier_matches_mapped_source"), [196, 56]);
-    // Sixteen of the cylinder's are theorems of the plain form: a vertex
+    assert_eq!(row(&off, "carrier_matches_mapped_source"), [232, 56]);
+    // Thirty-two of the cylinder's are theorems of the plain form: a vertex
     // is its centre plus the stored radius along its radial, so its gap
     // from the wall has the zero polynomial for a numerator.
-    assert_eq!(pair(&off, "carrier_on_surface"), [304, 56]);
-    assert_eq!(pair(&off, "witness_on_surface"), [32, 8]);
+    assert_eq!(pair(&off, "carrier_on_surface"), [608, 112]);
+    assert_eq!(pair(&off, "witness_on_surface"), [64, 16]);
     assert_eq!(row(&off, "pcurve_map_residual"), [0, 36]);
     // The algebra on.
     assert_eq!(
         row(&on, "carrier_matches_mapped_source"),
-        [252, 0],
+        [288, 0],
         "rule D meets the pushforward and the carrier at every sample, and the rim at a \
          vertex is the authored radius along its radial, so every one is a THEOREM"
     );
     assert_eq!(
         pair(&on, "carrier_on_surface"),
-        [360, 0],
+        [720, 0],
         "both residuals at the carrier's samples, the cylinder's by rule D with A/B: THEOREMS"
     );
     assert_eq!(
         pair(&on, "witness_on_surface"),
-        [40, 0],
+        [80, 0],
         "both residuals at the strut witness, the cylinder's by rule D with A/B: THEOREMS"
     );
     assert_eq!(
@@ -369,7 +376,17 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
         // decides nothing the plate returns, so it is not this row's.
         over_band_set(&shapes)
             .into_iter()
-            .filter(|e| e.over > 0 && e.predicate != "within_band_noise")
+            // Nor are the windings of the rays the side reader aims at
+            // the holes' faces in their finish (`side_at_infinity_winding`):
+            // over the box a ray that passes an edge's cover is set aside
+            // and a later aim reads the side, nothing of the abandoned one
+            // on the node. The whole box certifying below is what holds
+            // both.
+            .filter(|e| {
+                e.over > 0
+                    && e.predicate != "within_band_noise"
+                    && e.predicate != "side_at_infinity_winding"
+            })
             .collect::<Vec<_>>()
     };
     // Below the flip by twenty ε of margin: the true margin clears the
@@ -380,6 +397,19 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
         set.is_empty(),
         "s = {below}: nothing is over the band below the flip: {}",
         crate::m10_8_harness::render_over_band(&set)
+    );
+    let whole = |s: f64| {
+        let doc = crate::m10_7_plate::plate(5.0e-5 * s, 1.0e-5 * s, tol).0;
+        certifies_whole(&doc, SymRules::shipped(), tol)
+    };
+    assert!(
+        whole(below),
+        "s = {below}: the plate certifies whole up to the flip, so no reading left over the \
+         band inside a reader costs it the leaf"
+    );
+    assert!(
+        !whole(0.63),
+        "past the flip the plate does not certify whole"
     );
     // Past it: the true margin's lower end is negative, and the
     // enclosure's is that end.
@@ -427,10 +457,14 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
 /// hole into the plate's frame: `pcurve_envelope` 32 -> 24, still every
 /// one a theorem, and the walk's branches 68 -> 51.
 ///
-/// ONEHOME (a move carries its verdict, `Held::moved`): the cut reads
+/// ONEHOME (a move carries its verdict, `topo::FinishedBody::moved`): the cut reads
 /// each hole moved with its rows carried, so no walked row is derived
 /// again: `pcurve_envelope` 24 -> 16, every one a theorem, and the walk's
 /// branches 51 -> 34.
+///
+/// Each hole's finish then re-reads its walked rows at the hole's own node
+/// (check 5): `pcurve_envelope` 16 -> 32, every one a theorem, and the
+/// walk's branches 34 -> 68.
 #[test]
 fn m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box() {
     let tol = Tol::witness();
@@ -438,9 +472,9 @@ fn m10_10_the_walked_rows_envelope_is_a_theorem_over_the_box() {
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let (shapes, _, _) = replay(&doc, &ParamBox::of(&analyzed), SymRules::shipped(), tol);
     let split = crate::m10_8_harness::split(&shapes);
-    assert_eq!(split.get("pcurve_envelope"), Some(&[16, 0]));
+    assert_eq!(split.get("pcurve_envelope"), Some(&[32, 0]));
     // The walk's branches are definite sign decisions read off the
     // value, deciding each loop's closure joint as it does every other.
     assert_eq!(split.get("pcurve_fidelity_branch"), None);
-    assert_eq!(split.get("pcurve_loop_branch"), Some(&[0, 34]));
+    assert_eq!(split.get("pcurve_loop_branch"), Some(&[0, 68]));
 }

@@ -140,14 +140,18 @@ fn decide_3_no_predicate_loses_a_decision() {
             // form with it shut, and two it took on the `abs` spelling
             // are numeric with it on. With the normal form in lowest
             // terms (the mitre item, `sym/lowterms`) every one of them is
-            // a theorem on both sides (`[160, 20] -> [180, 0]`).
+            // a theorem on both sides (`[160, 20] -> [180, 0]`). A sweep's
+            // finish at its own node certifies each edge against its faces
+            // again: each `carrier_on_surface_*` slot doubles, and
+            // `carrier_matches_mapped_source` gains its lines' repeats, the
+            // link's 18 and the bracket's 36, on both sides alike.
             let pinned: Option<([u64; 2], [u64; 2])> = match (*name, *p) {
                 // Lowest terms (`sym/lowterms`) takes the five left on
                 // each slot, on both sides (`[103, 5] -> [108, 0]`).
                 ("r2_link", "carrier_on_surface_1" | "carrier_on_surface_2") => {
-                    Some(([108, 0], [108, 0]))
+                    Some(([216, 0], [216, 0]))
                 }
-                ("r2_link", "carrier_matches_mapped_source") => Some(([180, 0], [180, 0])),
+                ("r2_link", "carrier_matches_mapped_source") => Some(([198, 0], [198, 0])),
                 // **The bracket's fillet margins**: every one of its
                 // `carrier_matches_mapped_source` and wall margins is a
                 // theorem with rule G and the decision read shut and with
@@ -157,9 +161,9 @@ fn decide_3_no_predicate_loses_a_decision() {
                 // `work/sym/the-canonical-root-trades-one-of-the-brackets-wall-margins.md`
                 // measured is not on this tree (its dated note).
                 ("r2_filleted_bracket", "carrier_matches_mapped_source") => {
-                    Some(([333, 0], [333, 0]))
+                    Some(([369, 0], [369, 0]))
                 }
-                ("r2_filleted_bracket", "carrier_on_surface_1") => Some(([243, 0], [243, 0])),
+                ("r2_filleted_bracket", "carrier_on_surface_1") => Some(([486, 0], [486, 0])),
                 _ => None,
             };
             if let Some(expected) = pinned {

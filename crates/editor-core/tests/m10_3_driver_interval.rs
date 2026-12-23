@@ -589,22 +589,28 @@ fn the_split_rule_is_relative_width_with_a_lowest_index_tie() {
 /// the widening they caused is gone and the bracket has to be searched
 /// upward instead of downward.
 ///
-/// **What bounds it now, MEASURED: the flip.** The slab's extrusion
-/// distance is `1.0 ± half`, so at `half = 1.0` the far side of the box
-/// extrudes the other way, a genuine topology flip. Below it the box
-/// certifies WHOLE at every width the search tries: the slab's caps are
-/// its sketch frame carried by the depth, and its walls' normals the
-/// frame turning its segments' directions, so nothing the door stores
-/// widens with the box, and the search settles where the depth's low
-/// end, `1 − half`, meets the sliver band a depth must clear (`10ε`,
-/// measured to 1e-7 relative at ε = 1e-6, 1e-9 and 1e-12). Just past it a one-leaf replay
-/// refuses at the extrude (whether the extrusion leaves the sketch plane
-/// is undecided), and with bisection everything but the sliver's leaf
-/// certifies. Two mechanisms once ended the one-leaf regime well short of
-/// it — a wall's line carrier with no certified enclosure over the box
-/// (0.094756 at every ε row), and before that `dihedral_wedge` and a
-/// side wall's Newell normal whose enclosure reached zero — and both
-/// were the stored data's width, not the geometry's.
+/// **What bounds it now, MEASURED: the slab's walls close to the flip.**
+/// The slab's extrusion distance is `1.0 ± half`, so at `half = 1.0` the
+/// far side of the box extrudes the other way, a genuine topology flip.
+/// Below it the slab's caps are its sketch frame carried by the depth,
+/// and its walls' normals the frame turning its segments' directions, so
+/// nothing the door stores widens with the box. The extrude's finish
+/// then reads each wall's mean width, `2A/P = d/(1 + d)`
+/// (`bool_ring_run_winding`, check 6), whose enclosure takes the area at
+/// the depth's low end and the perimeter at its high end: it is past the
+/// band from a low end of `(1 + d_hi)·10ε`, `30ε` here. That is looser
+/// than the geometry, whose own margin and the depth's sliver band both
+/// clear at `10ε`
+/// (`work/boxfinish/a-loops-mean-width-over-a-box-reads-its-area-low-and-its-perimeter-high.md`).
+/// Between the two one leaf is left undecided on the winding alone and
+/// bisection certifies the whole box; inside the depth's sliver band a
+/// one-leaf replay refuses at the extrude, and with bisection everything
+/// but the sliver's leaf certifies. Two mechanisms once ended the
+/// one-leaf regime well short of it — a wall's line carrier with no
+/// certified enclosure over the box (0.094756 at every ε row), and before
+/// that `dihedral_wedge` and a side wall's Newell normal whose enclosure
+/// reached zero — and both were the stored data's width, not the
+/// geometry's.
 #[test]
 fn the_certification_width_is_no_longer_bounded_by_epsilon() {
     let e = eps();
@@ -636,17 +642,18 @@ fn the_certification_width_is_no_longer_bounded_by_epsilon() {
             hi = mid
         }
     }
-    // (1) THE NUMBER, two-sided: the ceiling is the flip less the sliver
-    // band a depth must clear, `1 − lo = 10ε`, measured to 1e-7 relative
-    // at every ε row (the search resolves `2^-52`). A move either way is
-    // the mechanism moving.
-    let gap = 1.0 - lo;
+    // (1) THE NUMBER, two-sided: the depth's low end at the ceiling is
+    // `(1 + d_hi)·10ε`, where the walls' mean width leaves the band. A
+    // move either way is the mechanism moving.
+    let low = 1.0 - lo;
+    let clears = (1.0 + (1.0 + lo)) * 10.0 * e;
     assert!(
-        (gap / (10.0 * e) - 1.0).abs() <= 1e-4,
-        "the whole-certifying half-width settled at {lo} (bracket {lo}..{hi}): 1 − lo = {gap:e}, \
-         {} × 10ε. Short of it, something the door stores widens with the box again; past it, \
-         the sliver band moved. Either way the account above needs re-reading, not a band",
-        gap / (10.0 * e)
+        (low / clears - 1.0).abs() <= 1e-4,
+        "the whole-certifying half-width settled at {lo} (bracket {lo}..{hi}): the depth's low \
+         end is {low:e}, {} of the {clears:e} the walls' mean width clears the band at. Short of \
+         it, something the door stores widens with the box again; past it, the winding or the \
+         band moved. Either way the account above needs re-reading, not a band",
+        low / clears
     );
 
     // (2) IT IS NOT A FRACTION OF ε, which is the claim the row's name
@@ -657,31 +664,49 @@ fn the_certification_width_is_no_longer_bounded_by_epsilon() {
         lo / e
     );
 
-    // (3) WHAT ENDS THE ONE-LEAF REGIME IS NAMED: a one-leaf replay just
-    // past the ceiling refuses at the extrude, the depth's low end inside
-    // the sliver band, so whether the extrusion leaves the sketch plane
-    // is undecided.
+    // (3) WHAT ENDS THE ONE-LEAF REGIME IS NAMED: just past the ceiling a
+    // one-leaf replay builds every node and leaves the four walls'
+    // windings undecided, nothing else, and one bisection away the box
+    // certifies whole.
     let past = slab(1.0, hi);
-    let why = node_failures(&past, &analyzed_box(&past, &AnalysisPolicy::default()));
+    let why = one_leafs_undecided(&past, &analyzed_box(&past, &AnalysisPolicy::default()));
+    assert_eq!(
+        why, ["bool_ring_run_winding"; 4],
+        "just past the ceiling a ONE-LEAF replay is undecided on the four walls' windings alone; \
+         a different predicate means the mechanism that sets the ceiling moved"
+    );
+    let driven = |doc: &editor_core::ProfileDoc| {
+        drive(
+            doc,
+            &analyzed_box(doc, &AnalysisPolicy::default()),
+            &config(64),
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .unwrap()
+    };
+    let v = driven(&past);
+    assert!(
+        v.receipt().splits > 0 && v.refused().is_empty(),
+        "past the ceiling the drive certifies the whole box after bisection: {:?} refused={:?}",
+        v.receipt(),
+        v.refused().iter().map(|l| &l.reason).collect::<Vec<_>>()
+    );
+
+    // (4) INSIDE THE DEPTH'S SLIVER BAND the flip's own margin ends it: a
+    // one-leaf replay refuses at the extrude, whether the extrusion leaves
+    // the sketch plane being undecided, and with bisection the one leaf
+    // the drive cannot certify is the one touching the sliver, refused at
+    // the depth budget.
+    let sliver = slab(1.0, 1.0 - 5.0 * e);
+    let why = one_leafs_undecided(&sliver, &analyzed_box(&sliver, &AnalysisPolicy::default()));
     assert!(
         why.len() == 1
             && why[0].contains("whether the extrusion leaves the sketch plane is undecided"),
-        "just past the ceiling a ONE-LEAF replay must refuse on the depth's sliver band alone; \
-         a different predicate means the mechanism that sets the ceiling moved: {why:?}"
+        "with the depth's low end in the band a ONE-LEAF replay must refuse on the depth's \
+         sliver alone: {why:?}"
     );
-
-    // (4) WITH BISECTION, the drive certifies everything but the sliver:
-    // the one leaf it cannot certify is the one touching the zero depth,
-    // refused at the depth budget, and nothing is refused for any other
-    // reason.
-    let v = drive(
-        &past,
-        &analyzed_box(&past, &AnalysisPolicy::default()),
-        &config(64),
-        &editor_core::Stop::default(),
-        Tol::witness(),
-    )
-    .unwrap();
+    let v = driven(&sliver);
     assert!(
         v.receipt().certified > 0
             && v.receipt().splits > 0
@@ -693,8 +718,8 @@ fn the_certification_width_is_no_longer_bounded_by_epsilon() {
                     ..
                 }
             )),
-        "past the ceiling the drive certifies after bisection and refuses only the sliver's \
-         leaf, at the depth budget: {:?} refused={:?}",
+        "the drive certifies after bisection and refuses only the sliver's leaf, at the depth \
+         budget: {:?} refused={:?}",
         v.receipt(),
         v.refused().iter().map(|l| &l.reason).collect::<Vec<_>>()
     );
@@ -703,14 +728,15 @@ fn the_certification_width_is_no_longer_bounded_by_epsilon() {
     // where a side wall's Newell normal reached zero, a one-leaf replay
     // fails nowhere.
     let half = slab(1.0, 0.5);
-    let why = node_failures(&half, &analyzed_box(&half, &AnalysisPolicy::default()));
+    let why = one_leafs_undecided(&half, &analyzed_box(&half, &AnalysisPolicy::default()));
     assert!(
         why.is_empty(),
         "at half = 0.5 a ONE-LEAF replay certifies whole: {why:?}"
     );
 }
 
-/// Every node failure of a `Sym<Interval>` evaluation over `analyzed`'s
+/// Every node failure, and every predicate a built node left undecided,
+/// of a `Sym<Interval>` evaluation over `analyzed`'s
 /// WHOLE box in ONE leaf, as text — the public evaluation door, used to
 /// NAME the predicate that stops a box certifying whole.
 ///
@@ -719,7 +745,7 @@ fn the_certification_width_is_no_longer_bounded_by_epsilon() {
 /// split leaves no trace of what the unsplit box could not decide. This
 /// reads the unsplit evaluation directly, which is the question the
 /// ceiling is about.
-fn node_failures(doc: &editor_core::ProfileDoc, analyzed: &AnalyzedBox) -> Vec<String> {
+fn one_leafs_undecided(doc: &editor_core::ProfileDoc, analyzed: &AnalyzedBox) -> Vec<String> {
     let opts = EvalOptions {
         param_box: Some(std::sync::Arc::new(ParamBox::of(analyzed))),
         ..EvalOptions::default()
@@ -734,9 +760,18 @@ fn node_failures(doc: &editor_core::ProfileDoc, analyzed: &AnalyzedBox) -> Vec<S
             evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness());
         ev.order
             .iter()
-            .filter_map(|id| {
-                crate::fixture::own_failure(&ev, *id)
-                    .map(|e| format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
+            .flat_map(|&id| match crate::fixture::own_failure(&ev, id) {
+                Some(e) => vec![format!("node {} — {} — {:?}", id.0, e.kind, e.kind)],
+                None => ev.stand(id).map_or_else(
+                    |_| Vec::new(),
+                    |built| {
+                        built
+                            .escalations()
+                            .iter()
+                            .map(|e| e.predicate().to_owned())
+                            .collect()
+                    },
+                ),
             })
             .collect::<Vec<_>>()
     });

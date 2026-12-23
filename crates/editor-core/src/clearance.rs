@@ -1689,7 +1689,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
         let windows_a = on_verdict(windows_a);
         if same_body
             && matches!(query.bound, ClearanceBound::StrictlyPositive)
-            && let Some((x, y)) = recorded_contact(framed_a.holding(), &faces_a, &faces_b)
+            && let Some((x, y)) = recorded_contact(framed_a, &faces_a, &faces_b)
         {
             return ClearanceReport::refused(ClearanceRefusal::RecordedContact { a: x, b: y });
         }
@@ -2185,11 +2185,11 @@ fn faces_of<T: topo::AtRestPolicy + geom_core::Decide>(
 /// selection's body holds whose one cell bounds a face of one scope and
 /// whose other bounds a face of the other.
 fn recorded_contact<T: topo::AtRestPolicy + geom_core::Decide>(
-    body: &crate::eval::Held<T>,
+    framed: &crate::eval::Framed<T>,
     fa: &[FaceKey],
     fb: &[FaceKey],
 ) -> Option<(topo::Cell, topo::Cell)> {
-    let records = body.records();
+    let (records, body) = (framed.records(), framed.body());
     let loop_face = |he| {
         body.get_half_edge(he)
             .and_then(|h| body.get_loop(h.parent_loop))

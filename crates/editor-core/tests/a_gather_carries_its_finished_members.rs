@@ -9,16 +9,15 @@
 //! off the axis, and once at rest. Finishing that product again from
 //! values asks whether each turned edge's carrier starts at its turned
 //! vertex, two enclosures of one point as wide as the joint, which plain
-//! `Interval` cannot decide. A product of sweeps, whose leaves the switch
-//! keeps at tier 2 over a box (`topo::AtRestPolicy::leaf`), is still
-//! gathered as data and finished whole.
+//! `Interval` cannot decide. A product of sweeps, each finished by its
+//! door, carries them alike.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{self, Recorder, len, square};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::{
-    Bodies, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, Held,
+    Bodies, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarName,
     evaluate,
 };
@@ -149,21 +148,20 @@ fn over_the_box(doc: &ProfileDoc) -> EvalOptions {
 fn held<T: topo::AtRestPolicy + geom_core::Decide>(
     ev: &Evaluation<T>,
     gather: RecipeNodeId,
-) -> Held<T> {
+) -> std::sync::Arc<T::Finished> {
     if let Some(e) = ev.node_error(gather) {
         panic!("the gather builds: {:?}", e.kind);
     }
     ev.value(gather)
         .and_then(|v| v.payload.one_body().flatten())
         .expect("the gather holds one body")
-        .holding()
+        .finished()
         .clone()
 }
 
-/// **A product of finished members under a boxed joint is taken
-/// finished at `Sym<Interval>`**, and the product's census gathers it
-/// too. The `⊔` is its scalar's leaf (the switch), and its taker's gate
-/// carries the copies' tier 3 (`topo::Assembled::carries_its_arrivals`);
+/// **A product of finished members under a boxed joint finishes at
+/// `Sym<Interval>`**, and the product's census gathers it too. The `⊔`'s
+/// gate carries the copies' tier 3 (`topo::Assembled::carries_its_arrivals`);
 /// before it carried, that gate derived the graft's tier 3 from values,
 /// refusing on the turned endpoints at plain `Interval` (which no longer
 /// binds a box of width, ERROR-DESIGN E1).
@@ -174,9 +172,7 @@ fn a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_pair() {
     let opts = over_the_box(&doc);
     fixture::in_session(|| {
         let ev: Evaluation<Sym<Interval>> = evaluate(&doc, None, &CancelToken::new(), &opts, tol);
-        held(&ev, gather)
-            .finished(tol)
-            .expect("Sym<Interval>: the taker finishes the `⊔` by carrying");
+        let _ = held(&ev, gather);
         // The census's own questions between the copies are its own, read
         // over the box; what is pinned is that its gather finishes.
         editor_core::product_recorded(&doc, &ev, tol)
@@ -184,50 +180,33 @@ fn a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_pair() {
     });
 }
 
-/// **A product of sweeps is gathered as data while the switch lives**:
-/// a sweep's leaf is tier 2 alone over a box, so no lane carries it, and
-/// at `f64` its aggregate is finished whole at the gather, once.
+/// **A product of sweeps carries its sweeps' verdicts**: at `f64` and
+/// over the joint's box at `Sym<Interval>` alike, the one block is
+/// finished once, by its own door, and its two copies' gather finishes
+/// nothing. A sweep handed on unfinished at a box scalar would have its
+/// gather derive the aggregate, one finish more.
+#[cfg(debug_assertions)]
 #[test]
-fn a_product_of_sweeps_is_finished_whole_while_their_leaves_are_not_finished() {
+fn a_product_of_sweeps_carries_at_f64_and_over_the_box() {
     let tol = Tol::witness();
     let (doc, gather) = product(false, -0.03);
-    let is_leaf = fixture::in_session(|| {
-        let ev: Evaluation<Sym<Interval>> =
-            evaluate(&doc, None, &CancelToken::new(), &over_the_box(&doc), tol);
-        matches!(held(&ev, gather), Held::Leaf(_))
-    });
-    // The switch's state, read off its own type: whether a box scalar's
-    // taker finishes its leaf.
-    let tier_2 = <Sym<Interval> as topo::AtRestPolicy>::TAKE_FINISHES;
-    assert_eq!(
-        is_leaf, tier_2,
-        "Sym<Interval>: a gather of sweeps is a leaf exactly while the box scalars' leaf is tier 2"
-    );
-    #[cfg(debug_assertions)]
-    if tier_2 {
-        let before = topo::finishes_on_this_thread();
-        let ev: Evaluation<f64> = evaluate(
-            &doc,
-            None,
-            &CancelToken::new(),
-            &EvalOptions::default(),
-            tol,
-        );
-        let _ = held(&ev, gather);
-        // The block's own finish, and the aggregate's, from values.
-        let finishes = topo::finishes_on_this_thread() - before;
-        assert_eq!(
-            finishes, 2,
-            "f64: the block finishes once and the sweeps' aggregate once more, from values"
-        );
+    macro_rules! finishes {
+        ($t:ty, $opts:expr) => {{
+            let before = topo::finishes_on_this_thread();
+            let ev: Evaluation<$t> = evaluate(&doc, None, &CancelToken::new(), &$opts, tol);
+            let _ = held(&ev, gather);
+            topo::finishes_on_this_thread() - before
+        }};
     }
+    assert_eq!(finishes!(f64, EvalOptions::default()), 1, "f64");
+    let boxed = fixture::in_session(|| finishes!(Sym<Interval>, over_the_box(&doc)));
+    assert_eq!(boxed, 1, "Sym<Interval>, over the box");
 }
 
-/// **Every lane logs the same gather**: what the product's node logs,
-/// then what a door that takes its body logs taking it, is the same at
-/// `f64` and at `Interval` on the nominal, so a drive's witness and its
-/// leaf compare equal there. Red if one lane carried what the other
-/// derived: the derived lane's body is finished again where it is taken.
+/// **Every lane logs the same gather**: what the product's node logs is
+/// the same at `f64` and at `Interval` on the nominal, so a drive's
+/// witness and its leaf compare equal there. Red if one lane carried
+/// what the other derived.
 #[test]
 fn a_gather_of_finished_members_logs_one_vector_at_every_lane() {
     let tol = Tol::witness();
@@ -241,20 +220,15 @@ fn a_gather_of_finished_members_logs_one_vector_at_every_lane() {
                 &EvalOptions::default(),
                 tol,
             );
-            let mut log = ev
-                .value(gather)
+            ev.value(gather)
                 .map(|v| v.verdicts.to_vec())
-                .expect("the gather builds");
-            let bracket = geom_core::k_stats::Bracket::open();
-            held(&ev, gather).finished(tol).expect("its body is taken");
-            log.extend(bracket.finish().verdicts);
-            log
+                .expect("the gather builds")
         }};
     }
     assert_eq!(
         logged!(f64),
         logged!(Interval),
-        "the gather's and its taker's verdict log at f64 and at Interval"
+        "the gather's verdict log at f64 and at Interval"
     );
 }
 
@@ -305,9 +279,7 @@ fn a_products_body_measures_through_its_members_kept_certificates() {
         &EvalOptions::default(),
         tol,
     );
-    let body = held(&ev, gather)
-        .finished(tol)
-        .expect("f64: the `⊔` of finished members is taken finished");
+    let body = held(&ev, gather);
     let settle = || topo::test_support::resolution::<f64>(tol.get().eps);
     let carried = body
         .measure(settle())
@@ -450,17 +422,12 @@ fn same_facts(a: &str, b: &str) -> bool {
             .all(|(&x, &y)| (x - y).abs() <= 1e-12 * x.abs().max(y.abs()).max(1.0))
 }
 
-/// **A mirror of a `⊔` of finished members is taken with what tier 3
-/// derives on its image**, at `f64` and at plain `Interval` on the
-/// nominal (PR 7723's re-review, its document probe made to compare). A
-/// mirror moves what its source holds (`Held::moved_by`): at `f64` the
-/// leaf is finished again on its image; at a box scalar the `⊔`'s replay
-/// moves its arrivals' kept verdicts with its body and its taker's gate
-/// carries them. The taken body's kept certificate's reference points and
-/// its tier-3 facts are compared with a finish of the same body from
-/// values.
+/// **A mirror of a `⊔` of finished members holds its image's tier 3, at
+/// every lane**: the move carries what the `⊔`'s gate kept. The image's
+/// kept certificate's reference points are the `⊔`'s, reflected, and its
+/// tier-3 facts are those of a finish of the same body from values.
 #[test]
-fn a_mirror_of_a_gather_of_finished_members_is_taken_with_its_images_tier_3() {
+fn a_mirror_of_a_gather_of_finished_members_holds_its_images_tier_3() {
     let tol = Tol::witness();
     let (doc, gather) = product(true, -0.03);
     let plane = fixture::plane_on(&doc, gather, [0.1, 0.0, 0.0], [-1.0, 0.0, 0.0]);
@@ -472,7 +439,7 @@ fn a_mirror_of_a_gather_of_finished_members_is_taken_with_its_images_tier_3() {
         },
     );
     macro_rules! compare {
-        ($t:ty, $carries:expr) => {{
+        ($t:ty) => {{
             let ev: Evaluation<$t> = evaluate(
                 &doc,
                 None,
@@ -480,10 +447,8 @@ fn a_mirror_of_a_gather_of_finished_members_is_taken_with_its_images_tier_3() {
                 &EvalOptions::default(),
                 tol,
             );
-            let taken = held(&ev, mirror)
-                .finished(tol)
-                .unwrap_or_else(|e| panic!("{}: the mirror is taken: {e:?}", stringify!($t)));
-            let derived = topo::finish(topo::Built::of(topo::Body::clone(&taken)), tol)
+            let mirrored = held(&ev, mirror);
+            let derived = topo::finish(topo::Built::of(topo::Body::clone(&mirrored)), tol)
                 .unwrap_or_else(|e| {
                     panic!("{}: the mirror finishes from values: {e:?}", stringify!($t))
                 });
@@ -491,39 +456,35 @@ fn a_mirror_of_a_gather_of_finished_members_is_taken_with_its_images_tier_3() {
             // mirror's points are the `⊔`'s, reflected across the plane
             // `x = 0.1` (a finish from values may choose others, as a
             // mirror reverses the loops it walks).
-            let source = held(&ev, gather)
-                .finished(tol)
-                .unwrap_or_else(|e| panic!("{}: the `⊔` is taken: {e:?}", stringify!($t)));
+            let source = held(&ev, gather);
             let two_tenths = <$t as geom_core::Real>::from_f64(0.2);
             let want: Vec<String> = source
                 .kept_reference_points()
                 .into_iter()
                 .map(|p| format!("{:?}", geom_core::Point3::new(two_tenths - p.x, p.y, p.z)))
                 .collect();
-            let got: Vec<String> = taken
+            let got: Vec<String> = mirrored
                 .kept_reference_points()
                 .into_iter()
                 .map(|p| format!("{p:?}"))
                 .collect();
-            // At `f64` the mirror's leaf is finished again on its image, so
-            // its points are that finish's: only a box lane carries.
             assert!(
-                !$carries || same_facts(&got.join(";"), &want.join(";")),
-                "{}: the taken certificate's reference points are the `⊔`'s, reflected\n \
-                 taken: {got:?}\n want: {want:?}",
+                same_facts(&got.join(";"), &want.join(";")),
+                "{}: the image's reference points are the `⊔`'s, reflected\n \
+                 got: {got:?}\n want: {want:?}",
                 stringify!($t)
             );
             let (c, d) = (
-                format!("{:?}", taken.geometric().facts()),
+                format!("{:?}", mirrored.geometric().facts()),
                 format!("{:?}", derived.geometric().facts()),
             );
             assert!(
                 same_facts(&c, &d),
-                "{}: the taken tier-3 facts are the image's\n taken: {c}\n derived: {d}",
+                "{}: the carried tier-3 facts are the image's\n carried: {c}\n derived: {d}",
                 stringify!($t)
             );
         }};
     }
-    compare!(f64, false);
-    compare!(Interval, true);
+    compare!(f64);
+    compare!(Interval);
 }

@@ -123,9 +123,8 @@ pub enum PathLeg<T: Real> {
 /// order of their first segment, as [`crate::Extruded::walls`] are.
 #[derive(Debug)]
 pub struct PathSwept<T: topo::AtRestPolicy> {
-    /// The built body, the door's leaf ([`topo::AtRestPolicy::leaf`]):
-    /// finished at `f64` and `Probe`, tier 2 alone at the box scalars.
-    pub body: T::Leaf,
+    /// The built body, finished ([`topo::AtRestPolicy::finish`]).
+    pub body: T::Finished,
     /// The solid.
     pub solid: SolidKey,
     /// Its single shell.
@@ -624,9 +623,8 @@ struct LoopSlab {
 ///
 /// The section starts on the profile's own plane, and every leg is read
 /// in its coordinates. The door runs its operators under one surgery
-/// scope (`topo::surgery`) and ends in its scalar's leaf
-/// ([`topo::AtRestPolicy::leaf`]): finished at `f64` and `Probe`, tier 2
-/// alone at the box scalars; a body the leaf refuses is
+/// scope (`topo::surgery`) and ends in its scalar's finish
+/// ([`topo::AtRestPolicy::finish`]): a body it refuses is
 /// [`PathSweepError::NotFinished`].
 ///
 /// # Errors
@@ -887,7 +885,7 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
         })
         .collect();
     Ok(PathSwept {
-        body: T::leaf(topo::Built::of(built), tol)
+        body: T::finish(topo::Built::of(built), tol)
             .map_err(|findings| PathSweepError::NotFinished { findings })?,
         solid: lamina.seed.solid,
         shell: lamina.seed.shell,

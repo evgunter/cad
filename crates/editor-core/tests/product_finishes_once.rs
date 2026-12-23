@@ -10,8 +10,7 @@
 //! product, not a placement (`ProductError::ProductInvalid`).
 //!
 //! The finish is counted where it runs (`topo::finishes_on_this_thread`),
-//! so a finish reached through the read (a mapped source ended as a leaf)
-//! is seen as surely as one written in the gather.
+//! so a finish reached through the read is seen as surely as one written in the gather.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -51,8 +50,7 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 /// placement (`topo::Assembled::graft_finished`): each image is construction
 /// state, mapped and asked the session box. The aggregate was finished
 /// at the `⊔`'s door, and the gather reads that body. Red if a mapped
-/// source is finished on its image (`topo::LeafBody::moved`, one more
-/// each), a source is finished again where it is taken, or the gather
+/// source is finished on its image (one more each), a source is finished again where it is taken, or the gather
 /// finishes the aggregate a second time.
 #[cfg(debug_assertions)]
 #[test]
@@ -243,51 +241,31 @@ fn mirrored(doc: &ProfileDoc, node: RecipeNodeId) -> ProfileDoc {
     .0
 }
 
-/// **A mirror and the computing frame's twist of a finished value run no
-/// finish**: each moves what its source holds, its verdict carried. Two
-/// blocks' union is the finished value; the blocks are sweeps' leaves,
-/// whose moves run one each ([`a_moved_leaf_runs_one_finish`]), so under
-/// the twist the document runs the blocks' two and no more.
+/// **A mirror and the computing frame's twist run no finish**, of a
+/// Boolean's result and of a sweep's alike: each moves the finished body
+/// its source holds, its verdict carried. Red with a move that finishes
+/// its image again.
 #[cfg(debug_assertions)]
 #[test]
-fn a_mirror_and_a_twist_of_a_finished_value_run_no_finish() {
+fn a_mirror_and_a_twist_run_no_finish() {
     let tol = Tol::witness();
-    let doc = ProfileDoc::empty(DocumentId::derive("a-mirror-finishes-none"), tol);
-    let (doc, whole) = finished_value(doc);
-    let plain = finishes_evaluating(&doc, &EvalOptions::default());
-    assert_eq!(
-        finishes_evaluating(&mirrored(&doc, whole), &EvalOptions::default()),
-        plain,
-        "the mirror of a finished value runs no finish"
-    );
-    assert_eq!(
-        finishes_evaluating(&doc, &twisted()),
-        plain + 2,
-        "the twist runs each block leaf's one finish and none for the union"
-    );
-}
-
-/// **A moved leaf runs exactly one finish, until the box-scalar switch is
-/// deleted** (`topo::LeafBody::moved`): a sweep's leaf moved at `f64` is
-/// finished again on its image, so its held record is what the box
-/// lane's taker decides of the same body.
-#[cfg(debug_assertions)]
-#[test]
-fn a_moved_leaf_runs_one_finish() {
-    let tol = Tol::witness();
-    let doc = ProfileDoc::empty(DocumentId::derive("a-moved-leaf-finishes-once"), tol);
-    let (doc, source) = block(doc);
-    let plain = finishes_evaluating(&doc, &EvalOptions::default());
-    assert_eq!(
-        finishes_evaluating(&mirrored(&doc, source), &EvalOptions::default()),
-        plain + 1,
-        "the mirror of a leaf runs one finish"
-    );
-    assert_eq!(
-        finishes_evaluating(&doc, &twisted()),
-        plain + 1,
-        "the twist of a leaf runs one finish"
-    );
+    let doc = || ProfileDoc::empty(DocumentId::derive("a-mirror-finishes-none"), tol);
+    for (what, (doc, source)) in [
+        ("two blocks' union", finished_value(doc())),
+        ("a block", block(doc())),
+    ] {
+        let plain = finishes_evaluating(&doc, &EvalOptions::default());
+        assert_eq!(
+            finishes_evaluating(&mirrored(&doc, source), &EvalOptions::default()),
+            plain,
+            "the mirror of {what} runs no finish"
+        );
+        assert_eq!(
+            finishes_evaluating(&doc, &twisted()),
+            plain,
+            "the twist runs none for {what}"
+        );
+    }
 }
 
 /// **A copy placed past the session box refuses at its placement, typed,
@@ -489,7 +467,7 @@ fn built(ev: &Evaluation<f64>, node: RecipeNodeId) -> &editor_core::Framed<f64> 
 /// the box: the operation refuses at its placement of the second, with
 /// the session box's finding alone. The `∪` and the `⊖` place it in the
 /// kernel's door, and say which copy was read into which's frame
-/// (`NodeErrorKind::UnfinishedLeaf`); the `⊔` grafts it, and refuses as
+/// (`StoodBy::ComputingFrame`); the `⊔` grafts it, and refuses as
 /// its graft does. No frame `[placement.frame]` names
 /// conditions this: the space's is the world's, and a recentred one breaks
 /// the box's containment (the filed row).
@@ -829,7 +807,7 @@ fn a_product_in_one_shared_frame_localizes_in_it_moving_no_copy() {
 /// finished in its own frame and placed in the product's frame, once
 /// (`checks::at_rest::Operands`), and each pair hands its two to the placed
 /// door (`topo::boolean_placed`), which moves each one not in that frame,
-/// carrying its verdict, and finishes nothing. The checks run 26 finishes
+/// carrying its verdict, and finishes nothing. The checks run 25 finishes
 /// and make 7 placements (`EvalCounters::rigid_maps`), measured. *Breaks
 /// if* a copy is taken per pair: 15 placements. That the move itself is
 /// made per pair is
@@ -878,7 +856,7 @@ fn localizing_takes_each_copy_once() {
     );
     assert_eq!(
         (finishes, placed),
-        (26, 7),
+        (25, 7),
         "the checks' finishes, and the copies placed in the product's frame"
     );
 }

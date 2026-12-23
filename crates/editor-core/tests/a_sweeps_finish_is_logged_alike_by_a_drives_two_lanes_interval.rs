@@ -1,17 +1,8 @@
-//! **The box-scalar switch keeps the drive's two lanes logging alike**
-//! (`topo::AtRestPolicy::leaf`, `docs/predicate-dimension-audit.md`
-//! F34; PR 6371's first review, M1 and M2).
-//!
-//! At the box scalars a sweep door's leaf is tier 2 alone, and the
-//! consumer that takes a finished body runs tier 3 there, logged. At
-//! `f64` the leaf is finished where it is built, its finish's decisions
-//! held off that node's log and relogged by the taker. So both lanes
-//! log tier 3 at the taker, once, and a box leaf's verdict vector is the
-//! witness's: these rows certify in one leaf.
-//!
-//! The connectedness check takes each placement's body the same way,
-//! and a body that does not finish at a box scalar is that output's
-//! finding (`CheckEvidence::NotAtRest`); the walk goes on.
+//! **A drive's two lanes log a sweep's finish alike**: every sweep door
+//! finishes its own body, at `f64` and at the box scalars, and logs that
+//! finish at its own node, so a box leaf's verdict vector is the
+//! witness's: these rows certify in one leaf (PR 6371's first review,
+//! M1 and M2).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -21,9 +12,9 @@ use crate::m10_3_driver_interval::{param, uniform, unit_square};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_MAX_DEPTH, DriveConfig, drive};
 use editor_core::{
-    Bodies, CancelToken, CheckEvidence, ChecksConfig, Dimension, DocEdit, EvalOptions, Evaluation,
-    FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, VarName,
-    evaluate, run_checks,
+    Bodies, CancelToken, ChecksConfig, ChecksError, ChecksReport, Dimension, DocEdit, EvalOptions,
+    Evaluation, FreeVar, LoopProgram, Node, NodeError, NodeStanding, ProfileDoc, ProfileProgram,
+    RecipeNodeId, UnitSym, VarName, evaluate, run_checks,
 };
 use geom_core::{Interval, Sym, Tol};
 
@@ -79,10 +70,10 @@ fn certified(doc: &ProfileDoc) -> usize {
 }
 
 /// **The reviewer's probe**: a slab of depth `1 ± half` under a
-/// one-member union, so its leaf feeds a taker. It certifies in one
-/// leaf at both half-widths; a lane that logged tier 3 at the taker on
-/// one side only would refuse `FlipCrossing` (`bool_ring_run_winding`
-/// and the battery's rows diverging).
+/// one-member union. It certifies in one leaf at both half-widths; a lane
+/// that logged tier 3 at another node than its witness would refuse
+/// `FlipCrossing` (`bool_ring_run_winding` and the battery's rows
+/// diverging).
 #[test]
 fn a_slab_under_a_union_certifies_in_one_leaf() {
     for half in [1e-6, 1e-9] {
@@ -96,10 +87,9 @@ fn a_slab_under_a_union_certifies_in_one_leaf() {
     }
 }
 
-/// **A sweep read through a placement, then taken**: the slab, a copy
-/// of it slid clear along x, and the union of the two. The union reads
-/// the copy through the placement's map (`Framed::read_in`, ending in
-/// the scalar's leaf) and takes both; the two lanes log the take alike.
+/// **A sweep read through a placement**: the slab, a copy of it slid
+/// clear along x, and the union of the two, which places the copy in its
+/// computing frame. The two lanes log the move alike.
 #[test]
 fn a_slab_placed_then_unioned_certifies_in_one_leaf() {
     for half in [1e-6, 1e-9] {
@@ -118,38 +108,65 @@ fn a_slab_placed_then_unioned_certifies_in_one_leaf() {
     }
 }
 
-/// **A boxed loft's placements finish at the connectedness walk's take.**
-/// At `Sym<Interval>` a loft over NURBS walls is a tier-2 leaf, and the shell
-/// door's take runs tier 3 on it. Its wall rims read their chart ends as
-/// their mints placed them, so check 7's rectangle certificate takes every
-/// wall and neither placement is a `NotAtRest` finding.
+/// **A boxed loft finishes at its door**: at `Sym<Interval>` a loft over
+/// NURBS walls runs tier 3 where it is built. Its wall rims read their
+/// chart ends as their mints placed them, so check 7's rectangle
+/// certificate takes every wall, and the connectedness walk counts both
+/// its placements' components without a finding.
 #[test]
-fn a_boxed_lofts_placements_finish_at_the_walks_take() {
+fn a_boxed_loft_finishes_at_its_door_and_its_placements_are_counted() {
     // ±1 cm on the half-metre section, as `eval10`'s row widens the
     // same loft (ε/256 at plain `Interval`; holds to about 7 cm here).
-    boxed_placements(0.01, true);
+    boxed_placements(0.01, |loft, report| {
+        assert!(loft.is_none(), "the loft builds: {loft:?}");
+        let report = report.expect("the walk runs");
+        assert!(
+            report.findings.is_empty(),
+            "each copy is counted: {:?}",
+            report.findings
+        );
+    });
 }
 
-/// **A body whose pieces cannot be counted is a finding, never a silent
-/// skip** (F6): over a box too wide for the loft's walls to certify, the
-/// take refuses each copy, and the connectedness check says so of each.
+/// **A body too wide to finish refuses at its door, and is never
+/// counted** (F6): over a box too wide for the loft's walls to certify,
+/// the loft's own node refuses, and the connectedness check refuses the
+/// run for want of the copies' bodies, naming the loft, as it does at
+/// `f64` (`node_standing`).
 ///
-/// *Breaks if* a body the shell door cannot read is counted, or passed
-/// over.
+/// *Breaks if* a body tier 3 cannot certify leaves its door, or a copy
+/// with no body is passed over.
 #[test]
-fn a_body_too_wide_to_finish_is_a_finding_and_not_a_count() {
+fn a_body_too_wide_to_finish_refuses_at_its_door() {
     // The width at which the refusal is reached soonest: the search of a
     // wider box's walls runs for minutes before it gives up.
-    boxed_placements(0.1, false);
+    boxed_placements(0.1, |loft, report| {
+        let loft = loft.expect("the loft's finish refuses it");
+        assert!(
+            format!("{:?}", loft.kind).contains("NotFinished"),
+            "the finish is what refuses: {loft:?}"
+        );
+        assert!(
+            matches!(
+                report,
+                Err(ChecksError::Placement(NodeStanding::Poisoned { through, .. }))
+                    if through == loft.node
+            ),
+            "a copy with no body is no count: {report:?}"
+        );
+    });
 }
 
-/// Two copies of the half-metre loft over a box ±`w` wide: whether the
-/// connectedness walk's take finishes them.
-fn boxed_placements(w: f64, finishes: bool) {
+/// Two copies of the half-metre loft over a box ±`w` wide: the loft
+/// node's error, and what the connectedness walk says of the copies.
+fn boxed_placements(
+    w: f64,
+    read: impl FnOnce(Option<&NodeError>, Result<ChecksReport, ChecksError>),
+) {
     use editor_core::analysis::BoxAxis;
     let (doc, loft) = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
-    let (doc, first) = crate::fixture::place(doc, loft);
-    let (doc, second) = crate::fixture::place(doc, loft);
+    let (doc, _) = crate::fixture::place(doc, loft);
+    let (doc, _) = crate::fixture::place(doc, loft);
     let mut axes = std::collections::BTreeMap::new();
     axes.insert(
         crate::eval10_section_reads_the_nominal::var(&doc),
@@ -159,59 +176,27 @@ fn boxed_placements(w: f64, finishes: bool) {
         param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
         ..EvalOptions::default()
     };
-    crate::fixture::in_session(|| placements_body(&doc, loft, [first, second], (&opts, finishes)));
-}
-
-fn placements_body(
-    doc: &editor_core::ProfileDoc,
-    loft: editor_core::RecipeNodeId,
-    placements: [editor_core::RecipeNodeId; 2],
-    (opts, finishes): (&EvalOptions, bool),
-) {
-    let ev: Evaluation<Sym<Interval>> =
-        evaluate(doc, None, &CancelToken::new(), opts, Tol::witness());
-    assert!(
-        ev.node_error(loft).is_none(),
-        "the loft's leaf builds: {:?}",
-        ev.node_error(loft)
-    );
-    // The residents that read the gathered product refuse the run as a
-    // whole when its aggregate does not finish (`ProductInvalid`): off
-    // here, so the row reads the connectedness walk alone.
-    let cfg = ChecksConfig {
-        at_rest: editor_core::Severity::Off,
-        unproven_coincidence: editor_core::Advisory::Off,
-        unused: editor_core::Advisory::Off,
-        ..ChecksConfig::default()
-    };
-    let report = run_checks(
-        doc,
-        &ev,
-        &cfg,
-        &editor_core::Stop::default(),
-        Tol::witness(),
-    )
-    .expect("the walk runs");
-    let read = placements.map(|placement| doc.output(placement, 0).expect("a copy"));
-    let findings: Vec<_> = (report.findings.iter())
-        .map(|f| (&f.subject, &f.evidence))
-        .collect();
-    if finishes {
-        assert!(findings.is_empty(), "each copy is counted: {findings:?}");
-        return;
-    }
-    assert_eq!(findings.len(), 2, "{findings:?}");
-    for (read, (subject, evidence)) in read.iter().zip(findings) {
-        assert!(
-            matches!(subject, editor_core::FindingSubject::Output { read: at, member }
-                if at == read && member.is_empty()),
-            "{subject:?}"
+    crate::fixture::in_session(|| {
+        let ev: Evaluation<Sym<Interval>> =
+            evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+        // The residents that read the gathered product refuse the run as a
+        // whole when its aggregate does not finish (`ProductInvalid`): off
+        // here, so the row reads the connectedness walk alone.
+        let cfg = ChecksConfig {
+            at_rest: editor_core::Severity::Off,
+            unproven_coincidence: editor_core::Advisory::Off,
+            unused: editor_core::Advisory::Off,
+            ..ChecksConfig::default()
+        };
+        let report = run_checks(
+            &doc,
+            &ev,
+            &cfg,
+            &editor_core::Stop::default(),
+            Tol::witness(),
         );
-        assert!(
-            matches!(evidence, CheckEvidence::NotAtRest { .. }),
-            "{evidence:?}"
-        );
-    }
+        read(ev.node_error(loft), report);
+    });
 }
 
 /// **The reviewer's probe, asserting** (PR 6371 review r1, M1): a slab of
@@ -246,8 +231,8 @@ fn review_probe_6371_union_after_a_box_extrude() {
 }
 
 /// **A union of a placed block and a placed boxed loft evaluates** at
-/// `Sym<Interval>`: the union takes each member, and both finish, the loft's
-/// walls reading their rims' chart ends as their mints placed them.
+/// `Sym<Interval>`: both members finish at their doors, the loft's walls
+/// reading their rims' chart ends as their mints placed them.
 #[test]
 fn a_union_of_a_block_and_a_boxed_loft_evaluates() {
     use editor_core::analysis::BoxAxis;

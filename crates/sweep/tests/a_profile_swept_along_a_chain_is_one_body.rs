@@ -621,11 +621,11 @@ const BUDGET: SymBudget = SymBudget {
     max_degree: 8,
 };
 
-/// The L of a square at a box scalar: it builds, tier 2 its leaf, the
-/// same slabs and faces as at `f64`.
+/// The L of a square at a box scalar: it builds, finished, the same
+/// slabs and faces as at `f64`.
 fn an_l_at<T: Decide + topo::AtRestPolicy>(label: &str)
 where
-    T::Leaf: core::ops::Deref<Target = Body<T>>,
+    T::Finished: core::ops::Deref<Target = Body<T>>,
 {
     let t = path_sweep(
         &validated::<T>(vec![square(-0.5)]),

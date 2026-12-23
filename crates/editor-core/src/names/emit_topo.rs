@@ -7141,7 +7141,7 @@ mod wavy_loft {
             panic!("the union is a body");
         };
         let measured = topo::mass_properties(
-            &*held.holding().finished(t).expect("a finished body"),
+            &**held.finished(),
             t,
             topo::test_support::pinned_resolution(t),
         )

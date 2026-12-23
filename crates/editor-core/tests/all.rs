@@ -61,8 +61,8 @@ mod wire;
 
 #[path = "a_blend_refusal_names_its_edge.rs"]
 mod a_blend_refusal_names_its_edge;
-#[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
-mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
+#[path = "a_bore_finished_alone_is_smooth_at_its_seams_interval.rs"]
+mod a_bore_finished_alone_is_smooth_at_its_seams_interval;
 #[path = "a_boxed_lofts_copies_census_as_at_the_nominal.rs"]
 mod a_boxed_lofts_copies_census_as_at_the_nominal;
 #[path = "a_bridges_minted_edges_meeting_is_quiet.rs"]
@@ -91,10 +91,12 @@ mod a_failure_is_one_value;
 mod a_flush_pair_unions_over_a_box_interval;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
-#[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
-mod a_gather_records_its_gate_once_at_every_taker;
+#[path = "a_gather_records_its_gate_at_its_door.rs"]
+mod a_gather_records_its_gate_at_its_door;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
 mod a_keel_on_the_floor_names_its_two_edges;
+#[path = "a_leaf_is_refused_where_its_parts_come_apart.rs"]
+mod a_leaf_is_refused_where_its_parts_come_apart;
 #[path = "a_node_failure_carries_its_site.rs"]
 mod a_node_failure_carries_its_site;
 #[path = "a_path_node.rs"]
@@ -399,6 +401,8 @@ mod a_boxed_rectangle_certifies_over_its_box;
 mod a_pipe_unions_with_its_elbow;
 #[path = "a_point_read_by_its_rays_over_a_box_interval.rs"]
 mod a_point_read_by_its_rays_over_a_box_interval;
+#[path = "a_sweeps_finish_is_logged_alike_by_a_drives_two_lanes_interval.rs"]
+mod a_sweeps_finish_is_logged_alike_by_a_drives_two_lanes_interval;
 #[path = "a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs"]
 mod a_taken_slab_over_a_box_is_never_refused_as_a_flip;
 #[path = "gui1_pick.rs"]
@@ -501,8 +505,6 @@ mod on_verdict_rows;
 mod onb_seam_class_interval;
 #[path = "onb_wall_normal_census.rs"]
 mod onb_wall_normal_census;
-#[path = "onehome_switch_parity_interval.rs"]
-mod onehome_switch_parity_interval;
 #[path = "rv_payloadrefs_probes.rs"]
 mod rv_payloadrefs_probes;
 
@@ -1103,3 +1105,5 @@ mod review_binders_delta;
 mod review_delta_dump;
 #[path = "review_gather_records.rs"]
 mod review_gather_records;
+#[path = "zz_sweep.rs"]
+mod zz_sweep;

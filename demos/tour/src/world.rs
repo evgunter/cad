@@ -286,7 +286,7 @@ fn written(
 pub fn in_its_space<S: crate::scalar::Scalar>(
     body: &pncad::document::Framed<S>,
     tol: Tol,
-) -> pncad::document::Held<S> {
+) -> std::sync::Arc<pncad::topo::AtRestBody<S>> {
     pncad::export::body_in_space(body, tol)
         .unwrap_or_else(|e| panic!("a body composes into its space: {e}"))
 }

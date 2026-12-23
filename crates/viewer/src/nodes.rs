@@ -2763,9 +2763,6 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         // A door stood a body past the session box: what stood it is a
         // value the person chose, and no slot refused.
         NodeErrorKind::PastSessionBox { .. } => None,
-        // A sweep door's leaf the consuming node could not finish (the
-        // box scalars' switch): no author's slot refused.
-        NodeErrorKind::UnfinishedLeaf { .. } => None,
         // Names the failing instance itself.
         NodeErrorKind::CrossingUnverified { .. } => None,
         // Names the two spaces the operands live in, as evidence: the

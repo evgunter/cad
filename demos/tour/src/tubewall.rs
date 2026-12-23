@@ -194,7 +194,7 @@ fn recipe_elbow(tol: Tol) -> pncad::topo::AtRestBody<f64> {
         .value(placed.placement)
         .expect("the placed hollow tube evaluated");
     match value.payload.one_body() {
-        Some(Some(b)) => crate::world::in_its_space(b, tol).at_f64().clone(),
+        Some(Some(b)) => std::sync::Arc::unwrap_or_clone(crate::world::in_its_space(b, tol)),
         _ => panic!("expected a body, got {:?}", value.payload),
     }
 }

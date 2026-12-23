@@ -372,8 +372,7 @@ mod certified {
                 Tol::witness(),
             );
             let t = built.unwrap_or_else(|e| panic!("refusal at Interval for R={major}: {e}"));
-            // The revolve's leaf at Interval is tier 2 alone
-            // (`topo::AtRestPolicy::leaf`); the measurement finishes it.
+            // Finished again from values, as the door finished it.
             let finished = topo::finish(
                 topo::Built::of(topo::Body::clone(&t.body)),
                 Tol::witness(),

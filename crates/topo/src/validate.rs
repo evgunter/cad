@@ -12424,8 +12424,8 @@ impl Bar {
 /// only by giving up the verdict. So a kept verdict is carried only to
 /// the body it was derived on, to that body's image under an isometry
 /// (moved with it through `finish::moved_kept`, the one door every mover
-/// of a kept verdict goes through: this body's move, a `⊔` arrival's graft
-/// at its motion, and a `⊔` replay's move), and into a `⊔`'s graft beside
+/// of a kept verdict goes through: this body's move, and a `⊔` arrival's
+/// graft at its motion), and into a `⊔`'s graft beside
 /// other arrivals, re-keyed to the cells the graft minted for its own.
 ///
 /// The verdict needs no tolerance beside it: [`Tol`] is the run's one
@@ -12473,16 +12473,6 @@ impl Bar {
 ///     body.records_mut().extend([record]);
 /// }
 /// ```
-///
-/// **A sweep leaf's finish record** (`AtRestPolicy::leaf`, the box
-/// scalars' switch): at `f64` and `Probe` a door behind the switch (the
-/// sweep doors, the twist, the mirror, the `⊔` graft) finishes its leaf
-/// where it builds it, with the finish's decisions held off that node's
-/// verdict log and kept here, and the one taker door ([`crate::take`])
-/// relogs them where it takes the body. The box scalars' leaf is tier 2
-/// alone and its taker finishes it there, logged (a `⊔`'s gate once per
-/// value, relogged at each take), so both lanes log the finish at the
-/// taker (`docs/predicate-dimension-audit.md` F34).
 #[derive(Clone)]
 pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     body: Body<T>,
@@ -12491,7 +12481,6 @@ pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     sign: std::sync::Arc<crate::props::KeptSign<T>>,
     /// Tier 3's per-entity facts ([`crate::Tier3Facts`]).
     facts: std::sync::Arc<crate::Tier3Facts<T>>,
-    held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
 }
 
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
@@ -12550,7 +12539,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             bar,
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
-            held: None,
         })
     }
 
@@ -12678,7 +12666,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 bar,
                 sign: std::sync::Arc::new(sign),
                 facts: std::sync::Arc::new(facts),
-                held: None,
             },
             rows: recorded.rows,
             findings: recorded.findings,
@@ -12694,57 +12681,11 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         &self.records
     }
 
-    /// **The bar its gate paid on its records** ([`Bar`]). A move's
-    /// image is named no higher than its source
-    /// (`Self::at_the_bar_of`).
+    /// **The bar its gate paid on its records** ([`Bar`]), its image's
+    /// under a move too ([`Self::moved_by`]).
     #[must_use]
     pub const fn bar(&self) -> Bar {
         self.bar
-    }
-
-    /// This body, the image of `source` under an isometry and finished
-    /// again where it stands, named no higher than `source` and no
-    /// higher than its own gate read of a record.
-    ///
-    /// The source bounds it from above: the image's gate reads the
-    /// records again but does not see what a `⊔`'s census decided
-    /// between the source's arrivals, so it can name tier 3′ where the
-    /// source names tier 3.
-    ///
-    /// Its own gate bounds it where it held a record on its citation:
-    /// nothing shows that a record the source's gate confirmed cannot
-    /// read as no lane's where the image stands (a lane is chosen on
-    /// relations decided in a band, and the image's coordinates are the
-    /// source's moved in floating point), and a body is never named
-    /// above what its own gate read of its records.
-    ///
-    /// An image that holds no record read nothing lower: its gate names
-    /// tier 3 only because it was handed none, as its source was, and
-    /// what the source's bar says beyond that (a `⊔`'s census between
-    /// arrivals that touch nowhere) an isometry does not change. It
-    /// takes the source, not a bar, so no caller names a bar no gate
-    /// computed.
-    pub(crate) fn at_the_bar_of(self, source: &Self) -> Self {
-        let own = if self.records.is_empty() {
-            source.bar
-        } else {
-            self.bar
-        };
-        let bar = match (own, source.bar) {
-            (Bar::Tier3Prime, Bar::Tier3Prime) => Bar::Tier3Prime,
-            (Bar::Tier3, _) | (_, Bar::Tier3) => Bar::Tier3,
-        };
-        Self { bar, ..self }
-    }
-
-    /// This body as a gate that held one of its records on its citation
-    /// would name it: a row's stand-in for such an image.
-    #[cfg(test)]
-    pub(crate) fn named_tier_3_for_tests(self) -> Self {
-        Self {
-            bar: Bar::Tier3,
-            ..self
-        }
     }
 
     /// **Maps its records' citations**
@@ -12766,21 +12707,10 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         Ok(())
     }
 
-    /// **This finished body holding its finish's record** for the taker
-    /// that takes it ([`crate::take`]): the sweep leaf's switch at the
-    /// point scalars (F34).
-    pub(crate) fn holding(self, record: geom_core::k_stats::Recorded) -> Self {
-        Self {
-            held: Some(std::sync::Arc::new(record)),
-            ..self
-        }
-    }
-
     /// **This finished body under an isometry**, finished
     /// ([`crate::FinishedBody::moved`]): the body's data mapped with every
-    /// certificate carried, check 7's kept certificate moved with it, the
-    /// held finish record carried, and every family not up to isometry
-    /// asked again of the image. `finish` is the one place a verdict is
+    /// certificate carried, check 7's kept certificate moved with it, and
+    /// every family not up to isometry asked again of the image. `finish` is the one place a verdict is
     /// derived; this derives none.
     ///
     /// # Errors
@@ -12794,9 +12724,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        // Logged, at every scalar: the finish is carried, and nothing
-        // else asks the image (`FinishedBody::MOVE_LOGS_ITS_ASK`).
-        let body = crate::finish::moved_and_asked(&self.body, iso, true, tol)?;
+        let body = crate::finish::moved_and_asked(&self.body, iso, tol)?;
         let (sign, facts) = crate::finish::moved_kept(&self.sign, &self.facts, &self.body, iso)
             .map_err(crate::MoveError::Map)?;
         Ok(Self {
@@ -12805,7 +12733,6 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
             bar: self.bar,
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
-            held: self.held.clone(),
         })
     }
 
@@ -12829,7 +12756,6 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         crate::finish::KeptVerdict {
             sign: std::sync::Arc::clone(&self.sign),
             facts: std::sync::Arc::clone(&self.facts),
-            held: self.held.clone(),
         }
     }
 
@@ -12838,15 +12764,6 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     #[must_use]
     pub fn geometric(&self) -> crate::Geometric<'_, T> {
         crate::Geometric::new(&self.body, std::sync::Arc::clone(&self.facts))
-    }
-
-    /// **Relogs the held finish record** into this thread's open frame:
-    /// the taker's half of [`AtRestBody::holding`]. Nothing where none is
-    /// held.
-    pub(crate) fn relog_held(&self) {
-        if let Some(record) = &self.held {
-            geom_core::k_stats::relog(record);
-        }
     }
 
     /// The body, the verdict given up.
@@ -12944,7 +12861,6 @@ impl AtRestBody<f64> {
             bar,
             sign,
             facts,
-            held,
         } = self;
         let mut out = crate::copy_out::stored_differences(body, &other.body);
         let mut differ = |name: &str, a: String, b: String| {
@@ -12964,21 +12880,19 @@ impl AtRestBody<f64> {
             format!("{:?}", other.sign.of(&other.body)),
         );
         differ("facts", format!("{facts:?}"), format!("{:?}", other.facts));
-        differ("held", format!("{held:?}"), format!("{:?}", other.held));
         out
     }
 }
 
 impl<T: crate::props::AtRestPolicy> fmt::Debug for AtRestBody<T> {
-    /// The body, its certificate as [`crate::SignCertificate`]'s render
-    /// reads it over this body, and whether it holds a finish record.
+    /// The body, and its certificate as [`crate::SignCertificate`]'s render
+    /// reads it over this body.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
             body,
             records,
             bar,
             sign,
-            held,
             facts: _,
         } = self;
         f.debug_struct("AtRestBody")
@@ -12986,7 +12900,6 @@ impl<T: crate::props::AtRestPolicy> fmt::Debug for AtRestBody<T> {
             .field("records", records)
             .field("bar", bar)
             .field("sign", &sign.of(body))
-            .field("held", &held.is_some())
             .finish()
     }
 }

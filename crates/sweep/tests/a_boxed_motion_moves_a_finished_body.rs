@@ -12,7 +12,11 @@
 
 use core::f64::consts::TAU;
 
-use geom_core::{Arc2, Bounds, Interval, Point2, Real, RigidMotion, Tol, UnitVec3, Vec3};
+use geom_core::k_stats::Bracket;
+use geom_core::{
+    Arc2, Bounds, Decide, Interval, ParamSymbol, Point2, Real, RigidMotion, Sym, SymBudget, Tol,
+    UnitVec3, Vec3,
+};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::FinishedBody as _;
@@ -25,44 +29,35 @@ fn iv(x: f64) -> Interval {
     Interval::from_f64(x)
 }
 
-/// A cylinder of radius 1, one unit tall, at `Interval`: the sweep
-/// door's leaf, a replay.
-fn cylinder_leaf() -> topo::Replay<Interval> {
+/// A cylinder of radius 1, one unit tall, finished by the extrude door.
+fn cylinder<T: Decide + topo::AtRestPolicy>() -> T::Finished {
+    let c = T::from_f64;
     let rim = RawLoop::new([(
-        Point2::new(iv(1.0), iv(0.0)),
+        Point2::new(c(1.0), c(0.0)),
         Segment::Arc(Arc2 {
-            centre: Point2::new(iv(0.0), iv(0.0)),
-            radius: iv(1.0),
-            sweep: iv(TAU),
+            centre: Point2::new(c(0.0), c(0.0)),
+            radius: c(1.0),
+            sweep: c(TAU),
         }),
     )]);
-    let profile = Profile::new(SketchPlane::<Interval>::xy(), vec![rim])
+    let profile = Profile::new(SketchPlane::<T>::xy(), vec![rim])
         .validate(tol())
         .unwrap();
     let depth = Extrusion::Distance {
-        depth: iv(1.0),
+        depth: c(1.0),
         side: ExtrudeSide::Along,
     };
     extrude(&profile, depth, tol()).unwrap().body
 }
 
-/// The same cylinder, finished.
-fn cylinder() -> topo::AtRestBody<Interval> {
-    let body = cylinder_leaf().into_body();
-    topo::test_support::finished("the Interval cylinder", body, tol())
-}
-
-/// **A leaf at the box scalars asks the session box when it moves**
-/// (`topo::Replay::moved_by`): every move asks it, whatever it moves, so
-/// a replay moved past the box refuses there, typed, and is not handed
-/// on for a later taker to find.
+/// **A body moved past the session box refuses there**, typed, at a box
+/// scalar as at any.
 #[test]
-fn a_box_scalar_leaf_moved_past_the_box_refuses_at_the_box() {
-    use topo::LeafBody as _;
+fn a_boxed_body_moved_past_the_box_refuses_at_the_box() {
     let far = RigidMotion::translation(Vec3::new(iv(2000.0), iv(0.0), iv(0.0))).unwrap();
-    let refusal = cylinder_leaf()
+    let refusal = cylinder::<Interval>()
         .moved(&far, tol())
-        .expect_err("a leaf moved past the session box refuses");
+        .expect_err("a body moved past the session box refuses");
     let shown = refusal.to_string();
     assert!(
         matches!(
@@ -73,9 +68,49 @@ fn a_box_scalar_leaf_moved_past_the_box_refuses_at_the_box() {
     );
 }
 
+/// **A sweep door's body moved over a box makes no tier-3 decision**: at
+/// plain `Interval` and at `Sym<Interval>`, a turn boxed `±0.01` rad runs
+/// no finish and logs the session box alone. Red with a move that
+/// finishes its image again.
+#[test]
+fn a_boxed_turn_decides_the_session_box_and_nothing_of_tier_3() {
+    fn moved<T: Decide + topo::AtRestPolicy>(lane: &str, angle: T) {
+        let source = cylinder::<T>();
+        let turn = RigidMotion::rotation(UnitVec3::exact_z(), angle).unwrap();
+        let finishes = topo::finishes_on_this_thread();
+        let bracket = Bracket::open();
+        source
+            .moved(&turn, tol())
+            .unwrap_or_else(|e| panic!("{lane}: the cylinder turns: {e}"));
+        let log = bracket.finish();
+        assert_eq!(
+            topo::finishes_on_this_thread(),
+            finishes,
+            "{lane}: the move runs no finish"
+        );
+        let asked: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
+        assert_eq!(asked, ["session_box_reach"], "{lane}");
+    }
+    let (lo, hi) = (-0.01, 0.01);
+    moved("Interval", Interval::from_bounds(lo, hi));
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    geom_core::sym::with_session(budget, || {
+        let angle = Sym::param_over(
+            ParamSymbol::new(test_utils::symbol_id("turn")),
+            Interval::from_bounds(lo, hi),
+            lo,
+            hi,
+        );
+        moved("Sym<Interval>", angle);
+    });
+}
+
 #[test]
 fn a_boxed_translation_and_a_boxed_turn_move_a_finished_cylinder() {
-    let source = cylinder();
+    let source = cylinder::<Interval>();
     let half = 0.25;
     let shift = RigidMotion::translation(Vec3::new(
         Interval::from_bounds(2.0 - half, 2.0 + half),
@@ -120,7 +155,7 @@ fn a_boxed_translation_and_a_boxed_turn_move_a_finished_cylinder() {
 /// finding is one of these, so a new ending fails here.
 #[test]
 fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
-    let source = cylinder();
+    let source = cylinder::<Interval>();
     let band = geom_core::Band::linear(tol()).unwrap();
     let axis = UnitVec3::new(Vec3::new(iv(1.0), iv(0.0), iv(0.0)), "a boxed turn", band).unwrap();
     let turn = RigidMotion::rotation(axis, Interval::from_bounds(0.3, 0.31)).unwrap();
