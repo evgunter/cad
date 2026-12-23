@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are forty-three — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are forty-two — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -27,7 +27,7 @@
 //! [`arrow_menu_width`],
 //! [`combo_width`] and `field_room`, which measure what is asked of it;
 //! [`fold`], which lays a fold's heading out and leaves it to be shown;
-//! [`number_text`], [`number_field`] and [`count_field`], which render
+//! [`number_text`] and [`number_field`], which render
 //! and build rather than draw;
 //! [`unit_choices`], which reads the unit table for a chooser;
 //! [`install_number_formatter`], which writes a style; `twin`, which
@@ -3756,7 +3756,6 @@ mod roster_tests {
             "column_left",
             "number_text",
             "number_field",
-            "count_field",
             "unit_choices",
             "install_number_formatter",
             "twin",

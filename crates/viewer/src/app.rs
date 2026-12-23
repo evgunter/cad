@@ -15808,7 +15808,11 @@ mod properties_pane_tests {
         driven.click(&named);
         driven.settle();
         assert!(driven.each(&named).is_empty(), "the button is spent");
-        assert_ne!(space(&driven), before, "and the copy goes where it was sent");
+        assert_ne!(
+            space(&driven),
+            before,
+            "and the copy goes where it was sent"
+        );
     }
 
     /// Reviewer (9796): the tubes scene with the pair refused and the
