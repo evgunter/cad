@@ -3621,3 +3621,18 @@ answered in parts by 9818 (the picture and the words say the space), 9819
 (what is clicked stays put, and "Into" is offered only where it works) and
 9783 (one press brings mated bodies into the world as a group). I check it
 against Ev's own scene when 9783 lands, and close it then or say what is left.
+
+**02:00Z. 9804, landing.** Its lane had not run the app's rows on its last
+head, and the whole suite on the merged tree found one red my filter had
+missed: `widgets.rs` names its helpers that take no `ui`, and two new ones
+were not named. Fixed in the merge. **For the merges after it: a filter by
+topic does not stand in for the fast suite** (`--profile ci`, a few minutes),
+so each merge runs that. The page is also built from the merged tree and
+opens and saves a document in Chromium before it lands, since nothing in the
+crate reaches the browser's half.
+
+**9816 (how many pieces a body is in), three breaks of "one body has one
+count", ruled:** a family's count is offered only where no member has a count
+of its own; the edit refuses where what is written is no longer what it was
+made over; a count on a copy is a count of what it copies, and the button
+rewrites the failing one wherever it stands.
