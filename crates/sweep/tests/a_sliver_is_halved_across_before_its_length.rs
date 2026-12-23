@@ -5,10 +5,10 @@
 //! cells about as short as the sliver is wide.
 #![allow(clippy::expect_used)]
 
-use geom_core::{Band, Point2, Point3, Tol, Vec3};
+use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use profile::{SketchPlane, test_support::bulge_loop};
-use sweep::Revolution;
 use sweep::test_support::{extruded, finished, revolved_about_y};
+use sweep::{Revolution, loft_body};
 use topo::Body;
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 use topo::splitting::split;
@@ -113,4 +113,34 @@ fn a_sliver_of_uneven_width_is_embedded_in_a_few_hundred_cells() {
     .expect("the barrel is cut");
     let part = cut.above.body().expect("a sliver above");
     embedded_within("pinched at both ends", part, 1_000, tol);
+}
+
+/// **A wall as long and as thin is not halved across where the pair shares
+/// no two edges**: a circle elbow turned `0.1` about an axis `300 ε` past
+/// its rim, whose wall is some 27 times as long as it is wide at its widest
+/// and all but pinched at one side. Its wall against itself (untilted) and
+/// its cap against its wall (tilted) are read across the rulings, whole.
+/// Red if the rule is asked of every pair: the first then spends its budget
+/// of 65,536 pairs, and the second is refused on `Departure`.
+#[test]
+fn a_pinched_elbows_wall_is_not_halved_across() {
+    let tol = Tol::witness();
+    let start = core::f64::consts::FRAC_PI_4;
+    let rim = |t: f64| Point2::new(t.cos(), t.sin());
+    let circle = vec![bulge_loop(vec![
+        (rim(start), 1.0),
+        (rim(start + core::f64::consts::PI), 1.0),
+    ])];
+    for tilt in [0.0f64, 0.3] {
+        let turned = Affine3::rotation_about_axis(
+            Point3::new(1.0 + 300.0 * tol.eps(), 0.0, 0.0),
+            Vec3::new(0.0, tilt.cos(), tilt.sin()),
+            0.1,
+        );
+        let places = [Affine3::identity(), turned]
+            .map(|m| SketchPlane::from_frame(geom_core::test_support::rigid(&m, tol)));
+        let elbow =
+            loft_body::<f64>(&vec![circle.clone(); 2], &places, 1, tol).expect("the elbow builds");
+        embedded_within(&format!("the elbow tilted {tilt}"), &elbow.body, 1_000, tol);
+    }
 }
