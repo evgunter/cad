@@ -311,10 +311,7 @@ impl Frame<f64> {
             linear: geom_core::Mat3::from_cols(u_ref, axis.cross(u_ref), axis),
             translation: origin - Point3::origin(),
         };
-        RigidMotion::check_rigid(&map).ok()?;
-        // Admitted: the suites' door stores the entries as given.
-        geom_core::test_support::admitted(&map, geom_core::Tol::witness())
-            .ok()
+        geom_core::test_support::admitted_within_its_rounding(&map)
             .map(|motion| Self::of_motion(&motion))
     }
 }

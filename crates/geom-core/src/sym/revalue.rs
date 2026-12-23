@@ -205,7 +205,7 @@ mod tests {
     #[test]
     fn a_posed_reading_re_values_to_its_own_bits() {
         type Row = (&'static str, fn(S, S) -> S, Option<fn(f64, f64) -> f64>);
-        let rows: [Row; 6] = [
+        let rows: [Row; 8] = [
             ("tau", r::tau, None),
             (
                 "sin_of_a_twelfth",
@@ -216,6 +216,12 @@ mod tests {
             ("harmonic_belly", r::harmonic_belly, Some(r::plain_belly)),
             ("quartic_disc", r::quartic_disc, Some(r::plain_disc)),
             ("quartic_depth", r::quartic_depth, Some(r::plain_depth)),
+            (
+                "nearest_rotation",
+                r::nearest_rotation,
+                Some(r::plain_rotation),
+            ),
+            ("nearest_unit", r::nearest_unit, Some(r::plain_unit)),
         ];
         let samples = [
             (0.3, 0.7),

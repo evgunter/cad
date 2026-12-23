@@ -5770,6 +5770,14 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_harmonic_belly(curve, o, n)
     }
 
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        Self::posed_nearest_rotation(m)
+    }
+
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        Self::posed_nearest_unit(v)
+    }
+
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
         Self::posed_quartic(p, q_hat, s)
     }
@@ -8586,6 +8594,14 @@ mod reading_rows {
                 semi: (q[0], q[1]),
                 phase: (o[0], n[2]),
             };
+            // A rotation to rounding, as the two nearest readings take.
+            let mut key = 19;
+            let turn = [[0.6, 0.8, 0.0], [-0.8, 0.6, 0.0], [0.0, 0.0, 1.0]].map(|c| {
+                c.map(|x| {
+                    key += 1;
+                    Sym::param(ParamSymbol::new(key), x)
+                })
+            });
             let [disc, depth] = Sym::quartic_sign_algebra(q[0], q[1], q[2]);
             let [plain_disc, plain_depth] =
                 crate::real::plain_quartic_sign_algebra(q[0], q[1], q[2]);
@@ -8605,6 +8621,21 @@ mod reading_rows {
                 ),
                 ("quartic_disc", proven_zero(disc - plain_disc)),
                 ("quartic_depth", proven_zero(depth - plain_depth)),
+                (
+                    "nearest_rotation",
+                    Sym::nearest_rotation(turn)
+                        .into_iter()
+                        .flatten()
+                        .zip(turn.into_iter().flatten())
+                        .all(|(r, m)| proven_zero(r - m)),
+                ),
+                (
+                    "nearest_unit",
+                    Sym::nearest_unit(turn[0])
+                        .into_iter()
+                        .zip(turn[0])
+                        .all(|(r, v)| proven_zero(r - v)),
+                ),
                 (
                     "sin_of_a_twelfth",
                     proven_zero(Sym::<f64>::sin_of_a_twelfth() - Sym::from_f64(0.5)),

@@ -213,6 +213,15 @@ pub fn admitted<T: Decide>(
     RigidMotion::admitted_for_a_suite(map, band)
 }
 
+/// **[`admitted`] with no band to decide by**: the motion `map` states,
+/// its columns as given, where they are rigid within their own rounding
+/// ([`RigidMotion::check_rigid`]), and `None` where they are not.
+#[must_use]
+pub fn admitted_within_its_rounding(map: &Affine3<f64>) -> Option<RigidMotion<f64>> {
+    RigidMotion::check_rigid(map).ok()?;
+    RigidMotion::admitted_for_a_suite(map, Band::least()).ok()
+}
+
 /// The Bernstein row on `[a, b] ⊆ [0, 1]` of a `[0, 1]` row, by the
 /// arithmetic the retired `restrict_bernstein` ran: the oracle for the
 /// trim bisection's bit-identity row against the door it moved to,

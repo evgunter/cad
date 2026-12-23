@@ -950,6 +950,27 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s ([`Real::nearest_rotation`]); the derivative
+    /// `m`'s, a rotation's over the reals.
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        let value = T::nearest_rotation(m.map(|c| c.map(|x| x.value)));
+        core::array::from_fn(|c| {
+            core::array::from_fn(|r| Self {
+                value: value[c][r],
+                ..m[c][r]
+            })
+        })
+    }
+
+    /// The value `T`'s ([`Real::nearest_unit`]); the derivative `v`'s.
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        let value = T::nearest_unit(v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..v[r]
+        })
+    }
+
     /// The value `T`'s ([`Real::harmonic_belly`]); the derivative the
     /// plain formula's chain rule.
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {

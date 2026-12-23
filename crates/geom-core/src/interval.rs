@@ -890,6 +890,16 @@ impl Real for Interval {
         enclose_expansion(&e, 0.0)
     }
 
+    /// `m`, which encloses the rotation.
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        m
+    }
+
+    /// `v`, which encloses the unit vector.
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        v
+    }
+
     /// The exact expansions enclosed where every coefficient is a stated
     /// point whose digits an exact expansion keeps
     /// ([`crate::exact::quartic_sign_algebra`]); the plain enclosure

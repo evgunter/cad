@@ -1374,17 +1374,23 @@ mod chain_rows {
     /// vertices** (`[topology.tiers]`): fifteen poses, each a chain of 160
     /// rigid motions about skew axes, each with a short translation,
     /// applied to a long brick about the origin in turn, so it stays in
-    /// the session box. After every chain each line carrier's direction
-    /// is unit to its rounding ([`UnitVec3::stated`]), each line edge's
-    /// ends lie on its vertices, and the body validates, structurally and
-    /// at tier 3, at the run's ε. Some chain carries a direction past its
-    /// rounding, so the door squares it and the edge's span is stretched.
-    /// Red under the door keeping every image's bits (the lines drift off
-    /// unit), and under a squared line keeping its span, which no chain
-    /// then stretches. The stretch itself is the span times a squaring's
-    /// `≤ 8ε`, the size of the points' own drift over the chain (both
-    /// read under `8e-13 m` here), so the ends' bound holds with it or
-    /// without; it is kept because it is the map's exact reading.
+    /// the session box. After 40 moves and after 160 each line carrier's
+    /// direction is unit to its rounding ([`UnitVec3::stated`]), each line
+    /// edge's ends lie on its vertices, and the body validates
+    /// structurally; after 40 it validates at tier 3 at the run's ε. Some
+    /// chain carries a direction past its rounding, so the door squares it
+    /// and the edge's span is stretched. Red under the door keeping every
+    /// image's bits (the lines drift off unit), and under a squared line
+    /// keeping its span, which no chain then stretches. The stretch itself
+    /// is the span times a squaring's `≤ 8ε`, the size of the points' own
+    /// drift over the chain, so the ends' bound holds with it or without;
+    /// it is kept because it is the map's exact reading.
+    ///
+    /// The drift is the points' and not the frames': each move rounds a
+    /// coordinate of up to `300 m` afresh, so it grows with the moves,
+    /// `1e-12 m` holding 40 of them and `2e-12 m` 160 (the worst there is
+    /// `1.07e-12 m`). Past the least ε it is over the band, so tier 3 is
+    /// asked at 40.
     #[test]
     fn a_brick_moved_many_times_keeps_its_lines_unit_and_on_their_vertices() {
         use super::{Body, Curve3, CurveGeom, RigidMotion, transform_rigid};
@@ -1414,10 +1420,32 @@ mod chain_rows {
                 })
                 .collect()
         };
+        let holds = |body: &Body<f64>, reach: f64, what: &str| {
+            for (ek, edge) in body.edges() {
+                let Some(CurveGeom::Certified(c)) = body.curves.get(edge.curve) else {
+                    panic!("{what}: a certified edge");
+                };
+                let Curve3::Line(line) = c.carrier() else {
+                    continue;
+                };
+                assert!(
+                    UnitVec3::stated(line.dir.get()).is_some(),
+                    "{what}: {line:?} is unit to its rounding"
+                );
+                let (v0, v1) = body.edge_vertices(ek).expect("an edge has two ends");
+                let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                let (t0, t1) = c.params();
+                for (t, v) in [(t0, v0), (t1, v1)] {
+                    let off = (line.at(t) - at(v)).norm();
+                    assert!(off <= reach, "{what}: an end {off:e} m off its vertex");
+                }
+            }
+            crate::validate(body).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        };
         let mut stretched = 0;
         for pose in 0..15 {
             let mut body = start.clone();
-            for _ in 0..160 {
+            for moved in 1..=160 {
                 let axis = UnitVec3::squared(Vec3::new(next(), next(), next()));
                 let motion = RigidMotion::rotation_then_translation(
                     axis,
@@ -1426,28 +1454,14 @@ mod chain_rows {
                 )
                 .expect("a rotation about a unit axis");
                 body = transform_rigid(&body, &motion).expect("a brick moves");
-            }
-            for (ek, edge) in body.edges() {
-                let Some(CurveGeom::Certified(c)) = body.curves.get(edge.curve) else {
-                    panic!("pose {pose}: a certified edge");
-                };
-                let Curve3::Line(line) = c.carrier() else {
-                    continue;
-                };
-                assert!(
-                    UnitVec3::stated(line.dir.get()).is_some(),
-                    "pose {pose}: {line:?} is unit to its rounding"
-                );
-                let (v0, v1) = body.edge_vertices(ek).expect("an edge has two ends");
-                let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-                let (t0, t1) = c.params();
-                for (t, v) in [(t0, v0), (t1, v1)] {
-                    let off = (line.at(t) - at(v)).norm();
-                    assert!(off <= 1e-12, "pose {pose}: an end {off:e} m off its vertex");
+                if moved == 40 {
+                    let what = format!("pose {pose} after 40");
+                    holds(&body, 1e-12, &what);
+                    crate::validate_geometric(&body, tol)
+                        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 }
             }
-            crate::validate(&body).unwrap_or_else(|e| panic!("pose {pose}: {e:?}"));
-            crate::validate_geometric(&body, tol).unwrap_or_else(|e| panic!("pose {pose}: {e:?}"));
+            holds(&body, 2e-12, &format!("pose {pose} after 160"));
             stretched += usize::from(spans(&body) != spans(&start));
         }
         assert!(

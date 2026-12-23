@@ -517,7 +517,7 @@ fn a_posed_readings_value_meets_its_formulas_enclosure() {
         fn(S, S) -> S,
         fn(Interval, Interval) -> Interval,
     );
-    let rows: [Row; 5] = [
+    let rows: [Row; 7] = [
         (
             "difference_dot",
             r::difference_dot::<S>,
@@ -542,6 +542,16 @@ fn a_posed_readings_value_meets_its_formulas_enclosure() {
             "sin_of_a_twelfth",
             r::sin_of_a_twelfth::<S>,
             r::sin_of_a_twelfth::<Interval>,
+        ),
+        (
+            "nearest_rotation",
+            r::nearest_rotation::<S>,
+            r::nearest_rotation::<Interval>,
+        ),
+        (
+            "nearest_unit",
+            r::nearest_unit::<S>,
+            r::nearest_unit::<Interval>,
         ),
     ];
     let mut checked = 0;

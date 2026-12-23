@@ -575,14 +575,13 @@ fn curvature_at(patch: &NurbsSurface<f64>, fu: f64, fv: f64) -> Option<Curvature
 /// heights whichever parameter is the azimuth.
 const DIAGONAL: [f64; 3] = [1.0 / 8.0, 1.0 / 2.0, 7.0 / 8.0];
 
-/// **A recognized carrier's frame, minted decided**: `axis`, an
-/// estimator's direction already, squared as the frame door squares it,
-/// and the part of `u_ref` square to it decided at the least band under
-/// `site` ([`RigidMotion::from_aim_and_reference`]). It is
-/// [`geom::Frame::new`]'s arithmetic step for step, so an input already
-/// unit and square keeps its bits. A seam along the axis (no part square
-/// to it, or one under the format) is a typed refusal there, which
-/// declines the candidate here (`None`), where the undecided square
+/// **A recognized carrier's frame, minted decided**: `axis`'s length,
+/// an estimator's direction already, and the part of `u_ref` square to it
+/// decided at the least band under `site`, then the frame
+/// [`geom::Frame::new`] builds from the two, bit for bit
+/// ([`RigidMotion::from_axis_and_reference`]). A seam along the axis (no
+/// part square to it, or one under the format) is a typed refusal there,
+/// which declines the candidate here (`None`), where the undecided square
 /// would have poisoned the frame.
 fn decided_frame(
     origin: Point3<f64>,
@@ -590,15 +589,9 @@ fn decided_frame(
     u_ref: Vec3<f64>,
     site: Frame,
 ) -> Option<geom::Frame<f64>> {
-    RigidMotion::from_aim_and_reference(
-        origin,
-        geom_core::UnitVec3::squared(axis),
-        u_ref,
-        site,
-        Band::least(),
-    )
-    .ok()
-    .map(|m| geom::Frame::of_motion(&m))
+    RigidMotion::from_axis_and_reference(origin, axis, u_ref, site, Band::least())
+        .ok()
+        .map(|m| geom::Frame::of_motion(&m))
 }
 
 /// The unit direction of `p − centre` with its component along `axis`
@@ -2485,15 +2478,14 @@ mod decided_frame_rows {
     /// **A recognized carrier's frame is the frame door's, bit for bit,
     /// and a seam along its axis declines the candidate**: over drawn
     /// axes and seams the decided mint reads every bit the undecided
-    /// square ([`geom::Frame::new`]) does, so an input already unit and
-    /// square keeps its bits; a seam along the axis (an exact multiple of
+    /// square ([`geom::Frame::new`]) does; a seam along the axis (an exact multiple of
     /// it in its stored numbers, so its residual is zero: a tilted axis
     /// normalizes to other bits, off which a multiple has a part square
     /// to it of its own rounding, which the least band admits, filed as
     /// `work/oneround/a-reference-along-its-axis-is-admitted-at-the-least-band-by-its-own-rounding.md`),
     /// where the square poisons the frame, is `None`. Red with the axis
-    /// kept as given rather than squared (the row's draws include axes
-    /// whose square moves a bit, counted), and red with the undecided
+    /// squared before a door that squares it again (the row's draws
+    /// include axes the second square moves a bit of, counted), and red with the undecided
     /// square in its place (the degenerate seam then mints a poisoned
     /// frame).
     #[test]
@@ -2509,15 +2501,15 @@ mod decided_frame_rows {
             let decided = decided_frame(origin, axis, seam, Frame::RecognizedRevolution)
                 .unwrap_or_else(|| panic!("draw {k}: a seam off the axis mints"));
             assert_eq!(bits(&decided), bits(&squared), "draw {k}");
-            let unsquared = RigidMotion::from_aim_and_reference(
+            let twice = RigidMotion::from_aim_and_reference(
                 origin,
-                geom_core::UnitVec3::checked(axis),
+                geom_core::UnitVec3::squared(axis),
                 seam,
                 Frame::RecognizedRevolution,
                 Band::least(),
             )
             .unwrap();
-            moved += usize::from(bits(&geom::Frame::of_motion(&unsquared)) != bits(&squared));
+            moved += usize::from(bits(&geom::Frame::of_motion(&twice)) != bits(&squared));
         }
         assert!(moved > 0, "the row's draws tell the two spellings apart");
         for axis in [Vec3::unit_z(), -Vec3::unit_x()] {

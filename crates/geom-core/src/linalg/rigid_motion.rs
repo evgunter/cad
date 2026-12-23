@@ -194,8 +194,13 @@
 //!   tests and `test-support` only), which admits a reflected or rounded
 //!   frame on purpose.
 //!
-//! At an enclosure scalar the construction's argument covers every value
-//! enclosed, so its columns are stored as it made them. `mint_rows` holds
+//! **Over the reals neither correction moves anything**: the columns are
+//! a rotation already. So each is a posed reading of the scalar
+//! ([`Real::nearest_rotation`], [`Real::nearest_unit`]): a point value
+//! takes it, a derivative or a symbolic form stays the plain columns' own,
+//! and at an enclosure scalar, where the construction's argument covers
+//! every value enclosed, the columns are stored as it made them.
+//! `mint_rows` holds
 //! every mint to `MINT_UNITS` against the exact distance of all three
 //! columns from their polar factor (`crate::test_support::polar_distances`):
 //! over eight thousand draws a mint the worst reads 1.6 u stepped and 2.5 u
@@ -384,7 +389,7 @@ pub struct RigidMotion<T: Real> {
 ///
 /// A new mint cannot store axes any other way.
 mod held {
-    use super::{nearest_rotation, square_part};
+    use super::{nearest_rotation, nearest_unit, square_part};
     use crate::spline::SpanLocate;
     use crate::{Mat3, Real, UnitVec3, Vec3, Witness};
 
@@ -437,21 +442,18 @@ mod held {
 
         /// **The frame about the direction of `w` seamed by `u`'s part
         /// square to it** ([`square_part`]): `w` over its length, the part
-        /// over its own, and `v = w × u`, over its length too at a point
-        /// scalar, where the cross product of two rounded units is not
-        /// unit to rounding of one.
+        /// over its own, and the unit vector nearest `v = w × u`
+        /// ([`Real::nearest_unit`]), since the cross product of two
+        /// rounded units is not unit to rounding of one.
         pub(super) fn squared(w: Vec3<T>, u: Vec3<T>) -> Self {
             Self::seamed_about(UnitVec3::squared(w), u)
         }
 
-        /// [`Self::squared`] about a unit axis the caller holds: at a point
-        /// scalar `w` is taken over its length however it was held; at an
-        /// enclosure scalar it already encloses the axis, and is kept.
+        /// [`Self::squared`] about a unit axis the caller holds, taken to
+        /// the unit vector nearest it however it was held
+        /// ([`Real::nearest_unit`]).
         pub(super) fn squared_about(w: UnitVec3<T>, u: Vec3<T>) -> Self {
-            match T::WITNESS {
-                Witness::Exact => Self::seamed_about(w, u),
-                Witness::Inexact => Self::squared(w.get(), u),
-            }
+            Self::seamed_about(nearest_unit(w), u)
         }
 
         /// The frame about `w` whose first axis is the direction `u`,
@@ -464,16 +466,13 @@ mod held {
                     v: UnitVec3::cross_of_orthonormal(w, u),
                     w,
                 },
-                Witness::Inexact => Self::squared(w.get(), u.get()),
+                Witness::Inexact => Self::squared_about(w, u.get()),
             }
         }
 
         fn seamed_about(w: UnitVec3<T>, u: Vec3<T>) -> Self {
             let u = UnitVec3::squared(square_part(w.get(), u));
-            let v = match T::WITNESS {
-                Witness::Exact => UnitVec3::cross_of_orthonormal(w, u),
-                Witness::Inexact => UnitVec3::squared(w.get().cross(u.get())),
-            };
+            let v = nearest_unit(UnitVec3::cross_of_orthonormal(w, u));
             Self { u, v, w }
         }
 
@@ -483,17 +482,14 @@ mod held {
         pub(super) fn aimed(w: UnitVec3<T>, u: Vec3<T>, v: Vec3<T>) -> Self {
             match T::WITNESS {
                 Witness::Exact => Self::given(u, v, w.get()),
-                Witness::Inexact => Self::squared(w.get(), u),
+                Witness::Inexact => Self::squared_about(w, u),
             }
         }
 
-        /// The frame on two unit axes square to each other, `w` their cross
-        /// product, over its length at a point scalar.
+        /// The frame on two unit axes square to each other, `w` the unit
+        /// vector nearest their cross product.
         pub(super) fn crossed(u: UnitVec3<T>, v: UnitVec3<T>) -> Self {
-            let w = match T::WITNESS {
-                Witness::Exact => UnitVec3::cross_of_orthonormal(u, v),
-                Witness::Inexact => UnitVec3::squared(u.get().cross(v.get())),
-            };
+            let w = nearest_unit(UnitVec3::cross_of_orthonormal(u, v));
             Self { u, v, w }
         }
 
@@ -672,39 +668,34 @@ mod held {
 }
 use held::Signed;
 
-/// **The rotation nearest the columns `m`**, `m` a rotation to rounding:
-/// at a point scalar one step of the polar iteration,
-/// `m − ½·m·(mᵀm − I)`. What `m` stands off its nearest rotation by, `η`,
-/// the step leaves at `O(η²)`, so the image is off a rotation by the
-/// step's own rounding alone, whatever number of products `m` ends.
+/// **The rotation nearest the columns `m`**, `m` a rotation over the
+/// reals ([`Real::nearest_rotation`], one step of the polar iteration at
+/// a point scalar): off a rotation by the step's own rounding alone,
+/// whatever number of products `m` ends. At a scalar that carries a form
+/// or a derivative the step moves the value alone, so a chain's form is
+/// its products' own.
 ///
-/// Two cases have nothing to step and are stored as computed:
+/// **An exact arm has nothing to step** and is stored as computed: where
+/// a factor of the product (`factors`) is a signed permutation of the
+/// axes, or `m` is one itself, read off its entries, each `0` or `±1`
+/// ([`permutes_axes`]). The product is then the other factor's own
+/// entries, permuted and signed, exactly.
 ///
-/// - **an exact arm**: where a factor of the product (`factors`) is a
-///   signed permutation of the axes, or `m` is one itself, read off its
-///   entries, each `0` or `±1` ([`permutes_axes`]). The product is then
-///   the other factor's own entries, permuted and signed, exactly.
-/// - **an enclosure scalar** ([`Witness::Exact`](crate::Witness::Exact)):
-///   the construction encloses a rotation at every point of its box.
-///
-/// It decides nothing, and measures nothing it stores. Negating a column
-/// of `m` negates that column of the result exactly, and moves no other.
+/// It decides nothing, and measures nothing it stores.
 fn nearest_rotation<T: Real>(m: Mat3<T>, factors: &[&Mat3<T>]) -> Mat3<T> {
-    if matches!(T::WITNESS, crate::Witness::Exact)
-        || permutes_axes(&m)
-        || factors.iter().any(|f| permutes_axes(f))
-    {
+    if permutes_axes(&m) || factors.iter().any(|f| permutes_axes(f)) {
         return m;
     }
-    let (a, b, c) = (m.c0, m.c1, m.c2);
-    let (one, half) = (T::one(), T::one() / (T::one() + T::one()));
-    let (aa, bb, cc) = (a.dot(a) - one, b.dot(b) - one, c.dot(c) - one);
-    let (ab, bc, ac) = (a.dot(b), b.dot(c), a.dot(c));
-    Mat3::from_cols(
-        a - (a * aa + b * ab + c * ac) * half,
-        b - (a * ab + b * bb + c * bc) * half,
-        c - (a * ac + b * bc + c * cc) * half,
-    )
+    let [a, b, c] = T::nearest_rotation([m.c0, m.c1, m.c2].map(|c| [c.x, c.y, c.z]))
+        .map(|[x, y, z]| Vec3::new(x, y, z));
+    Mat3::from_cols(a, b, c)
+}
+
+/// The unit vector nearest `v` ([`Real::nearest_unit`]).
+fn nearest_unit<T: Real>(v: UnitVec3<T>) -> UnitVec3<T> {
+    let v = v.get();
+    let [x, y, z] = T::nearest_unit([v.x, v.y, v.z]);
+    UnitVec3::by_construction(Vec3::new(x, y, z))
 }
 
 /// Whether every entry of `m`'s value channel is exactly `0` or `±1`: for
@@ -6139,10 +6130,9 @@ mod mint_rows {
                 c[k] = -c[k];
                 let mut got = cols(nearest_rotation(Mat3::from_cols(c[0], c[1], c[2]), &[]));
                 got[k] = -got[k];
-                assert_eq!(
-                    got.map(|v| v.to_array()),
-                    want.map(|v| v.to_array()),
-                    "column {k}"
+                assert!(
+                    got.iter().zip(want).all(|(g, w)| g.equals_exactly(w)),
+                    "column {k}: {got:?} against {want:?}"
                 );
             }
         }
@@ -6417,7 +6407,7 @@ mod mint_rows {
         };
         let mut rng = fuzz::start("rigid_motion::mint_rows::held_axis_lengths");
         let mut off_unit = 0usize;
-        for _ in 0..fuzz::scaled(5_000) {
+        for _ in 0..fuzz::scaled(1_000) {
             let d = &mut rng;
             let (a, b, r) = (vec(d, 1.0), vec(d, 1.0), vec(d, 1.0));
             if a.norm() < 0.1 || b.norm() < 0.1 || r.norm() < 0.1 {

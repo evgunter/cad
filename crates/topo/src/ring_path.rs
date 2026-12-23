@@ -985,7 +985,7 @@ impl<T: Real> ConicArc<T> {
 pub(crate) struct Oval<T: Real> {
     /// The spiric carrier's data, as the carrier holds it.
     spiric: crate::spiric_oval::SpiricOval<T>,
-    /// Its plane's frame: the axis the spiric's `u_ref`, kept bit for bit.
+    /// Its plane's frame: the axis the spiric's `u_ref`, to rounding.
     plane: geom::Frame<T>,
     span: (T, T),
     /// The side of its plane's two loops the oval's own lies on; `None`

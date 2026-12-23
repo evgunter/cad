@@ -826,6 +826,28 @@ pub trait Real:
     #[must_use]
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2];
 
+    /// **The rotation nearest the columns `m`**, `m` a rotation over the
+    /// reals: the same real matrix, posed so its rounding is one step's
+    /// and not that of the products that made `m`. At a value scalar, one
+    /// step of the polar iteration, `m − ½·m·(mᵀm − I)`: what `m` stands
+    /// off its nearest rotation by, `η`, the step leaves at `O(η²)`, and
+    /// negating a column of `m` negates that column of the result exactly
+    /// and moves no other. At an enclosure `m` already encloses the
+    /// rotation, and is the answer. A scalar that carries `T`'s value
+    /// channel computes it through `T`'s own, and its derivative or form
+    /// is `m`'s: over the reals the step is the identity. There is no
+    /// default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3];
+
+    /// **The unit vector nearest `v`**, `v` a unit vector over the reals:
+    /// [`Real::nearest_rotation`]'s one-column case. At a value scalar
+    /// `v` over its length; at an enclosure `v` itself; at a scalar that
+    /// carries `T`'s value channel, `T`'s own over `v`'s derivative or
+    /// form. There is no default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3];
+
     /// **The `f64` this value states**, where it is a plain enclosure
     /// that is a certified point (its two ends one `f64`); `None` (the
     /// default) elsewhere: a point scalar's value is a rounding, not a
@@ -3110,6 +3132,28 @@ impl Real for f64 {
         } else {
             plain_difference_dot(q, o, n)
         }
+    }
+
+    /// The polar step.
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let [a, b, c] = m;
+        let (aa, bb, cc) = (dot(a, a) - 1.0, dot(b, b) - 1.0, dot(c, c) - 1.0);
+        let (ab, bc, ac) = (dot(a, b), dot(b, c), dot(a, c));
+        let column = |x: [f64; 3], [p, q, r]: [f64; 3]| {
+            core::array::from_fn(|i| x[i] - (a[i] * p + b[i] * q + c[i] * r) * 0.5)
+        };
+        [
+            column(a, [aa, ab, ac]),
+            column(b, [ab, bb, bc]),
+            column(c, [ac, bc, cc]),
+        ]
+    }
+
+    /// `v` over its length.
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        v.map(|x| x / n)
     }
 
     /// The double-double reading where it already holds the belly

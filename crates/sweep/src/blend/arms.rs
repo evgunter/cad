@@ -995,8 +995,10 @@ pub(crate) fn carrier_frame() -> &'static str {
 }
 
 /// **A band's or patch's frame about an axis already decided**: `aim`
-/// kept as [`RigidMotion::from_aim_and_reference`] keeps its aim (so a
-/// caller that runs a sibling along the axis reads the frame's own), its seam the part of `reference` off it, decided
+/// its axis to rounding, taken over its length
+/// ([`RigidMotion::from_aim_and_reference`]), so a caller that runs a
+/// sibling along the axis reads the frame's own; its seam the part of
+/// `reference` off it, decided
 /// ([`RigidMotion::from_aim_and_reference`] under [`carrier_frame`]).
 ///
 /// # Errors

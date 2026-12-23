@@ -13,7 +13,7 @@
 //!
 //! A posed reading of [`Real`](crate::Real) (one that is more than one
 //! operation: `difference_dot`, `harmonic_belly`, `quartic_sign_algebra`,
-//! `sin_of_a_twelfth`) is a
+//! `sin_of_a_twelfth`, `nearest_rotation`, `nearest_unit`) is a
 //! [`SymOp::Reading`](crate::sym::SymOp::Reading) node: its payload names
 //! the reading ([`Posed`](crate::sym::scalar::Posed)), its one child is
 //! the plain formula's node (the real the algebra reads, so every walk
@@ -63,6 +63,7 @@ pub struct Sym<T> {
 
 /// **Which posed reading a [`SymOp::Reading`] node is**: its payload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u64)]
 pub(super) enum Posed {
     /// [`Real::difference_dot`] over `q`, `o`, `n` (nine operands).
     DifferenceDot = 1,
@@ -75,19 +76,45 @@ pub(super) enum Posed {
     QuarticDepth = 4,
     /// [`Real::sin_of_a_twelfth`], over nothing.
     SinOfATwelfth = 5,
+    /// [`Real::nearest_unit`]'s three entries over `v`: the first's
+    /// payload, the others the two after it.
+    NearestUnit = 6,
+    /// [`Real::nearest_rotation`]'s nine entries over the columns `m`:
+    /// the first's payload, the others the eight after it, column by
+    /// column.
+    NearestRotation = 9,
 }
 
 impl Posed {
-    pub(super) fn of(payload: u64) -> Option<Self> {
+    /// The reading `payload` names, and which of its entries.
+    pub(super) fn of(payload: u64) -> Option<(Self, usize)> {
         [
             Self::DifferenceDot,
             Self::HarmonicBelly,
             Self::QuarticDisc,
             Self::QuarticDepth,
             Self::SinOfATwelfth,
+            Self::NearestUnit,
+            Self::NearestRotation,
         ]
         .into_iter()
-        .find(|p| *p as u64 == payload)
+        .find_map(|p| {
+            let entry = payload.checked_sub(p as u64)?;
+            (entry < p.entries()).then_some((p, entry as usize))
+        })
+    }
+
+    /// How many payloads the reading takes, one an entry.
+    fn entries(self) -> u64 {
+        match self {
+            Self::NearestUnit => 3,
+            Self::NearestRotation => 9,
+            Self::DifferenceDot
+            | Self::HarmonicBelly
+            | Self::QuarticDisc
+            | Self::QuarticDepth
+            | Self::SinOfATwelfth => 1,
+        }
     }
 }
 
@@ -151,17 +178,22 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
         SymOp::Copysign => x[0].copysign(x[1]),
         SymOp::Select => x[0].select_le_zero(x[1], x[2]),
         SymOp::Reading => match Posed::of(payload)? {
-            Posed::DifferenceDot => {
+            (Posed::DifferenceDot, _) => {
                 let (q, o, n) = dot_of(x);
                 T::difference_dot(q, o, n)
             }
-            Posed::HarmonicBelly => {
+            (Posed::HarmonicBelly, _) => {
                 let (curve, o, n) = belly_of(x);
                 T::harmonic_belly(curve, o, n)
             }
-            Posed::QuarticDisc => pair(Pair::Quartic, x)[0],
-            Posed::QuarticDepth => pair(Pair::Quartic, x)[1],
-            Posed::SinOfATwelfth => T::sin_of_a_twelfth(),
+            (Posed::QuarticDisc, _) => pair(Pair::Quartic, x)[0],
+            (Posed::QuarticDepth, _) => pair(Pair::Quartic, x)[1],
+            (Posed::SinOfATwelfth, _) => T::sin_of_a_twelfth(),
+            (Posed::NearestUnit, r) => T::nearest_unit([x[0], x[1], x[2]])[r],
+            (Posed::NearestRotation, i) => {
+                let (a, b, c) = dot_of(x);
+                T::nearest_rotation([a, b, c])[i / 3][i % 3]
+            }
         },
     })
 }
@@ -475,14 +507,37 @@ impl<T: Real> Sym<T> {
         let [disc, depth] = pair(Pair::Quartic, &operands.map(|x| x.value));
         [
             Self::minted(
-                Self::reading_node(Posed::QuarticDisc, plain[0], &operands),
+                Self::reading_node(Posed::QuarticDisc as u64, plain[0], &operands),
                 disc,
             ),
             Self::minted(
-                Self::reading_node(Posed::QuarticDepth, plain[1], &operands),
+                Self::reading_node(Posed::QuarticDepth as u64, plain[1], &operands),
                 depth,
             ),
         ]
+    }
+
+    /// [`Real::nearest_rotation`]: nine readings over the entries of `m`
+    /// themselves, all numbered by one call.
+    pub(super) fn posed_nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        let value = T::nearest_rotation(m.map(|c| c.map(|x| x.value)));
+        let operands = dot_operands(m[0], m[1], m[2]);
+        core::array::from_fn(|c| {
+            core::array::from_fn(|r| {
+                let payload = Posed::NearestRotation as u64 + (3 * c + r) as u64;
+                Self::minted(Self::reading_node(payload, m[c][r], &operands), value[c][r])
+            })
+        })
+    }
+
+    /// [`Real::nearest_unit`]: three readings over the entries of `v`
+    /// themselves, all numbered by one call.
+    pub(super) fn posed_nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        let value = T::nearest_unit(v.map(|x| x.value));
+        core::array::from_fn(|r| {
+            let payload = Posed::NearestUnit as u64 + r as u64;
+            Self::minted(Self::reading_node(payload, v[r], &v), value[r])
+        })
     }
 
     /// **A posed reading**: the node of `posed` over the plain formula's
@@ -492,14 +547,14 @@ impl<T: Real> Sym<T> {
         let Some(value) = number(SymOp::Reading, posed as u64, &values) else {
             unreachable!("every posed reading is numbered")
         };
-        Self::minted(Self::reading_node(posed, plain, operands), value)
+        Self::minted(Self::reading_node(posed as u64, plain, operands), value)
     }
 
-    fn reading_node(posed: Posed, plain: Self, operands: &[Self]) -> SymNode {
+    fn reading_node(payload: u64, plain: Self, operands: &[Self]) -> SymNode {
         let ids: Vec<SymId> = operands.iter().map(|x| x.node).collect();
         SymNode {
             op: SymOp::Reading,
-            payload: posed as u64,
+            payload,
             kids: [plain.node, group(&ids), SymId::UNRECORDED],
         }
     }
@@ -767,6 +822,37 @@ pub(super) mod readings {
 
     pub(in crate::sym) fn plain_twelfth<T: Real>(x: T, _: T) -> T {
         (T::tau() / c(12.0)).sin_cos().0 * x
+    }
+
+    /// The columns `(x, y, 0)`, `(−y, x, 0)`, `(0, 0, 1)`: off a rotation
+    /// by `x² + y² − 1`, so each reading parts from its plain entry.
+    fn turn<T: Real>(x: T, y: T) -> [[T; 3]; 3] {
+        [[x, y, c(0.0)], [-y, x, c(0.0)], [c(0.0), c(0.0), c(1.0)]]
+    }
+
+    /// One digit-telling sum of a frame's entries, each weighted apart.
+    fn told<T: Real>(m: [[T; 3]; 3]) -> T {
+        m.into_iter()
+            .flatten()
+            .zip(1..)
+            .fold(T::zero(), |sum, (e, k)| sum + e * c(f64::from(k * k)))
+    }
+
+    pub(in crate::sym) fn nearest_rotation<T: Real>(x: T, y: T) -> T {
+        told(T::nearest_rotation(turn(x, y)))
+    }
+
+    pub(in crate::sym) fn plain_rotation<T: Real>(x: T, y: T) -> T {
+        told(turn(x, y))
+    }
+
+    pub(in crate::sym) fn nearest_unit<T: Real>(x: T, y: T) -> T {
+        let [a, b, d] = T::nearest_unit([x, y, x * y]);
+        a + b * c(4.0) + d * c(9.0)
+    }
+
+    pub(in crate::sym) fn plain_unit<T: Real>(x: T, y: T) -> T {
+        x + y * c(4.0) + x * y * c(9.0)
     }
 
     /// `τ`, which a `Sym` spells `2·π`: exact, so no reading.

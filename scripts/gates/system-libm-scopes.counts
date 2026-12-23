@@ -42,7 +42,7 @@ crates/geom-brep/src/within_band.rs 1
 crates/geom-core/src/bit_identity.rs 1
 crates/geom-core/src/k_stats.rs 5
 crates/geom-core/src/ladder.rs 2
-crates/geom-core/src/linalg/rigid_motion.rs 4
+crates/geom-core/src/linalg/rigid_motion.rs 3
 crates/geom-core/src/period.rs 2
 crates/geom-core/src/real.rs 1
 crates/geom/src/azimuth.rs 1

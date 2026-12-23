@@ -684,13 +684,15 @@ mod tests {
             fn(S, S) -> S,
             fn(Interval, Interval) -> Interval,
         );
-        let rows: [Row; 30] = [
+        let rows: [Row; 32] = [
             ("tau", r::tau, r::tau),
             ("sin_of_a_twelfth", r::sin_of_a_twelfth, r::sin_of_a_twelfth),
             ("difference_dot", r::difference_dot, r::difference_dot),
             ("harmonic_belly", r::harmonic_belly, r::harmonic_belly),
             ("quartic_disc", r::quartic_disc, r::quartic_disc),
             ("quartic_depth", r::quartic_depth, r::quartic_depth),
+            ("nearest_rotation", r::nearest_rotation, r::nearest_rotation),
+            ("nearest_unit", r::nearest_unit, r::nearest_unit),
             ("lit", |_, _| lit(0.3), |_, _| Interval::from_f64(0.3)),
             ("pi", |_, _| S::pi(), |_, _| Interval::pi()),
             ("add", |x, y| x + y, |x, y| x + y),
