@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR @@PR@@**, `embed/leg-by-the-cones-parallel`, at the frozen head `@@HEAD@@`. @@STACK@@ The kernel change is in `crates/geom-brep/src/curve_pair/on_surface.rs` (`Leaning`, `SurfaceCurve::square`, `left`, `Section::Nappe`, `LEVEL`, `meet`), with its readers in `crates/topo/src/region.rs`, `ruled_region.rs` and `sphere_region.rs`.
+**PR 10170**, `embed/leg-by-the-cones-parallel`, at the frozen head `a0bff925dabb67b1a4a0f21106e21150e2ddd91a`. It is stacked on PR 10152 (`embed/leg-by-the-crest` at `e50383d0a6e9cb33872830b287c6605623ae4da6`): its own change is `git diff e50383d0a6 $(git merge-tree --write-tree e50383d0a6 a0bff925dabb67b1a4a0f21106e21150e2ddd91a | head -1)`, thirteen files. The kernel change is in `crates/geom-brep/src/curve_pair/on_surface.rs` (`Leaning`, `SurfaceCurve::square`, `left`, `Section::Nappe`, `LEVEL`, `meet`), with its readers in `crates/topo/src/region.rs`, `ruled_region.rs` and `sphere_region.rs`.
 
 Read the PR body; every tracker row it carries; `on_surface.rs` whole; `region.rs`, `ruled_region.rs` and `sphere_region.rs` whole: how a leg's landings are placed, counted, compared with one another and with the leg's start and end, and a side named from the nearest; `co_surface` and the crossing reading it calls, for a sphere and a plane; `placement_band` and `StopError` in `crates/topo/src/cell_region.rs`; `[topology.tiers]` in `docs/DESIGN.md`; and PR 7301, where the direction table was ratified. The unit below this one gave a torus's parallel its square surface, and has its own review: here the torus is in question only where this diff moves it.
 
