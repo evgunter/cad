@@ -3978,3 +3978,4 @@ Times in this entry are clock readings where given. The first three items happen
   - Taken: all seven MINORs, NOTEs 8, 9, 10 and 12, all eleven style items (two of them into the filed bracket item or by condition). No change: 11 and 13. My adjudication is not blind.
   - One is taken further than asked. The review offers a row that ties "has no lane" to "reads its roles at its base"; the list deletes the second question, so that the walk and the panic ask the same one.
   - The list is `briefs/duals-role-fix-list.md`. I read the delta; then the row and the merge.
+- 2026-12-23 06:36Z — The square-wall seed `0x4275016a48aa42ea` is green on main `44734cfc2a` on the same poses; PR 9872 fixed it, and no row reopens.
