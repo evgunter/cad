@@ -1,0 +1,55 @@
+---
+id: a-cell-one-rounding-past-a-sheets-rim-at-its-meridian-corner-reads-local-at-every-depth
+kind: issue
+title: A cell a rounding past a curved face's rim, holding the rim's corner with a meridian, keeps an extent with no width, which the meridian then reads as reaching, so it reads Local at every depth
+status: open
+opened: 2026-12-23
+priority: P2
+cost: E
+---
+
+
+## Finding
+
+Found by EMBEDGATE's diagnosis of the horn's cusp (2026-12-23), on the
+merge of main into the gate with PR 9876's rim. It does not involve the
+cusp, but today only the cusp's probe reaches it: without that, the same
+pair spends its budget at the cusp first
+(`work/embed/a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts.md`).
+
+The needle's lune turned through 2 (`needle_tip(π/2)`): its sheet face
+holds `u` in `[0, 2]` and `v` in `[π/2, π]`. The sheet's window is the
+chart's whole `v` range, so halving it cuts at `π/2`, the face's own
+rim, and the cell under the rim runs one rounding past it:
+
+- cell `v` in `(1.5707903346824443, 1.570796326794897)`, `u` in
+  `(1.999998185830195, 2.0000042475696302)`, the rim's line at
+  `1.570796326794897`;
+- clipped to the face's extent, `v` is
+  `(1.5707963267948966, 1.570796326794897)`, two adjacent numbers;
+- the rim's line reads the cell as outside it, by the touch;
+- `meets` (`crates/topo/src/injective.rs`) takes a span no wider than
+  the touch as reached by every range, so the meridian `u = 2` reads as
+  reaching the cell, and `vacuous` is never asked;
+- the rectangle then has no width, so the cell is `Unpresented::Local`,
+  and so is each smaller cell at that corner. The cap's pair with the
+  sheet refuses `Uncertified`, `Departure`, on their shared meridian.
+
+It turns on where the halving falls: with the profile's arc through 1.2
+in place of `π/2` no cell stops there and the pair certifies. Both caps
+of the needle from above and of the lower needle refuse so, at turns 2
+and 3 and, at turn 2, at ε unset, 1e-6 and 1e-12. At turn 0.5 the same
+bodies certify.
+
+A nearby closed row,
+`work/embedchart/a-cell-just-past-a-curved-faces-line-keeps-a-sliver-of-its-extent-with-no-zero.md`,
+read a sliver its extent's enclosure left. Here the enclosure is right
+and the width is the touch itself.
+
+## What would read it
+
+A cell that an `outside` line touches, and whose clip to the extent has
+no width across that line, holds the face only on the line, by the
+touch's own concession. It could be read `Vacuous`, or `vacuous` asked
+before the other axis's lines are read against a rectangle with no
+width. Neither is built or checked for soundness.

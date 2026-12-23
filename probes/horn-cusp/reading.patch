@@ -1,0 +1,153 @@
+diff --git a/crates/sweep/tests/the_football_revolves.rs b/crates/sweep/tests/the_football_revolves.rs
+index 04c6a38117..afa31e5cbc 100644
+--- a/crates/sweep/tests/the_football_revolves.rs
++++ b/crates/sweep/tests/the_football_revolves.rs
+@@ -1361,3 +1361,35 @@ fn a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses() {
+     );
+     println!("the part-way lune: {verdict:?}");
+ }
++
++#[test]
++fn probe_cusp_pairs() {
++    let tol = Tol::witness();
++    let quarter = -(PI / 8.0).tan();
++    let theta: f64 = std::env::var("PROBE_THETA").ok().and_then(|t| t.parse().ok()).unwrap_or(2.0);
++    for (what, pts) in [
++        ("above", vec![((0.0, 0.0), quarter), ((1.0, 1.0), 0.0), ((0.0, 1.0), 0.0)]),
++        ("lower", vec![((0.0, -1.0), 0.0), ((1.0, -1.0), quarter), ((0.0, 0.0), 0.0)]),
++        ("tip12", { let (s, c) = 1.2_f64.sin_cos(); vec![((0.0, 0.0), -(0.3_f64).tan()), ((1.0 - c, s), 0.0), ((0.0, s), 0.0)] }),
++        ("horn", vec![((0.0, 0.0), quarter), ((1.0, 1.0), quarter), ((2.0, 0.0), quarter), ((1.0, -1.0), quarter)]),
++    ] {
++        let lp = bulge_loop(pts.into_iter().map(|((x, y), b)| (Point2::new(x, y), b)).collect());
++        let built = match sweep::test_support::revolve_construction(&validated(vec![lp]), y_axis(), Revolution::Partial(theta), tol) {
++            Ok(b) => b,
++            Err(e) => { println!("CP {what}: construction refused {e:?}"); continue; }
++        };
++        let body = topo::test_support::completed(built.body, tol).expect("completes");
++        let of = match topo::geometric(&body, tol) { Ok(o) => o, Err(e) => { println!("CP {what}: tier 3 {e:?}"); continue; } };
++        let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
++        for (i, &a) in faces.iter().enumerate() {
++            for &b in &faces[i..] {
++                let t = std::time::Instant::now();
++                let r = topo::clearance::embedded_asking(&of, faces.clone(),
++                    topo::clearance::Asked::These([(a, b)].into_iter().collect()),
++                    geom_core::Band::linear(tol).unwrap(),
++                    topo::clearance::Budgets { max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 4096, max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS });
++                println!("CP {what} {a:?}x{b:?} {} splits {} {:.1}s", format!("{:?}", r.verdict).replace("FaceKey", ""), r.receipt.splits, t.elapsed().as_secs_f64());
++            }
++        }
++    }
++}
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 4cad9e61d2..038aa25769 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -6829,9 +6829,18 @@ fn singular_ends(
+             // refuses a face reaching the cusp from both sides, and a
+             // needle's one band reaches it from one side, its self-pair
+             // discharged by kind.
+-            if high && low {
+-                return None;
+-            }
++            let (high, low) = if high && low {
++                if std::env::var("PROBE_ENDS").is_err() {
++                    return None;
++                }
++                let [(ulo, _), (lo, hi)] = b.chart_extent(surface, band)?;
++                (
++                    parallel_at(surface, (ulo, hi), up, band),
++                    parallel_at(surface, (ulo, lo), down, band),
++                )
++            } else {
++                (high, low)
++            };
+             Some(
+                 [
+                     (high, (Side::of(Axis::V, false), v, up)),
+@@ -7936,6 +7945,9 @@ fn present_chart_in<'a>(
+         let Some(ranges) = reaching_ranges(b, lines, &same, held, Some(ei), &outside) else {
+             return Err(Unpresented::Local(None));
+         };
++        if std::env::var("PROBE_VAC").is_ok() {
++            eprintln!("PL cell {cell:?} rect {:?} side {side:?} line {line:?} ei {ei} ranges {ranges:?} meets {} outside {outside:?}", (x, y), meets(along.of((x, y)), &ranges, lines.periodic[along.index()]));
++        }
+         if !meets(along.of((x, y)), &ranges, lines.periodic[along.index()]) {
+             continue;
+         }
+@@ -7945,6 +7957,9 @@ fn present_chart_in<'a>(
+         }
+     }
+     if !inside && !outside.is_empty() {
++        if std::env::var("PROBE_VAC").is_ok() {
++            eprintln!("PV cell {cell:?} rect {:?} vac {} outside {outside:?} beside {beside:?} sheet {sheet:?}", (x, y), vacuous(b, piece.surface, (x, y), &outside, &beside, posed));
++        }
+         return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed) {
+             Ok(Presentation::Vacuous)
+         } else {
+@@ -8069,6 +8084,9 @@ fn present_chart_in<'a>(
+     // The width is read at the touch's scale, never wider, as
+     // `a_filleted_drum_certifies_across_its_fillet` pins.
+     let no_width = |(lo, hi): (f64, f64)| hi - lo <= few_ulps(lo).max(few_ulps(hi));
++    if std::env::var("PROBE_VAC").is_ok() {
++        eprintln!("PW cell {cell:?} rect {:?} nowidth {} {} merged {}", (x, y), no_width(x), no_width(y), merged.len());
++    }
+     if !piece.whole && (no_width(x) || no_width(y)) {
+         return Err(Unpresented::Local(None));
+     }
+@@ -21528,6 +21546,12 @@ fn sign_on(
+             if !zero_on(*s, a, false) {
+                 return None;
+             }
++            if std::env::var("PROBE_SIDE").is_ok()
++                && a.collapsed().is_some()
++                && let Some((e, _)) = probe_radial(psi, p)
++            {
++                return departing(e);
++            }
+             departs(*s)
+         }
+         Zero::Past(s, a) => {
+@@ -21570,6 +21594,12 @@ fn sign_on(
+             if !((side(*s, a) && side(*t, b)) || banded()) {
+                 return None;
+             }
++            if std::env::var("PROBE_CORNER").is_ok()
++                && let Some((_, t_hat)) = probe_radial(psi, p)
++            {
++                let regular = if a.collapsed().is_some() { *t } else { *s };
++                return departing(t_hat * at(Side::into(regular)));
++            }
+             let sine = p.dotted_first(n, p.x, p.y).xy / (n.norm() * fxy.norm());
+             departing(sine * at(Side::into(*s) * Side::into(*t)))
+         }
+@@ -21646,6 +21676,18 @@ fn sign_on(
+     }
+ }
+ 
++/// Probe: `n` against a spindle sheet's radial and parallel directions
++/// over the rectangle's `u`, where `n` is square to the axis.
++fn probe_radial(psi: &Psi, p: &Presented<'_>) -> Option<(Interval, Interval)> {
++    let Surface::Spindle { frame, .. } = p.surface else { return None };
++    let (Some(n), Map::Chart) = (psi.linear(), p.map) else { return None };
++    let across = n.dot(frame.axis()) / n.norm();
++    if across.abs().hi() > 1e-9 { return None; }
++    let (c, s) = (iv(p.x).cos(), iv(p.x).sin());
++    let (a, b) = (n.dot(frame.u_ref()) / n.norm(), n.dot(frame.v_ref()) / n.norm());
++    Some((a * c + b * s, b * c - a * s))
++}
++
+ /// **A corner spelled from its separator's own anchor, read in parts**
+ /// ([`sign_on`]'s [`Zero::Point`] arm, where the corner's value leaves it
+ /// unsettled): whether the plane `ψ = n·(x − q)` holds the corner `c` at
+@@ -22707,6 +22749,11 @@ fn first_order(
+     // off the code, not shown). A pair stuck together is refused, or read
+     // at a lens's node by the pencil, which may certify it: a certificate
+     // there rests on the pencil's own argument, not on the loci.
++    if std::env::var("PROBE_TRACE").is_ok() {
++        let kind = |p: &Piece<'_>| match p.surface { Surface::Plane { .. } => "plane", Surface::Spindle { .. } => "spindle", _ => "other" };
++        let z = |r: &Result<Presentation<'_>, Unpresented>| match r { Ok(q) => format!("{:?}", q.pieces().iter().map(|q| (format!("{:?}", q.zero).chars().take(90).collect::<String>(), q.x, q.y)).collect::<Vec<_>>()), Err(e) => format!("{e:?}") };
++        eprintln!("PT {:?}({})x{:?}({}) near {:?} cl {classes:?} | {:?}{:?} {} | {:?}{:?} {}", x.face, kind(x), y.face, kind(y), (&near.edges, &near.vertices), x.u, x.v, z(&px), y.u, y.v, z(&py));
++    }
+     let unpresented =
+         |p: &Result<Presentation<'_>, Unpresented>| matches!(p, Err(Unpresented::Structural(_)));
+     let against = |p: &Piece<'_>,

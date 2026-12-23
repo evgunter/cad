@@ -126,3 +126,78 @@ on `first_order`'s stuck exits, `probes/football-rim/stuck-exit-probe.patch`):
   pencil, and on `embedgate/pinned-two-face-pair` `grown_to_arc` at
   `departure`'s head. A faster refusal would only refuse a valid body
   sooner; what the lunes need is a reading of the sheet at the cusp.
+
+## 2026-12-23: what a cap and the sheet share at the cusp, and a reading (EMBEDGATE)
+
+Diagnosed on the merge of main into the gate with PR 9876's rim. The
+probe is `probes/horn-cusp/reading.patch`; no reading here is built.
+
+**What they share.** The cap is a plane through the axis. It meets the
+sheet along their shared meridian, which runs into the cusp tangent to
+the axis. The sheet's directions at the cusp are that one ray. Off the
+meridian the sheet is on one side of the cap's plane for a turn's
+distance of less than `π`: its distance from the plane is
+`ρ(v)·sin(u − u₀)`, with `ρ ≥ 0` and zero only at the cusp.
+
+**Main's newer readings do not reach it** (read from the code). PR 9701
+adds tests. PRs 9713 and 9718 place and close pieces between edges the
+faces do not share, and do not present a face. `singular_ends` still
+reads no end for a vertex at both of a sheet's apexes, so the sheet is
+`Structural` at the cusp. Its comment that no built body asks such a
+cell is false for these lunes.
+
+**What is missing for a cap against the sheet, at turns up to `π`, is
+local.** Two readings, and neither alone is enough: with the first
+alone the pairs still spend their budget.
+
+1. *The end.* The cusp is the end, or ends, the face's stored `v` extent
+   reaches, decided as a parallel at the point already is.
+2. *The side.* Beside the collapsed side, `sign_on` reads the sheet's
+   mixed derivative, or its `v` derivative. Both carry `ρ′(v)`, which is
+   zero at a horn's cusp, so their enclosure holds zero at every depth.
+   The zero is a common factor. Against a plane holding the axis, the
+   sine across a meridian is exactly the plane's normal on the parallel's
+   direction, at every `v` off the cusp, and the sign of the sheet's
+   distance is the normal's on the radial direction.
+
+With both, each pair asked alone at 4,096 cell pairs, at turn 2:
+
+| pair | today | with both |
+|---|---|---|
+| the horn's circle, cap × sheet | budget, 4,095 splits, 5 s | embedded, 116 and 144 splits, 0.3 s |
+| the needle with its arc through 1.2, cap × sheet | not asked | embedded |
+| the needle from above and below, cap × sheet | budget, 4,095 splits, 8 s | refused after 83 to 94 splits, 0.3 s |
+
+At turn 0.5 every pair of the needles certifies. What refuses the
+needles at 2 and 3 is their rim's corner, not the cusp:
+`work/embedgate/a-cell-one-rounding-past-a-sheets-rim-at-its-meridian-corner-reads-local-at-every-depth.md`.
+ε unset, 1e-6 and 1e-12 read alike at turn 2.
+
+**Two contacts at the cusp are left.**
+
+- *Turns past `π`.* The sheet then runs to the far side of the axis from
+  a cap, at `u₀ ± π`, where the cap's plane does not part them. At turn
+  3.6 the refused cells are there, about 1.4e-5 up the axis from the
+  cusp: the faces are within ε of each other, though the cells do not
+  hold the cusp. The probe refuses each such cap × sheet pair, at turns
+  3.6 and 5. A plane through the axis square to the cap's would part
+  them, with both faces zero on it only at the cusp.
+- *The horn's two caps.* They share only the cusp, and both have the
+  axis for tangent there: two edges leaving a vertex along one ray, the
+  body's own tangency. They refuse at `Vertex(1v1)`, `Departure`, at
+  every turn asked (0.5 to 5), with and without the probe. This is what
+  is left of `a_horns_cusp_revolved_part_way_is_its_lune` once the sheet
+  is read. A plane through the axis between the two caps would part them,
+  each cap leaving it at second order.
+
+**Whether it is a fork.** The design reads orders one and two, and says
+a zero a chart makes where it collapses a side is no order of contact
+(`docs/DESIGN.md`, `[topology.tiers]`, "A side, and the order it is read
+at"). Under it the cap against the sheet needs no new ruling. The two
+caps need a fact of the vertex: tier 3's reading of the two arcs' tie
+there, or a refusal naming what it lacks. Whether tier 3 already holds
+that tie was not checked.
+
+**Not checked.** The probe's rate beside the collapsed side is not what
+the band should lever. No crossing body was asked of the reading, so
+that it certifies nothing invalid rests on the argument above.
