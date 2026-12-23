@@ -1972,9 +1972,8 @@ mod rows {
         ((t0, t1), pieces): ((f64, f64), usize),
     ) {
         let near = |x: T, want: f64| {
-            x.structure_ends().is_some_and(|x| {
-                (x.lo() - want).abs() <= 1e-9 && (x.hi() - want).abs() <= 1e-9
-            })
+            x.structure_ends()
+                .is_some_and(|x| (x.lo() - want).abs() <= 1e-9 && (x.hi() - want).abs() <= 1e-9)
         };
         let first = read.first_pieces();
         assert_eq!(first.len(), pieces, "{what}: the first pieces");
