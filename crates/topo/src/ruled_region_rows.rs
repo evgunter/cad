@@ -1685,7 +1685,10 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
             straight_spline(7, 0.0, 3e-7, 1e-3),
             RuledFaceRegion::<f64>::COMPONENT,
         ),
-        (touching_parabola(7), "spline_composite_past_the_band"),
+        (
+            touching_parabola(7),
+            geom_brep::CompositeRead::PastTheBand.key(),
+        ),
     ] {
         let reads = |rims: &[(f64, bool)], z: f64| {
             let mut edges = vec![spline.clone()];

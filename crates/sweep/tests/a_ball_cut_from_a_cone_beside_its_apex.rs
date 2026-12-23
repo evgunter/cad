@@ -128,7 +128,7 @@ fn apex_shell(band: Band) -> f64 {
 fn at_the_apex(e: &PointInSolidError) -> bool {
     match e {
         PointInSolidError::Escalated { diag, .. } => {
-            diag.predicate == Some("curve_face_pose_cone_depth")
+            diag.predicate == Some(geom_brep::EdgeFacePose::ConeDepth.key())
         }
         PointInSolidError::RayExhausted => true,
         _ => false,
