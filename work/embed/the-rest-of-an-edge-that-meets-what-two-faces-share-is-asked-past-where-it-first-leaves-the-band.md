@@ -5,8 +5,8 @@ title: The rest of an edge that meets what two faces share is asked past where i
 status: dispatched
 opened: 2026-12-14
 priority: P1
-branch: embed/rest-of-an-edge
-blocked_on: [a-rest-parted-from-the-other-face-only-through-its-trim-spends-its-cuts-beside-the-head, a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier]
+branch: embed/rest-ask-wired
+blocked_on: [a-rests-head-stops-at-the-vertex-where-it-leaves-the-face-beside-an-ellipse-or-spline-edge, a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier]
 ---
 
 
@@ -119,3 +119,9 @@ The wiring waits on the first three, each its own row (EMBED orchestrator, 2026-
 - `the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier` (P2). When the wiring lands, the ask stands down at box scalars until that row is done.
 
 The fourth group's row updates (the whole turned slab, the band-thin face) ride the wiring PR.
+
+## The wiring dispatched (2026-12-22)
+
+`embed/rest-ask-wired`, stacked on PR 9718 (brief `briefs/build-rest-ask-wired.md` on `embed/w3-briefs`). The trim's group is settled by PR 9713 and the short head's by PR 9718. The ask stands down at box scalars.
+
+**Review tier: single, FULL, letter M**, logged before any draw: the ask can only add refusals, so a mistake costs a valid body and cannot admit a bad one; the reading it calls had two reviews. (EMBED orchestrator)

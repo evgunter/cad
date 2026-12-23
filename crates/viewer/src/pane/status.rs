@@ -300,7 +300,7 @@ impl Pieces {
 /// `Ok`, and on one that is, what its value says — a measure's value,
 /// an assertion's verdict at its own tone and the comparison it
 /// decided, a clearance's equation, answer and detail, or which part of
-/// the value is empty.
+/// the value is empty and why.
 fn verdict(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) {
     match &row.status {
         RowStatus::Ok => {
@@ -333,7 +333,8 @@ fn verdict(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) 
 /// measure's value, which part of the value is empty, an assertion's
 /// verdict or a clearance's state in the row's `tone`. The status
 /// line's verdict draws it among the comparison and equation around it;
-/// a recipe graph box draws it alone.
+/// a recipe graph box draws it alone, an empty value's in short
+/// ([`crate::tree::Emptiness::short`]).
 pub(crate) fn readout_said(
     readout: &Readout,
     tone: frame::Tone,
@@ -1484,6 +1485,14 @@ mod tests {
         };
         for (emptiness, phrase) in [
             (tree::Emptiness::Whole, "empty"),
+            (
+                tree::Emptiness::Because(tree::EmptyWhy::NothingShared),
+                "empty: its operands share no material",
+            ),
+            (
+                tree::Emptiness::Because(tree::EmptyWhy::AllRemoved { several: false }),
+                "empty: the tool removes all of it",
+            ),
             (tree::Emptiness::Half(SplitHalf::Above), "above half empty"),
             (tree::Emptiness::Half(SplitHalf::Below), "below half empty"),
         ] {
@@ -1881,7 +1890,7 @@ mod tests {
             id: RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
             spoken: spoken(
                 RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
-                Some("InstantiatePart"),
+                Some("Instance"),
             ),
             which: Some(crate::test_support::PART_FILE.to_owned()),
             placements: Vec::new(),

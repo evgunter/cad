@@ -2,11 +2,14 @@
 id: a-mates-seats-are-said-not-drawn
 kind: issue
 title: a mate's seats are said as kernel addresses ('the start rim edge over piece 1 of loop 0 step 0 of Extrude 1'), not lit on the bodies in pairs
-status: open
+status: closed
 opened: 2026-12-18
 priority: P1
 cost: M
 refs: [committed-nodes-do-not-light-the-faces-they-reference, edge-picking-is-unforgiving]
+branch: ux/mate-marks
+pr: 9789
+closed: 2026-12-23
 ---
 
 

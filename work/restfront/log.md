@@ -267,7 +267,74 @@ Track set `active`. P1 slate as read at pickup, and what each gets:
 - **Unit `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`** (H): the closed-channel class, read by the strip form. Implementer on Opus 5.5. Review tier: single FULL review on Fable 5.2, because it is a new check arm on spline faces that refuses only a wrong-sense wall, which no door is known to build (plan's review posture: "a single review for a new check arm").
 
 The track is over budget (37/30 at pickup, 34/30 after the two closures by `work.py status`); the split waits until the forks report, since their answers decide which rows survive.
+- 2026-12-21 — **Fork `restfront-loop-simple` reconciled** (two designers, three rounds).
+  - Round 1: agreed the touch is handed to the gate by the coincidence path; crossed on an undecided pair.
+  - Round 2: both settled on escalating a pair sharing no end, as the ring arms do, retiring both once the embedding question is in `finish`.
+  - Round 3: the text is principle first, with that escalation marked as today's means.
+  - Off-question findings to file with the unit:
+    - the extrude height gate admits exactly `K·ε` against "more than K·ε apart" (`review_blend_k_rk_probes`);
+    - the loop and ring arms' undecided escalations retire together once the embedding question runs in `finish`;
+    - the figure-eight fixture's two point keys are already filed (`work/embedgate/the-figure-eight-fixture-mints-two-point-keys-and-no-record-at-its-pinch.md`).
+  - `[ev]` PR asks question 1 (the rule) and question 2 (two loops touching: split A / B / neither).
 
+## 2026-12-21 — check 4's meter: reconciled, to Ev (RESTFRONT orchestrator)
+
+Fork `restfront-check4-meter` (rows
+`check-4-levers-a-wedge-at-the-farther-faces-run-…` and
+`check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band`),
+three designers, three rounds; the record is on
+`analysis/design-fork/restfront-check4-meter`.
+
+- Round 1 converged on the meter: crease only where
+  m = max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²) is past the band;
+  R the narrower face's run across the edge; κ_rel unsigned (where the
+  curved face turns away the gap grows, but the edge's place and class
+  still move under a sub-ε move); read as one reading with two levers
+  (`crates/geom-core/README.md`: "a dimensionless factor belongs to the
+  reading, not the arm"); a crease from below, a tangency from above.
+  The simpler min(sin θ·R, sin²θ/(2|κ_rel|)) reads up to 4/3 high near
+  R = θ/(2κ), the unsafe side for a crease.
+- Measurement (`restfront/check4-tangent-measure` at 05a60a68ee,
+  `crates/geom-brep/tests/restfront_check4_tangent_measure.rs`, rows in
+  `measure/restfront-check4-tangent/rows.txt`; f64 only): cylinder
+  r = 1e-3, plane through a ruling at sin θ = 1e-4. On the stored
+  ruling a `TangentIntersection` never certifies (`TangentParallel`
+  margin 1e-7 = sin θ/|κ_rel| at reach ≥ 4.5e-6;
+  `NotSecondOrderSeparated` at ≤ 1e-6); `Intersection` certifies only
+  at reach ≥ 1e-3; `OnPair` at every reach. On the ruling where the
+  normals are parallel (u = −s, plane 5e-12 off) `TangentIntersection`
+  certifies at reach ≥ 4.5e-6. Inferred, not measured whole: with both
+  faces wide and the cylinder turning away, no stored description
+  passes under the new meter (today it passes as a crease).
+- Rounds 2–3: that refusal is right (all three, one moved). The
+  tangency's place is fixed by the normals: a move inside the band
+  tilts a face of width W by at most ε/W, so the parallel ruling is
+  pinned to about 1e-12, and the stored edge is 1e-7 from it, past
+  the band ([tolerance.residuals]). √(2ε/|κ_rel|) ≈ 1.4e-6 is the
+  conditioning of the crossing, not of the tangency. Recourse: the op
+  constructs the tangency. Alternatives named and declined: the
+  parallelism check holds the parting (passes the body as a tangent
+  seam with its carrier 1e-7 off); D2's demand yields to `OnPair`
+  where the carrier is off the pinned ruling (weakens must-carry).
+- HONEONE's row
+  `a-declared-tangencys-parallelism-check-is-levered-at-a-curvature-arm-the-reach-never-caps`:
+  all three agree its residual is sin θ levered at the lesser of R and
+  1/|κ_rel| (a face of run R lets the parallel curve move ε/(κR), so
+  the locus is fixed only to ε·max(1, 1/(κR))). Packaging split (A same
+  PR, B same preferred, C separate); taken as Q2 of the same PR,
+  answerable alone — sequencing, mine.
+- Known consequences, for the implementing unit: for θ between ε·κ and
+  about √(2Kε·κ) a wide crossing on the turning-away side refuses at
+  every description on its crossing ruling; which doors build such
+  bodies is unknown, so a census of moved verdicts is owed; the
+  same-side sliver (R ≤ 2e-7) may read as a lamina rather than pass —
+  measure before claiming; a whole-body tier-3 row before merge; at
+  R ≲ 4.5e-6 the second order reads Zero and certification refuses
+  `NotSecondOrderSeparated` before parallelism is read (C's caution
+  for Q2). The run recipe stays at tier 3 (seam note on EMBED's log,
+  PR 9724); moving the spanning raise has a cost on record
+  (`work/embed/a-spanning-faces-run-…`: 1432 of 2217 symbolic checks
+  froze).
 ## 2026-12-21 — the closed-channel spline wall lands (RESTFRONT orchestrator)
 
 PR 9729 closes `a-wrong-sense-spline-wall-whose-loops-wind-a-closed-channel-passes-check-6`.
@@ -326,3 +393,30 @@ spiric, NURBS and periodic edges.
 Ev had not commented on either PR when this was written. Both bodies
 are the decision documents; read their comments oldest to newest
 before acting.
+
+## 2026-12-22 — Ev's answers; the track is taken up again (RESTFRONT orchestrator)
+
+PR 9726, question 1: yes ("sounds good!"). The answer does not choose
+among question 2's A, B and neither, so the merged text keeps today's
+"two cycles of one face do not meet", and the question is asked again
+on its own `[ev]` PR. The loop-simple row is specced on
+`restfront/loop-crossing`. Ev asked for the PRs merged and left it to
+me whether to implement; the sitting resumes for the two P1 units the
+answers release, since both build straight on this sitting's forks.
+
+PR 9727: yes to both questions. The two check-4 rows are one unit,
+`restfront/check4-meter`; question 2 is specced on HONEONE's row. Ev
+added that both "seem to follow directly from 'geometry has to be
+correct to within epsilon'", and were a design question only because
+means had been written as rules. That is so of `[tolerance.epsilon]`,
+which lists each lever arm as what "every angular predicate uses", and
+of `crates/geom-core/README.md`'s list of a lever's sources. An `[ev]`
+PR marks them as today's means, so the next lever is the owning
+program's to correct and not a fork.
+
+- 2026-12-22 — (from EMBEDGATE) The unfinished arm on `restfront/loop-crossing` (`f7f4328602`) reads a face pinched between two tangent curves as a crossing. Its own row "the voids" is one, and the three `face_face_touch` bridges refuse by it. By DESIGN it is a touch. The loop's winding beside the point tells the two apart. Row: `a-face-pinched-between-two-tangent-curves-reads-as-a-crossing-in-the-loop-arm`. It carries two asks: keep that reading callable from `census`, and land `leaving_inside` ahead of the arm if you can.
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.

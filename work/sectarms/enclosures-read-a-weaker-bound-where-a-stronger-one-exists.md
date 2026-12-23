@@ -2,12 +2,10 @@
 id: enclosures-read-a-weaker-bound-where-a-stronger-one-exists
 kind: issue
 title: Ten enclosure sites read a first-order or order-0 bound where the tree already has a tighter one (rect_box without the net hull, φ at order 0, world-axis 4-D exclusion, …)
-status: dispatched
+status: open
 opened: 2026-12-14
-branch: sectarms/enclosure-rect-box
-pr: 9281
 priority: P2
-cost: H
+cost: M
 ---
 
 
@@ -231,3 +229,25 @@ no verdict moved. **Not taken.**
   the default ε, 195 → 170 s at 1e-6 and 148 → 183 s at 1e-12.
 - The item it was to bind is answered by PR 9281's met box, which
   reads every small loop within its budget.
+
+## What is still owed (2026-12-22)
+
+PRs 9281, 9288 and 9325 merged. Sites 1, 7 and 10 (`Path::at`/`tangent`)
+are fixed, 8 is closed with a reason, and 3, 4, 6, 9 and `ChartPhi::over`
+of site 2 are closed with their measurements. Two things keep "Done when"
+unmet:
+
+- **Site 5, `four::graph_margin`.** No PR and no section here records a
+  fix or a measurement; it was planned beside site 3. On main `margin_of`
+  (`crates/geom-brep/src/ssi/four.rs:850`) still takes its cofactors over
+  one Jacobian box (`PairBoxes::jacobian`).
+- **Site 2's composition at an order-0 box**, in the regularity sweep
+  (`spline_implicit/sweep.rs:227`, the `value` closure) and the carry's
+  reader (`spline_implicit/cells.rs:194`, `Reader::clears`). Both read
+  `form.value(form.framed(..))` over the met `rect_box`. The row it is
+  most likely to move is `the-spline-sweeps-cell-budget-is-per-piece`.
+
+Each closes by reading the stronger enclosure, or by its measurement, as
+the other sites did. The measured builds of the mean-value form
+(`sectarms/enclosure-mean-value-measured`) and of site 3 are the starting
+points. Re-priced M: two sites, with the pattern set by the rest.

@@ -1419,10 +1419,10 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 11, "the badge family");
+    assert_eq!(badge_doors, 12, "the badge family");
     assert!(
         readme.contains(
-            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven"
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve"
         ),
         "the README states the badge population as a word and it must be the counted one"
     );
@@ -3791,7 +3791,7 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
         panic!("a discarded placement is news, not silence: {verdict:?}");
     };
     assert!(
-        message.text().contains("InstantiatePart's free-move moves"),
+        message.text().contains("Instance's free-move moves"),
         "the line names the user's placement that went, by its kind: {message}"
     );
     assert_eq!(
@@ -3837,9 +3837,9 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
     // placement went: two typed values, each rendering itself, which
     // is the join's rule.
     // The space is named by its kind, never its tag (GUI-DESIGN G4).
-    let in_the_world = "InstantiatePart is in the world, the product's space, so the free-move \
+    let in_the_world = "Instance is in the world, the product's space, so the free-move \
          probe refuses. Free-move moves another shown space";
-    let not_shown = "InstantiatePart's free-move moves Space, which is not shown — every body \
+    let not_shown = "Instance's free-move moves Space, which is not shown — every body \
          in it is read by an operation and drawn there — so there is no picture of it to move";
     assert_eq!(
         line.text(),
@@ -4200,10 +4200,6 @@ fn a_panel_refusal_opens_with_its_panels_name_and_is_said_again() {
 
     let why = "the distance is not a number";
     let forms = [
-        (
-            FormKind::ProfileOnFace,
-            "profile on a face: the distance is not a number",
-        ),
         (FormKind::Extrude, "extrude: the distance is not a number"),
         (FormKind::Revolve, "revolve: the distance is not a number"),
         (FormKind::Tube, "tube: the distance is not a number"),

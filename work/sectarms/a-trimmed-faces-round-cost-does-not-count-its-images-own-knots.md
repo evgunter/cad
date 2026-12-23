@@ -100,3 +100,53 @@ stand in `composite_piece` and `column_integrals`, evaluating the wall
 by de Boor at each piece. This is the open "each question re-derives
 the face's setup and its first round", seen on a tour scene.
 
+## Lily wall 8 at ε 1e-12: the span limit is the last stop (2026-12-22, `sectarms/demo-joins-remeasure`)
+
+Measured on main `cef6ddf28e` (`ci-tour` profile, one 4-core box shared
+with another build). The union is built and refused at its result's volume
+on this limit, face 3v3, after 167 s. It is the joins' umbrella's only stop
+at 1e-12 that is not the cone arm's
+(`work/splice/curved-demo-joins-build.md`).
+
+A probe that did not ship raised `TRIM_IMAGE_SPANS` past every image and
+ran the same join:
+
+- the trim images of 200 interior knots or more hold 697, 1183, 1443 and
+  2119 of them (cubic);
+- the union builds and passes its result gate after 160 s, no later than
+  the refusal comes today;
+- its volume at the tour's question is 0.05792376003 ± 1.74e-6 m³, against
+  0.05792376018 ± 1.74e-6 m³ at ε 1e-9, about 165 s further on.
+
+So nothing stands behind the limit for this wall, and the limit saves it no
+time. Its reason is the bound it gives a first round no budget admits
+(`TRIM_IMAGE_SPANS`'s doc). On these images that round is small beside the
+question's: 5442 spans together, at the (3, 2) rational piece's weight of
+3170 (`trimmed.rs`'s rational table), are 1.7e7 units of
+`KERNEL_QUESTION_WORK`'s 6.4e7, by arithmetic and not by a meter.
+
+Two sweep rows stop on the limit at 1e-12 as well, and are pinned on its
+words: `a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join`
+and `a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form`. The
+second has a closed form to hold the volume to once the limit goes.
+
+## Ev's answer (2026-12-23, PR 9813)
+
+Yes to both questions ("1. sure 2. sounds good!"): no budget refuses a
+first reading, and the kernel's constant pays only for refining past it;
+a measurement's cost never follows how finely a trim curve was fitted.
+The rule is `[tolerance.measure]` in `docs/DESIGN.md`.
+
+The build, after the trim-pad change of PR 9765 lands:
+
+- `TRIM_IMAGE_SPANS` is deleted, and the first reading's work is not
+  charged to the question's budget;
+- an image is cut at the round's uniform cuts only, a cut close to a
+  knot moved onto it, never at the image's own knots;
+- a piece not certified one-way takes the sliver factor ⌈R/2⌉, `R` the
+  runs in which its control points move one way along the chord;
+- a row measures a rational chart under a dense trim image, which the
+  designers' prototypes did not;
+- it closes this row,
+  `work/quad/a-faces-round-zero-is-not-priced-before-it-runs.md` and
+  `work/quad/the-trimmed-lanes-image-pieces-are-laid-per-image-not-per-span.md`.

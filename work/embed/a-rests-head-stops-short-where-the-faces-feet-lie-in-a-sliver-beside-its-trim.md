@@ -117,7 +117,7 @@ The design:
    surface, each boundary edge's curve, each vertex. A piece is within
    the level of a stratum where its feet on that stratum's carrier are
    decided on the stratum (a vertex trivially; an edge's foot
-   parameters within its span past the end vertices' error; the
+   parameters within its span, past the brackets of its two ends; the
    surface Inside its trim by item 2) and the enclosure of its distance
    to the carrier is within the level. "Both ends suffice" by convexity
    is how that enclosure is made exact for a straight piece against a
@@ -125,9 +125,23 @@ The design:
    chart-box arm and `foot_on`'s guessed point go; the Lipschitz arm
    stays last. A carrier with no closed-form foot keeps the Lipschitz
    arm and, with item 1, refuses honestly on budget.
+   *Why the ends' brackets and not the end vertices' error*, as this
+   item first said: an edge is its stored curve over its stored span, so
+   a foot past the bracket is a point of the edge whatever its end
+   vertex's error, and the reading only takes the distance to that
+   point from above. Item 2's placement adds the error because it reads
+   which side of the trim a set lies on, which a trim off by that much
+   can turn. An edge's or a vertex's residual off the face's carrier is
+   the model's precision, held by the `ε` of the head's level.
 4. **The sibling** (`a-rest-parted-from-the-other-face-only-through-its-trim-…`)
    reads the same placement from below: Outside gives the boundary
    distance (exact within the carrier's reach). Not a second predicate.
+   Open here (PR 9713's review): on a plane face with a straight part,
+   `by_placement` still runs after `by_projection` leaves it undecided,
+   and what it decides there that the projection does not is this
+   row's question. A piece off the carrier is placed only at a reach of
+   at least its height: `cell_region::Near`'s premise, checked from
+   above.
 
 Expected: the taper's head passes the stop's error in about 17 cuts and
 reaches its leave at 0.22 in log cuts; both junction shapes reach their
@@ -136,3 +150,218 @@ ruling witness's 136, the turned pose's `B ∖ A`, and the taper with P's
 chart turned 45° (expected to stop near 1.1e-5 today, independent of
 the stop's true clearance).
 
+
+## Baseline on the placement head (2026-12-20, `embed/rest-trim-bound` @ 48f75dc8b6)
+
+Measured for the strata lane, at opt-level 1.
+- **Setup.** The rest ask was wired locally, uncommitted: c4894d83d8's
+  `ask` on this head, printing each rest refusal with its heads.
+- **The census readings** are `clearance::rest_census`, with each
+  head's stop added locally.
+- **"Head"** is the reach from the shared end: the chord, or the
+  parameter where marked.
+
+**(a) The lens wall**
+(`crates/topo/tests/a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs`).
+Its four rests per pose are closed edges, each read from both ends at
+its one vertex.
+- The crescent's circle `5v1`, against the cap (`3v1`), from the wall
+  and from the section:
+
+| Scalar, pose | Heads stop | Rest |
+|---|---|---|
+| f64 as built | `Cuts`, chord 5.06e-5 | `InBand` 4.90e-10 |
+| f64 turned, mirrored | `Cuts` | `AtBand (1.2e-10, 1.24e-8)` |
+| f64 a hundred units out | `Floor` | `AtBand (0, 1.1e-8)` |
+| Interval as built | `Cuts` | `InBand` 4.90e-10 |
+| Interval a hundred units out | `Floor` | `AtBand` |
+
+- The section's edge `2v3`, against the other plane (`5v1`):
+
+| Scalar, pose | Heads stop | Rest |
+|---|---|---|
+| f64, as built and mirrored | `Floor` at 2.1e-8 | `InBand` 1.41e-9 |
+| f64 turned | `Floor` | `AtBand (0, 1.1e-8)` |
+| f64 a hundred units out | `Floor` | `InBand` 8.06e-9 |
+| Interval as built | `Cuts` at 9.5e-5 | `InBand` 4.90e-10 |
+| Interval a hundred units out | `Floor` | `AtBand` |
+
+- The Interval turned and mirrored drums build no sliver.
+- The wired lens row refuses at both scalars as built:
+  `Sliver 4.9e-10` on `5v1`, both heads stopped on `Cuts`.
+
+**(b) The ruling witness** (`sweep` `a_box_along_an_inflection_ruling`,
+with the gate instrument). The gate reads 318 Embedded + 136 `Sliver`,
+as under the trial wiring.
+- Every rest refusal printed is a `Sliver` after a head that stopped on
+  `Cuts`: 328 from a curve's start and 264 from its end.
+- None followed a `Floor` stop, and none a head that finished.
+- The printed refusals outnumber the gate's verdicts because the ask
+  runs on more pairs than the one the gate reports.
+- Examples:
+  - a quarter arc (span `0..π/2`) whose head reached parameter 2.5e-4,
+    its rest at 9.32e-9;
+  - a 0.3 line whose head reached 0.29994, 6.2e-5 short of its end, its
+    rest at 9.87e-9.
+- The test took 2771 s, against 3019 s on the trial wiring before the
+  placement.
+
+**(c) `B ∖ A` of the junction box**, at rest and turned: every z span,
+both sides, 14 bodies per pose.
+- 60, 84 or 108 rests per body; 8, 6 or 4 not clear.
+- Every one stops its head on `Cuts`: Cylinder→Plane and Plane→Plane at
+  chord 5.06e-5 (rest `InBand` 6.77e-9), Plane→Cylinder at 6.12e-5
+  (rest `InBand` 9.77e-9).
+- Turned is identical to at rest. This is against the tangent leave of
+  about 6.6e-5 that the decision expects to reach.
+
+**(d) The taper with P's chart turned 45°** (P re-charted, its edges
+re-described). Edge `5v1`'s head stops on `Cuts` at 5.8e-4, against
+2.87e-3 as built and a true leave near 0.22. Its rest reads `InBand`
+2.9e-11 (1.4e-10 as built). S's other edge `2v1` still reaches its
+leave at the floor (2.2e-4). This is not the "near 1.1e-5" the
+decision expected.
+
+**(e) The pyramid at `s = 1e-4`, ε = 1e-12, at `Interval`.** Its two
+undecided rests have heads that finished at the floor. They are not a stop with no error and not row D's. The projection
+onto the `Interval` plane is about 5e-12 wide there, about their
+margin. See
+`a-rest-parted-from-the-other-face-only-through-its-trim-spends-its-cuts-beside-the-head`.
+
+## Built: item 3, the head's three strata (2026-12-21, `embed/rest-head-strata`)
+
+`part_distance::piece_within` reads the other face's closure in three
+strata, cheap first, then the middle:
+- **a vertex** (`farthest_from_vertex`): a straight piece by its ends, a
+  curved one by its enclosure;
+- **a boundary edge** (`farthest_from_edge`), where the piece's feet lie
+  strictly inside the edge's span, past its ends' brackets
+  (`inside_span`),
+  one reading on any carrier, by an affine map between the piece and the
+  edge (built apart, on
+  `a-rests-head-stops-at-the-vertex-where-it-leaves-the-face-beside-an-ellipse-or-spline-edge`;
+  a line's and a circle's closed forms before it);
+- **the surface** (`within_by_surface`): the distance to the carrier
+  within the level (`farthest_from_carrier`: a straight piece over a
+  plane by its ends, any other by the mean value of each signed form),
+  and the feet placed `Inside` by `cell_region::near_region_lifted`. A
+  straight piece over a plane is placed by its projection (`plane_feet`,
+  which `by_projection` shares); any other piece by itself. Either is
+  read at its own distance to the carrier, the bound `Near`'s premise is
+  checked with (`piece_farthest_from_carrier`);
+- **last, about the middle**: the middle's distance to a vertex, to a
+  foot on an edge in its span, or to the station the point door
+  places, plus the piece's reach.
+
+The mean value has one home, `Stretch::mean`, its step rounded outward;
+the carrier's signed forms over a piece are read by it once
+(`forms_along`), from above for a head and `Near`'s premise and from
+below for a part's floor (`off_carrier_along`).
+
+The station arm, the plane chart-box arm and `foot_on` are gone. No
+reach was lost on the lens with `foot_on`, which gave the middle arm a
+point of an ellipse edge: at f64 the rim's head against the section stops
+at parameter `2.0755e-8` before and after, in all four poses, which is a
+chord of `1.1e-8` (the radius is 0.53), the vertex's reach. The baseline's
+`2.1e-8` in table (a) is that parameter, not a chord.
+
+**A defect found on the way, in item 4's projection.** `plane_feet` read
+a projection as a hull only where its chord's length was not decided
+above zero, and as a line otherwise. Twelve of the pyramid's apex heads
+then spent `RUN_CUTS` on the last stretch before their leave. Traced
+there: a piece's feet's chord is about `1.4e-15` long at most and its low
+end reads far under that (`1e-24` to `1e-21`), so its line's direction is
+known to nothing useful and the piece is undecided; its halves' low
+ends read zero, so they are hulls and pass. The head advances one such
+half at a time. Reading no hull at all does not stall: the halves fail
+too, and the head stops at the floor. `plane_feet` now reads the hull
+wherever the length is not decided within a factor of two. The factor is
+a choice. The pyramid's heads at `s = 1e-3`, f64, by the factor:
+
+| Factor | Heads' stops | Heads' cuts |
+|---|---|---|
+| 1.01, 1.1 | 144 `Floor` | 10348 |
+| 2 | 144 `Floor` | 10352 |
+| 10 | 144 `Floor` | 10472 |
+| 100 | 144 `Floor` | 11708 |
+| 1e6 | 8 `Cuts`, 136 `Floor` | 51412 |
+| the low end at zero (as it was) | 12 `Cuts`, 132 `Floor` | 58556 |
+| no hull | 144 `Floor` | 10348 |
+
+A factor of one, always the hull, reads a long piece by its box and
+loses the sliver: the taper's rows are red.
+
+Measured at opt-level 1, f64, with the rest ask not wired (`rest_census`
+reads every rest). Head cuts and seconds, before (48f75dc8b6) and after:
+
+| Body | Heads' cuts | Heads' time | Rests' time | Rests |
+|---|---|---|---|---|
+| cube | 3168 → 3168 | 0.064 → 0.021 s | 0.000 → 0.000 s | 48 Clear |
+| pyramid s=1e-3 | 10196 → 10352 | 0.285 → 1.045 s | 0.007 → 0.006 s | 144 Clear |
+| pyramid s=1e-6 | 10048 → 10322 | 0.291 → 0.754 s | 0.007 → 0.006 s | 144 Clear |
+| neck 100 band | 3160 → 3180 | 0.131 → 0.090 s | 0.008 → 0.007 s | 48 Clear |
+| neck 0.5 band | 3180 → 3176 | 0.128 → 0.080 s | 0.002 → 0.002 s | 40 Clear, 8 InBand |
+| tongue | 6130 → 5698 | 0.225 → 0.397 s | 0.002 → 0.002 s | 84 Clear |
+
+The pyramid's heads cost about three times as much per cut: each piece
+the surface stratum reads is placed by a near run per stop of the wall.
+
+The taper's head on `5v1` against `P`:
+
+| Taper | Before | After |
+|---|---|---|
+| as built | 0.00287 (`Cuts`, 4305 cuts) | 0.2200001 of a leave at 0.2200001 (`Floor`, 313 cuts) |
+| turned | 0.00285 (`Cuts`) | 0.2200001 (`Floor`, 314 cuts) |
+| P's chart turned 45° | 0.00058 (`Cuts`) | 0.2200001 (`Floor`, 313 cuts) |
+
+The same at `Interval`. Most of the cuts take the last piece to the
+floor at the leave; how many it takes to pass the stop's error was not
+counted apart.
+
+The EMBEDCORNER junction and ruling witnesses (`rest_census` on four
+ops, ∪ ∩ and both differences, at three of the box's `z` spans, at rest
+and turned, f64): every rest of all 48 bodies reads `Clear`. Before,
+156 read `InBand`, on 24 of the bodies:
+
+| Witness | `InBand` rests, before → after |
+|---|---|
+| junction at rest | 24 → 0 (`B ∖ A` over `z ∈ (0, 1)`: 8 of 60, as the design's probe read) |
+| junction turned | 24 → 0 |
+| ruling at rest | 54 → 0 |
+| ruling turned | 54 → 0 |
+
+Over the 48 bodies the heads took 54.8 s before and take 20.9 s after.
+The rests took 356.9 s before and 356.5 s after.
+
+The lens wall (`rest_census` on the sliver in four poses, f64): the rim
+read against the section plane leaves it beside the section's ellipse.
+With an edge stratum on a line and a circle alone its head stopped at the
+vertex's reach (`1.1e-8`) and its rest read `InBand 1.4e-9` (`AtBand`
+turned); read on any carrier it reaches its leave, a chord of `2.4e-4`,
+and every rest clears. The ellipse read against the cap reaches `2.4e-4`
+through the rim circle and clears.
+
+Rows, each with the guards it turns red on:
+- `part_distance::rows::a_piece_is_read_against_an_edge_only_where_its_feet_lie_in_its_span`:
+  the span check, the ends' brackets read at their near sides, the
+  distance read at the ends alone, at one end or at the middle;
+- `…::a_piece_is_within_the_level_of_a_face_where_one_stratum_decides_it`:
+  the vertex read about the middle, the span check, a curved piece's
+  feet across an edge's end, the placement left out or its `Undecided`
+  taken as `Inside`, a wall's ruling placed at no reach;
+- `…::an_edges_heads_end_where_it_leaves_the_level_and_its_rest_runs_between_them`,
+  read on the described cube's top through the engine's own region door:
+  a straight piece over a plane read at its middle;
+- `near_run_bodies` `the_tapers_head_reaches_where_its_edge_leaves_the_level`
+  (as built, and `P`'s chart turned 45°) and `the_turned_tapers_head_…`:
+  the same, and a head read past its leave by more than the body's own
+  rounding;
+- `rest_rows` `every_rest_of_the_slotted_pyramid_clears_at_every_slot_width`:
+  every head stops at the floor, and the heads' cuts, which hold
+  `plane_feet`'s hull.
+
+Moving the middle arm first turns no row red: every arm is sound, so the
+order moves only the cost.
+
+Items 1 and 4 are not this build's: item 1 is the 9669 fix lane's, item
+4 is built on `embed/rest-trim-bound`.

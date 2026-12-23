@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-11
 priority: P1
 refs: [9007]
+cost: M
 ---
 
 The importer decides its frames at `Band::least`, an exact nonzero test

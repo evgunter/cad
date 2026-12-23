@@ -32,15 +32,15 @@ not what it says.
   build-slot locks, disk, liveness, death recovery, and the ways CI
   silently does not run
 - [Experiments](experiments.md) — the process experiments that are
-  live (design-fork review, Opus/Fable model comparison) or paused
+  live (design-fork review, Opus/Fable reviewer comparison) or paused
   (dual Opus review concordance), where each one's normative log is,
   and what any experiment binds
 
 ## Testing, review, measurement
 
-- [Local battery scope](local-battery-scope.md) — hosted CI is the gate,
-  the cheap option, and the only producer of committed measurements;
-  local runs only when they beat the gate to a failure
+- [Local battery scope](local-battery-scope.md) — verify whichever
+  way is faster, locally or on hosted CI, and only once; committed
+  measurements come from hosted CI only
 - [Review and dependency policy](review-and-dependency-policy.md) —
   reviews run real e2e demos; when a stated gap blocks; reviewer tests
   are ordinary tests; ~2-week dependency age
@@ -60,6 +60,3 @@ not what it says.
 - [K telemetry state](../docs/K-REPORT.md) — not a memory: K = 10 is the
   permanent ratified default, #89 CLOSED; check a landing's margin
   DIMENSION before reading it as K evidence
-- [A refusal's text is not evidence of its cause](refusal-text-is-not-cause.md)
-  — measure-first is a mandatory checkpoint; the payload and the raising
-  site are the instrument
