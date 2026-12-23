@@ -25938,6 +25938,16 @@ fn first_order(
     {
         return outcome;
     }
+    exit_note("no-separator", x, y, None);
+    if x.u.1 - x.u.0 < 1e-3 && let Some(path) = std::env::var_os("CAD_NOSEP_LOG") {
+        use std::io::Write as _;
+        let show = |p: &Piece<'_>, q: &[&Presented<'_>]| {
+            format!("{:?} cell {:?} {:?} local {:?} pieces {:?}", p.face, p.u, p.v, p.local, q.iter().map(|q| (q.x, q.y, &q.zero)).collect::<Vec<_>>())
+        };
+        let line = format!("near {near:?}\n X {}\n Y {}\n seps {:?}\n", show(x, &qxs), show(y, &qys),
+            qxs.iter().flat_map(|qx| qys.iter().map(move |qy| (qx, qy))).map(|(qx, qy)| planes_through(x, y, near, qx, qy).iter().map(|(psi, on)| (sign_on(psi, Some(on), qx, None, band).map(|d| format!("{:?}", d.side())), sign_on(psi, Some(on), qy, None, band).map(|d| format!("{:?}", d.side())), format!("{:?} {:?}", on.edges, on.vertices))).collect::<Vec<_>>()).collect::<Vec<_>>());
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) { let _ = f.write_all(line.as_bytes()); }
+    }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
