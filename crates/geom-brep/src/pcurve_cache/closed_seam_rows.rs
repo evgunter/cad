@@ -435,6 +435,41 @@ fn an_image_is_placed_in_the_knot_domain_of_a_closed_channel() {
     assert!((both.x - 0.3).abs() < 1e-12 && (both.y - 0.2).abs() < 1e-12);
 }
 
+/// **A fit off its placed copy is refused as a row and never moved**: a
+/// net across the seam, read over a span past it as a split's child is.
+/// Stated, it is named again by the copy that span places; nothing maps a
+/// fit (`geom-core` README, DL5.3), so its row refuses.
+#[test]
+fn a_fit_off_its_placed_copy_is_refused_and_not_moved() {
+    let wall = tube();
+    let (a, b) = ((0.6, 0.2), (1.2, 0.8));
+    let (carrier, image) = (on_wall(&wall, a, b), line(a, b));
+    let surface = Surface::Nurbs(Arc::new(wall));
+    let lane = FittedLane::<f64>::certified();
+    let fit =
+        PcurveCache::admit_fit(image.clone(), 0.0, 1.0, &carrier, &surface, band(), lane).unwrap();
+    assert!(matches!(fit.pcurve(), Pcurve::Fitted(_)));
+    let past = (0.8, 1.0);
+    let place = |image: &Pcurve<f64>| crate::placed_on_net(image, past, &surface, band()).unwrap();
+    let read = |image: &Pcurve<f64>| {
+        PcurveCache::certify_stated_image(image, past, &carrier, &surface, band(), Some(lane))
+    };
+    let stated = place(&Pcurve::General(Arc::new(image))).expect("a stated net is moved");
+    read(&stated).unwrap();
+    assert!(place(fit.pcurve()).is_none());
+    let refused = read(fit.pcurve());
+    assert!(
+        matches!(
+            refused,
+            Err(PcurveCertifyError::ResidualExceeded {
+                check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityU),
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
+}
+
 /// **An iso row is held to the knot domain by its own lane**: a row or a
 /// column of a closed wall stored a period off is refused, in both
 /// channels, at `f64` and at `Interval`.
@@ -454,10 +489,13 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
             at0: 0.0,
             rate: 1.0,
         };
-        let lifted = |k| match axis {
-            // chart-branch: mover — the lifted copies the iso lane is asked to refuse
-            ChartAxis::U => image.shift_branch(k, Period::of_domain(0.0, 1.0)),
-            ChartAxis::V => image.shift_branch_v(k, Period::of_domain(0.0, 1.0)),
+        let lifted = |k| {
+            match axis {
+                // chart-branch: mover — the lifted copies the iso lane is asked to refuse
+                ChartAxis::U => image.shift_branch(k, Period::of_domain(0.0, 1.0)),
+                ChartAxis::V => image.shift_branch_v(k, Period::of_domain(0.0, 1.0)),
+            }
+            .unwrap()
         };
         let c = Interval::from_f64;
         let surface = Surface::Nurbs(Arc::new(wall.clone()));

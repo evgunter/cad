@@ -16,7 +16,7 @@
 //! Whether a channel closes is asked only of a coordinate that is not in
 //! its domain.
 
-use geom::{NurbsSurface, Surface};
+use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_core::period::{BranchMiss, Period, WalkStop};
 use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Point3, SupSpeed, is_exact_zero};
 
@@ -145,20 +145,15 @@ pub fn eval_in_cover<T: Decide>(surface: &Surface<T>, at: Point2<T>, band: Band)
     point
 }
 
-/// The channel of a net's image `pcurve` over `span` whose midpoint is
-/// past the domain of a closed channel. `None` for an image that is not a
-/// curve in a spline chart: an iso image is held to the domain by its own
-/// lane.
+/// The channel of a net `image` over `span` whose midpoint is past the
+/// domain of a closed channel. `None` on a chart that is no spline's.
 fn midpoint_past<T: Decide>(
-    pcurve: &Pcurve<T>,
+    image: &NurbsCurve2<T>,
     (t0, t1): (T, T),
     surface: &Surface<T>,
     axis: ChartAxis,
     band: Band,
 ) -> Option<Past<T>> {
-    let (Pcurve::Fitted(image) | Pcurve::General(image)) = pcurve else {
-        return None;
-    };
     let mid = image.eval(geom::mid_param(t0, t1));
     let at = match axis {
         ChartAxis::U => mid.x,
@@ -173,22 +168,24 @@ fn midpoint_past<T: Decide>(
 /// copies of a midpoint on a seam. A continuous function of the image, so
 /// no whole-period integer is read.
 pub(crate) fn off_placement<T: Decide>(
-    pcurve: &Pcurve<T>,
+    image: &NurbsCurve2<T>,
     span: (T, T),
     surface: &Surface<T>,
     band: Band,
 ) -> [T; 2] {
     [ChartAxis::U, ChartAxis::V].map(|axis| {
-        midpoint_past(pcurve, span, surface, axis, band).map_or_else(T::zero, |p| p.over())
+        midpoint_past(image, span, surface, axis, band).map_or_else(T::zero, |p| p.over())
     })
 }
 
 /// **The copy of `pcurve` its edge's `span` places on `surface`** (C4,
 /// module docs): a net's image in a spline chart moved whole periods until
 /// its midpoint lies in the knot domain of each closed channel. `None`
-/// for an image that is that copy already: one whose midpoint does or is astride
-/// a seam, both copies of which are placed, and every image that
-/// is no curve in a spline chart.
+/// for an image that is that copy already: one whose midpoint does or is
+/// astride a seam, both copies of which are placed, and every image that is
+/// no curve in a spline chart. `None` too for a fit ([`Pcurve::Fitted`]),
+/// which nothing maps (`geom-core` README, DL5.3): one that is not the
+/// placed copy is refused as a row ([`off_placement`]).
 ///
 /// # Errors
 ///
@@ -204,7 +201,10 @@ pub fn placed_on_net<T: Decide>(
 ) -> Result<Option<Pcurve<T>>, PcurveCertifyError> {
     let mut placed = None;
     for axis in [ChartAxis::U, ChartAxis::V] {
-        let Some(past) = midpoint_past(pcurve, span, surface, axis, band) else {
+        let Some(past) = pcurve
+            .net()
+            .and_then(|image| midpoint_past(image, span, surface, axis, band))
+        else {
             continue;
         };
         let turns = past.turns(band).map_err(|stop| match stop.miss {
@@ -227,11 +227,11 @@ pub fn placed_on_net<T: Decide>(
             .find(|&k| inside(past.period().moved(past.at, -k), past.domain))
             .unwrap_or(turns[0]);
         let from = placed.as_ref().unwrap_or(pcurve);
-        placed = Some(match axis {
+        placed = match axis {
             // chart-branch: mover — C4's placement of a stated image, before any joint reads it
             ChartAxis::U => from.shift_branch(-k, past.period()),
             ChartAxis::V => from.shift_branch_v(-k, past.period()),
-        });
+        };
     }
     Ok(placed)
 }

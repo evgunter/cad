@@ -2521,3 +2521,4 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - Off the CI ladder the row now reds where a pose refuses on the width at another ε (mirrored from about 2.7e-12 down; at 5e-13 it refuses `ParamWinding`): recorded in the PR body.
 - The three MEASUREMENT ONLY branches `embedcorner/lens-1e12-measure`, `-measure-point`, `-measure-frame` could not be deleted from here (the proxy refuses branch deletes); left for Ev.
 - **The sitting ends here:** no dispatchable P0 or P1 row of the track is open. P2s are not dispatched (Ev, 2026-12-22).
+- 2026-12-23 (EMBEDGATE): Ev ruled on `tier-3-keeps-no-tie-at-a-lens-node` (PR 9909); the ruling is on the row, now P1, and EMBEDGATE builds it.

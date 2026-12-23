@@ -148,7 +148,7 @@ fn quiet_only_under(
     what: &str,
 ) {
     let loud = checks(doc, None);
-    let found = finding_over(&loud, subject, row);
+    let found = finding_over(&loud, subject.clone(), row);
     assert!(found.quiet.is_none(), "{what}: nothing asserted: {found}");
     assert!(
         refuses_at_error(&loud, &found),
@@ -160,7 +160,7 @@ fn quiet_only_under(
     ] {
         let (doc, assertion) = measured_by(doc, primitive, refs, AssertionRelation::Equal, 0.0);
         let report = checks(&doc, Some(assertion));
-        let found = finding_over(&report, subject, row);
+        let found = finding_over(&report, subject.clone(), row);
         assert_eq!(found.quiet, Some(assertion), "{what}, {order}: {report}");
         assert!(
             !refuses_at_error(&report, &found),
@@ -173,7 +173,7 @@ fn quiet_only_under(
     ] {
         let (doc, assertion) = measured_by(doc, primitive, [a.clone(), b.clone()], relation, bound);
         let report = checks(&doc, Some(assertion));
-        let found = finding_over(&report, subject, row);
+        let found = finding_over(&report, subject.clone(), row);
         assert_eq!(
             found.quiet, None,
             "{what}: {variant} quiets nothing: {report}"
@@ -1606,14 +1606,18 @@ fn the_mint_takes_the_rows_own_order_first() {
             .unwrap_or_else(|| panic!("a {site:?} row"));
         let claim = quieting(doc, ev, &row, Tol::witness())
             .unwrap_or_else(|| panic!("{site:?}: the row carries a claim"));
-        assert_eq!(claim.measure(), editor_core::PairMeasure::Gap, "{site:?}");
+        assert_eq!(claim.measure(), editor_core::MeasureVerb::Gap, "{site:?}");
         let reads = editor_core::QuietingRef::read;
         let input = |c: &NamedCell| match c {
             NamedCell::Entity { input, .. } | NamedCell::Tool { input, .. } => *input,
             NamedCell::Piece { .. } => panic!("a piece"),
         };
         assert_eq!(
-            claim.references().each_ref().map(reads),
+            claim
+                .references()
+                .into_iter()
+                .map(reads)
+                .collect::<Vec<_>>(),
             [input(&row.cells[0]), input(&row.cells[1])],
             "{site:?}: the claim reads the row's cells in the row's order"
         );
