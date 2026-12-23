@@ -73171,18 +73171,15 @@ mod lens_reading_rows {
     /// **Two horns of two arcs at a vertex they share alone are parted
     /// where their rays differ and never where they do not**
     /// ([`horn_axes`]): coplanar, tip to tip and at 30°, by the plane
-    /// between their quadrants. Along one ray they are not, one over
-    /// the other or one beside the other. A hair apart, from a tenth of the
-    /// band to a hundredth of a radian, two that overlap in the cell are
-    /// never parted. The complement of a horn holds every other ray, so it
-    /// is parted from none. Red if a horn's axes stand off its ray, or if
-    /// the face all round the arcs is read as the one between.
+    /// between their quadrants. Along one ray they are not, one over the
+    /// other or one beside the other. Red if a horn's quadrant is too narrow
+    /// to hold its arcs, or so wide it holds the other's ray.
     #[test]
     fn two_horns_of_arcs_at_a_vertex_alone_are_parted_by_their_rays() {
-        let horn = |ray, bends, between| arc_horn(ray, bends, [1, 2], between);
+        let horn = |ray, bends| arc_horn(ray, bends, [1, 2], true);
         let other = |ray, bends| arc_horn(ray, bends, [3, 4], true);
         for bends in [[-1.0, 1.0], [1.0, 2.0], [-2.0, -1.0]] {
-            let one = horn(0.0, bends, true);
+            let one = horn(0.0, bends);
             for ray in [180.0, 30.0] {
                 assert!(
                     coplanar_at_v(&one, &other(ray, bends)),
@@ -73194,21 +73191,32 @@ mod lens_reading_rows {
                 "bends {bends:?}, one over the other: never parted"
             );
         }
-        let bends = [-1.0, 1.0];
         assert!(
-            !coplanar_at_v(&horn(0.0, bends, false), &other(180.0, bends)),
-            "the complement against a horn it holds: never parted"
-        );
-        for hair in [0.1 * band().escalate(), -10.0 * band().escalate(), 1e-2] {
-            assert!(
-                !coplanar_at_v(&horn(0.0, bends, true), &other(hair.to_degrees(), bends)),
-                "rays {hair:e} rad apart, overlapping: never parted"
-            );
-        }
-        assert!(
-            !coplanar_at_v(&horn(0.0, [-2.0, -1.0], true), &other(0.0, [1.0, 2.0])),
+            !coplanar_at_v(&horn(0.0, [-2.0, -1.0]), &other(0.0, [1.0, 2.0])),
             "beside one another along one ray: refused"
         );
+    }
+
+    /// **Horns of two arcs that overlap are never parted, however their
+    /// rays lie** ([`horn_axes`]): two a hair apart, from a tenth of the band
+    /// to a hundredth of a radian; and the complement of a horn, the face
+    /// all round the arcs, against a horn it holds. Red if the complement is
+    /// read as the horn.
+    #[test]
+    fn overlapping_horns_of_arcs_at_a_vertex_alone_are_never_parted() {
+        let bends = [-1.0, 1.0];
+        let other = |ray| arc_horn(ray, bends, [3, 4], true);
+        assert!(
+            !coplanar_at_v(&arc_horn(0.0, bends, [1, 2], false), &other(180.0)),
+            "the complement against a horn it holds"
+        );
+        let horn = arc_horn(0.0, bends, [1, 2], true);
+        for hair in [0.1 * band().escalate(), -10.0 * band().escalate(), 1e-2] {
+            assert!(
+                !coplanar_at_v(&horn, &other(hair.to_degrees())),
+                "rays {hair:e} rad apart"
+            );
+        }
     }
 
     /// **A horn far thinner than its quadrant is read as the quadrant**:
