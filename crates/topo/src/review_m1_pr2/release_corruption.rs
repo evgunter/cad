@@ -10,12 +10,11 @@
 //!
 //! Both are gated, on every code-tier run. The debug rows ride the standard
 //! nextest matrix; the release rows are the
-//! `corrupt input (release profile)` job in `.github/workflows/ci.yml`,
-//! which is the only release-profile test invocation the kernel workspace
-//! has.
+//! `corrupt input (release profile)` jobs of `.github/workflows/ci.yml`,
+//! at opt-level 0, and of `nightly.yml`, optimized.
 //!
-//! **That job is the only lane in the tree that compiles the
-//! `cfg(not(debug_assertions))` rows.** It pins
+//! **Those two jobs are the only lanes in the tree that compile the
+//! `cfg(not(debug_assertions))` rows.** Each pins
 //! `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "false"`; any other
 //! `--release` run, against the root `[profile.release]`'s
 //! `debug-assertions = true`, compiles the DEBUG arms of this file.
@@ -214,10 +213,11 @@ fn large_torn_body_terminates_quickly() {
         "{message}"
     );
     // The clause this row defends is D9's surviving one: every traversal
-    // is bounded. MEASURED for the attacked call itself -- 1.5 us in
-    // release (n = 3000) and 7.4 us in debug at opt-0 (n = 500), on a
-    // 4-core container with four other lanes live, so not CI's 2-vCPU
-    // box. 10 ms is therefore ~1400x the slower measurement: a
+    // is bounded. MEASURED for the attacked call itself, on 4-core
+    // containers with other work live: 1.5 us in release (n = 3000),
+    // 7.4 us in debug at opt 0 (n = 500), and 65 to 310 us at opt 0 with
+    // debug assertions off (n = 3000, the pull request's build), 1.25 ms
+    // the worst of 29. 10 ms is 30x the slowest usual reading: a
     // hang-and-blowup detector with room for scheduler jitter on a shared
     // runner, NOT a perf budget. What that catches: an unbounded walk,
     // and any growth beyond roughly quadratic at this n. What it does

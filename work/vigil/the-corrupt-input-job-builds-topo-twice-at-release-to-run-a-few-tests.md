@@ -50,8 +50,11 @@ already built, the same 49 tests passing in each (main `ad35679ae4`):
 | opt 0, and topo's dev-dependency on itself cut | 185 s | 40 s | 225 s |
 
 Opt 0 is taken: one setting on the job's step. The tests ask what the
-kernel does with its `debug_assert`s compiled out, which is a `cfg` and no
-matter of optimization. `nightly.yml`'s `topo-release` job runs the same
+kernel does with its `debug_assert`s compiled out, which is a `cfg`. One of
+them also times a torn walk against 10 ms: at opt 0 it reads 0.07 to 0.3 ms
+in most of 29 runs and 1.25 ms at the worst. Opt 0 for topo alone saves 27
+seconds more and needs a setting for one package, so it was left.
+`nightly.yml`'s `topo-release` job runs the same
 rows at the full release profile.
 
 The next 90 seconds are the library that the harness waits for and does not

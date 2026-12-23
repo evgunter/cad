@@ -40,8 +40,9 @@ on the harness as it is now before building this.
 
 ## Measured on the corrupt input job (2026-12-23)
 
-That job builds topo's harness and nothing else, at opt 0. With topo's
+That job runs topo's harness alone, at opt 0, and builds the library only
+because the harness waits for it. With topo's
 dev-dependency on itself deleted from the manifest and
 `--features topo/sweep-testing,topo/test-support` passed instead, its build
-goes from 271 to 185 seconds on a 4-core box, the same 49 tests passing. No
-fallback is needed there for other members, since `-p topo` is all it builds.
+goes from 271 to 185 seconds on a 4-core box, the same 49 tests passing. It
+selects `-p topo` alone, so the cut could change no other member's features.
