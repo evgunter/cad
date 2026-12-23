@@ -34,7 +34,7 @@ an ellipse or a spline. A meridian's, a ruling's, a generator's, a great
 circle's and a cylinder's parallel's planes hold the normals, and need
 no term.
 
-**Demonstrated at the cone's door** (`RuledFaceRegion::contains`, `f64`):
+**Demonstrated at the cone's door** (the probes are at `9ca8c59181`, `cone_stand_probe.rs` and `sphere_stand_probe.rs`; `RuledFaceRegion::contains`, `f64`):
 the strip of a cone between two plane sections tilted half way to its
 rulings, each edge exactly on the cone, the face's cone moved ±0.9e-9
 along its normal under them, 288 stations 1.2 to 1000 bands from an edge

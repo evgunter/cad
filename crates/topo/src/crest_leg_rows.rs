@@ -415,3 +415,109 @@ fn a_leg_crosses_a_strip_narrower_than_its_edges_stands_in_order() {
         }
     }
 }
+
+/// **Where one surface gives way to the next, no station is lost between
+/// them**: at `|sin v| = |cos v|`, the sphere on one side and the cone on
+/// the other; and at the last tube angle read across the leg's own plane,
+/// 8 bands from an equator. Just past that the cone's nappes are no
+/// farther apart than the reading can tell, and a leg may read none, but
+/// none reads a wrong side and the door reads every station.
+#[test]
+fn at_each_border_between_the_surfaces_no_station_is_lost() {
+    let turn = [0.0, 1e-15, -1e-15, 1e-12, -1e-12];
+    let vs: Vec<f64> = turn
+        .iter()
+        .flat_map(|d| [FRAC_PI_4 + d, 3.0 * FRAC_PI_4 + d, d - FRAC_PI_4])
+        .collect();
+    let some: Vec<Own> = moved().into_iter().step_by(5).collect();
+    all_right(Clone::clone, &some, &vs);
+    all_right(enclosed, &some[..1], &vs[..3]);
+    for band in bands() {
+        // The outer equator's parallels are `BIG + SMALL` from the axis.
+        let last = 8.0 * band.escalate() / (BIG + SMALL);
+        for own in &some {
+            let (region, circles) = own.strip();
+            for (v, plane) in [(0.999 * last, true), (1.001 * last, false)] {
+                for v in [v, -v] {
+                    let stations = stations(&circles, &[v], band);
+                    let [door, legs] = read(&region, &stations, band);
+                    let n = stations.len();
+                    assert_eq!((door.right, legs.wrong), (n, 0), "{v:e} {band:?} {own:?}");
+                    assert!(!plane || legs.right == 2 * n, "{legs:?} at {v:e} {band:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **A spindle sheet's parallels read the same way**, by its crest and in
+/// to the apex, where the parallel closes on the axis: the normal at the
+/// tube angle `v` is the torus formula's, so the sphere square to it is.
+/// Two splines run up the apple `(0.4, 1)` obliquely, a radian apart, the
+/// sheet's tube moved under them; both keep their chart, sharing one core
+/// circle.
+#[test]
+fn a_sheets_parallels_read_an_edge_off_it_on_its_side() {
+    let (major, slope) = (0.4, 0.8);
+    let sheet = |minor| geom::Surface::Spindle {
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
+    };
+    let azimuth = |v: f64| slope * (v - FRAC_PI_2);
+    let edge = |from: f64, forward| {
+        let points: Vec<_> = (0..=300_i32)
+            .map(|i| 1.2 + 0.0025 * f64::from(i))
+            .map(|v| sheet(1.0).eval(from + azimuth(v), v))
+            .collect();
+        let spline = geom::NurbsCurve3::interpolate(&points, 3).unwrap();
+        let (t0, t1) = spline.domain();
+        RegionEdge {
+            edge: crate::EdgeKey::default(),
+            r#loop: crate::entity::LoopKey::default(),
+            cycle: 0,
+            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(spline)),
+            t0,
+            t1,
+            turn: None,
+            forward,
+            slit: false,
+        }
+    };
+    let edges = vec![edge(0.0, false), edge(1.0, true)];
+    for band in bands() {
+        for minor in [1.0, 1.0 + STAND, 1.0 - STAND] {
+            let region = TorusFaceRegion::on(
+                Charted::record(crate::SurfaceKey::default(), &sheet(minor)),
+                geom_brep::FaceSense::ALONG,
+                edges.clone(),
+            );
+            for v in [1.3, FRAC_PI_2, FRAC_PI_2 + 3e-4, FRAC_PI_2 - 1e-2, 1.8, 1.9] {
+                for (from, left) in [(0.0, true), (1.0, false)] {
+                    for k in [10.0, 50.0, 300.0, 1e5] {
+                        for side in [1.0, -1.0] {
+                            let rho = major + v.cos();
+                            let u = from + azimuth(v) + side * k * band.escalate() / rho;
+                            let foot =
+                                QueryFoot::of_chart(region.charted.surface(), Point2::new(u, v));
+                            for forward in [true, false] {
+                                let path = Path::Single {
+                                    parallel: true,
+                                    forward,
+                                };
+                                assert_eq!(
+                                    read_path(&region, foot, path, band).ok(),
+                                    Some((side > 0.0) == left),
+                                    "{k} bands at {v}, the tube {minor}, {band:?}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
