@@ -656,7 +656,7 @@ fn loop_zeros_maps_cover_every_face() {
 /// A kink `s·ε` off a wall of the revolve's profile leans that wall by
 /// about `s·ε` over its 1.2 m, so its cone stores an apex about
 /// `0.6/(s·ε)` m away, far past the rounding reach. The session-box door
-/// does not ask a cone's apex (`geom::stored_extent`), so both kinks
+/// does not ask a cone's apex (`geom::cover::stored`), so both kinks
 /// build at the default ε and coarser. At the least ε both stop first at
 /// the filed attachment defect below.
 #[test]

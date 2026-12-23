@@ -49,16 +49,14 @@ fn farthest(admits: Admits<'_>, dir: V, radii: f64) -> Option<f64> {
     if admits(dir, radii) {
         return Some(1.0);
     }
-    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
-    while hi - lo > 1e-6 {
-        let mid = 0.5 * (lo + hi);
-        if admits(at(mid), radii) {
-            lo = mid;
-        } else {
-            hi = mid;
+    let (mut t, mut step) = (0.0_f64, 0.5_f64);
+    while step > 5e-7 {
+        if admits(at(t + step), radii) {
+            t += step;
         }
+        step *= 0.5;
     }
-    Some(lo)
+    Some(t)
 }
 
 /// **The box and the floor a family is read against**: the half-extent

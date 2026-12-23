@@ -84,12 +84,40 @@ pub enum BoxRefusal<U, P = MarginDiag> {
 pub fn past_the_box_as<T: Decide>(name: &'static str, reach: T, band: Band) -> Option<MarginDiag> {
     let reach = reach.without_tangent();
     let margin = Margin::of(Lever::<T::Value>::session_box().length() - reach);
+    match against(name, margin, band) {
+        Against::Past(margin) => Some(margin),
+        Against::Within | Against::Unshown(_) => None,
+    }
+}
+
+/// **How a reach stands against a bound**, from the bound less the reach.
+enum Against {
+    /// Within it, or within the band of it.
+    Within,
+    /// Definitely past it, by this margin (negative).
+    Past(MarginDiag),
+    /// Not shown on either side: an enclosure across the band's edge, or
+    /// a margin that is no number.
+    Unshown(MarginDiag),
+}
+
+/// **`name`'s decision on a bound less a reach**: the one place this
+/// module reads an undecided margin. What an unshown reach means is the
+/// caller's to say: the box takes it as in the box, the stored extent
+/// refuses it.
+fn against<T: Decide, A: geom_core::MarginTerms>(
+    name: &'static str,
+    margin: Margin<T, A>,
+    band: Band,
+) -> Against {
     match geom_core::k_stats::decide_reported(name, margin, band) {
         Ok(geom_core::Decided {
             sign: Sign::Negative,
             margin,
-        }) => Some(margin),
-        _ => None,
+        }) => Against::Past(margin),
+        Ok(_) => Against::Within,
+        Err(undecided) if geom_core::ladder::in_band(&undecided) => Against::Within,
+        Err(undecided) => Against::Unshown(undecided.margin),
     }
 }
 
@@ -151,7 +179,7 @@ fn admitting(margin: MarginDiag, bound: f64, k: f64) -> f64 {
 /// mints none. Every carrier kind answers through
 /// [`geom::StoredExtent`], so this is the predicate's one home: a carrier
 /// held about a point of the piece it serves lists only that point, and
-/// a cone's apex is not asked (`geom::stored_extent`). An extent in the
+/// a cone's apex is not asked (`geom::cover::stored`). An extent in the
 /// band of the bound is within it. An extent that is no finite number is
 /// left to the checks that name it: tier 3's check 1 refuses a poisoned
 /// datum (`ValidationError::PoisonedSurfaceDatum`), and the box's cover
@@ -177,25 +205,9 @@ pub fn stored_past_reach<T: Decide>(
             // The bound is a bound to decide against: it enters as the
             // margin's `f64` allowance, `bound − reach`, never as a `T`.
             let margin = Margin::of(-reach).less(-bound);
-            match geom_core::k_stats::decide_reported(SESSION_BOX_STORED_REACH, margin, band) {
-                Ok(geom_core::Decided {
-                    sign: Sign::Negative,
-                    margin,
-                }) => Some(past(what, margin)),
-                Ok(_) => None,
-                // In the band of the bound: a point margin in the sliver, or
-                // an enclosure wholly inside it, is within it (the band's
-                // verdict, by the shape the classifier saw, never a number
-                // read).
-                Err(sliver)
-                    if sliver.margin.kind() == geom_core::MarginKind::Value
-                        || sliver.terminal_sliver =>
-                {
-                    None
-                }
-                // An enclosure across the band's edge: not shown within the
-                // bound.
-                Err(undecided) => Some(past(what, undecided.margin)),
+            match against(SESSION_BOX_STORED_REACH, margin, band) {
+                Against::Within => None,
+                Against::Past(margin) | Against::Unshown(margin) => Some(past(what, margin)),
             }
         })
 }

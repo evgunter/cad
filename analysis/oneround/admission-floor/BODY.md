@@ -92,7 +92,7 @@ as `work/oneround/the-ray-torus-quartic-readings-have-no-admission-family.md`.
 
 ## 3. The stored-extent refusal
 
-- **The criterion.** `geom::StoredExtent` (`crates/geom/src/stored_extent.rs`)
+- **The criterion.** `geom::StoredExtent` (`crates/geom/src/cover/stored.rs`)
   is a carrier's stored points, each with the radii it keeps about it.
   It comes from `Surface::stored_extent` and `Curve3::stored_extent`:
   - plane and line: the origin;

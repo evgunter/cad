@@ -14,7 +14,7 @@ OUT = os.path.expanduser("~/.local/share/cad-work/admission-floor/mut4")
 SB = "crates/geom-brep/src/session_box.rs"
 CE = "crates/geom-brep/src/certify.rs"
 TS = "crates/topo/src/session_box.rs"
-SL = "crates/geom/src/stored_extent.rs"
+SL = "crates/geom/src/cover/stored.rs"
 CO = "crates/geom/src/curves/conic.rs"
 TO = "crates/geom-core/src/tolerance.rs"
 BOUND = (
@@ -26,12 +26,7 @@ CERT_ASK = """    if let Some(past) = crate::session_box::stored_past_reach(spec
 """
 CERT_BOX = """    use crate::session_box::BoxRefusal;
     crate::session_box::edge_in_box("""
-SLIVER = """                Err(sliver)
-                    if sliver.margin.kind() == geom_core::MarginKind::Value
-                        || sliver.terminal_sliver =>
-                {
-                    None
-                }"""
+SLIVER = "        Err(undecided) if geom_core::ladder::in_band(&undecided) => Against::Within,\n"
 TOPO_BOX = """    let reads = unmoved_reads(body, edge_cover_where);
     if !within(&reads.cover, band) {
         past_its_carriers(body, reads.points, band)?;
@@ -50,10 +45,7 @@ M = [
         "D3 in-band refused",
         SB,
         SLIVER,
-        SLIVER.replace(
-            "                    None\n",
-            "                    Some(past(what, sliver.margin))\n",
-        ),
+        "",
     ),
     (
         "N1 non-finite asked (filter dropped)",
@@ -64,8 +56,8 @@ M = [
     (
         "N2 straddle admitted",
         SB,
-        "                Err(undecided) => Some(past(what, undecided.margin)),",
-        "                Err(undecided) => undecided.margin.is_invalid().then(|| past(what, undecided.margin)),",
+        "                Against::Within => None,\n                Against::Past(margin) | Against::Unshown(margin) => Some(past(what, margin)),",
+        "                Against::Within | Against::Unshown(_) => None,\n                Against::Past(margin) => Some(past(what, margin)),",
     ),
     (
         "X1 each length alone (the old door)",

@@ -157,7 +157,6 @@ pub mod pole_form;
 mod projection_policy;
 pub mod rows;
 mod scalar_lift;
-pub mod stored_extent;
 pub mod surfaces;
 // Test fixtures; see the module's docs. `doc(hidden)` because the
 // rustdoc gate runs `--all-features`.
@@ -176,6 +175,7 @@ pub use chart_point::{
     ChannelRead, ChartAngle, ChartArm, ChartChannels, ChartInverse, ChartPoint, NoClosedInverse,
 };
 pub use convention::SquareFrame;
+pub use cover::stored::{Stored, StoredExtent, StoredPoint};
 pub use curves::one_foot::{self, StoresFoot};
 pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};
 #[cfg(any(test, feature = "test-support"))]
@@ -197,7 +197,6 @@ pub use frame::{Frame, plane_offset};
 pub use geom_core::{bracket_mid, mid_param};
 pub use periodic::periodic_window_may_hold;
 pub use rows::{RING_ROW, RadiusMint, RadiusSite, SpiricReader, SpiricRegimeSites};
-pub use stored_extent::{Stored, StoredExtent, StoredPoint};
 // The §6.1 policy module is interior — its body is the argument for
 // these values, not API — but the values themselves are the
 // public names both halves' callers have always used.

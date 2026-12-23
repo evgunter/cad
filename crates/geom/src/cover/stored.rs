@@ -5,6 +5,11 @@
 //! reach over the box's diagonal (`geom_core::tolerance::stored_extent_bound`):
 //! each point, out to its radii along each axis.
 //!
+//! It is no cover: it holds how far the carrier's stored numbers reach,
+//! which a reading takes in whatever piece of the carrier it is asked of.
+//! It stands with the covers because it is, as they are, one reading per
+//! carrier kind.
+//!
 //! A carrier held about a point of the piece it serves is asked that
 //! point alone: an ellipse held on its arc lists its anchor, no radii. A
 //! cone's apex is not asked: it stands far off wherever a wall is nearly

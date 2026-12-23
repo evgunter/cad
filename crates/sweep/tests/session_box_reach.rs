@@ -685,7 +685,9 @@ fn lemon(tol: Tol) -> topo::Body<f64> {
 /// it is past by 5 m. The same lemon cut square 20 m either side of its
 /// middle and laid along `x` at 975 m reaches 995 m, its carrier's apex
 /// 1005 m: admitted, since its face does not hold the apex; at 985 m,
-/// past by 5 m. *Breaks if* a spindle's crest or apex is not read (a
+/// past by 5 m. At the least ε each admitted pose is then refused by the
+/// door's other ask, its spindle's stored extent: a limit of the kernel.
+/// *Breaks if* a spindle's crest or apex is not read (a
 /// limit), one the face does not hold is kept, or one it holds is
 /// dropped (admitted).
 #[test]
@@ -717,7 +719,15 @@ fn a_lemon_is_in_the_box_where_its_points_are() {
         (turned(&lemon, z, quarter), 965.0),
         (turned(&barrel, z, quarter), 975.0),
     ] {
-        verdicts_at(&body, Vec3::new(inside, 0.0, 0.0), ("Ok", 0.0), tol);
+        // The support admits the body; the door then asks its spindle's
+        // stored extent, `inside + 60`, which at the least ε passes the
+        // bound the door asks it against there.
+        let admitted = if inside + 60.0 > bound(tol) {
+            ("Extent", f64::NAN)
+        } else {
+            ("Ok", 0.0)
+        };
+        verdicts_at(&body, Vec3::new(inside, 0.0, 0.0), admitted, tol);
         let past = Vec3::new(inside + 10.0, 0.0, 0.0);
         verdicts_at(&body, past, ("Outside", 5.0), tol);
     }

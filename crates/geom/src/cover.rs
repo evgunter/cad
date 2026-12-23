@@ -47,6 +47,7 @@ mod carrier;
 mod chart_rows;
 mod gauge;
 mod readings;
+pub mod stored;
 pub use carrier::{arc_off_cone_or_torus, cone_lines, least_magnitude};
 pub use gauge::EllipseGauge;
 pub(crate) use gauge::semi_axes;
