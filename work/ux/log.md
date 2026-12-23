@@ -3332,3 +3332,12 @@ main now, and checks that 9272's button for opening a listed document asks
 before it replaces anything. 9789 conflicts only in import lines and the slow
 set's list; I resolve those when it merges. 9791's local gate is complete at
 56caf94e77, and it waits only on its reviewer.
+
+**00:19Z. 9791's delta read by its reviewer: merge, after two small fixes.**
+Written steps keep their reason through 22,000 random outlines. Two
+sentences don't yet hold: when the close is written, a dead end's reason
+moves to the close, though an earlier step is still the culprit; and an
+outline that ends in a fillet is told to end at "Start (close)", which that
+row's menu doesn't offer. Ruled: a finished loop says the stop its written
+steps already had, and the sentence names a way to close that the last row's
+menu offers. I read the fix and merge.
