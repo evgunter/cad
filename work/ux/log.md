@@ -4002,3 +4002,10 @@ looks at what one projection costs; the reviewer times it again.
 **9782's merge of 9153 read** (195db0706a): one rule says what each way out of
 a tool loses (`tools::Way`), the waiting boolean tool among it. Nothing to
 change; its rows are running.
+
+**05:34Z. 9810's landing.** Main with 9153, 9901 and 9837 merged in.
+One conflict, the binding census: both it and 9901 listed main's two missing
+names, so main's family stays, beside its own for `entity_pose`, and its
+duplicate row in `work/pydoor/` goes. Closes
+`a-coaxial-mate-has-no-visible-path`; the kind buttons say their joints in
+words, with no picture.
