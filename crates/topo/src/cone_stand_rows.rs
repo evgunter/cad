@@ -285,7 +285,7 @@ fn stands(eps: f64) -> [f64; 3] {
 /// Asserts that no station of any pose of `edges` reads a wrong side, at
 /// the door or along a parallel leg, and that the door reads every one:
 /// at `f64`, and one in four at `Interval`. Beside a spline the door leaves
-/// some unread, so there a floor on the stations it answers: 21 of 29 is the
+/// some unread, so there a floor on the stations it answers: 20 of 30 is the
 /// least of any pose, at `Interval`, and two in three is asked at either
 /// scalar.
 fn no_wrong_side(edges: Edges, eps: f64) {
