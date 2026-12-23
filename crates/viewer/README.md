@@ -3081,10 +3081,12 @@ in the world stands as it looks, so neither has a caption
 as the view shows it past the near plane, and under an earlier caption
 where the two would overlap. Its place is clear of every drawn body, of
 the drawn profiles and datums, which a person clicks, and of what else
-is written over the picture; where it is not, or is out of the view, the
-caption goes, and the Properties still say the space. It is read off the
-frame alone, so nothing moves a caption but the camera and the picture.
-It takes no pointer.
+is written over the picture; and the nearest body above it, over its own
+width, is one it captions, since a caption is read as the words of the
+body it is under. Where that does not hold, or the place is out of the
+view, the caption goes, and the Properties still say the space. It is
+read off the frame alone, so nothing moves a caption but the camera and
+the picture. It takes no pointer.
 
 **A profile is drawn on the frame it is drawn on.** Its loops stand on
 its own `xy` carried by the frame its evaluation stood it on — a face's

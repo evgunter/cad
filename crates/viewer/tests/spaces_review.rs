@@ -269,7 +269,7 @@ fn every_generated_body_is_said_where_it_was_put_and_no_two_copies_alike() {
 
 #[cfg(feature = "app")]
 mod driven {
-    use super::{D, block, common};
+    use super::{D, Tol, VarId, block, common, copy};
     use eframe::egui::{Modifiers, PointerButton as Button, Rect, vec2};
     use pncad::document::Doc;
     use viewer::app::drive::Driver;
@@ -447,5 +447,54 @@ mod driven {
             runs[1..runs.len() - 1].iter().all(|&(_, steps)| steps >= 5),
             "drawn, for how many of 197 steps: {runs:?}"
         );
+    }
+
+    /// Three 10 mm blocks in a row, `down` lower in the middle: at the
+    /// left one in its own space, at the right a copy in that space, and
+    /// between them a copy in the world.
+    fn three_in_a_row(down: f64, tol: Tol) -> D {
+        let doc = Doc::empty_derived("three", tol);
+        let (doc, own) = block(&doc, [0.0, 0.0], [0.01; 3], tol);
+        let (doc, right) = block(&doc, [0.04, 0.0], [0.01; 3], tol);
+        let (doc, middle) = block(&doc, [0.02, 0.0], [0.01; 3], tol);
+        let space = doc.node_space(own).expect("a body's space");
+        let (doc, _) = copy(&doc, right.into(), space, tol);
+        let (doc, middle) = copy(&doc, middle.into(), VarId::WORLD, tol);
+        let pose = pncad::document::Frame {
+            columns: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            translation: [0.0, 0.0, -down],
+        };
+        let opts = pncad::document::EvalOptions::default();
+        viewer::test_support::pin(&doc, middle, &pose, &opts, tol)
+    }
+
+    /// **A caption is not drawn under a body it does not caption**: with
+    /// the row side on, the middle block is what stands over the place
+    /// between the other two, level with them, lower or higher, and the
+    /// caption would be read as saying the world's block is not in the
+    /// world. With the row end on, one of its own is nearest, and it is
+    /// drawn.
+    #[test]
+    fn a_caption_is_not_drawn_under_a_block_in_the_world() {
+        let tol = pncad::tolerance::witness();
+        for down in [0.0, 0.002, -0.002] {
+            let mut d = on("review-three", three_in_a_row(down, tol));
+            let mid = d.in_viewport(0.5, 0.5).expect("view");
+            let mut turned = |steps: usize| {
+                for _ in 0..steps {
+                    d.drag(
+                        mid,
+                        mid + vec2(8.0, 0.0),
+                        Button::Middle,
+                        Modifiers::NONE,
+                        1,
+                    )
+                    .expect("orbits");
+                }
+                captions(&d).len()
+            };
+            assert_eq!(turned(8), 0, "side on, the middle {down} m lower");
+            assert_eq!(turned(17), 1, "end on, the middle {down} m lower");
+        }
     }
 }
