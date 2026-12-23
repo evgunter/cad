@@ -294,6 +294,130 @@ fn a_sample_on_a_sheared_chart_reads_on_it() {
     reads_on::<Interval>(&chart, q, "the folded chart");
 }
 
+/// The point of a cell's net at the fractions `(s, t)` of its ranges.
+fn cell_point<T: geom_core::Decide>(cell: &super::Cell<T>, pv: usize, s: T, t: T) -> Point3<T> {
+    let along = |mut row: Vec<[T; 4]>, t: T| {
+        while row.len() > 1 {
+            row = row
+                .windows(2)
+                .map(|w| super::blend(w[0], w[1], t))
+                .collect();
+        }
+        row[0]
+    };
+    let column = cell
+        .net
+        .chunks(pv + 1)
+        .map(|row| along(row.to_vec(), t))
+        .collect();
+    super::point(along(column, s))
+}
+
+/// **A cell's floor is below its every point's distance**, cell by cell
+/// down a dive, where [`a_samples_floor_is_below_a_chart_points_distance`]
+/// sees only the least floor of a walk that ends off. The sample stands off
+/// a point of the cell along one of the cell's slab normals, where a slab's
+/// floor is tight. At `Interval` the floor's lower end is never past the
+/// enclosed distance; at `f64` it is by no more than a hundredth of the
+/// zero band, on patches near the origin.
+#[test]
+fn a_dived_cells_floor_is_below_its_points() {
+    let mut rng = test_utils::fuzz::start("spline-cell-floor");
+    let band = run_band();
+    for case in 0..test_utils::fuzz::scaled(40) {
+        let (chart, mode) = near_patch(&mut rng);
+        let lifted = chart.fixture_at(lift);
+        let net = Net::of(&chart, band).expect("the patch cuts");
+        let enclosed = Net::of(&lifted, band).expect("the patch cuts");
+        let (pu, pv) = (net.pu, net.pv);
+        let k = rng.below(net.cells.len());
+        let (mut cell, mut twin) = (net.cells[k].clone(), enclosed.cells[k].clone());
+        for level in 0..60 {
+            let mut fraction = || [0.0, 1.0, rng.range(0.0, 1.0)][rng.below(3)];
+            let (s, t) = (fraction(), fraction());
+            let on = cell_point(&twin, pv, lift(s), lift(t));
+            let points: Vec<_> = cell.net.iter().map(|h| super::point(*h)).collect();
+            let n = super::slab_normals(&points, pu, pv)[rng.below(2)];
+            let off = band.zero() * 10f64.powf(rng.range(-1.0, 4.0));
+            let q = if n.norm() > 0.0 {
+                on.map(super::middle) + n * (off * [1.0, -1.0][rng.below(2)] / n.norm())
+            } else {
+                on.map(super::middle)
+            };
+            let upper = (q.map(lift) - on).norm().hi();
+            let (floor, low) = (net.floor(&cell, q), enclosed.floor(&twin, q.map(lift)).lo());
+            assert!(
+                low <= upper && floor <= upper + 0.01 * band.zero(),
+                "case {case} ({mode}), level {level}: a point {upper:e} away under a floor of \
+                 {floor:e} at f64, {low:e} at Interval: {}",
+                test_utils::fuzz::replay()
+            );
+            let along_u = cell.longer_along_u(pu, pv);
+            let (a, b) = (cell.split(pu, pv, along_u), twin.split(pu, pv, along_u));
+            (cell, twin) = if rng.below(2) == 0 {
+                (a.0, b.0)
+            } else {
+                (a.1, b.1)
+            };
+        }
+    }
+}
+
+/// **The edge door on a needle-celled sheet**: a segment across a sheet
+/// whose sides meet at a sine of `1e-3` reads on it, and lifted off its
+/// plane by a hundred escalations reads off.
+fn the_edge_door_reads_a_segment_on_a_sheared_sheet<T: geom_core::Decide>() {
+    let band = run_band();
+    let line = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let (along, across) = (
+        Vec3::new(2.0, 1.0, -2.0) / 3.0,
+        Vec3::new(1.0, 2.0, 2.0) / 3.0,
+    );
+    let (du, dv) = (along * 2.5, (along + across * 1e-3) * -1.8);
+    let o = Point3::new(-7.0, 0.3, -4.6);
+    let sheet = NurbsSurface::new(
+        line(),
+        line(),
+        vec![o, o + dv, o + du, o + du + dv],
+        vec![1.0; 4],
+    )
+    .unwrap();
+    let chart = Surface::Nurbs(Arc::new(sheet.fixture_at(T::from_f64)));
+    let read = |lift: f64| {
+        let up = along.cross(across) * lift;
+        let ends = vec![
+            (sheet.eval(0.1, 0.8) + up).map(T::from_f64),
+            (sheet.eval(0.9, 0.3) + up).map(T::from_f64),
+        ];
+        let segment = Curve3::Nurbs(Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::Knots::from(line()).fixture_at(T::from_f64),
+                ends,
+                vec![T::one(); 2],
+            )
+            .unwrap(),
+        ));
+        crate::read_edge_incidence(&segment, T::zero(), T::one(), &chart, band)
+    };
+    let on = read(0.0);
+    assert_eq!(on, Ok(()), "on the sheet, at {}", T::NAME);
+    let off = read(100.0 * band.escalate());
+    assert!(
+        matches!(
+            off.as_ref().err().and_then(crate::IncidenceRead::of),
+            Some(crate::IncidenceRead::Off(_))
+        ),
+        "off the sheet, at {}: {off:?}",
+        T::NAME
+    );
+}
+
+#[test]
+fn the_edge_door_reads_a_segment_on_a_sheared_sheet_at_both_scalars() {
+    the_edge_door_reads_a_segment_on_a_sheared_sheet::<f64>();
+    the_edge_door_reads_a_segment_on_a_sheared_sheet::<Interval>();
+}
+
 /// [`patch`] at a scale of a tenth to ten, placed within ten of the
 /// origin, its weights within a decade of one another: a chart whose own
 /// evaluation rounds far inside the zero band. Not the coincident mode:
