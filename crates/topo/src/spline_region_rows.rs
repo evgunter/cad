@@ -981,6 +981,76 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
     assert_eq!((held, raised), (vec![], vec![Some(name)]));
 }
 
+/// **A trim's step in band leaves the record where something decided past
+/// it**: a window's arm, at a narrower window's, on a chart that narrows to
+/// a point at `v = 1`; and a copy of the query, half a band above one shelf
+/// of an outline longer than a period, at the copy a period on, which is
+/// inside.
+#[test]
+fn a_trims_step_in_band_is_decided_past() {
+    let b = band();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let trim = |corners: &[[f64; 2]], period: Option<f64>| {
+        let p: Vec<_> = corners.iter().copied().map(super::Piece::vertex).collect();
+        let n = p.len();
+        let chain = (0..n)
+            .map(|k| super::Piece::segment(p[k], p[(k + 1) % n]))
+            .collect();
+        Trim::from_pieces(chain, unit, [0.0; 2], [period, None], Caps::READ.pieces).unwrap()
+    };
+    let read = |trim: &Trim<f64>, cells: &[super::Patch<f64>], (u, v): (f64, f64)| {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let side = trim.place(cells, super::Rect::point(u, v), b);
+        let log = bracket.finish();
+        assert!(matches!(side, Side::In), "{side:?}");
+        assert_eq!((log.verdicts.len(), log.escalations.len()), (1, 0));
+    };
+
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.5, 1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(0.5, 1.0, 0.0),
+    ];
+    let point = NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap();
+    let cells = bezier_cells(&point).unwrap();
+    // The first window is a sixteenth of the domain round the query.
+    let room = 1.0 / 16.0;
+    let v = 1.0 - room - 0.5 * b.escalate();
+    let window = super::Rect {
+        u: (0.5 - room, 0.5 + room),
+        v: (v - room, v + room),
+    };
+    assert!(
+        matches!(
+            crate::spline_trim::window_arms(&cells, window, b),
+            Err(Some(_))
+        ),
+        "the first window's arm is in band"
+    );
+    let square = trim(&[[0.1, 0.1], [0.9, 0.1], [0.9, 0.98], [0.1, 0.98]], None);
+    read(&square, &cells, (0.5, v));
+
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let shelves = trim(
+        &[
+            [0.1, 0.1],
+            [1.4, 0.1],
+            [1.4, 0.8],
+            [0.7, 0.8],
+            [0.7, 0.4],
+            [0.1, 0.4],
+        ],
+        Some(1.0),
+    );
+    // One metre per unit of `v`.
+    read(&shelves, &cells, (0.2, 0.4 + 0.5 * b.escalate()));
+}
+
 /// **A trim whose ring is undecided says so on the record**
 /// ([`Trim::with_rings`]): a ring starting on the outer loop's edge, one
 /// starting in band of it, and one starting off the chart, where the
@@ -2251,7 +2321,8 @@ fn a_spline_faces_stations_read_on_its_own_chart() {
 fn a_rectangle_across_the_trim_keeps_its_cause_through_the_door() {
     let b = band();
     let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
-    let r = 1e-6;
+    // A rectangle of some size against the band, whichever band is run.
+    let r = 100.0 * b.escalate();
     let read = |shelf: f64| {
         let l = [
             [0.1, 0.1],

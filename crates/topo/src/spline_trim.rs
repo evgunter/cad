@@ -2619,7 +2619,7 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
 /// Bézier cells the window overlaps, of each cell's arms restricted to
 /// the window ([`crate::chart_region::spline_chart_arms`], gated as the
 /// chart region gates its own). `Err` carries the in-band arm, if any.
-fn window_arms<T: Decide<Value = T>>(
+pub(crate) fn window_arms<T: Decide<Value = T>>(
     cells: &[Patch<T>],
     window: Rect,
     band: Band,

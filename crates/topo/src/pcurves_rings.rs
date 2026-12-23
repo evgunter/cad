@@ -1840,6 +1840,33 @@ mod tests {
         });
     }
 
+    /// **A window's arm in band leaves the record where a narrower window's
+    /// is decided**: on a sphere, a point whose first window reaches half a
+    /// band from the pole, where the azimuth's lever is in band.
+    #[test]
+    fn an_arm_in_band_is_decided_past_by_a_narrower_window() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let sphere = unit_sphere();
+        let outer = segments(
+            &sphere,
+            &[(0.5, 0.55), (2.5, 0.55), (2.5, 1.55), (0.5, 1.55)].map(at),
+            None,
+        );
+        let room = (outer.reach[1].1 - outer.reach[1].0) / super::WINDOW_SHARE;
+        let v = FRAC_PI_2 - room - 0.5 * band.escalate();
+        assert!(
+            matches!(outer.arms(v - room, v + room, band), Err(Some(_))),
+            "the first window's arm is in band"
+        );
+        let bracket = geom_core::k_stats::Bracket::open();
+        let side = super::read_side(super::RING_PLACE_SIDE, || {
+            outer.side(Point2::new(1.5, v), band)
+        });
+        let log = bracket.finish();
+        assert!(matches!(side, Side::In), "{side:?}");
+        assert_eq!((log.verdicts.len(), log.escalations.len()), (1, 0));
+    }
+
     /// **Picking the point a ring is placed by leaves nothing on the
     /// log**: a circle `5·ε` round a sphere's pole, whose every lever is in
     /// band.
