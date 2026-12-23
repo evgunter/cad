@@ -2,7 +2,9 @@
 id: two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens
 kind: issue
 title: Two curved faces both stuck at a vertex where their section's curves meet are refused at the root (stuck together, no lens), before any split
-status: dispatched
+status: closed
+closed: 2026-12-23
+pr: 9827
 opened: 2026-12-20
 priority: P1
 cost: M
