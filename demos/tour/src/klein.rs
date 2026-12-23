@@ -261,6 +261,10 @@ const SWEEP_OVER: f64 = 1.5 * PI;
 const SWEEP_IN: f64 = 0.5 * PI;
 /// The stop's mesh tolerance.
 const DELTA: f64 = 1e-2;
+/// The loop's own, finer: the coarsest at which the facets that start on
+/// the neck's rim lean off it by less than a degree, where the wall is
+/// tangent to it.
+const LOOP_DELTA: f64 = 6e-4;
 
 /// The meridian's derived geometry, in sketch coordinates
 /// `(radius, height)`. Structure selection is f64 (C6): these are the
@@ -843,7 +847,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             SceneBody::plain("klein_bulb", [0.38, 0.62, 0.72], bulb.into_body()).transparent(55),
             // A colour of its own: the loop is the piece that runs
             // INSIDE the bulb, and seeing where it enters is the point.
-            SceneBody::plain("klein_loop", [0.80, 0.34, 0.24], top.into_body()).transparent(45),
+            SceneBody::plain("klein_loop", [0.80, 0.34, 0.24], top.into_body())
+                .transparent(45)
+                .finer(LOOP_DELTA),
         ],
     }]
 }

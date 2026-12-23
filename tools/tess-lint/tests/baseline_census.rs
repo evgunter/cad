@@ -1009,7 +1009,7 @@ fn the_committed_baseline_sizes_this_much() {
     // `the_committed_baseline_carries_this_many_indistinguishable_pairs`
     // above and is deliberately not restated here; the report prints
     // its two percentages from that pair against this one.
-    assert_eq!(t.triangles, 340_418, "triangles over the whole sweep");
+    assert_eq!(t.triangles, 394_154, "triangles over the whole sweep");
     assert_eq!(
         t.nurbs_triangles, 267_262,
         "triangles the Hessian-sized faces carry"
