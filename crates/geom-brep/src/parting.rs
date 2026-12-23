@@ -134,15 +134,15 @@ impl<T: Decide> AcrossBend<T> {
     /// The bounds where the edge's direction is not in hand: nothing from
     /// below, and from above the two faces' greatest curvatures.
     pub(crate) fn any_way(faces: [FaceJet<'_, T>; 2], p: Point3<T>) -> Self {
-        Self::within(faces.map(|f| f.tightest_radius(p)))
+        Self::within(faces.map(|f| f.sharpest_bend(p)))
     }
 
-    /// [`Self::any_way`] of two faces bending at no less than the radii
-    /// `tightest`.
+    /// [`Self::any_way`] of two faces bending at no more than
+    /// `sharpest`.
     pub(crate) fn within([a, b]: [T; 2]) -> Self {
         Self {
             below: T::zero(),
-            above: T::one() / a + T::one() / b,
+            above: a + b,
         }
     }
 }
@@ -188,7 +188,9 @@ fn at_run<T: Decide>(
 /// crease, Zero a tangency, with the lever the crease's sine was metered
 /// over. The run at the station itself is read only where the run every
 /// station has does not settle a crease
-/// ([`crate::ReadAcross::run_at`]).
+/// ([`crate::ReadAcross::run_at`]). At a point that is no station of the
+/// edge (a vertex, where a run across one edge is the face's extent off
+/// no other) the run is the faces' reach.
 ///
 /// # Errors
 ///
@@ -202,6 +204,11 @@ pub(crate) fn decide_parting<T: Decide>(
     station: Option<&Station<T>>,
     band: Band,
 ) -> Result<(Decided, Lever<T>), Indeterminate> {
+    let reach = if station.is_some() {
+        reach
+    } else {
+        reach.alone()
+    };
     let (mut lower, mut log) = detached(|| at_run(sin, bend.above, reach.run(), band));
     let settled = matches!(&lower, Ok((d, _)) if d.sign != Sign::Zero);
     if !settled && let Some(run) = station.and_then(|station| reach.run_at(station)) {
@@ -255,4 +262,187 @@ pub(crate) fn decide_parting<T: Decide>(
         second,
         band,
     ))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rows {
+    use super::*;
+    use geom::Surface;
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Interval, Tol};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// `m` at a run and a bend, both exact.
+    fn parting(sin: f64, bend: f64, run: f64) -> f64 {
+        sin * lever_over(sin, bend, fixture_lever(run)).length()
+    }
+
+    /// The lever's closed form is the greatest of `sin·s − ½·bend·s²`
+    /// over the run, sampled.
+    #[test]
+    fn the_lever_is_the_greatest_parting_over_the_run() {
+        for (sin, bend, run) in [
+            (1e-4, 1e3, 1.0),
+            (1e-4, 1e3, 1e-7),
+            (0.3, 0.0, 2.0),
+            (1.0, 1e3, 1.0),
+            (2e-3, 2.0, 1e-3),
+        ] {
+            let greatest = (0..=100_000)
+                .map(|i| run * f64::from(i) / 1e5)
+                .map(|s| sin * s - bend * s * s / 2.0)
+                .fold(0.0, f64::max);
+            let read = parting(sin, bend, run);
+            assert!(
+                read >= greatest * (1.0 - 1e-12) && read <= greatest * (1.0 + 1e-3) + 1e-18,
+                "sin {sin}, bend {bend}, run {run}: {read:e} against {greatest:e}"
+            );
+        }
+        // No bend reads nothing at no angle, and an unbounded one closes.
+        assert_eq!(parting(0.0, 1.0, 1.0).to_bits(), 0.0_f64.to_bits());
+        assert_eq!(
+            parting(1.0, f64::INFINITY, 1.0).to_bits(),
+            0.0_f64.to_bits()
+        );
+    }
+
+    /// **The lesser of `sin θ·R` and `sin²θ/2κ` is not the parting**: at
+    /// `R = sin θ/2κ` it reads 4/3 of it. Here it is past the escalation
+    /// band, `1.2e-8`, where the faces part by `0.9e-8`.
+    #[test]
+    fn the_exact_form_is_in_band_where_the_lesser_of_the_two_is_past_it() {
+        let bend = 1.0_f64;
+        let sin = (2.4e-8 * bend).sqrt();
+        let run = sin / (2.0 * bend);
+        let lesser = (sin * run).min(sin * sin / (2.0 * bend));
+        assert!(lesser > band().escalate(), "{lesser:e}");
+        assert!((lesser / parting(sin, bend, run) - 4.0 / 3.0).abs() < 1e-9);
+        let read = decide_parting(
+            sin,
+            AcrossBend {
+                below: bend,
+                above: bend,
+            },
+            ReachBounds::exact(fixture_lever(run)),
+            None,
+            band(),
+        );
+        assert!(read.is_err(), "{read:?}");
+    }
+
+    /// **The bend's bounds hold the sections' own second order.** Two
+    /// sections, a circle of curvature `k₁` along the first face's
+    /// tangent and one of `k₂` at `θ` from it, both through the station:
+    /// the second difference of their gap off the first tangent, at a
+    /// step of the second section, against the bounds. Among them two of
+    /// one curvature, whose `|k₁ − k₂|` is zero and whose gap is not.
+    #[test]
+    fn the_bends_bounds_hold_the_sections_second_order() {
+        // The point of a section of curvature `k` at arc length `s`.
+        let on = |k: f64, s: f64| {
+            if k == 0.0 {
+                (s, 0.0)
+            } else {
+                ((k * s).sin() / k, (1.0 - (k * s).cos()) / k)
+            }
+        };
+        let mut short = 0;
+        for theta in [1e-3_f64, 0.05, 0.4, 1.0, 1.5] {
+            for (k1, k2) in [
+                (1.0, 1.0),
+                (1.0, 0.98),
+                (1.0, -0.4),
+                (0.0, 0.7),
+                (-0.6, -0.6),
+                (0.3, 1.0),
+            ] {
+                let (sin, cos) = theta.sin_cos();
+                // The second section's height off the first's, both read
+                // off the first tangent, at the same place along it.
+                let gap = |s: f64| {
+                    let (x, y) = on(k2, s);
+                    let (x, y) = (x * cos - y * sin, x * sin + y * cos);
+                    let first = if k1 == 0.0 {
+                        0.0
+                    } else {
+                        (1.0 - (1.0 - (k1 * x).powi(2)).sqrt()) / k1
+                    };
+                    y - first
+                };
+                let h = 1e-3;
+                let second = ((gap(h) + gap(-h) - 2.0 * gap(0.0)) / (h * h)).abs();
+                let AcrossBend { below, above } = AcrossBend::of(k1, k2, sin);
+                assert!(
+                    below - 1e-5 <= second && second <= above + 1e-5,
+                    "θ {theta}, k {k1} and {k2}: {second} outside {below}..{above}"
+                );
+                if (k1 - k2).abs() + 1e-4 < second {
+                    short += 1;
+                }
+            }
+        }
+        assert!(short > 5, "|k₁ − k₂| alone is short at {short}");
+    }
+
+    /// **A cusp's curvatures are read on one side**: a cylinder resting on
+    /// a plane, and one resting in a cylinder of a larger radius, read the
+    /// same bend whichever way the second face's normal points, `1/r` and
+    /// `1/r − 1/R`; from outside each other `1/r + 1/R`.
+    #[test]
+    fn the_bend_is_read_on_one_side_whatever_way_the_normals_point() {
+        let at = Point3::new(0.0, 0.0, 0.0);
+        let cylinder = |radius: f64, up: f64| Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, up * radius),
+                Vec3::unit_x(),
+                Vec3::unit_y(),
+            ),
+            radius: geom::Radius::fixture(radius, Tol::witness()),
+        };
+        let plane = |up: f64| Surface::Plane {
+            frame: geom::Frame::new(at, Vec3::new(0.0, 0.0, up), Vec3::unit_x()),
+        };
+        let bend = |a: &Surface<f64>, b: &Surface<f64>| {
+            let read = AcrossBend::along(
+                [FaceJet::Implicit(a), FaceJet::Implicit(b)],
+                at,
+                Vec3::unit_x(),
+                0.0,
+            );
+            assert!((read.below - read.above).abs() < 1e-12, "{read:?}");
+            read.above
+        };
+        let small = cylinder(0.5, 1.0);
+        for up in [1.0, -1.0] {
+            assert!((bend(&small, &plane(up)) - 2.0).abs() < 1e-12);
+        }
+        assert!((bend(&small, &cylinder(2.0, 1.0)) - 1.5).abs() < 1e-12);
+        assert!((bend(&small, &cylinder(2.0, -1.0)) - 2.5).abs() < 1e-12);
+    }
+
+    /// **Two planes at a zero angle over a box read a tangency**, though
+    /// the bend's turning point is `0/0` there.
+    #[test]
+    fn two_planes_at_no_angle_over_a_box_are_tangent() {
+        let zero = Interval::from_f64(0.0);
+        let sin = Interval::from_bounds(0.0, 1e-16);
+        let read = decide_parting(
+            sin,
+            AcrossBend {
+                below: zero,
+                above: zero,
+            },
+            ReachBounds::exact(fixture_lever(Interval::from_f64(1.0))),
+            None,
+            band(),
+        );
+        assert!(
+            matches!(read, Ok((d, _)) if d.sign == Sign::Zero),
+            "{read:?}"
+        );
+    }
 }

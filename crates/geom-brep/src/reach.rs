@@ -158,6 +158,15 @@ impl<'r, T: Real> ReachBounds<'r, T> {
         }
     }
 
+    /// The reach with no run across the edge read.
+    #[must_use]
+    pub(crate) fn alone(self) -> Self {
+        Self {
+            across: None,
+            ..self
+        }
+    }
+
     /// The narrower face's run as a reach of its own, at every station
     /// alike: what a touch over the whole edge is decided at
     /// (`crate::contact`). The reach itself where no run is read.

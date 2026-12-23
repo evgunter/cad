@@ -3247,12 +3247,14 @@ mod cone_ruling_rows {
         }
     }
 
-    /// What D1 reads at each of `ts`: `S` smooth, `T` a corner, `E` an
-    /// escalation.
+    /// What the parting reads at each of `ts`, across the carrier: `S`
+    /// smooth, `T` a corner, `E` an escalation.
     fn d1(s1: &Surface<f64>, s2: &Surface<f64>, carrier: &geom::Curve3<f64>, ts: &[f64]) -> String {
         ts.iter()
             .map(|&t| {
-                match crate::dihedral::classify_dihedral(s1, s2, carrier.eval(t), reach(), band()) {
+                let (p, tangent) = carrier.ders1(t);
+                match crate::dihedral::classify_dihedral_across(s1, s2, p, tangent, reach(), band())
+                {
                     Ok(crate::Dihedral::Tangent(_)) => 'S',
                     Ok(crate::Dihedral::Corner(_)) => 'T',
                     Err(_) => 'E',
@@ -3295,7 +3297,7 @@ mod cone_ruling_rows {
         for theta in [tilt(1e-7), tilt(3.3e-7)] {
             let plane = plane(theta);
             let stations = d1(&cone, &plane, &carrier, &[1e-4, 5.5e-4, 1e-3]);
-            assert_eq!(stations, "SSS", "D1 at θ = {theta}");
+            assert_eq!(stations, "SSS", "the parting at θ = {theta}");
             let [touch, crease] = reader(&cone, &plane, &carrier, span);
             assert!(
                 matches!(touch, Ok(None)),
@@ -3317,10 +3319,12 @@ mod cone_ruling_rows {
         }
     }
 
-    /// **P3: a ruling whose margin leaves the band along it is no one
-    /// class.** At `θ = 3.3e-7` over `(1e-3, 1)` the margin is within ε
-    /// below `t ≈ 6e-3` and past the escalation band above `t ≈ 0.06`:
-    /// D1 reads smooth at the start and a corner at the end. The reader
+    /// **P3: a ruling whose sine leaves the band along it at the cone's
+    /// radius is no one class to the reader.** At `θ = 3.3e-7` over
+    /// `(1e-3, 1)` `sin θ` times that radius is within ε below
+    /// `t ≈ 6e-3` and past the escalation band above `t ≈ 0.06`. The
+    /// parting is within ε everywhere, `θ²·ρ/2` under `3e-14`: the cone
+    /// bends back off the plane, so every station reads smooth. The reader
     /// finds the contact turning, or leaves it unread; it never carries
     /// one crease over the whole edge. Red where the ruling is levered at
     /// the reach, and where the end at `1e-3`, which is not the apex, is
@@ -3330,7 +3334,7 @@ mod cone_ruling_rows {
         let (cone, carrier, plane) = (cone(), ruling(), plane(tilt(3.3e-7)));
         let span = (1e-3, 1.0);
         let stations = d1(&cone, &plane, &carrier, &[1e-3, 3e-3, 0.5, 1.0]);
-        assert_eq!(stations, "SSTT", "D1 along the ruling");
+        assert_eq!(stations, "SSSS", "the parting along the ruling");
         let [_, crease] = reader(&cone, &plane, &carrier, span);
         assert!(
             matches!(

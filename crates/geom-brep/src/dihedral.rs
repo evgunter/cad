@@ -844,14 +844,14 @@ impl<T: Real> FaceJet<'_, T> {
         }
     }
 
-    /// The least radius the face bends at in any direction at `p`, or
-    /// less: an analytic face's
-    /// ([`crate::implicit::min_radius_of_curvature`]), or the radius of a
-    /// chart's largest principal curvature at the jet.
-    pub(crate) fn tightest_radius(&self, p: Point3<T>) -> T {
+    /// The face's greatest normal curvature at `p` in any direction,
+    /// unsigned, or more: an analytic face's inverse least radius
+    /// ([`crate::implicit::min_radius_of_curvature`]), or a chart's
+    /// largest principal curvature at the jet.
+    pub(crate) fn sharpest_bend(&self, p: Point3<T>) -> T {
         match self {
-            Self::Implicit(s) => crate::implicit::min_radius_of_curvature(s, p),
-            Self::Chart(_) => self.arm(p).length(),
+            Self::Implicit(s) => T::one() / crate::implicit::min_radius_of_curvature(s, p),
+            Self::Chart(jet) => crate::shape_operator::max_principal_curvature(jet),
         }
     }
 
@@ -1186,7 +1186,7 @@ pub fn classify_seam<T: Decide>(
         .fold(reach, ReachBounds::folded);
     // No direction of the edge is in hand here, so the relative curvature
     // is the two faces' greatest ([`AcrossBend::any_way`]).
-    let bend = |_| AcrossBend::within([a.tightest, b.tightest]);
+    let bend = |_| AcrossBend::within([a.sharpest, b.sharpest]);
     let class = wedge_of([a.normal, b.normal], arm, bend, None, band)
         .map(|(class, ..)| class)
         .map_err(|e| SeamEscalation::Lever(e.into_lever()))?;
@@ -1212,8 +1212,9 @@ struct SeamFaceReading<T: Real> {
     /// The face's own arm the reach is folded with; `None` where the
     /// reach alone bounds it (a spline face's bracket).
     hi: Option<geom_core::Lever<T>>,
-    /// The least radius the face bends at there, or less.
-    tightest: T,
+    /// The face's greatest curvature there, or more
+    /// ([`FaceJet::sharpest_bend`]).
+    sharpest: T,
     bracketed: bool,
 }
 
@@ -1235,7 +1236,7 @@ fn seam_face_reading<T: Decide>(
                 normal: implicit_gradient(s, p),
                 lo: arm,
                 hi: Some(arm),
-                tightest: crate::implicit::min_radius_of_curvature(s, p),
+                sharpest: FaceJet::Implicit(s).sharpest_bend(p),
                 bracketed: false,
             });
         }
@@ -1256,7 +1257,9 @@ fn seam_face_reading<T: Decide>(
         normal: normal.vec(),
         lo,
         hi: None,
-        tightest: lo.length(),
+        // The bend at the point itself, which the parting reads; the
+        // bracket's lower end is how far the face keeps to it.
+        sharpest: FaceJet::Chart(jet).sharpest_bend(p),
         bracketed: true,
     })
 }

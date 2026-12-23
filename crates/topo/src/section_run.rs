@@ -96,17 +96,28 @@ impl<T: Decide> Rim<T> {
             .filter(|(_, (_, uses))| uses % 2 == 1)
             .map(|(key, (edge, _))| {
                 let curve = edge.certified()?;
-                let (carrier, span) = (curve.carrier().clone(), curve.params());
+                Some((key, curve.carrier().clone(), curve.params()))
+            })
+            .collect();
+        Some(Self::bounded_by(edges?))
+    }
+
+    /// The boundary of `edges`, each its key, its carrier and its span,
+    /// used once.
+    fn bounded_by(edges: Vec<(EdgeKey, Curve3<T>, (T, T))>) -> Self {
+        let edges = edges
+            .into_iter()
+            .map(|(key, carrier, span)| {
                 let (_, pieces) = geom_brep::span_pieced(&carrier, span);
-                Some(RimEdge {
+                RimEdge {
                     key,
                     carrier,
                     span,
                     pieces,
-                })
+                }
             })
             .collect();
-        Some(Self { edges: edges? })
+        Self { edges }
     }
 
     /// **How far the face runs from `station` of its edge `own` straight
@@ -222,3 +233,7 @@ impl<T: Decide> RimEdge<T> {
         pieces
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rows;
