@@ -8,8 +8,9 @@
 use core::f64::consts::PI;
 use sweep::ExtrudeSide;
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, ErrorTextReading, Tol};
-use geom_core::{Bounds, Interval, Point2, Real, Vec3};
+use geom_core::{Interval, Point2, Real, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;

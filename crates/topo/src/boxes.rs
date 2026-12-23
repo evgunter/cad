@@ -266,7 +266,8 @@
 
 use bvh::Aabb;
 use geom::cover::Cover;
-use geom_core::{Band, Bounds, Decide, Point3, Vec3};
+use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::{Band, Bounds, Decide, Point3};
 
 use crate::body::Body;
 use crate::cover::{edge_cover, face_cover};
@@ -345,16 +346,6 @@ pub(crate) fn cover_box<T: Bounds, E>(cover: &Result<Cover<T>, E>, pad: f64) -> 
         .map_or_else(|_| Aabb::poison(), |c| c.aabb(pad))
 }
 
-/// A vector's three brackets: the key the narrow phase's axis set
-/// compares two axes by ([`crate::separating::AxisKey`]). Two equal keys
-/// are one direction to the bracket, and a candidate dropped as one
-/// only costs the reading along it.
-// sole-bounds: payload — the narrow phase's axis key: a vector's three brackets, compared for
-// equality to drop a repeated or opposed candidate axis, and stop
-pub(crate) fn axis_key<T: Bounds>(v: Vec3<T>) -> [(f64, f64); 3] {
-    [v.x, v.y, v.z].map(|c| (c.lo(), c.hi()))
-}
-
 /// The padded box of a full circle ([`crate::separating::Circle`]): its
 /// cover's ([`Cover::arc`] over the whole turn), so coordinate `i`
 /// reaches `radius·√(u_i² + v_i²)` from the centre, the circle's own
@@ -371,14 +362,14 @@ pub(crate) fn circle_box<T: Bounds>(circle: &crate::separating::Circle<T>, pad: 
 // sole-bounds: payload — a ball's box, for the extent scan and the crossing layer's touch reading:
 // a centre's and a radius's brackets into an f64 `bvh::Aabb`, padded, and stop
 pub(crate) fn centred_box<T: Bounds>(c: Point3<T>, r: T, pad: f64) -> Aabb {
-    let r = r.hi();
+    let r = certified_hi(r);
     Aabb {
-        min_x: c.x.lo() - r,
-        min_y: c.y.lo() - r,
-        min_z: c.z.lo() - r,
-        max_x: c.x.hi() + r,
-        max_y: c.y.hi() + r,
-        max_z: c.z.hi() + r,
+        min_x: certified_lo(c.x) - r,
+        min_y: certified_lo(c.y) - r,
+        min_z: certified_lo(c.z) - r,
+        max_x: certified_hi(c.x) + r,
+        max_y: certified_hi(c.y) + r,
+        max_z: certified_hi(c.z) + r,
     }
     .padded(pad)
 }
@@ -429,21 +420,22 @@ pub(crate) mod tests {
     //! Neither family subsumes the other: the locus rows check the
     //! rule against the geometry, the ceiling rows check the code
     //! against the rule.
+    use geom_core::test_support::RawEnds as _;
 
     use super::*;
     use crate::cover::*;
     use geom::cover::BoxAxes;
     use geom::cover::{Cover, CoverSpan, ParamWindow};
-    use geom_core::UnitVec3;
     use geom_core::exact::Dd;
+    use geom_core::{UnitVec3, Vec3};
 
     use crate::entity::LoopBoundary;
     use crate::euler::{FaceSurface, MefSite, MevSite};
     use geom::Curve3;
     use geom::Surface;
     use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+    use geom_core::Point3;
     use geom_core::{Interval, Tol};
-    use geom_core::{Point3, Vec3};
 
     /// The pad every row boxes with — the sweep's own, so a row that
     /// only passes because of a generous pad would have to say so.
