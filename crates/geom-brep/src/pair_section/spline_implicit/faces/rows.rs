@@ -810,8 +810,8 @@ fn a_wall_in_band_of_the_partner_clears_only_off_its_face() {
 }
 
 /// The hard cases (`cases.txt`): walls of degree 5 × 3 about the unit
-/// cylinder and the unit sphere, each a loop inside both faces beside its
-/// twin with none. A line a case, tab-parted: its name, its ε, the knots
+/// cylinder and the unit sphere, each a loop inside both faces, most beside
+/// a twin with none. A line a case, tab-parted: its name, its ε, the knots
 /// along `u` and `v`, the points, the weights, the partner, and the range of
 /// its face's heights. They are rounded from 60 digits, where each name's
 /// `loop` or `twin` was checked.
@@ -885,7 +885,9 @@ fn the_hard_loops_that_finish_decline_and_their_twins_clear() {
     cases(&["high", "lip2", "two2", "cap", "hook"], 10);
 }
 
-/// The families whose sweeps do not finish in the budget: none clears.
+/// The families whose sweeps do not finish in the budget: none clears. One
+/// loop stands for each family, since the others tried of it, and every
+/// twin with no loop, run out as well.
 #[test]
 fn the_hard_loops_that_run_long_decline() {
     cases(&["part", "part-tan", "lip", "lip-tan", "two", "round"], 0);
