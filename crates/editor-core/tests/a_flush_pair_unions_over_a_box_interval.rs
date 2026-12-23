@@ -21,8 +21,9 @@ use std::sync::Arc;
 
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::drive::SymbolicDials;
+use editor_core::eval::NodeResult;
 use editor_core::{
-    Bodies, CancelToken, EvalOptions, Evaluation, FreeVar, Node, NodeResult, ProfileDoc, evaluate,
+    Bodies, CancelToken, EvalOptions, Evaluation, FreeVar, Node, ProfileDoc, evaluate,
 };
 use geom_core::{Decide, Interval, Sign, Sym, Tol};
 
