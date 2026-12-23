@@ -233,6 +233,19 @@ pub enum ByTag {
 }
 
 impl ByTag {
+    /// What it is, its tag aside.
+    fn noun(&self) -> &'static str {
+        match *self {
+            Self::Absent(noun, _) | Self::Var(noun, _) => noun,
+            Self::Space(_) => "the space",
+            Self::Read(_) | Self::Carry(_) => "read",
+            Self::Body(_) => "body",
+            Self::Step(_) => "the profile step",
+            Self::Section(_) => "the loft section",
+            Self::Aside(_) => "",
+        }
+    }
+
     /// Its text: `<noun> <tag>`, `the space <id>` or `read <tag>`.
     fn spell(&self, f: &mut dyn fmt::Write) -> fmt::Result {
         match *self {
@@ -501,12 +514,12 @@ impl Sentence {
             .any(|run| matches!(run, Run::Words(words) if words.contains(text)))
     }
 
-    /// **It up to the last `marker` in its words**, without the space
-    /// and stop before it, its mentions as they were; `None` where no
-    /// words run holds `marker`. What a sentence says before its ending,
-    /// where the ending opens with a known word ("Recourse: ").
+    /// **It parted at the last `marker` in its words**, its mentions as
+    /// they were: what it says before, without the space and stop before
+    /// the marker, and the ending the marker opens ("Recourse: ").
+    /// `None` where no words run holds `marker`.
     #[must_use]
-    pub(crate) fn before_last(&self, marker: &str) -> Option<Sentence> {
+    pub(crate) fn split_last(&self, marker: &str) -> Option<(Sentence, Sentence)> {
         let (at, offset) = self
             .0
             .iter()
@@ -517,9 +530,12 @@ impl Sentence {
                 Run::Mention(_) | Run::Told(_) | Run::ByTag(_) => None,
             })?;
         let mut kept = Sentence(self.0[..at].to_vec());
+        let mut ending = Sentence::new();
         if let Run::Words(words) = &self.0[at] {
             kept.push_words(&words[..offset]);
+            ending.push_words(&words[offset..]);
         }
+        ending.append(Sentence(self.0[at + 1..].to_vec()));
         if let Some(Run::Words(last)) = kept.0.last_mut() {
             let trimmed = last.trim_end().trim_end_matches(['.', ';', ',']).trim_end();
             last.truncate(trimmed.len());
@@ -527,27 +543,7 @@ impl Sentence {
                 kept.0.pop();
             }
         }
-        Some(kept)
-    }
-
-    /// **It from the last `marker` in its words on**, its mentions as they
-    /// were; `None` where no words run holds `marker`. The ending
-    /// [`Self::before_last`] leaves out.
-    #[must_use]
-    pub(crate) fn from_last(&self, marker: &str) -> Option<Sentence> {
-        let (at, words) = self
-            .0
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(at, run)| match run {
-                Run::Words(words) => words.rfind(marker).map(|offset| (at, &words[offset..])),
-                Run::Mention(_) | Run::Told(_) | Run::ByTag(_) => None,
-            })?;
-        let mut ending = Sentence::new();
-        ending.push_words(words);
-        ending.append(Sentence(self.0[at + 1..].to_vec()));
-        Some(ending)
+        Some((kept, ending))
     }
 
     /// Writes `other` after it, its mentions as they were.
@@ -650,6 +646,31 @@ impl Sentence {
         let mut key = String::new();
         let _ = self.spell_into(&mut key);
         key
+    }
+
+    /// **What a reader who keeps ids out of plain view is shown of it**, as
+    /// a comparison key: each mention by its label or name alone, by its
+    /// kind where it has none, and a thing said by its tag by its noun.
+    /// Two sentences with one key are alike on screen, whatever their ids.
+    pub(crate) fn shown(&self) -> String {
+        self.0
+            .iter()
+            .map(|run| match run {
+                Run::Words(words) => words.clone(),
+                Run::Mention(mention) => match &mention.of {
+                    Mentioned::Node(node) => node
+                        .label()
+                        .map(ToString::to_string)
+                        .or_else(|| node.kind().map(str::to_owned))
+                        .unwrap_or_else(|| "node".to_owned()),
+                    Mentioned::Var(var) => var
+                        .name()
+                        .map_or_else(|| "variable".to_owned(), ToString::to_string),
+                },
+                Run::Told(told) => told.in_notation(geom_core::Notation::CANONICAL),
+                Run::ByTag(tagged) => tagged.noun().to_owned(),
+            })
+            .collect()
     }
 }
 

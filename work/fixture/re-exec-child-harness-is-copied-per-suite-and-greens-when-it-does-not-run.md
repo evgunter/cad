@@ -31,7 +31,7 @@ standalone-layout fallback, `--exact --nocapture`, the `env_remove` of
 `CAD_TOLERANCE_EPS` / `CAD_AMBIGUITY_K`, the child's early return. The
 prose at each copy discloses the pattern; what it does not disclose is
 that **the constants travel with it**. `crates/viewer/tests/
-tree_badges.rs`'s `BANDLESS_EPS` is `f64::MAX / 2.0`, bit-for-bit
+node_badges.rs`'s `BANDLESS_EPS` is `f64::MAX / 2.0`, bit-for-bit
 `crates/editor-core/tests/wire_band_cause.rs`'s `OVERFLOW_EPS`, with no
 sentence at either site admitting the other — the undisclosed-copy
 shape a constants grep finds and a prose grep does not. (That second
@@ -84,7 +84,7 @@ Thirteen files; `crates/pncad/tests/all.rs` is a different idiom (six
   `crates/geom-core/tests/eps_provenance.rs`,
   `crates/sweep/tests/fillet_h6_cap_rim.rs`,
   `crates/sweep/tests/review_blend_k_rk_probes.rs`,
-  and `crates/viewer/tests/tree_badges.rs`, which is this lane's and
+  and `crates/viewer/tests/node_badges.rs`, which is this lane's and
   was in the first group until this review.
 
 **What the pattern could not match.** `contains(` is a proxy, not the

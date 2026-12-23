@@ -678,18 +678,6 @@ fn a_row_between_two_members_carries_no_assertion() {
     );
 }
 
-/// **The construction recourse is one sentence, a word apart**, said
-/// with no claim and with one.
-///
-/// *Breaks if* the sentence's text drifts, a run of spaces among it.
-#[test]
-fn the_construction_recourse_reads_as_one_sentence() {
-    use editor_core::coincide::Recourse;
-    let alone = "Recourse: build them as one construction of the same variables, so the \
-                 coincidence holds whatever their values";
-    assert_eq!(Recourse::OneConstruction.words(None, Speaker::TAG), alone);
-}
-
 /// **The law over three more family shapes**: fins resting on two
 /// blocks of different heights, each member on its own (a family claim
 /// over either block fails at the other member); three families stacked

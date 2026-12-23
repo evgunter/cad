@@ -1922,8 +1922,10 @@ FAMILIES: dict[str, str] = {
         "`Doc::read_index` (the whole document's reads and read-by, as "
         "`ReadIndex`), which the viewer's Properties draw as links. "
         "Python has no node-payload reader, so it cannot compose either "
-        "caller-side. Closing it needs a `Doc.reads(node)` / "
-        "`Doc.read_by(node)` door, `pncad.pyi` entries, and one Python "
+        "caller-side; nor what a placement copies (`Doc::copy_index`), "
+        "which the viewer names it by. Closing it needs a "
+        "`Doc.reads(node)` / `Doc.read_by(node)` door, a read of what a "
+        "placement copies, `pncad.pyi` entries, and one Python "
         "row asserting the inverse law on a corpus document "
         "(work/pydoor/python-cannot-ask-what-a-node-reads-or-what-reads-it.md)."
     ),
@@ -2640,6 +2642,10 @@ NOT_BOUND = {
     # The pair an id is: Python reads it whole through the same repr,
     # and orders nothing by it.
     "MintId": SHAPE,
+    # The words a button says each of an overlap's faces by, told apart: a
+    # window's labels. Python reads the faces themselves, each by its copy
+    # and its name (`InterferenceFinding.faces`).
+    "faces_apart": SHAPE,
     "HeldNodes": SHAPE,
     "held_by": SHAPE,
     # The name tables a speaker says names within: the binding speaks
@@ -2771,6 +2777,9 @@ NOT_BOUND = {
     "failure_notation": f"{GAP}: B-FAILURE the unit rule that chooses them",
     "OperandRead": f"{GAP}: B-READS one read a node's operand seat makes, and the node it reaches",
     "ReadIndex": f"{GAP}: B-READS the whole document's reads and read-by, built in one walk",
+    "Copied": f"{GAP}: B-READS the operation output, or the piece, a placement copies",
+    "CopyOf": f"{GAP}: B-READS a placement by what it copies, and which of its copies it is",
+    "CopyIndex": f"{GAP}: B-READS every placement by what it copies",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -4066,6 +4075,9 @@ MEMBERS_BOUND_AS = {
     "CarriedInterference::route": "CarriedInterference.of",
     "CarriedCoincidence::route": "CarriedCoincidence.of",
     "CarriedCoincidence::doc": "CarriedCoincidence.finding",
+    # A carried overlap's bodies are said from the part's document too,
+    # in the row that carries it.
+    "CarriedInterference::doc": "CheckFinding.headline",
     "DocEdit::SetProduct": "Doc.set_product",
     # A mate's sense and orientation, held together where its kind
     # fixes a direction: Python's `Mate` reads them as its own `sense`

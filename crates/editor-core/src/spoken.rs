@@ -707,8 +707,8 @@ trait HoldsNodes {
         None
     }
     /// The body the placement `id` copies, as it can be said, where the
-    /// document holds the placement and gives it no label of its own.
-    fn unlabelled_placement_of(&self, _id: RecipeNodeId) -> Option<crate::var::VarId> {
+    /// document holds the placement.
+    fn placed_body(&self, _id: RecipeNodeId) -> Option<crate::var::VarId> {
         None
     }
     /// The operation `id` is an output of, and its port's name, where
@@ -789,18 +789,19 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
         crate::checks::quieting::tool_name(self, id)
     }
 
-    fn unlabelled_placement_of(&self, id: RecipeNodeId) -> Option<crate::var::VarId> {
-        if self.label(id).is_some() {
-            return None;
-        }
+    fn placed_body(&self, id: RecipeNodeId) -> Option<crate::var::VarId> {
         let copied = self.copied_read(id)?;
-        // A name is what a person knows the body by; an unnamed source
-        // only passes on the body an operation makes.
+        // A name or a label is what a person knows the body by; an unnamed
+        // source or placement only passes on the body an operation makes.
         if self.var_name(copied).is_some() {
             return Some(copied);
         }
-        self.source_root(copied)
-            .filter(|&body| self.defined_by(body).is_some())
+        let body = self.source_root(copied)?;
+        let (node, _) = self.defined_by(body)?;
+        match self.label(node) {
+            Some(_) => Some(body),
+            None => self.placed_body(node).or(Some(body)),
+        }
     }
 
     fn output_port(&self, id: crate::var::VarId) -> Option<(RecipeNodeId, &'static str)> {
@@ -1356,21 +1357,23 @@ impl<'a> Speaker<'a> {
         })
     }
 
-    /// **The copy the variable `read` holds, said** as [`Self::read`] says
-    /// it, with the body it is a copy of where its placement has neither
-    /// a name nor a label to tell it by: `Place of Extrude 1`.
-    pub(crate) fn copy(self, read: crate::var::VarId) -> Sentence {
-        let said = self.read(read);
-        let of = self.doc.and_then(|doc| {
-            if doc.speak_var(read).is_some() {
-                return None;
-            }
-            doc.unlabelled_placement_of(doc.output_of(read)?.node)
-        });
-        match of {
-            Some(of) => crate::sentence!(said, " of ", self.read(of)),
-            None => said,
-        }
+    /// Whether a reader can tell the body the variable `read` holds by how
+    /// [`Self::read`] says it: by its name, its operation's label, or which
+    /// of one operation's outputs it is.
+    pub(crate) fn tells(self, read: crate::var::VarId) -> bool {
+        self.doc.is_some_and(|doc| {
+            doc.speak_var(read).is_some()
+                || doc.output_of(read).is_some_and(|OutputOf { node, port }| {
+                    port.is_some() || doc.speak(node).label().is_some()
+                })
+        })
+    }
+
+    /// **The body the variable `read` holds a copy of**, where a placement
+    /// defines it.
+    pub(crate) fn copied(self, read: crate::var::VarId) -> Option<crate::var::VarId> {
+        let doc = self.doc?;
+        doc.placed_body(doc.output_of(read)?.node)
     }
 
     /// **The body the variable `read` holds, said** as [`Self::read`] says

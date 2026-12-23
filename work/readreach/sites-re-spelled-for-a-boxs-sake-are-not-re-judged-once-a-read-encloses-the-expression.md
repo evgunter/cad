@@ -2,10 +2,11 @@
 id: sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression
 kind: issue
 title: Sites re-spelled one at a time so a parameter enters once are a second spelling of what the read door does: none is re-judged once a read encloses the expression
-status: open
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: M
+branch: readreach/plain-spellings
 ---
 
 

@@ -2,10 +2,13 @@
 id: creation-defaults-the-first-sweep-left-fixed
 kind: issue
 title: shell, tube, loft and traced-profile creations still insert fixed sizes rather than sizes scaled to what is there
-status: open
+status: closed
 opened: 2026-12-10
 priority: P2
 cost: E
+branch: ux/number-fields
+closed: 2026-12-23
+pr: 9997
 ---
 
 
@@ -33,3 +36,9 @@ still fixed, each reading something it could be scaled to:
   row on starting such a profile; this is only its size).
 
 The revolve's default axis is its own design fork and not this row's.
+
+## Closed (2026-12-23)
+
+PR 9997. The shell's wall is a tenth of the body's shortest edge. A tube, a
+loft's step and a traced leg are each a quarter of what is there, and 10 mm
+where nothing is drawn.

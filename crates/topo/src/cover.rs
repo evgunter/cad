@@ -18,7 +18,7 @@
 //! over a `Body`.
 
 use geom::Surface;
-use geom::cover::{Apex, Cover, ParamWindow, Uncovered};
+use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Uncovered};
 use geom_core::spline::SpanLocate;
 use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
 
@@ -458,12 +458,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .flatten()
                 .and_then(ChartWindow::both)
                 .and_then(|(u, v)| {
-                    Cover::patch(
-                        frame,
-                        (ring.major_radius(), ring.minor_radius()),
-                        Some(u),
-                        v,
-                    )
+                    Cover::patch(frame, (ring.major_radius(), ring.minor_radius()), u, v)
                 });
             and_proven(base(Apex::MayHold), rect)
         }
@@ -1303,7 +1298,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         );
         matches!(square, Ok(Sign::Zero)).then_some(seam).ok_or(())
     });
-    let patch = |u_ref: Vec3<T>, u: Option<ParamWindow<T>>| {
+    let patch = |u_ref: Vec3<T>, u: CoverSpan<T>| {
         Cover::patch(
             &geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center, unit, u_ref,
@@ -1314,8 +1309,8 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         )
     };
     match trim.az.zip(seam) {
-        Some(((lo, hi), seam)) => patch(seam.get(), Some(ParamWindow::new(lo, hi))),
-        None => patch(unit.orthonormal_basis().0, None),
+        Some(((lo, hi), seam)) => patch(seam.get(), ParamWindow::new(lo, hi).into()),
+        None => patch(unit.orthonormal_basis().0, CoverSpan::Whole),
     }
 }
 
@@ -1889,8 +1884,16 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
                 .is_some_and(crate::pcurves::Lift::closes_in_chart);
             let mut lifted: slotmap::SecondaryMap<HalfEdgeKey, geom_brep::Pcurve<T>> =
                 slotmap::SecondaryMap::new();
+            // A fit read beside its deck element has no image placed on
+            // the sheet: its step is `None`, which abandons the window. That
+            // is the conservative side, not a dropped charge: with no window
+            // the tube is read whole, so the fit costs reach and no
+            // verdict. A fit on the sheet it is stored on is placed and
+            // keeps its step, its allowance the row's own (`RowAllowance`).
             for row in lift.into_iter().flatten() {
-                lifted.insert(row.half_edge, row.pcurve);
+                if let geom_brep::LiftedImage::Placed(image) = row.image {
+                    lifted.insert(row.half_edge, image);
+                }
             }
             let steps = cycle
                 .into_iter()
@@ -2005,9 +2008,9 @@ fn step_corners<T: Decide>(
         }
         (false, Some(_), Some(rates)) => {
             let cut = |k| piece_cut((t0, t1), k);
-            let slack = (0..PIECES).fold(T::zero(), |acc, k| {
-                acc + piece_slack(image, rates, (cut(k), cut(k + 1)))
-            });
+            let slack = (0..PIECES).try_fold(T::zero(), |acc, k| {
+                Some(acc + piece_slack(image, rates, (cut(k), cut(k + 1)))?)
+            })?;
             Some(((0..=PIECES).map(|k| image.eval(cut(k))).collect(), slack))
         }
     }
@@ -2015,15 +2018,17 @@ fn step_corners<T: Decide>(
 
 /// **A curved piece's slack** ([`curved_piece_slack`]), its box read
 /// about the piece's own start, so the box's width is not read off ends
-/// far from the chart's origin, where they would round together.
+/// far from the chart's origin, where they would round together. `None`
+/// for a fit, which no translation moves (DL5.3); a harmonic image, the
+/// one a step reads pieces of, always moves.
 fn piece_slack<T: SpanLocate>(
     image: &geom_brep::Pcurve<T>,
     rates: (geom_core::Vec2<T>, geom_core::Vec2<T>, geom_core::Vec2<T>),
     (s0, s1): (T, T),
-) -> T {
+) -> Option<T> {
     let start = image.eval(s0);
-    let here = image.translate(T::zero() - start.x, T::zero() - start.y);
-    curved_piece_slack(&here.chart_box(s0, s1), rates, s1 - s0)
+    let here = image.translate(T::zero() - start.x, T::zero() - start.y)?;
+    Some(curved_piece_slack(&here.chart_box(s0, s1), rates, s1 - s0))
 }
 
 /// The `k`th of [`PIECES`] equal cuts of the span `(t0, t1)`, its ends
@@ -2290,7 +2295,7 @@ pub(crate) fn edge_cover_of<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
     let curve = certified.ok_or(EdgeUncovered::Scaffold)?;
-    edge_cover_over(curve.carrier(), curve.params(), ends)
+    edge_cover_over(curve.carrier(), curve.cover_span(), ends)
 }
 
 /// **[`edge_cover_of`]'s construction**, from a carrier, its span and
@@ -2306,7 +2311,7 @@ pub(crate) fn edge_cover_of<T: SpanLocate>(
 /// As [`edge_cover_of`], save [`EdgeUncovered::Scaffold`].
 pub(crate) fn edge_cover_over<T: SpanLocate>(
     carrier: &geom::Curve3<T>,
-    span: (T, T),
+    span: impl Into<CoverSpan<T>>,
     ends: (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
     geom_brep::session_box::edge_cover(carrier, span, ends).map_err(EdgeUncovered::from)
@@ -2335,7 +2340,7 @@ pub(crate) fn minted_face_cover<T: Decide>(
             .iter()
             .map(|(carrier, t0, t1)| {
                 let ends = (carrier.eval(*t0), carrier.eval(*t1));
-                edge_cover_over(carrier, (*t0, *t1), ends).ok()
+                edge_cover_over(carrier, ParamWindow::new(*t0, *t1), ends).ok()
             })
             .reduce(|a, b| Some(a?.hull(b?)))
             .flatten()?;
@@ -2417,13 +2422,15 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
 /// ([`geom::Curve3::cover_over`]), with no ends. An edge's own cover is
 /// built in geom-brep, with its ends ([`edge_cover_over`],
 /// `geom_brep::session_box::edge_cover`). Topo's readers of a carrier over
-/// a span come through here, but for two production sites that read
-/// `cover_over` directly: `boolean::zip`'s one-vertex seam (the ball of its
-/// span) and `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
-/// span with no edge record behind them (`cell_region`'s boundary arcs,
-/// through `containment::arc_distance_floor`, and the
-/// clearance sweep's face boundary, `clearance::boundary_of`), which
-/// reads its ends as vertices of its own.
+/// a span come through here, but for three production sites:
+/// `boolean::zip`'s one-vertex seam (the ball of its span) and
+/// `rim_wedge`'s rim (its whole circle), which read the carrier's cover
+/// directly, and `cell_region`'s boundary arcs, whose nearest distance is
+/// read off the cover the lifted edge keeps
+/// ([`geom::Curve3::nearest_over`], through `containment::held_arc_floor`).
+/// Read alone by a reader that holds a lifted carrier and span with no
+/// edge record behind them (the clearance sweep's face boundary,
+/// `clearance::boundary_of`), which reads its ends as vertices of its own.
 ///
 /// # Errors
 ///
@@ -2488,7 +2495,7 @@ pub(crate) fn piece_reach_bounds<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
     pivot: Point3<T>,
 ) -> geom_brep::LeverBounds<T> {
-    let cover = edge_cover_over(carrier, span, ends).ok();
+    let cover = edge_cover_over(carrier, ParamWindow::new(span.0, span.1), ends).ok();
     reach_bounds_in(carrier, span, cover.as_ref(), pivot)
 }
 
@@ -2512,7 +2519,7 @@ fn piece_reach<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
     pivot: Point3<T>,
 ) -> geom_brep::EdgeReach<T> {
-    let cover = edge_cover_over(carrier, span, ends).ok();
+    let cover = edge_cover_over(carrier, ParamWindow::new(span.0, span.1), ends).ok();
     geom_brep::EdgeReach::of_edge(carrier, span, pivot, cover.as_ref())
 }
 
@@ -3239,7 +3246,10 @@ mod curved_piece_slack_rows {
         }
         let placed = image(at);
         let rates = placed.harmonic_rates().expect("a harmonic image");
-        (0.5 * twice.abs(), piece_slack(&placed, rates, (t0, t1)))
+        (
+            0.5 * twice.abs(),
+            piece_slack(&placed, rates, (t0, t1)).expect("a harmonic image moves"),
+        )
     }
 
     /// **The area between a harmonic piece and its chord is within its

@@ -23,6 +23,7 @@ pub mod checks;
 pub mod clearance;
 pub mod coincide;
 pub mod continuation;
+mod copies;
 mod decision;
 pub mod diff;
 pub mod distribution;
@@ -112,7 +113,7 @@ pub use checks::CarriedAssertion;
 pub use checks::at_rest::{
     AtRestEvidence, AtRestRow, CarriedAtRestFinding, CarriedCoincidence, CarriedCoincidenceRows,
     CarriedFindings, CarriedInterference, CopyRef, FaceSite, InterferenceFinding, Overlap,
-    PinnedDoc, Route, RouteHop, Unlocalized,
+    PinnedDoc, Route, RouteHop, Unlocalized, faces_apart,
 };
 pub use checks::quieting::{OpposedPair, Quieting, QuietingRef, Recount};
 pub use checks::{
@@ -123,6 +124,7 @@ pub use checks::{
 pub use coincide::{
     CitedInput, NamedCell, NamedCoincidence, Proof, Residual, RowOrigin, Rung, Unreplayed,
 };
+pub use copies::{Copied, CopyIndex, CopyOf};
 pub use diff::{DocDiff, NodeChange};
 pub use distribution::{Distribution, DistributionFault, DistributionField};
 pub use doc::{

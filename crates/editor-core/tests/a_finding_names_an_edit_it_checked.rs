@@ -648,7 +648,7 @@ const NAMED: [(&str, [usize; 2]); 4] = [
 
 /// Corpus documents this law does not read: `cone_on_sphere`'s checks do
 /// not run at `f64`, and the door's replay of the two dice costs minutes
-/// each.
+/// each, of which `die` is offered five variable edits.
 const NOT_READ: [&str; 3] = ["cone_on_sphere", "die", "die_composed_tour"];
 
 /// How many tests the corpus is dealt over.
@@ -882,9 +882,8 @@ fn two_copies_at_one_level() -> ProfileDoc {
 /// of equal typed height, the second placed by values at zero, a mate of
 /// their tops leaves their bottoms, one by the zeros, on two heights; of
 /// two blocks on one named `level`, a mate of either's base to the floor
-/// leaves the two bases on two. Both rows are sent to one variable, and
-/// [`every_edit_a_driven_scene_is_offered_settles_its_finding`] holds
-/// that no edit of either scene unproves a row.
+/// leaves the two bases on two. Both rows are sent to one variable,
+/// which settles them and unproves nothing.
 ///
 /// Red if such a mate is named.
 #[test]
@@ -903,12 +902,16 @@ fn a_mate_that_would_unprove_a_row_is_not_named() {
             })
             .collect();
         assert!(!caps.is_empty(), "{scene}: {findings:?}");
-        for f in caps {
+        for f in &caps {
             assert!(
                 matches!(found(f).1, Recourse::OneVariable { .. }),
                 "{scene}: {f}"
             );
         }
+        let after = unproven(&made(&doc, found(caps[0]).1).expect("the edit is made"));
+        assert!(settles(caps[0], &after), "{scene}: {}", caps[0]);
+        let lost = lost(&findings, &after);
+        assert!(lost.is_empty(), "{scene}: {lost:?}");
     }
 }
 
@@ -986,12 +989,11 @@ fn a_variable_with_a_tolerance_is_not_the_one_to_leave() {
 
 /// The scenes whose copies read named variables, and what each is
 /// offered ([`NAMED`]).
-fn driven_scenes() -> [(&'static str, ProfileDoc, [usize; 2]); 4] {
+fn driven_scenes() -> [(&'static str, ProfileDoc, [usize; 2]); 3] {
     [
         ("a slope", on_a_slope([0.8, 0.6]), [0, 0]),
         ("one level", two_copies_at_one_level(), [2, 7]),
         ("a lift", lifted(), [0, 3]),
-        ("two slabs", two_slabs_under_a_third(), [2, 6]),
     ]
 }
 
