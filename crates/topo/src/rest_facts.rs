@@ -239,14 +239,24 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     pub(crate) meetings: Vec<MeetingTie<T>>,
 }
 
+/// **What one record tie reaches** ([`RecordTies::reaches`]).
+struct Reach {
+    /// The point tier 3′ keeps the faces' runs from, where the faces meet
+    /// there with no edge they share.
+    from: Option<TiePoint>,
+    /// The vertices the tie names.
+    vertices: Vec<VertexKey>,
+    /// The faces it reaches: those it names, the sides of an edge it
+    /// names and the faces at `from`.
+    faces: std::collections::BTreeSet<FaceKey>,
+}
+
 impl<T: geom_core::Real> RecordTies<T> {
-    /// **The faces of `body` the question reads under one of these
-    /// ties**: each face a tie names, each side of an edge it names, and
-    /// each face holding a vertex it names or one on that vertex's point
-    /// key, which the question reads by one class with it
-    /// (`clearance::PointTies::of_tied`). What the question answered of
-    /// such a face it answered beside the tie.
-    pub(crate) fn faces_read(&self, body: &Body<T>) -> std::collections::BTreeSet<FaceKey> {
+    /// **What each tie reaches in `body`**: the one statement of which
+    /// faces a kind of tie bears on, read by the runs tier 3′ keeps at it
+    /// ([`Tier3Facts::keep_record_ties`]) and by the carry
+    /// ([`Self::faces_read`]).
+    fn reaches(&self, body: &Body<T>) -> Vec<Reach> {
         // Every kind of tie by name, so a new kind is named here before it
         // compiles. Naming is not reading, and a new cell inside a
         // `SpanTie`, `SlitTie` or `MeetingTie` compiles unread.
@@ -259,17 +269,7 @@ impl<T: geom_core::Real> RecordTies<T> {
             slits,
             meetings,
         } = self;
-        let mut faces: std::collections::BTreeSet<FaceKey> = on_faces
-            .iter()
-            .map(|&(_, f)| f)
-            .chain(slits.iter().map(|s| s.face))
-            .collect();
-        let named_edges = (edges.iter().flatten().map(|&(e, _)| e))
-            .chain(on_edges.iter().map(|&(_, e)| e))
-            .chain(spans.iter().flat_map(|s| s.edges))
-            .chain(slits.iter().map(|s| s.edge))
-            .chain(meetings.iter().flat_map(|m| m.edges));
-        for e in named_edges {
+        let sides = |e: EdgeKey| {
             let sides = (body.edges.get(e)).and_then(|e| {
                 let [plus, minus] = [e.he_plus, e.he_minus].map(|he| body.face_of_half_edge(he));
                 Some([plus?, minus?])
@@ -278,18 +278,85 @@ impl<T: geom_core::Real> RecordTies<T> {
                 sides.is_some(),
                 "a tie names {e:?}, which bounds no face of the body"
             );
-            faces.extend(sides.into_iter().flatten());
+            sides.into_iter().flatten()
+        };
+        let at = |v: VertexKey| {
+            body.half_edges
+                .iter()
+                .filter(move |(_, he)| he.start == v)
+                .filter_map(|(k, _)| body.face_of_half_edge(k))
+        };
+        let mut out = Vec::new();
+        // A tie's vertex, met by `others` with no edge they share.
+        let mut met = |v: VertexKey, others: &[FaceKey]| {
+            out.push(Reach {
+                from: Some(TiePoint::Vertex(v)),
+                vertices: vec![v],
+                faces: at(v).chain(others.iter().copied()).collect(),
+            });
+        };
+        for &v in vertices.iter().flatten() {
+            met(v, &[]);
         }
-        let named_vertices = (vertices.iter().flatten().copied())
-            .chain(on_edges.iter().map(|&(v, _)| v))
-            .chain(on_faces.iter().map(|&(v, _)| v))
-            .chain(spans.iter().flat_map(|s| s.ends))
-            .chain(slits.iter().flat_map(|s| s.ends));
+        for &(v, e) in on_edges {
+            met(v, &sides(e).collect::<Vec<_>>());
+        }
+        for &(v, f) in on_faces {
+            met(v, &[f]);
+        }
+        for slit in slits {
+            for v in slit.ends {
+                met(v, &[slit.face]);
+            }
+        }
+        // A tie along an edge: its faces share the edge, so no run is kept
+        // from a point of it.
+        let mut along = |vertices: &[VertexKey], edges: &[EdgeKey], face: Option<FaceKey>| {
+            out.push(Reach {
+                from: None,
+                vertices: vertices.to_vec(),
+                faces: edges.iter().flat_map(|&e| sides(e)).chain(face).collect(),
+            });
+        };
+        for class in edges {
+            along(
+                &[],
+                &class.iter().map(|&(e, _)| e).collect::<Vec<_>>(),
+                None,
+            );
+        }
+        for span in spans {
+            along(&span.ends, &span.edges, None);
+        }
+        for slit in slits {
+            along(&[], &[slit.edge], Some(slit.face));
+        }
+        for (i, meeting) in meetings.iter().enumerate() {
+            out.push(Reach {
+                from: Some(TiePoint::Meeting(i)),
+                vertices: Vec::new(),
+                faces: meeting.edges.iter().flat_map(|&e| sides(e)).collect(),
+            });
+        }
+        out
+    }
+
+    /// **The faces of `body` the question reads under one of these
+    /// ties**: each face a tie reaches ([`Self::reaches`]), and each face
+    /// holding a vertex on the point key of one it names, which the
+    /// question reads by one class with it (`clearance::PointTies::of_tied`).
+    /// What the question answered of such a face it answered beside the
+    /// tie.
+    pub(crate) fn faces_read(&self, body: &Body<T>) -> std::collections::BTreeSet<FaceKey> {
+        let mut faces = std::collections::BTreeSet::new();
         let mut points = std::collections::BTreeSet::new();
-        for v in named_vertices {
-            let point = body.vertices.get(v).map(|v| v.point);
-            debug_assert!(point.is_some(), "a tie names {v:?}, no vertex of the body");
-            points.extend(point);
+        for reach in self.reaches(body) {
+            faces.extend(reach.faces);
+            for v in reach.vertices {
+                let point = body.vertices.get(v).map(|v| v.point);
+                debug_assert!(point.is_some(), "a tie names {v:?}, no vertex of the body");
+                points.extend(point);
+            }
         }
         debug_assert!(
             faces.iter().all(|&f| body.faces.contains_key(f)),
@@ -542,70 +609,33 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     ) where
         T: geom_core::Decide,
     {
-        if !ties.vertices.is_empty()
-            || !ties.on_edges.is_empty()
-            || !ties.on_faces.is_empty()
-            || !ties.slits.is_empty()
-            || !ties.meetings.is_empty()
-        {
+        let reaches = ties.reaches(body);
+        if reaches.iter().any(|r| r.from.is_some()) {
             let wedges = crate::WedgeReach::new(body, band);
-            let at = |v: VertexKey| -> Vec<FaceKey> {
-                body.half_edges
-                    .iter()
-                    .filter(|(_, he)| he.start == v)
-                    .filter_map(|(k, _)| body.face_of_half_edge(k))
-                    .collect()
-            };
-            for &v in ties.vertices.iter().flatten() {
-                self.keep_runs_at(body, &wedges, v, &at(v));
-            }
-            for &(v, e) in &ties.on_edges {
-                let mut faces = at(v);
-                faces.extend(
-                    body.edges
-                        .get(e)
-                        .into_iter()
-                        .flat_map(|edge| [edge.he_plus, edge.he_minus])
-                        .filter_map(|he| body.face_of_half_edge(he)),
-                );
-                self.keep_runs_at(body, &wedges, v, &faces);
-            }
-            for &(v, f) in &ties.on_faces {
-                let mut faces = at(v);
-                faces.push(f);
-                self.keep_runs_at(body, &wedges, v, &faces);
-            }
-            // A slit's face runs from its ends, as at a vertex tie, and
-            // from the edge, as a face does from an edge of its own.
-            for slit in &ties.slits {
-                for v in slit.ends {
-                    let mut faces = at(v);
-                    faces.push(slit.face);
-                    self.keep_runs_at(body, &wedges, v, &faces);
+            for Reach { from, faces, .. } in reaches {
+                let faces: Vec<FaceKey> = faces.into_iter().collect();
+                match from {
+                    None => {}
+                    Some(TiePoint::Vertex(v)) => self.keep_runs_at(body, &wedges, v, &faces),
+                    // A meeting's four faces (three where one face holds
+                    // both edges) run from its point, under its key; a
+                    // point the question cannot name it refuses.
+                    Some(point @ TiePoint::Meeting(i)) => {
+                        if let Some(key) = point.key(body) {
+                            for face in faces {
+                                let run = wedges.run_from_vertex(face, ties.meetings[i].at);
+                                self.keep_vertex_run(face, key, run);
+                            }
+                        }
+                    }
                 }
+            }
+            // A slit's face runs from the edge too, as a face does from an
+            // edge of its own.
+            for slit in &ties.slits {
                 if let Some(curve) = body.edge(slit.edge).and_then(|e| e.certified()) {
                     let run = wedges.run_from_edge(slit.face, curve.carrier(), curve.params());
                     self.keep_edge_run(slit.face, slit.edge, run);
-                }
-            }
-            // A meeting's four faces (three where one face holds both
-            // edges) meet there with no edge they share: each runs from the
-            // point, under the meeting's key.
-            for (i, meeting) in ties.meetings.iter().enumerate() {
-                let Some(key) = TiePoint::Meeting(i).key(body) else {
-                    continue; // the question names no point there and refuses
-                };
-                let mut faces: Vec<FaceKey> = meeting
-                    .edges
-                    .iter()
-                    .filter_map(|&e| body.edges.get(e))
-                    .flat_map(|edge| [edge.he_plus, edge.he_minus])
-                    .filter_map(|he| body.face_of_half_edge(he))
-                    .collect();
-                faces.sort_unstable();
-                faces.dedup();
-                for face in faces {
-                    self.keep_vertex_run(face, key, wedges.run_from_vertex(face, meeting.at));
                 }
             }
         }
@@ -899,6 +929,150 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     }
 }
 
+/// **Tier 3's facts at the cells of one face**: what the embedding
+/// question's facts are built from (`injective::Facts::of`), and what the
+/// carry compares ([`Self::same_as`]). A class and a kept tie are of an
+/// edge or a vertex, whatever the face, so those are held for the cells it
+/// was made over alone and answer nothing of any other. The runs, the
+/// singular vertices and the edges read on the plane are kept under the face
+/// and held whole, so one kept at a cell that is no place of it still
+/// answers, and [`Self::same_as`] matches no face with one. A fact is stored in [`Tier3Facts`], named in [`Self::of`],
+/// and then compared or left out by name in [`Self::same_as`]: until it is,
+/// it does not compile, and until it is here, `Facts::of` cannot read it.
+#[derive(Clone, Debug)]
+pub(crate) struct FaceFacts<'a, T: geom_core::Real> {
+    classes: BTreeMap<EdgeKey, EdgeClass>,
+    edge_runs: Option<&'a BTreeMap<EdgeKey, Lever<T>>>,
+    vertex_runs: Option<&'a BTreeMap<VertexKey, Lever<T>>>,
+    singular: &'a [VertexKey],
+    ties: BTreeMap<VertexKey, &'a [TiedVertex<T>]>,
+    on_plane: &'a [EdgeKey],
+}
+
+impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
+    /// `kept`'s facts of `face`, over its cells `edges` and `vertices`.
+    pub(crate) fn of(
+        kept: &'a Tier3Facts<T>,
+        face: FaceKey,
+        edges: impl IntoIterator<Item = EdgeKey>,
+        vertices: impl IntoIterator<Item = VertexKey>,
+    ) -> Self {
+        let Tier3Facts {
+            classes,
+            edge_runs,
+            vertex_runs,
+            singular,
+            ties,
+            on_plane,
+            // Read as the names of the face's own cells
+            // (`clearance::PointTies`), never as a fact of the face; the
+            // carry leaves out each face that reads one
+            // ([`RecordTies::faces_read`]).
+            records: _,
+        } = kept;
+        Self {
+            classes: (edges.into_iter())
+                .filter_map(|e| Some((e, *classes.get(e)?)))
+                .collect(),
+            edge_runs: edge_runs.get(face),
+            vertex_runs: vertex_runs.get(face),
+            singular: singular.get(face).map_or(&[], Vec::as_slice),
+            ties: (vertices.into_iter())
+                .filter_map(|v| Some((v, ties.get(v)?.as_slice())))
+                .collect(),
+            on_plane: on_plane.get(face).map_or(&[], Vec::as_slice),
+        }
+    }
+
+    /// [`Tier3Facts::class`]; `None` for an edge the face was not made over.
+    pub(crate) fn class(&self, edge: EdgeKey) -> Option<EdgeClass> {
+        self.classes.get(&edge).copied()
+    }
+
+    /// [`Tier3Facts::edge_run`] of the face.
+    pub(crate) fn edge_run(&self, edge: EdgeKey) -> Option<Lever<T>> {
+        self.edge_runs?.get(&edge).copied()
+    }
+
+    /// [`Tier3Facts::vertex_run`] of the face.
+    pub(crate) fn vertex_run(&self, vertex: VertexKey) -> Option<Lever<T>> {
+        self.vertex_runs?.get(&vertex).copied()
+    }
+
+    /// [`Tier3Facts::singular`] of the face.
+    pub(crate) fn singular(&self) -> &'a [VertexKey] {
+        self.singular
+    }
+
+    /// [`Tier3Facts::ties`]; none for a vertex the face was not made over.
+    pub(crate) fn ties(&self, vertex: VertexKey) -> &'a [TiedVertex<T>] {
+        self.ties.get(&vertex).copied().unwrap_or_default()
+    }
+
+    /// [`Tier3Facts::on_plane`] of the face.
+    pub(crate) fn on_plane(&self) -> &'a [EdgeKey] {
+        self.on_plane
+    }
+
+    /// **Whether these are `other`'s facts, place for place**: `edges` and
+    /// `vertices` the places of the two faces' boundaries, this face's
+    /// beside the other's. No kept tie on either side: a face with one
+    /// matches none. A fact kept of the face at a cell that is none of its
+    /// places (a run under a key the question mints) is no place's to
+    /// compare, and matches none.
+    pub(crate) fn same_as(
+        &self,
+        other: &Self,
+        edges: &[(EdgeKey, EdgeKey)],
+        vertices: &[(VertexKey, VertexKey)],
+    ) -> bool {
+        let Self {
+            classes,
+            edge_runs,
+            vertex_runs,
+            singular,
+            ties,
+            on_plane,
+        } = self;
+        let run = |a: Option<&Lever<T>>, b: Option<&Lever<T>>| match (a, b) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.length().same_value(b.length()),
+            _ => false,
+        };
+        let edge_places = |mine: &[EdgeKey], theirs: &[EdgeKey]| {
+            mine.iter().all(|e| edges.iter().any(|(a, _)| a == e))
+                && theirs.iter().all(|e| edges.iter().any(|(_, b)| b == e))
+        };
+        let vertex_places = |mine: &[VertexKey], theirs: &[VertexKey]| {
+            mine.iter().all(|v| vertices.iter().any(|(a, _)| a == v))
+                && theirs.iter().all(|v| vertices.iter().any(|(_, b)| b == v))
+        };
+        fn keys<K: Copy, V>(runs: Option<&BTreeMap<K, V>>) -> Vec<K> {
+            runs.into_iter().flat_map(|r| r.keys().copied()).collect()
+        }
+        edge_places(&keys(*edge_runs), &keys(other.edge_runs))
+            && vertex_places(&keys(*vertex_runs), &keys(other.vertex_runs))
+            && edge_places(on_plane, other.on_plane)
+            && vertex_places(singular, other.singular)
+            && edges.iter().all(|&(a, b)| {
+                classes.get(&a) == other.classes.get(&b)
+                    && run(
+                        edge_runs.and_then(|r| r.get(&a)),
+                        other.edge_runs.and_then(|r| r.get(&b)),
+                    )
+                    && on_plane.contains(&a) == other.on_plane.contains(&b)
+            })
+            && vertices.iter().all(|&(a, b)| {
+                run(
+                    vertex_runs.and_then(|r| r.get(&a)),
+                    other.vertex_runs.and_then(|r| r.get(&b)),
+                ) && singular.contains(&a) == other.singular.contains(&b)
+            })
+            && ties.values().all(|t| t.is_empty())
+            && other.ties.values().all(|t| t.is_empty())
+    }
+}
+
 /// `item` kept under `key` once: a second keeping of it is the first.
 fn keep_once<K: slotmap::Key, V: PartialEq>(map: &mut SecondaryMap<K, Vec<V>>, key: K, item: V) {
     if !map.contains_key(key) {
@@ -1119,5 +1293,99 @@ mod rows {
             .find(|f| !crate::edge_faces(&brick, edge).contains(f))
             .unwrap();
         assert!(facts.edge_run(off, edge).is_none());
+    }
+
+    /// **Every fact tier 3 keeps of a face is compared**
+    /// ([`super::FaceFacts::same_as`]): a brick's face against itself, then
+    /// with one fact of it taken away, moved or added, on one side and then
+    /// the other. Red if a fact is left out of the comparison.
+    #[test]
+    fn a_face_with_any_fact_changed_is_not_the_same() {
+        use super::{EdgeClass, FaceFacts, Tier3Facts};
+        type Change = fn(&mut Tier3Facts<f64>, crate::FaceKey, crate::EdgeKey, crate::VertexKey);
+        let tol = Tol::witness();
+        let body = crate::test_support::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let kept = crate::geometric(&body, tol)
+            .expect("tier 3")
+            .facts()
+            .clone();
+        let (face, _) = body.faces().next().expect("a face");
+        let view = body.proven_face(face);
+        let edges: Vec<_> = view.edge_set().into_iter().map(|e| (e, e)).collect();
+        let vertices: Vec<_> = (view.boundary())
+            .map(|m| (m.vertex(), m.vertex()))
+            .collect();
+        fn at<'a>(
+            kept: &'a Tier3Facts<f64>,
+            face: crate::FaceKey,
+            edges: &[(crate::EdgeKey, crate::EdgeKey)],
+            vertices: &[(crate::VertexKey, crate::VertexKey)],
+        ) -> FaceFacts<'a, f64> {
+            FaceFacts::of(
+                kept,
+                face,
+                edges.iter().map(|e| e.0),
+                vertices.iter().map(|v| v.0),
+            )
+        }
+        let same = |a: &Tier3Facts<f64>, b: &Tier3Facts<f64>| {
+            at(a, face, &edges, &vertices).same_as(
+                &at(b, face, &edges, &vertices),
+                &edges,
+                &vertices,
+            )
+        };
+        assert!(same(&kept, &kept), "a face against itself");
+        // Another face's edge, which tier 3 classed, is no cell of this
+        // one: its facts answer nothing of it.
+        let facts = at(&kept, face, &edges, &vertices);
+        let foreign = (body.edges())
+            .map(|(e, _)| e)
+            .find(|&e| edges.iter().all(|&(own, _)| own != e))
+            .expect("an edge off the face");
+        assert!(kept.class(foreign).is_some() && facts.class(edges[0].0).is_some());
+        assert_eq!(facts.class(foreign), None, "an edge off the face");
+        assert!(facts.edge_run(foreign).is_none());
+        let changes: [(&str, Change); 9] = [
+            ("class gone", |k, _, e, _| {
+                k.classes.remove(e);
+            }),
+            ("class changed", |k, _, e, _| {
+                // A brick's edges are creases.
+                assert_ne!(k.class(e), Some(EdgeClass::Seam));
+                k.keep_class(e, EdgeClass::Seam);
+            }),
+            ("edge run gone", |k, f, e, _| {
+                k.edge_runs[f].remove(&e);
+            }),
+            ("edge run changed", |k, f, e, _| {
+                let run = k.edge_run(f, e).expect("a run");
+                k.keep_edge_run(f, e, run.max(geom_core::test_support::fixture_lever(7.0)));
+            }),
+            ("vertex run added", |k, f, _, v| {
+                k.keep_vertex_run(f, v, geom_core::test_support::fixture_lever(7.0));
+            }),
+            ("a run from no place of the face", |k, f, _, _| {
+                let minted = super::minted_past_the_arena(0, 3).expect("a key").into();
+                k.keep_vertex_run(f, minted, geom_core::test_support::fixture_lever(7.0));
+            }),
+            ("singular vertex added", |k, f, _, v| k.keep_singular(f, v)),
+            ("edge no longer read on the plane", |k, f, e, _| {
+                k.on_plane[f].retain(|&o| o != e);
+            }),
+            ("no edge read on the plane", |k, f, _, _| {
+                k.on_plane.remove(f);
+            }),
+        ];
+        let missed: Vec<_> = changes
+            .iter()
+            .filter(|(_, change)| {
+                let mut other = kept.clone();
+                change(&mut other, face, edges[0].0, vertices[0].0);
+                same(&kept, &other) || same(&other, &kept)
+            })
+            .map(|(what, _)| what)
+            .collect();
+        assert!(missed.is_empty(), "read as the same face: {missed:?}");
     }
 }

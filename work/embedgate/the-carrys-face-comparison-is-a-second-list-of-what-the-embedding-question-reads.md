@@ -2,11 +2,12 @@
 id: the-carrys-face-comparison-is-a-second-list-of-what-the-embedding-question-reads
 kind: issue
 title: The carry's face comparison (carry::same_face) is a hand-kept second list of what the embedding question reads, and carry::boundary_of a third walk of a face's boundary; a new input to the question makes the carry unsound with nothing red
-status: open
+status: review
 opened: 2026-12-06
 priority: P1
 cost: M
 refs: [a-finish-carries-the-embedding-facts-of-unchanged-face-pairs]
+branch: embedgate/carry-one-source
 ---
 
 
@@ -53,3 +54,33 @@ comparing that value.
   the band changes it on a face left alone.
 - `Tier3Facts::on_plane` (`injective::Facts::of`), a function today of
   the edge, the plane and ε, which are compared or fixed for the run.
+- An edge's turn (`EdgeCurve::turn`, read by `region.rs` and
+  `containment.rs`): a function of the stored carrier, the interval and ε,
+  where on a periodic spline the stored carrier is not the one compared.
+
+## What it is now
+
+- Tier 3's facts reach the question only as one face's
+  (`rest_facts::FaceFacts`), which the carry compares field by field.
+- What a body stores of a face is compared, or left out by name, field by
+  field (`carry::boundary_of`, `stored_of`, `EdgeCurve::reads_as`,
+  `PcurveCache::same_as`). A new field or arena does not compile until it is
+  one or the other.
+- Which faces a kind of tie reaches is stated once (`RecordTies::reaches`).
+
+`carry::boundary_of` is still a third walk of a face's boundary beside
+`clearance::boundary_of` and `cover::bounded_side_loops`, and goes with the
+row below, whose one face value is what all three would read.
+
+A reader that takes a field left out, or another face, is still caught by
+nothing: `the-embedding-question-reads-a-body-where-it-should-read-one-face`.
+
+**The certificate.** No different verdict was found through it: 116 planar
+bodies at `f64` and the default ε, one face's plane moved by up to 0.9ε and
+its edges certified again, every unmoved pair answered alike on both. That
+is evidence, not proof, so the error is compared. **It costs few
+pairs**: over the fast sets of `topo` and `sweep` (23,407 solids asked,
+676,936 pairs), 80,300 are carried, against 80,595 with the residual left
+out, 264 of the 295 in `topo`, mostly on fixtures built a fraction of ε off.
+The time of the asks did not move beyond its noise (5,641 s against
+5,687 s).

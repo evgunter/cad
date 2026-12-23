@@ -6572,7 +6572,19 @@ impl<T: CertifiedEnclosure> PcurveCache<T> {
     #[must_use]
     pub fn same_as(&self, other: &Self) -> bool {
         let same = T::same_value;
-        let image = match (&self.pcurve, &other.pcurve) {
+        // Every stored field by name, so a new one is compared here or left
+        // out before it compiles.
+        let Self {
+            pcurve,
+            param_start,
+            param_end,
+            certified,
+        } = self;
+        let RowCertificate {
+            certificate,
+            support: _, // the row's carrier and chart, as the docs say
+        } = T::held(certified);
+        let image = match (pcurve, &other.pcurve) {
             (Pcurve::Harmonic { u, v }, Pcurve::Harmonic { u: u2, v: v2 }) => {
                 u.same_by(*u2, same) && v.same_by(*v2, same)
             }
@@ -6635,9 +6647,9 @@ impl<T: CertifiedEnclosure> PcurveCache<T> {
             ) => false,
         };
         image
-            && same(self.param_start, other.param_start)
-            && same(self.param_end, other.param_end)
-            && self.certificate().same_as(other.certificate())
+            && same(*param_start, other.param_start)
+            && same(*param_end, other.param_end)
+            && certificate.same_as(other.certificate())
     }
 }
 
@@ -16742,6 +16754,36 @@ mod tests {
         let cache = PcurveCache::certify(p, 0.0, PI, &carrier, &cyl, band()).unwrap();
         assert!(cache.certificate().max_residual < 1e-14);
         assert!(cache.certificate().envelope < 1e-14);
+    }
+
+    /// **A row with one stored value changed is not the same row**
+    /// ([`PcurveCache::same_as`]): its interval's ends and each part of its
+    /// certificate, each alone; its image is compared beside them.
+    #[test]
+    fn a_row_with_one_stored_value_changed_is_not_the_same() {
+        let (r, h, tilt) = (1.0, 2.0, 0.3);
+        let cyl = cylinder(r);
+        let carrier = tilted_section(r, h, tilt);
+        let image = chart_pcurve(&carrier, &cyl, band()).unwrap();
+        let row = PcurveCache::certify(image, 0.0, PI, &carrier, &cyl, band()).unwrap();
+        assert!(row.same_as(&row.clone()), "itself");
+        type Change = fn(&mut PcurveCache<f64>);
+        let changes: [(&str, Change); 5] = [
+            ("the interval's start", |c| c.param_start = -1.0),
+            ("the interval's end", |c| c.param_end = 3.0),
+            ("the samples", |c| c.certified.certificate.samples += 1),
+            ("the residual", |c| {
+                c.certified.certificate.max_residual += 1e-12;
+            }),
+            ("the envelope", |c| {
+                c.certified.certificate.envelope += 1e-12
+            }),
+        ];
+        for (what, change) in changes {
+            let mut other = row.clone();
+            change(&mut other);
+            assert!(!row.same_as(&other) && !other.same_as(&row), "{what}");
+        }
     }
 
     /// A rim circle on its cylinder chart is the `v = const` line —
