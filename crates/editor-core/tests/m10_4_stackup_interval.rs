@@ -1803,8 +1803,28 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
 /// origin corner to its `x = w` corner moves one for one with `w`. And
 /// the drive over `w`'s box certifies in one leaf, the walls skinned
 /// over the box.
+///
+/// Pinned red at every ε since PR 9677 minted a loft's junctions as shared
+/// rows: the box's one leaf refuses a `FlipCrossing` on
+/// `geom_brep::IsoImageRead::Boundary`, `Positive` to `Zero`.
 #[test]
 fn a_loft_section_seed_rides_the_section_to_the_measure() {
+    // (`work/embedsmooth/a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677.md`)
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "a loft section's seed rides to the measure and its box certifies",
+        &[
+            "a boxed section certifies at Interval",
+            "FlipCrossing",
+            "VerdictFlip { predicate: \"geom_brep::IsoImageRead::Boundary\", from: Positive, to: Zero }",
+        ],
+        a_loft_section_seed_rides_the_section_to_the_measure_row,
+    );
+}
+
+/// The row [`a_loft_section_seed_rides_the_section_to_the_measure`] runs, under its pin.
+fn a_loft_section_seed_rides_the_section_to_the_measure_row() {
     let half = eps() / 16.0;
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {

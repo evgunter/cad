@@ -298,6 +298,77 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     assert!(matches!(past, Side::Out), "past the band outside: {past:?}");
 }
 
+/// **A trim a fit bounds is read clear of the boundary the fit stands
+/// for** (DL5.2): a chart point just past the band inside reads `In` where
+/// the trim's pieces are the boundary itself, and near where a fit's are,
+/// since the boundary the fit stands for may lie its envelope further,
+/// which its check decided within the band's zero threshold. Built with
+/// `SPLINE_TRIM_MUTANT=spline-trim-fit-unpadded`, the fitted read is `In`
+/// and the fit's ring is placed.
+#[test]
+fn a_trim_a_fit_bounds_reads_clear_of_its_allowance() {
+    let c = 0.6;
+    let chart = twisted(c);
+    let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
+    let b = band();
+    let cells = bezier_cells(&chart).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    // Past the band's escalation less the read's own charges, within it
+    // once padded by its zero.
+    let u = 0.75 - (b.escalate() + 1.8 * b.zero());
+    let exact = trim.place(&cells, super::Rect::point(u, 0.5), b);
+    assert!(matches!(exact, Side::In), "past the band inside: {exact:?}");
+    // The ring door reads the cover charged by a fit on the ring as on
+    // the trim: a ring starting there is placed where the trim and the
+    // ring are stated, and undecided where the ring is a fit's.
+    let stated_ring = trim.ring_shift(&cells, ([u, 0.5], None), b);
+    assert!(
+        stated_ring.is_ok(),
+        "a stated ring is placed: {stated_ring:?}"
+    );
+    let fitted_ring = trim.ring_shift(&cells, ([u, 0.5], Some(geom_brep::FitAllowance::of(b))), b);
+    assert!(
+        matches!(fitted_ring, Err(crate::pcurves::RingMiss::Undecided(_))),
+        "a fit's ring is within its allowance of the boundary: {fitted_ring:?}"
+    );
+    let fitted = trim
+        .fitted_for_tests(b)
+        .place(&cells, super::Rect::point(u, 0.5), b);
+    assert!(
+        matches!(fitted, Side::Near(_)),
+        "within the allowance of a fit's boundary: {fitted:?}"
+    );
+}
+
+/// **A fit's ring in a fit's trim is charged both** (DL5.2): the ring's
+/// start and the boundary it is read against are two images', and each
+/// may lie its own allowance away. A ring starting past the band by one
+/// allowance and not by two is placed where one of the two is a fit's,
+/// either one, and undecided where both are. Built with
+/// `SPLINE_TRIM_MUTANT=spline-trim-ring-fits-as-one`, all three are placed.
+#[test]
+fn a_fits_ring_in_a_fits_trim_carries_both_allowances() {
+    let chart = twisted(0.6);
+    let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
+    let b = band();
+    let cells = bezier_cells(&chart).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    // One allowance further in than the point a stated trim places and a
+    // fit's does not (`a_trim_a_fit_bounds_reads_clear_of_its_allowance`).
+    let start = [0.75 - (b.escalate() + 2.8 * b.zero()), 0.5];
+    let fit = Some(geom_brep::FitAllowance::of(b));
+    let ring = trim.ring_shift(&cells, (start, fit), b);
+    assert!(ring.is_ok(), "past the ring's allowance: {ring:?}");
+    let trim = trim.fitted_for_tests(b);
+    let stated = trim.ring_shift(&cells, (start, None), b);
+    assert!(stated.is_ok(), "past the trim's allowance: {stated:?}");
+    let both = trim.ring_shift(&cells, (start, fit), b);
+    assert!(
+        matches!(both, Err(crate::pcurves::RingMiss::Undecided(_))),
+        "within the two allowances: {both:?}"
+    );
+}
+
 /// **Across a crease**: a roof chart, its two planar halves meeting at a
 /// C⁰ knot run, a face spanning the crease. A point on the crease, either
 /// side of it, and past the trim beside it are placed with no derivative
@@ -483,7 +554,15 @@ fn r1_a_hole_lifted_a_period_from_its_outer_loop_is_still_a_hole() {
     )
     .unwrap();
     let trim = outer
-        .with_rings(&cells, vec![square((0.1, 0.3), (0.4, 0.6), false)], b)
+        .with_rings(
+            &cells,
+            vec![crate::spline_trim::Chain::stated(square(
+                (0.1, 0.3),
+                (0.4, 0.6),
+                false,
+            ))],
+            b,
+        )
         .expect("the hole's place in the outer loop's cover is decided");
     // Sanity: in the face but not in the hole.
     let face_point = trim.place(&cells, super::Rect::point(0.9, 0.5), b);
@@ -686,7 +765,7 @@ fn the_ring_door_moves_a_spline_faces_rings_into_its_outer_loops_region() {
             .iter()
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), row| {
                 let (a, b) = row.entry_exit();
-                let (p, q) = (row.pcurve.eval(a), row.pcurve.eval(b));
+                let (p, q) = (row.image.eval(a), row.image.eval(b));
                 (lo.min(p.x).min(q.x), hi.max(p.x).max(q.x))
             })
     };
@@ -936,7 +1015,7 @@ fn a_spline_trim_reads_past_a_placeholder_and_no_other_rowless_half() {
         Lift::read_past_placeholders(body, outer(body, face))
             .unwrap()
             .into_iter()
-            .map(|r| (r.half_edge, r.lift, r.pcurve.eval(r.params().0)))
+            .map(|r| (r.half_edge, r.lift, r.image.eval(r.params().0)))
             .collect()
     };
     let (skipped, bare) = (lifted(&nulled, face), lifted(&plain, plain_face));
@@ -1222,7 +1301,7 @@ fn a_placeholder_at_each_joint_across_a_closed_charts_seam_reads_as_the_bare_fac
             crate::pcurves::Lift::read_past_placeholders(b, lk)
                 .unwrap()
                 .into_iter()
-                .map(|r| (r.half_edge, r.lift, r.pcurve.eval(r.params().0)))
+                .map(|r| (r.half_edge, r.lift, r.image.eval(r.params().0)))
                 .collect()
         };
         for &lk in &loops {

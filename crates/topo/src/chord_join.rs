@@ -4175,13 +4175,16 @@ struct RunImage<'a, T: geom_core::Real> {
 impl<'a, T: Decide> RunImage<'a, T> {
     fn of(row: &'a crate::pcurves::LiftedRow<T>) -> Self {
         let t = row.entry_exit();
-        let (from, to) = (row.pcurve.eval(t.0), row.pcurve.eval(t.1));
+        let (from, to) = (row.image.eval(t.0), row.image.eval(t.1));
         Self {
             entry: from.x,
             exit: to.x,
             v: (from.y, to.y),
             t,
-            harmonic: matches!(row.pcurve, Pcurve::Harmonic { .. }).then_some(&row.pcurve),
+            harmonic: row
+                .image
+                .placed()
+                .filter(|p| matches!(p, Pcurve::Harmonic { .. })),
         }
     }
 }
@@ -4210,6 +4213,14 @@ fn run_lift_refusal<T: Decide>(
                    the two images name no common branch",
         },
         LiftRefusal::Joint(PinMiss::Singular(miss)) => JoinError::SingularTurn { face, miss },
+        // A run's images are closed forms on an analytic chart, which
+        // holds no fit; were one met, its gap is the lane's frontier, said
+        // as the section's.
+        LiftRefusal::Joint(PinMiss::FitGap) => JoinError::SectionInvariant {
+            face,
+            what: "a run edge's chart entry misses the previous edge's exit by no more than a \
+                   fit on the joint was certified within: the gap is the drawn fit's",
+        },
         LiftRefusal::NotClosed => {
             unreachable!("an open run checks no closure")
         }

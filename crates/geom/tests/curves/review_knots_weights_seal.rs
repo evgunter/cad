@@ -304,7 +304,10 @@ fn a_net_entry_reads_knots_and_weights_as_it_enters_each_number() {
             |_| Ok(TestCertificate::bounding(0.0)),
         )
         .unwrap();
-        let ((k, w, entered), _) = admitted.into_parts();
+        // The entry holds what it admitted as `T::Admits` (DL5.3): read
+        // as admitted.
+        let (held, _) = admitted.into_parts();
+        let (k, w, entered) = T::admitted(&held).clone();
         assert_eq!(k.structure(), knots.structure(), "{what}: structure");
         assert!(k.is_point(), "{what}: the f64 knots carried");
         assert_eq!(

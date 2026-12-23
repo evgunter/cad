@@ -65,12 +65,12 @@ const OVER_BUDGET: &[(&str, usize)] = &[
 /// here is English the person reads, not a pipeline stage.
 pub(crate) const ALLOWED_LABELS: &[(&str, &str)] = &[
     // A check finding's labels as its own `Display` says them, with no
-    // document at hand (`check at-rest: placement 000000000004 output
-    // 0: …`): the check the person ran, named as the menu names it, and
-    // the placement it ran on, by its tag.
+    // document at hand (`check connectedness: body 000000000004: …`):
+    // the check the person ran, named as the menu names it, and the body
+    // it found, by its variable's tag.
     ("Check/", "check at-rest"),
     ("Check/", "check connectedness"),
-    ("Check/", "placement 000000000004 output 0"),
+    ("Check/", "body 000000000004"),
     // The mate solve names the constraint it refused (`constraint #9 of
     // node 7: …`).
     ("Mate/", "constraint #9 of node 000000000007"),
@@ -6946,15 +6946,15 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
         CheckFinding {
             check: CheckId::Connectedness,
             subject: editor_core::FindingSubject::Output {
-                placement: RecipeNodeId::new(0, tagged(4)),
-                output_ix: 0,
+                read: editor_core::VarId(RecipeNodeId::new(0, tagged(4)).0),
+                member: Vec::new(),
             },
             evidence,
             quiet: None,
         }
         .to_string()
     };
-    let head = "check connectedness: placement 000000000004 output 0: ";
+    let head = "check connectedness: body 000000000004: ";
     if (tol.eps() - 1e-9).abs() < 1e-15 {
         use geom_core::Dual64;
         use topo::AtRestPolicy as _;
@@ -7054,8 +7054,8 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     let finding = |check, evidence| CheckFinding {
         check,
         subject: editor_core::FindingSubject::Output {
-            placement: RecipeNodeId::new(0, tagged(4)),
-            output_ix: 0,
+            read: editor_core::VarId(RecipeNodeId::new(0, tagged(4)).0),
+            member: Vec::new(),
         },
         evidence,
         quiet: None,
@@ -7068,6 +7068,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                 E::Connectedness {
                     actual: 2,
                     expected: 1,
+                    answer: editor_core::PiecesAnswer::None,
                 },
             ),
         ),
@@ -7133,10 +7134,6 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                     },
                 },
             ),
-        ),
-        (
-            "StaleExpectation",
-            finding(CheckId::Connectedness, E::StaleExpectation { expected: 2 }),
         ),
         (
             "Interference(bounded)",
