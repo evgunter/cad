@@ -40,3 +40,9 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 - Fix pass read at a920667b98; every finding taken but the private module. The code came out simpler than the head the review read (a changed bracket forgets everything), so no second review. Verified locally: geom-core's suite at three eps, editor-core's `ci` profile, sixteen mutants. The gate had not run.
 - Left over: a value made before a move still reads over the new box, on SYM's `a-parameter-symbol-can-be-bound-at-two-values-in-one-run`.
 - **PR 9980's question to Ev is on the PR** (`[ev]`): two Opus reviewers, or wait for Fable. PR 9698's yes was BOXFINISH's, so it is not borrowed.
+
+## 2026-12-23 13:40Z: plain spellings in review; PR 9980's own tests found misses (READREACH orchestrator)
+
+- **PR 9973 frozen at 7e6812b62a, single FULL review dispatched on Opus**, judged low-risk: a removed spelling that mattered makes a read wider, which refuses and does not certify. Fable's outage: no draw, no row. Emphasis: a value with real width and no door, `f64` near a decision, and the three rewritten rows.
+- **PR 9980 is not frozen.** Its lane found that a reader taking equal ends for one number is a class, not an instance: `same_point`, `same_frame`, `close_gap` and `vertex_rings` now also ask `Real::same_number`, beside limb 2's memo key and `exact_pair`. The review is to be told the class. At `Interval` the older form of it is filed as `equal-wide-enclosures-are-read-as-one-value-by-six-readers`.
+- **PR 9946, its base, conflicts with main in nine files** (noted on that PR for CERTREAD). PR 9980 can be reviewed on top of it but not merged before it.
