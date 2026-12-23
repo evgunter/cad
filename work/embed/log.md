@@ -2319,3 +2319,35 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **The thin slab (main red)**: the refusals are right and the test is wrong. At `h = 1` the wall's far edge stands exactly K·ε from the cap, where `[topology.tiers]` asks for more than the band, so rounding decides each pose. The lane repairs the test on `embed/thin-slab-trace`. Review tier: single, FULL, letter S, because it moves expected verdicts.
 - **Out**: PR 9718's fix pass; the crossing search; the stuck junction; the rest ask's wiring (`embed/rest-ask-wired`, on PR 9718); the moving corner and the round hole measured again (`embed/moving-corner-remeasure`).
 - **Tracker**: `placement-decides-at-the-trims-certified-error-in-both-steps` closed (PR 9642 built it). The sphere against a torus waits on the stuck junction alone. `tier-3-keeps-no-run-for-the-embedding-question` is to be re-scoped against RESTFRONT's check 4.
+
+## 2026-12-22 23:35Z — the rest head's strata merged; a section run through its junction to review (orchestrator)
+
+- **PR 9718** (the rest head reads the other face's closure in three strata) merged on local results, listed in its body. The first reviewer closed its fix pass with nothing left to fix. Every rest of EMBEDCORNER's junction and ruling witnesses (48 bodies) now reads clear.
+- **The next unit is an edge stratum on any carrier** (`embed/rest-head-edge-any-carrier`), since the wired rest ask refuses the lens wall beside an ellipse edge. Review tier: dual, letter M, because a head read too long is a stretch of an edge nothing asks about. It lands before the wiring.
+- **The stuck junction** is a straight angle: a section curve cut where it crosses a face's own seam. A sphere's and a torus's charts had no reading of it. Chosen: read the two shared edges as one run (choice A in the row), and leave the one-shared half to EMBEDCHART. Built as **PR 9827**, dual, letter H; both reviews are running.
+- **PR 9814** (the thin slab, main red): one review, approve with fixes, no MAJOR. The re-pinned verdicts hold against exact arithmetic. Its fix pass is running. It must find why two pairs 0.4% past the band refuse, since an unmoved slab refuses them too.
+- **Noted for the wiring**: a slab under K·ε + ε thick may have side edges with no rest at all, which the clause refuses. The wiring's lane answers for that row.
+- **RESTFRONT's PR 9727** keeps a reader of the run machinery (check 4), so the second part of PR 8537 and `tier-3-keeps-no-run-for-the-embedding-question` are re-scoped against it before anything is deleted.
+- **Out**: the edge stratum; PR 9827's two reviews; PR 9814's fix pass; the crossing search; the rest ask's wiring; the moving corner and round hole re-measure.
+
+## 2026-12-22 23:55Z — the moving corner and the round hole measured again (orchestrator)
+
+- **The round hole's 20 asks all embed** on main since PR 9706, each under 0.3 s. Its row is closed.
+- **The moving V-notch still refuses 17 of 18**, and not mainly for the reason its row gave. At every member the pair is certified on one face's own plane. Over the family that reading loses its correlation, and the cone frame then fails as well.
+- **No design yet.** The V-notch is made up. The at-rest gate would pose 339 asks of this kind in editor-core's tests and only the round hole's were run, so the lane runs the rest first.
+
+## 2026-12-23 00:55Z — main's thin-slab red is mended; the moving corner is not a P1 (orchestrator)
+
+- **PR 9814** (the thin slab's test row) merged at 00:15Z. Its four tests pass on merged main. The refusals were right at the band's edge, and the test was wrong.
+  - The two pairs just past the band refuse because the cells read a turned straight edge as its axis-aligned box. An ordinary prism is refused for it too: `a-part-past-the-band-beside-a-plane-faces-trim-by-less-than-eps-refuses-when-turned` (P2).
+  - It is the first row of the reviewer comparison. The row gives the merge as about 00:20Z; it was 00:15Z, 3 h 31 min from dispatch.
+- **The at-rest gate's 564 asks over a moving two-line corner were run whole: 551 embed.** The other 13 embed within three halvings of the leaf, and none is a leaf the drive certifies. The moving corner's row goes to P2 with no design. Eight of the 13 are the part ask's: `the-part-ask-over-a-family-refuses-a-leaf-whose-halves-embed` (P2).
+- **The rest ask, wired, refuses valid curved bodies for four causes**:
+  1. an ellipse trim at the vertex, which is the edge stratum's unit;
+  2. a circle edge against a torus with circle trims;
+  3. curved rests that spend `RUN_CUTS`, which a new lane is tracing;
+  4. a circle against a cone.
+
+  The wiring's lane traces 2 and 4. It lands after all four.
+- **PR 9827** (the section run): the first reviewer approves with fixes and has no MAJOR. The second is still running, and nothing is acted on before it reports. Both whole solids of the ball and the donut read `Embedded` on its head.
+- **Out**: the edge stratum; PR 9827's second review; the crossing search; the rest ask's wiring; the curved rests' trace.
