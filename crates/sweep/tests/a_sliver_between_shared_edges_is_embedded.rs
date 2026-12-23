@@ -106,11 +106,12 @@ fn a_slice_wholly_within_the_band_is_refused() {
     );
 }
 
-/// **A drum cut a hair off its wall is embedded on both sides**: the cut
-/// leaves the wall along an ellipse a drum long and a thousandth wide, whose
-/// two arcs close at a tip on the rim, or run out at its far end.
+/// **What a cut a hair off a drum's wall takes off is embedded**: a sliver
+/// a drum long and a few hundredths wide at most, between the wall and the
+/// cut, whose two long edges are arcs of one ellipse closing at a tip on the
+/// drum's rim. As built and turned.
 #[test]
-fn a_drum_cut_a_hair_off_its_wall_is_embedded_on_both_sides() {
+fn what_a_cut_a_hair_off_a_drums_wall_takes_off_is_embedded() {
     let drum = topo::finish(
         topo::Built::of(sweep::test_support::prism(
             vec![(Point2::new(1.0, 0.0), 1.0), (Point2::new(-1.0, 0.0), 1.0)],
@@ -120,26 +121,40 @@ fn a_drum_cut_a_hair_off_its_wall_is_embedded_on_both_sides() {
         tol(),
     )
     .expect("the drum");
-    let mut asks = 0;
-    for psi in [1e-3_f64, 1e-4, 1e-5] {
-        for (phi, l) in [(0.0_f64, 0.0), (0.4, 0.3), (2.2, 0.1)] {
-            let (s, c) = phi.sin_cos();
-            let at = Point3::new(c, s, 0.0) + Vec3::new(-s, c, 0.0) * l;
-            let n = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
-            let plane = topo::test_support::split_plane(at, n, tol());
-            let Ok(cut) = topo::splitting::split(&drum, &plane, tol()) else {
+    for (psi, phi, l) in [
+        (1e-3_f64, 0.0_f64, 0.0),
+        (1e-3, 0.4, 0.3),
+        (1e-4, 0.0, 0.0),
+        (1e-4, 2.2, 0.1),
+    ] {
+        let (s, c) = phi.sin_cos();
+        let at = Point3::new(c, s, 0.0) + Vec3::new(-s, c, 0.0) * l;
+        let n = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
+        let plane = topo::test_support::split_plane(at, n, tol());
+        let what = format!("ψ {psi:e}, φ {phi}, L {l}");
+        let cut = match topo::splitting::split(&drum, &plane, tol()) {
+            Ok(cut) => cut,
+            Err(why) => {
+                assert!(
+                    tol().eps() != 1e-9,
+                    "{what}: the cut is made at the default ε, got {why:?}"
+                );
+                test_utils::vacuity::stood_down("a sliver off a drum", &format!("{what}: {why:?}"));
                 continue;
-            };
-            for (side, part) in [("above", &cut.above), ("below", &cut.below)] {
-                let Some(body) = part.body() else { continue };
-                for (pose, body) in poses(body) {
-                    asks += 1;
-                    let what = format!("ψ {psi:e}, φ {phi}, L {l}, {side}, {pose}");
-                    let report = asked(&what, &body);
-                    println!("{what}: {:?} {:?}", report.verdict, report.receipt);
-                }
             }
+        };
+        let sliver = cut
+            .above
+            .body()
+            .unwrap_or_else(|| panic!("{what}: a sliver"));
+        for (pose, body) in poses(sliver) {
+            let report = asked(&format!("{what}, {pose}"), &body);
+            assert!(
+                matches!(report.verdict, Embedding::Embedded),
+                "{what}, {pose}: {:?} {:?}",
+                report.verdict,
+                report.receipt
+            );
         }
     }
-    assert!(asks > 0);
 }

@@ -23048,12 +23048,14 @@ fn bows_off(psi: &Psi, sep: &Piece<'_>, face: &Piece<'_>, across: Axis, band: Ba
             continue;
         }
         for u in &e.uses {
-            let clear = |c: Interval| c.is_certified() && (c.hi() < run.0 || run.1 < c.lo());
+            let clear = |c: Interval| c.ends().is_some_and(|c| c.hi() < run.0 || run.1 < c.lo());
             let read = match (u.iso, &u.curve, u.image) {
                 (Some(iso), ..) if iso.held == along => true,
                 (Some(iso), ..) => {
-                    let (x, y) = rect((iso.at.lo(), iso.at.hi()), run);
-                    on_side(psi, &whole, x, y)
+                    iso.at
+                        .ends()
+                        .map(|c| rect(c.pair(), run))
+                        .and_then(|(x, y)| on_side(psi, &whole, x, y))
                         .and_then(|v| enclosure_sign_as(v, SELF_INTERSECTION_DEPARTURE))
                         == Some(side)
                 }
