@@ -526,8 +526,7 @@ pub enum MergeCoplanarError {
     /// ([`crate::boolean::PairUnread::InsideDisagrees`]), so its carrier
     /// is not compared with its neighbour's. A face whose sense and loops
     /// disagree is one such body (the inside-out bicylinder,
-    /// `node_probe_rows`); on a body the gate passes it is a kernel
-    /// defect.
+    /// `node_probe_rows`), which the at-rest gate refuses.
     PairInsideDisagrees {
         /// The face.
         face: FaceKey,
@@ -1432,7 +1431,7 @@ impl MergeCoplanarError {
                  stands past the band off the face's own cover ({gap:?}), so two readings of the \
                  face disagree and its carrier is not compared with its neighbour's. A face \
                  whose sense and loops disagree (its material on the side its sense does not \
-                 say) is one such body; on a body the gate passes, this is a kernel defect"
+                 say) is one such body, which the at-rest gate refuses"
             ),
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {
                 OutlineVerdict::SeveralPositive { loops } => write!(
