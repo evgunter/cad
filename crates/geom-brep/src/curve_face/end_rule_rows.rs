@@ -186,7 +186,7 @@ fn an_end_the_object_stands_off_owns_no_root_in_its_chords_gap() {
     let c = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
     let span = Span::new(&c, (0.0, 1.0));
     let plane = (Point3::new((k() + 0.5) * eps(), 0.0, 0.0), Vec3::unit_x());
-    let on = |run| on_or_off(run_on_plane(plane, &c, Run::from_root(run), band()));
+    let on = |run| on_or_off(run_on_plane(plane, &c, run, band()));
     let placed = place(&span, &[(k() - 0.5) * eps()], &[], &on, band());
     assert!(placed.meetings.is_empty(), "{:?}", placed.meetings);
     assert!(
@@ -225,7 +225,7 @@ fn the_roots_at_one_end_are_one_meeting_by_the_run() {
             Vec3::unit_y(),
         ),
     };
-    let on = |run| super::carrier_distance::run_reading(&plane, &c, Run::from_root(run), band());
+    let on = |run| super::carrier_distance::run_reading(&plane, &c, run, band());
     for roots in [
         [0.5 * k() * eps(), far],
         [0.5 * eps(), far],
@@ -259,7 +259,7 @@ fn a_root_on_a_span_on_the_surface_from_end_to_end_is_no_ends() {
     );
     let span = Span::new(&c, (0.0, 20.0 * k() * eps()));
     let plane = plane_z();
-    let on = |run| super::carrier_distance::run_reading(&plane, &c, Run::from_root(run), band());
+    let on = |run| super::carrier_distance::run_reading(&plane, &c, run, band());
     let root = 10.0 * k() * eps();
     let placed = place(&span, &[root], &[], &on, band());
     assert!(
@@ -407,9 +407,9 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
             ),
         ] {
             let c = chord(lift);
-            for run in [(-h, h), (h, -h)] {
+            for run in [Run { root: -h, end: h }, Run { root: h, end: -h }] {
                 assert_eq!(
-                    run_on(&surface, &c, Run::from_root(run), band()),
+                    run_on(&surface, &c, run, band()),
                     want,
                     "{label}: {label2}, the run {run:?}"
                 );
@@ -437,7 +437,10 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
         !run_on(
             &plane_z(),
             &hoop,
-            Run::from_root((low - h, low + h)),
+            Run {
+                root: low - h,
+                end: low + h
+            },
             band()
         ),
         "a hoop touching the plane, the run's ends 5ε up"
@@ -446,7 +449,10 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
         run_on(
             &plane_z(),
             &hoop,
-            Run::from_root((low - half(0.5), low + half(0.5))),
+            Run {
+                root: low - half(0.5),
+                end: low + half(0.5)
+            },
             band()
         ),
         "a hoop touching the plane, the run's ends 0.5ε up"
@@ -455,7 +461,12 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
         frame: frame(),
         half_angle: geom::HalfAngle::fixture(0.5),
     };
-    assert!(!run_on(&cone, &chord(0.0), Run::from_root((-z, z)), band()));
+    assert!(!run_on(
+        &cone,
+        &chord(0.0),
+        Run { root: -z, end: z },
+        band()
+    ));
 }
 
 /// **Where only the 1-Lipschitz bound reads, it reads the whole reach**:
@@ -476,13 +487,19 @@ fn a_run_near_a_medial_axis_is_read_by_its_whole_reach() {
     assert!(run_on(
         &small,
         &c,
-        Run::from_root((-0.4 * eps(), 0.4 * eps())),
+        Run {
+            root: -0.4 * eps(),
+            end: 0.4 * eps()
+        },
         band()
     ));
     assert!(!run_on(
         &small,
         &c,
-        Run::from_root((-1.5 * eps(), 1.5 * eps())),
+        Run {
+            root: -1.5 * eps(),
+            end: 1.5 * eps()
+        },
         band()
     ));
 }
@@ -582,7 +599,10 @@ fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
         super::carrier_distance::run_reading(
             &surface,
             &carrier,
-            Run::from_root((root, point(0.0))),
+            Run {
+                root: root,
+                end: point(0.0)
+            },
             band()
         ) != super::carrier_distance::RunReading::On,
         "the run's pieces read from the root's enclosure do not certify it: run {run:?}"
@@ -590,13 +610,13 @@ fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
 }
 
 /// **A run whose end is decided off the surface is read at that end, and
-/// its root's own height is not asked**, over a box of real width and
-/// on the rim and on the rim run the other way. The rim of a pin turned an eighth of
-/// a turn about x, its radius `0.5 ± 1e-4`, against a plane it crosses
-/// twice, at `Interval`: each root is a root of that plane, but its
-/// carrier's point, evaluated at an enclosure about `1e-4` rad wide, stands
-/// in the band of nothing; each span's ends stand `0.1` m or more off the
-/// plane. Every span finds its roots and logs no undecided reading. Red
+/// its root's own height is not asked**, over a box of real width, on a
+/// rim run either way. The rim is a pin's, turned an eighth of a turn
+/// about x, its radius `0.5 ± 1e-4`, against a plane it crosses twice, at
+/// `Interval`. Each root is a root of that plane, but its enclosure is
+/// about `1e-4` rad wide, and the height of the carrier's point there is
+/// decided neither within the band nor past it. Each span's ends stand
+/// `0.1` m or more off the plane. Every span finds its roots and logs no undecided reading. Red
 /// with the two ends read on the open frame as the parameter runs: a
 /// root's height escalates there though no answer rests on it.
 #[test]
@@ -660,10 +680,9 @@ fn a_run_with_an_end_off_the_surface_asks_nothing_of_its_root_over_a_box() {
 }
 
 /// **An end the band leaves open is still the reading's**: the run's end
-/// `3ε` off a plane, in the band's gap, and its root on it. Neither end is
-/// decided off, so the question whether one is escalates, once, on the
-/// end's margin, whichever way the run is told. Red where an undecided end
-/// is passed over in silence.
+/// `3ε` off a plane, in the band's gap, and its root on it. Neither is
+/// decided off, so the question whether one is escalates. Red where an
+/// undecided end is passed over in silence.
 #[test]
 fn a_runs_end_in_the_gap_escalates_once() {
     use geom_core::k_stats;
@@ -672,7 +691,10 @@ fn a_runs_end_in_the_gap_escalates_once() {
         Point3::origin(),
         UnitVec3::squared(Vec3::new((1.0f64 - slope * slope).sqrt(), 0.0, slope)),
     );
-    let run = Run::from_root((0.0, 3.0 * eps() / slope));
+    let run = Run {
+        root: 0.0,
+        end: 3.0 * eps() / slope,
+    };
     let (_, record) =
         k_stats::detached(|| super::carrier_distance::run_reading(&plane_z(), &line, run, band()));
     let undecided: Vec<_> = record
@@ -682,4 +704,30 @@ fn a_runs_end_in_the_gap_escalates_once() {
         .map(|e| e.predicate())
         .collect();
     assert_eq!(undecided, ["curve_face_end_run_off"]);
+}
+
+/// **Two open ends are one question**: a line `3ε` off a plane from end to
+/// end, whichever end is called the root, escalates once. Red with an
+/// escalation an end.
+#[test]
+fn two_open_ends_escalate_once() {
+    use geom_core::k_stats;
+    let line = Curve3::line(
+        Point3::new(0.0, 0.0, 3.0 * eps()),
+        UnitVec3::squared(Vec3::unit_x()),
+    );
+    for (root, end) in [(0.0, 1.0), (1.0, 0.0)] {
+        let run = Run { root, end };
+        let (read, record) = k_stats::detached(|| {
+            super::carrier_distance::run_reading(&plane_z(), &line, run, band())
+        });
+        assert_eq!(read, super::carrier_distance::RunReading::Off);
+        let open: Vec<_> = record
+            .recorded()
+            .escalations
+            .iter()
+            .map(|e| e.predicate())
+            .collect();
+        assert_eq!(open, ["curve_face_end_run_off"], "root {root}");
+    }
 }

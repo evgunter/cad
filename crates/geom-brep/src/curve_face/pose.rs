@@ -359,7 +359,7 @@ pub fn pose<T: ScalarLanes>(
 /// the carrier over these parameters is everywhere decided on it, a point
 /// of it decided off it, or neither
 /// ([`super::carrier_distance::run_reading`]).
-pub(super) type OnRun<'a, T> = &'a dyn Fn((T, T)) -> super::carrier_distance::RunReading;
+pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::RunReading;
 
 // ------------------------------------------------------------- the cull
 
@@ -940,9 +940,8 @@ fn plane<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    let on: OnRun<'_, T> = &|run| {
-        super::carrier_distance::run_reading(surface, span.carrier(), Run::from_root(run), band)
-    };
+    let on: OnRun<'_, T> =
+        &|run| super::carrier_distance::run_reading(surface, span.carrier(), run, band);
     let geom::Surface::Plane { frame, .. } = *surface else {
         return Err(
             PoseRefusal::Fault("the plane arm was handed a surface that is not a plane").into(),
@@ -1341,9 +1340,8 @@ fn line<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    let on: OnRun<'_, T> = &|run| {
-        super::carrier_distance::run_reading(surface, span.carrier(), Run::from_root(run), band)
-    };
+    let on: OnRun<'_, T> =
+        &|run| super::carrier_distance::run_reading(surface, span.carrier(), run, band);
     let &geom::Curve3::Line(line) = span.carrier() else {
         return Err(
             PoseRefusal::Fault("the line arm was handed a carrier that is not a line").into(),
@@ -1971,9 +1969,8 @@ fn conic_quadric<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    let on: OnRun<'_, T> = &|run| {
-        super::carrier_distance::run_reading(surface, span.carrier(), Run::from_root(run), band)
-    };
+    let on: OnRun<'_, T> =
+        &|run| super::carrier_distance::run_reading(surface, span.carrier(), run, band);
     use super::conic_quadric as door;
     let carrier = span.carrier();
     let conic = carrier.conic().ok_or(PoseRefusal::Fault(door::DESYNC))?;

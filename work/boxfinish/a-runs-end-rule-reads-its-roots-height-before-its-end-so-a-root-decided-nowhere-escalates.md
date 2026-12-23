@@ -96,8 +96,13 @@ decided off the surface as one question (`curve_face_end_run_off`,
 through the reader door), the end before the root, and the caller says
 which is which (`carrier_distance::Run`). Where one end answers, nothing
 the other read is on the record; where neither does, the question
-escalates once. No answer changes: a run was off where either end was
-decided off, and is.
+escalates once. At a point scalar no answer changes: a run was off where
+either end was decided off, and is. Over a box one kind does. The ends
+are read as they are held, where before they were ordered first, by their
+least and greatest; where one end's enclosure holds the other's, those
+are neither end. There about 3 runs in 30,000 random ones, all refused
+before, read as not joined, each with its escalation on the record, so no
+leaf certifies on one.
 
 On a merge with the deletion, `tube_arc` (`#v3`, `#all4`) and
 `hollow_tube_elbow` (`#all5`, `#v0`, `#v3`, `#v4`) certify in one leaf at

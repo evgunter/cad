@@ -169,14 +169,8 @@ pub struct Run<T> {
 }
 
 impl<T: Real> Run<T> {
-    /// The end rule's run, `(root, end)` as
-    /// [`crate::curve_pair::Span::place_root`] hands it.
-    pub fn from_root((root, end): (T, T)) -> Self {
-        Self { root, end }
-    }
-
     /// The run's parameters, ascending.
-    fn ascending(self) -> (T, T) {
+    pub(super) fn ascending(self) -> (T, T) {
         super::ascending((self.root, self.end))
     }
 }
@@ -194,8 +188,9 @@ const RUN_BUDGET: usize = 64;
 /// band's zero ([`RunReading::Uncertified`] with no diagnosis).
 pub(super) const END_RUN_BUDGET: &str = "curve_face_end_run_budget";
 
-/// **Whether every point of `carrier` over `run` is decided on `surface`**: within the band's zero of it
-/// ([`run_within`], by the surface's [`distance`] and [`reach`]). `false`
+/// **Whether every point of `carrier` over `run` is decided on
+/// `surface`**: within the band's zero of it ([`run_within`], by the
+/// surface's [`distance`] and [`reach`]). `false`
 /// on a surface with no distance here (a cone, a spline), and wherever
 /// [`run_reading`] is not [`RunReading::On`].
 pub fn run_on<T: Decide>(
@@ -429,7 +424,8 @@ pub fn departure_from_curve<T: crate::ScalarLanes>(
     departure(span, from, &surface, band)
 }
 
-/// **Whether every point of `carrier` over `run` is decided on the curve `other`** (a line or a circle):
+/// **Whether every point of `carrier` over `run` is decided on the curve
+/// `other`** (a line or a circle):
 /// the end rule's run for two curves (`curve_pair::meet`).
 ///
 /// A point's distance from a curve has no bounded second derivative at
@@ -524,18 +520,22 @@ pub fn run_within<T: Decide>(
 /// ([`geom_core::k_stats::read_in_turn`], `curve_face_end_run_off`):
 /// - an end decided off the surface makes the run [`RunReading::Off`],
 ///   whatever the other reads, and nothing the other read is recorded.
-///   The end is asked first because it answers far oftener: a root
-///   stands on the object, so its own reading never makes the run off
-///   where the end's does not, and over a box it is the wide one: its
-///   carrier's point, evaluated at the root's enclosure, against the
-///   surface it was solved on;
+///   The order moves no answer, only the cost: either end off makes the
+///   run off, and where neither is, both were read. The end is asked
+///   first because it answers far oftener, and because over a box the
+///   root is the dear one to read: its carrier's point, evaluated at the
+///   root's enclosure, against the surface it was solved on. The ends are
+///   the two parameters as they are held, never their least and greatest,
+///   which over a box are neither end where one enclosure holds the
+///   other;
 /// - with both ends decided within the zero, the run is read three ways
 ///   on its pieces, as below: an uncertified run is
 ///   [`RunReading::Uncertified`], and the end rule refuses on it;
 /// - with an end in the band's gap, the run is read on its pieces too,
 ///   and an uncertified run there reads as not joined
-///   ([`RunReading::Off`]): what such an end is owed is the open half of
-///   the issue named at that arm, which this reading leaves open.
+///   ([`RunReading::Off`]), its escalation left on the record, so a leaf
+///   that read it does not certify: what such an end is owed is the open
+///   half of the issue named at that arm, which this reading leaves open.
 ///
 /// On the pieces:
 /// - a run a piece's middle of which is decided off is [`RunReading::Off`];
@@ -769,6 +769,8 @@ pub fn departure<T: crate::ScalarLanes>(
             _ => return Err(DepartureRefusal::Cross(why)),
         }
     }
+    // Whether a meeting, or a window past it, holds the stretch's start.
+    let met = held.iter().any(|&(_, _, own)| own) || refused.is_some();
     let next = held
         .iter()
         .filter(|(_, _, own)| !*own)
@@ -810,9 +812,18 @@ pub fn departure<T: crate::ScalarLanes>(
         && run_on(
             &on,
             &carrier,
-            Run {
-                root: start,
-                end: stop,
+            // The stretch's end a meeting holds is the root; the other is
+            // the end asked about.
+            if met || next.is_none() {
+                Run {
+                    root: start,
+                    end: stop,
+                }
+            } else {
+                Run {
+                    root: stop,
+                    end: start,
+                }
             },
             band,
         )

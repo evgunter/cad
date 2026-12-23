@@ -183,16 +183,9 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
         // every root: by the span's end rule, its run read on the surface.
         // A run that joins it to an end is carried as one, so the trim's
         // guard below reads it like any other.
-        use geom_brep::curve_face::carrier_distance::Run;
         use geom_brep::curve_pair::RootPlace;
-        let on = |_, run| {
-            geom_brep::curve_face::carrier_distance::run_on(
-                surface,
-                carrier,
-                Run::from_root(run),
-                band,
-            )
-        };
+        let on =
+            |_, run| geom_brep::curve_face::carrier_distance::run_on(surface, carrier, run, band);
         let (t0, t1) = span.params();
         let on_span: Vec<_> = match span.place_root(apex.at, on, band) {
             Ok(RootPlace::Inside) => vec![OnSpan::Inside],

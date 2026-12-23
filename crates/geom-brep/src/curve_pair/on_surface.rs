@@ -1385,14 +1385,16 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         co_surface(&span, &plane, band)
     }
 
-    /// **The edge's own section of its plane** ([`Section`]): a circle's
-    /// own of the plane's curves, a spiric's oval on its side of the
-    /// axis's projection; the whole section for any other edge.
+    /// **The edge's own section of its plane, from its carrier alone**
+    /// ([`Section`]): a circle's own of the plane's curves, a spiric's oval
+    /// on its side of the axis's projection; the whole section for any
+    /// other edge. [`Self::section_on`] is the reading, with the chart a
+    /// ring's meridian is told by.
     #[expect(
         clippy::disallowed_methods,
         reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
     )]
-    pub fn section(&self) -> Section<T> {
+    fn section(&self) -> Section<T> {
         match *self.carrier {
             Curve3::Circle(c) => Section::Circle {
                 centre: c.frame().origin(),
@@ -2127,6 +2129,95 @@ mod tests {
             !class(&spindle, &built(&spindle, None)),
             "a spindle's meridian"
         );
+    }
+
+    fn any_unit(rng: &mut test_utils::fuzz::Rng) -> Vec3<f64> {
+        loop {
+            let v = Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            );
+            if v.norm() > 0.2 && v.norm() < 1.0 {
+                return v.normalize();
+            }
+        }
+    }
+
+    /// A ring: fat, thin, near-horn or plain, its frame turned and its
+    /// centre up to `1e3` from the origin.
+    fn any_ring(
+        rng: &mut test_utils::fuzz::Rng,
+        band: Band,
+    ) -> (geom::Surface<f64>, Frame<f64>, f64, f64) {
+        let major = rng.log_uniform((4e3 * band.escalate()).max(1e-3), 1e3);
+        let gap = match rng.below(3) {
+            0 => rng.log_uniform(1.01 * band.escalate(), 1e3 * band.escalate()),
+            1 => major * rng.range(0.02, 0.98),
+            _ => major - rng.log_uniform(2.0 * band.escalate(), 0.02 * major),
+        };
+        let minor = major - gap;
+        let axis = any_unit(rng);
+        let seam = axis.cross(any_unit(rng)).normalize();
+        let far = [0.0, 1.0, 1e3][rng.below(3)];
+        let origin = Point3::origin() + any_unit(rng) * far;
+        let frame = Frame::new(origin, axis, seam);
+        (
+            geom::Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+            },
+            frame,
+            major,
+            minor,
+        )
+    }
+
+    /// **The lean tells a meridian from a Villarceau circle on every ring**,
+    /// a thin and a near-horn one included, whichever way the circle runs:
+    /// its axis leans with the ring's or against it. Red with the lean read
+    /// with its sign.
+    #[test]
+    fn the_lean_tells_a_meridian_from_a_villarceau_circle() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let mut keys = slotmap::SlotMap::<SurfaceKey, ()>::with_key();
+        let key = keys.insert(());
+        let mut rng = test_utils::fuzz::start("on_surface_lean");
+        for i in 0..test_utils::fuzz::scaled(4000) {
+            let (surface, frame, major, minor) = any_ring(&mut rng, band);
+            let charted = Charted::record(key, &surface);
+            let chart = SurfaceCurve::meridian(&charted, Point2::new(0.0, 0.0), true)
+                .unwrap()
+                .chart;
+            let (n, a) = (frame.axis(), frame.radial(rng.range(-PI, PI)));
+            let b = n.cross(a);
+            let sin = minor / major;
+            // Run either way: its axis leans with the ring's or against it.
+            let way = if rng.below(2) == 0 { 1.0 } else { -1.0 };
+            let cos = ((major - minor) * (major + minor)).sqrt() / major;
+            let circle = Curve3::Circle(geom::Circle::new(
+                Frame::new(frame.origin() + a * minor, (n * cos - b * sin) * way, a),
+                geom_core::Size::fixture(major),
+            ));
+            let what = format!(
+                "{} #{i}: R {major:e} r {minor:e}",
+                test_utils::fuzz::replay()
+            );
+            for t in [0.3, 1.9, 4.0] {
+                let off = crate::curve_face::carrier_distance::distance(&surface, circle.eval(t))
+                    .unwrap()
+                    .0;
+                assert!(
+                    off.abs() < 1e-9 * major.max(1.0),
+                    "{what}: a Villarceau circle, {off:e}"
+                );
+            }
+            let section = OnSurface::edge(key, &circle, (-PI, PI)).section_on(&chart, ROW, band);
+            assert!(
+                matches!(section, Ok(Section::Circle { .. })),
+                "{what}: {section:?}"
+            );
+        }
     }
 
     /// The largest distance of a sample of `curve` from `surface`, read
