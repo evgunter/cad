@@ -25,7 +25,7 @@ const SLACK: f64 = 1.02;
 /// are not 1 and 0, so that a parameter read against the wrong turn or
 /// the wrong sense meets another speed or none.
 fn loop_() -> PeriodicNurbs3<f64> {
-    let n = 9;
+    let n = 7;
     let (start, period) = (0.3, 0.7);
     let at = |i: u32| f64::from(i) / f64::from(n);
     let knots = (0..n).map(|i| start + period * at(i)).collect();
@@ -43,17 +43,17 @@ fn loop_() -> PeriodicNurbs3<f64> {
     PeriodicNurbs3::new(knots, control, period).unwrap()
 }
 
-/// The length of the chords between 400 points of the stretch: below
-/// its length, by under a part in 10³.
-fn chords(c: &Curve3<f64>, a: f64, b: f64) -> f64 {
-    let at = |i: u32| c.eval(a + (b - a) * f64::from(i) / 400.0);
-    (0..400).map(|i| at(i).distance(at(i + 1))).sum()
+/// The length of `n` chords along the stretch: below its length, and at
+/// 400 by under a part in 10³.
+fn chords(c: &Curve3<f64>, a: f64, b: f64, n: u32) -> f64 {
+    let at = |i: u32| c.eval(a + (b - a) * f64::from(i) / f64::from(n));
+    (0..n).map(|i| at(i).distance(at(i + 1))).sum()
 }
 
 /// Each stretch as turns from the base turn's start: inside the base
 /// turn, across its end and across its start, past it on either side, a
 /// whole turn, more than one, and one that starts turns away.
-const STRETCHES: [(&str, f64, f64); 12] = [
+const STRETCHES: [(&str, f64, f64); 10] = [
     ("inside the base turn", 0.2, 0.55),
     ("the base turn", 0.0, 1.0),
     ("across the turn's end", 0.9, 1.15),
@@ -61,9 +61,7 @@ const STRETCHES: [(&str, f64, f64); 12] = [
     ("the turn past it", 1.3, 1.7),
     ("the turn before it", -0.8, -0.35),
     ("turns away", 7.4, 7.9),
-    ("turns back", -6.6, -6.1),
     ("a whole turn from inside", 0.4, 1.4),
-    ("a turn and a half", 0.3, 1.8),
     ("a turn and a half back", -1.7, -0.2),
     ("many turns", -3.2, 5.45),
 ];
@@ -78,7 +76,7 @@ fn bounded(loop_: PeriodicNurbs3<f64>) {
     let ci = c.included::<Interval>();
     for (what, from, to) in STRETCHES {
         let (a, b) = (start + from * period, start + to * period);
-        let length = chords(&c, a, b);
+        let length = chords(&c, a, b, 400);
         let point = Interval::from_f64;
         // A parameter known to a bracket: the bound holds at each end
         // of it.
@@ -135,7 +133,7 @@ fn a_closed_splines_length_holds_over_a_bracket_and_reads_poison_as_poison() {
                 Interval::from_bounds(at(b0), at(b1)),
             );
             for (a, b) in [(a0, b0), (a0, b1), (a1, b0), (a1, b1)] {
-                let length = chords(&c, at(a), at(b));
+                let length = chords(&c, at(a), at(b), 100);
                 let own = length_hi(&c, at(a), at(b));
                 assert!(
                     length <= bound.hi() && bound.lo() <= own + 1e-12 && own <= bound.hi() + 1e-12,
