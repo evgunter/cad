@@ -17,8 +17,8 @@
 
 use crate::fixture;
 use editor_core::{
-    CancelToken, CapEnd, DocRef, DocumentId, EvalOptions, Evaluation, Frame, Node, NodeResult,
-    ProfileDoc, RecipeNodeId, evaluate,
+    CancelToken, CapEnd, DocRef, DocumentId, EvalOptions, Evaluation, Frame, Node, ProfileDoc,
+    RecipeNodeId, evaluate,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{insert, len, on_frame, on_pool, square};
@@ -129,9 +129,9 @@ fn recorded(
     k_stats::start_recording();
     let ev = evaluate::<Probe>(doc, None, &CancelToken::new(), &opts, Tol::witness());
     let samples = k_stats::take_samples().iter().map(bits).collect();
-    for (&id, result) in &ev.nodes {
+    for (id, result) in ev.stands() {
         assert!(
-            matches!(result, NodeResult::Ok(_)),
+            matches!(result, Ok(editor_core::Stand::Value(_))),
             "{}: node {} must evaluate for its samples to mean anything",
             doc.id(),
             id.0

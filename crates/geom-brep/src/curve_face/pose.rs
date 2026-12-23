@@ -40,6 +40,7 @@ use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
 };
 
+use super::carrier_distance::Run;
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
 use crate::curve_pair::Span;
@@ -358,7 +359,7 @@ pub fn pose<T: ScalarLanes>(
 /// the carrier over these parameters is everywhere decided on it, a point
 /// of it decided off it, or neither
 /// ([`super::carrier_distance::run_reading`]).
-pub(super) type OnRun<'a, T> = &'a dyn Fn((T, T)) -> super::carrier_distance::RunReading;
+pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::RunReading;
 
 // ------------------------------------------------------------- the cull
 

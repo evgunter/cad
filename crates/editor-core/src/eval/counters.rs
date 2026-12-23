@@ -30,7 +30,7 @@ pub(crate) fn judgements(n: usize) {
     let _ = n;
 }
 
-/// One run of [`crate::evaluate`] or [`crate::evaluate_reads`].
+/// One run of [`crate::evaluate`] or [`crate::eval::evaluate_reads`].
 pub(crate) fn evaluation() {
     #[cfg(debug_assertions)]
     EVALUATIONS.with(|n| n.set(n.get().saturating_add(1)));
@@ -52,7 +52,7 @@ pub struct EvalCounters {
     /// pair certified apart is not judged.
     pub judgements: u64,
     /// Runs of [`crate::evaluate`], each over a whole document, and of
-    /// [`crate::evaluate_reads`], each over what its readers read.
+    /// [`crate::eval::evaluate_reads`], each over what its readers read.
     pub evaluations: u64,
     /// Nodes evaluated rather than taken from a memo, in every
     /// evaluation this thread ran: one of its own, the `f64` rebuild

@@ -8,8 +8,8 @@ use crate::blocks::{block, block_on, failure, run};
 use crate::corpus::body_of;
 use crate::fixture::{self, flush_pairs, fname, insert, member_face, step, table};
 use editor_core::{
-    BooleanValue, DocEdit, EntityKind, Entry, Evaluation, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    StableName, ValuePayload, VarId,
+    BooleanValue, DocEdit, EntityKind, Evaluation, Node, ProfileDoc, RecipeNodeId, RoleSeg,
+    StableName, ValuePayload, VarId, names::Entry,
 };
 use geom_core::Tol;
 
@@ -191,13 +191,13 @@ fn shared_corner(ev: &Evaluation<f64>, union: RecipeNodeId) -> Vec<StableName> {
                 return None;
             };
             let held = match at.key {
-                editor_core::EntityKey::Edge(k) => {
+                editor_core::names::EntityKey::Edge(k) => {
                     let edge = body.get_edge(k)?;
                     let p = body.half_edge_start_point(edge.he_plus)?.to_array();
                     let q = body.half_edge_start_point(edge.he_minus)?.to_array();
                     on_corner(p) && on_corner(q)
                 }
-                editor_core::EntityKey::Vertex(k) => {
+                editor_core::names::EntityKey::Vertex(k) => {
                     let vertex = body.get_vertex(k)?;
                     on_corner(body.get_point(vertex.point)?.to_array())
                 }
