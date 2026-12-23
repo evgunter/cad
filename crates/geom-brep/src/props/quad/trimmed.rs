@@ -2469,7 +2469,7 @@ fn chord_polygon_area<'g>(
                 let mean = widen(g_at(vm), 0.5 * hu * cell_gu + 0.5 * hv * cell_gv)
                     .clamped_to(lo_or_refuse(cell_g), certified_hi(cell_g));
                 col = col + (pt(c1) - pt(c0)) * mean;
-                u_pads += 0.5 * hu * cell_gu * hv * hu;
+                u_pads += 0.5 * hu.powi(2) * cell_gu * hv;
             }
             if top < v0 {
                 col = -col;
@@ -2766,8 +2766,7 @@ fn trimmed_rounds<T: Decide>(
     };
     let area_rule = AreaRule {
         chart: &chart,
-        kv_u,
-        kv_v,
+        net,
         sup_g: sup_g.mag(),
         col_g,
         v_reach,
@@ -2987,13 +2986,12 @@ impl Polygon {
     }
 }
 
-/// **What the area rule reads a polygon with**: the chart, its knots, the
+/// **What the area rule reads a polygon with**: the chart and its net, the
 /// pads' levers that do not move with the polygon, and the weight of one
 /// area cell ([`w_trimmed_area`]).
 struct AreaRule<'a> {
     chart: &'a Chart,
-    kv_u: &'a KnotVector,
-    kv_v: &'a KnotVector,
+    net: &'a PatchNet<'a>,
     sup_g: f64,
     col_g: f64,
     v_reach: f64,
@@ -3026,8 +3024,8 @@ impl AreaRule<'_> {
                             area_cell(su, sv, suu, suv, svv, Collapse::Over(u), Collapse::Over(v))
                         },
                         &|u| Box::new(move |v| area_at(su, sv, Collapse::At(u), Collapse::At(v))),
-                        self.kv_u,
-                        self.kv_v,
+                        self.net.knots_u(),
+                        self.net.knots_v(),
                         &poly.cells,
                         scale,
                     )
@@ -3035,8 +3033,8 @@ impl AreaRule<'_> {
                 Chart::Rational(q) => chord_polygon_area(
                     &|u, v| q.blocks.area_over(u, v),
                     &|u| Box::new(q.area_column(u)),
-                    self.kv_u,
-                    self.kv_v,
+                    self.net.knots_u(),
+                    self.net.knots_v(),
                     &poly.cells,
                     scale,
                 ),
