@@ -123,7 +123,7 @@ gate() {
   : > "$raised"
   if [ "$based" = true ]; then
     gate_base_census_compare "$now" "$raised" crates
-    base_note="no file's logged count above the base $GATE_BASE's"
+    base_note="no file's logged count above $GATE_BASE_READ"
   fi
   if [ -s "$raised" ]; then
     cat "$raised"
@@ -281,6 +281,10 @@ plant_logged_unmarked() {
   printf 'pub fn reader(b: Band) -> bool {\n    decide("n", m, b).is_ok()\n}\n' > "$1/crates/planted/src/lib.rs"
 }
 
+append_logged() {
+  printf 'pub fn reader(b: Band) -> bool {\n    decide("n", m, b).is_ok()\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+
 plant_detached_unreasoned() {
   mkdir -p "$1/crates/planted/src"
   printf 'pub fn quiet() -> u8 {\n    let (v, _) = k_stats::detached(|| 1);\n    v\n}\n' > "$1/crates/planted/src/lib.rs"
@@ -350,6 +354,8 @@ gate_selftest() {
   gate_selftest_passes "a logged catch, marked" plant_logged_marked
   gate_selftest_passes "a logged catch, unmarked (a debt held by the base's count)" plant_logged_unmarked
   gate_selftest_passes "a cast inside a #[cfg(test)] module" plant_in_a_test_module
+  gate_selftest_main_merge append_logged "more often than at the merge base" \
+    "RAISED logged crates/clean/src/lib.rs: 0 -> 1" "RAISED logged crates/clean/src/lib.rs: 1 -> 2"
   scanner_counts 'decide("n", m, b).is_ok()'
   scanner_counts 'decide("n", m, b) == Ok(Sign::Positive)'
   scanner_counts 'if let Err(_) = decide("n", m, b) { return 1; }'

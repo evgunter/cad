@@ -182,6 +182,13 @@ unrepresentable, or a narrower rule whose every hit is a decision.
   conventional part is derived from the code it restates. Only the real
   exceptions are written down, each at its site with its reason.
 
+How the base is read today (`lib.sh`'s `gate_ratchet`, for every gate that
+holds a count or a pin against it): a PR to main has one base, main. A PR that
+merges main into another branch has that branch's tip as its base, which lacks
+main's work, so ci.yml's filter also names the main it merges in. A count is
+then a rise only where it is above the base's and above that main's, by the
+amount over the higher.
+
 A source-reading check runs inside the merge gate on every PR that can change
 what it reads. A gate here or a clippy lint does. A test in nextest's slow set
 does not: the slow set runs a test on the PRs that edit its file, and the PR

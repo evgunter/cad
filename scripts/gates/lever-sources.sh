@@ -136,7 +136,7 @@ gate() {
   : > "$raised"
   if [ "$based" = true ]; then
     gate_base_census_compare "$now" "$raised" crates demos benches
-    base_note="none above the base $GATE_BASE's"
+    base_note="none above $GATE_BASE_READ"
   fi
   local failed=0
   if grep -q '^UNREASONED ' <<<"$report"; then
@@ -248,6 +248,8 @@ gate_selftest() {
   gate_selftest_passes "a site gone, with nothing else edited" plant_fallen
   gate_selftest_passes "a file git moved, its base count under the new path" plant_moved
   gate_selftest_case "with no reason" plant_unreasoned_in_base
+  gate_selftest_main_merge plant_reasoned "more unsourced levers than at the merge base" \
+    "RAISED unsourced crates/clean/src/lib.rs: 0 -> 1" "RAISED unsourced crates/clean/src/lib.rs: 1 -> 2"
   gate_selftest_case "is not a commit" plant_repo_without_base
   unset GATE_BASE
   printf '%s selftest OK: passes a clean fixture, a reasoned site with no base, the fixture against itself, a reasoned site at its base count, a site gone with no other edit and a file git moved; fires on a count above the base, a site swapped into another file, an unreasoned site with or without a base, the extent door outside its home or a second time in a pinned item; refuses a base that is not a commit; diagnoses a counter that cannot run\n' "$(gate_name)"

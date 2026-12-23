@@ -75,7 +75,7 @@ gate() {
   : > "$raised"
   if [ "$based" = true ]; then
     gate_base_census_compare "$now" "$raised" crates/topo/src
-    base_note="none above the base $GATE_BASE's"
+    base_note="none above $GATE_BASE_READ"
   fi
   grep '^LINES ' <<<"$report" || true
   local failed=0
@@ -102,7 +102,7 @@ gate() {
   [ "$failed" = 0 ] || exit 1
   if grep -q '^CITED ' "$raised"; then
     grep '^CITED ' "$raised"
-    base_note="no unmarked rise above the base $GATE_BASE's; $(grep -c '^CITED ' "$raised") cited rise(s), listed above"
+    base_note="no unmarked rise above $GATE_BASE_READ; $(grep -c '^CITED ' "$raised") cited rise(s), listed above"
   fi
   gate_ok "the engines' doors named at no more sites than the base ($(sed -n 's/^TOTAL //p' <<<"$report") sites in all); counts: $base_note"
 }
@@ -263,6 +263,8 @@ gate_selftest() {
   gate_selftest_passes "a site moved into a file that names its origin" plant_split_named
   gate_selftest_case --also "RAISED names-boolean crates/topo/src/half.rs: 0 -> 1" "Move the code" plant_split_unnamed
   gate_selftest_case "is not a commit" plant_repo_without_base
+  gate_selftest_main_merge add_site "Move the code" \
+    "RAISED names-boolean crates/topo/src/reader.rs: 1 -> 2" "RAISED names-boolean crates/topo/src/reader.rs: 2 -> 3"
   GATE_BASE='' gate_selftest_passes "a new site with no base to compare (GATE_BASE unset)" add_site
   for p in plant_use_crate_as plant_use_crate_self_as plant_super_self_as plant_extern_self plant_leading_colons \
       plant_rename_item plant_rename_module plant_rename_root plant_rename_in_lib plant_type_alias \

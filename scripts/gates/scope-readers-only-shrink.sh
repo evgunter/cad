@@ -18,7 +18,7 @@
 # base, and refuses any entry the base does not hold: a new reader, a new
 # reason, a new file for one, or a new item.
 #
-# THE BASE, as `gate_base_file` reads it for every pin that only falls:
+# THE BASE, as `gate_base_pins_compare` reads it for every pin that only falls:
 # ci.yml's `lint` job sets GATE_BASE to the change filter's base, and
 # `run-gates.sh` sets it to the merge base with origin/main when a local
 # run leaves it unset. An unscoped CI run has no base by design (a
@@ -55,9 +55,19 @@ for name in sys.argv[2:]:
 READER
 }
 
+# FILE's entries, each a pin of 1 under its record (`gate_base_pins_compare`),
+# less those of the records this change sets.
+NEW_HERE=""
+entry_counts() {
+  local entries name
+  entries=$(record_of "$1") || return 1
+  for name in $NEW_HERE; do entries=$(grep -v "^$name " <<<"$entries" || true); done
+  sed -n '/^ABSENT /d; s/^\([^ ]*\) \(.*\)$/COUNT \1 1 \2/p' <<<"$entries" | sort -u
+}
+
 gate() {
   gate_require_file "$LEDGER" "the reader census and its scope ledger"
-  local head base grown absent name new_here=""
+  local head base absent name raised=$GATE_VIEW_FILE.raised
   if ! head=$(record_of "$LEDGER"); then
     gate_error "the record reader (python3) failed on $LEDGER, so the records were not read: that is not a pass"
     exit 1
@@ -77,20 +87,19 @@ gate() {
   fi
   for name in $RECORDS; do
     if grep -qx "ABSENT $name" <<<"$base"; then
-      new_here="$new_here $name"
-      head=$(grep -v "^$name " <<<"$head" || true)
+      NEW_HERE="$NEW_HERE $name"
     fi
   done
-  grown=$(comm -23 <(sed '/^$/d' <<<"$head" | sort -u) <(grep -v '^ABSENT ' <<<"$base" | sort -u))
-  if [ -n "$grown" ]; then
-    sed 's/^/GREW /' <<<"$grown"
+  gate_base_pins_compare "$LEDGER" entry_counts "$raised"
+  if [ -s "$raised" ]; then
+    sed 's/^RAISED \(.*\): .*$/GREW \1/' "$raised"
     gate_error "a scope-reader record grew against the merge base (above), and each only shrinks: a new scope reader resolves through \`source_scope::read\`, and a new reason, file or item for a keyword that is no scope question is not recorded here either"
     exit 1
   fi
-  if [ -n "$new_here" ]; then
-    gate_ok "the scope-reader records hold no entry new against the base (the base holds no${new_here}: this change sets it)"
+  if [ -n "$NEW_HERE" ]; then
+    gate_ok "the scope-reader records hold no entry above $GATE_BASE_READ (the base holds no${NEW_HERE}: this change sets it)"
   else
-    gate_ok "the scope-reader records hold no entry new against the base"
+    gate_ok "the scope-reader records hold no entry above $GATE_BASE_READ"
   fi
 }
 
@@ -142,6 +151,17 @@ plant_commented_entry() {
     printf 'const NOT_SCOPE_AT_THE_HOMES_ARRIVAL: [&str; 1] = ["Message c.rs::m"];\n'; } > "$1/$LEDGER"
 }
 plant_nothing() { :; }
+# One more entry in the last record.
+add_entry() {
+  local n
+  n=$(grep -c 'new\.rs::' "$1/$LEDGER" || true)
+  sed -i "\$i\\    \"Message new.rs::r$((n + 1))\"," "$1/$LEDGER"
+}
+land_ledger() { record_text "a.rs::one,b.rs::two" "Message c.rs::m" > "$1/$LEDGER"; }
+plant_ledger_from_main() {
+  rm "$1/$LEDGER"
+  gate_plant_main_merge land_ledger "$1"
+}
 
 gate_selftest() {
   export GATE_BASE=refs/gate-base
@@ -155,6 +175,10 @@ gate_selftest() {
   gate_selftest_case --also "GREW HAND_ROLLED_AT_THE_HOMES_ARRIVAL b.rs::other" "only shrinks" plant_renamed
   gate_selftest_case --also "GREW NOT_SCOPE_AT_THE_HOMES_ARRIVAL Message d.rs::new" "only shrinks" plant_reason_grown
   gate_selftest_case --also "GREW NOT_SCOPE_AT_THE_HOMES_ARRIVAL Visibility c.rs::m" "only shrinks" plant_reason_moved
+  gate_selftest_main_merge add_entry "only shrinks" \
+    "GREW NOT_SCOPE_AT_THE_HOMES_ARRIVAL Message new.rs::r1" "GREW NOT_SCOPE_AT_THE_HOMES_ARRIVAL Message new.rs::r2"
+  GATE_BASE=refs/gate-base GATE_CARRIED=refs/gate-main \
+    gate_selftest_passes "a ledger main landed, merged into a branch that lacks it" plant_ledger_from_main
   gate_selftest_passes "records that shrank" plant_shrunk
   gate_selftest_passes "records the base does not hold yet" plant_new_here
   gate_selftest_passes "an entry named only in a comment" plant_commented_entry

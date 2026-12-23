@@ -117,7 +117,7 @@ gate() {
   : > "$raised"
   if [ "$based" = true ]; then
     gate_base_census_compare "$now" "$raised" crates demos benches
-    base_note="none above the base $GATE_BASE's"
+    base_note="none above $GATE_BASE_READ"
   fi
   grep '^SITE ' <<<"$report" || true
   local failed=0
@@ -312,6 +312,8 @@ gate_selftest() {
   gate_selftest_passes "a split file that names its origin" plant_split_named
   gate_selftest_case "more often than at the merge base" plant_split_unnamed
   gate_selftest_case "more often than at the merge base" plant_new_site_naming
+  gate_selftest_main_merge plant_point_site "more often than at the merge base" \
+    "RAISED ExtentBall::point crates/clean/src/lib.rs: 0 -> 1" "RAISED ExtentBall::point crates/clean/src/lib.rs: 1 -> 2"
   gate_selftest_case "is not a commit" plant_repo_without_base
   unset GATE_BASE
   printf '%s selftest OK: passes a clean fixture, a new site with no base, the fixture against itself, a door in a test, a type alias that only holds a Lever, a site gone with no other edit, a file git moved and a split file naming its origin; fires against the base on a point extent, a bare radius, a turbofish split over lines, a qualified path, a caller'"'"'s plane normal, a Measured literal, a curvature arm in the extent home, a fn pointer, one door swapped for another in a file, a raised count, a split half naming no origin and a new site naming an unchanged origin; fires on an alias of a type and of a free fn and an impl outside the home; refuses a base that is not a commit; diagnoses a counter that cannot run\n' "$(gate_name)"

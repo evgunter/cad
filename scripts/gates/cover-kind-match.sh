@@ -131,7 +131,7 @@ gate() {
   : > "$raised"
   if [ "$based" = true ]; then
     gate_base_census_compare "$now" "$raised" crates
-    base_note="none above the base $GATE_BASE's"
+    base_note="none above $GATE_BASE_READ"
   fi
   grep '^LINES ' <<<"$report" || true
   local failed=0
@@ -361,6 +361,8 @@ gate_selftest() {
   gate_selftest_passes "a split file whose halves name it" plant_split_named
   gate_selftest_case "more often than at the merge base" plant_split_unnamed
   gate_selftest_case "is not a commit" plant_repo_without_base
+  gate_selftest_main_merge plant_whole "more often than at the merge base" \
+    "RAISED whole crates/clean/src/lib.rs: 0 -> 1" "RAISED whole crates/clean/src/lib.rs: 1 -> 2"
   GATE_BASE='' gate_selftest_passes "a new site with no base to compare (GATE_BASE unset)" plant_whole
   gate_selftest_test_module_homes "more often than at the merge base" plant_home_breach
   unset GATE_BASE

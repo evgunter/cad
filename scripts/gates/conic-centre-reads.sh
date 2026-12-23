@@ -41,7 +41,7 @@
 # sits over it) is read by `scripts/conic_centre_census.py`, which holds
 # those two doors' uses per file at `conic-centre-datum.counts`. Those
 # pins only fall, and this gate holds that: each is compared with the
-# merge base's (`gate_base_file`), and a pin that rose, or a file the
+# merge base's (`gate_base_pins_compare`), and a pin that rose, or a file the
 # base does not pin, reds. Run the census by hand as its header gives
 # it; with the lint job's arguments it is a replay of clippy's cache.
 #
@@ -144,7 +144,7 @@ gate() {
   gate_ok "the census of a conic's centre reads is wired: the doors and mints, the lint job's one unforced gating clippy and the forced lint on the rest, the census step, and the deny line in every library and binary root; $held"
 }
 
-# The centre doors' pins against the merge base's (`gate_base_file`): a
+# The centre doors' pins against the merge base's (`gate_base_pins_compare`): a
 # pin that rose, or a file the base does not pin, is a caller added to
 # the closed list, and reds. Prints the clause the green line carries.
 centre_pins_against_base() {
@@ -152,22 +152,21 @@ centre_pins_against_base() {
     printf 'the centre doors pins compared with nothing (GATE_BASE unset)'
     return
   fi
-  if ! git cat-file -e "$GATE_BASE:./$CENTRE_PINS" 2>/dev/null; then
+  if ! gate_base_holder "$CENTRE_PINS" > /dev/null; then
     printf 'the centre doors pins are new against the base (this change sets them)'
     return
   fi
-  gate_base_file "$CENTRE_PINS"
-  local raised
-  raised=$(awk 'NR == FNR { if ($0 !~ /^#/ && NF == 2) base[$1] = $2; next }
-    $0 !~ /^#/ && NF == 2 && $2 + 0 > base[$1] + 0 { printf "RAISED %s %d -> %d\n", $1, base[$1], $2 }' \
-    "$GATE_BASE_FILE" "$CENTRE_PINS")
-  if [ -n "$raised" ]; then
-    printf '%s\n' "$raised" >&2
+  local raised=$GATE_VIEW_FILE.raised
+  gate_base_pins_compare "$CENTRE_PINS" centre_pin_counts "$raised"
+  if [ -s "$raised" ]; then
+    cat "$raised" >&2
     gate_error "a pin of the centre doors rose against the merge base (above): their callers are a closed list, a reporter into a centre-form format or a mint of a new entity's datum, and a pin only falls; a decision reads the conic's position, not its centre"
     exit 1
   fi
-  printf 'no pin of the centre doors above the base'
+  printf 'no pin of the centre doors above %s' "$GATE_BASE_READ"
 }
+
+centre_pin_counts() { awk '$0 !~ /^#/ && NF == 2 { print "COUNT centre", $2, $1 }' "$1"; }
 
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
@@ -239,6 +238,11 @@ plant_centre_pin_raised() {
   printf '# pins\ncrates/geom/src/writer.rs 3\n' > "$1/$CENTRE_PINS"
 }
 
+plant_centre_pin_up() {
+  awk '$1 !~ /^#/ { $2++ } { print }' "$1/$CENTRE_PINS" > "$1/$CENTRE_PINS.new"
+  mv "$1/$CENTRE_PINS.new" "$1/$CENTRE_PINS"
+}
+
 plant_centre_caller_added() {
   printf 'crates/geom/src/reader.rs 1\n' >> "$1/$CENTRE_PINS"
 }
@@ -271,8 +275,10 @@ gate_selftest() {
   GATE_BASE="" gate_selftest_passes "no base given (an unscoped run)" plant_nothing
   gate_selftest_passes "a fallen pin of the centre doors" plant_centre_pin_fell
   gate_selftest_passes "pins of the centre doors the base does not hold yet" plant_centre_pins_new
-  gate_selftest_case --also "RAISED crates/geom/src/writer.rs 2 -> 3" "a pin of the centre doors rose" plant_centre_pin_raised
-  gate_selftest_case --also "RAISED crates/geom/src/reader.rs 0 -> 1" "a pin of the centre doors rose" plant_centre_caller_added
+  gate_selftest_case --also "RAISED centre crates/geom/src/writer.rs: 2 -> 3" "a pin of the centre doors rose" plant_centre_pin_raised
+  gate_selftest_case --also "RAISED centre crates/geom/src/reader.rs: 0 -> 1" "a pin of the centre doors rose" plant_centre_caller_added
+  gate_selftest_main_merge plant_centre_pin_up "a pin of the centre doors rose" \
+    "RAISED centre crates/geom/src/writer.rs: 2 -> 3" "RAISED centre crates/geom/src/writer.rs: 3 -> 4"
   gate_selftest_case "$want" plant_flag_dropped
   gate_selftest_case "$want" plant_gating_forced
   gate_selftest_case "$want" plant_census_dropped
