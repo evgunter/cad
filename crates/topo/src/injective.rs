@@ -9221,8 +9221,8 @@ fn beside_line<'a>(
 }
 
 /// **The shared rim of a cylinder's face whose one vertex the other walls
-/// leave** ([`present_closed_line`]), and that vertex: of `walls`, one is on
-/// the shared cell, a parallel closed at its vertex, and every other ends
+/// leave** ([`present_closed_line`]), and that vertex: of `walls`, one is
+/// `shared` by the pair, a parallel closed at its vertex, and every other ends
 /// there and is no closed edge. The loop passes that vertex more than once: a
 /// cut that touches the rim at one point leaves two edges there besides it,
 /// one to each side of the touch.
@@ -9244,7 +9244,7 @@ fn closed_line_at(
     s: &Surface<Interval>,
     b: &Boundary,
     walls: &[usize],
-    near_edges: &[usize],
+    shared: &[usize],
 ) -> Option<(usize, VertexKey)> {
     let Surface::Cylinder { .. } = s else {
         return None;
@@ -9261,7 +9261,7 @@ fn closed_line_at(
     };
     let &e = walls
         .iter()
-        .find(|&&i| near_edges.contains(&i) && b.edges.get(i).is_some_and(round))?;
+        .find(|&&i| shared.contains(&i) && b.edges.get(i).is_some_and(round))?;
     let v = b.edges.get(e)?.ends[0];
     let leaves = |w: usize| {
         b.edges
