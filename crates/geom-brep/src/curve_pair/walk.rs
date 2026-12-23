@@ -514,26 +514,23 @@ fn window<T: Decide>(
     super::polish::two_or_one_sided(two, one).unwrap_or_else(super::polish::undecided)
 }
 
-/// **Whether two curves are proved at an angle at the pair `(s, t)`**: the
-/// sine there past the turn both can make within the band's escalation of
-/// it, on the carriers' curvature there (`curve_pair_meet_angle`). What a
-/// meeting whose reading decided no angle reads its tangent on
-/// (`super::tangent`), at a scalar that carries one.
-pub(super) fn angled<T: Decide>(
+/// **How far past their own turning two curves stand at an angle at the
+/// pair `(s, t)`**: the sine there, less the turn both can make within the
+/// band's escalation of the pair either way, on the carriers' curvature
+/// there. What a meeting whose reading decided no angle selects its tangent
+/// on (`super::tangent`). It is selected on and never decided, so nothing
+/// about a tangent is logged as a question of the body.
+pub(super) fn angle_past_turning<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     (s, t): (T, T),
     band: Band,
-) -> bool {
+) -> T {
     let e = band.escalate_width().at::<T>();
     let (ra, rb) = (Read::of(a), Read::of(b));
-    super::polish::bound(
-        ("curve_pair_meet_angle", None),
-        super::polish::Along::two_sided(ra.curve().ders1(s), rb.curve().ders1(t)),
-        ra.curvature_near(s, e, Arcs::Around) + rb.curvature_near(t, e, Arcs::Around),
-        (e, e),
-    )
-    .is_some()
+    let (da, db) = (ra.curve().ders1(s).1, rb.curve().ders1(t).1);
+    let curvature = ra.curvature_near(s, e, Arcs::Around) + rb.curvature_near(t, e, Arcs::Around);
+    da.normalize().cross(db.normalize()).norm() - T::from_f64(2.0) * curvature * e
 }
 
 /// **A polished parameter at its span's end is that end**: where the

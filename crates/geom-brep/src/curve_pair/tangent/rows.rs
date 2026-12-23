@@ -391,12 +391,12 @@ macro_rules! as_root {
 }
 
 /// **A pair no reading decided at an angle has a tangent only where the
-/// angle is proved**: two lines square enough are read as a crossing, and
+/// angle is past the curves' turning**: two lines square enough are read as a crossing, and
 /// at a touch the tangent is not real, the value standing and nothing
-/// refusing. Red where the proof is not asked, which hands on a finite
+/// refusing. Red where that is not read, which hands on a finite
 /// slope at `Dual<f64>` for a sine that is rounding.
 #[test]
-fn an_unread_pair_has_a_tangent_where_its_angle_is_proved() {
+fn an_unread_pair_has_a_tangent_where_it_stands_at_an_angle() {
     use crate::curve_pair::Root;
     for [a, b] in [
         as_root!(f64, lines, Root::Unread),

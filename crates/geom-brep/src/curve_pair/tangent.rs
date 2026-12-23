@@ -34,8 +34,11 @@
 //! - **A pair that no reading decided at an angle** ([`Root::Unread`]: every
 //!   candidate of the walk, a closed form's root found by reflecting a
 //!   known one, and the two roots about a slanted touch) is read as a
-//!   crossing where the sine there is proved past the turn the curves can
-//!   make within the band (`walk::angled`), and otherwise has no tangent.
+//!   crossing where the sine there is past the turn the curves can make
+//!   within the band (`walk::angle_past_turning`), and has no tangent where
+//!   it is not. Over an enclosure that cannot tell, it is the crossing's,
+//!   whose divisor holds zero wherever the sine may be zero, and the
+//!   tangent is then the whole line.
 //!
 //! **A touch's tangent is the one with the touch held.** Whether it lasts
 //! as the inputs move is not asked: a derivative is of the body the build
@@ -84,11 +87,12 @@ pub(super) fn meeting<T: geom::StoresFoot>(
         ) => {
             let [s, t] = T::carried([s, t], |[s, t]| match root {
                 Root::Contact(n) => contact(a, b, (s, t), n),
-                Root::Unread if !super::walk::angled(a, b, (s, t), band) => {
+                Root::Unread => {
+                    let past = super::walk::angle_past_turning(a, b, (s, t), band);
                     let none = geom_core::poison();
-                    [none, none]
+                    crossing(a, b, (s, t)).map(|x| past.select_le_zero(none, x))
                 }
-                Root::Own | Root::Crossing | Root::Unread => crossing(a, b, (s, t)),
+                Root::Own | Root::Crossing => crossing(a, b, (s, t)),
             });
             (
                 Hit::On {
