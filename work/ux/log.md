@@ -3907,3 +3907,17 @@ is complete.
 row flaked there once at 1e-6 and then passed 6 of 6:
 `undo_and_redo_while_a_placement_change_lands_draw_the_document`, the same
 panic as GREEN's `a-gated-placement-draft-row-flakes-on-an-unsettled-pick-index`.
+
+**04:44Z. Where the six out stand.** Read, nothing to change:
+9873 at f7e4d2b771 (the coincidence door reads its replay only through
+checked reads, and both of its callers take the parts the run read), 9837 at
+0ddc53053c (gate green on 333289a3e6; its lane still owes the new body), and
+9810's two merges at dbb9315d0f (what moves with the copy is offered nothing,
+one rule for the click, the hover and the corners asked for). 9782 was green
+and met 9153 on landing: one function says what an open tool holds, 9782's,
+and it now has to count the boolean tool that waits behind the placement
+editor; its lane does that merge. Order: 9816 before 9783, whose lane has
+rehearsed it. 9783 waits on its reviewer's neighbour cases of
+`group::held_together`. New rows: `a-failure-callout-jumps-as-the-view-moves`
+(P2, with 9837) and `a-mate-implication-row-reds-at-the-1e-12-tolerance`
+(P2, with 9810; red at the nightly's 1e-12 row).
