@@ -6,3 +6,4 @@
 - Byte drawn 2026-12-23T17:23:00Z: **255** → first reviewer = **Fable**.
 - First reviewer: session_018u3gVJsKaigY6BewaTMfwg, dispatched 2026-12-23T17:23:14Z.
 - First review: Fable 5.2 (served `claude-fable-5-2`), 2026-12-23T17:23:14Z to 18:39:38Z (76 min by the harness; its report says 1 h 45 min), tokens 106 / 93,061 / 263,748 / 13,284,114. NOT-MERGEABLE-AS-IS, 1/4/4, rubric 4/3/4. The MAJOR, DEMONSTRATED on a body with a planted row: a cell between the two rows of an edge used twice reads `Outside`. TAKEN, though no door mints such rows. A second review by Opus is owed on the fix pass's head.
+- Fix pass: session_018u3gVGjZhYzzyMWznZJtg1 (Opus), dispatched 2026-12-23T18:45:09Z.
