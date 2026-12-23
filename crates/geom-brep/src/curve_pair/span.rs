@@ -175,6 +175,8 @@ use geom_core::k_stats::{self, decide_reported, straddle};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
+use crate::curve_face::carrier_distance::Run;
+
 /// **Whether [`Span::window_near`]'s walk halves a piece it did not
 /// clear**: its reach chosen past `reach`, the member's ball's radius
 /// and the escalation. A heuristic's choice ([`k_stats::choose`], ledger
@@ -577,7 +579,7 @@ impl<T: Copy> Joins<T> {
 
 /// A run [`Span::place_root`] read: by its end and its copy's turn, its
 /// parameters, and what it read.
-type RunRead<T> = ((SpanEnd, i32), (T, T), RunReading);
+type RunRead<T> = ((SpanEnd, i32), Run<T>, RunReading);
 
 /// The runs [`Span::place_root`] has read, by end and copy turn.
 type RunsRead<T> = Vec<((SpanEnd, i32), Option<EndRun<T>>)>;
@@ -1002,6 +1004,34 @@ impl<'a, T: Decide> Span<'a, T> {
         }
     }
 
+    /// **A parameter of this span where it comes close to `other`**,
+    /// searched from `near`: the closest pair's polish
+    /// ([`super::polish`]), held to the two spans. It is a place to read,
+    /// never a decision: a reader that finds the span's point there on
+    /// `other` holds a point of both, and one that does not has learnt
+    /// nothing.
+    pub fn beside(&self, other: &Span<'_, T>, near: T, band: Band) -> T
+    where
+        T: geom::StoresFoot,
+    {
+        let from = other
+            .foot(
+                self.carrier.eval(near),
+                geom::mid_param(other.t0, other.t1),
+                band,
+            )
+            .seed();
+        let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
+        super::polish::pair_held(
+            |s| self.carrier.ders1(s),
+            |t| other.carrier.ders1(t),
+            (near, from),
+            |_| true,
+            (hold(self), hold(other)),
+        )
+        .0
+    }
+
     /// **Whether a foot inside the span is no place of `q` on it**: a
     /// foot that is not the nearest point (an ellipse's, a spiric's, a
     /// spline's) whose gap is decided past the band
@@ -1169,7 +1199,7 @@ impl<'a, T: Decide> Span<'a, T> {
     pub fn place_root(
         &self,
         t: T,
-        mut read: impl FnMut(SpanEnd, (T, T)) -> RunReading,
+        mut read: impl FnMut(SpanEnd, Run<T>) -> RunReading,
         band: Band,
     ) -> Result<RootPlace<T>, RootUnplaced<T>> {
         // Each run read once, by its end and its copy's turn: the rule
@@ -1185,7 +1215,7 @@ impl<'a, T: Decide> Span<'a, T> {
             },
             band,
         );
-        let uncertain: Vec<(SpanEnd, (T, T), Option<Indeterminate>)> = runs
+        let uncertain: Vec<(SpanEnd, Run<T>, Option<Indeterminate>)> = runs
             .iter()
             .filter_map(|&((end, _), run, reading)| match reading {
                 RunReading::Uncertified(diag) => Some((end, run, diag)),
@@ -1221,7 +1251,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let diag = uncertain.iter().find_map(|&(.., diag)| diag);
         let run = uncertain
             .iter()
-            .map(|&(_, (a, b), _)| (a.min(b), a.max(b)))
+            .map(|&(_, Run { root, end }, _)| (root.min(end), root.max(end)))
             .reduce(|(a0, a1), (b0, b1)| (a0.min(b0), a1.max(b1)))
             .unwrap_or_else(|| unreachable!("an uncertain run was read"));
         match (first, diag) {
@@ -1252,7 +1282,7 @@ impl<'a, T: Decide> Span<'a, T> {
     fn place_root_by(
         &self,
         t: T,
-        mut joined: impl FnMut((SpanEnd, i32), (T, T)) -> bool,
+        mut joined: impl FnMut((SpanEnd, i32), Run<T>) -> bool,
         band: Band,
     ) -> Result<RootPlace<T>, Indeterminate> {
         if !self.ended {
@@ -1386,7 +1416,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 _ => a,
             };
             let to = self.end(end).0;
-            let got = joined((end, k), (at, to)).then(|| EndRun {
+            let got = joined((end, k), Run { root: at, end: to }).then(|| EndRun {
                 at,
                 run: (at.min(to), at.max(to)),
             });

@@ -14,7 +14,7 @@ sides are written out at three sites:
   by PR 3797 for split's refusals);
 - `editor-core`'s `SplitHalf` match in `eval/mod.rs` (the
   `SplitHalf::Above => "above"` arm in a node error's `Display`);
-- `viewer::tree::split_half_label` (`crates/viewer/src/tree.rs`), which
+- `viewer::nodes::split_half_label` (`crates/viewer/src/nodes.rs`), which
   is CHROME/DOORS ground.
 
 The two `SplitHalf` sites could share one `SplitHalf` word in

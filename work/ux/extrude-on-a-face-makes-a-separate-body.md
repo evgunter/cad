@@ -2,11 +2,13 @@
 id: extrude-on-a-face-makes-a-separate-body
 kind: issue
 title: after extruding on a face, the GUI makes a person do by hand what it already knows: re-pick both bodies to join them, and find the result
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 branch: ux/open-on-the-selection
+closed: 2026-12-23
+pr: 9994
 ---
 
 ## Finding
@@ -47,3 +49,16 @@ selection stays on the pin's face, as after the boolean here. Steps in
 `the-pattern-tool-asks-nothing`.
 
 - 2026-12-23 — Re-titled and banded P1 on request in chat. The design question of an extrude that joins by default is withdrawn, per the note at the top.
+- 2026-12-23 — The fourth fix, on focus: driven again on main, a click on
+  `Commit boolean` leaves the keyboard on nothing. The outline on `Pattern
+  tool…` was the hover look of the button under the resting pointer. The
+  keyboard does pass to a button nobody reached for when a button is
+  pressed by Enter, which is `remove-loop-keeps-the-keyboard`.
+
+## Closed (2026-12-23)
+
+PR 9994. An extrude on a face still makes a body of its own. The Boolean
+tool opens holding it and offers the body it stands on, so joining is two
+presses after `Extrude`. The union is selected, and its box is brought into
+the graph strip once the pointer is off it. Every tool that takes picks
+opens on the selection in the same way (`Tools::open_on`).

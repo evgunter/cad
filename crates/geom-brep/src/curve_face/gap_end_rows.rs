@@ -136,8 +136,9 @@ fn refused(pose: &Pose, what: &str, params: (f64, f64), stop: &str) -> CrossRefu
 }
 
 /// Whether a window of `refusal` holds `t`, escalated on a distance from
-/// the surface read in the band's gap (`curve_face_end_run_at`, the end's
-/// own reading or a run's).
+/// the surface read in the band's gap: the end's own reading
+/// (`curve_face_end_run_at`), or the run's question whether an end of it
+/// is off the surface (`curve_face_end_run_off`).
 fn escalated_over(refusal: &CrossRefusal<f64>, t: f64) -> bool {
     refusal.windows.iter().any(|w| {
         w.window.0 <= t
@@ -147,7 +148,10 @@ fn escalated_over(refusal: &CrossRefusal<f64>, t: f64) -> bool {
                 CrossWhy::Method {
                     fault: MeetFault::Escalated(diag),
                     ..
-                } if diag.predicate == Some("curve_face_end_run_at")
+                } if matches!(
+                    diag.predicate,
+                    Some("curve_face_end_run_at" | "curve_face_end_run_off")
+                )
             )
     })
 }

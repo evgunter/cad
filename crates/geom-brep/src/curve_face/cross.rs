@@ -16,7 +16,7 @@
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
-use super::carrier_distance::RunReading;
+use super::carrier_distance::{Run, RunReading};
 use super::pose::{Formed, Pose, PoseRefusal, Touch};
 use super::{Door, Undecided, route};
 use crate::curve_pair::{MeetFault, RootPlace, RootUnplaced, Span, SpanEnd};
@@ -258,7 +258,7 @@ impl<T: Decide> Along<T> {
 // sole-bounds: payload — `metres` reads a searched crossing's reach along its carrier, `arc + zero
 // · lever`, each term at its bracket's upper end, into the f64 a reader moves a band by
 // (`solved::Reach`) and stops; nothing branches on it here. A poisoned term is a NaN, which the
-// storing door refuses (`Unadmitted::Unbounded`) and of which `Reach::bands` makes no band
+// storing door refuses (`Unadmitted::Unbounded`)
 impl<T: geom_core::Bounds> Along<T> {
     /// **The reach in metres**, an upper bound read off the scalar's
     /// bracket for a reader that decides against a band moved by it
@@ -1578,8 +1578,10 @@ fn owed_ends<T: Decide>(
         // across the seam where that is nearer.
         let period = span.carrier().period();
         let joined = |m: &Meeting<T>| {
-            m.place
-                .decide(|at, _| on((period.map_or(at, |p| p.near(at, t)), t)) == RunReading::On)
+            m.place.decide(|at, _| {
+                let root = period.map_or(at, |p| p.near(at, t));
+                on(Run { root, end: t }) == RunReading::On
+            })
         };
         if held || (fault_is_on(fault) && meetings.iter().any(|(m, _)| joined(m))) {
             continue;
@@ -1592,7 +1594,7 @@ fn owed_ends<T: Decide>(
 }
 
 /// A run's reading on the surface, as [`cross`] reads it.
-type RunReader<'a, T> = dyn Fn((T, T)) -> RunReading + 'a;
+type RunReader<'a, T> = dyn Fn(Run<T>) -> RunReading + 'a;
 
 /// Whether an end's fault is [`END_OWED`]'s: the end decided on.
 fn fault_is_on(fault: MeetFault) -> bool {
@@ -1638,7 +1640,7 @@ fn line_patch_method<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     pose: Pose<T>,
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
     use super::line_patch::{PatchRefusal, read};
@@ -2058,7 +2060,7 @@ pub(super) fn place<T: Decide>(
     span: &Span<'_, T>,
     roots: &[T],
     reaches: &[Along<T>],
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Placed<T> {
     place_past(span, (roots, reaches), &[], on, band)
@@ -2089,7 +2091,7 @@ pub(super) fn place_past<T: Decide>(
     span: &Span<'_, T>,
     (roots, reaches): (&[T], &[Along<T>]),
     past: &[PastEnd<T>],
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Placed<T> {
     let carrier = span.carrier();
@@ -2321,7 +2323,7 @@ type EndWindow<T> = (SpanEnd, (T, T));
 pub(super) fn place_by_runs<T: Decide>(
     span: &Span<'_, T>,
     t: T,
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Result<RootPlace<T>, PlaceWhy<T>> {
     span.place_root(t, |_, run| on(run), band)

@@ -17,7 +17,7 @@ fn session(tol: Tol) -> DocSession {
 }
 
 fn door_of(doc: &Doc<pncad::document::ProfileProgram>, node: RecipeNodeId) -> String {
-    match crate::common::tree_picked(doc, node) {
+    match crate::common::graph_picked(doc, node) {
         Ok(mut tool) => {
             let place = tool.take_place(doc);
             format!("{:?} / {place:?}", tool.door())
@@ -37,7 +37,7 @@ fn p1_place_tool_on_a_profile_opens_no_door() {
     let said = door_of(doc, profile);
     eprintln!("P1 profile -> {said}");
     assert!(
-        crate::common::tree_picked(doc, profile).is_err(),
+        crate::common::graph_picked(doc, profile).is_err(),
         "a profile is no body to place, yet the Place tool opened {said}"
     );
 }
@@ -59,7 +59,7 @@ fn p2_place_tool_on_a_whole_split() {
     let doc = session.committed_doc();
     let said = door_of(doc, split);
     eprintln!("P2 split -> {said}");
-    if let Ok(mut tool) = crate::common::tree_picked(doc, split)
+    if let Ok(mut tool) = crate::common::graph_picked(doc, split)
         && let Some(place) = tool.take_place(doc)
     {
         let outcome = session.perform(place);
@@ -91,7 +91,7 @@ fn p3_place_tool_on_a_patterned_body() {
     );
     eprintln!("P3 body -> {}", door_of(doc, body));
     eprintln!("P3 family -> {}", door_of(doc, family));
-    let edit = crate::common::tree_picked(doc, body).ok();
+    let edit = crate::common::graph_picked(doc, body).ok();
     eprintln!(
         "P3 body door == family's Edit: {}",
         edit.as_ref()
