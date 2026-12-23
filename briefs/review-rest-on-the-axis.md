@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR @@PR@@**, `embed/rest-on-the-axis`, at the frozen head `@@HEAD@@`. It is stacked: read `git diff @@BASE@@...@@HEAD@@`. The kernel change is one more floor of a piece's distance to a face's carrier (`piece_of`, `crates/topo/src/clearance/part_distance.rs`): the distance to a surface of revolution read in its meridian half-plane.
+**PR 10102**, `embed/rest-on-the-axis`, at the frozen head `c903b6d59a8d1d78207df8fb7e5edcc81c5d98f2`. It is stacked on PR 10051, which is reviewed apart. This unit is three commits: `git show 0b03bd8f24 175e741916 c903b6d59a`; its parent is `09db40675f`. The kernel change is one more floor of a piece's distance to a face's carrier (`piece_of`, `crates/topo/src/clearance/part_distance.rs`): the distance to a surface of revolution read in its meridian half-plane.
 
 Read the PR body; every tracker row it carries; `part_distance.rs` from its head to the cells' search, `piece_of` and every reader of its floor above all; `carrier_distance` in `crates/geom-brep/src/curve_face/`; `[topology.tiers]` in `docs/DESIGN.md`.
 
@@ -29,7 +29,7 @@ The dispatcher's statement of what the unit asserts: hypotheses about the tree, 
 4. **Every reader of the floor** still means what it says with a greater one: the feet's `within`, a refusal's stated bracket, the stall count, the cut taken.
 5. **It never refuses**: it only fails to clear, and the later readings get their turn.
 6. **One home**: the formula stood in the arcs' reading before, for a cone and a ring torus. Is it written once now, and do the arcs that gained carriers read them right?
-7. **Nothing moves but from undecided to decided**: compare the doors over every body you can, with the parent commit.
+7. **Nothing moves but from undecided to decided**: compare the doors over every body you can, with the parent commit `09db40675f`.
 8. **Cost** on bodies with no edge near an axis.
 9. **The rows can go red.** Re-run the author's mutants by their definitions. Your own: rho read without the axis's straddle; the other sheet's circle; one nappe's line for both; the product with the parameter's range left out; the floor read from above.
 10. **The docs, the tracker rows and the PR body** say what is true on this head.
