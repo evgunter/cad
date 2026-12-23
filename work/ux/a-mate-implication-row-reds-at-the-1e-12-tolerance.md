@@ -2,11 +2,12 @@
 id: a-mate-implication-row-reds-at-the-1e-12-tolerance
 kind: issue
 title: the row over random pairs of mates is red at a tolerance of 1e-12: 1651 of its judgements
-status: open
+status: dispatched
 priority: P2
 cost: E
 refs: [9796, 9810]
 opened: 2026-12-23
+branch: ux/mate-implies-tight
 ---
 
 `rv_random_pairs_are_implied_only_where_every_pose_holds`

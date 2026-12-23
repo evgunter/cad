@@ -2,10 +2,11 @@
 id: a-stand-in-caption-is-drawn-over-a-failure-callout
 kind: issue
 title: a stand-in's caption and a failure callout can lie over one another near the viewport's foot, because neither is placed knowing of the other
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/foot-captions
 ---
 
 ## Finding

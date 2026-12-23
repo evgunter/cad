@@ -2,10 +2,11 @@
 id: the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets
 kind: issue
 title: The narrow phase's axis key drops a duplicate normal only where its brackets are bit-equal, so f64 and the box lane read different axis sets and log different bool_pair_gap runs; both scalar-free keys measured cost 3.5x the reads
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: M
+branch: boxes/axis-key
 ---
 
 
