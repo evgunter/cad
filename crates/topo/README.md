@@ -644,7 +644,7 @@ geometric; mate solving is not here).
 
 How `topo` keeps DESIGN `[topology]`. This is the text DESIGN held
 before the rules and the mechanics were split (2026-10-17), verbatim
-except for its profile, sweep and parameterization paragraphs, which went to those crates' pages, the wired-arm list, which went to `docs/KERNEL-VERBS.md`, and "The embedding question", which came later. Bracketed ids (`[topology]`, `[coincidence]` …) are `docs/DESIGN.md`'s clauses.
+except for its profile, sweep and parameterization paragraphs, which went to those crates' pages, the wired-arm list, which is `boolean::section_table`, and "The embedding question", which came later. Bracketed ids (`[topology]`, `[coincidence]` …) are `docs/DESIGN.md`'s clauses.
 
 - Topology entities (`Solid / Shell / Face / Loop / HalfEdge / Edge /
   Vertex`) live in generational arenas and reference each other by

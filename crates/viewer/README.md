@@ -122,12 +122,26 @@ the toolbar (**Add**, **Combine**, **Reshape**, **Assemble**,
 **Require**) lists everything that can be made, always, and never
 wraps. An entry that cannot apply now is greyed and its hover says
 what it waits for: **Extrude** and **Revolve** wait for a selected
-profile with a loop. The Properties pane is the inspector of the
-focus, top to bottom: the open tool, if one is open (its prompt, its
-picks, Commit and Cancel, or Close for the Place tool, whose changes
-land as they are made); the selected node's name, renamed in place,
-its status and **Delete**; the acts that take it (**Extrude**,
-**Revolve**, **Add to the product**), enabled only while they would
+profile with a loop.
+
+**The Properties pane edits one thing at a time.** A click in the
+picture or the graph has one reader. While a tool is open the tool reads
+it, and the tool is what the pane edits; with no tool open the selection
+is. What the pane edits is one value, derived from the open tool and the
+selection and never stored, and the pane draws by matching on it, so two
+editors have nowhere to be drawn. Today's means: with a tool open the
+pane draws the tool alone (its prompt, its picks, its values, Commit
+where it has one, and its way out), and the form that draws a profile on
+a face is such a tool. The one thing drawn under it is a failure: where
+the selected node failed, its name and its whole failure, with the
+offers that failure carries, because this pane is the only place a
+failure is read in full (GUI-DESIGN G6). Closing a tool leaves the
+selection as it stands, and a commit selects what it made. An editor
+left while it holds an unfinished draft lets the draft go and says so.
+
+With no tool open the pane is the selected node's, top to bottom: its
+name, renamed in place, its status and **Delete**; the acts that take it
+(**Extrude**, **Revolve**, **Add to the product**), enabled only while they would
 produce something and reading the same admission as the menu bar; the
 node's own values; then, folded, **Reads / read by** and **Display**
 (shown, the free-move probe). What edits a node is one value,
@@ -1511,7 +1525,13 @@ in no block), a `Close loop` offer, and the profile editor's verdict
 part of its own block, and a control others can arrive ahead of has a
 line of its own; where a block holds several pointables they change
 together, as one thing (a profile row's fields, a status's pointers,
-the selection's header). While the pointer is on the pane's
+the selection's header). A press that changes what the pane edits is
+not pressed twice (`pane::hold::judge`): a second one within egui's
+click distance of where it landed, and within its double-click time of
+its release, never reaches the pane, so a double click on a tool's
+**Close** is not one on the **Delete** that comes to stand there; nor
+does one within them reach what was behind a menu the first press closed.
+Every other press is taken. While the pointer is on the pane's
 rows, room a block above it gives up is left reserved, and room it
 takes comes from that reserve and then from a scroll, drawn again
 before the frame is shown. The reserve and the scroll are given back
@@ -2503,9 +2523,8 @@ press replaced, and its redo selects what the press made again, unless
 something has been selected since the last undo or redo. The session keeps this with the
 step, in memory (`OpOutcome::selects`). An act a finding offers
 (`SessionOp::AssertQuieting`) is no create gesture and keeps the
-selection, as does Place, which opens the placement editor on the
-placement it made, and "Place <body> here and mate to that copy", whose
-copy is made for the placement being edited. A default is the
+selection, as does "Place <body> here and mate to that copy", whose copy
+is made for the placement being edited. A default is the
 smallest sensible value, worked out from the reads where it can be
 (Ev, 2026-12-10: things should not have defaults unless people are
 likely to keep them): a revolve's axis lies off its profile's extent;
@@ -2844,7 +2863,9 @@ its relations (`pane::properties::drawn_on_ui`), `Draw on…` for every
 profile, a free one included, which has no frame row, beside **Draw
 free** on a profile drawn on a frame (`SessionOp::DrawFree`, one
 `DocEdit::SetDrawnOn` writing it free, its hover saying what moves).
-It has no button
+While the profile's editor holds changes these doors are greyed, since
+each would let go of them, and the hover says what they wait for
+(`offer::waits_for_the_outline`). The tool has no button
 of its own in the palette, and `Tools::open` by kind opens nothing for
 it, because a re-pick with no slot has nothing to aim at. The tool
 holds its pick the way the seated tools hold theirs
@@ -3383,14 +3404,30 @@ frame would freeze. While a value is dragged the answer last given
 stays, and it is judged again where the drag ends.
 
 **One leaving rule**: `Tools` holds the open tool and has one writer of
-it (`Tools::put`), so however the editor closes, a draft whose changes
-land nowhere is let go of there and said on the status line with why
-(`offer::Dropped`, the profile editor's drops said the same way).
-`PlacementEditor::closing_loses` is what counts: a change already taken
-lands with the editor closed, and a mate row nothing was picked for holds
-nothing. The Place tool's button reads **Close**, since its landed
-changes stay, and its hover says what goes while something would; every
-other tool's reads **Cancel**, since nothing it holds has landed.
+it (`Tools::swap`), so however a tool closes (its own button, another tool,
+a failure's offer that leaves it, another document), what it holds that
+is in no document is let go of there and said on the status line with why
+(`offer::Dropped`, the profile editor's drops said the same way). What a
+tool holds has one answer (`Tools::leaving_loses`, an `offer::Lost`): the
+placement editor's changes, by `PlacementEditor::closing_loses` (a change
+already taken lands with the editor closed, and a mate row nothing was
+picked for holds nothing), and every other tool's picks, named with their
+seats, or counted past two. The profile-on-a-face tool keeps the face or
+datum it draws on for its next opening, and loses it only with the
+document. A Boolean tool waiting behind the placement editor
+(`Tools::edit_in_the_way`) is lost by each way out (`tools::Way`) that
+neither brings it back, as closing the editor does, nor leaves it
+waiting, as another placement's editor does. A commit loses nothing
+(`Tools::committed`). The Place tool's
+button reads **Close**, since its landed changes stay; every other
+tool's reads **Cancel**. The hover of each control that leaves an editor
+says beforehand what goes while something would: that button, each entry
+that opens a tool (New plane, axis and frame among them), over the open
+tool's holdings or the profile editor's, a failure's offer of a form or a
+field wherever it is drawn (`Drafts::take_lead`), and Undo where it is
+spent on what an editor holds (`undo_loses`). A refusal's offer that would
+commit the open tool's edit goes once the tool holds something else, since
+it was read off what the tool held (`app::Standing`).
 
 The draft is **mate rows** (`placement::MateRow`), each a kind of
 `placement::MATE_KINDS` (a plane, an axis, a point, a direction, a
