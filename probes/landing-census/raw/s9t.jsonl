@@ -27,3 +27,5 @@
 ["sweep::all germ_sphere_torus_placements::the_spline_edge_placement_under_every_op", "TIMEOUT", 500.1, ""]
 ["sweep::all germ_torus_components::two_donuts_in_general_pose_pass_the_germ_mint", "PASS", 487.4, ""]
 ["sweep::all germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint", "TIMEOUT", 500.1, ""]
+["sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops_turned", "PASS", 895.9, ""]
+["sweep::all germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds", "TIMEOUT", 900.1, ""]

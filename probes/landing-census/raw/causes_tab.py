@@ -73,7 +73,7 @@ for r in R: # the merge lane's fast sets at the default eps, 2026-12-23
 S['sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row']='FAIL'
 SHAPE={
 'JUNCTION-A':('a_curved_mate_with','a_tilted_rod_through','the_reorder_leg','the_fenced_poses','a_turn_a_microradian','every_reachable_crossing','a_rod_through_a_drum','every_op_on_a_cone_wall','the_unit_ball_and','a_rim_crossing_builds','in_two_loops','a_rod_off_the_axis','a_radial_hole'),
-'JUNCTION-B':('a_rod_inside_the_tubes','a_plane_nearly_through','a_rod_across_the_tube','a_plane_at_45','a_general_pose_builds','the_spline_edge_placement','two_donuts_in','a_drum_against'),
+'JUNCTION-B':('a_rod_inside_the_tubes','a_plane_nearly_through','a_rod_across_the_tube','a_plane_at_45','a_general_pose_builds','the_spline_edge_placement','two_donuts_in','a_drum_against','a_ball_against_a_donut_carries'),
 'JUNCTION-C':('a_split_through_a_hole_walls','a_plane_tangent_to_a_holes','a_boolean_tangent_to_a_holes'),
 'CONE-APEX':('two_cones_through_one_apex_cross',),
 'CAP-CORNER':('a_trace_between_two_edges_in_one',),
@@ -87,7 +87,7 @@ SAY.update({'JUNCTION-A':'a curved face\'s corner where a shared spline edge run
 'JUNCTION-C':'a cap and a hole\'s wall that each pass one vertex twice, where the cut touches the rim',
 'JUNCTION-FREED':'nothing: passes with PR 9827','CAP-CORNER':'a plane cap\'s corner between two ellipse arcs that leave a vertex in one direction, at a vertex two caps share alone',
 'JUNCTION':'the same root refusal, corner not logged'})
-LANE.update({'JUNCTION-A':'embedgate/one-shared-run','JUNCTION-B':'none; row being raised to P1','JUNCTION-C':'none','JUNCTION':'none','JUNCTION-FREED':'PR 9827, on main','LUNE-ELLIPSE':'merge lane'})
+LANE.update({'JUNCTION-A':'embedgate/one-shared-run','JUNCTION-B':'embedgate/torus-line-beside-a-row','JUNCTION-C':'carry lane, to compare','JUNCTION':'none','JUNCTION-FREED':'PR 9827, on main','LUNE-ELLIPSE':'merge lane'})
 C=collections.defaultdict(list)
 for r in R:
     if r[0]!='b': continue
