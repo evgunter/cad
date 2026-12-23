@@ -1775,26 +1775,32 @@ pub(crate) enum PairOutcome<T: Real> {
 /// Classifies every contact between two segments — the simplicity core.
 /// Dispatches on carrier kinds; all closed form. Errors are in-band /
 /// poisoned classifications, propagated for the caller to wrap (D4 ¶3).
-/// `shared` names the stored vertex the pair shares, an end of each (an
-/// adjacent pair, `validate::judge_pair`); only two lines read it
-/// ([`line_line`]).
+/// `shared` names the stored vertices the pair shares, each an end of
+/// both (one for an adjacent pair, both for a two-vertex loop's,
+/// `validate::judge_pair`); two lines sharing one read it
+/// ([`line_line`]), and two arcs ([`run_together`]).
 pub(crate) fn pair_contacts<T: Decide>(
     s1: &Seg<T>,
     s2: &Seg<T>,
-    shared: Option<SharedEnds>,
+    shared: &[SharedEnds],
     band: Band,
 ) -> Result<PairOutcome<T>, Escalation> {
     match (&s1.kind, &s2.kind) {
-        (SegKind::Line, SegKind::Line) => line_line(s1, s2, shared, band),
+        (SegKind::Line, SegKind::Line) => {
+            let shared = match shared {
+                [one] => Some(*one),
+                _ => None,
+            };
+            line_line(s1, s2, shared, band)
+        }
         (SegKind::Line, SegKind::Arc(g2)) => line_arc(s1, s2, g2, band),
         (SegKind::Arc(g1), SegKind::Line) => line_arc(s2, s1, g1, band),
-        (SegKind::Arc(g1), SegKind::Arc(g2)) => arc_arc(s1, g1, s2, g2, band),
+        (SegKind::Arc(g1), SegKind::Arc(g2)) => arc_arc((s1, g1), (s2, g2), shared, band),
     }
 }
 
-/// Which ends of a pair are the one stored vertex an adjacent pair
-/// shares: the loop stores each vertex once, and both segments' ends at
-/// it are that point.
+/// Which ends of a pair are one stored vertex: the loop stores each
+/// vertex once, and both segments' ends at it are that point.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SharedEnds {
     /// The first segment's end is the second's start.
@@ -1822,8 +1828,8 @@ impl SharedEnds {
     }
 }
 
-/// One of a pair's four ends, which [`line_line`] reads against the
-/// other segment's carrier.
+/// One of a pair's four ends, which [`line_line`] and [`run_together`]
+/// read against the other segment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PairEnd {
     FirstStart,
@@ -2385,10 +2391,9 @@ fn arc_clear_of_circle<T: Decide>(
 /// definitely positive with the relevant clearances pinned, so d is
 /// bounded away from zero there (documented per branch).
 fn arc_arc<T: Decide>(
-    s1: &Seg<T>,
-    g1: &ArcGeom<T>,
-    s2: &Seg<T>,
-    g2: &ArcGeom<T>,
+    (s1, g1): (&Seg<T>, &ArcGeom<T>),
+    (s2, g2): (&Seg<T>, &ArcGeom<T>),
+    shared: &[SharedEnds],
     band: Band,
 ) -> Result<PairOutcome<T>, Escalation> {
     let circles = carrier_pair(g1, g2);
@@ -2531,15 +2536,15 @@ fn arc_arc<T: Decide>(
                                 Margin::of(depth.max(T::zero())),
                                 band,
                             );
+                            let interior = |found: &[Contact<T>]| {
+                                found
+                                    .iter()
+                                    .any(|c| matches!(c.kind, CKind::Crossing | CKind::Tangency))
+                            };
                             contacts = match chord {
                                 Ok(Sign::Positive) => secant()?,
                                 Ok(Sign::Zero | Sign::Negative) => tangent()?,
                                 Err(undecided) => {
-                                    let interior = |found: &[Contact<T>]| {
-                                        found.iter().any(|c| {
-                                            matches!(c.kind, CKind::Crossing | CKind::Tangency)
-                                        })
-                                    };
                                     // No certificate is asked here: an arc
                                     // clear of the other's circle keeps every
                                     // candidate, a point on or within ε of
@@ -2556,6 +2561,13 @@ fn arc_arc<T: Decide>(
                                     }
                                 }
                             };
+                            // Arcs that meet nowhere past their ends may
+                            // still lie along each other between them.
+                            if !interior(&contacts)
+                                && run_together((s1, g1), (s2, g2), shared, band)?
+                            {
+                                return Ok(PairOutcome::Overlap);
+                            }
                         }
                         Sign::Positive => {
                             // Proper secant: d > |Δr| definitely, so
@@ -2577,6 +2589,88 @@ fn arc_arc<T: Decide>(
             Ok(PairOutcome::Contacts(contacts))
         }
     }
+}
+
+/// Whether two arcs on carriers decided internally tangent to within ε
+/// lie within ε of each other along a stretch of both: an overlap, as it
+/// is for two arcs of one circle.
+///
+/// **The rule.** The arcs run together where two of the pair's four ends
+/// are on both arcs ([`touches`]; a `shared` vertex is, by construction)
+/// and the point of the carriers midway between those two is strictly
+/// inside both spans (`arc_span`). At angle φ from the point where they
+/// are nearest, the circles stand `d(1 − cos φ) − g` apart, for centres
+/// `d` apart and an internal clearance `|g| ≤ ε`. That grows with |φ|, so
+/// between two points where it is within ε, on the side of the circles
+/// that holds the nearest point, it stays within ε. The identity margin
+/// is past Kε, so `d` is past Kε/2 and those points stand less than a
+/// quarter turn either side of the nearest one: the midpoint is read on
+/// that side, and well off the centre. An arc that goes the other way
+/// round misses it, and there the circles stand definitely apart.
+///
+/// **Why the ends are enough.** A stretch both arcs run along ends where
+/// one of them does, or where the circles part. If it holds a crossing
+/// or the tangency strictly inside, that contact refuses the pair and
+/// this is not asked. Otherwise its ends are ends of the arcs, or it
+/// starts at a joint and runs on until the circles part: a cusp, whose
+/// stretch is the joint's own (`[topology.census]`).
+///
+/// A definite miss of any reading settles its pair of ends. A stretch
+/// within the band of the arcs' ends refuses as undecided, and one
+/// within ε is the touch the contacts already hold.
+fn run_together<T: Decide>(
+    (s1, g1): (&Seg<T>, &ArcGeom<T>),
+    (s2, g2): (&Seg<T>, &ArcGeom<T>),
+    shared: &[SharedEnds],
+    band: Band,
+) -> Result<bool, Escalation> {
+    use PairEnd::{FirstEnd, FirstStart, SecondEnd, SecondStart};
+    let one_vertex = |p, q| shared.iter().any(|v| v.holds(p) && v.holds(q));
+    let on_both = |end: PairEnd| {
+        if shared.iter().any(|v| v.holds(end)) {
+            Ok(true)
+        } else {
+            touches(end.host(s1, s2), end.point(s1, s2), band)
+        }
+    };
+    let midway = |p: PairEnd, q: PairEnd| {
+        let (c, r) = (g1.arc.centre, g1.arc.radius);
+        let m = p.point(s1, s2).mid(q.point(s1, s2));
+        c + (m - c) * (r / g1.arc.rim(m))
+    };
+    let pairs = [
+        (FirstStart, FirstEnd),
+        (SecondStart, SecondEnd),
+        (FirstStart, SecondStart),
+        (FirstStart, SecondEnd),
+        (FirstEnd, SecondStart),
+        (FirstEnd, SecondEnd),
+    ];
+    // Any two such ends show an overlap, so a pair of ends read in band
+    // refuses only where no other pair answers.
+    // any-climb: pin — two_ends_on_both_arcs_answer_past_an_end_in_band
+    climb(Answering::Any, pairs, |(p, q)| {
+        if one_vertex(p, q) {
+            return Rung::Passes;
+        }
+        let held = on_both(p);
+        if matches!(held, Ok(false)) {
+            return Rung::Passes;
+        }
+        match (on_both(q), held) {
+            (Ok(false), _) => return Rung::Passes,
+            (_, Err(e)) | (Err(e), _) => return Refusal::Margin(*e.source()).rung(e),
+            (Ok(true), Ok(_)) => {}
+        }
+        let m = midway(p, q);
+        match joint(arc_span(g1, m, band), || arc_span(g2, m, band)) {
+            Ok(Some(Joint::Interior)) => Rung::Answers(()),
+            Ok(Some(Joint::Boundary) | None) => Rung::Passes,
+            Err(e) => Refusal::Margin(*e.source()).rung(e),
+        }
+    })
+    .into_reading()
+    .map(|found| found.is_some())
 }
 
 /// The two carriers as [`arc_arc`] and [`joint_tangency`] read them.
@@ -3115,7 +3209,7 @@ mod pair_contact_tests {
             band,
         );
         for (name, a, b) in [("s1 first", &s1, &s2), ("s2 first", &s2, &s1)] {
-            match pair_contacts(a, b, None, band) {
+            match pair_contacts(a, b, &[], band) {
                 Ok(PairOutcome::Contacts(c)) if c.is_empty() => {}
                 Ok(PairOutcome::Contacts(c)) => panic!("{name}: {} contacts", c.len()),
                 Ok(PairOutcome::Overlap) => panic!("{name}: an overlap"),
@@ -3400,7 +3494,7 @@ mod pair_contact_tests {
             (&leaving, &arriving, SharedEnds::StartToEnd),
             (&arriving, &leaving, SharedEnds::EndToStart),
         ] {
-            for shared in [None, Some(ends)] {
+            for shared in [&[][..], &[ends]] {
                 match pair_contacts(host, other, shared, band) {
                     Err(e) => assert_eq!(
                         e.source().predicate,
@@ -3469,10 +3563,10 @@ mod pair_contact_tests {
                 (&prev, &next, SharedEnds::EndToStart),
                 (&next, &prev, SharedEnds::StartToEnd),
             ] {
-                if pair_contacts(host, other, None, band).is_ok() {
+                if pair_contacts(host, other, &[], band).is_ok() {
                     continue;
                 }
-                if pair_contacts(host, other, Some(ends), band).is_err() {
+                if pair_contacts(host, other, &[ends], band).is_err() {
                     continue;
                 }
                 rescued += 1;
@@ -3573,7 +3667,7 @@ mod pair_contact_tests {
         let (SegKind::Arc(g1), SegKind::Arc(g2)) = (&s1.kind, &s2.kind) else {
             panic!("an arc x arc row holds a line")
         };
-        match arc_arc(s1, g1, s2, g2, band) {
+        match arc_arc((s1, g1), (s2, g2), &[], band) {
             Ok(PairOutcome::Contacts(contacts)) => Ok(contacts.len()),
             Ok(PairOutcome::Overlap) => panic!("two arcs on distinct carriers overlapped"),
             Err(source) => Err(source.source().predicate),
@@ -4023,7 +4117,7 @@ mod pair_contact_tests {
             for (order, (p, q)) in [("", (first, second)), (", reversed", (second, first))] {
                 let read = build(p).and_then(|p| {
                     let q = build(q)?;
-                    match pair_contacts(&p, &q, None, band) {
+                    match pair_contacts(&p, &q, &[], band) {
                         Ok(PairOutcome::Contacts(contacts)) => {
                             Ok(contacts.iter().map(|c| c.kind).collect())
                         }
@@ -4141,7 +4235,7 @@ mod pair_contact_tests {
     ) -> Result<Vec<(CKind, Point2<T>)>, Option<&'static str>> {
         let s1 = arc::<T>(c1, r1, t1 - 0.5, 1.0, band);
         let s2 = arc::<T>(c2, r2, t2 - 0.5, 1.0, band);
-        match pair_contacts(&s1, &s2, None, band) {
+        match pair_contacts(&s1, &s2, &[], band) {
             Ok(PairOutcome::Contacts(contacts)) => {
                 Ok(contacts.into_iter().map(|c| (c.kind, c.point)).collect())
             }
@@ -4262,7 +4356,7 @@ mod pair_contact_tests {
         );
         assert!(
             matches!(
-                arc_arc(&first, g1, &second, g2, band),
+                arc_arc((&first, g1), (&second, g2), &[], band),
                 Ok(PairOutcome::Overlap)
             ),
             "an end strictly inside the other span is an overlap"

@@ -69,6 +69,8 @@ mod a_line_records_its_stride;
 mod a_radius_is_decided_before_it_is_read;
 #[path = "a_stored_line_reaches_its_end.rs"]
 mod a_stored_line_reaches_its_end;
+#[path = "a_thin_loop_is_read_by_its_gaps.rs"]
+mod a_thin_loop_is_read_by_its_gaps;
 #[path = "arc_fillet.rs"]
 mod arc_fillet;
 #[path = "arc_leg_full_turn.rs"]

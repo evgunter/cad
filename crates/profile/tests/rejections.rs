@@ -1152,7 +1152,7 @@ fn validate_both(p: &profile::Profile<f64>) -> Result<(), ProfileError> {
 /// along the stretch where the carriers stay within the band, which
 /// reaches far from angle 0 when `d` is a few ε: there, a hole inside
 /// the unit circle and a hole outside the other circle, with the arcs
-/// holding angle 0 or not, must refuse: a tangency, an end's touch, or
+/// holding angle 0 or not, must refuse: a tangency, an overlap, or
 /// an end read in band of the other carrier or the other span. Where the
 /// carriers cross (`g > 0`) they read as two crossings 0.24 rad either
 /// side of angle 0, not as one tangency.
@@ -1185,10 +1185,10 @@ fn near_concentric_arcs_read_their_tangency_on_each_carrier() {
         first: pair.0,
         second: pair.1,
     };
-    let touch = || ProfileError::NonSimple {
+    let overlap = || ProfileError::NonSimple {
         first: pair.0,
         second: pair.1,
-        kind: ContactKind::Touch,
+        kind: ContactKind::Overlap,
     };
     let crossing = || ProfileError::NonSimple {
         first: pair.0,
@@ -1199,11 +1199,11 @@ fn near_concentric_arcs_read_their_tangency_on_each_carrier() {
         (17.0, 0.5, (-0.2, 0.4), (0.2, -0.2), Err("arc_span")),
         (17.0, -0.5, (-0.2, 0.4), (0.2, -0.2), Ok(tangent())),
         (17.0, 0.5, (0.1, 0.4), (0.3, 0.05), Ok(crossing())),
-        (17.0, 0.5, (-0.3, 0.2), (0.2, -0.2), Ok(touch())),
-        (17.0, 0.5, (-0.2, 0.4), (0.3, 0.1), Ok(touch())),
+        (17.0, 0.5, (-0.3, 0.2), (0.2, -0.2), Ok(overlap())),
+        (17.0, 0.5, (-0.2, 0.4), (0.3, 0.1), Ok(overlap())),
         (17.0, -0.5, (0.1, 0.4), (0.3, 0.05), Err("circle_side")),
         (17.0, -0.5, (-0.3, 0.2), (-0.05, -0.25), Err("circle_side")),
-        (34.0, 0.9, (0.05, 0.1), (0.12, 0.08), Ok(touch())),
+        (34.0, 0.9, (0.05, 0.1), (0.12, 0.08), Ok(overlap())),
     ] {
         let (one, two) = near_concentric(d * eps, g * eps);
         let p = profile(vec![
@@ -1221,6 +1221,32 @@ fn near_concentric_arcs_read_their_tangency_on_each_carrier() {
             (got, _) => panic!("{label}: {got:?}"),
         }
     }
+}
+
+/// **Two ends on both arcs show an overlap past an end read in band.**
+/// The unit circle's arc runs from the tangency round to 0.06 rad short
+/// of it, and the other circle's from −0.2 to 0.3, over that gap, so
+/// the arcs lie along each other either side of it. The end at 0.3 is
+/// 1.3ε off the unit circle, in band, and the end at −0.2 within ε: that
+/// one and either end of the first arc bound a stretch both arcs run
+/// along, which answers whatever the in-band end would.
+#[test]
+fn two_ends_on_both_arcs_answer_past_an_end_in_band() {
+    let eps = tol().eps();
+    let (one, two) = near_concentric(17.0 * eps, -0.5 * eps);
+    let p = profile(vec![
+        rect(-5.0, -5.0, 10.0, 10.0),
+        cap_hole(one, 0.0, std::f64::consts::TAU - 0.06),
+        outside_hole(two, 0.3, -0.2),
+    ]);
+    assert_eq!(
+        validate_both(&p),
+        Err(ProfileError::NonSimple {
+            first: sref(1, 0),
+            second: sref(2, 0),
+            kind: ContactKind::Overlap,
+        })
+    );
 }
 
 /// One loop: an arc of `one` into the joint at its polar angle `at`, an
@@ -1351,26 +1377,27 @@ fn a_compound_joint_escalates_only_where_its_readings_disagree() {
 /// other out to about 0.24 rad either side of it. The second arc leaves
 /// the joint back the way the first came and stops at `sweep`; the
 /// line home starts at its far end. That end's gap to the first arc is
-/// about `(0.5 + 8.5·sweep²)ε`, so the pair (first arc, line home)
-/// touches while it is within ε, escalates while it is in band and
-/// validates once it is definite: the three arms of
-/// `[topology.census]`, at every ε, whatever the stretch before it.
+/// about `(0.5 + 8.5·sweep²)ε`. Within ε it is on the first arc, so the
+/// two arcs overlap from the joint to it; in band the arcs' pair
+/// escalates; and once it is definite the loop validates: the three
+/// arms of `[topology.census]`, at every ε, whatever the stretch before
+/// it.
 #[test]
 fn a_tangent_cusps_far_end_draws_its_line() {
     let eps = tol().eps();
-    let touch = ProfileError::NonSimple {
+    let overlap = ProfileError::NonSimple {
         first: sref(0, 0),
-        second: sref(0, 2),
-        kind: ContactKind::Touch,
+        second: sref(0, 1),
+        kind: ContactKind::Overlap,
     };
     for (sweep, want) in [
-        (0.05, Err(Ok(touch.clone()))),
-        (0.1, Err(Ok(touch.clone()))),
-        (0.15, Err(Ok(touch.clone()))),
-        (0.2, Err(Ok(touch.clone()))),
-        (0.3, Err(Err("line_span"))),
-        (0.5, Err(Err("line_span"))),
-        (0.7, Err(Err("line_span"))),
+        (0.05, Err(Ok(overlap.clone()))),
+        (0.1, Err(Ok(overlap.clone()))),
+        (0.15, Err(Ok(overlap.clone()))),
+        (0.2, Err(Ok(overlap.clone()))),
+        (0.3, Err(Err("circle_side"))),
+        (0.5, Err(Err("circle_side"))),
+        (0.7, Err(Err("circle_side"))),
         (1.0, Err(Err("circle_side"))),
         (1.3, Ok(())),
         (1.4, Ok(())),
@@ -1385,7 +1412,7 @@ fn a_tangent_cusps_far_end_draws_its_line() {
             (Err(ProfileError::Escalated { site, source, .. }), Err(Err(predicate))) => {
                 assert_eq!(
                     site,
-                    EscalationSite::SegmentPair(sref(0, 0), sref(0, 2)),
+                    EscalationSite::SegmentPair(sref(0, 0), sref(0, 1)),
                     "{label}"
                 );
                 assert_eq!(source.predicate, Some(predicate), "{label}");

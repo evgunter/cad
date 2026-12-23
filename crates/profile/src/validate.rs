@@ -136,7 +136,7 @@
 //! | `contact_at_shared_vertex` | contact-to-vertex distance | direct |
 //! | `ray_side` | ⟂ distance to ray line | direct |
 //! | `ray_advance` | ray parameter | direct |
-//! | `loop_orientation` | 2·area/perimeter (sliver width) | half-perimeter (area → meters) |
+//! | `loop_orientation` | twice the signed area, read for its sign alone | none: no length is claimed ([`geom_core::Band::enclosure_sign`]) |
 //! | `canonical_order_x` / `_y` | coordinate difference | exact-order band (see below) |
 //! | `fillet_leg_fit` | leg length − tangent setback (the run) | linear band, the one `vertex_separation` reads a segment on; fired in the fillet CONSTRUCTORS, not here |
 //! | `fillet_leg_reach` | tangent setback from the corner | exact-order band; the constructor's corner-side extent test (M5 S2) |
@@ -154,10 +154,11 @@
 //! `canonical_order_*` and are excluded from the K lint's ratio rules
 //! for the same reason.
 //!
-//! The band coherence worth noting for the K report: contact margins
-//! and the orientation margin share K, so a loop thin enough to look
-//! like a sliver (width in (ε, Kε)) already escalated at the simplicity
-//! stage — the sliver band is one consistent notion across predicates.
+//! **How thin a loop may be is the simplicity pass's question alone.**
+//! Two segments within ε of each other away from their shared vertex
+//! refuse there, a gap in band escalates there, and a loop past both is
+//! real however thin. Its orientation is then a sign and is held against
+//! no tolerance.
 //!
 //! **The exact-order band.** Choosing each loop's containment
 //! representative — its lexicographic-minimum vertex, the point the
@@ -585,12 +586,6 @@ pub enum ProfileError {
         /// The joint's vertex index (input chain).
         joint: usize,
     },
-    /// A loop's area-per-perimeter width classified as zero: a sliver
-    /// loop (unreachable for loops that passed simplicity — kept total).
-    SliverLoop {
-        /// Index of the offending loop.
-        loop_index: usize,
-    },
     /// More than one loop at containment depth 0: multiple outer
     /// boundaries (multi-region profiles are deferred past M2).
     MultipleOuterLoops {
@@ -692,7 +687,6 @@ impl ProfileError {
             Self::EmptyLoop { loop_index }
             | Self::TangentJointOutOfRange { loop_index, .. }
             | Self::TangentJointOnFullTurn { loop_index }
-            | Self::SliverLoop { loop_index }
             | Self::NestingTooDeep { loop_index, .. }
             | Self::Escalated {
                 site: EscalationSite::Loop { loop_index },
@@ -785,10 +779,6 @@ impl fmt::Display for ProfileError {
                  the carriers definitely meet transversally — author the corner sharp or \
                  make the tangency exact (the PATHS .fillet(r) door computes it); a \
                  constructed tangency is verified, never trusted"
-            ),
-            Self::SliverLoop { loop_index } => write!(
-                f,
-                "loop {loop_index} has zero width at tolerance (sliver loop)"
             ),
             Self::MultipleOuterLoops { outer_loops } => write!(
                 f,
@@ -2229,11 +2219,7 @@ pub(crate) fn judge_pair<T: Decide>(
         &[]
     };
     let shared: Vec<Point2<T>> = ends.iter().map(|e| e.point(&loop_segs[li][si])).collect();
-    let shared_end = match ends {
-        [e] => Some(*e),
-        _ => None,
-    };
-    let outcome = seg::pair_contacts(&loop_segs[li][si], &loop_segs[lj][sj], shared_end, band)
+    let outcome = seg::pair_contacts(&loop_segs[li][si], &loop_segs[lj][sj], ends, band)
         .map_err(|source| ProfileError::escalated(site, source))?;
     let contacts = match outcome {
         PairOutcome::Overlap => {
@@ -2541,15 +2527,9 @@ fn lex_min_index<T: Decide>(
 /// kept rather than replaced by a geometric choice that jumps when a
 /// vertex moves.
 ///
-/// Orientation is the **`loop_orientation`** predicate — margin:
-/// 2·A/P, the loop's mean width (meters): A is the arc-polygon signed
-/// area (shoelace about the loop's first vertex — the ch. 13
-/// translate-to-origin accuracy fix — plus per-arc circular-segment
-/// corrections (r²/2)·(θ − sin θ), θ the arc's sweep); P is the true
-/// perimeter (chords for lines, r·|θ| for arcs). Positive = the input
-/// chain runs counterclockwise. The area, a length², acts through the
-/// half-perimeter lever arm to become the honest sliver-width margin —
-/// a thin loop of width w has 2A/P ≈ w.
+/// Orientation is the **`loop_orientation`** predicate: the sign of the
+/// loop's signed area ([`loop_orientation`]). Positive = the input chain
+/// runs counterclockwise.
 #[allow(clippy::too_many_arguments)] // one call site; the arguments are
 // the loop's own validation results, not a configuration surface.
 fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
@@ -2570,12 +2550,16 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     let reversed = match recorded {
         Some(rec) => rec.reversed,
         None => {
-            let orientation = loop_orientation(segs, band).map_err(|source| {
+            let (orientation, twice_area) = loop_orientation(segs).map_err(|source| {
                 ProfileError::escalated(EscalationSite::Loop { loop_index }, source)
             })?;
             let want_ccw = matches!(role, LoopRole::Outer);
             match orientation {
-                Sign::Zero => return Err(ProfileError::SliverLoop { loop_index }),
+                Sign::Zero => unreachable!(
+                    "loop {loop_index} encloses no area (twice it reads {twice_area:?}), but \
+                     it is simple: no two of its {} segments run within ε of each other",
+                    segs.len()
+                ),
                 Sign::Positive => !want_ccw,
                 Sign::Negative => want_ccw,
             }
@@ -2734,19 +2718,26 @@ struct LoopPermutation {
     segments: Vec<SegmentShape>,
 }
 
-/// The `loop_orientation` margin and classification (see
-/// [`canonicalize_loop`] for the formula and lever-arm story).
-fn loop_orientation<T: Decide>(segs: &[Seg<T>], band: Band) -> Result<Sign, Escalation> {
+/// **`loop_orientation`**: which way round a loop runs, by the sign of
+/// its arc-polygon area alone, with twice that area.
+///
+/// The loop is simple by now, so it bounds a region and its area has a
+/// sign however thin the region is. A sign is no distance, so no
+/// tolerance governs it (DESIGN `[tolerance.margins]`): it is read by
+/// its enclosure ([`Band::enclosure_sign`]), and only an enclosure
+/// holding zero is undecided.
+///
+/// Twice the area is the shoelace sum about the loop's first vertex plus
+/// each arc's circular segment, `r²·(θ − sin θ)` for the sweep `θ`. Read
+/// about a point of the loop, its terms are the size of the loop and not
+/// of its distance from the origin.
+fn loop_orientation<T: Decide>(segs: &[Seg<T>]) -> Result<(Sign, T), Escalation> {
     let origin = segs[0].a;
-    let half = T::from_f64(0.5);
     let mut twice_area = T::zero();
-    let mut perimeter = T::zero();
     for s in segs {
         twice_area = twice_area + (s.a - origin).perp_dot(s.b - origin);
         match &s.kind {
-            SegKind::Line => {
-                perimeter = perimeter + s.len;
-            }
+            SegKind::Line => {}
             SegKind::Arc(g) => {
                 let theta = g.arc.sweep;
                 // Circular-segment correction: (r²/2)(θ − sin θ),
@@ -2762,16 +2753,15 @@ fn loop_orientation<T: Decide>(segs: &[Seg<T>], band: Band) -> Result<Sign, Esca
                 // spells a square the one way the rule names, not
                 // because this site was wide.
                 twice_area = twice_area + g.arc.radius.powi(2) * theta.less_sin();
-                perimeter = perimeter + g.arc.radius * g.arc.angle_swept(g.turn);
             }
         }
     }
-    let area = twice_area * half;
     decide(
         Gate::LoopOrientation,
-        Margin::over_lever(area + area, perimeter),
-        band,
+        Margin::sign_of(twice_area),
+        Band::enclosure_sign(),
     )
+    .map(|sign| (sign, twice_area))
 }
 
 /// The candidate rays' directions as `f64`, `(cos, sin)`: what a test
