@@ -5,6 +5,7 @@ title: Placing a named source whose body was deleted panics
 status: open
 opened: 2026-12-23
 priority: P2
+pr: 10194
 cost: E
 branch: ux/deleted-body
 ---
