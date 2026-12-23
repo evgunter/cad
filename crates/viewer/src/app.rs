@@ -24269,7 +24269,7 @@ mod properties_pane_tests {
                 }),
                 "the run was started for the anchor's x"
             );
-            perform(&mut driven, SessionOp::Undo);
+            driven.perform(SessionOp::Undo);
             assert_eq!(units(&driven), before, "one Undo takes back the one pick");
         }
 

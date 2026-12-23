@@ -2444,7 +2444,7 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
     fn production_reads_an_edges_curve_only_through_the_view() {
         use crate::policy_lane::origin_census::production;
         /// `(file under crates/, fn)`: the raw curve-arena readers.
-        const RAW: [(&str, &str); 12] = [
+        const RAW: [(&str, &str); 26] = [
             ("topo/src/body.rs", "get_curve_geom"),
             ("topo/src/live.rs", "curve"),
             ("topo/src/transform.rs", "map_isometry"),
@@ -2456,9 +2456,26 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
             // The census's wedge reading of a curved edge: an edge or a
             // curve it cannot read is `WedgeRefusal::Unread`.
             ("topo/src/census.rs", "curved_edge_at"),
-            ("topo/src/props.rs", "run_edges"),
+            ("topo/src/props.rs", "edges_with_exits"),
             ("topo/src/euler_kill.rs", "kev_merge_moves"),
             ("mesh/src/boundary.rs", "edge_curve"),
+            // The arena's own doors: an entry inserted, released or
+            // re-stated, or every entry walked.
+            ("topo/src/body.rs", "add_curve"),
+            ("topo/src/body.rs", "add_null_curve"),
+            ("topo/src/body.rs", "remove_curve_if_orphaned"),
+            ("topo/src/body.rs", "remove_surface_if_orphaned"),
+            ("topo/src/body.rs", "release_curve"),
+            ("topo/src/body.rs", "reap_surfaces"),
+            ("topo/src/body.rs", "curves"),
+            ("topo/src/euler.rs", "add_new_edge_curve"),
+            ("topo/src/mirror.rs", "place_stated_images"),
+            ("topo/src/revert.rs", "reverted"),
+            ("topo/src/validate.rs", "tier1"),
+            // The arena rebuilt or thinned, orphans and all.
+            ("topo/src/carve.rs", "carve"),
+            ("topo/src/copy_out.rs", "copied_out"),
+            ("topo/src/boolean/combine.rs", "graft_solids_impl"),
         ];
         const DOOR: &str = "get_curve_geom(";
         const FIELD: &str = ".curves";
