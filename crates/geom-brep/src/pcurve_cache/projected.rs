@@ -4173,16 +4173,20 @@ pub(crate) fn offset_cleared<T: Decide>(
 
 /// A round's bound, the greatest of its parts' ([`SpanHull::meters`]).
 ///
-/// No lever refuses here. A cone's part and a sheet's always read
-/// ([`Meters::certified`]), and a torus's lever is `ρ + R − r` with
-/// `ρ ≥ 0` and `R − r` decided positive where the ring was minted, on the
-/// numbers it holds ([`geom::RingTorus`]).
+/// Inside the session box no lever refuses here. A cone's part and a
+/// sheet's always read ([`Meters::certified`]), and a torus's lever is
+/// `ρ + R − r` with `ρ ≥ 0` and `R − r` decided positive where the ring
+/// was minted ([`geom::RingTorus`]).
 ///
 /// # Errors
 ///
 /// [`PcurveCertifyError::ImageMismatch`] where a part has no finite
 /// bound: its composite did not certify (a control that is no certified
-/// enclosure, NaN), or its reading overflowed.
+/// enclosure, NaN), or its reading overflowed. Beyond the session box a
+/// torus's lever ends here too, where the hole is an ulp or two of the
+/// tube's radius wide: the mint decides the rounded `R − r`, and the
+/// lever's outward-rounded enclosure is not certified positive. The
+/// refusal's words name the composite there, and the cause is the lever.
 fn round_bound(
     round: &crate::ssi::certify::Hull<(ProjectedHull, NetSize)>,
 ) -> Result<f64, PcurveCertifyError> {

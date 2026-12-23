@@ -162,14 +162,16 @@ by their thin levers, `1e-12 ≤ ε ≤ 1e-5`, both loci):
   50 at the Face, one pose of them the PR's reviewer's), whose lever is
   in the band. The old reading took `√|f|` there, and the lever divides
   now: half-angle 0.0473, a ruling `1.67e-7` off over `[0, 0.367]`, ε
-  `4.5e-7`, was `1.20e-6` and is `4.3e-7`. 24 are ring tori whose lever
-  is in the band, which escalated.
+  `4.5e-7`, was `1.20e-6` and is `4.3e-7`. 24 are ring tori: 18
+  whose lever is in the band, which escalated, and 6 whose lever is under
+  the band's zero, which refused as `SectorRefused { Lever }`.
 - **Certified to refused: none.**
 - **A nappe's recorded bound is looser** where its lever varies much over
   a part, by up to 1,120 times where both certify. Two causes. `|f|`'s sup
   over the lever's floor is loose there, where `√|f|` divides by nothing;
-  but `√|f|` can be the distance to the other nappe, and is no bound on
-  this one's. And a first, coarser reading that clears is now taken,
+  but on a part that reaches past the apex `√|f|` can be the distance to
+  the other nappe, and no bound on this one's. On a part that stays on its
+  nappe it is a bound, and the lesser of the two would be too. And a first, coarser reading that clears is now taken,
   where a lever in the band used to set it aside for the full rounds: a
   ring torus's bound went from `1.6e-12` to `1.2e-6` that way, at an ε of
   `9.0e-6`, under one and the same formula.
