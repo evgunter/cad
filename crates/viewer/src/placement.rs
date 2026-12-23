@@ -1010,7 +1010,8 @@ pub enum MateSideDraft {
         /// A `to` as loaded, as written ([`written_side`]) with its
         /// offset taken off ([`read_offset`]), and that offset: what the
         /// side is written over once its offset changes.
-        unslid: Option<Unslid>,
+        /// Boxed: a written side is the widest a side is.
+        unslid: Option<Box<Unslid>>,
         /// What the side reads, by its pose's own structure.
         reads: WrittenReads,
         /// The datum the side reads whole, as it is said: what a mate of
@@ -1251,7 +1252,7 @@ impl<'r> MateSideView<'r> {
         match self.given {
             MateSideDraft::Written {
                 kind, read, unslid, ..
-            } if *kind == self.kind => Some((read, unslid.as_ref())),
+            } if *kind == self.kind => Some((read, unslid.as_deref())),
             _ => None,
         }
     }
@@ -2087,7 +2088,7 @@ impl MateRow {
             MateSideDraft::Written {
                 kind,
                 read: side.clone(),
-                unslid,
+                unslid: unslid.map(Box::new),
                 datum: reads.datum(doc),
                 reads,
             }
