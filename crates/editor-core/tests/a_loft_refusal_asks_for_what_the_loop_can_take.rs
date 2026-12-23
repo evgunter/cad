@@ -14,6 +14,10 @@ use editor_core::{
 use geom_core::Tol;
 
 type Loop = LoopProgram<Formula>;
+type Points = Vec<(f64, f64)>;
+/// An outline by name: how it is written, and the vertices its author
+/// gave it, where they gave any.
+type Make = (&'static str, Box<dyn Fn() -> Loop>, Option<usize>);
 
 fn profile(doc: ProfileDoc, loops: Vec<Loop>, label: Option<&str>) -> (ProfileDoc, RecipeNodeId) {
     let (doc, id) = insert(
@@ -133,7 +137,7 @@ fn semicircles() -> Loop {
 #[test]
 fn the_sentence_over_a_matrix_of_outlines() {
     let tri = || poly(&[(-1.0, -1.0), (1.0, -1.0), (0.0, 1.0)]);
-    let makes: Vec<(&str, Box<dyn Fn() -> Loop>, Option<usize>)> = vec![
+    let makes: Vec<Make> = vec![
         ("circle", Box::new(|| circle(1.0)), None),
         ("split2", Box::new(|| split(1.0, 2, 0.0)), Some(2)),
         ("split4", Box::new(|| split(1.0, 4, 0.0)), Some(4)),
@@ -191,8 +195,8 @@ fn each_form_is_asked_for_what_it_can_take() {
         Loop,
         Loop,
         &'static str,
-        (Loop, Vec<(f64, f64)>),
-        (Loop, Vec<(f64, f64)>),
+        (Loop, Points),
+        (Loop, Points),
     );
     let on_square = || (rect(2.0), square.clone());
     let as_split = |n| (split(1.0, n, corner), arcs(n));
@@ -472,13 +476,13 @@ fn drawn(p: &[(f64, f64)], straight: bool) -> Loop {
     };
     let pt = |q: (f64, f64)| [len(q.0), len(q.1)];
     let mut steps = vec![ProgramStep::At(pt(p[0]))];
-    for k in 1..=n {
-        let target = if k == n {
-            ProgramTarget::Start
-        } else {
-            ProgramTarget::Point(pt(p[k]))
-        };
-        steps.push(if k > 1 && straight && !turns(k - 1) {
+    let targets = p[1..]
+        .iter()
+        .map(|&q| ProgramTarget::Point(pt(q)))
+        .chain([ProgramTarget::Start]);
+    // `from` is the vertex each leg leaves.
+    for (from, target) in targets.enumerate() {
+        steps.push(if from > 0 && straight && !turns(from) {
             ProgramStep::ContinueTo(target)
         } else {
             ProgramStep::LineTo(target)
@@ -507,7 +511,7 @@ fn apart(p: (f64, f64), q: (f64, f64)) -> f64 {
 /// the side under it, both started at vertices that join: what the
 /// refusal asks. The corners join the order-keeping choice that turns
 /// least.
-fn advised(poor: &[(f64, f64)], rich: &[(f64, f64)]) -> (Vec<(f64, f64)>, Vec<(f64, f64)>) {
+fn advised(poor: &[(f64, f64)], rich: &[(f64, f64)]) -> (Points, Points) {
     let (n, m) = (poor.len(), rich.len());
     let mut best: Option<(f64, usize, Vec<usize>)> = None;
     for turn in 0..m {
