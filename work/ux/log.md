@@ -3159,3 +3159,115 @@ tests were added. Merged on the lane's own gate, listed in the PR body,
 because the hosted queue is hours long; the hosted run is read when it lands.
 What the review found beyond the P0 (which failures get a callout depends on
 the window you came from) is the follow-up on `ux/callouts-measured-first`.
+
+**23:26Z. PR 9819 (reaching a piece of a placed group) reviewed at
+ec7b98aee: 2 MAJOR, 7 should-fix, all sent to its lane.** The new press
+lands wherever it is drawn. MAJOR: opening a member's placement can leave
+the viewport empty, because the picture moves to the member's space and the
+camera does not; and the offers leave from under a resting pointer while
+anything solves. Rulings that outlast the PR:
+
+- *Which approved sentence governs a button beside a held pick.* Both.
+  "Raises no other" decides whether there is a button; "saying what it
+  strands" is met in words where there is none, by naming the road and its
+  cost.
+- *What was clicked stays where it was seen* when a tool changes which space
+  is drawn: the camera's target follows the body, its angle and distance
+  kept.
+- *A step said in words was tried*, as a button is; a road that was refused
+  says its own refusal.
+- One press is one undo, here too: Into sends its target and its mates as
+  one change.
+- A draft change may cost at most 50 ms more than main on the die; today
+  each costs about 1.2 s on the UI thread.
+
+Reviewer tests: `ux/group-pick-reviewer-tests` cf780054a. Its lane also
+found that `editor-core` tests abort without `RUST_MIN_STACK=8388608`, which
+`ci.yml` sets; the lanes' gate brief says so now. PR 9820 (the loft's
+refusal in plain words) went out to an Opus review at 23:08Z.
+
+**23:42Z. PR 9153 (the Boolean tool's button names what it places or moves)
+reviewed: 1 MAJOR, 5 should-fix, sent to its lane.** 1592 generated presses
+wrote nothing the button had not named. MAJOR: with an operand in the
+product there is no button, and the panel shows the edit door's raw words
+about a node that does not exist yet. Decided here, without Ev, because the
+approved rule (the control names what it writes) is kept and the change is
+in its stated means:
+
+- *Which space a combine is written in*: the first operand's, and where that
+  leaves something owed, the first of the other operands' spaces where the
+  press lands. Alternative: only words saying what is in the way, which
+  leaves a person to work out that the plate should be placed in the world.
+- "Edit the placement" brings the Boolean tool back with its picks when the
+  editor closes (unfinished work is never lost without a word).
+- Why an empty result is empty is on screen after the press because a
+  creation selects what it made (PR 9815); whichever lands second tests it.
+
+The row `a-combine-drops-a-free-moved-operand-back-where-the-model-has-it`
+closes with 9153: that press is refused now.
+
+**PR 9816: the connectedness check's knob becomes an `Advisory`.** The
+approved text says it "reports and never refuses", and a `Severity` lets a
+caller set Error. A count a person wants enforced is said in the document,
+`assert(solids(x) = n)`.
+
+**23:54Z. Why the lanes were slow: my messages were not being read.** A
+message to a running cloud lane waits in its queue until the lane's turn
+ends, with `priority: next` as much as with none. PR 9818's rulings of
+23:05Z were read at 23:50Z, and the lanes of 9819, 9153, 9816, 9783 and 9789
+had rulings or requests waiting while they tested heads that were about to
+change. Only `priority: now` interrupts. Eight lanes were interrupted at
+23:53Z and told to read. The lane briefs now say: call `ReadNotifications`
+before and after every long step, and push at least every 45 minutes. My own
+rule: a ruling to a lane in the middle of a turn goes with `now`, and the
+lane's next step is looked at ten minutes later.
+
+**23:56Z. The last P0's build is in review: PR 9783** (two bodies mated
+together go into the world as one group) at 4300cc2b7a, with 9788 folded in
+and closed. An Opus reviewer has it. PR 9792 (mate rows) is back with its
+reviewer for the delta at 2030ab228f.
+
+**PR 9820 (the loft's refusal) reviewed: 2 MAJOR, both words.** The brief
+was wrong on one point: there is a way through for a circle, a split circle
+of as many arcs as the other outline has vertices, aimed at the vertex that
+should join. And "add N points" can't be followed on a rectangle, which is
+one row. Ruling: *the recourse is written from how the loop is written*
+(circle, split circle, rectangle, path). Reviewer tests:
+`ux/loft-refusal-reviewer-tests` 067ac050f2.
+
+**00:00Z. PR 9836 (`ux/certify-cone`, P2) is open and in review** at
+4e5f8ad5fd: the certify job evaluates only what its clearance assertions
+read, from the last job that finished. The label test falls from 1051 s to
+17 s in the nightly's build; most of that is two mirror samples moved to a
+scene of their own, since what remained was the coincidence door's replay,
+which the lane filed on `coincide`. The review reports now sit on
+`ux/briefs` under `reviews/`, because a lane asked for a finding my ruling
+only named by its number.
+
+**2026-12-23, 00:08Z. PR 9789 (`mate-marks`) approved on my read of its
+delta** (a365bbf89e to 3b18afd79e): dashes in place of rails, so the first
+role is told along a silhouette, held by a test that reads pixels; a seat
+whose entity isn't drawn says `gone from` or `hidden`; a rim's joints are no
+corners. It merges on its lane's gate. 9272, 9791, 9796 and 9804 were asked
+to push what they had committed, since their fixes were only in their
+containers and the reviewers can read while the gates run. Lanes may leave
+`every_creation_labelled…` out of their local slow set until PR 9836 lands.
+
+**00:01Z. Four deltas are with the reviewers who found the problems:** 9815 at
+45e3065d72, 9804 at 11bd40b717, 9796 at 8a52332f4c and 9791 at 56caf94e77,
+beside 9792 at 2030ab228f. Owed at the merges:
+
+- 9796: a note on MSOLVE's log. `mate_holds` and `mate_implies` are new in
+  editor-core, derived from `mate_coset`, and `mate/pin.rs` no longer lists
+  slides a pair leaves none of.
+- 9804: `pages.yml` has a new step that opens a document in the built page
+  and saves it back. It has never run in Actions, so dispatch it once merged.
+- 9815: undo keeps what each press replaced as the selection, except for a
+  step read back from disk.
+
+**00:03Z. PR 9837 (`ux/callouts-measured-first`, P2) is open and in review** at
+8154cac493, with the reviewer whose finding it answers. Every size is known
+before anything is placed, in one pass. It closes
+`a-callout-never-drawn-is-placed-at-a-guess` and
+`which-failures-get-a-callout-depends-on-the-window-you-came-from` when it
+merges.
