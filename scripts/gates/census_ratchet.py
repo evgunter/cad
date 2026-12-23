@@ -31,7 +31,8 @@ nothing and the base alone decides.
 
 This is the count git's three-way merge would leave, but for these:
 - Main cleared sites since the fork: the base's own count still stands, since
-  the branch may have cleared the same ones.
+  the branch may have cleared the same ones. A site of the change's own can
+  take the place of one main cleared.
 - Several main commits: the most any holds is main's count. They share
   history, so adding their raises would count some twice; a raise each made
   alone is under-counted, which errs toward red.
@@ -40,7 +41,10 @@ This is the count git's three-way merge would leave, but for these:
   main brought is over-counted by the smaller raise.
 - The branch and main added the same site alike: it is brought once more than
   it is there. Counts cannot tell that from two sites.
-The last two can pass a site of the change's own. The branch then holds more
+- The branch and main cleared the same site alike, and main added another: what
+  main brought reads as nothing, so the merge itself reds. Counts cannot tell
+  that from a site the change adds where the branch had cleared one.
+Where a site of the change's own passes by one of these, the branch holds more
 than main there, so its landing on main reds.
 
 A COUNT FOLLOWS A MOVE: a count on OLD is held as one on NEW.
