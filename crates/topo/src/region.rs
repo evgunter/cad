@@ -23,7 +23,9 @@
 //! cylinder's meridian plane in two rulings, a cone's in four
 //! half-generators, a torus's planes in two circles), so a root of the
 //! edge against it is a meeting where it lies on the leg's own curve
-//! ([`Section`](geom_brep::curve_pair::on_surface::Section)). That is `geom_brep`'s co-surface arm
+//! ([`Section`](geom_brep::curve_pair::on_surface::Section)). A leg read across an edge's plane crosses the
+//! surface's section by that plane, and how far along the leg the edge
+//! may be from there is the meeting's reach. That is `geom_brep`'s co-surface arm
 //! ([`geom_brep::curve_pair::on_surface`]), which builds every leg from
 //! the surface record and chart coordinates ([`SurfaceCurve`]), and the
 //! query is read onto the surface first ([`QueryFoot`]): every leg and
@@ -31,7 +33,8 @@
 //! off the surface.
 
 use geom_brep::curve_pair::on_surface::{
-    Charted, FamilyRefusal, MeetRefusal, Met, OnSurface, Reached, Read, Shape, SurfaceCurve,
+    Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Read, Shape,
+    SurfaceCurve,
 };
 use geom_core::solved::{Unreached, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
@@ -486,10 +489,10 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                         return Ok(false);
                     }
                     let (y, reach) = window_middle(edge, w.window);
-                    Ok(
-                        off_leg(y.map(T::without_tangent), Some(reach.without_tangent()))
-                            || !on_leg(y, Some(reach))?,
-                    )
+                    Ok(off_leg(
+                        y.map(T::without_tangent),
+                        Some(MeetingReach::Space(reach.without_tangent())),
+                    ) || !on_leg(y, Some(reach))?)
                 }
                 // A crossing the kernel could not place along the edge for
                 // every point it could stand at: no reading of it carries a
@@ -531,7 +534,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             })?;
             found
         }
-        Err(MeetRefusal::Section(diag) | MeetRefusal::Place(diag)) => {
+        Err(MeetRefusal::Section(diag) | MeetRefusal::Place(diag) | MeetRefusal::Grazes(diag)) => {
             return Err(in_band(diag));
         }
         Err(MeetRefusal::Straddle(diag)) => return Err(reached(Unreached::Straddle(diag))),
@@ -539,6 +542,13 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             "a leg is a line or a circle, its crossing of an edge's plane is solved, and a \
              meeting an end holds is on a span with ends"
         ),
+        // A spiric edge off any torus: how far it stands off its surface
+        // is not read, so no path reads it.
+        Err(MeetRefusal::NoTorus) => {
+            return Err(RayFault::Blocked(
+                edge.uncrossable(UncrossableCarrier::Spiric),
+            ));
+        }
         Err(MeetRefusal::OffRecord { edge, curve }) => unreachable!(
             "a region door keys its edges and charts its legs from one record: the edge's \
              {edge:?}, the leg's {curve:?}"
@@ -550,8 +560,8 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         // (an axis point) is no meeting past the leg's own end, and grazes
         // anywhere else.
         if !m.sided {
-            let (point, reach) = m.at.into_parts();
-            if off_leg(point, reach) {
+            let (y, reach) = m.at.into_parts();
+            if off_leg(y, reach) {
                 continue;
             }
             return Err(RayFault::Graze);
@@ -626,7 +636,7 @@ fn one_side_along<T: Decide>(
 fn off_leg<V: Decide>(
     values: &Leg<V, Places<V>>,
     y: Point3<V>,
-    reach: Option<V>,
+    reach: Option<MeetingReach<V>>,
     at: &'static str,
     band: Band,
 ) -> bool {
@@ -1165,7 +1175,7 @@ impl<T: Decide> Leg<T, Places<T>> {
     pub(crate) fn place(
         &self,
         y: Point3<T>,
-        reach: Option<T>,
+        reach: Option<MeetingReach<T>>,
         at: &'static str,
         band: Band,
     ) -> Result<Option<Spread<T>>, Fault> {
@@ -1395,12 +1405,23 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
                 continue;
             };
             // The heading and the face's side are read at the point and
-            // the edge's parameter alone: the side's sign is the edge's
-            // side of the leg's plane, which the crossing's door proved
+            // the edge's parameter alone, and stand for the whole reach.
+            // An edge read across the leg's plane: the side's sign is the
+            // edge's side of that plane, which the crossing's door proved
             // one-signed over its bracket. A leg's plane tangent to the
             // surface there (a torus's crest parallel) holds no proved
             // side, and the reading of the edge grazes it first
             // ([`landings`]).
+            //
+            // A leg read across the edge's plane: the sine at which the two
+            // cross keeps its sign from the root to the edge's own crossing.
+            // A parallel crosses a meridian square, and a Villarceau circle
+            // at `r/R` wherever they meet. A spiric runs along a leg only
+            // where the leg's height over the spiric's plane is extreme,
+            // and the sine goes as the root of the depth under that. The
+            // root is `d` deep, past the edge's stand `m`
+            // ([`OnSurface::meet`]), and the edge's crossing `d + m < 2d`
+            // at most, so the root's sine is `1/√2` of it or more.
             crossings.push_reaching(
                 spread.place,
                 spread.image,
@@ -1501,7 +1522,8 @@ impl<T: Decide> Places<T> {
     ///
     /// - Along a line the place is the height along it and the image is
     ///   the reach. Behind the start is off the course; at it, a graze.
-    /// - Round a circle of radius `R` a point within `a` of one on it is at
+    /// - Round a circle an arc of it is its own image. Of radius `R`, a
+    ///   point within `a` in space of one on it is at
     ///   most `asin(a/R)` round from it, under `a/(R − a)`, so the image is
     ///   `R·a/(R − a)`. That needs `a` short of `R`: `R ± a` is the radius
     ///   read at the reach's two bounds, and where they do not both read
@@ -1526,7 +1548,7 @@ impl<T: Decide> Places<T> {
     fn spread(
         &self,
         y: Point3<T>,
-        reach: Option<T>,
+        reach: Option<MeetingReach<T>>,
         at: &'static str,
         band: Band,
     ) -> Result<Option<Spread<T>>, Fault> {
@@ -1536,7 +1558,8 @@ impl<T: Decide> Places<T> {
                 let radius = circle.radius();
                 let image = match reach {
                     None => None,
-                    Some(reach) => match decide(radius, Some(reach))? {
+                    Some(MeetingReach::Arc(reach)) => Some(reach),
+                    Some(MeetingReach::Space(reach)) => match decide(radius, Some(reach))? {
                         Sign::Positive => Some(radius * reach / (radius - reach)),
                         Sign::Zero | Sign::Negative => return Err(RayFault::Graze),
                     },
@@ -1547,7 +1570,7 @@ impl<T: Decide> Places<T> {
                     Sign::Zero | Sign::Negative => return Err(RayFault::Graze),
                 }
                 let (place, image) = match (reach, image) {
-                    (Some(reach), Some(image)) => {
+                    (Some(MeetingReach::Space(reach)), Some(image)) => {
                         // Within its reach of the start's diameter, a point
                         // and its true place may lie on two sides of the
                         // antipode: the spread is then the half turn,
@@ -1567,6 +1590,7 @@ impl<T: Decide> Places<T> {
             }
             Self::Line(line) => {
                 let s = line.height(y);
+                let reach = reach.map(MeetingReach::in_space);
                 match decide(s, reach)? {
                     Sign::Positive => Ok(Some(Spread {
                         place: s,
@@ -1863,7 +1887,13 @@ mod beside_rows {
         ];
         for (what, offset, place, end, want, red) in rows {
             let at = T::from_f64;
-            let got = one_side_along(offset.map(at), place.map(at), end.map(at), "beside", band);
+            let got = one_side_along(
+                offset.map(at),
+                place.map(at),
+                end.map(at),
+                "test_beside",
+                band,
+            );
             assert_eq!(
                 got,
                 want,
@@ -2210,10 +2240,19 @@ mod tests {
     fn a_point_is_off_the_leg_only_where_its_reach_is() {
         let line = leg(x_line(), Some(1.0)).values();
         let off = |x: f64, reach| off_leg(&line, Point3::new(x, 0.0, 0.0), reach, AT, b());
-        assert!(!off(1.0 + 1.5e-8, Some(1e-8)), "straddles the end");
+        assert!(
+            !off(1.0 + 1.5e-8, Some(MeetingReach::Space(1e-8))),
+            "straddles the end"
+        );
         assert!(off(1.0 + 1.5e-8, None), "the point alone is past it");
-        assert!(off(1.0 + 5e-8, Some(1e-8)), "past it within its reach");
-        assert!(!off(-1.5e-8, Some(1e-8)), "straddles the start");
+        assert!(
+            off(1.0 + 5e-8, Some(MeetingReach::Space(1e-8))),
+            "past it within its reach"
+        );
+        assert!(
+            !off(-1.5e-8, Some(MeetingReach::Space(1e-8))),
+            "straddles the start"
+        );
     }
 
     /// **A window's middle is read with the window's reach**
@@ -2229,7 +2268,10 @@ mod tests {
         let segment = x_segment(0.0, 2.0);
         let (y, reach) = window_middle(&segment, (1.0 + 0.4e-8, 1.0 + 2.4e-8));
         assert!((0.99e-8..2e-8).contains(&reach), "the reach: {reach:e}");
-        assert!(!off_leg(&line, y, Some(reach), AT, b()), "with its reach");
+        assert!(
+            !off_leg(&line, y, Some(MeetingReach::Space(reach)), AT, b()),
+            "with its reach"
+        );
         assert!(off_leg(&line, y, None, AT, b()), "the middle alone");
     }
 
@@ -2256,7 +2298,7 @@ mod tests {
             matches!(round.place(truth, None, AT, b()), Ok(None)),
             "the true point alone is past the end"
         );
-        let got = round.place(y, Some(a), AT, b());
+        let got = round.place(y, Some(MeetingReach::Space(a)), AT, b());
         assert!(
             matches!(got, Err(RayFault::InBand(_))),
             "the point with its reach: {got:?}"
@@ -2285,7 +2327,7 @@ mod tests {
         let a = 1e-3;
         assert!((y - truth).norm() <= a, "the point is within its reach");
         let round = leg(unit_round(), None).values();
-        let got = round.place(y, Some(a), AT, b());
+        let got = round.place(y, Some(MeetingReach::Space(a)), AT, b());
         assert!(
             matches!(got, Ok(Some(Spread { place, image: Some(image) }))
                 if (theta - place).abs() <= image),
@@ -2304,7 +2346,10 @@ mod tests {
         let (y, reach) = window_middle(&e, (5f64.to_radians(), 355f64.to_radians()));
         let round = leg(unit_round(), Some(1.0)).values();
         assert!(matches!(round.place(e.at(0.5), None, AT, b()), Ok(Some(_))));
-        assert!(!off_leg(&round, y, Some(reach), AT, b()), "reach {reach:e}");
+        assert!(
+            !off_leg(&round, y, Some(MeetingReach::Space(reach)), AT, b()),
+            "reach {reach:e}"
+        );
     }
 
     /// **A circle leg read against a reach not short of its radius**: a
@@ -2333,11 +2378,16 @@ mod tests {
         let y = Point3::new(0.0, 3e-10, 0.0);
         assert!(matches!(tiny.place(y, None, AT, b()), Err(RayFault::Graze)));
         assert!(matches!(
-            tiny.place(y, Some(2e-10), AT, b()),
+            tiny.place(y, Some(MeetingReach::Space(2e-10)), AT, b()),
             Err(RayFault::Graze)
         ));
         let unit = round(1.0);
-        let got = unit.place(Point3::new(0.0, 1.0, 0.0), Some(3.0), AT, b());
+        let got = unit.place(
+            Point3::new(0.0, 1.0, 0.0),
+            Some(MeetingReach::Space(3.0)),
+            AT,
+            b(),
+        );
         assert!(matches!(got, Err(RayFault::InBand(_))), "{got:?}");
     }
 
@@ -2362,11 +2412,11 @@ mod tests {
         };
         let y = Point3::new(1.0 + 1.05e-8, 0.0, 0.0);
         assert!(matches!(
-            ending(true).place(y, Some(1e-8), AT, b()),
+            ending(true).place(y, Some(MeetingReach::Space(1e-8)), AT, b()),
             Ok(None)
         ));
         assert!(matches!(
-            ending(false).place(y, Some(1e-8), AT, b()),
+            ending(false).place(y, Some(MeetingReach::Space(1e-8)), AT, b()),
             Err(RayFault::InBand(_))
         ));
     }

@@ -3843,8 +3843,8 @@ fn revert_reads_whole(body: &Body<f64>) -> bool {
             let crate::null::CurveGeom::Certified(curve) = geom else {
                 return true;
             };
-            curve.description().chart().is_none_or(|chart| {
-                body.get_surface(chart.surface).err() != Some(crate::SurfaceMiss::Stale)
+            curve.description().stated_images().all(|(surface, _)| {
+                body.get_surface(surface).err() != Some(crate::SurfaceMiss::Stale)
             })
         });
     halves && anchors && rows && charts
