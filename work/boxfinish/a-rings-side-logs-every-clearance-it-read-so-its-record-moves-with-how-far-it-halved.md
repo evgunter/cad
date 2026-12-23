@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-12-23
 branch: boxfinish/a-rings-side-is-recorded-once
+pr: 10041
 ---
 
 Found while fixing `a-rings-ray-parity-counts-a-wide-chart-coordinate-as-below-the-ray`; stacked on that PR.
