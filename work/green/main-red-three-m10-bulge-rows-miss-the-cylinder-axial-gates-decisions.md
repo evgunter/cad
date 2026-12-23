@@ -25,3 +25,11 @@ messages:
 `crates/editor-core/tests/m10_bulge_interval.rs` were not re-pinned with
 it. The rows are in the slow set, so only the nightly and a PR that
 edits their file run them. The second harmonic's move was not bisected.
+
+**Two more unlisted decisions since** (ONEROUND's orchestrator,
+2026-12-23), at the default ε, in main's nightly of 2026-12-22 (run
+50980679397, `3787c9bca9`; the boss and the parameter tab): the pinned
+tables do not list `contact_crossing` (`[0, 175]` on the boss, `[0, 203]`
+on the tab) or `contact_touch` (`[0, 104]`, `[0, 116]`) either. The
+literal tab reads the same as the parameter tab on PR 7948's branch
+(probe run 51292327687). Not bisected.
