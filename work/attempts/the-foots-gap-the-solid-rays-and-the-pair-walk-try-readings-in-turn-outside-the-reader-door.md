@@ -26,6 +26,10 @@ that unit leaves outside the door:
 - The Boolean's pair walk: pairs it examined and found apart are
   logged, so a box scalar's extra pruning candidates lengthen the
   record with no decision turned.
+- The pose of a line and a conic (`geom-brep` `curve_pair::pose`'s
+  `first_road`): whether a found meeting is all of them, superseded
+  where the pose solves for the rest, whose answer is a pose and no
+  sign.
 
 For each: what the question is, what the reader hands back (all of it
 recorded, nothing else escaping), and a row that drives a document

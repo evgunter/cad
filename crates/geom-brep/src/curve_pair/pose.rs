@@ -1829,15 +1829,17 @@ fn line_conic<T: geom::StoresFoot>(
     })
 }
 
-/// **A reading tried before a longer one that answers without it**: its
-/// record spliced where it answers, and superseded where it does not, so
-/// no escalation of it is left beside the longer reading's answer.
+/// **A reading tried before a longer one that answers without it**,
+/// whether it reads `answer`: its record spliced where it does, and
+/// superseded where it does not, so no escalation of it is left beside the
+/// longer reading's answer.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether a found meeting is all of them: spliced where it answers, superseded where the pose solves for the rest instead"
 )]
-fn first_road(read: impl FnOnce() -> bool) -> bool {
-    let (answers, record) = geom_core::k_stats::detached(read);
+fn first_road(answer: Sign, read: impl FnOnce() -> Result<Sign, geom_core::Indeterminate>) -> bool {
+    let (got, record) = geom_core::k_stats::detached(read);
+    let answers = got == Ok(answer);
     if answers {
         geom_core::k_stats::splice(record);
     } else {
@@ -1857,7 +1859,9 @@ fn one_stretch<T: Decide>(k: &dyn Conic<T>, den: T, band: Band) -> bool {
     let rho = k.speed_lo().powi(3) / (a * b);
     let e = band.escalate_width().at::<T>();
     let room = den.powi(2) * rho / two - (e + two * e / den.abs());
-    first_road(|| geom_core::k_stats::prove(row::FOUND_ONE, Margin::of(room)) == Ok(Sign::Positive))
+    first_road(Sign::Positive, || {
+        geom_core::k_stats::prove(row::FOUND_ONE, Margin::of(room))
+    })
 }
 
 /// **A line and a conic in one plane, the line over it by a slant**
@@ -1915,7 +1919,7 @@ impl<T: Decide> Slant<T> {
         let (lo, hi) = self.h.extremes();
         let h = lo.abs().max(hi.abs());
         let gap = (r.powi(2) + h.powi(2)).sqrt();
-        first_road(|| decide(row::FOUND_RUN, Margin::of(gap), band) == Ok(Sign::Zero))
+        first_road(Sign::Zero, || decide(row::FOUND_RUN, Margin::of(gap), band))
     }
 
     /// The residual's two roots, rising then falling: where `R` does not
@@ -3000,6 +3004,38 @@ mod held_bound_rows {
             floor >= truth - 1e-9,
             "the floor {floor} far under the least |H| {truth}"
         );
+    }
+
+    /// **A found meeting's run counts the slant**: a line beside a unit
+    /// circle, tangent to it at `θ = π/2` and `up` over its plane, the
+    /// meeting there. In the plane it is all of them; half the band's gap
+    /// over it, no point of the run is within the zero. Red where the run
+    /// is read by the residual in the plane alone.
+    #[test]
+    fn a_found_run_counts_the_height_over_the_plane() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let k = geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(1.0),
+        );
+        let run = |up: f64| {
+            let o = Point3::new(0.0, 1.0, up);
+            let r = k.height_along(o, Vec3::new(0.0, 1.0, 0.0));
+            let slant = Slant {
+                r,
+                h: k.height_along(o, Vec3::new(0.0, 0.0, 1.0)),
+                at: r.crest(),
+                e: 1e-8,
+                zero: 1e-9,
+            };
+            slant.found_run(core::f64::consts::FRAC_PI_2, r.swing(), band)
+        };
+        assert!(run(0.0), "in the plane");
+        assert!(!run(5e-9), "over it by half the gap");
     }
 
     /// **The one-curve gap holds two conics' true gap, and no more than

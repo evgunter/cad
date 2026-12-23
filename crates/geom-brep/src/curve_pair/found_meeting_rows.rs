@@ -245,6 +245,28 @@ fn a_shallow_crossing_is_solved_for() {
     assert!(!asked(0.002) && !asked(1e-4));
 }
 
+/// **What the first reading leaves open is not left on the log.** An end
+/// `0.8` of the zero outside the circle, the line turned `3.2e-5` off the
+/// tangent there: the found run's bound is `1.3` of the zero, in the
+/// band's gap, so the pose solves, and what stands is the solve's own
+/// refusal. Red where the abandoned reading's escalation stays beside it.
+#[test]
+fn an_abandoned_first_reading_leaves_no_escalation() {
+    let c = circle(0.0, 0.0, 0.5);
+    for turn in [3.2e-5_f64, -3.2e-5] {
+        let from = Point3::new(0.5 + 0.8 * Z, 0.0, 0.0);
+        let l = line(from, [turn.sin(), turn.cos(), 0.0]);
+        let (a, b) = (Span::new(&c, (0.0, FRAC_PI_2)), Span::new(&l, (0.0, 1.0)));
+        for (met, open) in both(&a, &b) {
+            assert!(met.is_err(), "turned {turn:e}: the solve refuses");
+            assert!(
+                !open.contains(&"curve_pair_pose_found_run"),
+                "turned {turn:e}: {open:?}"
+            );
+        }
+    }
+}
+
 /// The distances from `p + u·s` to the circle of radius `r` about the
 /// origin in `z = 0`.
 fn off(r: f64, p: Point3<f64>, u: Vec3<f64>, s: f64) -> f64 {
