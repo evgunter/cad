@@ -77,6 +77,99 @@ mod driven {
         );
     }
 
+    /// **A rectangle lofted to a circle refuses in its author's words**:
+    /// Properties and the pane's own reads rows name the two profiles
+    /// alike, the circle is given no vertices to count, and nothing is
+    /// offered that would build a twisted loft. Red where a section is
+    /// said by the kernel's index, or the circle's two arcs are counted.
+    #[test]
+    fn a_rectangle_lofted_to_a_circle_refuses_by_the_profiles_names() {
+        let mut driver = Driver::start(
+            common::tempdir("drive-loft-mismatch").join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("the app starts");
+        driver.resize(egui::vec2(2400.0, 1600.0));
+        for shape in ["Add rectangle loop", "Add circle loop"] {
+            driver.click("Add", 0).expect("the menu opens");
+            driver
+                .click("New profile", 0)
+                .expect("the profile is added");
+            driver.settle().expect("settles");
+            driver.click(shape, 0).expect("the loop is added");
+            driver.settle().expect("settles");
+        }
+        driver.click("Add", 0).expect("the menu opens");
+        driver.click("Loft tool…", 0).expect("the tool opens");
+        driver.settle().expect("settles");
+        let boxes: Vec<egui::Pos2> = ["Profile 1", "Profile 2"]
+            .into_iter()
+            .map(|label| {
+                driver
+                    .screen()
+                    .iter()
+                    .filter(|landed| landed.text == label)
+                    .find_map(|landed| landed.visible().map(|rect| rect.center()))
+                    .expect("the profile's graph box is on screen")
+            })
+            .collect();
+        for at in boxes {
+            driver
+                .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+                .expect("the profile is picked");
+            driver.settle().expect("settles");
+        }
+        driver.click("Commit loft", 0).expect("the loft lands");
+        driver.settle().expect("settles");
+        let session = driver.session();
+        let Selection::Node(loft) = session.selection() else {
+            panic!("the loft is selected: {:?}", session.selection())
+        };
+        let evaluation = session.evaluation().expect("a landed run");
+        let error = evaluation.node_error(*loft).expect("the loft refuses");
+        let doc = session.doc();
+        let headline: String = error
+            .failure(doc, pncad::document::Speaker::of(doc))
+            .headline(pncad::geom_core::Notation::CANONICAL)
+            .runs()
+            .iter()
+            .map(|run| match run {
+                pncad::document::Run::Mention(mention) => mention
+                    .node()
+                    .and_then(|node| node.label())
+                    .expect("a labelled profile")
+                    .to_string(),
+                pncad::document::Run::Words(words) => words.clone(),
+                other => panic!("a run by tag or told: {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            headline,
+            "a loft joins its sections vertex by vertex, in order from where each outline \
+             starts, but Profile 1 has 4 vertices and Profile 2 is a circle, with no vertices \
+             of its own to join them to. Recourse: write Profile 2 as a split circle of 4 \
+             arcs, turned to start where it should join the start of Profile 1"
+        );
+        // The viewport's card paints the same sentence, so each surface
+        // is told by where it stands.
+        let viewport = driver.viewport().expect("the viewport is drawn");
+        let sentences: Vec<(bool, &str)> = driver
+            .screen()
+            .iter()
+            .filter(|landed| landed.text.contains("vertex by vertex"))
+            .map(|landed| {
+                let at = landed.visible().expect("the sentence is on screen");
+                (viewport.contains_rect(at), landed.text.as_str())
+            })
+            .collect();
+        let in_properties = format!("Loft 1 failed: {headline}");
+        assert_eq!(
+            sentences,
+            [(false, in_properties.as_str()), (true, headline.as_str())],
+            "Properties, then the card"
+        );
+    }
+
     /// **A failed feature takes away its own picture and no other's**
     /// — the replay of `work/chrome/a-failed-feature-hides-every-later-edit.md`.
     /// A revolve that refuses (its axis point's x written 0, so the axis
@@ -1249,12 +1342,19 @@ mod document_name_and_checks_window {
     fn escape_closes_every_floating_window() {
         use viewer::app::Floating;
         let mut driver = started_empty("escape-every-window");
+        let text = driver.session().document_text().expect("saves");
         // Saved, so Add part… has a folder to list (it is greyed before
         // the first save).
         driver
             .save(&common::tempdir("escape-every-window-doc").join("doc.pncad"))
             .expect("the document saves");
         assert!(driver.session().path().is_some(), "the premise: saved");
+        driver.click("Add", 0).expect("the Add menu opens");
+        driver.settle().expect("settles");
+        driver
+            .click("New profile", 0)
+            .expect("an edit no file holds, for a chosen file to ask about");
+        driver.settle().expect("settles");
         for window in Floating::ALL {
             match window {
                 Floating::Checks => open_checks(&mut driver),
@@ -1266,6 +1366,7 @@ mod document_name_and_checks_window {
                     driver.settle().expect("settles");
                     driver.click("Add part…", 0).expect("the chooser opens");
                 }
+                Floating::OpenFile => driver.in_page().chosen("other.pncad", text.as_bytes()),
             }
             driver.settle().expect("settles");
         }
@@ -1535,34 +1636,13 @@ mod pattern_member_pick {
             "the pin clicked reads the pattern whole: {}",
             driver.dump()
         );
-        let before = driver.session().committed_doc().ids().len();
-        click(&mut driver, "Commit boolean");
-
         // The pin was drawn on a free profile, so the pattern stands in
-        // the pin's space and the plate in its own. A family read whole
-        // is moved only by its pattern (`session::in_one_space`), so the
-        // subtract is refused in the two spaces' names rather than
-        // landing one hole silently. That the combine re-targets the
-        // pattern into the plate's space instead is decision 3 of
-        // `[ev]` PR 9153 (`work/ux/a-row-of-holes-lights-the-checks.md`);
-        // once it lands this row asserts the three holes.
-        let doc = driver.session().committed_doc();
-        assert_eq!(
-            doc.ids().len(),
-            before,
-            "nothing lands: no subtract, and no placed copy of the one member clicked"
-        );
+        // the pin's space and the plate in its own: the commit names the
+        // move. What the press cuts is `named_press`'s.
+        let said = driver.dump().replace('⏎', " ");
         assert!(
-            !doc.ids()
-                .iter()
-                .any(|&id| matches!(doc.node(id), Some(Node::Subtract { .. }))),
-            "no subtract of one member landed"
-        );
-        let dump = driver.dump();
-        assert!(
-            dump.contains("the edit was refused")
-                && dump.contains("only a placement relates two spaces"),
-            "the refusal is said: {dump}"
+            said.contains("Move ") && said.contains(" and subtract"),
+            "the commit names the move: {said}"
         );
     }
 }

@@ -38,8 +38,8 @@ tight-ε floor and its budget numbers.
 
 ## Review posture
 
-The review tiers are those of `memories/orchestration-model.md`, and every lane
-runs on Opus. The log names the tier for each unit at dispatch.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## From STACK (merged 2026-11-20)
 
@@ -75,8 +75,5 @@ written down, and the two frontier rows behind it.
 
 ### Review posture
 
-OPEN, for this program's first dispatch. ENCL inherits protocol v7
-(`docs/MODEL-AB-LOG.md`, Ev 2026-09-19): the dual on triaged-in units
-only, opus/opus outside it. Nobody has re-asked the triage question for
-this slate, so the first orchestrator answers it here rather than
-inheriting an answer.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
