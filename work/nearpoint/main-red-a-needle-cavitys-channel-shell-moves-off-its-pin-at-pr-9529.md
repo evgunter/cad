@@ -2,7 +2,8 @@
 id: main-red-a-needle-cavitys-channel-shell-moves-off-its-pin-at-pr-9529
 kind: issue
 title: Main red (slow set, default ε): a_needle_cavity_builds_at_every_definite_width reads its channel's shell off its pin since PR 9529
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-12-20
 priority: P2
 ---
@@ -44,22 +45,31 @@ cargo nextest run --profile ci -p topo --ignore-default-filter \
   -E 'binary_id(topo::all) & test(a_needle_cavity_builds_at_every_definite_width)'
 ```
 
-## After PR 10113
+## Closed: the new reading is nearer the truth, and the pin is gone (2026-12-23)
 
-That PR keeps an edge's line where it was redrawn between its vertices, so
-each stored line moves by its rounding, and the row's readings with it. On
-its branch the row stops earlier, on the `Turned` 10.5ε channel: `slab ∖
-fill` reads 7.0 % off `w²` against the row's 5 %. Measured in one build,
-with the line kept and with the chord drawn (the largest error of the five
-runs, 10.5ε, upright):
+Still red on main `08d1119f6`. The build did not change; the rounding
+of the `f64` sum did. PR 9529 adds each vertex's closure segments to a
+face's vector area, takes the anchor over stored vertex points and reads
+the shell about a stored vertex, so the same terms round in another
+order.
 
-| pose | chord | kept |
-|---|---|---|
-| Turned | 1.0 % | 7.0 % |
-| Moved | 2.8 % | 4.9 % |
+The reference is the channel's stored boundary summed in exact rational
+arithmetic (a one-off Python `Fraction` script over the bits of every
+vertex point, plane origin and normal), once through the vertices alone
+and once through each face's record at its anchor. Over all 70 built
+runs of the row at ε 1e-9 both hold `w²` to `1e-8` of itself, so the
+body is right and the whole error is the sum's:
 
-From 12ε up the two are alike, 3.6 % and 3.4 % at most. Every body builds,
-passes tier 3′ and has its corners in place. The error is the `f64` sum's
-rounding, as the row's own doc says: `7.7e-18` m³ on coordinates about 1 m,
-where one rounding is `1e-16`. So a pin for `Moved`, and a 5 % bar 0.2 points
-clear of what `Turned` read once, both pin the digits of a rounding.
+| `Moved`, 10.5ε | pinned before 9529 | now | off the exact value now |
+|---|---|---|---|
+| `brick ∖ slab ∪ fill` | −6.50% | −2.79% | 0.028·2⁻⁵³ m³ |
+| `slab ∖ fill`, `slab ∩ (brick ∖ fill)` | −7.46% | −1.89% | 0.019·2⁻⁵³ |
+| `(brick ∖ fill) ∩ slab` | −8.56% | −2.02% | 0.020·2⁻⁵³ |
+
+The largest of any run is 3.43% (`Moved`, 12ε) and `0.074·2⁻⁵³ m³`
+(`Moved`, 21ε). So all four pinned runs are inside the 5% that every
+other run is held to, and `MOVED_THIN_READS` is deleted: the row now
+asserts the role, the corners and `w²` within 5% for every run, and pins
+no last digits. The sum still states no bound of its own, which stays
+with
+`work/onedoor/a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505.md`.

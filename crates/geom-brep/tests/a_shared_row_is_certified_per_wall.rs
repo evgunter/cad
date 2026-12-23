@@ -24,7 +24,7 @@ use geom_brep::keys::SurfaceKey;
 use geom_brep::pcurve_cache::{Pcurve, PcurveCache};
 use geom_brep::{
     CertifyError, CurveSelector, EdgeCurve, EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec,
-    IntersectionDraft, NurbsLane, RowRefusal, SharedRow, Structural, SurfacePair,
+    EdgeDraft, NurbsLane, RowRefusal, SharedRow, Structural, SurfacePair,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -213,7 +213,8 @@ impl Pair {
         .expect("the draft's edge certifies");
         let (t0, t1) = edge.params();
         let [ia, ib] = images.map(|pcurve| geom_brep::ChartImage::Image { pcurve, t0, t1 });
-        IntersectionDraft::of(Some(&edge), (p0, p1), [self.wall(0), self.wall(1)], band())
+        EdgeDraft::of(Some(&edge), (p0, p1))
+            .crossing([self.wall(0), self.wall(1)], band())
             .expect("at a point scalar the draft's line is decided")
             .shared_row(
                 self.pair(),
@@ -286,13 +287,18 @@ fn a_rim_on_both_walls_rows_is_a_certified_shared_row() {
                     .unwrap_or_else(|e| panic!("{what}: the shared row certifies: {e}"));
                 let bound = wall_bound(&pair, &carrier, params);
                 assert!(bound > 0.0, "{what}: the walls' rows bound a real residual");
+                let certificate = edge.certificate();
+                let recorded = certificate.max_residual.max(certificate.limb_sup);
                 assert!(
-                    edge.certificate().max_residual >= bound,
-                    "{what}: the edge's residual bound {:e} reads each wall's row certificate \
-                     ({bound:e})",
-                    edge.certificate().max_residual
+                    certificate.limb_sup > 0.0,
+                    "{what}: the walls' envelopes are recorded as the limbs' bound"
                 );
-                assert!(edge.certificate().max_residual <= eps(), "{what}: within ε");
+                assert!(
+                    recorded >= bound,
+                    "{what}: the edge's recorded {recorded:e} reads each wall's row certificate \
+                     ({bound:e})"
+                );
+                assert!(recorded <= eps(), "{what}: within ε");
                 let EdgeDescription::Intersection {
                     selector: CurveSelector::Structural(Structural::SharedRow(row)),
                     ..

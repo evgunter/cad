@@ -98,7 +98,8 @@ use geom_core::{
     Vec3,
 };
 
-use crate::certify::{CERT_SAMPLES, CertCheck};
+use crate::carrier_net::widest;
+use crate::certify::{CERT_SAMPLES, CertCheck, certified_ends};
 use crate::recourse::{Decision, ReadAt, Refused, RefusedArm};
 use crate::ssi::enclose::CellGrid;
 use crate::ssi::{
@@ -110,17 +111,17 @@ use crate::ssi::{
 pub struct PlaneNurbsLimbs<T: Real> {
     /// Limb 1: the largest on-locus residual over the schedule, over
     /// **both** operands (the sampled max — it steers, it does not
-    /// certify).
-    pub on_locus_max: T,
+    /// certify): [`crate::ssi::SsiCertificate::on_locus_max`]'s.
+    pub on_locus_max: f64,
     /// Limb 2: the certified sup-norm bound over the whole span, over
     /// both operands. This is the number that certifies.
-    pub hull_sup: T,
+    pub hull_sup: f64,
     /// Limb 3: the region the uniqueness tube proved — the chart tube's
     /// per-axis pad in chart units, and the ladder rung it was tried at.
-    pub tube: SsiTube<T>,
+    pub tube: SsiTube,
     /// Limb 3: the smallest certified transversality margin over the
     /// box chain, in meters.
-    pub tube_transversality: T,
+    pub tube_transversality: f64,
     /// Limb 3: how many boxes the chain has.
     pub tube_boxes: u32,
     /// The smallest sampled **sine of the normal angle** over the
@@ -1245,20 +1246,28 @@ fn plane_partner<T: Real>(plane: &Surface<T>) -> Result<(), PlaneNurbsRefusal> {
     }
 }
 
-impl<T: Real> geom_core::solved::net_certificate_roster::Listed for PlaneNurbsIncidence<T> {}
+impl geom_core::solved::net_certificate_roster::Listed for PlaneNurbsIncidence {}
 
 impl<T: Real> geom_core::solved::net_certificate_roster::Listed for PlaneNurbsLimbs<T> {}
+
+/// A row image's limbs 1 and 2 ([`crate::PcurveCertificate::limbs`]) at
+/// their brackets' upper ends, NaN where one does not certify.
+fn limb_ends<T: geom_core::CertifiedEnclosure>(c: &crate::PcurveCertificate<T>) -> (f64, f64) {
+    let (on_locus, hull) = c.limbs();
+    (certified_ends(on_locus).1, certified_ends(hull).1)
+}
 
 /// What [`plane_nurbs_incidence`] certified: limbs 1 and 2 over both
 /// operands, as [`PlaneNurbsLimbs`] reports them.
 #[derive(Clone, Copy, Debug)]
-pub struct PlaneNurbsIncidence<T: Real> {
+pub struct PlaneNurbsIncidence {
     /// Limb 1: the largest on-locus residual over the schedule, over
-    /// both operands (the sampled max: it steers, it does not certify).
-    pub on_locus_max: T,
+    /// both operands (the sampled max: it steers, it does not certify),
+    /// a circle's exact image read at its residual's upper end.
+    pub on_locus_max: f64,
     /// Limb 2: the certified sup-norm distance over the whole span, over
     /// both operands. This is the number that certifies.
-    pub hull_sup: T,
+    pub hull_sup: f64,
 }
 
 /// The arc-rim images a circle carrier may have on `chart`: each of its
@@ -1710,7 +1719,7 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
     wall: &Surface<T>,
     stated: Option<&Pcurve<T>>,
     band: Band,
-) -> Result<PlaneNurbsIncidence<T>, PlaneNurbsRefusal> {
+) -> Result<PlaneNurbsIncidence, PlaneNurbsRefusal> {
     use crate::ssi::certify::IncidenceOperand;
     let Some(chart) = wall.spline_chart() else {
         return Err(PlaneNurbsRefusal::WrongLane {
@@ -1723,7 +1732,7 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
         _ => None,
     };
     if let Some(ExactRim::Certified(cache)) = &exact {
-        let c = cache.certificate();
+        let (own_locus, envelope) = limb_ends(cache.certificate());
         let (on_locus, hull) = crate::ssi::certify::incidence_limbs(
             carrier,
             params,
@@ -1733,8 +1742,8 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
         )
         .map_err(refusal)?;
         return Ok(PlaneNurbsIncidence {
-            on_locus_max: on_locus.max(c.max_residual),
-            hull_sup: hull.max(c.envelope),
+            on_locus_max: widest(on_locus, own_locus),
+            hull_sup: widest(hull, envelope),
         });
     }
     // A stated image is certified as it stands or not at all: one its
@@ -1755,8 +1764,8 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
                 #[cfg(test)]
                 if crate::pcurve_cache::mutants::net_entry_unchecked() {
                     return Ok(PlaneNurbsIncidence {
-                        on_locus_max: T::zero(),
-                        hull_sup: T::zero(),
+                        on_locus_max: 0.0,
+                        hull_sup: 0.0,
                     });
                 }
                 crate::ssi::certify::incidence_limbs(
@@ -1945,10 +1954,10 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         // Limbs 1 and 2 on each chart: an exact image's certificate where
         // one certified, read as a shared row's certificate reads it, the
         // fitted image's limbs otherwise.
-        let (mut on_locus_max, mut hull_sup) = (T::zero(), T::zero());
+        let (mut on_locus_max, mut hull_sup) = (0.0_f64, 0.0_f64);
         for (chart, fitted, exact) in [(a, pcurve_a, &exact_a), (b, pcurve_b, &exact_b)] {
             let (on_locus, hull) = match exact {
-                Some(ExactRim::Certified((cache, _))) => cache.certificate().limbs(),
+                Some(ExactRim::Certified((cache, _))) => limb_ends(cache.certificate()),
                 _ => crate::ssi::certify::incidence_limbs(
                     carrier,
                     params,
@@ -1958,8 +1967,8 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
                 )
                 .map_err(|e| after_exact(refusal(e), exact.as_ref().and_then(ExactRim::refused)))?,
             };
-            on_locus_max = on_locus_max.max(on_locus);
-            hull_sup = hull_sup.max(hull);
+            on_locus_max = widest(on_locus_max, on_locus);
+            hull_sup = widest(hull_sup, hull);
         }
         // Limb 3 alone, its tube about the image each chart's limb 2 read.
         // In this witness lane the choice is unguardable: the exact image's
@@ -2512,31 +2521,26 @@ pub(crate) fn limb2<T: Decide>(
     carrier: &Curve3<T>,
     params: (T, T),
     operand: &Surface<T>,
-    read: Result<crate::pcurve_cache::projected::OffsetRead<T>, crate::PcurveCertifyError>,
+    read: Result<crate::pcurve_cache::projected::OffsetRead, crate::PcurveCertifyError>,
     ends: Option<[(geom_core::Interval, geom_core::Interval); 2]>,
     band: Band,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
-    use crate::pcurve_cache::projected::{Offset, OffsetRead};
+    use crate::pcurve_cache::projected::Offset;
     let kind = operand.kind();
     let refused = |e| AnalyticRung3Refusal::of_offset(kind, e);
-    let OffsetRead {
-        offset,
-        size,
-        upper,
-        floor,
-        ..
-    } = read.map_err(refused)?;
-    let decided = match (T::WITNESS, offset) {
+    let read = read.map_err(refused)?;
+    let (floor, upper) = (read.floor(), read.upper());
+    let decided = match (T::WITNESS, read.offset) {
         (geom_core::Witness::Exact, Offset::Bound(..) | Offset::Miss { bound: Ok(_), .. }) => {
             limb2_enclosure_as(kind, floor, upper, band, |free| {
                 free_residual(carrier, params, &[operand], free)
             })
         }
-        (_, Offset::Bound(bound, stop)) => upper_bound(kind, bound, upper, size, stop, band),
+        (_, Offset::Bound(bound, stop)) => upper_bound::<T>(kind, bound, read.size, stop, band),
         // The rounds stopped on a break whose floor lies past the band's
         // zero (`Hull::past`), so the measured miss never decides Zero
         // and the upper bound is never reached.
-        (_, Offset::Miss { floor, .. }) => measured_miss(kind, floor, band).and_then(|()| {
+        (_, Offset::Miss { floor, .. }) => measured_miss::<T>(kind, floor, band).and_then(|()| {
             unreachable!("a break's floor past the band's zero is never decided Zero")
         }),
     };
@@ -2655,10 +2659,10 @@ fn free_residual<T: Decide>(
         .map(|s| crate::pcurve_cache::orthonormal_chart(s))
         .collect();
     let at = |t: T| {
-        let p = carrier.eval(free(t));
+        let t = free(t);
         twins
             .iter()
-            .map(|twin| crate::implicit::implicit_residual(twin, p))
+            .map(|twin| crate::implicit::residual_along(twin, carrier, t))
             .collect::<Vec<T>>()
     };
     let residuals: Vec<T> = match carrier {
@@ -2826,10 +2830,14 @@ pub(crate) fn line_plane_ends<T: geom_core::CertifiedBounds>(
 /// carrier's distance from the operand, decided zero against the band.
 fn measured_miss<T: Decide>(
     operand: geom::SurfaceKind,
-    floor: T,
+    floor: f64,
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
-    match crate::dihedral::decide_reported("ssi_hull_value", geom_core::Margin::of(floor), band) {
+    match crate::dihedral::decide_reported(
+        "ssi_hull_value",
+        geom_core::Margin::<T>::bound(floor),
+        band,
+    ) {
         Ok(Decided {
             sign: Sign::Zero, ..
         }) => Ok(()),
@@ -2849,21 +2857,24 @@ fn measured_miss<T: Decide>(
 /// rounds (`stop`).
 fn upper_bound<T: Decide>(
     operand: geom::SurfaceKind,
-    bound: T,
-    upper: f64,
+    bound: f64,
     size: crate::pcurve_cache::projected::NetSize,
     stop: HullStop,
     band: Band,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let limit = |margin| AnalyticRung3Refusal::KernelLimit {
         operand,
-        bound: upper,
+        bound,
         margin,
         stop,
         width: size.width,
         extent: size.extent,
     };
-    match crate::dihedral::decide_reported("ssi_hull_sup", geom_core::Margin::of(bound), band) {
+    match crate::dihedral::decide_reported(
+        "ssi_hull_sup",
+        geom_core::Margin::<T>::bound(bound),
+        band,
+    ) {
         Ok(Decided {
             sign: Sign::Zero,
             margin,
@@ -3799,23 +3810,20 @@ mod tests {
     }
 
     /// **A refused bound stalls limb 2.** At an enclosure scalar the
-    /// reading's upper end is decided as `[floor, upper]`: a certified
-    /// bound at zero passes, and the same ends under a refused
-    /// decoration stall, where a read of its ordinary ends would pass.
+    /// reading's upper end is decided as `[floor, upper]`: a bound at
+    /// zero passes, and a bound that is no number, which certification
+    /// arithmetic hands on where it refused, stalls.
     #[test]
     fn a_refused_offset_bound_stalls_limb_two() {
-        use crate::pcurve_cache::projected::Offset;
         use geom_core::Interval;
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let decide = |b: Interval| {
-            let upper = Offset::Bound(b, crate::HullStop::Stall).upper();
-            limb2_enclosure_as::<Interval>(geom::SurfaceKind::Plane, 0.0, upper, band, |_| b)
+        let decide = |b: f64| {
+            limb2_enclosure_as::<Interval>(geom::SurfaceKind::Plane, 0.0, b, band, |_| {
+                Interval::from_bounds(0.0, 0.0)
+            })
         };
-        assert!(
-            decide(Interval::from_bounds(0.0, 0.0)).is_ok(),
-            "a certified zero passes"
-        );
-        let refused = decide(geom_core::test_support::refused_point(0.0));
+        assert!(decide(0.0).is_ok(), "a certified zero passes");
+        let refused = decide(f64::NAN);
         assert!(
             matches!(refused, Err(AnalyticRung3Refusal::Stalled { .. })),
             "a refused zero stalls: {refused:?}"

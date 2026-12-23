@@ -214,3 +214,6 @@ pub use surfaces::{
     SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow, meridian_side, sheet_apex,
     sheet_distance,
 };
+
+#[allow(missing_docs)]
+pub static REV: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);

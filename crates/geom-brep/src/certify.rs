@@ -2421,11 +2421,12 @@ impl<T: Real> EdgeCurveSpec<T> {
 }
 
 /// The certification record stored with a certified carrier: the
-/// schedule that ran, the worst distance residual it observed (meters),
-/// and check 6's locus certificate where it ran. Byte-identical across
+/// schedule that ran, the worst distance residual it observed and the
+/// worst bound its limbs left (meters), and check 6's locus certificate
+/// where it ran. Byte-identical across
 /// replays of the same construction (D9) — under test via its `Debug`
-/// form, which prints the schedule and the residual: the locus is a
-/// function of the edge's carrier, interval, surfaces and band.
+/// form, which prints the schedule, the residual and a bound that is
+/// not zero: the locus is a function of the edge's carrier, interval, surfaces and band.
 #[derive(Clone)]
 pub struct Certificate<T: Real> {
     /// The sample count of the schedule that ran ([`CERT_SAMPLES`]).
@@ -2433,12 +2434,13 @@ pub struct Certificate<T: Real> {
     /// The maximum magnitude over every value the schedule decides as
     /// coincident with zero — the endpoint, surface, mapped-source,
     /// chart and witness residuals, and the tangent lane's parallelism
-    /// defect — together with the plane × NURBS lane's
-    /// limb-1 on-locus maximum and limb-2 sup bound, and a stated chart
-    /// image's pcurve certificate's residual and envelope. Transversality
-    /// margins (clearance margins, not residuals) and the analytic
-    /// limbs (an `Intersection`'s, and a tangent witness's with the touch
-    /// they bound) are not folded. Certified ≤ ε by construction.
+    /// defect — together with the sampled residual of a pcurve
+    /// certificate the edge read (a stated chart image's, a shared row's
+    /// two). Transversality margins (clearance margins, not residuals)
+    /// and the analytic limbs (an `Intersection`'s, and a tangent
+    /// witness's with the touch they bound) are not folded, and what a
+    /// limb left is [`Self::limb_sup`], apart. Certified ≤ ε by
+    /// construction.
     ///
     /// **This number may MOVE at the conventional arms across the U2
     /// collapse** (D2): the three pre-collapse forms did not measure
@@ -2449,6 +2451,20 @@ pub struct Certificate<T: Real> {
     /// arms move in opposite directions with scale — never laundered
     /// by re-associating a meter to make a number match.
     pub max_residual: T,
+    /// The largest number C2's limbs 1 and 2 left on a spline chart's
+    /// lanes (the residual × NURBS and NURBS × NURBS limbs' on-locus
+    /// maximum and sup bound), with the envelopes of the pcurve
+    /// certificates the edge read (a stated chart image's, a shared
+    /// row's two), in meters; zero where none ran. The split from
+    /// [`Self::max_residual`] is a limb's numbers, held as `f64`s,
+    /// against what the schedule decided at `T`, and not a bound against
+    /// a measurement: limb 1's on-locus maximum is a sampled one. At
+    /// every scalar an `f64`: a sup bound is decided against and is no
+    /// operand of the scalar's arithmetic (`geom-core` README, DL5.2),
+    /// and the other two are read at their brackets' upper ends. A reader that needs how far
+    /// the carrier can be from its surfaces takes the greater of this
+    /// and [`Self::max_residual`]. Certified ≤ ε by construction.
+    pub limb_sup: f64,
     /// **The end pins, held** ([`Recorded`](crate::Recorded)): the
     /// carrier's distance from the vertex at its start and at its end,
     /// each with how its zero was decided: the certificate's endpoint
@@ -2469,13 +2485,17 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
         let Self {
             samples,
             max_residual,
+            limb_sup,
             ends: _,
             locus: _,
         } = self;
-        f.debug_struct("Certificate")
-            .field("samples", samples)
-            .field("max_residual", max_residual)
-            .finish()
+        let mut out = f.debug_struct("Certificate");
+        out.field("samples", samples)
+            .field("max_residual", max_residual);
+        if *limb_sup != 0.0 {
+            out.field("limb_sup", limb_sup);
+        }
+        out.finish()
     }
 }
 
@@ -3291,17 +3311,16 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         )
             -> Result<crate::edge_nurbs::TouchMargin<T>, crate::edge_nurbs::AnalyticRung3Refusal>,
     /// [`crate::plane_nurbs_incidence`] at `T`.
-    incidence: fn(
-        &Curve3<T>,
-        (T, T),
-        &Surface<T>,
-        &Surface<T>,
-        Option<&crate::pcurve_cache::Pcurve<T>>,
-        Band,
-    ) -> Result<
-        crate::edge_nurbs::PlaneNurbsIncidence<T>,
-        crate::edge_nurbs::PlaneNurbsRefusal,
-    >,
+    incidence:
+        fn(
+            &Curve3<T>,
+            (T, T),
+            &Surface<T>,
+            &Surface<T>,
+            Option<&crate::pcurve_cache::Pcurve<T>>,
+            Band,
+        )
+            -> Result<crate::edge_nurbs::PlaneNurbsIncidence, crate::edge_nurbs::PlaneNurbsRefusal>,
     /// [`NurbsLane::spline_face_meetings`] at `T`.
     spline_face: fn(
         &Curve3<T>,
@@ -3752,8 +3771,7 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         wall: &Surface<T>,
         stated: Option<&crate::pcurve_cache::Pcurve<T>>,
         band: Band,
-    ) -> Result<crate::edge_nurbs::PlaneNurbsIncidence<T>, crate::edge_nurbs::PlaneNurbsRefusal>
-    {
+    ) -> Result<crate::edge_nurbs::PlaneNurbsIncidence, crate::edge_nurbs::PlaneNurbsRefusal> {
         (self.incidence)(carrier, params, plane, wall, stated, band)
     }
 
@@ -4869,27 +4887,41 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
     }
 }
 
-/// An edge about to be described as the transverse `Intersection` of
-/// its two faces' surfaces, read once: the `witness` the dihedral
-/// classifies at, and the carrier and interval the description is
-/// certified against if the class is transverse.
+/// An edge about to be described from its two faces: what its dihedral is
+/// read on, before the reading says which description it takes.
+///
+/// That is the certified carrier over its interval where the edge has one,
+/// and otherwise the chord of its ends. An edge that reads smooth keeps it.
+/// One that crosses is described over what [`Self::crossing`] gives.
+#[derive(Clone, Debug)]
+pub struct EdgeDraft<T: Real> {
+    /// The point the dihedral classifies at: the span's middle.
+    pub witness: Point3<T>,
+    carrier: Curve3<T>,
+    param_start: T,
+    param_end: T,
+    ends: (Point3<T>, Point3<T>),
+    certified: bool,
+}
+
+/// An edge about to be described as the transverse `Intersection` of its
+/// two faces' surfaces ([`EdgeDraft::crossing`]): the carrier and interval
+/// the description is certified against, and the witness it pins.
 ///
 /// A certified curve is kept with its interval: only the description
-/// changes, and the draft is read at its [`EdgeCurve::mid_point`]. A
-/// straight edge takes the line [`edge_line`] gives it, over the interval
-/// between its two ends, and so does an edge with no certified carrier yet.
+/// changes. A straight edge takes the line [`edge_line`] gives it, over the
+/// interval between its two ends.
 #[derive(Clone, Debug)]
 pub struct IntersectionDraft<T: Real> {
-    /// The point the dihedral classifies at and the description pins.
-    pub witness: Point3<T>,
+    witness: Point3<T>,
     carrier: Curve3<T>,
     param_start: T,
     param_end: T,
     kept: bool,
 }
 
-/// How much of the band's zero a held line may use: half, so that the edge's
-/// certificate reads what is stored with as much again to spare.
+/// How much of the band's zero a held line may use: half, so that the
+/// rounding of the certificate's own readings has room.
 const HELD_SHARE: f64 = 0.5;
 
 /// **A straight edge's line, and where it ends on it** ([`edge_line`]).
@@ -4906,36 +4938,20 @@ pub struct EdgeLine<T: Real> {
 ///
 /// An edge's line is held once. Redrawn between two vertices, its direction
 /// is worth their rounding over the edge's length, and over a parameter box
-/// the box's width over it. So an edge described again asks the line it
-/// has, and a joined edge its two pieces' in turn.
+/// the box's width over it.
 ///
-/// This is the one home of that rule; an edge described again and a joined
-/// edge both ask it.
+/// **What holds an edge** (`edge_line_holds`): its ends within
+/// [`HELD_SHARE`] of the band's zero of the line, and the line over the edge
+/// within as much of each surface, at every parameter where the edge's
+/// certificate reads it (on a plane, at its two ends). The certificate reads
+/// the ends alike ([`geom::Curve3::gap_at`]): the interval runs between the
+/// ends' own projections, so an end's gap is its distance across the line. A
+/// surface with no height in closed form (a spline, a spindle's sheet) can
+/// show no line to hold.
 ///
-/// **What holds an edge** (`edge_line_holds`): each end within
-/// [`HELD_SHARE`] of the band's zero of the line, and the line within as
-/// much of each surface, at every parameter where the edge's certificate
-/// reads it. A line certified on one span or against one record is not one
-/// on the next. Run on over a longer span, it leaves the far vertex by its
-/// own slack times the ratio of the lengths; and against another record of
-/// a surface, a vertex near the zero off it stands the line past the zero,
-/// where the chord cannot be. On a plane the distance is affine along the
-/// line, so its two ends settle it. On a curved surface nothing but the
-/// readings between them does. A surface with no height in closed form (a
-/// spline, a spindle's sheet) can show no line to hold, and beside one the
-/// chord is drawn.
-///
-/// **What is kept is the line, not where it was stored from.** Its origin
-/// is the foot of the edge's start vertex, and its interval runs from
-/// there to the end vertex's, so neither an old origin's distance nor a gap
-/// left along the line is handed on. The distance across it is.
-///
-/// **The pick is a decision, read on its sign alone and recorded**
-/// ([`geom_core::k_stats::prove`]). The held line and the chord are both
-/// certified lines of the edge and still stand up to a zero apart, which a
-/// later decision can read. So a box some of whose members keep a line and
-/// some redraw it certifies for neither. A line left undecided is not
-/// passed over for the next: the box escalates, and a narrower one answers.
+/// **The pick is a decision, on the record** ([`geom_core::k_stats::prove`]):
+/// the held line and the chord stand up to a zero apart, which a later
+/// decision can read. A box that leaves it undecided escalates.
 ///
 /// # Errors
 ///
@@ -4947,6 +4963,7 @@ pub fn edge_line<T: Decide>(
     band: Band,
 ) -> Result<EdgeLine<T>, Indeterminate> {
     for line in held {
+        if geom::REV.load(core::sync::atomic::Ordering::Relaxed) & 1 != 0 { continue; }
         let anchored = anchored(&line, ends);
         let Some(spare) = holding_spare(&line, &anchored, ends, surfaces, band) else {
             continue;
@@ -4965,16 +4982,8 @@ fn anchored<T: Real>(line: &geom::Line<T>, ends: (Point3<T>, Point3<T>)) -> Edge
     let across = ends.1 - ends.0;
     let dir = line.dir.turned_toward(across);
     let d = dir.get();
-    // The foot read two ways, the vertex less its offset across the line and
-    // the line's own point beside it. Over a box each is as wide as what it
-    // starts from, along the line or across it, and the foot is in both.
-    let off = d.cross((ends.0 - line.origin).cross(d));
-    let (from_vertex, on_line) = (ends.0 - off, line.foot(ends.0));
-    let foot = Point3::new(
-        T::meet_readings(from_vertex.x, || on_line.x),
-        T::meet_readings(from_vertex.y, || on_line.y),
-        T::meet_readings(from_vertex.z, || on_line.z),
-    );
+    // The vertex less its offset across the line.
+    let foot = ends.0 - d.cross((ends.0 - line.origin).cross(d));
     EdgeLine {
         line: geom::Line { origin: foot, dir },
         length: across.dot(d),
@@ -4986,13 +4995,14 @@ fn anchored<T: Real>(line: &geom::Line<T>, ends: (Point3<T>, Point3<T>)) -> Edge
 /// edge's `ends` from `line`, and of `run`, the line over the edge, from
 /// the edge's `surfaces`. `None` where a surface has no height in closed
 /// form.
-fn holding_spare<T: Real>(
+fn holding_spare<T: Decide>(
     line: &geom::Line<T>,
     run: &EdgeLine<T>,
     ends: (Point3<T>, Point3<T>),
     surfaces: [&Surface<T>; 2],
     band: Band,
 ) -> Option<T> {
+    let carrier = Curve3::Line(run.line);
     let mut miss = line.distance(ends.0).max(line.distance(ends.1));
     for surface in surfaces {
         let flat = matches!(surface, Surface::Plane { .. });
@@ -5000,42 +5010,71 @@ fn holding_spare<T: Real>(
             if flat && i != 0 && i != CERT_SAMPLES - 1 {
                 continue;
             }
-            let at = run.line.at(sample_param(T::zero(), run.length, i));
-            let (off, _) = crate::curve_face::carrier_distance::height(surface, at)?;
+            let t = sample_param(T::zero(), run.length, i);
+            let off = if flat {
+                crate::implicit::residual_along(surface, &carrier, t)
+            } else {
+                crate::curve_face::carrier_distance::height(surface, run.line.at(t))?.0
+            };
             miss = miss.max(off.abs());
         }
     }
     Some(band.zero_width().at::<T>() * T::from_f64(HELD_SHARE) - miss)
 }
 
-impl<T: Decide> IntersectionDraft<T> {
-    /// Reads the edge from its certified curve, if it has one, the points
-    /// of `start(he_plus)` and `end(he_plus)`, and the surfaces it is to be
-    /// described on.
+impl<T: Decide> EdgeDraft<T> {
+    /// Reads the edge from its certified curve, if it has one, and else
+    /// from the points of `start(he_plus)` and `end(he_plus)`.
+    pub fn of(existing: Option<&EdgeCurve<T>>, ends: (Point3<T>, Point3<T>)) -> Self {
+        let (carrier, (param_start, param_end)) = existing.map_or_else(
+            || {
+                let (line, length) = geom::Line::chord(ends.0, ends.1);
+                (Curve3::Line(line), (T::zero(), length))
+            },
+            |c| (c.carrier().clone(), c.params()),
+        );
+        Self {
+            witness: carrier.mid_point(param_start, param_end),
+            carrier,
+            param_start,
+            param_end,
+            ends,
+            certified: existing.is_some(),
+        }
+    }
+
+    /// The carrier the dihedral is read on, and its interval: the edge
+    /// whose faces' extent levers it.
+    pub fn span(&self) -> (&Curve3<T>, (T, T)) {
+        (&self.carrier, (self.param_start, self.param_end))
+    }
+}
+
+impl<T: Decide> EdgeDraft<T> {
+    /// The draft of the edge's `Intersection` of `surfaces`, for an edge
+    /// that crosses them.
     ///
     /// # Errors
     ///
     /// [`edge_line`]'s, on a straight edge.
-    pub fn of(
-        existing: Option<&EdgeCurve<T>>,
-        ends: (Point3<T>, Point3<T>),
+    pub fn crossing(
+        self,
         surfaces: [&Surface<T>; 2],
         band: Band,
-    ) -> Result<Self, Indeterminate> {
-        if let Some(c) = existing.filter(|c| c.carrier().is_curved()) {
-            let (t0, t1) = c.params();
-            return Ok(Self {
-                witness: c.mid_point(),
-                carrier: c.carrier().clone(),
-                param_start: t0,
-                param_end: t1,
+    ) -> Result<IntersectionDraft<T>, Indeterminate> {
+        let Some(line) = self.carrier.as_line() else {
+            return Ok(IntersectionDraft {
+                witness: self.witness,
+                carrier: self.carrier,
+                param_start: self.param_start,
+                param_end: self.param_end,
                 kept: true,
             });
-        }
-        let held = existing.and_then(|c| c.carrier().as_line());
-        let EdgeLine { line, length } = edge_line(held, ends, surfaces, band)?;
+        };
+        let held = self.certified.then_some(line);
+        let EdgeLine { line, length } = edge_line(held, self.ends, surfaces, band)?;
         let carrier = Curve3::Line(line);
-        Ok(Self {
+        Ok(IntersectionDraft {
             witness: carrier.mid_point(T::zero(), length),
             carrier,
             param_start: T::zero(),
@@ -5046,8 +5085,7 @@ impl<T: Decide> IntersectionDraft<T> {
 }
 
 impl<T: Real> IntersectionDraft<T> {
-    /// The carrier the description would be certified against, and its
-    /// interval: the edge whose faces' extent levers the dihedral.
+    /// The carrier the description is certified against, and its interval.
     pub fn span(&self) -> (&Curve3<T>, (T, T)) {
         (&self.carrier, (self.param_start, self.param_end))
     }
@@ -5997,15 +6035,13 @@ fn stated_bound<T: geom_core::Certifies>(
     outer: (f64, f64),
     band: Band,
     fitted: crate::FittedLane<T>,
-) -> Result<T, CertifyError> {
+) -> Result<crate::PcurveCertificate<T>, CertifyError> {
     let span = crate::pcurve_cache::EdgeSpan {
         params: (spec.param_start, spec.param_end),
         outer,
     };
-    let c =
-        crate::PcurveCache::certify_stated_bound(door, span, &spec.carrier, surface, band, fitted)
-            .map_err(|e| stated_refusal(e, surface, &spec.carrier))?;
-    Ok(c.max_residual.max(c.envelope))
+    crate::PcurveCache::certify_stated_bound(door, span, &spec.carrier, surface, band, fitted)
+        .map_err(|e| stated_refusal(e, surface, &spec.carrier))
 }
 
 /// **A stated image's refusal, as the edge certificate's**: every refusal
@@ -6178,8 +6214,7 @@ fn stated_analytic_bound<T: geom_core::Certifies>(
         (T, T),
         &Surface<T>,
         Band,
-    )
-        -> Result<crate::pcurve_cache::projected::OffsetRead<T>, PcurveCertifyError>,
+    ) -> Result<crate::pcurve_cache::projected::OffsetRead, PcurveCertifyError>,
 ) -> Result<(), CertifyError> {
     if spec.carrier.kind() != geom::CurveKind::Nurbs {
         return stated_analytic_read(spec, surface, band);
@@ -6412,6 +6447,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let spec = minted.read();
     let (resolved, canonical) = (&minted.resolved, &minted.description);
     let mut max_residual = T::zero();
+    // The limbs' own numbers, already decided at `band` where each was
+    // read, recorded and not decided again.
+    let mut limb_sup = 0.0_f64;
+    let mut record_limb = |x: f64| limb_sup = crate::carrier_net::widest(limb_sup, x);
     let (t0, t1) = (spec.param_start, spec.param_end);
 
     // ---- Check 3: endpoint pinning. ----
@@ -6420,7 +6459,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             "carrier_endpoint_start",
             CertCheck::EndpointStart,
             0,
-            spec.carrier.eval(t0).distance(start),
+            spec.carrier.gap_at(t0, start),
             band,
             &mut max_residual,
         )?,
@@ -6428,7 +6467,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             "carrier_endpoint_end",
             CertCheck::EndpointEnd,
             CERT_SAMPLES - 1,
-            spec.carrier.eval(t1).distance(end),
+            spec.carrier.gap_at(t1, end),
             band,
             &mut max_residual,
         )?,
@@ -6444,14 +6483,16 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     }
     if let StatedChart::Bounded { surface, door } = chart_stated {
         let outer = crate::carrier_net::outer_ends((t0, t1));
-        let bound = stated_bound(
+        let certificate = stated_bound(
             spec,
             (surface, door),
             outer,
             band,
             crate::FittedLane::certified(),
         )?;
-        max_residual = max_residual.max(bound);
+        let (residual, envelope) = certificate.limbs();
+        max_residual = max_residual.max(residual);
+        record_limb(certified_ends(envelope).1);
     }
 
     // ---- Check 4: per-sample description residuals. ----
@@ -6477,7 +6518,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     "carrier_on_surface_1",
                     CertCheck::SurfaceResidual { surface: *k1 },
                     i,
-                    Margin::of(implicit_residual(surf1, p)),
+                    Margin::of(crate::implicit::residual_along(surf1, &spec.carrier, t)),
                     band,
                     &mut max_residual,
                 )?;
@@ -6485,7 +6526,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     "carrier_on_surface_2",
                     CertCheck::SurfaceResidual { surface: *k2 },
                     i,
-                    Margin::of(implicit_residual(surf2, p)),
+                    Margin::of(crate::implicit::residual_along(surf2, &spec.carrier, t)),
                     band,
                     &mut max_residual,
                 )?;
@@ -6879,15 +6920,11 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         let Some(wall) = wall.spline_chart() else {
             return Err(CertifyError::Unimplemented);
         };
-        // The lane decided every residual folded into both limbs at
-        // `band`; they enter the certificate's worst residual and are
-        // not decided again.
         let limbs = lane
             .limbs(&spec.carrier, (t0, t1), partner, wall, extent, band)
             .map_err(from_plane_nurbs)?;
-        max_residual = max_residual
-            .max(limbs.on_locus_max.abs())
-            .max(limbs.hull_sup.abs());
+        record_limb(limbs.on_locus_max);
+        record_limb(limbs.hull_sup);
     }
 
     // ---- OnPair, plane × NURBS, over a carrier of any kind: the lane's
@@ -6910,9 +6947,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         let incidence = lane
             .incidence(&spec.carrier, (t0, t1), plane, wall, stated, band)
             .map_err(from_plane_nurbs)?;
-        max_residual = max_residual
-            .max(incidence.on_locus_max.abs())
-            .max(incidence.hull_sup.abs());
+        record_limb(incidence.on_locus_max);
+        record_limb(incidence.hull_sup);
     }
 
     // ---- Intersection, NURBS × NURBS, over a carrier of any kind:
@@ -6925,9 +6961,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         let limbs = lane
             .pair_limbs(&spec.carrier, (t0, t1), a, b, extent, band)
             .map_err(from_plane_nurbs)?;
-        max_residual = max_residual
-            .max(limbs.on_locus_max.abs())
-            .max(limbs.hull_sup.abs());
+        record_limb(limbs.on_locus_max);
+        record_limb(limbs.hull_sup);
     }
 
     // ---- Intersection under a shared row (D2's structural selector):
@@ -6958,7 +6993,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             )
             .map_err(|e| row_image_refusal(*key, e))?;
             let (on_locus, hull) = cache.certificate().limbs();
-            max_residual = max_residual.max(on_locus.abs()).max(hull.abs());
+            max_residual = max_residual.max(on_locus.abs());
+            record_limb(certified_ends(hull).1);
         }
         let [(_, a, image_a), (_, b, image_b)] = walls;
         let read = crate::row_contact::row_contact(
@@ -7114,7 +7150,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             "witness_on_surface_1",
             CertCheck::WitnessSurfaceResidual { surface: *k1 },
             NOT_A_SAMPLE,
-            Margin::of(implicit_residual(surf1, *witness)),
+            Margin::of(if geom::REV.load(core::sync::atomic::Ordering::Relaxed) & 4 != 0 && spec.carrier.as_line().is_some() { crate::implicit::residual_along(surf1, &spec.carrier, geom::mid_param(t0, t1)) } else { implicit_residual(surf1, *witness) }),
             band,
             &mut max_residual,
         )?;
@@ -7122,7 +7158,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             "witness_on_surface_2",
             CertCheck::WitnessSurfaceResidual { surface: *k2 },
             NOT_A_SAMPLE,
-            Margin::of(implicit_residual(surf2, *witness)),
+            Margin::of(if geom::REV.load(core::sync::atomic::Ordering::Relaxed) & 4 != 0 && spec.carrier.as_line().is_some() { crate::implicit::residual_along(surf2, &spec.carrier, geom::mid_param(t0, t1)) } else { implicit_residual(surf2, *witness) }),
             band,
             &mut max_residual,
         )?;
@@ -7188,6 +7224,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     Ok(Certificate {
         samples: CERT_SAMPLES,
         max_residual,
+        limb_sup,
         ends,
         locus,
     })
@@ -8250,8 +8287,9 @@ mod tests {
             };
             let held = certify(EdgeCurveSpec::line_between(ends.0 + lift, ends.1 + lift)).unwrap();
             let drafted = |existing| {
-                let draft =
-                    IntersectionDraft::of(existing, ends, [&walls[0], &walls[1]], band()).unwrap();
+                let draft = EdgeDraft::of(existing, ends)
+                    .crossing([&walls[0], &walls[1]], band())
+                    .unwrap();
                 match draft.into_intersection(SurfacePair::new(keys[0], keys[1])) {
                     DraftedIntersection::Line(spec) => spec,
                     DraftedIntersection::Kept(description) => EdgeCurveSpec {
@@ -8268,10 +8306,9 @@ mod tests {
         assert!(refused.is_empty(), "{refused:?}");
     }
 
-    /// **A held line's foot is one place, however it is read** (a review row,
-    /// never-merge as it stands): a line along a stated direction, its
-    /// components points that are unit to rounding only, `0.3` zeros from
-    /// the edge's start. Red where the foot's two readings are equal only
+    /// **A held line's foot is one place, however it is read**: a line along a
+    /// stated direction, its components points that are unit to rounding
+    /// only, `0.3` zeros from the edge's start. Red where the foot's two readings are equal only
     /// for a direction exactly unit: they are then disjoint, and the meet
     /// asserts.
     #[test]
@@ -8565,8 +8602,8 @@ mod tests {
         end: Point3<f64>,
     ) -> f64 {
         let (t0, t1) = (spec.param_start, spec.param_end);
-        let mut m = spec.carrier.eval(t0).distance(start);
-        m = m.max(spec.carrier.eval(t1).distance(end));
+        let mut m = spec.carrier.gap_at(t0, start);
+        m = m.max(spec.carrier.gap_at(t1, end));
         for i in 0..CERT_SAMPLES {
             let p = spec.carrier.eval(sample_param(t0, t1, i));
             m = m.max(implicit_residual(surface, p).abs());
@@ -8595,8 +8632,8 @@ mod tests {
         end: Point3<f64>,
     ) -> f64 {
         let (t0, t1) = (spec.param_start, spec.param_end);
-        let mut m = spec.carrier.eval(t0).distance(start);
-        m = m.max(spec.carrier.eval(t1).distance(end));
+        let mut m = spec.carrier.gap_at(t0, start);
+        m = m.max(spec.carrier.gap_at(t1, end));
         for i in 0..CERT_SAMPLES {
             let p = spec.carrier.eval(sample_param(t0, t1, i));
             let frac = schedule_fraction(i, CERT_SAMPLES).get();
@@ -8800,8 +8837,8 @@ mod tests {
         )
         .expect("the mapped line certifies")
         .certificate;
-        let mut mapped_legacy = mapped.carrier.eval(mapped.param_start).distance(a);
-        mapped_legacy = mapped_legacy.max(mapped.carrier.eval(mapped.param_end).distance(b));
+        let mut mapped_legacy = mapped.carrier.gap_at(mapped.param_start, a);
+        mapped_legacy = mapped_legacy.max(mapped.carrier.gap_at(mapped.param_end, b));
         let EdgeDescriptionSpec::Scaffold(mc) = mapped.description else {
             panic!("line_between describes a MappedCurve");
         };

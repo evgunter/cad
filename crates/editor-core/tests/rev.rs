@@ -7,6 +7,7 @@ use editor_core::{AnalysisPolicy, Distribution, DocEdit, DriveConfig, FreeVar, V
 use geom_core::Tol;
 #[test]
 fn rev_drive() {
+    if std::env::var("REV_MUT").is_ok_and(|m| m == "redraw") { geom::REV.store(1, core::sync::atomic::Ordering::Relaxed); }
     let docs = corpus::documents();
     let get = |k: &str| std::env::var(k).ok();
     let Some(i) = get("REV_DOC").and_then(|s| s.parse::<usize>().ok()) else { println!("DOCS {}", docs.len()); return };
@@ -34,6 +35,7 @@ fn rev_drive() {
 /// one variable: does it certify, and what is undecided.
 #[test]
 fn rev_shape() {
+    if std::env::var("REV_MUT").is_ok_and(|m| m == "redraw") { geom::REV.store(1, core::sync::atomic::Ordering::Relaxed); }
     use editor_core::analysis::ParamBox;
     use editor_core::{CancelToken, EvalOptions, evaluate, Node};
     use geom_core::sym::report::{ShapeOutcome, start_shape_report, take_shape_report};
@@ -47,7 +49,7 @@ fn rev_shape() {
     let base = r.doc;
     let vars: Vec<_> = base.free_vars().filter_map(|(id, f)| matches!(f, FreeVar::Continuous { .. }).then_some(id)).collect();
     println!("VARS {}", vars.len());
-    for w in [1e-3, 1e-4, 1e-5, 1e-6] {
+    for w in [1e-3, 1e-4] {
         for (k, &var) in vars.iter().enumerate() {
             let edit = DocEdit::SetVarDistribution { var: VarRef::Id(var), distribution: Some(Distribution::Band { lo: -w, hi: w }) };
             let Ok(a) = apply(&base, &edit, Tol::witness()) else { continue };

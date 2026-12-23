@@ -12,7 +12,7 @@
 //! measured at ε 1e-9 and 1e-6, and `Kε` itself is a knife-edge for
 //! every instrument, so the pins sit at 10.5ε, never at `Kε`. That is
 //! the distance a pair's verdict wants; a volume read off a body 10.5ε
-//! across is another matter, its `f64` sum rounding by up to 8.6% of it
+//! across is another matter, its `f64` sum rounding by a few percent of it
 //! ([`channel_rows`]).
 
 #![allow(clippy::expect_used, clippy::panic)]
@@ -592,42 +592,25 @@ fn assert_corners(what: &str, points: &[[f64; 3]], corners: &[[f64; 3]], w: f64)
     }
 }
 
-/// The shell volumes four runs of the moved upright channel `10.5ε`
-/// across read at ε 1e-9
-/// (`a_needle_cavity_builds_at_every_definite_width_and_holds_it_as_a_void`),
-/// 6.5% to 8.6% short of its `w²` = 1.1025e-16, its corners where they
-/// belong: a pin of what is read, held to 1%. The shortfall is the
-/// rounding of the `f64` sum, the far end of what [`channel_rows`]
-/// measures on every turned and moved row, so the digits past the third
-/// say what was printed and nothing more. The wanted reading is `w²`
-/// within the 5% every other row holds
-/// (`work/onedoor/a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505.md`).
-const MOVED_THIN_READS: [(&str, f64); 4] = [
-    ("brick ∖ slab ∪ fill", -1.030803901344934e-16),
-    ("slab ∖ fill", 1.0202112228759754e-16),
-    ("slab ∩ (brick ∖ fill)", 1.0202112228759754e-16),
-    ("(brick ∖ fill) ∩ slab", 1.0081101210732788e-16),
-];
-
 /// The needle channel at width `w = m·ε` (fill face tilt `s`), each of
 /// its five runs held to `want`: the union in both orders reads one
 /// solid whose cavity is the channel, its signed volume `−area` and its
 /// corners the channel's; the bar through `∖` and `∩` in both orders is
 /// one shell, volume `area`, corners the channel's. Every operand and
 /// every built body passes tier 3′ with no contacts. The volumes are
-/// read to `1e-6` at ε 1e-6 and to 5% at ε 1e-9, where the `f64` sums
-/// of a turned or moved bar round by a share of `w²` that grows as the
-/// bar thins. Measured, the largest per pose and width: aligned under
-/// 1% throughout; turned 4.8% at 10.5ε, 3.6% at 15ε, 1.1% at 21ε and
-/// under 1% at 30ε, leaning or upright; moved 3.1% at 12ε, 1.6% at 15ε
-/// and under 1% from 21ε, and at 10.5ε 2.7% in one run and 6.5% to 8.6%
-/// in the four [`MOVED_THIN_READS`] pins. So the 5% bar stands 0.2
-/// points clear of the turned 10.5ε runs.
+/// read to `1e-6` of `area` at ε 1e-6 and to `0.2·u` m³, `u = 2⁻⁵³`, at
+/// ε 1e-9. The built boundary holds `area` to `1e-8` of itself there too,
+/// summed exactly, so what is left is the `f64` sum's rounding: each long
+/// face's vector area cancels products of its metre-long edges, about `u`
+/// each, down to `w`, whatever `w` is. `u` is all of `w²` at 10.5ε, so a
+/// share of `area` would hold a thin channel to fewer digits of one
+/// rounding than a wide one. Measured, no run rounds by more than `0.1·u`:
+/// `0.07·u` turned (10.5ε, 7% of `area`), `0.093·u` moved (21ε)
+/// (`work/onedoor/a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505.md`).
 fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Want) {
     let e = tol.eps();
     let w = m * e;
     let at_1e9 = (e - 1e-9).abs() < 1e-18;
-    let rel = if at_1e9 { 5e-2 } else { 1e-6 };
     let what = |op: &str| format!("{op} leaving a {m}ε channel, tilt {s}, {pose:?}, at ε {e:e}");
     let c = channel(pose, w, s, tol);
     let hollow = built(&what("brick ∖ slab"), topo::subtract(&c.big, &c.slab, tol));
@@ -697,20 +680,15 @@ fn channel_rows(pose: Pose, m: f64, s: f64, tol: Tol, want: impl Fn(&str) -> Wan
             .expect("the shell")
             .enclosure
             .volume;
-        let moved_thin = pose == Pose::Moved && m == 10.5 && s == 0.0 && at_1e9;
-        match MOVED_THIN_READS
-            .iter()
-            .find(|(o, _)| moved_thin && *o == op)
-        {
-            Some(&(_, read)) => assert!(
-                ((got - read) / read).abs() < 1e-2,
-                "{what}: the channel's shell reads {read:e} as pinned, got {got:e}"
-            ),
-            None => assert!(
-                ((got - volume) / volume).abs() < rel,
-                "{what}: the channel's shell holds {volume:e}, got {got:e}"
-            ),
-        }
+        let off = if at_1e9 {
+            0.2 * (f64::EPSILON / 2.0)
+        } else {
+            1e-6 * volume.abs()
+        };
+        assert!(
+            (got - volume).abs() < off,
+            "{what}: the channel's shell holds {volume:e}, got {got:e}"
+        );
         assert_corners(&what, &shell_points(&body, cavity), &c.corners, w);
     }
 }
