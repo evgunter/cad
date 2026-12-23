@@ -74,12 +74,25 @@ fn walk_of<T: crate::props::AtRestPolicy>(
         })
     };
     let (plus, minus) = (side(sides.plus)?, side(sides.minus)?);
+    let (t0, t1) = curve.params();
     let image = |face: geom_brep::SideFace<'_, T>, side: crate::readback::EdgeSide| {
         face.surface.spline_chart()?;
-        spline_image(body, side.half_edge, band).map(geom_brep::SideImage::of_edge)
+        if let Some(row) = body.pcurve(side.half_edge) {
+            return Some(geom_brep::SideImage::of_edge(row.clone()));
+        }
+        let derived = spline_image(body, side.half_edge, band)?;
+        // A line of the chart is what the contact reader reads a row along,
+        // and it reads one only where a certificate holds it.
+        let held = matches!(derived, geom_brep::Pcurve::IsoLine { .. }).then(|| {
+            let (image, carrier) = (derived.clone(), curve.carrier());
+            geom_brep::PcurveCache::certify(image, t0, t1, carrier, face.surface, band).ok()
+        });
+        Some(held.flatten().map_or_else(
+            || geom_brep::SideImage::derived(derived),
+            geom_brep::SideImage::of_edge,
+        ))
     };
     let images = (image(plus, sides.plus), image(minus, sides.minus));
-    let (t0, t1) = curve.params();
     Some(EdgeRead {
         walk: geom_brep::WedgeWalk::along_edge(plus, minus, curve.carrier(), t0, t1)
             .on_charts(images.0, images.1)
