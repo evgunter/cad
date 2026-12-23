@@ -27729,7 +27729,7 @@ mod properties_pane_tests {
                     .label
             };
             for member in [elbow, placed] {
-                let said = crate::tree::spelled(&before.spoken(member));
+                let said = crate::tree::name_of(&before, member);
                 assert!(label.contains(&said), "{label} names {said}");
             }
             driven.quiet();
@@ -27821,7 +27821,7 @@ mod properties_pane_tests {
             };
             let doc = driven.app.session.committed_doc().clone();
             let copy = doc.operation_of(read).expect("a placement");
-            let said = |node| crate::tree::spelled(&doc.spoken(node));
+            let said = |node| crate::tree::name_of(&doc, node);
             let listed =
                 |driven: &Driven| crate::group::bodies_of(driven.app.session.committed_doc(), read);
             let of = |node| doc.output(node, 0).expect("a body");

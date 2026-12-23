@@ -1153,8 +1153,8 @@ member is touched. The button names every member.
   version in the place of the old one, and says which replaces which.
 - **A press changes only the placements that its label names**, and takes
   only the body clicked and what is mated to it. Where a click does not
-  say which of several is meant, there is no button, and the words say
-  what to click.
+  say which of several is meant, and the choice changes the group, there
+  is no button, and the words say what to click.
 
 The cases are in `src/group.rs`.
 
