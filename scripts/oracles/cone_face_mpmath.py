@@ -208,7 +208,7 @@ def main():
             print(
                 f"{label:9} [{float(lever_term + shape)!r}, {float(size)!r}, {float(shape)!r}] "
                 f"misses/A: shape {float(abs(mpf(d['shape']) - shape) / size):.1e} "
-                f"flux {float(abs(mpf(d['flux']) - flux) / size):.1e} "
+                f"flux {float(abs(mpf(d['flux']) - lever_term - shape) / size):.1e} "
                 f"area {float(abs(mpf(d['area']) - size) / size):.1e}; "
                 f"record {float(abs(coded - shape) / size):.1e}; "
                 f"widths/A: flux {float((hi - lo) / size):.1e} "

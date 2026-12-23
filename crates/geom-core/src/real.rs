@@ -356,7 +356,9 @@ pub fn plain_cone_foot<T: Real>(
     let dot = w[0] * k[0] + w[1] * k[1] + w[2] * k[2];
     let along = dot / big_k;
     let radial: [T; 3] = core::array::from_fn(|i| w[i] - along * k[i]);
-    let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
+    // Squares, not products: an enclosure of a point on the axis has a
+    // length, never a negative one's root.
+    let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
     let height = dot / big_k.sqrt();
     let (sin_a, cos_a) = half_angle.sin_cos();
     ConeFoot {

@@ -90,9 +90,11 @@ fn closed_form(lo: f64, hi: f64, du: f64) -> f64 {
     SIN_A * du * (hi * hi - lo * lo).abs() * 0.5
 }
 
-/// The face measures `exact_area`, and its flux is exactly zero: the
-/// apex is at the origin, so the anchored term `apex·A⃗` — the only
-/// term a cone's flux has — vanishes identically. A nonzero flux here
+/// The face measures `exact_area`, and its flux is zero: the apex is at
+/// the origin, and every generator lies in the tangent plane, so `p·n = 0`
+/// on the whole face. It is read as the face's position and its shape
+/// about its own anchor, which cancel here, so it is zero to an ulp of
+/// the area times the face's distance from the apex. A flux past that
 /// would be a radial term the closed form has no business carrying.
 fn measures(kind: &str, edges: &[LoopEdge<f64>], exact_area: f64) {
     match curved_face(&cone(), edges, geom_brep::FaceSense::ALONG, band()) {
@@ -103,8 +105,12 @@ fn measures(kind: &str, edges: &[LoopEdge<f64>], exact_area: f64) {
                 "{kind}: area {:.15e} != exact {exact_area:.15e} (rel {rel:.3e})",
                 fc.area
             );
-            assert_eq!(
-                fc.flux, 0.0,
+            let far = edges
+                .iter()
+                .map(|e| (e.traversal_start() - geom_core::Point3::origin()).norm())
+                .fold(0.0, f64::max);
+            assert!(
+                fc.flux.abs() <= f64::EPSILON * far * exact_area,
                 "{kind}: an apex at the origin anchors no flux, got {:.15e}",
                 fc.flux
             );
@@ -689,15 +695,19 @@ fn the_apex_cap_measures_on_a_general_cone() {
                             fc.area
                         );
                     }
+                    // The face's position and shape terms, each of the
+                    // cap's own size, cancel where the apex is at the
+                    // origin.
+                    let rounding = 4.0 * f64::EPSILON * v.abs() * exact;
                     assert!(
-                        (fp.flux + fm.flux).abs() <= 1e-12 * (fp.flux.abs() + 1e-30),
+                        (fp.flux + fm.flux).abs() <= 1e-12 * fp.flux.abs() + rounding,
                         "the two traversals must anchor opposite flux: {} {}",
                         fp.flux,
                         fm.flux
                     );
                     let (got, want) = (fp.flux.abs(), anchored.abs());
                     assert!(
-                        (got - want).abs() <= 1e-10 * want.max(1e-30),
+                        (got - want).abs() <= 1e-10 * want + rounding,
                         "flux magnitude {got:.17e} != |apex·n̂|·πr² {want:.17e}"
                     );
                 }

@@ -13,8 +13,8 @@
 //! 1.3 rad about `(1, 2, 3)` and moved 600 m. The references are 60-digit
 //! readings of each face's stored record
 //! (`scripts/oracles/cone_face_mpmath.py`). Read about the apex, the
-//! placed walls missed by up to
-//! WORST of their area
+//! placed walls missed by up to 1.8e-2 of their area, in their flux and in
+//! the area itself
 //! (`work/nearpoint/a-cone-wall-far-from-its-apex-measures-its-rounding-at-the-apex-lever.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -137,6 +137,89 @@ const FACES: [Face; 24] = [
     lower(wall(1e-3, 1.0, 1.0, Cut(0.5))),
 ];
 
+/// One record's 60-digit readings: its flux about the world origin, its
+/// area and its shape term about its anchor; and what its `f64` shape term
+/// and flux are held to, and its interval flux's and area's widths, all
+/// over its area. Each guard is four times what was read, rounded up.
+struct Reading {
+    flux: f64,
+    area: f64,
+    shape: f64,
+    shape_miss: f64,
+    flux_miss: f64,
+    flux_width: f64,
+    area_width: f64,
+}
+
+const fn reading(
+    [flux, area, shape]: [f64; 3],
+    [shape_miss, flux_miss]: [f64; 2],
+    [flux_width, area_width]: [f64; 2],
+) -> Reading {
+    Reading {
+        flux,
+        area,
+        shape,
+        shape_miss,
+        flux_miss,
+        flux_width,
+        area_width,
+    }
+}
+
+/// [`FACES`]' readings, at home and placed.
+#[rustfmt::skip]
+const READINGS: [[Reading; 2]; 24] = [
+    [reading([0.04114686536259977, 1.0, 0.1585210888073974], [3e-16, 3e-16], [5e-14, 4e-14]),
+     reading([179.99601304366718, 1.0000000000000135, 0.15852108880738836], [8e-15, 2e-13], [4e-11, 8e-12])],
+    [reading([0.04114890221713433, 1.0, 0.1585289359276025], [3e-16, 3e-16], [5e-14, 4e-14]),
+     reading([183.6338991519556, 1.0000000000000742, 0.15852893592761716], [2e-14, 2e-13], [6e-11, 8e-12])],
+    [reading([0.04114892258584919, 0.9999999999999999, 0.15852901439945818], [3e-16, 3e-16], [5e-14, 4e-14]),
+     reading([183.99687453092983, 0.9999999999999829, 0.15852901439972744], [3e-14, 3e-13], [3e-10, 8e-12])],
+    [reading([0.04114892278953664, 1.0, 0.1585290151841771], [3e-16, 3e-16], [5e-14, 4e-14]),
+     reading([184.03316387661923, 1.0000000000000082, 0.15852901518652965], [5e-15, 9e-14], [3e-9, 8e-12])],
+    [reading([0.041148922791079776, 1.0000000000000002, 0.158529015190122], [3e-16, 3e-16], [5e-14, 4e-14]),
+     reading([184.03517990767597, 1.0000000000000338, 0.15852901519400464], [5e-15, 3e-13], [5e-9, 8e-12])],
+    [reading([0.00016664463104997267, 1.0000000000000002, 0.0006665777244905852], [3e-16, 3e-16], [4e-12, 3e-11]),
+     reading([-149.42060520547386, 1.0000000000000167, 0.0006665777244904005], [5e-14, 6e-12], [3e-9, 9e-11])],
+    [reading([2.3570233487638052e-06, 1.0000000000000002, 9.428090658519278e-06], [3e-16, 3e-16], [3e-10, 2e-9]),
+     reading([-149.42058865906216, 0.9999999999999465, 9.428090539712607e-06], [4e-14, 8e-10], [2e-7, 6e-9])],
+    [reading([2.9473833576445608e-06, 1.00000000000007, 1.1789533008491036e-05], [3e-16, 3e-16], [3e-12, 5e-11]),
+     reading([-388.6208773276097, 1.00000000000007, 1.178953302868378e-05], [1e-13, 2e-11], [2e-8, 2e-10])],
+    [reading([0.00016459566373375426, 2.0000000000000004, 0.0006341159550823781], [3e-16, 3e-16], [2e-16, 2e-13]),
+     reading([-806.0411017295662, 2.0000000000000004, 0.0006341159551434878], [8e-14, 3e-13], [4e-11, 1e-11])],
+    [reading([1.0018418055725598, 3.1415926535897936, 2.757006929353305], [3e-16, 3e-16], [9e-14, 8e-14]),
+     reading([-269.4865404339848, 3.1415926535898935, 2.7570069293533717], [3e-14, 2e-13], [4e-11, 2e-11])],
+    [reading([6.283182165587195, 6.283185307179586, 6.283182165587195], [3e-16, 3e-16], [9e-14, 4e-14]),
+     reading([3.7497719192735617, 6.283185307180052, 6.28318216558766], [6e-16, 6e-14], [4e-11, 8e-12])],
+    [reading([6.283185306865428, 6.283185307179586, 6.283185306865428], [8e-16, 6e-16], [1e-13, 4e-14]),
+     reading([6.257851200180688, 6.283185307179637, 6.283185306865479], [5e-16, 3e-14], [3e-9, 8e-12])],
+    [reading([0.010303660274329529, 0.5706568976922114, 0.03915107348319317], [3e-16, 3e-16], [4e-14, 6e-14]),
+     reading([-18.156542043828193, 0.5706568976922164, 0.03915107348319212], [2e-14, 2e-13], [3e-11, 8e-12])],
+    [reading([4.629251756608275e-08, 0.0011250000625000105, 1.7834505291855422e-07], [3e-16, 3e-16], [9e-17, 5e-14]),
+     reading([0.20654190179802012, 0.0011250000625000808, 1.7834505290930856e-07], [4e-14, 2e-11], [5e-10, 5e-12])],
+    [reading([0.06725448548145332, 2.5000039317817375, 0.14033011219422134], [3e-16, 3e-16], [2e-14, 1e-13]),
+     reading([-997.2976957261858, 2.5000039317817375, 0.14033011219414007], [9e-14, 2e-13], [2e-11, 8e-12])],
+    [reading([0.039575000169785796, 0.9789458313392401, 0.15445767433067958], [3e-16, 3e-16], [6e-14, 2e-13]),
+     reading([179.9027051059973, 0.9789458313392777, 0.15445767433070082], [2e-15, 4e-13], [5e-11, 5e-11])],
+    [reading([0.03963168106954673, 0.9794207405669085, 0.1546771227102978], [3e-16, 3e-16], [7e-14, 2e-13]),
+     reading([180.37387701011014, 0.9794207405691965, 0.1546771227131341], [2e-12, 1e-12], [2e-9, 3e-9])],
+    [reading([3.9255150790986937, 4.711308223326562, 5.495722038141891], [1e-15, 8e-16], [5e-13, 3e-13]),
+     reading([152.81301987126105, 4.711308223327065, 5.495722038142399], [9e-15, 3e-14], [2e-10, 6e-11])],
+    [reading([0.00015768020965334562, 0.7554418469395043, 0.0006307895661351891], [3e-16, 3e-16], [4e-12, 7e-12]),
+     reading([-18.814757029331997, 0.7554418469395123, 0.000630789566127237], [3e-16, 4e-12], [2e-9, 4e-11])],
+    [reading([5.4792920662720736e-05, 0.5660687729832209, 0.00021920945872236244], [3e-16, 3e-16], [8e-13, 4e-12]),
+     reading([-173.36949155088612, 0.5660687729832314, 0.00021920945873772751], [8e-14, 2e-12], [5e-10, 2e-11])],
+    [reading([0.11030075293324468, 1.395793768262424, 0.4082511920081235], [4e-16, 3e-16], [9e-14, 3e-13]),
+     reading([-55.81841283512372, 1.3957937682623986, 0.4082511920081132], [3e-14, 2e-14], [3e-11, 4e-11])],
+    [reading([0.024967986567136145, 1.2003886139760223, 0.07949935930079961], [3e-16, 3e-16], [8e-14, 3e-13]),
+     reading([-34.66240146003117, 1.2003886139759854, 0.07949935930079535], [2e-14, 4e-13], [3e-11, 2e-11])],
+    [reading([0.04114890221713433, 1.0, 0.1585289359276025], [3e-16, 3e-16], [5e-14, 4e-14]),
+     reading([183.6338991519556, 1.0000000000000742, 0.15852893592761716], [2e-14, 2e-13], [6e-11, 8e-12])],
+    [reading([0.039575000169785796, 0.9789458313392401, 0.15445767433067958], [3e-16, 3e-16], [6e-14, 2e-13]),
+     reading([179.9027051059973, 0.9789458313392777, 0.15445767433070082], [2e-15, 4e-13], [5e-11, 5e-11])],
+];
+
 /// `face`'s record: at home, its middle on the world origin, its axis
 /// along `z`; placed, turned 1.3 rad about `(1, 2, 3)` and moved 600 m
 /// along `x`.
@@ -187,15 +270,10 @@ fn record(face: Face, placed: bool) -> (Surface<f64>, Vec<Vec<LoopEdge<f64>>>) {
             b,
         )
     };
-    // The top at half a slant past the middle, in its own parameter from
-    // `t0` to `t1`; its ends' azimuths and slants past the middle.
-    let (top, t0, t1, ends) = match face.top {
-        Top::Rim => (
-            rim(0.5, half, -half, 2, 3),
-            half,
-            -half,
-            [(half, 0.5), (-half, 0.5)],
-        ),
+    // The top at half a slant past the middle, and its ends' azimuths and
+    // slants past it.
+    let (top, ends) = match face.top {
+        Top::Rim => (rim(0.5, half, -half, 2, 3), [(half, 0.5), (-half, 0.5)]),
         Cut(slope) => {
             // Across the axis through the point at half a slant on the
             // middle generator: the plane `z = z₀ + slope·ξ` off the axis.
@@ -220,15 +298,9 @@ fn record(face: Face, placed: bool) -> (Surface<f64>, Vec<Vec<LoopEdge<f64>>>) {
                 let z = 0.5 * c + slope * (xi - reach);
                 (eta.atan2(xi), z / c)
             };
-            (
-                edge(carrier, half, -half, 2, 3),
-                half,
-                -half,
-                [at(half), at(-half)],
-            )
+            (edge(carrier, half, -half, 2, 3), [at(half), at(-half)])
         }
     };
-    let _ = (t0, t1);
     if whole {
         let close = |mut e: LoopEdge<f64>, tag: u32| {
             (e.start, e.end) = (tag, tag);
@@ -289,6 +361,78 @@ fn interval_read(
         .collect();
     let slices: Vec<&[LoopEdge<Interval>]> = iloops.iter().map(Vec::as_slice).collect();
     curved_face_loops(&isurf, &slices, FaceSense::ALONG, band()).unwrap()
+}
+
+/// Every face with its record's readings, at home and placed.
+fn cases() -> impl Iterator<Item = (String, Face, bool, &'static Reading)> {
+    FACES.iter().zip(&READINGS).flat_map(|(face, readings)| {
+        [false, true].into_iter().zip(readings).map(move |(placed, r)| {
+            let how = if placed {
+                "turned and moved"
+            } else {
+                "at home"
+            };
+            (format!("{face:?}, {how}"), *face, placed, r)
+        })
+    })
+}
+
+/// **A cone face reads its shape term, its flux and its area to its own
+/// digits**, at home and placed, wherever its apex stands: within `1e-13`
+/// of its area where the apex form missed by up to 1.8e-2 of it. A placed
+/// flux is levered by the 600 m to the origin, and a small patch's by its
+/// record's rounding off its own cone.
+#[test]
+fn a_cone_face_reads_its_shape_term_flux_and_area() {
+    let mut wrong = Vec::new();
+    for (what, face, placed, want) in cases() {
+        let (surface, loops) = record(face, placed);
+        let (shape, flux, area) = read(&surface, &loops);
+        for (name, got, want_at, allowed) in [
+            ("shape term", shape, want.shape, want.shape_miss),
+            ("flux", flux, want.flux, want.flux_miss),
+            ("area", area, want.area, AREA_MISS),
+        ] {
+            let miss = (got - want_at).abs() / want.area;
+            if miss > allowed {
+                wrong.push(format!(
+                    "{what}: {name} {got:e} misses {want_at:e} by {miss:.1e}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// What an `f64` area may miss by, over itself.
+const AREA_MISS: f64 = 64.0 * f64::EPSILON;
+
+/// **At `Interval` a cone face encloses its readings**, and no wider
+/// than its guards. The reading's own reference is the record's, whose
+/// rims, rulings and cone part by its rounding, so the flux enclosed is
+/// the reference's to within that.
+#[test]
+fn an_interval_cone_face_encloses_its_readings() {
+    let mut wrong = Vec::new();
+    for (what, face, placed, want) in cases() {
+        let (surface, loops) = record(face, placed);
+        let got = interval_read(&surface, &loops);
+        for (name, got, want_at, width) in [
+            ("flux", got.flux, want.flux, want.flux_width),
+            ("area", got.area, want.area, want.area_width),
+        ] {
+            let (lo, hi) = (got.lo(), got.hi());
+            if !(lo <= want_at && want_at <= hi) {
+                wrong.push(format!(
+                    "{what}: {name} [{lo:e}, {hi:e}] misses {want_at:e}"
+                ));
+            }
+            if hi - lo > width * want.area {
+                wrong.push(format!("{what}: {name} {:.1e} wide", (hi - lo) / want.area));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// **The records' stored values, for `scripts/oracles/cone_face_mpmath.py`**:
