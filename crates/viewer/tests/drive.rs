@@ -2452,4 +2452,73 @@ mod one_reader {
         pick_the_face(&mut d);
         assert!(d.shows("Discard pending changes"), "{}", d.dump());
     }
+
+    /// **The Undo button is live wherever the undo does something**: over
+    /// a mate the placement editor holds, in a document with no history
+    /// to step, it takes the mate back; with nothing held it is grey
+    /// again. Red where the button reads the history alone.
+    #[test]
+    fn undo_is_live_over_a_held_placement_with_no_history() {
+        let mut d = a_half_made_mate("one-reader-undo-placement");
+        assert!(d.shows("Discard pending changes"), "{}", d.dump());
+        click(&mut d, "Undo");
+        assert!(!d.shows("Discard pending changes"), "{}", d.dump());
+        d.hover("Undo", 0).expect("the button");
+        assert!(d.dump().contains("nothing to undo"), "{}", d.dump());
+    }
+
+    /// The profile editor's, over an outline begun and not finished.
+    #[test]
+    fn undo_is_live_over_an_unfinished_outline_with_no_history() {
+        let mut d = plate("one-reader-undo-outline");
+        d.resize(egui::vec2(1600.0, 2400.0));
+        d.settle().expect("settles");
+        click(&mut d, "Profile");
+        begin_a_path(&mut d, 1);
+        assert!(d.shows("Discard pending changes"), "{}", d.dump());
+        click(&mut d, "Undo");
+        assert!(!d.dump().contains("pick a verb"), "{}", d.dump());
+        assert!(!d.shows("Discard pending changes"), "{}", d.dump());
+    }
+
+    /// **An undo and a redo of the datum being edited say nothing of its
+    /// editor**, which only shows what they put back. Red where the
+    /// editor's reload is told as a change from elsewhere.
+    #[test]
+    fn stepping_a_datums_own_edit_is_not_told_as_a_change_from_elsewhere() {
+        let mut d = plate("one-reader-datum-reload");
+        pick_the_face(&mut d);
+        click(&mut d, "Add");
+        click(&mut d, "New plane");
+        let steps = d.session().history().len();
+        let label = d.find("slide along z =", 0).expect("the row");
+        let field = d
+            .screen()
+            .iter()
+            .filter_map(|landed| landed.visible())
+            .map(|rect| rect.center())
+            .filter(|at| (at.y - label.y).abs() < 6.0 && at.x > label.x + 5.0)
+            .min_by(|a, b| a.x.total_cmp(&b.x))
+            .expect("its number");
+        d.click_at(field, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("the field");
+        let all = egui::Modifiers {
+            ctrl: true,
+            command: true,
+            ..Default::default()
+        };
+        d.key(egui::Key::A, all).expect("select all");
+        enter(&mut d, "5 mm", true);
+        assert_eq!(d.session().history().len(), steps + 1, "{}", d.dump());
+        for step in ["Undo", "Redo"] {
+            click(&mut d, step);
+            let dump = d.dump();
+            assert!(
+                !dump.contains("changed") && !dump.contains("Place:"),
+                "{step} says nothing of the editor: {dump}"
+            );
+            let shown = dump.contains("5 mm");
+            assert_eq!(shown, step == "Redo", "{step} is shown: {dump}");
+        }
+    }
 }

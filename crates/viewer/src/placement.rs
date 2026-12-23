@@ -48,8 +48,9 @@
 //! with its reason ([`PlacementEditor::pending`]) until a later change makes
 //! the whole of it pass, or [`PlacementEditor::discard`] drops it. A draft over
 //! a bundle the document has since changed (an undo, a redo, an edit
-//! from elsewhere) reloads, said ([`PlacementEvent::Reloaded`]), as the
-//! profile editor's does.
+//! from elsewhere) reloads ([`PlacementEvent::Reloaded`]), as the profile
+//! editor's does: what it held is said to be gone, and a reload that
+//! loses nothing is not said, since the change was the person's own.
 //!
 //! # The draft
 //!
@@ -3028,7 +3029,7 @@ impl Say for PlacementEvent {
             Self::Reloaded { placement } => say!(
                 f,
                 by.mention(placement),
-                " changed under the editor; it loaded the bundle again"
+                " changed, and the placement editor shows it as it is now"
             ),
             Self::PlacementGone { placement } => {
                 say!(

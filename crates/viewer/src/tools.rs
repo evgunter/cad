@@ -1878,23 +1878,26 @@ impl Tools {
                 let Some(landed) = landed else {
                     return Vec::new();
                 };
-                // The draft goes with a bundle that changed or a
-                // placement that went: where that loses something, the
-                // loss is what is said of it.
+                // The draft goes with a placement that changed or went:
+                // where that loses something, the loss is what is said of
+                // it. A placement that changed with nothing held is read
+                // again and nothing said: every change to the document is
+                // the person's own, and the editor shows it.
                 let held = tool.closing_loses().cloned();
                 let mut events = tool.reconcile(doc, landed);
-                if let Some(said) = held {
-                    events.retain(|event| {
-                        let why = match event {
-                            PlacementEvent::Reloaded { .. } => DropWhy::DocumentMoved,
-                            PlacementEvent::PlacementGone { .. } => DropWhy::NodeGone,
-                            _ => return true,
-                        };
+                events.retain(|event| {
+                    let why = match event {
+                        PlacementEvent::Reloaded { .. } => DropWhy::DocumentMoved,
+                        PlacementEvent::PlacementGone { .. } => DropWhy::NodeGone,
+                        _ => return true,
+                    };
+                    if let Some(said) = &held {
                         self.left
-                            .push((Left::Changes(placement_changes(&said)), why));
-                        false
-                    });
-                }
+                            .push((Left::Changes(placement_changes(said)), why));
+                        return false;
+                    }
+                    !matches!(event, PlacementEvent::Reloaded { .. })
+                });
                 return events.into_iter().map(ToolNotice::Place).collect();
             }
             OpenTool::Boolean(tool) => tool.reconcile(doc),
