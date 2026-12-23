@@ -138,3 +138,61 @@ family. The row is moved with its id and body unchanged. The
 re-measure is owed on `embedgate/gate`'s current tip, together with the
 landing census. Fixes in a curved face's presentation stay inside
 EMBEDCHART's territory in `crates/topo/src/injective.rs`.
+
+## Re-measured on the merged gate (2026-12-23)
+
+Counted from the landing census on `embedgate/landing-census`
+(`probes/landing-census/reds.tsv` and `causes.tsv`), at default eps, on
+the gate with main merged in (`85793e605a`; PR 9894's head
+`eb80d42a811` changes no result). A refusal first found on the gate's
+older tip `9053a00a6d` was rerun on the merged gate where its set
+allowed; `causes.tsv` counts the reruns by cause. Tests that run out of
+time are not counted here: they have no verdict.
+
+**The arm still refuses 188 tests that are green on main: 181 at first
+order and 7 at second order.** That is of 303 refused in all. The slow
+set is not finished, so both can grow. The 6 Dec figure of about 320 was
+extrapolated from 140 seen; this one is a count of tests seen, so the
+two are not a like-for-like fall.
+
+| arm | shared cell | faces' kinds | tests | largest first groupings (`reds.tsv`) |
+|---|---|---|---:|---|
+| first order | vertex | Plane/Plane | 42 | V-THROUGH 18, SLIT-END 4, V-NEAR 4, V-ARC-CORNER 3 |
+| first order | edge | Cylinder/Plane | 18 | ARC-RETURN 8, FILLET-TURN 4 |
+| first order | edge | Torus/Torus | 18 | JUNCTION 9, TORUS-MERIDIAN 6 |
+| first order | edge | Cylinder/Cylinder | 17 | JUNCTION 9, NODE 5 |
+| first order | vertex | Cylinder/Plane | 15 | V-TANGENT 7, NODE 4 |
+| first order | edge | Cylinder/Sphere | 14 | JUNCTION 7, BALL-WALL 4 |
+| first order | edge | Plane/Plane | 12 | FLUSH 3, SMALL-FACE 2, REFLEX-THREE 2 |
+| first order | vertex | Cylinder/Cylinder | 6 | V-TANGENT 5 |
+| first order | edge | Plane/Torus | 5 | TORUS-FITTED 5 |
+| first order | edge | Cone/Plane | 4 | CONE-APEX 2 |
+| first order | edge | Cylinder/Torus | 3 | JUNCTION 3 |
+| first order | either | ten more pairs of kinds | 13 | none over 2 tests |
+| first order | not logged | kinds not logged | 14 | LUNES-SIDECUT 4 |
+| second order | edge | Plane/Spindle | 5 | SPINDLE-RIM 5 |
+| second order | edge | Nurbs/Nurbs, and one not logged | 2 | SPLINE-CUSP 2 |
+
+The largest bucket has moved from an edge to a vertex: two planes that
+share a vertex alone. JUNCTION, a curved face's corner on a section
+edge, holds 30 of the 188 across six pairs of kinds.
+
+**The twelve tests this row names, now:**
+
+| test | 6 Dec bucket | now | cause |
+|---|---|---|---|
+| `a_pierce_reads_a_dipping_edge_at_its_far_vertex` | edge Plane/Plane | refused | SMALL-FACE |
+| `a_split_at_the_crossing_records_its_vertex_on_the_other_edge` | vertex Plane/Plane | passes | |
+| `a_hole_parallel_to_the_face_by_value_only_asks_for_the_axis` | edge Cylinder/Plane | passes, seen on `9053a00a6d` only | |
+| `a_boss_on_a_revolved_band_is_unproven` | edge Plane/Cylinder | passes, seen on `9053a00a6d` only | |
+| `a_tangent_arc_leaving_the_trace_proves` | edge Cylinder/Cylinder | refused, seen on `9053a00a6d` only | TIPS |
+| `a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices` | edge Cone/Plane | refused | CONE-APEX |
+| `the_one_face_and_seamed_tori_s_spiric_poses_answer_as_the_donuts` | edge Torus/Torus | refused | TORUS-MERIDIAN |
+| `a_rod_crossing_the_cut_face_is_no_section_a_meridian_turns_off` | edge Sphere/Cylinder | passes | |
+| `a_second_ring_beside_a_ring_hosted_rim_is_metered_at_its_deepest_edge` | edge Plane/Torus | passes, 53 s where main takes about 1.5 s | |
+| `the_side_cut_ball_flipped_whole_names_each_face_by_its_side_and_its_pole` | vertex Sphere/Sphere | refused, seen on `9053a00a6d` only | LUNES-SIDECUT |
+| `a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis` | edge Cylinder/Sphere | no verdict in 600 s | not traced |
+| `a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged` | second order | refused, seen on `9053a00a6d` only | SPLINE-CUSP |
+
+`causes.tsv` regroups these by the exit each body leaves at, with the
+owning row and lane of each.
