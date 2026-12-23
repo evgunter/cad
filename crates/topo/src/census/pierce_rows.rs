@@ -837,55 +837,66 @@ fn a_grazing_edge_far_inside_a_far_origined_face_is_read_pierced_at_both_scalars
     }
 }
 
-/// **A crossing over a box on its edge's height is decided as every
-/// member decides it**: a straight edge up through the unit square cap
-/// `z = 1`, its height boxed, crosses the plane at a fixed point. The
-/// crossing's span is a rounding long at every height, and is read so:
-/// its length is held, not taken back out of its two ends, whose
-/// fractions of the chord move with the height. Inside the cap it is a
-/// pierce, a quarter metre outside it nothing, and nothing is left
-/// undecided either way. Red at `± 1e-3` where the ends are subtracted.
-///
-/// **An edge whose crossing meets the cap's side inside the box is still
-/// refused**: its foot boxed across `x = 1`.
-#[test]
-fn a_crossing_over_a_box_on_the_edges_height_is_decided() {
-    use geom_core::{ParamSymbol, Sym, SymBudget};
-    type Boxed = Sym<Interval>;
-    let budget = SymBudget {
+/// `read` in a symbolic session of the drive's budget.
+fn over_a_box<R>(read: impl FnOnce() -> R) -> R {
+    let budget = geom_core::SymBudget {
         max_terms: 4096,
         max_degree: 128,
     };
+    geom_core::sym::with_session(budget, read).0
+}
+
+/// The scalar a drive's leaf replays at.
+type Boxed = geom_core::Sym<Interval>;
+
+/// The parameter `name` over `at ± half`.
+fn boxed(name: &str, at: f64, half: f64) -> Boxed {
+    let (lo, hi) = (at - half, at + half);
+    Boxed::param_over(
+        geom_core::ParamSymbol::new(test_utils::symbol_id(name)),
+        Interval::from_bounds(lo, hi),
+        lo,
+        hi,
+    )
+}
+
+/// An edge from `(x, 0.3, 0)`, two long, leaning along `x` by an angle of
+/// `0.3 ± half`: it meets the plane `z = 1` near `x + 0.31`.
+fn leaning(x: Boxed, half: f64) -> [Point3<Boxed>; 2] {
+    let f = Boxed::from_f64;
+    let (sin, cos) = boxed("pierce_lean", 0.3, half).sin_cos();
+    let (long, y) = (f(2.0), f(0.3));
+    [
+        Point3::new(x, y, f(0.0)),
+        Point3::new(x + sin * long, y, cos * long),
+    ]
+}
+
+/// **A crossing over a box on its edge's lean is decided as every member
+/// decides it**: a leaning edge through the plane of the unit square cap
+/// `z = 1`. The crossing's span is a rounding long at every lean, and is
+/// read so: its length is held, not taken back out of its two ends, whose
+/// fractions of the chord move with the lean. Inside the cap it is a
+/// pierce, a third of a metre outside it nothing, and nothing is left
+/// undecided either way.
+///
+/// **An edge whose crossing meets the cap's side inside the box is still
+/// refused**: its foot boxed so that the crossing passes `x = 1`.
+#[test]
+fn a_crossing_over_a_box_on_the_edges_lean_is_decided() {
     let band = Band::linear(Tol::witness()).unwrap();
     let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
     let read = |x: f64, by: f64, half: f64| {
-        geom_core::sym::with_session(budget, || {
-            let boxed = |name: &str, at: f64, half: f64| {
-                let (lo, hi) = (at - half, at + half);
-                Boxed::param_over(
-                    ParamSymbol::new(test_utils::symbol_id(name)),
-                    Interval::from_bounds(lo, hi),
-                    lo,
-                    hi,
-                )
-            };
-            let f = Boxed::from_f64;
-            let height = boxed("pierce_height", 2.0, half);
-            let x = if by > 0.0 {
+        over_a_box(|| {
+            let foot = if by > 0.0 {
                 boxed("pierce_foot", x, by)
             } else {
-                f(x)
+                Boxed::from_f64(x)
             };
             let prism =
                 crate::test_support_fixtures::prism_z::<Boxed>(&square, 0.0, 1.0, Tol::witness());
-            // The edge leans with its height, so its foot stays put and
-            // its crossing does not.
-            let ends = [
-                Point3::new(x, f(0.3), f(0.0)),
-                Point3::new(x + height * f(0.1), f(0.4), height),
-            ];
             let bracket = geom_core::k_stats::Bracket::open();
-            let errors = Pair::new(&prism.body, prism.top_face, ends).read(band);
+            let errors = Pair::new(&prism.body, prism.top_face, leaning(foot, half)).read(band);
             let undecided: Vec<_> = bracket
                 .finish()
                 .escalations
@@ -894,7 +905,6 @@ fn a_crossing_over_a_box_on_the_edges_height_is_decided() {
                 .collect();
             (found(&errors), undecided)
         })
-        .0
     };
     for half in [1e-4, 1e-3] {
         assert_eq!(
@@ -903,14 +913,46 @@ fn a_crossing_over_a_box_on_the_edges_height_is_decided() {
             "± {half:e}, inside"
         );
         assert_eq!(
-            read(1.15, 0.0, half),
+            read(1.0, 0.0, half),
             (Found::Nothing, vec![]),
             "± {half:e}, outside"
         );
-        let (got, undecided) = read(0.9, 1e-2, half);
+        let (got, undecided) = read(0.69, 1e-2, half);
         assert!(
             got == Found::Refused && !undecided.is_empty(),
             "± {half:e}, across the side: {got:?}, undecided {undecided:?}"
         );
+    }
+}
+
+/// **The clearance of a span a rounding long is decided over a box on its
+/// edge's lean**: asked of the span itself, whose height, whose stretch's
+/// length and whose overlap with a side are each read from the width it
+/// holds. [`pierce_inside`] answers such a span before it asks this, so
+/// the readings are held here.
+#[test]
+fn a_rounding_long_spans_clearance_over_a_box_is_decided() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    for half in [1e-4, 1e-3] {
+        let (read, undecided) = over_a_box(|| {
+            let prism =
+                crate::test_support_fixtures::prism_z::<Boxed>(&square, 0.0, 1.0, Tol::witness());
+            let ends = leaning(boxed("pierce_foot", 0.3, half).sin_cos().0, half);
+            let pair = Pair::new(&prism.body, prism.top_face, ends);
+            let span = pair.span(band).expect("a placed crossing");
+            let bracket = geom_core::k_stats::Bracket::open();
+            let mut errors = Vec::new();
+            let (body, geo, e, f) = (pair.body, &pair.geo, &pair.e, pair.f());
+            let read = span_clear_as(body, geo, e, f, span, band, &mut errors);
+            let undecided: Vec<_> = bracket
+                .finish()
+                .escalations
+                .iter()
+                .map(geom_core::k_stats::Escalation::predicate)
+                .collect();
+            (read, undecided)
+        });
+        assert_eq!((read, undecided), (Some(true), vec![]), "± {half:e}");
     }
 }

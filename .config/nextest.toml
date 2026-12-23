@@ -1874,6 +1874,7 @@ not (
   (binary_id(topo::all) & test(=a_keel_wrapped_at_both_ends_splits_as_a_ring::review_an_oblique_cut_through_a_wrapped_tip_holds_its_closed_form)) |
   (binary_id(topo::all) & test(=a_decided_overlap_decides_its_pair::a_crossing_touch_outranks_an_escalation_read_before_it)) |
   (binary_id(topo::all) & test(=a_doubled_line_does_not_revert::the_slit_keel_handed_no_record_refuses_unrecorded_at_the_gate)) |
+  (binary_id(sweep::all) & (test(=a_pins_gate_decides_over_a_box::a_pin_alone_over_a_box_on_its_radius) | test(=a_pins_gate_decides_over_a_box::a_pin_that_meets_a_cubes_edge_inside_the_box_is_left_undecided) | test(=a_pins_gate_decides_over_a_box::a_pin_through_a_cube_over_a_box_on_its_radius_and_height))) |
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_countersink_reads_both_nappes)) |
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_downward_countersink_reads_the_other_nappe)) |
   (binary_id(geom-brep::all) & test(=cone_pair_section::the_coaxial_and_parallel_poses_read_two_loops)) |
