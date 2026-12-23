@@ -5437,7 +5437,8 @@ pub(crate) mod winding_arm_tests {
     use crate::euler::{FaceSurface, MefSite, MevSite};
     use crate::loop_winding::RunClosing::{self, Straight};
     use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
-    use geom_core::{Bounds as _, Point3, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Point3, Vec3};
 
     /// The plane every fixture here lives on, and the outward normal
     /// every winding is asked about.

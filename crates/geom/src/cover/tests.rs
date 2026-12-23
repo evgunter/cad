@@ -12,7 +12,8 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_core::scalar_map::Included as _;
 use std::sync::Arc;
 
-use geom_core::{Band, Bounds, Dual, Interval, KnotVector, Point3, Real, Sym, UnitVec3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Dual, Interval, KnotVector, Point3, Real, Sym, UnitVec3, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 use super::{
@@ -2431,23 +2432,30 @@ fn a_far_sections_cover_holds_its_stored_arc() {
         // An enclosure misses nothing: the bar is the rounding of the
         // oracle's own last difference.
         let exact = u * (anchor - Point3::origin()).norm();
-        let m = |x: Interval| 0.5 * (Bounds::lo(x) + Bounds::hi(x));
+        let m = |x: Interval| {
+            0.5 * (geom_core::test_support::RawEnds::lo(x)
+                + geom_core::test_support::RawEnds::hi(x))
+        };
         let centre = Point3::new(m(imid.x), m(imid.y), m(imid.z));
-        let spread = Bounds::hi((imid - ipt(centre)).norm());
+        let spread = geom_core::test_support::RawEnds::hi((imid - ipt(centre)).norm());
         for k in 0..=64 {
             let t = -half + 2.0 * half * f64::from(k) / 64.0;
             let p = stored_arc::point(stored, (a, b), t);
-            let out = stored_arc::from(p, centre).norm() - spread - Bounds::hi(iradius);
+            let out = stored_arc::from(p, centre).norm()
+                - spread
+                - geom_core::test_support::RawEnds::hi(iradius);
             let d = stored_arc::from(p, site_at).norm();
             assert!(
-                out <= exact && Bounds::lo(inear) - d <= exact && d - Bounds::hi(ifar) <= exact,
+                out <= exact
+                    && geom_core::test_support::RawEnds::lo(inear) - d <= exact
+                    && d - geom_core::test_support::RawEnds::hi(ifar) <= exact,
                 "a {a:e}: the Interval cover holds the stored point at {t:e}: ball {out:e}, \
                  distance {d:e} in [{inear:?}, {ifar:?}]"
             );
             for (dir, sup) in dirs.iter().zip(isupports) {
                 let h = stored_arc::from(p, Point3::origin()).dot(*dir);
                 assert!(
-                    h - Bounds::hi(sup) <= exact,
+                    h - geom_core::test_support::RawEnds::hi(sup) <= exact,
                     "a {a:e}: the Interval support holds the stored point at {t:e}: {h:e} past {sup:?}"
                 );
             }

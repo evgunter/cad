@@ -66,7 +66,7 @@ pub const LOOP_TURN: &str = "loop_turn";
 
 /// The ledger row of the reader's choices, on which no answer rests
 /// (`docs/predicate-dimension-audit.md`).
-const CHOICES: &str = "F61";
+const CHOICES: &str = "F62";
 
 /// How far, in shares of ε, the pieces of a curved edge are cut before
 /// a point beside it is given up: a piece this short that does not stand
