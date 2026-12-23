@@ -338,13 +338,18 @@ fn periodic(centre: f64) -> Curve3<f64> {
 /// **Many feet on one spline restrict its net no more than one does**:
 /// from a fresh carrier each, eight feet along it take the restrictions
 /// the first takes, at `f64` and at `Interval`, on a clamped spline of
-/// uneven weights and on a periodic one. Red where a foot covers its
-/// carrier.
+/// uneven weights and on a periodic one. At `f64` the first takes its
+/// carrier's one cover, which its rounding scale is read off; at
+/// `Interval`, where a bracket is proved, no foot takes one. Red where
+/// the scale is not held with the carrier.
 #[test]
 fn many_feet_on_a_spline_restrict_its_net_no_more_than_one() {
     use geom_core::spline::restrictions::taken_by;
-    fn at<V: StoresFoot + geom_core::Decide<Value = V>>(make: &dyn Fn() -> Curve3<f64>, what: &str)
-    where
+    fn at<V: StoresFoot + geom_core::Decide<Value = V>>(
+        make: &dyn Fn() -> Curve3<f64>,
+        covers: bool,
+        what: &str,
+    ) where
         Curve3<V>: Clone,
     {
         let stated = make();
@@ -381,6 +386,11 @@ fn many_feet_on_a_spline_restrict_its_net_no_more_than_one() {
         let carrier: Curve3<V> = make().fixture_at(geom_core::lift::Embed);
         let (covered, _) = taken_by(|| carrier.cover_over_at(lo, hi).unwrap());
         assert!(covered > 0, "{what}: the count sees a cover's restrictions");
+        assert_eq!(
+            one >= covered,
+            covers,
+            "{what}: one foot took {one} restrictions, a cover {covered}"
+        );
     }
     let clamped = || {
         spline(
@@ -389,53 +399,92 @@ fn many_feet_on_a_spline_restrict_its_net_no_more_than_one() {
             |i| [1.0, 2.5, 0.4][i % 3],
         )
     };
-    at::<f64>(&clamped, "clamped, f64");
-    at::<Interval>(&clamped, "clamped, Interval");
-    at::<f64>(&|| periodic(0.0), "periodic, f64");
-    at::<Interval>(&|| periodic(0.0), "periodic, Interval");
+    at::<f64>(&clamped, true, "clamped, f64");
+    at::<Interval>(&clamped, false, "clamped, Interval");
+    at::<f64>(&|| periodic(0.0), true, "periodic, f64");
+    at::<Interval>(&|| periodic(0.0), false, "periodic, Interval");
 }
 
-/// **A spline's rounding scale is at least every coordinate an evaluation
-/// reads or answers**: its net's points and its own, on splines of uneven
-/// weights, far from the origin and with one control point a kilometre
-/// off at a light weight (a sharp bend the curve stands far short of),
-/// at `f64` and at `Interval`, and on a periodic loop. Red where the
-/// scale is read off a region narrower than the net, as the curve's own
-/// cover is at the bend.
+/// The scale `carrier`'s search reads ([`super::Reads::far`]).
+fn scale<V: geom_core::Decide<Value = V>>(carrier: &Curve3<V>, at: f64) -> f64 {
+    super::with_reads(carrier, |reads| (reads.far)(at, at.next_up()))
+}
+
+/// A line of twelve control points, the seventh a kilometre off at a
+/// weight of `1e-4`: a sharp bend the curve stands far short of.
+fn sharp_bend() -> Curve3<f64> {
+    spline(
+        12,
+        |s| [s, if s == 6.0 { -1000.0 } else { 0.0 }, 0.0],
+        |i| if i == 6 { 1e-4 } else { 1.0 },
+    )
+}
+
+/// **A spline's rounding scale is its cover's**: bit for bit the largest
+/// coordinate of the carrier's cover over its whole domain, on the first
+/// read and on a later one at another bracket, on splines of uneven
+/// weights, far from the origin and at a sharp bend, and on a periodic
+/// loop and the loop run back. Red where the scale is read off another
+/// region, or over the bracket.
 #[test]
-fn a_splines_rounding_scale_bounds_every_coordinate_its_evaluation_reads() {
-    fn at<V: geom_core::Decide<Value = V>>(carrier: &Curve3<f64>, what: &str) {
-        let held: Curve3<V> = carrier.fixture_at(geom_core::lift::Embed);
-        let (lo, hi) = carrier.domain();
-        let net = match carrier {
-            Curve3::Nurbs(n) => n.control(),
-            Curve3::Periodic(p) => p.whole_loop().control(),
-            _ => unreachable!(),
-        };
-        let stations = (0..=200).map(|k| carrier.eval(lo + (hi - lo) * f64::from(k) / 200.0));
-        let largest = net
-            .iter()
-            .copied()
-            .chain(stations)
-            .flat_map(|p| [p.x, p.y, p.z])
-            .fold(0.0, |m: f64, x| m.max(x.abs()));
-        let scale = super::with_reads(&held, |reads| (reads.far)(lo, lo.next_up()));
-        assert!(
-            scale >= largest && scale.is_finite(),
-            "{what}: the scale {scale} is under {largest}"
-        );
-    }
+fn a_splines_rounding_scale_is_its_whole_covers_largest_coordinate() {
     let wavy = |o: f64| move |s: f64| [s - o, (0.7 * s).sin() + o, 0.1 * s];
-    let bend = |s: f64| [s, if s == 6.0 { -1000.0 } else { 0.0 }, 0.0];
     let uneven = |i: usize| [1.0, 40.0, 0.02][i % 3];
-    let light = |i: usize| if i == 6 { 1e-4 } else { 1.0 };
+    let around = periodic(900.0);
+    let Curve3::Periodic(p) = &around else {
+        unreachable!("the fixture is a periodic loop")
+    };
+    let back = Curve3::Periodic(std::sync::Arc::new(p.reversed()));
     for (carrier, what) in [
         (spline(12, wavy(0.0), uneven), "uneven weights"),
         (spline(12, wavy(900.0), uneven), "far from the origin"),
-        (spline(12, bend, light), "a sharp bend"),
-        (periodic(900.0), "a periodic loop"),
+        (sharp_bend(), "a sharp bend"),
+        (around, "a periodic loop"),
+        (back, "a periodic loop run back"),
     ] {
-        at::<f64>(&carrier, what);
-        at::<Interval>(&carrier, what);
+        let (lo, hi) = carrier.domain();
+        let (a, b) = carrier
+            .cover_over_at(lo, hi)
+            .unwrap()
+            .box_in(&crate::cover::BoxAxes::World);
+        let largest = [a.x, a.y, a.z, b.x, b.y, b.z]
+            .into_iter()
+            .fold(0.0, |m: f64, x| m.max(x.abs()));
+        for at in [lo, geom_core::bracket_mid((lo, hi))] {
+            assert_eq!(
+                scale(&carrier, at).to_bits(),
+                largest.to_bits(),
+                "{what}, the bracket at {at}: {} for {largest}",
+                scale(&carrier, at)
+            );
+        }
     }
+}
+
+/// **A light, far control point leaves its curve's feet posed steep**: on
+/// a sharp bend whose net reaches a kilometre and whose curve stands
+/// within twelve metres, the residual rounds at the curve's own scale,
+/// and the foot is two adjacent floats, read as real numbers. Red where
+/// the scale is the net's, which poses it shallow with a reach some 1e7
+/// times longer.
+#[test]
+fn a_light_far_control_point_leaves_its_curves_feet_steep() {
+    let carrier = sharp_bend();
+    let (t, gap) = (2.3, 1e-3);
+    assert!(
+        scale(&carrier, t) < 12.0,
+        "the curve stands within twelve metres"
+    );
+    let p = carrier.eval(t);
+    let q = Point3::new(p.x, p.y + gap, p.z + gap);
+    let found = super::with_reads(&carrier, |reads| {
+        let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
+        search(reads, q, t + 1e-3, None, band(), reach)
+    });
+    let FootSearch::Root(found) = found else {
+        panic!("the search encloses a root: {found:?}");
+    };
+    assert_eq!(found.posed(), super::Posed::Steep, "{found:?}");
+    let (lo, hi) = found.bracket();
+    assert_eq!(hi, lo.next_up(), "two adjacent floats");
 }

@@ -233,9 +233,9 @@ pub struct Reads<'a, V: Real> {
     /// places, NaN where there is none.
     pub speed_hi: &'a dyn Fn(f64, f64) -> f64,
     /// The scale the rounding of the carrier's points is relative to
-    /// between two places, from above ([`steep`]): the largest coordinate
-    /// magnitude an evaluation there reads or answers. A posed bracket
-    /// reads it, a proved one does not.
+    /// between two places ([`steep`]): the largest coordinate magnitude
+    /// of a region that holds the carrier there. A posed bracket reads
+    /// it, a proved one does not.
     pub far: &'a dyn Fn(f64, f64) -> f64,
     /// The point and the first derivative at an end of the held interval,
     /// as the caller holds that end. An end is the model's own parameter
@@ -247,32 +247,37 @@ pub struct Reads<'a, V: Real> {
 }
 
 /// **`f` handed the reads of `carrier`** ([`Reads`]), at places. The
-/// scale ([`Reads::far`]) is a spline's net's, held with the spline, and
-/// any other carrier's cover's; it is infinite where the carrier has no
-/// cover.
+/// scale ([`Reads::far`]) is the largest coordinate magnitude of the
+/// carrier's cover over its whole domain or period, whatever the bracket.
+/// A line has no domain, and its cover is the bracket's segment. It is infinite where the carrier has no cover. A
+/// cover is read only where a bracket is posed: once per value of a
+/// spline, which holds the scale, and once per call for a conic.
 pub fn with_reads<V: Decide<Value = V>, R>(
     carrier: &crate::Curve3<V>,
     f: impl FnOnce(&Reads<'_, V>) -> R,
 ) -> R {
     let hi_of = |x: V| x.structure_bracket().map_or(f64::NAN, |(_, hi)| hi);
     let speed_hi = |a: f64, b: f64| hi_of(carrier.speed_hi_between_at(a, b));
+    let scale_over = |a: f64, b: f64| {
+        carrier.cover_over_at(a, b).map_or(f64::INFINITY, |c| {
+            let largest = crate::cover::box_reach(c.box_in(&crate::cover::BoxAxes::World));
+            largest
+                .structure_bracket()
+                .map_or(f64::INFINITY, |(_, hi)| hi)
+        })
+    };
+    let whole = || {
+        let (lo, hi) = carrier.domain();
+        scale_over(mid(lo), mid(hi))
+    };
+    let conic = core::cell::OnceCell::new();
     let far = |a: f64, b: f64| match carrier {
-        crate::Curve3::Nurbs(n) => n.largest_coordinate(),
-        crate::Curve3::Periodic(p) => p.largest_coordinate(),
-        // A conic's frame and semi-axes are read whatever the bracket, so
-        // its scale is its whole period's; a line has no domain.
-        _ => {
-            let (d0, d1) = carrier.domain();
-            let (a, b) = if mid(d1) > mid(d0) {
-                (mid(d0), mid(d1))
-            } else {
-                (a.min(b), a.max(b))
-            };
-            carrier.cover_over_at(a, b).map_or(f64::INFINITY, |c| {
-                let (lo, hi) = c.box_in(&crate::cover::BoxAxes::World);
-                crate::net::largest_coordinate(&[lo, hi])
-            })
+        crate::Curve3::Nurbs(n) => n.held_scale(whole),
+        crate::Curve3::Periodic(p) => p.held_scale(whole),
+        crate::Curve3::Circle(_) | crate::Curve3::Ellipse(_) | crate::Curve3::Spiric { .. } => {
+            *conic.get_or_init(whole)
         }
+        crate::Curve3::Line(_) => scale_over(a.min(b), a.max(b)),
     };
     let jet = |s: f64| carrier.jet_at(s);
     f(&Reads {
@@ -302,10 +307,14 @@ fn mid<V: Decide>(x: V) -> f64 {
 /// `f64` input, so `g`'s rounding comes from evaluating `C` and `C′`,
 /// relative to the carrier's own coordinates, and from the difference
 /// `q − C` and the product, relative to `|q − C|`: per unit of `|C′|`, a
-/// few units in the last place of `L = ‖C‖∞ + |q − C|`, the carrier's
-/// largest coordinate magnitude (rounding is per coordinate, [`Reads::far`]) and a bound
-/// on the gap over the bracket (the larger end gap and the bracket's
-/// length along the carrier). Dividing by the slope per unit speed,
+/// few units in the last place of `L = ‖hull‖∞ + |q − C|`, the largest
+/// coordinate magnitude of the carrier's cover (rounding is per
+/// coordinate; [`Reads::far`]) and a bound on the gap over the bracket
+/// (the larger end gap and the bracket's length along the carrier). `L`
+/// leaves out `C′`'s own rounding against a gap much longer than the
+/// carrier's features, which is more than those few units
+/// (`work/scalar/a-foots-steep-lever-leaves-out-the-tangents-own-rounding`).
+/// Dividing by the slope per unit speed,
 /// `s = |g′| ÷ |C′|²` (the least at the bracket's two ends,
 /// `g′ = C″·(q − C) − |C′|²`), the root's place moves by a few units in
 /// the last place of `L ÷ s` along the carrier: the lever. Steep where
