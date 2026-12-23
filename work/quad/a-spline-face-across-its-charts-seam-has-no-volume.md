@@ -16,13 +16,22 @@ certifies against the chart in its cover: past the seam, the net a period
 back (C4). The trimmed lane (`topo/src/props/quad_lane.rs`, `trimmed_face`)
 hands the lifted images to `quad::trimmed_patch_face_rounds`, whose
 `span_reads` (`geom-brep/src/props/quad/trimmed.rs`) clamps every range to
-the knot domain. Read so, a barrel of true volume 3.8084 cut at `u` 0.3 and
+the knot domain, and whose point reads past it are the boundary cell's
+extension. Read so, a barrel of true volume 3.8084 cut at `u` 0.3 and
 0.95 measured 3.8191, certified. `quad::trim_past_seam` now refuses the
 face by name, at `props_trim_past_seam`.
 
 So the body does not finish: the door's one finding is
 `VolumeUncomputable`. Row:
 `topo/tests/a_face_across_its_walls_seam_at_rest.rs`.
+
+**Where the extension is the wall, the refusal costs a right answer.** Before
+it, a wall whose cells beside the seam are one polynomial (a rounded square
+tube, its seam mid-side) cut within those cells finished with its true
+volume: 4.646 cut at `u` 0.05 and 0.95, as cut at 0 and 0.5. The rows
+certified on the extension, and the lane read the same extension. It now
+refuses like any other. No constructor in the tree makes such a face: its
+rims have to be stated across the seam by the caller.
 
 The rectangle lane has the narrower gap `exact_value` states: a line the
 lift moved by a period refuses unless it is an end of the domain.

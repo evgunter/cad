@@ -33,4 +33,7 @@ this goes first or with it.
 
 `geom_brep::eval_in_cover` reads a point in the cover. The certificate's cell
 grid needs its cells repeated a period on, as
-`geom_core::spline::compose::tensor`'s `cover_cells` repeats its own.
+`geom_core::spline::compose::tensor`'s `CoverRead` repeats its own. The same
+holds of a fit the lift reads beside its deck element
+(`geom_brep::LiftedImage::Beside`): its points are the stored net's moved by
+the element, so they too are past the domain.

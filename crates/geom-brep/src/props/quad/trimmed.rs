@@ -709,15 +709,15 @@ const TRIM_OPEN_WALK: &str = "the trim loop's chord walk does not close — some
 /// The typed refusal an image past its closed chart's seam earns.
 const TRIM_PAST_SEAM: &str = "a NURBS-face boundary image runs past the seam of its closed \
                               chart — the trimmed lane reads the control net on its knot \
-                              domain, not in the chart's cover, so past the seam it would \
-                              integrate over no part of the wall";
+                              domain and its boundary cells' extension, not in the chart's \
+                              cover, and past the seam neither is held to the wall";
 
 /// **`chord`, held to the domain of each channel `chart` closes in**. The
-/// lane reads the net on its knot domain alone (`span_reads` clamps to it),
-/// and past a seam the chart is the net a period back
-/// ([`crate::eval_in_cover`]), so an image there bounds chart the lane does
-/// not integrate. How far it runs past, in metres, is decided under
-/// `props_trim_past_seam`. A run in the band's zero is read clamped: the
+/// lane has no reading of a net past its knot domain: a range is clamped to
+/// it (`span_reads`) and a point is read on the boundary cell's extension,
+/// where past a seam the chart is the net a period back
+/// ([`crate::eval_in_cover`]). How far it runs past, in metres, is decided under
+/// `props_trim_past_seam`. A run in the band's zero is read as it is: the
 /// chart past the seam and the lane's reading of it differ over a strip of
 /// area at most the run times the edge's length each, so the pair of them
 /// widens the chord's envelope by twice the run.

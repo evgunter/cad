@@ -814,16 +814,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (`work/inside/the-endpoint-census-has-no-line-for-spline-compose`)",
     ),
     ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),
-    (
-        "crates/geom-core/src/spline/compose/tensor.rs",
-        14,
-        6,
-        "the remaining 8 are safe by construction. They are the ends of a cell's breaks in a \
-         closed channel's cover, 4 where `cover_cells` meets a window and 4 where `across_seam` \
-         meets a span's end: `CoverCell::ends` moves a knot, finite, by a whole count of at most \
-         `COVER_TURNS` domain lengths. Were a length to overflow, an end that is `NaN` meets no \
-         window, and a span no cell meets keeps its `NaN` bound, which refuses",
-    ),
+    ("crates/geom-core/src/spline/compose/tensor.rs", 18, 18, ""),
     (
         "crates/geom-core/src/sym.rs",
         2,
