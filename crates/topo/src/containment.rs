@@ -2136,6 +2136,7 @@ pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
                     geom_brep::curve_pair::SpanEnd::Start => span.0,
                     geom_brep::curve_pair::SpanEnd::Stop => span.1,
                 });
+                // question-mark: not-a-search — arc_crossings is a crossing count, which needs every root.
                 match decide(LoopRead::ConicAdvance, Margin::of((at - q).dot(d)), band)
                     .map_err(geom_core::decision::Escalation::erased)?
                 {
