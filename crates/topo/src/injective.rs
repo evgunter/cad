@@ -251,11 +251,11 @@
 //! zero by `ψ`'s value at the corner as presented, over `|∇ψ|`, decided
 //! within ε ([`sign_on`]), and under a plane through the vertex's stored
 //! point by the corner's slide along its face off that point as well,
-//! within ε: the faces may meet as far from the vertex as that, and a
-//! steep plane sees little of it. The two are apart, as tier 3 decides
-//! them, so on a finished body the corner may be about 1.41ε from the
-//! vertex: ε along the face, by the edge's end pin, and ε square to it, by
-//! the vertex's own check. Or, where a plane face's corner is spelled
+//! within ε, of which a plane steep to the slide sees little. The two are
+//! apart, as tier 3 decides them, so on a finished body the corner may be
+//! about 1.41ε from the vertex: ε along the face, by the edge's end pin,
+//! and ε square to it, by the vertex's own check. That bounds where the
+//! corner is, and not where the faces meet, which is below. Or, where a plane face's corner is spelled
 //! from the cell a plane separator holds by its construction (a line
 //! edge's end, or the stored vertex), in parts, its offset off the face
 //! check 5's or check 3's decision within ε; or, under the plane through
@@ -270,7 +270,13 @@
 //! about the presented corner, held
 //! within ε on its own and not summed with the vertex's residual; along
 //! the separator it reaches no farther than ε over the lesser departure
-//! sine from that corner. The one exception is the sliver past a plane
+//! sine from that corner. Between two planes a small angle apart that is
+//! far: a lift of ε moves their common line off the vertex by ε over the
+//! angle's sine, and the faces may share a run of it there
+//! (`a_lift_within_eps_may_leave_a_common_run_far_along_a_shallow_angle`).
+//! A corner cut in two ([`present_cut_corner`]) is conceded this at each
+//! piece's own corner, under that piece pair's separator, the lesser sine
+//! being that of the leaned axis or the cut ray. The one exception is the sliver past a plane
 //! face's unspelled rim, below, which lies deeper near the vertex. The vertex must still be listed, or held to the
 //! band: that is what puts the corner's zero on a cell the pair shares,
 //! so that a common point on both zero sets is on the shared cell
@@ -4431,16 +4437,6 @@ struct Origin {
     pin: Option<(VertexKey, geom_brep::Recorded<Interval>)>,
 }
 
-impl Origin {
-    /// **Whether tier 3 decided this corner within ε of the vertex `v`
-    /// along its face**: a corner spelled from the vertex itself, or from
-    /// an edge's end whose pin at `v` it kept, which it keeps only where it
-    /// decided the whole distance within ε.
-    fn held_at(&self, v: VertexKey) -> bool {
-        self.at == anchored::Anchor::At(v) || self.pin.is_some_and(|(w, _)| w == v)
-    }
-}
-
 /// What a presentation reads of its whole rectangle, once.
 #[derive(Default)]
 struct Cache {
@@ -5014,6 +5010,41 @@ fn left_turn<T: core::ops::Neg<Output = T>>([x, y]: [T; 2]) -> [T; 2] {
 /// on the side its loop's `orientation` puts the face.
 fn toward_face(tau: [Interval; 2], orientation: PolygonOrientation) -> [Interval; 2] {
     left_turn(tau).map(|x| orientation.to_interior(x))
+}
+
+/// **The normal into its face of the edge `r` of `b`, used as `u`, at its
+/// end `v`**, where it leaves `v` along `away` in the chart: `away` turned
+/// the way the edge is traversed ([`toward_face`]), which is the use's own
+/// direction's question and not the edge's parameter's.
+fn into_face(r: &Rim, u: &Use, v: VertexKey, away: [Interval; 2], b: &Boundary) -> [Interval; 2] {
+    let leaves = r.ends[usize::from(!u.plus)] == v;
+    let along = if leaves { away } else { away.map(|x| -x) };
+    toward_face(along, b.orientation())
+}
+
+/// A direction of a plane's chart, over its length.
+fn unit_chart(w: [Interval; 2]) -> [Interval; 2] {
+    let l = (w[0].powi(2) + w[1].powi(2)).sqrt();
+    [w[0] / l, w[1] / l]
+}
+
+/// **The ray into a plane's corner that cuts it in two**: the sum of the
+/// unit directions `of`, over its length, where it is decided to stand on
+/// the face side of both edges, whose `normals` point into the face; `None`
+/// where it is not. Each is a side read by sign
+/// ([`enclosure_sign_as`]) at `SELF_INTERSECTION_CORNER`, the edge touching
+/// the line along the ray at the vertex alone.
+fn ray_between(of: [[Interval; 2]; 2], normals: [[Interval; 2]; 2]) -> Option<[Interval; 2]> {
+    let [p, q] = of.map(unit_chart);
+    let ray = [p[0] + q[0], p[1] + q[1]];
+    normals
+        .iter()
+        .all(|&n| {
+            let n = unit_chart(n);
+            enclosure_sign_as(ray[0] * n[0] + ray[1] * n[1], SELF_INTERSECTION_CORNER)
+                == Some(Sign::Positive)
+        })
+        .then(|| unit_chart(ray))
 }
 
 /// A half-edge's coordinate line at one of its ends ([`corner_cut`]):
@@ -10031,10 +10062,6 @@ fn present_plane<'a>(
             on2: (v2, w2),
         } = two_edges(e1, e2, vtx)?;
         let length = |w: [Interval; 2]| (w[0].powi(2) + w[1].powi(2)).sqrt();
-        let unit = |w: [Interval; 2]| {
-            let l = length(w);
-            [w[0] / l, w[1] / l]
-        };
         // The shared cell holds its edges' ends, so the vertex is shared
         // where either of the corner's edges is.
         let vertex_shared =
@@ -10186,22 +10213,13 @@ fn present_plane<'a>(
         // there it is `Structural`, whatever the pair shares; a cell off
         // the vertex may be split to one holding one edge, which is read
         // alone, so there it is `Local`.
-        let ray = if acute {
-            let (t1, t2) = (unit(a), unit(bv));
-            [t1[0] + t2[0], t1[1] + t2[1]]
-        } else {
-            let (u1, u2) = (unit(n1), unit(n2));
-            [u1[0] + u2[0], u1[1] + u2[1]]
-        };
-        let ray_inside = |n: [Interval; 2]| leans_in(lean(ray, unit(n)));
-        if !(ray_inside(n1) && ray_inside(n2)) {
+        let Some(ray) = ray_between(if acute { [a, bv] } else { [n1, n2] }, [n1, n2]) else {
             return Err(if piece.holds(vtx) {
                 Unpresented::Structural(Stuck::at(vtx))
             } else {
                 Unpresented::Local(None)
             });
-        }
-        let ray = unit(ray);
+        };
         if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
             return Err(Unpresented::Local(None));
         }
@@ -16878,13 +16896,9 @@ fn present_vertex_corner<'a>(
     ];
     let k = turns_to(periodic, raw, cell_mid);
     let vc = shifted(raw, k);
-    // The face's side of the straight edge, as a chart direction: its
-    // traversal turned a quarter toward the interior, on a plane's chart
-    // as on a cylinder's. Which end the use leaves first is its own
-    // direction's question, not the edge's parameter's.
-    let first = if ue.plus { e.ends[0] } else { e.ends[1] };
-    let tau = if first == v { a } else { a.map(|x| -x) };
-    let n = toward_face(tau, b.orientation());
+    // The face's side of the straight edge, as a chart direction, on a
+    // plane's chart as on a cylinder's.
+    let n = into_face(e, ue, v, a, b);
     // Lengths in the chart's metric at `V`, so the lean below is an
     // angle on the surface, not in the chart's units.
     let jet = surface.jet(vc[0], vc[1]);
@@ -17198,23 +17212,42 @@ fn present_curves_corner<'a>(
     )
 }
 
+/// Why [`present_cut_corner`] cuts no corner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Uncut {
+    /// The face is no plane.
+    Chart,
+    /// Not exactly two edges of the face in the cell end at the vertex, or
+    /// one of them is closed or has more than one use.
+    Walls,
+    /// Two lines: [`present_plane`] cuts them.
+    Lines,
+    /// A curved edge whose chart image is no conic's.
+    Conic,
+    /// Decided under a straight angle: one quadrant holds it.
+    Convex,
+    /// The two edges may leave the vertex along one ray, a horn or a slit:
+    /// no ray is decided between them.
+    OneRay,
+    /// A quadrant is not presented over this cell: it holds more of the
+    /// face's boundary than the corner, or an edge bends out of its
+    /// quadrant here. A smaller cell may read it ([`cut_in_a_smaller`]).
+    Reach,
+}
+
 /// **A plane's corner that is not decided under a straight angle, at a
 /// vertex `V` the pair shares alone, as two pieces**, cut by a ray from
 /// `V` into the face: a rim running on through `V`, a corner straight
-/// only to a rounding, or a reflex one. `None` for a corner decided
-/// convex, which one quadrant holds, for two edges that may leave `V`
-/// along one ray (a horn or a slit), and for two lines, which
-/// [`present_plane`] cuts itself. Where the cell holds more of the face's
-/// boundary than the corner, or an edge bends out of its quadrant here, a
-/// smaller cell may read it: `Local`.
+/// only to a rounding, or a reflex one. What it does not cut is named
+/// ([`Uncut`]).
 ///
 /// The ray is the sum of the two edges' unit normals into the face at
-/// `V`, which bisects the face's sector there at any angle. Each piece is
-/// the quadrant between it and one edge ([`present_quadrant`]): a line is
-/// the quadrant's side, and a curve's axis leans back off its tangent
-/// along the ray, so the tangent is inside. It leans by the narrowest of
-/// [`LEANS`] alone, so that pieces not parted here are parted in no
-/// smaller cell.
+/// `V` ([`ray_between`]), which bisects the face's sector there at any
+/// angle. Each piece is the quadrant between it and one edge
+/// ([`quadrant`]): a line is the quadrant's side, and a curve's axis leans
+/// back off its tangent along the ray, so the tangent is inside. It leans
+/// by the narrowest of [`LEANS`] alone, so that pieces not parted here are
+/// parted in no smaller cell.
 ///
 /// **Why the two hold the face's part of the cell.** Each quadrant's
 /// reach is convex, holds the cell and `V`, and meets no edge of the face
@@ -17225,46 +17258,49 @@ fn present_curves_corner<'a>(
 /// But at `V` the face is the sector from one tangent through the ray to
 /// the other, which the two quadrants hold.
 ///
-/// Each quadrant's corner is its own edge's end, which is `V` only within
-/// ε, so between the two cut rays there may be a strip as thin that is in
-/// neither. A point of it is a point within ε of `V` moved along the ray,
-/// so every separator that signs a piece signs it too, but where that
-/// corner's own concession already reaches.
+/// **The two edges' ends are each `V` only within ε**, so the cut rays
+/// from them may leave a strip between them that thin. The first
+/// quadrant's corner is moved back along its own axis until its ray is the
+/// second's, so the two hold the strip as well. The corner moved is the one
+/// a separator reads ([`sign_on`]), so the strip is conceded no more than
+/// any corner is.
 ///
 /// One plane through `V` signs no sector of a straight angle or more;
 /// each piece is under one, and each piece pair takes its own plane
 /// ([`wedges_apart`]). No bend of a rim is read: a quadrant's own edge is
-/// only kept inside it.
+/// only kept inside it, so the sines its axes leave a separator at bound
+/// every point of the rim's over the reach.
 fn present_cut_corner<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
     band: Band,
-) -> Option<Result<Presentation<'a>, Unpresented>> {
+) -> Result<Presentation<'a>, Uncut> {
     let (b, surface) = (piece.boundary, piece.surface);
     if !matches!(surface, Surface::Plane { .. }) {
-        return None;
+        return Err(Uncut::Chart);
     }
+    // The cell's other edges are the quadrants' to refuse, over their
+    // reach: a smaller cell may hold the corner without them.
     let at_v = |&i: &usize| b.edges.get(i).is_some_and(|r| r.ends.contains(&v));
     let walls: Vec<usize> = piece.walls().into_iter().filter(at_v).collect();
-    let (_, walls) = alone_pair(surface, b, piece.whole, &walls, &[], &[v])?;
+    let (_, walls) = alone_pair(surface, b, piece.whole, &walls, &[], &[v]).ok_or(Uncut::Walls)?;
     if walls.iter().all(|&i| !curved_wall(surface, b, i)) {
-        return None;
+        return Err(Uncut::Lines);
     }
-    let unit = |w: [Interval; 2]| {
-        let l = (w[0].powi(2) + w[1].powi(2)).sqrt();
-        [w[0] / l, w[1] / l]
-    };
     let dot = |w: [Interval; 2], z: [Interval; 2]| w[0] * z[0] + w[1] * z[1];
+    let cross = |w: [Interval; 2], z: [Interval; 2]| w[0] * z[1] - w[1] * z[0];
     // An edge at `V`: its chart point there, its direction away, its
     // normal into the face, its chord, and its leg where it is curved.
     let arm = |i: usize| {
-        let r = b.edges.get(i)?;
+        let r = b.edges.get(i).ok_or(Uncut::Walls)?;
         let [u] = r.uses.as_slice() else {
-            return None;
+            return Err(Uncut::Walls);
         };
         let (corner, away, leg) = if is_curved(surface, r) {
-            let chart = chart_curve(surface, r, u, band).filter(|c| c.harmonic().is_some())?;
-            let (end, t_v, span) = end_param(r, v)?;
+            let chart = chart_curve(surface, r, u, band)
+                .filter(|c| c.harmonic().is_some())
+                .ok_or(Uncut::Conic)?;
+            let (end, t_v, span) = end_param(r, v).ok_or(Uncut::Conic)?;
             let away = tangent_away(&chart, end, t_v);
             let leg = Leg {
                 chart,
@@ -17274,31 +17310,28 @@ fn present_cut_corner<'a>(
             };
             (leg.chart.at(t_v), away, Some(leg))
         } else {
-            let (away, [near, _]) = straight(surface, r, v)?;
+            let (away, [near, _]) = straight(surface, r, v).ok_or(Uncut::Conic)?;
             ([near.x, near.y], away, None)
         };
-        let away = unit(away);
-        let leaves = r.ends[usize::from(!u.plus)] == v;
-        let along = if leaves { away } else { away.map(|x| -x) };
-        let far = b.vertices.get(&r.ends[usize::from(r.ends[0] == v)])?;
-        let chord = (*far - *b.vertices.get(&v)?).norm();
-        let inward = toward_face(along, b.orientation());
-        Some((corner, away, inward, chord, leg))
+        let away = unit_chart(away);
+        let far = b.vertices.get(&r.ends[usize::from(r.ends[0] == v)]);
+        let (far, near) = far.zip(b.vertices.get(&v)).ok_or(Uncut::Walls)?;
+        let chord = (*far - *near).norm();
+        Ok((corner, away, into_face(r, u, v, away, b), chord, leg))
     };
-    let (e, f) = (arm(walls[0])?, arm(walls[1])?);
+    let (mut e, f) = (arm(walls[0])?, arm(walls[1])?);
     let sine = dot(e.2, f.1);
     let chord = Interval::from_bounds(e.3.lo().min(f.3.lo()), e.3.hi().min(f.3.hi()));
     if interval_sign_as(sine * chord, SELF_INTERSECTION_CORNER, band) == Some(Sign::Positive) {
-        return None;
+        return Err(Uncut::Convex);
     }
-    // Two edges along one ray have opposed normals, whose sum names no ray.
-    let ray = [e.2[0] + f.2[0], e.2[1] + f.2[1]].map(|x| at(mid(x)));
-    let leans_in =
-        |n| enclosure_sign_as(dot(ray, n), SELF_INTERSECTION_CORNER) == Some(Sign::Positive);
-    if !(leans_in(e.2) && leans_in(f.2)) {
-        return None;
-    }
-    let ray = unit(ray);
+    let ray = ray_between([e.2, f.2], [e.2, f.2]).ok_or(Uncut::OneRay)?;
+    let ray = ray.map(|x| at(mid(x)));
+    // The strip: how far the first edge's ray stands short of the second's,
+    // along the first edge.
+    let gap = [0, 1].map(|k| e.0[k] - f.0[k]);
+    let back = (cross(ray, gap) / cross(ray, e.1)).hi().max(0.0);
+    e.0 = [0, 1].map(|k| e.0[k] - at(back) * e.1[k]);
     let half = |(corner, away, _, _, leg): (_, [Interval; 2], _, _, Option<Leg>),
                 walls: [usize; 2]| {
         let axis = match leg {
@@ -17306,16 +17339,36 @@ fn present_cut_corner<'a>(
             None => away,
         };
         let leg: Vec<Leg> = leg.into_iter().collect();
-        match quadrant(piece, v, &walls, corner, (axis, ray), &leg, band)? {
-            Presentation::Of(p) => Ok(p),
-            _ => Err(Unpresented::Local(None)),
+        match quadrant(piece, v, &walls, corner, (axis, ray), &leg, band) {
+            Ok(Presentation::Of(p)) => Ok(p),
+            _ => Err(Uncut::Reach),
         }
     };
-    let pieces = || {
-        let own = half(e, walls)?;
-        Ok(Presentation::Pair(own, half(f, [walls[1], walls[0]])?))
+    let own = half(e, walls)?;
+    Ok(Presentation::Pair(own, half(f, [walls[1], walls[0]])?))
+}
+
+/// **Whether a smaller cell about the vertex `v` cuts the corner this cell
+/// does not** ([`Uncut::Reach`]): the cell about `v` reaching the band's
+/// width from it cuts it. A cell inside one that is cut is cut as well, so
+/// where that one is not no wider cell is, and what the quadrants refuse is
+/// the corner's own: a rim so wide that its end is not read within ε, or a
+/// sector so near a full turn that its two rims stand in each other's
+/// quadrant. Splitting for such a corner would never end.
+fn cut_in_a_smaller(piece: &Piece<'_>, v: VertexKey, band: Band) -> bool {
+    let (Surface::Plane { frame }, Some(&p)) = (piece.surface, piece.boundary.vertices.get(&v))
+    else {
+        return false;
     };
-    Some(pieces())
+    let off = pmid(p) - pmid(frame.origin());
+    let about = |c: f64| (c - band.escalate(), c + band.escalate());
+    let rect = (
+        about(off.dot(vmid(frame.u_ref()))),
+        about(off.dot(vmid(frame.v_ref()))),
+    );
+    let ball = chart_ball(piece.surface, rect.0, rect.1);
+    let local = Local::of(piece.boundary, ball, band);
+    present_cut_corner(&piece.grown(rect, &local, ball), v, band).is_ok()
 }
 
 /// **A notch's second piece** ([`present_notch`]): the quadrant at the
@@ -17547,7 +17600,9 @@ struct Leg {
 /// - [`notch_wedge`], at a notch whose shared edge `E` is a wall but
 ///   not a leg (`legs = [Econt, O]`, `walls = [E, O]`): `E` lies in `R`
 ///   off `Q`, so the argument below is not this caller's, and
-///   [`present_notch`] argues its own cover from what `Q` guarantees.
+///   [`present_notch`] argues its own cover from what `Q` guarantees;
+/// - [`present_cut_corner`], at a plane's corner cut in two, which takes
+///   [`quadrant`] at one lean for each piece and argues their cover.
 ///
 /// **What `Q` guarantees, to every caller:**
 /// `R` is the cell's affine hull widened to hold `V`, and across `V`'s
@@ -17615,8 +17670,7 @@ fn present_quadrant<'a>(
 /// measured.
 const LEANS: [f64; 2] = [1.0 / 16.0, 1.0 / 4.0];
 
-/// [`present_quadrant`] with the axes `A` and `B` chosen; `vc` is the end
-/// of the first of `walls`.
+/// [`present_quadrant`] with the axes `A` and `B` chosen.
 fn quadrant<'a>(
     piece: &Piece<'a>,
     v: VertexKey,
@@ -17684,20 +17738,6 @@ fn quadrant<'a>(
     if !reach_holds_only(piece, &reach, walls, &[v], band) {
         return Err(Unpresented::Local(None));
     }
-    // The corner is the first wall's end at `v` (`walls`), a curve's too, so
-    // it carries that end's pin, and no more of tier 3's checks: a separator
-    // through an edge's line is no anchor of a curve's end.
-    let origin = piece.boundary.edges.get(walls[0]).map(|r| Origin {
-        at: anchored::Anchor::Through(r.key),
-        on_plane: false,
-        held: None,
-        pin: piece
-            .boundary
-            .facts
-            .as_ref()
-            .and_then(|f| f.pin(r, v))
-            .map(|pin| (v, pin)),
-    });
     let zero = at(0.0);
     for (leg, curve) in legs.iter().zip(&framed) {
         for held in [Axis::V, Axis::U] {
@@ -17727,7 +17767,7 @@ fn quadrant<'a>(
         zero: Zero::Point(Side::XLo, Side::YLo, v),
         corner: true,
         cache: Cache::default(),
-        origin,
+        origin: None,
     })))
 }
 
@@ -21508,7 +21548,9 @@ impl On {
 /// cells it vanishes on (`on`). A corner point ([`Zero::Point`]) is
 /// zero where it lies at a vertex the separator lists, or holds to the
 /// band, and `ψ`'s value at the corner as presented, over `|∇ψ|`, is
-/// decided zero within ε ([`is_zero`]), or, under a plane anchored on a
+/// decided zero within ε ([`is_zero`]), and so, under the plane through the
+/// vertex's stored point, is the corner's slide along its face off that
+/// point ([`Presented::slid_from`]); or, under a plane anchored on a
 /// cell the pair shares (a line edge's line or the stored vertex) where
 /// the corner is spelled from that cell, its parts are, each read by what
 /// decided it; or, under the vertex's plane where the corner is spelled
@@ -21709,15 +21751,12 @@ fn sign_on(
                         .corner_value(p.corner(*s, *t))
                         .map(|x| x / psi.gradient_norm());
                     // At the vertex's own plane, the corner's slide along its
-                    // face off the vertex too: the faces may meet as far as
-                    // that, and a steep plane sees little of it. It is within
-                    // ε by tier 3's end pin where the corner carries one, else
-                    // by its enclosure; what is square to the face is the
-                    // vertex's own offset, held apart from it.
+                    // face off the vertex too, of which a steep plane sees
+                    // little; what is square to the face is the vertex's own
+                    // offset, held apart from it.
                     let slid = match psi {
                         Psi::Anchored(plane) if plane.anchor() == anchored::Anchor::At(*v) => {
-                            p.origin.is_some_and(|from| from.held_at(*v))
-                                || is_zero(p.slid_from(*s, *t, plane.point()), band)
+                            is_zero(p.slid_from(*s, *t, plane.point()), band)
                         }
                         _ => true,
                     };
@@ -23154,17 +23193,19 @@ fn pieces_parted(
 enum Cut {
     /// Every piece pair is parted.
     Parted,
-    /// A corner is cut only in a smaller cell.
+    /// A corner is cut only in a smaller cell, which there is
+    /// ([`cut_in_a_smaller`]).
     Smaller,
     /// No corner is cut, or a piece pair is not parted: a smaller cell cuts
-    /// the same pieces, along the same rays.
+    /// the same pieces, along the same rays, or none.
     Unread,
 }
 
 /// **Two faces at a vertex they share alone, each corner of a straight
 /// angle or more in pieces** ([`present_cut_corner`]), every piece pair
 /// under a separator of its own. A face with no such corner is read as
-/// `px` or `py` has it.
+/// `px` or `py` has it, and one not presented there leaves the pair
+/// [`Cut::Unread`].
 ///
 /// It stands beside the run through the vertex ([`alone_run`]), which
 /// reads the body's tangency: a partner that leaves along the rim's own ray
@@ -23183,15 +23224,27 @@ fn cut_apart(
     let Some(v) = vertex_alone(&near.edges, &near.vertices) else {
         return Cut::Unread;
     };
-    let cuts = [x, y].map(|p| present_cut_corner(p, v, band));
-    if cuts.iter().all(Option::is_none) {
+    let (cx, cy) = (
+        present_cut_corner(x, v, band),
+        present_cut_corner(y, v, band),
+    );
+    let reach = |c: &Result<_, Uncut>| matches!(c, Err(Uncut::Reach));
+    if reach(&cx) || reach(&cy) {
+        let read = |p: &Piece<'_>, c: &Result<_, Uncut>, whole: bool| match c {
+            Ok(_) => true,
+            Err(Uncut::Reach) => cut_in_a_smaller(p, v, band),
+            Err(_) => whole,
+        };
+        return if read(x, &cx, px.is_ok()) && read(y, &cy, py.is_ok()) {
+            Cut::Smaller
+        } else {
+            Cut::Unread
+        };
+    }
+    if cx.is_err() && cy.is_err() {
         return Cut::Unread;
     }
-    if cuts.iter().any(|c| matches!(c, Some(Err(_)))) {
-        return Cut::Smaller;
-    }
-    let [cx, cy] = &cuts;
-    let (Ok(qx), Ok(qy)) = (cx.as_ref().unwrap_or(px), cy.as_ref().unwrap_or(py)) else {
+    let (Ok(qx), Ok(qy)) = (cx.as_ref().or(px.as_ref()), cy.as_ref().or(py.as_ref())) else {
         return Cut::Unread;
     };
     let parted =
@@ -23287,8 +23340,8 @@ fn notch_apart(
 /// **How a corner at `v` is read zero.** The plane through `v` is built
 /// on `v`'s stored point and lists `v`. A corner's point
 /// ([`Zero::Point`]) is read zero by `ψ`'s value at the corner as
-/// presented, decided within ε ([`sign_on`]), not by membership; what
-/// that concedes, a slab no deeper than ε about the presented corner, is
+/// presented, and by its slide along the face off `v`'s stored point, each
+/// decided within ε ([`sign_on`]), not by membership; what that concedes, a slab no deeper than ε about the presented corner, is
 /// the module docs' "A corner at a listed vertex". All three callers read
 /// it alike. A side through `v` ([`Zero::Through`]) and a collapsed side at `v` are
 /// still read by membership: the first under the separator holding its
@@ -36184,6 +36237,32 @@ mod presentation_rows {
     }
 
     const QUARTER: f64 = core::f64::consts::FRAC_PI_2;
+
+    /// **A corner's slide off a point is what is along the face of its
+    /// distance from it** ([`Presented::slid_from`]): the corner of
+    /// [`cylinder_through_origin`]'s chart at the origin, off a point 3 mm
+    /// from it along the ruling, or along the circle, and 4 mm square to the
+    /// wall, slid 3 mm. Red if a curved chart answers the whole 5 mm, or
+    /// none.
+    #[test]
+    fn a_corners_slide_on_a_wall_is_the_part_along_it() {
+        let s = cylinder_through_origin();
+        let wall = Presented {
+            surface: &s,
+            map: Map::Chart,
+            x: (QUARTER, QUARTER + 1.0),
+            y: (0.0, 1.0),
+            zero: Zero::None,
+            corner: false,
+            cache: Cache::default(),
+            origin: None,
+        };
+        for along in [ez(), ex()] {
+            let q = origin() + along * iv0(3e-3) + Vec3::new(iv0(0.0), iv0(4e-3), iv0(0.0));
+            let slid = mid(wall.slid_from(Side::XLo, Side::YLo, q));
+            assert!((slid - 3e-3).abs() < 1e-15, "slid {slid:e}");
+        }
+    }
 
     /// An edge of [`cylinder_through_origin`] on a coordinate line, its
     /// curve run from chart point `a` to `b`, the loop running it
