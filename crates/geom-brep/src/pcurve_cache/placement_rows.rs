@@ -688,7 +688,7 @@ fn an_undecided_cut_side_reads_the_turned_formula() {
 fn a_far_half_polar_angle_at_an_equator_start_reads_narrow() {
     use geom_core::{Bounds, Interval, Real};
 
-    use super::{Along, Azimuth, ChartClass, ChartClosure, Levers, Placement, PlacementRead};
+    use super::{Along, Azimuth, Levers, Placement};
 
     let f = Interval::from_f64;
     for (lo, hi) in [(0.0, 0.0), (-1e-17, 1e-17), (-1e-12, 1e-12)] {
