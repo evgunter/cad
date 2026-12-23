@@ -5009,6 +5009,68 @@ mod tests {
         );
     }
 
+    /// **A line two planes cut is shown in both over a box where the whole's
+    /// identity stalls, and the box records what `f64` does.** The planes'
+    /// normals have full mantissas and the line starts a box's width along
+    /// itself, so its height over either is as wide as the box in numbers
+    /// and freezes as one expression. Read in two parts it is nought to
+    /// rounding ([`crate::within_band`]'s last stage). At `f64` the
+    /// enclosure answers and the parts are not read; either way the log
+    /// holds the reader's one answer a plane. Red with the stage left out.
+    #[test]
+    fn a_line_two_planes_cut_is_read_in_two_parts_where_the_whole_stalls() {
+        fn certified<T>(a: T) -> (Result<(), AnalyticRung3Refusal>, Vec<(&'static str, Sign)>)
+        where
+            T: Decide + Bounds + geom_core::CertifiedEnclosure,
+        {
+            let up = |[x, y, z]: [f64; 3]| {
+                let v = geom_core::Vec3::new(x, y, z).map(T::from_f64);
+                geom_core::UnitVec3::squared(v).get()
+            };
+            let normals = [
+                [
+                    0.123_456_789_012_345_67,
+                    0.765_432_109_876_543_2,
+                    0.314_159_265_358_979_3,
+                ],
+                [
+                    0.271_828_182_845_904_5,
+                    -0.577_215_664_901_532_9,
+                    0.693_147_180_559_945_3,
+                ],
+            ]
+            .map(up);
+            let along = geom_core::UnitVec3::squared(normals[0].cross(normals[1]));
+            let start = geom_core::Point3::origin() + along.get() * a;
+            let planes = normals.map(|n| geom::Surface::Plane {
+                frame: geom::Frame::new(geom_core::Point3::origin(), n, along.get()),
+            });
+            let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+            let log = geom_core::k_stats::Bracket::open();
+            let run = (T::zero(), T::from_f64(2.0));
+            let line = geom::Curve3::line(start, along);
+            let result = analytic_edge_limbs(&line, run, &planes[0], &planes[1], band);
+            let log = log.finish();
+            assert!(log.escalations.is_empty() || result.is_err());
+            let log = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+            (result, log.collect())
+        }
+        let mut boxed = None;
+        let (result, limb2) = over_the_box(|a| {
+            let (result, log) = certified(a);
+            boxed = Some(log);
+            result
+        });
+        assert_eq!(result, Ok(()));
+        assert!(
+            limb2.iter().any(|d| d.sign.is_none()),
+            "the premise, that the whole stalls: {limb2:?}"
+        );
+        let point = certified(1.0);
+        assert_eq!(point, (Ok(()), vec![("within_band", Sign::Zero); 2]));
+        assert_eq!(boxed, Some(point.1), "one record");
+    }
+
     /// **A line's slope to a plane is worth its rise over the run.** The
     /// line starts in the plane at every member of the box, where its height
     /// is wide only as numbers, and leaves it by `1e-10` a metre: at 50 m it

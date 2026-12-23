@@ -5025,11 +5025,11 @@ fn holding_spare<T: Real>(
 
 /// **The least sine between two planes' normals at which a section edge
 /// takes their line** ([`planes_segment`]). The line's direction carries the
-/// normals' error over the sine, a hundred times it here: an edge of ten
-/// metres is then missed by about a hundredth of what [`edge_line`] allows,
-/// where under a thousandth the enclosures of an edge with no box at all
-/// begin to pass it. A box that holds the threshold is refused, so it stands
-/// no higher than that needs.
+/// normals' error over the sine. On edges to 10 m, 55 m out, the enclosure
+/// of that error with no box at all passes what [`edge_line`] allows from a
+/// sine of 3e-4 down and nowhere from 1e-3 up, and this stands ten times
+/// clear of it. It stands no higher, since a box that holds the threshold is
+/// refused at every width.
 const PLANES_LINE_SINE: f64 = 0.01;
 
 /// **The scaffold of a straight edge two planes cut, between `ends`**: on

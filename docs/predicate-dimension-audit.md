@@ -426,6 +426,7 @@ which is what actually moves the number.
 | certify.rs:917/925 | carrier_endpoint_start/end | point distance | m | OK |
 | `certify.rs` `edge_line` | edge_line_holds | half the band's zero less the greatest of a line's distances from its edge's two ends and from its two surfaces along the edge, the line one the edge holds or the one its section's surfaces give it: lengths | m | OK |
 | `certify.rs` `planes_segment` | chord_planes_sine | the sine between two planes' normals less a hundredth, times the length of the chord between the edge's ends. Proved on its sign alone (`k_stats::prove`), since the planes' line and the chord can stand half the band's zero apart: a box that straddles it escalates | m | OK |
+| `within_band.rs` `line_parts_lie` | within_band_line_start / within_band_line_rise | twice a line's height over a plane at the start of its span, and twice its rise over the span: lengths, each doubled so that its half of the band's zero is read at the zero | m | OK |
 | certify.rs:950/958/992/1000 | carrier/tangent_on_surface_1/2 | implicit_residual (/2r-normalized) | m | OK |
 | certify.rs:1015 | tangent_second_order | κ_rel·arm²/2 | m | OK |
 | certify.rs:1982/1954 | tangent_normal_parallel | sinθ / κ_rel (arm = 1/κ_rel, the D4 ¶1 tangency lever) on a Positive second-order margin; sinθ × the folded lever arm (`dihedral::folded_lever_arm`) at a second-order refusal, where a definite reading only renames the refusal | m | OK (note N4) |
