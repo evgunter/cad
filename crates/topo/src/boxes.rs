@@ -4771,6 +4771,82 @@ pub(crate) mod sphere_rect_rows {
         (body, north, south)
     }
 
+    /// **A zone on two seamless rims reads both loops**: its cover holds
+    /// it from rim to rim, and stops there.
+    #[test]
+    fn a_seamless_zone_lies_between_its_two_rims() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let world = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        for (h0, hc) in [(-0.5, 0.3), (0.3, 0.8), (0.4, -0.7), (-0.2, -0.9)] {
+            let (mut body, zone, _) = strut_cap_unminted(
+                Point3::origin(),
+                1.0,
+                world,
+                (h0, hc),
+                (true, true),
+                true,
+                tol,
+            );
+            let strut = body
+                .edges()
+                .find(|(_, e)| {
+                    body.get_curve_geom(e.curve)
+                        .and_then(|c| c.certified())
+                        .is_some_and(|c| matches!(c.carrier(), Curve3::Circle(c) if c.frame().axis().z.abs() < 0.5))
+                })
+                .map(|(_, e)| (e.he_plus, e.he_minus))
+                .expect("the strut");
+            body.kemr(strut.0, strut.1).unwrap();
+            crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+            assert_eq!(body.face(zone).unwrap().record().rings.len(), 1);
+            let (lo, hi) = face_cover(&body, zone, band)
+                .unwrap()
+                .box_in(&BoxAxes::World);
+            let (want_lo, want_hi) = (f64::min(h0, hc), f64::max(h0, hc));
+            let slack = 1e-12 + 8.0 * tol.eps();
+            assert!(
+                (want_lo - slack..=want_lo).contains(&lo.z)
+                    && (want_hi..=want_hi + slack).contains(&hi.z),
+                "zone {h0}..{hc}: the cover spans [{}, {}]",
+                lo.z,
+                hi.z
+            );
+        }
+    }
+
+    /// **The complement of a patch off both poles reads no window**: its
+    /// one loop closes in the chart as the patch's does, and the face holds
+    /// both poles and the patch's antipode.
+    #[test]
+    fn the_rest_of_a_sphere_about_a_patch_covers_the_ball() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (mut body, patch) = sphere_zone_sheet((0.2, 1.4), (-0.3, 0.4), tol);
+        // The sheet's two faces are the patch from either side; the first,
+        // sensed the other way, is what the patch leaves of the sphere.
+        let rest = body
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| k != patch)
+            .expect("the rest");
+        body.set_face_sense(rest, geom_brep::FaceSense::AGAINST)
+            .unwrap();
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        let (lo, hi) = face_cover(&body, rest, band)
+            .unwrap()
+            .box_in(&BoxAxes::World);
+        assert!(
+            lo.x <= -1.0
+                && lo.y <= -1.0
+                && lo.z <= -1.0
+                && hi.x >= 1.0
+                && hi.y >= 1.0
+                && hi.z >= 1.0,
+            "the rest of the sphere, read as {lo:?}..{hi:?}"
+        );
+    }
+
     /// **A strut never stands in for a rim.** A cap that wraps the
     /// azimuth alone is bounded by its one rim, `z = −0.5`; a strut
     /// meridian it carries up to `z = 0.3` is a point set of the face,

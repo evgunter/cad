@@ -246,8 +246,12 @@ fn pole_circle(tilt: f64, turn: f64) -> Curve3<f64> {
 /// sphere faces, the cap and the rest. Its rows are images read off the
 /// pole end: the minting pass's.
 fn pole_cap() -> Body<f64> {
+    pole_cap_on(0.6, 0.0)
+}
+
+fn pole_cap_on(tilt: f64, turn: f64) -> Body<f64> {
     let tol = Tol::witness();
-    let circle = pole_circle(0.6, 0.0);
+    let circle = pole_circle(tilt, turn);
     let mut body = Body::<f64>::new();
     let start = body
         .mvfs(circle.eval(PI), geom_brep::FaceSense::ALONG)
@@ -391,4 +395,72 @@ fn a_re_described_edge_ending_on_the_pole_keeps_its_rows() {
         );
     }
     assert_eq!(crate::pcurves::validate_pcurves(&body, band), vec![]);
+}
+
+/// **Faces with a pole on their boundary lie in their covers**, the side of
+/// each point told by the plane the boundary circles lie on.
+#[test]
+fn review_faces_with_a_pole_on_their_boundary_lie_in_their_covers() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let check = |what: String, body: &Body<f64>, on: &dyn Fn(Point3<f64>) -> bool| {
+        let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+        let covers: Vec<_> = faces
+            .iter()
+            .map(|&f| crate::cover::face_cover(body, f, band).unwrap())
+            .collect();
+        let windows: Vec<_> = faces
+            .iter()
+            .map(|&f| {
+                crate::cover::bounded_chart_window(
+                    body,
+                    f,
+                    crate::cover::RowAllowance::decided_within(band.zero_width()),
+                )
+            })
+            .collect();
+        println!(
+            "{what}: {:?}",
+            windows
+                .iter()
+                .map(|w| w.map(|w| (w.u, w.v, w.poles, w.cap)))
+                .collect::<Vec<_>>()
+        );
+        for i in 0..4000 {
+            let h = 1.0 - 2.0 * (f64::from(i) + 0.5) / 4000.0;
+            let (u, rho) = (2.399963229728653 * f64::from(i), (1.0 - h * h).sqrt());
+            for p in [Point3::new(rho * u.cos(), rho * u.sin(), h)] {
+                // the face holding p: the one whose outer loop runs plus along the circle holds its left
+                for (k, &f) in faces.iter().enumerate() {
+                    let first = loop_rows(body, body.face(f).unwrap().record().outer)[0];
+                    let plus = body.edges().any(|(_, e)| e.he_plus == first);
+                    if on(p) == plus {
+                        let near = covers[k].distance_range(&geom::cover::Site::Point(p)).0;
+                        assert!(
+                            near < 1e-12,
+                            "MISS {what}: {p:?} stands {near:e} off face {k}'s cover"
+                        );
+                    }
+                }
+            }
+        }
+    };
+    for tilt in [0.01, 0.3, 0.6, 1.2, FRAC_PI_2, 1.9, 2.8] {
+        for turn in [0.0, 0.7, 3.0, 5.5] {
+            let (s, c) = f64::sin_cos(tilt);
+            let normal = Vec3::new(s * f64::cos(turn), s * f64::sin(turn), c);
+            let Ok(body) = std::panic::catch_unwind(|| pole_cap_on(tilt, turn)) else {
+                println!("refused {tilt} {turn}");
+                continue;
+            };
+            check(format!("cap {tilt} {turn}"), &body, &|p| {
+                (p - Point3::origin()).dot(normal) > c
+            });
+        }
+    }
+    for vertex in [false, true] {
+        let body = quarter(vertex);
+        check(format!("quarter vertex {vertex}"), &body, &|p| {
+            p.z > 0.0 && p.y < 0.0
+        });
+    }
 }

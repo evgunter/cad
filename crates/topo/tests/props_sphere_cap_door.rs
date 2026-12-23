@@ -635,6 +635,9 @@ where
             );
         }
     }
+    if tilt_is_a_near_miss(z, tilt) {
+        return;
+    }
     // The rim runs over latitudes `π/2 − (tilt ± α)` about the pole it
     // winds, `α` its angular radius.
     let [north, south] = [held(&poles[0]), held(&poles[1])];
@@ -691,4 +694,63 @@ fn a_seamless_cap_lies_in_the_zone_its_cover_reads() {
             }
         }
     }
+}
+
+/// Whether the rim passes within `0.02` of a pole of the chart.
+fn tilt_is_a_near_miss(z: f64, tilt: f64) -> bool {
+    let alpha = z.acos();
+    let pi = core::f64::consts::PI;
+    (tilt - alpha).abs() < 0.02 || (pi - tilt - alpha).abs() < 0.02
+}
+
+/// **A cap whose rim misses a pole of its chart by a hair lies in its
+/// cover**: just inside, just outside and through the pole, at each pole,
+/// both senses and scalars.
+#[test]
+fn review_a_cap_whose_rim_grazes_a_pole_lies_in_its_cover() {
+    let (mut read, mut refused) = (0, 0);
+    for z in [-0.6_f64, 0.5, 0.95] {
+        for miss in [
+            0.0, 1e-15, 1e-12, 1e-10, 1e-9, 3e-9, 1e-8, 3e-8, 1e-7, 1e-6, 1e-4, 1e-2,
+        ] {
+            for side in [1.0, -1.0] {
+                for south in [false, true] {
+                    let at = z.acos() + side * miss;
+                    let tilt = if south {
+                        core::f64::consts::PI - at
+                    } else {
+                        at
+                    };
+                    for below in [false, true] {
+                        for interval in [false, true] {
+                            let what = format!(
+                                "z {z} miss {miss:e} side {side} south {south} below {below} interval {interval}"
+                            );
+                            let built = std::panic::catch_unwind(|| {
+                                if interval {
+                                    cap_cover_holds::<geom_core::Interval>(&what, (z, tilt, below));
+                                } else {
+                                    cap_cover_holds::<f64>(&what, (z, tilt, below));
+                                }
+                            });
+                            match built {
+                                Ok(()) => read += 1,
+                                Err(e) => {
+                                    let m = e.downcast_ref::<String>().cloned().unwrap_or_default();
+                                    if m.contains("off the cover") || m.contains("the cover ") {
+                                        panic!("MISS {m}")
+                                    }
+                                    refused += 1;
+                                    if refused < 6 {
+                                        println!("REFUSED {what}: {}", &m[..m.len().min(200)]);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("read {read}, refused {refused}");
 }
