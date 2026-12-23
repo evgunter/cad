@@ -15,7 +15,7 @@
 //! is a [`BoxReach`] of its own).
 
 use geom::Curve3;
-use geom::cover::{BoxAxes, Cover, ParamWindow};
+use geom::cover::{BoxAxes, Cover, CoverSpan};
 use geom_core::{Band, Decide, Lever, Margin, MarginDiag, Point3, Sign};
 
 /// The decision on a region's cover: its margin the box's extent less
@@ -279,7 +279,7 @@ impl core::fmt::Display for EdgeUncoveredCause {
 }
 
 /// **An edge's region, read from outside**: `carrier`'s cover over
-/// `span` hulled with the two `ends`. The one construction of an edge's
+/// `span` (an edge's is [`crate::EdgeCurve::cover_span`]) hulled with the two `ends`. The one construction of an edge's
 /// cover: certification's ask ([`edge_in_box`]) and topo's every reader
 /// of an edge's cover (`topo::cover::edge_cover_over`) build it here.
 ///
@@ -289,12 +289,10 @@ impl core::fmt::Display for EdgeUncoveredCause {
 /// finite point.
 pub fn edge_cover<T: geom_core::spline::SpanLocate>(
     carrier: &Curve3<T>,
-    (t0, t1): (T, T),
+    span: impl Into<CoverSpan<T>>,
     (a, b): (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
-    let arc = carrier
-        .cover_over(ParamWindow::new(t0, t1))
-        .map_err(EdgeUncovered::Carrier)?;
+    let arc = carrier.cover_over(span).map_err(EdgeUncovered::Carrier)?;
     let ends = Cover::points(vec![a, b]).ok_or(EdgeUncovered::Ends)?;
     Ok(arc.hull(ends))
 }
