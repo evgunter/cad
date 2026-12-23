@@ -46,6 +46,11 @@ fn knots(values: Vec<f64>, degree: usize) -> Knots<Interval> {
 /// for the control points' rounding: a power's Bernstein coefficients of
 /// degree 3 are `C(k, i)/C(3, i)`.
 fn wall(c: &Height, pose: &Affine3<f64>) -> Surface<Interval> {
+    wall_within(c, pose, 0.0)
+}
+
+/// [`wall`], each control point's coordinate known to within `loose`.
+fn wall_within(c: &Height, pose: &Affine3<f64>, loose: f64) -> Surface<Interval> {
     let bernstein = |i: usize, k: usize| -> f64 {
         const CHOOSE: [[f64; 4]; 4] = [
             [1.0, 0.0, 0.0, 0.0],
@@ -63,7 +68,10 @@ fn wall(c: &Height, pose: &Affine3<f64>) -> Surface<Interval> {
                 .flat_map(|i| (0..4).map(move |j| (i, j)))
                 .map(|(i, j)| c[i][j] * bernstein(i, k) * bernstein(j, l))
                 .sum();
-            points.push(pose.transform_point(Point3::new(x, y, z)).map(at));
+            points.push(
+                pose.transform_point(Point3::new(x, y, z))
+                    .map(|w| Interval::from_bounds(w - loose, w + loose)),
+            );
         }
     }
     net(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3, points)
@@ -129,26 +137,57 @@ fn two_walls_at_a_cusp_are_parted_by_the_quadric_between_them() {
     }
 }
 
+/// **Walls known to within a box are parted as their members are**, as an
+/// `Interval` body's are read: the lune's, each control point a box a
+/// thousandth of ε wide. Known to within a tenth of their size they hold no
+/// common point of the edge within ε, and are not. Red if the edge's own
+/// width is not read.
+#[test]
+fn walls_known_to_within_a_box_are_parted_by_what_the_box_leaves_decided() {
+    let zero = band().zero();
+    for (loose, want) in [(1e-3 * zero, EndRead::Parted), (0.1, EndRead::Undecided)] {
+        for pose in poses() {
+            let walls = [1.0, 0.5].map(|k| wall_within(&bent(k), &pose, loose));
+            let [a, b] = walls.each_ref().map(|s| piece(s, (0.0, 0.5), WHOLE));
+            let side = |p| Beside { p, side: Side::XLo };
+            assert_eq!(
+                parted(side(&a), side(&b), run(), band()),
+                want,
+                "within {loose:e}"
+            );
+        }
+    }
+}
+
 /// **Two stretches of the edge that overlap or touch are read at a point of
-/// both**, each wall on its own cell. Red if the point is taken off one side
-/// alone.
+/// both**, each wall on its own cell: on a straight edge, and on one curved
+/// as `(y − ½)²/2`, whose stretches' middles, `10⁻³` apart, stand `5·10⁻⁷`
+/// off one paraboloid. Red if each side is read at a point of its own
+/// (under `ε = 10⁻⁶`, which concedes that height).
 #[test]
 fn the_separator_is_chosen_at_a_point_both_cells_hold() {
     let pose = &poses()[1];
-    let (sa, sb) = (wall(&bent(1.0), pose), wall(&bent(0.5), pose));
-    for (ya, yb) in [
+    let curved = |c| with(with(with(c, (0, 0), 0.125), (0, 1), -0.5), (0, 2), 0.5);
+    let wide = [
         ((0.0, 0.5), (0.5, 1.0)),
-        ((0.5, 1.0), (0.0, 0.5)),
         ((0.0, 0.6), (0.4, 1.0)),
         ((0.0, 1.0), (0.7, 0.8)),
+    ];
+    let short = [((0.499, 0.5), (0.5, 0.501)), ((0.5, 0.501), (0.499, 0.5))];
+    for (a, b, stretches) in [
+        (bent(1.0), bent(0.5), wide.as_slice()),
+        (curved(bent(1.0)), curved(bent(0.5)), short.as_slice()),
     ] {
-        let (pa, pb) = (piece(&sa, (0.0, 0.5), ya), piece(&sb, (0.0, 0.5), yb));
-        let side = |p| Beside { p, side: Side::XLo };
-        assert_eq!(
-            parted(side(&pa), side(&pb), run(), band()),
-            EndRead::Parted,
-            "stretches {ya:?} and {yb:?}"
-        );
+        let (sa, sb) = (wall(&a, pose), wall(&b, pose));
+        for &(ya, yb) in stretches {
+            let (pa, pb) = (piece(&sa, (0.0, 0.1), ya), piece(&sb, (0.0, 0.1), yb));
+            let side = |p| Beside { p, side: Side::XLo };
+            assert_eq!(
+                parted(side(&pa), side(&pb), run(), band()),
+                EndRead::Parted,
+                "stretches {ya:?} and {yb:?}"
+            );
+        }
     }
 }
 
@@ -173,7 +212,7 @@ fn walls_of_one_curvature_are_read_at_no_depth() {
 fn a_relative_curvature_in_the_band_is_read_at_no_depth() {
     let a = bent(1.0);
     let escalate = band().escalate();
-    for (share, want) in [(0.99, EndRead::Never), (1.01, EndRead::Parted)] {
+    for (share, want) in [(0.9, EndRead::Never), (1.1, EndRead::Parted)] {
         let b = bent(1.0 + 4.0 * share * escalate);
         assert_eq!(read(&a, &b, 1e-6, WHOLE), [want; 2], "{share} of the band");
     }

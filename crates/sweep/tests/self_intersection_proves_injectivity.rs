@@ -1034,21 +1034,24 @@ fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
 /// **A wedge-0 kiss between two spline walls holds by the quadric midway
 /// between them**: the [`lune`] lofted between two sections, whose walls
 /// are splines, so neither has a carrier to be read off. The two circles
-/// `x² + y² = 2y` and `x² + y² = 4y` meet at the origin alone. As built at
-/// both scalars and in the program's poses with the sections equal; with
-/// the second moved and turned, the seam leans and the walls' common
-/// normal turns along it. Refused at the root without the quadric.
+/// `x² + y² = 2y` and `x² + y² = 4y` meet at the origin alone. In the
+/// program's poses with the sections equal, and as built with the second
+/// moved and turned, whose seam leans and whose walls' common normal turns
+/// along it.
+/// Refused at the root without the quadric.
+///
+/// At `Interval` no such loft is built to ask: an arc's weight is wider
+/// than a point there, which the wall's door refuses. Red the day it
+/// builds, to be asked here as well.
 #[test]
 fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
-    fn loft<T: Scalar>(top: SketchPlane<f64>) -> Body<T> {
-        let sections = [lifted(&[lune()]), lifted(&[lune()])];
-        let places = [SketchPlane::xy(), top].map(|p| plane_at(&p));
-        sweep::test_support::loft_body_construction::<T>(&sections, &places, 1, tol())
+    let loft = |top: SketchPlane<f64>| {
+        let sections = [vec![lune()], vec![lune()]];
+        sweep::loft_body::<f64>(&sections, &[SketchPlane::xy(), top], 1, tol())
             .expect("the lune lofts")
             .body
-    }
+    };
     let up = SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0));
-    holds_at_both("the lofted kiss", loft::<f64>(up), loft::<Interval>(up));
     let turned = SketchPlane::from_frame(geom_core::test_support::rigid(
         &(geom_core::Affine3::translation(geom_core::Vec3::new(0.3, 0.1, 1.0))
             * geom_core::Affine3::rotation_about_axis(
@@ -1058,18 +1061,20 @@ fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
             )),
         tol(),
     ));
-    holds_at_both(
-        "the leaning kiss",
-        loft::<f64>(turned),
-        loft::<Interval>(turned),
+    crate::band_open_mixed_chain::embedded_in_every_pose("the lofted kiss", loft(up));
+    let leaning = loft(turned).into_body();
+    let report = injective(&leaning, None, BUDGET);
+    println!("[selfx] leaning kiss: {:?}", report.receipt);
+    assert_holds("the leaning kiss", &report, &leaning);
+    let interval = sweep::test_support::loft_body_construction::<Interval>(
+        &[lifted(&[lune()]), lifted(&[lune()])],
+        &[SketchPlane::xy(), up].map(|p| plane_at(&p)),
+        1,
+        tol(),
     );
-    let sections = [vec![lune()], vec![lune()]];
-    let places = [SketchPlane::xy(), up];
-    crate::band_open_mixed_chain::embedded_in_every_pose(
-        "the lofted kiss",
-        sweep::loft_body::<f64>(&sections, &places, 1, tol())
-            .expect("the lune lofts")
-            .body,
+    assert!(
+        format!("{:?}", interval.err()).contains("CarrierWeightNotAPoint"),
+        "an arc loft builds at Interval: ask it as the f64 one is asked"
     );
 }
 

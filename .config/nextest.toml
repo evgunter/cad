@@ -258,6 +258,18 @@ failure-output = "immediate-final"
 #    0.6 s  sweep::all two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded (local, opt level 1, as the two below)
 #    0.5 s  sweep::all two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_along_the_rims_tangent_are_refused_at_once
 #    0.4 s  sweep::all two_curved_rims_tangent_at_a_vertex_alone::two_bosses_crossing_from_a_common_vertex_are_not_embedded
+# The quadric between two spline walls, each pair of cells read off its nets
+# (this box, dev, alone), and the lofted body it parts:
+#    0.43 s  topo injective::quadric::rows::a_curved_edge_off_the_quadric_past_eps_is_left_to_a_smaller_cell
+#    0.26 s  topo injective::quadric::rows::a_relative_curvature_in_the_band_is_read_at_no_depth
+#    0.47 s  topo injective::quadric::rows::the_depth_of_a_rate_is_conceded_within_eps_and_not_past_it
+#    0.34 s  topo injective::quadric::rows::the_separator_is_chosen_at_a_point_both_cells_hold
+#    0.62 s  topo injective::quadric::rows::two_walls_at_a_cusp_are_parted_by_the_quadric_between_them
+#    0.34 s  topo injective::quadric::rows::walls_known_to_within_a_box_are_parted_by_what_the_box_leaves_decided
+#    0.41 s  topo injective::quadric::rows::walls_of_one_curvature_are_read_at_no_depth
+#    0.70 s  topo injective::quadric::rows::walls_that_change_sides_along_the_edge_are_parted_only_beside_the_change
+#    0.42 s  topo injective::quadric::rows::walls_that_cross_off_the_edge_are_parted_only_short_of_the_crossing
+#   BODYTIME s  sweep::all self_intersection_proves_injectivity::a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls
 # A tied vertex kept as a fact, each body in four poses through a boolean
 # or a split and tier 3 (this box, debug):
 #    0.41 s  sweep::all a_tied_vertex_is_kept_as_a_fact::a_plane_tangent_to_a_hole_keeps_its_tied_vertices
@@ -3167,6 +3179,8 @@ not (
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_envelope_dominates_where_no_circle_reaches)) |
   (binary_id(geom-brep) & test(=ssi::pair::tests::a_loop_from_a_seam_back_to_it_is_one_branch_round_the_tube)) |
   (binary_id(sweep::all) & test(=a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on)) |
+  (binary_id(topo) & (test(=injective::quadric::rows::a_curved_edge_off_the_quadric_past_eps_is_left_to_a_smaller_cell) | test(=injective::quadric::rows::a_relative_curvature_in_the_band_is_read_at_no_depth) | test(=injective::quadric::rows::the_depth_of_a_rate_is_conceded_within_eps_and_not_past_it) | test(=injective::quadric::rows::the_separator_is_chosen_at_a_point_both_cells_hold) | test(=injective::quadric::rows::two_walls_at_a_cusp_are_parted_by_the_quadric_between_them) | test(=injective::quadric::rows::walls_known_to_within_a_box_are_parted_by_what_the_box_leaves_decided) | test(=injective::quadric::rows::walls_of_one_curvature_are_read_at_no_depth) | test(=injective::quadric::rows::walls_that_change_sides_along_the_edge_are_parted_only_beside_the_change) | test(=injective::quadric::rows::walls_that_cross_off_the_edge_are_parted_only_short_of_the_crossing))) |
+  (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls)) |
   (binary_id(sweep::all) & (test(=wedge_end_doors::a_box_over_the_cusp_line_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_off_the_grid_at_both_scalars) | test(=wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt) | test(=self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm) | test(=wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image) | test(=a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order) | test(=a_tied_vertex_is_kept_as_a_fact::a_bore_rims_cap_and_wall_asked_alone_are_embedded_at_their_touch))) |
   (binary_id(sweep::all) & (test(=a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it) | test(=a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses))) |
   (binary_id(topo::all) & test(=contact9_side_codes::a_sector_sliver_two_bands_deep_is_certified_in_every_pose_that_builds)) |
