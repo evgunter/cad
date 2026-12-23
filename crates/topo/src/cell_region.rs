@@ -611,12 +611,12 @@ fn magnitude(x: Interval) -> Option<f64> {
 /// `Intersection` of two analytic surfaces, on which no limb that records
 /// a bound runs today; it reads both numbers, so an edge kind that comes
 /// to carry both is not read at the smaller.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reads the bracket of an
+// edge's residual, through Interval::from_certified
 fn certified_error<T: Decide + CertifiedBounds>(
     certificate: &geom_brep::Certificate<T>,
 ) -> Option<f64> {
     let limb = Some(certificate.limb_sup).filter(|limb| limb.is_finite())?;
-    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the bracket of an edge's
-    // measured residual, through Interval::from_certified
     magnitude(Interval::from_certified(certificate.max_residual)).map(|own| own.max(limb))
 }
 
@@ -676,7 +676,7 @@ impl EdgeErrors {
         let (miss, pin) = if own {
             (
                 geom_brep::distance_within(&lifted, locus.decided_miss()),
-                certified_error(&certificate),
+                certified_error(certificate),
             )
         } else {
             let (carrier, (t0, t1)) = arc;
