@@ -1430,8 +1430,8 @@ mod end_window_rows {
     /// inside stands only where `cross` answers it (the end rule), or
     /// where the oracle's root lies within the band of the start. Where
     /// `cross` refuses, the answer is that refusal. At `2·10⁻¹³` the
-    /// root stands 2.4 bands inside every span, and at least three starts
-    /// read ON are the start's meeting past the band of the root; at
+    /// root stands 2.4 bands inside every span, and no start refuses: each
+    /// read ON is the start's meeting though the root is past its band; at
     /// `10⁻⁹` it stands `5·10⁻⁴` bands from every start: there every
     /// start is read as the start's meeting.
     #[test]
@@ -1441,7 +1441,7 @@ mod end_window_rows {
         let carrier = carrier(&net);
         for zero in [1e-9, 1e-12, 2e-13] {
             let band = Band::linear_at(Tol::witness(), zero).unwrap();
-            let (mut past, mut at_start) = (0, 0);
+            let (mut refused, mut at_start) = (0, 0);
             for t0 in (-40..40).map(|k| stepped(0.37, k)) {
                 let crossed = cross(&Span::new(&carrier, (t0, 1.0)), &ring, band);
                 let answer =
@@ -1462,15 +1462,12 @@ mod end_window_rows {
                         );
                         if roots.is_empty() {
                             at_start += 1;
-                            if !within {
-                                past += 1;
-                            }
                         }
                     }
                     Err(CrossWhy::Method {
                         door: Door::SplineComposite,
                         ..
-                    }) if crossed.is_err() => {}
+                    }) if crossed.is_err() => refused += 1,
                     other => panic!("ε {zero:e}, start {t0}: answered {other:?}"),
                 }
             }
@@ -1478,10 +1475,7 @@ mod end_window_rows {
                 assert_eq!(at_start, 80, "ε {zero:e}: the start's meeting, read");
             }
             if zero == 2e-13 {
-                assert!(
-                    past >= 3,
-                    "ε {zero:e}: {past} starts' meetings past the band of the root, the row's mode"
-                );
+                assert_eq!(refused, 0, "ε {zero:e}: a start read ON refuses");
             }
         }
     }

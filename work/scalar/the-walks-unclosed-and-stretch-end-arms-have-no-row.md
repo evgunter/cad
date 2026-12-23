@@ -18,3 +18,9 @@ Filed by PR 9241's fix pass (`work/scalar/a-kept-crossings-place-along-a-leg-is-
 
 What the pin needs: a fixture that reaches each arm (for the stretch arm, an `Interval` edge whose end value's enclosure straddles zero), with a row that a dropped arc turns red.
 
+## 2026-12-23: what PR 9771 changed
+
+Both arms now take `walk::outward`'s bound for their outward arc, and refuse `Tangency` where it has none; `past_the_end_reach` is gone.
+- **The steep unclosed arm is reached at `f64`**, 189 times in the census of PR 9771's second review (`scalar/review-recorded-end-b` @ `3fc461e681`), so the scans above missed it. No committed row pins it yet. Its refusal in the gap was never reached there.
+- **The stretch arm has a row**: `flattening_end_rows::an_end_meetings_arc_holds_the_exact_crossing_a_kilometre_out`, its `Interval` case.
+- **The joined end over several roots** is unchanged.
