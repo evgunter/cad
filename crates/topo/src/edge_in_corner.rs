@@ -390,13 +390,15 @@ fn clears<T: geom_brep::ScalarLanes>(
         (1..=n)
             .rev()
             .filter(move |k| h == *HALVINGS.start() || k % 2 == 1)
-            .map(move |k| f64::from(k) / f64::from(n))
+            .map(move |k| (k, n))
     });
-    points.into_iter().any(|share| {
-        let step = run * T::from_f64(share);
-        let p = curve
-            .carrier()
-            .eval(if from_start { t0 + step } else { t1 - step });
+    let (vertex, end) = if from_start {
+        (t0, t0 + run)
+    } else {
+        (t1, t1 - run)
+    };
+    points.into_iter().any(|(k, n)| {
+        let p = curve.carrier().eval(T::station(vertex, end, k, n));
         let past = crate::validate::decide(
             "edge_along_face_on_arm",
             Margin::of(arm.length() - (p - at).norm()),
@@ -793,7 +795,9 @@ mod rows {
         let tol = Tol::witness();
         let mut read = 0;
         for sense in [geom_brep::FaceSense::ALONG, geom_brep::FaceSense::AGAINST] {
-            let mut body = Body::<f64>::new();
+            // Beside a cube, whose edges bound no face of the sheet: one of
+            // them is restated at the sheet's corners.
+            let mut body = brick::<f64>((5.0, 6.0), (0.0, 1.0), (0.0, 1.0), tol);
             let wall = cyl_wall_sheet(
                 &mut body,
                 CylFrame::canonical(1.0),
@@ -802,13 +806,7 @@ mod rows {
                 tol,
             );
             set_sheet_sense(&mut body, wall, sense, tol);
-            // An edge of no face of the sheet, restated at its corners.
-            let solid = body.solids().next().unwrap().0;
-            let body = crate::test_support::grafted_reverted_unrefused(
-                &body,
-                solid,
-                &brick::<f64>((5.0, 6.0), (0.0, 1.0), (0.0, 1.0), tol),
-            );
+
             let away = body
                 .half_edges()
                 .map(|(he, _)| he)
