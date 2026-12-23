@@ -515,15 +515,15 @@ fn a_lifted_iso_row_on_a_closed_wall_is_refused() {
     }
 }
 
-/// **The trimmed quadrature lane holds an image to a closed channel's
-/// domain, and to nothing past an open one's end**, which check 4 holds.
-/// *Breaks if* a run past the seam is read clamped (the first arm answers),
-/// a rounding past it is dropped and not answered for the pad, or an iso
-/// row's chord is not asked.
+/// **A trim past a closed channel's seam is read on the net repeated past
+/// it**, and one past an open channel's end, which check 4 holds, on the
+/// chart's own.
+/// *Breaks if* a run past the seam is read clamped (no net is laid), a
+/// rounding past it lays a lap or is dropped and not charged to the chord, or
+/// an iso row's chord is not asked.
 #[test]
-fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
-    use crate::props::PropsError;
-    use crate::props::quad::{TrimChord, TrimPiece, trim_past_seam};
+fn a_trim_past_its_seam_lays_the_net_past_it_and_a_rounding_is_charged() {
+    use crate::props::quad::{TrimChord, TrimPiece, trim_in_cover};
     use geom_core::Bounds as _;
     use geom_core::interval::certification::Certification as _;
     let wall = tube();
@@ -540,25 +540,24 @@ fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
             forward: true,
             env: pt((0.0, 0.0)).0,
         };
-        trim_past_seam(chord, &wall, band()).map(|chord| chord.env.hi())
+        let (chords, net) = trim_in_cover(vec![chord], &wall, band()).unwrap();
+        (chords[0].env.hi(), net.is_some())
     };
     for general in [true, false] {
-        assert_eq!(read((0.0, 0.2), (1.0, 0.8), general), Ok(0.0));
+        assert_eq!(read((0.0, 0.2), (1.0, 0.8), general), (0.0, false));
         for (a, b) in [((0.9, 0.2), (1.1, 0.8)), ((-0.1, 0.2), (0.1, 0.2))] {
-            assert!(
-                matches!(
-                    read(a, b, general),
-                    Err(PropsError::QuadratureUnsupported { what }) if what.contains("past the seam")
-                ),
-                "{a:?} to {b:?}"
-            );
+            let (_, laid) = read(a, b, general);
+            assert!(laid, "{a:?} to {b:?}");
         }
         // The seam's speed is 8, and its sup no more than twice that; the
         // chord is widened by twice the run.
         let hair = 64.0 * f64::EPSILON;
-        let past = read((0.9, 0.2), (1.0 + hair, 0.8), general).unwrap();
-        assert!((16.0 * hair..32.0 * hair).contains(&past), "{past:e}");
-        assert_eq!(read((0.9, 0.2), (0.9, 1.1), general), Ok(0.0));
+        let (past, laid) = read((0.9, 0.2), (1.0 + hair, 0.8), general);
+        assert!(
+            !laid && (16.0 * hair..32.0 * hair).contains(&past),
+            "{past:e}"
+        );
+        assert_eq!(read((0.9, 0.2), (0.9, 1.1), general), (0.0, false));
     }
 }
 
