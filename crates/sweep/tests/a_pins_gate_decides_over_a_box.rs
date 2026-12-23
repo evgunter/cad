@@ -2,9 +2,9 @@
 //! radius and its height** (`topo`'s census): a pin of two half circles,
 //! as a document's circle is swept, finished, slid and gathered beside a
 //! cube its seam runs through. Every member of the box is the same
-//! assembly. Two readings once lost it to second order in the box: a
-//! rim's two halves compared as ellipses, and the length of an edge's
-//! crossing with a plane taken back out of its two ends.
+//! assembly. Each row is red where a rim's two halves are compared as
+//! ellipses: that comparison divides, and holds the radius's box to second
+//! order.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
@@ -123,15 +123,18 @@ fn a_pin_through_a_cube_over_a_box_on_its_radius_and_height() {
 
 /// **An assembly whose cells change inside the box is still not decided**:
 /// a cube's edge along the pin's wall at the nominal radius, clear of it at
-/// a smaller one and through it at a larger.
+/// a smaller one and through it at a larger. Its corners against the pin's lids and
+/// its faces against the pin's are undecided. Whether the pin's own two
+/// half circles are one curve is not in question, and is decided.
 #[test]
 fn a_pin_that_meets_a_cubes_edge_inside_the_box_is_left_undecided() {
     let left = in_session(|| {
         let pin = (boxed("pin_radius", 0.5, 1e-4), f(2.0));
         undecided(pin, Some([f(0.7), f(-0.1), f(0.9)]))
     });
-    assert!(
-        left.as_ref().map_or(true, |left| !left.is_empty()),
-        "decided over a box whose members differ"
-    );
+    let left = left.expect("the gate answers, its readings left undecided");
+    for contact in ["pm_census_ef_residual", "bool_pair_gap"] {
+        assert!(left.contains(&contact), "{contact} was decided: {left:?}");
+    }
+    assert!(!left.contains(&"curve_pair_pose_one_curve"), "{left:?}");
 }
