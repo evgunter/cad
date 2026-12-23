@@ -136,13 +136,21 @@ fn b_the_line_names_the_datums_sides() {
     let mut tool = PlacementEditor::edit(session.doc(), datum).expect("opens");
     tool.add_mate(VarKind::Axis);
     tool.pick_datum(session.doc(), base);
-    let line = viewer::tree::said(&tool.line(0, pncad::document::Speaker::of(session.doc())));
+    let line = viewer::tree::said(&viewer::test_support::mate_line(
+        &tool,
+        0,
+        pncad::document::Speaker::of(session.doc()),
+    ));
     assert!(line.contains("the datum's z axis"), "{line}");
     let said = viewer::tree::spelled(&session.doc().spoken(base));
     assert!(line.contains(&said), "{line} names {said}");
     // The edited datum is no far side of its own.
     tool.pick_datum(session.doc(), datum);
-    let again = viewer::tree::said(&tool.line(0, pncad::document::Speaker::of(session.doc())));
+    let again = viewer::tree::said(&viewer::test_support::mate_line(
+        &tool,
+        0,
+        pncad::document::Speaker::of(session.doc()),
+    ));
     assert_eq!(line, again, "picking the datum itself changes nothing");
 }
 

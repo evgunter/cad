@@ -5,7 +5,8 @@
 
 use eframe::egui;
 use pncad::document::{
-    DimensionError, Formula, Node, RecipeNodeId, Said, Sentence, Speaker, TracePassage, TraceSense,
+    DimensionError, Formula, MateSide, Node, RecipeNodeId, Said, Sentence, Speaker, TracePassage,
+    TraceSense,
 };
 use pncad::quantity::WrittenLength;
 use pncad::select::SplitHalf;
@@ -17,8 +18,9 @@ use crate::combine::{AssertionMeasure, BooleanTool, PatternOutputChoice};
 use crate::drafts::{CommitFault, Drafts};
 use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
 use crate::frame::{self, Tone};
+use crate::marks::{PairRole, Referent, Shown};
 use crate::parts::{PartChooser, PartEntry, Unpickable, UnreadFile};
-use crate::placement::{MATE_KINDS, PlacementEditor};
+use crate::placement::{MATE_KINDS, PlacementEditor, SeatHolds, SeatSaid};
 use crate::props::{Notation, WorkingNotation as _};
 use crate::seats::{EdgeRole, NONE_PICKED, Seat, Seats, open_pick, seat_line};
 use crate::session::{
@@ -300,26 +302,281 @@ pub(crate) fn boolean_prompt(op: BooleanOp) -> &'static str {
     }
 }
 
-/// **A mate row's held picks, drawn** — [`PlacementEditor::line`], the seated
-/// tools' line over the row's seats, in the same voice as
-/// [`seats_row`].
+/// **A mate row's seats, drawn** ([`PlacementEditor::seats`]): a line per
+/// side, each seat its word and a swatch of the mark the picture lights
+/// it in ([`pair_swatch`]), its whole address the hover's; an empty seat
+/// says what fills it. A swatch stands for a mark the picture draws, so
+/// what it does not draw (`shown`) is said in words, and why. A datum, and
+/// a read with nothing to light, are said in words beside, a node in them
+/// a link; the `to` line links the body its seats are on, and the `on`
+/// line's is the copy the panel is about.
+///
+/// The swatch is on a plate while the row is the focused one, whose seats
+/// are the ones lit. A hold block of its own, as every held-picks line is
+/// ([`picks_line_ui`]).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn mate_picks_row(
     ui: &mut egui::Ui,
     tool: &PlacementEditor,
     row: usize,
     by: Speaker<'_>,
+    shown: &dyn Fn(&Referent) -> Shown,
     theme: &Theme,
     on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
     ops: &mut Vec<SessionOp>,
 ) {
-    picks_line_ui(
-        ui,
-        ("mate", row),
-        &tool.line(row, by),
-        on_screen,
-        theme,
-        ops,
-    );
+    let seats = tool.seats(row, by);
+    let focused = tool.active() == Some(row);
+    super::hold::block(ui, ("tool_picks", ("mate", row)), |ui| {
+        for side in [MateSide::On, MateSide::To] {
+            if !seats.iter().any(|seat| seat.side == side) {
+                continue;
+            }
+            ui.horizontal_wrapped(|ui| {
+                crate::widgets::message_toned(
+                    ui,
+                    format!("{}:", side.name()),
+                    theme,
+                    Tone::Advisory,
+                );
+                let seats: Vec<&SeatSaid> = seats.iter().filter(|seat| seat.side == side).collect();
+                for (at, seat) in seats.iter().enumerate() {
+                    // The last of the seats on one body says the body.
+                    let body = seat.body.as_ref().filter(|body| {
+                        side == MateSide::To
+                            && !seats[at + 1..]
+                                .iter()
+                                .any(|later| later.body.as_ref() == Some(*body))
+                    });
+                    seat_ui(ui, seat, (focused, body), shown, theme, on_screen, ops);
+                }
+            });
+        }
+    });
+}
+
+/// One seat of [`mate_picks_row`], and the body it is on where the line
+/// says it here.
+fn seat_ui(
+    ui: &mut egui::Ui,
+    seat: &SeatSaid,
+    (focused, body): (bool, Option<&Sentence>),
+    shown: &dyn Fn(&Referent) -> Shown,
+    theme: &Theme,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ops: &mut Vec<SessionOp>,
+) {
+    let word = |ui: &mut egui::Ui, text: &str| {
+        crate::widgets::message_toned(ui, text.to_owned(), theme, Tone::Advisory)
+    };
+    let mut link = |ui: &mut egui::Ui, said: &Sentence| {
+        let followed = crate::widgets::sentence(ui, said, on_screen, Some((theme, Tone::Advisory)));
+        ops.extend(followed.map(SessionOp::Follow));
+    };
+    let (address, lights) = match &seat.holds {
+        SeatHolds::Nothing(asks) => {
+            let asked = match seat.word {
+                Some(name) => format!("{name}: {asks}"),
+                None => asks.clone(),
+            };
+            word(ui, &asked);
+            return;
+        }
+        SeatHolds::This(address, lights) => (address, lights),
+    };
+    let mut hover = address.to_string();
+    if !focused && lights.iter().any(|pair| shown(&pair.what) == Shown::Drawn) {
+        hover.push_str("\nlit on the bodies while this mate is the one picks go to");
+    }
+    if let Some(name) = seat.word {
+        word(ui, name).on_hover_text(&hover);
+    }
+    let mut swatches = Vec::new();
+    let mut missing = Vec::new();
+    for pair in lights {
+        let why = shown(&pair.what);
+        let shape = (pair.role, SwatchShape::of(&pair.what));
+        if why == Shown::Drawn && !swatches.contains(&shape) {
+            swatches.push(shape);
+        } else if why != Shown::Drawn && !missing.contains(&why) {
+            missing.push(why);
+        }
+    }
+    for shape in swatches {
+        let response = pair_swatch(ui, theme, shape, focused);
+        response.widget_info(|| {
+            let said = format!("{}: {address}", swatch_words(shape));
+            egui::WidgetInfo::labeled(egui::WidgetType::Image, true, said)
+        });
+        response.on_hover_text(&hover);
+    }
+    // A datum is said by name beside its square, and so is the whole of
+    // a read it is part of; a read lit nowhere has only its words.
+    let in_words = lights.is_empty()
+        || lights
+            .iter()
+            .any(|pair| matches!(pair.what, Referent::Datum(_)));
+    for why in &missing {
+        let said = match why {
+            Shown::Gone if body.is_some() => "gone from",
+            Shown::Gone => "gone from the body",
+            Shown::Hidden => "hidden",
+            Shown::Drawn => continue,
+        };
+        word(ui, said).on_hover_text(&hover);
+    }
+    if in_words {
+        link(ui, address);
+    } else if let Some(body) = body {
+        if missing.last() != Some(&Shown::Gone) {
+            word(ui, "on");
+        }
+        link(ui, body);
+    }
+}
+
+/// What a swatch is a picture of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SwatchShape {
+    Face,
+    Edge,
+    Vertex,
+    Datum,
+}
+
+impl SwatchShape {
+    fn of(what: &Referent) -> Self {
+        use pncad::prelude::EntityKind as E;
+        match what {
+            Referent::Datum(_) => Self::Datum,
+            Referent::Entity(name, _) => match name.kind {
+                E::Face | E::Body => Self::Face,
+                E::Edge => Self::Edge,
+                E::Vertex => Self::Vertex,
+            },
+        }
+    }
+}
+
+/// What a swatch is a picture of, in words.
+fn swatch_words((role, shape): (PairRole, SwatchShape)) -> &'static str {
+    match (shape, role) {
+        (SwatchShape::Face, PairRole::First) => "a striped face",
+        (SwatchShape::Face, PairRole::Second) => "a dotted face",
+        (SwatchShape::Edge, PairRole::First) => "a dashed line",
+        (SwatchShape::Edge, PairRole::Second) => "a solid line",
+        (SwatchShape::Vertex, _) => "a cross",
+        (SwatchShape::Datum, PairRole::First) => "a dashed square",
+        (SwatchShape::Datum, PairRole::Second) => "a solid square",
+    }
+}
+
+/// **A swatch of a pair's mark**: the role's colour in the shape the
+/// picture lights the entity in (`crate::gpu`): a patch striped or
+/// dotted, a line dashed or solid, a cross on a dot, a datum's square.
+/// Where the picture is `lit` it is on a plate of the body's colour, as
+/// the mark is on the body; elsewhere the mark is on the panel, in the
+/// same colour, which stands on both (`tests/theme.rs`).
+fn pair_swatch(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    (role, shape): (PairRole, SwatchShape),
+    lit: bool,
+) -> egui::Response {
+    let side = ui.text_style_height(&egui::TextStyle::Body);
+    let wide = match shape {
+        SwatchShape::Face | SwatchShape::Edge => side * 1.6,
+        SwatchShape::Vertex | SwatchShape::Datum => side,
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(wide, side), egui::Sense::hover());
+    let mark = theme.pair[role as usize];
+    let ink = crate::app::chrome(mark.over(theme.body).unwrap_or(mark.tint));
+    let painter = ui.painter_at(rect);
+    if lit {
+        painter.rect_filled(rect, 2.0, crate::app::chrome(theme.body));
+    }
+    let rect = rect.shrink(if shape == SwatchShape::Face { 1.0 } else { 2.0 });
+    let at = rect.center();
+    let line = |from: egui::Pos2, to: egui::Pos2, width: f32| {
+        painter.line_segment([from, to], egui::Stroke::new(width, ink));
+    };
+    let first = role == PairRole::First;
+    match shape {
+        SwatchShape::Face => {
+            let inside = painter.with_clip_rect(rect);
+            let step = 6.0;
+            if first {
+                let mut x = rect.left() - rect.height();
+                while x < rect.right() {
+                    inside.line_segment(
+                        [
+                            egui::pos2(x, rect.top()),
+                            egui::pos2(x + rect.height(), rect.bottom()),
+                        ],
+                        egui::Stroke::new(step * 0.47, ink),
+                    );
+                    x += step;
+                }
+            } else {
+                let mut x = rect.left() + step / 2.0;
+                while x < rect.right() {
+                    let mut y = rect.top() + step / 2.0;
+                    while y < rect.bottom() {
+                        inside.circle_filled(egui::pos2(x, y), step * 0.36, ink);
+                        y += step;
+                    }
+                    x += step;
+                }
+            }
+            painter.rect_stroke(
+                rect,
+                2.0,
+                egui::Stroke::new(1.0, ink),
+                egui::StrokeKind::Inside,
+            );
+        }
+        SwatchShape::Edge => {
+            let across = |from: f32, to: f32| {
+                line(egui::pos2(from, at.y), egui::pos2(to, at.y), 5.0);
+            };
+            if first {
+                // A dash, the gap after it, and a dash.
+                let dash = rect.width() * 0.38;
+                across(rect.left(), rect.left() + dash);
+                across(rect.right() - dash, rect.right());
+            } else {
+                across(rect.left(), rect.right());
+            }
+        }
+        SwatchShape::Vertex => {
+            let arm = rect.height() / 2.0;
+            for dir in [egui::vec2(arm, 0.0), egui::vec2(0.0, arm)] {
+                line(at - dir, at + dir, 1.5);
+            }
+            painter.rect_filled(
+                egui::Rect::from_center_size(at, egui::Vec2::splat(5.0)),
+                0.0,
+                ink,
+            );
+        }
+        SwatchShape::Datum => {
+            let square = rect.shrink(1.0);
+            let corners = [
+                square.left_top(),
+                square.right_top(),
+                square.right_bottom(),
+                square.left_bottom(),
+                square.left_top(),
+            ];
+            let stroke = egui::Stroke::new(2.0, ink);
+            if first {
+                painter.extend(egui::Shape::dashed_line(&corners, stroke, 4.0, 2.5));
+            } else {
+                painter.add(egui::Shape::line(corners.to_vec(), stroke));
+            }
+        }
+    }
+    response
 }
 
 /// **A held-picks line, drawn**: a sentence in the advisory voice,
@@ -1473,7 +1730,10 @@ impl ViewerBehavior<'_> {
                         .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
                 }
             }
-            mate_picks_row(ui, &tool, at, by, &self.theme, self.session.doc(), self.ops);
+            let on_screen = super::viewport::drawn_index(self.index, self.scene_key.clone());
+            let shown = |what: &Referent| crate::marks::shown(on_screen, self.unseen_display, what);
+            let doc = self.session.doc();
+            mate_picks_row(ui, &tool, at, by, &shown, &self.theme, doc, self.ops);
             // What the row's picks and the landed run say of it arrive
             // and leave on their own: each a hold block, keyed by its row.
             super::hold::block(ui, ("mate incomplete", at), |ui| {
@@ -3280,13 +3540,12 @@ mod tests {
         );
     }
 
-    /// **The placement panel's picks, painted**: the seated tools' line —
-    /// one `role: pick` item per side, `none picked` for the open one, the
-    /// seated line's empty sentence — with each pick said as the chrome
-    /// says a pick: the face in its leaf role's words, and the body it
-    /// was picked on where that is not the feature the words name.
+    /// **The placement panel's picks, painted**: a line per side, the
+    /// seat's word alone for one that holds a pick, whose swatch and hover
+    /// say the rest, and what fills it for an open one; nothing for a row
+    /// there is not.
     #[test]
-    fn the_placement_panel_says_its_picks_in_the_seated_panels_line() {
+    fn the_placement_panel_says_each_sides_seat_and_what_fills_an_open_one() {
         let tol = Tol::witness();
         let doc = Doc::<ProfileProgram>::empty_derived("mate-row", tol);
         let (doc, profile) =
@@ -3311,10 +3570,12 @@ mod tests {
         let by = crate::frame::landed_speaker(Some((&doc, &evaluation)));
         let painted = |tool: &PlacementEditor| {
             painted_text(|ui| {
-                mate_picks_row(ui, tool, 0, by, &Theme::DEFAULT, &doc, &mut Vec::new());
+                let shown = |_: &crate::marks::Referent| crate::marks::Shown::Drawn;
+                let theme = &Theme::DEFAULT;
+                mate_picks_row(ui, tool, 0, by, &shown, theme, &doc, &mut Vec::new());
             })
         };
-        assert_eq!(painted(&PlacementEditor::new()), "none picked");
+        assert_eq!(painted(&PlacementEditor::new()), "");
         // The editor on the copy: a pick on it is `on`, a pick on any
         // other body `to`.
         let cap = |drawn: RecipeNodeId| FaceSelection {
@@ -3328,19 +3589,17 @@ mod tests {
         };
         let mut tool = PlacementEditor::edit(&doc, copy).expect("a placement");
         tool.add_mate(pncad::document::VarKind::Plane);
-        assert_eq!(painted(&tool), "none picked");
-        tool.pick(&doc, cap(copy));
-        let on = painted(&tool);
-        assert!(
-            on.starts_with("on: the end cap of ") && on.ends_with("; to: none picked"),
-            "{on}"
+        assert_eq!(
+            painted(&tool),
+            "on:\nplane: pick a flat face\nto:\nplane: pick a flat face"
         );
+        tool.pick(&doc, cap(copy));
+        assert_eq!(painted(&tool), "on:\nplane\nto:\nplane: pick a flat face");
         tool.pick(&doc, cap(extrude));
-        let both = painted(&tool);
-        assert!(
-            both.starts_with(&on[..on.len() - "none picked".len()])
-                && !both.ends_with("none picked"),
-            "the body picked as itself is `to`: {both}"
+        assert_eq!(
+            painted(&tool),
+            "on:\nplane\nto:\nplane\non\nExtrude",
+            "the body picked as itself is `to`, whose line says it"
         );
     }
 

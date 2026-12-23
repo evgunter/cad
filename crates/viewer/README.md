@@ -505,7 +505,7 @@ that decision's members of it, not the file's whole inventory (so
 | G3 mate definition | `src/placement.rs` |
 | Recipe graph, property panel, open/save, evaluation seam, scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every seam and every worker) with `src/generation.rs` (`Generation`, the counter every seam keys its answers by), `src/scene.rs` |
 | Colour, themes, preferences | `src/theme.rs`, `src/prefs.rs`, `tests/theme.rs` |
-| GQ7 picking | `src/pickindex.rs` (the index and every query over it, up to what a pick MEANS — `PickIndex`, `IdMap`, `EDGE_PICK_RADIUS_PX`, `PickKinds`, `op_for`, `hovered_for`), `src/marks.rs` (what a frame marks over a built index — `highlight`, `edge_overlay`, `compose` with the `Held` picks and `drawn_patch`, `focus`), `src/pickcache.rs` (the index's lifecycle — `IndexInputs`, `PickCache`, `NotIndexed`), `crates/bvh` (`Bvh::ray`) and `camera::cursor_projection` (the id pass's 1×1 target transform, which is projection algebra rather than a mark) |
+| GQ7 picking | `src/pickindex.rs` (the index and every query over it, up to what a pick MEANS — `PickIndex`, `IdMap`, `EDGE_PICK_RADIUS_PX`, `PickKinds`, `Aim`, `op_for`, `hovered_for`), `src/marks.rs` (what a frame marks over a built index — `highlight`, `edge_overlay`, `compose` with the `Held` picks and `drawn_patch`, `focus`), `src/pickcache.rs` (the index's lifecycle — `IndexInputs`, `PickCache`, `NotIndexed`), `crates/bvh` (`Bvh::ray`) and `camera::cursor_projection` (the id pass's 1×1 target transform, which is projection algebra rather than a mark) |
 | GQ6 toolkit, viewport, docking | `src/app.rs` (the frame loop and `ViewerApp`) with `src/pane/*` (the pane bodies), `src/widgets.rs` and `src/gpu.rs`, all behind the `app` feature; `Cargo.toml`. `src/frame.rs`, `src/platform.rs` and `src/idpass.rs` are vocabularies and are built unconditionally. The authoring vocabularies the panels offer are `src/forms.rs` and `src/drafts.rs`, which name no toolkit type and are behind the feature only because the panels are |
 
 ## Module boundaries
@@ -1567,12 +1567,12 @@ by a counted preamble — the test the third consumer failed on, applied
 forwards. One site in `crates/viewer/src` writes those two characters
 between items of its own and is NOT a consumer by it, because it
 reaches no `frame::Message` and nothing counts or introduces its items:
-`seats::picks_line`, which composes the seated panels' and the mate
-panel's held-picks line — every seated panel reaches it through
-`seats::seat_line`, the boolean panel's member list through
-`BooleanTool::line` and the placement panel through `PlacementEditor::line`;
-the blend panel's held-picks line is drawn in its own panel and lists
-nothing. Its doc comment carries
+`seats::picks_line`, which composes the seated panels' held-picks
+line — every seated panel reaches it through
+`seats::seat_line` and the boolean panel's member list through
+`BooleanTool::line`; the blend panel's held-picks line is drawn in its
+own panel and lists nothing, and a mate row's seats are drawn a side at
+a time (`PlacementEditor::seats`). Its doc comment carries
 the argument, and why the mark earns no constant of its own either.
 **The list is disposed, not swept**, and deliberately. Neither
 available pattern is the property:
@@ -2951,6 +2951,19 @@ stand-ins are intermediate again, with nothing stored. Show and hide in the View
 and never enter the model. The product stays the slot the document
 writes.
 
+**What a relation names is lit by role.** The entities a focused mate
+row reads wear one of two marks (`marks::PairRole`, `Theme::pair`), the
+same one on both bodies: the plane, axis or direction in the first, the
+point in the second. The two are told apart by shape as well as by
+colour: a face is striped or dotted, an edge dashed or solid, a vertex
+a cross on a dot, a datum its square's lines. An edge's cue runs along
+it and not across it, so it is read where the body hides one side of the
+line, as on a silhouette. Both marks stand at 3:1 or more on the panel,
+the ground and the body in every palette (`tests/theme.rs`). A click that fills a seat
+leaves its entity in the seat's mark and not in the selection's. The
+mark is a list of entities, each with its role (`marks::Paired`), and
+knows nothing of mates.
+
 A failed profile stands in the same way, as the loops it writes: they
 are drawn where the document puts them, in the stand-in mark, as far as
 they got where a step itself failed, with the failing place lit and the
@@ -3137,7 +3150,26 @@ row says what each seat reads as written (`placement::SeatReads`): an
 entity on a known body as a pick of it is said, an entity on an unknown
 body by its name, a datum or a variable by name, and a pose built of
 other reads by what it is built of (`the frame through … and …`); a side
-read whole is said whole under the side's name. **Each change is offered live**: a pick seated, a kind or
+read whole is said whole under the side's name. **A row says its seats
+by the mark they wear, not by their addresses**: each side's line is
+the seat's word (`axis`, `point`, or the kind's own) and a swatch, the
+address in the hover; a datum, a read a datum is part of and a read with
+nothing to light are said in words, a node in them a link; an empty seat
+says everything that fills it, read off the rule that admits the pick
+(`placement::MateReading`). A swatch stands for a mark the picture draws:
+a seat whose entity it does not draw says so instead, `gone from` the body
+or `hidden` (`marks::shown`). A swatch is on a plate of the body's colour
+while its row is the focused one. The `to` line links the body it is on;
+the `on` line's is the copy the panel is about. **The focused row's seats are lit on their bodies**
+(`PlacementEditor::pairs`): what `on` and `to` read at one seat in one
+mark, a point in the other, so what is brought together wears one
+colour on both bodies ("What the picture shows"). While a focused row
+has an empty seat a vertex can fill, the corners of that seat's side
+are drawn as dots (`PlacementEditor::point_candidates`) and picked from
+`SEAT_VERTEX_PICK_RADIUS_PX`. A vertex that only divides one curve, as
+the joints of a rim's arcs do, is no corner: it is drawn as no dot and
+picked from no further off than under any other row
+(`NodePick::boundary_ends_dividing`). **Each change is offered live**: a pick seated, a kind or
 a sense chosen, a row added or struck, a value field committed, each
 offered to the document's door as it is made (`PlacementEditor::offer`) once
 the picture answers the committed document and, taken, written as one
