@@ -365,8 +365,8 @@ fn winds_as_the_oracle(
     // angle (`geom::ConicRead::HarmonicCrest`), a root read beside a span's end
     // whether an end of the run joining it to the end is off the surface
     // (`curve_face_end_run_off`, one per end-side read: the end rule),
-    // each span end read against the surface once on an answer with no
-    // window (`curve_face_end_run_at`, `cross`'s end pass), and a path's
+    // each span end no window holds read against the surface once
+    // (`curve_face_end_run_at`, `cross`'s end pass), and a path's
     // parallel and crest meet the direction they are placed on
     // (`split_ring_path_parallel_seam`, `split_ring_path_crest_radial`),
     // which differ by pose, so the record per run is a mean, read in

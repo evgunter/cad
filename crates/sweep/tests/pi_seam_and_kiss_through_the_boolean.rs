@@ -477,14 +477,16 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                 Expect::Departure => {
                     // Tube first, the departure reads the stretch's free far
                     // end, the reach. Cap first, that end stands in the
-                    // band's gap and owes a meeting (C5's end rule, PR
-                    // 9793), so the stretch's middle is read: a quarter of
-                    // the reach on the parabola the ruling leaves by.
+                    // band's gap and owes a meeting (C5's end rule), so
+                    // its window stops the stretch the escalation short of
+                    // it, and the stretch's middle is read: on the parabola
+                    // the ruling leaves by, `(1 − escalate/apart)²` of a
+                    // quarter of the reach.
                     let reach = apart * apart / (2.0 * R);
                     let reach = if order == "tube ∪ cap" {
                         reach
                     } else {
-                        reach / 4.0
+                        reach / 4.0 * (1.0 - escalate / apart.abs()).powi(2)
                     };
                     assert!(
                         matches!(

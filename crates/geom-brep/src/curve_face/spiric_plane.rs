@@ -522,34 +522,28 @@ mod tests {
         Ok(Some(want.len()))
     }
 
-    /// Whether `cross` refuses `curve` over `span` against the plane on an
-    /// end that stands in the band's gap off it, escalated (C5: an end the
-    /// band reads in its gap owns no meeting, and a root whose run to it
-    /// the band does not read escalates over that run).
+    /// Which reading `cross` refuses `curve` over `span` against the plane
+    /// on, where it refuses on an end that stands in the band's gap off
+    /// it, escalated (C5: an end the band reads in its gap owns no
+    /// meeting, and a root whose run to it the band does not read
+    /// escalates over that run): the run's question whether its end is
+    /// off, or the end pass's own reading of the end.
     fn refused_on_a_gap_end(
         curve: &Curve3<f64>,
         span: (f64, f64),
         origin: Point3<f64>,
         normal: Vec3<f64>,
-    ) -> bool {
+    ) -> Option<&'static str> {
+        use super::super::carrier_distance::{END_RUN_AT, END_RUN_OFF};
         let Err(refusal) = cross(&Span::new(curve, span), &plane(origin, normal), band()) else {
-            return false;
+            return None;
         };
-        [span.0, span.1].into_iter().any(|t| {
+        [span.0, span.1].into_iter().find_map(|t| {
             let off = (curve.eval(t) - origin).dot(normal.normalize()).abs();
-            off > band().zero()
-                && off <= band().escalate()
-                && refusal.windows.iter().any(|w| {
-                    w.window.0 <= t
-                        && t <= w.window.1
-                        && matches!(
-                            w.why,
-                            super::super::cross::CrossWhy::Method {
-                                fault: MeetFault::Escalated(_),
-                                ..
-                            }
-                        )
-                })
+            let in_gap = off > band().zero() && off <= band().escalate();
+            [END_RUN_OFF, END_RUN_AT]
+                .into_iter()
+                .find(|&p| in_gap && refusal.escalated_over(t, p))
         })
     }
 
@@ -568,7 +562,7 @@ mod tests {
         let tilts = [
             1e-2, 3e-3, 1e-3, 3e-4, 1e-4, 3e-5, 1e-5, 3e-6, 1e-6, 3e-7, 1e-7, 3e-8,
         ];
-        let (mut wrong, mut at_a_gap_end) = (Vec::new(), 0);
+        let (mut wrong, mut at_a_gap_end) = (Vec::new(), Vec::new());
         for theta in tilts {
             let (sin, cos) = f64::sin_cos(theta);
             for (label, origin, normal) in [
@@ -585,15 +579,20 @@ mod tests {
             ] {
                 match read_against_oracle(origin, normal) {
                     Ok(Some(2)) => {}
-                    Ok(None) if refused_on_a_gap_end(&oval(), SPAN, origin, normal) => {
-                        at_a_gap_end += 1;
-                    }
+                    Ok(None) => match refused_on_a_gap_end(&oval(), SPAN, origin, normal) {
+                        Some(reading) => at_a_gap_end.push(reading),
+                        None => wrong.push(format!("θ {theta}, {label}: Ok(None)")),
+                    },
                     other => wrong.push(format!("θ {theta}, {label}: {other:?}")),
                 }
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
-        assert_eq!(at_a_gap_end, 2, "refused on an end in the gap");
+        assert_eq!(
+            at_a_gap_end,
+            [super::super::carrier_distance::END_RUN_OFF; 2],
+            "refused on an end in the gap, on its root's run"
+        );
     }
 
     /// **A near miss in the band is no miss** (`[simple.conditioned]`):
@@ -830,7 +829,7 @@ mod tests {
         let escalate = band().escalate();
         let span = (-3.1, 3.1);
         let mut wrong = Vec::new();
-        let (mut excused, mut at_a_gap_end) = (0, 0);
+        let (mut excused, mut at_a_gap_end) = (0, Vec::new());
         for (torus, long) in [
             ((5.0, 0.1, 4.85), true),
             ((5.0, 0.05, 4.94), true),
@@ -898,10 +897,13 @@ mod tests {
                                     {
                                         excused += 1;
                                     }
-                                    Ok(None)
-                                        if refused_on_a_gap_end(&curve, span, origin, normal) =>
-                                    {
-                                        at_a_gap_end += 1;
+                                    Ok(None) => {
+                                        match refused_on_a_gap_end(&curve, span, origin, normal) {
+                                            Some(reading) => at_a_gap_end.push(reading),
+                                            None => wrong.push(format!(
+                                                "{label}: a gap {gap} past it read Ok(None)"
+                                            )),
+                                        }
                                     }
                                     got => wrong
                                         .push(format!("{label}: a gap {gap} past it read {got:?}")),
@@ -918,8 +920,9 @@ mod tests {
         }
         eprintln!("{excused} past the band refused on the ladder's own band");
         assert_eq!(
-            at_a_gap_end, 8,
-            "past the band, refused on an end in the gap"
+            at_a_gap_end,
+            [super::super::carrier_distance::END_RUN_OFF; 8],
+            "past the band, refused on an end in the gap, on its root's run"
         );
         // The review's poses: torus (5, 0.1) at 4.85, the plane through
         // the oval's lowest point 0.02 of the escalation under it.

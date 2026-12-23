@@ -187,27 +187,11 @@ fn refused(pose: &Pose, what: &str, params: (f64, f64), stop: &str) -> CrossRefu
 }
 
 /// The end's own reading against the surface, as the end pass reads it.
-const END_AT: &str = "curve_face_end_run_at";
+const END_AT: &str = super::carrier_distance::END_RUN_AT;
 
 /// The run's question whether an end of it is off the surface, as the
 /// root's place reads it.
-const RUN_OFF: &str = "curve_face_end_run_off";
-
-/// Whether a window of `refusal` holds `t`, escalated on the reading
-/// `predicate` of a distance from the surface in the band's gap.
-fn escalated_over(refusal: &CrossRefusal<f64>, t: f64, predicate: &str) -> bool {
-    refusal.windows.iter().any(|w| {
-        w.window.0 <= t
-            && t <= w.window.1
-            && matches!(
-                w.why,
-                CrossWhy::Method {
-                    fault: MeetFault::Escalated(diag),
-                    ..
-                } if diag.predicate == Some(predicate)
-            )
-    })
-}
+const RUN_OFF: &str = super::carrier_distance::END_RUN_OFF;
 
 /// **A crossing just past the stop, the start in the gap: the stop's
 /// meeting is found and the arc refuses on the start.** The root's one
@@ -246,7 +230,7 @@ fn a_root_past_the_stop_leaves_a_gap_start_refused() {
             refusal.found
         );
         assert!(
-            escalated_over(&refusal, params.0, END_AT),
+            refusal.escalated_over(params.0, END_AT),
             "{}: escalated over the start on its own reading, got {:?}",
             pose.name,
             refusal.windows
@@ -275,7 +259,7 @@ fn a_root_just_inside_the_stop_refuses_on_the_gap_start() {
         let params = params(pose.root);
         let refusal = refused(&pose, "just inside the stop", params, "on");
         assert!(
-            escalated_over(&refusal, params.0, RUN_OFF),
+            refusal.escalated_over(params.0, RUN_OFF),
             "{}: escalated over the start on its run, got {:?}",
             pose.name,
             refusal.windows
@@ -330,7 +314,7 @@ fn an_inside_root_whose_run_to_a_gap_end_is_undecided_refuses() {
             refusal.found
         );
         assert!(
-            escalated_over(&refusal, params.0, run) && escalated_over(&refusal, pose.root, run),
+            refusal.escalated_over(params.0, run) && refusal.escalated_over(pose.root, run),
             "{}: escalated from the start over the root on {run}, got {:?}",
             pose.name,
             refusal.windows
@@ -351,7 +335,7 @@ fn an_end_on_the_surface_no_meeting_holds_refuses() {
     let params = (pose.root - 3.0 * E / s, pose.root - 0.5 * E / s);
     let refusal = refused(&pose, "past the stop", params, "on");
     assert!(
-        escalated_over(&refusal, params.0, END_AT),
+        refusal.escalated_over(params.0, END_AT),
         "escalated over the start on its own reading, got {:?}",
         refusal.windows
     );
@@ -363,13 +347,58 @@ fn an_end_on_the_surface_no_meeting_holds_refuses() {
                     w.why,
                     CrossWhy::Method {
                         fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter {
-                            row: "curve_face_end_owed"
+                            row: super::cross::END_OWED
                         }),
                         ..
                     }
                 )
         }),
         "the stop refused as owed a meeting, got {:?}",
+        refusal.windows
+    );
+}
+
+/// **A gap end no window holds is read beside a window at the other
+/// end** (`cross::owed_ends`: each end is read unless a window holds
+/// it). At ε 1e-9 the unit circle about `(1.09, 0, 0)` crosses the sphere
+/// of radius 2 at slope 0.303, at `θ ≈ ±0.5896`; the arc's start stands
+/// `1.5ε` off and its stop `3ε` off, its root `9.9ε` of chord past the
+/// stop. The start's run reads in the gap, so a window holds it; the
+/// stop, 1.18 rad away, is in no window and no meeting holds it, so it is
+/// refused on its own reading. A reader that sets the start's window
+/// aside as off the face would otherwise answer nothing at the stop. Red
+/// where a window anywhere on the span stops the end pass.
+#[test]
+fn a_gap_end_no_window_holds_is_refused_beside_a_window_at_the_other_end() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let surface = Surface::Sphere {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(2.0, Tol::witness()),
+    };
+    let carrier = unit_circle(1.09);
+    let exact = truth(&carrier, &surface);
+    let params = (-0.589_629_441_703_747_1, 0.589_629_426_854_659_5);
+    for (t, off) in [(params.0, 1.5), (params.1, 3.0)] {
+        let d = exact.distance_at(t).abs() / band.zero();
+        assert!(
+            (d - off).abs() < 0.05,
+            "the end at {t} stands {off}ε off: {d}"
+        );
+    }
+    let Err(refusal) = cross(&Span::new(&carrier, params), &surface, band) else {
+        panic!("the arc refuses");
+    };
+    assert!(
+        refusal
+            .windows
+            .iter()
+            .all(|w| w.window.1 < 0.0 || w.window.0 > 0.0),
+        "no window spans the arc: {:?}",
+        refusal.windows
+    );
+    assert!(
+        refusal.escalated_over(params.1, END_AT),
+        "the stop refused on its own reading: {:?}",
         refusal.windows
     );
 }

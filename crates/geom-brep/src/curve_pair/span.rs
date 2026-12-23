@@ -643,17 +643,22 @@ enum RootShape {
 }
 
 impl RootShape {
-    fn of<T: Copy>(place: &Result<RootPlace<T>, Indeterminate>) -> Option<Self> {
+    /// What `place` says.
+    fn of_place<T: Copy>(place: &RootPlace<T>) -> Self {
         match place {
-            Ok(RootPlace::Joined(joins)) => Some(Self::Joined {
+            RootPlace::Joined(joins) => Self::Joined {
                 start: joins.start.is_some(),
                 stop: joins.stop.is_some(),
-            }),
-            Ok(RootPlace::Inside) => Some(Self::Inside),
-            Ok(RootPlace::Past) => Some(Self::Past),
-            Ok(RootPlace::End(end)) => Some(Self::End(*end)),
-            Err(_) => None,
+            },
+            RootPlace::Inside => Self::Inside,
+            RootPlace::Past => Self::Past,
+            RootPlace::End(end) => Self::End(*end),
         }
+    }
+
+    /// What a reading says, or `None` where it is undecided.
+    fn of<T: Copy>(place: &Result<RootPlace<T>, Indeterminate>) -> Option<Self> {
+        place.as_ref().ok().map(Self::of_place)
     }
 }
 
@@ -695,12 +700,13 @@ impl<T: Copy> Joins<T> {
     }
 }
 
-/// A run [`Span::place_root`] read: by its end and its copy's turn, its
-/// parameters, and what it read.
-type RunRead<T> = ((SpanEnd, i32), Run<T>, RunReading);
+/// A run [`Span::place_root`] read three ways: by its end and its copy's
+/// turn, its parameters, and what it read.
+type ThreeWayRun<T> = ((SpanEnd, i32), Run<T>, RunReading);
 
-/// The runs [`Span::place_root`] has read, by end and copy turn.
-type RunsRead<T> = Vec<((SpanEnd, i32), Option<EndRun<T>>)>;
+/// The runs `Span::place_root_by` has asked joined or not, by end and
+/// copy turn, each its certified run where joined.
+type RunsJoined<T> = Vec<((SpanEnd, i32), Option<EndRun<T>>)>;
 
 /// **The copies a region reads a root's runs from**: the turns from the
 /// root's naming on the turn from the start (`Span::on_turn`) its run to
@@ -1357,7 +1363,7 @@ impl<'a, T: Decide> Span<'a, T> {
         // Each run read once, by its end and its copy's turn: the rule
         // reads the same runs whatever they answer, so every reading
         // below asks for the runs the first one read.
-        let mut runs: Vec<RunRead<T>> = Vec::new();
+        let mut runs: Vec<ThreeWayRun<T>> = Vec::new();
         let first = self.place_root_by(
             t,
             |key, run| {
@@ -1568,7 +1574,7 @@ impl<'a, T: Decide> Span<'a, T> {
             };
         }
         // Each run read once, by its end and its copy's turn.
-        let mut runs: RunsRead<T> = Vec::new();
+        let mut runs: RunsJoined<T> = Vec::new();
         let mut run = |end: SpanEnd, k: i32| -> Option<EndRun<T>> {
             if let Some((_, got)) = runs.iter().find(|(key, _)| *key == (end, k)) {
                 return *got;
@@ -1608,16 +1614,10 @@ impl<'a, T: Decide> Span<'a, T> {
                 },
             });
         }
-        // What an answer says, for agreement: its place and the ends it
-        // joins, or the escalation itself, in full (the same chord read at
-        // the same margin). A region reads no chord at an end, which
-        // returns before any region is read.
-        let says = |place: &Result<RootPlace<T>, Indeterminate>| match place {
-            Ok(RootPlace::Joined(joins)) => Ok((1_u8, joins.start.is_some(), joins.stop.is_some())),
-            Ok(RootPlace::Inside) => Ok((2, false, false)),
-            Ok(RootPlace::Past) => Ok((3, false, false)),
-            Ok(RootPlace::End(_)) => unreachable!("an end's chord answers before the regions"),
-            Err(why) => Err(*why),
+        // What an answer says, for agreement: its shape, or the escalation
+        // itself, in full (the same chord read at the same margin).
+        let says = |place: &Result<RootPlace<T>, Indeterminate>| {
+            place.as_ref().map(RootShape::of_place).map_err(|why| *why)
         };
         let agree = answers.windows(2).all(|w| says(&w[0]) == says(&w[1]));
         // Agreeing readings join the same ends, perhaps by different

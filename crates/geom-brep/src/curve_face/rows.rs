@@ -556,6 +556,7 @@ fn every_door_name_carries_a_listed_prefix() {
         NameCarrier::Const("NARROW_CLEAR"),
         NameCarrier::Const("NARROW_WINDING"),
         NameCarrier::Const("WINDING"),
+        NameCarrier::Const("END_RUN_AT"),
     ];
     let (table, doors) = (
         predicate_census(&src.join("curve_face.rs"), &carriers),
@@ -618,6 +619,7 @@ fn every_door_name_carries_a_listed_prefix() {
     assert_eq!(
         census.consts.iter().map(String::as_str).collect::<Vec<_>>(),
         [
+            "carrier_distance.rs: END_RUN_AT",
             "composite/walk.rs: AT_CREASE",
             "composite/walk.rs: BRACKET_BAND",
             "composite/walk.rs: PAST_THE_BAND",

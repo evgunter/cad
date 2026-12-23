@@ -323,7 +323,7 @@ fn a_higher_order_contact_escalates_on_kappa() {
                         Err(super::Undecided {
                             why: PoseRefusal::Meter {
                                 rung: PoseRung::Kappa,
-                                row: "curve_face_end_run_budget",
+                                row: super::carrier_distance::END_RUN_BUDGET,
                             },
                             ..
                         })
@@ -932,7 +932,7 @@ fn a_near_tangent_line_trimmed_beside_its_touch_refuses_through_the_pose() {
                 w.why,
                 CrossWhy::Pose(PoseRefusal::Meter {
                     rung: PoseRung::Kappa,
-                    row: "curve_face_end_run_budget",
+                    row: super::carrier_distance::END_RUN_BUDGET,
                 })
             )),
             "refused through the pose, on the run budget, got {:?}",

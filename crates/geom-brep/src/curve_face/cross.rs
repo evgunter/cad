@@ -1156,6 +1156,26 @@ impl<T: Real> CrossRefusal<T> {
     }
 }
 
+#[cfg(test)]
+impl CrossRefusal<f64> {
+    /// **Whether a window over `t` escalated on the band's reading
+    /// `predicate`** (the door's method, [`MeetFault::Escalated`]): the
+    /// rows' one reading of a refusal over a parameter.
+    pub(crate) fn escalated_over(&self, t: f64, predicate: &str) -> bool {
+        self.windows.iter().any(|w| {
+            w.window.0 <= t
+                && t <= w.window.1
+                && matches!(
+                    w.why,
+                    CrossWhy::Method {
+                        fault: MeetFault::Escalated(diag),
+                        ..
+                    } if diag.predicate == Some(predicate)
+                )
+        })
+    }
+}
+
 /// **What a door's method found, and where it could not read**: the
 /// roots it read outside its windows, each within half a turn of the
 /// span's middle on a conic, and each window with what refused it. A
@@ -1324,8 +1344,9 @@ impl<T: Decide> Walked<T> {
 /// holds both combines them here and decides neither by the other. The
 /// check runs one way: a meeting `cross` gives an end (by its chord or its
 /// run), or the span lying on the surface, stands on a vertex not decided
-/// off it. The other way, a vertex decided on the surface with no meeting
-/// at its end, is not checked.
+/// off it. The other way, an end on the surface or in the band's gap with
+/// no meeting holding it, is `cross`'s own end pass ([`owed_ends`]),
+/// which refuses it.
 ///
 /// `off` is each end's vertex as the reader decided it, the start's first:
 /// `true` where decided off the surface. Where `one_vertex`, both ends are
@@ -1336,10 +1357,11 @@ impl<T: Decide> Walked<T> {
 /// # Errors
 ///
 /// Where a met end's vertex is decided off, the carrier's own end read
-/// against the surface ([`super::carrier_distance::end_reading`]): in the
-/// band's gap, [`MeetFault::Escalated`] on it; decided either way,
-/// [`MeetFault::Contradiction`]. On a surface with no distance here (a
-/// cone, a spline) the carrier's end is unread and nothing is checked.
+/// against the surface ([`super::carrier_distance::end_reading`]): read
+/// neither way, its refusal ([`super::carrier_distance::uncertified_fault`]);
+/// decided either way, [`MeetFault::Contradiction`]. On a surface with no
+/// distance here (a cone, a spline) the carrier's end is unread and
+/// nothing is checked.
 pub fn ends_agree<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
@@ -1366,8 +1388,10 @@ pub fn ends_agree<T: Decide>(
         }
         match super::carrier_distance::end_reading(surface, span.carrier(), t, band) {
             RunReading::Unread => {}
-            RunReading::Uncertified(Some(diag)) => return Err(MeetFault::Escalated(diag)),
-            RunReading::On | RunReading::Off | RunReading::Uncertified(None) => {
+            RunReading::Uncertified(diag) => {
+                return Err(super::carrier_distance::uncertified_fault(diag));
+            }
+            RunReading::On | RunReading::Off => {
                 return Err(MeetFault::Contradiction {
                     readings: "a meeting the crossing reading gives an edge's end, and that \
                                end's vertex decided off the surface",
@@ -1511,8 +1535,9 @@ pub fn cross<T: crate::ScalarLanes>(
 }
 
 /// **What each span end is owed** (C5: an end the band reads in its gap
-/// owns no meeting; the end rule). Each end of the span is read against
-/// the surface once ([`super::carrier_distance::end_reading`]):
+/// owns no meeting; the end rule). Each end of the span that no window
+/// holds is read against the surface once
+/// ([`super::carrier_distance::end_reading`]):
 /// - decided off: nothing is owed;
 /// - in the band's gap, or decided on: a meeting holds it (one placed at
 ///   that end, by its chord or its run) or lies within the band's
@@ -1531,10 +1556,20 @@ pub fn cross<T: crate::ScalarLanes>(
 ///   is decided on, on the meter `curve_face_end_owed` (a meeting owed
 ///   the end that the door's method did not place).
 ///
-/// A surface with no distance here (a cone, a spline) reads no end, and
-/// nothing is owed. The pass reads only an answer the placement left
-/// with no window on the span: a refusal there already stands, and the
-/// pass changes none.
+/// A meeting's run to an end is read from its copy nearest that end, so
+/// on a closed carrier the run may cross the span's gap, past the seam.
+/// The end rule says a root in the gap joined to both ends is each end's,
+/// and a root inside the span joined to both is neither's; a root joined
+/// to one end through the gap and to the other inside the span is not
+/// ruled, and is held here as neither's. That is a choice that stands
+/// until
+/// `work/splice/a-closed-carriers-end-held-by-a-run-across-the-spans-gap-is-not-ruled.md`
+/// is settled, and the answer it gives turns on which copy names the root.
+///
+/// An end a window holds is not read: the window already refuses there,
+/// and a reader that sets it aside as off the face sets the end aside
+/// with it. The other end is read on its own. A surface with no distance
+/// here (a cone, a spline) reads no end, and nothing is owed.
 fn owed_ends<T: Decide>(
     span: &Span<'_, T>,
     (surface, on): (&geom::Surface<T>, &RunReader<'_, T>),
@@ -1543,58 +1578,71 @@ fn owed_ends<T: Decide>(
     windows: &mut Vec<Undecided<T, CrossWhy>>,
     band: Band,
 ) {
-    if windows
-        .iter()
-        .any(|w| !super::on_span(span, w.window, band).is_empty())
-    {
-        return;
-    }
     let reach = super::escalation_reach(span, band);
-    let ends: Vec<(T, Point3<T>)> = span.ends().collect();
+    let speed = span.speeds().0.get();
+    let ends: [(T, Point3<T>); 2] = {
+        let mut ends = span.ends();
+        let (Some(start), Some(stop)) = (ends.next(), ends.next()) else {
+            return;
+        };
+        [start, stop]
+    };
+    let index = |end: SpanEnd| usize::from(end == SpanEnd::Stop);
+    let at = |end: SpanEnd| ends[index(end)];
+    let pieces: Vec<(T, T)> = windows
+        .iter()
+        .flat_map(|w| super::on_span(span, w.window, band))
+        .collect();
+    // A window holds `t` where `t` stands past neither of its edges by
+    // more than the band's zero (`curve_face_window`).
+    let within = |gap: T| {
+        matches!(
+            super::window_gap(gap, speed, band),
+            Ok(Sign::Zero | Sign::Negative)
+        )
+    };
+    let unwindowed = ends.map(|(t, _)| {
+        !pieces
+            .iter()
+            .any(|&(lo, hi)| within(lo - t) && within(t - hi))
+    });
     let period = span.carrier().period();
-    // A meeting's run to the end at `t`, read on its copy nearest `t`
-    // (across the seam of a closed carrier where that is nearer).
+    // A meeting's run to the end at `t`, read on its copy nearest `t`.
     let run_on = |m: &Meeting<T>, t: T| {
         m.place.decide(|at, _| {
             let root = period.map_or(at, |p| p.near(at, t));
             on(Run { root, end: t }) == RunReading::On
         })
     };
-    for (end, (t, point)) in [SpanEnd::Start, SpanEnd::Stop]
-        .into_iter()
-        .zip(ends.iter().copied())
-    {
+    // A meeting held at an end stands at that end's point (its run
+    // reaches it), and any other at its root's.
+    let rings = |m: &Meeting<T>, point: Point3<T>| match m.on_span.end() {
+        Some(held_at) => crate::curve_pair::ringed_by([at(held_at).1], point, band),
+        None => m
+            .place
+            .decide(|_, root| crate::curve_pair::ringed_by([root], point, band)),
+    };
+    for (end, other) in [
+        (SpanEnd::Start, SpanEnd::Stop),
+        (SpanEnd::Stop, SpanEnd::Start),
+    ] {
+        if !unwindowed[index(end)] {
+            continue;
+        }
+        let ((t, point), (t_other, _)) = (at(end), at(other));
         let reading = super::carrier_distance::end_reading(surface, span.carrier(), t, band);
         let decided_on = match reading {
             RunReading::Off | RunReading::Unread => continue,
             RunReading::On => true,
             RunReading::Uncertified(_) => false,
         };
-        // A meeting held at an end stands at that end's point (its run
-        // reaches it), and any other at its root's.
-        let held = meetings.iter().any(|(m, _)| {
-            m.on_span.end() == Some(end)
-                || match m.on_span.end() {
-                    Some(other) => ends
-                        .get(usize::from(other == SpanEnd::Stop))
-                        .is_some_and(|&(_, at)| crate::curve_pair::ringed_by([at], point, band)),
-                    None => m
-                        .place
-                        .decide(|_, at| crate::curve_pair::ringed_by([at], point, band)),
-                }
-        });
-        let other = match end {
-            SpanEnd::Start => SpanEnd::Stop,
-            SpanEnd::Stop => SpanEnd::Start,
-        };
-        let t_other = ends
-            .get(usize::from(other == SpanEnd::Stop))
-            .map(|&(t, _)| t);
-        let joined_to_both = |m: &Meeting<T>| {
-            (m.on_span.end() == Some(other) || t_other.is_some_and(|t| run_on(m, t)))
-                && run_on(m, t)
-        };
-        if held || (decided_on && meetings.iter().any(|(m, _)| joined_to_both(m))) {
+        let held = |m: &Meeting<T>| m.on_span.end() == Some(end) || rings(m, point);
+        let joined_to_both =
+            |m: &Meeting<T>| (m.on_span.end() == Some(other) || run_on(m, t_other)) && run_on(m, t);
+        if meetings
+            .iter()
+            .any(|(m, _)| held(m) || (decided_on && joined_to_both(m)))
+        {
             continue;
         }
         let fault = match reading {
@@ -1616,7 +1664,7 @@ type RunReader<'a, T> = dyn Fn(Run<T>) -> RunReading + 'a;
 /// The meter an end decided on the surface is refused on where no
 /// meeting holds it or lies within the band's escalation of it
 /// ([`owed_ends`]).
-const END_OWED: &str = "curve_face_end_owed";
+pub(crate) const END_OWED: &str = "curve_face_end_owed";
 
 /// **The refusal with the span-end windows that carry their root**: each
 /// of `beside` whose own window the refusal holds as the placement made
@@ -2673,8 +2721,29 @@ mod owed_ends_rows {
         meetings: &[(Meeting<f64>, f64)],
         on: &dyn Fn(Run<f64>) -> RunReading,
     ) -> Vec<(SpanEnd, MeetFault)> {
+        refused_beside(c, span, meetings, on, &[])
+    }
+
+    /// [`refused`] where the method left a tangency window over each of
+    /// `beside`.
+    fn refused_beside(
+        c: &Curve3<f64>,
+        span: (f64, f64),
+        meetings: &[(Meeting<f64>, f64)],
+        on: &dyn Fn(Run<f64>) -> RunReading,
+        beside: &[(f64, f64)],
+    ) -> Vec<(SpanEnd, MeetFault)> {
         let span_ = Span::new(c, span);
-        let mut windows: Vec<Undecided<f64, CrossWhy>> = Vec::new();
+        let mut windows: Vec<Undecided<f64, CrossWhy>> = beside
+            .iter()
+            .map(|&window| Undecided {
+                window,
+                why: CrossWhy::Method {
+                    door: Door::PlaneCrossing,
+                    fault: MeetFault::Unsettled(Unsettled::Tangency),
+                },
+            })
+            .collect();
         owed_ends(
             &span_,
             (&plane(), on),
@@ -2683,7 +2752,7 @@ mod owed_ends_rows {
             &mut windows,
             band(),
         );
-        windows
+        windows[beside.len()..]
             .iter()
             .map(|w| {
                 // Each window is the escalation about its end.
@@ -2717,14 +2786,14 @@ mod owed_ends_rows {
         matches!(
             fault,
             MeetFault::Unsettled(Unsettled::Meter {
-                row: "curve_face_end_owed"
+                row: super::END_OWED
             })
         )
     }
 
     fn in_gap(fault: MeetFault) -> bool {
         matches!(fault, MeetFault::Escalated(diag)
-            if diag.predicate == Some("curve_face_end_run_at"))
+            if diag.predicate == Some(crate::curve_face::carrier_distance::END_RUN_AT))
     }
 
     /// **A gap end within `Kε` of the other end's meeting is held by its
@@ -2775,6 +2844,32 @@ mod owed_ends_rows {
         assert!(got.is_empty(), "the inside meeting holds both: {got:?}");
     }
 
+    /// **A meeting held at the other end is joined to it, whatever its
+    /// run there reads**: the start on the plane, the stop `20ε` up and
+    /// decided off, `2000ε` of line between, a meeting held at the stop
+    /// whose run to the start reads on and whose run to the stop reads
+    /// neither way. It is joined to both ends, so it holds the start (the
+    /// end rule: neither end's). Red where the hold asks the other end's
+    /// run of a meeting already held there.
+    #[test]
+    fn a_meeting_held_at_the_other_end_is_joined_to_it() {
+        let c = rising(0.01);
+        let span = (0.0, 20.0 * E / 0.01);
+        let stop = meeting(&c, span.1, OnSpan::End(SpanEnd::Stop));
+        let to_the_start = |run: Run<f64>| {
+            if run.end == 0.0 {
+                RunReading::On
+            } else {
+                RunReading::Uncertified(None)
+            }
+        };
+        let got = refused(&c, span, &[stop], &to_the_start);
+        assert!(
+            got.is_empty(),
+            "the start held by the stop's meeting: {got:?}"
+        );
+    }
+
     /// **A meeting joined to one end only holds neither end's
     /// neighbour**: the inside meeting's run to the start is on and to the
     /// stop off, so it is the start's by the end rule, not neither's; both
@@ -2813,14 +2908,48 @@ mod owed_ends_rows {
         );
     }
 
-    /// **A closed carrier's run is read from the meeting's copy nearest
-    /// the end**: a unit circle in the plane, its span a turn short by
-    /// `3Kε`, the start's meeting named at the start. Its run to the stop
-    /// is `3Kε` back across the seam, on, and holds the stop; read from
-    /// the copy as named it is a whole turn, off. Red where the run is
-    /// read from the meeting's own copy.
+    /// **Each end no window holds is read on its own**: the stop `3ε`
+    /// up, `3Kε` of line from a tangency window over the start, no
+    /// meeting. The window refuses the start; the stop, which it does not
+    /// hold, is refused on its own reading. With the window over the
+    /// stop, nothing more is owed there. Red where a window anywhere on
+    /// the span stops the pass.
     #[test]
-    fn a_closed_carriers_run_is_read_from_the_nearest_copy() {
+    fn an_end_no_window_holds_is_read_beside_a_window_at_the_other() {
+        let c = rising(0.1);
+        let span = (0.0, 3.0 * E / 0.1);
+        // The windows' edges stand `1.5Kε` inside the end they hold.
+        let reach = 15.0 * E;
+        let got = refused_beside(&c, span, &[], &within(0.0), &[(-reach, reach)]);
+        assert!(
+            matches!(got.as_slice(), [(SpanEnd::Stop, f)] if in_gap(*f)),
+            "the stop escalated on its own reading: {got:?}"
+        );
+        let got = refused_beside(
+            &c,
+            span,
+            &[],
+            &within(0.0),
+            &[(span.1 - reach, span.1 + reach)],
+        );
+        assert!(
+            matches!(got.as_slice(), [(SpanEnd::Start, f)] if owed(*f)),
+            "the start, decided on, owed; the stop under its window: {got:?}"
+        );
+    }
+
+    /// **A closed carrier's end is held for now by a run read from the
+    /// meeting's copy nearest it, across the span's gap**: a unit circle
+    /// in the plane, its span a turn short by `3Kε`, the start's meeting
+    /// named at the start. Its run to the stop is `3Kε` back across the
+    /// seam, on, and holds the stop; read from the copy as named it is a
+    /// whole turn, off. The end rule does not rule a root joined to one
+    /// end across the gap and to the other inside the span; this pins the
+    /// choice `owed_ends` makes until
+    /// `work/splice/a-closed-carriers-end-held-by-a-run-across-the-spans-gap-is-not-ruled.md`
+    /// is settled. Red where the run is read from the meeting's own copy.
+    #[test]
+    fn a_closed_carriers_end_is_held_across_the_gap_until_ruled() {
         let c = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             geom_core::Size::fixture(1.0),

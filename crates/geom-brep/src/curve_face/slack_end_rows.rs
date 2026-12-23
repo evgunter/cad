@@ -320,19 +320,18 @@ fn an_arc_starting_off_the_surface_past_a_crossing_meets_nothing_there() {
 }
 
 /// **An arc whose end stands in the band's gap past a shallow crossing
-/// refuses on that end, or holds a meeting there** (C5: an end the band
-/// reads in its gap owns no meeting; `Span::place_root`,
-/// `cross::owed_ends`). The near-Villarceau circle on R 1 / r 0.25 and the
+/// refuses over that end** (C5: an end the band reads in its gap owns no
+/// meeting, and a run with a point in the gap joins neither way;
+/// `Span::place_root`). The near-Villarceau circle on R 1 / r 0.25 and the
 /// ellipse on R 100 / r 0.01, every crossing, the arc starting 1e-2 to
 /// 1 m past it or stopping as far before it, where the exact oracle
 /// stands that end in the gap (ε 1e-9 to 1e-8). The crossing's run to
-/// the end is not certified on the surface, so the end is held by no
-/// run: each arc refuses with a window over that end, escalated, or
-/// answers a meeting that holds the end or lies within the band's
-/// escalation of it, passing `conic_oracle::settled_meetings`. Red where
-/// such an arc answers with no meeting at that end.
+/// the end reads that end in the gap, so the root's place turns on it:
+/// each arc refuses with a window over that end, escalated on the run's
+/// question whether its end is off. Red where such an arc answers, or
+/// refuses elsewhere or on another reading.
 #[test]
-fn an_arc_ending_in_the_bands_gap_refuses_there_or_holds_it() {
+fn an_arc_ending_in_the_bands_gap_refuses_there() {
     let cases = [
         (
             "the circle on R 1 / r 0.25",
@@ -367,36 +366,16 @@ fn an_arc_ending_in_the_bands_gap_refuses_there_or_holds_it() {
                     read_in_gap[side] += 1;
                     let what =
                         format!("{name} at {root}, {end:?} {past:e} past, the end {off:e} off");
-                    match cross(&Span::new(carrier, params), surface, band()) {
-                        Ok(found) => {
-                            super::conic_oracle::settled_meetings(
-                                &found.meetings,
-                                &exact,
-                                carrier,
-                                params,
-                                band(),
-                            )
-                            .unwrap_or_else(|why| panic!("{what}: {why}"));
-                        }
-                        Err(refusal) => {
-                            assert!(
-                                refusal.windows.iter().any(|w| {
-                                    w.window.0 <= at
-                                        && at <= w.window.1
-                                        && matches!(
-                                            w.why,
-                                            super::cross::CrossWhy::Method {
-                                                fault: crate::curve_pair::MeetFault::Escalated(_),
-                                                ..
-                                            }
-                                        )
-                                }),
-                                "{what}: refused over the end, escalated, got {:?}",
-                                refusal.windows
-                            );
-                            refused[side] += 1;
-                        }
-                    }
+                    let Err(refusal) = cross(&Span::new(carrier, params), surface, band()) else {
+                        panic!("{what}: refused over the end");
+                    };
+                    assert!(
+                        refusal.escalated_over(at, super::carrier_distance::END_RUN_OFF),
+                        "{what}: refused over the end, escalated on the run's question \
+                         whether its end is off, got {:?}",
+                        refusal.windows
+                    );
+                    refused[side] += 1;
                 }
             }
         }
@@ -531,7 +510,7 @@ fn a_far_roots_run_in_the_gap_beside_a_held_end_refuses() {
                                 super::cross::CrossWhy::Method {
                                     fault: crate::curve_pair::MeetFault::Escalated(diag),
                                     ..
-                                } if diag.predicate == Some("curve_face_end_run_at")
+                                } if diag.predicate == Some(super::carrier_distance::END_RUN_AT)
                             )),
                             "{what}: refused, escalated on the run's reading in the gap, got {:?}",
                             refusal.windows

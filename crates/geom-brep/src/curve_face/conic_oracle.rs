@@ -328,7 +328,11 @@ pub fn settled_meetings(
 ///   within `ε`: that root is the end's, and the end holds a meeting,
 ///   unless a meeting's root is joined within `ε` to both ends (held at
 ///   the other end, or the carrier within `ε` from it to that end, and
-///   from it to this one), which is neither end's;
+///   from it to this one), which is neither end's. A root is joined to an
+///   end from its copy nearest that end, as `cross` reads it, so on a
+///   closed carrier the join may cross the arc's gap: a choice, not yet a
+///   ruling
+///   (`work/splice/a-closed-carriers-end-held-by-a-run-across-the-spans-gap-is-not-ruled.md`);
 /// - an end in the band's gap holds a meeting or has one within `Kε`
 ///   of its point ([`gap_ends_held`]).
 ///
@@ -360,12 +364,15 @@ pub fn settled_outside(
         .filter(|&r| on_arc((t0, t1), r))
         .map(near)
         .collect();
-    let at = |m: &crate::curve_face::cross::Meeting<f64>| {
-        near(match m.place {
-            Place::Solved { t, .. } => t,
-            Place::Proposed(p) => p.candidate(),
-        })
+    let root = |m: &crate::curve_face::cross::Meeting<f64>| match m.place {
+        Place::Solved { t, .. } => t,
+        Place::Proposed(p) => p.candidate(),
     };
+    let at = |m: &crate::curve_face::cross::Meeting<f64>| near(root(m));
+    // A meeting's root joined to the end at `e`, read from its copy
+    // nearest `e`, as `cross` reads it.
+    let joined =
+        |m: &crate::curve_face::cross::Meeting<f64>, e: f64| within(by_angle(root(m), e), e);
     let mut met = vec![false; on.len()];
     for m in meetings {
         let at = at(m);
@@ -428,7 +435,7 @@ pub fn settled_outside(
         let owed = nearest.is_some_and(|r| within(e, r));
         let held = meetings.iter().any(|m| {
             m.on_span.end() == Some(end)
-                || ((m.on_span.end() == Some(other) || within(at(m), o)) && within(at(m), e))
+                || ((m.on_span.end() == Some(other) || joined(m, o)) && joined(m, e))
         });
         if owed && !held {
             return Err(format!(
@@ -452,7 +459,8 @@ fn unread(windows: &[(f64, f64)], t: f64) -> bool {
 /// **Whether each end of the arc `(t0, t1)` of `carrier` that stands in
 /// the band's gap** (the carrier's true `distance` from the surface past
 /// `ε` and within `Kε`, outside every one of `windows`) holds a meeting
-/// or has one within `Kε` of its point. C5: an end the band reads in its
+/// or has one within `Kε` of its point (a meeting held at an end ringing at
+/// that end's point, any other at its root's). C5: an end the band reads in its
 /// gap owns no meeting, and is owed one that holds it or lies within the
 /// band's escalation of it, or a refusal. An end decided on is the end
 /// rule's ([`settled_outside`]), not judged here. A distance, or a
@@ -473,6 +481,13 @@ pub fn gap_ends_held(
 ) -> Result<(), String> {
     use crate::curve_pair::SpanEnd;
     let (zero, gap) = (band.zero(), band.escalate());
+    // A meeting held at an end rings at that end's point, and any other
+    // at its root's, as `cross` rings it.
+    let rings_at = |m: &crate::curve_face::cross::Meeting<f64>| match m.on_span.end() {
+        Some(SpanEnd::Start) => carrier.eval(t0),
+        Some(SpanEnd::Stop) => carrier.eval(t1),
+        None => m.place.point(),
+    };
     for (end, e) in [(SpanEnd::Start, t0), (SpanEnd::Stop, t1)] {
         let off = distance(e).abs();
         if off <= zero * (1.0 + 1e-3) || off > gap * (1.0 - 1e-3) || unread(windows, e) {
@@ -480,7 +495,7 @@ pub fn gap_ends_held(
         }
         let point = carrier.eval(e);
         let held = meetings.iter().any(|m| {
-            m.on_span.end() == Some(end) || (m.place.point() - point).norm() <= gap * (1.0 + 1e-3)
+            m.on_span.end() == Some(end) || (rings_at(m) - point).norm() <= gap * (1.0 + 1e-3)
         });
         if !held {
             return Err(format!(

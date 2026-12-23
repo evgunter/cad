@@ -220,7 +220,7 @@ fn the_crossing_beside_a_spline_arcs_end_reaches_the_verdict() {
             );
         }
     }
-    assert!(tried >= 36, "{tried} points read");
+    assert_eq!(tried, 36, "the heights read");
 }
 
 /// **A crossing joined to the rim's vertex by a shallow run is the

@@ -18,7 +18,7 @@ Filed by SPLICE's gap-end lane, 2026-12-22, from its own unit (`splice/gap-end-e
 
 So a long run of a circle nearly parallel to a plane, on it throughout, needs about `ℓ ≤ √(2ε/κ)` per piece and spends `RUN_BUDGET` (64 pieces) past about `64·√(8ε/κ)` metres. Since every run reader is three-valued (C5, PR 9733's ruling: a run whose certificate did not finish joins neither way), a root whose place turns on such a run refuses where the plane door used to read it as not joined.
 
-The witness: `topo/tests/a_trace_reads_a_piece_against_its_carrier.rs`, `an_arcs_crossing_is_levered_at_its_reach_from_the_crossing`: a circle of radius 10 tilted 1.2e-9 off the floor, its start 0.02 rad (0.2 m) from its crossing and 2.4e-10 m off the floor. The run from the crossing to the start is within 0.24ε throughout, but the curvature bound (0.1 m⁻¹) wants pieces of 1.4e-4 m at ε 1e-9, about 1,400 of them, and the arc refuses `Unsettled(Exhausted)`. Main answered the crossing `Inside`, which C5 does not give (the start owns it by its run).
+The witness: `topo/tests/a_trace_reads_a_piece_against_its_carrier.rs`, `an_arcs_crossing_is_levered_at_its_reach_from_the_crossing`: a circle of radius 10 tilted 1.2e-9 off the floor, its start 0.02 rad (0.2 m) from its crossing and 2.4e-10 m off the floor. The run from the crossing to the start is within 0.24ε throughout, but the curvature bound (0.1 m⁻¹) wants pieces of 1.4e-4 m at ε 1e-9, about 1,400 of them, and the arc refuses on the meter `curve_face_end_run_budget` (the run's certificate ran out, `carrier_distance::uncertified`). Main answered the crossing `Inside`, which C5 does not give (the start owns it by its run).
 
 ## What would close it
 

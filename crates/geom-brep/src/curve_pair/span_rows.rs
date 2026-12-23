@@ -2351,3 +2351,38 @@ fn a_small_box_on_a_circle_is_placed_as_its_point_is() {
         assert_eq!(got, Ok(want), "{along} zeros along");
     }
 }
+
+/// **A root whose place turns on two runs quotes the reading that binds
+/// first** (`MarginDiag::binds_before`), whichever was read first: a root
+/// at the middle of the `x` axis from `0` to `1`, its run to the start
+/// read first in the band's gap at `9ε`, its run to the stop at `2ε`. Read
+/// joined to both it is neither end's, to one it is that end's, so its
+/// place turns on both and it refuses, quoting the stop's `2ε`: the
+/// tolerance that decides it decides the start's too. Red where the first
+/// uncertain run's reading is quoted.
+#[test]
+fn a_root_unplaced_by_two_runs_quotes_the_one_that_binds() {
+    use super::{RootUnplaced, RunReading};
+    let band = band();
+    let gap = |m: f64| {
+        geom_core::k_stats::decide("span_rows_run", geom_core::Margin::of(m), band)
+            .expect_err("a reading in the band's gap")
+    };
+    let (start, stop) = (gap(9.0 * band.zero()), gap(2.0 * band.zero()));
+    let c = line();
+    let span = Span::new(&c, (0.0, 1.0));
+    let got = span.place_root(
+        0.5,
+        |end, _| {
+            RunReading::Uncertified(Some(match end {
+                SpanEnd::Start => start,
+                SpanEnd::Stop => stop,
+            }))
+        },
+        band,
+    );
+    assert!(
+        matches!(got, Err(RootUnplaced::Run(Some(diag), _)) if diag == stop),
+        "the stop's 2ε quoted: {got:?}"
+    );
+}

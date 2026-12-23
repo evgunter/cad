@@ -162,7 +162,10 @@ fn a_root_joined_to_the_end_by_an_in_band_run_is_the_ends() {
 /// band of the end by its chord is the end's with no run read.
 #[test]
 fn a_root_near_an_end_no_run_joins_it_to_refuses() {
-    let (at, chord) = ("curve_face_end_run_at", "curve_pair_span_end_chord");
+    let (at, chord) = (
+        super::carrier_distance::END_RUN_AT,
+        "curve_pair_span_end_chord",
+    );
     for (along, sin, from, quotes) in [
         (0.3 * k(), 1.0, 0.0, [at, chord]),
         (k() - 0.5, 1.0, 0.0, [at, chord]),
@@ -713,7 +716,7 @@ fn a_runs_end_in_the_gap_escalates_once() {
         .iter()
         .map(|e| e.predicate())
         .collect();
-    assert_eq!(undecided, ["curve_face_end_run_off"]);
+    assert_eq!(undecided, [super::carrier_distance::END_RUN_OFF]);
 }
 
 /// **Two open ends are one question**: a line `3ε` off a plane from end to
@@ -737,7 +740,7 @@ fn two_open_ends_escalate_once() {
             matches!(
                 read,
                 super::carrier_distance::RunReading::Uncertified(Some(diag))
-                    if diag.predicate == Some("curve_face_end_run_off")
+                    if diag.predicate == Some(super::carrier_distance::END_RUN_OFF)
             ),
             "root {root}: {read:?}"
         );
@@ -747,7 +750,7 @@ fn two_open_ends_escalate_once() {
             .iter()
             .map(|e| e.predicate())
             .collect();
-        assert_eq!(open, ["curve_face_end_run_off"], "root {root}");
+        assert_eq!(open, [super::carrier_distance::END_RUN_OFF], "root {root}");
     }
 }
 

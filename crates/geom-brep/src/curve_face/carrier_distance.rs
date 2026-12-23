@@ -176,10 +176,20 @@ impl<T: Real> Run<T> {
     }
 }
 
-/// The question whether an end of a run is decided off the object
-/// ([`run_within_reading`]), read end first and then root: `Positive`
-/// where one is, whichever side it lies on.
-const END_RUN_OFF: &str = "curve_face_end_run_off";
+/// **The question whether either end of a run is decided off the
+/// object** ([`run_within_reading`]): the reader door's key
+/// ([`geom_core::k_stats::read_in_turn`]), read end first and then root,
+/// each a point's reading ([`END_RUN_AT`]); `Positive` where one is off,
+/// whichever side. It asks of two points what [`END_RUN_AT`] asks of one,
+/// and is named apart from it because a door's key that equalled a funnel
+/// predicate's would file two questions under one name.
+pub(crate) const END_RUN_OFF: &str = "curve_face_end_run_off";
+
+/// **A point of the carrier read by its distance from the surface**: on
+/// within the band's zero, off past it, in its gap neither. The one
+/// predicate for a span's end ([`end_reading`]), a run's end inside
+/// [`END_RUN_OFF`]'s question, and a run piece's middle.
+pub(crate) const END_RUN_AT: &str = "curve_face_end_run_at";
 
 /// The most pieces [`run_on`] reads before it certifies nothing.
 const RUN_BUDGET: usize = 64;
@@ -187,13 +197,14 @@ const RUN_BUDGET: usize = 64;
 /// The meter a refusal names where a root's place turns on a run not
 /// certified within [`RUN_BUDGET`] pieces, every point read within the
 /// band's zero ([`RunReading::Uncertified`] with no diagnosis).
-const END_RUN_BUDGET: &str = "curve_face_end_run_budget";
+pub(crate) const END_RUN_BUDGET: &str = "curve_face_end_run_budget";
 
-/// **What a run read neither on nor off refuses on**
+/// **What a run or an end read neither on nor off refuses on**
 /// ([`RunReading::Uncertified`]): `Ok` the band's diagnosis where a point
 /// of it fell in the gap, `Err` the meter `curve_face_end_run_budget`
-/// where its certificate ran out. Every reader that refuses over such a run reads
-/// it by this map.
+/// where a run's certificate ran out (an end's reading has always a
+/// diagnosis). Every reader that refuses over such a reading reads it by
+/// this map.
 ///
 /// # Errors
 ///
@@ -281,7 +292,7 @@ pub(super) fn end_reading<T: Decide>(
 
 /// [`end_reading`] of a point at distance `dist` from the surface.
 fn end_at<T: Decide>(dist: T, band: Band) -> RunReading {
-    match decide("curve_face_end_run_at", Margin::of(dist), band) {
+    match decide(END_RUN_AT, Margin::of(dist), band) {
         Ok(Sign::Zero) => RunReading::On,
         Ok(Sign::Positive | Sign::Negative) => RunReading::Off,
         Err(diag) => RunReading::Uncertified(Some(diag)),
@@ -662,7 +673,7 @@ fn run_piece_within<T: Decide>(bound: T, band: Band) -> bool {
 
 /// A point of a run's distance from the surface, decided.
 fn run_point<T: Decide>(dist: T, band: Band) -> Result<Sign, geom_core::Indeterminate> {
-    decide("curve_face_end_run_at", Margin::of(dist), band)
+    decide(END_RUN_AT, Margin::of(dist), band)
 }
 
 /// **Whether a span stays on a surface between two of its points**
