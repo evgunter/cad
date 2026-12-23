@@ -23,3 +23,4 @@ Agreement on the final state: on the length held, on Zero, on one decision share
 ## Round 2 (13:52Z)
 
 Both, each shown the other's first report and `briefs/fork-volume-bound/round-2.md` on `scalar/briefs`. Asked: the allowed side of the sliver band, the strongest rival, how an enclosure ends, the words, the plan, and what is Ev's.
+- 13:52Z: A's second round, `round-2/A.md`. Moved: B's words "up to ε the volume is the bound", the band stop's cause, "mean" goes. Holds: the allowed side holds, for lengths and clearances too. Tokens: read when its turn has ended.
