@@ -1661,8 +1661,8 @@ mod tests {
         let mut clean = Vec::new();
         for l in [11.0, 15.0, 19.0, 25.0] {
             let a = read(c.clone(), (0.0, 1.0));
-            let over = read(c.clone(), (1.0 - l * band().zero(), 2.0));
-            let inside = read(c.clone(), (0.5, 0.5 + l * band().zero()));
+            let over = read(c.clone(), (1.0 - l * band().zero(), 1.83));
+            let inside = read(c.clone(), (0.4137, 0.4137 + l * band().zero()));
             for (what, b) in [("over the end", over), ("inside", inside)] {
                 let met = interior_meeting(&Body::new(), &a, &b, band(), &mut Vec::new());
                 if matches!(met, Some(None)) {
