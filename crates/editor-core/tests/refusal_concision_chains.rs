@@ -7065,7 +7065,12 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
     assert!(!unowned.contains("thicken"), "{unowned}");
     for (name, finding) in &check_findings() {
         let text = finding.to_string();
-        assert!(!text.contains("lower"), "{name}: {text}");
+        // A member budget's recourse lowers a count, no tolerance.
+        assert_eq!(
+            text.contains("lower"),
+            name.contains("MemberBudget"),
+            "{name}: {text}"
+        );
     }
 }
 
