@@ -30,7 +30,7 @@ found 2634 more, in three classes, and only the first was read:
 | a message with no precision spec (so lossless if it prints numbers — but an unlabelled pair, or a message with no numbers, is in here) | 2129 | **no** |
 
 Counts are as of `17fc3bfda`. The two rows the read class produced:
-`work/ciw/enclosure-asserts-print-too-few-digits-to-show-a-last-bit-red.md`
+`work/vigil/enclosure-asserts-print-too-few-digits-to-show-a-last-bit-red.md`
 and `work/instr/derivation-ceiling-asserts-print-percentages-to-five-decimals.md`.
 Closing either of those does not discharge this row.
 
