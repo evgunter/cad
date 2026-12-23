@@ -555,7 +555,8 @@ fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::VerdictVector {
         &editor_core::drive::witness_options(&analyzed, &stop),
         tol(),
     );
-    let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built);
+    let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built)
+        .expect("the evaluation is of the document");
     for row in &mut vector.rows {
         row.verdicts
             .retain(|v| !v.predicate.starts_with("canonical_order_"));

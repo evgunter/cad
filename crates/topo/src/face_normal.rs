@@ -380,7 +380,7 @@ pub(crate) enum SplineNormalError {
     /// ([`face_outward_normal_at`]) answers for it.
     NotSpline,
     /// The face's surface is still pending: it has no locus.
-    PlaceholderChart,
+    PendingChart,
     /// The chart point read no normal ([`NormalAtError`]).
     At(NormalAtError),
 }
@@ -706,7 +706,7 @@ pub(crate) enum FootNormalError {
 /// # Errors
 ///
 /// [`SplineNormalError::StaleFace`], [`SplineNormalError::NotSpline`]
-/// and [`SplineNormalError::PlaceholderChart`] for a face this door has
+/// and [`SplineNormalError::PendingChart`] for a face this door has
 /// no chart point to read on; otherwise [`SplineNormalError::At`]:
 /// [`NormalAtError::OffSurface`] or an [`NormalDecision::OnSurface`]
 /// escalation where `S(uv)` is not decided onto `p`, and
@@ -741,9 +741,7 @@ fn charted<T: Decide>(
     face: FaceKey,
 ) -> Result<(&geom::Surface<T>, geom_brep::FaceSense), SplineNormalError> {
     let f = body.face(face).ok_or(SplineNormalError::StaleFace)?;
-    let surface = f
-        .surface()
-        .map_err(|_| SplineNormalError::PlaceholderChart)?;
+    let surface = f.surface().map_err(|_| SplineNormalError::PendingChart)?;
     Ok((surface, f.sense()))
 }
 
@@ -1728,7 +1726,7 @@ mod tests {
         let st = crate::fixtures::mvfs_state();
         let got = read(&st.body, st.face);
         assert!(
-            matches!(got, Err(SplineNormalError::PlaceholderChart)),
+            matches!(got, Err(SplineNormalError::PendingChart)),
             "{got:?}"
         );
         let (mut stale, face) = face_on(smooth_bump());

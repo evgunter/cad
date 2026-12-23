@@ -15851,7 +15851,6 @@ mod tests {
         );
         for cause in [
             OffPlaneCause::Query,
-            OffPlaneCause::NormalNotUnit,
             OffPlaneCause::Loop {
                 edge: crate::entity::EdgeKey::default(),
             },

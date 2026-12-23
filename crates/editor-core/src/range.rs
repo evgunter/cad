@@ -182,7 +182,7 @@ use crate::distribution::Distribution;
 use crate::doc::{Doc, FreeVar};
 use crate::drive::{
     BudgetKind, Deciding, DriveConfig, DriveMemos, DriveRefusal, FlipEvidence, LeafVerdict,
-    RefusalReason, SymbolicDials, Unsplit, VerdictVector, VerdictVectorKey, certifying_vector,
+    RefusalReason, SymbolicDials, Unsplit, VerdictVector, VerdictVectorKey, certifying_rows,
     classify, does_not_build, witness_build,
 };
 use crate::edit::{DocEdit, EditError, apply};
@@ -1345,7 +1345,7 @@ impl RangeSearch {
         }
         let witness = witness_build(&derived.doc, &analyzed, resolver.as_ref(), stop, tol)
             .map_err(|e| RangeRefusal::Drive(Box::new(e)))?;
-        let witness_vector = certifying_vector(&derived.doc, &witness);
+        let witness_vector = certifying_rows(&derived.doc, &witness);
         let memo = DriveMemos::new(
             &derived.doc,
             budget.memo,

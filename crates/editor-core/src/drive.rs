@@ -565,7 +565,26 @@ impl Default for DriveConfig {
 /// node of the witness's `order` is `Ok`, so no row it reads this from
 /// is of a prefix. A consumer that takes
 /// [`VerdictVector::of`] over some other evaluation can see `Absent`.
+///
+/// # Errors
+///
+/// [`Mispaired`](crate::ident::Mispaired) unless `ev` is an evaluation
+/// of `doc` (A2a): which rows are assertions is read off `doc`, and a
+/// twin recipe mints the same node ids, so a foreign evaluation would
+/// have the wrong rows dropped.
 pub fn certifying_vector<T: topo::AtRestPolicy + geom_core::Decide, P>(
+    doc: &Doc<P>,
+    ev: &Evaluation<T>,
+) -> Result<VerdictVector, crate::ident::Mispaired> {
+    match crate::ident::mispaired(doc.id(), ev.document) {
+        Some(pairing) => Err(pairing),
+        None => Ok(certifying_rows(doc, ev)),
+    }
+}
+
+/// [`certifying_vector`] for a caller whose `ev` is its own run of
+/// `doc`.
+pub(crate) fn certifying_rows<T: topo::AtRestPolicy + geom_core::Decide, P>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
 ) -> VerdictVector {
@@ -1645,7 +1664,7 @@ pub(crate) fn open(
         return Err(DriveRefusal::NothingVaries);
     }
     let witness = witness_build(doc, analyzed, None, stop, tol)?;
-    let witness_vector = certifying_vector(doc, &witness);
+    let witness_vector = certifying_rows(doc, &witness);
     let witness_key = witness_vector.key();
     // **The drive's table**, created before the level loop and dropped
     // after it, so it holds nothing of the next drive. One for the
@@ -2310,7 +2329,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // (ii) The comparison. EXACT, on the CERTIFYING verdict vector —
     // never a width, and never a report node
     // ([`certifying_vector`]).
-    let vector = certifying_vector(doc, leaf);
+    let vector = certifying_rows(doc, leaf);
     if structure_flips.is_empty() && vector == *witness_vector {
         return LeafVerdict::Certified(CertifiedLeaf {
             box_: box_.clone(),
@@ -3070,7 +3089,7 @@ mod tests {
             Tol::witness(),
         )
         .expect("the slab builds");
-        let vector = certifying_vector(&slab.doc, &witness);
+        let vector = certifying_rows(&slab.doc, &witness);
         let verdict = classify_replay(
             &slab.doc,
             &ParamBox::of(&analyzed),
@@ -3156,7 +3175,7 @@ mod tests {
         witness: &Evaluation<f64>,
         leaf: &Evaluation<f64>,
     ) -> LeafVerdict {
-        let vector = certifying_vector(&slab.doc, witness);
+        let vector = certifying_rows(&slab.doc, witness);
         classify_replay(
             &slab.doc,
             &ParamBox::of(analyzed),
@@ -3737,8 +3756,8 @@ mod tests {
             }),
         );
         let (theirs, ours) = (
-            certifying_vector(&slab.doc, &witness),
-            certifying_vector(&slab.doc, &leaf),
+            certifying_rows(&slab.doc, &witness),
+            certifying_rows(&slab.doc, &leaf),
         );
         let _ = difference(&leaf, &witness, &ours, &theirs, Vec::new());
     }
@@ -3853,7 +3872,7 @@ mod tests {
                 keys: None,
             }),
         );
-        let vector = certifying_vector(&doc, &witness);
+        let vector = certifying_rows(&doc, &witness);
         let verdict = classify_replay(
             &doc,
             &ParamBox::of(&analyzed),
