@@ -493,7 +493,9 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_refuses_that_edge_mixed() {
 /// walls' contact, so a fillet of it no longer stops at the wedge
 /// (`BlendError::WedgeUnsettled`) and goes on into the blend's arms,
 /// where it refuses on kind: no arm pairs a plane with a spline wall,
-/// so the refusal names the edge and measures nothing. Should a
+/// so the refusal names the edge and measures nothing. The base's edges
+/// are read whole first: the straight one and both arc quarters are
+/// `Transverse` convex creases (C7: a wall's row against the plane). Should a
 /// plane–spline arm land, this row is where its first edge reads.
 #[test]
 fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
@@ -510,19 +512,35 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
         tol,
     );
     let built = loft_body::<f64>(&vec![d; 2], &ps, 1, tol).expect("the tilted D builds");
-    let straight = built
+    let base: Vec<_> = built
         .body
         .edges()
         .map(|(edge, _)| edge)
-        .find(|&edge| {
-            topo::edge_faces(&built.body, edge).contains(&built.bottom)
-                && built
-                    .body
-                    .edge(edge)
-                    .and_then(|e| e.certified())
-                    .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Line(_)))
-        })
-        .expect("the straight base edge");
+        .filter(|&edge| topo::edge_faces(&built.body, edge).contains(&built.bottom))
+        .collect();
+    let (straight, arcs): (Vec<_>, Vec<_>) = base.iter().partition(|&&edge| {
+        built
+            .body
+            .edge(edge)
+            .and_then(|e| e.certified())
+            .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Line(_)))
+    });
+    assert_eq!((straight.len(), arcs.len()), (1, 2), "the base: {base:?}");
+    let marks = topo::contact_marks(&built.body, tol).expect("valid");
+    let rest = topo::geometric(&built.body, tol).expect("valid");
+    for &edge in &base {
+        assert_eq!(
+            marks.get(edge),
+            Some(&topo::ContactMark::Transverse),
+            "{edge:?}"
+        );
+        assert_eq!(
+            rest.facts().class(edge),
+            Some(topo::EdgeClass::Crease(geom_brep::Convexity::Convex)),
+            "{edge:?} is a convex crease"
+        );
+    }
+    let straight = *straight[0];
     let operand = sweep::test_support::at_rest(&built.body, tol);
     let filleted = sweep::blend::fillet_edges(&operand, &[straight], 0.05, tol);
     let err = filleted

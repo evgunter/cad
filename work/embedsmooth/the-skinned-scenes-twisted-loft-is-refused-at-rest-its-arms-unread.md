@@ -1,7 +1,7 @@
 ---
 id: the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread
 kind: issue
-title: The skinned scene's twisted loft is refused at rest: its walls' cells bound no arm near the top rim, so its creases are unread
+title: The skinned scene's twisted loft has unread creases: its walls' cells bound no arm near the top rim
 status: open
 opened: 2026-12-20
 priority: P1
@@ -30,8 +30,9 @@ the crossing arm is unread: `chart_arm_over`
 (`crates/geom-brep/src/curvature_arm.rs`) reads the walls' cells, and
 near the top rim some cell bounds no curvature (`ChartArmRefusal::Unbounded`)
 or a curvature so large the arm reads 1e-8 to 1e-5. The single span cell
-reads arm 0; the 256 cells cut finer read arm 0 on the top edges; the
-edge cut into 16 pieces still reads 0 on the piece nearest the top.
+reads arm 0; the 256 cells cut finer read arm 0 on the top edges; a
+trial cutting the edge into 16 pieces still read 0 on the piece nearest
+the top.
 At the bottom the same walls read arms 0.4–0.46. The wall's normal does
 not vanish on the top row by a hand computation at uniform parameters,
 so the bound looks loose rather than the curvature large; this was not

@@ -654,10 +654,27 @@ fn a_shared_row_between_tangent_walls_holding_one_net_certifies_as_a_touch() {
     let below = ring(1, TURN, [(1.0, 0.0), (1.0, -1.0)]);
     let pair = Pair::of(cylinder(1, TURN), below);
     let images = [0, 1].map(|i| row(&carrier, params, pair.wall(i)));
-    let got = pair.certify(shared(&pair, images), &carrier, params);
+    let (got, read) =
+        geom_core::k_stats::detached(|| pair.certify(shared(&pair, images), &carrier, params));
     assert!(
         got.is_ok(),
         "tangent walls holding one net touch along the whole row: {got:?}"
+    );
+    let decided = |name: &str| {
+        let verdicts = read.recorded().verdicts.iter();
+        verdicts
+            .filter(|v| v.predicate == name)
+            .map(|v| v.sign)
+            .collect::<Vec<_>>()
+    };
+    let (touch, crossing) = (decided("contact_touch"), decided("contact_crossing"));
+    assert!(
+        !touch.is_empty() && touch.iter().all(|&sign| sign == geom_core::Sign::Zero),
+        "every piece touches: {touch:?}"
+    );
+    assert!(
+        crossing.iter().all(|&sign| sign == geom_core::Sign::Zero),
+        "no piece crosses: {crossing:?}"
     );
 }
 
@@ -1109,6 +1126,17 @@ fn flange_ring(offset: impl Fn(usize, Vec3<f64>) -> Vec3<f64>) -> Surface<f64> {
     ))
 }
 
+/// [`tangent_along_a_sub_span`]'s flange.
+fn sub_span_flange() -> Surface<f64> {
+    flange_ring(|j, radial| {
+        if (8..=10).contains(&j) {
+            Vec3::new(0.0, 0.0, -1.0)
+        } else {
+            radial
+        }
+    })
+}
+
 /// The cylinder `z ∈ [0, 1]` and a flange running outward in `z = 0`
 /// except on sub-arc 4 (carrier `t ∈ [0.2, 0.25]`), where its columns
 /// 8–10 turn straight down: there `∂S/∂v = −ẑ`, so the flange's normal is
@@ -1116,13 +1144,7 @@ fn flange_ring(offset: impl Fn(usize, Vec3<f64>) -> Vec3<f64>) -> Surface<f64> {
 /// sub-span. The edge over the whole turn, its selector their shared row.
 fn tangent_along_a_sub_span() -> Result<EdgeCurve<f64>, CertifyError> {
     let cylinder = flange_ring(|_, _| Vec3::new(0.0, 0.0, 1.0));
-    let flange = flange_ring(|j, radial| {
-        if (8..=10).contains(&j) {
-            Vec3::new(0.0, 0.0, -1.0)
-        } else {
-            radial
-        }
-    });
+    let flange = sub_span_flange();
     let Surface::Nurbs(f) = &flange else {
         unreachable!("a ring is a spline wall")
     };
@@ -1155,6 +1177,56 @@ fn a_shared_row_tangent_along_a_sub_span_refuses_as_turning() {
         matches!(got, Err(CertifyError::ContactTurns { .. })),
         "walls tangent along t ∈ [0.2, 0.25] turn their contact: {:?}",
         got.map(|e| e.certificate().max_residual)
+    );
+}
+
+/// `wall` at `v²` for `v`: a wall linear in `v` restated a degree higher
+/// with its first net row doubled, one surface with `∂S/∂v = 0` along its
+/// `v = 0` row.
+fn doubled(wall: &Surface<f64>) -> Surface<f64> {
+    let Surface::Nurbs(net) = wall else {
+        unreachable!("a ring is a spline wall")
+    };
+    let twice = |i: usize| [2 * i, 2 * i, 2 * i + 1];
+    let columns = net.control().len() / 2;
+    let order = (0..columns).flat_map(twice);
+    Surface::Nurbs(Arc::new(
+        NurbsSurface::new(
+            net.knot_values_u().clone(),
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            order.clone().map(|k| net.control()[k]).collect(),
+            order.map(|k| net.weights()[k]).collect(),
+        )
+        .unwrap(),
+    ))
+}
+
+/// **A row along which a wall has no normal certifies no contact.** The
+/// flange square to the cylinder certifies along their rim; the same
+/// flange at `v²` for `v`, whose chart normal vanishes along all of the
+/// row, does not: nothing compares the walls' normals there. Red where
+/// the sine such a row leaves exactly zero is read as a touch.
+#[test]
+fn a_shared_row_along_a_vanishing_normal_certifies_nothing() {
+    let (carrier, params) = (rim(1.0), (0.0, TURN));
+    for (what, flange, certifies) in [
+        ("at v", annulus(1, TURN), true),
+        ("at v²", doubled(&annulus(1, TURN)), false),
+    ] {
+        let pair = Pair::of(cylinder(1, TURN), flange);
+        let images = [0, 1].map(|i| row(&carrier, params, pair.wall(i)));
+        let got = pair.certify(shared(&pair, images), &carrier, params);
+        assert_eq!(got.is_ok(), certifies, "{what}: {got:?}");
+    }
+    let pair = Pair::of(
+        flange_ring(|_, _| Vec3::new(0.0, 0.0, 1.0)),
+        doubled(&sub_span_flange()),
+    );
+    let images = [0, 1].map(|i| row(&carrier, params, pair.wall(i)));
+    let got = pair.certify(shared(&pair, images), &carrier, params);
+    assert!(
+        got.is_err(),
+        "the flange tangent on one sub-arc, at v²: {got:?}"
     );
 }
 

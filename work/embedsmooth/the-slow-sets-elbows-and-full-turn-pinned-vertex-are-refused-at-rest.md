@@ -1,7 +1,7 @@
 ---
 id: the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest
 kind: issue
-title: The slow set's circle elbows and full-turn pinned vertex are refused at rest, their rims' crossings unread
+title: The slow set's circle elbows and full-turn pinned vertex have rims whose crossings are unread
 status: open
 opened: 2026-12-21
 priority: P1

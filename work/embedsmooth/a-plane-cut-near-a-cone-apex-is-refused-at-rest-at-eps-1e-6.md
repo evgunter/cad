@@ -1,7 +1,7 @@
 ---
 id: a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6
 kind: issue
-title: A plane cut beside a cone's apex reads its rim's crossing inside the band at eps 1e-6, and the cut is refused at rest
+title: A plane cut beside a cone's apex reads its rim's crossing inside the band at eps 1e-6, so its rim is left unread
 status: open
 opened: 2026-12-21
 priority: P1

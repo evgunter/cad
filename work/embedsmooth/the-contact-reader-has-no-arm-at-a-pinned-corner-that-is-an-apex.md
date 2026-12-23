@@ -1,7 +1,7 @@
 ---
 id: the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex
 kind: issue
-title: At a pinned corner whose wall's normal turns with the approach (an apex), the contact reader reads no crossing arm, and the corner's rims are refused at rest
+title: At a pinned corner whose wall's normal turns with the approach (an apex), the contact reader reads no crossing arm, so the corner's rims are unread
 status: open
 opened: 2026-12-20
 priority: P1

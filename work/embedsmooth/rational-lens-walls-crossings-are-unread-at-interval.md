@@ -1,7 +1,7 @@
 ---
 id: rational-lens-walls-crossings-are-unread-at-interval
 kind: issue
-title: A rational lens wall's crossings are unread at Interval, so the lens body held at Interval is refused at rest
+title: A rational lens wall's crossings are unread at Interval, so the lens body held at Interval stands with its edges unmarked
 status: open
 opened: 2026-12-20
 priority: P1
@@ -11,7 +11,7 @@ cost: M
 
 **What happens.**
 `lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars`
-(`crates/sweep/tests/self_intersection_proves_injectivity.rs:6881`)
+(`crates/sweep/tests/self_intersection_proves_injectivity.rs:6977`)
 holds the `f64` lens body's carriers at `Interval` and asks tier 3 first;
 with an unread edge refused at rest, the body's six edges refuse
 (`SliverDihedral { check: Span }`, `contact_crossing`, margin `Invalid`):

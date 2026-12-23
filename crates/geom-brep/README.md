@@ -2084,9 +2084,11 @@ an open condition, the dihedral's sine of one sign and bounded away
 from zero on every stretch of the edge short of its ends, so a bound on
 how far the faces' normals and the carrier's tangent can turn across a
 stretch may carry a sign read at its end across it. Where the sine
-reaches the band at an end of the edge, that end is read one order
-down, as a side is read at its order of contact: the sine there is
-conceded at the band, as a distance within ε of the vertex, and its
+reaches the band at an end of the edge, or its arm closes there (a
+cone's ruling at its apex), that end is read one order
+down, as a side is read at its order of contact: the sine there (times
+the arm's closing factor, where the arm closes) is conceded at the
+band, as a distance within ε of the vertex, and its
 first order not zero there (one or two) is decided with the crease's
 sign; an end still undecided at order two is unread. The faces then
 close at that vertex: flat where the dihedral's cosine there is
@@ -2101,27 +2103,42 @@ their cross product along the carrier, `(N₊ × N₋)·C′`, vanishes
 identically and an enclosure of it decides. The tangency band is the
 same angle at a point and over a stretch. Today's means, chosen by the
 geometry and never by the class the stations read:
-- two analytic faces along a line, conic or spline carrier:
+- two analytic faces along a line or conic carrier:
   `(N₊ × N₋)·C′`, each `N` the face's normal field along the carrier
   (its implicit gradient where that holds off zero on the edge, or with
   its vanishing factor divided out where the edge reaches a chart
   singularity: today a cone's ruling and a spindle's meridian), is a
-  trigonometric polynomial of known degree in the carrier's angle, and a
-  rational one on each knot span of a spline carrier, read span by span
-  so a knot of any multiplicity is a cut and never crossed, decided over
-  the edge on the half-angle ladder, which also gives a mixed edge its
-  exact bracket;
-- an edge that is a row of both faces' spline charts, the two charts
-  holding the same net along it: `det(B′, D₊, D₋)`, `B` the row and `D`
-  each chart's derivative across it, is a B-spline whose control
-  coefficients bound it;
+  trigonometric polynomial of known degree in the carrier's angle,
+  decided over the edge on the half-angle ladder, which also gives a
+  mixed edge its exact bracket;
+- two analytic faces along a spline carrier: the same product, a
+  polynomial in the parameter of each knot span (over a power of its
+  weight on a rational one), read span by span, so a knot of any
+  multiplicity is a cut between two pieces. A span the edge enters only
+  within the band of its far knot, the band taken in the carrier's own
+  parameter, is not read itself: the next span's polynomial, run back to
+  the edge's end, is read for it. Only a crossing is read here. Such a
+  carrier is a fit, on its faces within its tolerance and not by
+  construction, so a sine in the band along it proves no tangency; that,
+  and a crossing this means does not decide, is left to the turn bound;
+- an edge that is a row of both faces' spline charts, an iso line's or
+  an arc rim's, the two charts holding the same net along it:
+  `det(B′, D₊, D₋)`, `B` the row and `D` each chart's derivative across
+  it, is a B-spline whose control coefficients bound it, its knot spans
+  entered as a spline carrier's are. A sine, or an order of it at an
+  end, whose coefficients are all exactly zero is conceded as it stands
+  wherever each norm it is over is decided off zero somewhere on the
+  span (`contact_row_regular`), so where one vanishes at a point alone
+  (a collapsed side's vertex); where one may vanish along the whole span
+  nothing is read. An arc rim's row this means does not decide is left
+  to the turn bound;
 - a spline wall's row against a plane: the row is decided within the
   band of the plane over each knot span (its distance's control
   coefficients against the plane, `contact_row_on_plane`), so the
   plane holds its points within the band; the plane's normal is one vector everywhere,
   so `(N × n)·B′`, `N` the wall's chart normal along the row, is the
-  sine at those points, a B-spline bounded as the row of two charts is
-  (`contact::plane_cover`);
+  sine at those points, a B-spline bounded and conceded as the row of
+  two charts is (`contact::plane_cover`);
 - a crease anywhere else: the turn bound (each face's normal turns
   across a span by at most its largest principal curvature times the
   length of its points' path, `NurbsLane::window_normal_turn` and

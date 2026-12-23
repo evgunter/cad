@@ -1,5 +1,5 @@
 //! **The curvature arms' home**: a lever read off a carrier's own
-//! curvature (`crates/geom-core/README.md`, "Float rounding": a
+//! curvature (`crates/geom-core/README.md`, "Levers and extents": a
 //! verdict's lever arm is a read of the consumed extent, a curvature arm
 //! `1/κ_rel`, or the session box). Each reader here takes the carrier it
 //! reads. Two kinds of reader also take a point, which is the caller's to
@@ -74,15 +74,13 @@ pub(crate) fn principal_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
     }
 }
 
-/// **An analytic face's curvature arm bounded over an edge**, from below
-/// and from above: [`curvature_lever_arm`] at every point of `carrier`
-/// over `span`. A uniform arm where the face's is the same at every point
-/// ([`uniform_curvature_arm`]); a cone's parallel radius, the carrier's
-/// distance from its axis ([`crate::contact::parallel_radii_along`]),
-/// except along a ruling, where the cone's normal is one vector and the
-/// cone bounds no arm, as a plane does.
-/// A spline face whose chart lies in a plane by its net ([`flat_net`])
-/// bounds no arm either. `None` for any other spline face, or a cone
+/// **An analytic face's curvature arm bounded over a stretch**, from
+/// below and from above: [`curvature_lever_arm`] at every point of
+/// `carrier` over `span`. A uniform arm where the face's is the same at
+/// every point ([`uniform_curvature_arm`]); a cone's parallel radius, the
+/// carrier's distance from its axis
+/// ([`crate::contact::parallel_radii_along`]), on any carrier.
+/// `None` for a spline face, whose arm is [`chart_arm_over`]'s, or a cone
 /// along a carrier that is none of a line, a conic or a spline.
 #[must_use]
 pub(crate) fn arms_along<T: geom_core::Decide>(
@@ -91,18 +89,7 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     span: (T, T),
 ) -> Option<(Lever<T>, Lever<T>)> {
     match *s {
-        Surface::Nurbs(ref net) if flat_net(net) => {
-            let flat = Lever::curvature_radius(T::from_f64(f64::MAX));
-            Some((flat, flat))
-        }
         Surface::Nurbs(_) | Surface::Approx(_) => None,
-        // Along a ruling the cone's normal holds still, as a plane's does:
-        // its parallel's bend levers no turn of the dihedral along the
-        // edge, which the apex does not close, so it bounds no arm there.
-        Surface::Cone { .. } if matches!(carrier, Curve3::Line(_)) => {
-            let flat = Lever::curvature_radius(T::from_f64(f64::MAX));
-            Some((flat, flat))
-        }
         Surface::Cone { frame, .. } => {
             let (lo, hi) = crate::contact::parallel_radii_along(
                 (frame.origin(), frame.axis()),
@@ -118,19 +105,13 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     }
 }
 
-/// How many pieces [`chart_arm_over`] cuts an edge into where its whole
-/// span reads no arm.
-const ARM_PIECES: u32 = 16;
-
 /// **A spline chart's curvature arm bounded from below over an edge**:
 /// `read` (the lane's [`crate::NurbsLane::chart_arm`]) once, at the
 /// middle of `carrier` over `span`, every cell counted at its distance
 /// from there less the carrier's length from the middle to its farther
 /// end ([`crate::ChartArmCells::arm_within`]): no cell is nearer any point
 /// of the edge than that, so the arm bounds the chart's at every point of
-/// the edge from below. Where that reads none, the edge is read again in
-/// [`ARM_PIECES`] pieces, each the same way, and the least of their arms
-/// bounds the edge's. At an enclosure scalar the middle is read as its
+/// the edge from below. At an enclosure scalar the middle is read as its
 /// box, the box's centre with its widths added to that slack, and the
 /// reach as its bracket's lower end, so the arm bounds every member's
 /// from below. `None` where the read refuses.
@@ -144,74 +125,24 @@ pub(crate) fn chart_arm_over<T: geom_core::Decide>(
 ) -> Option<Lever<T>> {
     let (cells, bracket) = read(chart).ok()?;
     let reach = bracket(reach.length())?.0;
-    // The cells' arm over the edge from `s` to `e`, read at its middle.
-    let over = |cells: &crate::ChartArmCells, (s, e): (T, T)| {
-        let poisoned = crate::ChartArmRefusal::Poisoned;
-        let m = geom::mid_param(s, e);
-        let far = geom::carrier_speed::length_hi(carrier, s, m)
-            .max(geom::carrier_speed::length_hi(carrier, m, e));
-        let mid = carrier.eval(m);
-        let [x, y, z] = [mid.x, mid.y, mid.z].map(bracket);
-        let [(x0, x1), (y0, y1), (z0, z1)] =
-            [x.ok_or(poisoned)?, y.ok_or(poisoned)?, z.ok_or(poisoned)?];
-        let centre = |lo: f64, hi: f64| geom_core::bracket_mid((lo, hi));
-        // Each width is at least twice the centre's farthest offset from
-        // its ends (a point's centre is the point), so their sum, rounded
-        // up, bounds the box's half-diagonal.
-        let width =
-            |lo: f64, hi: f64| Interval::from_bounds(hi, hi) - Interval::from_bounds(lo, lo);
-        let far_hi = bracket(far).ok_or(poisoned)?.1;
-        let far_hi = Interval::from_bounds(far_hi, far_hi);
-        let slack = certified_hi(far_hi + width(x0, x1) + width(y0, y1) + width(z0, z1));
-        if !slack.is_finite() {
-            return Err(poisoned);
-        }
-        let p = geom_core::Point3::new(centre(x0, x1), centre(y0, y1), centre(z0, z1));
-        cells.arm_within(p, slack, reach)
-    };
-    // The span cells over the whole edge first; where one of them bounds
-    // no curvature (a collapsed side's, or a cell too coarse to bound a
-    // twisted wall's), the cells cut finer; and where a cell bounding none
-    // still lies within the whole edge's slack, the edge cut into
-    // `ARM_PIECES` pieces, each read at its own middle with its own
-    // slack, the least of their arms bounding the edge's.
-    let arm = over(&cells, (a, b))
-        .or_else(|_| {
-            let finer = cells.refined()?;
-            over(&finer, (a, b)).or_else(|_| {
-                let n = T::integer(ARM_PIECES);
-                let at = |k: u32| a + (b - a) * (T::integer(k) / n);
-                (0..ARM_PIECES)
-                    .map(|k| over(&finer, (at(k), at(k + 1))))
-                    .try_fold(f64::INFINITY, |least, arm| arm.map(|arm| least.min(arm)))
-            })
-        })
-        .ok()?;
+    let m = geom::mid_param(a, b);
+    let far = geom::carrier_speed::length_hi(carrier, a, m)
+        .max(geom::carrier_speed::length_hi(carrier, m, b));
+    let mid = carrier.eval(m);
+    let [x, y, z] = [mid.x, mid.y, mid.z].map(bracket);
+    let boxes = [x?, y?, z?];
+    // A box holds its middle no farther from its centre than the sum of
+    // its widths, whatever way the centre rounds inside it.
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let far_hi = bracket(far)?.1;
+    let slack = certified_hi(boxes.iter().fold(point(far_hi), |sum, &(lo, hi)| {
+        sum + (point(hi) - point(lo))
+    }));
+    let [x, y, z] = boxes.map(geom_core::bracket_mid::<f64>);
+    let arm = cells.arm_within(Point3::new(x, y, z), slack, reach).ok()?;
     // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm_over:
     //   the lane's f64 arm entering T
     Some(Lever::curvature_radius(T::from_computed(arm)))
-}
-
-/// **A chart that lies in a plane by its net**: its control points take
-/// at most three values, so each of its points, an affine combination of
-/// them (its weights positive), lies in their plane, and its normal is one
-/// vector wherever it has one, as a plane's is. A wall collapsed at one
-/// side between two straight sections is one: a triangle, whose chart's
-/// collapsed side no cell of the chart bounds a curvature at.
-fn flat_net<T: Real>(net: &NurbsSurface<T>) -> bool {
-    let same = |a: &Point3<T>, b: &Point3<T>| {
-        a.x.same_value(b.x) && a.y.same_value(b.y) && a.z.same_value(b.z)
-    };
-    let mut seen: Vec<&Point3<T>> = Vec::with_capacity(3);
-    for p in net.control() {
-        if !seen.iter().any(|q| same(p, q)) {
-            if seen.len() == 3 {
-                return false;
-            }
-            seen.push(p);
-        }
-    }
-    true
 }
 
 /// **A circle's curvature arm**: its radius, the arm of a turn of its
@@ -348,5 +279,143 @@ mod tests {
                 "at t = {t}: the edge's arm {over} is longer than the chart's {at}"
             );
         }
+    }
+    use geom_core::{Bounds, Interval, Real};
+
+    /// A wall over `[0, 1]²`, one Bézier span each way, `control` its net
+    /// by `u` then `v`, `nv` rows of it, each coordinate `at` it.
+    fn wall<T: geom_core::Decide>(
+        nv: usize,
+        control: &[[f64; 3]],
+        at: impl Fn(f64) -> T,
+    ) -> geom::NurbsSurface<T> {
+        let bezier = |n: usize| {
+            let ends = |x: f64| core::iter::repeat_n(x, n);
+            let kv =
+                geom_core::spline::KnotVector::clamped(ends(0.0).chain(ends(1.0)).collect(), n - 1)
+                    .unwrap();
+            geom_core::spline::Knots::from(kv).fixture_at(T::from_f64)
+        };
+        let points: Vec<_> = control
+            .iter()
+            .map(|q| Point3::new(at(q[0]), at(q[1]), at(q[2])))
+            .collect();
+        let weights = vec![T::one(); points.len()];
+        geom::NurbsSurface::new(bezier(control.len() / nv), bezier(nv), points, weights).unwrap()
+    }
+
+    /// The arm over the segment from `a` to `b` within a metre's reach,
+    /// as the certified lane reads it at `T`.
+    fn over<T: geom_core::Certifies + geom_core::CertifiedBounds + geom_core::Decide>(
+        chart: &geom::NurbsSurface<T>,
+        a: [f64; 3],
+        b: [f64; 3],
+    ) -> Option<Lever<T>> {
+        use crate::NurbsLaneOf;
+        let whole = Vec3::new(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        let along = whole.normalize();
+        let edge = Curve3::line(
+            Point3::new(T::from_f64(a[0]), T::from_f64(a[1]), T::from_f64(a[2])),
+            geom::stated_direction(along).fixture_at(T::from_f64),
+        );
+        super::chart_arm_over(
+            crate::NurbsLane::certified().arm_reader(),
+            chart,
+            &edge,
+            (T::zero(), T::from_f64(whole.norm())),
+            Lever::curvature_radius(T::one()),
+        )
+    }
+
+    /// **A flat wall collapsed to a point bends nowhere, that point
+    /// included**: the triangle from the origin, along its side through the
+    /// collapsed corner, reads the whole reach, where its cell bounds no
+    /// curvature (the normal vanishes there). The same net bowed off its
+    /// plane reads no arm. Red where a cell is not asked whether its net
+    /// lies flat.
+    #[test]
+    fn a_flat_wall_collapsed_at_the_edge_reads_the_whole_reach() {
+        let o = [0.0; 3];
+        let flat = wall::<f64>(2, &[o, o, [1.0, 0.0, 0.0], [0.7, 0.9, 0.3]], |x| x);
+        let arm = over(&flat, o, [1.0, 0.0, 0.0]).expect("a flat wall bounds its arm");
+        assert_eq!(arm.length(), 1.0, "the reach");
+        let bowed = wall::<f64>(
+            3,
+            &[o, o, o, [1.0, 0.0, 0.0], [1.0, 0.6, 0.4], [0.7, 0.9, 0.0]],
+            |x| x,
+        );
+        assert!(over(&bowed, o, [1.0, 0.0, 0.0]).is_none(), "a cone's apex");
+    }
+
+    /// **A wall collapsed at its far side reads an arm along its near
+    /// one.** The wall runs from a point to an arc four metres off, one
+    /// span cell, whose bound holds the collapsed side's vanishing normal:
+    /// cut finer, the pieces beside the arc bound their bend. The arm is
+    /// no longer than the arc's own radius of curvature toward its chord.
+    /// Red where a cell with no bound is not cut.
+    #[test]
+    fn a_wall_collapsed_far_from_the_edge_reads_an_arm_there() {
+        let o = [0.0; 3];
+        let fan = wall::<f64>(
+            3,
+            &[o, o, o, [4.0, -0.5, 0.0], [4.0, 0.0, 0.5], [4.0, 0.5, 0.0]],
+            |x| x,
+        );
+        let arm = over(&fan, [4.0, -0.5, 0.0], [4.0, 0.5, 0.0])
+            .expect("the pieces beside the arc bound their bend")
+            .length();
+        // The arc `(4, s − ½, s(1 − s))` bends at `2` at its crown.
+        assert!(arm > 0.01 && arm <= 0.5, "{arm}");
+    }
+
+    /// **At an enclosure the arm bounds every member's from below.** A bent
+    /// sheet a tenth of a metre wide climbs away from an edge half a metre
+    /// under its low corner, its control points boxes of half-width `h`:
+    /// the bend is tighter than the edge is far, so an arm is the distance
+    /// to it. At each `h` the arm is read, and is no longer than the arm
+    /// of the member moved bodily down to the bottom of its boxes. Red
+    /// where wide boxes are not read, and where a cell is counted at its
+    /// distance from the chart of their centres.
+    #[test]
+    fn an_enclosures_arm_bounds_every_members() {
+        let net: Vec<[f64; 3]> = (0..9)
+            .map(|k| {
+                let (i, j) = (f64::from(k / 3), f64::from(k % 3));
+                let bump = if k == 4 { 0.03 } else { 0.0 };
+                [0.05 * i + bump, 0.05 * j + bump, 0.05 * (i + j)]
+            })
+            .collect();
+        for h in [1e-9, 1e-3, 1e-2] {
+            let boxes = wall::<Interval>(3, &net, |x| Interval::from_bounds(x - h, x + h));
+            let (a, b) = ([-0.005, 0.0, -0.5], [0.005, 0.0, -0.5]);
+            let arm = over(&boxes, a, b)
+                .unwrap_or_else(|| panic!("h = {h}: a boxed sheet bounds its arm"))
+                .length()
+                .lo();
+            let lowest: Vec<_> = net.iter().map(|&[x, y, z]| [x, y, z - h]).collect();
+            let member = wall::<f64>(3, &lowest, |x| x);
+            let own = over(&member, a, b).expect("the member's arm").length();
+            assert!(
+                own < 0.5,
+                "h = {h}: the member's arm is its distance: {own}"
+            );
+            assert!(arm <= own, "h = {h}: {arm} over the member's {own}");
+        }
+    }
+
+    /// **Equal wide boxes are not one point**: the flat collapsed wall held
+    /// in boxes a millionth wide, its corner's boxes equal, reads no arm at
+    /// the corner, since a member's own points need not coincide; held in
+    /// points it reads the reach at `Interval` too. Red where a net is told
+    /// flat by its boxes, equal or centred.
+    #[test]
+    fn equal_wide_boxes_are_not_read_as_a_flat_wall() {
+        let o = [0.0; 3];
+        let net = [o, o, [1.0, 0.0, 0.0], [0.7, 0.9, 0.3]];
+        let point = wall::<Interval>(2, &net, Interval::from_f64);
+        let read = over(&point, o, [1.0, 0.0, 0.0]).expect("points held at Interval");
+        assert!(read.length().lo() >= 1.0, "the reach: {:?}", read.length());
+        let boxed = wall::<Interval>(2, &net, |x| Interval::from_bounds(x - 1e-6, x + 1e-6));
+        assert!(over(&boxed, o, [1.0, 0.0, 0.0]).is_none());
     }
 }

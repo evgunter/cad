@@ -881,9 +881,12 @@ pub struct ChartArmCells {
     /// How far a point of any chart the cells enclose lies from `net`'s
     /// at the same parameters: `0` where they enclose `net` alone.
     spread: f64,
-    /// The control points' boxes the cells enclose, where they enclose
-    /// more than `net` ([`Self::spans_enclosing`]).
-    boxes: Option<std::rc::Rc<Vec<[Interval; 3]>>>,
+    /// Whether the cells enclose more charts than `net`
+    /// ([`Self::spans_enclosing`]), so `net` is one of them alone.
+    enclosing: bool,
+    /// Whether each cell is a whole span cell of `net`, which a reading
+    /// may cut finer ([`Self::finer`]).
+    spans: bool,
 }
 
 impl core::fmt::Debug for ChartArmCells {
@@ -927,7 +930,11 @@ impl ChartArmCells {
     /// chart.
     pub fn spans(net: &geom::surfaces::NurbsSurface<f64>) -> Result<Self, ChartArmRefusal> {
         let cells = chart_arm_cells(net).ok_or(ChartArmRefusal::PatchBound)?;
-        Ok(Self::on(net, cells))
+        Ok(Self {
+            // A rational chart's cells are cut already.
+            spans: net.constant_weight().is_some(),
+            ..Self::on(net, cells)
+        })
     }
 
     /// **[`Self::spans`] for every chart an enclosure holds**: `net` read
@@ -971,46 +978,25 @@ impl ChartArmCells {
             return Err(ChartArmRefusal::Poisoned);
         }
         let control: Vec<[Interval; 3]> = net.control().iter().map(|p| [p.x, p.y, p.z]).collect();
-        let cells = crate::patch_bound::integral_cells_enclosing(&mid, &control, 1)
+        let cells = crate::patch_bound::integral_cells_enclosing(&mid, &control)
             .map_err(|_| ChartArmRefusal::PatchBound)?
             .ok_or(ChartArmRefusal::Poisoned)?;
-        // Each width is at least twice its centre's farthest offset, so the
-        // sum bounds a box's half-diagonal with room for its own rounding.
+        // A box holds no point farther from its centre than the sum of its
+        // widths, whatever way the centre rounds inside it.
+        let point = |x: f64| Interval::from_bounds(x, x);
         let spread = boxes
             .iter()
-            .map(|b| b.iter().map(|&(lo, hi)| hi - lo).sum::<f64>())
+            .map(|b| {
+                certified_hi(
+                    b.iter()
+                        .fold(point(0.0), |sum, &(lo, hi)| sum + (point(hi) - point(lo))),
+                )
+            })
             .fold(0.0, f64::max);
         Ok(Self {
             spread,
-            boxes: Some(std::rc::Rc::new(control)),
+            enclosing: true,
             ..Self::on(&mid, std::rc::Rc::new(cells))
-        })
-    }
-
-    /// **The same charts' cells cut finer**: [`Self::of`]'s, each span
-    /// of an integral chart cut into
-    /// [`crate::patch_bound::RATIONAL_CERT_SPLITS`] pieces, so a span
-    /// whose curvature its whole cell does not bound (one holding a
-    /// collapsed side) bounds it on the pieces clear of that side. A
-    /// rational chart's cells are already cut so.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::of`].
-    pub fn refined(&self) -> Result<Self, ChartArmRefusal> {
-        let Some(boxes) = &self.boxes else {
-            return Self::of(&self.net);
-        };
-        let cells = crate::patch_bound::integral_cells_enclosing(
-            &self.net,
-            boxes,
-            crate::patch_bound::RATIONAL_CERT_SPLITS,
-        )
-        .map_err(|_| ChartArmRefusal::PatchBound)?
-        .ok_or(ChartArmRefusal::Poisoned)?;
-        Ok(Self {
-            cells: std::rc::Rc::new(cells),
-            ..self.clone()
         })
     }
 
@@ -1021,7 +1007,8 @@ impl ChartArmCells {
             net: net.clone(),
             cells,
             spread: 0.0,
-            boxes: None,
+            enclosing: false,
+            spans: false,
         }
     }
 
@@ -1056,9 +1043,12 @@ impl ChartArmCells {
             return Err(ChartArmRefusal::Poisoned);
         }
         let (net, crease_u, crease_v) = (&self.net, &self.crease_u, &self.crease_v);
+        let distance =
+            |cell: &PatchCell| (cell_distance(net, cell, p) - slack - self.spread).max(0.0);
+        let mut finer = None;
         let mut near = Vec::new();
         for cell in self.cells.iter() {
-            let d = (cell_distance(net, cell, p) - slack - self.spread).max(0.0);
+            let d = distance(cell);
             if d > reach {
                 continue;
             }
@@ -1066,19 +1056,35 @@ impl ChartArmCells {
             if on(crease_u, cell.u) || on(crease_v, cell.v) {
                 return Err(ChartArmRefusal::CreaseWithinReach);
             }
+            if let Some(kappa) = cell_bend(cell) {
+                near.push((d, kappa));
+                continue;
+            }
             // A cell bounding no curvature is asked whether its net lies
             // flat, which reads it exactly, so only where it is needed.
-            let kappa = cell_curvature(cell).map_or_else(
-                || {
-                    if self.boxes.is_none() && flat_cell(net, cell) {
-                        0.0
-                    } else {
-                        f64::INFINITY
-                    }
-                },
-                |(lo, hi)| (-lo).max(hi),
-            );
-            near.push((d, kappa));
+            if !self.enclosing && flat_cell(net, cell) {
+                near.push((d, 0.0));
+                continue;
+            }
+            // Clear of the points read, it stops the arm at its distance;
+            // at them it leaves none, so there it is cut finer, and a piece
+            // that still bounds none at them ends the reading.
+            if d > 0.0 || !self.spans {
+                near.push((d, f64::INFINITY));
+                continue;
+            }
+            let pieces = finer
+                .get_or_insert_with(|| FinerCells::of(net))
+                .pieces(net, cell)
+                .ok_or(ChartArmRefusal::Unbounded)?;
+            for piece in pieces.iter() {
+                let (d, kappa) = (distance(piece), cell_bend(piece));
+                match kappa {
+                    None if d <= 0.0 => return Err(ChartArmRefusal::Unbounded),
+                    _ if d > reach => {}
+                    kappa => near.push((d, kappa.unwrap_or(f64::INFINITY))),
+                }
+            }
         }
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         let (mut kappa, mut arm) = (0.0_f64, reach);
@@ -1099,6 +1105,45 @@ impl ChartArmCells {
         } else {
             Err(ChartArmRefusal::Unbounded)
         }
+    }
+}
+
+/// A cell's largest principal curvature in magnitude, bounded from above
+/// ([`cell_curvature`]), `None` where it is not.
+fn cell_bend(cell: &PatchCell) -> Option<f64> {
+    cell_curvature(cell).map(|(lo, hi)| (-lo).max(hi))
+}
+
+/// **An integral chart's span cells cut into [`CellResolution::Eighths`]**
+/// ([`span_cell_cells`]'s memo, which the turn bound reads too), so a span
+/// cell whose curvature its whole does not bound (one holding a collapsed
+/// side, or too coarse for a twisted wall) bounds it on the pieces clear
+/// of what stops it.
+struct FinerCells {
+    chart: Vec<u64>,
+    cells: Vec<crate::patch_bound::SpanCell>,
+}
+
+impl FinerCells {
+    fn of(net: &geom::surfaces::NurbsSurface<f64>) -> Self {
+        Self {
+            chart: chart_key(net),
+            cells: crate::patch_bound::quotient_span_cells(net).unwrap_or_default(),
+        }
+    }
+
+    /// The pieces of the span cell `cell` is, `None` where the patch bound
+    /// refuses them.
+    fn pieces(
+        &self,
+        net: &geom::surfaces::NurbsSurface<f64>,
+        cell: &PatchCell,
+    ) -> Option<std::rc::Rc<Vec<PatchCell>>> {
+        let &(at, ..) = self
+            .cells
+            .iter()
+            .find(|&&(_, u, v)| u == cell.u && v == cell.v)?;
+        span_cell_cells(net, &self.chart, CellResolution::Eighths, at)
     }
 }
 

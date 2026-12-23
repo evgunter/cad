@@ -867,8 +867,7 @@ fn centre(vectors: &[[Interval; 3]]) -> [Interval; 3] {
 /// enclosure**: `n` a member whose knots and constant weight the others
 /// share, and `control` each control point's box, in `n`'s order. The
 /// spatial nets are the boxes themselves, so every cell encloses each
-/// member's partials on it, each span cut into `splits` equal pieces
-/// first (one, uncut). `None` where `n` is rational, whose quotient nets
+/// member's partials on it. `None` where `n` is rational, whose quotient nets
 /// no box of its points alone encloses.
 ///
 /// # Errors
@@ -877,19 +876,12 @@ fn centre(vectors: &[[Interval; 3]]) -> [Interval; 3] {
 pub(crate) fn integral_cells_enclosing(
     n: &NurbsSurface<f64>,
     control: &[[Interval; 3]],
-    splits: usize,
 ) -> Result<Option<Vec<PatchCell>>, PatchBoundError> {
     gate(n, false)?;
     if n.constant_weight().is_none() {
         return Ok(None);
     }
-    let nets = nets_at(n, |k| control[k]);
-    if splits > 1 {
-        integral_cells_on(&refine_split(&nets, splits)?)
-    } else {
-        integral_cells_on(&nets)
-    }
-    .map(Some)
+    integral_cells_on(&nets_at(n, |k| control[k])).map(Some)
 }
 
 /// The INTEGRAL arm (one constant weight,
