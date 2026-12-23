@@ -6618,7 +6618,7 @@ mod properties_pane_tests {
             let room = pane.width();
             let doc = driven.app.session.committed_doc();
             let reading = Some((doc, driven.app.session.notation()));
-            let theme = driven.app.theme.clone();
+            let theme = driven.app.theme;
             let reads = crate::pane::create::PlacementReads {
                 placement: placement(),
                 doc,
