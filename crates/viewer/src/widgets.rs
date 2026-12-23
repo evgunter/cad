@@ -2009,8 +2009,10 @@ pub(crate) fn value_field_ops<Op>(
         Some((text, props::FieldEdit::Number(written))) => {
             ops.push(
                 match props::SlotValue::of(dimension, over.canonical_of(written)) {
-                    Ok(value) => (doors.number)(value),
-                    Err(_) => (doors.text)(text.trim().to_owned()),
+                    Ok(value) if props::number_fault(dimension, &text).is_none() => {
+                        (doors.number)(value)
+                    }
+                    Ok(_) | Err(_) => (doors.text)(text.trim().to_owned()),
                 },
             );
         }

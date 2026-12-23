@@ -2302,18 +2302,30 @@ impl DocSession {
         let Some(eval) = self.current().and(self.evaluation()) else {
             return combine::PairReads::Waits(Waits::Run);
         };
-        self.pairs
-            .get_or(self.moment(), &pair, || {
-                combine::PairRead::of(doc, eval, &pair, self.tol)
-            })
+        self.pair_read(eval, &pair)
             .map_or(combine::PairReads::Unasked, combine::PairReads::Read)
     }
 
+    /// What the measures of `pair` read in `eval`, the run landed: asked
+    /// once per moment and pair and kept (`DocSession::pairs`), whoever
+    /// asks.
+    fn pair_read(
+        &self,
+        eval: &Evaluation<f64>,
+        pair: &combine::FacePair,
+    ) -> Option<combine::PairRead> {
+        self.pairs.get_or(self.moment(), pair, || {
+            combine::PairRead::of(self.committed_doc(), eval, pair, self.tol)
+        })
+    }
+
     /// **What a requirement or a measure is told where its negative gap is
-    /// read** ([`combine::THROUGH_A_WALL`]): `node` a gap's measure, or a
-    /// broken requirement of one, over the two sides of a wall. `None` for
-    /// any other node, and while the run landed is of an earlier document.
-    pub fn through_a_wall(&self, node: RecipeNodeId) -> Option<&'static str> {
+    /// read** ([`combine::LOOK_AWAY`]): `node` a gap's measure, or a
+    /// broken requirement of one, over two faces that look away from each
+    /// other. The tool's own answer over the same two faces
+    /// ([`Self::pair_reads`]). `None` for any other node, and while the
+    /// run landed is of an earlier document.
+    pub fn gap_note(&self, node: RecipeNodeId) -> Option<&'static str> {
         let doc = self.committed_doc();
         let eval = self.current().and(self.evaluation())?;
         let measure = match doc.node(node)? {
@@ -2336,16 +2348,8 @@ impl DocSession {
         else {
             return None;
         };
-        let face = |var: VarId| {
-            let select = doc.selection(var)?;
-            let body = doc.selected_body(select);
-            let [name] = &select.names[..] else {
-                return None;
-            };
-            (!body.is_indexed()).then(|| (body.read, name.clone()))
-        };
-        let pair = [face(*outer)?, face(*inner)?];
-        combine::through_a_wall(eval, &pair, self.tol).then_some(combine::THROUGH_A_WALL)
+        let pair = read_faces(doc, eval, measure, [*outer, *inner])?;
+        combine::PairReads::Read(self.pair_read(eval, &pair)?).note(combine::AssertionMeasure::Gap)
     }
 
     /// The generation of the result currently on screen — what a
@@ -9189,6 +9193,35 @@ pub(crate) fn read_selection(
     }
 }
 
+/// **The pair of faces that `reader` measures**, `seats` its two
+/// references ([`combine::face_pair`]): each as the pick that would write
+/// it ([`read_selection`]), or, on a body no pick draws alone, by the
+/// read it is written in. `None` where a seat is no one face of one body.
+pub(crate) fn read_faces(
+    doc: &Doc<ProfileProgram>,
+    eval: &Evaluation<f64>,
+    reader: RecipeNodeId,
+    seats: [VarId; 2],
+) -> Option<combine::FacePair> {
+    use combine::FaceOn;
+    let [a, b] = seats.map(|var| {
+        let (on, names) = match read_selection(doc, Some(eval), reader, var) {
+            Some((body, names)) => (FaceOn::Drawn(body), names),
+            None => {
+                let select = doc.selection(var)?;
+                let read = doc.selected_body(select);
+                if read.is_indexed() {
+                    return None;
+                }
+                (FaceOn::Read(read.read), select.names.clone())
+            }
+        };
+        let [name] = <[StableName; 1]>::try_from(names).ok()?;
+        Some((on, name))
+    });
+    combine::face_pair(doc, [a?, b?])
+}
+
 /// Whether `var` is a family: read whole, it is every member.
 fn is_a_family(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
     (doc.var_reach(var).chain()).is_some_and(|chain| !chain.is_empty())
@@ -9570,6 +9603,87 @@ mod tests {
         assert!(outcome.committed.is_empty(), "nothing is committed");
         assert_eq!(session.history().len(), before, "nothing is recorded");
         assert!(session.committed_doc().is_empty(), "neither square landed");
+    }
+
+    /// **What a gap says of its two faces is asked once, by whoever asks
+    /// first**: a requirement written off the tool's two faces, on a body
+    /// of its own and on a pattern's copy, reads the pair the tool holds,
+    /// and beside its number the answer is the one kept for the tool.
+    ///
+    /// Red where Properties derives another pair, or asks the kernel
+    /// itself.
+    #[test]
+    fn a_gaps_note_is_the_answer_kept_for_the_tools_pair() {
+        use super::{FaceSelection, PatternDirection, PatternRuleSpec, SessionOp};
+        use crate::combine::{AssertionMeasure, AssertionTool, LOOK_AWAY};
+        use pncad::select::{EntityKind, NamePat, Selector, select};
+        let tol = Tol::witness();
+        for copied in [false, true] {
+            let (doc, [block, _], [left, _]) = crate::test_support::two_blocks_apart(tol);
+            let mut session = DocSession::inline(doc, tol);
+            session.pump();
+            let node = if copied {
+                let outcome = session.perform(SessionOp::AddPattern {
+                    input: block.into(),
+                    count: 3,
+                    rule: PatternRuleSpec::Linear {
+                        direction: PatternDirection::Axis(pncad::document::TargetAxis::Y),
+                        spacing: crate::test_support::len(0.05),
+                    },
+                });
+                assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+                session.pump();
+                outcome.made.expect("the pattern")
+            } else {
+                left
+            };
+            let doc = session.committed_doc();
+            let read = doc.read_of_body(node, 0).expect("a body");
+            let eval = session.evaluation().expect("landed");
+            let faces = select(
+                eval,
+                read,
+                &Selector::of(NamePat::of_kind(EntityKind::Face)),
+            );
+            let holding = |a: usize, b: usize| {
+                let mut tool = AssertionTool::new();
+                for i in [a, b] {
+                    let name = faces[i].clone();
+                    tool.seat_face(
+                        doc,
+                        FaceSelection {
+                            name,
+                            node,
+                            body: 0,
+                        },
+                    );
+                }
+                tool
+            };
+            let noted = |tool: &AssertionTool| {
+                session
+                    .pair_reads(tool)
+                    .note(AssertionMeasure::Gap)
+                    .is_some()
+            };
+            let tool = (0..faces.len())
+                .flat_map(|a| (0..faces.len()).map(move |b| (a, b)))
+                .map(|(a, b)| holding(a, b))
+                .find(noted)
+                .expect("two faces that look away from each other");
+            let claim = AssertionMeasure::Gap.claim(
+                pncad::document::AssertionRelation::AtLeast,
+                crate::test_support::len(0.0),
+            );
+            let made = session.perform(tool.op(claim).expect("held")).made;
+            session.pump();
+            let pair = tool.faces(session.committed_doc()).expect("two faces");
+            let kept = || session.pairs.at(session.moment(), &pair);
+            assert_eq!(kept(), None, "the premise: the run landed anew");
+            let note = session.gap_note(made.expect("made"));
+            assert_eq!(note, Some(LOOK_AWAY), "copied: {copied}");
+            assert!(kept().is_some(), "copied: {copied}: another pair is kept");
+        }
     }
 
     /// **A pattern member's trace window is its own body's reach**

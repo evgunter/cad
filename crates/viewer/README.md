@@ -146,7 +146,9 @@ its state on the row (`= t`, `5..20 mm`).
   If the document comes to accept it, the line under the field says that
   it is not entered yet, and Enter enters it.
 - **A count is a whole number.** One typed with a fraction is refused, and
-  never cut to the whole number under it. `2.0` is `2`.
+  never cut to the whole number under it. `2.0` is `2`. *Not yet* in a
+  form's own count, as which copy of a pattern to read
+  ([its row](../../work/ux/a-count-in-a-form-cuts-its-fraction.md)).
 - **A value that nobody wrote** (a result, a measurement, the camera) is
   shown in your own units: metres and `pi rad` until you pick others.
   Pick them in the **written in** row at the top of the profile editor.
@@ -1052,10 +1054,12 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   A gap or a distance is offered on two faces as the measure itself would
   answer (`DocSession::pair_reads`): greyed in its own words where it
   would refuse them, and waited for, not greyed, while the picture is
-  behind on a pick. A gap that is negative because it runs through a wall
-  says that a distance reads the wall, in the tool and beside the number.
+  behind on a pick. A gap that is negative because the two faces look
+  away from each other says so, and that a distance says how far apart
+  they are, in the tool and beside the number.
 - **Each choice in a tool says on hover what a person would use it for**,
-  in one sentence.
+  in one sentence. *Not yet* in the profile editor's arc menus
+  ([their row](../../work/ux/the-profile-editors-arc-menus-say-nothing-of-their-choices.md)).
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.

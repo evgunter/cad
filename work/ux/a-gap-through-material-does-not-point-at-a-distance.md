@@ -30,5 +30,6 @@ assertion`. Properties then says `-2 mm >= 0 mm`, and nothing more.
 ## What is owed
 
 Beside the negative reading, or in the tool once it can read the measure:
-that the faces are measured through material, and that a distance asks for
-a wall's thickness.
+why it is negative, which is that the two faces look away from each other
+whatever lies between them, and that a distance says how far apart they
+are.

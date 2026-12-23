@@ -3696,11 +3696,15 @@ impl crate::spoken::Say for NodeErrorKind {
                 a,
                 b,
                 predicate: _,
-            } => write!(
-                f,
-                "`{verb}` of {a} against {b} needs them parallel, and they are not. {}",
-                crate::sentence::Recourse("take the tilt out, or measure two that are parallel")
-            ),
+            } => {
+                let [needs, these, pick] = measure::needs_parallel(a, b);
+                write!(
+                    f,
+                    "{} {verb} needs {needs}, {these}. {}",
+                    crate::sentence::article(verb),
+                    crate::sentence::Recourse(pick)
+                )
+            }
             Self::MeasureNonFinite { source } => say!(
                 f,
                 "the measured expression did not evaluate to a finite value: ",

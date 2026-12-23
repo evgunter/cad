@@ -2587,24 +2587,23 @@ impl AssertionTool {
             .collect()
     }
 
-    /// **The two faces the seats hold**, each in the read of `doc` that
-    /// its body is; `None` unless both hold one and the two are in one
-    /// space, which a measure's two references are.
+    /// **The two faces the seats hold**, as one pair ([`face_pair`]);
+    /// `None` unless both hold one.
     pub(crate) fn faces(&self, doc: &Doc<ProfileProgram>) -> Option<FacePair> {
         let face = |pick: &Option<AssertedPick>| match pick.as_ref()? {
             AssertedPick::Face(held) => {
                 let face = held.face();
-                Some((doc.read_of_body(face.node, face.body)?, face.name.clone()))
+                let body = crate::nodes::DrawnBody::new(face.node, face.body);
+                Some((FaceOn::Drawn(body), face.name.clone()))
             }
             // Off a finding, which reads faces and no pose of one.
             AssertedPick::Minted(reference) if reference.pose().is_none() => {
-                Some((reference.read(), reference.name()?.clone()))
+                Some((FaceOn::Read(reference.read()), reference.name()?.clone()))
             }
             AssertedPick::Minted(_) | AssertedPick::Body(..) => None,
         };
         let [a, b] = &self.picks;
-        let (a, b) = (face(a)?, face(b)?);
-        (doc.space_of(a.0)? == doc.space_of(b.0)?).then_some([a, b])
+        face_pair(doc, [face(a)?, face(b)?])
     }
 
     /// **Why `measure` is not taken over the seats as picked**, `reads`
@@ -2687,9 +2686,40 @@ impl AssertionTool {
     }
 }
 
-/// **Two faces a measure between two seats would read**, each a read and
-/// the face's name in it ([`AssertionTool::faces`]).
+/// **Two faces a measure reads**, each the read that holds its body and
+/// the face's name in that read's table: a member of a family is the
+/// family's read and the family's name for the face ([`face_pair`]).
 pub type FacePair = [(VarId, pncad::prelude::StableName); 2];
+
+/// **What a face is on**, before it is one of a [`FacePair`].
+pub(crate) enum FaceOn {
+    /// A drawn body, as a pick names it: its place among a family's
+    /// members too.
+    Drawn(crate::nodes::DrawnBody),
+    /// The one body a variable holds.
+    Read(VarId),
+}
+
+/// **The pair two faces are**, the one spelling of it: a tool asks of the
+/// faces it holds ([`AssertionTool::faces`]) and a committed measure of
+/// the faces it reads ([`crate::session::read_faces`]), and the same two
+/// faces are the same pair. `None` where a drawn body has no read, and
+/// where the two are in two spaces, which a measure's two references are
+/// not.
+pub(crate) fn face_pair(
+    doc: &Doc<ProfileProgram>,
+    faces: [(FaceOn, pncad::prelude::StableName); 2],
+) -> Option<FacePair> {
+    let [a, b] = faces.map(|(on, name)| {
+        let read = match on {
+            FaceOn::Drawn(body) => doc.read_of_body(body.node(), body.body())?,
+            FaceOn::Read(var) => var,
+        };
+        Some((read, name))
+    });
+    let (a, b) = (a?, b?);
+    (doc.space_of(a.0)? == doc.space_of(b.0)?).then_some([a, b])
+}
 
 /// **What the two measures of a pair of faces read**, asked of the
 /// kernel's own door ([`pncad::select::entity_measure`]): the answer the
@@ -2700,8 +2730,8 @@ pub struct PairRead {
     gap: Result<f64, String>,
     /// The distance.
     distance: Result<f64, String>,
-    /// Whether the two are the sides of a wall ([`through_a_wall`]).
-    wall: bool,
+    /// Whether the two look away from each other ([`look_away`]).
+    away: bool,
 }
 
 impl PairRead {
@@ -2723,7 +2753,7 @@ impl PairRead {
         Some(Self {
             gap: read(pncad::document::PairMeasure::Gap)?,
             distance: read(pncad::document::PairMeasure::Distance)?,
-            wall: through_a_wall(eval, pair, tol),
+            away: look_away(eval, pair, tol),
         })
     }
 
@@ -2740,7 +2770,10 @@ impl PairRead {
 }
 
 /// `measure` over `a` then `b` in `eval`: its number or the refusal its
-/// node would fail with, `None` where a name does not read.
+/// node would fail with, `None` where a name does not read. No person
+/// meets that `None`: a pick is of a face the landed run drew, and a face
+/// that a later run lost leaves its seat as that run lands
+/// ([`AssertionTool::reconcile_faces`]).
 fn pair_measured(
     eval: &Evaluation<f64>,
     measure: pncad::document::PairMeasure,
@@ -2751,16 +2784,17 @@ fn pair_measured(
     pncad::select::entity_measure(eval, measure, [at((a.0, &a.1)), at((b.0, &b.1))], tol).ok()
 }
 
-/// **Whether `pair` is the two sides of a wall**: two faces of one body
-/// that look away from each other, whose distance is the gap between
-/// them, unsigned. Two faces that look away from each other read the same
-/// negative gap from either side, and two that look the same way read it
-/// with its sign turned
-/// ([`pncad::document::MeasurePrimitive::Gap`]). Two bodies that overlap
-/// also read a negative gap, and there it is the overlap, and no wall's.
-/// The faces of a round wall read the distance between their axes, which
-/// is no thickness.
-pub(crate) fn through_a_wall(eval: &Evaluation<f64>, pair: &FacePair, tol: Tol) -> bool {
+/// **Whether `pair` is two faces of one body that look away from each
+/// other**, as the two outer sides of a block do, with a distance that is
+/// their gap unsigned. Such a pair reads the same negative gap from
+/// either side, and two that look the same way read it with its sign
+/// turned ([`pncad::document::MeasurePrimitive::Gap`]). Nothing is asked
+/// of what lies between them, material or air.
+///
+/// Two bodies that overlap also read a negative gap, and there the
+/// number is the overlap. Two round faces read the distance between their
+/// axes, which is not how far apart the faces are.
+pub(crate) fn look_away(eval: &Evaluation<f64>, pair: &FacePair, tol: Tol) -> bool {
     use pncad::document::PairMeasure as P;
     let [a, b] = pair;
     let member = |(read, name): &(VarId, pncad::prelude::StableName)| {
@@ -2780,11 +2814,11 @@ pub(crate) fn through_a_wall(eval: &Evaluation<f64>, pair: &FacePair, tol: Tol) 
     gap < -tol.eps() && back < -tol.eps() && (distance + gap).abs() <= tol.eps()
 }
 
-/// **What a negative gap over a wall is, and what asks for the wall's
-/// thickness**: said where the measure is chosen and where the number is
-/// read ([`through_a_wall`]).
-pub const THROUGH_A_WALL: &str = "This gap is negative because it is measured through material. \
-     A distance asks for a wall's thickness.";
+/// **Why a gap over two faces that look away from each other is negative,
+/// and which measure to use instead**: said where the measure is chosen
+/// and where the number is read ([`look_away`]).
+pub const LOOK_AWAY: &str = "This gap is negative because the two faces look away from each other. \
+     A distance says how far apart they are.";
 
 /// **What a pair of faces' measures read, as the picture knows it**
 /// ([`crate::session::DocSession::pair_reads`]).
@@ -2802,13 +2836,12 @@ pub enum PairReads {
 }
 
 impl PairReads {
-    /// **What a person choosing `gap` over a wall is told**
-    /// ([`THROUGH_A_WALL`]); `None` for any other choice or pair.
+    /// **What a person choosing `gap` over two faces that look away from
+    /// each other is told** ([`LOOK_AWAY`]); `None` for any other choice
+    /// or pair.
     pub fn note(&self, measure: AssertionMeasure) -> Option<&'static str> {
         match self {
-            Self::Read(read) if read.wall && measure == AssertionMeasure::Gap => {
-                Some(THROUGH_A_WALL)
-            }
+            Self::Read(read) if read.away && measure == AssertionMeasure::Gap => Some(LOOK_AWAY),
             Self::Read(_) | Self::Waits(_) | Self::Unasked => None,
         }
     }
@@ -3994,20 +4027,20 @@ pub fn loft_op(
 }
 
 #[cfg(test)]
-mod wall_tests {
+mod look_away_tests {
     #![allow(clippy::expect_used)]
 
-    use super::through_a_wall;
+    use super::look_away;
     use crate::test_support::{inserted, inserted_and_evaluated, len_mm, tube_section};
     use pncad::document::{AuthoredNode, LoopProgram, Node, ProfileProgram};
     use pncad::prelude::{EntityKind, StableName};
     use pncad::select::{NamePat, Selector, select};
 
-    /// The pairs of faces of `section` extruded that are the sides of a
-    /// wall, each pair once.
-    fn walls(section: AuthoredNode) -> Vec<[StableName; 2]> {
+    /// The pairs of faces of `section` extruded that look away from each
+    /// other, each pair once.
+    fn away(section: AuthoredNode) -> Vec<[StableName; 2]> {
         let tol = pncad::tolerance::witness();
-        let doc = pncad::document::Doc::empty_derived("walls", tol);
+        let doc = pncad::document::Doc::empty_derived("away", tol);
         let (doc, profile) = inserted(&doc, section, tol);
         let extrude = Node::Extrude {
             profile: profile.into(),
@@ -4020,24 +4053,26 @@ mod wall_tests {
             body,
             &Selector::of(NamePat::of_kind(EntityKind::Face)),
         );
-        let mut walls = Vec::new();
+        let mut away = Vec::new();
         for (i, a) in faces.iter().enumerate() {
             for b in &faces[i + 1..] {
                 let pair = [(read, a.clone()), (read, b.clone())];
-                if through_a_wall(&eval, &pair, tol) {
-                    walls.push([a.clone(), b.clone()]);
+                if look_away(&eval, &pair, tol) {
+                    away.push([a.clone(), b.clone()]);
                 }
             }
         }
-        walls
+        away
     }
 
-    /// **A stepped block has five walls**, and the step is none: its two
-    /// caps, and in each direction of the section the outer face against
-    /// each of the two that look away from it. The two sides of a step
-    /// look the same way, so the gap between them is no thickness.
+    /// **Five pairs of a stepped block's faces look away from each other**:
+    /// its two caps, and in each direction of the section the outer face
+    /// and each of the two across from it. The two sides of a step look
+    /// the same way.
+    ///
+    /// Red at 7 where the two sides of a step are taken for such a pair.
     #[test]
-    fn a_step_is_no_wall() {
+    fn the_two_sides_of_a_step_do_not_look_away() {
         let corners = [
             (0.0, 0.0),
             (0.02, 0.0),
@@ -4051,15 +4086,15 @@ mod wall_tests {
             ids: Vec::new(),
             on: None,
         });
-        let walls = walls(stepped);
-        assert_eq!(walls.len(), 5, "{walls:?}");
+        let away = away(stepped);
+        assert_eq!(away.len(), 5, "{away:?}");
     }
 
-    /// **A tube's round wall is not pointed at a distance**, which reads
-    /// between its two axes: only its caps are.
+    /// **A tube's two round faces are not pointed at a distance**, which
+    /// reads between their axes: only its caps are.
     #[test]
-    fn a_round_wall_is_not_pointed_at_a_distance() {
-        let walls = walls(tube_section([0.0, 0.0]));
-        assert_eq!(walls.len(), 1, "{walls:?}");
+    fn two_round_faces_are_not_pointed_at_a_distance() {
+        let away = away(tube_section([0.0, 0.0]));
+        assert_eq!(away.len(), 1, "{away:?}");
     }
 }

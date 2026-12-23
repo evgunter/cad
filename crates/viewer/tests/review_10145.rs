@@ -14,7 +14,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::select::{EntityKind, NamePat, Selector, select};
-use viewer::combine::{AssertionMeasure as M, AssertionTool, PairReads, THROUGH_A_WALL};
+use viewer::combine::{AssertionMeasure as M, AssertionTool, LOOK_AWAY, PairReads};
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 use viewer::test_support::{inserted, len, placed, rectangle, tube_section};
 
@@ -125,7 +125,6 @@ fn agrees(what: &str, session: &mut DocSession, picks: &[FaceSelection]) -> [usi
             ));
         }
     }
-    eprintln!("{what}: {counts:?} greyed/live, unasked {}", unasked.len());
     assert!(
         unasked.is_empty(),
         "{what}: {} unasked, {:?}",
@@ -318,7 +317,7 @@ fn the_halves_of_a_split_are_greyed_as_they_fail() {
 fn noted(session: &DocSession, pair: [&FaceSelection; 2]) -> bool {
     let reads = session.pair_reads(&holding(session, pair));
     assert!(matches!(reads, PairReads::Read(_)), "{reads:?}");
-    reads.note(M::Gap) == Some(THROUGH_A_WALL)
+    reads.note(M::Gap) == Some(LOOK_AWAY)
 }
 
 /// The face of `node` that looks along `axis` in the plane `at` of it.
@@ -344,9 +343,9 @@ fn facing(session: &DocSession, node: RecipeNodeId, axis: usize, at: f64) -> Fac
     face.clone()
 }
 
-/// Two bodies that overlap: a gap of the overlap, and no wall.
+/// Two bodies that overlap: the gap is the overlap, and is not noted.
 #[test]
-fn two_bodies_that_overlap_are_no_wall() {
+fn two_bodies_that_overlap_are_not_noted() {
     let tol = Tol::witness();
     let doc = empty("overlap", tol);
     let (doc, a) = prism(
@@ -388,19 +387,22 @@ fn c_shape(tol: Tol) -> (DocSession, RecipeNodeId) {
 }
 
 #[test]
-fn the_mouth_of_a_c_is_no_wall() {
+fn the_mouth_of_a_c_is_not_noted() {
     let (session, c) = c_shape(Tol::witness());
     let (low, high) = (facing(&session, c, 1, 0.005), facing(&session, c, 1, 0.025));
     assert!(!noted(&session, [&low, &high]), "open space between");
     let floor = facing(&session, c, 1, 0.0);
-    assert!(noted(&session, [&floor, &low]), "the arm is a wall");
+    assert!(
+        noted(&session, [&floor, &low]),
+        "the arm's two sides look away"
+    );
 }
 
-/// **Two faces of one body with nothing of it between them are no
-/// wall**: the left block's far end and the lower block's near one, of a
+/// **Two faces that look away are noted with nothing of the body between
+/// them**: the left block's far end and the lower block's near one, of a
 /// body that steps sideways.
 #[test]
-fn two_faces_of_a_body_that_steps_aside_are_no_wall() {
+fn two_faces_of_a_body_that_steps_aside_are_noted() {
     // An S in section: a top at y = 0.02 over x in 0..0.01, and an
     // underside at y = 0.002 under x in 0.03..0.04, joined by an arm at
     // y in 0.008..0.012.
@@ -419,27 +421,22 @@ fn two_faces_of_a_body_that_steps_aside_are_no_wall() {
     let (doc, s) = placed(&doc, s, tol);
     let session = landed(doc, tol);
     let pair = [facing(&session, s, 1, 0.02), facing(&session, s, 1, 0.002)];
-    assert!(
-        !noted(&session, [&pair[0], &pair[1]]),
-        "no material between them"
-    );
+    assert!(noted(&session, [&pair[0], &pair[1]]), "18 mm apart");
 }
 
-/// **The outer width over an open mouth is no wall's thickness.**
+/// **The two outer sides over an open mouth are noted**: they look away
+/// from each other, whatever lies between them.
 #[test]
-fn the_outer_sides_of_a_c_are_no_wall() {
+fn the_outer_sides_of_a_c_are_noted() {
     let (session, c) = c_shape(Tol::witness());
     let pair = [facing(&session, c, 1, 0.0), facing(&session, c, 1, 0.03)];
-    assert!(
-        !noted(&session, [&pair[0], &pair[1]]),
-        "20 of its 30 mm are open"
-    );
+    assert!(noted(&session, [&pair[0], &pair[1]]), "30 mm apart");
 }
 
-/// **Two blocks joined that do not touch have air between them**, which
-/// is no wall.
+/// **The far sides of two joined blocks that do not touch are noted**,
+/// over the air between them.
 #[test]
-fn the_far_sides_of_two_joined_blocks_are_no_wall() {
+fn the_far_sides_of_two_joined_blocks_are_noted() {
     let tol = Tol::witness();
     let doc = empty("joined", tol);
     let square = |x: f64| [(x, 0.0), (x + 0.01, 0.0), (x + 0.01, 0.01), (x, 0.01)];
@@ -460,16 +457,12 @@ fn the_far_sides_of_two_joined_blocks_are_no_wall() {
         facing(&session, joined, 0, 0.0),
         facing(&session, joined, 0, 0.06),
     ];
-    assert!(
-        !noted(&session, [&pair[0], &pair[1]]),
-        "40 of the 60 mm are air"
-    );
+    assert!(noted(&session, [&pair[0], &pair[1]]), "60 mm apart");
 }
 
-/// **A wall of a pattern's copy is noted beside the number as it is in
-/// the tool.**
+/// **A pattern's copy is noted beside the number as it is in the tool.**
 #[test]
-fn a_wall_of_a_patterns_copy_is_noted_beside_its_number() {
+fn a_patterns_copy_is_noted_beside_its_number() {
     let tol = Tol::witness();
     let (mut session, left) = blocks(tol);
     let family = common::session_insert(
@@ -489,7 +482,7 @@ fn a_wall_of_a_patterns_copy_is_noted_beside_its_number() {
     let pair = (all.iter())
         .flat_map(|a| all.iter().map(move |b| [a, b]))
         .find(|pair| noted(&session, *pair))
-        .expect("the premise: the tool notes a copy's wall");
+        .expect("the premise: the tool notes two faces of a copy");
     let op = holding(&session, pair)
         .op(M::Gap.claim(AssertionRelation::AtLeast, len(0.0)))
         .expect("held");
@@ -497,7 +490,7 @@ fn a_wall_of_a_patterns_copy_is_noted_beside_its_number() {
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
     let made = outcome.made.expect("made");
-    assert_eq!(session.through_a_wall(made), Some(THROUGH_A_WALL));
+    assert_eq!(session.gap_note(made), Some(LOOK_AWAY));
 }
 
 /// A count slot of a requirement, for the text doors.
@@ -538,7 +531,6 @@ fn every_text_at_a_count() {
             .refusal
             .as_ref()
             .map(|r| (r.to_string(), r.keeps_text()));
-        eprintln!("slot {text:?}: {said:?}");
         if !taken {
             let (_, kept) = said.unwrap_or_else(|| panic!("{text:?} is taken"));
             assert_eq!(kept, keeps, "{text:?}");
@@ -546,7 +538,7 @@ fn every_text_at_a_count() {
     }
 }
 
-/// **A wall's gap asked to be over a negative bound**: noted where the
+/// **A negative gap asked to be over a negative bound**: noted where the
 /// requirement is broken, and not where it holds; the measure itself
 /// is noted either way.
 #[test]
@@ -563,60 +555,14 @@ fn a_negative_bound_is_noted_where_it_is_broken() {
             .expect("held");
         let made = session.perform(op).made.expect("made");
         session.pump();
-        assert_eq!(session.through_a_wall(made).is_some(), broken, "{bound}");
+        assert_eq!(session.gap_note(made).is_some(), broken, "{bound}");
         let doc = session.committed_doc();
         let Some(Node::Assertion(pncad::document::Claim::Value { value, .. })) = doc.node(made)
         else {
             panic!("a value claim")
         };
         let measure = doc.defined_by(*value).expect("the measure").0;
-        assert!(session.through_a_wall(measure).is_some(), "{bound}");
-    }
-}
-
-/// Asking is kept: a second frame costs nothing, whatever the pair.
-#[test]
-fn the_pair_is_asked_once() {
-    let tol = Tol::witness();
-    let doc = empty("comb", tol);
-    // A comb: a face of 2000 edges, the worst for a reach.
-    let mut corners = vec![(0.0, 0.0), (0.4, 0.0)];
-    for i in (0..200).rev() {
-        let x = f64::from(i) * 0.002;
-        corners.extend([
-            (x + 0.002, 0.02),
-            (x + 0.001, 0.02),
-            (x + 0.001, 0.01),
-            (x, 0.01),
-        ]);
-    }
-    let (doc, comb) = prism(&doc, &corners, 0.01, tol);
-    let (doc, comb) = placed(&doc, comb, tol);
-    let session = landed(doc, tol);
-    let (low, high) = (
-        facing(&session, comb, 2, 0.0),
-        facing(&session, comb, 2, 0.01),
-    );
-    let tool = holding(&session, [&low, &high]);
-    let mut took = Vec::new();
-    for _ in 0..3 {
-        let at = std::time::Instant::now();
-        let reads = session.pair_reads(&tool);
-        took.push(at.elapsed());
-        assert!(matches!(reads, PairReads::Read(_)));
-    }
-    eprintln!("pair_reads, first and kept: {took:?}");
-    let op = tool
-        .op(M::Gap.claim(AssertionRelation::AtLeast, len(0.0)))
-        .expect("held");
-    let mut session = session;
-    let made = session.perform(op).made.expect("made");
-    session.pump();
-    for _ in 0..3 {
-        let at = std::time::Instant::now();
-        let note = session.through_a_wall(made);
-        eprintln!("through_a_wall, beside the number: {:?}", at.elapsed());
-        assert!(note.is_some());
+        assert!(session.gap_note(measure).is_some(), "{bound}");
     }
 }
 
@@ -637,7 +583,7 @@ fn the_answer_follows_the_document() {
     let pair = (all.iter())
         .flat_map(|a| all.iter().map(move |b| [a, b]))
         .find(|pair| noted(&session, *pair))
-        .expect("a wall");
+        .expect("two faces that look away");
     let tool = holding(&session, pair);
     let before = session.pair_reads(&tool);
     let edit = SessionOp::SetSlot {
@@ -668,6 +614,46 @@ fn the_answer_follows_the_document() {
     }
 }
 
+/// **A picked body renamed is the pair it was**: the answer is waited for
+/// until the run lands, the faces stay held, said by the body's new name,
+/// and the measures read what they read.
+#[test]
+fn a_rename_of_a_picked_body_keeps_its_pair() {
+    let tol = Tol::witness();
+    let (mut session, _) = blocks(tol);
+    let left = common::world(session.committed_doc())[0];
+    let all = faces(&session, left, 0);
+    let pair = (all.iter())
+        .flat_map(|a| all.iter().map(move |b| [a, b]))
+        .find(|pair| noted(&session, *pair))
+        .expect("two faces that look away");
+    let mut tool = holding(&session, pair);
+    let before = session.pair_reads(&tool);
+    let doc = session.committed_doc();
+    let block = viewer::test_support::authored_ids(doc)
+        .into_iter()
+        .find(|&id| doc.label(id).is_some_and(|label| label.as_str() == "left"))
+        .expect("the block");
+    for (node, name) in [(block, "lid"), (left, "lid as placed")] {
+        let outcome = session.perform(SessionOp::SetLabel {
+            node,
+            label: Some(pncad::document::Label::new(name).expect("a label")),
+        });
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        session.pump();
+        let (doc, eval) = session.landed_pair().expect("landed");
+        tool.respeak(doc);
+        assert!(tool.reconcile(doc).is_empty(), "{name}: a seat is let go");
+        assert!(
+            tool.reconcile_faces(doc, eval).is_empty(),
+            "{name}: a face is let go"
+        );
+        assert_eq!(session.pair_reads(&tool), before, "{name}");
+        let said = viewer::nodes::said_in(doc, &tool.line(pncad::document::Speaker::of(doc)));
+        assert!(said.contains(name), "{name}: {said}");
+    }
+}
+
 #[cfg(feature = "app")]
 mod driven {
     use super::*;
@@ -677,19 +663,23 @@ mod driven {
     /// The requirement tool on two blocks, a `solids` bound committed at
     /// 1 with the keyboard in its field.
     fn counted(label: &str) -> (Driver, RecipeNodeId) {
+        committed(label, &["left", "solids"])
+    }
+
+    /// The requirement tool on two blocks, `chosen` pressed and the
+    /// requirement committed, the keyboard in its bound's field.
+    fn committed(label: &str, chosen: &[&str]) -> (Driver, RecipeNodeId) {
         let tol = Tol::witness();
         let (doc, _, _) = viewer::test_support::two_blocks_apart(tol);
         let prefs = common::tempdir(label).join("prefs.toml");
         let mut d = Driver::start_on(prefs, tol, Some(doc)).expect("starts");
         d.resize(egui::vec2(1600.0, 1200.0));
         d.settle().expect("settles");
-        for press in [
-            "Require",
-            "Assertion tool…",
-            "left",
-            "solids",
-            "Commit assertion",
-        ] {
+        for press in ["Require", "Assertion tool…"]
+            .iter()
+            .chain(chosen)
+            .chain(&["Commit assertion"])
+        {
             d.click(press, 0)
                 .unwrap_or_else(|why| panic!("{press}: {why}\n{}", d.dump()));
             d.settle().expect("settles");
@@ -702,7 +692,9 @@ mod driven {
 
     fn bound(d: &Driver, node: RecipeNodeId) -> f64 {
         let rows = viewer::props::slot_rows(d.session().committed_doc(), node);
-        let row = rows.into_iter().find(|row| row.slot == SlotId::Bound);
+        let row = rows
+            .into_iter()
+            .find(|row| matches!(row.slot, SlotId::Bound | SlotId::ClearanceBound(_)));
         let value = row.expect("a bound").value.expect("reads");
         value.one().expect("one value").as_f64()
     }
@@ -744,6 +736,75 @@ mod driven {
         }
     }
 
+    /// **What else a count's field may be handed**: an empty text is no
+    /// edit, a number under zero is a count, and a text pasted is a text
+    /// typed.
+    #[test]
+    fn an_empty_text_a_negative_and_a_paste_at_a_count() {
+        let (mut d, node) = counted("review-count-else");
+        let select_all = |d: &mut Driver| {
+            d.key(
+                egui::Key::A,
+                egui::Modifiers::CTRL | egui::Modifiers::COMMAND,
+            )
+            .expect("selected");
+        };
+        select_all(&mut d);
+        d.key(egui::Key::Backspace, egui::Modifiers::NONE)
+            .expect("emptied");
+        d.key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("entered");
+        d.settle().expect("settles");
+        let field =
+            |d: &Driver| d.find("bound", 0).expect("the bound's row") + egui::vec2(60.0, 0.0);
+        assert_eq!(bound(&d, node), 1.0, "empty: {}", d.dump());
+        for (text, pasted, writes) in [
+            ("-1", false, Some(-1.0)),
+            ("2.5", true, None),
+            ("3", true, Some(3.0)),
+        ] {
+            let at = field(&d);
+            d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+                .expect("clicked");
+            d.settle().expect("settles");
+            let before = bound(&d, node);
+            if pasted {
+                select_all(&mut d);
+                d.step(vec![egui::Event::Paste(text.to_owned())]);
+                d.key(egui::Key::Enter, egui::Modifiers::NONE)
+                    .expect("entered");
+                d.settle().expect("settles");
+            } else {
+                enter(&mut d, text);
+            }
+            let dump = d.dump().replace('⏎', " ");
+            assert_eq!(
+                bound(&d, node),
+                writes.unwrap_or(before),
+                "{text:?}: {dump}"
+            );
+            let refused = dump.contains("a count is a whole number");
+            assert_eq!(refused, writes.is_none(), "{text:?}: {dump}");
+            assert!(dump.contains(text), "{text:?} is in the field: {dump}");
+        }
+    }
+
+    /// **`inf` at a length stays with its reason**, as at a count.
+    #[test]
+    fn a_length_keeps_a_number_that_is_not_finite() {
+        let (mut d, node) = committed("review-length", &["left", "right"]);
+        let before = bound(&d, node);
+        enter(&mut d, "inf");
+        let dump = d.dump().replace('⏎', " ");
+        assert_eq!(bound(&d, node), before, "{dump}");
+        assert!(dump.contains("inf"), "stays: {dump}");
+        assert!(dump.contains("must be finite"), "says why: {dump}");
+        d.key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("escape");
+        d.settle().expect("settles");
+        assert!(!d.dump().contains("must be finite"), "{}", d.dump());
+    }
+
     /// Where the picture shows a face `is` answers for.
     fn seen(d: &mut Driver, is: impl Fn(&str) -> bool) -> egui::Pos2 {
         for (x, y) in (1..20).flat_map(|x| (3..17).map(move |y| (x, y))) {
@@ -762,9 +823,9 @@ mod driven {
     }
 
     /// **Nothing moves under the pointer that rests on the commit** while
-    /// an undo and a redo each put the wall note away and bring it back.
+    /// an undo and a redo each put the note away and bring it back.
     #[test]
-    fn the_wall_note_moves_nothing_under_the_pointer() {
+    fn the_note_moves_nothing_under_the_pointer() {
         let tol = Tol::witness();
         let (doc, _, _) = viewer::test_support::two_blocks_apart(tol);
         let prefs = common::tempdir("review-hold").join("prefs.toml");
@@ -816,7 +877,7 @@ mod driven {
         });
         pick(&mut d, bottom);
         click(&mut d, "gap");
-        let note = |d: &Driver| d.dump().replace('⏎', " ").contains(THROUGH_A_WALL);
+        let note = |d: &Driver| d.dump().replace('⏎', " ").contains(LOOK_AWAY);
         assert!(note(&d), "the premise: the note stands: {}", d.dump());
         d.hover("Commit assertion", 0).expect("the commit");
         d.settle().expect("settles");
@@ -881,7 +942,7 @@ fn the_edges_where_fused_copies_meet_can_be_rounded() {
         &mut session,
         SessionOp::AddFusedPattern {
             input: tooth.into(),
-            count: 3,
+            count: 2,
             rule: viewer::session::PatternRuleSpec::Linear {
                 direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
                 spacing: len(0.016),

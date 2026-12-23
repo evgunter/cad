@@ -1,6 +1,7 @@
 //! **A measure of two faces is offered as it would be answered**: a pair
-//! it refuses is greyed in its own words, and a gap read through a wall
-//! says which measure reads the wall. **A count is typed whole**, and
+//! it refuses is greyed in its own words, and a gap over two
+//! faces that look away from each other says which measure says how far
+//! apart they are. **A count is typed whole**, and
 //! **each choice of a tool says what it is for**.
 
 // Panicking is a test's failure mechanism (workspace lint note).
@@ -21,9 +22,9 @@ mod driven {
     use viewer::app::drive::{DriveError, Driver};
     use viewer::session::Selection;
 
-    const PARALLEL: &str = "needs them parallel, and they are not";
-    const WALL: &str = "This gap is negative because it is measured through material. \
-                        A distance asks for a wall's thickness.";
+    const PARALLEL: &str = "needs two parallel faces, and these are not";
+    const AWAY: &str = "This gap is negative because the two faces look away from each other. \
+                        A distance says how far apart they are.";
     const WHOLE: &str = "a count is a whole number";
 
     fn click(d: &mut Driver, label: &str) {
@@ -138,8 +139,8 @@ mod driven {
         assert!(!said(&d, PARALLEL), "{}", d.dump());
     }
 
-    /// **Two parallel faces with nothing between them say nothing of a
-    /// wall**, and both measures of them are live.
+    /// **Two parallel faces that look the same way are offered both
+    /// measures**, and neither is noted.
     #[test]
     fn parallel_faces_of_two_blocks_are_offered_both_and_no_note() {
         let (mut d, [left, right]) = blocks("measure-faces-level");
@@ -152,11 +153,11 @@ mod driven {
             let says = hovered(&mut d, measure);
             assert!(!says.contains(PARALLEL), "{measure}: {says}");
             click(&mut d, measure);
-            assert!(!said(&d, WALL), "{measure}: {}", d.dump());
+            assert!(!said(&d, AWAY), "{measure}: {}", d.dump());
         }
     }
 
-    /// **A gap through material points at a distance**: in the tool while
+    /// **A gap over a block's top and bottom points at a distance**: in the tool while
     /// it is chosen, and beside the negative reading in Properties. A
     /// distance over the same pair says nothing of it.
     ///
@@ -164,7 +165,7 @@ mod driven {
     #[test]
     fn a_gap_through_a_block_points_at_a_distance() {
         for (measure, noted) in [("gap", true), ("distance", false)] {
-            let (mut d, [left, _]) = blocks("measure-faces-wall");
+            let (mut d, [left, _]) = blocks("measure-faces-away");
             let top = cap(&mut d, left, "End");
             assertion_tool(&mut d);
             pick(&mut d, top);
@@ -182,9 +183,9 @@ mod driven {
             let bottom = cap(&mut d, left, "Start");
             pick(&mut d, bottom);
             click(&mut d, measure);
-            assert_eq!(said(&d, WALL), noted, "{measure}: {}", d.dump());
+            assert_eq!(said(&d, AWAY), noted, "{measure}: {}", d.dump());
             click(&mut d, "Commit assertion");
-            assert_eq!(said(&d, WALL), noted, "{measure}: {}", d.dump());
+            assert_eq!(said(&d, AWAY), noted, "{measure}: {}", d.dump());
             assert_eq!(
                 said(&d, "measured -0.01 m"),
                 noted,
@@ -274,8 +275,8 @@ mod driven {
         assert!(!said(&d, WHOLE), "{}", d.dump());
     }
 
-    /// **Each choice of the boolean, the pattern and the blend says what
-    /// a person would use it for**, on its hover.
+    /// **Each choice of the boolean, the pattern, the blend, a mate and a
+    /// trace says what a person would use it for**, on its hover.
     #[test]
     fn each_choice_of_a_tool_says_what_it_is_for() {
         let rows = [
@@ -316,5 +317,60 @@ mod driven {
                 assert!(says.contains(meaning), "{tool} {label}: {says}");
             }
         }
+        let says = |d: &mut Driver, rows: &[(&str, &str)]| {
+            for (label, meaning) in rows {
+                let says = hovered(d, label);
+                assert!(says.contains(meaning), "{label}: {says}");
+            }
+        };
+
+        let (mut d, _) = blocks("measure-faces-mate");
+        click(&mut d, "the copy of left");
+        click(&mut d, "Assemble");
+        click(&mut d, "Place…");
+        click(&mut d, "add a mate");
+        for (kind, rows) in [
+            (
+                "plane",
+                [("opposed", "for parts that touch"), ("flush", "level")],
+            ),
+            (
+                "axis",
+                [("same", "the same way"), ("opposed", "opposite ways")],
+            ),
+            (
+                "frame",
+                [
+                    ("same", "the same way up"),
+                    ("turned over", "Turns the copy upside down"),
+                ],
+            ),
+        ] {
+            click(&mut d, kind);
+            says(&mut d, &rows);
+        }
+
+        let (mut d, [left, _]) = blocks("measure-faces-trace");
+        let seen = faces(&mut d, left, |found| found.len() == 2);
+        let [(_, one), (_, other), ..] = seen[..] else {
+            panic!("the premise: two faces of a block are seen: {seen:?}")
+        };
+        click(&mut d, "Add");
+        click(&mut d, "New profile on a face…");
+        pick(&mut d, one);
+        // The latch of the face traced, under the face drawn on's.
+        d.click("use the picked face", 1)
+            .expect("the trace's latch");
+        d.settle().expect("settles");
+        pick(&mut d, other);
+        says(
+            &mut d,
+            &[
+                ("leaves", "comes out of the material"),
+                ("enters", "goes into the material"),
+                ("with", "material on the left"),
+                ("against", "material on the right"),
+            ],
+        );
     }
 }
