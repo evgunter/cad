@@ -5,7 +5,7 @@ title: A node past a wall's side takes about 3 s to refuse beside a cylinder sin
 status: open
 opened: 2026-12-23
 priority: P2
-cost: S
+cost: M
 ---
 
 Measured by PR 10021's reviewer (2026-12-23), over 392 poses of a spline
