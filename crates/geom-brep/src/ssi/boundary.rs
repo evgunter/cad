@@ -63,7 +63,7 @@ use super::march::MarchTol;
 use super::residual::ImplicitForm;
 use super::section::{
     BandVerdict, BoundarySection, SIDE_SIGN_HALVINGS, SectionRoot, band_verdict, implicit_roots,
-    implicit_section, magnitude, one_signed, settle_implicit_root, sign,
+    implicit_section, magnitude, one_signed, place_implicit_root, settle_implicit_root, sign,
 };
 use super::{ChartAxis, SsiError, TraceDecision};
 
@@ -457,8 +457,15 @@ impl Partner for &ImplicitForm {
                 what: super::exhaust::SIDE_ENCLOSURE_REFUSED,
             });
         }
-        let (u, v) = uv(t);
-        Ok((self.residual(wall.eval(u, v)).abs() <= tol).then_some((t, [u, v])))
+        let settled = |t: f64| {
+            let (u, v) = uv(t);
+            (self.residual(wall.eval(u, v)).abs() <= tol).then_some((t, [u, v]))
+        };
+        // A residual within `tol` places the root to `tol` over the sine the
+        // side crosses the partner at, which at a shallow angle is past ε:
+        // the root itself is what an arc's end is read against.
+        let root = place_implicit_root((wall, curve), self, bracket, &uv, t);
+        Ok(settled(root).or_else(|| settled(t)))
     }
 
     fn uv(state: &[f64; 2]) -> (f64, f64) {
@@ -1655,6 +1662,46 @@ mod tests {
     fn since(before: (usize, usize)) -> (usize, usize) {
         let now = partial_reads();
         (now.0 - before.0, now.1 - before.1)
+    }
+
+    /// **A side's crossing is settled where the surfaces meet, and not
+    /// where the residual is small**: on the nearly osculating pair the
+    /// side `u = 0` crosses the sphere at a sine near 2.4e-3, so a point
+    /// whose residual is within the settling tolerance, a hundredth of ε,
+    /// may stand 4 ε along the side from the crossing. Settled from the
+    /// bracket `[0.1, 0.25]` it is within 1e-14 m of it at every
+    /// tolerance. Red against the first point within tolerance taken.
+    #[test]
+    fn a_shallow_crossing_is_settled_where_the_surfaces_meet() {
+        use crate::ssi::enclose::ChartPhi;
+        use geom_core::Bounds as _;
+        let (wall, ball) = crate::ssi::enclose::tests::nearly_osculating();
+        let form = ImplicitForm::of(&ball).expect("a sphere has a form");
+        let boxes = NurbsBoxes::new(&wall);
+        let side = super::SIDES[0];
+        let curve = super::side_row(&wall, side).expect("the side's row");
+        let uv = |t: f64| (0.0, t);
+        // How far along the side `t` stands from the crossing, in metres.
+        let off = |t: f64| {
+            let w = UvWindow::new(0.0, 0.0, t, t).expect("a point");
+            let f = ChartPhi(&form).at_point(&boxes, w).expect("a value");
+            let d = wall.ders(0.0, t).dv;
+            let g = form.gradient(form.framed_point(wall.eval(0.0, t)));
+            let slope = Vec3::new(g.x.lo(), g.y.lo(), g.z.lo()).dot(d) / d.norm();
+            (f.lo().abs().max(f.hi().abs()) / slope).abs()
+        };
+        let bracket = (0.1, 0.25);
+        let mut coarse = 0;
+        for tol in [1e-6, 1e-7, 1e-8, 1e-9, 1e-10, 1e-11, 1e-12] {
+            let first = super::settle_implicit_root(&curve, &form, bracket, tol).expect("settles");
+            coarse += u32::from(off(first) > 100.0 * tol);
+            let (t, _) = (&form)
+                .settle((&wall, &curve), bracket, uv, tol)
+                .expect("the side is read")
+                .expect("the crossing settles");
+            assert!(off(t) <= 1e-14, "at {tol:e} it stands {:e} m off", off(t));
+        }
+        assert!(coarse > 0, "FIXTURE: a first point stands past ε");
     }
 
     /// **A plane's partial reads one derivative box per reading** (the

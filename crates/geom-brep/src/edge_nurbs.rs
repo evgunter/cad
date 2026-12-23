@@ -218,7 +218,7 @@ pub enum PlaneNurbsRefusal {
     /// else: the declared carrier may join two arcs of the intersection,
     /// or overrun its arc's end.
     TubeNotOneArc {
-        /// How many rungs were graphs but not proved one arc.
+        /// [`crate::ssi::SsiError::TubeNotOneArc`]'s count.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -826,7 +826,8 @@ impl core::fmt::Display for PlaneNurbsRefusal {
             ),
             Self::TubeNotOneArc { rungs, cause } => write!(
                 f,
-                "the tube was not proved to hold one arc spanning the carrier at {rungs} rungs; \
+                "the tube was not proved to hold one arc spanning the carrier at {rungs} rungs \
+                 read whole; \
                  at the narrowest, {cause}"
             ),
             Self::ReportedTransversalityPoisoned(cause) => write!(
@@ -3117,7 +3118,7 @@ pub enum AnalyticRung3Refusal {
     /// The tube was a graph at some rung, but at none was its chain
     /// proved to hold one arc spanning the carrier and nothing else.
     TubeNotOneArc {
-        /// How many rungs were graphs but not proved one arc.
+        /// [`crate::ssi::SsiError::TubeNotOneArc`]'s count.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -3386,7 +3387,8 @@ impl core::fmt::Display for AnalyticRung3Refusal {
             ),
             Self::TubeNotOneArc { rungs, cause } => write!(
                 f,
-                "the tube was not proved to hold one arc spanning the carrier at {rungs} rungs; \
+                "the tube was not proved to hold one arc spanning the carrier at {rungs} rungs \
+                 read whole; \
                  at the narrowest, {cause}"
             ),
             Self::Unsupported { what } => {

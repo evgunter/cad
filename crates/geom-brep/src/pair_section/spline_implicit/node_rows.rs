@@ -1154,29 +1154,26 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
 }
 
 /// **A nearly osculating node is listed, carried to and certified at
-/// rest, or refuses typed where the band or the arithmetic ends**: the
+/// rest, or escalates where the band ends**: the
 /// unit sphere about `(0, 0, 1)` resting on `z = 0.505x² + 0.495y²` over
 /// `[−0.1, 0.1]²`, whose curvatures at the node are within 1% of the
 /// sphere's, so along its arcs the surfaces cross at a sine of about a
 /// hundredth of the distance from the node in metres.
 ///
-/// - Down to ε 1e-11 the node is listed at the origin with its four arcs,
+/// - Below ε 1e-6 the node is listed at the origin with its four arcs,
 ///   each carried to it, and each arc's whole chord certifies at rest.
 /// - At ε 1e-6 the arcs' transversality over the last window before the
 ///   node's box is in the band, and the pair escalates on it.
-/// - Below 1e-11 it is read (at 5e-12) or refuses at one place (at 7e-12,
-///   4e-12 and 1e-12): limb 3 proves an arc's boxes and links
-///   and does not place its end on the wall's side within ε. `φ`'s
-///   certified width at a point there, about 1e-15, over its slope of
-///   about 2e-3 per metre across the arc, is half of ε at 1e-12, and the
-///   reading needs a certified sign on either side of the end within ε,
-///   so which of them reads turns on where the arc's end rounds
-///   (`work/sectarms/a-side-end-the-arithmetic-cannot-place-within-eps-refuses-after-every-rung.md`).
+/// - An arc's end on the wall's side is placed at every ε down to 1e-12,
+///   where `φ` changes by about 2e-15 over ε, less than its interval
+///   arithmetic rounds by.
 ///
 /// Red at the default ε against limb 3's transverse slope read at first
 /// order alone (every window of the tube straddles, at every rung, and
 /// the pair refuses `Pinched`), and against the accounting's cells read
-/// on the wall's box alone (it runs out of cells).
+/// on the wall's box alone (it runs out of cells). Red at 1e-12 against
+/// `φ` at a point read in intervals alone, and at 3e-12 against a side's
+/// crossing left where its residual first settles.
 #[test]
 fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
     let wall = separable(
@@ -1196,13 +1193,6 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
             matches!(&read, Err(SectionError::Escalated(e))
                 if e.predicate == Some("ssi_tube_transversality")),
             "at {eps:e} the arcs cross within the band: {read:?}"
-        );
-        return;
-    }
-    if let (true, Err(SectionError::Unaccounted { cause })) = (eps < 1e-11, &read) {
-        assert!(
-            cause.contains("comes within the tolerance of the carrier's"),
-            "at {eps:e} what is not read is an arc's end: {cause}"
         );
         return;
     }
@@ -1244,11 +1234,9 @@ type Posed<'a> = &'a dyn Fn(f64) -> Surface<f64>;
 #[test]
 fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
     let eps = Tol::witness().eps();
-    if !(1e-9..=1e-8).contains(&eps) {
-        // Coarser, the sphere's loops close within the band; finer, some
-        // arc's end on the wall's side is not placed, as
-        // [`a_nearly_osculating_node_is_carried_to_and_certified_at_rest`]
-        // pins, whatever the frame.
+    if !(1e-10..=1e-8).contains(&eps) {
+        // Coarser, the sphere's loops close within the band; finer, the
+        // node's own box is not certified (`spline_node_box`).
         return;
     }
     let frame = |origin, axis: Vec3<f64>, u: Vec3<f64>, (about, by): (Vec3<f64>, f64)| {
@@ -1313,9 +1301,8 @@ fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
 /// world's axes: every turned pair then names no ray.
 #[test]
 fn a_node_pair_carries_however_it_is_turned() {
-    if !(1e-9..1e-7).contains(&Tol::witness().eps()) {
-        // Finer, some arc's end on the wall's side is not placed, turned
-        // or not.
+    if !(1e-10..1e-7).contains(&Tol::witness().eps()) {
+        // Finer, a node's own box is not certified (`spline_node_box`).
         return;
     }
     let one = geom::Radius::fixture(1.0, Tol::witness());
@@ -1394,10 +1381,11 @@ fn a_node_pair_carries_however_it_is_turned() {
 }
 
 /// **A node nearer a side than its box reaches refuses once, on the arc
-/// it cannot certify**: the nearly osculating pair on a wall cut a
+/// it cannot certify, and is read at an ε whose box clears the side**: the nearly osculating pair on a wall cut a
 /// millimetre from the node, over `x` in `[−0.001, 0.199]`. Two arcs run
 /// from the node to that side, and the other two close into one loop,
-/// five hundred samples long, from the node back to it. The loop's end
+/// five hundred samples long, from the node back to it. From 3e-7 down to
+/// 3e-10 the loop's end
 /// spans at the node are wider than any box about it inside the wall, so
 /// no node claims them, and the window at each end straddles at every
 /// rung of every grade. The closed-loop search asks that certificate once
@@ -1406,17 +1394,18 @@ fn a_node_pair_carries_however_it_is_turned() {
 ///
 /// Where it refuses goes with ε: from 3e-7 up at a crossing of the side,
 /// two of which are within the band of each other; from 2e-7 down to 5e-8
-/// the loop's transverse margin is in band; from 1e-8 down to 1e-9 it
-/// straddles at the node; and from 3e-10 down the tube is a graph, and the
-/// loop's start is not placed within ε. Between two of these the row asks
-/// a typed refusal alone.
+/// the loop's transverse margin is in band; and from 1e-8 down to 3e-10 it
+/// straddles at the node. From 1e-10 down the pair is read, its loop and
+/// its two arcs each carried to the node, and from 1e-11 down every chord
+/// certifies at rest. Between two of these the row asks nothing of where
+/// it answers.
 ///
 /// Red against the arc's refusal held while the search certifies the same
 /// arc again from each other seed on it, and against every rung's chain
 /// read whole: the bound is on the windows whose margin is read, 17 682 at
 /// the default ε, where one certificate read whole takes over 200 000.
 #[test]
-fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
+fn a_nearly_osculating_node_against_a_side_is_read_or_refused_at_a_bounded_cost() {
     let wall = separable(
         &[0.0, 0.0, 0.505],
         (-0.001, 0.2),
@@ -1434,20 +1423,39 @@ fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
     let named = match &read {
         Err(SectionError::Pinched { predicate }) => *predicate,
         Err(SectionError::Escalated(e)) => e.predicate.unwrap_or("no predicate"),
-        Err(SectionError::Unaccounted { cause })
-            if cause.contains("comes within the tolerance of the carrier's start") =>
-        {
-            "the loop's start"
-        }
         Err(_) => "another place",
-        Ok(read) => panic!("at {eps:e} the pair is read: {read:?}"),
+        Ok(_) => "read",
     };
+    if let Ok(read) = &read {
+        assert_eq!(read.nodes().len(), 1, "at {eps:e}: one node");
+        let carried = read
+            .carry(Some(SsiLane::marched()), band())
+            .unwrap_or_else(|e| panic!("at {eps:e} carries: {e:?}"));
+        assert_eq!(carried.components().len(), 3, "a loop and two arcs");
+        for (k, arc) in carried.components().iter().enumerate() {
+            let rest = chord_at_rest(&arc.carrier, arc.span, (&ball, &wall), 0.2);
+            // A chord's own angle, read at its samples, is in the band where
+            // ε is near its end at the node.
+            let in_band = matches!(&rest, Err(crate::certify::CertifyError::Escalated { check, .. })
+                if *check == crate::certify::EdgeCheck::Transversality);
+            assert!(
+                rest.is_ok() || in_band,
+                "at {eps:e} arc {k}: {:?}",
+                rest.err()
+            );
+            assert!(
+                rest.is_ok() || eps > 1e-11,
+                "at {eps:e} arc {k}: {:?}",
+                rest.err()
+            );
+        }
+    }
     let escalated = matches!(read, Err(SectionError::Escalated(_)));
     let expected = match eps {
         e if e >= 3e-7 => Some(("ssi_boundary_crossing", false)),
         e if (5e-8..=2e-7).contains(&e) => Some(("ssi_tube_transversality", true)),
-        e if (1e-9..=1e-8).contains(&e) => Some(("ssi_tube_transversality", false)),
-        e if e <= 3e-10 => Some(("the loop's start", false)),
+        e if (3e-10..=1e-8).contains(&e) => Some(("ssi_tube_transversality", false)),
+        e if e <= 1e-10 => Some(("read", false)),
         _ => None,
     };
     if let Some(expected) = expected {
