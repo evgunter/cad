@@ -216,7 +216,7 @@ fn a_parts_unproven_rest_is_reported_through_its_instance() {
         );
         assert!(
             said.to_string().ends_with(&format!(
-                "the row is the part's, so act in document {}: {}",
+                "act in the part, document {}: {}",
                 part.id(),
                 editor_core::spoken_by(&own[0], &part_in_world)
                     .to_string()
@@ -343,7 +343,7 @@ fn a_carried_contact_is_quiet_by_the_parts_assertion_alone() {
         );
         let said = editor_core::spoken_by(f, &doc);
         assert!(
-            said.to_string().contains(", at copies ")
+            said.to_string().contains(" of its own unproven, at ")
                 && said.to_string().contains("quiet: the part's Assertion"),
             "at the part's copies, quiet by the part's assertion, said from the part: {said}"
         );
@@ -511,7 +511,7 @@ fn an_instance_under_a_boolean_still_reports_its_parts_rows() {
     assert!(
         run.value(fused).is_some(),
         "the premise: the union evaluates: {:?}",
-        run.nodes.get(&fused)
+        run.stand(fused)
     );
     let found = unproven(&doc, &opts);
     assert_eq!(
@@ -844,7 +844,7 @@ fn a_part_instanced_twice_is_replayed_once() {
     assert!(
         ev.value(union).is_some(),
         "the premise: the part's union evaluates: {:?}",
-        ev.nodes.get(&union)
+        ev.stand(union)
     );
     let (mut own, job) = split_door(&part, &opts);
     let before = versions.resolves();

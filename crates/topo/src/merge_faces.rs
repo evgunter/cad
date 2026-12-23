@@ -35,8 +35,8 @@
 //! holds refuses typed ([`MergeCoplanarError::ClassUnheld`]). Which face survives the surgery does not enter: a plug in
 //! another member's hole is read like any other member
 //! ([`MergedGroup::kept`]). A face whose surface slot is pending
-//! is a THIRD kind ([`MergeKind::Placeholder`]): the door
-//! takes a census of them ([`MergeCoplanarOutcome::placeholders`]) and
+//! is a THIRD kind ([`MergeKind::Pending`]): the door
+//! takes a census of them ([`MergeCoplanarOutcome::pending`]) and
 //! glues none.
 //!
 //! Serves the ch. 15 boolean pipeline's output stage (M3 PRs 4–5) and
@@ -47,7 +47,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom::Surface;
 use geom::SurfaceKind;
 use geom_brep::recourse::{Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
-use geom_core::{Band, BandError, Decided, Indeterminate, Tol};
+use geom_core::k_stats::{AttemptEnd, Ended, detached, read_in_turn, splice};
+use geom_core::{Band, BandError, Decided, Indeterminate, Sign, Tol};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
@@ -58,6 +59,7 @@ use crate::face_normal::{face_outward_normal, face_plane};
 use crate::geometry::SurfaceKey;
 use crate::live::{BoundaryMember, linked, proven};
 use crate::loop_winding::{LoopWinding, WINDING_PREDICATE};
+use crate::pcurves::RingPlacementError;
 use crate::validate::{ValidationError, validate_closed};
 use geom_brep::{CarrierEqError, PlaneRung};
 
@@ -182,13 +184,13 @@ pub struct MergeCoplanarOutcome {
     /// through either entry point.
     pub skipped: Vec<SkippedMerge>,
     /// Faces whose surface is pending
-    /// ([`MergeKind::Placeholder`]), in face-arena order — named so a
+    /// ([`MergeKind::Pending`]), in face-arena order — named so a
     /// caller holding a body still under construction can see why
     /// nothing happened to them, instead of reading `Ok` as "nothing
     /// to merge". None is a merge candidate; the rule is
-    /// [`Body::merge_coplanar_faces`]'s *The placeholder is
+    /// [`Body::merge_coplanar_faces`]'s *A pending face is
     /// a third kind, not a curved one*.
-    pub placeholders: Vec<FaceKey>,
+    pub pending: Vec<FaceKey>,
 }
 
 impl MergeCoplanarOutcome {
@@ -244,8 +246,8 @@ struct KindCensus<'a> {
     /// to the merge test ([`Body::pair_continues`]), which reads their
     /// surface keys and senses off them.
     records: FaceRecords<'a>,
-    /// The faces on a placeholder, in face-arena order.
-    placeholders: Vec<FaceKey>,
+    /// The faces whose surface is pending, in face-arena order.
+    pending: Vec<FaceKey>,
 }
 
 /// [`KindCensus::records`]'s map.
@@ -302,13 +304,109 @@ impl GroupRegime {
     }
 }
 
+/// The question the role pass asks of each slot of a merged sphere or
+/// spindle face ([`Body::curved_outline_ring`]): `Positive` where the
+/// loop in it is the face's outline.
+const OUTLINE_SLOT: &str = "ring_place_outline";
+
+/// What a slot's own lift reads ([`outline_slots`]).
+enum SlotRead {
+    /// It places every ring.
+    Places,
+    /// It places some ring nowhere, or more than once, or a loop of the
+    /// face closes in no lift.
+    Misses,
+    /// It does not tell, for this reason.
+    Unread(AttemptEnd),
+}
+
+impl SlotRead {
+    fn of(lifted: Result<(), RingPlacementError>, band: Band) -> Self {
+        use RingPlacementError as R;
+        match lifted {
+            Ok(()) => Self::Places,
+            Err(
+                R::OuterOpen { .. }
+                | R::RingOpen { .. }
+                | R::OuterEmpty
+                | R::RingEmpty { .. }
+                | R::NoShift { .. }
+                | R::Shifts { .. },
+            ) => Self::Misses,
+            Err(R::Undecided { cause, .. }) => Self::Unread(
+                cause
+                    .in_band()
+                    .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
+            ),
+            // A work bound on the shifts, a lift with no rows, a trim no
+            // reader read: nothing said of where the rings lie. The
+            // attempt's frame then holds an unread place, which the door
+            // ends it on.
+            Err(R::Copies { .. } | R::Gap(_) | R::SplineTrimUnread { .. }) => {
+                let _ = crate::pcurves::unread::<f64>(band);
+                Self::Unread(AttemptEnd::Unsettled)
+            }
+        }
+    }
+}
+
+/// **The slots that are the outline**, each of `slots` asked
+/// [`OUTLINE_SLOT`] through the reader door ([`Body::curved_outline_ring`]
+/// says why another slot's lift answers for one that does not settle):
+/// `lifted` is a slot's lift placing every ring, or why it does not. Each
+/// slot is lifted once, its run held for its own question's first attempt.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, inside the attempt: a slot's one lift, read ahead of the questions and spliced into its own attempt"
+)]
+fn outline_slots(
+    slots: &[Option<usize>],
+    lifted: impl Fn(Option<usize>) -> Result<(), RingPlacementError>,
+    band: Band,
+) -> Vec<Option<usize>> {
+    let (reads, runs): (Vec<_>, Vec<_>) = slots
+        .iter()
+        .map(|&slot| detached(|| SlotRead::of(lifted(slot), band)))
+        .unzip();
+    let placed_beside = |at: usize| {
+        reads
+            .iter()
+            .enumerate()
+            .any(|(other, read)| other != at && matches!(read, SlotRead::Places))
+    };
+    let ended = |ending| Err(Ended { ending, report: () });
+    let mut outlines = Vec::new();
+    for (at, run) in runs.into_iter().enumerate() {
+        // Its own lift, then the others'.
+        let read = read_in_turn(OUTLINE_SLOT, [Some(run), None], |own| {
+            Ok::<_, core::convert::Infallible>(match own {
+                Some(run) => {
+                    splice(run);
+                    match reads[at] {
+                        SlotRead::Places => Ok(Sign::Positive),
+                        SlotRead::Misses => Ok(Sign::Negative),
+                        SlotRead::Unread(ending) => ended(ending),
+                    }
+                }
+                None if placed_beside(at) => Ok(Sign::Negative),
+                None => ended(AttemptEnd::Unread),
+            })
+        });
+        let Ok(read) = read;
+        if read == Ok(Sign::Positive) {
+            outlines.push(slots[at]);
+        }
+    }
+    outlines
+}
+
 /// The surface kind the merge asks of a face — three answers, because
 /// the two regimes are written for two kinds and the `mvfs` seed's
 /// surface is neither. What the door does with each kind is stated
-/// once, in [`Body::merge_coplanar_faces`]'s *The placeholder
+/// once, in [`Body::merge_coplanar_faces`]'s *A pending face
 /// is a third kind, not a curved one*.
 ///
-/// A pending slot is the placeholder. A net that is not finite
+/// A pending slot is the pending kind. A net that is not finite
 /// ([`geom::NurbsSurface::is_finite`]) has NO kind at this door: it is
 /// corrupt geometry, and the merge's curved arm evaluates nothing, so
 /// it could not fail on its own — it would commit surgery over a
@@ -326,7 +424,7 @@ pub enum MergeKind {
     /// kinds, a described NURBS, a fitted stand-in.
     Curved,
     /// A pending slot ([`crate::SurfaceSlot::pending`]): no surface yet.
-    Placeholder,
+    Pending,
 }
 
 /// A net that is not finite, which has no [`MergeKind`]
@@ -339,7 +437,7 @@ impl MergeKind {
     /// [`geom::Surface::kind`]'s — the crate's one carrier-kind read.
     fn of<T: geom_core::Real>(slot: &crate::SurfaceSlot<T>) -> Result<Self, PoisonedNet> {
         match slot.described() {
-            Err(_) => Ok(Self::Placeholder),
+            Err(_) => Ok(Self::Pending),
             Ok(Surface::Nurbs(net)) if !net.is_finite() => Err(PoisonedNet),
             Ok(s) if s.kind() == SurfaceKind::Plane => Ok(Self::Plane),
             Ok(_) => Ok(Self::Curved),
@@ -351,7 +449,7 @@ impl MergeKind {
         match self {
             Self::Plane => "planar",
             Self::Curved => "curved",
-            Self::Placeholder => "pending",
+            Self::Pending => "pending",
         }
     }
 }
@@ -363,15 +461,15 @@ impl MergeKind {
 enum GroupContract {
     /// Described faces of one kind: the surgery runs, its inventory
     /// refusals placed by `regime`, and `kind` — [`MergeKind::Plane`]
-    /// or [`MergeKind::Curved`], never the placeholder — tells it what
+    /// or [`MergeKind::Curved`], never pending — tells it what
     /// a same-face duplicate on the survivor means: a ring on a plane,
     /// a closed period on a chart.
     Runs {
         regime: GroupRegime,
         kind: MergeKind,
     },
-    /// Every member is a placeholder: no surgery, no skip
-    /// ([`Body::merge_coplanar_faces`], *The placeholder is a
+    /// Every member is a pending face: no surgery, no skip
+    /// ([`Body::merge_coplanar_faces`], *A pending face is a
     /// third kind, not a curved one*).
     SetAside,
 }
@@ -439,7 +537,7 @@ pub enum MergeCoplanarError {
     /// this door's entry gate is tier 2, so it refuses the face itself,
     /// before any group forms — its curved arm would otherwise commit
     /// surgery over a description nothing certified ([`MergeKind`]).
-    /// Distinct from the placeholder, which is set aside and named,
+    /// Distinct from the pending face, which is set aside and named,
     /// never refused.
     PoisonedSurfaceDescription {
         /// The face whose surface net carries the poison.
@@ -1329,7 +1427,7 @@ impl MergeCoplanarError {
                     kind.name(),
                     other_kind.name()
                 )?;
-                if [*kind, *other_kind].contains(&MergeKind::Placeholder) {
+                if [*kind, *other_kind].contains(&MergeKind::Pending) {
                     write!(
                         f,
                         " (a pending face describes no locus and is never one recipe surface \
@@ -2071,22 +2169,22 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// is the honest outcome of having no contract to give such a
     /// group, not a decision to refuse licensed work.
     ///
-    /// # The placeholder is a third kind, not a curved one
+    /// # A pending face is a third kind, not a curved one
     ///
     /// A face whose surface slot is pending
-    /// ([`MergeKind::Placeholder`]) describes no locus, so it is
+    /// ([`MergeKind::Pending`]) describes no locus, so it is
     /// neither a planar run nor a curved one: the door names every
-    /// such face in [`MergeCoplanarOutcome::placeholders`], a run of
+    /// such face in [`MergeCoplanarOutcome::pending`], a run of
     /// them on one key is SET ASIDE — no surgery, no group, no skip —
     /// and a group that joins one to a described face refuses
     /// [`MergeCoplanarError::GroupKindSplit`] like any other straddle.
     /// No rung joins them: the one-key rung reads one key as one
-    /// surface, so a placeholder shares a key only with placeholders,
-    /// and a placeholder is outside both ladders' inventory.
+    /// surface, so a pending face shares a key only with pending faces,
+    /// and a pending face is outside both ladders' inventory.
     ///
     /// The census is taken before the adjacency scan, so the record is
     /// complete whether or not anything merges. A POISONED net is not
-    /// a placeholder and is not set aside: it refuses the call
+    /// a pending face and is not set aside: it refuses the call
     /// ([`MergeCoplanarError::PoisonedSurfaceDescription`]) before any
     /// group forms, for the reason [`MergeKind`] gives.
     ///
@@ -2227,17 +2325,17 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // ---- The kind census (read-only, face-arena order). ----
         //
         // Every face's kind, asked once: the contract reads it for
-        // each group's members, and the placeholder record is its
+        // each group's members, and the pending record is its
         // by-product. Taken before the adjacency scan so the record is
         // complete whether or not anything merges, and so a poisoned
         // net refuses before any group forms.
         let KindCensus {
             kinds,
             records,
-            placeholders,
+            pending,
         } = self.kind_census()?;
         let mut outcome = MergeCoplanarOutcome {
-            placeholders,
+            pending,
             ..MergeCoplanarOutcome::default()
         };
         // ---- Mergeable adjacency (read-only, edge-arena order). ----
@@ -2373,7 +2471,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // refusals and an arena fault escapes it under both regimes.
         // The recording arm additionally clones a trial and runs its
         // own tier-2 gate, which is the price of letting the rest of
-        // the run commit. A placeholder run has no regime and no
+        // the run commit. A pending run has no regime and no
         // surgery: it is set aside here, its faces already named.
         //
         // One surgery scope over `work` for the whole run: the ring
@@ -2560,7 +2658,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
 
     /// Every live face's [`MergeKind`], in one pass — the one place
     /// the door asks the kind question of the arena — with each
-    /// face's record and the placeholder faces that pass met, in face-arena order.
+    /// face's record and the pending faces that pass met, in face-arena order.
     ///
     /// # Errors
     ///
@@ -2570,13 +2668,13 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let mut census = KindCensus {
             kinds: SecondaryMap::new(),
             records: SecondaryMap::new(),
-            placeholders: Vec::new(),
+            pending: Vec::new(),
         };
         for face in self.face_views() {
             let (face_key, record) = (face.key(), face.record());
             let kind = self.described_kind(face)?;
-            if kind == MergeKind::Placeholder {
-                census.placeholders.push(face_key);
+            if kind == MergeKind::Pending {
+                census.pending.push(face_key);
             }
             census.kinds.insert(face_key, kind);
             census.records.insert(face_key, record);
@@ -2737,7 +2835,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// adjacency was licensed: two unglued coplanar neighbours are a
     /// body no boolean accepts as an operand, and no glue can make
     /// them one, so a planar group the merge cannot glue
-    /// is the caller's refusal, never a record. A placeholder run is
+    /// is the caller's refusal, never a record. A pending run is
     /// set aside ([`GroupContract::SetAside`]).
     ///
     /// **The kind question is asked of EVERY member.** The one-key
@@ -2745,7 +2843,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// surface's kind, so no one pair settles the group's kind;
     /// answering off one member would let arena order decide which
     /// contract the group is handed. A straddling group refuses
-    /// ([`MergeCoplanarError::GroupKindSplit`]), a placeholder among
+    /// ([`MergeCoplanarError::GroupKindSplit`]), a pending face among
     /// described faces included.
     ///
     /// The kinds are read from the census ([`Body::kind_census`]), not
@@ -2793,7 +2891,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             }
         }
         Ok(match rep_kind {
-            MergeKind::Placeholder => GroupContract::SetAside,
+            MergeKind::Pending => GroupContract::SetAside,
             MergeKind::Plane => GroupContract::Runs {
                 regime: GroupRegime::RefusesTheCall,
                 kind: MergeKind::Plane,
@@ -2989,7 +3087,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// `kind` is the group's kind as the contract decided it of every
     /// member ([`GroupContract::Runs`]): [`MergeKind::Plane`] or
-    /// [`MergeKind::Curved`], never the placeholder, which is set
+    /// [`MergeKind::Curved`], never pending, which is set
     /// aside before the surgery. It says what a same-face duplicate on
     /// the survivor means after the absorption. The surgery is told
     /// rather than reading the survivor's surface again, so the one
@@ -3009,7 +3107,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         T: crate::props::AtRestPolicy,
     {
         debug_assert!(
-            kind != MergeKind::Placeholder && self.merge_kind(rep).ok().is_none_or(|k| k == kind),
+            kind != MergeKind::Pending && self.merge_kind(rep).ok().is_none_or(|k| k == kind),
             "merge_group: the survivor's kind is the contract's ({kind:?})"
         );
         let mut group = MergedGroup {
@@ -3305,21 +3403,48 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
 
     /// **Which of a bridging survivor's rings is its outline**
     /// ([`Self::merge_group`]'s role pass on a sphere or a spindle
-    /// sheet), each loop asked in the outline slot in turn as the
-    /// face's lift reads it ([`Body::face_lift`], the reading the mesh
-    /// places rings by): the one slot whose lift places every ring. A
-    /// face has one outline, so the answer is decided or the run is
-    /// refused; no slot is chosen because the others were ruled out,
-    /// since a slot whose own reading does not settle is one the mesh
-    /// cannot read either, and which slots settle can turn on the arena
-    /// order the pieces arrive in. Each loop is asked through
-    /// [`crate::pcurves::face_lift_as`], the record untouched until one
-    /// is chosen. `Some(i)` is ring `i`; `None` the loop already there.
+    /// sheet), each loop asked in the outline slot as the face's lift
+    /// reads it ([`Body::face_lift`], the reading the mesh places rings
+    /// by): the one slot whose lift places every ring. Each loop is asked
+    /// through [`crate::pcurves::face_lift_as`], the record untouched until
+    /// one is chosen. `Some(i)` is ring `i`; `None` the loop already there.
+    ///
+    /// **One question per slot, through the reader door**
+    /// ([`OUTLINE_SLOT`]): does this slot place every ring? The slot's own
+    /// lift reads it, and where that does not settle, another slot that
+    /// places every ring answers it no. So the record holds one answer per
+    /// slot and nothing of the readings, and where no slot answers for one
+    /// that could not be read, one escalation.
+    ///
+    /// **Why another slot answers it.** Two slots cannot both place every
+    /// ring. A lift is closed in the chart's cover, and a ring is moved by
+    /// whole periods alone. Where slot `A` places `B`, a point of `B` lies
+    /// strictly inside `A`'s lift, and two loops of a face do not cross, so
+    /// the region `B` bounds lies in the region `A` bounds and has strictly
+    /// less area. Were slot `B` to place `A` too, `A`'s would have strictly
+    /// less than `B`'s, and a move by whole periods keeps area. Loops that
+    /// touch without crossing are covered, and any chart whose closed
+    /// channels repeat by a period. A slot's answer is decided, so it holds
+    /// at every member of the run's box, and so does the no it gives the
+    /// others. A loop that winds closes in no lift, so while a face has one
+    /// every slot answers no by its own reading.
+    ///
+    /// **It rests on the face's loops not crossing**, which this pass takes
+    /// as given: the merge's entry gate is tier 2, which reads no geometry.
+    /// Tier 3's check 9 reads it on the finished body, off a plane at the
+    /// loops' vertices alone ([`crate::one_region`]), so a crossing that no
+    /// vertex shows passes
+    /// (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
+    /// On a face whose loops do cross, the slot chosen is the one its own
+    /// lift places, as on any face, and only the no recorded for an
+    /// unsettled slot could be wrong; and points of a ring that crosses the
+    /// outline may be placed by different shifts under one record.
     ///
     /// # Errors
     ///
     /// [`MergeCoplanarError::PeriodClosure`], naming the last edge the
-    /// run killed, where no slot or more than one places every ring: the
+    /// run killed, where no slot places every ring, or more than one does,
+    /// which only loops that cross can: the
     /// run is left unmerged, and a slot that did not settle leaves its
     /// undecided reading on the log beside the skip, at every scalar
     /// ([`crate::pcurves::RingPlacementError::Undecided`]). A sphere zone whose last meridian the
@@ -3361,20 +3486,21 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         } else {
             self
         };
-        let mut placed = Vec::new();
-        for slot in core::iter::once(None).chain((0..record.rings.len()).map(Some)) {
-            // Ring `i` asked as the outline trades places with the outer
-            // loop, the rest in their order: the record as it would read
-            // with that slot chosen.
+        // The lift with `slot` asked as the outline: ring `i` trades places
+        // with the outer loop, the rest in their order, the record as it
+        // would read with that slot chosen.
+        let lifted = |slot: Option<usize>| {
             let mut rings = record.rings.clone();
             let outer = match slot {
                 Some(i) => core::mem::replace(&mut rings[i], record.outer),
                 None => record.outer,
             };
-            if crate::pcurves::face_lift_as(read, face, outer, rings, band).is_ok() {
-                placed.push(slot);
-            }
-        }
+            crate::pcurves::face_lift_as(read, face, outer, rings, band).map(|_| ())
+        };
+        let slots: Vec<Option<usize>> = core::iter::once(None)
+            .chain((0..record.rings.len()).map(Some))
+            .collect();
+        let placed = outline_slots(&slots, lifted, band);
         match placed[..] {
             [slot] => Ok(slot),
             _ => Err(MergeCoplanarError::PeriodClosure {
@@ -4065,6 +4191,67 @@ mod tests {
                 "tearing {what}: the refusal leaves the body as it was"
             );
         }
+    }
+
+    /// **A slot that does not settle is answered by the one that places
+    /// every ring**, whichever is asked first: the record holds one answer
+    /// per slot and no escalation. Where no slot places them, an unsettled
+    /// one is chosen by nobody and leaves one escalation, at a slot
+    /// decided out beside it or none.
+    #[test]
+    fn an_unsettled_outline_slot_is_answered_by_the_one_that_places_every_ring() {
+        use super::{OUTLINE_SLOT, RingPlacementError as R, outline_slots};
+        use geom_core::{Band, Margin, Sign, Tol};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let ring = crate::entity::LoopKey::default();
+        // A slot's lift: `p`laced, `n`owhere, `u`ndecided on a margin its
+        // reading logs, or stopped at the bound on `c`opies, which does
+        // not tell.
+        let read = |script: &'static [u8]| {
+            let slots: Vec<_> = core::iter::once(None)
+                .chain((1..script.len()).map(|i| Some(i - 1)))
+                .collect();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let placed = outline_slots(
+                &slots,
+                |slot| match script[slot.map_or(0, |i| i + 1)] {
+                    b'p' => Ok(()),
+                    b'n' => Err(R::NoShift { ring }),
+                    b'c' => Err(R::Copies { ring }),
+                    _ => {
+                        let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
+                        let cause = crate::validate::decide("test_outline_slot", margin, band)
+                            .map(|sign| panic!("in band, read {sign:?}"))
+                            .unwrap_err();
+                        Err(R::Undecided {
+                            ring,
+                            cause: crate::pcurves::ChainSideUnread::InBand(cause),
+                        })
+                    }
+                },
+                band,
+            );
+            let log = bracket.finish();
+            let signs: Vec<_> = log
+                .verdicts
+                .iter()
+                .map(|v| {
+                    assert_eq!(v.predicate, OUTLINE_SLOT);
+                    v.sign == Sign::Positive
+                })
+                .collect();
+            let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+            (placed, signs, escalated)
+        };
+        let (yes, no) = (true, false);
+        assert_eq!(read(b"pn"), (vec![None], vec![yes, no], vec![]));
+        assert_eq!(read(b"pu"), (vec![None], vec![yes, no], vec![]));
+        assert_eq!(read(b"up"), (vec![Some(0)], vec![no, yes], vec![]));
+        assert_eq!(read(b"unp"), (vec![Some(1)], vec![no, no, yes], vec![]));
+        assert_eq!(read(b"un"), (vec![], vec![no], vec![Some(OUTLINE_SLOT)]));
+        assert_eq!(read(b"nn"), (vec![], vec![no, no], vec![]));
+        assert_eq!(read(b"cp"), (vec![Some(0)], vec![no, yes], vec![]));
+        assert_eq!(read(b"cn"), (vec![], vec![no], vec![Some(OUTLINE_SLOT)]));
     }
 
     /// Runs the public door on the split ringed top — whose merge
@@ -4764,18 +4951,18 @@ mod tests {
         // same way.
         assert_eq!(contract(&body, other, rep), split);
 
-        // The placeholder is the third kind, and a group holding one
+        // The pending face is the third kind, and a group holding one
         // beside a described face of EITHER kind has no contract.
-        let placeholder = body.add_pending_surface();
+        let pending = body.add_pending_surface();
         body.faces
             .get_mut(other)
             .expect("the pair's second face is live")
-            .surface = placeholder;
+            .surface = pending;
         let split = Err(MergeCoplanarError::GroupKindSplit {
             face: rep,
             kind: MergeKind::Plane,
             other,
-            other_kind: MergeKind::Placeholder,
+            other_kind: MergeKind::Pending,
         });
         assert_eq!(contract(&body, rep, other), split);
         assert_eq!(contract(&body, other, rep), split);
@@ -4787,19 +4974,19 @@ mod tests {
             face: rep,
             kind: MergeKind::Curved,
             other,
-            other_kind: MergeKind::Placeholder,
+            other_kind: MergeKind::Pending,
         });
         assert_eq!(contract(&body, rep, other), split);
         assert_eq!(contract(&body, other, rep), split);
     }
 
-    /// **A run of placeholders is set aside, not run.** The contract
+    /// **A run of pending faces is set aside, not run.** The contract
     /// of [`crate::test_support_fixtures::declined_cube`]'s six faces on their one pending key is
-    /// [`GroupContract::SetAside`] — no regime, because a placeholder
+    /// [`GroupContract::SetAside`] — no regime, because a pending face
     /// is neither of the two kinds the regimes are written for — and
     /// the door names the faces.
     #[test]
-    fn a_placeholder_run_has_no_regime_and_is_set_aside() {
+    fn a_pending_run_has_no_regime_and_is_set_aside() {
         let tol = Tol::witness();
         let body = declined_cube::<f64>(tol).body;
         assert_eq!(contract_of(&body), GroupContract::SetAside);
@@ -4837,10 +5024,10 @@ mod tests {
     }
 
     /// **The answers of [`MergeKind::of`] at the values that decide
-    /// them** — a plane, an analytic curved surface, the placeholder,
+    /// them** — a plane, an analytic curved surface, a pending slot,
     /// and the arm that could be got wrong either way: a POISONED net
     /// has no kind, and through [`Body::merge_kind`] that is the typed
-    /// refusal naming the face — never the placeholder's benign answer
+    /// refusal naming the face — never the pending kind's benign answer
     /// and never the curved arm.
     #[test]
     fn merge_kind_answers_each_surface_state() {
@@ -4850,7 +5037,7 @@ mod tests {
         assert_eq!(of(unit_cylinder()), Ok(MergeKind::Curved));
         assert_eq!(
             MergeKind::of(&crate::SurfaceSlot::<f64>::pending()),
-            Ok(MergeKind::Placeholder)
+            Ok(MergeKind::Pending)
         );
         assert_eq!(of(poisoned_net()), Err(PoisonedNet));
         let mut body = declined_cube::<f64>(tol).body;
@@ -4868,7 +5055,7 @@ mod tests {
             Err(MergeCoplanarError::PoisonedSurfaceDescription { face })
         );
         assert!(
-            MergeKind::Plane < MergeKind::Curved && MergeKind::Curved < MergeKind::Placeholder,
+            MergeKind::Plane < MergeKind::Curved && MergeKind::Curved < MergeKind::Pending,
             "the refusal's naming order"
         );
     }
@@ -4878,7 +5065,7 @@ mod tests {
     /// that is not finite; the other four are pending. The
     /// door refuses [`MergeCoplanarError::PoisonedSurfaceDescription`]
     /// naming the arena-first poisoned face and leaves the body
-    /// byte-identical — the placeholders are not set aside into an
+    /// byte-identical — the pending faces are not set aside into an
     /// `Ok`, because the call never gets past its census.
     ///
     /// Reds against the described arm: the pair groups as a curved
@@ -4972,13 +5159,13 @@ mod tests {
         let _ = body.merge_group(membrane, &[top], MergeKind::Curved, tol);
     }
 
-    /// **An `Ok` carries a recorded skip and the placeholder census
+    /// **An `Ok` carries a recorded skip and the pending census
     /// together.** The curved same-key cube with one face put back on
-    /// a placeholder: the five curved faces record their
-    /// `PeriodClosure` skip, the placeholder is named, and neither
+    /// a pending face: the five curved faces record their
+    /// `PeriodClosure` skip, the pending face is named, and neither
     /// record swallows the other.
     #[test]
-    fn an_ok_carries_a_recorded_skip_beside_the_placeholder_census() {
+    fn an_ok_carries_a_recorded_skip_beside_the_pending_census() {
         let tol = Tol::witness();
         let mut body = curved_same_key_cube(tol);
         let side = body
@@ -5007,12 +5194,12 @@ mod tests {
         );
         assert_eq!(skipped.faces.len(), 5, "{:?}", skipped.faces);
         assert!(!skipped.faces.contains(&side), "{:?}", skipped.faces);
-        assert_eq!(outcome.placeholders, vec![side]);
+        assert_eq!(outcome.pending, vec![side]);
     }
 
     /// [`crate::test_support_fixtures::declined_cube`] with its arena-first face re-described as a real
     /// plane on its OWN key, the other five still on the shared
-    /// placeholder.
+    /// pending face.
     fn cube_with_one_described_face(tol: Tol) -> (Body<f64>, FaceKey) {
         let mut body = declined_cube::<f64>(tol).body;
         let face = body.faces().next().expect("a cube has faces").0;
@@ -5032,15 +5219,15 @@ mod tests {
         body.get_face(face).expect("live").surface
     }
 
-    /// **A described face beside placeholder neighbours is left
+    /// **A described face beside pending neighbours is left
     /// alone, and the neighbours are set aside.** Nothing joins the
-    /// plane to the placeholders — a different key, no source, no
+    /// plane to the pending faces — a different key, no source, no
     /// declaration — so the door returns `Ok` with no group and no
-    /// skip, names exactly the five placeholders in arena order, and
+    /// skip, names exactly the five pending faces in arena order, and
     /// leaves the body byte-identical. The mixed case's quiet side:
     /// nothing here claimed the two kinds were one surface.
     #[test]
-    fn a_described_face_beside_placeholders_is_untouched_and_they_are_named() {
+    fn a_described_face_beside_pending_faces_is_untouched_and_they_are_named() {
         let tol = Tol::witness();
         let (mut body, plane) = cube_with_one_described_face(tol);
         let expected: Vec<FaceKey> = body
@@ -5055,14 +5242,14 @@ mod tests {
             .expect("a described face with nothing to glue is not a refusal");
         assert!(outcome.groups.is_empty(), "{:?}", outcome.groups);
         assert!(outcome.skipped.is_empty(), "{:?}", outcome.skipped);
-        assert_eq!(outcome.placeholders, expected);
+        assert_eq!(outcome.pending, expected);
         assert_eq!(crate::fixtures::deep_snapshot(&body), before);
     }
 
     /// The two-face digon pillow — two vertices, two chord edges —
     /// with its split face on a real plane and its seed face left on
-    /// the placeholder, each on its own key: a placeholder cap.
-    fn pillow_with_a_placeholder_cap(tol: Tol) -> (Body<f64>, FaceKey, FaceKey) {
+    /// the pending face, each on its own key: a pending cap.
+    fn pillow_with_a_pending_cap(tol: Tol) -> (Body<f64>, FaceKey, FaceKey) {
         let mut body = Body::<f64>::new();
         let seed = body
             .mvfs(
@@ -5099,20 +5286,20 @@ mod tests {
         (body, seed.face, split.face)
     }
 
-    /// **The pillow with a placeholder cap**: the cap is named and the
-    /// pillow is untouched — no rung joins a placeholder to a described
+    /// **The pillow with a pending cap**: the cap is named and the
+    /// pillow is untouched — no rung joins a pending face to a described
     /// face.
     #[test]
-    fn a_pillow_with_a_placeholder_cap_is_set_aside() {
+    fn a_pillow_with_a_pending_cap_is_set_aside() {
         let tol = Tol::witness();
-        let (mut body, cap, _) = pillow_with_a_placeholder_cap(tol);
+        let (mut body, cap, _) = pillow_with_a_pending_cap(tol);
         assert_eq!(validate_closed(&body), Ok(()));
         let before = crate::fixtures::deep_snapshot(&body);
         let outcome = body
             .merge_coplanar_faces(tol)
             .expect("an unjoined cap is not a refusal");
         assert!(outcome.groups.is_empty() && outcome.skipped.is_empty());
-        assert_eq!(outcome.placeholders, vec![cap]);
+        assert_eq!(outcome.pending, vec![cap]);
         assert_eq!(crate::fixtures::deep_snapshot(&body), before);
     }
 
@@ -5239,21 +5426,21 @@ mod tests {
                 other_kind,
             })
         };
-        let with_placeholder = split(MergeKind::Placeholder);
+        let with_pending = split(MergeKind::Pending);
         assert!(
-            with_placeholder.contains("(planar)")
-                && with_placeholder.contains("(pending)")
-                && with_placeholder.contains("re-check the shared surface key")
-                && with_placeholder.contains("describes no locus"),
-            "a split on a placeholder names both kinds and the placeholder's recourse: \
-             {with_placeholder}"
+            with_pending.contains("(planar)")
+                && with_pending.contains("(pending)")
+                && with_pending.contains("re-check the shared surface key")
+                && with_pending.contains("describes no locus"),
+            "a split on a pending face names both kinds and the pending face's recourse: \
+             {with_pending}"
         );
         let two_described = split(MergeKind::Curved);
         assert!(
             two_described.contains("(curved)")
                 && two_described.contains("re-check the shared surface key")
                 && !two_described.contains("describes no locus"),
-            "a split between two described kinds carries no placeholder recourse: \
+            "a split between two described kinds carries no pending-face recourse: \
              {two_described}"
         );
         let poisoned = rendered(&MergeCoplanarError::PoisonedSurfaceDescription {
@@ -5265,20 +5452,20 @@ mod tests {
         );
     }
 
-    /// **The placeholder cube forms no merge group.** Every face of
+    /// **The pending cube forms no merge group.** Every face of
     /// `declined_cube` carries the `mvfs` seed's surface on one key, and
     /// the structural rung reads one key as one surface — but that
     /// surface describes no locus, so there is nothing to glue: the
     /// door returns `Ok` with no group and no skip, names the six
-    /// faces as placeholders, and leaves the body byte-identical.
+    /// faces as pending, and leaves the body byte-identical.
     ///
-    /// Reds against reading the placeholder as curved: the whole cube
+    /// Reds against reading the pending face as curved: the whole cube
     /// then groups as one curved run, the absorption kills five edges
     /// on the trial clone, the survivor's duplicates read as a period
     /// closure, and the door returns `Ok` with a `PeriodClosure` skip
     /// over six faces that were never a cosurface run.
     #[test]
-    fn the_placeholder_cube_forms_no_group_and_its_faces_are_named() {
+    fn the_pending_cube_forms_no_group_and_its_faces_are_named() {
         let tol = Tol::witness();
         let mut body = declined_cube::<f64>(tol).body;
         let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
@@ -5289,10 +5476,10 @@ mod tests {
         assert!(outcome.groups.is_empty(), "{:?}", outcome.groups);
         assert!(
             outcome.skipped.is_empty(),
-            "a placeholder run is not a curved run: {:?}",
+            "a pending run is not a curved run: {:?}",
             outcome.skipped
         );
-        assert_eq!(outcome.placeholders, faces);
+        assert_eq!(outcome.pending, faces);
         assert_eq!(crate::fixtures::deep_snapshot(&body), before);
     }
 }

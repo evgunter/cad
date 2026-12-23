@@ -48,9 +48,9 @@ use editor_core::stackup::{
 };
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, NodeResult, ParamValue, ProfileDoc,
-    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SitedRef, VarId, VarName,
-    evaluate, seed_env,
+    FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
+    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SitedRef, VarId, VarName,
+    analysis::seed_env, evaluate, expr::ParamValue,
 };
 use geom_core::interval::Interval;
 use geom_core::{CertifiedEnclosure, Dual64, Tol};
@@ -1383,8 +1383,8 @@ fn the_guided_dual_pass_evaluates_the_build_paths_nodes_over_the_corpus() {
         let d = run::<Dual64>(&cd.doc, None, &opts(&cd.doc, None));
         assert_eq!(f.order, d.order, "{}", cd.name);
         for id in &f.order {
-            let fa = matches!(f.result(*id), Some(NodeResult::Ok(_)));
-            let da = matches!(d.result(*id), Some(NodeResult::Ok(_)));
+            let fa = f.usable(*id).is_ok();
+            let da = d.usable(*id).is_ok();
             assert_eq!(
                 fa,
                 da,

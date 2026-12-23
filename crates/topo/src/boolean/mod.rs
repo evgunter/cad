@@ -335,6 +335,19 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             }
         });
     }
+    // `geom`'s one-carrier reading, the carrier half of a point on a span.
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom::CarrierRead as C;
+        return match read {
+            C::Gap | C::Clear | C::Straddle | C::PieceClear | C::Piece => {
+                Some("whether a point lies on an edge's carrier")
+            }
+            // The same walk with a radius, read by the pose alone: whether
+            // the window about a crossing misses an edge's span.
+            C::PieceClearBy => Some("how two edges' carriers meet"),
+            C::Unadmitted | C::Speed => None,
+        };
+    }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
         // Tier 3's tied vertex, which every door's finish reads.
@@ -612,9 +625,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
              its tangent can be lifted through"
         }
         "bool_point_past_every_reach" => "whether a point stands past every face of the solid",
-        // The point-on-span reading's two halves, which the on-carrier
-        // crossing and the boundary pass read: `geom`'s one-carrier
-        // reading and `geom_brep::curve_pair`'s span reading.
+        // `geom_brep::curve_pair`'s span half of the point-on-span reading,
+        // which the on-carrier crossing and the boundary pass read
+        // (`geom::CarrierRead` is its carrier half, above).
         "curve_pair_span_end_chord"
         | "curve_pair_span_end_side"
         | "curve_pair_span_end_straddle"
@@ -623,21 +636,23 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "curve_face_cross_end_reach" => CrossingDecision::OnEdge.subject(),
         // The end rule's run, read on the face's carrier
         // (`geom_brep::curve_face::carrier_distance::run_within`): whether
-        // a crossing is its edge's end's.
+        // a crossing is its edge's end's, or one meeting with a place the
+        // edge meets the face's boundary (`curve_face::Stored::until`).
         "curve_face_end_run"
+        | "curve_face_end_run_off"
         | "curve_face_end_run_at"
         | "curve_face_end_run_off_axis"
         | "curve_face_end_run_plane" => {
             CrossingDecision::OnEdge.subject()
         }
-        "curve_carrier_gap"
-        | "curve_carrier_clear"
-        | "curve_carrier_straddle"
-        | "curve_carrier_piece_clear"
-        | "curve_carrier_piece" => "whether a point lies on an edge's carrier",
-        // The same walk with a radius, read by the pose alone: whether the
-        // window about a crossing misses an edge's span.
-        "curve_carrier_piece_clear_by" => "how two edges' carriers meet",
+        // How far along its edge a crossing is asked against the face's
+        // boundary (`geom_brep::curve_face::Stored::near`).
+        "curve_face_near_surface" => {
+            "whether an edge has left the face's carrier beside a crossing"
+        }
+        // The order of that reading's probes along the edge
+        // (`geom_brep::curve_face::stretch`).
+        "curve_face_stretch_order" => "the order of two places along an edge beside a crossing",
         // Every row of `geom_brep::curve_pair::pose`, by its prefix.
         p if p.starts_with("curve_pair_pose_") => "how two edges' carriers meet",
         "curve_pair_meet_same" | "curve_pair_meet_stretch" => "how two edges' carriers meet",
@@ -690,6 +705,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_ruled_region_spline_leaf"
         | "bool_ruled_region_frame"
         | "bool_ruled_region_nappe"
+        | "bool_ruled_region_spline_nappe"
         | "bool_ruled_region_component"
         | "bool_ruled_region_at"
         | "bool_ruled_region_end"
@@ -731,7 +747,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         crate::spline_region::SPLINE_REGION_CARRIER => {
             "how far a point lies off a spline face's carrier"
         }
-        crate::spline_trim::SPLINE_TRIM_ARM | crate::spline_trim::SPLINE_TRIM_CLEAR => {
+        crate::spline_trim::SPLINE_TRIM_ARM
+        | crate::spline_trim::SPLINE_TRIM_CLEAR
+        | crate::spline_trim::SPLINE_TRIM_SIDE => {
             "whether a point of a spline face's carrier lies clear of the face's trim"
         }
         _ => return None,
@@ -922,9 +940,9 @@ pub struct EdgeInBand {
     /// reference was there to read by.
     pub face: Option<FaceKey>,
     /// The K row of the gate that refused: in band, or a decided zero
-    /// where a side was needed. `None` where no gate's margin refused (a
-    /// tie's slack moved a decided reading, an arc's crossing was left
-    /// unplaced, or no reference read).
+    /// where a side was needed. `None` where no gate's margin refused (the
+    /// distance between two vertices moved a decided reading, an arc's
+    /// crossing was left unplaced, or no reference read).
     pub predicate: Option<&'static str>,
 }
 
@@ -3660,6 +3678,54 @@ pub enum PoisonedDatum {
     Coincidence,
 }
 
+/// What is not read where an edge crosses a face beside the face's boundary
+/// ([`BooleanError::CurvedPierceUnsupported`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph as its home). A Rust
+/// caller can already name and match it, since `pncad` re-exports `topo`
+/// whole. The Python door says which refusal it rides in
+/// (`curved_pierce_unsupported`) and carries its sentence, which says what
+/// is not read. Publishing it owes the CUR3 property row
+/// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
+/// Python word per arm, both the façade crate's to write.
+///
+/// **The falsifier is a Python caller who must act on which of the three
+/// is not read** without reading the sentence. All three sentences end in
+/// one recourse, `geom_core::MOVE_RECOURSE`. When the façade carries the
+/// reading, delete this paragraph and the disposition row with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrimUnread {
+    /// The edge comes within the band of the boundary at two places decided
+    /// apart, and the crossing is one meeting with at most one of them.
+    TwoPlaces,
+    /// Whether the edge stays on the face's surface from the crossing to
+    /// the place it meets the boundary.
+    Stretch,
+    /// How the edge meets a curve of the boundary there.
+    Member,
+}
+
+impl TrimUnread {
+    /// What the refusal says of it, after the crossing it is beside.
+    const fn said(self) -> &'static str {
+        match self {
+            Self::TwoPlaces => {
+                "the edge comes that close to the boundary at two places there, and the \
+                 Boolean cannot tell which of them it crosses at"
+            }
+            Self::Stretch => {
+                "the Boolean cannot yet settle whether the edge stays on that face from the \
+                 crossing to the boundary"
+            }
+            Self::Member => {
+                "the Boolean cannot yet settle whether the edge meets the boundary there"
+            }
+        }
+    }
+}
+
 /// Typed failure of [`boolean_reduce`]; the operands are never touched.
 #[derive(Debug, Clone)]
 pub enum BooleanError {
@@ -3796,6 +3862,9 @@ pub enum BooleanError {
         edge: EdgeKey,
         /// The band the clearance margins were classified against.
         band: Band,
+        /// Where the pierce is read and its side of the face's boundary is
+        /// not, on a flat face or a curved one, what is not read there.
+        trim: Option<TrimUnread>,
     },
     /// An edge of the other operand crosses `face` of `operand` at a
     /// place a search found, and the storing door did not store it
@@ -3808,7 +3877,9 @@ pub enum BooleanError {
     /// at a dual (`FlatSlope`); a candidate read off the face is
     /// [`BooleanError::SplineCrossingUnsettled`] there instead. From the
     /// curved lane's conic spans: any of those, a candidate read off the
-    /// face included. A refusal read in the band escalates instead.
+    /// face included. From an edge's meeting with a spline face's boundary:
+    /// the two curves are parallel there, at a dual (`FlatSlope`). A
+    /// refusal read in the band escalates instead.
     ///
     /// A limit: a crossing the door takes not stored (row 2).
     CrossingNotStored {
@@ -6178,6 +6249,18 @@ impl BooleanError {
                  both of its ends. There is no way through this in the kernel yet",
                 operand_word(*operand),
             ),
+            Self::CurvedPierceUnsupported {
+                operand,
+                trim: Some(trim),
+                ..
+            } => write!(
+                f,
+                "an edge of the {} operand crosses a face of the other operand within the \
+                 input tolerance of that face's boundary: {}. {}",
+                operand_word(*operand),
+                trim.said(),
+                geom_core::MOVE_RECOURSE,
+            ),
             Self::CurvedPierceUnsupported { operand, .. } => write!(
                 f,
                 "an edge of the {} operand touches or crosses a curved face of the \
@@ -6264,7 +6347,8 @@ impl BooleanError {
                     geom_brep::ChartArmRefusal::Unbounded =>
                         "the face's bend at the corner has no bound",
                     geom_brep::ChartArmRefusal::Poisoned =>
-                        "the corner's position or its reach is not a number",
+                        "the corner's position or its reach is not a finite number, or not one \
+                         the scalar certifies",
                 },
             ),
             Self::CurvedSectorSideUnsupported { verdict } => write!(
@@ -13073,6 +13157,7 @@ mod tests {
                 face,
                 edge,
                 band,
+                trim: None,
             },
             BooleanError::CrossingNotStored {
                 operand: Operand::A,

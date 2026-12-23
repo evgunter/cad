@@ -15,10 +15,10 @@ use crate::fixture::tol;
 
 use corpus::plate_param::{HOLE_CENTRES, HOLE_R, HOLE_R_VALUE, PLATE_DEPTH};
 use corpus::{body_of, eval};
-use editor_core::VerdictVector;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, RefusalReason, certifying_vector};
 use editor_core::range::{RangeField, RangeSeed, derive};
+use editor_core::resolve::VerdictVector;
 use editor_core::{
     Dimension, DocEdit, EvalOutcome, Evaluation, FreeVar, ProfileDoc, VarName, apply,
 };
@@ -57,8 +57,8 @@ fn vectors(doc: &ProfileDoc) -> (VerdictVector, VerdictVector) {
     assert_eq!(witness.outcome, EvalOutcome::Completed);
     assert_eq!(leaf.outcome, EvalOutcome::Completed);
     (
-        certifying_vector(doc, &witness),
-        certifying_vector(doc, &leaf),
+        certifying_vector(doc, &witness).expect("the evaluation is of the document"),
+        certifying_vector(doc, &leaf).expect("the evaluation is of the document"),
     )
 }
 
@@ -188,13 +188,11 @@ fn a_point_replay_states_the_witnesss_vector_on_curved_documents_row() {
     assert!(parted.is_empty(), "vectors part on {parted:?}");
 }
 
-/// **A cone's premises are on both vectors as often**: a cone beside a
-/// block lists every `props_*` kind at the witness as many times as at
-/// the replay, its `props_cone_*` among them.
-///
-/// The whole vectors are not held equal: they part on the count of
-/// `pcurve_projected_lever` rounds, at both scalars' own revolve
-/// (`work/isotail/limb-2-logs-other-decisions-at-an-enclosure-scalar-than-at-the-witness`).
+/// **A cone's premises are on both vectors as often, and the vectors
+/// are one**: a cone beside a block lists every `props_*` kind at the
+/// witness as many times as at the replay, its `props_cone_*` among
+/// them, and every other decision with them: limb 2 reads a cone's lever
+/// in certification arithmetic and logs nothing for it.
 ///
 /// Red with the lifted pass logged: the witness's counts are the
 /// replay's and half again.
@@ -207,6 +205,7 @@ fn a_cones_premises_are_on_both_vectors_as_often() {
         "the cone's premises are not on the vector: {w:?}"
     );
     assert_eq!(w, l, "the two vectors count a premise differently");
+    assert!(witness == leaf, "the whole vectors part");
 }
 
 fn set_hole_r(doc: &ProfileDoc, value: f64) -> ProfileDoc {
@@ -285,7 +284,8 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
     assert_eq!(verdict.certified().len(), 1, "{:?}", verdict.refused());
 
     let witness: Evaluation<f64> = eval(&doc);
-    let wshape = shape(&certifying_vector(&doc, &witness));
+    let wshape =
+        shape(&certifying_vector(&doc, &witness).expect("the evaluation is of the document"));
     let v0 = volume(&doc, solid);
     for k in [0.0, 0.25, 0.5, 0.75, 1.0] {
         let r = HOLE_R_VALUE + k * width;
@@ -293,7 +293,8 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
         let ev: Evaluation<f64> = eval(&member);
         assert_eq!(ev.outcome, EvalOutcome::Completed, "member {k} builds");
         assert!(
-            shape(&certifying_vector(&member, &ev)) == wshape,
+            shape(&certifying_vector(&member, &ev).expect("the evaluation is of the document"))
+                == wshape,
             "the member at {k} of the leaf decides other than the witness"
         );
         let stood = holes(&member, solid);
@@ -402,7 +403,7 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
                 assert!(
                     flipped
                         .turns()
-                        .any(|t| matches!(t, editor_core::Turn::Verdict { .. })),
+                        .any(|t| matches!(t, editor_core::drive::Turn::Verdict { .. })),
                     "a flip names a predicate: {flipped:?}"
                 );
             }

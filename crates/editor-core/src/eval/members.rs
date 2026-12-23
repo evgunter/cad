@@ -106,7 +106,7 @@ impl<T: topo::AtRestPolicy + Decide> Members<T> {
 /// not evaluate, and [`MemberCountFault::OutOfRange`] where it
 /// evaluates outside [`MemberCountFault::ADMITS`]; nothing follows it.
 /// A count of zero gives no member.
-pub(crate) fn members<'a, P: crate::ProfilePayload, E: Clone + 'a, C: Decide + 'a>(
+pub(crate) fn members<'a, P: crate::program::ProfilePayload, E: Clone + 'a, C: Decide + 'a>(
     doc: &'a Doc<P>,
     base: E,
     chain: &'a [VarId],
@@ -131,7 +131,7 @@ enum Listed<E> {
 /// value is the innermost index's, [`Listed::Within`] where it is an
 /// outer one's. So a reader counting listing steps counts each as it
 /// happens, however many outer values bind no member.
-fn listing<'a, P: crate::ProfilePayload, E: Clone + 'a, C: Decide + 'a>(
+fn listing<'a, P: crate::program::ProfilePayload, E: Clone + 'a, C: Decide + 'a>(
     doc: &'a Doc<P>,
     base: E,
     chain: &'a [VarId],

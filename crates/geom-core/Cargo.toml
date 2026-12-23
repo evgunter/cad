@@ -24,9 +24,10 @@ workspace = true
 # and `k_stats::margin_watch`, the funnel's reading of a margin a row
 # names, bit for bit, with no branch in the funnel when this is off;
 # and `sym::NodeRecord::read`, the reach of a record's `over` that
-# editor-core's node-store rows read.
-# Enabled by `topo`'s, `profile`'s, `sweep`'s and `editor-core`'s
-# `test-support` and by geom-brep's and editor-core's dev-dependencies.
+# editor-core's node-store rows read; and `spline::restrictions`, the
+# count of a net's cuts that geom's, geom-brep's and topo's rows read.
+# Enabled by the `test-support` of geom, geom-brep, topo, profile, sweep
+# and editor-core, and by their dev-dependencies here.
 test-support = ["dep:strum"]
 # K-telemetry recording scalar (`k_stats::Probe`), opt-in. Probe is a
 # `Real` instantiation like `Interval`, so every generic-over-`Real` body

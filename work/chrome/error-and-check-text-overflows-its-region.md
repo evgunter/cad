@@ -247,7 +247,7 @@ viewer draws it:
   arm through the viewer's own `Refusal::Edit` wrapper, plus
   `MaintenanceRefused` and `MateRefused` over every `MateFault` arm and
   `ProfileProgramRefused` over the longest path refusals — 99 rows.
-- **The checks window** — `every_check_finding_renders_within_the_budget`
+- **The checks window** — `every_check_finding_has_a_headline_within_its_budget`
   in the chain file: every `CheckEvidence` arm, with the separation
   arm over every containment refusal it can forward — 23 rows.
 

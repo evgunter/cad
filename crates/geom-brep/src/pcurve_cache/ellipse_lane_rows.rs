@@ -18,8 +18,8 @@ use geom_core::{Bounds, Interval};
 use test_utils::fuzz;
 
 use super::circle_lane_rows::{
-    certifies_projected, certifies_projected_at, cone, cone_form_within, cylinder, derived,
-    lemma_envelopes, other_charts_within, torus, world, world_dir,
+    certifies_projected, cone, cone_form_within, cylinder, derived, lemma_envelopes,
+    other_charts_within, torus, world, world_dir,
 };
 use super::harmonic_sup_rows::{band, sampled_residual, zero};
 use super::*;
@@ -217,7 +217,7 @@ fn an_in_band_cone_section_certifies_through_the_projected_lane() {
         for span in [(0.3, 2.5), (-1.0, TAU - 1.0)] {
             let what = format!("nappe {sigma}, span {span:?}");
             takes_the_general_lane(&what, &needle, span, &cone, true);
-            certifies_projected_at(&what, &needle, span, &cone, None);
+            certifies_projected(&what, &needle, span, &cone);
         }
         let thin = cone_needle(&cone, sigma, 1.2, (0.3, 0.5 * band().escalate(), 0.0), 0.0);
         let (image, image_i) = derived(&thin, (0.3, 2.5), &cone);

@@ -1,4 +1,4 @@
-//! **A spline wall against a cylinder, sphere or torus: the
+//! **A spline wall against a cylinder, cone, sphere or torus: the
 //! classification's rows.** Each pair is built where its answer is
 //! known by construction (an exact rational sphere patch, a wall whose
 //! side the partner's trace touches, a dome whose top the partner
@@ -20,11 +20,11 @@ use crate::ssi::{ChartAxis, ChartEnd, ChartSide, ImplicitSection};
 
 use super::sweep::{Kind, Sweep};
 
-fn band() -> Band {
+pub(super) fn band() -> Band {
     Band::linear(Tol::witness()).expect("the run's tolerance forms a band")
 }
 
-fn pt(x: f64, y: f64, z: f64) -> Point3<f64> {
+pub(super) fn pt(x: f64, y: f64, z: f64) -> Point3<f64> {
     Point3::new(x, y, z)
 }
 
@@ -64,7 +64,11 @@ fn span(p: usize) -> KnotVector {
 
 /// The single-span wall of degrees `(p, q)` whose control point and
 /// weight `(i, j)` are `c(i, j)`.
-fn patch(p: usize, q: usize, c: &dyn Fn(usize, usize) -> (Point3<f64>, f64)) -> Surface<f64> {
+pub(super) fn patch(
+    p: usize,
+    q: usize,
+    c: &dyn Fn(usize, usize) -> (Point3<f64>, f64),
+) -> Surface<f64> {
     let (control, weights): (Vec<_>, Vec<_>) = (0..=p)
         .flat_map(|i| (0..=q).map(move |j| (i, j)))
         .map(|(i, j)| c(i, j))
@@ -109,12 +113,12 @@ fn the_zone(radius: f64) -> Surface<f64> {
     zone(radius, (-30.0 * d, 30.0 * d), (0.0, 60.0 * d))
 }
 
-fn side(fixed: ChartAxis, end: ChartEnd) -> ChartReach {
+pub(super) fn side(fixed: ChartAxis, end: ChartEnd) -> ChartReach {
     ChartReach::side(ChartSide { fixed, end })
 }
 
 /// The section of `a` and `b` through the march door.
-fn read(a: &Surface<f64>, b: &Surface<f64>) -> Result<Components<f64>, SectionError> {
+pub(super) fn read(a: &Surface<f64>, b: &Surface<f64>) -> Result<Components<f64>, SectionError> {
     match pair_section(a, b, None, Some(SsiLane::marched()), band())? {
         SectionRead::Built(s) => Ok(s.components().clone()),
         SectionRead::Elsewhere(route) => panic!("the value builds the pair: {route:?}"),
@@ -123,7 +127,7 @@ fn read(a: &Surface<f64>, b: &Surface<f64>) -> Result<Components<f64>, SectionEr
 
 /// Whether a reading answered the certified empty: no component, and
 /// nothing refused.
-fn certified_empty(got: &Result<Components<f64>, SectionError>) -> bool {
+pub(super) fn certified_empty(got: &Result<Components<f64>, SectionError>) -> bool {
     matches!(got, Ok(Components::Counted(c)) if c.is_empty())
 }
 
@@ -680,7 +684,10 @@ fn a_torus_corner_in_the_band_is_no_clear_corner() {
 }
 
 /// The section of `a` and `b` through the march door, whole.
-fn section(a: &Surface<f64>, b: &Surface<f64>) -> Result<crate::PairSection<f64>, SectionError> {
+pub(super) fn section(
+    a: &Surface<f64>,
+    b: &Surface<f64>,
+) -> Result<crate::PairSection<f64>, SectionError> {
     match pair_section(a, b, None, Some(SsiLane::marched()), band())? {
         SectionRead::Built(s) => Ok(s),
         SectionRead::Elsewhere(route) => panic!("the value builds the pair: {route:?}"),

@@ -288,6 +288,7 @@ fn delta_field(
             field
         })
         .inner;
+    crate::widgets::tabbing::holds_a_value(&field);
     // egui reports `changed` for a text mutation and for nothing else,
     // so this is the keystroke the paragraph above turns on. A field
     // already holding a draft keeps it on the frames between two
@@ -432,7 +433,7 @@ mod tests {
                 .said()
                 .clone()
         };
-        let name = crate::tree::node_label(&doc, extrude, &files);
+        let name = crate::nodes::node_label(&doc, extrude, &files);
         let at = crate::pane::headless::find(
             &crate::pane::headless::landed(|ui| {
                 toggles_ui(ui, &doc, &doc, &groups, label);

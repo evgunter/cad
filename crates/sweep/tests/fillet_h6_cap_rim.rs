@@ -392,7 +392,7 @@ fn the_direction_gates_refuse_before_the_arm() {
         matches!(
             &err,
             ExtrudeError::ExtrusionEscalated { source }
-                if source.predicate == Some("extrusion_obliquity")
+                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.key())
         ),
         "expected the obliquity escalation, got {err:?}",
     );
@@ -410,7 +410,7 @@ fn the_direction_gates_refuse_before_the_arm() {
         matches!(
             &err,
             ExtrudeError::ExtrusionEscalated { source }
-                if source.predicate == Some("extrusion_normal_component")
+                if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.key())
         ),
         "expected the normal-component escalation, got {err:?}",
     );
@@ -428,7 +428,7 @@ fn the_direction_gates_refuse_before_the_arm() {
 ///
 /// The tilt is half the worst the gates admit, at unit height: at the
 /// full `ε` in-plane the obround's arc walls do not build at all
-/// (`work/strut/extrude-arc-walls-are-ruled-in-n-not-w.md`).
+/// (`work/lathe/extrude-arc-walls-are-ruled-in-n-not-w.md`).
 #[test]
 fn only_line_walls_carry_the_admitted_tilt() {
     let tol = Tol::witness();

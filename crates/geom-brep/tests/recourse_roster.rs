@@ -43,6 +43,9 @@ use test_utils::source::{NameCarrier, crate_dir, predicate_census, roster_violat
 /// nothing and excuses nothing, and it goes stale silently.
 const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("WEIGHT"),
+    // Where two outlines' edges stand to each other (`outline_apart.rs`).
+    NameCarrier::Const("OUTLINE_SIDE"),
+    NameCarrier::Const("OUTLINE_ALONG"),
     NameCarrier::Const("SQUARE_FOLD_HALF"),
     NameCarrier::Const("OVAL_SIDE"),
     NameCarrier::Const("OVAL_IN_BAND"),
@@ -79,6 +82,8 @@ const CARRIERS: &[NameCarrier] = &[
     // A piece of a spline wall decided off its partner, by the sweep and
     // the sides alike.
     NameCarrier::Const("EXCLUDED"),
+    // A wall point against a cone's apex (`ssi/residual.rs`).
+    NameCarrier::Const("AT_APEX"),
     NameCarrier::Const("SQUARE_ORDER"),
     NameCarrier::Const("RADII"),
     // The cone × torus pose's apex rows (`pair_section/cone_torus.rs`).
@@ -100,6 +105,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CONTACT_TOUCH_STRADDLE"),
     NameCarrier::Const("CONTACT_END_ORDER"),
     NameCarrier::Const("CONTACT_ROW_ON_PLANE"),
+    NameCarrier::Const("CONTACT_ROW_WAY"),
+    NameCarrier::Const("CONTACT_ROW_SPAN"),
     NameCarrier::Const("DIHEDRAL_WEDGE"),
     NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),
@@ -269,6 +276,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("HELD_ONE_PIECE"),
     NameCarrier::Const("HULL"),
     NameCarrier::Const("NODE_RAY"),
+    NameCarrier::Const("LEG_CLEAR"),
+    NameCarrier::Const("END_CLEAR"),
     NameCarrier::Const("OFFSET"),
     NameCarrier::Const("ONE_CURVE"),
     NameCarrier::Const("PARALLEL"),

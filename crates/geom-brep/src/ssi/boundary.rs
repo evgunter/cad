@@ -1,6 +1,6 @@
 //! **The boundary pass of a spline wall against an implicit partner**:
 //! the wall's knot rectangle decided against the partner before any
-//! march (C3): a plane, cylinder, sphere or ring torus, on the 1×2 trace
+//! march (C3): a plane, cylinder, cone, sphere or ring torus, on the 1×2 trace
 //! and in the NURBS × implicit pair's classification (C5). `φ` is the
 //! partner's canonical form `f` ([`super::residual`]), the plane's
 //! distance `z` in its frame; the pass reads `φ` along each
@@ -389,6 +389,7 @@ impl Partner for &ImplicitForm {
         if let Some(g) = self.constant_gradient() {
             return plane_partial([g.x, g.y, g.z], boxes, w, along_u);
         }
+        let chart = super::enclose::ChartPhi(self);
         let n = CURVED_PARTIAL_PIECES;
         let cut = |(a, b): (f64, f64), k: u32| {
             let at = |i: u32| {
@@ -408,14 +409,16 @@ impl Partner for &ImplicitForm {
                 let Some(piece) = UvWindow::new(u0, u1, v0, v1) else {
                     return Interval::refused();
                 };
-                let g = self.gradient(self.framed(boxes.rect_box(piece)));
+                let seated = chart.seat(boxes, Some(piece));
+                let (form, own) = (&*seated.form, &seated.boxes);
+                let g = form.gradient(form.framed(own.rect_box(piece)));
                 count_window();
-                let d = boxes.deriv_box(piece, along_u);
+                let d = own.deriv_box(piece, along_u);
                 let p = g.x * d.x + g.y * d.y + g.z * d.z;
                 out = Some(out.map_or(p, |o| Interval::hull(o, p)));
             }
         }
-        super::enclose::ChartPhi(self).met(boxes, w, along_u, out.unwrap_or_else(Interval::refused))
+        chart.met(boxes, w, along_u, out.unwrap_or_else(Interval::refused))
     }
 
     fn at_point(&self, p: Point3<f64>) -> (Interval, f64) {
@@ -431,7 +434,7 @@ impl Partner for &ImplicitForm {
 
     fn sine(&self, boxes: &NurbsBoxes<'_, f64>, r: UvRect, inf: f64, speed: f64) -> f64 {
         let g = r.window().map_or(f64::NAN, |w| {
-            self.gradient_sup(self.framed(boxes.rect_box(w)))
+            super::enclose::ChartPhi(self).gradient_sup(boxes, w)
         });
         if !(g.is_finite() && g > 0.0) {
             return 0.0;

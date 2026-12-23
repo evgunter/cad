@@ -29,9 +29,10 @@ use geom::Curve3;
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, SurfacePair};
 use geom_core::k_stats::Bracket;
 use geom_core::{Band, Point2, Point3, Sign, Tol, Vec3};
-use sweep::blend::EndSection;
-use sweep::blend::battery::{BlendRequest, cap_transverse, run_battery};
-use sweep::blend::{BlendDecision, BlendError, Blended, UnbuiltEnd, fillet_edges};
+use sweep::blend::{
+    BlendDecision, BlendError, BlendRequest, Blended, EndSection, UnbuiltEnd, cap_transverse,
+    fillet_edges, run_battery,
+};
 use sweep::test_support::{
     ROD_FILLET, ROD_FLAT, ROD_L, ROD_R, assert_naming_totality, cube, revolved_about_y,
     rod_creases, rod_d_profile_at, rod_d_profile_of_length_at, rod_section_cut, rod_with_flat,
@@ -311,7 +312,7 @@ fn the_rod_with_a_flat_fillets_both_creases_at_the_prism_closed_form() {
     let log = bracket.finish().verdicts;
     let caps: Vec<_> = log
         .iter()
-        .filter(|v| v.predicate == "fillet3_cap_transverse")
+        .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.key())
         .collect();
     assert_eq!(caps.len(), 4, "four cap ends decided, one per crease end");
     assert!(
@@ -523,7 +524,7 @@ fn an_oblique_cap_cuts_the_ruled_band_off_in_an_ellipse() {
     }
 }
 
-/// **The kind-picker `fillet3_cap_transverse`** — each arm reachable
+/// **The kind-picker `sweep::blend::BlendDecision::CapTransverse`** — each arm reachable
 /// and distinct: a perpendicular cap is Zero, the circle; a definite
 /// departure is the ellipse, `r / cos φ` along the tilt's trace; an
 /// in-band departure escalates naming the predicate; and a departure
@@ -565,7 +566,10 @@ fn cap_transverse_picks_the_circle_the_ellipse_or_escalates() {
     let BlendError::Escalated { source, .. } = &escalated else {
         panic!("the in-band row must escalate, got {escalated:?}");
     };
-    assert_eq!(source.predicate, Some("fillet3_cap_transverse"));
+    assert_eq!(
+        source.predicate,
+        Some(sweep::blend::BlendDecision::CapTransverse.key())
+    );
     let n = Vec3::new(t, 0.0, 1.0);
     let sliver = cap_transverse(v, n, tau, R, arm(1e3), band)
         .expect("levered up, the departure is definite: the ellipse");
@@ -674,7 +678,7 @@ fn a_box_edge_is_cut_off_at_its_end_faces() {
         .expect("one box edge is cut off at its end faces");
 }
 
-/// **The lever `corner_at` hands `fillet3_cap_transverse` is the link's
+/// **The lever `corner_at` hands `sweep::blend::BlendDecision::CapTransverse` is the link's
 /// own extent**, pinned through the battery's public entry on a cap
 /// tilted 1e-2 rad at two lengths. The tilt is the smallest the split
 /// door builds at EVERY eps row: its own near-parallel margin grows as
@@ -763,7 +767,7 @@ fn the_cap_lever_is_the_links_extent() {
                     assert_eq!(decision, BlendDecision::CapTransverse, "L = {len}");
                     assert_eq!(
                         source.predicate,
-                        Some("fillet3_cap_transverse"),
+                        Some(sweep::blend::BlendDecision::CapTransverse.key()),
                         "L = {len}"
                     );
                 }

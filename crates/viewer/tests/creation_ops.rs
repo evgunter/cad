@@ -232,7 +232,7 @@ fn a_fresh_extrude_lands_unplaced_and_raises_only_unused() {
         "the extrude is drawn, in its own space"
     );
     assert!(
-        common::row_of(&session.tree_rows(), extrude)
+        common::row_of(&session.node_rows(), extrude)
             .placements
             .is_empty(),
         "no world badge"
@@ -542,7 +542,7 @@ fn the_rectangle_template_is_the_rectangle_as_written() {
 }
 
 /// **A profile with no loops is a document state**: New profile's
-/// op (`SessionOp::AddProfile` with no loops) inserts it, it evaluates to the empty region, and its tree row
+/// op (`SessionOp::AddProfile` with no loops) inserts it, it evaluates to the empty region, and its node row
 /// is an ordinary profile row. What sweeps it refuses at its own door,
 /// on its own row, in the words `EmptyProfile` has.
 #[test]
@@ -598,14 +598,14 @@ fn a_profile_with_no_loops_inserts_and_what_sweeps_it_refuses() {
         "the revolve refuses at its own door: {:?}",
         refused(revolve)
     );
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert_eq!(
         common::status_of(&rows, profile),
-        viewer::tree::RowStatus::Ok,
+        viewer::nodes::RowStatus::Ok,
         "the profile's row is an ordinary row"
     );
     match common::status_of(&rows, extrude) {
-        viewer::tree::RowStatus::Failed { failure, .. } => assert!(
+        viewer::nodes::RowStatus::Failed { failure, .. } => assert!(
             failure
                 .line
                 .to_string()
@@ -1104,7 +1104,7 @@ fn a_viewport_picked_revolve_is_its_body_not_a_split_half() {
     let doc = session.committed_doc().clone();
     let mut tool = PatternTool::new();
     tool.pick_at(&doc, revolve, Some(0));
-    let line = viewer::tree::said(&viewer::seats::seat_line(
+    let line = viewer::nodes::said(&viewer::seats::seat_line(
         tool.seats(),
         pncad::document::Speaker::of(&doc),
     ));
@@ -1388,11 +1388,12 @@ fn a_hollow_tube_is_inserted_alone_and_its_wall_refuses_at_evaluation() {
 /// degree are slot rows. The sections are picked OUT of the order they
 /// were made in, so a tool that sorts its picks by node is caught.
 /// Breaks if the pick order is not the skin order, the commit goes out
-/// with one section, or a station is not the step the tool says.
+/// with one section, or a station is not the step read off the
+/// sections' longest side.
 #[test]
 fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
     use pncad::document::{Axis3, StationMove};
-    use viewer::combine::{LOFT_SECTION_STEP, loft_op};
+    use viewer::combine::loft_op;
     use viewer::tools::{ToolKind, Tools};
 
     let tol = Tol::witness();
@@ -1445,7 +1446,7 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
     assert_eq!(first, sections[0], "the first pick is the first section");
     assert_eq!(then, sections[1..], "the later picks, in pick order");
 
-    let op = loft_op(first, &then, Notation::CANONICAL).expect("the steps are lengths");
+    let op = loft_op(first, &then, Some(0.02), Notation::CANONICAL).expect("the steps are lengths");
     assert!(
         tools.commits_open_tool(&op),
         "the loft is the loft tool's edit"
@@ -1505,7 +1506,7 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
         .collect();
     assert_eq!(slides.len(), 2, "one slide row per later section: {rows:?}");
     for (k, row) in slides.iter().enumerate() {
-        let want = LOFT_SECTION_STEP * (k + 1) as f64;
+        let want = 0.005 * (k + 1) as f64;
         let doc = session.committed_doc();
         let written = doc
             .slot_expansion(loft, row.slot)
@@ -1521,6 +1522,36 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
         rows.iter().any(|row| row.slot == SlotId::VDegree),
         "the degree is a slot row: {rows:?}"
     );
+}
+
+/// **A loft's step is a quarter of its sections' longest side at one
+/// figure**, and each station reads as a whole number of steps: three
+/// steps of 0.7 mm are 2.1 mm, with no float noise after them.
+#[test]
+fn a_lofts_step_is_read_off_its_sections() {
+    use pncad::quantity::MM;
+    use viewer::combine::{loft_op, loft_step};
+    for (longest, want) in [(None, 0.01), (Some(0.08), 0.02), (Some(0.0028), 0.0007)] {
+        assert!(near(loft_step(longest, MM), want), "{longest:?}: {want}");
+    }
+    let node = |at| pncad::document::RecipeNodeId::new(0, at);
+    let op = loft_op(
+        node(1),
+        &[node(2), node(3), node(4)],
+        Some(0.0028),
+        Notation::DEFAULT,
+    );
+    let Ok(SessionOp::AddLoft { then, .. }) = op else {
+        panic!("a loft: {op:?}")
+    };
+    let written: Vec<_> = then
+        .iter()
+        .map(|(_, station)| match &station[..] {
+            [pncad::document::StationMove::Slide { by, .. }] => by.literal_value(),
+            other => panic!("one slide: {other:?}"),
+        })
+        .collect();
+    assert_eq!(written, [Some(0.0007), Some(0.0014), Some(0.0021)]);
 }
 
 /// **A loft section whose profile is deleted leaves the tool's list**,
@@ -1899,6 +1930,7 @@ fn a_live_shells_open_faces_re_pick_on_its_input_as_it_stood() {
         "at the document's end the wall is the shell's"
     );
 
+    crate::re_pick_holds_its_read::assert_opens_on_what_it_reads(&session, &["faces"]);
     tools.open_repick(
         viewer::combine::RepickTool::aimed(
             session.committed_doc(),
@@ -1923,7 +1955,7 @@ fn a_live_shells_open_faces_re_pick_on_its_input_as_it_stood() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a face is held");
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -1991,7 +2023,7 @@ fn an_extrudes_profile_re_picks_and_the_solid_follows() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a profile is held");
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

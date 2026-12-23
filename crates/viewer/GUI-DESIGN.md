@@ -66,7 +66,7 @@ for a mated one.
   a string: the entity is highlighted and the feature to act on is
   marked. The payload says which feature that is, so a node a failure
   merely reached draws poisoned and quiet, pointing at the cause
-  (`crate::tree`).
+  (`crate::nodes`).
 - **A preview may coarsen the display tolerance, never ε**, so a preview
   cannot disagree with the commit.
 - **Typing a value mints a variable** (VARIABLES-DESIGN VR6) and offers

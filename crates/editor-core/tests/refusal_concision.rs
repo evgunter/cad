@@ -11,7 +11,7 @@
 use crate::corpus::eval;
 use crate::fixture::{Recorder, ang, len, revolve_about};
 
-use editor_core::{LoopProgram, Node, NodeResult, ProfileProgram};
+use editor_core::{LoopProgram, Node, ProfileProgram};
 
 /// A cone frustum (a full revolve about `y`) unioned with a block that
 /// straddles its slanted wall: the block's faces along the axis cut the
@@ -51,9 +51,12 @@ fn cone_block_union_refusal() -> String {
         members: editor_core::Bodies::spelled(vec![cone.into(), block.into()]),
     });
     let ev = eval::<f64>(&r.doc);
-    match ev.nodes.get(&union) {
-        Some(NodeResult::Failed(e)) => e.to_string(),
-        other => panic!("the cone × block union must refuse; got {other:?}"),
+    match crate::fixture::own_failure(&ev, union) {
+        Some(e) => e.to_string(),
+        None => panic!(
+            "the cone × block union must refuse; got {:?}",
+            ev.stand(union)
+        ),
     }
 }
 
@@ -246,6 +249,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 face,
                 edge,
                 band,
+                trim: None,
             },
         ),
         (

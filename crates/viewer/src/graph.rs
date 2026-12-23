@@ -2,10 +2,10 @@
 //! document as boxes and arrows, before anything is drawn of it.
 //!
 //! A box is one recipe node, wearing its node's row
-//! ([`crate::tree::row`]): its name, its status and the row a failure
-//! sends the eye to ([`crate::tree::cause_row`]), its readout and its
+//! ([`crate::nodes::row`]): its name, its status and the row a failure
+//! sends the eye to ([`crate::nodes::cause_row`]), its readout and its
 //! placed badge, and whether nothing uses it ([`Doc::unused`]). Every
-//! node with a row is a box ([`tree::has_row`]): every node but the
+//! node with a row is a box ([`nodes::has_row`]): every node but the
 //! world, a `new_space()` included, which has no result and so wears
 //! no status.
 //!
@@ -44,18 +44,18 @@ use std::collections::{BTreeSet, HashMap};
 use pncad::document::{Doc, Evaluation, Node, ProfileProgram, RecipeNodeId};
 
 use crate::graph_layout::{self, Layout, Size, Spacing, Weight};
+use crate::nodes::{self, NodeRow};
 use crate::parts::PartFiles;
 use crate::relations::Seat;
 use crate::seatclass::{self, SeatClass};
-use crate::tree::{self, TreeRow};
 
 /// **One box**: a recipe node, as its row says it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GraphBox {
     /// The node's row: its name, status, readout and placements.
-    pub row: TreeRow,
+    pub row: NodeRow,
     /// **The box a failure of this node sends the eye to**
-    /// ([`tree::cause_row`]): the node itself when its own operation
+    /// ([`nodes::cause_row`]): the node itself when its own operation
     /// refused, the node it is downstream of when it is poisoned, and
     /// `None` when it has a value, never ran or there is no evaluation.
     pub cause: Option<RecipeNodeId>,
@@ -214,22 +214,22 @@ impl RecipeGraph {
         doc: &Doc<ProfileProgram>,
         evaluation: Option<&Evaluation<f64>>,
         files: &PartFiles,
-        built: &[(RecipeNodeId, tree::TreeRow)],
+        built: &[(RecipeNodeId, nodes::NodeRow)],
     ) -> Self {
         let index = doc.read_index();
         let unused: BTreeSet<RecipeNodeId> = doc.unused().operations.into_iter().collect();
         let mut boxes = Vec::new();
         let mut reads = Vec::new();
         for id in doc.ids() {
-            let Some(node) = doc.node(id).filter(|node| tree::has_row(node)) else {
+            let Some(node) = doc.node(id).filter(|node| nodes::has_row(node)) else {
                 continue;
             };
             boxes.push(GraphBox {
                 row: built
                     .iter()
                     .find_map(|(at, row)| (*at == id).then(|| row.clone()))
-                    .unwrap_or_else(|| tree::row(doc, &index, id, node, evaluation, files)),
-                cause: evaluation.and_then(|ev| tree::cause_row(id, ev)),
+                    .unwrap_or_else(|| nodes::row(doc, &index, id, node, evaluation, files)),
+                cause: evaluation.and_then(|ev| nodes::cause_row(id, ev)),
                 unused: unused.contains(&id),
                 glyph: kind_glyph(node),
             });
@@ -324,7 +324,7 @@ impl RecipeGraph {
     /// **Each box's row, to dress**: the session's rows for the same run
     /// carry what the session reads beside the evaluation
     /// (`DocSession::recipe_graph`).
-    pub fn rows_mut(&mut self) -> impl Iterator<Item = &mut TreeRow> {
+    pub fn rows_mut(&mut self) -> impl Iterator<Item = &mut NodeRow> {
         self.boxes.iter_mut().map(|held| &mut held.row)
     }
 

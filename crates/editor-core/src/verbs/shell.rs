@@ -189,7 +189,7 @@ fn fold_replace_face_error<T: Real>(
         R::SharedSurfaceKey { face, other } => R::SharedSurfaceKey { face, other },
         R::EmptyGroup => R::EmptyGroup,
         R::GroupChartsDiffer { face, other } => R::GroupChartsDiffer { face, other },
-        R::PlaceholderSurface { face } => R::PlaceholderSurface { face },
+        R::PendingSurface { face } => R::PendingSurface { face },
         // The window as wide as the bracket admits, and the shift as far
         // as it admits: the reading under which the window reaches the
         // apex.
@@ -296,7 +296,10 @@ fn fold_replace_face_error<T: Real>(
         R::MixedEdge { edge, stations } => R::MixedEdge { edge, stations },
         R::ReanchorPastCarrierEnd { edge, gap } => R::ReanchorPastCarrierEnd {
             edge,
-            gap: end(gap, Supremum),
+            gap: match gap {
+                topo::EndGap::Measured(gap) => topo::EndGap::Measured(end(gap, Supremum)),
+                topo::EndGap::Bound(gap) => topo::EndGap::Bound(gap),
+            },
         },
         // The move at its longest, either sign: the reading under which
         // it reaches the edge's far end.

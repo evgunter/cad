@@ -13,9 +13,9 @@ Found by the style review of PR 6357 (finding 1).
 The feature tree's assertion rows spell one relation two ways:
 a value assertion's comparison reads `0.0125 m >= 0.01 m`
 (`AssertionRelation::symbol`, `crates/editor-core/src/measure.rs`, read
-by `viewer::tree::Asserted::comparison`), and a clearance row's equation
+by `viewer::nodes::Asserted::comparison`), and a clearance row's equation
 reads `clearance(a, b) ≥ 2 mm` (`ClearanceBounds::equation`, the same
-file, read by `viewer::tree::Cleared::equation`).
+file, read by `viewer::nodes::Cleared::equation`).
 
 ## Repair shape
 

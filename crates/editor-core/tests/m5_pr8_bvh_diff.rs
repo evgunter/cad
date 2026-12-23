@@ -59,8 +59,8 @@ fn scrubbed<T: topo::AtRestPolicy + geom_core::Decide>(
     ev: &editor_core::Evaluation<T>,
     node: editor_core::RecipeNodeId,
 ) -> String {
-    match ev.nodes.get(&node) {
-        Some(editor_core::NodeResult::Ok(v)) => format!(
+    match ev.stand(node) {
+        Ok(editor_core::Stand::Value(v)) => format!(
             "Ok(payload: {:?}, tables: {:?}, witness: {:?}, content: {:?}, naming: {:?})",
             v.payload,
             crate::fixture::tables(ev, node),
@@ -68,7 +68,7 @@ fn scrubbed<T: topo::AtRestPolicy + geom_core::Decide>(
             v.content_key,
             v.naming_key
         ),
-        other => format!("{other:?}"),
+        other => format!("{:?}", other.map(|_| "a family")),
     }
 }
 

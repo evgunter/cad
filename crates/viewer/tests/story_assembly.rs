@@ -40,12 +40,12 @@ use pncad::select::{Resolution, RunCtx, face_frame};
 use viewer::camera::{self, Camera, CameraOp};
 use viewer::display::{AdmissionFault, DisplayFault};
 use viewer::input::ViewportSize;
+use viewer::nodes::{NodeRow, RowStatus};
 use viewer::parts::PartChooser;
 use viewer::placement::{MateSeat, PlacementEditor};
 use viewer::session::{
     AtRestBadge, DocSession, FaceSelection, Hovered, Refusal, Selection, SessionOp,
 };
-use viewer::tree::RowStatus;
 
 /// The tower: a slim square post, section × height, metres — slim so
 /// the hub seated on it OVERHANGS it and the sails clear its walls.
@@ -202,22 +202,24 @@ fn park(session: &mut DocSession, instance: RecipeNodeId, at: [f64; 3]) {
     );
 }
 
-#[test]
-fn the_windmill_story() {
-    // Pinned red: a `new_space()` is a row of the recipe and wears no
-    // result, where the story wants every row Ok
-    // (`work/graph/the-windmill-story-reads-a-space-row-as-a-fault.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the windmill story",
-        &["kind: Some(\"Space\")", "status: NoResult", "right: Ok"],
-        the_windmill_story_row,
-    );
+/// The rows a result is owed, each of them `Ok`: every row but a
+/// `new_space()`'s, which wears none ([`RowStatus::NoResult`]).
+fn every_row_ok(session: &DocSession) -> Vec<NodeRow> {
+    let (spaces, rows): (Vec<_>, Vec<_>) = session
+        .node_rows()
+        .into_iter()
+        .partition(|row| row.spoken.kind() == Some("Space"));
+    for space in &spaces {
+        assert_eq!(space.status, RowStatus::NoResult, "{space:?}");
+    }
+    for row in &rows {
+        assert_eq!(row.status, RowStatus::Ok, "{row:?}");
+    }
+    rows
 }
 
-/// The row [`the_windmill_story`] runs, under its pin.
-fn the_windmill_story_row() {
+#[test]
+fn the_windmill_story() {
     let tol = Tol::witness();
     let dir = common::tempdir("story-windmill");
 
@@ -399,8 +401,8 @@ fn the_windmill_story_row() {
     assert_eq!(session.history().len(), history_len, "no history state");
     assert!(session.doc().node(hub_i).is_some(), "the document keeps it");
     assert!(
-        session.tree_rows().iter().any(|row| row.id == hub_i),
-        "so does the tree"
+        session.node_rows().iter().any(|row| row.id == hub_i),
+        "so does the graph"
     );
     let shown = session.perform(SessionOp::SetBodyOn {
         node: hub_i,
@@ -638,9 +640,7 @@ fn the_windmill_story_row() {
             "the hub's underside normal opposes the tower top's",
         );
     }
-    for row in session.tree_rows() {
-        assert_eq!(row.status, RowStatus::Ok, "{row:?}");
-    }
+    every_row_ok(&session);
     assert!(
         common::constraints_of(&session, hub_i)
             .iter()
@@ -677,7 +677,7 @@ fn the_windmill_story_row() {
         !common::mates_in(session.doc()).contains(&seat_mate),
         "undo removes the mate"
     );
-    assert_eq!(session.tree_rows().len(), 2, "the two instances again");
+    assert_eq!(every_row_ok(&session).len(), 2, "the two instances again");
     session.perform(SessionOp::Redo);
     session.perform(SessionOp::Redo);
     session.pump();
@@ -685,9 +685,7 @@ fn the_windmill_story_row() {
         common::mates_in(session.doc()).contains(&seat_mate),
         "redo restores the mate"
     );
-    for row in session.tree_rows() {
-        assert_eq!(row.status, RowStatus::Ok, "{row:?}");
-    }
+    every_row_ok(&session);
     assert_eq!(
         session.at_rest(),
         Some(&AtRestBadge {
@@ -866,15 +864,12 @@ fn the_windmill_story_row() {
             .map(|copy| session.committed_doc().output(copy, 0).expect("a copy")),
         "the four copies, in the order the author added them"
     );
-    let rows = session.tree_rows();
+    let rows = every_row_ok(&session);
     assert_eq!(
         rows.len(),
         5,
         "four instances, each its own placement, the mates their children, and the product's ⊔"
     );
-    for row in &rows {
-        assert_eq!(row.status, RowStatus::Ok, "{row:?}");
-    }
     let (blade_a_dir, blade_b_dir) = {
         let (doc, _) = session.landed_pair().expect("landed");
         let poses = common::solve(&session, doc, tol);
@@ -933,15 +928,12 @@ fn the_windmill_story_row() {
         reopened.committed_doc().bit_eq(&saved_doc),
         "save → reopen is bit-identity on the document"
     );
-    let rows = reopened.tree_rows();
+    let rows = every_row_ok(&reopened);
     assert_eq!(
         rows.len(),
         5,
         "the whole recipe came back, the product's ⊔ with it"
     );
-    for row in &rows {
-        assert_eq!(row.status, RowStatus::Ok, "{row:?}");
-    }
     assert!(reopened.display().toggled().is_empty());
     assert!(crate::common::asm::frame_of(&reopened, hub_i).is_none());
     assert_eq!(
@@ -982,9 +974,7 @@ fn the_windmill_story_row() {
             assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
         }
         let standalone = open_at(&gallery.join("story-windmill.pncad"), tol);
-        for row in standalone.tree_rows() {
-            assert_eq!(row.status, RowStatus::Ok, "{row:?}");
-        }
+        every_row_ok(&standalone);
     }
 
     std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");

@@ -41,9 +41,8 @@ use crate::common::approx::band;
 use geom::Surface;
 use geom_core::{Point2, Point3, Sign, Tol, Vec3};
 use sweep::Revolution;
-use sweep::blend::battery::{BlendRequest, run_battery};
 use sweep::blend::build::fillet_edges;
-use sweep::blend::{BlendError, PairMiss};
+use sweep::blend::{BlendError, BlendRequest, PairMiss, run_battery};
 use sweep::test_support::{
     CircleAt, RevolvedBody, Within, assert_circle_census, keyed, rim_trim_on,
 };
@@ -362,7 +361,7 @@ fn the_filleted_bud_removes_material_and_stays_closed_form() {
 /// `SpineUnsupported`.** The kinds alone never decide: a sphere and a
 /// cone whose axes disagree have a spine that is neither a line nor a
 /// circle — the canal family — and this is the row that runs
-/// `fillet3_support_coaxiality`'s refusing branch.
+/// `sweep::blend::BlendDecision::SupportCoaxiality`'s refusing branch.
 ///
 /// The pair is PLANTED, because no door in this kernel mints one: the
 /// bud's own cone wall keeps its apex and half-angle and takes a TILTED
@@ -434,7 +433,10 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
             let PairMiss::NotCoaxial(margin) = miss else {
                 panic!("the refusal must carry the coaxiality it decided, got {miss:?}")
             };
-            assert_eq!(margin.predicate, "fillet3_support_coaxiality");
+            assert_eq!(
+                margin.predicate,
+                sweep::blend::BlendDecision::SupportCoaxiality.key()
+            );
             assert_eq!(
                 margin.sign,
                 Sign::Positive,

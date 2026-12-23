@@ -7,8 +7,8 @@ use crate::fixture;
 
 use corpus::{body_of, cup, eval, failures};
 use editor_core::{
-    DocEdit, EntityKind, Node, NodeResult, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, StableName,
-    apply, evaluate,
+    DocEdit, EntityKind, Node, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, StableName, apply,
+    evaluate,
 };
 use geom_core::Tol;
 
@@ -100,8 +100,8 @@ fn a_thick_wall_bump_builds_below_half_the_side_and_refuses_at_it() {
         .expect("edit applies")
         .doc;
         let ev = eval::<f64>(&bumped);
-        match ev.nodes.get(&shell) {
-            Some(NodeResult::Ok(_)) => {
+        match (ev.usable(shell), fixture::own_failure(&ev, shell)) {
+            (Ok(_), _) => {
                 assert!(t < cup::L / 2.0, "t={t} must not build");
                 let b = topo::test_support::finished(
                     "b",
@@ -119,7 +119,7 @@ fn a_thick_wall_bump_builds_below_half_the_side_and_refuses_at_it() {
                 assert_eq!(b.shells().count(), 1);
                 assert_eq!(m.enclosure.volume, want.volume, "t={t}");
             }
-            Some(NodeResult::Failed(e)) => {
+            (_, Some(e)) => {
                 assert!(t >= cup::L / 2.0, "t={t} must build, got {}", e.kind);
                 match &e.kind {
                     editor_core::NodeErrorKind::Shell(inner) => match **inner {
@@ -132,7 +132,7 @@ fn a_thick_wall_bump_builds_below_half_the_side_and_refuses_at_it() {
                     other => panic!("t={t}: not the shell's refusal: {other:?}"),
                 }
             }
-            other => panic!("t={t}: {other:?}"),
+            (other, None) => panic!("t={t}: {other:?}"),
         }
     }
 }
@@ -151,8 +151,8 @@ fn designating_a_side_wall_opens_the_cup_on_its_side() {
         ),
     );
     let ev = eval::<f64>(&doc);
-    match ev.nodes.get(&n) {
-        Some(NodeResult::Ok(_)) => {
+    match ev.usable(n) {
+        Ok(_) => {
             let b = body_of(&ev, n);
             let table = ev.table_at(n).unwrap();
             let rims: Vec<_> = table

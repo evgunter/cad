@@ -19,7 +19,7 @@ The session's read of its folder (`viewer::parts::StoreRead::taken`,
 document references, and through each head, every document that one
 references in turn. Only the open document's own references have a
 standing anywhere a person sees it: an instance row of the feature tree
-(`TreeRow::standing`, filled in `DocSession::tree_rows`) and its accept
+(`NodeRow::standing`, filled in `DocSession::node_rows`) and its accept
 (`recourse::standing_offers`). A nested assembly's own instance has no
 row of its own in the outer tree, so a part two levels down that has a
 newer head is read and said nowhere.
