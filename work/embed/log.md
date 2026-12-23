@@ -2365,3 +2365,4 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **PR 9859** moved the endpoint census's pin for PR 9775's new read in `props/bracket.rs`. PRs 9827 and 9857 each move `injective.rs`'s by two more, so the second to merge counts again.
 - **Filed**: `green/four-sweep-slow-rows-are-red-at-f80a820d87-with-no-row`.
 - **Out**: two reviews (9856, 9857); 9827's fix pass; causes 2 and 3's units; the wiring, holding.
+- 2026-12-23 — (EMBEDGATE, `runaway-walks`) **Seam note.** `injective.rs`'s `ChartCurve` holds its row through `geom_brep::HeldRow`, and an ask's lifted edges keep their covers (`with_span_memo`): the same values, read once a question. `runs`, `wall_told` and `Local::of` are not edited. `a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` now carries the bodies that need PR 8537: five of the six slow tests the gate's landing waits on. Filed: `the-wholeness-search-reads-a-distance-at-stations-off-the-face` (P3).

@@ -73248,7 +73248,7 @@ mod lap_review_rows {
     /// [`closed_row`]'s net as a fitted row (`geom_brep::Pcurve::Fitted`).
     fn fitted_row(pts: &[(f64, f64)], span: (f64, f64)) -> ChartCurve {
         let general = closed_row(pts, span);
-        let geom_brep::Pcurve::General(net) = general.row.as_ref() else {
+        let geom_brep::Pcurve::General(net) = general.row() else {
             unreachable!("closed_row builds a general net")
         };
         let row = geom_brep::Pcurve::Fitted(net.clone());
