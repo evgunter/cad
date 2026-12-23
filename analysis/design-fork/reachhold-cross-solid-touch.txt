@@ -22,3 +22,9 @@ Round 3 (each shown the other's round 2), {a,b}-round3.md: B moved to A's
 split (point-tied shells placed by a point), asked per shell and other solid;
 A held the split, narrowed to the composition. Agreed but for A's word on B's
 per-pair wording, asked after.
+
+After round 3 A was shown B's per-pair amendment by the orchestrator and
+accepted it, asking that an entry stand on the certified search and that every
+side of every curve tie and rim be read. Before Ev as PR 9881.
+Harness token counts at the last report (cumulative context): A 258677, B 202133
+(B's first-report count, 366956, was before a context cut).
