@@ -26,7 +26,7 @@ egui paints that warning (`Context::debug_painting`, egui 0.36.1
 `context.rs` about 2640) at the screen's top-left in debug builds
 whenever `request_discard` has been called three or more frames in a
 row, so it lands over New, Open, Save and Undo. The viewer calls it from
-`callouts` (`pane/viewport.rs` about 2404 to 2412) whenever a
+`failure_callouts` (`pane/viewport.rs` about 2404 to 2412) whenever a
 callout's drawn size differs by more than 0.5 from the size it was
 placed at (`want.size`, last frame's area rect), or the overflow line
 ("and N more failures:") differs from its corner.

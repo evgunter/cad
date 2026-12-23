@@ -13922,19 +13922,6 @@ mod properties_pane_tests {
             .center()
     }
 
-    /// A press and a release at `at`.
-    fn pressed_at(driven: &mut Driven, at: egui::Pos2) {
-        driven.hovered(at);
-        for pressed in [true, false] {
-            driven.frame(vec![egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            }]);
-        }
-    }
-
     /// **A broken requirement's callout put away stays away while it is
     /// broken the same way, and is drawn again when it breaks again**: a
     /// bound that is still broken at the same measured number leaves it
@@ -13948,7 +13935,7 @@ mod properties_pane_tests {
         let (mut driven, id) = too_close();
         assert!(has_callout(&mut driven, id), "the premise: it is broken");
         let at = puts_away(&mut driven, id);
-        pressed_at(&mut driven, at);
+        driven.click_at(at);
         assert!(!has_callout(&mut driven, id), "it was put away");
         let mut seen = Vec::new();
         for bound in [0.03, 0.005, 0.02] {
@@ -13976,10 +13963,13 @@ mod properties_pane_tests {
                 crate::pane::viewport::CALLOUT_ORDER,
                 crate::pane::viewport::callout_area(id),
             );
-            let window =
-                egui::LayerId::new(egui::Order::Middle, super::Floating::Checks.title().into());
             driven.ctx.memory(|memory| {
-                assert!(memory.areas().is_visible(&window), "the window is open");
+                // The one floating window there is.
+                let window = memory
+                    .layer_ids()
+                    .find(|layer| layer.order == egui::Order::Middle)
+                    .expect("the window is open");
+                assert!(memory.areas().is_visible(&window), "and drawn");
                 let at = |layer| {
                     memory
                         .layer_ids()
@@ -13995,7 +13985,7 @@ mod properties_pane_tests {
             .ctx
             .memory(|memory| memory.area_rect(crate::pane::viewport::callout_area(id)))
             .expect("drawn");
-        pressed_at(&mut driven, area.left_center() + egui::vec2(4.0, 0.0));
+        driven.click_at(area.left_center() + egui::vec2(4.0, 0.0));
         assert!(has_callout(&mut driven, id));
         assert_eq!(order(&driven), (true, true), "once it is pressed");
     }

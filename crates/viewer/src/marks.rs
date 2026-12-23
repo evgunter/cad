@@ -228,8 +228,9 @@ impl SiteMark {
 /// that failure reads.
 ///
 /// **A broken requirement is lit the same way** (`broken`): each entity
-/// it is about, on every drawn part whose body is the one it names, or
-/// on that body's copies where they are drawn in its place. The
+/// it is about, on every drawn part whose body is the one it names, on
+/// that body's drawn copies, and on a stand-in it is a copy of, which is
+/// drawn where the copy is and could cover its mark. The
 /// failures come first, so where both are at one place the failure's
 /// callout is placed first.
 ///
@@ -278,9 +279,8 @@ pub fn site(
         mark.broken.insert(site.requirement);
         for (at_entry, entity) in site.entities.iter().enumerate() {
             let mut parts = carrying(index, run, entity.output);
-            if parts.is_empty() {
-                parts = copying(index, doc, entity.output);
-            }
+            parts.extend(copying(index, doc, entity.output));
+            parts.extend(stand_ins_copied(index, doc, run, entity.output));
             light(
                 (index, display),
                 &mut mark,
@@ -337,6 +337,24 @@ fn copying(
             }
             false
         })
+        .collect()
+}
+
+/// **The drawn stand-ins that `output`'s body is a copy of**, at any
+/// depth.
+fn stand_ins_copied(
+    index: &PickIndex,
+    doc: &Doc<ProfileProgram>,
+    run: &Evaluation<f64>,
+    output: Option<(RecipeNodeId, u8)>,
+) -> Vec<(RecipeNodeId, u32)> {
+    let originals = core::iter::successors(output, |&(node, _)| {
+        crate::world::copy_source(doc, node, 0).map(|source| (source.operation, source.port))
+    });
+    originals
+        .skip(1)
+        .flat_map(|original| carrying(index, run, Some(original)))
+        .filter(|&(node, body)| index.stands_in_for(node, body).is_some())
         .collect()
 }
 

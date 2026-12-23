@@ -16,7 +16,7 @@ pr: 10006
 Found by the `ux/still-callouts` lane in a picture taken for PR 9837,
 which settles only which of the two is on top: the callout, always.
 `stand_in_captions` (`crates/viewer/src/pane/viewport.rs`) draws each caption at the
-middle of the viewport's foot, 64 points up. `callouts` places
+middle of the viewport's foot, 64 points up. `failure_callouts` places
 the callouts without knowing of it (`place_callouts` keeps clear of
 other callouts, the overflow line and the anchors), so a callout near the
 foot and a caption are drawn over one another.

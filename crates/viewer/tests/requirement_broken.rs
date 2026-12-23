@@ -455,6 +455,63 @@ fn a_broken_requirement_says_which_of_its_places_is_not_marked() {
     assert_eq!(requirement_unlit(&SiteMark::default(), id), None);
 }
 
+/// **A face is marked on every body drawn where it is**: with a fillet
+/// of the right block failed, that block stands in for it where its copy
+/// is drawn too, and the face the answer names is marked on both, so the
+/// one drawn last does not cover the mark.
+///
+/// *Breaks if* the copy, or the stand-in, is left unmarked: one mark for
+/// two.
+#[test]
+fn a_broken_requirement_is_marked_on_a_stand_in_and_on_the_copy() {
+    let tol = Tol::witness();
+    let (doc, blocks) = blocks(tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let id = clearance_at_least(&mut session, blocks, 0.02);
+    session.pump();
+    let edge = {
+        let (_, run) = session.landed_pair().expect("landed");
+        pncad::select::all_edges(run, blocks[1])
+            .into_iter()
+            .next()
+            .expect("a block has edges")
+    };
+    let failed = session.perform(SessionOp::AddFillet {
+        target: blocks[1],
+        radius: len(10.0),
+        selection: vec![edge],
+    });
+    assert!(failed.refusal.is_none(), "{:?}", failed.refusal);
+    session.pump();
+    session.pump();
+    let index = common::plate_index(&session);
+    let drawn: Vec<RecipeNodeId> = index.parts().iter().map(|part| part.node()).collect();
+    let [copy] = session.committed_doc().placements_of(blocks[1])[..] else {
+        panic!("each block is placed once");
+    };
+    assert!(
+        drawn.contains(&blocks[1]) && drawn.contains(&copy),
+        "the premise: the block and its copy are both drawn: {drawn:?}"
+    );
+    let named = session.witness(id).expect("its answer has a pair").faces[1]
+        .name
+        .clone();
+    let lit = mark(&session, &index);
+    let marked = [blocks[1], copy].map(|node| {
+        index
+            .ids_of_target(&FaceSelection {
+                name: named.clone(),
+                node,
+                body: 0,
+            })
+            .iter()
+            .filter(|face| lit.faces.contains(face))
+            .count()
+    });
+    assert_eq!(marked, [1, 1], "on the stand-in, and on the copy");
+}
+
 /// **Several broken at once are each marked, and a face two of them
 /// read names both on hover.**
 ///
