@@ -383,30 +383,41 @@ fn tied_faces<T: geom::StoresFoot>(
             facts,
         };
         let reads: Vec<_> = sectors.iter().map(|rims| sector.read(rims)).collect();
-        // A sector found wrong is refused whatever the other says; else two
-        // corners that share two sectors are tied over both or keep nothing:
-        // a fact of one alone would be read as the pair's.
-        let wrong: Vec<_> = reads.iter().filter_map(|r| r.err()).collect();
-        if !wrong.is_empty() {
-            return Some(wrong.into_iter().map(Read::Refused).collect());
-        }
-        reads
-            .into_iter()
-            .map(|r| {
-                let (side, rims) = r.ok()??;
-                Some(Read::Kept(TiedFaces {
-                    faces: [fa, fb],
-                    sides: [[a_out, a_back], [b_out, b_back]],
-                    edges: [[ao.edge, ab.edge], [bo.edge, bb.edge]],
-                    normal: ma,
-                    side,
-                    rims,
-                    arm,
-                }))
-            })
-            .collect()
+        Some(match over_every_sector(reads) {
+            Ok(sided) => sided
+                .into_iter()
+                .map(|(side, rims)| {
+                    Read::Kept(TiedFaces {
+                        faces: [fa, fb],
+                        sides: [[a_out, a_back], [b_out, b_back]],
+                        edges: [[ao.edge, ab.edge], [bo.edge, bb.edge]],
+                        normal: ma,
+                        side,
+                        rims,
+                        arm,
+                    })
+                })
+                .collect(),
+            Err(wrong) => wrong.into_iter().map(Read::Refused).collect(),
+        })
     };
     read().unwrap_or_default()
+}
+
+/// **What the sectors one corner pair shares come to**: a sector found
+/// wrong is refused, whatever another says. Else the pair is tied over every
+/// one of them or keeps nothing, for a fact of one alone would be read as
+/// the pair's.
+fn over_every_sector(
+    reads: Vec<Result<Option<Sided>, TiedFacesRefused>>,
+) -> Result<Vec<Sided>, Vec<TiedFacesRefused>> {
+    let wrong: Vec<_> = reads.iter().filter_map(|r| r.err()).collect();
+    if wrong.is_empty() {
+        let kept: Option<Vec<Sided>> = reads.into_iter().map(|r| r.ok()?).collect();
+        Ok(kept.unwrap_or_default())
+    } else {
+        Err(wrong)
+    }
 }
 
 /// What a shared sector is read by.
@@ -603,7 +614,7 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
 mod rows {
     use core::f64::consts::PI;
 
-    use super::{Corner, Rim, Sector, Sided, TiedFacesRefused, shared_sectors};
+    use super::{Corner, Rim, Sector, Sided, TiedFacesRefused, over_every_sector, shared_sectors};
     use crate::bound_side::FaceBend;
     use crate::entity::EdgeKey;
     use crate::rest_facts::{SectorRim, Tier3Facts};
@@ -876,6 +887,23 @@ mod rows {
             assert_eq!(over(sign * 0.5 * (zero + escalate)), Ok(None), "{sign}");
         }
         assert_eq!(over(-2.0 * escalate), Err(TiedFacesRefused::Cross));
+    }
+
+    /// **A pair that shares two sectors is tied over both or keeps nothing**,
+    /// and one found wrong is refused whatever the other says. Red if a
+    /// sector that did not answer is passed over, or hides one that crosses.
+    #[test]
+    fn a_pair_is_tied_over_every_sector_it_shares_or_keeps_nothing() {
+        let kept: Sided = (Sign::Positive, [SectorRim::Decided; 2]);
+        let cross = TiedFacesRefused::Cross;
+        for (reads, want) in [
+            (vec![Ok(Some(kept)), Ok(Some(kept))], Ok(vec![kept, kept])),
+            (vec![Ok(Some(kept)), Ok(None)], Ok(Vec::new())),
+            (vec![Ok(None), Err(cross)], Err(vec![cross])),
+            (vec![Err(cross), Ok(Some(kept))], Err(vec![cross])),
+        ] {
+            assert_eq!(over_every_sector(reads.clone()), want, "{reads:?}");
+        }
     }
 
     /// **The sectors two corners share**, by the edges on their rims: one

@@ -24117,19 +24117,17 @@ fn pencil_weights(s: &Quadratic, o: &Quadratic, p: &Quadratic) -> Option<(f64, f
 /// **Whether two carriers are one pencil to within the band**: what one's
 /// quadric leaves over the other's and the product of two planes, over that
 /// carrier's radius `r`, decided within the band over the image of every
-/// one of `parts`. The one decision [`pencil`] and [`arc_pencil`] make of a
-/// residual.
+/// one of `parts`. The one decision the three pencils make of a residual.
 fn one_pencil(residual: &Quadratic, r: Interval, parts: &[&Presented<'_>], band: Band) -> bool {
-    parts.iter().all(|q| {
-        matches!(
-            decide(
-                SELF_INTERSECTION_PENCIL,
-                Margin::of(residual.over(q.whole()) / r),
-                band
-            ),
-            Ok(Sign::Zero)
-        )
-    })
+    parts
+        .iter()
+        .all(|q| within_the_pencil(residual, r, q.whole(), band))
+}
+
+/// [`one_pencil`]'s decision over the points of the box `p`.
+fn within_the_pencil(residual: &Quadratic, r: Interval, p: Point3<Interval>, band: Band) -> bool {
+    let left = Margin::of(residual.over(p) / r);
+    matches!(decide(SELF_INTERSECTION_PENCIL, left, band), Ok(Sign::Zero))
 }
 
 /// **Whether a cell of the pair reaches boundary of its face other than
@@ -24907,9 +24905,10 @@ fn corner_edges(p: &Piece<'_>, v: VertexKey) -> Option<[usize; 2]> {
 /// wall split at the node along a ruling has such a half, beside a face
 /// that shares the arc with the other half. So the reading is
 /// [`arc_pencil`]'s, `Q_sep = λ·Q_other + P_e·P₂ + R`, with `P_e` that
-/// edge's own plane. Which edge it is needs no reading: `R` is decided
-/// within the band over `other`'s part, whichever plane is tried, and a
-/// plane the carriers do not share leaves it past.
+/// edge's own plane. Which edge it is, `R` says: decided within the band
+/// over `other`'s part, and over the whole of the edge whose plane is tried.
+/// The second is what tells a plane the carriers share from one they do not:
+/// in a cell smaller than the band every plane's `R` is within it.
 ///
 /// Neither plane's zero is an edge the pair shares, so both are signed as
 /// `P₂` is there: over `other` presented against `v` alone, on the quadrant
@@ -24932,7 +24931,11 @@ fn vertex_pencil(
         .into_iter()
         .flat_map(|(p, at)| at.map(|i| &p.boundary.edges[i]))
         .filter(|r| !line_edge(r))
-        .filter_map(arc_plane)
+        .filter_map(|r| {
+            let (carrier, (t0, t1)) = r.arc.as_ref()?;
+            let (lo, hi) = (t0.lo().min(t1.lo()), t0.hi().max(t1.hi()));
+            Some((arc_plane(r)?, carrier.eval(Interval::from_bounds(lo, hi))))
+        })
         .collect();
     let unposed = FacePoses::default();
     let unposed = Poses::none(&unposed);
@@ -24949,7 +24952,7 @@ fn vertex_pencil(
         let [Some(a), Some(b)] = along else {
             continue;
         };
-        for &plane_e in &planes {
+        for &(plane_e, along_e) in &planes {
             let Some((lambda, m)) = unit(vmid(plane_e.1)).and_then(|n| quotient_plane(&qs, &qo, n))
             else {
                 continue;
@@ -24964,7 +24967,9 @@ fn vertex_pencil(
             let residual = qs
                 .less(lambda, &qo)
                 .less(1.0, &Quadratic::product(c, [plane_e, plane_2]));
-            if !one_pencil(&residual, r, &[&corner], band) {
+            if !(one_pencil(&residual, r, &[&corner], band)
+                && within_the_pencil(&residual, r, along_e, band))
+            {
                 continue;
             }
             let deep = |t: Vec3<Interval>| {
@@ -51042,7 +51047,10 @@ mod presentation_rows {
         for corner in [[-0.9, 0.0], [0.0, 0.9], [-1.0, 1.0]] {
             for h in REACHES {
                 let got = NodeWalls::alone(corner, h).ask();
-                assert!(!certifies(&got), "past an ellipse, {corner:?}: {got:?}");
+                assert!(
+                    !certifies(&got),
+                    "past an ellipse, {corner:?}, reach {h}: {got:?}"
+                );
             }
         }
         let off = 20.0 * band().zero();
