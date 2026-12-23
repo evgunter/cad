@@ -13022,7 +13022,53 @@ fn walls_run(s: &Surface<Interval>, e: &Rim, o: &Rim) -> bool {
 /// the bracket's, so an edge whose bracket spans a turn is refused though
 /// the edge may not.
 fn shared_run(s: &Surface<Interval>, e: &Rim, o: &Rim, band: Band) -> bool {
-    runs_through(s) || [e, o].into_iter().all(|r| reaches_under_a_turn(s, r, band))
+    if mt(101) && matches!(s, Surface::Sphere { .. }) || mt(102) && matches!(s, Surface::Torus { .. }) {
+        return false;
+    }
+    if mt(100) {
+        // main's scope
+        let ruled = matches!(s, Surface::Cylinder { .. } | Surface::Cone { .. })
+            && conic_arc(e)
+            && conic_arc(o)
+            && under_a_turn(o);
+        return (wall_image(s, e).is_none() && (runs_through(s) || ruled)) || walls_run(s, e, o);
+    }
+    runs_through(s)
+        || ((mt(1) || reaches_under_a_turn(s, e, band))
+            && (mt(2) || reaches_under_a_turn(s, o, band)))
+}
+
+/// REVIEW PROBE: the mutant switched on by the environment.
+pub(crate) fn mt(n: u32) -> bool {
+    static M: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
+    M.get_or_init(|| {
+        std::env::var("REVIEW_MUT")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|x| x.parse().ok())
+            .collect()
+    })
+    .contains(&n)
+}
+
+fn apart_m(rb: (f64, f64), others: &[Interval], periodic: bool, axis: Axis, base: u32) -> bool {
+    if mt(base) {
+        return true;
+    }
+    let lo = axis == Axis::U && mt(11) || axis == Axis::V && mt(13);
+    let hi = axis == Axis::U && mt(12) || axis == Axis::V && mt(14);
+    if periodic && (lo || hi) {
+        return others.iter().all(|&g| {
+            [-1.0, 0.0, 1.0]
+                .into_iter()
+                .filter(|&k| !(lo && k < 0.0 || hi && k > 0.0))
+                .all(|k| {
+                    let c = g + turns(k);
+                    c.hi() < rb.0 || rb.1 < c.lo()
+                })
+        });
+    }
+    apart(rb, others, periodic)
 }
 
 /// **Whether an edge's chart curve reaches under a turn on each periodic
@@ -13040,8 +13086,14 @@ fn reaches_under_a_turn(s: &Surface<Interval>, r: &Rim, band: Band) -> bool {
     if !((t1 - t0).is_finite() && t0 < t1) {
         return false;
     }
+    let (t0, t1) = if mt(16) {
+        (t0 + 0.25 * (t1 - t0), t1 - 0.25 * (t1 - t0))
+    } else {
+        (t0, t1)
+    };
     let reach = reach_of(pieces_of((t0, t1), PIECES).into_iter().map(|t| curve.at(t)));
-    periodic_axes(s)
+    let axes = if mt(21) { [periodic(s, Axis::U), false] } else { periodic_axes(s) };
+    axes
         .into_iter()
         .zip(reach)
         .all(|(p, (lo, hi))| !p || (lo.is_finite() && hi.is_finite() && !whole_turn(lo, hi)))
@@ -14071,7 +14123,7 @@ fn reading_in(
             && curved(o)
             && reads_curve(s, o, band)
             && !lies_back(e, o, c.vertex)
-            && lean() == Some(Lean::Undecided)
+            && (lean() == Some(Lean::Undecided) || mt(3) && lean() == Some(Lean::Decided))
             && shared_run(s, e, o, band);
         return run.then_some(Reading::Curve);
     }
@@ -15241,12 +15293,14 @@ fn curve_onward(
     // The edge's lift through the vertex's: its stored row moved by the
     // whole turns that bring its end there, on a periodic chart.
     let k = turns_to(periodic_axes(surface), stored.at(at(tv)), vertex);
+    let k = if mt(10) { [0.0; 2] } else { k };
+    let k = if mt(17) && periodic(surface, Axis::U) { [k[0] + 1.0, k[1]] } else { k };
     let chart = if k == [0.0; 2] {
         stored
     } else {
         stored.in_frame(shifted([at(0.0); 2], k.map(|k| -k)), |w| w)
     };
-    if !on_vertex(chart.at(at(tv)), vertex, jet, band) {
+    if !(mt(10) || mt(17)) && !on_vertex(chart.at(at(tv)), vertex, jet, band) {
         return Err(Unpresented::Local(None));
     }
     let p = Pieces::of(&chart, column, (t0, t1), false);
@@ -15269,6 +15323,8 @@ fn curve_onward(
     };
     for (i, member) in run.iter().enumerate() {
         match p.advance(member) {
+            _ if mt(19) && i > 0 => {}
+            Some(_) if mt(4) => {}
             Some(s) if s == wanted => {}
             Some(_) if i == 0 => return Err(Unpresented::Structural(Stuck::at(th.corner.vertex))),
             _ => return Err(Unpresented::Local(None)),
@@ -15276,7 +15332,7 @@ fn curve_onward(
     }
     let past = |t: f64| {
         let x = p.chart.on(column, at(t));
-        if onward { x.lo() >= a1 } else { x.hi() <= a0 }
+        mt(20) || mt(4) || if onward { x.lo() >= a1 } else { x.hi() <= a0 }
     };
     // The run stops where the next piece misses the columns, past their
     // far end, or at the edge's far end. That it passes the far end is
@@ -15285,13 +15341,13 @@ fn curve_onward(
     let t = p.params(run.last().ok_or(Unpresented::Local(None))?);
     let out = match end {
         End::Start => {
-            if !past(t.hi()) {
+            if !mt(22) && !past(t.hi()) {
                 return Err(Unpresented::Local(None));
             }
             halved((t.lo(), t.hi()), |m| !past(m)).1
         }
         End::Finish => {
-            if !past(t.lo()) {
+            if !mt(22) && !past(t.lo()) {
                 return Err(Unpresented::Local(None));
             }
             halved((t.lo(), t.hi()), past).0
@@ -18229,10 +18285,10 @@ fn graph_read(
                  admit: Option<VertexKey>,
                  also: Option<(usize, Option<VertexKey>)>| {
         // One axis, not [`wraps`]: `R` is grown across the columns alone.
-        if periodic(surface, other) && whole_turn(rb.0, rb.1) {
+        if !mt(5) && periodic(surface, other) && whole_turn(rb.0, rb.1) {
             return None;
         }
-        if !apart(rb, &others, periodic(surface, other)) {
+        if !apart_m(rb, &others, periodic(surface, other), other, 6) {
             return None;
         }
         let (x, y) = match column {
@@ -18258,7 +18314,8 @@ fn graph_read(
     let above = piece
         .boundary
         .orientation()
-        .interior_is_on(left_is_above(rising == plus, column));
+        .interior_is_on(left_is_above(rising == plus, column))
+        ^ (mt(9) && through.is_some_and(|th| th.corner.on == OnShared::Both));
     // Step 2's walls beside the curve, each off the curve's other side.
     let read = BesideRun {
         p,
@@ -18562,6 +18619,7 @@ fn graph_read(
                 }
             }
             if let Some((on, segment)) = run {
+                let y0 = y;
                 let (x, y, beside, _) = clear(
                     (rb.0.min(on.reach.lo()), rb.1.max(on.reach.hi())),
                     None,
@@ -18571,12 +18629,12 @@ fn graph_read(
                 // from `R`, each on the copy nearest the cell, as the
                 // curve's own are.
                 let others: Vec<Interval> = on.others.iter().map(|&g| nearest(g)).collect();
-                if !apart(other.of((x, y)), &others, periodic(surface, other)) {
+                if !apart_m(other.of((x, y)), &others, periodic(surface, other), other, 7) {
                     return None;
                 }
                 // Two shared edges are read as one run off a sphere's poles
                 // and a cone's apex alone ([`shared_run`]).
-                if th.corner.on == OnShared::Both && !chart_regular(surface, y) {
+                if !mt(8) && !mt(100) && th.corner.on == OnShared::Both && !chart_regular(surface, if mt(15) { y0 } else { y }) {
                     return None;
                 }
                 // A wall beside the run ends at the vertex, straight, and
@@ -60012,6 +60070,8 @@ mod presentation_rows {
     mod corner_on_its_edge_rows;
     #[cfg(test)]
     mod sphere_run_rows;
+    #[cfg(test)]
+    mod review_028ffa_rows;
 }
 
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by
@@ -66179,6 +66239,29 @@ mod focal_rows {
             ],
             [on_cone(nu, nv), on_cone(fu, fv)],
         )
+    }
+
+    /// REVIEW PROBE: claim 8 on a cone.
+    #[test]
+    #[allow(clippy::all, clippy::print_stderr, clippy::unwrap_used)]
+    fn review_cone_arcs_of_nearly_a_turn() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let s = cone();
+        let (carrier, _) = seam_section(true, None).edges[1].arc.clone().unwrap();
+        for pad in [0.0, 1e-12, 1e-9, 1e-6] {
+            let read = |short: f64| {
+                let mut b = seam_section(
+                    true,
+                    Some((carrier.clone(), (PI + FRAC_PI_2 - (TURN - short), PI + FRAC_PI_2))),
+                );
+                let (c, (t0, t1)) = b.edges[1].arc.clone().unwrap();
+                let w = |t: Interval| Interval::from_bounds(t.lo() - pad, t.hi() + pad);
+                b.edges[1].arc = Some((c, (w(t0), w(t1))));
+                seam_corner(&s, &b).is_some()
+            };
+            let e = (0..15).map(|k| 10f64.powi(-k)).filter(|&x| read(x)).fold(9.0, f64::min);
+            eprintln!("NEARLY cone pad {pad}: read down to {e} short of a turn");
+        }
     }
 
     /// The cell `u × (NEAR + v)` about [`seam_section`]'s vertex 1, at
