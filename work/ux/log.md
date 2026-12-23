@@ -3383,3 +3383,18 @@ its own machine. The merge with main (9272's and 9798's lines beside its own)
 was resolved here and compiled, and the 71 tests where the changes meet pass.
 One case has no test: a side that reads both a face and a datum. 9810 is
 next, and is stacked on this branch.
+
+**00:35Z. 9816 (the piece count) read in full: 1 MAJOR, ruled.** The row of
+holes is fixed and 120 random chains gave no silent miss and no false alarm.
+
+- A union states one piece, as Ev approved on 9153 (2026-12-22). The lane had
+  a union state the most any one operand does, so an assertion about two posts
+  silenced a crossbar that misses one of them.
+- One body has one count: where a failing `solids(x) = n` is written, the
+  button rewrites its number and never adds a second beside it.
+- The DESIGN sentence that lets a count quiet a finding moves from 9153's
+  branch to this one, with the code that makes it true.
+- A limit, to be stated and filed on COINCIDE's slate: pieces are counted and
+  not followed, so a piece lost hides a piece broken off in the same cut.
+
+9792's lane merges main itself, because 9789 reworked the same mate rows.
