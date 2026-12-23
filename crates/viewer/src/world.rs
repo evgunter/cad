@@ -904,6 +904,68 @@ pub fn repeats(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
     doc.repeats_source(placement)
 }
 
+/// **The body `node` stands on**, as the picture draws it: the body
+/// whose face the profile it is swept from is drawn on
+/// ([`pncad::document::DrawnOn`]), or, where something with one body has
+/// been made of that body since (a fillet, a union), what was made of it
+/// last. A copy placed of a body is another body, and is not what was
+/// made of it.
+///
+/// `None` for a node swept from no profile on a face, for one member of a
+/// family (the read does not say which drawn body it is), where the body
+/// went into several things or into one that leaves several, and where it
+/// is in `node` or in something made of `node` already.
+pub fn stands_on(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<crate::tree::DrawnBody> {
+    let rows = |at: RecipeNodeId, class: SeatClass| {
+        doc.node(at)
+            .into_iter()
+            .flat_map(Node::operand_rows)
+            .filter(move |&(seat, _)| seatclass::class(seat) == class)
+            .flat_map(|(_, var)| doc.read_ports(var))
+    };
+    let on = rows(node, SeatClass::Shape).find_map(|(shape, _)| match doc.node(shape) {
+        Some(Node::Profile(profile)) => profile.on.as_ref(),
+        _ => None,
+    })?;
+    let VarDef::Pose(pncad::document::pose::PoseDef::FaceChart { face, .. }) =
+        doc.var(on.frame)?.def()
+    else {
+        return None;
+    };
+    let VarDef::Select(face) = doc.var(*face)?.def() else {
+        return None;
+    };
+    if face.body.is_indexed() {
+        return None;
+    }
+    let [mut under] = doc.read_ports(face.body.read)[..] else {
+        return None;
+    };
+    // What each made is downstream of what it read, so the walk ends.
+    loop {
+        let made: BTreeSet<RecipeNodeId> = doc
+            .ids()
+            .into_iter()
+            .filter(|&id| doc.node(id).is_some_and(|at| !at.makes_a_copy()))
+            .filter(|&id| rows(id, SeatClass::Material).any(|read| read == under))
+            .collect();
+        match made.into_iter().collect::<Vec<_>>()[..] {
+            [] => break,
+            [only] => {
+                let body = doc.read_of_node(only)?;
+                if doc.var(body)?.kind() != VarKind::Body {
+                    return None;
+                }
+                under = doc.defined_by(body)?;
+            }
+            _ => return None,
+        }
+    }
+    let (at, port) = under;
+    (!at_and_after(doc, [&node]).contains(&at))
+        .then(|| crate::tree::DrawnBody::new(at, u32::from(port)))
+}
+
 /// **What `node` is built on**: everything it reads as a body, at any
 /// depth and in no order — down the [`SeatClass::Material`] seats
 /// alone — the walk stopping at each copy it reaches ([`copy_source`]).

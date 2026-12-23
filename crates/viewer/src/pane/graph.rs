@@ -83,6 +83,9 @@ pub(crate) struct GraphView {
     /// for that frame, so the next frame tells a selection made
     /// elsewhere from its own.
     saw: Option<(Selection, Option<Selection>)>,
+    /// A selection made outside the pane whose box is not brought into
+    /// view yet ([`draw_graph`]).
+    owed: Option<RecipeNodeId>,
     /// Whether the pane draws only around the selection ([`AROUND`]).
     around: bool,
     /// What the find field holds.
@@ -454,9 +457,13 @@ pub(crate) struct GraphClicks {
 /// The first frame fits the whole graph, as [`FIT`] does; after that a
 /// drag pans and the wheel zooms about the pointer, at the viewport's
 /// rate per notch (`zoom_rate_per_notch`, [`crate::input::InputMap`]). A selection made
-/// outside the pane — a viewport pick, a link — brings its node's box
-/// into view by the least pan ([`Camera::brought_into_view`]), and not
-/// at all when it is already wholly on the canvas; one made by a click
+/// outside the pane — a viewport pick, a link, what a commit made —
+/// brings its node's box into view by the least pan
+/// ([`Camera::brought_into_view`]), and not
+/// at all when it is already wholly on the canvas. It does so once the
+/// box is there, which for a node just made is when the run holding it
+/// lands, and once the pointer is off the canvas, so no box moves out
+/// from under a pointer resting on it. One made by a click
 /// in the pane leaves the box under the pointer, and one made by the
 /// find field centres its box at once. Keyboard focus landing on a box
 /// brings it into view the same way, a frame later.
@@ -477,6 +484,7 @@ pub(crate) fn draw_graph(
         camera,
         laid,
         saw,
+        owed,
         around: only_around,
         find,
         missed,
@@ -519,8 +527,16 @@ pub(crate) fn draw_graph(
     let shown = Shown::of(graph, input, around, *only_around);
     // Drawn around the selection, a new selection is a new
     // neighbourhood: the pane fits it rather than centring one box.
-    let refit =
-        refit || (*only_around && saw.as_ref().is_some_and(|(drawn, _)| drawn != selection));
+    let changed = saw.as_ref().is_some_and(|(drawn, _)| drawn != selection);
+    if changed {
+        let inside = saw
+            .as_ref()
+            .is_some_and(|(_, asked)| asked.as_ref() == Some(selection));
+        *owed = selection.node().filter(|_| !inside);
+    }
+    let boxed = |id: RecipeNodeId| graph.boxes().iter().any(|held| held.id() == id);
+    let arrived = owed.is_some_and(boxed);
+    let refit = refit || (*only_around && (changed || arrived));
     let (canvas, response) =
         ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
     let resized = fitted_for.is_some_and(|size| size != canvas.size());
@@ -537,11 +553,12 @@ pub(crate) fn draw_graph(
     let laid_at = |id: RecipeNodeId| position(id).and_then(|at| layout.boxes.get(at)).copied();
     let centre_of =
         |id: RecipeNodeId| laid_at(id).map(|rect| (vec(rect.min) + vec(rect.max)) / 2.0);
-    let outside = saw
-        .as_ref()
-        .is_some_and(|(drawn, asked)| drawn != selection && asked.as_ref() != Some(selection));
-    if let Some(rect) = selected.filter(|_| outside && !refit).and_then(laid_at) {
+    let pointed = ui.rect_contains_pointer(canvas);
+    if refit {
+        owed.take_if(|id| boxed(*id));
+    } else if let Some(rect) = owed.filter(|_| !pointed).and_then(laid_at) {
         cam = cam.brought_into_view(rect, canvas.size());
+        *owed = None;
     }
     let focused = graph.boxes().iter().map(GraphBox::id).find(|&id| {
         let widget = box_id(ui, id);

@@ -3246,6 +3246,30 @@ impl ViewerBehavior<'_> {
         if clear && let Some(open) = self.tools.boolean_mut() {
             open.clear();
         }
+        self.stands_on_row(ui);
+    }
+
+    /// **The body the boolean tool's one pick stands on, offered as the
+    /// other** ([`crate::world::stands_on`]): the document says which it
+    /// is, and one press picks it. Under the closing row, so nothing
+    /// above it moves as it arrives and leaves.
+    fn stands_on_row(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.committed_doc();
+        let under = self.tools.stands_on(doc);
+        let taken = super::hold::block(ui, "combine stands on", |ui| {
+            let (under, over) = (under?, self.tools.boolean()?.picks().first().copied()?);
+            let said = crate::tree::said_in(doc, &Said(&under, Speaker::of(doc)).sentence());
+            ui.button(format!("Pick {said} too"))
+                .on_hover_text(format!(
+                    "{} is drawn on its face; it is picked first, so a subtraction keeps it",
+                    crate::tree::name_of(doc, over)
+                ))
+                .clicked()
+                .then_some(under)
+        });
+        if let Some(under) = taken {
+            self.tools.pick_under(doc, under);
+        }
     }
 
     /// **That a combine's operands are in several spaces**, and what its
@@ -3719,16 +3743,16 @@ impl ViewerBehavior<'_> {
     }
 
     /// **A closed tool's door** ([`door`]): one modal tool at a time,
-    /// so the click goes to `Tools::open`, which closes whatever was
-    /// open — the rule and its argument live in that value rather than
-    /// at each door.
+    /// so the click goes to `Tools::open_on`, which closes whatever was
+    /// open and holds what is selected as its first pick — both rules
+    /// and their arguments live in that value rather than at each door.
     fn tool_door(&mut self, ui: &mut egui::Ui, kind: ToolKind) {
         let entry = door(ui, kind.button());
         if self
             .says_what_leaving_loses(Way::Open(kind), entry)
             .clicked()
         {
-            self.tools.open(kind);
+            self.tools.open_on(kind, self.session.selection());
         }
     }
 

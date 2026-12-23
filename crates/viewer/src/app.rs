@@ -3701,6 +3701,11 @@ impl eframe::App for ViewerApp {
         // back as a notice through the same door as a survival drop.
         // A declined pick answers an act the user aimed at the
         // document, like every other rank-2 notice this frame.
+        // A tool opened this frame drew before what it was opened on is
+        // fed to it: one more frame shows it held.
+        if self.tools.opening() {
+            ui.ctx().request_repaint();
+        }
         let declined = self.tools.feed_drawn(
             self.session.doc(),
             self.picks.index_or_why(self.fit.as_ref()),

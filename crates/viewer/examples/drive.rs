@@ -34,6 +34,7 @@
 //! | `expect "label"` | fail unless `label` is on screen |
 //! | `dump` | print every visible painting as `x,y wxh text` |
 //! | `dumpall` | print every painting, clipped or not, with its clip rect |
+//! | `focus` | print the text of what has the keyboard |
 //! | `nodes` | print every node's row: name, status, placed, readout |
 //! | `picture path.png` | render the window as the last frame painted it, chrome and viewport, to a PNG |
 //! | `echo text` | print `text` |
@@ -274,6 +275,10 @@ fn perform(driver: &mut Driver, run: &mut Run, words: &[String]) -> Result<(), S
         }
         "dumpall" => {
             print!("{}", driver.dump_all());
+            Ok(())
+        }
+        "focus" => {
+            println!("{:?}", driver.focused());
             Ok(())
         }
         "nodes" => {

@@ -3919,6 +3919,24 @@ impl PlacementEditor {
         self.opened(doc, door_on(doc, node, None, None, Purpose::Opening))
     }
 
+    /// **Whether a pick of `selection` opens the editor on something**,
+    /// with nothing open: [`door_on`]'s rule, by the pick each kind of
+    /// selection is ([`Self::pick`], [`Self::pick_node`]).
+    pub(crate) fn opens_on(
+        doc: &Doc<ProfileProgram>,
+        selection: &crate::session::Selection,
+    ) -> bool {
+        use crate::session::Selection;
+        let picked = |pick: MatePick| door_picked(doc, &pick, Purpose::Opening);
+        match selection {
+            Selection::Face(face) => picked(face.clone().into()).is_ok(),
+            Selection::Edge(edge) => picked(edge.clone().into()).is_ok(),
+            Selection::Vertex(vertex) => picked(vertex.clone().into()).is_ok(),
+            Selection::Node(node) => door_on(doc, *node, None, None, Purpose::Opening).is_ok(),
+            Selection::None | Selection::Variable(_) => false,
+        }
+    }
+
     /// The editor opened by what [`door_on`] found, or what it said
     /// instead.
     fn opened(
