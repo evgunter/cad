@@ -101,6 +101,7 @@ use crate::names::{
 };
 use crate::node::{Node, RecipeNodeId};
 
+mod edit;
 mod replay;
 mod stated;
 
@@ -633,9 +634,116 @@ impl Residual {
     }
 }
 
-/// **What would make an unproven row structural.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// **A mate that would make an unproven row's faces, or its axes, one
+/// construction**, checked ([`Recourse::Mate`]).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct MateEdit {
+    /// The placement that takes the mate.
+    pub placement: RecipeNodeId,
+    /// The copy it defines.
+    pub copy: crate::VarId,
+    /// The kind of the poses it equates: a plane or an axis.
+    pub kind: crate::VarKind,
+    /// The copy's side, read before placement.
+    pub on: MatePose,
+    /// The side it is mated onto.
+    pub to: MatePose,
+    /// The sense the row decided. `None` where either makes the two
+    /// poses one: a row's two axes hold no sense.
+    pub sense: Option<crate::MateSense>,
+    /// The copy whose own mates read [`Self::to`] already, where that is
+    /// a pose and one does.
+    pub reader: Option<crate::VarId>,
+}
+
+/// **A side of a [`MateEdit`]**.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum MatePose {
+    /// The plane or the axis of a face of a body.
+    Face {
+        /// The body the face is read in.
+        body: crate::VarId,
+        /// The face's name there.
+        face: Box<StableName>,
+    },
+    /// A pose variable: a revolve's `axis` output, or the pose another
+    /// copy is mated onto.
+    Read(crate::VarId),
+}
+
+impl MateEdit {
+    /// **The mate as an edit door reads it**
+    /// ([`crate::Recording::constrain`]), its orientation left to the
+    /// gesture, of `sense` where the row decided none ([`Self::sense`]).
+    #[must_use]
+    pub fn mating(&self, sense: crate::MateSense) -> crate::mate::Mating {
+        use crate::pose::{PoseDef, RoleRead};
+        let side = |pose: &MatePose| {
+            RoleRead::plain(match pose {
+                MatePose::Read(var) => crate::Operand::Var(*var),
+                MatePose::Face { body, face } => {
+                    let face = crate::Operand::select(
+                        crate::BodyRead::plain(crate::Operand::Var(*body)),
+                        vec![(**face).clone()],
+                    );
+                    crate::Operand::Pose(Box::new(if self.kind == crate::VarKind::Axis {
+                        PoseDef::Axis { of: face }
+                    } else {
+                        PoseDef::Plane { face }
+                    }))
+                }
+            })
+        };
+        crate::mate::Mating {
+            on: side(&self.on),
+            to: side(&self.to),
+            sensed: Some(crate::mate::SenseWritten::new(self.sense.unwrap_or(sense))),
+        }
+    }
+
+    /// The edit in words: the face mated, or the copy whose axis is, and
+    /// what it is mated onto.
+    fn words(&self, by: crate::Speaker<'_>, depth: Depth) -> crate::Sentence {
+        let axis = self.kind == crate::VarKind::Axis;
+        let on = match &self.on {
+            MatePose::Face { face, .. } if !axis => {
+                crate::sentence!(by.name(face), " of ", by.read(self.copy))
+            }
+            MatePose::Face { .. } | MatePose::Read(_) => {
+                crate::sentence!(by.read(self.copy), "'s axis")
+            }
+        };
+        let to = match &self.to {
+            MatePose::Face { body, face } => {
+                let of = if axis { "the axis of " } else { "" };
+                crate::sentence!(of, by.name(face), " of ", by.read(*body))
+            }
+            MatePose::Read(pose) => by.read(*pose),
+        };
+        let mate = crate::sentence!("mate ", on, " onto ", to);
+        if !depth.whole() {
+            return mate;
+        }
+        match (self.reader, self.sense) {
+            (Some(reader), _) => crate::sentence!(mate, ", which ", by.read(reader), " reads"),
+            (None, Some(sense)) => crate::sentence!(mate, format_args!(", its sense {sense}")),
+            (None, None) => mate,
+        }
+    }
+}
+
+/// **What would make an unproven row structural.** An arm naming a
+/// particular edit ([`Self::Mate`], [`Self::OneVariable`]) names one
+/// checked: the document with it made establishes what the row is missing
+/// (`[intent.checked]`).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Recourse {
+    /// Mate one of the row's copies onto what the other cell is read
+    /// off, in place of the values that set those freedoms, or assert the
+    /// coincidence where an assertion says it. Tried before
+    /// [`Self::OneVariable`] (`[placement]`: a relation the placement can
+    /// still carry is a mate).
+    Mate(Box<MateEdit>),
     /// Build the cells as one construction of the same variables, or
     /// assert the coincidence where an assertion says it: the residual
     /// the replay read whole is a function of the variables alone that
@@ -649,10 +757,11 @@ pub enum Recourse {
     /// has no name, or assert the coincidence where an assertion says
     /// it: the residual the replay read is a constant times the
     /// difference of two free variables of one kind and equal value, or
-    /// its absolute value, so read as one variable it is zero. This is
-    /// the edit the properties pane offers when a typed value equals an
-    /// existing variable's. `to` is the named one where one of the two
-    /// is named, else the one the document declared first.
+    /// its absolute value, so read as one variable it is zero, and the
+    /// slot is the one reader `from` has. This is the edit the properties
+    /// pane offers when a typed value equals an existing variable's. `to`
+    /// is the named one where one of the two is named, else the one the
+    /// document declared first; the other where only that edit passes.
     OneVariable {
         /// The variable whose slot would read the other.
         from: crate::VarId,
@@ -709,7 +818,7 @@ impl Recourse {
     /// assertion spelled as the claim it is, and why.
     #[must_use]
     pub fn words(
-        self,
+        &self,
         quieting: Option<&crate::checks::quieting::Quieting>,
         by: crate::spoken::Speaker<'_>,
     ) -> crate::Sentence {
@@ -722,7 +831,7 @@ impl Recourse {
     /// spells the assertion. Nothing where the assertion is the only act
     /// and a control beside the words is it.
     pub(crate) fn words_at(
-        self,
+        &self,
         claim: Claim<'_>,
         by: crate::spoken::Speaker<'_>,
         depth: Depth,
@@ -752,11 +861,20 @@ impl Recourse {
             ),
         };
         match self {
+            Self::Mate(edit) => or_assert(crate::sentence!(
+                "Recourse: ",
+                edit.words(by, depth),
+                why(if edit.kind == crate::VarKind::Axis {
+                    ", so the two axes are one whatever the values"
+                } else {
+                    ", so the coincidence holds whatever the values"
+                })
+            )),
             Self::OneConstruction => or_assert(crate::sentence!(
                 "Recourse: build them as one construction of the same variables",
                 why(", so the coincidence holds whatever their values")
             )),
-            Self::OneVariable { from, to, to_named } => {
+            &Self::OneVariable { from, to, to_named } => {
                 // A second slot reads an anonymous variable only once it
                 // is named (VR2).
                 let edit = if to_named {
@@ -1029,9 +1147,7 @@ pub fn prove<P: crate::ProfilePayload>(
             .iter()
             .map(|left| {
                 left.iter()
-                    .map(|&left| {
-                        left.then_some(Err(((Unreplayed::NotReplayed, Recourse::Assert), None)))
-                    })
+                    .map(|&left| left.then_some(Err(replay::Left::unread(Unreplayed::NotReplayed))))
                     .collect()
             })
             .collect(),
@@ -1052,7 +1168,13 @@ pub fn prove<P: crate::ProfilePayload>(
                     |((((row, constructions), replayed), one), traced)| match replayed {
                         None => Proof::Structural(Rung::SameConstruction),
                         Some(Ok(rung)) => Proof::Structural(rung),
-                        Some(Err(((replay, recourse), left))) => {
+                        Some(Err(replay::Left {
+                            replay,
+                            recourse,
+                            component: left,
+                            gap,
+                            reads,
+                        })) => {
                             // An axis row the first rung left has two axes;
                             // a curved wall pair whose axes the mates make
                             // one, and whose radii the replay never read,
@@ -1065,20 +1187,30 @@ pub fn prove<P: crate::ProfilePayload>(
                                         .then_some(Component::RadiusUnread)
                                 }
                             });
-                            // The edit a finding names makes two axes one
-                            // construction; no construction changes a sense
-                            // the row decided.
-                            let recourse = match (left, recourse) {
-                                _ if matches!(traced, Traced::HeadingUnread(_)) => {
-                                    Recourse::ReadTheAxis
-                                }
-                                (Some(Component::Axis), Recourse::Assert) => {
-                                    Recourse::OneConstruction
-                                }
-                                (Some(Component::Sense), _) => Recourse::Assert,
-                                (_, recourse) => recourse,
-                            };
                             let axes = left.map(|left| axes(doc, &stated, &constructions, left));
+                            let edit = || {
+                                let doc = P::evaluable(doc)?;
+                                let poses =
+                                    axes.map_or(([None; 2], [None; 2]), |a| (a.reached, a.copies));
+                                edit::mate(doc, row, &constructions, (left, reads), poses, tol)
+                                    .map(|mate| Recourse::Mate(Box::new(mate)))
+                                    .or_else(|| edit::one_variable(doc, gap?, tol))
+                            };
+                            // A construction makes two axes one; none
+                            // changes a sense the row decided.
+                            let recourse = if matches!(traced, Traced::HeadingUnread(_)) {
+                                Recourse::ReadTheAxis
+                            } else if left == Some(Component::Sense) {
+                                Recourse::Assert
+                            } else if let Some(edit) = edit() {
+                                edit
+                            } else if (left, &recourse)
+                                == (Some(Component::Axis), &Recourse::Assert)
+                            {
+                                Recourse::OneConstruction
+                            } else {
+                                recourse
+                            };
                             Proof::Unproven {
                                 residual: Residual {
                                     constructions,
@@ -1668,6 +1800,18 @@ pub fn construction<P: crate::ProfilePayload>(
     name: &StableName,
     tol: geom_core::Tol,
 ) -> Result<Construction, Unwalked> {
+    walk(doc, read, name, tol, &mut None)
+}
+
+/// [`construction`]'s walk, answering in `copied` the entity as the
+/// first copy it passes holds it: that copy's read and its name there.
+fn walk<P: crate::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
+    read: crate::VarId,
+    name: &StableName,
+    tol: geom_core::Tol,
+    copied: &mut Option<(crate::VarId, StableName)>,
+) -> Result<Construction, Unwalked> {
     use crate::names::VerbatimEdge;
     use crate::names::attribute::{SegOrigin, origin};
     let node = |at: RecipeNodeId| doc.node(at).ok_or(Unwalked::Absent(at));
@@ -1686,6 +1830,7 @@ pub fn construction<P: crate::ProfilePayload>(
         }
         // A pick is its piece of the copy, placed there.
         if let Some(pick) = doc.pick(read) {
+            copied.get_or_insert_with(|| (read, name.clone()));
             maps.push(Map::World(at));
             read = *pick.of.last().ok_or(Unwalked::Unread(read))?;
             at = operation(doc, at, read)?;
@@ -1697,12 +1842,14 @@ pub fn construction<P: crate::ProfilePayload>(
                 Some(VerbatimEdge::Copied {
                     source: Some(source),
                 }) => {
+                    copied.get_or_insert_with(|| (read, name.clone()));
                     maps.push(Map::World(at));
                     doc.through_sources(source).read
                 }
                 // A part's entity enters at its instance, where the
                 // walk stops: its name is the part's, in the part's ids.
                 Some(VerbatimEdge::Copied { source: None }) => {
+                    copied.get_or_insert_with(|| (read, name.clone()));
                     maps.push(Map::World(at));
                     return Ok(Construction {
                         origin: Origin::Minted(name),
@@ -1711,7 +1858,7 @@ pub fn construction<P: crate::ProfilePayload>(
                 }
                 Some(VerbatimEdge::Intact { target }) => target,
                 Some(VerbatimEdge::Reflected { body, plane }) => {
-                    let source = construction(doc, body, &name, tol)?;
+                    let source = walk(doc, body, &name, tol, copied)?;
                     let fixed = self::plane(doc, plane, tol);
                     if source != fixed && !lies_on(doc, &source, &fixed, tol) {
                         maps.push(Map::Mirror(at));

@@ -733,6 +733,7 @@ impl<'a> SaidFinding<'a> {
             CheckEvidence::UnprovenCoincidence {
                 row,
                 residual,
+                recourse,
                 restated,
                 ..
             } => {
@@ -754,7 +755,7 @@ impl<'a> SaidFinding<'a> {
                     crate::Said(&**residual, by)
                 )?;
                 if let Some(axes) = &residual.axes {
-                    axes_words(f, axes, by)?;
+                    axes_words(f, (axes, recourse), by)?;
                 }
                 match restated.len() {
                     0 => Ok(()),
@@ -924,16 +925,15 @@ fn not_at_rest(error: &topo::ValidationError) -> String {
 
 /// **An unproven row's axes, in words** ([`crate::coincide::Axes`]):
 /// each cell's axis as the pose its mates reach, the component not
-/// established, and the edit for that component alone. Two axes' edit
-/// mates the copy no axis mate reaches onto the pose the other cell's
-/// mates reach, whichever cell the row names first; a radius never
+/// established, and the construction that would establish it alone,
+/// where the row's `recourse` names no mate that does; a radius never
 /// read is said so.
 fn axes_words(
     f: &mut crate::Sentence,
-    axes: &crate::coincide::Axes,
+    (axes, recourse): (&crate::coincide::Axes, &crate::coincide::Recourse),
     by: crate::spoken::Speaker<'_>,
 ) -> fmt::Result {
-    use crate::coincide::Component;
+    use crate::coincide::{Component, Recourse};
     let one = |f: &mut crate::Sentence| match axes.reached {
         [Some(a), Some(b)] if a == b => {
             say!(f, "; the axes are one, both reading ", by.read(a))
@@ -953,25 +953,9 @@ fn axes_words(
                 ", the second's ",
                 axis(1)
             )?;
-            let edit = [(0, 1), (1, 0)].into_iter().find_map(|(i, j)| {
-                let pose = axes.reached[i]?;
-                let copy = axes.copies[j].filter(|_| axes.reached[j].is_none())?;
-                Some((pose, copy, axes.copies[i]))
-            });
-            match edit {
-                Some((pose, copy, reader)) => {
-                    say!(
-                        f,
-                        ". Edit, for the axis: mate ",
-                        by.read(copy),
-                        sentence!("'s axis onto ", by.read(pose))
-                    )?;
-                    match reader {
-                        Some(reader) => say!(f, ", which ", by.read(reader), " reads"),
-                        None => Ok(()),
-                    }
-                }
-                None => f.write_str(". Edit, for the axis: read both cells' axes from one Axis"),
+            match recourse {
+                Recourse::Mate(_) => Ok(()),
+                _ => f.write_str(". Edit, for the axis: read both cells' axes from one Axis"),
             }
         }
         Component::Radius => {
@@ -2027,7 +2011,7 @@ fn door_findings<P: crate::ProfilePayload>(
                 evidence: CheckEvidence::UnprovenCoincidence {
                     row: Box::new((*row).clone()),
                     residual: Box::new(residual.clone()),
-                    recourse: *recourse,
+                    recourse: recourse.clone(),
                     restated: Vec::new(),
                     quieting: asked.quieting.clone(),
                 },
@@ -2042,7 +2026,7 @@ fn door_findings<P: crate::ProfilePayload>(
             else {
                 unreachable!("a fold row's parent is a judged row reported as its own finding")
             };
-            restated.push(((*row).clone(), residual.clone(), *recourse));
+            restated.push(((*row).clone(), residual.clone(), recourse.clone()));
         }
     }
     Ok(findings)

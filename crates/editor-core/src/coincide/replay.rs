@@ -114,16 +114,55 @@ pub fn with_replay_session<R>(
 /// symbol.
 type Lane = Sym<f64>;
 
-/// Why a row is left unproven, and what would prove it.
-type Left = (Unreplayed, Recourse);
+/// **What the replay leaves of a row it does not prove**.
+#[derive(Clone, Debug)]
+pub(super) struct Left {
+    /// Why.
+    pub(super) replay: Unreplayed,
+    /// What would prove it, no particular edit named.
+    pub(super) recourse: Recourse,
+    /// For two cells with an axis, the first component of one axis, one
+    /// radius and one sense it did not establish.
+    pub(super) component: Option<Component>,
+    /// The two variables whose difference the row's gap is a constant
+    /// times ([`gap`]): read as one, they prove it.
+    pub(super) gap: Option<[crate::VarId; 2]>,
+    /// The pose a mate reads off each of the row's two faces
+    /// ([`pose_kinds`]).
+    pub(super) reads: [Option<crate::VarKind>; 2],
+}
+
+impl Left {
+    /// A row left for `replay`, its gap and its faces unread.
+    fn of((replay, recourse): (Unreplayed, Recourse)) -> Self {
+        Self {
+            replay,
+            recourse,
+            component: None,
+            gap: None,
+            reads: [None; 2],
+        }
+    }
+
+    /// A row the replay holds no form of: nothing the door could read,
+    /// so the recourse is the assertion, unless the replay ran out of
+    /// member budget before it.
+    pub(super) fn unread(replay: Unreplayed) -> Self {
+        Self::of((
+            replay,
+            match replay {
+                Unreplayed::Exhausted => Recourse::MemberBudget,
+                _ => Recourse::Assert,
+            },
+        ))
+    }
+}
 
 /// One value per row, in the shape of the nodes handed to [`rungs`].
 type PerRow<T> = [Vec<T>];
 
-/// A rung that proved a row, or why the replay could not and, for two
-/// cells with an axis, the first component of one axis, one radius and
-/// one sense it did not establish.
-type Proved = Result<Rung, (Left, Option<Component>)>;
+/// A rung that proved a row, or what the replay leaves of it.
+type Proved = Result<Rung, Left>;
 
 /// **The symbolic rungs for each row the first rung left**
 /// (`left`, in the shape of `nodes`), each row's two axes read as the
@@ -166,7 +205,14 @@ pub(super) fn rungs(
                 .zip(left)
                 .map(|(row, &left)| {
                     left.then(|| {
-                        let unread = |why| Err((why, Recourse::Assert));
+                        let unread = |why| {
+                            // The site alone says a pair it read is planes.
+                            let planes = row.site == topo::DecisionSite::PlaneLadder;
+                            Err(Left {
+                                reads: [planes.then_some(crate::VarKind::Plane); 2],
+                                ..Left::unread(why)
+                            })
+                        };
                         if row.site == topo::DecisionSite::CensusAtRest {
                             // The census is not re-run: its row is read
                             // off the copies.
@@ -212,7 +258,7 @@ pub(super) fn rungs(
                 let at = core::mem::replace(ordinal, *ordinal + 1);
                 answers.push(match ask {
                     None => None,
-                    Some(Err(why)) => Some(Err((why, None))),
+                    Some(Err(left)) => Some(Err(left)),
                     Some(Ok(())) => {
                         let ev = match &mut ev {
                             Some(ev) => &*ev,
@@ -291,15 +337,12 @@ fn prove_row(
     if cancel.is_canceled() {
         return Err(Canceled);
     }
-    // A row the replay left with no form of its own: nothing the door
-    // could read, so the recourse is the assertion, unless the replay
-    // ran out of member budget before it.
+    let reads = pose_kinds(ev, row);
     let left = |why| {
-        let recourse = match why {
-            Unreplayed::Exhausted => Recourse::MemberBudget,
-            _ => Recourse::Assert,
-        };
-        Ok(Err(((why, recourse), None)))
+        Ok(Err(Left {
+            reads,
+            ..Left::unread(why)
+        }))
     };
     if row.site == topo::DecisionSite::CensusAtRest {
         if let Some(why) = at_rest_unbuilt(ev, node, row) {
@@ -311,12 +354,18 @@ fn prove_row(
         };
         return Ok(match carrier_verdict(ev, row, band, stated) {
             Some(Ok(())) => Ok(Rung::CarrierVerdict),
-            Some(Err(CarrierFail::Undischarged(why, _))) => Err((numeric(why), None)),
-            Some(Err(CarrierFail::Left(component, why))) => {
-                Err((unestablished(why), Some(component)))
-            }
-            Some(Err(CarrierFail::Frame)) => Err(((Unreplayed::Frame, Recourse::Assert), None)),
-            None => Err(((Unreplayed::OtherDecisions, Recourse::Assert), None)),
+            Some(Err(CarrierFail::Undischarged(why, ball))) => Err(Left {
+                gap: ball.and_then(|ball| gap(doc, ball)),
+                reads,
+                ..Left::of(numeric(why))
+            }),
+            Some(Err(CarrierFail::Left(component, why))) => Err(Left {
+                component: Some(component),
+                reads,
+                ..Left::of(unestablished(why))
+            }),
+            Some(Err(CarrierFail::Frame)) => return left(Unreplayed::Frame),
+            None => return left(Unreplayed::OtherDecisions),
         });
     }
     // A family's rows are its members', in member order, as a value's
@@ -356,33 +405,30 @@ fn prove_row(
     }
     Ok(deferred::discharge_or_why(replayed.margin)
         .map(|()| Rung::MarginIdentity)
-        .map_err(|why| {
-            let (replay, recourse) = numeric(why);
-            // Where a carrier component is left, its own words give the
-            // whole edit (a revolved wall's two ends among them), and the
-            // deciding margin is not the row's whole residual.
-            let recourse = match (recourse, component) {
-                (Recourse::OneConstruction, None) => {
-                    one_variable(doc, residual).unwrap_or(recourse)
-                }
-                (recourse, _) => recourse,
-            };
-            ((replay, recourse), component)
+        .map_err(|why| Left {
+            component,
+            // Where a carrier component is left, the deciding margin is
+            // not the row's whole residual.
+            gap: match component {
+                None => gap(doc, residual),
+                Some(_) => None,
+            },
+            reads,
+            ..Left::of(numeric(why))
         }))
 }
 
-/// **The variable edit a deciding margin names**: where its form is a
-/// constant times the difference of two symbols
+/// **The two variables a deciding margin is the difference of**: where
+/// its form is a constant times the difference of two symbols
 /// ([`deferred::difference_of_two_symbols`]), each a free variable of
-/// `doc` ([`crate::analysis::symbol_in`]), the two of one kind, the slot
-/// reading one reads the other: the named one where one of the two is
-/// named, else the one declared first. Their values are equal: each
-/// binds its value plus its symbol ([`crate::analysis::var_env_symbolic`]),
-/// so the two values cancelled in the form. `None` for any other margin.
-fn one_variable(
+/// `doc` ([`crate::analysis::symbol_in`]), the two of one kind. Their
+/// values are equal: each binds its value plus its symbol
+/// ([`crate::analysis::var_env_symbolic`]), so the two values cancelled
+/// in the form. `None` for any other margin.
+fn gap(
     doc: &crate::doc::Doc<ProfileProgram>,
     margin: geom_core::MarginDiag,
-) -> Option<Recourse> {
+) -> Option<[crate::VarId; 2]> {
     let [a, b] = deferred::difference_of_two_symbols(margin)?;
     let scope = crate::analysis::symbol_scope(doc.id(), None);
     let var = |symbol| {
@@ -392,22 +438,25 @@ fn one_variable(
     };
     let (a, b) = (var(a)?, var(b)?);
     let kind = |v| doc.var(v).map(|held| held.kind());
-    if kind(a)? != kind(b)? {
-        return None;
-    }
-    let named = |v| doc.var_name(v).is_some();
-    // `VarId`s order by their mint ordinal: declaration order.
-    let (from, to) = match (named(a), named(b)) {
-        (false, true) => (a, b),
-        (true, false) => (b, a),
-        _ if a < b => (b, a),
-        _ => (a, b),
+    (kind(a)? == kind(b)?).then_some([a, b])
+}
+
+/// **The pose a mate reads off each of a row's two faces**: the plane of
+/// a planar face, the axis of a face whose carrier has one
+/// ([`topo::readback::face_carrier_kind`]). `None` for a face with
+/// neither, a cell that is no face, and one the replay did not build.
+fn pose_kinds(ev: &Evaluation<Lane>, row: &NamedCoincidence) -> [Option<crate::VarKind>; 2] {
+    use crate::VarKind::{Axis, Plane};
+    let kind = |cell| {
+        let (body, face) = face_of(ev, cell)?;
+        let kind = topo::readback::face_carrier_kind(body.body(), face).ok()?;
+        let carrier = crate::pose::Carrier::Surface(kind);
+        [Plane, Axis].into_iter().find(|&pose| carrier.has(pose))
     };
-    Some(Recourse::OneVariable {
-        from,
-        to,
-        to_named: named(to),
-    })
+    match row.cells.as_slice() {
+        [a, b] => [kind(a), kind(b)],
+        _ => [None; 2],
+    }
 }
 
 /// The name a traced sweep's heading off its traced face's axis is
@@ -505,7 +554,7 @@ fn axis_in_sketch(face: &crate::TracedFace<Lane>) -> Option<geom_core::Vec3<Lane
 /// coincidence to assert, and the advice is one construction, so that
 /// the residual can be read without going through a chosen number
 /// (advice, not a certificate that it will).
-fn numeric(why: deferred::Undischarged) -> Left {
+fn numeric(why: deferred::Undischarged) -> (Unreplayed, Recourse) {
     (
         Unreplayed::Numeric,
         match why {
@@ -584,7 +633,7 @@ enum Unestablished {
 /// What a component [`one_cylinder`] did not establish leaves the row:
 /// a coincidence of values ([`numeric`]), or the extent the axes' data
 /// are read over unread, with its reason.
-fn unestablished(why: Unestablished) -> Left {
+fn unestablished(why: Unestablished) -> (Unreplayed, Recourse) {
     match why {
         Unestablished::Undischarged(why) => numeric(why),
         Unestablished::ExtentUnread(unread) => (Unreplayed::Extent(unread), Recourse::Assert),

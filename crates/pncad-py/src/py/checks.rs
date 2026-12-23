@@ -501,7 +501,7 @@ impl CheckEvidence {
                 row,
                 &d::Proof::Unproven {
                     residual: (**residual).clone(),
-                    recourse: *recourse,
+                    recourse: recourse.clone(),
                 },
                 &self.1,
             )
@@ -525,7 +525,7 @@ impl CheckEvidence {
                         row,
                         &d::Proof::Unproven {
                             residual: residual.clone(),
-                            recourse: *recourse,
+                            recourse: recourse.clone(),
                         },
                         &self.1,
                     )

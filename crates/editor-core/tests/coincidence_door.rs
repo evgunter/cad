@@ -85,7 +85,7 @@ fn recourses(proofs: &[Proof]) -> Vec<Option<coincide::Recourse>> {
         .iter()
         .map(|p| match p {
             Proof::Structural(_) => None,
-            Proof::Unproven { recourse, .. } => Some(*recourse),
+            Proof::Unproven { recourse, .. } => Some(recourse.clone()),
         })
         .collect()
 }
@@ -525,7 +525,7 @@ fn a_filleted_box_proves_its_turn_at_every_corner() {
         "the door proves each turn: its margin is the zero form in lowest terms \
          (work/sym/the-mitres-feet-distance-freezes-at-sym.md)"
     );
-    assert_eq!(recourses(&proved), [None; 8]);
+    assert_eq!(recourses(&proved), vec![None; 8]);
     assert!(unproven(&doc, &ev).is_empty());
 }
 
@@ -1928,7 +1928,7 @@ fn two_heights_typed_equal_name_the_edit_that_reads_one_for_both() {
     for (case, doc, want, edit) in cases {
         let (rows, findings) = edits(&doc);
         assert_eq!(
-            rows.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
+            rows.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>(),
             [want],
             "{case}: the tops alone name the edit: {rows:?}"
         );
@@ -3957,7 +3957,7 @@ fn a_collar_placed_by_values_is_two_axes_and_the_finding_names_the_mate() {
         );
     }
     let edit = format!(
-        "Edit, for the axis: mate {}'s axis onto {}, which {} reads",
+        "Recourse: mate {}'s axis onto {}, which {} reads",
         tag(copies[1]),
         tag(housing_axis),
         tag(copies[0])
@@ -4076,7 +4076,7 @@ fn the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order() {
         // The housing's own bore is read where it was built, in no
         // copy: its edit names no reader.
         let onto = format!(
-            "Edit, for the axis: mate {}'s axis onto {}",
+            "Recourse: mate {}'s axis onto {}",
             tag(unmated),
             tag(housing_axis)
         );
