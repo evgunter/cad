@@ -52,6 +52,27 @@ fn push_segment(
 /// wider than a profile's own line, so it reads over it.
 const LIT_STEP_WIDTH: f32 = 3.0;
 
+/// **A label of the edited profile's drawing**: the step numbers `said`
+/// at one place of a loop of `steps` steps. `first_of` names the loop, on
+/// the first label of each loop of a profile that has several.
+///
+/// The word is what tells the two numbers apart: a loop's always has
+/// `loop` before it, as on the loop's header row, and a bare one is a
+/// step's. A loop of one step is said by its name alone, since its step
+/// has nothing to be told from.
+fn step_label(first_of: Option<usize>, steps: usize, said: &[usize]) -> String {
+    let numbers = said
+        .iter()
+        .map(usize::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    match first_of.map(super::profile::loop_name) {
+        Some(name) if steps == 1 => name,
+        Some(name) => format!("{name}: {numbers}"),
+        None => numbers,
+    }
+}
+
 /// How near two step numbers' places on the pane are, in points, to be
 /// said as one label.
 const LABEL_MERGE_PX: f32 = 4.0;
@@ -2526,6 +2547,8 @@ impl ViewerBehavior<'_> {
     /// replay's record of which step drew each leg, so the number at a
     /// point is the one its row carries and the refusals use.
     ///
+    /// Of several loops each says which it is, once ([`step_label`]).
+    ///
     /// A refused chain is numbered over the prefix it draws, from that
     /// prefix's own replay. A loop the record does not map — one with a
     /// step that lowers against the pen, whose row is shown as written —
@@ -2581,12 +2604,12 @@ impl ViewerBehavior<'_> {
                     None => labels.push((at, vec![step])),
                 }
             }
-            for (at, steps) in labels {
-                let text = steps
-                    .iter()
-                    .map(usize::to_string)
-                    .collect::<Vec<_>>()
-                    .join(", ");
+            for (nth, (at, said)) in labels.into_iter().enumerate() {
+                let text = step_label(
+                    (loops.len() > 1 && nth == 0).then_some(index),
+                    steps.len(),
+                    &said,
+                );
                 let galley = painter.layout_no_wrap(
                     text,
                     egui::FontId::proportional(11.0),

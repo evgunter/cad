@@ -119,7 +119,15 @@ it comes to, `[ w = 2 * t = 40 mm ]`.
 **A profile is a list of steps**: `☰ 1  line to  [10 mm] [0 mm]`. The
 handle drags a step, or opens a menu to insert, remove or move one. The
 step's number is drawn at its point, and clicking a segment opens its
-row.
+row. Where a profile has several loops, a loop's first number has the
+loop's name before it, `loop 2: 0`, and a loop of one step is said by its
+name alone.
+
+- **Add step**, under the last row of a path that is still open, adds the
+  next one: the last step's verb again, or a line where that verb cannot
+  follow, with the cursor in its first number. So a corner of a polygon is
+  one press and two numbers. Where a line cannot follow either, the new
+  row asks for its verb.
 
 - **A move is greyed exactly where it would make the path build fewer of
   its steps**, and says why. Each move is judged by itself, so a
@@ -416,6 +424,7 @@ changes the rule above.
 | `pane::captions` | the captions under the bodies of a space that is not the world |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the helpers over `egui::Ui` that the panes share |
+| `widgets::arrival` | whether a button came to stand under a resting pointer |
 | `widgets::escape` | every read of the Escape key |
 | `gpu` | the wgpu viewport renderer |
 
@@ -762,13 +771,18 @@ is a policy of the chrome, and is said as one.
 **What arrives, leaves or changes height in the Properties pane moves no
 row under the pointer**, and a second click on the same spot does not
 press what has come to stand there. `pane::hold`'s header has the rule
-for a new block. The toolbar's height is one number, whatever it holds,
+for a new block. **A button that loses something and comes to stand under
+a resting pointer waits**, faded, until the pointer has left it and come
+back, however slow the second click is (`widgets::losing`,
+`widgets::arrival`). The toolbar's height is one number, whatever it holds,
 for the same reason.
 
 **The keyboard stays with the button a person reached for, or with
 none.** A button that takes itself away lets go of it, and one that
 arrives, or comes to stand in another's place, does not get it: a change
-of selection leaves it on no button of what is selected now.
+of selection leaves it on no button of what is selected now. A button that
+makes a value to be typed hands it to that value's field (**Create
+variable**, **Add step**).
 
 **Where a MESSAGE wraps** is a question about its region. So one home
 answers it, `widgets::message` with `widgets::message_link` and

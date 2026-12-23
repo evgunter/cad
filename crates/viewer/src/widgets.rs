@@ -52,6 +52,7 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
+pub(crate) mod arrival;
 pub(crate) mod escape;
 
 use eframe::egui;
@@ -3006,30 +3007,62 @@ pub(crate) fn gated_button(
     blocked: Option<&str>,
     live: Option<&str>,
 ) -> bool {
+    gated(ui, button, blocked, live).clicked()
+}
+
+/// [`gated_button`]'s button, answered as its response.
+fn gated(
+    ui: &mut egui::Ui,
+    button: egui::Button<'_>,
+    blocked: Option<&str>,
+    live: Option<&str>,
+) -> egui::Response {
     let response = ui.add_enabled(blocked.is_none(), button);
     match (blocked, live) {
-        (Some(why), _) => response.on_disabled_hover_text(why).clicked(),
-        (None, Some(text)) => response.on_hover_text(text).clicked(),
-        (None, None) => response.clicked(),
+        (Some(why), _) => response.on_disabled_hover_text(why),
+        (None, Some(text)) => response.on_hover_text(text),
+        (None, None) => response,
     }
 }
 
-/// **Draw a control that loses something under an id of its own**:
-/// `what` it is and `of` what, which no other control has. egui gives a
-/// click to an id, and names a control that has none by its place among
-/// its neighbours, so one that took the place of a button pressed a
-/// moment ago would hear a press aimed at that button. A delete, a
-/// removal and a discard never do.
+/// What a button that waits for the pointer to leave it says on hover.
+pub(crate) const WAITS_FOR_THE_POINTER: &str =
+    "it came to stand under the pointer: move the pointer off it and back to press it";
+
+/// **Draw a button that loses something**, the one `add` draws, and
+/// answer whether it was pressed. No press aimed at something else
+/// reaches it, by two rules:
+///
+/// - **It has an id of its own**: `what` it is and `of` what, which no
+///   other control has. egui gives a click to an id, and names a control
+///   that has none by its place among its neighbours, so one that took
+///   the place of a button pressed a moment ago would hear a press aimed
+///   at that button.
+/// - **Come to stand under a resting pointer, it waits** until the
+///   pointer has left it and come back ([`arrival`]): it is drawn faded,
+///   says so on its hover ([`WAITS_FOR_THE_POINTER`]), and the pointer's
+///   presses there are taken by what is laid over it. The keyboard's
+///   still reach it.
 ///
 /// Not for a line that wraps, which it would not wrap with.
-pub(crate) fn losing<R>(
+pub(crate) fn losing(
     ui: &mut egui::Ui,
     what: &'static str,
     of: impl std::hash::Hash + core::fmt::Debug,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
+    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> bool {
     let id = egui::Id::new(("a control that loses something", what)).with(of);
-    ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
+    ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {
+        let button = add(ui);
+        if arrival::waits(ui, id, button.rect) && button.enabled() {
+            let faded = ui.visuals().panel_fill.gamma_multiply(0.6);
+            ui.painter().rect_filled(button.rect, 0.0, faded);
+            ui.interact(button.rect, id.with("waits"), egui::Sense::CLICK)
+                .on_hover_text(WAITS_FOR_THE_POINTER);
+        }
+        button.clicked()
+    })
+    .inner
 }
 
 /// The delete button: a renderer for [`DocSession::delete_affordance`]
@@ -3054,7 +3087,7 @@ pub(crate) fn delete_button(
         .delete_refusal(node)
         .map(|refusal| crate::shown(&*refusal));
     losing(ui, "delete", (node, drawn), |ui| {
-        gated_button(
+        gated(
             ui,
             egui::Button::new(label),
             refusal.as_deref(),

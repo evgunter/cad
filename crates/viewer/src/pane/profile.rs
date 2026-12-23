@@ -577,6 +577,9 @@ pub(crate) fn edit_door_ui(
         }
     }
     ui.label(format!("profile {}", crate::nodes::name_of(landed, node)));
+    // Above the loops, which are added at the list's end: pressed again on
+    // the same spot, it adds another.
+    let added = add_loop_row(ui);
     let loops = edit.loops().len();
     // Whether the draft is ahead of the landed run: it holds what the
     // document does not, or the run that answers the document is owed.
@@ -614,20 +617,21 @@ pub(crate) fn edit_door_ui(
         // no loops is the empty region. The loop's number only where
         // there is more than one: "loop 0" over the only loop is a
         // number with nothing to tell apart.
-        ui.horizontal(|ui| {
-            if loops > 1 {
-                ui.label(format!("loop {index}"));
-            }
-            // The loop's own, not its place's: the next loop moves up
-            // to the place of the one removed. A loop with no committed
-            // step goes by its number in the draft.
-            let own = loop_keys[index].ok_or(edit.loop_number(index));
-            let removes = crate::widgets::losing(ui, "remove loop", (node, own), |ui| {
-                ui.button(REMOVE_LOOP).clicked()
+        // The loop's own, not its place's: the next loop moves up to the
+        // place of the one removed. A loop with no committed step goes by
+        // its number in the draft.
+        let own = (node, loop_keys[index].ok_or(edit.loop_number(index)));
+        super::hold::block(ui, ("loop", node, index), |ui| {
+            ui.horizontal(|ui| {
+                if loops > 1 {
+                    ui.label(loop_name(index));
+                }
+                let removes =
+                    crate::widgets::losing(ui, "remove loop", own, |ui| ui.button(REMOVE_LOOP));
+                if removes {
+                    removed = Some(index);
+                }
             });
-            if removes {
-                removed = Some(index);
-            }
         });
         let salt = format!("edit_{}_{index}", node.full());
         let held_rows = edit.loops()[index]
@@ -721,7 +725,7 @@ pub(crate) fn edit_door_ui(
         let whole = landed_builds(session, edit, index, ahead);
         if let Some(row) = step_rows_ui(
             ui,
-            (&salt, within),
+            (&salt, egui::Id::new(own), within),
             (tol, whole),
             &mut args,
             &mut list,
@@ -729,7 +733,9 @@ pub(crate) fn edit_door_ui(
         ) {
             rows.push((index, row));
         }
-        if focus.focus.is_none() && news.focus.is_some_and(|(at, _)| at == index) {
+        if let Some(step) = focus.focus {
+            news.focus = Some((index, step));
+        } else if news.focus.is_some_and(|(at, _)| at == index) {
             news.focus = None;
         }
         if let Some(row) = focus.held {
@@ -743,7 +749,7 @@ pub(crate) fn edit_door_ui(
                 .then(|| closing_row(&shown))
                 .flatten()
                 .filter(|_| {
-                    ui.button(format!("Close loop {index} at its start"))
+                    ui.button(format!("Close {} at its start", loop_name(index)))
                         .on_hover_text(CLOSE_HOVER)
                         .clicked()
                 })
@@ -775,7 +781,6 @@ pub(crate) fn edit_door_ui(
             }
         }
     }
-    let added = add_loop_row(ui);
     // Any change to the draft releases a refused text standing in a
     // field: the rows it was typed among may move.
     if !written.is_empty() || !rows.is_empty() || removed.is_some() || added.is_some() {
@@ -1160,6 +1165,12 @@ pub(crate) const PEN_UNDRAWN: &str = "a step reads a trace or runs to a coordina
     heading, which only an evaluation lowers: the viewport shows the profile as the document has \
     it";
 
+/// **What a loop is called**, on its header row, on the picture and in a
+/// refusal: its place in the program, from zero.
+pub(crate) fn loop_name(index: usize) -> String {
+    format!("loop {index}")
+}
+
 /// The button that drops a loop, on its loop's header row.
 pub(crate) const REMOVE_LOOP: &str = "Remove loop";
 
@@ -1342,9 +1353,10 @@ impl StepRow {
     }
 }
 
-/// **The path editor's step list**: one row per step, plus the
-/// control that starts a list with none — the list the profile editor
-/// draws for each loop.
+/// **The path editor's step list**: one row per step, and under them
+/// the controls of the whole list, `Clear` and, while the chain is open,
+/// [`ADD_STEP`] — the list the profile editor draws for each loop, whose
+/// own identity `of` is.
 ///
 /// **The list's shape is the caller's to change.** Fields write their
 /// numbers in place; a row inserted, removed, moved or re-verbed, or
@@ -1380,6 +1392,11 @@ impl StepRow {
 /// ([`StepRow::Blank`]) has none: it is no step of the program, so the
 /// rows after it keep the numbers the program gives their steps.
 ///
+/// **`Add step` makes the chain's next step** ([`next_step`]): the last
+/// step's verb again, else a line, where the tip takes it, its numbers
+/// placed as a picked verb's are; its first number takes the keyboard.
+/// Where neither verb can follow, it adds a row with no verb.
+///
 /// **Insert adds a row with no verb yet**, and picking its verb makes
 /// it a step whose numbers are placed where the row stands
 /// ([`sketch::placed_step`]): a leg in the middle of a loop bends out
@@ -1408,11 +1425,12 @@ impl StepRow {
 /// step being edited. `rows.lit` is set to that step, else to the step
 /// whose row the pointer is over: the step the viewport lights.
 /// `rows.focus` is a step to bring into view and put the keyboard in
-/// (a segment clicked in the viewport); it is taken once done.
+/// (a segment clicked in the viewport, a step just added); it is taken
+/// once done, and left at the step that [`ADD_STEP`] makes.
 #[must_use = "a row edit the caller drops is a gesture that did nothing"]
 pub(crate) fn step_rows_ui(
     ui: &mut egui::Ui,
-    (salt, within): (&str, Option<[[f64; 2]; 2]>),
+    (salt, of, within): (&str, egui::Id, Option<[[f64; 2]; 2]>),
     (tol, whole): (Tol, WholeBuilds),
     args: &mut dyn ArgDoors,
     steps: &mut [StepRow],
@@ -1462,6 +1480,8 @@ pub(crate) fn step_rows_ui(
             StepRow::Written(..) | StepRow::Blank => None,
         })
         .collect();
+    let listed_blank: Vec<bool> = steps.iter().map(StepRow::is_blank).collect();
+    let steps_held = listed_blank.iter().filter(|blank| !**blank).count();
     let written_at = steps
         .iter()
         .position(|row| matches!(row, StepRow::Written(..)))
@@ -1492,6 +1512,15 @@ pub(crate) fn step_rows_ui(
         move_refused(judged_rows, (from, to), (now, built), tol)
     };
     let last = steps.len().saturating_sub(1);
+    // Whether row `index` closes the loop, so nothing follows it. What a
+    // step shown as written does is the evaluation's to say: a path that
+    // built whole, one such row in it, closed.
+    let closes = |index: usize| {
+        let ends = (places[index] + 1).min(viewed.len());
+        !listed_blank[index]
+            && (tips.get(ends).copied().flatten() == Some(TipState::Closed)
+                || index == last && whole == Some(WholeBuilds::All))
+    };
     let list = egui::Id::new((salt, "step_rows"));
     // The held widget, and whether it has been drawn yet this pass:
     // the row it is first drawn in is the one it sits in.
@@ -1658,17 +1687,12 @@ pub(crate) fn step_rows_ui(
                     (None, None) => {}
                 }
             }
-            // Nothing follows a loop's close, so its row offers no insert
-            // after it.
             let written = matches!(steps[index], StepRow::Written(..));
-            let closes = !blank
-                && tips.get((place + 1).min(viewed.len())).copied().flatten()
-                    == Some(TipState::Closed);
             let doors = values || (written && args.written_doors(place));
             let menu = step_menu_ui(
                 &handle,
                 egui::Id::new((salt, "step_menu", index)),
-                (index, last, closes),
+                (index, last, closes(index)),
                 &move_refusal,
                 doors.then_some((&mut *args, place)),
             );
@@ -1688,21 +1712,64 @@ pub(crate) fn step_rows_ui(
         }
     }
     rows.lit = rows.held.or(hovered);
-    let empty = steps.is_empty();
-    let whole = own_row(ui, (salt, empty), |ui| {
-        ui.set_min_height(ui.spacing().interact_size.y);
-        // **"Add step" only when there is no row to insert after.**
-        // Once the list has rows, every row's menu inserts after it
-        // — the last row's being the append — so a second control
-        // at the bottom would be the same move spelled twice.
-        if steps.is_empty() {
-            ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
-        } else {
-            crate::widgets::losing(ui, "clear", salt, |ui| ui.button("Clear").clicked())
-                .then_some(RowEdit::Clear)
-        }
+    let open = steps.is_empty() || !closes(last);
+    let waits = steps
+        .last()
+        .is_some_and(StepRow::is_blank)
+        .then_some(STEP_WAITS_FOR_A_VERB);
+    let foot = super::hold::block(ui, (salt, "foot"), |ui| {
+        own_row(ui, (salt, "foot"), |ui| {
+            // `Clear` first and never missing, so that neither a chain that
+            // closes nor one that is cleared moves a control.
+            ui.horizontal(|ui| {
+                let cleared = crate::widgets::losing(ui, "clear", of, |ui| {
+                    let clear = ui.add_enabled(!steps.is_empty(), egui::Button::new("Clear"));
+                    clear.on_disabled_hover_text(NOTHING_TO_CLEAR)
+                });
+                let added = open
+                    && crate::widgets::gated_button(ui, egui::Button::new(ADD_STEP), waits, None);
+                (cleared, added)
+            })
+            .inner
+        })
     });
-    edit.or(whole)
+    let foot = match foot {
+        (true, _) => Some(RowEdit::Clear),
+        (false, true) => {
+            let step = (viewed.len() == steps_held)
+                .then(|| next_step(&viewed, tips.last().copied().flatten()))
+                .flatten()
+                .map(|(verb, tip)| {
+                    let around = (viewed.as_slice(), [].as_slice());
+                    sketch::placed_step(verb, Some(tip), around, within, args.notation(), tol)
+                });
+            Some(match step {
+                Some(step) => {
+                    if edit.is_none() {
+                        rows.focus = Some(steps_held);
+                    }
+                    let at = steps.len();
+                    RowEdit::Insert { at, step }
+                }
+                None => RowEdit::Blank(steps.len()),
+            })
+        }
+        (false, false) => None,
+    };
+    edit.or(foot)
+}
+
+/// **The verb `Add step` writes after `steps`**, and the tip it goes on:
+/// the last step's own, so a polygon's corner is one press and its two
+/// numbers; else a line to a point, which is what follows a start.
+/// `None` where the tip takes neither, or is not known (a step before it
+/// is refused): the person picks.
+fn next_step(steps: &[Step<f64>], tip: Option<TipState>) -> Option<(Verb, TipState)> {
+    let tip = tip?;
+    [steps.last()?.verb(), Verb::LineTo]
+        .into_iter()
+        .find(|&verb| sketch::admits_at(Some(tip), verb).is_ok())
+        .map(|verb| (verb, tip))
 }
 
 /// **The step a verb picked in row `index`'s menu makes**: a fresh
@@ -1771,9 +1838,15 @@ fn step_menu_ui(
                 true => Some(STEP_IS_LAST.to_owned()),
                 false => move_refusal(index, index + 1),
             };
+            let inserts = act(ui, INSERT_AFTER, after);
+            let removes =
+                crate::widgets::losing(ui, "remove step", id, |ui| ui.button(REMOVE_STEP));
+            if removes {
+                ui.close();
+            }
             let edit = [
-                act(ui, INSERT_AFTER, after).then_some(RowEdit::Blank(index + 1)),
-                act(ui, REMOVE_STEP, None).then_some(RowEdit::Remove(index)),
+                inserts.then_some(RowEdit::Blank(index + 1)),
+                removes.then_some(RowEdit::Remove(index)),
                 act(ui, MOVE_EARLIER, earlier.as_deref()).then(|| RowEdit::Move(index, index - 1)),
                 act(ui, MOVE_LATER, later.as_deref()).then(|| RowEdit::Move(index, index + 1)),
             ]
@@ -1971,6 +2044,15 @@ struct RowDrag {
     index: usize,
 }
 
+/// The button that adds a chain's next step, under its last row.
+pub(crate) const ADD_STEP: &str = "Add step";
+
+/// Why [`ADD_STEP`] is not live under a row with no verb.
+const STEP_WAITS_FOR_A_VERB: &str = "pick the last row's verb first";
+
+/// Why `Clear` is not live on a loop with no rows.
+const NOTHING_TO_CLEAR: &str = "the loop has no steps";
+
 /// What a row with no verb yet shows in its verb menu.
 pub(crate) const PICK_A_VERB: &str = "pick a verb";
 
@@ -2026,7 +2108,6 @@ pub(crate) fn discard_control(ui: &mut egui::Ui, pending: bool) -> bool {
         && crate::widgets::losing(ui, "discard", (), |ui| {
             ui.button(DISCARD)
                 .on_hover_text("drop the pending changes and show it as the document has it")
-                .clicked()
         })
 }
 
@@ -2085,7 +2166,7 @@ mod tests {
             steps.iter().copied().map(super::StepRow::Step).collect();
         let edit = super::step_rows_ui(
             ui,
-            (salt, None),
+            (salt, eframe::egui::Id::new(salt), None),
             (tol, super::WholeBuilds::All),
             args,
             &mut rows,
