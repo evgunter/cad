@@ -4258,6 +4258,14 @@ impl PlacementEditor {
         self.draft.as_ref().map_or(&[], |draft| &draft.rows)
     }
 
+    /// Where the row `key` stands among [`Self::rows`], while it is there
+    /// and not struck out.
+    pub(crate) fn live_row(&self, key: RowKey) -> Option<usize> {
+        self.rows()
+            .iter()
+            .position(|row| row.key() == key && !row.struck())
+    }
+
     /// The row picks go to, `None` while none is focused: the next pick
     /// starts a new row.
     #[must_use]
@@ -5228,6 +5236,17 @@ impl PlacementEditor {
             .and_then(|draft| draft.offer.refused())
             .filter(|_| self.closing_loses().is_some())
             .map(|held| &*held.0)
+    }
+
+    /// Whether the draft holds a change the document does not, one still
+    /// landing among them.
+    #[must_use]
+    pub fn holds_changes(&self) -> bool {
+        self.closing_loses().is_some()
+            || self
+                .draft
+                .as_ref()
+                .is_some_and(|draft| draft.offer.landing().is_some())
     }
 
     /// **Where the draft stands with the document** — the one value the

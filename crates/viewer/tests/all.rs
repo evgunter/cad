@@ -331,6 +331,8 @@ mod theme;
 mod trials;
 #[path = "undo_tree.rs"]
 mod undo_tree;
+#[path = "variable_offer.rs"]
+mod variable_offer;
 #[path = "view_toggles.rs"]
 mod view_toggles;
 #[path = "web_files.rs"]
