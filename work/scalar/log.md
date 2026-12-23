@@ -2153,3 +2153,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - The gather's red needs nothing of this unit: main's 10119 closed it.
 - **Every stored meeting keeps its tangent**: read ahead of its PR. The tangent is kept at the source. Two questions asked: the Gauss-Newton step beside a gap within the band at a small angle, and whether the pierce's stored point is still the same bits.
 - Both review briefs are written.
+
+## 2026-12-23 16:04Z — Ev answers PR 10110: yes to 2, and a stated tolerance for 1
+
+- **2, a value on the allowed side of its limit**: yes ("good catch"). Its unit, `a-value-on-the-allowed-side-of-its-bound-gets-no-verdict` (P1; letter M, SINGLE, FULL tier; the draw is taken at the review's dispatch), is dispatched. It leaves the volume door alone.
+- **1, a volume at its limit**: Ev asks how much room the proposal grants a thin sheet, and suggests that whoever makes the claim states a volume tolerance, each claim its own. The room was 2ε over the thickness: one part in 50,000 for paper, a fifth for the thinnest sheet that the kernel accepts, and it was granted without a word. So the text and the body are rewritten to Ev's rule: the claim holds if no movement of the boundary within ε takes the volume past the limit by more than the claim's tolerance, fails if every such movement does, and otherwise the kernel cannot say and names the least tolerance that would hold. Nothing is held against ε as a mean thickness any more, and the range is read alone, as a sign's is. Put back to Ev to confirm, with the two things added to Ev's sentence named.
+- The designers had both turned down a stated allowance. Each reason goes once the answer names the number that would do. They have not weighed the new version.
