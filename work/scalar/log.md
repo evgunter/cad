@@ -2264,3 +2264,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 ## 2026-12-23 21:54Z: PR 10104 owes nine slow rows on main as it is
 
 - **PR 10104's lane** finds one red of its own on `7eabfa5dc3e`, a `?` with no marker (`escalation-question-marks`), mended locally, and nine slow `editor-core` rows red: the four tilted cuts, and `revalue_corpus`'s `boss_union` and `plate_param` (both, and their `_apart_to_its_parting`) and `cut_cylinder`. Its base is older than PRs 10177 and 10148, which mended such rows, and all nine passed today on main with PR 10129. It merges main and runs them there: what is red then is its own until shown otherwise. The PR does not merge before that.
+
+## 2026-12-23 21:58Z: the reached cap's first unit nears its freeze
+
+- **A reached cap, unit 1**: built, with the class (`Refusal::Capped`), the factor (`WorkAllowance`), the counter and the offset fit. The orchestrator has read the core at `9e2a0f3c503` and sent four small points: a sentence on checks at rest is too wide, the types do not hold all that a doc says they do, and two refusals' words. The question at rest has its row in `topo` and not from the document door: no shelled loft was found that the fit's cap alone refuses, since each stops at a section between two fitted walls. The review's brief is drafted; the reviewer is drawn at the freeze.
+- `loft_prism`'s parity row is red on a clean main (`b377fe3537b`), BOXFINISH's row. The common brief says so now, and why `cut_cylinder` and `die_composed_tour` are left out.
