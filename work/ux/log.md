@@ -3285,3 +3285,11 @@ things follow it:
 - The host cuts the part's act off its sentence at the word "Recourse",
   because three refusals hold no account apart from their ending. The row on
   `doctail` names the means to replace.
+
+**00:10Z. 9792's delta read by its reviewer: two fixes before it merges.** Two
+new mate rows could get one key, so a double-click on `remove` took both and
+their picks; and a sentence lost its line break. Ruled as well: a row keeps
+an offset its kind doesn't use across undo, by the constraint's id, so the
+README stands. Accepted: once a mate has landed, its sense is kept through a
+change of kind although nobody chose it, because that keeps the copy from
+turning. I read the last delta.
