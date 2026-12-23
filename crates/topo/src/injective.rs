@@ -22426,7 +22426,8 @@ fn first_order(
                    at: &Stuck,
                    of: &Piece<'_>| {
         let at = at.vertices(of);
-        let mut vs = unsigned_against(p, edges, &near.vertices, &at, band);
+        let carrier = implicit_of(of, band).is_some();
+        let mut vs = unsigned_against(p, edges, &near.vertices, &at, carrier, band);
         for v in unsigned_by_row(p, read, &at) {
             if !vs.contains(&v) {
                 vs.push(v);
@@ -23080,18 +23081,19 @@ fn stuck(
 
 /// **Where a face is stuck against a partner unpresented at `at`**: the
 /// vertices of `at` the cell holds whose corner, all of the face's
-/// edges there, is two shared arcs ([`OnShared::Both`]) with no reading
-/// as one conic. [`corner_read`] asks whether any reading reads a
-/// corner; this asks whether the one a carrier signs does.
+/// edges there, is two shared arcs ([`OnShared::Both`]) read neither as
+/// one conic nor as one run a carrier signs ([`signs_run`]).
+/// [`corner_read`] asks whether any reading reads a corner; this asks
+/// whether the one a carrier signs does. `carrier` is whether the partner
+/// has a carrier that signs at all ([`implicit_of`]).
 ///
 /// With the partner unpresented there, the one arm left is the
 /// partner's carrier signing this face. Both arcs lie on that carrier,
 /// so a reading leaving either off its zero cannot be signed. The run
-/// holding both is signed only where the face's presentation carries the
+/// holding both is signed where the face's presentation carries the
 /// next arc's own image and the carrier vanishes along it too
-/// ([`Curved::run_zero`]); the face is typed stuck here at such a corner
-/// all the same, which can refuse at once a pair the carrier arm would
-/// part in a smaller cell, never certify one. Where the run is not
+/// ([`Curved::run_zero`]), so it is not stuck where both arcs have an
+/// image a carrier reads. Where the run is not
 /// signed the locus is true at every depth, and [`stuck_together`]
 /// refuses what exhaustion would. A conic read on through the vertex is
 /// signed, so it is not stuck. Nor is a straight angle of two walls straight in the chart
@@ -23107,6 +23109,7 @@ fn unsigned_against(
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     at: &[VertexKey],
+    carrier: bool,
     band: Band,
 ) -> Vec<VertexKey> {
     let b = piece.boundary;
@@ -23121,13 +23124,27 @@ fn unsigned_against(
             corner_of(b, &walls, &near_at_v, shared_v, core::slice::from_ref(v)).is_some_and(|c| {
                 c.on == OnShared::Both
                     && !straight_through(piece.surface, b, c, band)
-                    && !matches!(
-                        reading_in(piece.surface, b, piece.whole, c, band),
-                        Some(Reading::Conic)
-                    )
+                    && match reading_in(piece.surface, b, piece.whole, c, band) {
+                        Some(Reading::Conic) => false,
+                        Some(Reading::Run(_)) => !(carrier && signs_run(piece.surface, b, c, band)),
+                        _ => true,
+                    }
             })
         })
         .collect()
+}
+
+/// **Whether a carrier may sign the run of the corner `c`'s two arcs**
+/// ([`Curved::run_zero`]): each has an image in space the carrier is read
+/// along. An arc read by its row's enclosures alone has none
+/// ([`Form::psi`]), so no cell signs a run holding one.
+fn signs_run(surface: &Surface<Interval>, b: &Boundary, c: Corner, band: Band) -> bool {
+    [c.read, c.other].iter().all(|&i| {
+        b.edges
+            .get(i)
+            .and_then(|r| form_of(surface, r, band))
+            .is_some_and(|f| !matches!(f, Form::Row(_)))
+    })
 }
 
 /// **Where a face is unsigned against a partner unpresented at `at`
@@ -41059,18 +41076,20 @@ mod presentation_rows {
 
     /// **Two shared lines through a vertex at a straight angle are not
     /// stuck against an unpresented partner; every other both-shared
-    /// corner with no one-conic reading is** ([`unsigned_against`],
+    /// corner read neither as one conic nor as a signed run is**
+    /// ([`unsigned_against`],
     /// [`straight_through`]). About `(1, 0)` on a plane: two collinear
     /// lines along `x = 1` are read by the clips as one side, which a
     /// carrier signs, so no locus is typed; two lines at a right angle are
     /// the clips' corner, two circles at 135° and an arc with a line
     /// (tangent to it, or at 135°, the line read or the other) are read by
     /// no carrier, so each is typed. On a cylinder, two collinear rulings
-    /// are not typed, and a ruling and a parallel at a right angle are,
-    /// as are two harmonic arcs at a straight angle, straight in space but
-    /// not in the chart. Red if a straight angle of two
-    /// lines is typed, if any other corner is not, or if straightness is
-    /// read off the carrier in space rather than the chart.
+    /// are not typed, and a ruling and a parallel at a right angle are. Two
+    /// harmonic arcs at a straight angle are one run ([`signs_run`]): not
+    /// typed against a partner whose carrier can sign it, typed against one
+    /// with none. Red if a straight angle of two lines is typed, if a run
+    /// is typed where a carrier signs it or is not where none does, or if
+    /// any other corner is not.
     #[test]
     fn two_shared_lines_through_a_vertex_are_not_stuck_against_an_unpresented_partner() {
         let s = floor();
@@ -41082,6 +41101,7 @@ mod presentation_rows {
                 &[0, 1],
                 &[],
                 &[vertex(1)],
+                true,
                 band(),
             )
         };
@@ -41159,7 +41179,7 @@ mod presentation_rows {
             }
         }
         let cyl = cylinder();
-        let on_cylinder = |b: &Boundary| {
+        let on_cylinder_by = |b: &Boundary, carrier: bool| {
             let piece = Piece {
                 toward: None,
                 face: FaceKey::default(),
@@ -41171,8 +41191,9 @@ mod presentation_rows {
                 local: &local,
                 ball: Ball::holding(origin(), origin()),
             };
-            unsigned_against(&piece, &[0, 1], &[], &[vertex(1)], band())
+            unsigned_against(&piece, &[0, 1], &[], &[vertex(1)], carrier, band())
         };
+        let on_cylinder = |b: &Boundary| on_cylinder_by(b, true);
         let ruling = |key: u64, ends: [u64; 2], v: (f64, f64)| Rim {
             stated: None,
             key: edge(key),
@@ -41274,8 +41295,13 @@ mod presentation_rows {
         );
         assert_eq!(
             on_cylinder(&inflection),
+            Vec::new(),
+            "two harmonic arcs at a straight angle: one run a carrier signs"
+        );
+        assert_eq!(
+            on_cylinder_by(&inflection, false),
             stuck,
-            "two harmonic arcs at a straight angle, lines in space"
+            "the same run, the partner with no carrier to sign it"
         );
     }
 
