@@ -21,8 +21,9 @@
 //! ([`WedgeReach::runs_from_edge`]) and its run straight across the edge
 //! there ([`crate::section_run`]). An edge a door is about to write
 //! is read so from the stored edge it stands for
-//! ([`edge_wedge_reach_over`]); one whose faces are not there yet has
-//! neither, and reads its class at the reach.
+//! ([`edge_wedge_reach_over`]); one whose faces are not there yet, or not
+//! finished ([`EdgeReach::written`]), has neither, and reads its class at
+//! the reach.
 //!
 //! **The reach is known from both sides** ([`geom_brep::ReachBounds`]),
 //! each read from the carrier's point at the middle of the span. From

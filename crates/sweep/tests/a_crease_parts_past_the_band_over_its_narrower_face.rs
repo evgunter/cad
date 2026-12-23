@@ -215,8 +215,11 @@ fn rounded(width: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
 /// faces part by `sin²θ·r/2 = ε/200` however wide the flat (`1`), and by
 /// less over one `100ε` wide, where `sin θ` times the flat's far run, or
 /// the radius, reads far past the band. Stored as resting on its two
-/// faces it is refused at rest; stored as their crossing, and as their
-/// touch, it is refused where it is stated.
+/// faces it is refused at rest, and stored as their crossing it is
+/// refused where it is stated. Stored as their touch it is refused where
+/// it is stated beside the wide flat, whose normals part by `100ε` over
+/// the radius. Beside the narrow one they part by `ε/100` over the flat,
+/// so the touch certifies, and the edge is refused at rest.
 #[test]
 fn a_joint_just_off_tangent_on_a_small_radius_refuses_at_every_description() {
     let tol = Tol::witness();
@@ -232,23 +235,29 @@ fn a_joint_just_off_tangent_on_a_small_radius_refuses_at_every_description() {
             .restated_spec();
         let pair = pair_of(&body, edge);
         let witness = Point3::new(0.0, 0.0, 0.5);
-        for description in [
-            EdgeDescriptionSpec::Intersection {
-                pair,
-                selector: CurveSelector::Witness(witness),
-            },
-            EdgeDescriptionSpec::TangentIntersection { pair, witness },
-        ] {
+        let stating = |description| {
             let mut spec = stated.clone();
             spec.description = description;
-            let refused = body.clone().set_edge_curve(edge, spec, tol);
-            assert!(
-                matches!(
-                    refused,
-                    Err(topo::EulerOpError::DescriptionUncertified { .. })
-                ),
-                "{width:e}: {refused:?}"
-            );
+            let mut body = body.clone();
+            body.set_edge_curve(edge, spec, tol).map(|_| body)
+        };
+        let uncertified = |refused: &Result<_, _>| {
+            matches!(
+                refused,
+                Err(topo::EulerOpError::DescriptionUncertified { .. })
+            )
+        };
+        let crossing = stating(EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: CurveSelector::Witness(witness),
+        });
+        assert!(uncertified(&crossing), "{width:e}: {crossing:?}");
+        let touch = stating(EdgeDescriptionSpec::TangentIntersection { pair, witness });
+        if width < 1.0 {
+            let verdict = topo::validate_geometric(&touch.expect("the touch certifies"), tol);
+            assert!(named(verdict.clone(), edge), "{width:e}: {verdict:?}");
+        } else {
+            assert!(uncertified(&touch), "{width:e}: {touch:?}");
         }
     }
 }
