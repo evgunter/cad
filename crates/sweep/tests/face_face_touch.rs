@@ -1098,39 +1098,59 @@ fn bridge_over(
 /// one solid the bridge makes, at scale `s` and offset `d`, is pinched
 /// along the tangent line with no record of it, which no finished body
 /// holds, so the union returns no body. It refuses `ResultInvalid` with
-/// exactly one finding, a `BoundaryMeetsItself`, whose two faces are the
-/// plate's face and the rod's wall.
+/// exactly one finding, a `BoundaryMeetsItself`, that names the plate's face
+/// and the rod's wall, or the rod's cap the line ends on: the question stops
+/// at the first pair it finds meeting, and the cap's comes first here.
 ///
-/// **The touch is `Tangent` by the body the bridge is built on**: the
+/// **The touch is a tangency by the body the bridge is built on**: the
 /// finding carries no class
 /// (`work/embedgate/boundary-meets-itself-cannot-tell-an-unrecorded-touch-from-a-crossing`),
 /// and the refused union returns no body to read one off. The plate and
-/// the rod united, which the bridge's union takes by its own keys, record
-/// one face–face contact, of class `Tangent`; the finding names that
-/// contact's two faces.
+/// the rod united, whose keys the bridge's union keeps, record one face–face
+/// contact and one tangency (`SurfaceTangent`), of a plane and a cylinder.
 fn refused_unrecorded((s, d): (f64, f64), rod_first: bool, what: &str) {
     let u = plate_and_rod(s, d, 0.0, rod_first);
     let touches: Vec<_> = u.contacts().face_face().collect();
-    let [touch] = touches.as_slice() else {
+    let &[(a, b)] = touches.as_slice() else {
         panic!("{what}: the plate and the rod record one face–face contact: {touches:?}");
     };
+    let tangent: Vec<_> = u
+        .coincidences
+        .iter()
+        .filter(|row| row.relation == topo::Relation::SurfaceTangent)
+        .collect();
     assert_eq!(
-        touch.class,
-        topo::GlueClass::Tangent,
-        "{what}: the plate and the rod touch along a tangent line"
+        tangent.len(),
+        1,
+        "{what}: the plate and the rod touch along one tangent line: {:?}",
+        u.coincidences
     );
     assert_eq!(
-        pair_kinds(&u.body, touch.a, touch.b),
+        pair_kinds(&u.body, a, b),
         (SurfaceKind::Plane, SurfaceKind::Cylinder),
         "{what}: the plate's face and the rod's wall"
     );
+    let kind = |f: topo::FaceKey| u.body.face_surface(f).unwrap().kind();
+    let (plate, wall) = if kind(a) == SurfaceKind::Plane {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let rod = u
+        .body
+        .solids()
+        .filter_map(|(k, _)| u.body.faces_of_solid(k))
+        .find(|faces| faces.contains(&wall))
+        .expect("the rod's faces");
+    // The wall, or a cap: a cap's rim touches the plate where the line ends.
+    let touches =
+        |f: topo::FaceKey| f == wall || (rod.contains(&f) && kind(f) == SurfaceKind::Plane);
     match bridge_over(&u, (s, d, 0.0), false) {
         Err(topo::BooleanError::ResultInvalid { findings }) => match findings.as_slice() {
-            [topo::ValidationError::BoundaryMeetsItself { faces, .. }] => assert!(
-                *faces == [touch.a, touch.b] || *faces == [touch.b, touch.a],
-                "{what}: the finding names the tangent contact's faces {:?} and {:?}: {faces:?}",
-                touch.a,
-                touch.b
+            &[topo::ValidationError::BoundaryMeetsItself { faces: [f, g], .. }] => assert!(
+                (f == plate && touches(g)) || (g == plate && touches(f)),
+                "{what}: the finding names the plate's face {plate:?} and the rod's wall {wall:?} \
+                 or a cap of it: {f:?}, {g:?}"
             ),
             other => panic!("{what}: the one unrecorded touch refuses: {other:?}"),
         },

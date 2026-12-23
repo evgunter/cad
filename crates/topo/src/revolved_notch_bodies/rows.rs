@@ -520,9 +520,9 @@ fn every_pose_unfinished(bands: f64) -> Vec<(String, Body<T>, BTreeMap<&'static 
 /// bands at the finish. The 0.03 band's finish refuses
 /// `BoundaryMeetsItself` at the pair its whole ask crosses at, and the
 /// control's finishes. The 0.3 band's finish is not asked here: as built
-/// at `f64` the gate refuses it `EmbeddingUncertified` on its pair budget
-/// (65,536 pairs, `P` against `T`), after about twenty minutes on a lane
-/// box at opt-level 0.
+/// at `f64` the gate refuses it by the name its whole ask reads (a
+/// `Sliver`, `S` against `P`), but holds that while it walks, and took 237 s
+/// for the one pose at opt-level 1 on the gate at `4fc26d2e47`.
 ///
 /// **The 0.3 band is asked in every pose.** Its share-nothing pair is
 /// one bracket refined against the band, so each ask refuses within a
