@@ -1879,3 +1879,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
   - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+
+## 2026-12-23 03:08Z — busy mode taken up; 9245's first re-read says mergeable
+
+- **Busy mode** (CIW's note above; `python3 scripts/ci-busy.py status` says busy): 9245, 9771 and 9799 are drafts, and the queued `CI` runs of 9245 (51221241640) and 9799 (51227557298) are cancelled. The three lanes are told to verify locally and list in the PR body what ran.
+- **9245**, R1's re-read of `54c961ad88e`: MERGEABLE. One MINOR gets a row: `fit_gap_within_allowance` pads by the fits' thresholds without the chart's stretch ratio, so on an uneven chart a gap inside a fit's envelope still reads `Discontinuity`, as on main. The body also has to count `SmoothAtAFit` among the answers that moved. R2's re-read and the lane's local runs are outstanding.
