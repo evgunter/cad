@@ -42,10 +42,59 @@ fn least_norm<T: Real>(w0: Vec3<T>, w1: Vec3<T>) -> T {
 /// ([`SpanLocate::enclosure_hull`]): a sign read at the ends alone would
 /// miss a piece that turns back between them.
 fn runs_along<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), dir: UnitVec3<T>) -> bool {
+    #[cfg(test)]
+    {
+        let pos = |t: T, d: Vec3<T>| carrier.deriv(t).dot(d).structure_positive();
+        let mid = |t: T| t.middle().map_or(t, T::from_f64);
+        match review_mutant() {
+            1 => return true,
+            2 => return pos(t0, dir.get()) && pos(t1, dir.get()),
+            3 | 10 | 4 | 9 | 0 => {}
+            5 => return pos(cut_middle(t0, t1), dir.get()),
+            6 => {
+                return pos(
+                    t0.enclosure_hull(t1),
+                    UnitVec3::chord(carrier.deriv(t0)).0.get(),
+                );
+            }
+            7 => return pos(t0.enclosure_hull(t1), Vec3::zero() - dir.get()),
+            8 => return pos(mid(t0).enclosure_hull(mid(t1)), dir.get()),
+            _ => unreachable!(),
+        }
+        if review_mutant() == 3 {
+            return false;
+        }
+    }
     carrier
         .deriv(t0.enclosure_hull(t1))
         .dot(dir.get())
         .structure_positive()
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static REVIEW_MUTANT: core::cell::Cell<Option<u32>> = const { core::cell::Cell::new(None) };
+}
+
+/// Reviewer probe: which mutant of the one-way reading runs (0 the PR's).
+#[cfg(test)]
+fn review_mutant() -> u32 {
+    REVIEW_MUTANT.with(|m| {
+        m.get().unwrap_or_else(|| {
+            std::env::var("NR_MUTANT")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0)
+        })
+    })
+}
+
+#[cfg(test)]
+fn with_review_mutant<R>(k: u32, f: impl FnOnce() -> R) -> R {
+    let was = REVIEW_MUTANT.with(|m| m.replace(Some(k)));
+    let out = f();
+    REVIEW_MUTANT.with(|m| m.set(was));
+    out
 }
 
 /// **One piece of an edge read as a segment**: the chord between the
@@ -121,6 +170,17 @@ impl<T: SpanLocate> Chord<T> {
         let line = Line { origin: p, dir };
         let bulge = Some(cover.range_about(&Around::Line(line)).1);
         if runs_along(carrier, (t0, t1), dir) {
+            #[cfg(test)]
+            let bulge = match review_mutant() {
+                4 => Some(T::zero()),
+                9 => Some(
+                    cover
+                        .range_about(&Around::Line(Line { origin: q, dir }))
+                        .1,
+                ),
+                10 => None,
+                _ => bulge,
+            };
             return Self {
                 a: p,
                 b: q,
@@ -896,6 +956,8 @@ fn piece_below<T: Real>(
 
 #[cfg(test)]
 mod piece_fuzz;
+#[cfg(test)]
+mod review_probe;
 
 /// **The near run's rows**: its readings against closed forms, at `f64`
 /// and at a box scalar, and its pieces' forms.
