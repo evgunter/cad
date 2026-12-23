@@ -280,3 +280,11 @@ pub(crate) fn no_lever() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("RW_NOLEVER").is_some())
 }
+
+/// The first forty stations the point door refuses, each with its error.
+pub(crate) fn unplaced(say: impl FnOnce() -> String) {
+    static N: AtomicU64 = AtomicU64::new(0);
+    if on() && N.fetch_add(1, Ordering::Relaxed) < 40 {
+        put(&format!("  UNPLACED\t{}", say()));
+    }
+}

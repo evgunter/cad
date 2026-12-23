@@ -242,7 +242,11 @@ fn place<T: geom_brep::ScalarLanes>(
             contfp(body, face, normal, station.point(), band).ok()
         }
         _ => {
-            match station_placement(body, station, band).ok()? {
+            let placed = station_placement(body, station, band);
+            if let Err(e) = &placed {
+                crate::walk_trace::unplaced(|| format!("{e:?}"));
+            }
+            match placed.ok()? {
                 CurvedPlacement::Trim(at) => at,
                 // A spline chart's station is read by the spline region's own
                 // search (hull cells and feet), and `Held::check` does not

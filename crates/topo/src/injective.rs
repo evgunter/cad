@@ -12076,7 +12076,11 @@ impl ChartCurve {
             let (lo, hi) = (row_t.lo(), row_t.hi());
             match side {
                 Some(side) if lo == hi => self.row.rate_from(at(lo), side),
-                _ => self.row.rate_box(at(lo), at(hi)),
+                _ => {
+                    return probe_rows::held(&self.row, row_t, 1, || {
+                        self.row.rate_box(at(lo), at(hi)).ok()
+                    });
+                }
             }
             .ok()
         })
