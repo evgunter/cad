@@ -30,3 +30,14 @@ Nothing dispatched.
   text as well: a glyph's outline fitted with arcs is a fit too.
 - Load is over the 30-point budget while the thread row is priced whole.
   It is cut when its fork is settled.
+
+- 2026-12-23 — **A profile of several regions is dispatched ahead of the
+  text fork.** Both text designers need it whichever way the fork goes,
+  and nothing ratified stands against it. It runs in a cloud session of
+  its own, because this box's one build slot already has three lanes.
+- 2026-12-23 — **Threads, round 1: the designers agree on the motion and
+  crossed over on the thing.** A section is carried by a screw motion,
+  written as an axis and a lead; a flank is a fit certified to that
+  description; a thread is always geometry. On whether a thread is a
+  statement on a cylindrical face or a solid built whole, each moved to
+  the other's first answer. Round 2 asks that alone.
