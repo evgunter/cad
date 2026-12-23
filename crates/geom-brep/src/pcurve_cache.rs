@@ -19249,7 +19249,7 @@ mod check_4_class_rows {
 /// Limb 2's round memo (`limb2_memo`): a hit is the miss's bits, and a
 /// changed input misses.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod limb2_memo_rows {
     use super::projected::Locus;
     use super::{Parts, PcurveCertifyError, limb2_memo, limb2_offset_sup, span_memo};
