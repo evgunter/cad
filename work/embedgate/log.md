@@ -1447,3 +1447,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 23:18Z **PR 10257 merged to main** before its hosted suites ran: it drops one doubled line of the slow set, which fails the kernel job of every PR that takes main in. Checked here: the filter parses, its brackets balance, no name is left twice. **PR 10100 pushed** (99f2e2cd4b): two reads in the cut refuse where a length isn't certified; delta read. Its merge with main 9d9e85326b8 is building here.
 
 2026-12-23 23:19Z **PR 10248 is ready**, frozen at 49cdf94b33: M, one full review, drawn now and run on this machine after 10239's or as a slot frees. No verdict changed; one count of results holding tier 3′ improves. **PR 10218's numbers stand** after the rerun from a clean target; its two reviews (H) still wait for PR 10165 to merge.
+
+2026-12-23 23:20Z Check-in: PR 10165 and PR 10210 are in their last runs before one push each; PR 10100 waits for its build here and its hosted run; reviews of 10229 (R1), 10234 (both), 10222 (R1), 10233 and 10236 are running. Nothing is stuck but the two sessions without a container. Next check-in 00:15Z.
