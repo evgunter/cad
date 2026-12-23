@@ -326,6 +326,7 @@ pub(crate) mod spiric_arc;
 pub(crate) mod spiric_oval;
 pub(crate) mod spline_arc;
 pub(crate) mod spline_region;
+mod spline_stops;
 pub(crate) mod spline_trim;
 pub mod split;
 pub mod splitting;

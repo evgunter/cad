@@ -1,0 +1,209 @@
+//! **How far a spline face's trim, as its point door reads it, may lie
+//! from the face's edges and vertices**: the certified errors of a spline
+//! face's stops ([`crate::cell_region::StopError`]).
+//!
+//! The door reads the side of a point off the loops' chains in the chart
+//! ([`crate::spline_trim`]), whatever the edges' kinds. (Its pass over the
+//! carriers in space, a line's as its chord, can only answer that a point
+//! is on the trim, which names no side.) A chain is each edge's image over
+//! its span, and at each joint what closes one image onto the next: a
+//! segment, or the meet a held row and a held column are read at in place
+//! of either image's own end ([`Lift::joint_point`]). So the errors are of
+//! those two, and not of the edge's distance from the carrier, which says
+//! nothing of an image that runs beside its edge on it:
+//! - **an edge's** ([`edge_error`]) bounds `sup |S(P(t)) − C(t)|`, by the
+//!   face's own row of it ([`geom_brep::PcurveCache::trim_error`]);
+//! - **a vertex's** ([`vertex_errors`]) is the farthest any point of the
+//!   chart over the joint's box lies from it, the box the hull of the meet
+//!   and the two images' own ends ([`Lift::joint_reading`]).
+//!
+//! So every point of a chain that is a point of the carrier lies within
+//! some stop's error of that stop, which is what a cell clear of the stops
+//! needs to meet no chain. (An edge's bound is between the points at one
+//! parameter, so it holds the other way as well.)
+//!
+//! **An edge the face uses twice**, a seam or a strut, is no stop: the face
+//! lies on both sides of it. Each of its uses has its own row and its own
+//! joints, and a vertex's error is the worst of every joint there.
+
+use std::collections::BTreeMap;
+
+use geom::Surface;
+use geom_core::interval::Interval;
+use geom_core::scalar_map::Reads;
+use geom_core::{Band, CertifiedBounds, CertifiedEnclosure, Decide, Point3};
+
+use crate::Body;
+use crate::cell_region::StopError;
+use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::live::proven;
+use crate::pcurves::{ChartPeriods, Lift};
+
+/// **An edge's error on the spline face its half `he` bounds**: the bound
+/// its row certifies on the distance between the image and the edge
+/// (module docs). The band where the face stores no row of it, where the
+/// row's span is not the edge's, bracket for bracket, or where the row's
+/// class gives no bound.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the bound only picks the margin a stop is decided at, and a \
+              row that gives none leaves it the band, so no answer rests on a reading in band"
+)]
+pub(crate) fn edge_error<T: CertifiedBounds>(
+    body: &Body<T>,
+    he: HalfEdgeKey,
+    curve: &geom_brep::EdgeCurve<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> StopError {
+    let Some(row) = body.pcurve(he) else {
+        return StopError::Band;
+    };
+    let ends = |(a, b): (T, T)| Some([a.certified_bracket()?, b.certified_bracket()?]);
+    let spans = (ends(row.params()), ends(curve.params()));
+    if spans.0.is_none() || spans.0 != spans.1 {
+        return StopError::Band;
+    }
+    let (error, _) =
+        geom_core::k_stats::detached(|| row.trim_error(curve.stored_carrier(), surface, band));
+    error.map_or(StopError::Band, StopError::Certified)
+}
+
+/// **The error of each vertex on a loop of the spline face `face`**: the
+/// worst of its joints' (module docs). A vertex is absent where no joint
+/// was read at it: a lone ring's, a placeholder's far end, and every
+/// vertex of a loop with no lift, whose trim the door does not read
+/// either.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting the joints' chart points, the vertices and the
+// chart through Interval::from_certified for cell_region's stops
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the chart's closures, decided again here as the trim's own \
+              reading decides them, only pick the margin a stop is decided at"
+)]
+pub(crate) fn vertex_errors<T: Decide + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    surface: &Surface<T>,
+    band: Band,
+) -> BTreeMap<VertexKey, StopError> {
+    let mut errors = BTreeMap::new();
+    let (periods, _) = geom_core::k_stats::detached(|| ChartPeriods::of(surface, band));
+    let lifted = surface.read_brackets();
+    let Some(chart) = lifted.spline_chart() else {
+        return errors;
+    };
+    // The chart along one channel: its knot domain, and its period where
+    // it is decided closed.
+    let axis = |domain: (Interval, Interval), period: Option<geom_brep::Period<T>>| {
+        let (a, b) = (domain.0.certified_bracket()?, domain.1.certified_bracket()?);
+        Some(Axis {
+            domain: (a.1, b.0),
+            period: period.map(|p| Interval::from_certified(p.length())),
+        })
+    };
+    let (Some(u), Some(v)) = (
+        axis(chart.knot_values_u().domain(), periods.u()),
+        axis(chart.knot_values_v().domain(), periods.v()),
+    ) else {
+        return errors;
+    };
+    for (key, _, _) in body.proven_face(face).loops() {
+        let Ok(lift) = Lift::read_past_placeholders(body, key) else {
+            continue;
+        };
+        for (i, row) in lift.iter().enumerate() {
+            let vertex = proven(&body.half_edges, row.half_edge, EntityId::HalfEdge).start;
+            let Ok(at) = crate::readback::vertex_point(body, vertex) else {
+                continue;
+            };
+            let at = at.map(Interval::from_certified);
+            let joint = lift.joint_reading(i, false);
+            let error = hull(joint.map(|p| p.x))
+                .zip(hull(joint.map(|p| p.y)))
+                .and_then(|(bu, bv)| farthest(&lifted, (u.within(bu)?, v.within(bv)?), at))
+                .map_or(StopError::Band, StopError::Certified);
+            let held = errors.entry(vertex).or_insert(error);
+            *held = held.worst(error);
+        }
+    }
+    errors
+}
+
+/// The hull of three values' certified brackets.
+fn hull<T: CertifiedEnclosure>(xs: [T; 3]) -> Option<(f64, f64)> {
+    xs.into_iter()
+        .map(CertifiedEnclosure::certified_bracket)
+        .reduce(|a, b| {
+            let ((a0, a1), (b0, b1)) = (a?, b?);
+            Some((a0.min(b0), a1.max(b1)))
+        })?
+}
+
+/// One channel of a spline chart: its knot domain, and its period where
+/// the chart is closed along it.
+struct Axis {
+    domain: (f64, f64),
+    period: Option<Interval>,
+}
+
+impl Axis {
+    /// **The parts of the domain a range of the chart's cover stands
+    /// for**: its overlap with the domain, on a closed channel moved by
+    /// each whole number of periods that gives one. `None` where there is
+    /// none, or where the range is a period long.
+    fn within(&self, (lo, hi): (f64, f64)) -> Option<Vec<(f64, f64)>> {
+        let (d0, d1) = self.domain;
+        let clip = |(lo, hi): (f64, f64)| {
+            let part = (lo.max(d0), hi.min(d1));
+            (part.0 <= part.1).then_some(part)
+        };
+        let parts: Vec<_> = match self.period {
+            None => clip((lo, hi)).into_iter().collect(),
+            Some(period) => {
+                let p = period.certified_bracket()?.0;
+                if !(p > 0.0 && hi - lo < p) {
+                    return None;
+                }
+                // One period past the domain's own at each side, so the
+                // copy at the domain's other end is met whatever rounded.
+                let (first, last) = (((lo - d1) / p).floor(), ((hi - d0) / p).ceil());
+                let count = (last - first) as u32;
+                (0..=count)
+                    .filter_map(|k| {
+                        let n = first + f64::from(k);
+                        let by = period * Interval::from_bounds(n, n);
+                        let moved = Interval::from_bounds(lo, hi) - by;
+                        clip(moved.certified_bracket()?)
+                    })
+                    .collect()
+            }
+        };
+        (!parts.is_empty()).then_some(parts)
+    }
+}
+
+/// The farthest any point of the chart over the rectangles `u × v` lies
+/// from `at`, in metres and from above.
+fn farthest(
+    surface: &Surface<Interval>,
+    (u, v): (Vec<(f64, f64)>, Vec<(f64, f64)>),
+    at: Point3<Interval>,
+) -> Option<f64> {
+    u.iter()
+        .flat_map(|&u| v.iter().map(move |&v| (u, v)))
+        .map(|(u, v)| {
+            (surface.rect_enclosure(u, v) - at)
+                .norm()
+                .certified_bracket()
+                .map(|(_, hi)| hi)
+                .filter(|hi| hi.is_finite())
+        })
+        .try_fold(0.0_f64, |worst, off| off.map(|off| worst.max(off)))
+}
+
+#[cfg(test)]
+#[path = "spline_stops_rows.rs"]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod rows;

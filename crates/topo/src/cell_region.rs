@@ -14,8 +14,8 @@
 //!    circle by its cover's nearest distance, any other carrier by that
 //!    and then piece by piece), past the trim's certified error there
 //!    ([`StopError`]): how far the trim, as the point door reads it, may
-//!    lie from the face's carrier, or the band where no reading certifies
-//!    it. An edge's 3-D box is never read: a
+//!    lie from the face's carrier, on a spline face from the stop itself,
+//!    or the band where no reading certifies it. An edge's 3-D box is never read: a
 //!    long diagonal edge's box covers every cell beside it. So is every
 //!    singular point of the carrier, at the band, which a patch can be
 //!    connected through without being connected in the face: a cone's
@@ -305,8 +305,16 @@ fn place<T: geom_brep::ScalarLanes>(
 /// centre lies on the carrier, so past any rounding that sign is the nappe,
 /// and the band's bottom is half an edge's certified error, never under
 /// half the `ε` it was certified at. An edge's nappe is read past the
-/// band's top, no less than the edge's own distance from the carrier. The
-/// other carriers are [`placed_at_the_band`].
+/// band's top, no less than the edge's own distance from the carrier.
+///
+/// On a spline face the bottom stays `band`'s zero and the top is no less
+/// than twice it. Its door reads at the bottom what the body was certified
+/// at `band` on (the chart's closures, a fit's allowance), and its errors
+/// are measured ones, which can be under the door's own rounding. So a
+/// centre within `2ε` of the trim is undecided there, however small the
+/// error.
+///
+/// The other carriers are [`placed_at_the_band`].
 fn placement_band<T: geom_core::Real>(
     surface: &Surface<T>,
     boundary: &[BoundaryStop],
@@ -325,8 +333,12 @@ fn placement_band<T: geom_core::Real>(
             _ => return band,
         }
     }
-    if worst > 0.0 && worst < band.escalate() {
-        Band::new(worst / 2.0, worst).unwrap_or(band)
+    let (zero, top) = match surface.spline_chart() {
+        Some(_) => (band.zero(), worst.max(2.0 * band.zero())),
+        None => (worst / 2.0, worst),
+    };
+    if zero > 0.0 && top < band.escalate() {
+        Band::new(zero, top).unwrap_or(band)
     } else {
         band
     }
@@ -505,18 +517,32 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
     let on_face = |he| body.face_of_linked(he) == face;
     // The error of each edge of the face, and of each vertex the
     // greatest of its edges' there with their pinned ends (both edges at
-    // a corner, not only the one that starts at it).
-    let mut at_vertex: std::collections::BTreeMap<crate::VertexKey, StopError> =
-        std::collections::BTreeMap::new();
+    // a corner, not only the one that starts at it). A spline face's trim
+    // is read in its chart, and so are both its errors.
+    let charted = surface.filter(|s| s.spline_chart().is_some());
+    let mut at_vertex: std::collections::BTreeMap<crate::VertexKey, StopError> = charted
+        .map(|s| crate::spline_stops::vertex_errors(body, face, s, band))
+        .unwrap_or_default();
     let mut edges: Vec<Option<(Option<Box<LiftedArc>>, StopError)>> = Vec::new();
     for member in f.boundary() {
-        let BoundaryMember::Edge { edge: e, .. } = member else {
+        let BoundaryMember::Edge { edge: e, he, .. } = member else {
             edges.push(None);
             continue;
         };
         let (start, end) = crate::query::edge_ends(body, e.key());
         // Null scaffolding has no carrier: its locus is its vertex.
         let arc = e.certified().map(|curve| Box::new(lift_arc(curve)));
+        if let Some(surface) = charted {
+            let seam = on_face(e.record().he_plus) && on_face(e.record().he_minus);
+            let along = match e.certified() {
+                Some(curve) if !seam => {
+                    crate::spline_stops::edge_error(body, he, curve, surface, band)
+                }
+                _ => StopError::Band,
+            };
+            edges.push(Some((arc, along)));
+            continue;
+        }
         let errors = match (e.certified(), &arc, surface) {
             (Some(curve), Some(arc), Some(surface)) => {
                 let ends = [start, end].map(|v| {
@@ -563,6 +589,10 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
 /// may lie from the face's carrier**, where a reading certifies it
 /// ([`EdgeErrors::of`]): the margin placement decides that stop at.
 ///
+/// On a **spline face** the door reads the trim in the chart, so it lies on
+/// the carrier already, and the error is how far it lies from the stop
+/// ([`crate::spline_stops`]). What follows is of the other faces.
+///
 /// A cell's ball clear of every stop by more than its error meets no
 /// point of the face's trim on the carrier, so the cell lies wholly in
 /// one component of the carrier less that trim, which is the module's
@@ -589,13 +619,14 @@ pub(crate) enum StopError {
     /// No certified bound is carried: the stop is decided at the band,
     /// as every reading that carries no error is.
     Band,
-    /// The stop lies within this many metres of the face's carrier.
+    /// The stop lies within this many metres of the face's carrier; on a
+    /// spline face, the trim read for it within this many of the stop.
     Certified(f64),
 }
 
 impl StopError {
     /// The worse of two errors: the band if either is.
-    fn worst(self, other: Self) -> Self {
+    pub(crate) fn worst(self, other: Self) -> Self {
         match (self, other) {
             (Self::Certified(a), Self::Certified(b)) => Self::Certified(a.max(b)),
             _ => Self::Band,
@@ -625,7 +656,8 @@ impl EdgeErrors {
     /// carrier read within the band's zero of the face's may lie from it
     /// ([`geom_brep::distance_within`]), and at the ends the vertices'
     /// distances from the carrier's beside it. The band where the two are
-    /// not read within (a carrier off the face's, a spline face).
+    /// not read within (a carrier off the face's). A spline face's are
+    /// [`crate::spline_stops`]'s.
     ///
     /// `arc` is `curve` lifted ([`lift_arc`]), and `ends` its vertices in
     /// `he_plus`-forward order ([`crate::query::edge_ends`]), the order its

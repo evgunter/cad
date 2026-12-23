@@ -2,9 +2,10 @@
 id: a-spline-faces-trim-gives-no-error-so-its-stops-are-read-at-the-whole-band
 kind: issue
 title: A spline face's trim gives no error, so its stops are read at the whole band, though the face's pcurve rows bound the edge's distance from it
-status: open
+status: dispatched
+branch: embed/spline-trim-error
 opened: 2026-12-23
-priority: P2
+priority: P0
 cost: M
 ---
 
@@ -39,4 +40,19 @@ the face's carrier.
   (`RowSupport`) and could be matched by value; a harmonic row records
   none, but spline charts hold no harmonic row.
 
-Raised if a body needs it (EMBED orchestrator, 2026-12-23).
+**P0** (EMBED orchestrator, 2026-12-23), by "A blocker does inherit the
+band of what waits on it" (`work/README.md`, Priority): the rest ask
+(`the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`)
+cannot be wired while it refuses a body that holds on main, and
+EMBEDGATE's P0 gate waits on what waits on that ask. The body is the
+tour's `teapotvessel`: its edge `18v5` beside the spline face `20v1`
+starts 11ε from the trim with its foot 8.6ε off the face's carrier, so
+with the stops cleared at the whole band, 10ε, no set about that foot
+clears them.
+
+Brief: `briefs/unit-spline-trim-error.md` on `embed/w3-briefs`.
+
+**Review tier: dual, letter M** (EMBED orchestrator, 2026-12-23, before
+any draw): an error read too small places a cell or a run on the wrong
+side, a silent wrong verdict, on an argument that can be written down in a
+page.
