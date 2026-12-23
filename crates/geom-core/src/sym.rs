@@ -2554,11 +2554,12 @@ struct Session {
     stated: Vec<(SymId, SymId)>,
 }
 
-/// **Everything the leaf holds that was read over its brackets**: a
-/// function of its key, the dials and the brackets. A cache whose
-/// builder reads a bracket, itself or through a form an early walk
-/// built, is a field here (or of [`NodeOverBrackets`], where it is a
-/// node's), and [`Session::bracket`] forgets the whole.
+/// **What the leaf holds that was read over its brackets**, the read
+/// door's own memo aside: each a function of its key, the dials and the
+/// brackets. A cache whose builder reads a bracket, itself or through a
+/// form an early walk built, is a field here (or of
+/// [`NodeOverBrackets`], where it is a node's), and [`Session::bracket`]
+/// forgets the whole.
 #[derive(Default)]
 struct OverBrackets {
     /// The EARLY-reduced forms (`SymRules::early`), a second memo
