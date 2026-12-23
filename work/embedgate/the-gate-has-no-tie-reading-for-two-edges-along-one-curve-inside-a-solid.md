@@ -100,10 +100,15 @@ it lies in (`a_curved_keel_in_the_plane`, `a_curved_keel_on_the_floor_…`,
   other too, and none is carried from an operand's answer
   (`RecordTies::faces_read`). Faces it shows to meet only along the edge
   keep one order all along it, so one point's order is every point's.
-- **Two lips tangent along the edge** pass tier 3′: a sheet along the
-  other's bound is not inside it. The question is what refuses them, since
-  only its second-order arm parts tangent faces and it reads nothing across
-  a tie.
+- **Two lips tangent along the edge** refuse, though the solid is embedded.
+  The two rims' own side reading says nothing, since a sheet along the
+  other's bound is not inside it, but the link at the rim's vertex does not
+  read (`BoundaryCrossesItselfUndecided`, `Curved(Unreadable)`). The question,
+  asked anyway, refuses the pair by its budget. Lips 100 ε below the tangent
+  are a crossing to tier 3′.
+- **What only the question refuses** is a crossing between the points the
+  sides are read at: a lip that comes back through the other, and a collar
+  crossed part of the way round.
 
 Ten of the eleven tests pass. The eleventh,
 `a_rim_on_a_sphere_divides_its_face` with the keel turned 1.2, refuses past
