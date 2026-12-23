@@ -59,11 +59,8 @@ Its rows are on the slate like any other, under the rule above: a guard has to e
 
 ## Review posture
 
-OPEN, for this program's first dispatch. CIW inherits protocol v7
-(`docs/MODEL-AB-LOG.md`, Ev 2026-09-19): the dual on triaged-in units
-only, opus/opus outside it. Nobody has re-asked the triage question for
-this slate, so the first orchestrator answers it here rather than
-inheriting an answer.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 UNREAD's half came with its own posture, which still holds for its
 rows: one style review per unit against
@@ -119,9 +116,9 @@ this file.
 
 Branch prefix (the #396 convention): **`guard/`** — unit branches
 `guard/<unit>-<slug>`. The retired prefix `gates/` names the closed
-GATES program's branches and is not reused. Away-channel tag
-`(GUARD orchestrator)`. A/B ordinal band **GUARD = 3600–3699**, claimed
-in `docs/MODEL-AB-LOG.md` in the opening commit.
+GATES program's branches and is not reused. Away-channel tag `(GUARD
+orchestrator)`. A/B ordinal band **GUARD = 3600–3699**, claimed in the
+opening commit.
 
 ### Charter
 
@@ -176,11 +173,8 @@ Re-scoped 2026-09-20 by TINT's priority-seam cut
 
 ### Review posture
 
-OPEN, for this program's first dispatch. TINT inherits protocol v7
-(`docs/MODEL-AB-LOG.md`, Ev 2026-09-19): the dual on triaged-in units
-only, opus/opus outside it. Nobody has re-asked the triage question for
-this slate, so the first orchestrator answers it here rather than
-inheriting an answer.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## From VACUITY (merged 2026-11-20)
 
@@ -191,8 +185,5 @@ Opened 2026-09-20 by TINT's priority-seam cut
 
 ### Review posture
 
-OPEN, for this program's first dispatch. TINT inherits protocol v7
-(`docs/MODEL-AB-LOG.md`, Ev 2026-09-19): the dual on triaged-in units
-only, opus/opus outside it. Nobody has re-asked the triage question for
-this slate, so the first orchestrator answers it here rather than
-inheriting an answer.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.

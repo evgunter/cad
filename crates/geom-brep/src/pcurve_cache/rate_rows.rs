@@ -1334,8 +1334,9 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
 /// piece's reading, where a middle is served a piece's, and, by the
 /// count, where a piece is restricted again.
 #[test]
+#[allow(clippy::type_complexity)] // a fixture list, each entry named as it is pushed
 fn a_held_rows_pieces_read_as_the_row_does_and_are_restricted_once() {
-    use geom_core::spline::blossom::restrictions;
+    use geom_core::spline::restrictions;
     const PIECES: usize = 7;
     let bits = |w: ChartWindow<Interval>| {
         [w.u_min, w.u_max, w.v_min, w.v_max]

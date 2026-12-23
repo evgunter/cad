@@ -490,7 +490,7 @@ fn a_memoised_edge_keeps_ranges_an_ulp_apart_apart() {
 #[test]
 fn an_edge_that_keeps_its_cover_reads_every_point_off_one_restriction() {
     use geom::cover::{ParamWindow, Site};
-    use geom_core::spline::blossom::restrictions;
+    use geom_core::spline::restrictions;
     let plain = geom::Curve3::Nurbs(std::sync::Arc::new(
         nurbs_circle().included::<geom_core::Interval>(),
     ));

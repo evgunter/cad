@@ -4,9 +4,8 @@ Opened 2026-09-20 by CURVED's cut (Ev, in-chat). Live state is `work/tang/log.md
 and the item files beside this plan, never this file.
 
 Branch prefix: **`tang/`** — unit branches `tang/<unit>-<slug>`,
-orchestrator branch `tang/orchestrator`. Away-channel tag
-`(TANG orchestrator)`. A/B ordinal band **TANG = 6100–6199**, recorded
-in `docs/MODEL-AB-LOG.md`'s banding entry in the opening commit.
+orchestrator branch `tang/orchestrator`. Away-channel tag `(TANG
+orchestrator)`. A/B ordinal band **TANG = 6100–6199**.
 
 ## Charter
 
@@ -74,10 +73,10 @@ contact corners nearest them: **28 budget points**, 20 live rows.
 
 ## Review posture
 
-Protocol v7 (`docs/MODEL-AB-LOG.md`, Ev 2026-09-19). Every unit here
-that changes a decision is a protocol unit by v7's second criterion
-(broad or hard-to-reverse); the E-class riders run opus/opus outside
-it. Blocks draw from 6100 on.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. A unit here
+that changes a decision is usually broad or hard to reverse, which the
+tiers send to a dual review.
 
 ## Exit shape
 
@@ -117,12 +116,10 @@ Take the rest cheapest first.
 
 ### Review posture
 
-TANG's, inherited: protocol v7 (`docs/MODEL-AB-LOG.md`, Ev 2026-09-19),
-the dual on triaged-in units only, opus/opus outside it. Which units
-are candidates is OPEN for this program's first dispatch. A lane
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. A lane
 measures its row's repro on current main before it builds: the ground
-has moved since most of these rows were filed. Blocks draw from
-13700 on.
+has moved since most of these rows were filed.
 
 ### Exit
 

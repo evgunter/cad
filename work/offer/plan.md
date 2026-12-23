@@ -51,8 +51,7 @@ The two P3 platform rows are tail.
 
 ## Review posture
 
-The review tiers in `memories/orchestration-model.md` apply, and every
-unit sent to a review is a row of the model comparison
-(`docs/MODEL-COMPARE-PROTOCOL.md`). CHROME's 2026-09 "no AB protocol"
-posture concerned the concluded model A/B and does not carry over.
-Each unit's letter, tier and reason are logged at dispatch.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. CHROME's
+2026-09 "no AB protocol" posture concerned the concluded model A/B and
+does not carry over.
