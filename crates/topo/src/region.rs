@@ -87,6 +87,12 @@ pub(crate) enum RegionRefusal {
     },
 }
 
+impl ray_walk::RayRefusal for RegionRefusal {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        ray_walk::ending_of(self.refusal())
+    }
+}
+
 impl RegionRefusal {
     /// **This refusal's standing** ([`geom_core::ladder::Refusal`]): its
     /// image's in the point-in-solid door ([`Self::of_face`],
@@ -156,7 +162,7 @@ pub(crate) fn circle_edge_hit<T: geom::StoresFoot>(
         .map_err(|e| RegionRefusal::Escalated(e.diag))?
     {
         ConicHit::On(_) | ConicHit::End => Ok(true),
-        ConicHit::Off | ConicHit::Carrier => Ok(false),
+        ConicHit::Off => Ok(false),
         ConicHit::Unsettled => Err(RegionRefusal::RayExhausted),
     }
 }
@@ -1101,6 +1107,9 @@ pub(crate) trait Legs<T: Decide>: Region<T> {
 
     /// The rows the closest crossing is read under: `(order, cross)`.
     const SIDE_ROWS: (&'static str, &'static str);
+    /// The walk's question ([`ray_walk::walk`]): whether a point off the
+    /// boundary is in the face.
+    const READ: &'static str;
 
     /// The row a root's section of a leg's plane is read on
     /// ([`Section`](geom_brep::curve_pair::on_surface::Section)), and an edge's offset from a plane it is parallel
@@ -1211,6 +1220,7 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
         })
     });
     ray_walk::walk(
+        D::READ,
         singles.into_iter().chain(aimed),
         |path| read_path(door, p, path, band),
         || RegionRefusal::RayExhausted,

@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-05
 priority: P1
 cost: M
-design: true
 ---
 
 
@@ -385,3 +384,11 @@ them were not bisected. (BOXFINISH read-door lane)
   Each can answer with the region door's escalation left on the node. They
   did so before PR 9751 too, on the walk's own escalations. Not measured to
   bisect a leaf. (BOXFINISH chart-region-tilt lane)
+- 2026-12-23 — `design` cleared: the question this row held (an attempt that answers past a reading its own walk caught) is answered on PR 9097 (Ev, 2026-12-14), and `the-reader-door-keeps-an-answering-attempts-escalation-where-one-is-a-kernel-defect` and its three blockers build the answer. (BOXFINISH solid-rays lane)
+- 2026-12-23 — **behind the door now** (`work/boxfinish/a-scheduled-ray-set-aside-over-a-box-leaves-its-steps-on-the-record.md`): every ray of `topo::ray_walk::walk`, which are the point-in-solid rays and, through the same driver, `point_in_loop`'s and the arc loop's, the chart region's, and the sphere, torus and ruled regions' rays and paths. **Still outside it, and this row's:** `Foot::on_carrier`'s gap; the Boolean's pair walk; `splitting::containment`'s held runs in `hit` and `read` (an arc's turn and carrier, not the rays); the pose router (`curve_pair/pose.rs` `route`); F24 and F25. The boundary pre-passes ahead of the rays (`ray_walk::on_boundary`, `region`'s `on_boundary`, `solid_contain::point_in_faces`) are ladders, held by `a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node`. (BOXFINISH solid-rays lane)
+- 2026-12-23 — **The foot's gap and the point-on-span reading are behind
+  the door** (BOXFINISH,
+  `a-point-past-a-spans-end-leaves-its-carriers-reading-on-the-record`):
+  `Foot::on_carrier`, `Span::read` and `Span::place` each record their
+  answer once, and `splitting::containment`'s `hit` reads the carrier no
+  more. `curve_pair::span`'s `place_root` and `clear_by` stay outside.

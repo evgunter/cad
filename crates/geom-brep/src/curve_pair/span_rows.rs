@@ -456,9 +456,8 @@ fn a_far_foot_keeps_its_place_where_the_carrier_is_undecided() {
 /// `(−10⁻⁵, 10⁻⁵)` about that vertex, the point `15z` out along the major
 /// axis is read by the carrier as neither on nor off (its closed-form
 /// lower bound in the band, its gap at the vertex past it), and its foot
-/// is the vertex, inside the span. The walk over the span clears it, so it is off the span,
-/// `OffBy::Span { carrier: AtFoot::Undecided }`. Red where the early
-/// clearance is not read: the place reads the foot inside, the far-foot
+/// is the vertex, inside the span. The walk over the span clears it, so
+/// it is off the span. Red where the early clearance is not read: the place reads the foot inside, the far-foot
 /// place keeps it there (the whole carrier does not read it on), and the
 /// read refuses on the carrier.
 #[test]
@@ -475,12 +474,7 @@ fn a_point_the_carrier_cannot_read_reads_off_where_the_walk_over_the_span_clears
         "the carrier neither reads the point on nor off"
     );
     let span = Span::new(&c, (-1e-5, 1e-5));
-    assert_eq!(
-        span.read(q, 0.0, band()),
-        Ok(super::Reading::Off(super::OffBy::Span {
-            carrier: super::AtFoot::Undecided,
-        }))
-    );
+    assert_eq!(span.read(q, 0.0, band()), Ok(super::Reading::Off));
 }
 
 /// **A circle's foot is its nearest point, so its `Past` stands**: a
@@ -1671,4 +1665,101 @@ fn a_point_at_an_end_logs_alike_over_a_box() {
     assert!(at_f64.0, "at the start");
     let w = 0.4 * ZERO;
     assert_eq!(at_f64, read(Interval::from_bounds(2.0 - w, 2.0 + w)));
+}
+
+/// **A point past a span's end, on its carrier, is recorded alike in
+/// every lane.** The point's gap to its carrier reads zero at `f64`. Over
+/// a box a little wider than the band's zero it is undecided, and the
+/// carrier's clearance is read after it: undecided too where the box lies
+/// off the carrier, zero where it lies along it. The point is off the span
+/// in every lane, so the record says that and nothing of which reading of
+/// the carrier decided. Red where a reading of the carrier stays on the
+/// record.
+#[test]
+fn a_point_past_a_span_on_its_carrier_is_recorded_alike() {
+    use geom_core::{Interval, Real, Sym, SymBudget, UnitVec3, sym};
+    fn read<T: geom::StoresFoot>(arc: bool, [along, off]: [T; 2]) -> (bool, Vec<String>) {
+        let (o, x) = (T::zero(), T::one());
+        let origin = Point3::new(o, o, o);
+        let c = if arc {
+            Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(origin, Vec3::new(o, o, x), Vec3::new(x, o, o)),
+                geom_core::Size::fixture(x),
+            ))
+        } else {
+            let (dir, _) = UnitVec3::chord(Vec3::new(x, o, o));
+            Curve3::Line(geom::Line { origin, dir })
+        };
+        let span = Span::new(&c, (o, x));
+        let q = c.eval(T::from_f64(2.0) + along) + Vec3::new(o, o, off);
+        let (got, log) = lane_log(|| span.contact(q, T::from_f64(0.5), band()));
+        (matches!(got, Ok(None)), log)
+    }
+    let over = 1.1 * ZERO;
+    let mut parted = Vec::new();
+    for arc in [false, true] {
+        let point = read(arc, [0.0, 0.0]);
+        assert!(point.0, "off the span at f64, arc {arc}");
+        for along in [false, true] {
+            let place = |x: Interval| {
+                let o = Interval::zero();
+                if along { [x, o] } else { [o, x] }
+            };
+            let wide = Interval::from_bounds(0.0, over);
+            let boxed = read(arc, place(wide));
+            let budget = SymBudget {
+                max_terms: 512,
+                max_degree: 16,
+            };
+            let (symbolic, _) = sym::with_session(budget, || {
+                let o = Sym::<Interval>::zero();
+                let x = Sym::param_over(sym::ParamSymbol::new(1), wide, 0.0, over);
+                read(arc, if along { [x, o] } else { [o, x] })
+            });
+            for (lane, got) in [("Interval", boxed), ("Sym<Interval>", symbolic)] {
+                if got != point {
+                    parted.push(format!(
+                        "arc {arc}, box along {along}, {lane}: {got:?}, f64 {point:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(parted.is_empty(), "the lanes part: {parted:#?}");
+}
+
+/// **A point that crosses a span's end over a box turns its record, or
+/// leaves it undecided.** On a line's span `(0, 1)`, beside the witness's
+/// point past the stop: a box inside the span answers the same question
+/// the other way, under the same name, which a comparison reads as a
+/// turn; a box over the end answers nothing, and the record is one
+/// escalation under that name. Red where being inside is recorded under
+/// a name of its own, or where the end's crossing is answered.
+#[test]
+fn a_point_that_crosses_a_spans_end_turns_its_record() {
+    use geom_core::{Interval, UnitVec3};
+    fn read<T: geom::StoresFoot>(along: T) -> (Option<bool>, Vec<String>) {
+        let (o, x) = (T::zero(), T::one());
+        let origin = Point3::new(o, o, o);
+        let (dir, _) = UnitVec3::chord(Vec3::new(x, o, o));
+        let c = Curve3::Line(geom::Line { origin, dir });
+        let span = Span::new(&c, (o, x));
+        let (got, log) = lane_log(|| span.contact(Point3::new(along, o, o), along, band()));
+        (got.ok().map(|hit| hit.is_some()), log)
+    }
+    let witness = read(1.5);
+    assert_eq!(
+        witness,
+        (Some(false), vec!["curve_pair_span_on:Positive".to_owned()])
+    );
+    let (on, log) = read(Interval::from_bounds(0.4, 0.6));
+    assert_eq!(on, Some(true));
+    assert_eq!(
+        log,
+        ["curve_pair_span_on:Zero", "curve_pair_span_at:Zero"],
+        "the same question, turned"
+    );
+    let (on, log) = read(Interval::from_bounds(0.9, 1.1));
+    assert_eq!(on, None, "a box over the end is not answered");
+    assert_eq!(log, ["ESC curve_pair_span_on"]);
 }

@@ -818,6 +818,10 @@ which is what actually moves the number.
 | chart_region.rs (M9-2) | chart_region_cross_order | same-edge crossing-pair advance-fraction difference (dimensionless) × the edge's own length — the crossing points' separation along the boundary (the clip walk's order certificate, union fix U2) | m | OK (new in M9-2 fix pass) |
 | chart_region.rs (M9-2) | chart_region_orientation / chart_region_area | signed loop shoelace 2A (m²) / perimeter — the loop's (resp. intersection region's) mean width, through the same `Margin::over_lever` door as `split_section_area` two dimensions up (separate accumulators — the reasons are at `chart_region.rs`'s area margin) | m | OK (new in M9-2) |
 | chart_region.rs (`matched_area`) | chart_region_match | the distance between one pair of matched vertices of two metred polygons: decided apart, their rotation is left unread; undecided, its attempt is. A rotation whose vertices are each one point is read by `chart_region_area` on the two regions' mean width, less their rings, less the greatest such distance | m | OK |
+| ray_walk.rs (`walk`) | bool_point_in_solid_read / point_in_loop_read / point_in_arc_loop_read / chart_region_point_read / bool_sphere_region_read / bool_torus_region_read / bool_ruled_region_read | the reader door's question (`geom_core::k_stats::read_in_turn`), one name for each reader of the walk: whether a point its boundary pre-pass placed off the boundary is inside, inside Negative, answered by the first ray that reads it. It carries no margin of its own; an escalation under it carries the first undecided ray's | — | OK |
+| `geom` curves/on_carrier.rs (`Foot::on_carrier`) | curve_carrier_on / curve_carrier_on_restarted | the reader door's question (`geom_core::k_stats::read_in_turn_with`): whether a point lies on a carrier, answered by its foot's gap or by a lower bound on its distance from the whole carrier; `curve_carrier_on` Zero on it, Positive off it, `curve_carrier_on_restarted` where the foot is the one settled from the walk's kept piece; no margin, the readings' own rows are the attempts' | — | OK |
+| `geom` curves/on_carrier.rs (`Foot::restart`) | curve_carrier_restart_along | eight escalations of the band less the carrier's length bound between the kept piece's middle and the foot settled from it (`carrier_speed::length_hi`): metres | m | OK |
+| curve_pair/span.rs (`Span::read`, `Span::place`) | curve_pair_span_on / curve_pair_span_within / curve_pair_span_at / curve_pair_span_restarted | the reader door's questions: whether a point is on a span (`curve_pair_span_on`) and whether its foot is within the span's ends (`curve_pair_span_within`), Zero yes, Positive no; `curve_pair_span_at` which end it is at (Negative the start, Positive the stop, Zero neither), and `curve_pair_span_restarted` where the parameter is a restart's; no margin, the chords', the sides' and the carrier's rows are the attempt's | — | OK |
 | chart_region.rs (`shared_area`) | chart_region_shared | the reader door's question (`geom_core::k_stats::read_in_turn`): whether two trims share an area, answered by the first of the matched rotations, the region walk and the interior witness that reads it. It carries no margin of its own; an escalation under it carries the first undecided reading's | — | OK |
 | chart_region.rs | chart_region_arm_inf | a chart lever arm — metres per chart unit, gated as a length (the collapsed-arm idiom, `pcurve_interval_meter`'s shape) | m | OK. The arm is a certified LOWER stretch bound (`certified_arms`), which is the side a positive-extent claim needs: an over-stated arm would inflate the metred region and certify a sliver, so the sup bounds (`geom_brep::chart_stretch_sup`) are deliberately not reachable from this lane. Definite-positive walks on; a collapsed arm is `ArmUnbounded`; an in-band arm escalates |
 | chart_region.rs (M9-2, `seam_span_over`) | chart_region_seam_span | the pair's azimuth hull against one turn through the turn rule (`Period::turn`'s row) at `Exact(r)`; `Over` refuses (the margin is the headroom, the negation of the excess it was) | m | OK (new in M9-2) |
@@ -1462,9 +1466,8 @@ Flagged, NOT fixed here (dispositions):
   (`geom_core::k_stats::read_in_turn`): the attempt's frame holds the
   escalation (the unlogged door hands it on there), the ray is set
   aside, and nothing of it reaches the node. Under the point-in-solid
-  rows the next schedule ray is read past it outside the door,
-  `ray_walk::walk`'s cast, marked at its site (`// reader_door:`) with
-  `work/boxfinish/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`.
+  rows the ray is an attempt of `ray_walk::walk`'s question through the
+  same door, and ends the same way.
   **Carried as `k_stats::check_unlogged(.., "F23")`**, the same door as
   F18, F20 and F21. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
@@ -1673,7 +1676,7 @@ Flagged, NOT fixed here (dispositions):
   the pick**, by construction:
   - A foot has no bare parameter. The point's parameter is
     `OnCarrier::On`'s, certified by a gap in the band's zero
-    (`curve_carrier_gap`, logged), or `Foot::nearest`'s, certified by
+    (`curve_carrier_gap`), or `Foot::nearest`'s, certified by
     the kind (a line, a circle, which have no polish). `Foot::seed` is
     the parameter as found, for a further search or a bound, and its
     contract certifies nothing.
@@ -1695,9 +1698,10 @@ Flagged, NOT fixed here (dispositions):
     because the cue was never the certificate's: what is missing is a
     reading that the carrier's branches lie apart near the point. That
     is filed as `a-carriers-branches-within-the-band-of-each-other`.
-  - Every verdict a foot gives is read and logged in `Foot::on_carrier`
+  - Every verdict a foot gives is read in `Foot::on_carrier`
     (`curve_carrier_gap`, `curve_carrier_clear`,
-    `curve_carrier_piece_clear`, `curve_carrier_straddle`).
+    `curve_carrier_piece_clear`, `curve_carrier_straddle`), whose answer
+    is logged once (`curve_carrier_on`).
   - Logged, the pick escalated at `Interval` whatever the box: on a
     census of 240 feet (PR 6483's review, not pinned by a test), 1 to 6
     times per spline foot (at least 1), once per ellipse foot, never on

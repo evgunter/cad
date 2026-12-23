@@ -414,6 +414,12 @@ pub(crate) const EDGE_SCALE_RECOURSE: &str =
 /// What [`ChartRegionError::Escalated`] leaves undecided.
 pub(crate) const OVERLAP_SUBJECT: &str = "how the two faces' regions overlap";
 
+impl ray_walk::RayRefusal for ChartRegionError {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        ray_walk::ending_of(self.refusal())
+    }
+}
+
 impl ChartRegionError {
     /// **This refusal's standing** ([`geom_core::ladder::Refusal`]), by
     /// the `[failure.taxonomy]` row each variant's doc puts it in.
@@ -3525,6 +3531,7 @@ fn point_in_polygon<T: Decide>(
         return Ok(PolyContainment::OnBoundary);
     }
     let inside = ray_walk::walk(
+        "chart_region_point_read",
         &SCHEDULE_2D,
         |r| {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table

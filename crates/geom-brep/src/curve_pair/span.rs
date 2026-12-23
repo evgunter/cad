@@ -136,8 +136,8 @@
 //! asked, at any scalar. (Its gap at the foot can read zero at a point
 //! scalar and be undecided at an enclosure, and the answer rests on
 //! neither.) Of a point at no end, one the carrier reads off is
-//! off the span by the carrier ([`Reading::Off`], [`OffBy::Carrier`]) wherever its foot sits, so no
-//! side of an end is read. No end can be within the band of a point the whole
+//! off the span ([`Reading::Off`]) wherever its foot sits, so no side of
+//! an end is read. No end can be within the band of a point the whole
 //! carrier is past the band from: the chord to an end is at least the
 //! distance to the carrier, less the end's own distance off it, which is
 //! zero for the carrier's own end and at most the band's zero `ε` for a
@@ -157,19 +157,31 @@
 //! ellipse, a spiric oval, a spline) an undecided carrier is read against
 //! the span itself first, since the point may lie on the carrier past
 //! the span: off the span where the piece walk over the span clears it;
-//! past, the point is off the span by the span ([`OffBy::Span`]),
-//! whatever the carrier read, since no answer to it puts the point on
-//! the span; the reading carries what the carrier's reading at the foot
-//! decided ([`AtFoot`]). Whether a point past the span lies on the
-//! carrier is the whole carrier's question ([`geom::Curve3::on_carrier`]),
-//! asked by a reader that needs it, and only where nothing decided it:
-//! off by the carrier, or on it at the foot, it is decided. A place
+//! past, the point is off the span whatever the carrier read, since no
+//! answer to it puts the point on the span. Whether a point past the span
+//! lies on the carrier is the whole carrier's question
+//! ([`geom::Curve3::on_carrier`]), asked by a reader that needs it. A place
 //! the band cannot read is a refusal, the place's, with the carrier's
 //! beside it where that refused too ([`SpanRefusal`]).
+//!
+//! **The record** ([`Span::read`], [`Span::place`]). Each is one question
+//! read by several readings, and which of them answers differs between a
+//! box and its witness: a gap that reads zero at a point is undecided
+//! over a box a little wider than the zero, and the point is past the
+//! span in both. So each records its answer once, through the reader door
+//! (ERROR-DESIGN E6), and no reading of it: on or off
+//! (`curve_pair_span_on`), within the ends or past them
+//! (`curve_pair_span_within`), and where on it (`curve_pair_span_at`).
+//! The parameter and the margin handed back beside it are values: the
+//! foot is found before the question is asked, and a parameter that is a
+//! restart's instead (`geom`'s `Foot::on_carrier`) is said to be
+//! (`curve_pair_span_restarted`).
 
 use geom::cover::Cover;
 use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, OnCarrier};
-use geom_core::k_stats::{self, decide_reported, straddle};
+use geom_core::k_stats::{
+    self, Answer, Answered, AttemptEnd, Ended, Says, decide_reported, straddle,
+};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
@@ -223,7 +235,7 @@ pub enum GapMeter {
 }
 
 /// Where [`Span::place`] puts a point's foot against the span's ends.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     /// Inside the span, clear of both its ends.
     Inside,
@@ -274,42 +286,81 @@ pub enum Reading<T> {
     },
     /// Within the band of this end's point.
     End(SpanEnd),
-    /// Off the span, with the certificate the reading rested on
-    /// ([`OffBy`]). Whether a point past the span lies on the carrier is
-    /// the whole carrier's own question ([`Curve3::on_carrier`]), not the
-    /// span's.
-    Off(OffBy),
+    /// Off the span. Whether the point lies on the carrier is the whole
+    /// carrier's own question ([`Curve3::on_carrier`]), not the span's: a
+    /// box and its witness can prove a point off by different readings.
+    Off,
 }
 
-/// **Which certificate a [`Reading::Off`] rested on**: the reading says
-/// which reading decided, and nothing of the carrier past the span.
+/// **Where a point stands against a span**, the answer [`Span::read`]
+/// records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OffBy {
-    /// The carrier's reading at the foot decided the point off the whole
-    /// carrier ([`geom::Foot::on_carrier`], a lower bound on its distance
-    /// from the whole carrier).
-    Carrier,
-    /// The span's own readings decided the point past the span: its place
-    /// against the ends, or its clearance over the span. `carrier` is what
-    /// the carrier's reading at the foot decided: a point it read off the
-    /// carrier is [`Self::Carrier`], so here it read on, or nothing.
-    Span {
-        /// The carrier's reading at the foot.
-        carrier: AtFoot,
-    },
+enum Stands {
+    /// Inside, clear of both ends. `restarted` is the carrier's
+    /// ([`OnCarrier::On`]): the parameter handed back is the walk's kept
+    /// piece's foot and not the span's own.
+    Inside { restarted: bool },
+    /// Within the band of this end's point.
+    At(SpanEnd),
+    /// Off the span.
+    Off,
 }
 
-/// **What the carrier's reading at the foot decided of a point past the
-/// span** ([`OffBy::Span`]): no `Off`, which is [`OffBy::Carrier`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AtFoot {
-    /// On the carrier ([`geom::OnCarrier::On`]): its gap at the foot, a
-    /// carrier point, is in the zero band, the carrier's own certificate
-    /// that the point lies on the whole carrier. Its record is spliced.
-    On,
-    /// The reading refused: whether the point lies on the carrier is the
-    /// whole carrier's question, still to ask. Its record is superseded.
-    Undecided,
+/// A point's place on a span: `Zero` on it, `Positive` off it.
+const SPAN_ON: &str = "curve_pair_span_on";
+/// A foot's place against a span's ends: `Zero` within them, `Positive`
+/// past them.
+const SPAN_WITHIN: &str = "curve_pair_span_within";
+
+/// Where on a span a point stands (`curve_pair_span_at`): `Negative` at
+/// its start, `Zero` inside it (`None`), `Positive` at its stop.
+const fn at_verdict(end: Option<SpanEnd>) -> Option<(&'static str, Sign)> {
+    let at = match end {
+        Some(SpanEnd::Start) => Sign::Negative,
+        None => Sign::Zero,
+        Some(SpanEnd::Stop) => Sign::Positive,
+    };
+    Some(("curve_pair_span_at", at))
+}
+
+impl Answer for Place {
+    /// Within the span's ends or past them, and within them where
+    /// ([`at_verdict`]).
+    fn says(self) -> Says {
+        let (sign, at) = match self {
+            Self::Past => (Sign::Positive, None),
+            Self::Inside => (Sign::Zero, at_verdict(None)),
+            Self::End(end) => (Sign::Zero, at_verdict(Some(end))),
+        };
+        Says {
+            sign,
+            beside: [at, None],
+        }
+    }
+}
+
+impl Answer for Stands {
+    /// On the span or off it, and on it where ([`at_verdict`]) and
+    /// whether the parameter is a restart's
+    /// (`curve_pair_span_restarted`).
+    fn says(self) -> Says {
+        let (sign, at, restarted) = match self {
+            Self::Off => (Sign::Positive, None, false),
+            Self::Inside { restarted } => (Sign::Zero, at_verdict(None), restarted),
+            Self::At(end) => (Sign::Zero, at_verdict(Some(end)), false),
+        };
+        Says {
+            sign,
+            beside: [
+                at,
+                restarted.then_some(("curve_pair_span_restarted", Sign::Positive)),
+            ],
+        }
+    }
+
+    fn carries(self) -> bool {
+        matches!(self, Self::Inside { .. })
+    }
 }
 
 /// **The walk over a span, read at most once per reading** (module docs,
@@ -331,7 +382,7 @@ impl Walk {
     /// The walk over `span` from `q`, run on the first ask.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the span's clearance of a point, read once and kept for every foot read against it; held so each read splices or supersedes it as its answer falls"
+        reason = "reader door, door: inside the span's question, the span's clearance of a point, read once and kept for every foot read against it; held so each read splices or supersedes it as its answer falls"
     )]
     fn of<T: Decide>(
         &mut self,
@@ -413,7 +464,7 @@ impl<T> Reading<T> {
         match self {
             Self::On { t, margin } => Some(Hit::On { t, margin }),
             Self::End(which) => Some(Hit::End(which)),
-            Self::Off(_) => None,
+            Self::Off => None,
         }
     }
 }
@@ -905,6 +956,19 @@ impl<'a, T: Decide> Span<'a, T> {
     where
         T: geom::StoresFoot,
     {
+        self.asked(
+            SPAN_WITHIN,
+            || self.place_steps(q, near, band).map(Answered::<_, ()>::bare),
+            |refused| *refused,
+        )
+        .map(|read| read.answer)
+    }
+
+    /// [`Self::place`]'s readings, one after the other.
+    fn place_steps(&self, q: Point3<T>, near: T, band: Band) -> Result<Place, CarrierRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         let mut walk = Walk::new();
         let foot = self.foot(q, near, band);
         let place = match self.ends_read(q, band) {
@@ -918,6 +982,47 @@ impl<'a, T: Decide> Span<'a, T> {
         };
         walk.done();
         place
+    }
+
+    /// **One question about a point against this span**, its readings run
+    /// as the one attempt of the reader door
+    /// ([`k_stats::read_in_turn_with`]): the record holds the answer under
+    /// `name` and none of the readings, so a box that proves it by another
+    /// reading than its witness records alike. A refusal is the one
+    /// `readings` gives, ranked by `refused`, and the record holds one
+    /// escalation, `name`'s, on its margin.
+    fn asked<A: Answer, V: k_stats::Value, E>(
+        &self,
+        name: &'static str,
+        readings: impl FnOnce() -> Result<Answered<A, V>, E>,
+        refused: impl Fn(&E) -> CarrierRefusal,
+    ) -> Result<Answered<A, V>, E> {
+        let mut readings = Some(readings);
+        let read = k_stats::read_in_turn_with(name, [()], |(), _| {
+            let readings = readings
+                .take()
+                .unwrap_or_else(|| unreachable!("the question has one attempt"));
+            Ok::<_, core::convert::Infallible>(readings().map_err(|report| {
+                Ended {
+                    ending: refused(&report)
+                        .escalation()
+                        .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
+                    report,
+                }
+            }))
+        });
+        match read {
+            Ok(Ok(answered)) => Ok(answered),
+            Ok(Err(unanswered)) => {
+                // reader_door: refusal — the question's one attempt did not answer: its own refusal
+                let ended = unanswered.into_attempts().pop();
+                let Some((_, refusal)) = ended else {
+                    unreachable!("the question's one attempt ended")
+                };
+                Err(refusal)
+            }
+            Err(never) => match never {},
+        }
     }
 
     /// **`q`'s foot over the span** (module docs), found from `near`
@@ -954,7 +1059,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// clearance comes first, and so for [`Self::past_by`]'s windows.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the foot's gap, then its carrier, each read in turn: the gap's run is superseded where the carrier answers past it"
+        reason = "reader door, door: inside the span's question, the foot's gap, then its carrier, each read in turn: the gap's run is superseded where the carrier answers past it"
     )]
     fn far_inside(&self, foot: &Foot<'_, T>, near: T, band: Band, walk: &mut Walk) -> bool
     where
@@ -1011,7 +1116,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// order's record is superseded.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether a held end is the foot: an order read in turn with the walk's own end, spliced where it decides and superseded where the walk answers"
+        reason = "reader door, door: inside the span's question, whether a held end is the foot: an order read in turn with the walk's own end, spliced where it decides and superseded where the walk answers"
     )]
     fn held_end(&self, t: T) -> Option<SpanEnd> {
         if !self.ended {
@@ -1588,31 +1693,57 @@ impl<'a, T: Decide> Span<'a, T> {
     /// **What `q` is against the span**: the end rule, then the two
     /// readings at its foot over the span found from `near`
     /// ([`Self::foot`]), composed (module docs), deciding nothing of its
-    /// own. A point at an end is answered by the end alone. Otherwise the
-    /// carrier is read, and a point it reads off is off the span with no
-    /// side read; the chords' escalations are superseded there, since the
-    /// answer rests on none. Otherwise the carrier's reading goes on the
-    /// frame after the place's, so a refusal of the carrier's is the last
-    /// on the frame; past the span its escalation is superseded, since
-    /// that answer does not rest on it.
+    /// own, and recorded once ([`Self::asked`], `curve_pair_span_on`).
     ///
     /// # Errors
     ///
     /// Whichever reading the answer rests on refused (module docs), with
     /// which ([`SpanRefusal`]).
+    pub fn read(&self, q: Point3<T>, near: T, band: Band) -> Result<Reading<T>, SpanRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        let Answered { answer, value } = self.asked(
+            SPAN_ON,
+            || self.read_steps(q, near, band),
+            SpanRefusal::refused,
+        )?;
+        Ok(match (answer, value) {
+            (Stands::At(which), _) => Reading::End(which),
+            (Stands::Off, _) => Reading::Off,
+            (Stands::Inside { .. }, Some((t, margin))) => Reading::On { t, margin },
+            (Stands::Inside { .. }, None) => {
+                unreachable!("the door holds an answer to the value it carries")
+            }
+        })
+    }
+
+    /// **[`Self::read`]'s readings.** A point at an end is answered by the
+    /// end alone. Otherwise the carrier is read, and a point it reads off
+    /// is off the span with no side read; the chords' escalations are
+    /// superseded there, since the answer rests on none. Past the span the
+    /// carrier's escalation is superseded, since that answer does not rest
+    /// on it.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: the foot read on its carrier, then off it: spliced where the carrier says off, the answer otherwise the foot's"
+        reason = "reader door, door: the readings of one attempt, each held so an escalation the answer does not rest on is not taken for one it caught"
     )]
-    pub fn read(&self, q: Point3<T>, near: T, band: Band) -> Result<Reading<T>, SpanRefusal>
+    fn read_steps(
+        &self,
+        q: Point3<T>,
+        near: T,
+        band: Band,
+    ) -> Result<Answered<Stands, (T, MarginDiag)>, SpanRefusal>
     where
         T: geom::StoresFoot,
     {
         let (ends, chord_record) = k_stats::detached(|| self.ends_read(q, band));
         let chords = match ends {
+            // A chord to the other end that did not decide stays: the
+            // point may be at that end too.
             Some(EndRule::At(which, _)) => {
                 k_stats::splice(chord_record);
-                return Ok(Reading::End(which));
+                return Ok(Answered::bare(Stands::At(which)));
             }
             Some(EndRule::Apart(chords)) => Some(chords),
             None => None,
@@ -1621,11 +1752,15 @@ impl<'a, T: Decide> Span<'a, T> {
         let (on, carrier) = k_stats::detached(|| foot.on_carrier(band));
         let on = match on {
             Ok(OnCarrier::Off) => {
-                k_stats::splice_superseded(chord_record);
                 k_stats::splice(carrier);
-                return Ok(Reading::Off(OffBy::Carrier));
+                return Ok(Answered::bare(Stands::Off));
             }
-            Ok(OnCarrier::On { t, margin, .. }) => Ok((t, margin)),
+            Ok(OnCarrier::On {
+                t,
+                margin,
+                restarted,
+                ..
+            }) => Ok((t, margin, restarted)),
             Err(refused) => Err(refused),
         };
         // Neither on nor off the carrier: the point may be on it past the
@@ -1633,45 +1768,26 @@ impl<'a, T: Decide> Span<'a, T> {
         let mut walk = Walk::new();
         if on.is_err() && self.ended && foot.nearest().is_none() && walk.clears(self, q, band) {
             walk.rests();
-            k_stats::splice_superseded(chord_record);
-            k_stats::splice_superseded(carrier);
-            return Ok(Reading::Off(OffBy::Span {
-                carrier: AtFoot::Undecided,
-            }));
+            return Ok(Answered::bare(Stands::Off));
         }
         k_stats::splice(chord_record);
         let place = self.place_apart(&foot, chords, near, band, &mut walk);
         walk.done();
         // Past the span is an answer the carrier's reading does not
-        // decide: its escalation is superseded. A decided `On` is spliced,
-        // since `AtFoot::On` carries it.
-        if matches!(place, Ok(ApartPlace::Past)) && on.is_err() {
-            k_stats::splice_superseded(carrier);
-        } else {
+        // decide.
+        if !(matches!(place, Ok(ApartPlace::Past)) && on.is_err()) {
             k_stats::splice(carrier);
         }
-        Ok(match place {
-            Ok(ApartPlace::Inside) => {
-                let (t, margin) = on.map_err(SpanRefusal::Carrier)?;
-                Reading::On {
-                    t: self.branch(t),
-                    margin,
-                }
-            }
-            Ok(ApartPlace::Past) => Reading::Off(OffBy::Span {
-                carrier: if on.is_ok() {
-                    AtFoot::On
-                } else {
-                    AtFoot::Undecided
-                },
-            }),
-            Err(place) => {
-                return Err(match on {
-                    Ok(_) => SpanRefusal::Place(place),
-                    Err(carrier) => SpanRefusal::Both(carrier),
-                });
-            }
-        })
+        match (place, on) {
+            (Ok(ApartPlace::Inside), Ok((t, margin, restarted))) => Ok(Answered::with(
+                Stands::Inside { restarted },
+                (self.branch(t), margin),
+            )),
+            (Ok(ApartPlace::Inside), Err(carrier)) => Err(SpanRefusal::Carrier(carrier)),
+            (Ok(ApartPlace::Past), _) => Ok(Answered::bare(Stands::Off)),
+            (Err(place), Ok(_)) => Err(SpanRefusal::Place(place)),
+            (Err(_), Err(carrier)) => Err(SpanRefusal::Both(carrier)),
+        }
     }
 
     /// **Whether `q` is on the span**, as a side of a meeting: [`Self::read`]
