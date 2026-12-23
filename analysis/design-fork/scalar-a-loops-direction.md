@@ -16,3 +16,18 @@ Protocol `e4f7f90fbdb` (`docs/DESIGN-FORK-PROTOCOL.md`). Brief: `briefs/designer
 - A's first report: `scalar-a-loops-direction/round-1/A.md` (09:39Z). It does not take the facts page into account (it takes the first list's sites as guarded). An addendum is owed.
 - A's addendum, with the facts: `scalar-a-loops-direction/round-1/A-addendum.md` (09:41Z). The rule holds. It parts three questions (a loop's turn, two loops clear of each other, a face too thin), drops `chart_region`'s orientation and `face_extent`, and withdraws the claim about guarded sites.
 - C's first report: `scalar-a-loops-direction/round-1/C.md` (10:05Z). It had the facts page. All three are in.
+
+## The first reports
+
+| | Answer | One line of argument | Confidence | Framing rejected | Ratified text challenged | Output tokens: first report, with addendum |
+|---|---|---|---|---|---|---|
+| A | A loop turns the way it winds about a point that it encloses and that lies definitely off it; the length held is the disc's diameter. No such point: the record, if the run lies within ε of what it names, else refuse. A face's thinness is read between its cells, never off a turn. | It is the exact condition for a movement within ε not to swap the sides, and it is a pointwise distance. | likely | in part: three questions were answered by one area | y (new text in `[topology.operators]`) | 48,208 / 59,968 |
+| B | The sign of the area that the surface boundary encloses, trusted, of a loop that structure and the records say bounds a region. No site refuses for thinness: the embedding question judges it. | The area is no distance, so it has a sign and nothing else; the volume is already read so. | likely | y: two questions in one, whether the loop bounds a region, and which way | y (new text in `[topology.tiers]`, a clause in `[intrinsic.epsilon]`) | 44,750 / 53,694 |
+| C | A loop's direction is read at a point that it goes round and that stands clear of all of it, held at twice the distance. No such point: the record, else refuse. A face must cover a point clear of its whole boundary. | The same condition as A's; geometry before the record, on 15 runs whose tie contradicts it. | likely | n (premise held, with corrections) | y (new `[verdicts.direction]`, a tier 3 sentence) | 73,973 (one report, which had the facts) |
+
+Agreement on the final state: A and C on what determines a direction; B differs. A and C differ on the face (check 6) and on what a record needs before it answers.
+Served models at the first reports: A `claude-opus-5-6`, B `claude-fable-5-2`, C `claude-opus-5-6`.
+
+## Round 2 (dispatched 2026-12-23 10:12Z)
+
+Shown to all: the others' first reports, four facts that the orchestrator checked (the ruling of PR 5119 on a shell's role, PR 4690, check 9's silence off a plane, the embedding question not yet asked) and eight questions. `briefs/fork-loops-direction/round-2.md` on `scalar/briefs`.
