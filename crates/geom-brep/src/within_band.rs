@@ -21,6 +21,8 @@
 //! 3. **The enclosure**: limb 2's rounds
 //!    ([`crate::pcurve_cache::limb2_offset_sup`]) decided as the edge
 //!    certificate decides them ([`crate::edge_nurbs::limb2`]).
+//! 4. **A line's height over a plane, in two parts** ([`line_parts_lie`]),
+//!    where the enclosure stalls. It answers *within* alone.
 //!
 //! The reader returns no scalar: *within* carries only the margin the
 //! deciding stage read, for the row a caller mints of it. A scalar
@@ -33,6 +35,7 @@ use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
     Band, Bounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin, MarginDiag, Real,
+    Sign,
 };
 
 use crate::AnalyticRung3Refusal;
@@ -173,8 +176,49 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
             limb: crate::Rung3Limb::HullValue,
             cause,
         }) => Err(BandRefusal::Gap(cause)),
+        // Only an enclosure stalls, so at a point scalar the parts are not
+        // read.
+        Err(stall @ AnalyticRung3Refusal::Stalled { .. }) => {
+            match line_parts_lie(carrier, params, surface, band) {
+                Ok(Some(margin)) => Ok(BandReading::Within { margin }),
+                _ => Err(BandRefusal::Limit(stall)),
+            }
+        }
         Err(limit) => Err(BandRefusal::Limit(limit)),
     }
+}
+
+/// **Stage 4: a line against a plane, its height read in two parts.** Over
+/// the span the line's height is its height at the start and a share, from
+/// nought to one, of its rise. So where each is within half the band's zero
+/// every point is within all of it. `None` where either is past its half,
+/// and for any other pair.
+///
+/// The enclosure's symbolic identity ([`crate::edge_nurbs::limb2`]) holds
+/// the two parts over one denominator, and with full mantissas its
+/// coefficients can pass the tier's bound where neither part's do. Its
+/// number is then as wide as the box moves the line in its own plane.
+///
+/// # Errors
+///
+/// Either part's sign undecided.
+fn line_parts_lie<T: Decide>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<Option<MarginDiag>, Indeterminate> {
+    let (Curve3::Line(line), Surface::Plane { frame, .. }) = (carrier, surface) else {
+        return Ok(None);
+    };
+    let slope = line.dir.get().dot(frame.axis());
+    let start = (line.origin - frame.origin()).dot(frame.axis()) + t0 * slope;
+    let rise = (t1 - t0) * slope;
+    let twice = |part: T| Margin::of(part * T::from_f64(2.0));
+    let start = decide_reported("within_band_line_start", twice(start), band)?;
+    let rise = decide_reported("within_band_line_rise", twice(rise), band)?;
+    let lie = [start, rise].iter().all(|part| part.sign == Sign::Zero);
+    Ok(lie.then(|| start.margin.larger(rise.margin)))
 }
 
 /// **The reader's answer in the edge certificate's vocabulary**

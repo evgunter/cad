@@ -2499,9 +2499,7 @@ impl<T: Decide> TouchMargin<T> {
 /// parameter-family scalar the margin carries the free-parameter
 /// residual of the carrier against the operand as its symbolic identity
 /// ([`free_residual`]), so a carrier that lies on the operand for every
-/// member of the box decides `Zero` there in one leaf. Where that leaves a
-/// line undecided against a plane, its height is read in two parts
-/// ([`line_within_plane`]).
+/// member of the box decides `Zero` there in one leaf.
 ///
 /// **At a point scalar** the reading is an upper bound: a measured miss
 /// at a break first ([`Rung3Limb::HullValue`]), then the bound, which
@@ -2537,12 +2535,6 @@ pub(crate) fn limb2<T: Decide>(
             limb2_enclosure_as(kind, floor, upper, band, |free| {
                 free_residual(carrier, params, &[operand], free)
             })
-            .or_else(|refusal| match refusal {
-                AnalyticRung3Refusal::Stalled { .. } => {
-                    line_within_plane(carrier, params, operand, band).ok_or(refusal)
-                }
-                _ => Err(refusal),
-            })
         }
         (_, Offset::Bound(bound, stop)) => upper_bound::<T>(kind, bound, read.size, stop, band),
         // The rounds stopped on a break whose floor lies past the band's
@@ -2564,49 +2556,6 @@ pub(crate) fn limb2<T: Decide>(
         // undecided enclosure at an enclosure one.
         (Err(stall), Some(ends)) => measured_ends(kind, ends, band).unwrap_or(Err(stall)),
     }
-}
-
-/// **Whether a line keeps within the band of a plane, read in two parts**,
-/// for a box that leaves the whole undecided. Over the run its height is its
-/// height at the start and a share of its rise, so where each is within half
-/// the band's zero the line is within all of it at every parameter.
-///
-/// The whole's expression holds both parts over one denominator, and with
-/// full mantissas its coefficients can pass the tier's bound where neither
-/// part's do ([`free_residual`]). Both parts are lengths, the slope metered
-/// by the run, so each is decided as any margin is, by its number or its
-/// expression. `None` where either is not shown within its half, and for any
-/// other pair: the refusal is then the whole's, and what the parts recorded
-/// is dropped.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: the parts are read again of a refusal already on the log, which stands where they do not answer"
-)]
-fn line_within_plane<T: Decide>(
-    carrier: &Curve3<T>,
-    (t0, t1): (T, T),
-    operand: &Surface<T>,
-    band: Band,
-) -> Option<MarginDiag> {
-    let (Curve3::Line(line), Surface::Plane { frame, .. }) = (carrier, operand) else {
-        return None;
-    };
-    let slope = line.dir.get().dot(frame.axis());
-    let start = (line.origin - frame.origin()).dot(frame.axis()) + t0 * slope;
-    let rise = (t1 - t0) * slope;
-    let within = |part: T| {
-        let doubled = geom_core::Margin::of(part * T::from_f64(2.0));
-        match crate::dihedral::decide_reported("ssi_hull_sup", doubled, band) {
-            Ok(Decided {
-                sign: Sign::Zero,
-                margin,
-            }) => Some(margin),
-            _ => None,
-        }
-    };
-    let (within, _unrecorded) =
-        geom_core::k_stats::detached(|| Some(within(start)?.larger(within(rise)?)));
-    within
 }
 
 /// **Limb 2 at an enclosure scalar** ([`limb2`]): the carrier's
@@ -5065,7 +5014,7 @@ mod tests {
     /// is wide only as numbers, and leaves it by `1e-10` a metre: at 50 m it
     /// is `5e-9` off, past the band's zero, though the slope lies well
     /// inside it. The same line without the slope certifies, and with it
-    /// over 1 m. Red with the slope read bare ([`line_within_plane`]).
+    /// over 1 m. Red with the slope read bare ([`crate::within_band`]'s last stage).
     #[test]
     fn a_line_leaving_its_plane_slowly_is_read_over_its_run() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
