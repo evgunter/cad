@@ -144,6 +144,19 @@ pub(crate) fn is_finite<T: Real, P: ControlPoint<T>>(control: &[P]) -> bool {
         .all(|p| p.channels().into_iter().all(Real::is_bounded))
 }
 
+/// **The largest coordinate magnitude among `points`**, from above:
+/// infinite where a coordinate is no number.
+pub(crate) fn largest_coordinate<T: SpanLocate, P: ControlPoint<T>>(points: &[P]) -> f64 {
+    points
+        .iter()
+        .flat_map(|p| p.channels())
+        .map(|x| {
+            x.structure_bracket()
+                .map_or(f64::INFINITY, |(lo, hi)| lo.abs().max(hi.abs()))
+        })
+        .fold(0.0, f64::max)
+}
+
 /// The net's coordinate channels as certification enclosures, in channel order
 /// — `[x, y]` for a plane net, `[x, y, z]` for a space net, each in
 /// the net's own flat index order.

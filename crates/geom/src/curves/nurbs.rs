@@ -369,6 +369,10 @@ macro_rules! nurbs_curve {
             /// read, on the same terms as `speed`.
             accel_spans: OnceLock<Arc<AccelSpans<T>>>,
             $(
+                /// [`NurbsCurve3::largest_coordinate`], filled on first
+                /// read: a function of the net, and a number that mints
+                /// no node, so a symbolic session keeps it too.
+                largest: OnceLock<f64>,
                 /// Each range's restricted enclosure and derivative, kept
                 /// where [`NurbsCurve3::with_span_memo`] asked for them;
                 /// `None` keeps nothing.
@@ -380,7 +384,7 @@ macro_rules! nurbs_curve {
         /// been read yet is not part of what the curve is.
         impl<T: Real> core::fmt::Debug for $Curve<T> {
             fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $($spans: _,)? } = self;
+                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $(largest: _, $spans: _,)? } = self;
                 f.debug_struct(stringify!($Curve))
                     .field("knots", knots)
                     .field("control", control)
@@ -541,7 +545,7 @@ macro_rules! nurbs_curve {
                 let weight_channel = net::weight_channel(&weights)?;
                 net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
                 let weights = Weights::points(weights)?;
-                Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? })
+                Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $(largest: OnceLock::new(), $spans: None,)? })
             }
 
             /// **The same curve on its parameter times `k`**: every
@@ -678,7 +682,7 @@ macro_rules! nurbs_curve {
             /// coordinate and weight one value by `same`. Every field that
             /// states the curve is read; the memos are not part of it.
             pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
-                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $($spans: _,)? } = self;
+                let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $(largest: _, $spans: _,)? } = self;
                 let Self {
                     knots: other_knots,
                     control: other_control,
@@ -687,7 +691,7 @@ macro_rules! nurbs_curve {
                     speed_sup: _,
                     accel: _,
                     accel_spans: _,
-                    $($spans: _,)?
+                    $(largest: _, $spans: _,)?
                 } = other;
                 all_same(knots, other_knots, weights.values(), other_weights.values(), &same)
                     && control.len() == other_control.len()
@@ -744,7 +748,7 @@ macro_rules! nurbs_curve {
                     knots.structure().control_count(),
                     weights.len()
                 );
-                Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? }
+                Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $(largest: OnceLock::new(), $spans: None,)? }
             }
 
             /// **A test's fixture built at `U`**, every number through `f`, by
@@ -2172,6 +2176,19 @@ fn rational_corrections<T: Real, const N: usize>(a: [T; N], w: [T; N]) -> [T; N]
         c[k] = acc / w[0];
     }
     c
+}
+
+impl<T: SpanLocate> NurbsCurve3<T> {
+    /// **The largest coordinate magnitude of the control net**, from
+    /// above: infinite where a coordinate is no number. An evaluation
+    /// reads the net's points and answers a positive-weight mean of some
+    /// of them, so this bounds every coordinate it reads and every point
+    /// it answers, at every parameter. Read once per curve value.
+    pub(crate) fn largest_coordinate(&self) -> f64 {
+        *self
+            .largest
+            .get_or_init(|| net::largest_coordinate(&self.control))
+    }
 }
 
 impl<T: geom_core::CertifiedBounds> NurbsCurve3<T> {

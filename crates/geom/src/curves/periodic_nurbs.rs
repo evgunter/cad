@@ -736,6 +736,12 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         self.two_turns.eval(self.reduced(t))
     }
 
+    /// The largest coordinate magnitude of the net [`Self::eval`] reads
+    /// ([`NurbsCurve3::largest_coordinate`]).
+    pub(crate) fn largest_coordinate(&self) -> f64 {
+        self.two_turns.largest_coordinate()
+    }
+
     /// The first derivative at `t`.
     pub fn deriv(&self, t: T) -> Vec3<T> {
         self.oriented_vec(self.two_turns.deriv(self.reduced(t)))

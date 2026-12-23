@@ -298,3 +298,144 @@ fn the_searchs_route_is_off_the_verdict_log() {
     }
     assert!(proved > 0, "the route outside the scope records nothing");
 }
+
+/// A clamped cubic of `n` control points on `at`, weights `w`.
+fn spline(n: usize, at: impl Fn(f64) -> [f64; 3], w: impl Fn(usize) -> f64) -> Curve3<f64> {
+    let mut knots = vec![0.0; 3];
+    #[allow(clippy::cast_precision_loss)]
+    knots.extend((0..=n - 3).map(|i| i as f64));
+    #[allow(clippy::cast_precision_loss)]
+    knots.extend([(n - 3) as f64; 3]);
+    #[allow(clippy::cast_precision_loss)]
+    let control = (0..n)
+        .map(|i| at(i as f64))
+        .map(|[x, y, z]| Point3::new(x, y, z));
+    Curve3::Nurbs(std::sync::Arc::new(
+        crate::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 3).unwrap(),
+            control.collect(),
+            (0..n).map(w).collect(),
+        )
+        .unwrap(),
+    ))
+}
+
+/// A closed wobbling loop of nine knots, `centre` off the origin.
+fn periodic(centre: f64) -> Curve3<f64> {
+    let n = 9;
+    let points = (0..n).map(|i| {
+        let a = core::f64::consts::TAU * f64::from(i) / f64::from(n);
+        Point3::new(centre + 2.0 * a.cos(), a.sin(), 0.3 * (2.0 * a).cos())
+    });
+    let loop_ = crate::PeriodicNurbs3::new(
+        (0..n).map(f64::from).collect(),
+        points.collect(),
+        f64::from(n),
+    );
+    Curve3::Periodic(std::sync::Arc::new(loop_.unwrap()))
+}
+
+/// **Many feet on one spline restrict its net no more than one does**:
+/// from a fresh carrier each, eight feet along it take the restrictions
+/// the first takes, at `f64` and at `Interval`, on a clamped spline of
+/// uneven weights and on a periodic one. Red where a foot covers its
+/// carrier.
+#[test]
+fn many_feet_on_a_spline_restrict_its_net_no_more_than_one() {
+    use geom_core::spline::restrictions::taken_by;
+    fn at<V: StoresFoot + geom_core::Decide<Value = V>>(make: &dyn Fn() -> Curve3<f64>, what: &str)
+    where
+        Curve3<V>: Clone,
+    {
+        let stated = make();
+        let (lo, hi) = stated.domain();
+        let feet = |count: u32| {
+            let carrier: Curve3<V> = make().fixture_at(geom_core::lift::Embed);
+            let on = |k: u32| lo + (hi - lo) * (f64::from(k) + 0.5) / 8.0;
+            let (taken, ()) = taken_by(|| {
+                for k in 0..count {
+                    let t = on(k);
+                    let q = stated.eval(t).map(|x| x + 1e-3);
+                    let v =
+                        |x: f64| geom_core::lift::Lift::<f64, V>::of(&geom_core::lift::Embed, x);
+                    let foot = carrier.settle_foot(
+                        q.map(v),
+                        v(t + 1e-3),
+                        None,
+                        band(),
+                        geom_core::tolerance::SESSION_BOX_EXTENT,
+                    );
+                    assert!(
+                        matches!(foot, super::Settled::Admitted { .. }),
+                        "{what}, foot {k}: {foot:?}"
+                    );
+                }
+            });
+            taken
+        };
+        let (one, many) = (feet(1), feet(8));
+        assert!(
+            many <= one,
+            "{what}: eight feet took {many} restrictions, one took {one}"
+        );
+        let carrier: Curve3<V> = make().fixture_at(geom_core::lift::Embed);
+        let (covered, _) = taken_by(|| carrier.cover_over_at(lo, hi).unwrap());
+        assert!(covered > 0, "{what}: the count sees a cover's restrictions");
+    }
+    let clamped = || {
+        spline(
+            24,
+            |s| [s, (0.7 * s).sin(), 0.1 * s],
+            |i| [1.0, 2.5, 0.4][i % 3],
+        )
+    };
+    at::<f64>(&clamped, "clamped, f64");
+    at::<Interval>(&clamped, "clamped, Interval");
+    at::<f64>(&|| periodic(0.0), "periodic, f64");
+    at::<Interval>(&|| periodic(0.0), "periodic, Interval");
+}
+
+/// **A spline's rounding scale is at least every coordinate an evaluation
+/// reads or answers**: its net's points and its own, on splines of uneven
+/// weights, far from the origin and with one control point a kilometre
+/// off at a light weight (a sharp bend the curve stands far short of),
+/// at `f64` and at `Interval`, and on a periodic loop. Red where the
+/// scale is read off a region narrower than the net, as the curve's own
+/// cover is at the bend.
+#[test]
+fn a_splines_rounding_scale_bounds_every_coordinate_its_evaluation_reads() {
+    fn at<V: geom_core::Decide<Value = V>>(carrier: &Curve3<f64>, what: &str) {
+        let held: Curve3<V> = carrier.fixture_at(geom_core::lift::Embed);
+        let (lo, hi) = carrier.domain();
+        let net = match carrier {
+            Curve3::Nurbs(n) => n.control(),
+            Curve3::Periodic(p) => p.whole_loop().control(),
+            _ => unreachable!(),
+        };
+        let stations = (0..=200).map(|k| carrier.eval(lo + (hi - lo) * f64::from(k) / 200.0));
+        let largest = net
+            .iter()
+            .copied()
+            .chain(stations)
+            .flat_map(|p| [p.x, p.y, p.z])
+            .fold(0.0, |m: f64, x| m.max(x.abs()));
+        let scale = super::with_reads(&held, |reads| (reads.far)(lo, lo.next_up()));
+        assert!(
+            scale >= largest && scale.is_finite(),
+            "{what}: the scale {scale} is under {largest}"
+        );
+    }
+    let wavy = |o: f64| move |s: f64| [s - o, (0.7 * s).sin() + o, 0.1 * s];
+    let bend = |s: f64| [s, if s == 6.0 { -1000.0 } else { 0.0 }, 0.0];
+    let uneven = |i: usize| [1.0, 40.0, 0.02][i % 3];
+    let light = |i: usize| if i == 6 { 1e-4 } else { 1.0 };
+    for (carrier, what) in [
+        (spline(12, wavy(0.0), uneven), "uneven weights"),
+        (spline(12, wavy(900.0), uneven), "far from the origin"),
+        (spline(12, bend, light), "a sharp bend"),
+        (periodic(900.0), "a periodic loop"),
+    ] {
+        at::<f64>(&carrier, what);
+        at::<Interval>(&carrier, what);
+    }
+}
