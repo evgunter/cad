@@ -22350,6 +22350,25 @@ fn departure(
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
+    if two && std::env::var_os("GROWV").is_some() && near.edges.is_empty() && let [v] = near.vertices[..] {
+        // MEASUREMENT ONLY: the two cells grown to hold the vertex.
+        let rect = |p: &Piece<'_>| {
+            let Surface::Plane { frame } = p.surface else { return None };
+            if p.local.vertices.contains(&v) && p.local.edges.iter().any(|&i| p.boundary.edges[i].ends.contains(&v)) && p.local.edges.len() >= 2 { return Some((p.u, p.v)); }
+            let c = plane_point(frame, *p.boundary.vertices.get(&v)?, [None, None]);
+            Some(((p.u.0.min(c.x.lo()), p.u.1.max(c.x.hi())), (p.v.0.min(c.y.lo()), p.v.1.max(c.y.hi()))))
+        };
+        if let (Some(rx), Some(ry)) = (rect(x), rect(y)) && (rx != (x.u, x.v) || ry != (y.u, y.v)) {
+            let (bx, by) = (chart_ball(x.surface, rx.0, rx.1), chart_ball(y.surface, ry.0, ry.1));
+            let (lx, ly) = (Local::of(x.boundary, bx, band), Local::of(y.boundary, by, band));
+            let shared_edge = lx.edges.iter().any(|&i| ly.edges.iter().any(|&j| x.boundary.edges[i].key == y.boundary.edges[j].key));
+            if !shared_edge {
+                let (hx, hy) = (x.grown(rx, &lx, bx), y.grown(ry, &ly, by));
+                let read = first_order(&hx, &hy, near, band, two, faces);
+                if matches!(read, Outcome::Certified { .. }) { GROWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed); return read; }
+            }
+        }
+    }
     let tied = |v: &VertexKey| {
         [x, y].iter().any(|p| {
             p.boundary
@@ -22675,6 +22694,9 @@ impl<'r> PlaneCorner<'r> {
 }
 
 /// [`departure`]'s separators, before a tied vertex is read.
+pub(crate) static GROWN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+std::thread_local! { static PAIRP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
 fn first_order(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -22683,6 +22705,12 @@ fn first_order(
     two: bool,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
+    if let Ok(p) = std::env::var("PAIRP") {
+        let f = format!("{:?},{:?}", x.face, y.face).replace("FaceKey(", "").replace(')', "");
+        let g = { let mut it = f.split(','); let (a, b) = (it.next().unwrap_or(""), it.next().unwrap_or("")); format!("{b},{a}") };
+        PAIRP.with(|c| c.set(p == f || p == g));
+        if p == f || p == g { eprintln!("PQ near {:?} {:?} x {:?} {:?} y {:?} {:?}", near.edges, near.vertices, x.u, x.v, y.u, y.v); }
+    }
     let shared = near.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     // The departure reads tier 3's facts on both faces; a boundary lifted
     // with none (a bare side's window) has no reading here at any depth.
@@ -23293,10 +23321,17 @@ fn read_apart(
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> bool {
-    match (
+    let read = (
         sign_on(&psi, Some(&on), qx, Some(qy), band),
         sign_on(&psi, Some(&on), qy, Some(qx), band),
-    ) {
+    );
+    if PAIRP.with(|c| c.get()) {
+        let rate = |d: &Option<Departs>| match d { None => "none".to_owned(), Some(Departs::Clear(s)) => format!("clear {s:?}"), Some(Departs::At(s, r)) => format!("{s:?} {:.3e}..{:.3e}", r.lo(), r.hi()) };
+        let sz = |p: &Presented<'_>| { let b = p.whole(); (b.x.hi() - b.x.lo()).hypot(b.y.hi() - b.y.lo()).hypot(b.z.hi() - b.z.lo()) };
+        let kind = match &psi { Psi::Linear { .. } => "linear", Psi::Anchored(_) => "anchored", Psi::Carrier(_) => "carrier", Psi::Graph { .. } => "graph" };
+        eprintln!("PP {kind} x {} y {} extent {:?} cells {:.2e} {:.2e} band {:.1e} zeros {:.60} / {:.60}", rate(&read.0), rate(&read.1), extent.as_ref().map(|e| e.length().lo()), sz(qx), sz(qy), band.escalate(), format!("{:?}", qx.zero), format!("{:?}", qy.zero));
+    }
+    match read {
         (Some(a), Some(b)) if a.side() == flip(b.side()) => match (a, b) {
             // One face is more than the band off the separator and the
             // other on its far side.
