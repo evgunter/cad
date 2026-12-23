@@ -3719,3 +3719,74 @@ pub fn loft_op(
         v_degree: Formula::count(1),
     })
 }
+
+#[cfg(test)]
+mod wall_tests {
+    #![allow(clippy::expect_used)]
+
+    use super::through_a_wall;
+    use crate::test_support::{inserted, inserted_and_evaluated, len_mm, tube_section};
+    use pncad::document::{AuthoredNode, LoopProgram, Node, ProfileProgram};
+    use pncad::prelude::{EntityKind, StableName};
+    use pncad::select::{NamePat, Selector, select};
+
+    /// The pairs of faces of `section` extruded that are the sides of a
+    /// wall, each pair once.
+    fn walls(section: AuthoredNode) -> Vec<[StableName; 2]> {
+        let tol = pncad::tolerance::witness();
+        let doc = pncad::document::Doc::empty_derived("walls", tol);
+        let (doc, profile) = inserted(&doc, section, tol);
+        let extrude = Node::Extrude {
+            profile: profile.into(),
+            distance: len_mm(0.01),
+        };
+        let (doc, eval, body) = inserted_and_evaluated(&doc, extrude, tol);
+        let read = doc.read_of_body(body, 0).expect("one body");
+        let faces = select(
+            &eval,
+            body,
+            &Selector::of(NamePat::of_kind(EntityKind::Face)),
+        );
+        let mut walls = Vec::new();
+        for (i, a) in faces.iter().enumerate() {
+            for b in &faces[i + 1..] {
+                let pair = [(read, a.clone()), (read, b.clone())];
+                if through_a_wall(&eval, &pair, tol) {
+                    walls.push([a.clone(), b.clone()]);
+                }
+            }
+        }
+        walls
+    }
+
+    /// **A stepped block has five walls**, and the step is none: its two
+    /// caps, and in each direction of the section the outer face against
+    /// each of the two that look away from it. The two sides of a step
+    /// look the same way, so the gap between them is no thickness.
+    #[test]
+    fn a_step_is_no_wall() {
+        let corners = [
+            (0.0, 0.0),
+            (0.02, 0.0),
+            (0.02, 0.005),
+            (0.008, 0.005),
+            (0.008, 0.02),
+            (0.0, 0.02),
+        ];
+        let stepped = Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon(corners).expect("finite corners")],
+            ids: Vec::new(),
+            on: None,
+        });
+        let walls = walls(stepped);
+        assert_eq!(walls.len(), 5, "{walls:?}");
+    }
+
+    /// **A tube's round wall is not pointed at a distance**, which reads
+    /// between its two axes: only its caps are.
+    #[test]
+    fn a_round_wall_is_not_pointed_at_a_distance() {
+        let walls = walls(tube_section([0.0, 0.0]));
+        assert_eq!(walls.len(), 1, "{walls:?}");
+    }
+}
