@@ -362,19 +362,12 @@ mod standing {
         let mut driver = with_t("offer-replaced");
         enter(&mut driver, "gap");
         assert!(driver.shows("create variable gap?"), "{}", driver.dump());
-        // Typed over again, and refused for another reason: the form is
-        // for `gap` alone now, of whichever dimension is picked.
+        // Typed over again, and refused for another reason: nothing asks
+        // for `gap` now, and its form goes.
         click(&mut driver, "gap");
         enter(&mut driver, "5 mm +");
-        // The row's own dimension is drawn above the form's.
-        driver.click("length", 1).expect("the form's dimension");
-        driver.settle().expect("settles");
-        click(&mut driver, CREATE);
-        assert!(
-            held(driver.session(), "gap").is_some(),
-            "premise: `gap` is created: {}",
-            driver.dump()
-        );
+        assert!(!driver.shows(CREATE), "{}", driver.dump());
+        assert_eq!(held(driver.session(), "gap"), None);
         let doc = driver.session().committed_doc();
         let t = doc.var_named("t").expect("t");
         assert!(
@@ -711,16 +704,16 @@ mod standing {
         doc.var(var).expect("held").def().defined().is_some()
     }
 
-    /// Escape in the field ends the offer its text raised, in a value's
-    /// field and in a variable's row: what is made after is entered nowhere.
+    /// Escape in the field closes the form its text opened, in a value's
+    /// field and in a variable's row, and nothing is declared or entered.
     #[test]
     fn escape_ends_the_offer() {
         let mut driver = rectangle("offer-escape-slot");
         click(&mut driver, "0.01 m");
         enter(&mut driver, "gap");
         escape(&mut driver);
-        create(&mut driver);
-        assert!(held(driver.session(), "gap").is_some());
+        assert!(!driver.shows(CREATE), "{}", driver.dump());
+        assert_eq!(held(driver.session(), "gap"), None);
         assert!(
             !slots(&driver).iter().any(|row| row.contains("gap")),
             "{:?}",
@@ -730,8 +723,8 @@ mod standing {
         let mut driver = with_t("offer-escape-row");
         enter(&mut driver, "gap");
         escape(&mut driver);
-        create(&mut driver);
-        assert!(held(driver.session(), "gap").is_some());
+        assert!(!driver.shows(CREATE), "{}", driver.dump());
+        assert_eq!(held(driver.session(), "gap"), None);
         assert!(!defined(&driver, "t"), "{}", driver.dump());
     }
 
@@ -832,6 +825,32 @@ mod standing {
             create(&mut driver);
         }
         assert_eq!(slots(&driver), was);
+    }
+
+    /// A form the person typed another name in is their own: it stays as
+    /// the text that opened it goes, and enters nothing.
+    #[test]
+    fn a_form_of_the_persons_own_name_outlives_the_text() {
+        let mut driver = with_t("offer-own-name");
+        enter(&mut driver, "gap");
+        // The first `gap` is the row's text, the last the form's name.
+        let nth = (driver.screen().iter())
+            .filter(|run| run.text == "gap")
+            .count();
+        driver.click("gap", nth - 1).expect("the form's name");
+        driver
+            .key(egui::Key::A, egui::Modifiers::COMMAND)
+            .expect("selects it all");
+        driver.type_text("hop").expect("types");
+        driver.settle().expect("settles");
+        assert!(!driver.shows("create variable gap?"), "{}", driver.dump());
+        click(&mut driver, "gap");
+        escape(&mut driver);
+        assert!(!driver.shows("gap"), "put back: {}", driver.dump());
+        assert!(driver.shows("hop"), "{}", driver.dump());
+        create(&mut driver);
+        assert!(held(driver.session(), "hop").is_some());
+        assert!(!defined(&driver, "t"), "{}", driver.dump());
     }
 
     /// The question "create variable gap?" goes with the text that asked

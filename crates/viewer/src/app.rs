@@ -3658,6 +3658,7 @@ impl eframe::App for ViewerApp {
             self.session.committed_doc(),
             &self.tools.edited(self.session.selection()),
         );
+        self.drafts.sync_new_variable();
         let held = self
             .drafts
             .door_loops(self.session.doc(), self.session.tol());
@@ -16367,10 +16368,10 @@ mod properties_pane_tests {
             .expect("the other copy is a placement");
             mated.driven.app.tools.open_placement(other);
             mated.driven.quiet();
-            mated
-                .driven
-                .click(crate::pane::properties::NEW_VARIABLE_COMMIT);
-            mated.driven.settle();
+            assert!(
+                !mated.driven.app.drafts.new_variable_open,
+                "the form goes with its text"
+            );
             assert!(
                 !reads_gap(&mated, mated.copies[0]),
                 "`gap` was typed on the other copy, and entered on this one"
@@ -16421,10 +16422,10 @@ mod properties_pane_tests {
                 mated.editor().rows().iter().all(|held| held.key() != key),
                 "premise: the row that asked is gone"
             );
-            mated
-                .driven
-                .click(crate::pane::properties::NEW_VARIABLE_COMMIT);
-            mated.driven.settle();
+            assert!(
+                !mated.driven.app.drafts.new_variable_open,
+                "the form goes with its text"
+            );
             assert!(
                 mated
                     .editor()
@@ -16537,11 +16538,10 @@ mod properties_pane_tests {
             mated.driven.settle();
             let runs: Vec<String> = mated.painted().into_iter().map(|(run, _)| run).collect();
             assert!(mated.driven.app.drafts.asker().is_none(), "{runs:?}");
-            mated.click("length", 0);
-            mated
-                .driven
-                .click(crate::pane::properties::NEW_VARIABLE_COMMIT);
-            mated.driven.settle();
+            assert!(
+                !mated.driven.app.drafts.new_variable_open,
+                "the form goes with its text: {runs:?}"
+            );
             assert!(!reads_gap(&mated, mated.copies[1]));
         }
 

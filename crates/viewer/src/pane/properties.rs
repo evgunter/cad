@@ -1022,11 +1022,15 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The entry that asked, as the document takes it once `name` is a
-    /// variable of `dimension`.** `None` where nothing asked, or where an
+    /// variable of `dimension`.** `None` where nothing asked, where the
+    /// field is gone, whose text is then said not to be entered
+    /// ([`crate::drafts::Drafts::unentered`]), or where an
     /// editor holds changes of its own the entry would have to land with.
     fn naming_entry(&self, name: &VarName, dimension: Dimension) -> Option<NamingEntry> {
         let doc = self.session.committed_doc();
         let Asked { field, text } = self.drafts.asker()?;
+        // Nothing is entered in a field that shows nothing.
+        self.asked_field(field)?;
         match field {
             EntryField::Slot { node, slot } => {
                 let free = self

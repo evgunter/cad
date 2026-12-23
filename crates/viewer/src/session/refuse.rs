@@ -1631,7 +1631,10 @@ impl Refusal {
                 say!(out, text)
             }
             Self::EntryReadsNoVariable { name, text } => {
-                let said = format!("“{text}” reads no variable, so {name} is not declared for it");
+                let said = format!(
+                    "“{text}” reads no variable, so {name} is not declared for it — type a text \
+                     that reads {name}, or declare {name} on its own"
+                );
                 say!(out, said)
             }
             Self::Parse(error) => {

@@ -78,7 +78,8 @@ keys all read, and a test holds this copy to it.
   frame are one.
 - **Text typed in a field and not in the document goes with what the
   field was of**, and the status line says so: by an Undo or a Redo, by
-  the button or by the key, and by a Delete.
+  the button or by the key, by a Delete, and, in the profile editor, by
+  selecting something else.
 - **A page has only the keys that a browser gives it.** Ctrl+N is the
   browser's, and on a Mac so is ⌘Y, so a page neither says nor reads
   them.
@@ -171,7 +172,8 @@ it comes to, `[ w = 2 * t = 40 mm ]`.
   one is offered next.
 - **The offer is for the text that asked, while it stands in its field.**
   Once it is typed over, put back or gone with what the field was of, the
-  form is an ordinary new variable, and enters nothing.
+  form closes with it. A form in which the person typed another name is
+  their own: it stays, and enters nothing.
 
 **A profile is a list of steps**: `☰ 1  line to  [10 mm] [0 mm]`. The
 handle drags a step, or opens a menu to insert, remove or move one. The
