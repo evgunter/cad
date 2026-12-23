@@ -398,13 +398,10 @@ fn each_residual_stays_inside_its_charge_and_the_span_holds_the_crossing() {
                 }
             }
             let mut errors = Vec::new();
-            let Some(PierceSpan {
-                t: [lo, hi],
-                lever: reach,
-            }) = pierce_span(&e, &f, read, band, &mut errors)
-            else {
+            let Some(span) = pierce_span(&e, &f, read, band, &mut errors) else {
                 continue;
             };
+            let ([lo, hi], reach) = (span.ends(), span.lever);
             placed += 1;
             let lever = &exact[0] - &exact[1];
             let (num, lever) = if lever < BigInt::from(0) {

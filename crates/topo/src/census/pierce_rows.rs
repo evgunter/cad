@@ -202,9 +202,10 @@ fn a_strip_whose_sides_hold_the_spans_ends_is_not_read_clear() {
         Point3::new(30.0, 30.0, 1.0),
     );
     let band = Band::new(1e-12, 1e-11).unwrap();
-    let PierceSpan { t: [lo, hi], .. } = Pair::new(&probe.body, probe.top_face, ends)
+    let [lo, hi] = Pair::new(&probe.body, probe.top_face, ends)
         .span(band)
-        .expect("a placed crossing");
+        .expect("a placed crossing")
+        .ends();
     let x = |t: f64| (ends[0] + (ends[1] - ends[0]) * t).x;
     assert!(x(hi) - x(lo) > 1e-4, "a span of {:e}", x(hi) - x(lo));
     let prism = crate::test_support_fixtures::prism_z::<f64>(
@@ -358,7 +359,7 @@ fn span_over(
     let pair = Pair::new(&body, cap, ends);
     let span = pair.span(band).expect("a placed crossing");
     let at = |t: f64| ends[0].x + (ends[1].x - ends[0].x) * t;
-    ((at(span.t[0]), at(span.t[1])), span, pair.e)
+    ((at(span.ends()[0]), at(span.ends()[1])), span, pair.e)
 }
 
 /// **A curved edge is read from the span's middle**: a half-disc of
@@ -413,9 +414,9 @@ fn a_curved_edge_clears_the_span_only_past_its_reach() {
     let (centre, radius, origin) = ((990.0, 0.0), 0.5, (1020.0, 30.0));
     let x = (989.75, 990.25);
     let at = |y: f64| {
-        let ((lo, hi), PierceSpan { t, lever }, e) = span_over((x, y), origin);
-        let reach = span_reach(&e, t, lever, band);
-        let half = (t[1] - t[0]) * e.len / 2.0;
+        let ((lo, hi), span, e) = span_over((x, y), origin);
+        let reach = span_reach(&e, span, band);
+        let half = span.reach * e.len;
         ((lo + hi) / 2.0, half, reach)
     };
     let mut y = radius / 2.0;
@@ -467,8 +468,7 @@ fn a_side_with_no_closed_form_clearance_is_not_read_clear() {
             &pair.geo,
             &pair.e,
             pair.f(),
-            [0.5 - half, 0.5 + half],
-            lever,
+            PierceSpan::over([0.5 - half, 0.5 + half], lever),
             band,
             &mut errors,
         );
@@ -645,7 +645,8 @@ fn a_hole_narrower_than_the_span_is_no_pierce() {
     }
     for off in [1.2e-11, 1.5e-11] {
         let (f64_read, span, [p0, p1]) = go::<f64>(top, off, band);
-        let PierceSpan { t: [lo, hi], lever } = span.expect("a placed crossing");
+        let span = span.expect("a placed crossing");
+        let [lo, hi] = span.ends();
         let x = |t: f64| p0.x + (p1.x - p0.x) * t;
         assert!(
             (0.1..0.9).contains(&x(lo)) && (2.1..2.9).contains(&x(hi)),
@@ -653,7 +654,7 @@ fn a_hole_narrower_than_the_span_is_no_pierce() {
             x(lo),
             x(hi)
         );
-        let height = lever * (hi - lo);
+        let height = span.lever * span.width();
         assert!(
             height < 0.8 * band.zero(),
             "off {off:e}: the span stands {height:e} off"
@@ -687,8 +688,8 @@ fn a_span_standing_past_its_reach_off_the_plane_is_refused_by_its_height() {
         let face = prism.top_face;
         move_origin(&mut prism.body, face, Point3::new(far, -far, 1.0));
         let pair = Pair::new(&prism.body, face, level_ends((0.25, 0.75), 0.5));
-        let PierceSpan { t, lever } = pair.span(band).expect("a placed crossing");
-        let reach = span_reach(&pair.e, t, lever, band);
+        let span = pair.span(band).expect("a placed crossing");
+        let reach = span_reach(&pair.e, span, band);
         let errors = pair.read(band);
         let rows = escalated(&errors);
         (reach / band.zero(), found(&errors), rows)
@@ -735,8 +736,7 @@ fn a_spans_reach_counts_the_band_and_the_slope() {
             &pair.geo,
             &pair.e,
             pair.f(),
-            [0.5 - half, 0.5 + half],
-            lever,
+            PierceSpan::over([0.5 - half, 0.5 + half], lever),
             band,
             &mut errors,
         );
@@ -783,8 +783,7 @@ fn a_span_overhanging_its_edges_start_is_read_over_the_overhang() {
             &pair.geo,
             &pair.e,
             pair.f(),
-            window.map(T::from_f64),
-            lever,
+            PierceSpan::over(window.map(T::from_f64), lever),
             band,
             &mut errors,
         );
@@ -835,5 +834,83 @@ fn a_grazing_edge_far_inside_a_far_origined_face_is_read_pierced_at_both_scalars
                 assert_eq!(got, Found::Pierce, "{scalar}, {pose:?}");
             }
         }
+    }
+}
+
+/// **A crossing over a box on its edge's height is decided as every
+/// member decides it**: a straight edge up through the unit square cap
+/// `z = 1`, its height boxed, crosses the plane at a fixed point. The
+/// crossing's span is a rounding long at every height, and is read so:
+/// its length is held, not taken back out of its two ends, whose
+/// fractions of the chord move with the height. Inside the cap it is a
+/// pierce, a quarter metre outside it nothing, and nothing is left
+/// undecided either way. Red at `± 1e-3` where the ends are subtracted.
+///
+/// **An edge whose crossing meets the cap's side inside the box is still
+/// refused**: its foot boxed across `x = 1`.
+#[test]
+fn a_crossing_over_a_box_on_the_edges_height_is_decided() {
+    use geom_core::{ParamSymbol, Sym, SymBudget};
+    type Boxed = Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let band = Band::linear(Tol::witness()).unwrap();
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let read = |x: f64, by: f64, half: f64| {
+        geom_core::sym::with_session(budget, || {
+            let boxed = |name: &str, at: f64, half: f64| {
+                let (lo, hi) = (at - half, at + half);
+                Boxed::param_over(
+                    ParamSymbol::new(test_utils::symbol_id(name)),
+                    Interval::from_bounds(lo, hi),
+                    lo,
+                    hi,
+                )
+            };
+            let f = Boxed::from_f64;
+            let height = boxed("pierce_height", 2.0, half);
+            let x = if by > 0.0 {
+                boxed("pierce_foot", x, by)
+            } else {
+                f(x)
+            };
+            let prism =
+                crate::test_support_fixtures::prism_z::<Boxed>(&square, 0.0, 1.0, Tol::witness());
+            // The edge leans with its height, so its foot stays put and
+            // its crossing does not.
+            let ends = [
+                Point3::new(x, f(0.3), f(0.0)),
+                Point3::new(x + height * f(0.1), f(0.4), height),
+            ];
+            let bracket = geom_core::k_stats::Bracket::open();
+            let errors = Pair::new(&prism.body, prism.top_face, ends).read(band);
+            let undecided: Vec<_> = bracket
+                .finish()
+                .escalations
+                .iter()
+                .map(geom_core::k_stats::Escalation::predicate)
+                .collect();
+            (found(&errors), undecided)
+        })
+        .0
+    };
+    for half in [1e-4, 1e-3] {
+        assert_eq!(
+            read(0.3, 0.0, half),
+            (Found::Pierce, vec![]),
+            "± {half:e}, inside"
+        );
+        assert_eq!(
+            read(1.15, 0.0, half),
+            (Found::Nothing, vec![]),
+            "± {half:e}, outside"
+        );
+        let (got, undecided) = read(0.9, 1e-2, half);
+        assert!(
+            got == Found::Refused && !undecided.is_empty(),
+            "± {half:e}, across the side: {got:?}, undecided {undecided:?}"
+        );
     }
 }
