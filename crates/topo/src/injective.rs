@@ -11826,6 +11826,8 @@ enum As {
     Notch,
     /// Two shared edges that are one run ([`Reading::Run`]).
     Run(SharedRun),
+    /// The curve, over this column axis alone ([`across_the_line`]).
+    Over(Axis),
 }
 
 /// [`present_curved`], its corner read as `how` says.
@@ -11841,7 +11843,7 @@ fn present_curved_as<'a>(
     let notch = matches!(how, As::Notch);
     let one_run = match how {
         As::Run(run) => Some(run),
-        As::Curve | As::Notch => None,
+        As::Curve | As::Notch | As::Over(_) => None,
     };
     let e = piece
         .boundary
@@ -11894,7 +11896,10 @@ fn present_curved_as<'a>(
         // together. Stuck only where both are, at the common part of their
         // loci; an axis a smaller cell may read leaves the part unstuck.
         let mut unread: Option<Unpresented> = None;
-        for column in [Axis::U, Axis::V] {
+        for column in [Axis::U, Axis::V]
+            .into_iter()
+            .filter(|&c| !matches!(how, As::Over(only) if only != c))
+        {
             let span = through.as_ref().map_or((t0, t1), |th| th.span);
             let pieces = Pieces::of(&chart, column, span, continued);
             let Graph {
@@ -14320,6 +14325,74 @@ fn present_corner<'a>(
             .or_else(|unread| run_from_line(piece, c, unread, near_edges, near_vertices, band)),
         Reading::PlaneLine(o) => present_plane_corner(piece, c, o, band),
     })
+}
+
+/// **A corner's curve read over the axis its other edge is held on**:
+/// `piece`'s second reading, where the first, `read`, ran the shared curve
+/// on along an unshared coordinate line past the vertex ([`RunOn`]).
+///
+/// The curve is read over the first column axis it is a graph over
+/// ([`present_curved_as`]). Where the line advances along that axis and the
+/// corner is obtuse, the two are read as one run, whose part along the line
+/// is off the shared cell, and a partner that runs on past the vertex too,
+/// along another edge, has no separator with it ([`past_read`],
+/// [`graphs_of`]). Over the axis the line is held on it has no width, so
+/// the curve folds back at it ([`graph_read`]) and its zero stops at the
+/// vertex: the shared edge alone.
+///
+/// Both present the face's part of the cell, so what either is parted
+/// from, the face is. Which one parts a pair is not read off the corner:
+/// the sign is read by the separator's derivative across the curve, along
+/// one axis in the one and along the other in the other, and either can be
+/// the undecided one. So this is asked only of a pair the first reading
+/// does not certify.
+///
+/// `None` where the first reading ran on along no such line, or the curve
+/// is not read over that axis up to the vertex alone.
+fn across_the_line<'a>(
+    piece: &Piece<'a>,
+    read: &Presentation<'_>,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Option<Presentation<'a>> {
+    let Presentation::Of(q) = read else {
+        return None;
+    };
+    let Zero::Curve(_, c) = &q.zero else {
+        return None;
+    };
+    let (run, vertex) = (c.run?, c.past?);
+    let &[key] = c.along.edges.as_slice() else {
+        return None;
+    };
+    let edges = &piece.boundary.edges;
+    let index = |key| edges.iter().position(|r| r.key == key);
+    let (read, other) = (index(key)?, index(run.edge)?);
+    let [u] = edges.get(other)?.uses.as_slice() else {
+        return None;
+    };
+    let corner = Corner {
+        vertex,
+        read,
+        other,
+        on: OnShared::Read,
+        lens: false,
+    };
+    let over = As::Over(u.iso?.held);
+    let got = present_curved_as(
+        piece,
+        read,
+        Some(corner),
+        near_edges,
+        near_vertices,
+        band,
+        over,
+    )
+    .ok()?;
+    let alone = matches!(&got, Presentation::Of(q)
+        if matches!(&q.zero, Zero::Curve(_, c) if c.past.is_none() && c.run.is_none()));
+    alone.then_some(got)
 }
 
 /// **A corner read from its line, where the line's reading does not
@@ -18263,6 +18336,11 @@ type Node = (i64, usize);
 /// and is read only as an ordering or a span.
 type Run = Vec<(Node, i64)>;
 
+/// The share of a curve's piece below which [`Pieces::rate_over`] reads
+/// the rate over a longer stretch too. Any share is sound: it chooses
+/// between two enclosures' costs and widths.
+const RATE_SPAN: f64 = 1.0 / 1024.0;
+
 /// **A curved edge's chart curve over its span, cut into [`PIECES`]
 /// pieces**, read along one column axis, and how its pieces follow one
 /// another: through a closed edge's join a lap moves the curve by whole
@@ -18294,6 +18372,33 @@ impl<'c> Pieces<'c> {
             lap_width: lap_width((t0, t1)),
             continued,
             wind,
+        }
+    }
+
+    /// **The curve's rate on `axis` over the parameters `(a, b)`**: the
+    /// chart's enclosure over them, and, where they are shorter than
+    /// [`RATE_SPAN`] of a piece, over as much of the piece beside them too,
+    /// the two met. A net's rate over a stretch is a difference quotient,
+    /// whose rounding grows as the stretch shrinks
+    /// (`geom_brep::Pcurve::rate_box`), so over a sliver of the curve it
+    /// holds zero whatever the rate is. Both enclose the rate over `(a, b)`,
+    /// so what they share does.
+    fn rate_over(&self, axis: Axis, (a, b): (f64, f64)) -> Interval {
+        let read = self.chart.rate(axis, Interval::from_bounds(a, b));
+        let (Some(first), Some(last)) = (self.t.first(), self.t.last()) else {
+            return read;
+        };
+        let least = (first.hi() - first.lo()) * RATE_SPAN;
+        let (lo, hi) = ((a - least).max(first.lo()), (b + least).min(last.hi()));
+        if b - a >= least || !(lo <= a && b <= hi) {
+            return read;
+        }
+        let wide = self.chart.rate(axis, Interval::from_bounds(lo, hi));
+        let (lo, hi) = (read.lo().max(wide.lo()), read.hi().min(wide.hi()));
+        if lo <= hi {
+            Interval::from_bounds(lo, hi)
+        } else {
+            read
         }
     }
 
@@ -18731,7 +18836,7 @@ fn graph_read(
             Axis::U => [ends.along(th.t), held],
             Axis::V => [held, ends.along(th.t)],
         };
-        let tau = (p.chart.rate(column, ts), p.chart.rate(other, ts));
+        let tau = (p.rate_over(column, (ta, tb)), p.rate_over(other, (ta, tb)));
         let curve_jet = Jet::of(p.chart, column, th.t, ts, (a0, a1));
         let rise = at(if rising { 1.0 } else { -1.0 });
         // The curve's slope over its run in `R`, turned to rise with the
@@ -22526,6 +22631,25 @@ fn first_order(
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
+    }
+    // Either face's second reading of a corner, against the other's first
+    // and its second.
+    let across_x = across_the_line(x, px, &ex, &near.vertices, band);
+    let across_y = across_the_line(y, py, &ey, &near.vertices, band);
+    let (ax, ay) = (
+        across_x.as_ref().map(Presentation::pieces),
+        across_y.as_ref().map(Presentation::pieces),
+    );
+    let pairs = [
+        (ax.as_ref(), Some(&qys)),
+        (Some(&qxs), ay.as_ref()),
+        (ax.as_ref(), ay.as_ref()),
+    ];
+    if pairs.into_iter().any(|(a, b)| {
+        a.zip(b)
+            .is_some_and(|(a, b)| every_piece_pair(a, b, parted))
+    }) {
+        return Outcome::Certified { corner: true };
     }
     // A piece whose zero is a shared vertex alone, beside a shared edge:
     // parted at that vertex, every other piece as above.
