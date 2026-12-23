@@ -1197,27 +1197,27 @@ fn typed_corners_mirror_leaves_the_square_walls_unproven() {
         let at = [[0.5, 0.0, 0.0], [0.5, 1.0, 0.0], [0.5, 0.0, 0.5]];
         let (doc, _, mirror, union) = symmetric(doc, plate, &at);
         let ev = eval(&doc);
-        let rows = door(&doc, &ev, union);
-        (plate, mirror, ev, rows)
+        (doc, plate, mirror, union, ev)
     };
-    let meets = |rows: &[(NamedCoincidence, Proof)], face: &StableName| {
-        rows.iter().any(|(row, _)| names(row) == [face, face])
+    let meets = |ev: &Evaluation<f64>, union: RecipeNodeId, face: &StableName| {
+        let rows = &ev.value(union).expect("the union builds").coincidences;
+        rows.iter().any(|row| names(row) == [face, face])
     };
 
-    let (plate, _, ev, rows) = build(1.0);
+    let (doc, plate, _, union, ev) = build(1.0);
     let mut walls = [0.0, 1.0].map(|y| wall_on(&ev, plate, y));
     walls.sort();
     assert_eq!(
-        unproven(&rows),
+        unproven(&door(&doc, &ev, union)),
         walls.each_ref().map(|wall| vec![wall, wall]),
         "the two square walls, each against its image"
     );
     for end in [CapEnd::Start, CapEnd::End] {
         let cap = fixture::fname(plate, RoleSeg::Cap(end));
-        assert!(meets(&rows, &cap), "the {end:?} cap meets its image");
+        assert!(meets(&ev, union, &cap), "the {end:?} cap meets its image");
     }
 
-    let (plate, mirror, ev, rows) = build(1.25);
+    let (_, plate, mirror, union, ev) = build(1.25);
     let leant = face_through(
         &ev,
         plate,
@@ -1228,9 +1228,9 @@ fn typed_corners_mirror_leaves_the_square_walls_unproven() {
         image.contains(&[-1.0, 1.25, 0.0]),
         "the image leans the other way, off the wall's plane: {image:?}"
     );
-    assert!(!meets(&rows, &leant), "two planes make no row: {rows:?}");
+    assert!(!meets(&ev, union, &leant), "two planes make no row");
     assert!(
-        meets(&rows, &wall_on(&ev, plate, 0.0)),
+        meets(&ev, union, &wall_on(&ev, plate, 0.0)),
         "the wall no corner moved off still meets its image"
     );
 }

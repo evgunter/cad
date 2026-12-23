@@ -2102,16 +2102,15 @@ mod tests {
         }) else {
             panic!("the plate has a profile")
         };
-        // The hole's one step: the outline's one step sweeps all four side
-        // walls, and this row wants a step that sweeps one.
+        // The outline's one step, the rectangle.
         let edited = super::EditedStep {
             profile,
-            step: program.ids[1][0],
+            step: program.ids[0][0],
         };
         let walls = super::step_focus(&index, &doc, edited)
             .expect("every plate face is named")
             .lit;
-        assert_eq!(walls.len(), 1, "the hole sweeps one wall: {walls:?}");
+        assert_eq!(walls.len(), 4, "the rectangle sweeps four walls: {walls:?}");
         let body = super::focus(&index, &doc, &Selection::Node(profile));
         let other = *body
             .iter()
