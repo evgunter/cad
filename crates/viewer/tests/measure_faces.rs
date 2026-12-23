@@ -329,6 +329,9 @@ mod driven {
         click(&mut d, "Assemble");
         click(&mut d, "Place…");
         click(&mut d, "add a mate");
+        // The new row's kinds and senses are above what the pane scrolled to.
+        let at = d.find("add a mate", 0).expect("the button");
+        d.scroll(at, egui::vec2(0.0, 400.0)).expect("scrolled");
         for (kind, rows) in [
             (
                 "plane",
