@@ -393,7 +393,7 @@ impl MassPropsError {
                     E::RowOnPendingFace { .. } => write!(
                         f,
                         "{head}: a chart row on a face that has no surface yet. {}",
-                        crate::pcurves::PLACEHOLDER_RECOURSE
+                        crate::pcurves::PENDING_SURFACE_RECOURSE
                     ),
                 }
             }
@@ -412,7 +412,7 @@ impl MassPropsError {
             Self::PendingFace { face } => write!(
                 f,
                 "face {face} has no surface yet, which a body at rest never carries. {}",
-                crate::pcurves::PLACEHOLDER_RECOURSE
+                crate::pcurves::PENDING_SURFACE_RECOURSE
             ),
             Self::ResolutionFinerThanEps { resolution, eps } => write!(
                 f,
@@ -7223,7 +7223,7 @@ impl fmt::Display for ShellClassifyPayload<'_> {
 /// ends ([`crate::side_reader::side_at_infinity`]): a margin in band is
 /// a reading a narrower box may decide, an enclosure that straddles
 /// zero one that may settle, and every other refusal reads nothing.
-impl crate::side_reader::VolumeRefusal for ShellClassifyError {
+impl crate::ray_walk::AttemptRefusal for ShellClassifyError {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         use geom_core::k_stats::AttemptEnd;
         match self {
@@ -7546,8 +7546,8 @@ fn shell_role_reading<T: geom_brep::ScalarLanes>(
     volume: impl FnOnce() -> Result<ShellRole, ShellClassifyError>,
 ) -> Result<ShellRole, ShellClassifyError> {
     use crate::side_reader::{SideUnread, side_at_infinity};
-    use crate::solid_contain::SolidContainment;
     use crate::solid_contain::SolidFaces;
+    use crate::stands::Strict;
     let record = body.get_shell(shell);
     if record
         .and_then(|s| body.get_solid(s.solid))
@@ -7555,13 +7555,10 @@ fn shell_role_reading<T: geom_brep::ScalarLanes>(
     {
         return Ok(ShellRole::Outer);
     }
-    let volume = || match volume()? {
-        ShellRole::Outer => Ok(SolidContainment::Out),
-        ShellRole::Void => Ok(SolidContainment::In),
-    };
+    let volume = || volume().map(Strict::from);
     match side_at_infinity(body, &SolidFaces::of_shell(body, shell), band, volume) {
-        Ok(Ok(SolidContainment::In)) => Ok(ShellRole::Void),
-        Ok(Ok(_)) => Ok(ShellRole::Outer),
+        Ok(Ok(Strict::In)) => Ok(ShellRole::Void),
+        Ok(Ok(Strict::Out)) => Ok(ShellRole::Outer),
         Ok(Err(SideUnread::InBand(pair))) => Err(ShellClassifyError::RayInBand {
             shell,
             pair: Box::new(pair),
@@ -7695,7 +7692,7 @@ pub(crate) enum RoleWalkRefusal {
 /// - point containment's side at infinity (`solid_contain`'s
 ///   `at_infinity_side`): the selection's faces, measured in closed form
 ///   only (at a dual, at its base through its lane), under its own name
-///   (`bool_point_in_solid_infinity_enclosure`), so its decisions log apart.
+///   (`bool_point_in_solid_infinity_enclosure`), so its refusals read apart.
 ///
 /// What the certificate it hands back claims, beside the role:
 ///

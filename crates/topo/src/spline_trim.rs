@@ -948,7 +948,7 @@ pub(crate) fn ring_decks<T: Decide>(
     let unread =
         |ring: Option<LoopKey>| move |cause| RingPlacementError::SplineTrimUnread { ring, cause };
     let Ok(surface) = body.proven_face(face).surface() else {
-        return Err(unread(None)(SplineTrimGap::Placeholder));
+        return Err(unread(None)(SplineTrimGap::Pending));
     };
     let Some(chart) = surface.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
@@ -988,7 +988,7 @@ pub(crate) enum ChartSideUnread {
     /// or a joint element missing.
     Unlifted,
     /// The chart or a loop's chain is not read ([`TrimChart::of`],
-    /// [`TrimChart::chain_wound`]): the face is pending (`Placeholder`);
+    /// [`TrimChart::chain_wound`]): the face is pending (`Pending`);
     /// the chart is decided closed in a channel it states no period for,
     /// or another (`Periods`); the outer loop lifts to no row, the loops'
     /// windings do not sum to zero, or they wind both channels, through
@@ -1121,7 +1121,7 @@ pub(crate) fn chart_side<T: Decide>(
     let view = body.proven_face(face);
     let surface = view
         .surface()
-        .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Placeholder))?;
+        .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Pending))?;
     let chart = surface.spline_chart().ok_or(ChartSideUnread::NotSpline)?;
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::Chain)?;
     let (mut pieces, mut decks) = (Vec::new(), Vec::new());
