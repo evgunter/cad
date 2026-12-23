@@ -1,7 +1,7 @@
 //! **A validated loop keeps which tangent joints are cusps.** The
 //! `.cusp()` door constructs a tangent joint as `.tangent()` does, so
 //! the kind is decided at validation — once per tangent joint, with the
-//! path door's own `path_junction_side` question — and recorded as
+//! path door's own `profile::Gate::PathJunctionSide` question — and recorded as
 //! `ValidatedLoop::cusp_joints`: canonical, carried through the
 //! reversal remap, the lift and the guided replay, and read by
 //! `blend_arcs`, which must not list an arc a cusp bounds.
