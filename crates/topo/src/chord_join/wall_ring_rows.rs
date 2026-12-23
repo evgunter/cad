@@ -1073,3 +1073,76 @@ fn a_carried_chord_on_an_unwalkable_spline_refuses_unwalked() {
         got.err()
     );
 }
+
+/// **A fitted component's chord is its curve and a span, and reads its
+/// certificate**: a ball on the unit wall, whose section is one marched
+/// loop, and the arc of it a region leaves, open at both ends. A chord
+/// between two sites of either is the component's own carrier over the
+/// sites' parameters, and where it leaves backward that carrier run back
+/// over them negated; the certificate it hands the edge door covers it in
+/// both senses, whichever operand names the pair first, and covers no
+/// piece past the component's span. Red under a chord cut to its own net,
+/// whose carrier no certificate of the component covers.
+#[test]
+fn a_fitted_components_chord_is_its_curve_and_reads_its_certificate() {
+    let wall = CylFrame::canonical(1.0).surface(geom_core::Tol::witness());
+    let sphere = ball(at(0.8, 0.5), 0.3);
+    let region = geom_brep::ExtentBall::fixture(at(0.8, 0.8), 0.35);
+    for (what, region) in [("a loop", None), ("an open arc", Some(region))] {
+        let geom_brep::SectionRead::Built(section) =
+            geom_brep::pair_section(&wall, &sphere, region, None::<geom_core::NoLane>, band())
+                .unwrap()
+        else {
+            panic!("{what}: the value builds cylinder × sphere");
+        };
+        let carried = section
+            .carry(Some(geom_brep::SsiLane::marched()), band())
+            .unwrap();
+        let [c] = carried.components() else {
+            panic!("{what}: one component");
+        };
+        assert_eq!(c.closed(), region.is_none(), "{what}");
+        let (lo, hi) = c.span();
+        let site = |share: f64| lo + share * (hi - lo);
+        let (a, b) = (site(0.3), site(0.6));
+        for (from, to) in [(a, b), (b, a)] {
+            let back = to < from;
+            let sense = if back { -1.0 } else { 1.0 };
+            let (got, _) = closed_form_chord(
+                c.clone(),
+                sphere.clone(),
+                (c.carrier().eval(from), c.carrier().eval(to)),
+                c.carrier().deriv(from) * sense,
+            );
+            let chord = got.unwrap_or_else(|e| panic!("{what}, back {back}: {e:?}"));
+            let spec = &chord.spec;
+            let own = if back {
+                carrier_run_back(c.carrier()).unwrap()
+            } else {
+                c.carrier().clone()
+            };
+            assert!(
+                spec.carrier.same_content(&own),
+                "{what}, back {back}: the component's own carrier"
+            );
+            assert!(chord.arc.is_some(), "{what}: with its spline arc");
+            let Some(geom_brep::Kept::Component(kept)) = &chord.kept else {
+                panic!("{what}: the component's certificate, not {:?}", chord.kept);
+            };
+            let params = (spec.param_start, spec.param_end);
+            for pair in [[&wall, &sphere], [&sphere, &wall]] {
+                assert!(
+                    kept.covers(&spec.carrier, params, pair, band()),
+                    "{what}, back {back}: the chord is covered"
+                );
+            }
+            if region.is_some() {
+                let past = (params.0, params.0 + 1.01 * (hi - lo));
+                assert!(
+                    !kept.covers(&spec.carrier, past, [&wall, &sphere], band()),
+                    "{what}, back {back}: nothing past the component"
+                );
+            }
+        }
+    }
+}

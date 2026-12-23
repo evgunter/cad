@@ -2345,7 +2345,8 @@ pub(crate) struct SectionChord<T: Real> {
     ends: Option<SectionEndReading>,
     /// A carried chord's arc, with its evidence of lying on the face.
     arc: Option<SplineArc<T>>,
-    /// The certificate of the component a carried chord is a piece of.
+    /// The certificate of the component a carried chord is a piece of, or
+    /// of the edge a chord along one copies.
     kept: Option<geom_brep::Kept<T>>,
 }
 
@@ -3507,8 +3508,8 @@ pub(crate) struct SegmentCurve<T: Real> {
     /// carried lane reads.
     arc: Option<SplineArc<T>>,
     /// What is held of the curve: the certificate of the carried
-    /// component it is a piece of, and of a chord the partner operand
-    /// already minted on it ([`Self::keep`]). The edge door reads the
+    /// component it is a piece of or of the edge it copies, and of a chord
+    /// the partner operand already minted on it ([`Self::keep`]). The edge door reads the
     /// locus of one that covers a chord here.
     kept: Vec<geom_brep::Kept<T>>,
     /// Whether the chord rides the carried lane ([`JoinLane::Carried`]):
@@ -5013,6 +5014,14 @@ fn closed_edge_spec<T: Decide>(
     }
 }
 
+/// What `edge` holds of its curve, for a chord that copies it.
+fn edge_proof<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<geom_brep::Kept<T>> {
+    match body.edge(edge)?.curve() {
+        CurveGeom::Certified(curve) => Some(geom_brep::Kept::of_edge(curve)),
+        _ => None,
+    }
+}
+
 /// **The closed carriers [`closed_edge_spec`] copies whole**: a circle
 /// or an ellipse. `boolean::join`'s `site_cell` reads a closed germ
 /// edge's site through this, so a one-site loop is planned only along
@@ -5659,7 +5668,10 @@ impl ChordJoiner {
         let section = match plan.closed {
             Some(edge) => closed_edge_spec(body, edge, face, chord.site)?.map(SectionChord::bare),
             None => match along_edge_spec(body, &lane, plan.locus, face, u1, u2)? {
-                Some(spec) => Some(SectionChord::bare(spec)),
+                Some(spec) => Some(SectionChord {
+                    kept: plan.locus.and_then(|edge| edge_proof(body, edge)),
+                    ..SectionChord::bare(spec)
+                }),
                 None => chord_spec(
                     body,
                     self.band,
