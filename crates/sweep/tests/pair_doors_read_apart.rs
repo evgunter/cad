@@ -360,21 +360,3 @@ fn a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches() {
         split.err()
     );
 }
-#[test]
-#[ignore]
-fn wall_dbg() {
-    let h = ring_lumps((-0.1, 0.4));
-    let x = geom_core::UnitVec3::new(Vec3::unit_x(), "x", geom_core::Band::linear(tol()).unwrap())
-        .unwrap();
-    for (f, _) in h.faces() {
-        let k = topo::readback::face_carrier_kind(&h, f).unwrap();
-        let c = topo::face_cover_toward(&h, f, geom_core::Band::linear(tol()).unwrap(), x).unwrap();
-        println!("{f:?} {k:?} {:?}", c.range_along(Vec3::unit_x()));
-    }
-    for c in [9.97, 9.99, 9.9992, 9.9995, 9.9999] {
-        println!(
-            "{c}: {:?}",
-            topo::split(&h, &plane_at(c, Vec3::unit_x()), tol()).map(|_| ())
-        );
-    }
-}

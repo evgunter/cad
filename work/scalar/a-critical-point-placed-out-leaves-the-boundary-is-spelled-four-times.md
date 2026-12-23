@@ -38,10 +38,10 @@ readers.
 
 By BOXES' `a-face-reaches-a-box-wall-by-its-support`. A placement is read as
 a side of the face once (`cover::on_face`), which `face_nearest` and
-`crest_side` call; the support bound is `face_support_along`'s alone, and
-`face_cover_toward` meets it into the cover (`pole_side` is gone).
-`face_extreme_points` names its candidates by the same `carrier_crest` and
-`carrier_apexes` and places them by `crest_side`.
+`crest_placement` call; the support bound is `face_support_along`'s alone,
+and `face_cover_toward` meets it into the cover (`pole_side` is gone).
+`face_extreme_points` names its candidates by the same `carrier_crests` and
+places them by `crest_placement`.
 
 The two readers beside them do not spell the rule.
 `separating::support_along` is a span of covers handed to it, and places no

@@ -394,14 +394,7 @@ fn support_slab<T: geom_brep::ScalarLanes>(
         center,
         aim,
         radius,
-        ParamWindow::new(
-            T::zero() - below - at,
-            if mutant("low") {
-                above - at - radius * T::from_f64(0.004)
-            } else {
-                above - at
-            },
-        ),
+        ParamWindow::new(T::zero() - below - at, above - at),
     )
 }
 
@@ -585,9 +578,6 @@ pub(crate) fn face_extreme_points<T: geom_brep::ScalarLanes>(
     let Ok(surface) = body.proven_face(face).surface() else {
         return Vec::new();
     };
-    if mutant("noinside") {
-        return Vec::new();
-    }
     carrier_crests(surface, &[x, -x, y, -y, z, -z])
         .unwrap_or_default()
         .into_iter()
@@ -596,10 +586,6 @@ pub(crate) fn face_extreme_points<T: geom_brep::ScalarLanes>(
         .collect()
 }
 
-fn mutant(k: &str) -> bool {
-    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    M.get_or_init(|| std::env::var("WALL_MUT").unwrap_or_default()) == k
-}
 /// A placement read as a side of the face: `Some(true)` on it (in it, on
 /// an edge or at a vertex of it), `Some(false)` definitely out of it,
 /// `None` where it says neither.
@@ -678,14 +664,8 @@ impl<T: Real> Crest<T> {
     /// The crest's reach along `e`, or `floor` where it is on no sheet.
     fn along(&self, e: Vec3<T>, floor: T) -> T {
         let at = (self.point - Point3::origin()).dot(e);
-        self.off_axis.map_or(at, |rho| {
-            (if mutant("zeta") {
-                rho - T::from_f64(0.19)
-            } else {
-                rho
-            })
-            .select_le_zero(floor, at)
-        })
+        self.off_axis
+            .map_or(at, |rho| rho.select_le_zero(floor, at))
     }
 }
 
@@ -815,10 +795,7 @@ pub(crate) fn face_support_along<T: geom_brep::ScalarLanes>(
     // `constraint` splices superseded where it keeps the crest.
     let reach = crests
         .iter()
-        .filter(|c| {
-            !(mutant("nocrest") && c.apex.is_none()) && !(mutant("noapex") && c.apex.is_some())
-        })
-        .filter(|crest| mutant("keep") || !crest_off_face(body, face, crest, band))
+        .filter(|crest| !crest_off_face(body, face, crest, band))
         .map(|crest| crest.along(e, boundary))
         .fold(boundary, T::max);
     geom_core::is_finite_length(reach).then_some(reach)
