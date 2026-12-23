@@ -14180,13 +14180,12 @@ type GroupPair = (u32, u32);
 /// decides** (D1 (ii), (iii); D10): every touch it finds between cells
 /// of two different groups that no record backs is a row of its own
 /// Zero, and a record of that pair citing it. **The census runs again
-/// exactly when the records differ from the ones it just read**, so each
-/// record is confirmed like any other, and one body with one set of
-/// records is read once. `group` is the caller's partition of the body's
-/// solids (a placement's copies, an import's solids); a solid it answers
-/// `None` for is in no group, and no touch of it is recorded. Where everything
-/// is one group nothing is recorded, and the census is an op's
-/// finished-body gate.
+/// exactly where a pass recorded a touch or dropped one**, so each record
+/// is confirmed like any other, and a pass that did neither is the last.
+/// `group` is the caller's partition of the body's solids (a placement's
+/// copies, an import's solids); a solid it answers `None` for is in no
+/// group, and no touch of it is recorded. Where everything is one group
+/// nothing is recorded, and the census is an op's finished-body gate.
 ///
 /// **Two groups that interpenetrate have nothing recorded.** Where the
 /// census finds the pair's material overlapping, or cannot clear it —
@@ -14200,7 +14199,9 @@ type GroupPair = (u32, u32);
 /// `census` is the caller's door to the tier-3′ pass over `body` with
 /// the records it is handed (its at-rest policy, or the certificate
 /// form an import keeps): this door decides nothing of its own, and
-/// what it records is only what that pass found.
+/// what it records is only what that pass found. **It must answer the
+/// same for the same body and records**: the loop ends on a pass that
+/// changed nothing because another would find what it found.
 pub fn record_at_rest<T: Real>(
     body: &Body<T>,
     contacts: &ContactRecords,
@@ -14213,11 +14214,11 @@ pub fn record_at_rest<T: Real>(
     };
     let mut minted: Vec<(GroupPair, crate::OwnRow, crate::Contact)> = Vec::new();
     let mut overlapping: std::collections::BTreeSet<GroupPair> = std::collections::BTreeSet::new();
-    let mut records = contacts.clone();
     let mut pass = 0;
     loop {
         pass += 1;
-        let mut findings = census(&records);
+        let read = minted.len();
+        let mut findings = census(&cite_minted(contacts, &minted));
         overlapping.extend(
             findings
                 .iter()
@@ -14225,6 +14226,7 @@ pub fn record_at_rest<T: Real>(
                 .filter_map(|(x, y)| groups(x, y)),
         );
         minted.retain(|(pair, ..)| !overlapping.contains(pair));
+        let held = minted.len();
         if pass <= MINTING_PASSES {
             findings.retain(|finding| {
                 let touch = recordable(body, finding, &groups)
@@ -14234,17 +14236,16 @@ pub fn record_at_rest<T: Real>(
                 kept
             });
         }
-        // The passes end: past the last that mints, each one that changes
-        // the records drops one.
-        let next = cite_minted(contacts, &minted);
-        if next == records {
+        // The passes end: past the last that mints, each one that another
+        // follows dropped a touch.
+        let (dropped, recorded) = (held < read, held < minted.len());
+        if !dropped && !recorded {
             return RecordedAtRest {
                 records: cite_minted(&ContactRecords::default(), &minted),
                 rows: minted.into_iter().map(|(_, row, _)| row).collect(),
                 findings,
             };
         }
-        records = next;
     }
 }
 

@@ -14,7 +14,7 @@ use crate::common;
 
 use geom_core::Tol;
 use std::collections::BTreeMap;
-use topo::{Body, ContactRecords, SolidKey, ValidationError};
+use topo::{Backing, Body, Cited, Cites, Contact, ContactRecords, SolidKey, ValidationError};
 
 fn census(body: &Body<f64>) -> impl FnMut(&ContactRecords) -> Vec<ValidationError> + '_ {
     |records| {
@@ -185,8 +185,8 @@ fn stacked_blocks_certify_with_their_touches_recorded() {
     assert!(!recorded.records.is_empty());
 }
 
-/// **The census runs again exactly when its records differ from the ones
-/// it just read.** Three stacked blocks touch in two pairs, and the
+/// **The census runs again exactly where a pass recorded a touch or
+/// dropped one.** Three stacked blocks touch in two pairs, and the
 /// census is scripted, a pass at a time, from the touches it finds there,
 /// since what a record exposes on a later pass is the script's subject.
 ///
@@ -194,9 +194,9 @@ fn stacked_blocks_certify_with_their_touches_recorded() {
 ///   record, so the census reads the bare body again.
 /// - *One pass that drops a record and mints another* leaves as many
 ///   records, of another touch, so the census reads those too. Red where
-///   the records are compared by their number.
+///   the pass is judged by the number of its records.
 #[test]
-fn the_census_runs_again_exactly_when_its_records_differ() {
+fn the_census_runs_again_exactly_where_a_pass_records_or_drops() {
     let mut body = two_blocks(
         ((0.0, 1.0), (0.0, 1.0), (0.0, 1.0)),
         ((0.0, 1.0), (0.0, 1.0), (1.0, 2.0)),
@@ -273,6 +273,70 @@ fn the_census_runs_again_exactly_when_its_records_differ() {
         [topo::census_contact_row(&touch(b, c)).expect("a touch is a row")]
     );
     assert_eq!(recorded.findings, [overlap]);
+}
+
+/// The loop over two stacked blocks whose census finds one touch on
+/// every pass, whatever it reads: what it returns, the touch, and how
+/// many passes ran. The caller's records name the touch, citing `cites`.
+fn a_touch_found_on_every_pass(
+    cites: Option<Cites>,
+) -> (topo::RecordedAtRest, ValidationError, usize) {
+    let body = two_blocks(
+        ((0.0, 1.0), (0.0, 1.0), (0.0, 1.0)),
+        ((0.0, 1.0), (0.0, 1.0), (1.0, 2.0)),
+    );
+    let groups = by_solid(&body);
+    let touch = census(&body)(&ContactRecords::default())
+        .into_iter()
+        .find(|f| topo::census_contact_row(f).is_some())
+        .expect("the blocks touch");
+    let [x, y] = topo::census_contact_row(&touch).unwrap().cells;
+    let contact = Contact::new(&body, x, y).unwrap();
+    let contacts: ContactRecords = cites
+        .into_iter()
+        .map(|cites| Cited::new(contact, cites))
+        .collect();
+    let mut passes = 0;
+    let recorded = topo::record_at_rest(
+        &body,
+        &contacts,
+        |_| {
+            passes += 1;
+            vec![touch.clone()]
+        },
+        &|s| groups.get(&s).copied(),
+    );
+    (recorded, touch, passes)
+}
+
+/// **A touch found again beside its record is never dropped**, and the
+/// loop ends: three passes record it, the fourth may not, and reports it.
+/// Red where a pass is judged by the cells its records name, or where
+/// more passes or fewer may record.
+#[test]
+fn a_touch_found_again_beside_its_record_is_never_dropped() {
+    let carried = Cites::one(Backing::Carried {
+        input: 0,
+        record: 0,
+    });
+    for cites in [None, Some(carried)] {
+        let (recorded, touch, passes) = a_touch_found_on_every_pass(cites);
+        assert_eq!(passes, 4, "three passes record it, the last reports it");
+        assert_eq!(recorded.findings, [touch]);
+        assert_eq!(recorded.rows.len(), 3);
+    }
+}
+
+/// **A caller's record may cite a row numbered as the loop numbers its
+/// own**: the citation the loop mints for that touch is then one the
+/// record already holds, so the records read alike though a touch was
+/// recorded. Red where the loop ends on equal records, which leaves the
+/// touch in no finding and confirmed by no pass.
+#[test]
+fn a_touch_the_callers_decided_record_names_is_not_dropped() {
+    let (recorded, touch, passes) = a_touch_found_on_every_pass(Some(Cites::decided(0)));
+    assert_eq!(passes, 4);
+    assert_eq!(recorded.findings, [touch]);
 }
 
 /// **Interpenetration is not a coincidence**: a post pushed up into the
