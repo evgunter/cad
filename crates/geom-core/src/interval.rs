@@ -326,6 +326,12 @@ impl Interval {
         };
         Self(DInterval::from_bounds(Bounds::lo(x), Bounds::hi(x)).with_dec_capped(cap))
     }
+
+    /// `[lo, hi]` decorated `Def`: the conversion from
+    /// [`Ends`](crate::Ends), which promises that much.
+    pub(crate) fn at_most_defined(lo: f64, hi: f64) -> Self {
+        Self(DInterval::from_bounds(lo, hi).with_dec_capped(Decoration::Def))
+    }
 }
 
 // The directed scalar helpers certification arithmetic reads its `f64`
@@ -1268,6 +1274,12 @@ impl Interval {
 }
 
 impl Bounds for Interval {
+    fn ends(self) -> Option<crate::Ends> {
+        self.is_certified()
+            .then(|| crate::Ends::of(self.0.lo(), self.0.hi()))
+            .flatten()
+    }
+
     fn lo(self) -> f64 {
         self.0.lo()
     }

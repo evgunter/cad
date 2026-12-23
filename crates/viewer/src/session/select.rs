@@ -510,6 +510,16 @@ impl Selection {
         }
     }
 
+    /// Whether `doc` holds everything the selection names: its nodes
+    /// ([`Self::nodes`]), or its variable. Not whether a picked entity
+    /// still resolves on them, which a run says.
+    pub fn held_by(&self, doc: &pncad::document::Doc<pncad::document::ProfileProgram>) -> bool {
+        match self {
+            Self::Variable(var) => doc.var(*var).is_some(),
+            _ => self.nodes().into_iter().all(|id| doc.node(id).is_some()),
+        }
+    }
+
     /// The selected entity's stable name, when the selection is a
     /// picked entity — the one question the resolution check asks that
     /// does not care which kind was picked.
@@ -528,7 +538,8 @@ impl Selection {
 /// (`docs/SELECT-DESIGN.md` §4), as a value.
 ///
 /// **A vanished reference is a STATE, not an event.** Nothing clears
-/// the selection when the thing it names stops existing: the name
+/// the selection when the thing it names stops existing (an undo goes
+/// back to what its press replaced, `OpOutcome::selects`): the name
 /// stays, this verdict changes, and the chrome renders the unresolved
 /// state distinctly while the affordances that need a live entity
 /// switch off. That is the whole of GQ7's recorded constraint (tools

@@ -476,6 +476,25 @@ pub fn line<T: Real>(p0: Point3<T>, p1: Point3<T>) -> EdgeCurveSpec<T> {
     EdgeCurveSpec::line_between(p0, p1)
 }
 
+/// **The segment between two exact points**, enclosed: the line over
+/// their chord, and its span `(0, length)`.
+#[cfg(test)]
+pub(crate) fn exact_segment(
+    a: [f64; 3],
+    z: [f64; 3],
+) -> (
+    Curve3<geom_core::Interval>,
+    (geom_core::Interval, geom_core::Interval),
+) {
+    let p =
+        |q: [f64; 3]| Point3::new(q[0], q[1], q[2]).map(|x| geom_core::Interval::from_bounds(x, x));
+    let (line, length) = geom::Line::chord(p(a), p(z));
+    (
+        Curve3::Line(line),
+        (geom_core::Interval::from_bounds(0.0, 0.0), length),
+    )
+}
+
 /// A Newell-certified plane from an outward-CCW-ordered corner list,
 /// charted along its first edge.
 pub fn plane<T: geom_core::Decide>(corners: &[Point3<T>], tol: Tol) -> Surface<T> {
