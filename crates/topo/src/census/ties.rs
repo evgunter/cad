@@ -326,7 +326,13 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
             out.ties.meetings.push(meeting);
         }
     }
-    out.ties.across = crate::tied_vertex::ties_across(body, &out.ties.vertices, band);
+    // Two vertices of one solid are one shared vertex to the question where a
+    // record ties them, or where they stand on one point key.
+    let mut one = out.ties.vertices.clone();
+    one.extend(on_one_key(body).into_iter().filter(|&[a, b]| {
+        !(out.ties.vertices.iter()).any(|&tied| tied == [a, b] || tied == [b, a])
+    }));
+    out.ties.across = crate::tied_vertex::ties_across(body, &one, band);
     // The sides at every tied point are read, held or not: where a
     // record is held, it refuses `Held` above and the reading takes none
     // of the records, so the point keys are still read.
@@ -334,6 +340,33 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     out.sides.extend(slit_sides);
     out.sides.extend(meeting_sides);
     out
+}
+
+/// **Every two vertices of one solid that stand on one point key**, in key
+/// order.
+fn on_one_key<T: geom_core::Real>(body: &Body<T>) -> Vec<[VertexKey; 2]> {
+    let mut at: slotmap::SecondaryMap<crate::PointKey, Vec<VertexKey>> =
+        slotmap::SecondaryMap::new();
+    for (v, vertex) in body.vertices.iter() {
+        if let Some(on) = at.get_mut(vertex.point) {
+            on.push(v);
+        } else {
+            at.insert(vertex.point, vec![v]);
+        }
+    }
+    let solid = |v| super::census_cell_solid(body, crate::Cell::Vertex(v));
+    let mut pairs = Vec::new();
+    for on in at.values() {
+        for (i, &a) in on.iter().enumerate() {
+            for &b in &on[i + 1..] {
+                if solid(a).is_some() && solid(a) == solid(b) {
+                    pairs.push([a.min(b), a.max(b)]);
+                }
+            }
+        }
+    }
+    pairs.sort_unstable();
+    pairs
 }
 
 /// **The meeting of two edges a record ties at a point**, as the census's
