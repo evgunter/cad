@@ -1776,14 +1776,13 @@ failure-output = "immediate-final"
 # (work/embed/a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts.md),
 # and is filtered below.
 #    9.3 s  sweep::all the_football_revolves::a_sheet_past_half_a_turn_from_its_cap_is_refused_at_the_cusp
-#   27 s    sweep::all the_football_revolves::a_needles_cap_moved_into_its_sheet_is_never_embedded
 #    9 s    sweep::all the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded
 #    5 s    sweep::all the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded
 #    3 to 8 s  sweep::all the_football_revolves::a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn
 #    1.9 s  sweep::all the_football_revolves::a_horns_cusp_revolved_part_way_is_its_lune (red)
 default-filter = """
 not (
-  (binary_id(sweep::all) & (test(=the_football_revolves::a_sheet_past_half_a_turn_from_its_cap_is_refused_at_the_cusp) | test(=the_football_revolves::a_needles_cap_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded) | test(=the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn))) |
+  (binary_id(sweep::all) & (test(=the_football_revolves::a_sheet_past_half_a_turn_from_its_cap_is_refused_at_the_cusp) | test(=the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded) | test(=the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn))) |
   (binary_id(sweep::all) & test(=pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one)) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |
