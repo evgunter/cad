@@ -2879,3 +2879,7 @@ mod tests {
         assert_eq!(at((1.0 - 0.5 * e, 2.0)), [(1, 0.0), (1, 1.0)]);
     }
 }
+#[cfg(test)]
+mod review_knot_span;
+#[cfg(test)]
+mod review_old;
