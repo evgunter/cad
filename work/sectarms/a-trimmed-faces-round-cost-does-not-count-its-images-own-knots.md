@@ -166,8 +166,7 @@ hold their volumes at ε 1e-12.
 A dense image had also bought its face's area free, inside the first
 reading. With that gone a thin plate off a lofted wall spent the constant
 on its area and lost its sign, so a thin region's area is read off its
-density, band by band (`AreaRule::by_density`), and no level of an area
-costs past `AREA_LEVEL_WORK`; the row is
+density, band by band (`AreaRule::by_density`); the row is
 `a_thin_plate_off_a_lofted_wall_settles_its_questions`.
 
 Left open, each its own row:

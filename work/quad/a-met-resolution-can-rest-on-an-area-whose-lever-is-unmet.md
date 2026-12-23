@@ -17,7 +17,7 @@ two of the true area only where the lever is met, `hi ≤ 3·lo`
 
 Nothing downstream asks that. A climb that ends short of the lever holds
 its area as it stands (`climb_area`: no level is worth taking, or the
-next one is past `AREA_LEVEL_WORK`), and `whole_width_len`
+work ran out), and `whole_width_len`
 (`crates/topo/src/props.rs`) sums those areas and takes the middle. An
 enclosure such as `[−1, 10]·A` has its middle at 4.5 times the true area,
 so `Stop::Met` can be answered at 4.5 times the length asked for.

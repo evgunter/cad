@@ -292,13 +292,6 @@ const CHORD_AREA_CELLS: usize = 64;
 /// reading they stand in for.
 const DENSITY_BANDS: usize = 64;
 
-/// The most one level of a face's area may be estimated to cost for the
-/// climb to take it ([`climb_area`]): a quarter of what a question
-/// refines on. Each level doubles the last, so a face's climb comes to
-/// half of it at most. The area serves the flux's meter, so where a level
-/// costs more than this the work goes to the flux.
-const AREA_LEVEL_WORK: usize = super::run::KERNEL_QUESTION_WORK / 4;
-
 /// **The share's area is enough**: `area`, the face's enclosure read at
 /// each chord's share of the `u` cells ([`chord_u_pieces`] at scale 1),
 /// is the answer the whole count's would be used for. The area is read
@@ -3051,6 +3044,62 @@ struct AreaRule<'a> {
     weight: usize,
 }
 
+/// **What of a polygon lies in one band** ([`AreaRule::by_density`]), in
+/// the frame of the band: `x` across it, `y` along it.
+struct BandPart {
+    /// `−∮ (y − y₀) dx` over the chords' parts in the band: the signed
+    /// area of the polygon there, since the band's own edges have no `dx`.
+    signed: Interval,
+    /// `Σ` lune area of the cells that reach the band, each whole.
+    lunes: f64,
+    /// The box of those cells, `(x, y)`. `None` where none does.
+    reach: Option<(Interval, Interval)>,
+}
+
+impl BandPart {
+    /// The part of `cells` in the band `lo ≤ x ≤ hi`, `x` the chart's `v`
+    /// where `along_v`; `None` where a cell's box is refused.
+    fn of(cells: &[TrimCell], along_v: bool, [lo, hi]: [f64; 2], y0: f64) -> Option<Self> {
+        let flip = |p: (f64, f64)| if along_v { (p.1, p.0) } else { p };
+        let mut part = Self {
+            signed: pt(0.0),
+            lunes: 0.0,
+            reach: None,
+        };
+        for c in cells {
+            let (a, b) = (flip(c.a), flip(c.b));
+            let slack = pt(c.slack).mag();
+            let chord = (
+                Interval::from_bounds(a.0.min(b.0), a.0.max(b.0)),
+                Interval::from_bounds(a.1.min(b.1), a.1.max(b.1)),
+            );
+            let (x, y) = c.hull.map_or(chord, |(u, v)| {
+                let (x, y) = if along_v { (v, u) } else { (u, v) };
+                (Interval::hull(x, chord.0), Interval::hull(y, chord.1))
+            });
+            let (x, y) = (widen(x, slack), widen(y, slack));
+            if !x.is_certified() || !y.is_certified() {
+                return None;
+            }
+            if x.hi() < lo || hi < x.lo() {
+                continue;
+            }
+            part.reach = Some(part.reach.map_or((x, y), |(rx, ry)| {
+                (Interval::hull(rx, x), Interval::hull(ry, y))
+            }));
+            part.lunes += c.lune_pad;
+            let (p, q) = (a.0.clamp(lo, hi), b.0.clamp(lo, hi));
+            if p == q {
+                continue;
+            }
+            let at =
+                |x: f64| pt(a.1) + (pt(b.1) - pt(a.1)) * ((pt(x) - pt(a.0)) / (pt(b.0) - pt(a.0)));
+            part.signed = part.signed + (pt(p) - pt(q)) * ((at(p) + at(q)) * pt(0.5) - pt(y0));
+        }
+        Some(part)
+    }
+}
+
 /// One reading of a face's area on one polygon ([`AreaRule::read`]).
 struct AreaReading {
     area: Interval,
@@ -3127,7 +3176,6 @@ impl AreaRule<'_> {
         let covers = |b: Interval, d: (f64, f64)| (b.hi() - b.lo()) / (d.1 - d.0);
         let along_v = covers(self.trim_box.1, domains[1]) > covers(self.trim_box.0, domains[0]);
         // `x` runs across the bands and `y` along them.
-        let flip = |p: (f64, f64)| if along_v { (p.1, p.0) } else { p };
         let (across, along, (dx, dy), gap) = if along_v {
             (
                 self.trim_box.1,
@@ -3165,40 +3213,11 @@ impl AreaRule<'_> {
         let turns = (poly.winding < 0.0) != along_v;
         let (mut area, mut halved) = (pt(0.0), 0.0f64);
         for band in cuts.windows(2) {
-            let mut signed = pt(0.0);
-            let mut lunes = 0.0f64;
-            let mut reach: Option<(Interval, Interval)> = None;
-            for c in &poly.cells {
-                let (a, b) = (flip(c.a), flip(c.b));
-                let slack = pt(c.slack).mag();
-                let chord = (
-                    Interval::from_bounds(a.0.min(b.0), a.0.max(b.0)),
-                    Interval::from_bounds(a.1.min(b.1), a.1.max(b.1)),
-                );
-                let (x, y) = c.hull.map_or(chord, |(u, v)| {
-                    let (x, y) = if along_v { (v, u) } else { (u, v) };
-                    (Interval::hull(x, chord.0), Interval::hull(y, chord.1))
-                });
-                let (x, y) = (widen(x, slack), widen(y, slack));
-                if !x.is_certified() || !y.is_certified() {
-                    return None;
-                }
-                if x.hi() < band[0] || band[1] < x.lo() {
-                    continue;
-                }
-                reach = Some(reach.map_or((x, y), |(rx, ry)| {
-                    (Interval::hull(rx, x), Interval::hull(ry, y))
-                }));
-                lunes += c.lune_pad;
-                let (p, q) = (a.0.clamp(band[0], band[1]), b.0.clamp(band[0], band[1]));
-                if p == q {
-                    continue;
-                }
-                let at = |x: f64| {
-                    pt(a.1) + (pt(b.1) - pt(a.1)) * ((pt(x) - pt(a.0)) / (pt(b.0) - pt(a.0)))
-                };
-                signed = signed + (pt(p) - pt(q)) * ((at(p) + at(q)) * pt(0.5) - pt(dy.0));
-            }
+            let BandPart {
+                signed,
+                lunes,
+                reach,
+            } = BandPart::of(&poly.cells, along_v, [band[0], band[1]], dy.0)?;
             // No boundary in the band's columns, so no region either.
             let Some((x, y)) = reach else { continue };
             let x = Interval::from_bounds(x.lo().max(band[0]), x.hi().min(band[1]));
@@ -3370,10 +3389,9 @@ fn level_pieces(level: usize) -> Option<usize> {
 ///   so a close case can decline a level that would have met the lever.
 ///   That costs width and never soundness: the caller is answered the
 ///   reading as it stands, which carries its own width;
-/// - the next level's piece count is one, and its estimate, twice this
-///   one's reads and four times its polygon's build, is within
-///   [`AREA_LEVEL_WORK`], which is the face's alone, whatever faces a
-///   question read before it, and within the call's budget;
+/// - the next level's piece count is one, and the call's budget admits
+///   that level's estimate, twice this one's reads and four times its
+///   polygon's build;
 /// - that level's polygon is one: where its image refuses the finer cut,
 ///   the area already read stands and is settled.
 ///
@@ -3429,10 +3447,7 @@ fn climb_area(
             &owned
         };
         let AreaReading { area, finer, spent } = rule.read(run, poly, band);
-        let next = spent
-            .saturating_mul(2)
-            .saturating_add(polygon_build_work(&poly.cells).saturating_mul(4));
-        let finer = level_pieces(level + 1).filter(|_| finer && next <= AREA_LEVEL_WORK);
+        let finer = level_pieces(level + 1).filter(|_| finer);
         let face = HeldArea {
             area,
             perimeter: poly.perimeter,
@@ -3443,6 +3458,9 @@ fn climb_area(
             run.hold(face, 0);
             return Ok(face);
         };
+        let next = spent
+            .saturating_mul(2)
+            .saturating_add(polygon_build_work(&poly.cells).saturating_mul(4));
         if !run.admits(next) {
             run.hold(face, next);
             return Ok(face);
@@ -5729,6 +5747,101 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// **A band's part is the region's, whatever the images do at its
+    /// edges** ([`BandPart::of`]). Closed loops of three random cubic
+    /// images, most folding back across a band edge and many crossing one
+    /// another, cut in 1, 2 or 16 pieces, in eight bands each way. Brute
+    /// force reads each band off the images themselves, column by column:
+    /// the signed heights at which 1500 short segments an image cross 400
+    /// lines. The band's chords match it within the lunes charged there,
+    /// and every image point in the band is in its box.
+    ///
+    /// Red against charging a lune only to the band its chord starts in,
+    /// and against reading a band's box off its chords alone.
+    #[test]
+    fn a_bands_part_matches_brute_force_under_folded_images() {
+        const SEGMENTS: usize = 1500;
+        const LINES: usize = 400;
+        #[allow(clippy::cast_precision_loss)]
+        let part_of = |k: usize, n: usize| k as f64 / n as f64;
+        let mut rng = test_utils::fuzz::start("trim_density_band");
+        let mut folds = 0usize;
+        for case in 0..test_utils::fuzz::scaled(12) {
+            let points: Vec<(f64, f64)> = (0..9)
+                .map(|_| (rng.range(0.02, 0.98), rng.range(0.02, 0.98)))
+                .collect();
+            let images: Vec<[(f64, f64); 4]> = (0..3)
+                .map(|i| {
+                    let k = 3 * i;
+                    [points[k], points[k + 1], points[k + 2], points[(k + 3) % 9]]
+                })
+                .collect();
+            let chords: Vec<TrimChord> = images.iter().map(|c| general(c, 0.0)).collect();
+            let cells = trim_cells(&chords, [1, 2, 16][case % 3]).unwrap();
+            for along_v in [false, true] {
+                let flip = |p: (f64, f64)| if along_v { (p.1, p.0) } else { p };
+                let curves: Vec<Vec<(f64, f64)>> = images
+                    .iter()
+                    .map(|c| {
+                        (0..=SEGMENTS)
+                            .map(|k| {
+                                let t = part_of(k, SEGMENTS);
+                                let b = [
+                                    (1.0 - t).powi(3),
+                                    3.0 * t * (1.0 - t).powi(2),
+                                    3.0 * t * t * (1.0 - t),
+                                    t.powi(3),
+                                ];
+                                let sum = |f: &dyn Fn((f64, f64)) -> f64| {
+                                    b.iter().zip(c).map(|(b, p)| b * f(*p)).sum::<f64>()
+                                };
+                                flip((sum(&|p| p.0), sum(&|p| p.1)))
+                            })
+                            .collect()
+                    })
+                    .collect();
+                for k in 0..8 {
+                    let (lo, hi) = (part_of(k, 8), part_of(k + 1, 8));
+                    for curve in &curves {
+                        let met = |w: &[(f64, f64)]| (w[0].0 < hi) != (w[1].0 < hi);
+                        folds += usize::from(curve.windows(2).filter(|w| met(w)).count() > 1);
+                    }
+                    let part = BandPart::of(&cells, along_v, [lo, hi], 0.0).unwrap();
+                    let mut brute = 0.0;
+                    for line in 0..LINES {
+                        let x = lo + (hi - lo) * (part_of(line, LINES) + 0.5 / part_of(LINES, 1));
+                        for w in curves.iter().flat_map(|c| c.windows(2)) {
+                            let ((x0, y0), (x1, y1)) = (w[0], w[1]);
+                            if (x0 <= x) != (x1 <= x) {
+                                let y = y0 + (y1 - y0) * (x - x0) / (x1 - x0);
+                                let across = (hi - lo) / part_of(LINES, 1);
+                                brute += if x1 > x0 { -y * across } else { y * across };
+                            }
+                        }
+                    }
+                    let label = format!(
+                        "case {case}, along v {along_v}, band {k}, {}",
+                        test_utils::fuzz::replay()
+                    );
+                    let off = (mid(part.signed) - brute).abs();
+                    assert!(
+                        off <= part.lunes + 1e-4,
+                        "{label}: {off:e} off brute force, lunes {:e}",
+                        part.lunes
+                    );
+                    for (x, y) in curves.iter().flatten().filter(|p| lo <= p.0 && p.0 <= hi) {
+                        let (bx, by) = part.reach.expect("an image point in the band");
+                        assert!(
+                            bx.lo() <= *x && *x <= bx.hi() && by.lo() <= *y && *y <= by.hi(),
+                            "{label}: ({x}, {y}) outside {bx:?} × {by:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(folds >= 20, "{folds} images fold back across a band edge");
     }
 
     /// The Bézier arc through `points` stored on `interior` more knots,
