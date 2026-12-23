@@ -3324,6 +3324,17 @@ pub struct NurbsLane<T: geom_core::Certifies> {
 /// ([`crate::ChartArmCells::arm`]).
 pub type ArmReader<T> = fn(&geom::NurbsSurface<T>) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
 
+/// `x`'s certified bracket's two ends, NaN at both where it has none.
+pub(crate) fn certified_ends<T: geom_core::CertifiedEnclosure>(x: T) -> (f64, f64) {
+    x.certified_bracket().unwrap_or((f64::NAN, f64::NAN))
+}
+
+/// The interval between a certified bracket's ends ([`certified_ends`]),
+/// poison where it has none.
+pub(crate) fn certified_hull((lo, hi): (f64, f64)) -> geom_core::Interval {
+    geom_core::Interval::from_bounds(lo, hi)
+}
+
 /// What an [`ArmReader`] reads a chart into: its cells, and the read of a
 /// number at `T` as its certified bracket's two ends, poison where it has
 /// none.
@@ -3379,13 +3390,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
         Ok((
             crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::certified_points(chart))?,
-            Self::ends,
+            certified_ends::<T>,
         ))
-    }
-
-    /// `x`'s certified bracket, poison at both ends where it has none.
-    fn ends(x: T) -> (f64, f64) {
-        x.certified_bracket().unwrap_or((f64::NAN, f64::NAN))
     }
 
     /// [`crate::offset_meters::chart_arm`] at `T`: the point and the reach
@@ -3403,8 +3409,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         use geom_core::scalar_map::Reads;
         crate::offset_meters::chart_arm(
             &chart.certified_points(),
-            [p.x, p.y, p.z].map(Self::ends),
-            Self::ends(reach),
+            [p.x, p.y, p.z].map(|x| certified_hull(certified_ends(x))),
+            certified_ends(reach),
         )
     }
 
@@ -3418,16 +3424,14 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         windows: &[crate::pcurve_cache::ChartWindow<T>],
         resolution: crate::offset_meters::CellResolution,
     ) -> Option<f64> {
-        let below = |x: T| x.certified_bracket().map_or(f64::NAN, |(lo, _)| lo);
-        let above = |x: T| x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi);
         let hulls: Vec<_> = windows
             .iter()
             .map(|w| {
                 [
-                    below(w.u_min),
-                    above(w.u_max),
-                    below(w.v_min),
-                    above(w.v_max),
+                    certified_ends(w.u_min).0,
+                    certified_ends(w.u_max).1,
+                    certified_ends(w.v_min).0,
+                    certified_ends(w.v_max).1,
                 ]
             })
             .collect();
@@ -3678,8 +3682,10 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
     ///
     /// [`crate::ChartArmRefusal`] where no bound is read: a chart the
     /// patch bound refuses, a C⁰ crease within `reach`, an unbounded
-    /// curvature at `p` (a pole), or data wider than a point at `T`
-    /// (`Poisoned`).
+    /// curvature at `p` (a pole), or a point or reach that is no number at
+    /// `T` (`Poisoned`). One known to a bracket is read outward. A chart
+    /// whose own numbers are wider than a point is a set of charts: they
+    /// read as poison, and no arm is read of it.
     pub fn chart_arm(
         self,
         chart: &geom::NurbsSurface<T>,

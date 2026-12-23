@@ -6257,7 +6257,7 @@ impl BooleanError {
                     geom_brep::ChartArmRefusal::Unbounded =>
                         "the face's bend at the corner has no bound",
                     geom_brep::ChartArmRefusal::Poisoned =>
-                        "the corner's position is not one point",
+                        "the corner's position or its reach is not a number",
                 },
             ),
             Self::CurvedSectorSideUnsupported { verdict } => write!(

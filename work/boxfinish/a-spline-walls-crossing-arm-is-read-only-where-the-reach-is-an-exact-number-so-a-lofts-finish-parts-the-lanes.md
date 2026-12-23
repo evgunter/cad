@@ -33,16 +33,18 @@ through `certified_chart_arm_cells`' `point` (`geom-brep/src/certify.rs`): the n
 one number, NaN otherwise. A reach one rounding wide is therefore poison, and no arm is read.
 
 **Built.** `ChartArmCells::arm_outward` reads a point and a reach from their brackets: the point's
-box at its middle, its half-diagonal added to the slack, and the reach at its lower end. The arm is
-the largest radius within the reach that the curvature bound allows, so it only grows with the
-reach, and the lower end bounds every member's. The edge's reader (`chart_arm_over`) and the lane's
+box at its middle, its half-diagonal added to the slack, and the reach walked to its upper end, the
+radius read there cut at its lower one. The arm is the largest radius within the reach that the
+curvature bound allows, so it only grows with the reach, and the lower end bounds every member's.
+The edge's reader (`chart_arm_over`) and the lane's
 arm at a point (`NurbsLane::chart_arm`: a seam's lower arm, a pierce's lever, a bound's side) both go
 through it. One number's bracket is that number, so `f64` reads what it read.
 
-- **A crease or an unbounded cell past the reach's lower end.** The box answers where a member with a
-  longer reach refuses. The answer is still a bound, and the lanes part there only where the
-  witness itself is left undecided, which certifies nothing whatever the box says. The other way, the
-  box refuses a crease its slack reaches and the witness does not: an escalation, which bisects.
+- **A crease between the reach's two ends refuses**, as it does for a member that long: a box is
+  answered only where every member is. PR 9839's review found the lanes parting where the box answered
+  such a crease and the witness, its reach past it, did not. The other way round stays as main has it:
+  where the witness's reach ends short of the crease and the box's takes it in, the witness logs the
+  crossing and the box the touch, with no escalation, and the leaf does not certify.
 - **It also closes** ENCL's
   `an-interval-pierce-of-a-spline-face-reads-its-arm-over-a-reach-that-is-no-point`, whose text had the
   direction the other way (the reach's upper end): a flat chart's arm is its reach, so the upper end

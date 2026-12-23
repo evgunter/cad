@@ -339,8 +339,8 @@ struct ValueReading {
 /// ([`ValueReading`]: classes, germs, ring) is the `f64` build's, bit
 /// for bit, and a refusal is the same refusal with the same payload. The
 /// `Interval` build answers as the `f64` one: the sectors' reach is an
-/// enclosure wider than a point there, and the arm is read within its
-/// lower end. A `Dual<Interval>` build is compared with the `Interval`
+/// enclosure wider than a point there, and the arm is read outward from
+/// it. A `Dual<Interval>` build is compared with the `Interval`
 /// build. The dual bodies carry the tangent `1e3·(0.37 − x)·(0.9 +
 /// x)` on every stored number `x`, so a reading that took a number with
 /// its tangent folded in moves by hundreds. Red where a dual refuses
