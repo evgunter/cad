@@ -1505,7 +1505,7 @@ const BEND_SHARE: f64 = 0.25;
 fn bend_in_the_way(pair: &Pair<'_>, w: &FaceRead<'_>, band: Band) -> Option<Side> {
     let along = &pair.piece.hull.as_ref()?.along;
     let parting = pair.parting?;
-    let n = parting.along * (1.0 / parting.along.norm());
+    let n = parting.along.normalize();
     let [us, vs] = [pair.cell.u, pair.cell.v].map(sampled);
     let on = |u: f64, v: f64| w.surface.point_eval(u, v).map(place_mid);
     // The cell's two ends and its middle on the other axis.
