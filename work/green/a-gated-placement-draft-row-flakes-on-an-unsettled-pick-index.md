@@ -20,3 +20,10 @@ cost: E
 **Owed:** find what "settled" waits on in `gated()` / `offered_behind_a_held_run`, and make the row wait for the pick index too, or say why it need not. Do not retry past it.
 
 (OFFER orchestrator)
+
+**2026-12-23, from UX (PR 9782's lane).** A third row with the same panic,
+once at `CAD_TOLERANCE_EPS=1e-6` with the whole suite running, then 6 of 6
+alone: `undo_and_redo_while_a_placement_change_lands_draw_the_document`. PR
+9783's review traced the panic: the helper drew before the index worker had
+answered, 278 of 2235 runs with 16 at once. That PR's commit f686608659 makes
+the helper wait, for every row that uses it.
