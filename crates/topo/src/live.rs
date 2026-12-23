@@ -2434,6 +2434,12 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
     /// item or on a file module) left out. A raw read anywhere else is a
     /// sixth hand-written ladder; a listed reader that no longer reads
     /// raw is a stale entry.
+    ///
+    /// What counts as a raw read is `get_curve_geom(` and every use of the
+    /// `curves` field itself, broken across lines or not, so the arena
+    /// handed on whole is seen as an entry looked up is. The doors that
+    /// insert, remove, copy or walk every entry are therefore listed too:
+    /// what they read is the arena, and no edge's view offers it.
     #[test]
     fn production_reads_an_edges_curve_only_through_the_view() {
         use crate::policy_lane::origin_census::production;
@@ -2454,7 +2460,8 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
             ("topo/src/euler_kill.rs", "kev_merge_moves"),
             ("mesh/src/boundary.rs", "edge_curve"),
         ];
-        const NEEDLES: [&str; 3] = ["get_curve_geom(", ".curves.get(", ".curves["];
+        const DOOR: &str = "get_curve_geom(";
+        const FIELD: &str = ".curves";
         let crates = src_root().join("../..");
         let read = |f: &std::path::Path| std::fs::read_to_string(f).expect("a readable source");
         let mut seen = std::collections::BTreeSet::new();
@@ -2504,9 +2511,16 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
                     .unwrap_or(file)
                     .display()
                     .to_string();
-                for needle in NEEDLES {
+                for needle in [DOOR, FIELD] {
                     for (at, _) in code.match_indices(needle) {
                         if code[..at].trim_end().ends_with("fn") {
+                            continue;
+                        }
+                        // A longer name, or the `curves()` accessor.
+                        if needle == FIELD
+                            && code[at + needle.len()..]
+                                .starts_with(|c: char| c == '(' || c == '_' || c.is_alphanumeric())
+                        {
                             continue;
                         }
                         let within = fns

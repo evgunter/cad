@@ -2,7 +2,8 @@
 id: no-test-can-reach-a-pane-function
 kind: issue
 title: what a pane METHOD decides is still unassertable — the document it reads is the case that cost a defect
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-09-20
 refs: [the-hide-toggle-is-drawn-over-a-refusal-the-op-will-give, the-range-button-re-mints-the-ratified-affordance]
 priority: P3
@@ -62,3 +63,10 @@ same shape, more mildly.
 The count in the log line is a measurement of `app.rs` on 2026-09-04
 and is not re-derived here: `grep -c 'fn .*_ui'` over `app.rs` and
 `pane/*.rs` is the instrument.
+
+## Closed (2026-12-23)
+
+Done since. `app.rs`'s whole-app harness (`Driven`) draws the real panes over
+a real session and clicks them, so what a pane method decides, which document
+it reads included, is pinned: `a_stale_faces_delete_is_disabled_with_the_refusal_it_would_get`
+is such a row.

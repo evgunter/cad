@@ -3957,14 +3957,17 @@ impl ViewerBehavior<'_> {
             Selection::Node(node) => self.index?.only_body_of(*node),
             selection => DrawnBody::of_selection(selection),
         });
-        let ready = target.zip(self.session.landed_pair()).zip(self.index);
-        let Some(((target, (landed, eval)), index)) = ready else {
-            ui.add_enabled(false, egui::Button::new("Select all edges"))
-                .on_disabled_hover_text(
-                    "select a body first, and let it evaluate; of a node that draws \
-                     several, click an edge or a face of the one",
-                );
-            return;
+        let ready = match (self.session.landed_pair(), self.index, target) {
+            (Some(run), Some(index), Some(target)) => Ok((run, index, target)),
+            (run, index, _) => Err(no_edge_set(run.is_some(), index.is_some(), self.indexing)),
+        };
+        let ((landed, eval), index, target) = match ready {
+            Ok(ready) => ready,
+            Err(why) => {
+                ui.add_enabled(false, egui::Button::new("Select all edges"))
+                    .on_disabled_hover_text(why);
+                return;
+            }
         };
         let clicked = ui
             .button("Select all edges")
@@ -4273,6 +4276,27 @@ fn clear_picks_button(
 /// **The creation forms' own widgets, driven** —
 /// `crate::pane::headless` carries the harness and what it can and
 /// cannot reach.
+/// **Why `Select all edges` has no set to load**, one sentence per
+/// absence, the first the reader cannot act past: nothing evaluated, no
+/// index of what is drawn (on its way or not, by `seam`), and only then
+/// no body named, which a graph selection cannot be without an index.
+fn no_edge_set(evaluated: bool, indexed: bool, seam: crate::pickcache::IndexSeam) -> &'static str {
+    use crate::pickcache::IndexSeam;
+    match (evaluated, indexed, seam) {
+        (false, _, _) => "nothing has been evaluated yet, so no body has edges to select",
+        (true, false, IndexSeam::Building) => {
+            "the picture is still being indexed: its bodies' edges can be selected once it is"
+        }
+        (true, false, IndexSeam::Idle) => {
+            "the picture has no pick index and none is being built, so its bodies' edges \
+             cannot be selected"
+        }
+        (true, true, _) => {
+            "select a body first; of a node that draws several, click an edge or a face of the one"
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // Panicking is a test's failure mechanism (workspace lint note).
@@ -4657,6 +4681,30 @@ mod tests {
 /// from the control's right-hand edge at infinite width; each row here
 /// holds that it is on a line of its own instead, under the control it
 /// is about.
+#[cfg(test)]
+mod no_edge_set_said {
+    use super::no_edge_set;
+    use crate::pickcache::IndexSeam::{Building, Idle};
+
+    /// **Each absence is said as itself**: a body is asked for only where
+    /// one could be named, and an index on its way is not one that is not
+    /// coming.
+    #[test]
+    fn each_absence_has_its_own_sentence() {
+        let asks = |said: &str| said.contains("select a body first");
+        let said = [
+            no_edge_set(false, false, Idle),
+            no_edge_set(true, false, Building),
+            no_edge_set(true, false, Idle),
+            no_edge_set(true, true, Idle),
+        ];
+        assert_eq!(said.map(asks), [false, false, false, true]);
+        assert!(said[1].contains("still being indexed"), "{}", said[1]);
+        assert!(said[2].contains("none is being built"), "{}", said[2]);
+        assert!(said[0].contains("evaluated"), "{}", said[0]);
+    }
+}
+
 #[cfg(test)]
 mod layout_tests {
     // Panicking is a test's failure mechanism (workspace lint note).

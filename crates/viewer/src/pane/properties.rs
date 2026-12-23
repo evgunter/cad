@@ -209,9 +209,13 @@ impl ViewerBehavior<'_> {
             // G3's click-to-select is for, and an edge reaches it the
             // same way a face does. The placement drawn is the one the
             // ray met ([`Selection::seat_node`]), where that is another.
+            // An entity stands by the landed run, which can still hold it
+            // when the document has let its feature go: then there is no
+            // feature here to edit or to say anything of.
             Selection::Face(_) | Selection::Edge(_) | Selection::Vertex(_) => {
                 if let Some(feature) = selection.node()
                     && standing.live()
+                    && self.session.committed_doc().node(feature).is_some()
                 {
                     let surface = self.edit_surface(feature);
                     let placed_apart = selection.seat_node() != Some(feature);
@@ -2374,7 +2378,7 @@ impl ViewerBehavior<'_> {
 
     /// **What a door picked in a value's doors menu does**: naming opens
     /// the naming field under the row, a range starts its run, and a
-    /// unit is written into every `writable` component.
+    /// unit is written into every `writable` component, in one op.
     fn door_picked(
         &mut self,
         ctx: &egui::Context,
@@ -2401,11 +2405,11 @@ impl ViewerBehavior<'_> {
                     });
                 }
             }
-            Some(DoorPicked::Unit(unit)) => {
-                for &slot in writable {
-                    self.ops.push(SessionOp::SetSlotUnit { node, slot, unit });
-                }
-            }
+            Some(DoorPicked::Unit(unit)) => self.ops.push(SessionOp::SetSlotUnit {
+                node,
+                slots: writable.to_vec(),
+                unit,
+            }),
             None => {}
         }
     }

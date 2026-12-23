@@ -1873,7 +1873,9 @@ pub use pieces::PieceSortError;
 pub use query::{
     CurveKind, CurveKindSet, POSE_UNIT_NORM, RimBreak, RimError, SurfaceKind, SurfaceKindSet,
 };
-pub use readback::{EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError};
+pub use readback::{
+    CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
+};
 pub use replace_face::{
     EndGap, MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset,
     replace_faces_offset,

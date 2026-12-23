@@ -2,7 +2,8 @@
 id: the-hide-admission-is-read-through-two-spellings
 kind: issue
 title: the properties pane's hide toggle reads display_check directly while the tree's checkbox reads DocSession::instance_hidden_refusal
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-09-28
 priority: P4
 cost: E
@@ -42,3 +43,7 @@ free-move probe (`addressable.is_err()`) reads the same value.
 The Properties body section (`ViewerBehavior::display_ui`) now reads
 `DocSession::body_toggle_refusal`, the op's admission, so the one
 toggle left that pushes `SetBodyOn` reads one spelling of it.
+
+## Closed (2026-12-23)
+
+Done since. The one spelling is `DocSession::body_toggle_refusal`.

@@ -6,7 +6,6 @@ status: open
 opened: 2026-11-11
 priority: P3
 cost: M
-refs: [shared-vertex-crossings-that-tie-or-interleave-are-unprobed]
 ---
 
 Found by designer C on fork `shared-vertex-pairing` (2026-11-11), reading the code; not measured.

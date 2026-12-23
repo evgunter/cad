@@ -2,7 +2,8 @@
 id: launch-dir-notice-is-filed-under-preferences
 kind: issue
 title: The unreadable launch directory is startup news under Subject::Preferences, so preferences news retires it
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-12-04
 priority: P4
 cost: E
@@ -32,3 +33,9 @@ one the file dialogs' news wears. Then either give the startup line
 one subject per notice, which `Message::joined`'s single subject does
 not allow today, or say at the door why `Preferences` stands for the
 whole startup line.
+
+## Closed (2026-12-23)
+
+Decided at the door: `frame::startup_notices` says why the whole startup
+line wears `Subject::Preferences`, and that whoever makes a preferences
+write expire that subject splits the launch directory out first.

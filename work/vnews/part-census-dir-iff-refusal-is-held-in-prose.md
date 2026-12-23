@@ -2,7 +2,8 @@
 id: part-census-dir-iff-refusal-is-held-in-prose
 kind: issue
 title: PartCensus::taken is pub and accepts a census with no directory and a listing; the dir-iff-refusal invariant part_listing leans on is prose
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-09-25
 priority: P4
 cost: E
@@ -21,3 +22,8 @@ Found by #3230's final review. The invariant belongs in the type: a
 census either has a directory and a scan's answer, or has none and
 refuses, e.g. `PartCensus::{Scanned { dir, offered }, NoDirectory}`, so
 `part_listing`'s silence is structural rather than argued in a doc.
+
+## Closed (2026-12-23)
+
+Done since. `PartCensus` is made from one `StoreRead` and a `DocumentId`,
+and reads the directory and the refusal off that one value.

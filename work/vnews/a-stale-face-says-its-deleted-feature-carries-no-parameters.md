@@ -2,7 +2,8 @@
 id: a-stale-face-says-its-deleted-feature-carries-no-parameters
 kind: issue
 title: A face of a feature the committed document no longer holds is said to carry no parameters
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-09-28
 priority: P3
 cost: E
@@ -46,3 +47,9 @@ the feature as well as on resolution, or have the standing line say the
 feature is deleted there as the node path does. Which one is the
 standing vocabulary's call (`standing_verdict`); the second is the one
 that also tells the reader why the Delete beside it is disabled.
+
+## Closed (2026-12-23)
+
+Fixed. The face, edge and vertex arm draws its editing surface only where
+the committed document holds the feature. Pinned by
+`a_stale_faces_feature_is_not_said_to_carry_no_parameters`.

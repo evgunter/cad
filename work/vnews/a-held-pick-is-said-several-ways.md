@@ -2,7 +2,8 @@
 id: a-held-pick-is-said-several-ways
 kind: issue
 title: A held pick's empty state is three sentences and a face pick is spelled two ways
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-09-25
 priority: P3
 ---
@@ -62,3 +63,8 @@ the row is filed here.
 - The face pick's second spelling is gone. A face or edge pick is said
   through `tree::PickedName`, and a drawn body through `tree::DrawnBody`
   (`BlendTarget` is folded into it).
+
+## Closed (2026-12-23)
+
+Done since. An empty pick is `NONE_PICKED` everywhere; the "no edges
+picked yet" and "no picks yet" spellings are gone.

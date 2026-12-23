@@ -2,7 +2,8 @@
 id: select-all-edges-names-one-reason-for-three-absences
 kind: issue
 title: Select all edges' disabled reason is one sentence for three absences, and reads the index's absence without the index seam
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-09-28
 priority: P4
 cost: E
@@ -31,3 +32,9 @@ already gets (`ViewerBehavior::indexing`).
 The gated-button shape itself is
 `a-gated-button-with-a-reason-is-spelled-five-ways`. This row is about
 what the sentence claims, not how it is spelled.
+
+## Closed (2026-12-23)
+
+Fixed. `pane::create::no_edge_set` says each absence as itself: nothing
+evaluated, an index on its way, no index coming, and only then no body
+selected.

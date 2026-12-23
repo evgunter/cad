@@ -7,7 +7,6 @@ opened: 2026-09-29
 priority: P3
 cost: M
 design: true
-refs: [live-guard-proves-ordering-not-identity]
 ---
 
 

@@ -43,3 +43,8 @@ a liveness gap.
 ## Evidence (2026-11-23, ORBIT `orbit/one-sphere-escape-cut`, PR 7602)
 
 The cut-in's population has widened: closed balls now take it too, with every escape cut in and no re-chart. Whether any closed-ball pose reaches these four refusals is not measured. The "a re-charted one" case in the first bullet no longer exists.
+
+## 2026-12-23: two are left
+
+`boolean/ops.rs` now refuses in two of the four places: the section
+circle that holds a pole, and the ends on two loops. No row pins either.

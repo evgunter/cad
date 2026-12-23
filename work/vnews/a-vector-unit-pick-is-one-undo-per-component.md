@@ -2,7 +2,8 @@
 id: a-vector-unit-pick-is-one-undo-per-component
 kind: issue
 title: a vector unit pick commits one history action per component, so undoing one pick takes several Undos
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-09-28
 priority: P3
 cost: E
@@ -31,3 +32,10 @@ components are computed" case: the writable components are the ones
 in the action, and a refusal among them refuses the pick whole.
 
 **Re-read 2026-10-29 (INTENT, D10 hold):** released. Its ground is built, and `slot_unit_ui` still pushes one `SetSlotUnit` per writable component (`crates/viewer/src/pane/properties.rs:911-917`).
+
+## Closed (2026-12-23)
+
+Fixed. `SessionOp::SetSlotUnit` carries every written component of one
+pick and commits them as one action (`DocSession::set_slot_unit`), so one
+Undo takes the pick back; a refusal at any of them refuses it whole.
+Pinned by `a_unit_change_and_a_range_run_at_the_field_reach_the_slot_ops`.

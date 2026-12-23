@@ -2,7 +2,8 @@
 id: whether-a-part-is-drawn-under-a-view-is-asked-five-times
 kind: issue
 title: Whether a part is drawn under a display view is asked in five places, held the same only by prose
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-09-28
 priority: P3
 cost: M
@@ -50,3 +51,8 @@ itself.
 
 `crates/viewer/src/pickindex.rs`, `crates/viewer/src/display.rs`,
 `crates/viewer/src/idpass.rs`.
+
+## Closed (2026-12-23)
+
+Done since. The rule is `DisplayView::hides`, and the picture, the picks,
+the edge overlay and the id pass all ask it.

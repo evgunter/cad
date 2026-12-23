@@ -2,7 +2,8 @@
 id: a-drag-on-a-deleted-nodes-slot-says-the-slot-is-missing
 kind: issue
 title: A drag on a deleted node's slot is refused as a missing slot, where the pane says the node is deleted
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-09-28
 priority: P3
 cost: M
@@ -43,3 +44,9 @@ before it asks for the slot. `session.rs` is the door and is edited;
 `refuse.rs` holds the words.
 
 **Re-read 2026-10-29 (INTENT, D10 hold):** released. Stages 1 and 2 are built and the pair stands. `driver_of` refuses `NoSuchSlot` for a missing node (`crates/viewer/src/session.rs:232-243`), while the pane says *deleted* (`crates/viewer/src/pane/properties.rs:1249`).
+
+## Closed (2026-12-23)
+
+Answered since. `Refusal::NoSuchSlot` speaks its node by the document, so
+a node that is gone is said as "a node not in this document", which is the
+half that is missing.

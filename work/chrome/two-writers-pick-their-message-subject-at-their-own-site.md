@@ -44,3 +44,12 @@ A `frame` door per sentence (or one over a small typed enum), taking
 the value the site already holds, so the subject and `Retold` are a
 `frame` decision a `frame_policy.rs` row can pin — the shape
 `tool_news` and `startup_notices` now have.
+
+## 2026-12-23: the sites today
+
+`Message::new` is now called at its own site in production by
+`app.rs` (`OFFER_OUTRUN`), `pane/properties.rs` (`Bring::apply`),
+`pane/profile.rs` (no room for a new loop), `pane/create.rs` (a latched
+face or datum) and `pane/viewport.rs` (a callout that cannot be placed),
+all `Subject::Document`. `offer.rs`, `idpass.rs`, `app/page.rs` and
+`app/keys.rs` each have one construction per typed value.

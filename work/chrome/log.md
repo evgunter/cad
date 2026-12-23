@@ -2682,3 +2682,4 @@ Signed (CHROME orchestrator).
   browser's own words (`platform::Folders`). `loss::losses` is the one
   answer to what would be lost if the document went away; a new door that
   replaces or closes the document asks by it.
+- 2026-12-23 — (tracker sweep) VNEWS has no open row left. Ten P3 and P4 rows moved here by `git mv`, ids and bodies unchanged: `a-gated-button-with-a-reason-is-spelled-five-ways`, `a-gated-control-does-not-read-the-held-gesture-refusal`, `an-overlay-leg-past-the-display-seam-is-not-badged`, `a-refusal-and-a-loss-from-one-fault-say-it-twice`, `a-verdict-drawn-outside-a-tone-has-no-value-to-read`, `a-withdrawn-cause-can-carry-the-list-mark-inside-a-label`, `one-line-one-subject-loses-a-mixed-frames-expiry`, `the-cursor-reads-the-display-view-in-hand-not-the-one-the-picture-was-drawn-under`, `the-status-field-is-lent-bare-so-a-pane-can-write-around-both-doors` and `two-writers-pick-their-message-subject-at-their-own-site`.
