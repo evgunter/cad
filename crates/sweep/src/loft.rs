@@ -40,7 +40,8 @@
 //!   [`Lofted::one_wall_junctions`] with its [`OneWall`], where a wall
 //!   collapses a side it ends on, where it is an interior section's arc
 //!   rim, where its contact turns along it or is no crossing the reader
-//!   reads, and where the reader decides no contact class along it
+//!   reads, where the reader decides no contact class along it, and where
+//!   a wall's copy of it is not certified on the edge
 //!   (`clear_across`, `describe_section_rim`, `state_junction`). An
 //!   interior line rim stated as a shared row is a locus of both walls
 //!   and no longer carries the sketch segment's declared authority (a
@@ -289,8 +290,7 @@ pub enum OneWall {
     /// A wall collapses a side the junction ends on (a pinned corner).
     CollapsedSide,
     /// An interior section's arc rim: its images are the walls'
-    /// rational-quadratic rows, which the contact reader does not read
-    /// as one net.
+    /// rational-quadratic rows, which the contact reader does not read.
     ArcRim,
     /// The walls cross along one stretch of the row and touch, or cross
     /// the other way, along the next
@@ -302,6 +302,14 @@ pub enum OneWall {
     /// The reader decides no contact class over a stretch of the row
     /// (an escalation at [`geom_brep::CertCheck::Transversality`]).
     ContactUndecided,
+    /// A wall's own copy of the junction is not certified on the edge
+    /// ([`geom_brep::RowRefusal::Image`],
+    /// [`geom_brep::RowRefusal::ImageEscalated`]). The skin shares a
+    /// junction's points (`skin::pin_strips`) and not its weights, so a
+    /// rational strip refined at another section's joint can end on a
+    /// weight that is not its neighbour's, and run along the edge at
+    /// another rate than the wall the edge is read off.
+    RowNotHeld,
 }
 
 geom_core::decisions! {
@@ -1393,7 +1401,8 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
 /// section, smooth at the next), or whose class the reader does not
 /// decide, has none, which is no defect of the junction, so it keeps
 /// its one wall's image, which the fold reads through the faces' own
-/// images. The class is decided on the value channel, so a dual or
+/// images. So does one a wall's copy of is not certified on the edge: that
+/// wall's own image of it is read at rest. The class is decided on the value channel, so a dual or
 /// symbolic build takes the same branch as its base. Any other refusal is
 /// the setter's finding.
 fn state_junction<T: Real>(
@@ -1414,6 +1423,11 @@ fn state_junction<T: Real>(
         EulerOpError::DescriptionUncertified { error: cert, .. } => match cert {
             CertifyError::ContactTurns { .. } => OneWall::ContactTurns,
             CertifyError::NotTransverse { .. } => OneWall::NotTransverse,
+            CertifyError::Row {
+                refusal:
+                    geom_brep::RowRefusal::Image(_) | geom_brep::RowRefusal::ImageEscalated { .. },
+                ..
+            } => OneWall::RowNotHeld,
             CertifyError::Escalated {
                 check: geom_brep::CertCheck::Transversality,
                 ..

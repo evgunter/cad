@@ -11,8 +11,8 @@
 //! exists to exclude, so neither class is ever read off sampled feet: the
 //! class is the one reading of the faces' contact over the whole edge
 //! ([`crate::contact`]), the identity of two analytic charts' gradients
-//! along a line or conic row, or of two spline charts' nets along a row
-//! they share.
+//! along a line or conic row, or the angle two spline charts leave the
+//! edge at along a row of both.
 //!
 //! An analytic row is read clear of its chart's singular points first
 //! (`row_clear_of_singularities`): a cone's normal flips across its apex,

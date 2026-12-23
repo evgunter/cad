@@ -560,7 +560,12 @@ reader.
   the edge, seen along the edge's own tangent. A copy that strays from
   the edge within ε leaves a gap and no angle, so it is not read as one,
   and whether two stored copies agree decides nothing. Every reading of
-  the class reads this angle, a station's too. *Not yet*: the turn
+  the class reads this angle, a station's too. *Not yet*: a face's copy
+  of a spline edge is certified only in the edge's own knots and weights,
+  so a face that writes the edge in others has no image to be read along
+  (`work/embedsmooth/a-spline-edges-copy-in-other-knots-or-weights-is-refused-by-its-image-certificate.md`);
+  and a face whose image of the edge is no iso line of its chart is read
+  by its own normal. *Not yet*: the turn
   bound, the last of the methods below, carries the sign of the stored
   charts' normals between the stations
   (`work/embedsmooth/the-turn-bound-carries-the-stored-charts-normals-not-the-angle-about-the-edge.md`).
