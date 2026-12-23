@@ -1863,9 +1863,18 @@ fn a_mate_nothing_before_it_turns_opens_as_its_kind_does() {
     let mut scene = Scene::blocks(EVEN);
     let mut tool = scene.editor();
     let ends = scene.ends().to_vec();
-    assert!(scene.opened(&mut tool, VarKind::Plane, ends.clone()));
+    assert!(scene.opened(&mut tool, VarKind::Plane, ends));
+}
 
+/// **A plane mate after a point mate opens as its kind does**: a point
+/// turns nothing either.
+///
+/// *Red if* a plane opens `flush` beside a point mate.
+#[test]
+fn a_mate_after_a_point_mate_opens_as_its_kind_does() {
+    let mut scene = Scene::blocks(EVEN);
     let mut tool = scene.editor();
+    let ends = scene.ends().to_vec();
     let point = [
         scene.vertex(RIGHT, [0.02, 0.02, 0.0]),
         scene.vertex(LEFT, [0.02, 0.02, MATING_HEIGHT[LEFT]]),
