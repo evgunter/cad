@@ -4482,7 +4482,6 @@ mod span_memo {
     /// behind its tag: an `f64` as its bits, a crossed `Interval` as its
     /// certified bracket's two ends' bits, NaN where it does not certify.
     fn key(input: &Input<'_>, (knots, weights): (&KnotVector, &[f64])) -> Vec<u64> {
-        use geom_core::CertifiedEnclosure as _;
         use projected::Meters;
         let len = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
         let mut k = Vec::new();
@@ -4493,7 +4492,7 @@ mod span_memo {
         let scalars = |k: &mut Vec<u64>, tag: u64, xs: &[Interval]| {
             k.extend([tag, len(xs.len())]);
             for x in xs {
-                let (lo, hi) = x.certified_bracket().unwrap_or((f64::NAN, f64::NAN));
+                let (lo, hi) = crate::certify::certified_ends(*x);
                 k.extend([lo.to_bits(), hi.to_bits()]);
             }
         };
@@ -4995,8 +4994,8 @@ mod limb2_memo {
     /// A scalar's certified bracket's lower (`hi` false) or upper end,
     /// NaN where it does not certify.
     fn end<T: CertifiedBounds>(x: T, hi: bool) -> f64 {
-        x.certified_bracket()
-            .map_or(f64::NAN, |(lo, up)| if hi { up } else { lo })
+        let (lo, up) = crate::certify::certified_ends(x);
+        if hi { up } else { lo }
     }
 
     /// A net's knot structure and every number it holds
