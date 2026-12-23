@@ -1469,10 +1469,10 @@ pub fn read_in_turn_after<I, R, F>(
 /// recorder, classifies `margin` against `band`, and names any
 /// indeterminate outcome. Every deciding crate routes its predicates
 /// through this function (directly or via a thin crate-local wrapper).
-/// The shipped `sign_within` call outside [`Probe`] is the private
-/// `classify` these doors delegate to — **exactly one**, which is what
-/// makes the greppability claim true rather than approximately true;
-/// each door carrying its own copy is what made it false before.
+/// Outside [`Probe`] a margin's sign is read inside the one private
+/// `classify_by` these doors delegate to, and nowhere else: whole, or by
+/// a one-sided door's second reading as well ([`decide_bound`]). That is
+/// what makes the funnel greppable.
 ///
 /// The margin is a [`Margin<T>`] **by signature** (D4's margin
 /// dimensional convention, clause (i)): the caller states its
@@ -3335,6 +3335,114 @@ mod tests {
 
     fn names(r: &Recorded) -> Vec<&'static str> {
         r.verdicts.iter().map(|v| v.predicate).collect()
+    }
+
+    /// How far inside its bound a claim's length stands, in ε at K = 10:
+    /// points, and enclosures between each two of them.
+    fn margins() -> Vec<(f64, f64)> {
+        let at = [
+            -40.0, -10.5, -9.0, -3.0, -1.5, -0.5, 0.0, 0.5, 1.5, 3.0, 9.0, 10.5, 40.0,
+        ];
+        at.into_iter()
+            .flat_map(|lo| at.into_iter().map(move |hi| (lo, hi)))
+            .filter(|(lo, hi)| lo <= hi)
+            .collect()
+    }
+
+    /// **[`decide_bound`] answers more than [`decide`] and never
+    /// otherwise.** Over every enclosure, and at the points at `f64` too:
+    /// it holds where the worst end is no more than ε past the bound,
+    /// fails where the best is K·ε past, and is undecided between; where
+    /// `decide` answers, the two agree; and a claim held both ways is
+    /// exactly `decide`'s Zero, which is what `=` is. What it leaves
+    /// undecided is `decide`'s own refusal, whole. Red where the second
+    /// reading is dropped, where the sides are swapped, or where a Zero
+    /// does not hold.
+    #[test]
+    fn a_claim_on_a_bound_is_undecided_only_past_it() {
+        use crate::interval::Interval;
+        let (band, eps) = (band(), Tol::witness().eps());
+        let mut settled = 0;
+        for (lo, hi) in margins() {
+            let within = Interval::from_bounds(lo * eps, hi * eps);
+            let (one, two) = (
+                decide_bound("claim", Margin::of(within), band),
+                decide("claim", Margin::of(within), band),
+            );
+            let rule = if lo >= -1.0 {
+                Some(Kept::Holds)
+            } else if hi <= -10.0 {
+                Some(Kept::Fails)
+            } else {
+                None
+            };
+            assert_eq!(one.as_ref().ok(), rule.as_ref(), "[{lo}, {hi}] ε inside");
+            match (&one, &two) {
+                (Ok(kept), Ok(sign)) => {
+                    assert_eq!(*kept == Kept::Fails, *sign == Sign::Negative);
+                }
+                (Ok(kept), Err(_)) => {
+                    assert_eq!(*kept, Kept::Holds, "[{lo}, {hi}]: only a hold is new");
+                    settled += 1;
+                }
+                (Err(one), Err(two)) => assert_eq!(one, two, "[{lo}, {hi}]"),
+                (Err(_), Ok(sign)) => panic!("[{lo}, {hi}] was decided {sign:?}"),
+            }
+            let mirror = decide_bound("claim", Margin::of(-within), band);
+            assert_eq!(
+                (one.as_ref().ok(), mirror.as_ref().ok())
+                    == (Some(&Kept::Holds), Some(&Kept::Holds)),
+                two == Ok(Sign::Zero),
+                "[{lo}, {hi}]: `=` is both claims"
+            );
+            if lo == hi {
+                let at_f64 = decide_bound("claim", Margin::of(lo * eps), band);
+                assert_eq!(at_f64.ok(), one.ok(), "{lo} at f64");
+            }
+        }
+        assert!(settled > 0, "no undecided margin was settled");
+    }
+
+    /// **A margin that did not evaluate decides no claim**, and one with
+    /// no lower end holds none.
+    #[test]
+    fn a_claim_on_a_poisoned_margin_is_undecided() {
+        use crate::interval::Interval;
+        let read = |e: Result<Kept, Indeterminate>| e.map_err(|e| e.margin.is_invalid());
+        assert_eq!(
+            read(decide_bound("claim", Margin::of(f64::NAN), band())),
+            Err(true)
+        );
+        let undefined = Interval::from_bounds(-2.0, -1.0).sqrt();
+        assert_eq!(
+            read(decide_bound("claim", Margin::of(undefined), band())),
+            Err(true)
+        );
+        let entire = Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY);
+        assert_eq!(
+            read(decide_bound("claim", Margin::of(entire), band())),
+            Err(false)
+        );
+    }
+
+    /// **A claim logs one decision**, under its site's name: the sign the
+    /// margin has, `Zero` where only the part past the bound decided it,
+    /// and an escalation where neither reading did.
+    #[test]
+    fn a_claim_logs_one_decision() {
+        let eps = Tol::witness().eps();
+        let log = |within: f64| {
+            let bracket = Bracket::open();
+            let _ = decide_bound_flagged("claim", within * eps, band(), "F16");
+            let r = bracket.finish();
+            let signs: Vec<_> = r.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+            (signs, r.escalations.len())
+        };
+        assert_eq!(log(40.0), (vec![("claim", Sign::Positive)], 0));
+        assert_eq!(log(3.0), (vec![("claim", Sign::Zero)], 0));
+        assert_eq!(log(0.0), (vec![("claim", Sign::Zero)], 0));
+        assert_eq!(log(-3.0), (vec![], 1));
+        assert_eq!(log(-40.0), (vec![("claim", Sign::Negative)], 0));
     }
 
     /// [`SampleOutcome::ALL`] lists every variant, proven by matching on

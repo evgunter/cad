@@ -1,145 +1,222 @@
+//! **A claim on a length or a clearance is in doubt only past its bound**
+//! (DESIGN `[verdicts.bound]`), read where a document reads it: an
+//! assertion's verdict at the nominal and over a parameter box, and a
+//! clearance between two blocks over the same boxes.
+//!
+//! The rule is written out here over the two ends of how far the value
+//! stands above its bound, in ε: `≤` holds where the far end is no more
+//! than ε past it, fails where the near end is K·ε past, and has no
+//! verdict between; `≥` is the mirror and `=` is both. The engines' own
+//! rows are `geom_core::k_stats`' (every enclosure of a margin) and
+//! `topo::clearance`'s `claim_rows` (every arm of the sweep).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use crate::fixture::{Recorder, len};
 use crate::m10_6_clearance_assertion_interval as clr;
 use editor_core::analysis::ParamBox;
-use editor_core::{
-    AssertionRelation, AssertionVerdict, ClearanceBounds, Dimension, Formula, Node, ValuePayload,
+use editor_core::clearance::{
+    Budgets, ClearanceBound, ClearanceConfig, ClearanceQuery, ClearanceReport, clearance_at_dials,
 };
-use geom_core::Tol;
+use editor_core::{AssertionRelation, ClearanceBounds, Node, ValuePayload};
+use geom_core::{Interval, Real, Tol};
 
-const OFFSETS: [f64; 13] = [
-    -40.0, -20.0, -9.0, -3.0, -1.5, -0.5, 0.0, 0.5, 1.5, 3.0, 9.0, 20.0, 40.0,
+/// Half the box `gap` ranges over, in metres: the blocks stand
+/// `0.4 ± 0.05` apart, and the length is `1.4 ± 0.05`.
+const SPREAD: f64 = 0.05;
+
+/// The rule for `≤`, `None` for no verdict: `(lo, hi)` is how far past
+/// the bound the value stands, in ε.
+fn at_most((lo, hi): (f64, f64)) -> Option<bool> {
+    if hi <= 1.0 {
+        Some(true)
+    } else if lo >= 10.0 {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// The rule for each relation over how far the value stands above its
+/// bound.
+fn rule(relation: AssertionRelation, (lo, hi): (f64, f64)) -> Option<bool> {
+    let (above, below) = (at_most((lo, hi)), at_most((-hi, -lo)));
+    match relation {
+        AssertionRelation::AtMost => above,
+        AssertionRelation::AtLeast => below,
+        AssertionRelation::Equal => match (above, below) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        },
+    }
+}
+
+/// The boxes `gap` is read over: narrower than the band, to either side
+/// of the nominal, and across it.
+fn boxes() -> [(f64, f64); 4] {
+    let eps = Tol::witness().eps();
+    [
+        (-0.25 * eps, 0.25 * eps),
+        (-SPREAD, 0.0),
+        (0.0, SPREAD),
+        (-SPREAD, SPREAD),
+    ]
+}
+
+/// Bounds a claim is held against over the box `(lo, hi)`, as how far
+/// the value's nominal stands above each, in ε: `k` past each end of the
+/// value's range, well inside, 3ε inside, on it, half an ε past, 3ε past
+/// and 20ε past as a claim on that end reads it.
+fn offsets((lo, hi): (f64, f64)) -> Vec<f64> {
+    let eps = Tol::witness().eps();
+    [-20.0, -3.0, -0.5, 0.0, 0.5, 3.0, 20.0]
+        .into_iter()
+        .flat_map(|k| [k - hi / eps, k - lo / eps])
+        .collect()
+}
+
+const RELATIONS: [AssertionRelation; 3] = [
+    AssertionRelation::AtMost,
+    AssertionRelation::AtLeast,
+    AssertionRelation::Equal,
 ];
 
+/// **A length short of its bound holds, however near**, at `f64`, at a
+/// point `Interval` and over a box. Red where the band is read on both
+/// sides of the bound, where the sides are swapped, where a length at
+/// its bound does not hold, or where `=` is read one-sided.
 #[test]
-fn probe() {
+fn a_length_is_in_doubt_only_past_its_bound() {
     let eps = Tol::witness().eps();
-    let boxes: [(&str, Option<(f64, f64)>); 5] = [
-        ("point", None),
-        ("half", Some((-0.25 * eps, 0.25 * eps))),
-        ("down", Some((-0.05, 0.0))),
-        ("up", Some((0.0, 0.05))),
-        ("both", Some((-0.05, 0.05))),
-    ];
-    let rel = [
-        AssertionRelation::AtMost,
-        AssertionRelation::AtLeast,
-        AssertionRelation::Equal,
-    ];
-    // k is how far the value is ABOVE the bound, in eps.
+    // The nominal's own claims, then each box's.
+    let point = (0.0, 0.0);
     let mut r = Recorder::new();
     clr::declare_gap(&mut r);
-    let mut ids = Vec::new();
-    for relation in rel {
-        for k in OFFSETS {
-            let value = clr::gap_translation();
-            let id = r.insert(Node::Assertion(editor_core::Claim::Value {
-                value,
-                relation,
-                bound: len(1.4 - k * eps),
-            }));
-            ids.push((relation, k, id));
+    let mut claims = Vec::new();
+    for at in [point].into_iter().chain(boxes()) {
+        for k in offsets(at) {
+            for relation in RELATIONS {
+                let id = r.insert(Node::Assertion(editor_core::Claim::Value {
+                    value: clr::gap_translation(),
+                    relation,
+                    bound: len(1.4 - k * eps),
+                }));
+                claims.push((at, k, relation, id));
+            }
         }
     }
-    let _ = (Dimension::Length, None::<Formula>);
     let gap = r.doc.var_named("gap").unwrap();
-    let over = |b: Option<(f64, f64)>| b.map(|b| clr::axis_box(gap, b));
-    let f = clr::eval_over::<f64>(&r.doc, None);
-    for &(relation, k, id) in &ids {
-        let ValuePayload::Assertion(v) = &f.usable(id).unwrap().payload else {
-            panic!()
-        };
-        println!("ROW length f64 point {relation:?} {k} {}", v.label());
-    }
-    for (what, b) in boxes {
-        let ev = clr::eval_over::<geom_core::Interval>(&r.doc, over(b));
-        for &(relation, k, id) in &ids {
-            match &ev.usable(id) {
-                Ok(n) => {
-                    let ValuePayload::Assertion(v) = &n.payload else {
-                        panic!()
-                    };
-                    println!("ROW length interval {what} {relation:?} {k} {}", v.label());
-                }
-                Err(_) => println!(
-                    "ROW length interval {what} {relation:?} {k} ERR {:?}",
-                    ev.node_error(id).map(|e| &e.kind)
-                ),
-            }
-            if let Some(b) = over(b) {
-                let v = editor_core::drive::assertion_at(
-                    &r.doc,
-                    id,
-                    &b,
-                    editor_core::drive::SymbolicDials::default(),
-                    &editor_core::Stop::default(),
-                    Tol::witness(),
-                )
-                .unwrap()
-                .unwrap();
-                println!("ROW length sym {what} {relation:?} {k} {}", v.label());
-            }
-        }
-    }
-    let mut bounds = Vec::new();
-    let mut keys = Vec::new();
-    for k in OFFSETS {
-        let c = 0.4 - k * eps;
-        for (n, b) in [
-            ("AtMost", ClearanceBounds::AtMost(c)),
-            ("AtLeast", ClearanceBounds::AtLeast(c)),
-            ("Equal", ClearanceBounds::Equal(c)),
-        ] {
-            keys.push((n, k));
-            bounds.push(b);
-        }
-    }
-    let d = clr::facing(&bounds);
-    let gap = d.doc.var_named("gap").unwrap();
-    for (what, b) in boxes {
-        let b: Option<ParamBox> = b.map(|b| clr::axis_box(gap, b));
-        let ev = clr::eval_over::<geom_core::Interval>(&d.doc, b);
-        for ((n, k), id) in keys.iter().zip(&d.assertions) {
-            let ValuePayload::Assertion(AssertionVerdict::Clearance(v)) =
-                &ev.usable(*id).unwrap().payload
-            else {
-                panic!()
+    let (at_f64, at_interval) = (
+        clr::eval_over::<f64>(&r.doc, None),
+        clr::eval_over::<Interval>(&r.doc, None),
+    );
+    for (at, k, relation, id) in claims {
+        let says = rule(relation, (k + at.0 / eps, k + at.1 / eps));
+        let ends = format!("{relation:?}, {k} ε above its bound over {at:?}");
+        if at == point {
+            let ValuePayload::Assertion(v) = &at_f64.usable(id).unwrap().payload else {
+                panic!("an assertion's verdict");
             };
-            println!(
-                "ROW clearance interval {what} {n} {k} {} {}",
-                v.verdict().label(),
-                v.render().to_string().replace('\n', " ")
-            );
-        }
-    }
-    use crate::m10_5_clearance_interval as tubes;
-    use editor_core::clearance::*;
-    let (doc, minted, _) = tubes::tube();
-    let (outer, inner) = tubes::tube_walls(&doc, minted);
-    let leaf = tubes::box_of(&doc, "place");
-    for k in OFFSETS {
-        let c = geom_core::Interval::from_bounds(0.5 - k * eps, 0.5 - k * eps);
-        for (n, bound) in [
-            ("AtMost", ClearanceBound::AtMost(c)),
-            ("AtLeast", ClearanceBound::AtLeast(c)),
-            ("Equal", ClearanceBound::Within { lo: c, hi: c }),
-        ] {
-            let q = ClearanceQuery {
-                config: ClearanceConfig {
-                    budgets: Budgets {
-                        max_cell_depth: 6,
-                        ..ClearanceConfig::default().budgets
-                    },
-                    ..ClearanceConfig::default()
-                },
-                ..ClearanceQuery::at_dials(bound, crate::fixture::no_stop(), Tol::witness())
+            assert_eq!(v.holds(), says, "at f64, {ends}");
+            let ValuePayload::Assertion(v) = &at_interval.usable(id).unwrap().payload else {
+                panic!("an assertion's verdict");
             };
-            let v = clearance_at_dials(&doc, &leaf, &outer, &inner, &q);
-            println!(
-                "ROW tube interval leaf {n} {k} {} {}",
-                v.verdict().label(),
-                v.render().to_string().replace('\n', " ")
-            );
+            assert_eq!(v.holds(), says, "at Interval, {ends}");
+        } else {
+            let v = editor_core::drive::assertion_at(
+                &r.doc,
+                id,
+                &clr::axis_box(gap, at),
+                editor_core::drive::SymbolicDials::default(),
+                &editor_core::Stop::default(),
+                Tol::witness(),
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(v.holds(), says, "{ends}: {}", v.label());
         }
     }
+}
+
+/// The blocks' clearance over `leaf`, on a budget that an undecided pair
+/// spends at once.
+fn clearance(f: &clr::Dumbbell, leaf: &ParamBox, bound: ClearanceBound) -> ClearanceReport {
+    let query = ClearanceQuery {
+        config: ClearanceConfig {
+            budgets: Budgets {
+                max_cell_depth: 4,
+                max_cell_pairs: 64,
+            },
+            ..ClearanceConfig::default()
+        },
+        ..ClearanceQuery::at_dials(bound, crate::fixture::no_stop(), Tol::witness())
+    };
+    clearance_at_dials(&f.doc, leaf, &f.walls[0], &f.walls[1], &query)
+}
+
+/// **A clearance short of its bound holds over a box, however near**, by
+/// the same rule: `≤` at the box's true maximum among them, which no
+/// split of the box can bring off its bound. Red as the length's row is.
+#[test]
+fn a_clearance_is_in_doubt_only_past_its_bound_over_a_box() {
+    let eps = Tol::witness().eps();
+    let f = clr::facing(&[]);
+    let gap = f.doc.var_named("gap").unwrap();
+    for at in boxes() {
+        for k in offsets(at) {
+            let c = Interval::from_f64(0.4 - k * eps);
+            for (relation, bound) in RELATIONS.into_iter().zip([
+                ClearanceBound::AtMost(c),
+                ClearanceBound::AtLeast(c),
+                ClearanceBound::Within { lo: c, hi: c },
+            ]) {
+                let report = clearance(&f, &clr::axis_box(gap, at), bound);
+                assert_eq!(
+                    report.verdict().holds(),
+                    rule(relation, (k + at.0 / eps, k + at.1 / eps)),
+                    "{relation:?}, {k} ε above its bound over {at:?}: {}",
+                    report.render()
+                );
+            }
+        }
+    }
+}
+
+/// **A limit set to a stack's worst case is met over its whole box.** The
+/// blocks stand `0.35` to `0.45` apart, and `≤ 0.45` and `≤ 0.45 + ε/2`
+/// hold as the document asks them, with a proving pair.
+///
+/// Where the bound varies over the box with the gap (`≤ 0.4 + gap`, met
+/// at every point), the two enclosures overlap and the box decides
+/// nothing; the refusal says what the enclosure shows, that the pair may
+/// be past its bound, and not that it is. Red where it claims a
+/// violation.
+#[test]
+fn a_limit_at_the_boxs_true_maximum_holds() {
+    let eps = Tol::witness().eps();
+    let f = clr::facing(&[
+        ClearanceBounds::AtMost(0.45),
+        ClearanceBounds::AtMost(0.45 + 0.5 * eps),
+    ]);
+    let leaf = clr::axis_box(f.doc.var_named("gap").unwrap(), (-SPREAD, SPREAD));
+    for &id in &f.assertions {
+        let v = editor_core::drive::assertion_at(
+            &f.doc,
+            id,
+            &leaf,
+            editor_core::drive::SymbolicDials::default(),
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(v.holds(), Some(true), "{v:?}");
+    }
+    let varying = ClearanceBound::AtMost(Interval::from_bounds(0.35, 0.45));
+    let report = clearance(&f, &leaf, varying);
+    assert_eq!(report.verdict().holds(), None, "{}", report.render());
+    let said = report.render().to_string();
+    assert!(
+        said.contains("may be within the upper bound at some of its points and past it at others"),
+        "{said}"
+    );
 }

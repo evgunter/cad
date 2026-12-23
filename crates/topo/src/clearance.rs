@@ -188,7 +188,7 @@ use geom::{NurbsSurface, Surface};
 use geom_brep::descent::{Descent, Stop};
 use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::interval::Interval;
-use geom_core::k_stats::{self, decide};
+use geom_core::k_stats::{self, Kept, decide, decide_bound};
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
 };
@@ -205,7 +205,6 @@ use crate::injective::{
     self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Refine, Rim, Shared, Use, full_turn,
 };
 use crate::live::{BoundaryMember, FaceView, proven};
-use crate::validate::definitely_positive;
 use geom_brep::LiftedImage;
 use lift::{Lift, certified_lift};
 
@@ -688,19 +687,19 @@ pub const SELF_INTERSECTION_GAP: &str = "self_intersection_gap";
 /// The funnel site name of the support comparison — a lower bound on
 /// the separation between two domain cells, read off their supports
 /// along one direction, minus the requested clearance (`0` for the
-/// strict question), in metres against the linear band. Only a
-/// [`Sign::Positive`] is read here, and it discharges the pair under
-/// either bound: the comparand bounds the separation from below only,
-/// so a `Zero` here is no coincidence and no violation.
+/// strict question), in metres against the linear band, read by the one
+/// sign table ([`Ask::read_at`]). Only its [`Reading::Clear`] is read
+/// here, and it discharges the pair of that bound: the comparand bounds
+/// the separation from below only, so a gap short of the bound is no
+/// coincidence and no violation.
 pub const CLEARANCE_SUPPORT_GAP: &str = "clearance_support_gap";
 
 /// The funnel site name of the depth comparison — a lower bound on the
 /// separation between two faces, read off their depths about one site
 /// (the gap of [`crate::census::depth_gap`], less its pads), minus the
 /// requested clearance (`0` for the strict question), in metres against
-/// the linear band. Read as [`CLEARANCE_SUPPORT_GAP`] is: only a
-/// [`Sign::Positive`], which discharges the pair's root under either
-/// bound. Its own name, so the faces' depth margins and the cells'
+/// the linear band. Read as [`CLEARANCE_SUPPORT_GAP`] is: only its
+/// `Clear`, which discharges the pair's root of that bound. Its own name, so the faces' depth margins and the cells'
 /// support margins are two populations.
 pub const CLEARANCE_DEPTH_GAP: &str = "clearance_depth_gap";
 
@@ -709,8 +708,8 @@ pub const CLEARANCE_DEPTH_GAP: &str = "clearance_depth_gap";
 /// cylinder's axis, a sphere's centre or a torus's core circle that one
 /// of the two carriers lies at a level about (`apart_about_loci`), minus
 /// the requested clearance (`0` for the strict question), in metres
-/// against the linear band. Read as [`CLEARANCE_SUPPORT_GAP`] is: only a
-/// [`Sign::Positive`], which discharges the pair under either bound.
+/// against the linear band. Read as [`CLEARANCE_SUPPORT_GAP`] is: only its
+/// `Clear`, which discharges the pair of that bound.
 pub const CLEARANCE_RADIAL_GAP: &str = "clearance_radial_gap";
 
 /// **The walk's depth floor**: a cell at `2^-40` of its window's area is
@@ -768,7 +767,8 @@ pub const DEFAULT_MAX_MIN_SEP_PAIRS: usize = 512;
 #[derive(Debug, Clone, Copy)]
 pub enum ClearanceBound {
     /// `separation ≥ lo`, non-strict: a separation equal to the bound
-    /// at the run's tolerance HOLDS.
+    /// at the run's tolerance HOLDS, as does any above it, however near
+    /// ([`Ask::read_at`]).
     AtLeast(Interval),
     /// `separation ≤ hi`, non-strict: it holds when one verified pair
     /// of face points lies within `hi`, and is violated when every cell
@@ -883,26 +883,67 @@ impl Ask {
     }
 
     /// **The one sign table**: a separation `d` read against this
-    /// question at its bound's funnel site with the run's band. A lower
-    /// bound is answered (violated) below it, and at it too for the
-    /// strict question, whose `Zero` is a coincidence; an upper bound is
-    /// answered (proved) at or below it. Both the sweep's reading of a
-    /// cell pair's enclosure ([`Bound::read`]) and a verifier's reading
-    /// of the pair it found ([`Self::confirms`]) are this table.
+    /// question at its bound's funnel site with the run's band
+    /// ([`Self::read_at`]).
     fn reading(self, d: Interval, band: Band) -> Reading {
-        match decide(
-            self.as_bound().predicate(),
-            Margin::of(d - self.bound()),
-            band,
-        ) {
-            Err(source) => Reading::Undecided(source),
-            Ok(sign) => match (self, sign) {
-                (Self::Below { .. }, Sign::Negative)
-                | (Self::Below { strict: true, .. }, Sign::Zero)
-                | (Self::Within { .. }, Sign::Negative | Sign::Zero) => Reading::Answers,
-                (Self::Below { .. } | Self::Within { .. }, _) => Reading::Clear,
-            },
-        }
+        self.read_at(self.as_bound().predicate(), d, band)
+    }
+
+    /// [`Self::reading`]'s table at the funnel site `site`: the bound's
+    /// own, or that of a lower bound on the separation, whose
+    /// [`Reading::Clear`] alone says anything of the pair
+    /// ([`Self::cleared_from_below`]). With `p` how far `d` is past the
+    /// bound on the side that breaks it, `ε` the band's zero and `Kε` its
+    /// escalation, at every member of the enclosures:
+    ///
+    /// | the claim | `Clear` | `Answers` |
+    /// | --- | --- | --- |
+    /// | `d ≥ c` (`Below`), `p = c − d` | it holds: `p ≤ ε` | it is broken: `p ≥ Kε` |
+    /// | `d ≤ c` (`Within`), `p = d − c` | it is broken: `p ≥ Kε` | it holds: `p ≤ ε` |
+    /// | `d > c` (`Below`, `strict`) | `d − c ≥ Kε` | `d − c ≤ ε` |
+    ///
+    /// and [`Reading::Undecided`] otherwise. A claim on a bound is read
+    /// one-sided ([`decide_bound`], DESIGN `[verdicts.bound]`): short of
+    /// the bound it holds, however near. The strict question is not one,
+    /// since a separation of zero and a definite one answer it
+    /// differently, so it keeps the band on both sides ([`decide`]).
+    ///
+    /// Both the sweep's reading of a cell pair's enclosure
+    /// ([`Bound::read`]) and a verifier's reading of the pair it found
+    /// ([`Self::confirms`]) are this table.
+    fn read_at(self, site: &'static str, d: Interval, band: Band) -> Reading {
+        let read = match self {
+            Self::Below {
+                bound,
+                strict: true,
+            } => decide(site, Margin::of(d - bound), band).map(|sign| match sign {
+                Sign::Positive => Reading::Clear,
+                Sign::Zero | Sign::Negative => Reading::Answers,
+            }),
+            Self::Below { bound, .. } => {
+                decide_bound(site, Margin::of(d - bound), band).map(|kept| match kept {
+                    Kept::Holds => Reading::Clear,
+                    Kept::Fails => Reading::Answers,
+                })
+            }
+            Self::Within { bound } => {
+                decide_bound(site, Margin::of(bound - d), band).map(|kept| match kept {
+                    Kept::Holds => Reading::Answers,
+                    Kept::Fails => Reading::Clear,
+                })
+            }
+        };
+        read.unwrap_or_else(Reading::Undecided)
+    }
+
+    /// **Whether a lower bound `gap` on a pair's separation puts the pair
+    /// clear of this question**: [`Self::reading`]'s `Clear`, read at the
+    /// funnel site of the lower bound's own margin. Each arm that is
+    /// `Clear` stays so at a larger separation, so the gap's answer is
+    /// the pair's. No other reading of a gap says anything: it bounds the
+    /// separation from nowhere above.
+    fn cleared_from_below(self, site: &'static str, gap: Interval, band: Band) -> bool {
+        matches!(self.read_at(site, gap, band), Reading::Clear)
     }
 
     /// **Whether a measured separation `d` answers this question**:
@@ -922,6 +963,18 @@ impl Ask {
                 "the separation {d:?} against {:?}: {source}",
                 self.bound()
             )),
+        }
+    }
+}
+
+#[cfg(test)]
+impl Ask {
+    /// The strict question at the exact bound `c`: whether a pair is past
+    /// it definitely, the band on both sides.
+    fn past(c: f64) -> Self {
+        Self::Below {
+            bound: Interval::from_f64(c),
+            strict: true,
         }
     }
 }
@@ -1406,8 +1459,11 @@ pub enum EngineRefusal {
     /// **An upper bound the box decides only in part.** The closest
     /// pair of the cells' stations, its separation enclosed over every
     /// realization the lane covers ([`Enclosure::separation`]),
-    /// straddles the bound: within it at some realizations, past it at
-    /// others, as far as the enclosure can tell. Over a parameter box
+    /// reaches down to the bound and more than the band's zero past it: as
+    /// far as the enclosure can tell, within it at some realizations and
+    /// past it at others. That it is past it anywhere is not shown, since
+    /// the enclosure may be loose and the bound may vary over the box with
+    /// the separation. Over a parameter box
     /// `≤ c` is a claim about EVERY point of the box, and a pair within
     /// it at one point proves it there and nowhere else, so this is no
     /// verdict over the box: a caller that can narrow the box bisects
@@ -1577,10 +1633,15 @@ impl EngineRefusal {
                 first(f)?;
                 write!(f, " and face {b:?} of ")?;
                 second(f)?;
+                // A bound is undecided past it alone ([`Ask::read_at`]).
+                let at = if *predicate == CLEARANCE_MARGIN {
+                    "is past its bound by a length wholly"
+                } else {
+                    "sits wholly"
+                };
                 write!(
                     f,
-                    " sits wholly inside {predicate}'s ambiguity band, so no refinement can \
-                     decide it"
+                    " {at} inside {predicate}'s ambiguity band, so no refinement can decide it"
                 )
             }
             Self::Sliver {
@@ -1802,9 +1863,9 @@ impl EngineRefusal {
                 second(f)?;
                 write!(
                     f,
-                    " reaches [{}, {}] over the parameter box, within the upper bound at some \
-                     of its points and past it at others, so the box does not decide it; a \
-                     narrower box can",
+                    " reaches [{}, {}] over the parameter box: it may be within the upper bound \
+                     at some of its points and past it at others, so the box does not decide it; \
+                     a narrower box may",
                     separation.0, separation.1
                 )
             }
@@ -3320,14 +3381,15 @@ struct Open {
 
 /// One cell pair's separation read against one bound.
 enum Reading {
-    /// Definitely clear of the bound: at or above a lower bound (above
-    /// zero for the strict question), above an upper one.
+    /// Clear of the bound: a lower bound kept (definitely above zero for
+    /// the strict question), an upper one definitely passed.
     Clear,
-    /// Definitely on the bound's answering side: below a lower bound
-    /// (at zero too for the strict question), within an upper one. The
+    /// On the bound's answering side: a lower bound definitely broken (at
+    /// zero too for the strict question), an upper one kept. The
     /// verifier is offered the pair.
     Answers,
-    /// The band holds it.
+    /// The band holds it, past the bound (on either side of zero for the
+    /// strict question), or the enclosure reaches there.
     Undecided(geom_core::Indeterminate),
 }
 
@@ -3609,24 +3671,17 @@ where
             // enclosures are not enough — two carriers that hold
             // a shared edge only to rounding enclose it an ulp
             // apart, and the distance test reads that within the
-            // band, where only a certificate decides it. Read against
-            // the strict bound's own lower end, which is zero.
-            let c = bound
-                .lower()
-                .unwrap_or_else(|| unreachable!("the injectivity question is the strict bound's"));
+            // band, where only a certificate decides it.
+            let ask = self.below();
             let apart = matches!(
-                decide(
-                    bound.predicate(),
-                    Margin::of(separation(&pair.a.enc, &pair.b.enc) - c),
-                    band
-                ),
-                Ok(Sign::Positive)
+                ask.reading(separation(&pair.a.enc, &pair.b.enc), band),
+                Reading::Clear
             );
             let apart = apart || {
                 if meet || sh.is_empty() {
                     false
                 } else {
-                    let s = separated_by_support(pair, x, y, c, band, floor);
+                    let s = separated_by_support(pair, x, y, ask, band, floor);
                     along = Some(s);
                     s
                 }
@@ -3664,7 +3719,7 @@ where
                             &mut self.locals,
                             &task,
                             (x, y),
-                            (c, band),
+                            (ask, band),
                             floor,
                             Interval::from_certified,
                             &mut door,
@@ -3872,22 +3927,26 @@ where
         // ([`parted_about_loci`]), which part a pair whose cells sag past
         // their gap along every direction.
         let root = pair.depth == 0;
-        let support = |c: Interval| {
-            (root && parted_in_depth(x, y, c, band, Interval::from_certified))
-                || separated_by_support(pair, x, y, c, band, floor)
+        let support = |ask: Ask| {
+            (root && parted_in_depth(x, y, ask, band, Interval::from_certified))
+                || separated_by_support(pair, x, y, ask, band, floor)
         };
+        let asks = (
+            bound.lower().map(|_| self.below()),
+            bound.upper().map(|_| self.above()),
+        );
         {
             // The door's borrow of the region ends with this block.
             let mut door = Candidate::station_door(&mut self.region, &task, (x, y));
-            if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
+            if let (Some(Reading::Undecided(source)), Some(ask)) = (&r.below, asks.0)
                 && !source.margin.is_invalid()
-                && (along.unwrap_or_else(|| support(lo))
+                && (along.unwrap_or_else(|| support(ask))
                     || (self.injective
                         && parted_on_faces(
                             &mut self.locals,
                             &task,
                             (x, y),
-                            lo,
+                            ask,
                             band,
                             floor,
                             &mut door,
@@ -3897,7 +3956,7 @@ where
                         &mut self.locals,
                         &task,
                         (x, y),
-                        lo,
+                        ask,
                         band,
                         self.injective,
                         &mut door,
@@ -3905,17 +3964,17 @@ where
             {
                 r.below = Some(Reading::Clear);
             }
-            if let (Some(Reading::Undecided(source)), Some(hi)) = (&r.above, bound.upper())
+            if let (Some(Reading::Undecided(source)), Some(ask)) = (&r.above, asks.1)
                 && !source.margin.is_invalid()
                 // `self.injective` is always false here: the injectivity
                 // question is the strict bound, which asks no upper one
                 // (`ClearanceBound::upper`), so no part is read above.
-                && (support(hi)
+                && (support(ask)
                     || parted_about_loci(
                         &mut self.locals,
                         &task,
                         (x, y),
-                        hi,
+                        ask,
                         band,
                         self.injective,
                         &mut door,
@@ -7345,18 +7404,18 @@ fn separation(a: &Point3<Interval>, b: &Point3<Interval>) -> Interval {
     (d.x.powi(2) + d.y.powi(2) + d.z.powi(2)).sqrt()
 }
 
-/// **Whether two cells are apart by more than `c` along a direction**:
-/// [`support_separation`] minus `c`, decided [`Sign::Positive`] at
-/// [`CLEARANCE_SUPPORT_GAP`] (audit row F17), and where that does not
-/// decide and `search` is set, [`searched_separation`]'s gap minus `c`,
-/// decided alike ([`apart_by_support`]). Only that sign is read:
-/// the support gap bounds the separation from below and from nowhere
-/// above, so no other sign says anything about the pair.
+/// **Whether two cells are clear of `ask` along a direction**:
+/// [`support_separation`]'s gap, read at [`CLEARANCE_SUPPORT_GAP`]
+/// (audit row F17; [`Ask::cleared_from_below`]), and where that does not
+/// decide and `search` is set, [`searched_separation`]'s gap, read alike
+/// ([`apart_by_support`]). Only `Clear` is read: the support gap bounds
+/// the separation from below and from nowhere above, so nothing else it
+/// says is about the pair.
 fn separated_by_support<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
     y: &Window<'_, T>,
-    c: Interval,
+    ask: Ask,
     band: Band,
     search: bool,
 ) -> bool {
@@ -7364,7 +7423,7 @@ fn separated_by_support<T: Real>(
     apart_by_support(
         (&x.surface, pair.a, &ha),
         (&y.surface, pair.b, &hb),
-        c,
+        ask,
         band,
         search,
     )
@@ -7379,23 +7438,18 @@ fn separated_by_support<T: Real>(
 fn apart_by_support(
     (x, a, ha): (&Surface<Interval>, Cell, &Hull),
     (y, b, hb): (&Surface<Interval>, Cell, &Hull),
-    c: Interval,
+    ask: Ask,
     band: Band,
     search: bool,
 ) -> bool {
-    let apart = |d: Interval| {
-        matches!(
-            decide(CLEARANCE_SUPPORT_GAP, Margin::of(d - c), band),
-            Ok(Sign::Positive)
-        )
-    };
+    let apart = |gap: Interval| ask.cleared_from_below(CLEARANCE_SUPPORT_GAP, gap, band);
     support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
         apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart)))
     })
 }
 
 /// Whether one of the distance path's clears past the box and the
-/// support clears the pair of `task` against `c`: the two faces' depths at
+/// support clears the pair of `task` of `ask`: the two faces' depths at
 /// the root ([`parted_in_depth`]), the injectivity question's part of each
 /// cell ([`parted_on_faces`]), two faces on one sphere record read as one
 /// chart ([`one_sphere`]), and the cells' depths about a curved carrier's locus
@@ -7406,19 +7460,18 @@ fn distance_clears<T: geom_brep::ScalarLanes>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
-    (c, band): (Interval, Band),
+    (ask, band): (Ask, Band),
     search: bool,
     lift: impl Fn(T) -> Interval,
     door: Door<'_>,
 ) -> bool {
-    (task.pair.depth == 0 && parted_in_depth(x, y, c, band, lift))
-        || parted_on_faces(locals, task, (x, y), c, band, search, door)
+    (task.pair.depth == 0 && parted_in_depth(x, y, ask, band, lift))
+        || parted_on_faces(locals, task, (x, y), ask, band, search, door)
         || one_sphere(locals, task, (x, y), door)
-        || parted_about_loci(locals, task, (x, y), c, band, true, door)
+        || parted_about_loci(locals, task, (x, y), ask, band, true, door)
 }
 
-/// **Whether two cells are apart by more than `c` along a direction,
-/// each side's cell read as the face's part of it**:
+/// **Whether two cells are clear of `ask` along a direction, each side's cell read as the face's part of it**:
 /// [`apart_by_support`] over each side's part as [`cell_hulls`] reads
 /// it, a plane face's piece by piece and a sphere face's cell whose band
 /// off the poles is shown to hold none of the face as its sliver at the
@@ -7439,7 +7492,7 @@ fn parted_on_faces<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
-    c: Interval,
+    ask: Ask,
     band: Band,
     search: bool,
     door: Door<'_>,
@@ -7452,7 +7505,7 @@ fn parted_on_faces<T: Real>(
             apart_by_support(
                 (&x.surface, pair.a, &a),
                 (&y.surface, pair.b, &b),
-                c,
+                ask,
                 band,
                 search,
             )
@@ -7584,14 +7637,15 @@ fn part_support(
         .unwrap_or_else(whole)
 }
 
-/// **Whether two faces' depths part them by more than `c`**: a gap
+/// **Whether two faces' depths put them clear of `ask`**: a gap
 /// between the two faces' depths about an axis, a centre or a core
 /// circle one of them proposes ([`depth_gap::gaps_in_depth`]: nested
-/// walls, a tube inside a tube, a pair no direction separates), minus
-/// `c`, definitely positive at [`CLEARANCE_DEPTH_GAP`] (audit row F17).
-/// Such a gap bounds the separation of the two faces from below, so it
-/// clears a lower bound and an upper one alike; it bounds nothing from
-/// above, and no other sign is read.
+/// walls, a tube inside a tube, a pair no direction separates), `Clear`
+/// of it at [`CLEARANCE_DEPTH_GAP`] (audit row F17;
+/// [`Ask::cleared_from_below`]). Such a gap bounds the separation of the
+/// two faces from below, so it clears a lower bound and an upper one
+/// alike; it bounds nothing from above, and no other reading of it is
+/// used.
 ///
 /// The depths are read off the faces' covers at the lane scalar, as
 /// the cells' regions are, each face in its body's own coordinates: a
@@ -7612,7 +7666,7 @@ fn part_support(
 fn parted_in_depth<T: geom_brep::ScalarLanes>(
     x: &Window<'_, T>,
     y: &Window<'_, T>,
-    c: Interval,
+    ask: Ask,
     band: Band,
     lift: impl Fn(T) -> Interval,
 ) -> bool {
@@ -7621,7 +7675,7 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
         return false;
     };
     depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
-        .any(|gap| definitely_positive(CLEARANCE_DEPTH_GAP, lift(gap) - c, band))
+        .any(|gap| ask.cleared_from_below(CLEARANCE_DEPTH_GAP, lift(gap), band))
 }
 
 /// **A window's face as the depth gap reads it** ([`parted_in_depth`]).
@@ -7636,8 +7690,8 @@ fn depth_read<T: geom_brep::ScalarLanes>(
     depth_gap::face_read_within(w.body, w.face, band, w.allowance)
 }
 
-/// **Whether two cells are apart by more than `c` in depth about a
-/// curved carrier's locus**: [`apart_about_loci`] over the two cells'
+/// **Whether two cells are clear of `ask` in depth about a curved
+/// carrier's locus**: [`apart_about_loci`] over the two cells'
 /// hulls ([`cell_hulls`]), each plane face's cell read as the face's
 /// part of it, and a sphere cell holding its face at most at a pole as
 /// its sliver there, where `parts` asks (the injectivity question, as
@@ -7649,7 +7703,7 @@ fn parted_about_loci<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
-    c: Interval,
+    ask: Ask,
     band: Band,
     parts: bool,
     door: Door<'_>,
@@ -7659,7 +7713,7 @@ fn parted_about_loci<T: Real>(
     }
     match cell_hulls(locals, task, (x, y), band, parts, door) {
         Hulls::Vacant => true,
-        Hulls::Read { a, b, .. } => apart_about_loci((&x.surface, &a), (&y.surface, &b), c, band),
+        Hulls::Read { a, b, .. } => apart_about_loci((&x.surface, &a), (&y.surface, &b), ask, band),
     }
 }
 
@@ -7709,7 +7763,7 @@ fn locus_cover(surface: &Surface<Interval>, hull: &Hull) -> Option<Cover<Interva
 /// about a locus**: for a site either cell's cover is measured about
 /// ([`Cover::about`]: a cylinder's axis line, a sphere's centre, a
 /// torus's core circle), one cell's least depth less the other's
-/// greatest, `Positive` at [`CLEARANCE_RADIAL_GAP`] less `c`. Distance
+/// greatest, `Clear` of `ask` at [`CLEARANCE_RADIAL_GAP`]. Distance
 /// from a line, a point or a circle is 1-Lipschitz, so every point of
 /// one cell and every point of the other stand at least that far apart.
 /// A cell on its carrier lies at the carrier's level about its locus
@@ -7717,12 +7771,12 @@ fn locus_cover(surface: &Surface<Interval>, hull: &Hull) -> Option<Cover<Interva
 /// runs, so the reading carries none of the sag a support along a
 /// direction does. Each range is an enclosure at `Interval`
 /// ([`Cover::range_about`]), and the gap is its interval difference: a range
-/// that does not certify decides nothing. Only that sign is read: the
+/// that does not certify decides nothing. Only `Clear` is read: the
 /// gap bounds the separation from below and from nowhere above.
 fn apart_about_loci(
     (sa, ha): (&Surface<Interval>, &Hull),
     (sb, hb): (&Surface<Interval>, &Hull),
-    c: Interval,
+    ask: Ask,
     band: Band,
 ) -> bool {
     let (Some(ca), Some(cb)) = (locus_cover(sa, ha), locus_cover(sb, hb)) else {
@@ -7733,7 +7787,7 @@ fn apart_about_loci(
         let (near_b, far_b) = cb.range_about(&site);
         [near_b - far_a, near_a - far_b]
             .into_iter()
-            .any(|gap| definitely_positive(CLEARANCE_RADIAL_GAP, gap - c, band))
+            .any(|gap| ask.cleared_from_below(CLEARANCE_RADIAL_GAP, gap, band))
     })
 }
 
@@ -12331,7 +12385,7 @@ mod support_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let in_band = 0.5 * (band.zero() + band.escalate());
         for (c, separated) in [(1.0 - in_band, false), (0.5, true)] {
-            let read = separated_by_support(pair, &wa, &wb, Interval::from_f64(c), band, false);
+            let read = separated_by_support(pair, &wa, &wb, super::Ask::past(c), band, false);
             assert_eq!(read, separated, "separated against {c}");
         }
     }
@@ -12454,9 +12508,8 @@ mod depth_rows {
     fn walls_a_thin_gap_apart_are_apart_at_their_root_and_only_off_the_band() {
         let band = band();
         let in_band = 0.5 * (band.zero() + band.escalate());
-        let at = Interval::from_f64;
         let apart = |wa: &Window<'_, f64>, wb: &Window<'_, f64>, c: f64| {
-            parted_in_depth(wa, wb, at(c), band, Interval::from_certified)
+            parted_in_depth(wa, wb, super::Ask::past(c), band, Interval::from_certified)
         };
         // The gap the reading takes its bound off, as `depth_gap`
         // computes it: the walls' radii apart, less both faces' pads.
@@ -12476,9 +12529,15 @@ mod depth_rows {
             };
             (
                 [0.0, 5e-4, 1e-3 - in_band, padded_gap].map(|c| apart(&wa, &wb, c)),
-                separated_by_support(pair, &wa, &wb, at(0.0), band, false),
+                separated_by_support(pair, &wa, &wb, super::Ask::past(0.0), band, false),
                 injective(&body, [fa, fb]),
-                parted_in_depth(&wa, &wb, at(0.0), band, crate::test_support_fixtures::trv),
+                parted_in_depth(
+                    &wa,
+                    &wb,
+                    super::Ask::past(0.0),
+                    band,
+                    crate::test_support_fixtures::trv,
+                ),
             )
         };
 
@@ -12573,7 +12632,6 @@ mod depth_rows {
             }
         }
         let band = band();
-        let at = Interval::from_f64;
         let mut rng = Lcg(0x7119);
         let (mut parted, mut crossing_near, mut draws) = (0usize, 0usize, 0usize);
         for i in 0..600 {
@@ -12672,8 +12730,19 @@ mod depth_rows {
                 .flat_map(|p| pb.iter().map(move |q| (*p - *q).norm()))
                 .fold(f64::INFINITY, f64::min);
             let apart = |c: f64| {
-                parted_in_depth(&wa, &wb, at(c), band, Interval::from_certified)
-                    || parted_in_depth(&wb, &wa, at(c), band, Interval::from_certified)
+                parted_in_depth(
+                    &wa,
+                    &wb,
+                    super::Ask::past(c),
+                    band,
+                    Interval::from_certified,
+                ) || parted_in_depth(
+                    &wb,
+                    &wa,
+                    super::Ask::past(c),
+                    band,
+                    Interval::from_certified,
+                )
             };
             let zero = apart(0.0);
             parted += usize::from(zero);
@@ -12728,7 +12797,13 @@ mod depth_rows {
         let at = Interval::from_f64;
         for (x, y) in [(&wa, &wb), (&wb, &wa)] {
             assert!(
-                parted_in_depth(x, y, at(0.0), band(), Interval::from_certified),
+                parted_in_depth(
+                    x,
+                    y,
+                    super::Ask::past(0.0),
+                    band(),
+                    Interval::from_certified
+                ),
                 "walls 0.001 apart, each in its own body"
             );
         }
@@ -12838,7 +12913,7 @@ mod depth_rows {
                         parted_in_depth(
                             x,
                             y,
-                            Interval::from_f64(0.0),
+                            super::Ask::past(0.0),
                             band(),
                             Interval::from_certified,
                         )
@@ -13082,7 +13157,7 @@ mod depth_rows {
                 parted_in_depth(
                     x,
                     y,
-                    Interval::from_f64(0.0),
+                    super::Ask::past(0.0),
                     band(),
                     Interval::from_certified,
                 )
@@ -13155,7 +13230,7 @@ mod depth_rows {
             parted_in_depth(
                 p,
                 q,
-                Interval::from_f64(0.0),
+                super::Ask::past(0.0),
                 band(),
                 Interval::from_certified,
             )
@@ -13738,6 +13813,214 @@ mod seated_windows {
                 "{what}: a brick 0.1 off the face's middle violates `≥ 0.3`: {:?} {:?}",
                 report.verdict,
                 report.receipt
+            );
+        }
+    }
+}
+
+/// **A claim on a clearance is open only past its bound**
+/// (`[verdicts.bound]`), at both of the sweep's bounds: the whole sweep's
+/// verdict and [`Ask::reading`]'s against the rule written out over the
+/// two ends of the margin.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod claim_rows {
+    use super::{Ask, BoundVerdict, Budgets, ClearanceBound, Reading, Side, Sweep, Which};
+    use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z};
+    use crate::{Body, FaceKey};
+    use geom_core::{Band, CertifiedBounds, Interval, Real, Tol};
+
+    /// What a claim answers.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Says {
+        Holds,
+        Fails,
+        Open,
+    }
+
+    /// The rule for one bound, over the ends of how far past it the
+    /// separation is, in ε at K = 10.
+    fn one_sided((lo, hi): (f64, f64)) -> Says {
+        if hi <= 1.0 {
+            Says::Holds
+        } else if lo >= 10.0 {
+            Says::Fails
+        } else {
+            Says::Open
+        }
+    }
+
+    /// `=`: both bounds at once.
+    fn both(a: Says, b: Says) -> Says {
+        match (a, b) {
+            (Says::Fails, _) | (_, Says::Fails) => Says::Fails,
+            (Says::Holds, Says::Holds) => Says::Holds,
+            _ => Says::Open,
+        }
+    }
+
+    /// How far the separation stands above its bound, in ε, as the ends
+    /// of an enclosure: well inside, 3ε inside, on it, half an ε past, 3ε
+    /// past and 20ε past, read from either side; each a point, and the
+    /// near or the far end of a wide enclosure.
+    fn poses() -> Vec<(f64, f64)> {
+        [
+            -40.0, -20.0, -9.0, -3.0, -1.5, -0.5, 0.0, 0.5, 1.5, 3.0, 9.0, 20.0, 40.0,
+        ]
+        .into_iter()
+        .flat_map(|k| [(k, k), (k - 1e3, k), (k, k + 1e3)])
+        .collect()
+    }
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The bound a separation of `gap` stands `(lo, hi)` ε above.
+    fn bound_at(gap: f64, (lo, hi): (f64, f64)) -> Interval {
+        let eps = Tol::witness().eps();
+        Interval::from_bounds(gap - hi * eps, gap - lo * eps)
+    }
+
+    /// Two pairs of faces `gap` apart: the facing sides of two bricks,
+    /// which their boxes and supports part, and two coaxial walls, whose
+    /// cells sag past the gap along every direction and are parted in
+    /// depth alone.
+    fn pairs<T: crate::props::AtRestPolicy>(gap: f64) -> [[(Body<T>, FaceKey); 2]; 2] {
+        let tol = Tol::witness();
+        let brick = |x0: f64, side: usize| {
+            let prism = prism_z::<T>(
+                &[(x0, 0.0), (x0 + 1.0, 0.0), (x0 + 1.0, 1.0), (x0, 1.0)],
+                0.0,
+                1.0,
+                tol,
+            );
+            (prism.body, prism.side_faces[side])
+        };
+        let wall = |r: f64| {
+            let mut body = Body::new();
+            let face = cyl_wall_sheet(
+                &mut body,
+                CylFrame::canonical(r),
+                (0.2, 1.4),
+                (0.0, 1.0),
+                tol,
+            );
+            (body, face)
+        };
+        [
+            [brick(0.0, 1), brick(1.0 + gap, 3)],
+            [wall(1.0), wall(1.0 + gap)],
+        ]
+    }
+
+    /// The sweep's verdict of `pair` under each of `≥`, `≤` and `=`, at
+    /// every pose, against the rule.
+    fn sweeps<T: crate::props::AtRestPolicy + CertifiedBounds>(lane: &str) {
+        let gap = 0.25;
+        for (what, pair) in ["bricks", "walls"].into_iter().zip(pairs::<T>(gap)) {
+            let [a, b] = &pair;
+            let side = |(body, face): &'_ (Body<T>, FaceKey)| (*face, body.clone());
+            let ((fa, ba), (fb, bb)) = (side(a), side(b));
+            let wa = Side {
+                body: &ba,
+                faces: vec![fa],
+            };
+            let wb = Side {
+                body: &bb,
+                faces: vec![fb],
+            };
+            let (wa, wb) = (
+                wa.windows(Which::First).unwrap(),
+                wb.windows(Which::Second).unwrap(),
+            );
+            for (lo, hi) in poses() {
+                let c = bound_at(gap, (lo, hi));
+                let (above, below) = (one_sided((lo, hi)), one_sided((-hi, -lo)));
+                for (bound, says) in [
+                    (ClearanceBound::AtMost(c), above),
+                    (ClearanceBound::AtLeast(c), below),
+                    (ClearanceBound::Within { lo: c, hi: c }, both(above, below)),
+                ] {
+                    let sweep = Sweep {
+                        bound,
+                        band: band(),
+                        budgets: Budgets {
+                            max_cell_depth: 4,
+                            max_cell_pairs: 64,
+                        },
+                    };
+                    let report = sweep.run(&wa, &wb, false, |pair| {
+                        pair.ask.confirms(Interval::from_f64(gap), band())
+                    });
+                    let read = match report.verdict {
+                        BoundVerdict::Holds | BoundVerdict::Within(()) => Says::Holds,
+                        BoundVerdict::Violated(()) | BoundVerdict::Exceeded => Says::Fails,
+                        BoundVerdict::Refused(_) => Says::Open,
+                        BoundVerdict::Crossed(at) => panic!("no crossing is asked: {at:?}"),
+                    };
+                    assert_eq!(
+                        read, says,
+                        "{what} at {lane}, {lo} to {hi} ε above {bound:?}: {:?}",
+                        report.verdict
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A clearance short of its bound holds, however near.** Every pose
+    /// against `≥`, `≤` and `=`, of two pairs of faces, one parted by its
+    /// cells and one in depth. Red where the band is read on both sides of
+    /// a bound (3ε inside is then refused), where the two bounds' sides
+    /// are swapped, where a separation at its bound is not within it, or
+    /// where an arm that parts the walls keeps the two-sided band.
+    #[test]
+    fn a_clearance_is_in_doubt_only_past_its_bound() {
+        sweeps::<f64>("f64");
+        sweeps::<Interval>("Interval");
+    }
+
+    /// **The strict question keeps the band on both sides**, and a claim
+    /// does not: [`Ask::reading`] at every pose. Red where the strict
+    /// question is read one-sided: it is then answered `Clear` or
+    /// `Answers` on a gap inside the sliver band.
+    #[test]
+    fn the_strict_question_keeps_the_whole_band() {
+        let gap = 0.25;
+        for (lo, hi) in poses() {
+            let bound = bound_at(gap, (lo, hi));
+            let read = |ask: Ask| match ask.reading(Interval::from_f64(gap), band()) {
+                Reading::Clear => Some(false),
+                Reading::Answers => Some(true),
+                Reading::Undecided(_) => None,
+            };
+            let answers = |says: Says, yes: Says| (says != Says::Open).then_some(says == yes);
+            let strict = if lo >= 10.0 {
+                Some(false)
+            } else if hi <= -10.0 || (-1.0 <= lo && hi <= 1.0) {
+                Some(true)
+            } else {
+                None
+            };
+            assert_eq!(
+                [
+                    read(Ask::Below {
+                        bound,
+                        strict: true
+                    }),
+                    read(Ask::Below {
+                        bound,
+                        strict: false
+                    }),
+                    read(Ask::Within { bound }),
+                ],
+                [
+                    strict,
+                    answers(one_sided((-hi, -lo)), Says::Fails),
+                    answers(one_sided((lo, hi)), Says::Holds),
+                ],
+                "{lo} to {hi} ε above the bound"
             );
         }
     }
@@ -15467,7 +15750,7 @@ mod radial_rows {
         apart_by_support(
             (&a.surface, a.cell, &a.hull),
             (&b.surface, b.cell, &b.hull),
-            Interval::from_f64(0.0),
+            super::Ask::past(0.0),
             band(),
             true,
         )
@@ -15477,7 +15760,7 @@ mod radial_rows {
         apart_about_loci(
             (&a.surface, &a.hull),
             (&b.surface, &b.hull),
-            Interval::from_f64(c),
+            super::Ask::past(c),
             band(),
         )
     }
@@ -16148,7 +16431,7 @@ mod pole_part_rows {
             "the control: the whole cells part along a direction, {gap:?}, so the row shows \
              nothing"
         );
-        let zero = Interval::from_bounds(0.0, 0.0);
+        let zero = super::Ask::past(0.0);
         assert!(
             parted_on_faces(
                 &mut LocalMemo::default(),
@@ -16285,7 +16568,7 @@ mod pole_part_rows {
         let inner = Cell::on(&x, (1.86, 1.89), (-1.45, -1.42));
         let read = slivers(&x, &x.boundary, straddle.u, straddle.v);
         assert!(read.is_none(), "the lune reaches into the cell: {read:?}");
-        let zero = Interval::from_bounds(0.0, 0.0);
+        let zero = super::Ask::past(0.0);
         assert!(
             !parted_on_faces(
                 &mut LocalMemo::default(),
