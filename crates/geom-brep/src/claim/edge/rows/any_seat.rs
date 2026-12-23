@@ -283,6 +283,35 @@ fn a_known_point_is_no_further_than_the_wall_is_square() {
     }
 }
 
+/// **The part goes out along both edges**: on the unit sphere, a circle of
+/// radius 0.3 leaves the equator at 50° and turns back over it, 200° of a
+/// turn in all. It is above the whole way, and is read no further than
+/// where it still runs forward along the equator.
+#[test]
+fn a_part_ends_before_the_edge_read_turns_back() {
+    let (out, r) = (Vec3::unit_x(), 0.3f64);
+    let (s, c) = 50.0f64.to_radians().sin_cos();
+    let (away, left) = (Vec3::new(0.0, c, s), Vec3::new(0.0, -s, c));
+    let height = (1.0 - r * r).sqrt();
+    let centre = Point3::origin() + (out * height + left * r) * height;
+    let from = (Point3::new(1.0, 0.0, 0.0) - centre).normalize();
+    let axis = from.cross(away);
+    let circle = Curve3::circle(centre, axis, Size::fixture(r), from);
+    let back = edge(circle, 200.0f64.to_radians());
+    let equator = edge(
+        Curve3::circle(Point3::origin(), Vec3::unit_z(), Size::fixture(1.0), out),
+        2.0,
+    );
+    let Ok(EdgeSide::Clear(clear)) = read_on(&unit_sphere(), out, &back, &equator) else {
+        panic!("a side near the point");
+    };
+    assert_eq!(clear.side(), NonzeroSign::Positive);
+    let known = clear.known().point().point();
+    let along = axis.cross(known - centre);
+    let forward = along.dot(Vec3::unit_z().cross(known - Point3::origin()));
+    assert!(forward > 0.0, "{known:?} runs back by {forward}");
+}
+
 /// A direction pair turned at random in space, and the point left.
 struct Seat {
     at: Point3<f64>,

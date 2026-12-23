@@ -331,7 +331,8 @@ fn two_edges_run_together_no_further_than_the_first_to_end() {
 
 /// **A distance that has to be Zero counts what stands off the plane**: a
 /// parabola and its degree-raised cubic, the cubic's end `0.9ε` off it in
-/// the plane and as far along the normal.
+/// the plane and as far along the normal, and two straight edges that part
+/// along the normal alone.
 #[test]
 fn edges_apart_along_the_normal_too_are_not_together() {
     let (length, third) = (0.004, 0.004 / 3.0);
@@ -361,6 +362,16 @@ fn edges_apart_along_the_normal_too_are_not_together() {
             "{answer:?}"
         );
     }
+    // Two straight edges over one line of the plane, `1.9ε` apart at the end.
+    let rising = |up: f64| {
+        let dir = geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, up));
+        edge(Curve3::line(Point3::origin(), dir), 1.0)
+    };
+    let answer = read(&rising(0.95 * ZERO), &rising(-0.95 * ZERO));
+    assert!(
+        matches!(answer, Err(EdgeSideRefusal::InBand(_))),
+        "{answer:?}"
+    );
 }
 
 /// **So does one off a side's other way**: an edge that rises `0.9ε` off a
@@ -743,15 +754,15 @@ fn an_edge_that_comes_back_across_the_part_is_read_short_of_it() {
     };
     // `5e-9` under the axis at 0.01, past the band at 0.01414.
     let part = parabola(0.0, 1e-4, 0.5);
-    let far = read(&part, &back(0.2));
+    let far = read(&part, &back(0.1));
     let Ok(EdgeSide::Clear(clear)) = &far else {
-        panic!("read short of 0.2: {far:?}");
+        panic!("read short of 0.1: {far:?}");
     };
     assert_eq!(clear.side(), NonzeroSign::Negative);
     let known = clear.known().point().point();
-    assert!(known.x < 0.2, "{known:?}");
+    assert!(known.x < 0.1, "{known:?}");
     // The other branch is nearer than the axis past there.
-    assert!((0.2 - known.x) > clear.known().floor(), "{known:?}");
+    assert!((0.1 - known.x) > clear.known().floor(), "{known:?}");
     let in_band = read(&part, &back(0.01));
     assert!(
         matches!(in_band, Err(EdgeSideRefusal::InBand(_))),
@@ -767,17 +778,19 @@ fn an_edge_that_comes_back_across_the_part_is_read_short_of_it() {
 /// **A bump of either edge between two readings is not stepped over**: the
 /// one runs straight, and the other leaves along it, stands off it a
 /// quarter of the way out, crosses it, and runs level the other way over
-/// its whole far half. The middle and the end alone read that side. The edge read is the shorter: the bump beside a
-/// long line, and the line beside a long bump.
+/// its whole far half. The middle and the end alone read that side. It is
+/// two millimetres in a metre, so nothing but its bend shows it. The edge
+/// read is the shorter: the bump beside a long line, and the line beside a
+/// long bump.
 #[test]
 fn a_bump_of_either_edge_is_not_stepped_over() {
     let straight = line(0.0, 2.0);
     for up in [1.0, -1.0] {
-        let y = [0.0, 0.0, 0.4, 0.4, -0.3, -0.3, -0.3, -0.3, -0.3, -0.3, -0.3];
+        let y = [0.0, 0.0, 2.0, 2.0, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5, -1.5];
         let control: Vec<_> = y
             .iter()
             .enumerate()
-            .map(|(k, y)| Point3::new(k as f64 / 10.0, up * y, 0.0))
+            .map(|(k, y)| Point3::new(k as f64 / 10.0, up * 1e-3 * y, 0.0))
             .collect();
         let mut knots = vec![0.0; 3];
         knots.extend((1..9).map(|k| f64::from(k) / 9.0));
