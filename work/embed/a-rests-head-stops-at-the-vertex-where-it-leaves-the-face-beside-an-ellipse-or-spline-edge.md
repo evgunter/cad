@@ -26,6 +26,19 @@ the vertex's reach, `1.1e-8`. By closed form the rim passes the level at
 a chord of `2.398e-4`. Any valid body with an edge leaving a face beside
 an ellipse or a spline edge refused the same way.
 
+**Not only a tangent corner.** With the rest ask wired, line edges against
+cylinder and cone faces with ellipse trims refuse at ordinary corners:
+their feet fall off the trim, so the head gets the vertex's `1.1e-8`
+alone, and an edge leaving the ellipse at a sine `q` starts its rest about
+`1.1e-8 · q` from the face, in the band for any `q` under 0.91
+(`sweep::all` `a_lens_cell_wide_past_its_ball`,
+`a_reflex_corner_on_a_cells_side::the_coaxial_seam_…`). Those bodies were
+not read here; the shape is the row
+`splitting::lens_rest_rows::a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave`,
+sines 0.3 to 0.9, on the ellipse and on a spline. With an edge stratum on
+a line and a circle alone its head stops at `1.1e-8` of a leave at
+`3.67e-8`.
+
 **Review tier: dual, letter M** (EMBED orchestrator, 2026-12-22, before
 any draw): a mistake is a silent wrong verdict, on one function with a
 short argument.
@@ -112,3 +125,10 @@ points (`no_head_of_a_neck_or_a_tongue_…`); EMBEDCORNER's 4048 heads at
 - the middle read alone: those two, the heads' row, the shallow walls',
   the sliver's, the planar oracle and the sampled row;
 - one end read: the same but the any-carrier row, and the necks' pinch.
+- the edge stratum on a line and a circle alone: the line's row, and the
+  sliver's by the reach it lost.
+
+**A bound that does not certify** (the delta of PR 9718's review):
+`piece_farthest_from_carrier` answers `None` where it is not finite, so
+`cell_region::Near`'s premise does not hold by an infinity against itself.
+Row: `a_piece_whose_distance_does_not_certify_has_none`.
