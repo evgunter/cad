@@ -7,6 +7,7 @@ opened: 2026-12-23
 priority: P0
 cost: M
 closed: 2026-12-23
+pr: 10102
 branch: embed/rest-on-the-axis
 ---
 
