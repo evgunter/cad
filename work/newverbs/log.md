@@ -138,3 +138,12 @@ Nothing dispatched.
   a document names a version only once an update is known to move a
   letter. A fingerprint of the letters in each document is left out,
   since no other part of a body has one.
+- 2026-12-23 — **The thread probe reported** (`newverbs/thread-probe` at
+  fbcf956ce6; nothing merges). No wrong body in any case, and six results
+  read back valid in OpenCascade with the same volumes. Cutting takes
+  50 / 151 / 381 s for 1 / 2 / 3 turns of a general lofted wall. A lofted
+  wall strays 2.1e-3 mm from the true helicoid at 16 stations a turn, and
+  that falls as the fourth power of the stations. A crest that is flush
+  with the cylinder refuses, and one 1 µm proud builds. The interior-loop
+  guard of PR 10012 never fired. Filed: two refusals on SPLICE and the
+  cost on PERF.
