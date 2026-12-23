@@ -596,7 +596,7 @@ mod tests {
 
     /// The region on the torus `(major, minor)` about `z` through the
     /// origin, its seam at `x`, bounded by `edges`.
-    fn region(major: f64, minor: f64, edges: Vec<Edge<f64>>) -> TorusFaceRegion<f64> {
+    pub(super) fn region(major: f64, minor: f64, edges: Vec<Edge<f64>>) -> TorusFaceRegion<f64> {
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(
                 Point3::origin(),
@@ -951,7 +951,7 @@ mod tests {
     /// family of the torus `(R, MINOR)`: the circle at family parameter
     /// `φ` is the one at `0` turned by `φ` about the axis.
     fn villarceau_strip(phi1: f64) -> TorusFaceRegion<f64> {
-        let (c0, n0, e0) = villarceau_frame();
+        let (c0, n0, e0) = villarceau_frame(R, MINOR);
         let circle = |phi: f64, forward: bool, key: u64| RegionEdge {
             edge: EdgeKey::from(KeyData::from_ffi(key)),
             r#loop: LoopKey::default(),
@@ -971,19 +971,20 @@ mod tests {
         region(R, MINOR, vec![circle(0.0, true, 1), circle(phi1, false, 2)])
     }
 
-    /// The family's circle at `φ = 0`: its centre, axis and `u_ref`.
-    fn villarceau_frame() -> (Vec3<f64>, Vec3<f64>, Vec3<f64>) {
-        let sa = MINOR / R;
+    /// The family's circle at `φ = 0` on the torus `(major, minor)`: its
+    /// centre, axis and `u_ref`.
+    pub(super) fn villarceau_frame(major: f64, minor: f64) -> (Vec3<f64>, Vec3<f64>, Vec3<f64>) {
+        let sa = minor / major;
         let ca = (1.0 - sa * sa).sqrt();
         (
-            Vec3::new(0.0, MINOR, 0.0),
+            Vec3::new(0.0, minor, 0.0),
             Vec3::new(-sa, 0.0, ca),
             Vec3::new(ca, 0.0, sa),
         )
     }
 
     /// `v` turned by `phi` about `z`.
-    fn turned(phi: f64, v: Vec3<f64>) -> Vec3<f64> {
+    pub(super) fn turned(phi: f64, v: Vec3<f64>) -> Vec3<f64> {
         let (s, c) = phi.sin_cos();
         Vec3::new(c * v.x - s * v.y, s * v.x + c * v.y, v.z)
     }
@@ -999,7 +1000,7 @@ mod tests {
     /// root, so the circle is asked to hold `p` within `10⁻⁶`, far
     /// inside the `10⁻⁴` the strip's readers keep off its edges.
     fn villarceau_family(p: Point3<f64>) -> f64 {
-        let (c0, n0, _) = villarceau_frame();
+        let (c0, n0, _) = villarceau_frame(R, MINOR);
         let w = p - Point3::origin();
         let (theta, rho) = (w.y.atan2(w.x), w.x.hypot(w.y));
         let half = (n0.z * w.z / (-n0.x * rho)).clamp(-1.0, 1.0).acos();
@@ -1849,7 +1850,7 @@ mod tests {
     fn a_leg_through_a_splines_joint_reads_no_wrong_side() {
         let b = Band::new(1e-9, 1e-8).unwrap();
         let phi1 = 0.7;
-        let (c0, n0, e0) = villarceau_frame();
+        let (c0, n0, e0) = villarceau_frame(R, MINOR);
         let circle = |phi: f64, start: f64, forward: bool, key: u64| {
             crate::region::fixture_spline_of_arc(&RegionEdge {
                 edge: EdgeKey::from(KeyData::from_ffi(key)),
