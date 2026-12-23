@@ -7144,13 +7144,14 @@ mod pair_over_its_span_rows {
         else {
             panic!("the old edge's span, clear of the start, is served the pair");
         };
-        let Curve3::Line(geom::Line { dir, .. }) = l1 else {
+        let Curve3::Line(line) = l1 else {
             unreachable!("a line of the pair")
         };
-        let to = 1.0 / dir.get().z;
+        let apex = line.param(Point3::origin());
+        let to = apex + 1.0 / line.dir.get().z;
         for (label, from, kept) in [
-            ("from twice the start", 2.0 * start, true),
-            ("from the apex", 0.0, false),
+            ("from twice the start", apex + 2.0 * start, true),
+            ("from the apex", apex, false),
         ] {
             let mut plan = EdgePlan {
                 edge: EdgeKey::default(),
@@ -7223,9 +7224,10 @@ mod pair_over_its_span_rows {
             else {
                 panic!("δ = {delta:e}: a span clear of the apex is served the pair");
             };
-            let Curve3::Line(geom::Line { dir, .. }) = l1 else {
+            let Curve3::Line(line) = l1 else {
                 unreachable!("a line of the pair")
             };
+            let apex = line.param(Point3::origin());
             let mut plan = EdgePlan {
                 edge: EdgeKey::default(),
                 spec: EdgeCurveSpec {
@@ -7234,8 +7236,8 @@ mod pair_over_its_span_rows {
                         selector: geom_brep::CurveSelector::Witness(Point3::origin()),
                     },
                     carrier: l1.clone(),
-                    param_start: 0.0,
-                    param_end: 1.0 / dir.get().z,
+                    param_start: apex,
+                    param_end: apex + 1.0 / line.dir.get().z,
                 },
                 start: VertexKey::default(),
                 end: VertexKey::default(),

@@ -550,7 +550,8 @@ fn plane_cone_apex_trio() {
         let Curve3::Line(geom::Line { origin, dir }) = l else {
             panic!("generator is a line");
         };
-        assert_eq!((origin.x, origin.y, origin.z), (0.0, 0.0, 1.0));
+        // Through the apex, where this reach is asked from.
+        assert!((*origin - Point3::new(0.0, 0.0, 1.0)).norm() < 1e-15);
         // On the plane and on the cone: dir ⊥ normal, dir at angle α
         // to the axis.
         assert!(dir.get().x.abs() < 1e-12, "in-plane");
