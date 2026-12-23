@@ -7248,13 +7248,14 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// - **Shell winding where the witness cannot be read** (check 10's
 ///   silences, the false-refusal direction it must never fail in): a
 ///   point-in-solid walk that refuses — `KindUnsupported` on a spline or
-///   `Approx` face, a partial sphere, cone or torus face outside the walk's chart
-///   classes, an escalation, an exhausted ray schedule, an uncertified
-///   at-infinity volume. A shell no witness of which is off every other
-///   shell is silent too: the witness ladder ([`crate::stands`]) reads
-///   its vertices, edge midpoints and planar face interiors, and skips
-///   one that touches. And check 10 decides on one witness per shell,
-///   which settles the shell only under the no-crossing premise —
+///   `Approx` face, a partial sphere, cone or torus face outside the walk's
+///   chart classes, an escalation, an exhausted ray schedule, an
+///   uncertified at-infinity volume. A shell no witness of which is off
+///   every other shell is silent too: the witness ladder
+///   ([`crate::stands`]) reads its vertices, edge midpoints and planar face
+///   interiors, and skips one that touches. And check 10 decides on one
+///   witness per shell, which settles the shell only under the no-crossing
+///   premise —
 ///   **shells that cross** are global self-intersection's, the first
 ///   item of this list.
 ///   (`work/restfront/check-10-is-silent-where-point-in-solid-refuses`.)
@@ -8231,8 +8232,8 @@ impl crate::side_reader::VolumeRefusal for WalkUnread {
 /// ([`crate::props::Round::certify`]): at one that rounds, the interval
 /// re-derivation, which reads the exact value of the stored geometry; at
 /// one whose sums are enclosures, the walk's own sum; at a dual, its
-/// base's. A recorded name: its suffix tells it from no other, and stays
-/// so that a recorded baseline compares.
+/// base's. The suffix distinguishes nothing: the name stays as recorded
+/// so that a baseline compares across versions.
 pub(crate) const PLUS_V_SIGN: &str = "positive_volume_exact";
 
 /// **Check 7's verdict off the role walk** ([`crate::props::role_walk`]):
@@ -9364,8 +9365,8 @@ pub(crate) fn tier3_local_checks_marked<
         for (role, l) in face.loop_roles() {
             let is_outer = role.is_outer();
             // Only a DEFINITE wrong sign refuses (doc on the variant:
-            // Zero and escalated windings are exempt, so degenerate pillows stay legal and
-            // ε-tightening never flips valid → invalid).
+            // Zero and escalated windings are exempt, so degenerate pillows
+            // stay legal and ε-tightening never flips valid → invalid).
             let wrong = if is_outer {
                 Sign::Negative
             } else {
@@ -14030,9 +14031,10 @@ mod tests {
     /// its escalation for check 7's refusal, and one left unresolved by a
     /// limit of the measurement — a face's world-origin width, a
     /// quadrature still open at its last round — is
-    /// [`ValidationError::VolumeSignUnresolved`] with that limit, ending as a capability limit and never as a defect. Pinned
-    /// here because no shipped surface kind reaches the world-origin arm
-    /// now that every face is taken about a vertex of the body
+    /// [`ValidationError::VolumeSignUnresolved`] with that limit, ending as
+    /// a capability limit and never as a defect. Pinned here because no
+    /// shipped surface kind reaches the world-origin arm now that every
+    /// face is taken about a vertex of the body
     /// ([`crate::props::rederive`]).
     /// **A decided sign reads no bracket**: the bracket is an interval
     /// re-derivation of the solid's faces, which only an unresolved sign

@@ -370,11 +370,11 @@ pub enum PointInSolidError {
     /// depends on the body's orientation. A body whose volume's sign the
     /// props lane cannot certify (a face outside the closed-form inventory
     /// at a scalar with no quadrature lane, or a quadrature whose bracket
-    /// still straddles zero at the last round its budget runs), and none of whose aimed rays decides
-    /// without reading in band, leaves that question unanswerable along
-    /// that ray; where no ray of the schedule decides, this says so
-    /// rather than reporting a HEALTHY body as broken. A body with no
-    /// planar face offers no ray to aim.
+    /// still straddles zero at the last round its budget runs), and none of
+    /// whose aimed rays decides without reading in band, leaves that
+    /// question unanswerable along that ray; where no ray of the schedule
+    /// decides, this says so rather than reporting a HEALTHY body as
+    /// broken. A body with no planar face offers no ray to aim.
     VolumeUncertified,
     /// A `Sphere` face that is not closed on its own surface and has a
     /// boundary edge the region reading cannot read: one that is neither a
@@ -5290,8 +5290,9 @@ fn unread_refusal(unread: &crate::props::RoleUnread, first: FaceKey) -> PointInS
     }
 }
 
-/// The side-at-infinity decision's name. A recorded name: its suffix
-/// tells it from no other, and stays so that a recorded baseline compares.
+/// The side-at-infinity decision's name. The suffix distinguishes
+/// nothing: the name stays as recorded so that a baseline compares across
+/// versions.
 const AT_INFINITY: &str = "bool_point_in_solid_infinity_enclosure";
 
 /// **A face holding the point answers past a face read in band**

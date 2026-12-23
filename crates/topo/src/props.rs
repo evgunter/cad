@@ -8818,18 +8818,18 @@ pub trait AtRestPolicy:
     /// **The roles of `selections` of `body` read at this scalar's
     /// base**, one per selection in their order: `None` at a scalar that
     /// reads its own, which is one with a quadrature lane
-    /// ([`Self::quad_lane`]), so a scalar with no lane answers `Some`. At a dual, whose lane holds
-    /// no values, a role is its base's read and never its own: `body` is
-    /// copied out and the selections walked there through the base's lane
-    /// (`base_roles`), a selection resting on certifying arithmetic at the
-    /// value scalar (geom-core README, DL5.3); where the base refuses the
-    /// copy, every selection refuses [`MassPropsError::BaseUncopied`].
-    /// Sealed by its token, so the crate's role reader is its one caller:
-    /// a shell's volume ([`shell_volume_role`]) and point containment's
-    /// side at infinity ask it before any round is read at the dual, and
-    /// a walk of certificates already read ([`role_walk_set`]: check 7, a
-    /// shell classification, a certificate's continuation) asks it with
-    /// their faces.
+    /// ([`Self::quad_lane`]), so a scalar with no lane answers `Some`. At a
+    /// dual, whose lane holds no values, a role is its base's read and
+    /// never its own: `body` is copied out and the selections walked there
+    /// through the base's lane (`base_roles`), a selection resting on
+    /// certifying arithmetic at the value scalar (geom-core README, DL5.3);
+    /// where the base refuses the copy, every selection refuses
+    /// [`MassPropsError::BaseUncopied`]. Sealed by its token, so the
+    /// crate's role reader is its one caller: a shell's volume
+    /// ([`shell_volume_role`]) and point containment's side at infinity ask
+    /// it before any round is read at the dual, and a walk of certificates
+    /// already read ([`role_walk_set`]: check 7, a shell classification, a
+    /// certificate's continuation) asks it with their faces.
     #[doc(hidden)]
     fn roles_at_base(
         seal: crate::lane_seal::Token,
@@ -10690,14 +10690,14 @@ mod face_list_door_tests {
 
     /// **A plane record's origin slid far along its plane moves the walk
     /// by no more than rounding at the brick's own size**: a brick turned
-    /// off the axes, every plane record's origin slid `1e3` to `1e12` along its own
-    /// plane, read by the walk at `f64` and at a dual, against the exact
-    /// reading of the same stored records
+    /// off the axes, every plane record's origin slid `1e3` to `1e12` along
+    /// its own plane, read by the walk at `f64` and at a dual, against the
+    /// exact reading of the same stored records
     /// ([`quad_lane::exact_record_volume`]). The miss stays inside
     /// [`WALK_ROUNDING`] because each record's offset is read from the
     /// record as stored, before the face is carried to its shell's
     /// reference: carried first, the origin rounds at its own distance,
-    /// `1e8` along its plane missed by `4e-11` and `1e12` by `1.3e-5`. A
+    /// `1e8` along its plane misses by `1.8e-10` and `1e12` by `1.4e-6`. A
     /// dual's value channel is the `f64` computation bit for bit.
     #[test]
     fn a_plane_records_origin_slid_far_along_its_plane_moves_the_walk_by_rounding_alone() {
