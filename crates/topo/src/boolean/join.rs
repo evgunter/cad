@@ -6759,6 +6759,7 @@ mod folded_run_rows {
     use crate::null::NewVertexSide;
     use crate::sector_shape::SlitTips;
     use crate::{FaceKey, HalfEdgeKey, VertexKey};
+    use geom_brep::EdgeCurveSpec;
     use geom_core::{Band, Point3, Tol, Vec3};
     use slotmap::SecondaryMap;
 
@@ -6877,6 +6878,17 @@ mod folded_run_rows {
         /// The order the ring lane gives `halves`, closed by the straight
         /// chord.
         fn order(&self, halves: Halves, loose: &[HalfEdgeKey]) -> Result<Halves, BooleanError> {
+            self.order_closed_by(halves, loose, None)
+        }
+
+        /// The order the ring lane gives `halves`, closed by `chord`, or
+        /// by the straight one.
+        fn order_closed_by(
+            &self,
+            halves: Halves,
+            loose: &[HalfEdgeKey],
+            chord: Option<EdgeCurveSpec<f64>>,
+        ) -> Result<Halves, BooleanError> {
             let loose: SecondaryMap<HalfEdgeKey, Option<HalfEdgeKey>> =
                 loose.iter().map(|&h| (h, None)).collect();
             RoleLane::Ring {
@@ -6887,7 +6899,7 @@ mod folded_run_rows {
                 (&self.red, Operand::A),
                 (halves, &self.twins),
                 &loose,
-                &SegmentCurve::of((halves.1, halves.0), None),
+                &SegmentCurve::of((halves.1, halves.0), chord),
                 Band::linear(Tol::witness()).unwrap(),
             )
         }
@@ -6967,6 +6979,22 @@ mod folded_run_rows {
         on.red.slit_tips[0] = SlitTips::of_pairs([(on.q, on.face)]);
         let run = (on.start, on.to_t);
         assert_eq!(on.order(run, &[]).unwrap(), run);
+    }
+
+    /// **The run `p′ … q` closed by a half circle `q → p` encloses the half
+    /// disc**, counterclockwise, though the edge left on it runs between the
+    /// chord's own two points: red where two edges with the same ends are
+    /// one place whatever their curves, so that the tie answers, clockwise.
+    #[test]
+    fn a_run_closed_by_an_arc_between_its_edges_ends_winds_by_its_area() {
+        let mut on = planted();
+        on.tie([on.home, on.start]);
+        let run = (on.start, on.back_at_q);
+        let EdgeCurveSpec {
+            carrier, param_end, ..
+        } = crate::test_support_fixtures::unit_circle_from(Point3::new(1.0, 1.0, 1.0));
+        let arc = EdgeCurveSpec::arc_of_circle(carrier, 0.5 * param_end, param_end).unwrap();
+        assert_eq!(on.order_closed_by(run, &[], Some(arc)).unwrap(), run);
     }
 }
 
