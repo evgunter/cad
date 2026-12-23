@@ -149,7 +149,7 @@ impl Camera {
             let drawn = layout.boxes.iter().zip(&shown.boxes);
             drawn
                 .filter_map(|(at, &drawn)| drawn.then_some(*at))
-                .max_by(|a, b| a.max.y.total_cmp(&b.max.y))
+                .max_by_key(|at| at.max.y)
         };
         match toward.or_else(lowest) {
             Some(at) => near.brought_into_view(at, canvas),
@@ -1489,7 +1489,7 @@ mod tests {
         assert_ne!(view.camera, Some(tall), "the resize refitted");
         assert_eq!(
             view.camera,
-            Some(super::Camera::fit(laid, &shown, canvas.size())),
+            Some(super::Camera::readable(laid, &shown, canvas.size(), None)),
             "to the new canvas"
         );
 
