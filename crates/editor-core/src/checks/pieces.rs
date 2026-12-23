@@ -6,7 +6,7 @@
 //! bodies the document says are separate things. A cut's tool is not one,
 //! so a row of pins that stand apart is no finding.
 //!
-//! **What the document states** ([`Stated`]) is read off the recipe,
+//! **What the document states** ([`Counted`]) is read off the recipe,
 //! operation by operation. A construction and an instance state what they
 //! built. A `∪` states one piece, since it is the operation that makes one
 //! body of its operands. A `⊔`, which sets bodies side by side, states its
@@ -65,7 +65,8 @@ struct At {
 struct Counted {
     /// Its solids.
     actual: u32,
-    /// What the recipe states with no assertion heard.
+    /// What it states with no assertion heard that adds a piece: one that
+    /// says a cut left fewer than it started with is heard.
     built: u32,
     /// What the recipe states of it, from what each operand states with
     /// its assertions heard.
@@ -81,7 +82,7 @@ impl Counted {
     /// which is what it comes out in, else the recipe's.
     fn stated(&self) -> u32 {
         match self.asserted {
-            Some(_) => self.made.max(self.actual),
+            Some(_) => self.actual,
             None => self.made,
         }
     }
@@ -337,9 +338,13 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
                 Read::Part(piece) => piece_solids(piece),
             }))
         };
+        let built = states(|held| held.built);
         Counted {
             actual,
-            built: states(|held| held.built),
+            built: match asserted {
+                Some(_) => built.min(actual),
+                None => built,
+            },
             made: states(Counted::stated),
             asserted,
             from: operands
@@ -565,8 +570,8 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
 
     /// **The findings under `subject` an assertion answers**: each body
     /// whose own assertion keeps it from being one, itself or a body it is
-    /// made from in more pieces than the recipe alone states, with where
-    /// its extra pieces come from and that assertion.
+    /// made from whose added pieces it still holds ([`Counted::built`]),
+    /// with where its extra pieces come from and that assertion.
     fn answered(&self, subject: &At) -> Vec<(At, RecipeNodeId)> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();

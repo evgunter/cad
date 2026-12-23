@@ -863,6 +863,33 @@ fn separate_feet() {
     assert_eq!(presses(&d, "feet"), 1);
 }
 
+/// **A holding assertion states its count, fewer than the recipe's too**:
+/// a cut over two parts that takes one away, said to leave one, then a cut
+/// that breaks it. Two went into the first and two come out of the second,
+/// and the second is found; answered, it stays a note through a further
+/// operation.
+///
+/// *Breaks if* an assertion can only raise what a body states.
+#[test]
+fn a_count_said_to_fall_is_what_the_next_cut_starts_with() {
+    let mut w = W::new("r-fewer");
+    let a = w.bx([[0.0, 4.0], [0.0, 1.0], [0.0, 1.0]]);
+    let b = w.bx([[0.0, 1.0], [3.0, 4.0], [0.0, 1.0]]);
+    let s = w.set(&[a, b]);
+    let t = w.bx([[-1.0, 2.0], [2.5, 5.0], [-1.0, 2.0]]);
+    let one = w.cut(s, t);
+    let saw = w.bx([[2.0, 2.5], [-1.0, 2.0], [-1.0, 2.0]]);
+    let two = w.cut(one, saw);
+    let far = w.bx([[-1.0, 0.5], [-1.0, 0.5], [-1.0, 2.0]]);
+    let trimmed = w.cut(two, far);
+    w.place(trimmed);
+    assert_eq!(say(&w.doc, "one part taken, the other broken"), []);
+    w.assert_solids(one, 1);
+    assert_eq!(say(&w.doc, "said to be one"), [(whole(two), 2, 1, true)]);
+    let d = press(&w.doc).unwrap();
+    assert_eq!(say(&d, "answered"), [(whole(two), 2, 1, false)]);
+}
+
 /// **A blend and a shell state what the body they work on states**: a plate
 /// cut in two, then filleted, chamfered or hollowed, is found at the cut.
 ///
