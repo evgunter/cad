@@ -15,7 +15,8 @@
 
 use super::*;
 use core::f64::consts::PI;
-use geom_core::{Bounds as _, Interval};
+use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 use test_utils::fuzz::{replay, scaled, start};
 
 /// A point interval.
