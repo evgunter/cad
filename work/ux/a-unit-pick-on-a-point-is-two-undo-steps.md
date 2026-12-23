@@ -4,6 +4,8 @@ kind: issue
 title: a unit picked for a point's two coordinates is two undo steps, one SetSlotUnit per component
 status: open
 opened: 2026-12-13
+priority: P2
+cost: M
 ---
 
 

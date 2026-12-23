@@ -4,6 +4,8 @@ kind: issue
 title: An edge's inside read against the session box is written twice (geom-brep's edge_points_reach, topo's edge_walls), a third reading sits in points_reach_in_session_box, and the scalar is the walls' fold without saying so
 status: open
 opened: 2026-12-12
+priority: P2
+cost: M
 ---
 
 
