@@ -293,6 +293,13 @@ enum RegionAsk {
     /// A set of the carrier read about a piece, and the station of the
     /// face's chart that places it ([`crate::cell_region::Near`]).
     Near(Box<crate::cell_region::Near>, (f64, f64)),
+    /// Whether that set, holding a point this far from its piece, whose
+    /// every stop is this far from the piece, lies on one side of the trim
+    /// ([`crate::cell_region::near_is_free`]).
+    Free(Box<crate::cell_region::Near>, (f64, f64)),
+    /// Which side of the trim a station of the face's chart lies on, held
+    /// in such a set ([`crate::cell_region::side_of_station`]).
+    Side((f64, f64)),
 }
 
 /// The answer to a [`RegionAsk`], of the same arm.
@@ -300,6 +307,7 @@ enum RegionAnswer {
     Cell(CellRegion),
     Station(Option<FaceContainment>),
     Part(PartGap),
+    Free(bool),
 }
 
 /// **A [`RegionAsk`] of window `w`, `index` of its side, answered**
@@ -319,6 +327,10 @@ fn answer<T: geom_brep::ScalarLanes + CertifiedBounds>(
         RegionAsk::Part(cell, enc, band) => {
             RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, enc, band))
         }
+        RegionAsk::Free(near, reach) => {
+            RegionAnswer::Free(memo.free(side_b, index, w, &near, reach))
+        }
+        RegionAsk::Side(uv) => RegionAnswer::Cell(memo.side(side_b, index, w, uv)),
     }
 }
 
@@ -377,6 +389,30 @@ impl Regions<'_> {
         uv: (f64, f64),
     ) -> CellRegion {
         match (self.read)(of, RegionAsk::Near(Box::new(near), uv)) {
+            RegionAnswer::Cell(r) => r,
+            _ => CellRegion::Undecided,
+        }
+    }
+
+    /// Whether the set `near` of the face `of`'s carrier lies on one side of
+    /// the trim, `reach` how far a point it is to hold stands from its
+    /// piece, and how far every stop does ([`RegionMemo::free`]).
+    fn free(
+        &mut self,
+        of: &FaceRead<'_>,
+        near: crate::cell_region::Near,
+        reach: (f64, f64),
+    ) -> bool {
+        matches!(
+            (self.read)(of, RegionAsk::Free(Box::new(near), reach)),
+            RegionAnswer::Free(true)
+        )
+    }
+
+    /// Which side of the trim the face `of`'s station `uv` lies on, in a
+    /// set [`Self::free`] holds it in ([`RegionMemo::side`]).
+    fn side(&mut self, of: &FaceRead<'_>, uv: (f64, f64)) -> CellRegion {
+        match (self.read)(of, RegionAsk::Side(uv)) {
             RegionAnswer::Cell(r) => r,
             _ => CellRegion::Undecided,
         }
@@ -3004,7 +3040,7 @@ impl Sweep {
                 }
                 // **Beside what two faces share, their asks**, before any
                 // cell of the pair is read ([`part_distance`]).
-                if injective && x.face != y.face && !sh.is_empty() {
+                if injective && (held.is_none() || std::env::var_os("RESTASK_EVERY").is_some()) && x.face != y.face && !sh.is_empty() {
                     let (memo, locals) = (&mut q.region, &mut q.locals);
                     let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
                         let (w, index) = if of.side_b { (y, j) } else { (x, i) };
@@ -5686,6 +5722,71 @@ impl RegionMemo {
         };
         self.seen.insert(key, region);
         region
+    }
+
+    /// **Whether the set `near` of window `index`'s carrier lies on one side
+    /// of the face's trim** ([`crate::cell_region::near_is_free`]): the
+    /// whole carrier's window has no trim; a window read through a motion
+    /// is not read here, as in [`Self::near`].
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
+    fn free<T: geom_brep::ScalarLanes + CertifiedBounds>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
+        near: &crate::cell_region::Near,
+        reach: (f64, f64),
+    ) -> bool {
+        if w.placed.is_some() {
+            return false;
+        }
+        match w.region {
+            Region::Whole => true,
+            Region::Trimmed => {
+                let boundary = self
+                    .lifted
+                    .entry((side_b, index))
+                    .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
+                crate::cell_region::near_is_free((&w.surface, boundary), near, reach, self.band)
+            }
+        }
+    }
+
+    /// **Which side of the trim a station `uv` of window `index` lies on**,
+    /// in a set [`Self::free`] holds it in
+    /// ([`crate::cell_region::side_of_station`]).
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
+    fn side<T: geom_brep::ScalarLanes + CertifiedBounds>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
+        uv: (f64, f64),
+    ) -> CellRegion {
+        if w.placed.is_some() {
+            return CellRegion::Undecided;
+        }
+        match w.region {
+            Region::Whole => CellRegion::Inside,
+            Region::Trimmed => match w.body.face(w.face).map(|f| f.surface()) {
+                None | Some(Err(_)) => CellRegion::Undecided,
+                Some(Ok(stored)) => {
+                    let boundary = self
+                        .lifted
+                        .entry((side_b, index))
+                        .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
+                    crate::cell_region::side_of_station(
+                        w.body,
+                        w.face,
+                        (stored, boundary),
+                        uv,
+                        self.band,
+                    )
+                }
+            },
+        }
     }
 
     /// **Where the set `near` of window `index`'s carrier lies**, placed

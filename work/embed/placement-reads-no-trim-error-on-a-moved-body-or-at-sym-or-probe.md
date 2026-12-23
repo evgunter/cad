@@ -18,11 +18,9 @@ Found by the review of PR 9642 (`placement-decides-at-the-trims-certified-error-
 
 **The direction was safe.** Every such stop read `StopError::Band`, and the face's centre was placed at the band.
 
-## It refuses a valid moved body once the rest ask is wired (2026-12-23)
+## A third case: spindle sheets and collapsed splines
 
-Raised to P1. On the coaxial seam's `A ∪ B`, turned or mirrored, every stop of the torus face reads the bare band. A piece of an edge leaving that face at a sine near a half stands `c` from the vertex and about `c/2` off the face, so it clears the vertex by `K·ε` only past `c = 2e-8`, while the vertex's own stratum ends at 1.1e-8. The head stops between, and the valid body is refused. The trace, and the second gap that holds the same two poses, are in `a-head-stops-at-its-vertex-on-a-carrier-whose-chart-has-a-singular-point`.
-
-This is conservative and safe, but it narrows the mend's reach again. R2's delta check of the fix noted it, and it is in the same family as the two cases above. A mend would read the trim's error away from the singular set and keep the band only in cells that hold a singular point.
+A face on a spindle sheet, or on a spline with a collapsed side, is placed at the verdict band whatever its trims carry (`placed_at_the_band`, `crates/topo/src/cell_region.rs`). A sphere, a ring torus and a cone are placed at their trim's error, pinned by `a_face_is_placed_at_its_trims_error_whatever_its_charts_singular_points`.
 
 ## The first two blocked the rest ask's wiring (2026-12-23)
 
@@ -63,7 +61,6 @@ where a rest starts beside a plane face's trim.
 
 A face's trims are lifted once per question the face appears in, and held for every cell and set that question asks of it; the next question lifts them again, warm. A turned cube's 24 readings take 0.9 to 1.6 ms in all where they are within, and 1.8 to 2.7 ms in the gap. A conic in the gap is `a-conic-trim-in-the-bands-gap-costs-two-milliseconds-to-read`.
 
-The third case (a chart with a singular point is placed at the band) is
-`embed/near-region-singular-charts`'s, and this row stays open for it.
+This row stays open for the third case.
 
 **Review tier: dual, letter M** (EMBED orchestrator, 2026-12-23, before any draw): a mistake is a silent wrong verdict on a short argument.
