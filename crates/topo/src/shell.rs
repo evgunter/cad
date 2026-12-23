@@ -928,7 +928,7 @@ fn cavity_refusal_said(
         }
         R::TangencyUnread { .. } => {
             "an edge of one wall leaves a corner tangent to another wall, and the validity check \
-             does not read how the two part there"
+             did not decide which side of that wall it bends to"
                 .into()
         }
         R::CollapsedChart { .. } => {

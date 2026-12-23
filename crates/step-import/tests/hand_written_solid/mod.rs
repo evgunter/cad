@@ -68,6 +68,30 @@ pub(crate) enum Carrier {
         radius: f64,
         outward: bool,
     },
+    Sphere {
+        centre: P,
+        axis: P,
+        zero: P,
+        radius: f64,
+        outward: bool,
+    },
+    /// A ring torus: the radius of its spine about the centre, then of its
+    /// tube.
+    Torus {
+        centre: P,
+        axis: P,
+        zero: P,
+        radii: (f64, f64),
+        outward: bool,
+    },
+    /// The nappe that opens from `apex` along `axis` at `half_angle` to it.
+    Cone {
+        apex: P,
+        axis: P,
+        zero: P,
+        half_angle: f64,
+        outward: bool,
+    },
     Ruled {
         knots: Knots,
         rows: [Vec<P>; 2],
@@ -162,6 +186,49 @@ impl W {
             } => {
                 let ax = self.placement(*at, *axis, *zero);
                 let s = self.emit(format!("CYLINDRICAL_SURFACE('', #{ax}, {});", f(*radius)));
+                (s, *outward)
+            }
+            Carrier::Sphere {
+                centre,
+                axis,
+                zero,
+                radius,
+                outward,
+            } => {
+                let ax = self.placement(*centre, *axis, *zero);
+                let s = self.emit(format!("SPHERICAL_SURFACE('', #{ax}, {});", f(*radius)));
+                (s, *outward)
+            }
+            Carrier::Torus {
+                centre,
+                axis,
+                zero,
+                radii: (spine, tube),
+                outward,
+            } => {
+                let ax = self.placement(*centre, *axis, *zero);
+                let s = self.emit(format!(
+                    "TOROIDAL_SURFACE('', #{ax}, {}, {});",
+                    f(*spine),
+                    f(*tube)
+                ));
+                (s, *outward)
+            }
+            Carrier::Cone {
+                apex,
+                axis,
+                zero,
+                half_angle,
+                outward,
+            } => {
+                // Placed a metre along its axis, where it has a radius.
+                let at = (apex.0 + axis.0, apex.1 + axis.1, apex.2 + axis.2);
+                let ax = self.placement(at, *axis, *zero);
+                let s = self.emit(format!(
+                    "CONICAL_SURFACE('', #{ax}, {}, {});",
+                    f(half_angle.tan()),
+                    f(*half_angle)
+                ));
                 (s, *outward)
             }
             Carrier::Ruled {
@@ -281,4 +348,26 @@ pub(crate) fn at_rest(solid: &Solid<'_>, tol: Tol) -> Vec<topo::ValidationError>
         Err(StepImportError::TierInvalid { errors, .. }) => errors,
         Err(other) => panic!("a body, or refused at rest: {other:?}"),
     }
+}
+
+/// Whether `errors` is the embedding question's one refusal of a pair at the
+/// vertex it shares, the walk of its cells run out: at the depth floor, where
+/// no separator parts it, or at the pair budget. Not a refusal at once, for a
+/// tangency with no fact.
+pub(crate) fn walked_out(errors: &[topo::ValidationError]) -> bool {
+    use topo::clearance::{CellBudget, CertificateArm, EngineRefusal, SharedCell};
+    matches!(
+        errors,
+        [topo::ValidationError::EmbeddingUncertified {
+            refusal: EngineRefusal::Uncertified {
+                shared: SharedCell::Vertex(_),
+                arm: CertificateArm::Departure,
+                ..
+            } | EngineRefusal::Budget {
+                stop: CellBudget::Pairs { .. },
+                ..
+            },
+            ..
+        }]
+    )
 }

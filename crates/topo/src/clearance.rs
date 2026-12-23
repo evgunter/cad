@@ -2008,8 +2008,8 @@ impl EngineRefusal {
                 write!(
                     f,
                     " share {vertex:?} alone, where edge {edge:?} of face {on:?} leaves along \
-                     face {along:?}, tangent to it inside its corner, and the validity check does \
-                     not read how an edge parts from a face there"
+                     face {along:?}, tangent to it inside its corner, and the validity check did \
+                     not decide which side of that face the edge bends to"
                 )
             }
             Self::CollapsedChart { face, side, vertex } => {

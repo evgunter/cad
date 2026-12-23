@@ -13,6 +13,8 @@ use std::collections::BTreeMap;
 use geom_core::Tol;
 use step_import::{ImportOptions, StepImportError, import_step};
 
+use crate::hand_written_solid::walked_out;
+
 type P = (f64, f64, f64);
 
 struct W(Vec<String>);
@@ -689,13 +691,7 @@ fn a_blade_that_hugs_the_floor_and_then_clears_it_is_the_questions_to_refuse() {
     let eps = Tol::witness().eps();
     for bands in [0.7, 0.3] {
         let errors = refused(bump(1.0, bands * eps));
-        assert!(
-            matches!(
-                errors.as_slice(),
-                [topo::ValidationError::EmbeddingUncertified { .. }]
-            ) && !unread_tangency(&errors),
-            "{bands} ε: {errors:?}"
-        );
+        assert!(walked_out(&errors), "{bands} ε: {errors:?}");
     }
 }
 

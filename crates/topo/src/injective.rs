@@ -404,11 +404,11 @@
 //!   ([`bent`]). An edge at the height `−1.7ε·x + ε·x²` (`x` in metres) is
 //!   under the surface for 1.7 m, 0.72 ε deep at most, and is read as over it;
 //!   at `−2.5ε·x + ε·x²` it is 1.56 ε deep and is not read. How far the two
-//!   part is not read there: at the vertex it is tier 3's tie, or its side
-//!   of the edge off the face (never a cone's, [`outside`]), which the
-//!   reading is held to
-//!   ([`held_to_ties`]); over the rest of the cell the
-//!   bend's one sign keeps the side rising;
+//!   part is not read there: at the vertex it is a fact of tier 3's, a tie
+//!   or the edge's side off the face (never a cone's,
+//!   [`OnCarrier::outside`]), which the reading is held to
+//!   ([`held_to_facts`]); over the rest of the cell the bend's one sign
+//!   keeps the side rising;
 //! - **beside a chart's collapsed side**, where a corner's sine is read one
 //!   chart order down, the reach about the side's point within which the
 //!   chart's mixed partial is not small beside the next derivative
@@ -559,7 +559,7 @@ pub(crate) const SELF_INTERSECTION_TANGENT_DEPTH: &str = "self_intersection_tang
 /// the band is tangent, and is owed a fact of tier 3's.
 pub(crate) const SELF_INTERSECTION_TANGENT_RAY: &str = "self_intersection_tangent_ray";
 /// The funnel site of how far a kept tie parts the edge read tangent from
-/// the other face's surface ([`held_to_ties`]): the part of the tie's
+/// the other face's surface ([`held_to_facts`]): the part of the tie's
 /// parting, from the other face's edge to this one, along the separator's
 /// gradient at the vertex, as a sagitta at the tie's arm, metres. Only a
 /// definite sign, the side proved, holds the edge.
@@ -1185,7 +1185,7 @@ pub(crate) struct Facts {
     /// **Each edge tier 3 decided off a face it leaves a vertex along**
     /// ([`crate::Tier3Facts::edges_along`]), by the vertex: every one kept
     /// at a vertex of this face, this face's edges off other faces among
-    /// them. [`held_to_ties`] is their one reader.
+    /// them. Read with the ties, through [`facts_of_end`].
     along: BTreeMap<VertexKey, Vec<KeptAlong>>,
     /// **The face's line edges tier 3's check 5 read on its plane**
     /// ([`crate::Tier3Facts::on_plane`]): each within ε of the face's
@@ -1244,7 +1244,7 @@ fn own_edges(owns: &Owns<EdgeKey>, e: EdgeKey) -> Vec<EdgeKey> {
 /// face's plane: where the pair is also a second face's corner at an
 /// angle, that part drops what parts them out of the plane. `parting` is
 /// the whole of it, the second's curvature vector less the first's, whose
-/// part along another face's gradient [`held_to_ties`] decides; its unit is
+/// part along another face's gradient [`held_to_facts`] decides; its unit is
 /// kept beside it as tier 3 divided it, and not divided again here off an
 /// enclosure. `ends` is
 /// which end of each edge leaves the vertex ([`crate::TiedVertex::from_start`]):
@@ -22632,8 +22632,9 @@ fn sign_on(
 ///
 /// **It is no proof until it is held to tier 3's facts.** The sign of the
 /// bend says nothing of how far the side parts from the surface. At the
-/// vertex that is the tie tier 3 kept, and the caller asks for it
-/// ([`held_to_ties`]) beside [`parts`] of the sine.
+/// vertex that is a fact tier 3 kept, a tie or the edge's side off the face,
+/// and the caller asks for it ([`held_to_facts`]) beside [`parts`] of the
+/// sine.
 #[derive(Clone, Copy, Debug)]
 struct Tangent {
     side: Sign,
@@ -23020,7 +23021,7 @@ fn ties_of_end<'a>(
     .filter(move |(t, _)| (0..2).any(|i| t.edges[i] == e && t.ends[i] == end))
 }
 
-/// **Every fact tier 3 kept at `v` of the end `(e, end)` of an edge of `of`
+/// **Every side tier 3 kept at `v` of the end `(e, end)` of an edge of `of`
 /// off `sep`'s face, inside its corner** ([`KeptAlong`]). The edge, the end
 /// and the face are one fact's together: one of the edge's other end, of
 /// another edge, or off another face says nothing of this pair.
@@ -23031,117 +23032,182 @@ fn along_of_end<'a>(
     (e, end): (EdgeKey, End),
 ) -> impl Iterator<Item = &'a KeptAlong> {
     let face = sep.face;
-    let along = of.boundary.facts.as_ref().and_then(|f| f.along.get(&v));
-    along
+    of.boundary
+        .facts
+        .as_ref()
+        .and_then(|f| f.along.get(&v))
         .into_iter()
         .flatten()
         .filter(move |a| (a.edge, a.end, a.face) == (e, end, face))
 }
 
-/// **Which side of `psi`, the carrier of the face `sep`, that face's outward
-/// normal points to.** A plane's `ψ` rises along its chart's normal, and a
-/// cylinder's, a sphere's and a torus's is a distance less a radius, which
-/// rises out of the solid the carrier bounds, as its chart's normal does: the
-/// sign [`geom_brep::implicit_residual`] has, by which tier 3 read the edge's
-/// clear point ([`crate::edge_in_corner`]). The face's sense turns either.
-///
-/// **`None` for a cone.** Tier 3 read the clear point by the double cone,
-/// whichever nappe is nearer, and `ψ` is one nappe's: inside the other nappe
-/// the two have opposite signs. The chart's normal also turns over from one
-/// nappe to the other, so the face's sense names a side of its nappe and not
-/// of the carrier. An edge along a cone face is left unread, and its pair
-/// refused. `None` too for a separator that is no face's carrier.
-fn outside(sep: &Piece<'_>, psi: &Psi) -> Option<Sign> {
-    let Psi::Carrier(
-        Implicit::Plane { .. }
-        | Implicit::Cylinder { .. }
-        | Implicit::Sphere { .. }
-        | Implicit::Torus { .. },
-    ) = psi
-    else {
-        return None;
-    };
-    Some(if sep.boundary.sense.signed(1.0) > 0.0 {
-        Sign::Positive
-    } else {
-        Sign::Negative
-    })
+/// **What tier 3 kept of how an edge's end parts from the other face**: a
+/// tie with an edge of that face, with whether it is stored this edge first,
+/// or the edge's side off the face itself.
+#[derive(Clone, Copy, Debug)]
+enum Fact<'a> {
+    Tie(&'a Tie, Sign),
+    Side(&'a KeptAlong),
 }
 
-/// **A face proved on `side` of another's surface `psi`, tangent to it at
-/// the vertex `v`, held to tier 3's facts** (DESIGN `[topology.tiers]`:
-/// "That the two curvatures are apart is tier 3's fact"; "Where tier 3 has
-/// not read a tangency of the body, the question refuses").
+/// **Every fact tier 3 kept at `v` of the end `(e, end)` of an edge of `of`
+/// against `sep`**: its ties with `sep`'s edges ([`ties_of_end`]), then its
+/// sides off `sep`'s face ([`along_of_end`]). The one spelling of whether an
+/// end has a fact, for the reading held to them ([`held_to_facts`]) and the
+/// refusal that says there is none ([`unread_tangency`]).
+fn facts_of_end<'a>(
+    of: &Piece<'a>,
+    sep: &Piece<'a>,
+    v: VertexKey,
+    at: (EdgeKey, End),
+) -> impl Iterator<Item = Fact<'a>> {
+    let ties = ties_of_end(of, sep, v, at).map(|(tie, order)| Fact::Tie(tie, order));
+    ties.chain(along_of_end(of, sep, v, at).map(Fact::Side))
+}
+
+/// **A face with its own carrier as a separator**: `psi` is `face`'s surface
+/// and no other. [`Psi::Carrier`] alone does not say so: a sphere raised over
+/// a shared circle ([`planes_through`]) is one too and is no face's.
+struct OnCarrier<'p, 'b> {
+    face: &'p Piece<'b>,
+    psi: Psi,
+}
+
+impl<'p, 'b> OnCarrier<'p, 'b> {
+    /// `None` where the face's surface has no implicit ([`implicit_of`]).
+    fn of(face: &'p Piece<'b>, band: Band) -> Option<Self> {
+        let psi = Psi::Carrier(implicit_of(face, band)?);
+        Some(Self { face, psi })
+    }
+
+    /// **Which side of `psi` the face's outward normal points to**, as the
+    /// kind of its surface says. A plane's `ψ` rises along its normal, and a
+    /// cylinder's, a sphere's and a torus's is a distance less a radius,
+    /// which rises out of the solid the carrier bounds: the sign of
+    /// [`geom_brep::implicit_residual`], by which tier 3 read the edge's
+    /// clear point, and the way [`geom_brep::implicit_gradient`] points, by
+    /// which it read the edge's bend ([`crate::edge_in_corner`]). The face's
+    /// sense turns all three alike.
+    ///
+    /// **`None` for a cone: the side is not read.** Tier 3 read the clear
+    /// point by the double cone, whichever nappe is nearer, and `ψ` is one
+    /// nappe's, so inside the other nappe the two have opposite signs. A
+    /// side off a cone neither holds an edge nor refuses it
+    /// ([`held_to_facts`]).
+    ///
+    /// [`turn_read`] asks a different thing: where `∇ψ` points against the
+    /// chart's normal at a cell, which it reads on a cone too. This is what
+    /// tier 3's word names over the whole carrier, which a cone has none of.
+    fn outside(&self) -> Option<Sign> {
+        match self.face.surface {
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Sphere { .. }
+            | Surface::Torus { .. } => {
+                let along = self.face.boundary.sense.signed(1.0) > 0.0;
+                Some(if along {
+                    Sign::Positive
+                } else {
+                    Sign::Negative
+                })
+            }
+            Surface::Cone { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
+        }
+    }
+}
+
+/// **A face proved on `side` of another's surface, tangent to it at the
+/// vertex `v`, held to tier 3's facts** (DESIGN `[topology.tiers]`: "That
+/// the two curvatures are apart is tier 3's fact"; "Where tier 3 has not
+/// read a tangency of the body, the question refuses").
 ///
 /// The proof reads the sign of the bend and what it concedes, never how far
 /// the two stand apart: an edge that hugs the surface for metres has a sign
 /// too. Tier 3 decides that, at each tie it keeps and of each edge that
 /// leaves a vertex inside a face's corner. So every edge of `of` that leaves
-/// `v` tangent to `psi` is asked for both: its ties with the edges of `sep`,
-/// each of which must part it from `psi`, on `side`, by a sagitta past the
-/// band at the tie's arm ([`SELF_INTERSECTION_TANGENT_TIE`]); and tier 3's
-/// facts of it off `sep`'s own face ([`along_of_end`]), each of which must
-/// put it on `side`. An edge with neither is not held, and one with both is
-/// held by both.
+/// `v` tangent to `sep`'s surface is asked for its facts ([`facts_of_end`]),
+/// and each fact answers one of three ways:
 ///
-/// **The fact of an edge along a face is the sagitta already decided**: past
-/// the band at the shortest of the edge's extent and the corner's sides',
-/// read against the face's own carrier, which `psi` is ([`outside`] says
-/// which sign its outward side is). Like a tie it is the bend at `v`, and what
-/// the edge does further along is the proof's own bend and depth over the
-/// cell.
+/// - **it agrees**: a tie that parts the edge from `sep`'s surface, on
+///   `side`, by a sagitta past the band at the tie's arm
+///   ([`SELF_INTERSECTION_TANGENT_TIE`]); or a side off `sep`'s own face
+///   that is `side`;
+/// - **it does not agree**: a tie that parts them the other way, or by a
+///   sagitta not decided past the band; or a side that is the other one;
+/// - **it is not read**: a side off a cone ([`OnCarrier::outside`]).
+///
+/// An edge is held where some fact agrees and none disagrees. A fact not
+/// read counts for neither: an edge a tie holds stays held beside it, and
+/// one with nothing else is not held.
+///
+/// **A side is a sagitta already decided**: past the band at the shortest of
+/// the edge's extent and the corner's sides', read against the face's own
+/// carrier. Like a tie it is the bend at `v`, and what the edge does further
+/// along is the proof's own bend and depth over the cell.
 ///
 /// **Which part of the tie's parting that is.** Both edges leave along the
-/// tie's one ray, and `sep`'s edges lie on `psi`, which every caller must
-/// give: then `ψ`'s second derivative along `of`'s edge is `∇ψ` against the
-/// tie's parting, turned from `sep`'s edge to `of`'s. So the part of the
-/// parting along `∇ψ` is how `of`'s edge leaves `psi`, and the rest is how
-/// `sep`'s own edge bends within `psi`, which parts the edge from that edge
-/// and not from the face beside it. Tier 3 decided the whole at the arm; the
-/// part along `∇ψ` is decided here at the same lever.
+/// tie's one ray, and `sep`'s edges lie on its own surface: so `ψ`'s second
+/// derivative along `of`'s edge is `∇ψ` against the tie's parting, turned
+/// from `sep`'s edge to `of`'s. So the part of the parting along `∇ψ` is how
+/// `of`'s edge leaves the surface, and the rest is how `sep`'s own edge bends
+/// within it, which parts the edge from that edge and not from the face
+/// beside it. Tier 3 decided the whole at the arm; the part along `∇ψ` is
+/// decided here at the same lever.
 ///
 /// **It is the side at the vertex, and says nothing of how high the edge
 /// stands further along.** The tie's curvatures are the two edges' at `v`.
 /// Over the cell the proof reads the bend's one sign and the depth, so an edge
-/// that keeps rising is parted from `psi` at any height and over any length,
-/// and one that goes level is not read.
+/// that keeps rising is parted from the surface at any height and over any
+/// length, and one that goes level is not read.
 ///
-/// **An edge along a part of `psi` the face does not fill is asked too**,
-/// with a tie or without: DESIGN calls that the proof's tangency, where "tier
-/// 3 holds no fact" and the two readings are the only ones. It is refused
-/// here where no tie holds it: tier 3 reads an edge against a face inside the
-/// face's corner alone
+/// **An edge along a part of the surface the face does not fill is asked
+/// too**, with a fact or without: DESIGN calls that the proof's tangency,
+/// where "tier 3 holds no fact" and the two readings are the only ones. It is
+/// refused here where no fact holds it: tier 3 reads an edge against a face
+/// inside the face's corner alone
 /// (`work/embedgate/a-tangency-outside-the-other-faces-corner-is-asked-for-a-tie.md`).
-fn held_to_ties(
-    of: &Piece<'_>,
-    sep: &Piece<'_>,
-    psi: &Psi,
+fn held_to_facts<'a>(
+    of: &Piece<'a>,
+    sep: &OnCarrier<'_, 'a>,
     (v, q): (VertexKey, Point3<Interval>),
     side: Sign,
     (extent, band): (Lever<Interval>, Band),
 ) -> bool {
-    let tangent = tangent_edges(of, psi, (v, q), extent, band);
-    let out = outside(sep, psi);
-    let held = |&(e, end, _): &(EdgeKey, End, Vec3<Interval>)| {
-        let mut ties = ties_of_end(of, sep, v, (e, end)).peekable();
-        let mut along = along_of_end(of, sep, v, (e, end)).peekable();
-        (ties.peek().is_some() || along.peek().is_some())
-            && along.all(|a| out.is_some_and(|out| (side == out) == a.outward))
-            && ties.all(|(tie, order)| {
-                let off = psi.rate(q, tie.parting) / psi.gradient_norm();
-                // The parting runs from the tie's first edge to its second.
-                let off = if (order == Sign::Positive) == (side == Sign::Positive) {
-                    -off
-                } else {
-                    off
-                };
-                definite_as(
-                    SELF_INTERSECTION_TANGENT_TIE,
-                    Margin::sagitta(off, tie.arm),
-                    band,
-                ) == Some(Sign::Positive)
-            })
+    let psi = &sep.psi;
+    let out = sep.outside();
+    // Whether the fact agrees; `None` where it is not read.
+    let agrees = |fact: Fact<'_>| match fact {
+        Fact::Side(kept) => out.map(|out| (side == out) == kept.outward),
+        Fact::Tie(tie, order) => {
+            let off = psi.rate(q, tie.parting) / psi.gradient_norm();
+            // The parting runs from the tie's first edge to its second.
+            let off = if (order == Sign::Positive) == (side == Sign::Positive) {
+                -off
+            } else {
+                off
+            };
+            let past = definite_as(
+                SELF_INTERSECTION_TANGENT_TIE,
+                Margin::sagitta(off, tie.arm),
+                band,
+            );
+            Some(past == Some(Sign::Positive))
+        }
     };
+    let held = |&(e, end, _): &(EdgeKey, End, Vec3<Interval>)| {
+        let mut held = false;
+        for read in facts_of_end(of, sep.face, v, (e, end)).filter_map(agrees) {
+            if !read {
+                return false;
+            }
+            held = true;
+        }
+        held
+    };
+    let tangent = tangent_edges(of, psi, (v, q), extent, band);
     // A face none of whose edges is tangent to `psi` there is held by none.
     !tangent.is_empty() && tangent.iter().all(held)
 }
@@ -23157,7 +23223,7 @@ fn held_to_ties(
 /// that is signed at order one on both faces would hold the ray strictly on
 /// one side and the corner around it on the other. So only the plane itself
 /// parts them, and off it the edge has order two, which is held to a fact of
-/// tier 3's ([`held_to_ties`]). Tier 3 refuses an edge it does not decide off
+/// tier 3's ([`held_to_facts`]). Tier 3 refuses an edge it does not decide off
 /// a face, so a body holds one with no fact where tier 3 found it lying on
 /// the face, a coincidence, or was not asked. The pair would split to the
 /// floor or the budget, and is refused at once, naming the vertex.
@@ -23182,9 +23248,8 @@ fn unread_tangency(
         tangent_edges(of, &psi, (v, q), extent, band)
             .into_iter()
             .find(|&(e, end, ray)| {
-                let read = ties_of_end(of, sep, v, (e, end)).next().is_some()
-                    || along_of_end(of, sep, v, (e, end)).next().is_some();
-                !read && inside_corner(sep.boundary, v, vmid(n), vmid(ray))
+                facts_of_end(of, sep, v, (e, end)).next().is_none()
+                    && inside_corner(sep.boundary, v, vmid(n), vmid(ray))
             })
             .map(|(e, ..)| (e, which))
     })
@@ -23787,8 +23852,8 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// place they are listed):
 /// 1. one face's carrier with the other presented ([`implicit_of`]). At a
 ///    vertex the pair shares alone, a side of the other tangent to the
-///    carrier is read at order two, and held to tier 3's ties there
-///    ([`tangent_at`], [`held_to_ties`]);
+///    carrier is read at order two, and held to tier 3's facts there
+///    ([`tangent_at`], [`held_to_facts`]);
 /// 2. the planes through the shared cell ([`planes_through`]): through
 ///    straight shared edges, a conic one's own plane, or a vertex the pair
 ///    shares alone;
@@ -24411,30 +24476,30 @@ fn first_order(
     let node = shared_node(x, y, near);
     if two && creased {
         for (sep, of, other) in [(x, y, &py), (y, x, &px)] {
-            let (Some(imp), Ok(other)) = (implicit_of(sep, band), other) else {
+            let (Some(on), Ok(other)) = (OnCarrier::of(sep, band), other) else {
                 continue;
             };
-            let psi = Psi::Carrier(imp);
+            let psi = &on.psi;
             // Every piece of the other face, each signed and parted, read
             // once. The pieces need not agree in side: each is off the
             // carrier but on its own zero set, which is all the arm
             // proves.
             let signed = |p: &Presented<'_>| {
-                sign_on(&psi, None, p, None, band)
+                sign_on(psi, None, p, None, band)
                     .filter(|read| match read {
                         Departs::Clear(_) => true,
-                        Departs::At(_, rate) => parts([*rate], &psi, extent, band),
+                        Departs::At(_, rate) => parts([*rate], psi, extent, band),
                     })
                     // Where order one does not certify, order two: across the
                     // tangent side the two part by the sine, along it by tier
                     // 3's fact.
                     .or_else(|| {
                         let (n, extent) = node.zip(extent)?;
-                        tangent_at(&psi, p, n, band)
+                        tangent_at(psi, p, n, band)
                             .into_iter()
                             .find(|t| {
-                                parts([t.sine], &psi, Some(extent), band)
-                                    && held_to_ties(of, sep, &psi, n, t.side, (extent, band))
+                                parts([t.sine], psi, Some(extent), band)
+                                    && held_to_facts(of, &on, n, t.side, (extent, band))
                             })
                             .map(|t| Departs::At(t.side, t.sine))
                     })
@@ -24477,7 +24542,7 @@ fn first_order(
                     if std::ptr::eq(sep, x) { [y, x] } else { [x, y] },
                     &classes,
                 );
-                match held_to_turns(&turns, |e| p.zero.along(e), &psi, sep, read.side()) {
+                match held_to_turns(&turns, |e| p.zero.along(e), psi, sep, read.side()) {
                     Ok(()) => {}
                     Err(Held::Contradicted(edge)) => {
                         return Outcome::Refuse(EngineRefusal::TurnContradicted {
@@ -38764,7 +38829,7 @@ mod presentation_rows {
     }
 
     /// **A side proved tangent to the other face's surface is held to every
-    /// tie tier 3 keeps for its edge** ([`held_to_ties`]): a face in
+    /// tie tier 3 keeps for its edge** ([`held_to_facts`]): a face in
     /// `y = 0` whose edge 3 leaves vertex 1 along the floor's edge 5, proved
     /// above the floor. Held where every tie of edge 3 with an edge of the
     /// floor puts it above, stored either way round; not held where tier 3
@@ -38783,7 +38848,7 @@ mod presentation_rows {
         let sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
         let local = two_edges_and_vertex_1();
         let sep = about_vertex_1(&floor, &sep_b, &local, 0.5);
-        let psi = Psi::Carrier(implicit_of(&sep, band()).unwrap());
+        let on = OnCarrier::of(&sep, band()).unwrap();
         let extent = geom_core::test_support::fixture_lever(iv0(1.0));
         let read = |ties: &[Tie], side: Sign| {
             let b = tied_at_1(
@@ -38791,14 +38856,8 @@ mod presentation_rows {
                 ties,
             );
             let of = about_vertex_1(&wall, &b, &local, 0.5);
-            held_to_ties(
-                &of,
-                &sep,
-                &psi,
-                (vertex(1), origin()),
-                side,
-                (extent, band()),
-            )
+            let at = (vertex(1), origin());
+            held_to_facts(&of, &on, at, side, (extent, band()))
         };
         // From edge 3 to the floor's edge 5 is down: edge 3 is above.
         let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
@@ -38859,9 +38918,8 @@ mod presentation_rows {
     /// one facing down. Not held where it puts it on the other side; where the fact is
     /// of the edge's other end, of another edge or off another face; where a
     /// tie or a second fact disagrees. A cylinder is read alike, by the side
-    /// its face's sense names, and a plane that is no face's carrier is not
-    /// read. Red if the side is ignored, the
-    /// face's sense dropped, any of the three keys not compared, or one fact
+    /// its face's sense names. Red if the side is ignored, the face's sense
+    /// dropped, any of the three keys not compared, or one fact
     /// that agrees taken over one that does not.
     #[test]
     fn a_tangent_side_is_held_to_tier_3s_side_of_its_edge_off_the_face() {
@@ -38878,18 +38936,12 @@ mod presentation_rows {
                     geom_brep::FaceSense::AGAINST
                 };
                 let sep = about_vertex_1(sep_on, &sep_b, &local, 0.5);
-                let psi = Psi::Carrier(implicit_of(&sep, band()).unwrap());
+                let on = OnCarrier::of(&sep, band()).unwrap();
                 let b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [2, 3]);
                 let b = along_at_1(tied_at_1(b, ties), along);
                 let of = about_vertex_1(&wall, &b, &local, 0.5);
-                held_to_ties(
-                    &of,
-                    &sep,
-                    &psi,
-                    (vertex(1), origin()),
-                    side,
-                    (extent, band()),
-                )
+                let at = (vertex(1), origin());
+                held_to_facts(&of, &on, at, side, (extent, band()))
             };
         let (above, below) = (Sign::Positive, Sign::Negative);
         let out = outside_the_floor();
@@ -38940,34 +38992,82 @@ mod presentation_rows {
             let mut sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [4, 5]);
             sep_b.sense = sense;
             let sep = about_vertex_1(&round, &sep_b, &local, 0.5);
-            let psi = Psi::Carrier(implicit_of(&sep, band()).unwrap());
+            let on = OnCarrier::of(&sep, band()).unwrap();
             for a in [out, inner] {
                 let b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [2, 3]);
                 let b = along_at_1(b, &[a]);
                 let of = about_vertex_1(&floor, &b, &local, 0.5);
                 let at = (vertex(1), origin());
-                let held = held_to_ties(&of, &sep, &psi, at, above, (extent, band()));
+                let held = held_to_facts(&of, &on, at, above, (extent, band()));
                 assert_eq!(held, a.outward == outward, "outside the cylinder: {a:?}");
             }
-            let through = Psi::Linear {
-                n: ez(),
-                q: origin(),
+        }
+    }
+
+    /// The cone of half-angle 0.3 with a ruling along `x` through the origin,
+    /// its apex a metre back along it and its outward normal up there, and
+    /// that apex with its axis.
+    fn cone_through_origin() -> (Surface<Interval>, Point3<Interval>, Vec3<Interval>) {
+        let (sin, cos) = 0.3_f64.sin_cos();
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let (apex, axis) = (origin() - ex(), v3(cos, 0.0, -sin));
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(apex, axis, v3(sin, 0.0, cos)),
+            half_angle: geom::HalfAngle::fixture(iv0(0.3)),
+        };
+        (cone, apex, axis)
+    }
+
+    /// **A side off a cone is not read, and says nothing against a tie**
+    /// ([`OnCarrier::outside`]): edge 3 leaves along a ruling of a cone's
+    /// corner, tied above the ruling and with tier 3's side off the cone
+    /// beside it, whichever that is. It is held by the tie, as with no side,
+    /// and by the side alone it is not; a tie that puts it below refuses it.
+    /// Red if a side not read is taken for one that disagrees, or for one
+    /// that agrees.
+    #[test]
+    fn a_side_off_a_cone_neither_holds_an_edge_nor_refuses_it() {
+        let (cone, ..) = cone_through_origin();
+        let wall = plane_through_origin([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+        let local = two_edges_and_vertex_1();
+        let extent = geom_core::test_support::fixture_lever(iv0(1.0));
+        let sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
+        let sep = about_vertex_1(&cone, &sep_b, &local, 0.5);
+        let on = OnCarrier::of(&sep, band()).unwrap();
+        let read = |ties: &[Tie], along: &[KeptAlong]| {
+            let b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [2, 3]);
+            let b = along_at_1(tied_at_1(b, ties), along);
+            let of = about_vertex_1(&wall, &b, &local, 0.5);
+            let at = (vertex(1), origin());
+            held_to_facts(&of, &on, at, Sign::Positive, (extent, band()))
+        };
+        let [above, below] = [-1.0, 1.0].map(|up| tie_up([3, 5], up));
+        assert!(read(&[above], &[]), "the tie alone");
+        for outward in [true, false] {
+            let side = KeptAlong {
+                outward,
+                ..outside_the_floor()
             };
-            assert_eq!(outside(&sep, &through), None, "no face's carrier");
+            assert!(read(&[above], &[side]), "the tie and a side, {outward}");
+            assert!(!read(&[], &[side]), "a side alone, {outward}");
+            assert!(!read(&[below], &[side]), "a tie against, {outward}");
         }
     }
 
     /// **The side of a carrier tier 3's fact names is the side `ψ` has**
-    /// ([`outside`]), for a plane, a cylinder, a sphere and a ring torus, one
-    /// whose hole nearly closes among them, each frame tilted off the axes,
-    /// under either sense of the face. Off each surface along its chart's normal, out
-    /// and in, three signs agree: `ψ`'s, the residual's tier 3 read the
-    /// edge's clear point by, and the normal's own, which its bend was read
-    /// against; turned by the sense, they are [`outside`]'s. `ψ` and the
-    /// residual agree at the points far from the surface too: on the axis,
-    /// at the centre of the torus's hole, over it, and beyond. A cone's do
-    /// not, inside the nappe the face is not on, and none is read. Red if a
-    /// kind's sign, or the sense, is turned over, or a cone is read.
+    /// ([`OnCarrier::outside`]), for a plane, a cylinder, a sphere and a ring
+    /// torus, one whose hole nearly closes among them, each frame tilted off
+    /// the axes, under either sense of the face. Off each surface along the
+    /// outward normal tier 3 read the edge's bend against
+    /// ([`crate::face_normal::surface_outward_normal`], the implicit gradient
+    /// turned by the sense), out and in, `ψ` and the residual tier 3 read the
+    /// clear point by have one sign, and outward it is `outside`'s. `ψ` and
+    /// the residual agree at the points far from the surface too: on the
+    /// axis, at the centre of the torus's hole, over it, and beyond.
+    ///
+    /// A cone's agree on the nappe its face is on, either one, and not inside
+    /// the other, so none is read. Red if a kind's sign, or the sense, is
+    /// turned over, or a cone is read.
     #[test]
     fn the_side_a_faces_sense_names_is_the_side_of_its_carrier() {
         let tol = geom_core::Tol::witness();
@@ -38985,11 +39085,6 @@ mod presentation_rows {
             (true, _) => Sign::Positive,
             (_, true) => Sign::Negative,
             _ => panic!("a sign: {x:?}"),
-        };
-        let turned = |s: Sign| match s {
-            Sign::Positive => Sign::Negative,
-            Sign::Negative => Sign::Positive,
-            Sign::Zero => Sign::Zero,
         };
         let piece = |surface: &Surface<Interval>, sense, read: &dyn Fn(&Piece<'_>)| {
             let mut b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
@@ -39018,72 +39113,79 @@ mod presentation_rows {
             ("a torus", torus(2.0, 0.5), 0.25),
             ("a torus nearly a horn", torus(1.0, 0.99), 0.25),
         ] {
-            let sense = geom_brep::FaceSense::ALONG;
-            piece(&surface, sense, &|sep| {
-                let psi = Psi::Carrier(implicit_of(sep, band()).unwrap());
-                let read = |p| sign(psi.value(p).unwrap());
-                let tier3 = |p| sign(geom_brep::implicit_residual(&surface, p));
-                for (u, v) in [(0.3, 0.2), (2.0, 1.2), (4.0, -1.0), (5.5, 0.9)] {
-                    let jet = surface.point_jet(u, v);
-                    let n = jet.du.cross(jet.dv).normalize();
-                    for (step, side) in [
-                        (depth, Sign::Positive),
-                        (-depth, Sign::Negative),
-                        (1e-3, Sign::Positive),
-                        (-1e-3, Sign::Negative),
-                    ] {
-                        let p = jet.point + n * iv0(step);
-                        assert_eq!(read(p), side, "{what}, ψ at ({u}, {v}), {step}");
-                        assert_eq!(tier3(p), side, "{what}, tier 3 at ({u}, {v}), {step}");
-                    }
-                }
-                for (h, rho) in [(0.0, 0.0), (0.3, 0.0), (0.0, 0.005), (3.0, 0.0), (0.0, 9.0)] {
-                    let p = c + axis * iv0(h) + across * iv0(rho);
-                    if !matches!(surface, Surface::Plane { .. }) {
-                        assert_eq!(read(p), tier3(p), "{what}, {h} up and {rho} out");
-                    }
-                }
-            });
-            for (sense, out) in [
-                (geom_brep::FaceSense::ALONG, Sign::Positive),
-                (geom_brep::FaceSense::AGAINST, Sign::Negative),
-            ] {
+            for sense in [geom_brep::FaceSense::ALONG, geom_brep::FaceSense::AGAINST] {
                 piece(&surface, sense, &|sep| {
-                    let psi = Psi::Carrier(implicit_of(sep, band()).unwrap());
-                    assert_eq!(outside(sep, &psi), Some(out), "{what}, {sense:?}");
+                    let on = OnCarrier::of(sep, band()).unwrap();
+                    let read = |p| sign(on.psi.value(p).unwrap());
+                    let tier3 = |p| sign(geom_brep::implicit_residual(&surface, p));
+                    let out = on.outside().expect("a side");
+                    for (u, v) in [(0.3, 0.2), (2.0, 1.2), (4.0, -1.0), (5.5, 0.9)] {
+                        let at = surface.point_jet(u, v).point;
+                        let n = crate::face_normal::surface_outward_normal(&surface, at, sense);
+                        let n = n.vec().normalize();
+                        for (step, side) in [
+                            (depth, out),
+                            (-depth, flip(out)),
+                            (1e-3, out),
+                            (-1e-3, flip(out)),
+                        ] {
+                            let p = at + n * iv0(step);
+                            let what = format!("{what}, {sense:?}, ({u}, {v}), {step}");
+                            assert_eq!(read(p), side, "ψ, {what}");
+                            assert_eq!(tier3(p), side, "tier 3, {what}");
+                        }
+                    }
+                    for (h, rho) in [(0.0, 0.0), (0.3, 0.0), (0.0, 0.005), (3.0, 0.0), (0.0, 9.0)] {
+                        let p = c + axis * iv0(h) + across * iv0(rho);
+                        if !matches!(surface, Surface::Plane { .. }) {
+                            assert_eq!(read(p), tier3(p), "{what}, {h} up and {rho} out");
+                        }
+                    }
                 });
             }
         }
-        let (cos, sin) = (iv0(0.8), iv0(0.6));
-        let up = Implicit::Cone {
-            apex: c,
-            axis: frame.axis_unit(),
-            cos,
-            sin,
-            nappe: iv0(1.0),
-        };
+        // A cone's face stands on the nappe its vertices do.
         let cone = Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(iv0(0.6_f64.asin())),
+            half_angle: geom::HalfAngle::fixture(iv0(0.6)),
         };
-        let psi = Psi::Carrier(up);
-        let below = c + axis * iv0(-1.0);
-        assert_eq!(
-            sign(psi.value(below).unwrap()),
-            turned(sign(geom_brep::implicit_residual(&cone, below))),
-            "inside the other nappe"
-        );
-        piece(&cone, geom_brep::FaceSense::ALONG, &|sep| {
-            assert_eq!(outside(sep, &psi), None, "a cone");
-        });
+        for up in [1.0, -1.0] {
+            let on_nappe = |h: f64| {
+                let (sin, cos) = 0.6_f64.sin_cos();
+                c + axis * iv0(up * h * cos) + across * iv0(h * sin)
+            };
+            for sense in [geom_brep::FaceSense::ALONG, geom_brep::FaceSense::AGAINST] {
+                let mut b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
+                b.sense = sense;
+                b.vertices = BTreeMap::from([(vertex(1), on_nappe(2.0))]);
+                let local = two_edges_and_vertex_1();
+                let sep = about_vertex_1(&cone, &b, &local, 0.5);
+                let on = OnCarrier::of(&sep, band()).unwrap();
+                let read = |p| sign(on.psi.value(p).unwrap());
+                let tier3 = |p| sign(geom_brep::implicit_residual(&cone, p));
+                let n = crate::face_normal::surface_outward_normal(&cone, on_nappe(1.0), sense);
+                for step in [1e-3, -1e-3] {
+                    let p = on_nappe(1.0) + n.vec().normalize() * iv0(sense.signed(step));
+                    let side = if step > 0.0 {
+                        Sign::Positive
+                    } else {
+                        Sign::Negative
+                    };
+                    assert_eq!((read(p), tier3(p)), (side, side), "nappe {up}, {sense:?}");
+                }
+                let other = c + axis * iv0(-up);
+                assert_eq!(read(other), flip(tier3(other)), "inside the other nappe");
+                assert_eq!(on.outside(), None, "a cone");
+            }
+        }
     }
 
-    /// **A face with no edge along the other's surface is owed no tie and is
-    /// not read tangent to it** ([`held_to_ties`]), and an edge is
+    /// **A face with no edge along the other's surface is owed no fact and is
+    /// not read tangent to it** ([`held_to_facts`]), and an edge is
     /// tangent up to the band at the pair's extent: one leaving at a sine
     /// decided past it is not, the sine levered at half a metre and at
     /// eight. Red if the angle is not levered, or an edge off the surface is
-    /// asked for a tie.
+    /// asked for a fact.
     #[test]
     fn an_edge_is_tangent_up_to_the_band_at_the_extent() {
         let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
@@ -39091,7 +39193,7 @@ mod presentation_rows {
         let sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
         let local = two_edges_and_vertex_1();
         let sep = about_vertex_1(&floor, &sep_b, &local, 0.5);
-        let psi = Psi::Carrier(implicit_of(&sep, band()).unwrap());
+        let on = OnCarrier::of(&sep, band()).unwrap();
         let past = band().escalate();
         for (sine, metres, tangent) in [
             (0.0, 1.0, true),
@@ -39107,21 +39209,16 @@ mod presentation_rows {
             );
             let of = about_vertex_1(&wall, &b, &local, 0.5);
             let extent = geom_core::test_support::fixture_lever(iv0(metres));
-            let got: Vec<EdgeKey> = tangent_edges(&of, &psi, (vertex(1), origin()), extent, band())
-                .into_iter()
-                .map(|(e, ..)| e)
-                .collect();
+            let got: Vec<EdgeKey> =
+                tangent_edges(&of, &on.psi, (vertex(1), origin()), extent, band())
+                    .into_iter()
+                    .map(|(e, ..)| e)
+                    .collect();
             let want = if tangent { vec![edge(3)] } else { vec![] };
             assert_eq!(got, want, "a sine of {sine:e} at {metres} m");
-            let held = held_to_ties(
-                &of,
-                &sep,
-                &psi,
-                (vertex(1), origin()),
-                Sign::Positive,
-                (extent, band()),
-            );
-            assert!(!held, "a sine of {sine:e}, with no tie kept");
+            let at = (vertex(1), origin());
+            let held = held_to_facts(&of, &on, at, Sign::Positive, (extent, band()));
+            assert!(!held, "a sine of {sine:e}, with no fact kept");
         }
     }
 
