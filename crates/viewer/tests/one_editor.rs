@@ -153,14 +153,19 @@ mod driven {
         click(&mut d, "Place…");
         click_at(&mut d, on_block);
         let held = d.session().doc().clone();
+        let mated = selected(&d);
         click_at(&mut d, on_elbow);
         let dump = d.dump();
+        assert_eq!(selected(&d), mated, "the click answers the row: {dump}");
         assert!(d.shows("Close"), "the tool is still open: {dump}");
         assert!(!d.shows(BEND), "the elbow's rows are not: {dump}");
         assert!(!d.shows("Delete"), "nor its Delete: {dump}");
 
         click(&mut d, "Close");
-        assert_eq!(selected(&d), Some(elbow), "closing keeps the selection");
+        assert_eq!(selected(&d), mated, "closing keeps the selection");
+        assert!(!d.shows(BEND), "which is not the elbow: {}", d.dump());
+        click_at(&mut d, on_elbow);
+        assert_eq!(selected(&d), Some(elbow), "with it closed, a click selects");
         assert!(d.shows(BEND), "whose rows return: {}", d.dump());
         assert_eq!(
             d.session().doc().node(elbow),

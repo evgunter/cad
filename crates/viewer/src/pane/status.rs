@@ -16,9 +16,7 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
-use pncad::document::{
-    AssertionVerdict, Doc, ProfileProgram, RecipeNodeId, Sentence, UnevaluatedReason,
-};
+use pncad::document::{Doc, ProfileProgram, RecipeNodeId, Sentence};
 
 use crate::app::{ViewerBehavior, toned};
 use crate::frame;
@@ -137,28 +135,9 @@ pub(crate) fn status_ui(
     let pointed = pieces.add(ui, ("pointers", String::new()), |ui| {
         pointers(ui, row).map(Selection::Node)
     });
-    match &row.readout {
-        Some(Readout::Asserted(asserted)) => match &asserted.verdict {
-            AssertionVerdict::Unevaluated {
-                reason: reason @ UnevaluatedReason::Indeterminate { .. },
-            } => {
-                // reads-at: at_rest — an assertion's measurement is read at rest
-                let reason = reason.render(pncad::geom_brep::recourse::Reading::AtRest);
-                pieces.add(ui, ("readout", String::new()), |ui| {
-                    crate::widgets::message_toned(ui, reason, theme, frame::Tone::Advisory);
-                });
-            }
-            AssertionVerdict::Holds { .. }
-            | AssertionVerdict::Violated { .. }
-            | AssertionVerdict::Clearance(_) => {}
-        },
-        // A clearance's third state is a sentence with its recourse.
-        Some(Readout::Clearance(cleared)) => {
-            if let Some(sentence) = cleared.sentence() {
-                said(ui, &mut pieces, ("readout", String::new()), 0, &sentence);
-            }
-        }
-        Some(Readout::Value(_) | Readout::Empty(_)) | None => {}
+    // Why a requirement has no answer, with its recourse.
+    if let Some(sentence) = row.requirement().and_then(|held| held.why()) {
+        said(ui, &mut pieces, ("readout", String::new()), 0, &sentence);
     }
     // Each offer on a line and in a block of its own, keyed by what it
     // offers: one arriving ahead of another moves it down, which the
@@ -301,26 +280,18 @@ impl Pieces {
 
 /// **The status line's verdict**: the badge of a node that is not
 /// `Ok`, and on one that is, what its value says — a measure's value,
-/// an assertion's verdict at its own tone and the comparison it
-/// decided, a clearance's equation, answer and detail, or which part of
-/// the value is empty and why.
+/// where a requirement stands at its own tone with what was asked and
+/// found ([`crate::nodes::Requirement`]), or which part of the value is
+/// empty and why.
 fn verdict(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) {
     match &row.status {
         RowStatus::Ok => {
             let Some(readout) = &row.readout else {
                 return;
             };
-            if let Readout::Clearance(cleared) = readout {
-                ui.label(cleared.equation(notation));
-            }
-            ui.label(readout_said(readout, row.tone(), theme, notation));
-            let detail = match readout {
-                Readout::Asserted(asserted) => asserted.comparison(notation),
-                Readout::Clearance(cleared) => cleared.detail(notation),
-                Readout::Value(_) | Readout::Empty(_) => None,
-            };
-            if let Some(detail) = detail {
-                ui.label(detail);
+            ui.label(readout_said(row, readout, theme, notation));
+            if let Some(held) = row.requirement() {
+                ui.label(held.said(notation));
             }
         }
         // failure-read: admitted — the one drawer: the failure's words, carried refusals and site,
@@ -333,22 +304,21 @@ fn verdict(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) 
 }
 
 /// **What an `Ok` value's readout says, in a word or a number**: a
-/// measure's value, which part of the value is empty, an assertion's
-/// verdict or a clearance's state in the row's `tone`. The status
-/// line's verdict draws it among the comparison and equation around it;
-/// a recipe graph box draws it alone, an empty value's in short
+/// measure's value, which part of the value is empty, or where a
+/// requirement stands ([`crate::nodes::Judged`]) in the row's tone. The
+/// status line's verdict draws it beside what the requirement asked; a
+/// recipe graph box draws it alone, an empty value's in short
 /// ([`crate::nodes::Emptiness::short`]).
 pub(crate) fn readout_said(
+    row: &NodeRow,
     readout: &Readout,
-    tone: frame::Tone,
     theme: &Theme,
     notation: Notation,
 ) -> egui::RichText {
     match readout {
         Readout::Value(value) => egui::RichText::new(value.spelled(notation)),
         Readout::Empty(emptiness) => egui::RichText::new(emptiness.to_string()),
-        Readout::Asserted(asserted) => toned(asserted.verdict.label(), theme, tone),
-        Readout::Clearance(cleared) => toned(cleared.state(), theme, tone),
+        Readout::Asserted(_) | Readout::Clearance(_) => toned(row.status_word(), theme, row.tone()),
     }
 }
 
@@ -421,6 +391,7 @@ impl ViewerBehavior<'_> {
             return;
         };
         crate::marks::say_unlit(std::slice::from_mut(&mut row), self.site);
+        let unlit = crate::marks::requirement_unlit(self.site, node);
         let clicks = status_ui(
             ui,
             &row,
@@ -429,6 +400,13 @@ impl ViewerBehavior<'_> {
             *self.notation,
             &|lead| self.leaving_loses(lead.way()),
         );
+        // Always a block, empty where there is nothing to say
+        // (`pane::hold`).
+        super::hold::block(ui, ("requirement unlit", node), |ui| {
+            if let Some(unlit) = unlit {
+                crate::widgets::message_toned(ui, unlit, &self.theme, frame::Tone::Advisory);
+            }
+        });
         if let Some(followed) = clicks.followed {
             self.ops.push(SessionOp::Follow(followed));
         }
@@ -1422,22 +1400,10 @@ mod tests {
         }
     }
 
-    /// The kernel's word for the state of `id`'s verdict.
-    fn state_of(fixture: &MeasureFixture, id: RecipeNodeId) -> &'static str {
-        verdict_of(fixture, id).label()
-    }
-
-    /// `measured` and `bound` — the chrome's spelling, written out —
-    /// with the kernel's relation for the side assertion `id` records.
-    fn compared(fixture: &MeasureFixture, id: RecipeNodeId, measured: &str, bound: &str) -> String {
-        match fixture.doc.node(id) {
-            Some(pncad::document::Node::Assertion(editor_core::Claim::Value {
-                relation, ..
-            })) => {
-                format!("{measured} {} {bound}", relation.symbol())
-            }
-            other => panic!("the premise: {id:?} is an assertion: {other:?}"),
-        }
+    /// What the status line says of a requirement on `what`, at
+    /// `measured` and `bound` as the chrome spells them.
+    fn compared(what: &str, relation: &str, bound: &str, measured: &str) -> String {
+        format!("asked {what} {relation} {bound}, measured {measured}")
     }
 
     /// **A measure with a value paints it on its status line**, in the
@@ -1554,15 +1520,16 @@ mod tests {
             panic!("a clearance row reads as its equation: {:?}", row.readout);
         };
         let equation = cleared.equation(Notation::DEFAULT);
+        let asked = format!("asked {equation}");
         let (painted, voices) = landed_voiced(&Theme::DEFAULT, |ui, theme| {
             status_drawn(ui, &row, theme);
         });
         let line = find(&painted, &reason);
-        assert_under(find(&painted, "Refused"), line);
+        assert_under(find(&painted, "undecided"), line);
         assert_eq!(line.ink, Some(voices.weak), "said quietly");
         assert_eq!(
             texts(&painted),
-            vec![STATUS_LEAD, equation.as_str(), "Refused", reason.as_str(),],
+            vec![STATUS_LEAD, "undecided", asked.as_str(), reason.as_str(),],
             "the status's line, then the sentence under it"
         );
         assert!(
@@ -1595,13 +1562,12 @@ mod tests {
     }
 
     /// **An assertion that holds paints its verdict and both numbers on
-    /// its status line**: the kernel's word, quietly, then the
-    /// comparison in the measure's notation with the kernel's relation
-    /// between.
+    /// its status line**: the word for it, quietly, then what was asked
+    /// and what was measured, in the measure's notation.
     ///
     /// Red if `verdict` stops drawing `Readout::Asserted`, draws it off
     /// the status line, draws a holding verdict loud, or if
-    /// `Asserted::comparison` drops a number or the relation.
+    /// `Requirement::said` drops a number or the relation.
     #[test]
     fn an_assertion_that_holds_paints_its_verdict_and_both_numbers() {
         let fixture = measure_fixture();
@@ -1615,11 +1581,8 @@ mod tests {
         let (painted, voices) = landed_voiced(&Theme::DEFAULT, |ui, theme| {
             status_shown(ui, &fixture.row(fixture.holds), theme)
         });
-        let state = find(&painted, state_of(&fixture, fixture.holds));
-        let comparison = find(
-            &painted,
-            &compared(&fixture, fixture.holds, "0.0125 m", "0.01 m"),
-        );
+        let state = find(&painted, "holds");
+        let comparison = find(&painted, &compared("distance", "≥", "0.01 m", "0.0125 m"));
         for beside in [state, comparison] {
             beside_the_lead(&painted, beside);
         }
@@ -1639,12 +1602,12 @@ mod tests {
     /// **A violated assertion's verdict is drawn loud**, beside both
     /// numbers.
     ///
-    /// Red if `Asserted::tone` reads a violated verdict as advisory, or
+    /// Red if `Judged::tone` reads a broken requirement as advisory, or
     /// if the numbers are dropped from a violated row.
     #[test]
     fn a_violated_assertion_paints_its_verdict_loud_beside_both_numbers() {
         let fixture = measure_fixture();
-        let state = state_of(&fixture, fixture.violated);
+        let state = "broken";
         assert!(
             matches!(
                 verdict_of(&fixture, fixture.violated),
@@ -1660,20 +1623,20 @@ mod tests {
             vec![
                 STATUS_LEAD,
                 state,
-                &compared(&fixture, fixture.violated, "0.0125 m", "0.02 m"),
+                &compared("distance", "≥", "0.02 m", "0.0125 m"),
             ],
         );
         assert_eq!(find(&painted, state).ink, Some(voices.actionable));
     }
 
-    /// **A certified clearance row paints its equation, then its
-    /// answer**: a violated requirement's state loud and the pair that
-    /// violates it beside it, or the material its seats share, a passing
-    /// one quiet, an owed one
-    /// `certifying…` — and no refusal line under any of them.
+    /// **A certified clearance row paints where it stands, then what was
+    /// asked and what was found**: a broken requirement's word loud and
+    /// the pair that breaks it beside it, or the material its seats
+    /// share, a passing one quiet, an owed one `pending` — and no
+    /// refusal line under any of them.
     ///
     /// Red if `verdict` drops the equation or the pair's distance, or
-    /// `Cleared::tone` reads a violation as advisory.
+    /// `Judged::tone` reads a broken requirement as advisory.
     #[test]
     fn a_certified_clearance_row_paints_its_equation_and_its_answer() {
         use nodes::{Bound, Certified, Cleared};
@@ -1714,26 +1677,21 @@ mod tests {
             },
         )));
         let equation = "clearance(\"left\" (0009), \"right\" (000a)) ≥ 0.02 m";
-        for (answer, state, detail, loud) in [
-            (
-                violated,
-                "Violated",
-                Some("a violating pair 0.01 m apart"),
-                true,
-            ),
+        for (answer, state, found, loud) in [
+            (violated, "broken", ", found a pair 0.01 m apart", true),
             (
                 buried,
-                "Violated",
-                Some("the two share material, 0 apart"),
+                "broken",
+                ", found the two sharing material, 0 apart",
                 true,
             ),
             (
                 Certified::Answered(ClearanceOutcome::Holds),
-                "Holds",
-                None,
+                "holds",
+                "",
                 false,
             ),
-            (Certified::Certifying, nodes::CERTIFYING, None, false),
+            (Certified::Certifying, "pending", "", false),
         ] {
             let row = NodeRow {
                 id,
@@ -1743,13 +1701,8 @@ mod tests {
             let (painted, voices) =
                 landed_voiced(&Theme::DEFAULT, |ui, theme| status_shown(ui, &row, theme));
             let texts = texts(&painted);
-            assert_eq!(&texts[1..3], &[equation, state], "{state}");
-            assert_eq!(texts.get(3).copied(), detail, "{state}: {texts:?}");
-            assert_eq!(
-                texts.len(),
-                3 + usize::from(detail.is_some()),
-                "{state}: {texts:?}"
-            );
+            let said = format!("asked {equation}{found}");
+            assert_eq!(texts, vec![STATUS_LEAD, state, said.as_str()], "{state}");
             let ink = find(&painted, state).ink;
             if loud {
                 assert_eq!(ink, Some(voices.actionable), "{state} is drawn loud");
@@ -1763,7 +1716,7 @@ mod tests {
     /// dimension**, and its relation is the one it records.
     ///
     /// Red if `asserted` spells a verdict's numbers in any dimension
-    /// but its measure's, or `comparison` any relation but the one recorded.
+    /// but its measure's, or `asked` any relation but the one recorded.
     #[test]
     fn an_assertion_over_an_angle_paints_both_numbers_in_its_angle_unit() {
         let fixture = measure_fixture();
@@ -1775,7 +1728,7 @@ mod tests {
                 Notation::CANONICAL,
             );
         });
-        let comparison = compared(&fixture, fixture.angle_holds, "1.571 rad", "2 rad");
+        let comparison = compared("angle", "≤", "2 rad", "1.571 rad");
         assert!(
             drawn.contains(&comparison),
             "`{comparison}` among {drawn:?}"
@@ -1791,7 +1744,7 @@ mod tests {
             status_shown(ui, &fixture.row(fixture.equal_holds), &Theme::DEFAULT);
         });
         assert!(
-            drawn.contains(&"0.0125 m = 0.0125 m".to_owned()),
+            drawn.contains(&compared("distance", "=", "0.0125 m", "0.0125 m")),
             "`=` among {drawn:?}"
         );
     }
@@ -1842,7 +1795,7 @@ mod tests {
                 drawn.iter().any(|text| text == height),
                 "the measure reads {height}: {drawn:?}"
             );
-            let comparison = compared(&fixture, fixture.holds, height, bound);
+            let comparison = compared("distance", "≥", bound, height);
             assert!(
                 drawn.contains(&comparison),
                 "the assertion reads `{comparison}`: {drawn:?}"
@@ -1856,7 +1809,8 @@ mod tests {
     }
 
     /// **An indeterminate assertion paints the kernel's reason in its
-    /// status, byte for byte**, quietly, and no numbers.
+    /// status, byte for byte**, quietly, under what was asked, and no
+    /// measured number.
     ///
     /// Red if the status drops the reason, re-spells it, or draws it
     /// loud.
@@ -1871,16 +1825,18 @@ mod tests {
             } => reason.render(pncad::geom_brep::recourse::Reading::AtRest),
             other => panic!("the premise: a margin of 2ε is in the sliver band: {other:?}"),
         };
-        let state = state_of(&fixture, fixture.indeterminate);
         let row = fixture.row(fixture.indeterminate);
         let (painted, voices) = landed_voiced(&Theme::DEFAULT, |ui, theme| {
             status_drawn(ui, &row, theme);
         });
-        assert_eq!(texts(&painted), vec![STATUS_LEAD, state, reason.as_str()],);
+        let shown = texts(&painted);
+        assert_eq!(shown[..2], [STATUS_LEAD, "undecided"], "{shown:?}");
+        assert!(shown[2].starts_with("asked distance "), "{shown:?}");
+        assert_eq!(shown[3..], [reason.as_str()], "{shown:?}");
         let line = find(&painted, &reason);
-        assert_under(find(&painted, state), line);
+        assert_under(find(&painted, "undecided"), line);
         assert_eq!(line.ink, Some(voices.weak), "said quietly");
-        assert_eq!(find(&painted, state).ink, Some(voices.weak));
+        assert_eq!(find(&painted, "undecided").ink, Some(voices.weak));
     }
 
     /// **An assertion over a failed measure is poisoned**: the badge

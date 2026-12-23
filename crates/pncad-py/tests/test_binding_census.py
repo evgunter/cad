@@ -2563,6 +2563,9 @@ NOT_BOUND = {
     # carry, and writes one as a `NodeId` or a `Var` argument.
     "SlotKind": SHAPE,
     "OperandSlot": SHAPE,
+    # A slot's dimension as its document answers it: Python reads it off
+    # a refusal, as `EditError.expected` beside `.found`.
+    "SlotDimension": SHAPE,
     # A union's or an intersect's members argument: Python writes it as
     # a sequence of operands or as one family read (`Node.union`'s
     # `members`), and the kernel's two arms are those two shapes.
@@ -2695,11 +2698,6 @@ NOT_BOUND = {
     "node_text": SHAPE,
     "var_text": SHAPE,
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",
-    # The names a deciding predicate's decisions are recorded under:
-    # each `Settle` constructor fixes its own, which its docstring
-    # gives, so a Python caller states the question and not the name.
-    "SignNames": SHAPE,
-    "RoleNames": SHAPE,
     "VarRef": f"{GAP}: B-VAR-ID a variable's minted identity",
     "node_kind_noun": SHAPE,
     # A direction refusal before it is spelled as a node error: which
