@@ -2,10 +2,11 @@
 id: geom-brep-alone-does-not-build-its-tests
 kind: issue
 title: cargo nextest run -p geom-brep alone does not build its integration tests: Reach::fixture is behind geom-brep's own test-support, which only a workspace build turns on
-status: open
+status: closed
 opened: 2026-11-03
 priority: P2
 cost: E
+closed: 2026-12-23
 ---
 
 
@@ -21,3 +22,9 @@ It fails at `tests/shared/surf.rs`, `tests/pair_section.rs`, `tests/plane_cone_a
 Workaround: `cargo nextest run -p geom-brep --features test-support`.
 
 Fix: geom-brep's dev-dependencies name the crate itself with `features = ["test-support"]`, the usual self-dev-dependency pattern. Alternatively, the discipline's per-crate command passes the feature.
+
+## Closed (2026-12-23)
+
+geom-brep's dev-dependency on itself turns `test-support` on, and
+`scripts/gates/test-support-self-edge.sh` holds that. `cargo check -p
+geom-brep --tests` compiles.
