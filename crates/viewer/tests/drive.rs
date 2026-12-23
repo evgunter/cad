@@ -2075,6 +2075,14 @@ mod one_reader {
         let dump = d.dump();
         assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
         assert!(!dump.contains("were discarded"), "{dump}");
+        let stays = "made; the changes pending in the profile editor stay open on Profile";
+        assert!(dump.contains(stays), "and the line says so: {dump}");
+        // A creation too, whose press moves nothing in the pane.
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        let dump = d.dump();
+        assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
+        assert!(dump.contains(stays), "said again: {dump}");
     }
 
     /// **An assertion stands in no space, so a datum made with it

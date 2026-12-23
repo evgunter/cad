@@ -2407,11 +2407,12 @@ names (the pattern, not the pattern's placement;
 `SessionOp::selects_what_it_makes`). **A selection the program makes
 never drops work a person has not finished**: where the editor on the
 selected profile holds changes the document does not, the selection
-stays (`Drafts::leaving_loses`). **Undo takes back the whole press, its
+stays (`Drafts::leaving_loses`), and the status line says what was made
+and what stays open (`offer::Stayed`). **Undo takes back the whole press, its
 selection included, and redo puts it back**: an undo that leaves the
 selection on what the document no longer holds goes back to what the
 press replaced, and its redo selects what the press made again, unless
-something else was selected in between. The session keeps this with the
+something has been selected since the last undo or redo. The session keeps this with the
 step, in memory (`OpOutcome::selects`). An act a finding offers
 (`SessionOp::AssertQuieting`) is no create gesture and keeps the
 selection, as does Place, which opens the placement editor on the
@@ -2513,11 +2514,13 @@ is its preview.
   the history owns.
 - **New plane**, **New axis** and **New frame** each insert a datum
   (`SessionOp::AddDatum`, DESIGN `[placement.datums]`) into the selected
-  body's space, or the world with nothing selected or a node that
-  stands in no space (`world::datum_space`), at its origin, and
+  body's space, a selected new space, or the world with nothing
+  selected or any other node that stands in no space
+  (`world::datum_space`), at its origin, and
   open the placement editor on it with one mate row of that kind. A
-  face selected when the button is clicked is that row's first pick,
-  as a click on it would be, where the row reads it
+  face selected when the button is clicked is that row's far side,
+  written in the step that makes the datum so that one undo takes back
+  both (`DatumSeat`), where the row reads it
   (`ViewerBehavior::datum_reads`): New plane takes a flat face, New
   axis a face turned about an axis (a cylinder, a cone, a torus, a
   spindle), New frame none; the datum is then seated on the face, and

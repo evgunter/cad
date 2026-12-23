@@ -817,6 +817,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         &mut session,
         SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         },
         "plane",
     );

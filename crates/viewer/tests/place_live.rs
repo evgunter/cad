@@ -498,6 +498,7 @@ fn every_way_out_of_a_held_draft_says_it() {
     let held = flushed_across_spaces(&session, tool);
     let datum = SessionOp::AddDatum {
         space: pncad::document::VarId::WORLD,
+        seat: None,
     };
     let made = session.perform(datum.clone()).made.expect("a datum");
     session.pump();

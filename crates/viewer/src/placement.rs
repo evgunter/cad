@@ -2655,6 +2655,23 @@ impl PlacementEditor {
         Ok(Self::loaded(doc, placement))
     }
 
+    /// **[`Self::edit`] with picks going to its first mate row**, whose
+    /// `kind` a row added next takes too.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::edit`]'s.
+    pub fn edit_first_mate(
+        doc: &Doc<ProfileProgram>,
+        placement: RecipeNodeId,
+        kind: VarKind,
+    ) -> Result<Self, PlacementError> {
+        let mut tool = Self::edit(doc, placement)?;
+        tool.kind = kind;
+        tool.focus(0);
+        Ok(tool)
+    }
+
     /// The editor on `placement`, a node [`Self::edit`] has checked is
     /// one.
     fn loaded(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> Self {

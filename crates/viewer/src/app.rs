@@ -2073,11 +2073,22 @@ impl ViewerApp {
             // what it made, which opens that node's edit surface, and an
             // undo's or a redo's. It never drops work a person has not
             // finished, so where the editor on the selected profile
-            // holds changes the document does not, the selection stays.
+            // holds changes the document does not, the selection stays,
+            // and the line says what was made.
             // Its outcome is heard like the op's: a selection that
             // refuses (a gesture in flight) is said, never dropped.
-            if let Some(selection) = selects.filter(|next| !self.drafts.leaving_loses(next.node()))
+            if let Some(next) = &selects
+                && let Some(said) = self.drafts.leaving_loses(next.node())
             {
+                notices.extend(next.node().map(|made| {
+                    crate::offer::Stayed {
+                        made: crate::tree::spelled(&self.session.committed_doc().spoken(made)),
+                        said: said.to_owned(),
+                        editor: crate::offer::Editor::Profile,
+                    }
+                    .notice()
+                }));
+            } else if let Some(selection) = selects {
                 let selected = self
                     .session
                     // select-pick: admitted — the selection an operation asked for, performed at
@@ -22518,6 +22529,7 @@ mod properties_pane_tests {
                 },
                 SessionOp::AddDatum {
                     space: VarId::WORLD,
+                    seat: None,
                 },
             ]);
             driven.app.tools.close();
@@ -22558,6 +22570,7 @@ mod properties_pane_tests {
         fn new_profile_on_a_selected_datum() {
             let mut driven = Driven::with(vec![SessionOp::AddDatum {
                 space: VarId::WORLD,
+                seat: None,
             }]);
             driven.app.tools.close();
             let datum = last(&driven, Node::is_datum);
@@ -22649,6 +22662,7 @@ mod properties_pane_tests {
         fn form_on_a_datum() -> (Driven, RecipeNodeId) {
             let mut driven = Driven::with(vec![SessionOp::AddDatum {
                 space: VarId::WORLD,
+                seat: None,
             }]);
             driven.app.tools.close();
             let datum = last(&driven, Node::is_datum).expect("a datum");
@@ -23104,6 +23118,7 @@ mod properties_pane_tests {
                 },
                 SessionOp::AddDatum {
                     space: VarId::WORLD,
+                    seat: None,
                 },
             ]);
             driven.app.tools.close();
@@ -23143,7 +23158,7 @@ mod properties_pane_tests {
             let (plate_doc, _) = crate::scene::plate_with_hole(pncad::tolerance::witness())
                 .expect("the plate fixture");
             let space = plate_doc.output(extrude(), 1).expect("the extrude's space");
-            let mut driven = Driven::with(vec![SessionOp::AddDatum { space }]);
+            let mut driven = Driven::with(vec![SessionOp::AddDatum { space, seat: None }]);
             driven.app.tools.close();
             let datum = last(&driven, Node::is_datum);
             driven.select(Selection::Node(profile));
@@ -23186,6 +23201,7 @@ mod properties_pane_tests {
             let profile = startup_node(0);
             let mut driven = Driven::with(vec![SessionOp::AddDatum {
                 space: VarId::WORLD,
+                seat: None,
             }]);
             driven.app.tools.close();
             let datum = last(&driven, Node::is_datum);

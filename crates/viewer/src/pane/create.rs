@@ -2016,8 +2016,20 @@ impl ViewerBehavior<'_> {
                         }
                         _ => None,
                     };
+                    let seat = face.clone().map(|face| {
+                        Box::new(crate::session::DatumSeat {
+                            kind: datum.kind(),
+                            face,
+                        })
+                    });
                     self.tools.awaiting_datum(datum.kind(), face);
-                    self.push_labelled(DATUM_NOUN, SessionOp::AddDatum { space: *space });
+                    self.push_labelled(
+                        DATUM_NOUN,
+                        SessionOp::AddDatum {
+                            space: *space,
+                            seat,
+                        },
+                    );
                 }
             }
         });
@@ -3915,6 +3927,7 @@ mod creation_nouns {
         assert_eq!(minted_noun(&mut session, add_profile), PROFILE_NOUN);
         let datum = SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         };
         assert_eq!(minted_noun(&mut session, datum), DATUM_NOUN);
     }

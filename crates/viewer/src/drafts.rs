@@ -1663,12 +1663,14 @@ impl Drafts {
             .filter(|held| Some(held.node) != selected)
     }
 
-    /// **Whether selecting `selected` would drop changes the document
-    /// does not hold** — what [`Self::abandon_profile_edit_off`] would
-    /// say was discarded.
-    pub(crate) fn leaving_loses(&self, selected: Option<RecipeNodeId>) -> bool {
+    /// **The profile whose changes, which the document does not hold,
+    /// selecting `selected` would drop** — what
+    /// [`Self::abandon_profile_edit_off`] would say was discarded — as
+    /// the viewer names it.
+    pub(crate) fn leaving_loses(&self, selected: Option<RecipeNodeId>) -> Option<&str> {
         self.left_by(selected)
-            .is_some_and(ProfileEdit::holds_changes)
+            .filter(|held| held.holds_changes())
+            .map(|held| held.said.as_str())
     }
 
     /// **Drop the edit draft unless `selected` is its node** — the

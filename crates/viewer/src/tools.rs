@@ -1174,10 +1174,9 @@ impl Tools {
     /// placement editor opens on it with one mate row of the kind its
     /// button named ([`Self::awaiting_datum`]), so every pick fills that
     /// row's far side (create, then edit); with none named, a plane's.
-    /// A face selected when the button was clicked is that row's first
-    /// pick, as if clicked: a plane is seated on it. A face the row's
-    /// kind does not read is said by the editor's own panel, as a click
-    /// on it is. An `AddDatum` that made nothing forgets what was
+    /// A datum made seated ([`SessionOp::AddDatum`]'s `seat`) holds that
+    /// row already. A seat that did not land is the row's first pick, as
+    /// if clicked, and the editor's own panel says why. An `AddDatum` that made nothing forgets what was
     /// awaited.
     pub fn datum_made(
         &mut self,
@@ -1203,11 +1202,14 @@ impl Tools {
             .unwrap_or(pncad::document::VarKind::Plane);
         // The datum was just made a placement: an editor refusing it is
         // a broken invariant, not a person's mistake.
-        let Ok(mut tool) = PlacementEditor::edit(doc, datum) else {
+        let Ok(mut tool) = PlacementEditor::edit_first_mate(doc, datum, kind) else {
             unreachable!("a datum just made is a placement")
         };
-        tool.add_mate(kind);
-        if let Some(face) = self.datum_face.take() {
+        let face = self.datum_face.take();
+        if tool.rows().is_empty() {
+            tool.add_mate(kind);
+        }
+        if let Some(face) = face.filter(|_| tool.rows()[0].loaded().is_none()) {
             // A pick on a draft the editor holds open is a change made to
             // it, which answers nothing: what it reads is the panel's.
             let _ = tool.pick(doc, face);
