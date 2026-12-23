@@ -1,6 +1,6 @@
-# Review brief: PR @@N@@, a claim on a volume states its own tolerance
+# Review brief: PR 10159, a claim on a volume states its own tolerance
 
-- **The PR:** @@N@@, branch `scalar/a-claim-on-a-volume-states-its-tolerance`, FROZEN HEAD `@@HEAD@@`. Diff: `git diff @@BASE@@...@@HEAD@@`; compare with main at `@@BASE@@`. The PR body is the author's account, and what it says ran is a claim.
+- **The PR:** 10159, branch `scalar/a-claim-on-a-volume-states-its-tolerance`, FROZEN HEAD `2bc0b9ed40f4f74ffa6564143b31824bf0c0061a`. Diff: `git diff a609516744de2b2aeea7181bb5c5b07b39aa3d29...2bc0b9ed40f4f74ffa6564143b31824bf0c0061a`; compare with main at `a609516744de2b2aeea7181bb5c5b07b39aa3d29`. The PR body is the author's account, and what it says ran is a claim.
 - **Unit row:** `work/scalar/a-volume-relation-is-held-against-epsilon-as-a-mean-thickness.md`; its *Done when* is the list.
 - **Implementer brief**, on `scalar/briefs`: `a-claim-on-a-volume-states-its-tolerance.md`. The candidate for δ that it names is **false** (the author disproved it). In its place a true bound was approved, below.
 - **Tier:** SINGLE, letter M, FULL. "Holds" is a promise about every body within ε, so a δ that is too small is a silent wrong claim.
@@ -37,5 +37,7 @@ How a length and a clearance meet their bound (another unit). `Settle::Sign` and
 
 ## Running things
 
+- The author's own long test runs go on beside your review, and the body's Verification section is empty until they end. You need not run the whole suites again: run what bears on a claim.
+- The base is main of this evening. Where a red looks like nothing of this PR's, run it on the base before you call it the PR's.
 - Do not wait for hosted jobs. The common brief says which suites to leave out.
 - Aim to report within about an hour and a half. If a claim is not settled by then, say so and what would settle it.
