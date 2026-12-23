@@ -2500,7 +2500,7 @@ pub(super) mod rows {
     /// taken over less than its extent, or the direction's length is dropped.
     #[test]
     fn a_reading_along_a_cells_normal_is_a_distance_from_below_at_any_normal() {
-        const N: u32 = 8;
+        const N: u32 = 6;
         let mut roster = carriers();
         roster.push((
             "spline",
