@@ -158,9 +158,8 @@ fn seamed_frustum(r0: f64, r1: f64, h: f64, spline_seam: bool) -> String {
 /// **A seamed slender frustum imports to a body the box admits at the
 /// origin, its apex far past the box**, whether its seam is a line or
 /// a degree-1 B-spline: rings of 100 mm and 99.95 mm, 1 m apart, so the
-/// cone's apex is 2 km off (inside the rounding reach at every ε the
-/// suite runs; at ε = 1e-12, about 5 km, an apex 10 km off refuses the
-/// import's seam residual). The cone face's lift is decided, so its
+/// cone's apex is 2 km off, twice the session box, which is the box the
+/// session-box door reads a stored extent against at the least ε. The cone face's lift is decided, so its
 /// cover is its boundary's hull and holds no apex (`topo::cover`'s cone
 /// arm: the apex joins only a face whose lift or apex incidence is not
 /// decided). *Breaks if* the cone arm keeps the apex of such a face
@@ -182,4 +181,34 @@ fn a_seamed_slender_frustum_imports_inside_the_box_with_its_apex_far_past_it() {
             "{what}: the wall at the origin is a finished body"
         );
     }
+}
+
+/// **A seamed tank whose apex stands thousands of kilometres off
+/// imports**: 100 m in radius, narrowing 0.3 mm over 10 m, its apex about
+/// 3,300 km below, past the box the session-box door reads a stored
+/// extent against at 1e-9 (731 km). A cone's apex is not asked, and the
+/// seam's line is held at its foot by the seam where the door would not
+/// admit it at the apex. At the least ε the wall's own rounding refuses it first. *Breaks if* the
+/// importer anchors a cone's ruling at the apex, which the door then
+/// asks as the line's origin.
+#[test]
+fn a_seamed_tank_whose_apex_is_past_the_scaled_box_imports() {
+    let tol = Tol::witness();
+    let text = seamed_frustum(100_000.0, 99_999.7, 10_000.0, false);
+    let got = import_step(&text, &ImportOptions::default(), tol);
+    if tol.eps() <= test_utils::least_eps() {
+        let refused = got.err().map(|e| e.render());
+        assert!(
+            refused
+                .as_ref()
+                .is_some_and(|e| !e.contains("its carrier stores")),
+            "the least ε: refused by its residual, not its extent: {refused:?}"
+        );
+        return;
+    }
+    let StepImport::Solid { body, .. } = got.unwrap_or_else(|e| panic!("imports: {}", e.render()))
+    else {
+        panic!("imports as a solid");
+    };
+    assert_eq!(topo::validate_geometric(&body, tol), Ok(()));
 }
