@@ -851,6 +851,7 @@ impl NearPiece {
     /// factor of three already lets a line read nearly three lengths past
     /// its ends (`path_rows`).
     pub(crate) fn chord(ends: [Point3<Interval>; 2]) -> Self {
+        use geom_core::spline::SpanLocate as _;
         let (dir, length) = geom_core::UnitVec3::chord(ends[1] - ends[0]);
         let decided = length.ends().is_some_and(|x| x.lo() > 0.5 * x.hi());
         if decided {
