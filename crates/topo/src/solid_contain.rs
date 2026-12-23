@@ -5656,6 +5656,54 @@ mod torn_hop_rows {
     }
 }
 
+/// **An arc edge's room is read from its own ends** ([`edge_clearance`]):
+/// a millimetre's arc, and a box a hundredth of a zero wide about a point
+/// of its circle thirty zeros of arc to either side of its start. Zero
+/// inside and the chord to the start past it, to a tenth of a zero. Red
+/// where the box straddles whether its foot is in the arc.
+#[cfg(test)]
+#[test]
+#[allow(clippy::unwrap_used, reason = "a row over its own fixture")]
+fn a_short_arc_edges_room_is_its_distance() {
+    use geom_core::{Bounds as _, Interval};
+    let tol = Tol::witness();
+    let zero = tol.eps();
+    let of = |x: f64| Interval::from_bounds(x, x);
+    let long = (1e-3_f64).max(1e4 * zero);
+    let circle: geom::Curve3<Interval> = geom::Curve3::circle(
+        Point3::new(of(0.0), of(0.0), of(0.0)),
+        Vec3::new(of(0.0), of(0.0), of(1.0)),
+        geom_core::Size::fixture(of(1.0)),
+        Vec3::new(of(1.0), of(0.0), of(0.0)),
+    );
+    let (body, cap) = crate::test_support_fixtures::arc_cap(
+        circle.clone(),
+        (of(0.0), of(long)),
+        Vec3::zero(),
+        tol,
+    );
+    let edges = body
+        .linked_face(cap, crate::entity::EntityId::Face(cap), "face")
+        .edges();
+    let arc = edges
+        .iter()
+        .find(|e| {
+            let curve = body.edge(e.edge).and_then(crate::live::EdgeView::certified);
+            matches!(curve.unwrap().carrier(), geom::Curve3::Circle(_))
+        })
+        .unwrap();
+    for (along, want) in [(30.0, 0.0), (-30.0, 30.0)] {
+        let t: f64 = along * zero;
+        let about = |x: f64| Interval::from_bounds(x - 0.01 * zero, x + 0.01 * zero);
+        let m = Point3::new(about(t.cos()), about(t.sin()), of(0.0));
+        let got = edge_clearance(&body, arc, m, None).unwrap();
+        assert!(
+            got.lo() > (want - 0.1) * zero && got.hi() < (want + 0.1) * zero,
+            "{along} zeros along: {got:?}"
+        );
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod escalated_ending_rows {
