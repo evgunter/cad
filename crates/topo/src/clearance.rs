@@ -4171,8 +4171,13 @@ where
         let floor = walk.budgets.max_cell_depth;
         let probe_here = pair.fresh
             || pair.depth == floor
-            || at_floor(pair.a.u, pair.a.v, x.u, x.v, floor)
-            || at_floor(pair.b.u, pair.b.v, y.u, y.v, floor);
+            || metre_floor().map_or_else(
+                || {
+                    at_floor(pair.a.u, pair.a.v, x.u, x.v, floor)
+                        || at_floor(pair.b.u, pair.b.v, y.u, y.v, floor)
+                },
+                |k| small(&pair.a, k) || small(&pair.b, k),
+            );
         let mut split = Open {
             below: false,
             above: false,
@@ -9426,6 +9431,23 @@ fn split_self<T: Real>(
     Ok([of(p, p), of(p, q), of(q, q)])
 }
 
+/// MEASUREMENT ONLY: `PMETRE=<k>` floors a cell at `k` ε of its own extent
+/// in place of the count, and `PDEPTH=<n>` sets the gate's count.
+fn metre_floor() -> Option<f64> {
+    static K: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    *K.get_or_init(|| std::env::var("PMETRE").ok()?.parse().ok())
+}
+fn small(cell: &Cell, k: f64) -> bool {
+    diameter(&cell_box(&cell.enc)) <= k * geom_core::Tol::witness().eps()
+}
+pub(crate) fn measured_depth() -> u32 {
+    static N: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *N.get_or_init(|| {
+        let set = std::env::var("PDEPTH").ok().and_then(|n| n.parse().ok());
+        set.unwrap_or(DEFAULT_MAX_CELL_DEPTH)
+    })
+}
+
 /// Why a split made no children.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Uncut {
@@ -9445,6 +9467,13 @@ fn halves<T: Real>(
     at: f64,
     floor: u32,
 ) -> Result<[Cell; 2], Uncut> {
+    if let Some(k) = metre_floor() {
+        if small(&cell, k) {
+            return Err(Uncut::Floor);
+        }
+        return cut((cell.u, cell.v), (root.u, root.v), axis, at, 200)
+            .map(|parts| parts.map(|(u, v)| Cell::on(root, u, v)));
+    }
     cut((cell.u, cell.v), (root.u, root.v), axis, at, floor)
         .map(|parts| parts.map(|(u, v)| Cell::on(root, u, v)))
 }

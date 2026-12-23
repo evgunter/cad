@@ -13562,9 +13562,10 @@ where
         return None;
     }
     let body = of.body();
-    let crossing = match embedded_at_rest(of, faces, asked, band, GATE_BUDGETS).verdict {
+    let crossing = match embedded_at_rest(of, faces, asked, band, crate::clearance::Budgets { max_cell_depth: crate::clearance::measured_depth(), ..GATE_BUDGETS }).verdict {
         Embedding::Embedded => return None,
         Embedding::Refused(refusal) => {
+            if std::env::var_os("PREFUSE").is_some() { eprintln!("REFUSED {refusal:?}"); }
             return Some(ValidationError::EmbeddingUncertified {
                 width: blocking_width(body, band),
                 refusal,

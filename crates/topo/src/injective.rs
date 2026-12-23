@@ -22909,6 +22909,14 @@ fn first_order(
             }),
         };
     }
+    if std::env::var("PTRACE").is_ok_and(|w| w.split(',').all(|k| format!("{:?} {:?}", x.face, y.face).contains(k))) {
+        let word = |p: &Result<Presentation<'_>, Unpresented>| match p {
+            Ok(q) => format!("ok{:?}", q.pieces().iter().map(|q| format!("{:?}", q.zero)).collect::<Vec<_>>()),
+            Err(e) => format!("{e:?}"),
+        };
+        let rims = |p: &Piece<'_>| p.walls().iter().map(|&i| { let r = &p.boundary.edges[i]; format!("{:?}{}", r.key, r.uses.len()) }).collect::<Vec<_>>();
+        eprintln!("PT w={:.2e} {:?} {:?} {:?} {} || {:?} {:?} {:?} {} near {near:?} classes {classes:?}", x.u.1 - x.u.0, x.face, x.local.vertices, rims(x), word(&px), y.face, y.local.vertices, rims(y), word(&py));
+    }
     let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
     let seamed = || seam_parted(x, y, (&px, &py), &classes, extent, band);
