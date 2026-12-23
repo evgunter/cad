@@ -240,4 +240,63 @@ mod driven {
         assert!(!dump.contains("pin 1's copy of a face"), "{dump}");
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
+
+    /// **A committed clearance says which face of a copy each side is**, as
+    /// the tool that made it did. Red if both read "a face" of the copy.
+    #[test]
+    fn a_committed_clearance_says_which_face_of_a_copy_it_measures() {
+        let (dir, mut d) = saved_from_its_part("part-version-review-clearance", 1);
+        let copy = instances(&d)[0];
+        click_a_face_of(&mut d, copy, "pin 1's copy of the end cap of Extrude 1");
+        let cap = d.pointer();
+        click(&mut d, "Require");
+        click(&mut d, "Assertion tool…");
+        for _ in 0..2 {
+            d.click_at(cap, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+                .expect("clicked");
+            d.settle().expect("settles");
+        }
+        let held = d.dump();
+        assert!(
+            held.contains("second seat: pin 1's copy of the end cap"),
+            "the premise: the tool says its seats\n{held}"
+        );
+        click(&mut d, "Commit assertion");
+        let dump = d.dump();
+        assert!(dump.contains("asked clearance("), "the premise: {dump}");
+        assert!(!dump.contains("pin 1's copy of a face"), "{dump}");
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
+    /// **A part's own finding says which face of the part's own copy it
+    /// means**: the assembly holds a part that holds a pin. Red if the
+    /// row says "a face" of the inner copy.
+    #[test]
+    fn a_checks_row_in_a_part_says_which_face_of_its_copy_it_means() {
+        let (dir, mut d) = saved_from_its_part("part-version-review-nested", 1);
+        click(&mut d, "Move pin 1 into the world and add to the product");
+        click(&mut d, "Save");
+        saved_as_new(&mut d, &dir.join("top.pncad"));
+        click(&mut d, "Assemble");
+        click(&mut d, "Add part…");
+        // The host is the first part listed.
+        click(&mut d, "add");
+        click(&mut d, "Move host 1 into the world and add to the product");
+        let session = d.session();
+        let rows: Vec<String> = viewer::frame::check_rows(
+            session.checks().expect("the landing checked"),
+            session.landed_pair().expect("landed"),
+            None,
+        )
+        .iter()
+        .map(|row| row.headline.to_string())
+        .filter(|text| text.contains("in its part") && text.contains("lines up with"))
+        .collect();
+        assert!(!rows.is_empty(), "the premise: such a row\n{}", d.dump());
+        assert!(
+            rows.iter().all(|row| !row.contains("copy of a face")),
+            "{rows:#?}"
+        );
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
 }
