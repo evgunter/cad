@@ -115,15 +115,9 @@ impl Stands {
         if others.len() > NAMED {
             listed.push(format!("{} more", others.len() - NAMED).into());
         }
-        let last = listed.pop();
-        let rest = !listed.is_empty();
-        if let Some(last) = last {
+        if !listed.is_empty() {
             said.append(", with ".into());
-            said.append(Sentence::joined(listed, ", "));
-            if rest {
-                said.append(" and ".into());
-            }
-            said.append(last);
+            said.append(crate::nodes::listed_sentences(listed));
         }
         said
     }
