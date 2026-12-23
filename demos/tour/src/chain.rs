@@ -413,6 +413,7 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
         &mut doc,
         Node::Profile(ProfileProgram {
             loops: vec![
+                // From the joint at 0 to the next at `LINK_LENGTH`.
                 LoopProgram::rectangle(LINK_LENGTH / 2.0, 0.0, LINK_LENGTH, LINK_HEIGHT)
                     .expect("finite bar sides"),
             ],

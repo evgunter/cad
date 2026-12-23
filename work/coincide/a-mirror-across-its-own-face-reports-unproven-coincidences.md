@@ -36,35 +36,37 @@ settle
 dump
 ```
 
-## The finding is right, and the startup plate is what types its corners (2026-12-23)
+## The finding is right: the plate was typed by corners (2026-12-23)
 
 Measured 2026-12-23 on main (`57fe319c2`), a 1.5 by 1 plate mirrored
 across a side wall and unioned with its image, `coincide::prove` on
 each row. Drawn as four typed corners, the two walls square to the
 mirror are unproven and the caps prove. Drawn with the rectangle verb,
 every row proves (`CarrierVerdict` for the walls and caps). So neither
-the budget nor the carriers' representation is at fault: a wall between
-two separately typed corners is square to the mirror only at the values
+the budget nor the carriers' representation is at fault: with four typed
+corners, a side wall is square to the mirror's wall only at the values
 typed, and moving one corner breaks it. A wall across a cap's plane
 proves either way because an extrude makes it square to its caps.
 
 The "Finding" above says the coincidence "holds for every value of every
-variable". It does not: the startup plate
+variable". It does not: the plate it mirrored
 (`crates/viewer/src/scene.rs`, `plate_with_hole`) is
-`LoopProgram::polygon` over four literal corners. So nothing is left to
-design at the door, and `design` is cleared.
+`LoopProgram::polygon` over four literal corners. That plate was the
+viewer's opening document when this row was filed. Since `00d64271e1`
+(2026-12-10) the viewer opens on an empty document, and the plate is a
+test fixture, whose four typed corners the viewer's rows exercise.
 
-**What is left to do.** The startup plate states what it is: a rectangle,
-by the rectangle verb. The two behaviours are pinned in
-`a_mirror_is_a_construction.rs`. A plate a person draws by corners still
-gets the finding, correctly, and the edit it should name (one variable
-for the two corners' coordinate) is
-`an-unproven-finding-names-the-variable-edit-that-would-construct-it`'s.
+So the finding is right for typed corners, and a rectangle drawn with the
+rectangle tool, which writes one rectangle step, proves. Nothing is left
+to design at the door, and `design` is cleared. What a finding on a
+plate drawn by corners should name is
+`an-unproven-finding-names-the-variable-edit-that-would-construct-it`'s:
+one variable for a wall's own two corners is not enough, since the
+mirror's wall is drawn by two typed corners too.
 
 ## Closed
 
-PR 9862. `plate_with_hole` draws its outline with `LoopProgram::rectangle`,
-as do the tour documents that typed a rectangle's four literal corners.
-`a_mirror_is_a_construction.rs` pins both behaviours:
+PR 9862. `a_mirror_is_a_construction.rs` pins both behaviours:
 `a_rectangles_mirror_across_its_wall_proves_every_row` and
-`typed_corners_mirror_leaves_the_square_walls_unproven`.
+`typed_corners_mirror_leaves_the_square_walls_unproven`. The same PR draws
+the tour's rectangles with the rectangle verb.

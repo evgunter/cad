@@ -832,9 +832,18 @@ pub fn plate_bounds() -> Aabb {
 ///
 /// Dimensions come from [`PLATE_EXTENT`] and [`PLATE_HOLE_RADIUS`].
 ///
-/// The outline is the rectangle verb, not four typed corners: its sides
-/// are square at every width and depth, so a wall and its image across
-/// a wall square to it are one plane by construction.
+/// # A library finding, recorded at the site
+///
+/// Two ways to give a length live ten lines apart below:
+/// `LoopProgram::polygon` takes bare `(f64, f64)` metres, while
+/// `LoopProgram::Circle` takes `Formula::literal(x, Dimension::Length)`.
+/// Both are canonical metres and both are correct; the asymmetry is
+/// the profile-program vocabulary's, not this scene's, and a user
+/// authoring their first ring meets it immediately. Recorded per
+/// `memories/demo-purpose.md` (awkwardness met while authoring is a
+/// library finding, never quietly worked around) — this unit does not
+/// fix it, because widening `polygon` to expressions is a
+/// `LoopProgram` decision with its own consumers.
 ///
 /// # Errors
 ///
@@ -844,9 +853,13 @@ pub fn plate_bounds() -> Aabb {
 /// an `EditError` would be a worse example than one that reports it.
 pub fn plate_with_hole(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), SceneDocError> {
     let [width, depth, thickness] = PLATE_EXTENT;
-    let (cx, cy) = (width * 0.5, depth * 0.5);
-    let outline = LoopProgram::rectangle(cx, cy, width, depth).map_err(SceneDocError::Dimension)?;
-    let hole = LoopProgram::circle(cx, cy, PLATE_HOLE_RADIUS).map_err(SceneDocError::Dimension)?;
+    let outline = LoopProgram::polygon([(0.0, 0.0), (width, 0.0), (width, depth), (0.0, depth)])
+        .map_err(SceneDocError::Dimension)?;
+    // The hole sits on the plate's centre.
+    let hole = LoopProgram::Circle {
+        centre: [length(width * 0.5)?, length(depth * 0.5)?],
+        radius: length(PLATE_HOLE_RADIUS)?,
+    };
     let doc: Doc<ProfileProgram> = Doc::empty_derived("gui-0-plate", tol);
     let profile = ProfileProgram {
         loops: vec![outline, hole],

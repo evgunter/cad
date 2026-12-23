@@ -161,6 +161,7 @@ struct Recipe {
 
 fn document(tol: Tol) -> Recipe {
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("clevis", tol);
+    // `[-FOOT_X, FOOT_X] × [0, FOOT_H]`.
     let rectangle =
         LoopProgram::rectangle(0.0, FOOT_H / 2.0, 2.0 * FOOT_X, FOOT_H).expect("finite");
     let foot = profile(&mut doc, vec![rectangle], tol);

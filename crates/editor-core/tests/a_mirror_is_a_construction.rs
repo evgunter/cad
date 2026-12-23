@@ -810,12 +810,14 @@ fn the_symmetric_plate_corpus_documents_seam_is_its_face_read_twice() {
 
 /// `loops` on the xy plane, extruded `0.5`.
 fn extruded(loops: Vec<Vec<(f64, f64)>>) -> (ProfileDoc, RecipeNodeId) {
-    let (doc, p) = fixture::on_frame(
+    extruded_profile(fixture::desc(loops))
+}
+
+/// `profile` on the xy plane, extruded `0.5`.
+fn extruded_profile(profile: ProfileProgram<Formula>) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, p) = fixture::insert(
         ProfileDoc::empty_derived("mirror_sweep", Tol::witness()),
-        [0.0, 0.0, 0.0],
-        [1.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-        loops,
+        Node::Profile(profile),
     );
     fixture::insert(
         doc,
@@ -1125,25 +1127,6 @@ fn a_slid_copys_wall_is_not_on_the_plates_plane() {
     assert!(checked > 30, "{checked}");
 }
 
-/// `loop_` on the document's own `xy`, extruded `0.5`.
-fn slab(loop_: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeId) {
-    let (doc, p) = fixture::insert(
-        ProfileDoc::empty_derived("mirror_slab", Tol::witness()),
-        Node::Profile(ProfileProgram {
-            loops: vec![loop_],
-            ids: Vec::new(),
-            on: None,
-        }),
-    );
-    fixture::insert(
-        doc,
-        Node::Extrude {
-            profile: p.into(),
-            distance: len(0.5),
-        },
-    )
-}
-
 /// The names of each row the door leaves unproven, sorted.
 fn unproven(rows: &[(NamedCoincidence, Proof)]) -> Vec<Vec<&StableName>> {
     let mut left: Vec<_> = rows
@@ -1167,7 +1150,11 @@ fn wall_on(ev: &Evaluation<f64>, slab: RecipeNodeId, y: f64) -> StableName {
 #[test]
 fn a_rectangles_mirror_across_its_wall_proves_every_row() {
     for x in [0.5, 2.0] {
-        let (doc, plate) = slab(LoopProgram::rectangle(1.25, 0.5, 1.5, 1.0).unwrap());
+        let (doc, plate) = extruded_profile(ProfileProgram {
+            loops: vec![LoopProgram::rectangle(1.25, 0.5, 1.5, 1.0).unwrap()],
+            ids: Vec::new(),
+            on: None,
+        });
         let at = [[x, 0.0, 0.0], [x, 1.0, 0.0], [x, 0.0, 0.5]];
         let (doc, _, _, union) = symmetric(doc, plate, &at);
         let ev = eval(&doc);
@@ -1188,12 +1175,12 @@ fn a_rectangles_mirror_across_its_wall_proves_every_row() {
 /// mirror are the rows left unproven, and its caps, which the extrude
 /// makes square to every side wall, are proven. The door is right to
 /// leave them: with the one corner `(2, 1)` moved to `(2, 1.25)`, the
-/// wall ending there and its image are two planes.
+/// wall ending there and its image are two planes, and the other square
+/// wall alone is left unproven.
 #[test]
 fn typed_corners_mirror_leaves_the_square_walls_unproven() {
     let build = |y: f64| {
-        let corners = [(0.5, 0.0), (2.0, 0.0), (2.0, y), (0.5, 1.0)];
-        let (doc, plate) = slab(LoopProgram::polygon(corners).unwrap());
+        let (doc, plate) = extruded(vec![vec![(0.5, 0.0), (2.0, 0.0), (2.0, y), (0.5, 1.0)]]);
         let at = [[0.5, 0.0, 0.0], [0.5, 1.0, 0.0], [0.5, 0.0, 0.5]];
         let (doc, _, mirror, union) = symmetric(doc, plate, &at);
         let ev = eval(&doc);
@@ -1217,7 +1204,7 @@ fn typed_corners_mirror_leaves_the_square_walls_unproven() {
         assert!(meets(&ev, union, &cap), "the {end:?} cap meets its image");
     }
 
-    let (_, plate, mirror, union, ev) = build(1.25);
+    let (doc, plate, mirror, union, ev) = build(1.25);
     let leant = face_through(
         &ev,
         plate,
@@ -1229,8 +1216,10 @@ fn typed_corners_mirror_leaves_the_square_walls_unproven() {
         "the image leans the other way, off the wall's plane: {image:?}"
     );
     assert!(!meets(&ev, union, &leant), "two planes make no row");
-    assert!(
-        meets(&ev, union, &wall_on(&ev, plate, 0.0)),
-        "the wall no corner moved off still meets its image"
+    let square = wall_on(&ev, plate, 0.0);
+    assert_eq!(
+        unproven(&door(&doc, &ev, union)),
+        [vec![&square, &square]],
+        "the wall no corner moved off still meets its image, unproven"
     );
 }

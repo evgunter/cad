@@ -2102,15 +2102,15 @@ mod tests {
         }) else {
             panic!("the plate has a profile")
         };
-        // The outline's one step, the rectangle.
+        // The outline's first leg, past its entry.
         let edited = super::EditedStep {
             profile,
-            step: program.ids[0][0],
+            step: program.ids[0][1],
         };
         let walls = super::step_focus(&index, &doc, edited)
             .expect("every plate face is named")
             .lit;
-        assert_eq!(walls.len(), 4, "the rectangle sweeps four walls: {walls:?}");
+        assert_eq!(walls.len(), 1, "the leg sweeps one wall: {walls:?}");
         let body = super::focus(&index, &doc, &Selection::Node(profile));
         let other = *body
             .iter()
