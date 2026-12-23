@@ -2,11 +2,13 @@
 id: the-keyboard-has-no-undo-or-save
 kind: issue
 title: Ctrl+Z, Ctrl+Shift+Z and Ctrl+S do nothing, and nothing says so
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
 branch: ux/undo-keys
+closed: 2026-12-23
+pr: 10087
 ---
 
 
@@ -52,3 +54,7 @@ own undo goes first.
 ## Band
 
 P2: everyone meets it at once, and the Undo button is a way past it.
+
+## Closed (2026-12-23)
+
+PR 10087. Ctrl+N, O, S, Shift+S, Z, Shift+Z and Y (⌘ on a Mac) press the toolbar's buttons, and each button's hover says its keys. What a person did is done in the order they did it, however much of it one slow frame brings.

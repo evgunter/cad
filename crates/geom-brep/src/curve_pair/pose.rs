@@ -438,7 +438,7 @@
 //! is within `e` and the pose reads none (`curve_pair_pose_clear`). Where
 //! the ball of `ℓ + e` is clear of either span, by the span's own
 //! piece walk in metres ([`Span::clear_by`],
-//! `curve_carrier_piece_clear_by`), the window holds no such pair and the
+//! `geom::CarrierRead::PieceClearBy`), the window holds no such pair and the
 //! pose reads none. A parameter's distance along a carrier is no such
 //! bound, nor is a ball about the start's foot on the second carrier: the
 //! foot need not be the crossing's nearest point, and a conic can come
@@ -706,12 +706,11 @@
 //! walk crosses a span's end: the arc's own, or the line's as the foot
 //! passes it. That end is on both spans within `c`, so its own reading
 //! met it. Read in the zero it is a meeting on the list, and read in the
-//! gap (a near miss the end cuts off) it is held. So the found meeting is
-//! all there is *if the list is whole*: every end read, none held, and
-//! every ring by which one was taken for another decided. Over a box a
-//! ring can be undecided, the arc's gap parting the spans at some member
-//! and not at another, so only a list so decided is read ([`Every`]); any
-//! other is solved for.
+//! gap (a near miss the end cuts off) it is held, as is an end whose ring
+//! is open. A held end refuses the pair whatever the pose offers, unless a
+//! found meeting's ring holds it, and it is that meeting then
+//! (`Found::finish`). So where the pair is answered at all, the found
+//! meetings are all there are.
 //!
 //! **In one plane** (`curve_pair_pose_found_run`), the pair read flat
 //! (`curve_pair_pose_level_flat`). `R = c₀ + A·cos(θ − θ_hi)`, and the
@@ -941,81 +940,40 @@ pub fn pose<T: geom::StoresFoot>(
 ) -> Result<Pose<T>, PoseRefusal> {
     let (ka, kb) = (a.carrier().kind(), b.carrier().kind());
     match super::method(ka, kb) {
-        Method::Closed(arm) => closed(arm, a, b, &Known::none(), band).map_err(PoseRefusal::Closed),
+        Method::Closed(arm) => closed(arm, a, b, &[], band).map_err(PoseRefusal::Closed),
         Method::Walk => Err(PoseRefusal::Walked { a: ka, b: kb }),
     }
 }
 
-/// **The meetings the spans' ends found**, and whether that is every end
-/// that meets the other span: `whole` where every end's reading, and its
-/// ring by the meetings before it, was decided. Over a box an end can be
-/// read as a found meeting's though some member parts the two, and the
-/// list is then short.
-pub(super) struct Known<T: geom_core::Real> {
-    found: Vec<Candidate<T>>,
-    whole: bool,
-}
-
-/// **Every end that meets the other span, one at least**: what a reading
-/// that the found meetings are all there are rests on ("On the spans", in
-/// the module docs). [`Known::every`] is its one constructor.
-struct Every<'a, T: geom_core::Real>(&'a [Candidate<T>]);
-
-impl<T: geom_core::Real> Known<T> {
-    /// No end read.
-    const fn none() -> Self {
-        Self {
-            found: Vec::new(),
-            whole: false,
-        }
-    }
-
-    /// The meetings `found`, `whole` where no end was left undecided.
-    pub(super) const fn of(found: Vec<Candidate<T>>, whole: bool) -> Self {
-        Self { found, whole }
-    }
-
-    /// The list with the spans' roles swapped.
-    fn flipped(&self) -> Self {
-        Self {
-            found: self.found.iter().copied().map(flip).collect(),
-            whole: self.whole,
-        }
-    }
-
-    /// The found meetings where they are every end's, and one at least.
-    fn every(&self) -> Option<Every<'_, T>> {
-        (self.whole && !self.found.is_empty()).then_some(Every(&self.found))
-    }
-}
-
-/// [`pose`] for a closed-form arm.
+/// [`pose`] for a closed-form arm, `known` the meetings the spans' ends
+/// found. An end left undecided is not among them, and refuses the pair on
+/// its own (module docs, "On the spans").
 pub(super) fn closed<T: geom::StoresFoot>(
     arm: Arm,
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    known: &Known<T>,
+    known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     // Where one side is a circle and the other an ellipse, the ellipse
     // comes first, so in one plane the reading against the circle is at
     // its exact foot. Across planes the two-conic arm picks the conic it
     // reads by its crossing, whatever the kinds (`conic_conic`).
-    let flipped = known.flipped();
+    let flipped: Vec<_> = known.iter().copied().map(flip).collect();
     match arm {
         Arm::LineLine => line_line(a, b, band),
         Arm::LineConic => line_conic(a, b, known, band),
         Arm::ConicLine => Ok(swapped(line_conic(b, a, &flipped, band)?)),
-        Arm::CircleCircle => conic_conic(a, b, Coplanar::Circles, &known.found, band),
-        Arm::EllipseCircle => conic_conic(a, b, Coplanar::Ellipses, &known.found, band),
+        Arm::CircleCircle => conic_conic(a, b, Coplanar::Circles, known, band),
+        Arm::EllipseCircle => conic_conic(a, b, Coplanar::Ellipses, known, band),
         Arm::CircleEllipse => Ok(swapped(conic_conic(
             b,
             a,
             Coplanar::Ellipses,
-            &flipped.found,
+            &flipped,
             band,
         )?)),
-        Arm::EllipseEllipse => conic_conic(a, b, Coplanar::Ellipses, &known.found, band),
+        Arm::EllipseEllipse => conic_conic(a, b, Coplanar::Ellipses, known, band),
     }
 }
 
@@ -1706,7 +1664,7 @@ fn line_line<T: Decide>(
 fn line_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    known: &Known<T>,
+    known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let line = line_of(a.carrier())?;
@@ -1739,9 +1697,7 @@ fn line_conic<T: geom::StoresFoot>(
         Route::Apart => return Ok(Pose::Apart),
         Route::Parallel => return Ok(Pose::Parallel),
         Route::Crossing => {
-            if let Some(every) = known.every()
-                && one_stretch(&every, k, den, band)
-            {
+            if !known.is_empty() && one_stretch(k, den, band) {
                 return Ok(Pose::Generic(Vec::new()));
             }
             // The line's height above the plane runs `|d̂·n̂|` per metre,
@@ -1822,8 +1778,8 @@ fn line_conic<T: geom::StoresFoot>(
         }))
     };
     if flat
-        && let Some(every) = known.every()
-        && level.found_run(&every, (k.speed_hi(), swing), band)
+        && let [j] = known
+        && level.found_run(j, (k.speed_hi(), swing), band)
     {
         return Ok(Pose::Generic(Vec::new()));
     }
@@ -1832,7 +1788,7 @@ fn line_conic<T: geom::StoresFoot>(
     // deflation"): then both roots are read (`Slant::roots`, which
     // decides no gap between them), and ringing drops the one within the
     // band of the found meeting's point.
-    let harmonic = match &known.found[..] {
+    let harmonic = match known {
         [j] if !reflected(&k, &range, j, e, band) => {
             let (lo, hi) = level.roots();
             Harmonic::Cross(vec![lo, hi])
@@ -1840,7 +1796,7 @@ fn line_conic<T: geom::StoresFoot>(
         _ => owed(
             &k,
             &range,
-            &known.found.iter().map(|c| c.tb).collect::<Vec<_>>(),
+            &known.iter().map(|c| c.tb).collect::<Vec<_>>(),
             band,
         )?,
     };
@@ -1896,11 +1852,16 @@ fn first_road(answer: Sign, read: impl FnOnce() -> Result<Sign, geom_core::Indet
 }
 
 /// **Whether a line whose direction's cosine with `k`'s axis is `den`
-/// comes within the band of `k` in one stretch alone**, which `every` end
+/// comes within the band of `k` in one stretch alone**, which every end
 /// that meets lies on (`curve_pair_pose_found_one`, a proof's inequality;
 /// module docs, "A found meeting that is all of them"):
 /// `den²/(2κ) > e + 2e/|den|`, `κ` the conic's tightest bend.
-fn one_stretch<T: Decide>(_every: &Every<'_, T>, k: &dyn Conic<T>, den: T, band: Band) -> bool {
+///
+/// It reads the carriers alone. That the ends found list every meeting of
+/// the spans rests on [`super::Found::finish`], which refuses the pair on an
+/// end left undecided (`one_curve_rows`'
+/// `an_end_in_the_gap_is_not_passed_over_for_another` goes red without it).
+fn one_stretch<T: Decide>(k: &dyn Conic<T>, den: T, band: Band) -> bool {
     let two = T::from_f64(2.0);
     let e = band.escalate_width().at::<T>();
     let room = den.powi(2) / (two * k.curvature_hi()) - (e + two * e / den.abs());
@@ -1958,15 +1919,12 @@ impl<T: Decide> Slant<T> {
         (self.big_r(theta).powi(2) + self.big_h(theta).powi(2)).sqrt()
     }
 
-    /// **Whether the one meeting the ends found is the whole of what a
+    /// **Whether the one meeting `j` the ends found is the whole of what a
     /// flat pair meets in** (`curve_pair_pose_found_run`; module docs, "A
     /// found meeting that is all of them"): its reflection, the one root it
     /// leaves owed, runs no distance from it. `speed` is the conic's
     /// greatest and `swing` `R`'s. Read in the zero band.
-    fn found_run(&self, every: &Every<'_, T>, (speed, swing): (T, T), band: Band) -> bool {
-        let Every([j]) = every else {
-            return false;
-        };
+    fn found_run(&self, j: &Candidate<T>, (speed, swing): (T, T), band: Band) -> bool {
         let run = T::pi() * speed * self.r.slope(j.tb).abs() / swing;
         first_road(Sign::Zero, || {
             decide(row::FOUND_RUN, Margin::of(self.gap(j.tb) + run), band)
@@ -2919,17 +2877,27 @@ fn reflected<T: Decide>(
     band: Band,
 ) -> bool {
     let mirror = r.at_hi + r.at_hi - j.tb;
-    if !super::ringed_by([j.point], k.point_at(mirror), band) {
-        return true;
-    }
+    // Which branch a ring that may hold the reflection is on, the angle below
+    // reads. Decided, it answers past an open ring; undecided, both stand and
+    // both roots are read.
+    let open = match super::ring([j.point], k.point_at(mirror), band) {
+        super::Ring::Out => return true,
+        super::Ring::In => None,
+        super::Ring::Open(open) => Some(open),
+    };
     let tau = T::pi() + T::pi();
     let turn = mirror - j.tb;
     let least = (turn - tau * (turn / tau + T::from_f64(0.5)).floor()).abs();
     let ring = e / k.speed_hi();
-    matches!(
-        geom_core::k_stats::param_order(row::REFLECTION_FAR, least, ring),
-        Ok(Sign::Negative | Sign::Zero)
-    )
+    let angle = geom_core::k_stats::param_order(row::REFLECTION_FAR, least, ring);
+    match (open, angle.is_ok()) {
+        (Some(open), true) => open.passed(),
+        (Some(open), false) => {
+            let _ = open.stands();
+        }
+        (None, _) => {}
+    }
+    matches!(angle, Ok(Sign::Negative | Sign::Zero))
 }
 
 /// **A first harmonic's roots along `k` still owed**, `found` the angles
@@ -3057,6 +3025,52 @@ mod held_bound_rows {
         );
     }
 
+    /// **A reflection's angle answers past an open ring, and leaves it on the
+    /// log where it does not.** On an ellipse boxed from a sliver to a
+    /// millimetre across, the reflection of a point near its vertex is on the
+    /// other branch, at a distance the box leaves open and an angle it does
+    /// not. On a circle, a point boxed from the vertex on leaves both open.
+    /// Red where the open distance stands though the angle decides, and where
+    /// it is on no log though the angle is open too.
+    #[test]
+    fn a_reflections_angle_answers_past_an_open_ring() {
+        use geom_core::{Interval, Real, Size, k_stats::Bracket};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let k = Interval::from_f64;
+        let left = |across: Interval, theta: Interval| {
+            let frame = geom::Frame::new(
+                Point3::new(k(0.0), k(0.0), k(0.0)),
+                Vec3::new(k(0.0), k(0.0), k(1.0)),
+                Vec3::new(k(1.0), k(0.0), k(0.0)),
+            );
+            let c = geom::Ellipse::new(frame, Size::fixture(k(1.0)), Size::fixture(across));
+            let r = Range {
+                lo: k(-1.0),
+                hi: k(1.0),
+                at_hi: k(0.0),
+                roots: RootsFrom::Crossings {
+                    cross_lo: k(0.0),
+                    cross_hi: k(0.0),
+                },
+            };
+            let j = Candidate {
+                point: c.point_at(theta),
+                ta: k(0.0),
+                tb: theta,
+                bound: None,
+            };
+            let bracket = Bracket::open();
+            let offered = reflected(&c, &r, &j, k(1e-8), band);
+            let log = bracket.finish().escalations;
+            let same = |p: Option<&str>| p == Some("curve_pair_meet_same");
+            let open = log.iter().filter(|e| same(e.source.predicate)).count();
+            (offered, open)
+        };
+        let boxed = Interval::from_bounds;
+        assert_eq!(left(boxed(1e-10, 1e-3), k(0.1)), (false, 0), "decided");
+        assert_eq!(left(k(1.0), boxed(0.0, 1e-3)), (false, 1), "open too");
+    }
+
     /// **A found meeting's run counts the slant**: a line beside a unit
     /// circle, tangent to it at `θ = π/2` and `up` over its plane, the
     /// meeting there. In the plane it is all of them; half the band's gap
@@ -3089,8 +3103,7 @@ mod held_bound_rows {
                 tb: core::f64::consts::FRAC_PI_2,
                 bound: None,
             };
-            let known = Known::of(vec![j], true);
-            slant.found_run(&known.every().unwrap(), (1.0, r.swing()), band)
+            slant.found_run(&j, (1.0, r.swing()), band)
         };
         assert!(run(0.0), "in the plane");
         assert!(!run(5e-9), "over it by half the gap");

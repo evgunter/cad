@@ -76,7 +76,7 @@ fn a_slab_short_of_the_band_refuses_at_the_fold_at_every_scale() {
                 }) => {
                     assert_eq!(
                         source.predicate,
-                        Some("loft_corner_pinned"),
+                        Some(sweep::LoftRead::CornerPinned.key()),
                         "step {step:e}"
                     );
                 }
