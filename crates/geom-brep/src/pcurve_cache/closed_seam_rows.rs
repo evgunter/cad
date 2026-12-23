@@ -807,6 +807,29 @@ fn a_station_past_the_seam_reads_the_walls_normal() {
     }
 }
 
+/// The square tube, closed in `u` over `[0, 1]`, its seam at a corner.
+pub(crate) fn square() -> NurbsSurface<f64> {
+    let corners = [
+        (1.0, -1.0),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+        (1.0, -1.0),
+    ];
+    let control = corners
+        .iter()
+        .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+        .collect();
+    let knots = vec![0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0];
+    NurbsSurface::new(
+        KnotVector::clamped(knots, 1).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        control,
+        vec![1.0; 10],
+    )
+    .unwrap()
+}
+
 /// **A window in the cover is read as its parts in the domain**, joined
 /// across the seams at the normal's own turn there: nothing on the tube,
 /// which is smooth at its seam, and a right angle on a square one.
@@ -831,27 +854,7 @@ fn a_window_across_a_seam_is_its_parts_and_the_turn_between_them() {
                 .zip(want)
                 .all(|(g, w)| (g.0 - w.0).abs().max((g.1 - w.1).abs()) < 1e-12)
     };
-    let square = {
-        let corners = [
-            (1.0, -1.0),
-            (1.0, 1.0),
-            (-1.0, 1.0),
-            (-1.0, -1.0),
-            (1.0, -1.0),
-        ];
-        let control = corners
-            .iter()
-            .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
-            .collect();
-        let knots = vec![0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0];
-        NurbsSurface::new(
-            KnotVector::clamped(knots, 1).unwrap(),
-            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-            control,
-            vec![1.0; 10],
-        )
-        .unwrap()
-    };
+    let square = square();
     for (wall, corner) in [(&tube(), 0.0), (&square, core::f64::consts::FRAC_PI_2)] {
         for (u, want, seams) in [
             ((0.2, 0.4), &[(0.2, 0.4)][..], 0.0),
@@ -870,6 +873,10 @@ fn a_window_across_a_seam_is_its_parts_and_the_turn_between_them() {
             );
         }
         assert!(split(wall, (0.0, 9.0), (0.2, 0.8)).is_none());
+        // The other channel's seam is charged as this one's.
+        let (_, along) = split(wall, (0.9, 1.1), (0.2, 0.8)).unwrap();
+        let (_, turned) = split(&wall.transposed(), (0.2, 0.8), (0.9, 1.1)).unwrap();
+        assert!((along - turned).abs() < 1e-12, "{along} and {turned}");
     }
     // An open channel's window is its reader's.
     let (parts, _) = split(&tube(), (0.2, 0.4), (0.9, 1.1)).unwrap();

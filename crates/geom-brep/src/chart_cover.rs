@@ -138,18 +138,11 @@ impl<T: Decide> Past<T> {
     }
 
     /// The turns that name the coordinate by one copy: none where it is on
-    /// or in the band of the domain's own end, and across another seam
-    /// those of the copy that reads in the domain, or the lower where
-    /// neither does.
+    /// or in the band of the domain's own end, and on another seam those of
+    /// the copy at the domain's high end.
     fn copy(&self, band: Band) -> Result<i32, WalkStop> {
         let turns = self.turns(band)?;
-        if turns.contains(&0) {
-            return Ok(0);
-        }
-        Ok(turns
-            .into_iter()
-            .find(|&k| inside(self.period().moved(self.at, -k), self.domain))
-            .unwrap_or(turns[0]))
+        Ok(if turns.contains(&0) { 0 } else { turns[0] })
     }
 }
 

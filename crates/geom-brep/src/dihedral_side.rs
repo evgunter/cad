@@ -2069,6 +2069,17 @@ mod tests {
         let last = beside(&fin, (0.65, 1.0), ((0.6, 0.7), (0.8, 1.0))).unwrap();
         assert!((first - unit(0.0, -1.0, 1.0)).norm() < 1e-12, "{first:?}");
         assert!((last - unit(0.0, 1.0, 1.0)).norm() < 1e-12, "{last:?}");
+        // The same two sides from the seam's other end, the boxes past it:
+        // each side is read at its own end, where its span bends away.
+        for (v, past, within, want) in [
+            (1.0, (1.0, 1.2), (0.0, 0.2), first),
+            (0.0, (-0.2, 0.0), (0.8, 1.0), last),
+        ] {
+            let u = (0.6, 0.7);
+            let chords = convex_in(&fin, (0.65, 1.0 - v), (u, within));
+            let got = beside_with(&fin, (0.65, v), [(u, past); 2], chords).unwrap();
+            assert!((got - want).norm() < 1e-12, "{past:?}: {got:?}");
+        }
         let both = beside(&fin, (0.65, 0.0), ((0.6, 0.7), (0.0, 1.0)));
         assert!(both.is_err(), "a box over the whole loop read {both:?}");
     }
@@ -2112,6 +2123,7 @@ mod tests {
         // On the seam, running on past it, and back from it.
         near(1.0, [(1.0, 1.2); 2], below);
         near(1.0, [(0.8, 1.0); 2], left);
+        near(0.0, [(-0.2, 0.0); 2], left);
     }
 
     /// **A reach on the far side of the line, within its band, reads as
