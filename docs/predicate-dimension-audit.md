@@ -2715,6 +2715,30 @@ Flagged, NOT fixed here (dispositions):
   `a_leafs_box_of_turns_reads_the_axes_its_witness_does` and
   `a_wide_box_keeps_axes_its_witness_merges`.
 
+- **F62** (added by REACHHOLD's line in a curved wall)
+  `pm_census_ef_wall_over` — `topo/src/census.rs` `wall_beside`: which
+  of the two ways a curved face runs off a line edge lying in it the
+  edge's wall leans over, `side·sheet`, the cosine of two unit
+  directions square to the line. It chooses which of the face's two runs
+  bounds how far the wall and the face are read together: the run on the
+  side it leans over, or the lesser of the two where the cosine is in
+  band or below it.
+  - What keeps it off the logged doors is that **no verdict rests on the
+    choice**. The lesser run bounds the wall's side whichever that is,
+    and the lean and the parting read over the run chosen are each
+    decided on the log (`pm_census_ef_wall_side`,
+    `pm_census_ef_wall_parts`).
+  - At a tie the wall stands square to the face to within the band, so
+    its lean is a whole one, and the lean is decided at either run that
+    is itself past the band.
+  - Logged, an undecided cosine left an escalation where the lean it led
+    to was decided.
+
+  **Carried as `k_stats::choose_at(.., "F62", band)`**, the census's own
+  band, its tie taking the lesser run. Its K samples reach the sink
+  under `pm_census_ef_wall_over`. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
