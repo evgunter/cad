@@ -1166,7 +1166,8 @@ pub(crate) struct Facts {
     /// **Each vertex of the face tier 3 kept a tie at**, with the ties
     /// the question reads there: those whose arm crossed onto its lane.
     /// An empty list would be a vertex whose every kept tie's arm failed
-    /// to cross. Tier 3 produces none today: it keeps a tie only once the
+    /// to cross. Beside them, each tie a record brings ([`RecordedTies`]).
+    /// Tier 3 produces no empty list today: it keeps a tie only once the
     /// funnel decided the sagitta at that same arm ([`crate::tied_vertex`]),
     /// and the funnel refuses exactly the arms the crossing drops (a NaN
     /// at `f64`, an enclosure decorated below `Def` at `Interval`). Only a
@@ -1242,7 +1243,7 @@ fn own_edges(owns: &Owns<EdgeKey>, e: EdgeKey) -> Vec<EdgeKey> {
 /// at a vertex both ends of a closed edge are, the one fact of which of
 /// them the tie is.
 #[derive(Clone, Copy, Debug)]
-struct Tie {
+pub(crate) struct Tie {
     edges: [EdgeKey; 2],
     ends: [End; 2],
     ray: Vec3<Interval>,
@@ -1250,6 +1251,32 @@ struct Tie {
     parting_dir: Vec3<Interval>,
     arm: Lever<Interval>,
 }
+
+impl Tie {
+    /// `kept` on this lane, between the ends of `edges`, each with whether
+    /// it leaves the vertex at its start: the kept tie's own, or the pieces
+    /// a tie cuts them into. `None` where its arm does not cross.
+    pub(crate) fn crossed<T: geom_core::CertifiedBounds>(
+        kept: &crate::TiedVertex<T>,
+        edges: [(EdgeKey, bool); 2],
+    ) -> Option<Self> {
+        let arm = kept.arm().certified();
+        arm.length().is_certified().then(|| Self {
+            edges: edges.map(|(e, _)| e),
+            ends: edges.map(|(_, from_start)| End::leaving(from_start)),
+            ray: kept.ray().map(Interval::from_certified),
+            parting: kept.parting().map(Interval::from_certified),
+            parting_dir: kept.parting_dir().map(Interval::from_certified),
+            arm,
+        })
+    }
+}
+
+/// **The ties the face's record ties bring**, by the name of the point:
+/// where a record ties two edges tangent at a point inside both, one each
+/// way along their tangent, between the pieces they are cut into there
+/// (`clearance::boundary_of`).
+pub(crate) type RecordedTies = BTreeMap<VertexKey, Vec<Tie>>;
 
 /// **An edge tier 3 decided off a face it leaves a vertex along**
 /// ([`crate::EdgeAlongFace`]), as the question reads it: the edge, which of
@@ -1384,14 +1411,8 @@ impl Facts {
                         .into_iter()
                         .flat_map(|o| kept.ties(o))
                         .filter_map(|t| {
-                            Some(Tie {
-                                edges: t.edges(),
-                                ends: t.from_start().map(End::leaving),
-                                ray: t.ray().map(Interval::from_certified),
-                                parting: t.parting().map(Interval::from_certified),
-                                parting_dir: t.parting_dir().map(Interval::from_certified),
-                                arm: lever(t.arm())?,
-                            })
+                            let ([a, b], [x, y]) = (t.edges(), t.from_start());
+                            Tie::crossed(t, [(a, x), (b, y)])
                         })
                         .collect();
                     (v, ties)
@@ -1433,6 +1454,14 @@ impl Facts {
                 })
                 .collect(),
         }
+    }
+
+    /// These facts with the ties the face's record ties bring. Each is
+    /// under a name that is no vertex of the body's, so tier 3 keeps none
+    /// there.
+    pub(crate) fn recording(mut self, ties: &RecordedTies) -> Self {
+        self.ties.extend(ties.iter().map(|(&v, t)| (v, t.clone())));
+        self
     }
 
     /// **`edge`'s end pin at `v`** ([`Self::end_pins`]): `None` where none
@@ -1518,6 +1547,32 @@ impl Boundary {
             walk: None,
             facts: None,
         }
+    }
+
+    /// Each kept tie's direction along `x`, with the way this boundary's
+    /// edge of it leaves the vertex, at the end the tie names, against that
+    /// direction (their cosine; `NaN` where that end is not at the vertex),
+    /// and the tie's arm: one entry for each of a tie's edges the boundary
+    /// holds.
+    pub(crate) fn tied_ends(&self) -> Vec<(f64, f64, f64)> {
+        let ties = self.facts.iter().flat_map(|f| &f.ties);
+        ties.flat_map(|(&v, ties)| ties.iter().map(move |t| (v, t)))
+            .flat_map(|(v, t)| {
+                (0..2).filter_map(move |i| {
+                    let rim = &self.edges[self.index(t.edges[i])?];
+                    let (carrier, span) = rim.arc.as_ref()?;
+                    let end = t.ends[i];
+                    let out = vmid(carrier.deriv(end.pick(*span))) * end.away();
+                    let ray = vmid(t.ray);
+                    let along = if end.pick((rim.ends[0], rim.ends[1])) == v {
+                        out.dot(ray) / (out.norm() * ray.norm())
+                    } else {
+                        f64::NAN
+                    };
+                    Some((ray.x, along, mid(t.arm.length())))
+                })
+            })
+            .collect()
     }
 
     /// Whether each end of `rim` holds the end pin a composed corner read

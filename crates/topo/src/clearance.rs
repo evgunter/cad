@@ -1111,7 +1111,7 @@ impl<T: CertifiedBounds> Windows<'_, T> {
             let edges = edges.flat_map(|e| Named::behind(&w.named.edges, e));
             let vertices = w.boundary.vertices.keys();
             let vertices = vertices.flat_map(|&v| Named::behind(&w.named.vertices, v));
-            w.boundary.facts = Some(injective::Facts::of(
+            let facts = injective::Facts::of(
                 &crate::rest_facts::FaceFacts::of(kept, w.face, edges, vertices),
                 &w.boundary.edges,
                 &w.boundary.vertices,
@@ -1122,7 +1122,8 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                     &w.named.sides,
                     &w.named.tied,
                 ),
-            ));
+            );
+            w.boundary.facts = Some(facts.recording(&w.named.ties));
         }
         self
     }
@@ -6702,6 +6703,9 @@ pub(crate) struct Named {
     /// The names of the face's vertices some tie reads as one with another
     /// point ([`PointTies::is_shared`]).
     tied: BTreeSet<VertexKey>,
+    /// The ties the face's tangent meetings bring
+    /// ([`PointTies::tangencies`]).
+    ties: injective::RecordedTies,
 }
 
 impl Named {
@@ -6743,7 +6747,10 @@ impl Named {
 /// decision cited, are one shared vertex there though no vertex is: each
 /// face of either edge reads its rim cut at the edge's own parameter of
 /// the point, both cuts under the meeting's name
-/// ([`crate::rest_facts::TiePoint::key`]).
+/// ([`crate::rest_facts::TiePoint::key`]). Where the two are tangent there,
+/// each face also takes how they part each way along the tangent, a tie
+/// between the two pieces that leave the point that way
+/// ([`Self::tangencies`]).
 #[derive(Clone, Debug)]
 pub(crate) struct PointTies<T: Real> {
     vertices: BTreeMap<VertexKey, VertexKey>,
@@ -6762,6 +6769,10 @@ pub(crate) struct PointTies<T: Real> {
     /// each such meeting: its place among the record ties' meetings and
     /// the edge's parameter there.
     meetings: BTreeMap<EdgeKey, Vec<(usize, T)>>,
+    /// Each meeting whose edges are tangent there, by its place among the
+    /// record ties' meetings, with its two ties
+    /// ([`crate::rest_facts::MeetingPart::Tangent`]).
+    tangencies: Vec<(usize, [crate::TiedVertex<T>; 2])>,
 }
 
 impl<T: Real> Default for PointTies<T> {
@@ -6774,6 +6785,7 @@ impl<T: Real> Default for PointTies<T> {
             spans: Vec::new(),
             slits: Vec::new(),
             meetings: BTreeMap::new(),
+            tangencies: Vec::new(),
         }
     }
 }
@@ -6827,7 +6839,11 @@ impl<T: Real> PointTies<T> {
             punctures.entry(f).or_default().push(v);
         }
         let mut meetings: BTreeMap<EdgeKey, Vec<_>> = BTreeMap::new();
+        let mut tangencies = Vec::new();
         for (i, m) in records.meetings.iter().enumerate() {
+            if let crate::rest_facts::MeetingPart::Tangent(ties) = m.part {
+                tangencies.push((i, ties));
+            }
             for (&e, &t) in m.edges.iter().zip(&m.params) {
                 meetings.entry(e).or_default().push((i, t));
             }
@@ -6840,6 +6856,7 @@ impl<T: Real> PointTies<T> {
             spans: records.spans.clone(),
             slits: records.slits.clone(),
             meetings,
+            tangencies,
         }
     }
 
@@ -7116,6 +7133,25 @@ impl Pieces {
         Some(Self { lined, class })
     }
 
+    /// **The piece of `e` that leaves the cut named `at`** along `e`'s
+    /// parameter, or against it, by its class's name, with whether it leaves
+    /// the cut at that name's start. `None` where `e` is not cut there.
+    fn leaving<T: Real>(
+        &self,
+        body: &Body<T>,
+        e: EdgeKey,
+        at: VertexKey,
+        along: bool,
+    ) -> Option<(EdgeKey, bool)> {
+        let names = &self.lined.get(&e)?.names;
+        let k = names.iter().position(|&n| n == at)?;
+        if k == 0 || k + 1 == names.len() {
+            return None;
+        }
+        let (least, piece, turned) = self.class(e, if along { k } else { k - 1 });
+        Some((piece_key(body, least, piece)?, along != turned))
+    }
+
     /// The class of piece `k` of `e`: its least piece, and whether `e`'s
     /// piece runs the other way from it. A piece no span reaches is its
     /// own class.
@@ -7264,7 +7300,32 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
         }
         let mut start = pieced.clone();
         start.extend(slits.iter().map(|s| s.edge));
+        // A tangent meeting inside an edge of the face names a piece of the
+        // other edge, which may bound no face here.
+        let tangencies: Vec<_> = ties
+            .tangencies
+            .iter()
+            .filter(|(_, [tie, _])| tie.edges().iter().any(|e| pieced.contains(e)))
+            .collect();
+        start.extend(tangencies.iter().flat_map(|(_, [tie, _])| tie.edges()));
         let pieces = Pieces::of(ties, &start, line_of)?;
+        for &&(i, ref each) in &tangencies {
+            let name = crate::rest_facts::TiePoint::Meeting(i).key(body)?;
+            let read = each
+                .iter()
+                .map(|tie| {
+                    let ([a, b], [x, y]) = (tie.edges(), tie.from_start());
+                    let sides = [
+                        pieces.leaving(body, a, name, x)?,
+                        pieces.leaving(body, b, name, y)?,
+                    ];
+                    Some(injective::Tie::crossed(tie, sides))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            named
+                .ties
+                .insert(name, read.into_iter().flatten().collect());
+        }
         if ties.punctures.contains_key(&face) && !plane {
             return None;
         }

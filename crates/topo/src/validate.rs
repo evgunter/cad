@@ -3088,7 +3088,7 @@ impl fmt::Display for CensusContact {
 /// as one shared edge, two line edges between planar faces along part of
 /// one line as one shared edge over the span they share, and two edges
 /// it can cut, meeting at a point a record names and crossing there at
-/// first order, as one shared vertex there.
+/// first order or parting one order down, as one shared vertex there.
 ///
 /// **Not carried to the façade's curated list, by decision**
 /// (`scripts/payload-rung-sweep.py` names this rung, and its
@@ -3124,12 +3124,13 @@ pub enum UnreadTie {
     /// limit of the reading, not a stale decision.
     EdgeMeetingNotOne,
     /// A point meeting of two edge interiors, either of them curved,
-    /// that the census cannot show crosses at first order: the two
-    /// edges' tangents there are not certified apart over their extents
-    /// (a line tangent to a rim circle, say). The question reads a shared
-    /// vertex by its first order, where two faces meeting along a line of
-    /// both tangent cones do not part, so it would name a crossing that
-    /// is not there; the tie refuses instead.
+    /// that the census cannot show crosses at first order, nor parts one
+    /// order down: the two edges' tangents there are not certified apart
+    /// over their extents (a line tangent to a rim circle, say), and one
+    /// way or the other along them the sagitta they part by, at the nearer
+    /// of the two edges' ends that way, is not decided past the band. The
+    /// question reads such a tangency only held to that parting: without
+    /// it, it would name a crossing that is not there, so the tie refuses.
     EdgeMeetingTangent,
     /// A point meeting of two line edges where either is tied end
     /// to end, along a span or as a slit: the edge is read as pieces of a
@@ -3203,7 +3204,7 @@ impl UnreadTie {
                 "a point meeting of two edges the census does not read at exactly one point"
             }
             Self::EdgeMeetingTangent => {
-                "a point meeting of two edges not shown to cross at first order"
+                "a point meeting of two edges not shown to cross, nor to part to second order both ways"
             }
             Self::EdgeMeetingOnTiedEdge => {
                 "a point meeting of two edges where an edge is already tied to another"

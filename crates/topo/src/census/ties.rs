@@ -11,7 +11,7 @@ use crate::body::Body;
 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::boolean::{ContactKind, ContactRecords};
 use crate::entity::{EdgeKey, VertexKey};
-use crate::rest_facts::{MeetingTie, RecordTies, SlitTie, SpanTie};
+use crate::rest_facts::{MeetingPart, MeetingTie, RecordTies, SlitTie, SpanTie};
 use crate::validate::{UnreadTie, ValidationError};
 
 /// **What the gate read of a body's ties inside its solids**: the ties
@@ -83,10 +83,14 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   material. A meeting the reading finds more than once or cannot
 ///   settle refuses
 ///   ([`UnreadTie::EdgeMeetingNotOne`]), one it does not read at one
-///   point inside both ([`UnreadTie::EdgeMeetingUnread`]), edges that are
+///   point inside both ([`UnreadTie::EdgeMeetingUnread`]), edges
 ///   the question cannot cut ([`UnreadTie::EdgePointOffPlanes`]),
 ///   and an edge another tie already reads as pieces
-///   ([`UnreadTie::EdgeMeetingOnTiedEdge`]).
+///   ([`UnreadTie::EdgeMeetingOnTiedEdge`]). Edges not shown to cross at
+///   first order there are tangent, and tie only where they are decided
+///   apart one order down each way along their tangent, the two partings
+///   kept with the tie ([`MeetingPart::Tangent`]); else the record refuses
+///   ([`UnreadTie::EdgeMeetingTangent`]).
 /// - Every other kind refuses, named ([`UnreadTie`]).
 pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -353,7 +357,8 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
 ///   point and the question cannot cut either edge there ([`cuttable`]);
 /// - [`UnreadTie::EdgeMeetingTangent`] where either edge is curved and
 ///   the two are not shown to cross at first order there
-///   ([`crosses_at_first_order`]).
+///   ([`crosses_at_first_order`]), nor to part one order down each way
+///   along their tangent ([`crate::tied_vertex::read_meeting`]).
 fn meeting_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &super::Geo<T>,
@@ -370,13 +375,18 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
     if !read.edges.iter().all(|&e| cuttable(body, e)) {
         return Err(UnreadTie::EdgePointOffPlanes);
     }
-    if crosses_at_first_order(body, read.edges, met.params, band) != Some(true) {
-        return Err(UnreadTie::EdgeMeetingTangent);
-    }
+    let part = if crosses_at_first_order(body, read.edges, met.params, band) == Some(true) {
+        MeetingPart::Crossing
+    } else {
+        crate::tied_vertex::read_meeting(body, read.edges, met.params, band)
+            .map(MeetingPart::Tangent)
+            .ok_or(UnreadTie::EdgeMeetingTangent)?
+    };
     Ok(MeetingTie {
         edges: read.edges,
         at: met.point,
         params: met.params,
+        part,
     })
 }
 
@@ -390,8 +400,9 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
 /// Two lines that meet at one point are read apart by the census's
 /// reading already (`pm_census_ee_parallel`), so the pair reads `true`
 /// without a second decision. A curved edge can meet another tangent
-/// to it, the two faces then parting only to second order, which the
-/// question's shared-vertex departure does not read.
+/// to it, the two faces then parting only to second order: the question
+/// reads that only held to how the two edges part, which the tie then
+/// brings.
 fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edges: [EdgeKey; 2],

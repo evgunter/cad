@@ -986,10 +986,8 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    the edge's wedge against the face's sheets at the slit's cell, as the
    census reads an edge lying in a face of its own solid.
    Two edges the question can cut that a record ties at one point
-   inside both, and that cross there at first order, are one shared
-   vertex there, though no vertex is (a tangent meeting of a curved edge
-   refuses typed, its faces parting only to second order, which the
-   question's shared-vertex reading does not read): the
+   inside both, and that cross there at first order or part one order
+   down, are one shared vertex there, though no vertex is: the
    record names the tie, backed as every record is (D1 (ii): a decision
    of its own operation, or a record of an input it carries in), and
    the gate's own reading of the two edges places it, so a record
@@ -1000,6 +998,20 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    point. The gate reads the sides there over both edges' wedges, as at
    a tied point. A record of such a meeting whose edges the census no
    longer reads meeting at one point inside both refuses typed.
+   **Where the two edges are tangent at the meeting** the faces part only
+   to second order, and the question reads that only held to tier 3's fact
+   of how the edges part, which tier 3 keeps at a vertex and has not read
+   here. So the tie brings it: how the two part each way along their
+   tangent, read as a tied vertex's edges are, each way at its own arm
+   (from the meeting to the nearer of the two edges' ends that way) and
+   with the distance between the two edges' points there counted against
+   it. Each face takes the two as ordinary ties of the cut's name, between
+   the pieces that leave it that way. A meeting neither shown to cross nor
+   decided apart both ways refuses typed (`EdgeMeetingTangent`), so no tie
+   is made with a tangency unread. The tie says which side one edge goes to
+   at the point and by how much at its arm, and nothing of the faces: that
+   the materials lie on opposite sides is the gate's reading, and that the
+   faces stay apart over the cell is the question's own.
    Edges tied pairwise are named as one only where every pair of them is
    a record of its own; the gate infers no tie from two others. Across a
    tie no edge's class holds: the faces of two tied edges are not two

@@ -87,7 +87,9 @@ impl EdgeClass {
 /// `κ_rel·s²/2` at a distance `s` along [`Self::ray`], that sagitta
 /// decided past the band at [`Self::arm`]. Where the two sides are one face's corner
 /// the face is the horn between them or everything but it
-/// ([`Self::horn`]).
+/// ([`Self::horn`]). Two edges a record ties at a point inside both, tangent
+/// there, hold one each way along their tangent, the point standing for the
+/// vertex and each side a half-edge that leaves it.
 #[derive(Clone, Copy, Debug)]
 pub struct TiedVertex<T: geom_core::Real> {
     pub(crate) sides: [HalfEdgeKey; 2],
@@ -247,6 +249,48 @@ impl<T: geom_core::Real> TiedVertex<T> {
     #[must_use]
     pub fn arm(&self) -> Lever<T> {
         self.arm
+    }
+
+    /// This tie on its body's image under a rigid motion's affine form.
+    fn turned(&mut self, map: &geom_core::Affine3<T>) {
+        self.ray = map.transform_vec(self.ray);
+        self.parting = map.transform_vec(self.parting);
+        self.parting_dir = map.transform_vec(self.parting_dir);
+        if let Some(horn) = &mut self.horn {
+            horn.across = map.transform_vec(horn.across);
+        }
+    }
+
+    /// This tie, one of `body`'s, on its image under a reflection's affine
+    /// form: the sides are its sides' mates in the other order, so the
+    /// directions from the first to the second turn over
+    /// ([`Tier3Facts::moved`]).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::TransformError::Corrupt`] where a side has no mate.
+    fn reflected(
+        &mut self,
+        body: &Body<T>,
+        map: &geom_core::Affine3<T>,
+    ) -> Result<(), crate::TransformError> {
+        self.turned(map);
+        self.parting = -self.parting;
+        self.parting_dir = -self.parting_dir;
+        if let Some(horn) = &mut self.horn {
+            horn.across = -horn.across;
+        }
+        let mate = |he| {
+            crate::validate::mate(body, he).ok_or(crate::TransformError::Corrupt {
+                found: "a kept tie's side with no mate",
+            })
+        };
+        let [a, b] = self.sides;
+        self.sides = [mate(b)?, mate(a)?];
+        self.edges = [self.edges[1], self.edges[0]];
+        // Each edge leaves the vertex at the end it did.
+        self.from_start = [self.from_start[1], self.from_start[0]];
+        Ok(())
     }
 
     /// The face whose corner the two sides are, and whether it is the
@@ -539,6 +583,30 @@ pub(crate) struct MeetingTie<T: geom_core::Real> {
     pub(crate) edges: [EdgeKey; 2],
     pub(crate) at: geom_core::Point3<T>,
     pub(crate) params: [T; 2],
+    pub(crate) part: MeetingPart<T>,
+}
+
+/// **How the two edges of a [`MeetingTie`] part at it**, at the first order
+/// that decides it: no meeting is a tie with that undecided.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum MeetingPart<T: geom_core::Real> {
+    /// Their tangents are decided apart: they cross at first order.
+    Crossing,
+    /// Their tangents are not, and they are decided apart one order down
+    /// each way along them ([`crate::tied_vertex::read_meeting`]). Tier 3
+    /// keeps no fact at a point that is no vertex, so the tie brings what it
+    /// keeps at one: each a [`TiedVertex`] whose sides leave the meeting,
+    /// `from_start` where along the edge's parameter.
+    Tangent([TiedVertex<T>; 2]),
+}
+
+impl<T: geom_core::Real> MeetingTie<T> {
+    fn ties_mut(&mut self) -> &mut [TiedVertex<T>] {
+        match &mut self.part {
+            MeetingPart::Crossing => &mut [],
+            MeetingPart::Tangent(ties) => ties,
+        }
+    }
 }
 
 /// A line edge a record ties along part of a planar face's interior, and
@@ -1030,33 +1098,15 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             return Ok(self.turned(map));
         }
         let mut moved = self.clone();
-        let turned = |v: geom_core::Vec3<T>| {
-            let v = map.transform_vec(v);
-            if reflected { -v } else { v }
-        };
         for meeting in &mut moved.records.meetings {
             meeting.at = map.transform_point(meeting.at);
+            for tie in meeting.ties_mut() {
+                tie.reflected(body, map)?;
+            }
         }
         for (_, ties) in &mut moved.ties {
             for tie in ties {
-                tie.ray = map.transform_vec(tie.ray);
-                tie.parting = turned(tie.parting);
-                tie.parting_dir = turned(tie.parting_dir);
-                if let Some(horn) = &mut tie.horn {
-                    horn.across = turned(horn.across);
-                }
-                if reflected {
-                    let [a, b] = tie.sides;
-                    let mate = |he| {
-                        crate::validate::mate(body, he).ok_or(crate::TransformError::Corrupt {
-                            found: "a kept tie's side with no mate",
-                        })
-                    };
-                    tie.sides = [mate(b)?, mate(a)?];
-                    tie.edges = [tie.edges[1], tie.edges[0]];
-                    // Each edge leaves the vertex at the end it did.
-                    tie.from_start = [tie.from_start[1], tie.from_start[0]];
-                }
+                tie.reflected(body, map)?;
             }
         }
         for (_, facts) in &mut moved.edges_along {
@@ -1080,15 +1130,13 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         let mut turned = self.clone();
         for meeting in &mut turned.records.meetings {
             meeting.at = map.transform_point(meeting.at);
+            for tie in meeting.ties_mut() {
+                tie.turned(map);
+            }
         }
         for (_, ties) in &mut turned.ties {
             for tie in ties {
-                tie.ray = map.transform_vec(tie.ray);
-                tie.parting = map.transform_vec(tie.parting);
-                tie.parting_dir = map.transform_vec(tie.parting_dir);
-                if let Some(horn) = &mut tie.horn {
-                    horn.across = map.transform_vec(horn.across);
-                }
+                tie.turned(map);
             }
         }
         turned

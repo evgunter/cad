@@ -90,22 +90,87 @@ impl<T: geom_core::Real> Leaving<T> {
 /// `he`'s side out of its start; `None` where a key does not resolve or
 /// the edge's carrier is not certified.
 pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leaving<T>> {
+    leaving_from(body, he, None)
+}
+
+/// The side that leaves a point along `he`'s walk: its start's, or, at
+/// `inside`, the point's at that parameter inside the edge, the side then
+/// running to the end `he` walks to and no further.
+fn leaving_from<T: Decide>(
+    body: &Body<T>,
+    he: HalfEdgeKey,
+    inside: Option<T>,
+) -> Option<Leaving<T>> {
     let h = body.half_edges.get(he)?;
     let view = body.edge(h.edge)?;
     let (record, curve) = (view.record(), view.certified()?);
     let plus = record.he_plus == he;
-    let (deriv, _) = curve.walk_tangents(plus);
+    let carrier = curve.carrier();
     let (t0, t1) = curve.params();
+    let (at, span) = if plus {
+        let at = inside.unwrap_or(t0);
+        (at, (at, t1))
+    } else {
+        let at = inside.unwrap_or(t1);
+        (at, (t0, at))
+    };
+    let up = carrier.deriv(at);
+    let deriv = if plus { up } else { -up };
     Some(Leaving {
         he,
         edge: h.edge,
         plus,
         dir: deriv.normalize(),
-        bend: geom_brep::curvature_vector(deriv, curve.walk_departure_deriv2(plus)),
-        extent: geom_brep::edge_extent_inf(curve.carrier(), t0, t1),
-        reach: geom_brep::edge_extent_sup(curve.carrier(), t0, t1),
-        straight: matches!(curve.carrier(), geom::Curve3::Line(_)),
+        bend: geom_brep::curvature_vector(deriv, carrier.deriv2(at)),
+        extent: geom_brep::edge_extent_inf(carrier, span.0, span.1),
+        reach: geom_brep::edge_extent_sup(carrier, span.0, span.1),
+        straight: matches!(carrier, geom::Curve3::Line(_)),
     })
+}
+
+/// **How two edges that meet at one point inside both, not shown to cross
+/// there at first order, part one order down** (`crate::census::self_ties`):
+/// a tie each way along their tangent, first the way `edges[0]`'s parameter
+/// rises, each read as a vertex's is, the distance between the two edges'
+/// points at the meeting counted ([`read_tie_off`]). Each edge has a side
+/// each way, from the meeting (`params`, its parameter on each) to that end
+/// of the edge, so each tie has its own arm: a meeting near one edge's end
+/// parts over a short run that way, whatever it does the other way.
+///
+/// The side of `edges[1]` that goes with one of `edges[0]` is the one
+/// decided to leave the same way ([`same_way`]).
+///
+/// **No lune is read** ([`lune`]): that is two edges that meet again at
+/// their far ends, and the reading that names the meeting finds these two
+/// at one point only (`crate::census::edges_meet`).
+///
+/// `None` where a side or its sense does not read, or a parting is refused
+/// ([`TieRefused`]) either way.
+pub(crate) fn read_meeting<T: Decide>(
+    body: &Body<T>,
+    edges: [EdgeKey; 2],
+    params: [T; 2],
+    band: Band,
+) -> Option<[TiedVertex<T>; 2]> {
+    let side = |k: usize, up: bool| {
+        let edge = body.edges.get(edges[k])?;
+        let he = if up { edge.he_plus } else { edge.he_minus };
+        leaving_from(body, he, Some(params[k]))
+    };
+    let at = |k: usize| {
+        let edge = body.edge(edges[k])?;
+        Some(edge.certified()?.carrier().eval(params[k]))
+    };
+    let gap = (at(1)? - at(0)?).norm();
+    let way = |up: bool| {
+        let x = side(0, up)?;
+        let y = [true, false]
+            .into_iter()
+            .filter_map(|up| side(1, up))
+            .find(|y| same_way(&x, y, band))?;
+        read_tie_off(&x, &y, Some(gap), None, band).ok()
+    };
+    Some([way(true)?, way(false)?])
 }
 
 /// Whether `x` and `y` leave their vertex along one ray: `false` only
@@ -348,6 +413,23 @@ pub(crate) fn read_tie<T: Decide>(
     horn: Option<(FaceKey, Vec3<T>)>,
     band: Band,
 ) -> Result<TiedVertex<T>, TieRefused> {
+    read_tie_off(x, y, None, horn, band)
+}
+
+/// [`read_tie`] of two sides whose starts stand up to `gap` apart (the two
+/// edges' points at a meeting, [`read_meeting`]): the parting's sagitta
+/// stands only where it is decided the same way less the gap and with it,
+/// at each bound of the arm ([`geom_brep::extent::decide_at_lever_off`]). At
+/// the arm the second side stands off the first by the sagitta and by the
+/// starts' offset, at most `gap` against it, so a kept tie's second side is
+/// past the band on the tie's own side with the offset counted.
+fn read_tie_off<T: Decide>(
+    x: &Leaving<T>,
+    y: &Leaving<T>,
+    gap: Option<T>,
+    horn: Option<(FaceKey, Vec3<T>)>,
+    band: Band,
+) -> Result<TiedVertex<T>, TieRefused> {
     let square = parting(x, y);
     if ![square.x, square.y, square.z]
         .into_iter()
@@ -357,12 +439,13 @@ pub(crate) fn read_tie<T: Decide>(
     }
     let (direction, size) = square.direction_and_length();
     let (arm, reach) = (x.extent.min(y.extent), x.reach.min(y.reach));
-    match geom_brep::decide_at_lever(
+    match geom_brep::extent::decide_at_lever_off(
         ("tied_vertex_parting", "tied_vertex_parting_straddle"),
         geom_brep::LeverBounds::Between {
             below: arm,
             above: reach,
         },
+        gap,
         |lever| Margin::sagitta(size, lever),
         band,
     )

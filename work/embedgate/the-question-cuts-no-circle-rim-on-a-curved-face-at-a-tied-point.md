@@ -55,7 +55,7 @@ One predicate states it (`census::ties::cuttable`, replacing `line_between_plane
 The `face_face_touch` bodies' line–arc touch is tangent, so it refuses `EdgeMeetingTangent` (`work/embedgate/a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body.md`).
 
 **Pins.**
-- A drum and a wedge whose edge is tangent to the drum's top rim circle at a point inside both, one solid: tier 3′ refuses the decided meeting `EdgeMeetingTangent` (`record_ties::tier_three_prime_refuses_a_decided_tangent_on_a_drums_rim_typed`); the square crossing on the same rim ties.
+- A drum and a wedge whose edge is tangent to the drum's top rim circle at a point inside both, one solid: tier 3′ refuses the decided meeting `EdgeMeetingTangent` (a pin `embedgate/tangent-tie` replaced by `record_ties::a_tangent_on_a_drums_rim_is_tied_by_its_parting_each_way`, where it ties); the square crossing on the same rim ties.
 - A wedge whose edge crosses the rim square to it, asked of the question with the meeting kept: tied, refused `Departure` at the shared vertex (the known refusal); untied `Crosses` (`record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex`). With a block through the wall beside either tie: `Crosses` on the wall at the block (`record_ties::a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim`).
 - A part's corner resting inside the drum's rim circle: tied `Embedded` at nine angles about the axis, untied `Crosses`. `kind_rows`' drum row, which refused `VertexEdgeOffPlanes`, now ties, its sides refusing the vertex off the circle.
 - A cut piece's chart ends on the cylinder equal the row's values at the cut parameters.
@@ -67,7 +67,7 @@ The `face_face_touch` bodies' line–arc touch is tangent, so it refuses `EdgeMe
 - any face cut: `kind_rows`;
 - the VE foot at the span's middle: four line `record_ties` pins;
 - the VE foot taken on the chord: `a_vertex_resting_on_a_drums_rim_is_shared_and_only_there` (its eight angles) and the block row;
-- the tangent check dropped: `tier_three_prime_refuses_a_decided_tangent_on_a_drums_rim_typed`;
+- the tangent check dropped: `a_tangent_on_a_drums_rim_is_tied_by_its_parting_each_way`;
 - `cuttable` admitting any curve: survives, an equivalent mutant on a solid. An edge whose faces each pass `cut_on_its_face` is a line or a circle already: two planes meet in a line, and a circular cylinder's coordinate lines are rulings and circles. The shared `cut_carrier` keeps the curve check explicit.
 
 **Census.** The ci profile, the named groups with the slow set, `face_face_touch` and the sweep reds, the kinds that move (expected: `VertexEdgeOffPlanes` and `EdgePointOffPlanes` falling), and no test moving from built to refused.
