@@ -79,7 +79,9 @@ def across(a, k):
 def chart(d):
     """Each loop's rims as `(v, u0, u1)`, `v` on the loop's lift."""
     c, k, big = vec(d["c"]), unit(vec(d["k"])), mpf(d["R"])
-    first = next(e for lp in d["loops"] for e in lp if abs(dot(unit(vec(e["n"])), k)) > 0.5)
+    first = next(
+        e for lp in d["loops"] for e in lp if abs(dot(unit(vec(e["n"])), k)) > 0.5
+    )
     x = unit(across(vec(first["x"]), k))
     y = cross(k, x)
     loops = []
@@ -158,7 +160,9 @@ def references(d):
                 by_sin = -big * q + r * s * s / 2
                 du = u1 - u0
                 e_w = wx * (sin(u1) - sin(u0)) - wy * (cos(u1) - cos(u0))
-                total -= r * (du * (big * by_cos + r * one + wk * by_sin) + e_w * by_cos)
+                total -= r * (
+                    du * (big * by_cos + r * one + wk * by_sin) + e_w * by_cos
+                )
         return total
 
     area = -sum(

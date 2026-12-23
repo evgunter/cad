@@ -6326,9 +6326,10 @@ enum TorusStep<T: Real> {
     Rim(TorusRim<T>),
     Meridian {
         dv: T,
-        /// The meridian's middle point; `None` on the climb of a loop
-        /// whose image dropped a tip ([`sheet_tip_closure`]).
-        middle: Option<Point3<T>>,
+        /// The meridian's middle point and its edge's name; `None` on the
+        /// climb of a loop whose image dropped a tip
+        /// ([`sheet_tip_closure`]).
+        middle: Option<(Point3<T>, EdgeName)>,
     },
 }
 
@@ -6350,9 +6351,20 @@ struct TorusRim<T: Real> {
     circle: Option<StoredRim<T>>,
 }
 
+/// An edge's name in its loop: its vertices' tags in traversal order and
+/// its direction. The edge a loop is read from is the one of least name,
+/// so a loop reads the same bits whichever edge it is stated from.
+type EdgeName = (u32, u32, bool);
+
+/// [`EdgeName`] of `e`.
+fn edge_name<T: Real>(e: &LoopEdge<T>) -> EdgeName {
+    (e.start, e.end, e.forward)
+}
+
 /// A torus rim as its circle is stored.
 #[derive(Clone, Copy)]
 struct StoredRim<T: Real> {
+    name: EdgeName,
     centre: Point3<T>,
     radius: T,
     /// The point its traversal starts at: its vertex's stored point,
@@ -6478,7 +6490,10 @@ fn fold_torus_pieces<T: Decide>(pieces: Vec<TorusPiece<'_, T>>, minor: T) -> Vec
                 }),
                 _ => TorusStep::Meridian {
                     dv: turn,
-                    middle: Some(first.edge.carrier.eval(geom::mid_param(t0, t1))),
+                    middle: Some((
+                        first.edge.carrier.eval(geom::mid_param(t0, t1)),
+                        edge_name(first.edge),
+                    )),
                 },
             };
             core::iter::once(step).chain(after)
@@ -6543,10 +6558,6 @@ fn torus_angle<T: Decide>(sin_v: T, cos_v: T) -> T {
 ///
 /// Each loop's sums are formed about a point of its own.
 #[allow(clippy::too_many_arguments)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn torus_chart<T: Decide>(
     center: Point3<T>,
     axis: UnitVec3<T>,
@@ -6576,14 +6587,13 @@ fn torus_chart<T: Decide>(
         let classified = torus_classify(center, axis.get(), major, minor, tube_arm, edges, band)?;
         for (edge, e) in classified.into_iter().zip(edges.iter()) {
             let step = match edge {
-                TorusEdge::Rim(rim) => {
+                TorusEdge::Rim(rim, centre) => {
                     let UnitLevel(sin_v, cos_v) = rim.level;
                     first_rim.get_or_insert(rim.level);
                     let sign = rim.d_u_sign.unit::<T>();
                     let Curve3::Circle(circle) = e.carrier else {
                         unreachable!("`torus_classify` reads circles only")
                     };
-                    let centre = circle.frame().origin();
                     let (start, end) = e.traversal_ends();
                     let step = TorusStep::Rim(TorusRim {
                         sin_v,
@@ -6592,6 +6602,7 @@ fn torus_chart<T: Decide>(
                         rho: major + minor * cos_v,
                         arms: (start - centre, end - centre),
                         circle: Some(StoredRim {
+                            name: edge_name(e),
                             centre,
                             radius: circle.radius(),
                             start: e.vertex_points().map_or(start, |(v, _)| v),
@@ -6616,7 +6627,7 @@ fn torus_chart<T: Decide>(
                         };
                     let step = TorusStep::Meridian {
                         dv: sign * (arc.edge.t1 - arc.edge.t0),
-                        middle: Some(meridian_middle(e)),
+                        middle: Some((meridian_middle(e), edge_name(e))),
                     };
                     (step, sign)
                 }
@@ -6674,10 +6685,11 @@ fn torus_chart<T: Decide>(
         let mut rims: Vec<(T, TorusRim<T>)> = Vec::new();
         let mut running = None;
         let mut length = T::zero();
-        // Where the loop is read from: its first stored rim's start, or,
-        // on a loop whose only rims are apexes, a meridian's middle.
-        let mut from_rim = None;
-        let mut from_middle = None;
+        // Where the loop is read from: its stored rim of least name, or,
+        // on a loop whose only rims are apexes, its meridian of least
+        // name, at the meridian's middle.
+        let mut from_rim: Option<(StoredRim<T>, T)> = None;
+        let mut from_middle: Option<(Point3<T>, EdgeName, T)> = None;
         for step in &steps {
             match *step {
                 TorusStep::Rim(rim) => {
@@ -6687,14 +6699,18 @@ fn torus_chart<T: Decide>(
                     let (_, v) = torus_lift_as(at, angle, minor, band)?;
                     running = Some(v);
                     length = length + rim.rho * rim.du.abs();
-                    if let Some(circle) = rim.circle {
-                        from_rim.get_or_insert((circle, v));
+                    if let Some(circle) = rim.circle
+                        && from_rim.is_none_or(|(held, _)| circle.name < held.name)
+                    {
+                        from_rim = Some((circle, v));
                     }
                     rims.push((v, rim));
                 }
                 TorusStep::Meridian { dv, middle } => {
-                    if let (Some(at), Some(p)) = (running, middle) {
-                        from_middle.get_or_insert((p, at + dv * T::from_f64(0.5)));
+                    if let (Some(at), Some((p, name))) = (running, middle)
+                        && from_middle.is_none_or(|(_, held, _)| name < held)
+                    {
+                        from_middle = Some((p, name, at + dv * T::from_f64(0.5)));
                     }
                     running = running.map(|at| at + dv);
                     length = length + minor * dv.abs();
@@ -6702,13 +6718,14 @@ fn torus_chart<T: Decide>(
             }
         }
         // The circle a middle stands on.
-        let through = |(p, v): (Point3<T>, T)| {
+        let through = |(p, name, v): (Point3<T>, EdgeName, T)| {
             let out = geom::Line {
                 origin: center,
                 dir: axis,
             }
             .offset(p);
             let circle = StoredRim {
+                name,
                 centre: p,
                 radius: out.norm(),
                 start: p,
@@ -7450,7 +7467,8 @@ struct TorusArc<'a, T: Real> {
 
 /// A torus boundary edge classified, in loop order, before the fold.
 enum TorusEdge<'a, T: Real> {
-    Rim(Rim<T, UnitLevel<T>>),
+    /// A rim, beside its circle's centre.
+    Rim(Rim<T, UnitLevel<T>>, Point3<T>),
     Arc(TorusArc<'a, T>),
 }
 
@@ -7477,7 +7495,7 @@ fn torus_boundary<T: Decide>(
     let sides = classified
         .iter()
         .map(|c| match c {
-            TorusEdge::Rim(_) => IsoFamily::V,
+            TorusEdge::Rim(..) => IsoFamily::V,
             TorusEdge::Arc(_) => IsoFamily::U,
         })
         .collect();
@@ -7549,13 +7567,8 @@ fn torus_classify<'a, T: Decide>(
                 require_rim_incidence(c_c - center, n_c.get(), rim, axis, band)?;
                 // Dimensionless minor-angle direction pair.
                 let level = UnitLevel(sin_v, cos_v);
-                classified.push(TorusEdge::Rim(Rim::decided(
-                    e,
-                    rim_dir(s, e.forward),
-                    level,
-                    r_c,
-                    band,
-                )?));
+                let rim = Rim::decided(e, rim_dir(s, e.forward), level, r_c, band)?;
+                classified.push(TorusEdge::Rim(rim, c_c));
             }
             None => {
                 // The axis is not yet decided nonzero here (the orient
@@ -7653,7 +7666,7 @@ fn fold_torus_meridians<T: Decide>(
         let mut arcs = Vec::with_capacity(run.len());
         for e in run {
             match e {
-                TorusEdge::Rim(r) => rims.push(r),
+                TorusEdge::Rim(r, _) => rims.push(r),
                 TorusEdge::Arc(a) => arcs.push(a),
             }
         }
