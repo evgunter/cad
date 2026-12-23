@@ -396,7 +396,6 @@ use geom_core::{Band, Bounds, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
 use crate::cell_region::Ball;
 use crate::clearance::{CertificateArm, EngineRefusal, SharedCell, Which};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
-use crate::tied_vertex::{TIED_VERTEX_NORMAL, parting_along};
 use crate::validate::decide;
 
 /// The funnel site of a presented face's side that lies on the shared
@@ -1029,6 +1028,9 @@ pub(crate) struct Facts {
     /// presentation fixture holds one (`Boundary::with_tie`); what
     /// [`departure`] does with it is a fail-closed defence.
     ties: BTreeMap<VertexKey, Vec<Tie>>,
+    /// **Each vertex of the face tier 3 kept the face tied to another at**
+    /// ([`crate::Tier3Facts::tied_faces`]), with the pairs it is one of.
+    tied_faces: BTreeMap<VertexKey, Vec<TiedPair>>,
     /// **The face's line edges tier 3's check 5 read on its plane**
     /// ([`crate::Tier3Facts::on_plane`]): each within ε of the face's
     /// plane over its span, at every member, with the residual the check
@@ -1063,10 +1065,103 @@ struct Tie {
     edges: [EdgeKey; 2],
     ends: [End; 2],
     ray: Vec3<Interval>,
-    /// The whole parting, with its size ([`crate::TiedVertex::parting`]).
-    parting: Vec3<Interval>,
     parting_dir: Vec3<Interval>,
     arm: Lever<Interval>,
+}
+
+/// **Two faces tier 3 kept as tangent at a vertex over a sector their
+/// corners share** ([`crate::TiedFaces`]), as the question reads it: the
+/// two faces, each corner's edges, and the side of the first, along its
+/// unit `normal`, the second stands on. `held_apart` where every open rim
+/// of the sector was decided apart, and not where one read Zero over its
+/// edge ([`crate::SectorRim::Zero`]).
+#[derive(Clone, Copy, Debug)]
+struct TiedPair {
+    faces: [FaceKey; 2],
+    edges: [[EdgeKey; 2]; 2],
+    normal: Vec3<Interval>,
+    side: Sign,
+    held_apart: bool,
+}
+
+impl TiedPair {
+    /// Whether it is the pair of `x`'s corner between the edges `ex` and
+    /// `y`'s between `ey`, `Some(true)` where `x` is its first.
+    fn of(&self, x: (FaceKey, [EdgeKey; 2]), y: (FaceKey, [EdgeKey; 2])) -> Option<bool> {
+        let is = |i: usize, (face, [a, b]): (FaceKey, [EdgeKey; 2])| {
+            self.faces[i] == face && (self.edges[i] == [a, b] || self.edges[i] == [b, a])
+        };
+        if is(0, x) && is(1, y) {
+            Some(true)
+        } else if is(0, y) && is(1, x) {
+            Some(false)
+        } else {
+            None
+        }
+    }
+}
+
+/// **The side of one face the other stands on at a vertex they are tangent
+/// at**, as tier 3 kept it ([`tied_at`]).
+#[derive(Clone, Copy, Debug)]
+struct SideAt {
+    /// The first face's unit outward normal there.
+    normal: Vec3<Interval>,
+    /// The side along it the first cell's face stands on of the second's,
+    /// and the second's of the first's.
+    sides: [Sign; 2],
+    /// [`TiedPair::held_apart`].
+    held_apart: bool,
+}
+
+/// **Tier 3's side of `x`'s corner at `v` between the edges `ex` and `y`'s
+/// between `ey`**: `None` where it kept none, or two sectors of one pair on
+/// two sides.
+fn tied_at(
+    (x, ex): (&Piece<'_>, [EdgeKey; 2]),
+    (y, ey): (&Piece<'_>, [EdgeKey; 2]),
+    v: VertexKey,
+) -> Option<SideAt> {
+    let mut found: Option<SideAt> = None;
+    for tie in x.boundary.facts.as_ref()?.tied_faces.get(&v)? {
+        let Some(first) = tie.of((x.face, ex), (y.face, ey)) else {
+            continue;
+        };
+        let sides = if first {
+            [tie.side.flip(), tie.side]
+        } else {
+            [tie.side, tie.side.flip()]
+        };
+        found = Some(match found {
+            None => SideAt {
+                normal: tie.normal,
+                sides,
+                held_apart: tie.held_apart,
+            },
+            Some(held) if held.sides == sides => SideAt {
+                held_apart: held.held_apart && tie.held_apart,
+                ..held
+            },
+            Some(_) => return None,
+        });
+    }
+    found
+}
+
+impl SideAt {
+    /// The side of a carrier of gradient `out` at the vertex tier 3 puts a
+    /// face on: `x`'s on `y`'s carrier, or, `second`, `y`'s on `x`'s.
+    /// `None` where the gradient against the kept normal does not read.
+    fn of_carrier(&self, out: Vec3<Interval>, second: bool) -> Option<Sign> {
+        let side = self.sides[usize::from(second)];
+        Some(
+            match enclosure_sign_as(out.dot(self.normal), SELF_INTERSECTION_DEPARTURE_SIDE)? {
+                Sign::Positive => side,
+                Sign::Negative => side.flip(),
+                Sign::Zero => return None,
+            },
+        )
+    }
 }
 
 #[cfg(test)]
@@ -1152,13 +1247,30 @@ impl Facts {
                                 edges: t.edges(),
                                 ends: t.from_start().map(End::leaving),
                                 ray: t.ray().map(Interval::from_certified),
-                                parting: t.parting().map(Interval::from_certified),
                                 parting_dir: t.parting_dir().map(Interval::from_certified),
                                 arm: lever(t.arm())?,
                             })
                         })
                         .collect();
                     (v, ties)
+                })
+                .collect(),
+            tied_faces: vertices
+                .keys()
+                .filter_map(|&v| {
+                    let pairs: Vec<TiedPair> = kept
+                        .tied_faces(v)
+                        .iter()
+                        .filter(|t| t.faces().contains(&face))
+                        .map(|t| TiedPair {
+                            faces: t.faces(),
+                            edges: t.edges(),
+                            normal: t.normal().map(Interval::from_certified),
+                            side: t.side(),
+                            held_apart: !t.rims().contains(&crate::SectorRim::Zero),
+                        })
+                        .collect();
+                    (!pairs.is_empty()).then_some((v, pairs))
                 })
                 .collect(),
             on_plane: kept
@@ -1277,6 +1389,7 @@ impl Boundary {
             vertex_runs: BTreeMap::new(),
             singular: BTreeSet::new(),
             ties: BTreeMap::new(),
+            tied_faces: BTreeMap::new(),
             on_plane: BTreeMap::new(),
             vertices_on_plane: BTreeMap::new(),
             end_pins: BTreeMap::new(),
@@ -1350,38 +1463,54 @@ impl Boundary {
                 edges: [key(98), key(99)],
                 ends: [End::Start; 2],
                 ray: unit(1.0, 0.0),
-                parting: unit(0.0, 1.0),
                 parting_dir: unit(0.0, 1.0),
                 arm: geom_core::test_support::fixture_lever(at(1.0)),
             });
         self
     }
 
-    /// This fixture with the tie tier 3 kept at `vertex` between `edges`,
-    /// which leave it along `ray`, the second parting from the first by
-    /// `parting`, over a unit arm.
-    pub(crate) fn with_tie_between(
+    /// This fixture with the pair of tied faces tier 3 kept at `vertex`:
+    /// each face's corner between `edges`, the second on `side` of the first
+    /// along its `normal`, every open rim `held_apart`.
+    pub(crate) fn with_tied_faces(
         mut self,
         vertex: VertexKey,
-        edges: [EdgeKey; 2],
-        ray: Vec3<Interval>,
-        parting: Vec3<Interval>,
+        corners: [(FaceKey, [EdgeKey; 2]); 2],
+        (normal, side): (Vec3<Interval>, Sign),
+        held_apart: bool,
     ) -> Self {
-        let tie = Tie {
-            edges,
-            ends: [End::Start; 2],
-            ray,
-            parting,
-            parting_dir: parting * (at(1.0) / parting.norm()),
-            arm: geom_core::test_support::fixture_lever(at(1.0)),
-        }
-        .at(&self.edges, vertex);
         self.facts
             .get_or_insert_with(Facts::default)
-            .ties
+            .tied_faces
             .entry(vertex)
             .or_default()
-            .push(tie);
+            .push(TiedPair {
+                faces: corners.map(|(face, _)| face),
+                edges: corners.map(|(_, edges)| edges),
+                normal,
+                side,
+                held_apart,
+            });
+        self
+    }
+
+    /// This boundary with no pair of tied faces.
+    pub(crate) fn without_tied_faces(mut self) -> Self {
+        if let Some(facts) = &mut self.facts {
+            facts.tied_faces.clear();
+        }
+        self
+    }
+
+    /// This boundary with every pair of tied faces' side the other one.
+    pub(crate) fn with_tied_faces_turned_over(mut self) -> Self {
+        let pairs = self
+            .facts
+            .iter_mut()
+            .flat_map(|f| f.tied_faces.values_mut());
+        for pair in pairs.flatten() {
+            pair.side = pair.side.flip();
+        }
         self
     }
 
@@ -21972,7 +22101,8 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///    other face as their pencil: at a lens, where both faces are stuck and
 ///    nothing above signs them, the two shared arcs' planes ([`pencil`]);
 ///    where they share one arc, last of all, its plane and one read off the
-///    carriers ([`arc_pencil`]).
+///    carriers ([`arc_pencil`]); where they share the node alone, the same
+///    two planes, both read against it ([`vertex_pencil`]).
 ///
 /// Across a wedge-0/2π edge none of these runs: the second-order arm
 /// reads it alone ([`second_order_edge`]). Across a seam the arm is read
@@ -22509,7 +22639,7 @@ fn first_order(
                         return Outcome::Refuse(EngineRefusal::TurnContradicted {
                             a: x.face,
                             b: y.face,
-                            edge,
+                            shared: SharedCell::Edge(edge),
                         });
                     }
                     Err(Held::Unread) => {
@@ -22727,6 +22857,15 @@ fn first_order(
     {
         return outcome;
     }
+    // A node the pair shares alone, where tier 3 kept the two tied: the
+    // same pencil, both its planes read against the vertex.
+    if two
+        && near.edges.is_empty()
+        && let Some((v, read)) = vertex_pencil(x, y, near, band)
+        && let Some(outcome) = node_outcome(x, y, v, read)
+    {
+        return outcome;
+    }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
@@ -22740,9 +22879,16 @@ fn node_outcome(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, read: Pencil) -> Opt
     let (a, b) = (x.face, y.face);
     Some(match read {
         Pencil::Parted { corner, .. } => Outcome::Certified { corner },
-        Pencil::Contradicted(edge) => {
-            Outcome::Refuse(EngineRefusal::TurnContradicted { a, b, edge })
-        }
+        Pencil::Contradicted(edge) => Outcome::Refuse(EngineRefusal::TurnContradicted {
+            a,
+            b,
+            shared: SharedCell::Edge(edge),
+        }),
+        Pencil::Crossed => Outcome::Refuse(EngineRefusal::TurnContradicted {
+            a,
+            b,
+            shared: SharedCell::Vertex(v),
+        }),
         Pencil::Unread => Outcome::Refuse(EngineRefusal::Uncertified {
             a,
             b,
@@ -23565,6 +23711,27 @@ fn product_side(positive: bool, a: Sign, b: Sign) -> Sign {
     }
 }
 
+/// **Whether a pencil's `side` of `sep`'s carrier is the one tier 3 kept**
+/// at the node ([`SideAt`]), `out` the carrier's gradient there and
+/// `second` where `other` is the pair's second face.
+///
+/// # Errors
+///
+/// What the pencil answers instead: [`Pencil::Crossed`] where tier 3 holds
+/// the other side, [`Pencil::Unread`] where the gradient does not read.
+fn held_to_the_node(
+    kept: &SideAt,
+    out: Vec3<Interval>,
+    second: bool,
+    side: Sign,
+) -> Result<(), Pencil> {
+    match kept.of_carrier(out, second) {
+        Some(held) if held == side => Ok(()),
+        Some(_) => Err(Pencil::Crossed),
+        None => Err(Pencil::Unread),
+    }
+}
+
 /// What a pencil read of a node's cell ([`pencil`], [`arc_pencil`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pencil {
@@ -23574,6 +23741,8 @@ enum Pencil {
     Parted { side: Sign, corner: bool },
     /// The side read contradicts tier 3's turn on this arc.
     Contradicted(EdgeKey),
+    /// The side read contradicts the one tier 3 kept at the node.
+    Crossed,
     /// Unread here, and a smaller cell may be read.
     Smaller,
     /// Unread, and no smaller cell holding the node changes it.
@@ -23730,20 +23899,20 @@ pub(crate) enum Unsided {
 ///   its axis) is decided within the band at [`SELF_INTERSECTION_PENCIL`].
 ///   Where it is not, the carriers are not one pencil to within the
 ///   band: the node has opened or crosses, and the pencil reads nothing.
-/// - **The parting** ([`curves_off`], the second-order arm's sagitta at
-///   its site). Near `v`, along a unit direction `t` of the faces'
-///   common tangent plane, `sep`'s carrier over `other` is
-///   `κ(t)·s²/2 + O(s³)`, `κ(t) = 2μ·(n_e·t)(n_f·t)/(ρ + r)`: the
-///   relative curvature along `t`. It is read along one direction, `t`
-///   the bisector of the two arcs' directions out of `v`
-///   ([`leaving_dir`]), which lies in the tangent plane they span and in
-///   the face's corner between them, each `n·t` decided of the sign its
-///   plane was read on the face. `ρ + r ≤ 3r` wherever the carrier is
-///   within a radius, so `2|μ|·|n_e·t|·|n_f·t| / 3r` is no more than
-///   `κ(t)`, which is no more than the relative curvature's greatest
-///   over the corner. Its sagitta at the pair's extent ([`extent_of`])
-///   is decided past the band: the curvatures decided apart, levered as
-///   `[topology.tiers]` reads a contact leaving along one tangent ray.
+/// - **That the two part there** is tier 3's fact, the side one stands on
+///   of the other over the sector their corners share ([`tied_at`],
+///   [`crate::TiedFaces`]). The side the product proves is held to it
+///   ([`held_to_the_node`]), and with none the pair refuses at once.
+/// - **The ball** ([`past_the_ball`]) is read off the relative curvature
+///   from below. Near `v`, along a unit direction `t` of the faces' common
+///   tangent plane, `sep`'s carrier over `other` is `κ(t)·s²/2 + O(s³)`,
+///   `κ(t) = 2μ·(n_e·t)(n_f·t)/(ρ + r)`. It is read along the bisector of
+///   the two arcs' directions out of `v` ([`leaving_dir`]), which lies in
+///   the tangent plane they span and in the face's corner between them,
+///   each `n·t` decided of the sign its plane was read on the face. `ρ + r
+///   ≤ 3r` wherever the carrier is within a radius, so `2|μ|·|n_e·t|·|n_f·t|
+///   / 3r` is no more than `κ(t)`. It says how small a cell is worth
+///   splitting to, and nothing is certified on it.
 /// - **The turn** each arc's carrier sign reads is tier 3's
 ///   ([`held_to_turns`], separator 1's spelling); a contradiction is
 ///   refused as separator 1 refuses it.
@@ -23823,7 +23992,10 @@ fn pencil<'p>(
     let Some(c) = x.boundary.vertices.get(&v).map(|p| pmid(*p)) else {
         return unread;
     };
-    let extent = extent_of(x, y, near);
+    let own = [re.key, rf.key];
+    let Some(kept) = tied_at((x, own), (y, own), v) else {
+        return Pencil::Unread;
+    };
     // The planes as `x`'s lift holds them, matched to an arc by key.
     let plane_of = |rim: &Rim| {
         if rim.key == re.key {
@@ -23834,7 +24006,9 @@ fn pencil<'p>(
             None
         }
     };
-    for (sep, other, edges, poses) in [(y, x, ex, poses.0), (x, y, ey, poses.1)] {
+    for (sep, other, edges, poses, second) in
+        [(y, x, ex, poses.0, false), (x, y, ey, poses.1, true)]
+    {
         let Some(([qs, qo], psi, r)) = wall_quadrics(sep, other, c, band) else {
             continue;
         };
@@ -23852,7 +24026,7 @@ fn pencil<'p>(
         // The relative curvature along `t`, from below.
         let (dot_e, dot_f) = (plane_e.1.dot(lift(t)), plane_f.1.dot(lift(t)));
         let kappa = curvature_along([plane_e.1, plane_f.1 * at(mu)], t, r);
-        if !curves_off(kappa, extent, band) {
+        if enclosure_sign_as(kappa, SELF_INTERSECTION_DEPARTURE_SIDE) != Some(Sign::Positive) {
             return Pencil::Unread;
         }
         // A smaller cell may be read only while the cell reaches past it.
@@ -23899,9 +24073,12 @@ fn pencil<'p>(
         let side = product_side(mu > 0.0, side_e, side_f);
         let on_arcs = |edge: EdgeKey| edge == oe.key || edge == of.key;
         return match held_to_turns(classes, on_arcs, &psi, sep, side) {
-            Ok(()) => Pencil::Parted {
-                side,
-                corner: qe.corner || qf.corner,
+            Ok(()) => match held_to_the_node(&kept, qs.g, second, side) {
+                Ok(()) => Pencil::Parted {
+                    side,
+                    corner: qe.corner || qf.corner,
+                },
+                Err(read) => read,
             },
             Err(Held::Contradicted(edge)) => Pencil::Contradicted(edge),
             Err(Held::Unread) => Pencil::Unread,
@@ -24034,25 +24211,23 @@ fn quadrant_is_signed(m: Vec3<Interval>, edges: [Vec3<Interval>; 2], straight: b
 /// `crates/topo/README.md`, "A side is read at the order of contact": a
 /// factor zero only on `e`, and one zero only at `v`. `R` is the rest.
 ///
-/// **It rests on tier 3's tie** between the two own edges at `v`
-/// ([`Facts::ties`], [`tie_between`]). Corners that overlap in one tangent
-/// plane are the body's tangency (the same page, "Whose tangency is it?"):
-/// that the walls' curvatures are apart there is tier 3's fact, not decided
-/// again over a cell. The tie puts both own edges on one ray, so the corners
-/// are on one side of `e` and the walls, holding `e` and that ray, are
-/// tangent at `v`: neither is read again. With no tie both are, and only
-/// walls tangent at `v` ([`tangent_at_the_node`]) with their corners on one
-/// side of `e` refuse, at once, naming `v`; any other untied pair is `None`.
+/// **It rests on tier 3's side of the two faces** at `v` ([`tied_at`],
+/// [`crate::TiedFaces`]). Corners that overlap in one tangent plane are the
+/// body's tangency (the same page, "Whose tangency is it?"): that the walls
+/// part there, and which way, is tier 3's fact, not decided again over a
+/// cell. It says the corners share a sector at `e`, so both are on one side
+/// of it, and that the walls are tangent at `v`: neither is read again. With
+/// no fact both are, and only walls tangent at `v`
+/// ([`tangent_at_the_node`]) with their corners on one side of `e` refuse,
+/// at once, naming `v`; any other pair is `None`.
 ///
-/// **The tie is held along the walls' normal.** Two edges may part within
-/// the tangent plane while the walls stand within the band of each other
-/// along their whole run. So the tie's parting along the normal, the walls'
-/// relative curvature along the tied ray, is decided past the band at the
-/// tie's own arm, on the side this proves ([`parting_along`]), or the pair
-/// refuses. The shared arc's crease class does not exclude that case: it
-/// reads the walls' angle along `e`, not how they part toward the own edges.
+/// **An open rim tier 3 read Zero along** ([`TiedPair::held_apart`]) is an
+/// edge the walls stand within the band of each other over, on a side only
+/// the crease gives. The walls' relative curvature along both own edges is
+/// then decided past the band here, at the pair's own extent, or the pair is
+/// parted by nothing.
 ///
-/// With the tie, on `other`'s part of its cell:
+/// With the fact, on `other`'s part of its cell:
 /// - **`R`** is decided within the band over the cell's image
 ///   ([`one_pencil`]), so a `P₂` that is not the pencil's second plane parts
 ///   nothing. It holds `P₂` through `v` too: walls that do not touch there,
@@ -24066,9 +24241,10 @@ fn quadrant_is_signed(m: Vec3<Interval>, edges: [Vec3<Interval>; 2], straight: b
 ///   [`sign_on`] signs `P₂` on it off `v`, by its rates across both sides
 ///   over the whole rectangle. Both edges leave `v` inside the quadrant or
 ///   along its side, so the second conic leaves it nowhere between them.
-/// - **The turn** along `e` is tier 3's ([`held_to_turns`]). Senses that
-///   contradict the class are no body tier 3 passes, and may be read as a
-///   contradiction one way round and certified the other.
+/// - **The turn** along `e` is tier 3's ([`held_to_turns`]), and so is the
+///   side at `v` ([`held_to_the_node`]). Senses that contradict the class
+///   are no body tier 3 passes, and may be read as a contradiction one way
+///   round and certified the other.
 ///
 /// So `other`'s part is strictly on one side of `sep`'s carrier wherever
 /// `|P_e·P₂| > |R|`. `P_e·P₂` vanishes on it on `e` alone. The rest is
@@ -24108,8 +24284,8 @@ fn arc_pencil<'p>(
     let unposed = FacePoses::default();
     let unposed = Poses::none(&unposed);
     let corners = [x, y].map(|p| present(p, &[], &[v], band, &unposed));
-    let tie = tie_between(x.boundary, v, |k| k == own[0].key, |k| k == own[1].key);
-    let Some((tie, toward)) = tie else {
+    let kept = tied_at((x, [arc.key, own[0].key]), (y, [arc.key, own[1].key]), v);
+    let Some(kept) = kept else {
         // This refuses alone and certifies nothing: a check left out here
         // could only refuse a pair another arm parts in a smaller cell. The
         // check of the two sides below can only withhold a refusal, and no
@@ -24135,6 +24311,16 @@ fn arc_pencil<'p>(
         let plane_2 = (c.map(at), lift(m));
         let straight = straight(other.surface, own[n], v).is_some();
         if !quadrant_is_signed(plane_2.1, [along_e, along[n]], straight) {
+            continue;
+        }
+        // An own edge tier 3 read Zero along: the two stand apart by no
+        // more than the band over that edge, so they are held apart over
+        // the pair's own extent, or this parts nothing.
+        let deep = |t| {
+            let kappa = curvature_along([plane_e.1, plane_2.1], t, r);
+            curves_off(kappa, extent_of(x, y, near), band)
+        };
+        if !(kept.held_apart || along.iter().all(|t| unit(vmid(*t)).is_some_and(deep))) {
             continue;
         }
         let wide = unit(vmid(along_e + along[n])).is_some_and(|t| {
@@ -24183,25 +24369,13 @@ fn arc_pencil<'p>(
             continue;
         };
         let side = product_side(true, side_e, side_2);
-        // The tie's parting runs from its first edge to its second; `toward`
-        // says whose is first, `x`'s own or `y`'s. Turned to run from `sep`'s
-        // to `other`'s, it stands on the side read, past the band.
-        let from_sep = if (toward == Sign::Positive) == (n == 1) {
-            tie.parting
-        } else {
-            -tie.parting
-        };
-        let Some(normal) = unit_iv(qs.g) else {
-            continue;
-        };
-        let parts = parting_along(from_sep, tie.arm, normal);
-        if definite_as(TIED_VERTEX_NORMAL, parts, band) != Some(side) {
-            continue;
-        }
         let read = match held_to_turns(classes, |k| k == edge.key, &carrier, sep, side) {
-            Ok(()) => Pencil::Parted {
-                side,
-                corner: qe.corner || corner.corner,
+            Ok(()) => match held_to_the_node(&kept, qs.g, n == 1, side) {
+                Ok(()) => Pencil::Parted {
+                    side,
+                    corner: qe.corner || corner.corner,
+                },
+                Err(read) => read,
             },
             Err(Held::Contradicted(edge)) => Pencil::Contradicted(edge),
             Err(Held::Unread) => Pencil::Unread,
@@ -24214,6 +24388,110 @@ fn arc_pencil<'p>(
         Pencil::Unread
     };
     Some((v, read))
+}
+
+/// **The two edges of a face's corner at `v`**, as indices into its
+/// boundary: `None` where another number of them meet there, or one is
+/// closed, whose two ends are both `v`.
+fn corner_edges(p: &Piece<'_>, v: VertexKey) -> Option<[usize; 2]> {
+    let edges = &p.boundary.edges;
+    let at: Vec<usize> = (0..edges.len())
+        .filter(|&i| edges[i].ends.contains(&v))
+        .collect();
+    let at: [usize; 2] = at.try_into().ok()?;
+    (!at.iter().any(|&i| closed(&edges[i]))).then_some(at)
+}
+
+/// **The pencil at a node two walls share alone**, where tier 3 kept them
+/// tied over a sector their corners share ([`tied_at`]): `None` where it
+/// kept none, or where the reading parts nothing, and the walk goes on.
+///
+/// The two carriers meet in the conic of an edge of one of the corners,
+/// which the other wall's carrier holds too, though its face does not: a
+/// wall split at the node along a ruling has such a half, beside a face
+/// that shares the arc with the other half. So the reading is
+/// [`arc_pencil`]'s, `Q_sep = λ·Q_other + P_e·P₂ + R`, with `P_e` that
+/// edge's own plane. Which edge it is needs no reading: `R` is decided
+/// within the band over `other`'s part, whichever plane is tried, and a
+/// plane the carriers do not share leaves it past.
+///
+/// Neither plane's zero is an edge the pair shares, so both are signed as
+/// `P₂` is there: over `other` presented against `v` alone, on the quadrant
+/// that holds the whole of the face's part of the cell, off `v`. The side is
+/// held to tier 3's as every pencil's is ([`held_to_the_node`]), and with no
+/// crease near there is no turn to hold it to.
+fn vertex_pencil(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+) -> Option<(VertexKey, Pencil)> {
+    let v = one_shared_vertex(&near.vertices)?;
+    let rims = |p: &Piece<'_>| corner_edges(p, v);
+    let (ex, ey) = (rims(x)?, rims(y)?);
+    let keys = |p: &Piece<'_>, at: [usize; 2]| at.map(|i| p.boundary.edges[i].key);
+    let kept = tied_at((x, keys(x, ex)), (y, keys(y, ey)), v)?;
+    let c = pmid(*x.boundary.vertices.get(&v)?);
+    let planes: Vec<_> = [(x, ex), (y, ey)]
+        .into_iter()
+        .flat_map(|(p, at)| at.map(|i| &p.boundary.edges[i]))
+        .filter(|r| !line_edge(r))
+        .filter_map(arc_plane)
+        .collect();
+    let unposed = FacePoses::default();
+    let unposed = Poses::none(&unposed);
+    let on = On {
+        vertices: vec![v],
+        ..On::default()
+    };
+    for (sep, other, at, second) in [(y, x, ex, false), (x, y, ey, true)] {
+        let ([qs, qo], _, r) = wall_quadrics(sep, other, c, band)?;
+        let Ok(Presentation::Of(corner)) = present(other, &[], &[v], band, &unposed) else {
+            continue;
+        };
+        let along = at.map(|i| leaving_dir(&other.boundary.edges[i], v));
+        let [Some(a), Some(b)] = along else {
+            continue;
+        };
+        for &plane_e in &planes {
+            let Some((lambda, m)) = unit(vmid(plane_e.1)).and_then(|n| quotient_plane(&qs, &qo, n))
+            else {
+                continue;
+            };
+            let plane_2 = (c.map(self::at), lift(m));
+            let signed = |(q, n): (Point3<Interval>, Vec3<Interval>)| {
+                sign_on(&Psi::Linear { n, q }, Some(&on), &corner, None, band).map(|d| d.side())
+            };
+            let (Some(side_e), Some(side_2)) = (signed(plane_e), signed(plane_2)) else {
+                continue;
+            };
+            let residual = qs
+                .less(lambda, &qo)
+                .less(1.0, &Quadratic::product(c, [plane_e, plane_2]));
+            if !one_pencil(&residual, r, &[&corner], band) {
+                continue;
+            }
+            let deep = |t: Vec3<Interval>| {
+                unit(vmid(t)).is_some_and(|t| {
+                    let kappa = curvature_along([plane_e.1, plane_2.1], t, r);
+                    curves_off(kappa, extent_of(x, y, near), band)
+                })
+            };
+            if !(kept.held_apart || (deep(a) && deep(b))) {
+                continue;
+            }
+            let side = product_side(true, side_e, side_2);
+            let read = match held_to_the_node(&kept, qs.g, second, side) {
+                Ok(()) => Pencil::Parted {
+                    side,
+                    corner: corner.corner,
+                },
+                Err(read) => read,
+            };
+            return Some((v, read));
+        }
+    }
+    None
 }
 
 /// **The pencil asked of a cell pair, for its rows**: the side it decided
@@ -30371,7 +30649,7 @@ mod presentation_rows {
                 assert!(
                     matches!(
                         got,
-                        Outcome::Refuse(EngineRefusal::TurnContradicted { edge: e, .. })
+                        Outcome::Refuse(EngineRefusal::TurnContradicted { shared: SharedCell::Edge(e), .. })
                             if e == edge([2, 1][shared])
                     ),
                     "{what}, the other turn: {got:?}"
@@ -49367,16 +49645,6 @@ mod presentation_rows {
             rim
         }
 
-        /// The curvature vector at the node of [`Self::arc`]'s edge.
-        fn curvature(self, (phi, bend): (f64, f64)) -> [f64; 3] {
-            let (axis, turn) = self.frame();
-            let d = at_angle(phi);
-            let across2 = dot3(d, turn).powi(2);
-            // `p″` over the squared speed, less its part along `d`.
-            let bent = sum(&[(bend * across2, axis)]);
-            sum(&[(-across2, NODE), (1.0, bent), (-dot3(bent, d), d)])
-        }
-
         /// **The wall's face at the node**: the corner from its own edge,
         /// numbered `n`, to the arc `e` the two walls share (edge 10), which
         /// is its edge 0 and leaves at `arc`.
@@ -49427,11 +49695,14 @@ mod presentation_rows {
         outside_b: bool,
         /// Tier 3's class of the shared arc, where it read one.
         class: Option<geom_brep::Convexity>,
-        /// Whether tier 3 keeps the tie of the two own edges.
+        /// Whether tier 3 keeps the two faces tied at the node.
         tied: bool,
-        /// The tie's parting from `a`'s edge to `b`'s, where a row states
-        /// it; else the two edges' curvatures give it.
-        parting: Option<[f64; 3]>,
+        /// The side of `a`, along its outward normal, tier 3 holds `b` on,
+        /// where a row states it; else the shared arc's class gives it, as
+        /// it does tier 3 ([`crate::tied_faces`]).
+        side: Option<Sign>,
+        /// Whether tier 3 read the two apart along the open rim.
+        held_apart: bool,
         /// `b`'s face is the rest of its wall about the node.
         reflex: bool,
         /// Both faces' normals point one way, `b`'s material on `a`'s side.
@@ -49452,7 +49723,8 @@ mod presentation_rows {
                 outside_b: false,
                 class: Some(geom_brep::Convexity::Convex),
                 tied: true,
-                parting: None,
+                side: None,
+                held_apart: true,
                 reflex: false,
                 one_way: false,
                 h,
@@ -49462,23 +49734,29 @@ mod presentation_rows {
         /// The pair's verdict, one way round and the other alike.
         fn ask(self) -> Outcome {
             let own = [0, 1].map(|i| (self.own[i], self.bends[i]));
-            let parting = self.parting.unwrap_or_else(|| {
-                sum(&[
-                    (1.0, self.b.curvature(own[1])),
-                    (-1.0, self.a.curvature(own[0])),
-                ])
+            let side = self.side.or_else(|| {
+                Some(match self.class? {
+                    geom_brep::Convexity::Convex => Sign::Negative,
+                    geom_brep::Convexity::Concave => Sign::Positive,
+                })
             });
+            // `a`'s outward normal at the node: its material is outside it,
+            // or inside where `b` is the one outside.
+            let normal = v3_at([if self.outside_b { 1.0 } else { -1.0 }, 0.0, 0.0]);
             let facts = |b: Boundary| {
                 let b = b.with_stated_runs(&[edge(10)], 1.0);
                 let b = match self.class {
                     Some(turn) => b.with_class(edge(10), crate::EdgeClass::Crease(turn)),
                     None => b,
                 };
-                if !self.tied {
+                let (true, Some(side)) = (self.tied, side) else {
                     return b;
-                }
-                let ray = v3_at(at_angle(self.own[0]));
-                b.with_tie_between(vertex(1), [edge(11), edge(12)], ray, v3_at(parting))
+                };
+                let corners = [
+                    (face(1), [edge(10), edge(11)]),
+                    (face(2), [edge(12), edge(10)]),
+                ];
+                b.with_tied_faces(vertex(1), corners, (normal, side), self.held_apart)
             };
             let face = |w: NodeWall, n, own, along| {
                 w.face(n, self.arc, own, geom_brep::FaceSense::of_same_sense(along))
@@ -49559,7 +49837,7 @@ mod presentation_rows {
         assert!(
             matches!(
                 concave,
-                Outcome::Refuse(EngineRefusal::TurnContradicted { edge: e, .. }) if e == edge(10)
+                Outcome::Refuse(EngineRefusal::TurnContradicted { shared: SharedCell::Edge(e), .. }) if e == edge(10)
             ),
             "the side read contradicts a concave crease: {concave:?}"
         );
@@ -49602,60 +49880,61 @@ mod presentation_rows {
         }
     }
 
-    /// **A tie that parts the own edges within the tangent plane, and not
-    /// the walls, refuses at once** ([`parting_along`]): two unit walls whose
+    /// **An open rim tier 3 read Zero along parts nothing the walls do not
+    /// themselves part** ([`TiedPair::held_apart`]): two unit walls whose
     /// axes are ten of the band's zeros apart, in radians, hug each other
-    /// within the band along their whole run, their own edges leaving along one ray and bending apart
-    /// in the walls by curvatures of `±1`, a tie tier 3 keeps. The twin is
-    /// the same shape with its axes `1/2` rad apart. Then the tie's parting
-    /// stated: within the tangent plane alone, against the side read, and
-    /// along the normal by a little less than the sagitta the band asks at
-    /// the tie's unit arm, each refused; and by a little more, certified.
-    /// Red in each refused case if the tie is taken as it stands; against
-    /// the side read, alone, if its side is misread; and in the last two if
-    /// it is read at another lever.
+    /// within the band along their whole run, and tier 3, reading the shared
+    /// arc a crease, keeps their side and says the open rim read Zero. The
+    /// twin's axes are `1/2` rad apart, and it certifies whichever way the
+    /// rim read. Red if the rim's Zero is not asked, or the twin's depth is
+    /// not read.
     #[test]
-    fn a_tie_that_does_not_part_the_walls_themselves_refuses_at_once() {
+    fn a_rim_tier_3_read_zero_along_is_held_at_the_pairs_own_depth() {
         let half = core::f64::consts::FRAC_PI_2;
         // Below the shared arc at `−θ/2` the wall turned toward `y` is
         // inside the other.
-        let leaning = |theta: f64| {
+        let leaning = |theta: f64, held_apart: bool| {
             NodeWalls {
                 b: NodeWall::unit(half - theta),
                 arc: -theta / 2.0,
                 own: [-0.8; 2],
                 bends: [1.0, -1.0],
                 outside_b: true,
+                held_apart,
                 ..NodeWalls::tied(0.0, 2e-3)
             }
             .ask()
         };
-        let twin = leaning(0.5);
-        assert!(certifies(&twin), "the axes 1/2 rad apart: {twin:?}");
-        let theta = 10.0 * band().zero();
-        let hugging = leaning(theta);
-        assert!(refuses_at_the_node(&hugging), "{theta} apart: {hugging:?}");
-        let stated = |parting: [f64; 3]| {
-            NodeWalls {
-                parting: Some(parting),
-                ..NodeWalls::tied(0.0, 0.02)
-            }
-            .ask()
-        };
-        let least = 2.0 * band().escalate();
-        for (parting, what) in [
-            ([0.0, 0.0, 1.0], "within the tangent plane"),
-            ([-1.0, 0.0, 0.0], "against the side read"),
-            (
-                [0.95 * least, 0.0, 1.0],
-                "short of the band along the normal",
-            ),
-        ] {
-            let got = stated(parting);
-            assert!(refuses_at_the_node(&got), "{what}: {got:?}");
+        for held_apart in [true, false] {
+            let twin = leaning(0.5, held_apart);
+            assert!(certifies(&twin), "1/2 rad, {held_apart}: {twin:?}");
         }
-        let past = stated([1.05 * least, 0.0, 1.0]);
-        assert!(certifies(&past), "past the band along the normal: {past:?}");
+        let theta = 10.0 * band().zero();
+        let hugging = leaning(theta, false);
+        assert!(refuses_at_the_node(&hugging), "{theta} apart: {hugging:?}");
+    }
+
+    /// **A side other than the one tier 3 kept is a contradiction, named at
+    /// the node** ([`held_to_the_node`]): the witness's own shape with the
+    /// fact's side turned over, its arc's class as it reads. Red if the side
+    /// proved is not held to the fact.
+    #[test]
+    fn a_side_other_than_tier_3s_at_the_node_is_a_contradiction() {
+        let got = NodeWalls {
+            side: Some(Sign::Positive),
+            ..NodeWalls::tied(0.0, 0.02)
+        }
+        .ask();
+        assert!(
+            matches!(
+                got,
+                Outcome::Refuse(EngineRefusal::TurnContradicted {
+                    shared: SharedCell::Vertex(v),
+                    ..
+                }) if v == vertex(1)
+            ),
+            "{got:?}"
+        );
     }
 
     /// **An untied pair at a vertex like it, whose corners do not overlap
@@ -49724,13 +50003,9 @@ mod presentation_rows {
         let on = -core::f64::consts::FRAC_PI_4;
         for phi in [on, on + band().zero() / 2.0, -0.8, -1.0, -1.4] {
             for h in REACHES {
-                // The tie is stated to part the walls all the same, so what
-                // refuses is the second plane's sign.
-                let got = NodeWalls {
-                    parting: Some([1.0, 0.0, 0.0]),
-                    ..NodeWalls::tied(phi, h)
-                }
-                .ask();
+                // Tier 3's fact is stated all the same, so what refuses is
+                // the second plane's sign.
+                let got = NodeWalls::tied(phi, h).ask();
                 assert!(
                     refuses_at_the_node(&got),
                     "own edges at {phi}, reach {h}: {got:?}"
@@ -49753,11 +50028,7 @@ mod presentation_rows {
         let mut first = None;
         for k in -20..100 {
             let off = f64::from(k) / 500.0;
-            let got = NodeWalls {
-                parting: Some([1.0, 0.0, 0.0]),
-                ..NodeWalls::tied(on + off, 2e-3)
-            }
-            .ask();
+            let got = NodeWalls::tied(on + off, 2e-3).ask();
             if certifies(&got) {
                 assert!(off > 0.0, "past the second ellipse, {off}: {got:?}");
                 first.get_or_insert(off);
@@ -66727,7 +66998,7 @@ mod margin_reach_rows {
             assert!(
                 matches!(
                     got,
-                    Outcome::Refuse(EngineRefusal::TurnContradicted { edge, .. }) if edge == key(1)
+                    Outcome::Refuse(EngineRefusal::TurnContradicted { shared: SharedCell::Edge(edge), .. }) if edge == key(1)
                 ),
                 "the other turn: {got:?}"
             );
@@ -66738,7 +67009,7 @@ mod margin_reach_rows {
                 assert!(
                     matches!(
                         got,
-                        Outcome::Refuse(EngineRefusal::TurnContradicted { edge, .. })
+                        Outcome::Refuse(EngineRefusal::TurnContradicted { shared: SharedCell::Edge(edge), .. })
                             if edge == key(1)
                     ),
                     "the other turn, a second crease listed before it {}, folded face first \
@@ -69724,7 +69995,6 @@ mod tied_rows {
             edges: [key(1), key(2)],
             ends: [End::Start; 2],
             ray: v3(1.0, 0.0, 0.0),
-            parting: v3(0.0, 1.0, 0.0),
             parting_dir: v3(0.0, 1.0, 0.0),
             arm: fixture_lever(iv0(arm)),
         }
@@ -71137,7 +71407,6 @@ mod lens_reading_rows {
             edges: edges.map(super::margin_rows::key),
             ends: [End::Start; 2],
             ray: v3(ray, 0.0, 0.0),
-            parting: v3(0.0, parting, 0.0),
             parting_dir: v3(0.0, parting, 0.0),
             arm: fixture_lever(iv0(arm)),
         }
@@ -71401,7 +71670,6 @@ mod lens_reading_rows {
             edges: edges.map(key),
             ends: [End::Start; 2],
             ray: v3(ray, 0.0, 0.0),
-            parting: v3(0.0, parting, 0.0),
             parting_dir: v3(0.0, parting, 0.0),
             arm: fixture_lever(iv0(0.5)),
         };
@@ -71784,7 +72052,6 @@ mod lens_reading_rows {
             edges: [key(1), key(2)],
             ends,
             ray: v3(0.0, ends[0].away(), 0.0),
-            parting: v3(0.0, 0.0, 1.0),
             parting_dir: v3(0.0, 0.0, 1.0),
             arm: fixture_lever(iv0(0.5)),
         };
@@ -72260,7 +72527,6 @@ mod lens_reading_rows {
                     edges: [1, 2].map(key),
                     ends: [End::Start; 2],
                     ray: v3(along.0, along.1, 0.0),
-                    parting: v3(parting * left.0, parting * left.1, 0.0),
                     parting_dir: v3(parting * left.0, parting * left.1, 0.0),
                     arm: fixture_lever(iv0(0.5)),
                 },
@@ -73469,7 +73735,6 @@ mod crease_rows {
             edges: [key(1), key(2)],
             ends: [End::Start; 2],
             ray: v3(1.0, 0.0, 0.0),
-            parting: v3(0.0, parting, 0.0),
             parting_dir: v3(0.0, parting, 0.0),
             arm: fixture_lever(iv0(arm)),
         }
@@ -75939,7 +76204,6 @@ mod framed_rows {
                 edges: [key(1), key(2)],
                 ends: [End::Start; 2],
                 ray: vec(turned, [1.0, 0.0, 0.0]),
-                parting: vec(turned, [0.0, 1.0, 0.0]),
                 parting_dir: vec(turned, [0.0, 1.0, 0.0]),
                 arm: geom_core::test_support::fixture_lever(iv0(1.0)),
             };

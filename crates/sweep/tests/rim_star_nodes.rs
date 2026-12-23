@@ -1543,6 +1543,52 @@ fn a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime() {
     });
 }
 
+/// **A wall split at the node holds, each half beside the other wall**: a
+/// mouth at `z = y/2` met with a rod of two pieces, one turned, so that one
+/// rod's seam runs through the node at `(−1, 0, 0)`. One half of the rod's
+/// wall shares the walls' ellipse with the mouth's there, its other edge
+/// the seam inside the mouth's corner; the other half shares the node alone,
+/// its corner from the seam to its own arc inside the mouth's too. No edge
+/// of the first is tied to one of the mouth's, and tier 3 keeps both pairs'
+/// sides (`topo::TiedFaces`). As built and turned, at every ε. Red if
+/// either pair is asked of no pencil, or tier 3 keeps no side of it.
+#[test]
+fn a_wall_split_at_the_node_holds_beside_the_other_wall() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = Tol::witness();
+    let rods = as_extruded(|| {
+        let flipped = spin(&rod(0.0, 4.0), Vec3::new(1.0, 0.0, 0.0), PI);
+        across(&body(
+            topo::union(&fin(rod(0.0, 4.0)), &fin(flipped), tol),
+            "two rods, one turned",
+        ))
+    });
+    let met = body(
+        topo::intersect(&fin(mouth_at(0.5_f64.atan(), OFF)), &fin(rods), tol),
+        "the mouth met with the rods",
+    );
+    for (what, b) in [("as built", met.clone()), ("re-posed", repose(&met))] {
+        let b = fin(b);
+        let of = b.geometric();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let at_node = |v: topo::VertexKey| of.facts().tied_faces(v).len();
+        let tied: usize = b.vertices().map(|(v, _)| at_node(v)).sum();
+        assert!(tied >= 3, "{what}: tier 3 keeps the walls' sides: {tied}");
+        for (solid, _) in b.solids() {
+            let faces = b.faces_of_solid(solid).unwrap();
+            let budgets = Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+            };
+            let verdict = embedded(&of, faces, band, budgets).verdict;
+            assert!(
+                matches!(verdict, Embedding::Embedded),
+                "{what}, {solid:?}: {verdict:?}"
+            );
+        }
+    }
+}
+
 /// Whether a finding's witness, written `(x, y, z)`, is the point `p`.
 fn witness_at(witness: &str, p: Point3<f64>) -> bool {
     let c: Vec<f64> = witness

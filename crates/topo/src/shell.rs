@@ -930,7 +930,7 @@ fn cavity_refusal_said(
             "a wall's chart collapses a side to a point the certificate does not read there".into()
         }
         R::TurnContradicted { .. } => {
-            "two walls leave an edge they share the other way than the validity check read \
+            "two walls leave an edge or a vertex they share the other way than the validity check read \
              there"
                 .into()
         }
