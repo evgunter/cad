@@ -141,7 +141,7 @@ impl Pair {
             };
             let poses = (&fresh.0, &fresh.1);
             let alone = match near.edges[..] {
-                [one] => parted_near(x, y, &near, one, band(), poses),
+                [one] => parted_near_one(x, y, &near, one, band(), poses),
                 _ => parted_at_one_edge(x, y, &near, band(), poses),
             }
             .is_some();

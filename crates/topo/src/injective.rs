@@ -22997,12 +22997,12 @@ fn parted_at_one_edge(
     };
     [e, f]
         .into_iter()
-        .find_map(|edge| parted_near(x, y, near, edge, band, faces))
+        .find_map(|edge| parted_near_one(x, y, near, edge, band, faces))
 }
 
 /// **The pair certified near its shared edge `edge` alone**, with those of
 /// the vertices it is near that end it ([`parted_at_one_edge`]).
-fn parted_near(
+fn parted_near_one(
     x: &Piece<'_>,
     y: &Piece<'_>,
     near: &Near,
