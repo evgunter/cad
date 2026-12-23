@@ -2,8 +2,10 @@
 id: a-hole-cut-tangent-to-its-rim-at-a-vertex-pinches-its-cap-and-wall-there-and-neither-is-read
 kind: issue
 title: A hole cut by a plane tangent to its rim at a vertex leaves the cap and the wall each with four edges at that vertex, all along one tangent, and no presentation reads either face there
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+branch: embedgate/pinched-run
 priority: P1
 cost: M
 ---
@@ -59,3 +61,27 @@ ellipses.
 cylinder, with no separator down to the depth floor: the shape of
 `two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order`.
 Reading this corner alone will not free them. The first logs nothing else.
+
+## Closed (2026-12-23)
+
+The wall is read (`present_closed_line`, `crates/topo/src/injective.rs`): by its rim alone, through the rim's
+own vertex, where every other wall ending there is decided to leave onto the face's side, at order two where
+it is tangent, whichever way along the rim it runs.
+
+**The corner is three edges, not four.** In every body traced the rim is one closed edge with its vertex at
+the touch, even where the profile had two arcs, since finishing glues them.
+
+**The wall is enough.** On the gate `5cf4229be8` with PR 9967, refusals at the rim's edge, without and with it:
+
+| test | without | with |
+|---|---|---|
+| `a_split_through_a_hole_walls_strut_vertex_…` | 16 of 48 | 0, the test passes |
+| `a_plane_tangent_to_a_holes_rim_at_a_vertex_…` | 32 of 48 | 0 |
+| `a_boolean_tangent_to_a_holes_rim_at_a_vertex_…` | 4 of 48 | 0 |
+| `a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed` | 1 | 0, the test passes |
+
+The second and third still refuse 8 poses each at a vertex the two faces share alone, which is the "After it"
+above and another cause.
+
+What is left unread is
+`a-pinched-cap-and-two-other-forms-of-a-shared-run-through-a-vertex-are-read-by-no-presentation`.
