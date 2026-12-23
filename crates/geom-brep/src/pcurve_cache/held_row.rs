@@ -1,4 +1,4 @@
-//! **A row whose readings over one span's pieces are taken once**
+//! **A row that keeps its readings over one span's pieces**
 //! ([`HeldRow`]).
 
 use std::sync::OnceLock;
@@ -26,8 +26,9 @@ pub fn span_piece((t0, t1): (f64, f64), n: usize, i: usize) -> (f64, f64) {
 
 /// **A row, holding what it reads over the pieces of one span**: each
 /// piece's box, its middle point's and its rate's, each taken when first
-/// asked. A reader of many cells against one edge asks the same pieces
-/// for every cell, and a net's box restricts the net each time.
+/// asked and kept for as long as this value lives. A reader of many cells
+/// against one edge asks the same pieces for every cell, and a net's box
+/// restricts the net each time.
 ///
 /// Any other range is read afresh, so what is held is bounded: three
 /// readings a piece. A held reading is found by its range's exact bits,
@@ -53,14 +54,6 @@ struct Piece {
     rate: OnceLock<Option<ChartWindow<Interval>>>,
 }
 
-impl core::ops::Deref for HeldRow {
-    type Target = Pcurve<Interval>;
-
-    fn deref(&self) -> &Pcurve<Interval> {
-        &self.row
-    }
-}
-
 impl HeldRow {
     /// `row`, holding its readings over `span` cut into `pieces`.
     #[must_use]
@@ -71,6 +64,19 @@ impl HeldRow {
             pieces,
             held: OnceLock::new(),
         }
+    }
+
+    /// The row, whose own readings ([`Pcurve::chart_box`],
+    /// [`Pcurve::rate_box`]) are taken afresh each time.
+    #[must_use]
+    pub fn row(&self) -> &Pcurve<Interval> {
+        &self.row
+    }
+
+    /// The span it was given.
+    #[must_use]
+    pub fn span(&self) -> (f64, f64) {
+        self.span
     }
 
     /// The piece whose bounds are `t`'s bits, or, `middle`, whose middle

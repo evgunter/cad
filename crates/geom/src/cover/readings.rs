@@ -557,10 +557,11 @@ enum Level<'a, T: Real> {
 
 impl Curve3<geom_core::Interval> {
     /// **How near the curve over `window` comes to `q`, from below**: the
-    /// near end of [`Self::cover_over`]'s [`Cover::distance_range`]. An
-    /// edge that keeps what it reads ([`Self::with_span_memo`]) takes its
+    /// near end of [`Self::cover_over`]'s [`Cover::distance_range`]. A
+    /// spline that keeps what it reads ([`Self::with_span_memo`]) takes its
     /// cover once per window, in the form whose nearest reads the same
-    /// value ([`Pieced::nearest_from`]). `None` where it has no cover.
+    /// value ([`Pieced::nearest_from`]); every other kind, a periodic
+    /// spline among them, takes it afresh. `None` where it has no cover.
     pub fn nearest_over(
         &self,
         window: ParamWindow<geom_core::Interval>,

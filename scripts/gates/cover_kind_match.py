@@ -129,6 +129,9 @@ EXTRA_DOORS = {
     # reading of the carrier's cover there (topo's own is
     # `piece_reach_bounds`).
     'span_reach_bounds': 'crates/geom-brep/src/extent.rs',
+    # A curve's nearest over a window, off the cover the curve keeps:
+    # `arc_cover`'s nearest distance for an edge asked from many points.
+    'nearest_over': 'crates/geom/src/cover/readings.rs',
 }
 VARIANTS_FROM = {
     'Surface': 'crates/geom/src/surfaces.rs',

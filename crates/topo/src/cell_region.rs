@@ -10,7 +10,7 @@
 //!    station whose radius bounds the patch's enclosure. Every
 //!    non-seam boundary edge, and every vertex of the face, is decided
 //!    clear of that ball in metres, each on its own carrier
-//!    (`containment::arc_distance_floor`: a line or a
+//!    (`containment::held_arc_floor`: a line or a
 //!    circle by its cover's nearest distance, any other carrier by that
 //!    and then piece by piece), past the trim's certified error there
 //!    ([`StopError`]): how far the trim, as the point door reads it, may
@@ -548,7 +548,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
 /// one component of the carrier less that trim, which is the module's
 /// step 2. What the point door reads as the trim is, per edge kind:
 /// - **a conic or any other curved edge**: its carrier over its span
-///   ([`crate::containment::arc_distance_floor`] reads the same), so the
+///   ([`crate::containment::held_arc_floor`] reads the same), so the
 ///   error is the carrier's distance bound from the face's carrier;
 /// - **a line edge**: the chord between its two vertices
 ///   (`containment::LoopEdge::Chord`, `contain::on_segment`), which lies

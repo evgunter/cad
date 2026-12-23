@@ -1,5 +1,5 @@
-//! **An embedding question takes a spline edge's cover once, not once a
-//! cell** ([`geom::Curve3::with_span_memo`]): counted, not timed.
+//! **An embedding question takes a spline edge's cover once for each lift
+//! of a face it bounds, not once a cell** ([`geom::Curve3::with_span_memo`]): counted, not timed.
 #![allow(clippy::expect_used)]
 
 use geom_core::spline::restrictions;

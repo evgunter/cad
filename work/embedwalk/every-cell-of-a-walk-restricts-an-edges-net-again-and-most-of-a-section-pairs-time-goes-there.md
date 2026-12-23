@@ -49,8 +49,8 @@ the time is the 64 fixed pieces and how much the halvings past them.
 ## Resolution (EMBEDGATE, 2026-12-23, PR 9880)
 
 An edge's chart curve holds the box, middle and rate of each of its 64
-pieces for the whole question (`geom_brep::HeldRow`), and its cover is
-held once a window. Measured at ε 10⁻⁹, opt-level 1, the two sides
+pieces (`geom_brep::HeldRow`), and the edge its cover over a window, for
+as long as the question's lift of the face lives. Measured at ε 10⁻⁹, opt-level 1, the two sides
 running at once:
 
 | | read afresh | held | walk |
@@ -63,5 +63,5 @@ So the repeats were at least 585 s of the 637.
 **`reaches_under_a_turn` reads the held pieces and its answer is not kept
 beside them.** It cuts the span as `runs` does, so a second cell's ask
 restricts nothing
-(`a_reach_under_a_turn_restricts_an_edges_net_once`); what is left is the
+(`a_second_ask_of_a_reach_under_a_turn_restricts_nothing`); what is left is the
 hull of 64 boxes already read. Donut ∪ ball was not timed.
