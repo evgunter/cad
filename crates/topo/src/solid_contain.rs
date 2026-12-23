@@ -6774,13 +6774,13 @@ mod spline_crossing_rows {
                 diag,
             }))
         };
-        let shared = |open| unread_crossing(open, |()| face).unwrap_err();
-        assert!(terminal(shared(vec![((), sliver()), ((), None)])));
+        let kept = |open| unread_crossing(open, |()| face).unwrap_err();
+        assert!(terminal(kept(vec![((), sliver()), ((), None)])));
         for open in [
             vec![((), sliver()), ((), Some(RayFault::Unsettled))],
             vec![((), Some(RayFault::Unsettled)), ((), sliver())],
         ] {
-            assert!(!terminal(shared(open)));
+            assert!(!terminal(kept(open)));
         }
 
         let body =
