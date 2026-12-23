@@ -4023,6 +4023,10 @@ mod tests {
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
             OneArcRefusal::Undecided(undecided),
+            OneArcRefusal::EndUndecided {
+                end: 0,
+                cause: undecided,
+            },
             OneArcRefusal::AlongSide { chart: 1 },
             OneArcRefusal::EndOnSides { sides: 4 },
             OneArcRefusal::NodeUnclaimed {

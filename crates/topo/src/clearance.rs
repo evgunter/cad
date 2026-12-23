@@ -3739,6 +3739,7 @@ where
                                     &mut self.locals,
                                     &task,
                                     (x, y),
+                                    band,
                                     &mut Candidate::station_door(&mut self.region, &task, (x, y)),
                                 ) =>
                             {
@@ -3916,7 +3917,8 @@ where
                             floor,
                             &mut door,
                         ))
-                    || (self.injective && one_sphere(&mut self.locals, &task, (x, y), &mut door))
+                    || (self.injective
+                        && one_sphere(&mut self.locals, &task, (x, y), band, &mut door))
                     || parted_about_loci(
                         &mut self.locals,
                         &task,
@@ -4474,6 +4476,7 @@ fn one_sphere<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
+    band: Band,
     door: Door<'_>,
 ) -> bool {
     let pair = task.pair;
@@ -4491,9 +4494,9 @@ fn one_sphere<T: Real>(
     // `LocalMemo::frontier` checks the kind too, for its reader's domain,
     // so either check alone declines; this one is what the argument rests
     // on.
-    if !matches!(x.surface, Surface::Sphere { .. }) {
+    let Surface::Sphere { radius, .. } = x.surface else {
         return false;
-    }
+    };
     let (Some(fa), Some(fb)) = (
         locals.frontier(false, task.i, x),
         locals.frontier(true, task.j, y),
@@ -4513,6 +4516,7 @@ fn one_sphere<T: Real>(
     injective::one_sphere_meets_on_shared(
         (&fa, &fb),
         ((pair.a.u, pair.a.v), (pair.b.u, pair.b.v)),
+        (radius.get(), band),
         &mut off,
     )
 }
@@ -6643,6 +6647,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 .collect();
             out.edges.push(Rim {
                 pair_chart: pair_chart(plane.as_ref(), curve.carrier(), (t0, t1)),
+                plane_image: injective::PlaneImage::default(),
                 key: ek,
                 stated: (T::WITNESS == geom_core::Witness::Inexact)
                     .then(|| curve.carrier().stated_lower_ends())
@@ -7436,7 +7441,7 @@ fn distance_clears<T: geom_brep::ScalarLanes>(
 ) -> bool {
     (task.pair.depth == 0 && parted_in_depth(x, y, c, band, lift))
         || parted_on_faces(locals, task, (x, y), c, band, search, door)
-        || one_sphere(locals, task, (x, y), door)
+        || one_sphere(locals, task, (x, y), band, door)
         || parted_about_loci(locals, task, (x, y), c, band, true, door)
 }
 
@@ -7503,8 +7508,9 @@ enum Hulls {
 /// read as the face's part of it ([`injective::plane_part_corners`]),
 /// and each sphere face's cell whose band off the poles holds none of
 /// the face as the cover over its sliver at the pole it reaches
-/// ([`LocalMemo::poles`]: the face's part of the cell is then at most
-/// that pole), every other side whole ([`Hull::of`]). A cell that has no
+/// ([`LocalMemo::poles`]: the face's part of the cell is then within that
+/// sliver, the pole and the strip beside it as far out as the boundary's
+/// own boxes at the pole, no wider than the chart's slack), every other side whole ([`Hull::of`]). A cell that has no
 /// band and reaches no pole is vacant; one reaching both poles names a
 /// sliver at each and is read whole, as one hull over two slivers would
 /// be the cell's own again. A part is read in its body's
@@ -15977,7 +15983,7 @@ mod pole_part_rows {
     };
     use crate::FaceContainment;
     use crate::cell_region::station_region;
-    use crate::injective::{Axis, Boundary, Iso, Use, few_ulps, sphere_pole_slivers};
+    use crate::injective::{Axis, Boundary, Iso, Use, few_ulps, floats, sphere_pole_slivers};
 
     type Rects = Option<Vec<((f64, f64), (f64, f64))>>;
 
@@ -16187,6 +16193,57 @@ mod pole_part_rows {
             ),
             "the lune's cell, read as its pole, parts from the other face's cell"
         );
+    }
+
+    /// The window with every joint of its boundary at a pole moved to `n`
+    /// floats past the pole's latitude, short of it where `n` is negative:
+    /// a rounding a row's value there may land on.
+    pub(super) fn poles_rounded<'a>(w: &Window<'a, f64>, n: i32) -> Window<'a, f64> {
+        let end = floats(FRAC_PI_2, n);
+        let mut w = w.clone();
+        let uses = w.boundary.edges.iter_mut().flat_map(|e| &mut e.uses);
+        let mut moved = 0;
+        for joint in uses.flat_map(|us| us.image.iter_mut().flatten()) {
+            let v = joint.y.hi();
+            if FRAC_PI_2 - v.abs() < 1e-12 {
+                let v = end.copysign(v);
+                joint.y = Interval::from_bounds(v, v);
+                moved += 1;
+            }
+        }
+        assert_eq!(moved, 4, "the lune's two meridians each end at both poles");
+        w
+    }
+
+    /// **A cell no taller than the pole joints' rounding is the pole.** The
+    /// lune's joints one to eight floats short of each pole's latitude,
+    /// and its cell `u ∈ [1, 1.1]`, inside the lune, from the window's end
+    /// to the joints' own latitude: it holds the face at the pole alone,
+    /// and is its sliver there. (The rows' own boxes run past the pole,
+    /// and their fold alone reaches the joints up to four floats short.)
+    /// A tall cell beside the lune names its sliver out to that latitude,
+    /// so the strip between the joints and the pole is read with it.
+    ///
+    /// *Breaks if* a joint short of a pole is read as in the band, or the
+    /// strip past it is left out of the sliver.
+    #[test]
+    fn a_cell_at_the_latitude_a_pole_joint_rounds_to_is_the_pole() {
+        let (body, face, _) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        for n in 1..=8 {
+            let short = poles_rounded(&x, -n);
+            let joint = floats(FRAC_PI_2, -n);
+            for v in [(south_end(), -joint), (joint, north_end())] {
+                let read = slivers(&short, &short.boundary, (1.0, 1.1), v);
+                assert_eq!(read, Some(vec![((1.0, 1.1), v)]), "{n} floats short, {v:?}");
+                let tall = if v.0 < 0.0 { (v.0, -1.4) } else { (1.4, v.1) };
+                let read = slivers(&short, &short.boundary, (2.5, 2.6), tall);
+                assert!(
+                    matches!(read.as_deref(), Some(&[(_, (lo, hi))]) if lo <= v.0 && v.1 <= hi),
+                    "{n} floats short, the strip {v:?} in the sliver: {read:?}"
+                );
+            }
+        }
     }
 
     /// **The injectivity walk on one task**, `(a of w[i], b of w[j])`, at
@@ -16631,7 +16688,7 @@ mod one_chart_rows {
     use geom_core::{Bounds, Point3, Tol, Vec3};
 
     use super::pole_part_rows::{
-        door, lune, lune_tilted, off, south_end, task, two_sided, walk_one,
+        band, door, lune, lune_tilted, off, poles_rounded, south_end, task, two_sided, walk_one,
     };
     use super::{
         Cell, CellReceipt, LocalMemo, Side, Which, Window, Windows, injective, one_sphere,
@@ -16650,7 +16707,13 @@ mod one_chart_rows {
         (a, b): (Cell, Cell),
         place: &mut dyn FnMut(bool, (f64, f64)) -> Option<FaceContainment>,
     ) -> bool {
-        one_sphere(&mut LocalMemo::default(), &task(0, 1, a, b), (x, y), place)
+        one_sphere(
+            &mut LocalMemo::default(),
+            &task(0, 1, a, b),
+            (x, y),
+            band(),
+            place,
+        )
     }
 
     /// The lune sheet's two faces' windows, and the two windows' indices.
@@ -16788,6 +16851,42 @@ mod one_chart_rows {
         assert!(!asked(Some(&slide), None), "the lune placed");
         assert!(!asked(None, Some(&slide)), "the rest placed");
         assert!(!asked(Some(&slide), Some(&slide)), "both placed");
+    }
+
+    /// **The pair at a pole the two faces share is read whichever way its
+    /// joints round.** The two faces' cells `[1.8, 2.0]` and `[1.85, 2.0]`
+    /// at each pole, the two faces' joints there each two floats short of
+    /// the pole's latitude to one past it. A second copy of the lune in
+    /// the rest's place, its joints rounded alike, overlaps the lune at
+    /// the pole, and is not read.
+    ///
+    /// *Breaks if* a joint short of a pole is read as in the band, where
+    /// its box over the face's whole `u` crosses the cells, or if a column
+    /// at the pole is not shown off one face.
+    #[test]
+    fn a_pair_at_a_shared_pole_is_read_whichever_way_its_joints_round() {
+        let (body, face, other) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let mut place = |b: bool, p| door(&body, if b { other } else { face }, p);
+        let mut as_lune = |_: bool, p| door(&body, face, p);
+        for (na, nb) in (-2..=1).flat_map(|na| (-2..=1).map(move |nb| (na, nb))) {
+            let (x, y) = (poles_rounded(&x, na), poles_rounded(&y, nb));
+            let mut twin = poles_rounded(&x, nb);
+            twin.face = other;
+            for (va, vb) in [
+                ((south_end(), -1.4), (south_end(), -1.45)),
+                ((1.4, -south_end()), (1.45, -south_end())),
+            ] {
+                let cells = |y| (Cell::on(&x, (1.8, 2.0), va), Cell::on(y, (1.85, 2.0), vb));
+                let what = format!("the joints {na} and {nb} floats past the pole, {va:?}");
+                assert!(read(&x, &y, cells(&y), &mut place), "{what}");
+                assert!(
+                    !read(&x, &twin, cells(&twin), &mut as_lune),
+                    "{what}, two copies of the lune"
+                );
+            }
+        }
     }
 
     /// **The walk certifies the meridian pair unsplit, on the touching
@@ -17188,6 +17287,7 @@ mod one_chart_rows {
             injective::one_sphere_meets_on_shared(
                 (&frontier(&x), &frontier(&y)),
                 ((u, v), (u, v)),
+                (Interval::from_bounds(1.0, 1.0), band()),
                 |b, _| !b,
             ),
             "the control: the chart argument alone holds"

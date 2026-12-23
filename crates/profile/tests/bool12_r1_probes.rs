@@ -57,7 +57,7 @@ fn tilted_close(off: f64, arm: f64) -> Result<ClosedLoop<f64>, PathError<f64>> {
 /// the geometry, or LOWER the tolerance" — where at a DECLARED arrival
 /// the first lever is already pulled and the third points the wrong
 /// way. The two keys now compose their own recourse, as BOOL-11 did for
-/// `path_continuation_target_offset`, and this row asserts the
+/// `profile::Gate::PathContinuationTargetOffset`, and this row asserts the
 /// composition rather than the inheritance.
 #[test]
 fn r1_the_seam_arrival_escalation_inherits_the_junction_tail() {
@@ -70,7 +70,7 @@ fn r1_the_seam_arrival_escalation_inherits_the_junction_tail() {
     let msg = err.to_string();
     println!("R1: seam-arrival escalation -> {msg}");
     assert!(
-        format!("{err:?}").contains("path_seam_arrival_turn"),
+        format!("{err:?}").contains(profile::Gate::PathSeamArrivalTurn.key()),
         "{err:?}"
     );
     // The two halves of the inherited template are GONE.
