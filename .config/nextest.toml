@@ -446,6 +446,9 @@ failure-output = "immediate-final"
 #    1.91 s  sweep::all check_seven_over_a_box_review::the_boxs_volume_holds_each_members_volume_in_closed_form
 #    0.85 s  sweep::all check_seven_over_a_box_review::a_box_holding_a_member_of_no_volume_certifies_no_role
 #    0.20 s  sweep::all volume_premises_over_a_box::a_false_premise_is_refused_at_every_scalar (hosted, fastest alone; 0.259 s on the bar's scale: the exact-volume helpers moved beside it)
+# and a loft over a box built and finished at each lane (local, alone):
+#    5.8 s   sweep::all a_boxed_loft_records_alike_at_every_scalar::at_no_width_the_lanes_record_what_f64_does
+#   23.7 s   sweep::all a_boxed_loft_records_alike_at_every_scalar::over_a_box_the_loft_records_what_f64_does
 # and a slab under a taker driven over eight box widths, taken and not:
 #   14.36 s  editor-core::all a_taken_slab_over_a_box_is_never_refused_as_a_flip::a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip
 # The ops-over-an-overlapping-assemble rows, each an evaluation at f64 and at
@@ -2344,6 +2347,7 @@ not (
   (binary_id(editor-core::all) & (test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk) | test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open))) |
   (binary_id(topo) & (test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_moving_caps_turn_holds_its_members))) |
   (binary_id(sweep::all) & test(=a_boxed_filleted_rectangle_keeps_its_fillet_axes::a_boxed_filleted_rectangle_keeps_its_fillet_axes)) |
+  (binary_id(sweep::all) & (test(=a_boxed_loft_records_alike_at_every_scalar::at_no_width_the_lanes_record_what_f64_does) | test(=a_boxed_loft_records_alike_at_every_scalar::over_a_box_the_loft_records_what_f64_does))) |
   (binary_id(geom-brep::all) & test(=a_touch_identity_is_zero_only_where_every_member_is_on_both_operands::a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius)) |
   (binary_id(sweep::all) & test(=offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured)) |
   (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased))) |
