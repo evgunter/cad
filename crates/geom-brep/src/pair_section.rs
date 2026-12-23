@@ -5374,7 +5374,7 @@ mod wiring {
             let read = shared.site(site, band());
             assert!(
                 matches!(&read, Err(SiteRefusal::Escalated(e))
-                    if e.predicate == Some(super::SITE_AT_NODE)),
+                    if e.predicate == Some(super::SectionSiteRead::SiteAtNode.key())),
                 "{order:?}: between two arcs of one node: {read:?}"
             );
             let at = shared.site(Point3::origin(), band());

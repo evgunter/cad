@@ -2,7 +2,7 @@
 //! its kind, at EVERY door** (spec D6, `Doc::var_read_faults`).
 //!
 //! The expression no slot addresses — a `Node::Assertion`'s value
-//! (`node::payload_exprs`) — asks the same one predicate the slot
+//! (`node::payload_expr`) — asks the same one predicate the slot
 //! expressions ask, its bound (`SlotId::Bound`) among them. The two doors only name its answer: the edit door
 //! as `EditError::PayloadUnknownVarName` (a name it cannot lower) and
 //! `EditError::PayloadVarKind`, the load door as

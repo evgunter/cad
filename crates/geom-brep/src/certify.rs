@@ -3794,7 +3794,7 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
     }
 
     /// **A certified bound on how far `chart`'s unit normal turns over a
-    /// chain of `windows`** of its parameters, each meeting the next
+    /// chain of `windows`** of its knot domain, each meeting the next
     /// (`crate::offset_meters`' `window_normal_turn`), in radians: the
     /// angle between its normals at any two points of the windows is at
     /// most it, read off the chart's cells (each window's shape-operator

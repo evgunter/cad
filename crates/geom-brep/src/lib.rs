@@ -61,6 +61,7 @@ mod carrier_net;
 pub mod carrier_pose;
 pub mod carrier_resolution;
 pub mod certify;
+pub(crate) mod chart_cover;
 pub mod chart_image;
 pub mod chart_singularity;
 pub mod conic_bend;
@@ -181,6 +182,7 @@ pub use certify::{
     schedule_param,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
+pub use chart_cover::{eval_in_cover, placed_on_net};
 pub use chart_singularity::ChartSingularityRead;
 pub use conic_bend::ConicBendRead;
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
