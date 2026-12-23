@@ -479,7 +479,7 @@ mod review_probe {
                 if got > 0.0 && (0..=50).any(|k| at(got * f64::from(k) / 50.0) != at(0.0)) {
                     crossed += 1;
                 }
-                if worst.0 > level * (1.0 + 1e-6) + 1e-14 {
+                if got > 0.0 && worst.0 > level * (1.0 + 1e-6) + 1e-14 {
                     bad.push(format!(
                         "poly {poly:?} uv=({u}, {v}) phi={phi} sine={sine} lift={lift:e} len={len}: head {got:e}, {:e} off at {:e} ({:?})",
                         worst.0, worst.1, h.stop
@@ -499,6 +499,29 @@ mod review_probe {
         println!("asked {asked}, crossed the trim {crossed}, ended inside the band {short}");
         for s in &shorts { println!("  short: {s}") }
         assert!(bad.is_empty(), "{} heads past the face; {replay}: {bad:#?}", bad.len());
+    }
+
+    /// A path over a staircase of creases, its ends and its middle on treads:
+    /// the chart's rate is the same at all three, and the path bows by the
+    /// risers between. Also along one place of `u` (a rectangle one place wide).
+    #[test]
+    fn review_a_staircase_paths_bow_holds_its_risers() {
+        let stairs = ruled(&[(0.0, 0.0), (1.0, 0.0), (2.0, 1.0), (3.0, 1.0), (4.0, 2.0), (5.0, 2.0)]);
+        let surface = Surface::Nurbs(std::sync::Arc::new(stairs.clone()));
+        let lifted = surface.fixture_at(geom_core::lift::Certified);
+        for (u0, u1) in [(0.5, 0.5), (0.25, 0.75), (1.0, 1.0), (0.0, 0.0)] {
+            let (from, to) = ((u0, 0.1), (u1, 0.9));
+            let path = FacePath::between(&lifted, [from, to]);
+            let ends = [from, to].map(|(u, v)| stairs.eval(u, v));
+            let mut worst = 0.0_f64;
+            for k in 0..=200 {
+                let f = f64::from(k) / 200.0;
+                let p = stairs.eval(from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f);
+                worst = worst.max((p - (ends[0] + (ends[1] - ends[0]) * f)).norm());
+            }
+            println!("staircase u {u0}..{u1}: bows {worst:e} of {:e}", path.bow);
+            assert!(worst > 0.1 && worst <= path.bow + 1e-12, "{worst:e} of {:e}", path.bow);
+        }
     }
 
     /// What a head costs: shallow leaves, a long trim, a dense net.

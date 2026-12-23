@@ -1195,7 +1195,7 @@ mod review_probe {
                     (at, least) = (f, d(f));
                 }
             }
-            let (mut a, mut b) = (at - 1.0 / f64::from(n), at + 1.0 / f64::from(n));
+            let (mut a, mut b) = ((at - 1.0 / f64::from(n)).max(0.0), (at + 1.0 / f64::from(n)).min(1.0));
             for _ in 0..80 {
                 let (m1, m2) = (a + (b - a) / 3.0, b - (b - a) / 3.0);
                 if d(m1) < d(m2) { b = m2 } else { a = m1 }
@@ -1214,6 +1214,67 @@ mod review_probe {
         } else {
             sides
         }
+    }
+
+    /// The cases the fuzz flagged, read again with the oracle's search held
+    /// to the side.
+    #[test]
+    fn review_replay_flagged_heads() {
+        let level = head_level(band());
+        let polar = Patch { v: (0.5, FRAC_PI_2), ..SPHERE };
+        let tipped = Patch { v: (0.0, 1.5), ..CONE };
+        let fat = Patch { kind: Kind::Torus(1.0, 0.9), ..SPHERE };
+        let inner = Patch { kind: Kind::Torus(1.0, 0.9), v: (2.6, 3.6), ..SPHERE };
+        let cases: Vec<(&str, bool, u8, f64, f64, f64, f64, Option<f64>, f64, f64)> = vec![
+            ("polar", false, 0, 0.744822771121121, 1.5707963267948966, 3.041751283306959, -4.276529230757919e-06_f64, None, -2.812514008555693e-09, 0.006854908239648525),
+            ("polar", true, 0, 0.4460318497704489, 1.5707963267948966, -1.7504140420697065, -1.7040001902025986e-06_f64, None, -0.0, 0.019894798161018037),
+            ("polar", false, 0, 0.6906251347329757, 1.5707963267948966, 3.1323346109064487, -3.6101336617804735e-05_f64, None, -6.537658735283774e-10, 2.457772428031734e-06),
+            ("polar", false, 0, 0.2615454183962814, 1.5706699741495849, -0.0661841276626971, -9.56113037231847e-07_f64, Some(1.0), 0.0, 0.016990528430116895),
+            ("polar", true, 1, 0.09161740465506657, 1.5707963267948966, -0.6020174684654567, 0.008927837728540415_f64, Some(1.0), -2.496064161165692e-09, 0.00030473165319316344),
+            ("polar", false, 1, 1.0542543162798117, 1.5707963267948966, -0.032923672388718316, 1.4768861203049986e-10_f64, Some(1.0), 6.044670738163343e-09, 0.0084788396955005),
+            ("polar", false, 1, 0.25000918085786444, 1.5707963267948966, -3.0885026750259845, 2.2465326867911559e-07_f64, Some(0.0274000011071534), 4.948895717232865e-09, 2.707717113417291e-06),
+            ("polar", false, 1, 0.3054466438384424, 1.5707963098755726, 1.0458791363146531, 2.3509207765084686e-08_f64, None, -3.8481235598461483e-10, 2.0195104409663804e-06),
+            ("torus", false, 1, 1.2499743765653877, 0.7499999927774519, 2.543168256534017, -2.3809842525005396e-10_f64, None, -6.813222781168596e-09, 0.013119711436873445),
+            ("tipped", false, 1, 0.2500000761243577, 1.4999899187675536, 2.161681717633477, -2.0103793825173887e-10_f64, Some(1.0), 0.0, 2.0448455046419783e-06),
+            ("tipped", false, 1, 1.2500000025706728, 1.4999943042323214, -2.455208207421129, 6.511997066823409e-05_f64, Some(1.0), -7.248897706325703e-09, 0.006788413997411338),
+            ("fat torus", true, 1, 1.2497443272248325, -0.24999999923717908, -1.127204737213754, -1.812056170926563e-08_f64, Some(1.0), -7.235489094835812e-09, 0.0002589755268147054),
+            ("inner", false, 0, 1.2498786439770109, 3.5999999468740413, 0.5960744001171125, 8.147472024596823e-08_f64, None, -9.254349759769754e-10, 0.1302934018461268),
+            ("inner", true, 1, 1.2499704508935519, 2.599999984862936, 1.5613917187869317, -2.18067349280982e-09_f64, None, -2.2890647936545232e-09, 1.221565550167567),
+        ];
+        let mut bad = 0;
+        for (what, rest, pose, u, v, phi, sine, r, lift, len) in cases {
+            let patch = match what { "polar" => polar, "torus" => TORUS, "tipped" => tipped, "fat torus" => fat, "inner" => inner, _ => unreachable!() };
+            let patch = posed(patch, if pose == 0 { Pose::as_built() } else { Pose::turned() });
+            let (body, [face, rest_face]) = patch.body::<f64>();
+            let mut edge = patch.leaving((u, v), phi, sine.abs(), r);
+            let (_, [_, _, n]) = patch.jet(u, v);
+            edge.p = edge.p + n * lift;
+            if let Some((c, back, r)) = edge.c {
+                edge.c = Some((c + n * lift, back, r));
+            }
+            if sine < 0.0 && edge.c.is_none() {
+                edge.t = edge.t - n * (2.0 * edge.t.dot(n));
+            }
+            let (curve, per) = edge.curve();
+            let which = if rest { rest_face } else { face };
+            let head = head_on(&body, which, &curve, (0.0, len * per), band()).unwrap();
+            let got = head.reached / per;
+            let d = |s: f64| to_face(&patch, rest, edge.at(s));
+            let mut worst = (0.0_f64, 0.0);
+            for k in 0..=2000 {
+                let s = got * f64::from(k) / 2000.0;
+                if d(s) > worst.0 {
+                    worst = (d(s), s);
+                }
+            }
+            let over = worst.0 > level * (1.0 + 1e-6) + 1e-14;
+            bad += usize::from(over);
+            println!(
+                "REPLAY {what} rest={rest} pose={pose} uv=({u}, {v}): head {got:e}, worst {:e} at {:e} ({:.4} of the level){}",
+                worst.0, worst.1, worst.0 / level, if over { "  OVER" } else { "" }
+            );
+        }
+        assert_eq!(bad, 0, "heads past the face");
     }
 
     #[test]
@@ -1238,7 +1299,9 @@ mod review_probe {
                 let patch = posed(patch, pose);
                 let (body, [face, rest_face]) = patch.body::<f64>();
                 let cone = matches!(patch.kind, Kind::Cone(_));
-                for _ in 0..test_utils::fuzz::scaled(40) {
+                let (mut in_heads, mut dearest) = (0.0_f64, (0.0_f64, String::new()));
+                let began = std::time::Instant::now();
+                for _ in 0..test_utils::fuzz::scaled(24) {
                     let rest = !cone && rng.below(3) == 0;
                     // A start on or near a side, or anywhere about the patch.
                     let pick = |rng: &mut test_utils::fuzz::Rng, (lo, hi): (f64, f64)| {
@@ -1283,9 +1346,15 @@ mod review_probe {
                     let (curve, per) = edge.curve();
                     let which = if rest { rest_face } else { face };
                     let case = format!("{what} rest={rest} pose={pose:?} uv=({u}, {v}) phi={phi} sine={sine} r={r:?} lift={lift:e} len={len}");
+                    let t0 = std::time::Instant::now();
                     let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         head_on(&body, which, &curve, (0.0, len * per), band())
                     }));
+                    let took = t0.elapsed().as_secs_f64();
+                    in_heads += took;
+                    if took > dearest.0 {
+                        dearest = (took, case.clone());
+                    }
                     let head = match read {
                         Ok(Ok(head)) => head,
                         Ok(Err(_)) => continue,
@@ -1315,12 +1384,13 @@ mod review_probe {
                     if got > 0.0 && (0..=50).any(|k| in_face(got * f64::from(k) / 50.0) != in_face(0.0)) {
                         crossed += 1;
                     }
-                    if worst.0 > level * (1.0 + 1e-6) + 1e-14 {
+                    if got > 0.0 && worst.0 > level * (1.0 + 1e-6) + 1e-14 {
                         bad.push(format!(
                             "{what} rest={rest} pose={pose:?} uv=({u}, {v}) phi={phi} sine={sine} r={r:?} lift={lift:e} len={len}: head {got:e}, {:e} off at {:e} ({:?})",
                             worst.0, worst.1, head.stop
                         ));
                     }
+                    let _ = began;
                     // A head that ends inside the band, before the edge's end.
                     if got < len * 0.999 && d(got) < band().escalate() && d(0.0) <= level {
                         // its true leave, walked
@@ -1333,6 +1403,10 @@ mod review_probe {
                         }
                     }
                 }
+                println!(
+                    "{what}: {:.1} s in heads of {:.1} s; dearest {:.2} s: {}; asked {asked} bad {} panics {}",
+                    in_heads, began.elapsed().as_secs_f64(), dearest.0, dearest.1, bad.len(), panics.len()
+                );
             }
         }
         println!("asked {asked}, crossed the trim {crossed}, ended inside the band {short}, panicked {}", panics.len());

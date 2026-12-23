@@ -1230,7 +1230,8 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let m = review_mutant();
     let dropped: Vec<BoundaryStop>;
     let boundary = if m == 14 {
-        let skip = boundary.iter().position(|s| matches!(s, BoundaryStop::Arc(..)));
+        let nth: usize = std::env::var("REVIEW_STOP").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let skip = boundary.iter().enumerate().filter(|(_, s)| matches!(s, BoundaryStop::Arc(..))).map(|(k, _)| k).nth(nth);
         dropped = boundary.iter().enumerate().filter(|(k, _)| Some(*k) != skip).map(|(_, s)| s.clone()).collect();
         &dropped[..]
     } else {
