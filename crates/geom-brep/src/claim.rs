@@ -117,6 +117,23 @@ fn within<T: Decide>((lo, hi): (T, T), (a, b): (T, T)) -> bool {
 /// the site. Minted only by [`Tilt::between`], from the two carriers and
 /// the reach; no caller hands a datum, a site or a rate.
 ///
+/// The far distance is read from the site alone, and that suffices. For
+/// two cylinders, take a point `q` of the cover and `t = (q − site)·a₂`:
+/// `q` stands off the second axis by at most its distance from the first
+/// plus the first axis's distance from `site + t·a₂`, which is at most
+/// `|(foot − site) + t·(σ·a₁ − a₂)| ≤ width + rate·|t|` (the rate is the
+/// chord `|a₁ − σ·a₂|`), and `|t| ≤ |q − site|`. The other way round, the
+/// point read on the first axis is `foot + s·a₁`, `s = (q − foot)·a₁`,
+/// and `s = (q − site)·a₁` because the foot is the site's projection on
+/// the first axis, so `|s| ≤ |q − site|` again. For two cones, `q` lies on
+/// the first; its distance from the line through the second apex along
+/// its own ruling is `|(apex₁ − apex₂) × r̂| ≤ width`, so the line from
+/// the second apex to `q` turns off that ruling by an angle whose sine,
+/// times `|q − apex₂|`, is at most the width; the ruling turns off the
+/// second cone by at most the axes' tilt and the half-angles'
+/// difference, and the sines add. Either way the stand-off is within
+/// `width + rate·|q − site|`.
+///
 /// The site, per pair of kinds: two spheres' and two tori's at the second
 /// carrier's centre, two cones' at the second's apex (each a point the
 /// carrier's form fixes); two cylinders' at the middle of the reach's
@@ -136,10 +153,8 @@ pub struct Tilt<T: Real> {
     /// site: the axes' tilt (and the half-angles' difference, for cones);
     /// zero where the datum holds at every point.
     rate: T,
-    /// The points the far distance is read from: the site, and the
-    /// point of the first carrier's form that answers it (its foot on the
-    /// first axis, the first apex); the farther of the two is read.
-    from: [Point3<T>; 2],
+    /// The site the far distance is read from (above, why it alone).
+    site: Point3<T>,
 }
 
 impl<T: Decide> Tilt<T> {
@@ -171,7 +186,7 @@ impl<T: Decide> Tilt<T> {
                 datum: r1.get() - r2.get(),
                 width: (f1.origin() - f2.origin()).norm(),
                 rate: zero,
-                from: [f2.origin(); 2],
+                site: f2.origin(),
             }),
             (
                 Surface::Cylinder {
@@ -201,7 +216,7 @@ impl<T: Decide> Tilt<T> {
                 width: (f1.origin() - f2.origin()).norm(),
                 rate: crate::line_tilt(f1.axis_unit().get(), f2.axis_unit().get())
                     + (t1.get() - t2.get()).abs(),
-                from: [f2.origin(), f1.origin()],
+                site: f2.origin(),
             }),
             (
                 Surface::Torus {
@@ -222,7 +237,7 @@ impl<T: Decide> Tilt<T> {
                     datum: zero,
                     width: crate::TorusDisplacement::of(data(f1, r1), data(f2, r2)).upper,
                     rate: zero,
-                    from: [f2.origin(); 2],
+                    site: f2.origin(),
                 })
             }
             _ => return None,
@@ -234,7 +249,7 @@ impl<T: Decide> Tilt<T> {
                 datum,
                 width: (site - foot).norm(),
                 rate,
-                from: [site, foot],
+                site,
             }
         }))
     }
@@ -250,7 +265,7 @@ impl<T: Real> Tilt<T> {
     /// The site the datum is read at.
     #[must_use]
     pub fn site(&self) -> Point3<T> {
-        self.from[0]
+        self.site
     }
 
     /// The rate the stand-off moves at per unit of distance from the site.
@@ -261,13 +276,9 @@ impl<T: Real> Tilt<T> {
 
     /// **The range the tilt bounds the stand-off to over `cover`**:
     /// `datum ± (width + rate · far)`, `far` the cover's far distance from
-    /// the farther of the site and its answering point.
+    /// the site.
     fn range_over(&self, cover: &Cover<T>) -> (T, T) {
-        let far = self
-            .from
-            .iter()
-            .map(|&p| cover.distance_range(&geom::cover::Site::Point(p)).1)
-            .fold(T::zero(), |m, d| m.max(d));
+        let far = cover.distance_range(&geom::cover::Site::Point(self.site)).1;
         let half = self.width + self.rate * far;
         (self.datum - half, self.datum + half)
     }

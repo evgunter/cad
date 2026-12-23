@@ -37,12 +37,12 @@ M = {
     'unread_swapped': [('verdict', "CoincidenceMeasure::Undecided(diag) if !quoted_known => CoincidenceMeasure::Unread(diag),", "CoincidenceMeasure::Undecided(diag) if quoted_known => CoincidenceMeasure::Unread(diag),")],
     'with_inside_no_hull': [('extent', "        Region::holding(region.cover.clone(), known)\n            .map(Self::Region)", "        Ok::<_, NotAPoint<T>>(Region { cover: region.cover.clone(), known })\n            .map(Self::Region)")],
     'candidate_off_carrier': [('face_reach', "            out.extend(surface.foot(m + across * side));", "            out.push(m + across * side);")],
-    # C3: each kind's tilt without the datum it is widened or moved by,
-    # and the far distance read from the site alone.
+    # C3: each kind's tilt without the datum it is widened or moved by.
+    # (The far distance read from the site alone is no mutant: it is the
+    # bound, proved at `Tilt`'s doc.)
     'sphere_tilt_without_the_centres_separation': [('claim', "                datum: r1.get() - r2.get(),\n                width: (f1.origin() - f2.origin()).norm(),", "                datum: r1.get() - r2.get(),\n                width: zero,")],
     'cone_tilt_without_the_half_angles_difference': [('claim', "\n                    + (t1.get() - t2.get()).abs(),", ",")],
     'torus_tilt_without_its_width': [('claim', "width: crate::TorusDisplacement::of(data(f1, r1), data(f2, r2)).upper,", "width: zero,")],
-    'range_over_far_from_the_site_alone': [('claim', "            .from\n            .iter()\n", "            .from\n            .iter()\n            .take(1)\n")],
     # A1: a point that stands off its face's cover is taken as known.
     'inside_off_cover_taken': [('extent', "                Ok(d) if d.sign == geom_core::Sign::Positive => {", "                Ok(d) if d.sign == geom_core::Sign::Positive && false => {")],
     # A1: a gap in band refuses (the withdrawn rule).

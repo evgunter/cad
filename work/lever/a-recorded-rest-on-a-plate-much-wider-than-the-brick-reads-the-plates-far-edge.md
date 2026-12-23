@@ -9,9 +9,7 @@ priority: P2
 
 
 Found while building the face-pair door's fix pass (U1b, PR 9767,
-rule A8), measured only. It belongs on LEVER's slate. LEVER has no
-program folder on this branch's base yet, so it is filed here, and it
-moves with the other items when `work/lever/` lands.
+rule A8), measured only.
 
 ## What
 

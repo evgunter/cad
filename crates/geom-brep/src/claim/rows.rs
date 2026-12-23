@@ -1299,3 +1299,78 @@ fn two_cones_apart_by_their_half_angles_prove_no_all_zero() {
         "the far end stands 20ε inside: {got:?}"
     );
 }
+
+/// **A tilt's range holds every point's true stand-off, its far distance
+/// read from the site alone** (counterexample search, `Tilt`'s doc for
+/// the proof). Two cylinders and two cones drawn at random, the second
+/// the first moved off by up to a unit, turned by up to half a radian and
+/// its radius or half-angle changed; a segment of a ruling of the first,
+/// sampled: every sample's true stand-off ([`true_stand_off`]) from the
+/// second lies in [`Tilt::range_over`] the segment's cover. Where the
+/// first carrier's own form point (its foot on the first axis, the first
+/// apex) stands nearer the samples than the site, the site's far distance
+/// is the smaller one, and the row is what shows it still holds.
+#[test]
+fn a_tilts_range_from_its_site_alone_holds_every_sampled_point() {
+    let mut rng = fuzz::start("claim_tilt_site_alone");
+    for case in 0..fuzz::scaled(400) {
+        let o1 = p(
+            rng.range(-3.0, 3.0),
+            rng.range(-3.0, 3.0),
+            rng.range(-3.0, 3.0),
+        );
+        let a1 = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), 1.0).normalize();
+        let (n, m) = a1.orthonormal_basis();
+        let turn = rng.range(0.0, 0.5);
+        let spin = rng.range(0.0, std::f64::consts::TAU);
+        let a2 = (a1 * turn.cos() + (n * spin.cos() + m * spin.sin()) * turn.sin()).normalize();
+        let o2 = o1
+            + Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            ) * rng.range(0.0, 1.0);
+        let around = rng.range(0.0, std::f64::consts::TAU);
+        let out = n * around.cos() + m * around.sin();
+        let (on, against, a, b, kind) = if rng.below(2) == 0 {
+            let r1 = rng.range(0.5, 3.0);
+            let r2 = r1 + rng.range(-0.3, 0.3);
+            let t0 = rng.range(-6.0, 6.0);
+            let base = o1 + out * r1;
+            (
+                cylinder(o1, a1, r1),
+                cylinder(o2, a2, r2),
+                base + a1 * t0,
+                base + a1 * (t0 + rng.range(0.1, 8.0)),
+                "cylinders",
+            )
+        } else {
+            let alpha = rng.range(0.2, 1.2);
+            let cone = |o: Point3<f64>, axis: Vec3<f64>, half: f64| Surface::Cone {
+                frame: frame(o, axis),
+                half_angle: geom::HalfAngle::fixture(half),
+            };
+            let ruling = (a1 * alpha.cos() + out * alpha.sin()).normalize();
+            let t0 = rng.range(0.0, 6.0);
+            (
+                cone(o1, a1, alpha),
+                cone(o2, a2, alpha + rng.range(-0.2, 0.2)),
+                o1 + ruling * t0,
+                o1 + ruling * (t0 + rng.range(0.1, 8.0)),
+                "cones",
+            )
+        };
+        let reach = span(a, b);
+        let tilt = Tilt::between(&on, &against, &reach).expect("two of a kind tilt");
+        let (lo, hi) = tilt.range_over(reach.region().unwrap().held());
+        let label = format!("case {case}: {kind}, {tilt:?}; {}", fuzz::replay());
+        for i in 0..=64 {
+            let q = a + (b - a) * (f64::from(i) / 64.0);
+            let d = true_stand_off(&against, q);
+            assert!(
+                lo - slack(20.0) <= d && d <= hi + slack(20.0),
+                "{label}: {q:?} stands {d:e}, outside the tilt's range [{lo:e}, {hi:e}]"
+            );
+        }
+    }
+}
