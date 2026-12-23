@@ -44,10 +44,10 @@ their builders would say); the doc claims all five do.
 ## Closed (2026-12-23, PR 9976)
 
 `forms_early`, `budget_frozen` and `budget_short` read a bracket;
-`trig_closed` and `reductions` do not, and `Session`'s doc says so. The
-row did not name two more that do, both a node's: the door forms and the
-retry attempts' memos, in the open scope and in every scope enclosing it.
-All of them and the point readings are held in `OverBrackets` and
-`NodeOverBrackets`, and `Session::bracket`, the one writer of a bracket,
-forgets the whole where a bracket something read changes. What is left
-is `a-zero-over-a-moved-bracket-is-handed-to-a-value-made-before-the-move`.
+`trig_closed` and `reductions` do not, and `Session`'s doc says so. Two
+more that the row did not name do, both a node's: the door forms and the
+retry attempts' memos, in the open scope and in every scope around it.
+`Session::bracket`, the one writer of a bracket, forgets all of them for
+any bracket but the one the parameter has. What is left, a value made
+before a move, is on
+`a-parameter-symbol-can-be-bound-at-two-values-in-one-run` (SYM).

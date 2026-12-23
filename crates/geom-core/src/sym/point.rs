@@ -138,18 +138,13 @@ fn plain_is_zero(sess: &Session, id: SymId) -> bool {
 /// `id`'s certified enclosure at the leaf's point, `None` where the
 /// reading declines (the module docs list when).
 fn reading(sess: &mut Session, id: SymId) -> Option<Interval> {
-    let mut memo = core::mem::take(&mut sess.boxed.points);
-    let unbracketed = core::cell::RefCell::new(Vec::new());
+    let mut memo = core::mem::take(&mut sess.over_brackets.points);
     let out = evaluate(
         sess,
         &mut memo,
         id,
         &|symbol| {
-            let p = indet_param(symbol);
-            let Some(&(lo, hi)) = sess.params.get(&p) else {
-                unbracketed.borrow_mut().push(p);
-                return None;
-            };
+            let &(lo, hi) = sess.params.get(&indet_param(symbol))?;
             // from_f64: concrete — the f64 point the session pins a parameter at, exactly
             point_of(symbol, lo, hi).map(Interval::from_f64)
         },
@@ -157,10 +152,7 @@ fn reading(sess: &mut Session, id: SymId) -> Option<Interval> {
         &|x| Some(Interval::from_f64(x)),
         &select_arms,
     );
-    sess.boxed.points = memo;
-    for p in unbracketed.into_inner() {
-        sess.boxed.unbracketed.insert(p, ());
-    }
+    sess.over_brackets.points = memo;
     out.filter(|x| x.is_certified())
 }
 
@@ -370,9 +362,14 @@ mod tests {
         SESSION.with(|s| {
             s.borrow().as_ref().map_or(0, |s| {
                 s.forms.len()
-                    + s.boxed.forms_early.len()
-                    + s.node.boxed.forms_door.len()
-                    + s.node.boxed.retries.iter().map(|m| m.len()).sum::<usize>()
+                    + s.over_brackets.forms_early.len()
+                    + s.node.node_forms.forms_door.len()
+                    + s.node
+                        .node_forms
+                        .retries
+                        .iter()
+                        .map(|m| m.len())
+                        .sum::<usize>()
             })
         })
     }
@@ -411,12 +408,16 @@ mod tests {
     /// What the leaf's point memo holds for `id`: `None` where it was
     /// never read, `Some(None)` where it declined.
     fn memo_of(id: SymId) -> Option<Option<Interval>> {
-        SESSION.with(|s| s.borrow().as_ref()?.boxed.points.get(&id).copied())
+        SESSION.with(|s| s.borrow().as_ref()?.over_brackets.points.get(&id).copied())
     }
 
     /// How many nodes the leaf's point memo holds.
     fn memo_len() -> usize {
-        SESSION.with(|s| s.borrow().as_ref().map_or(0, |s| s.boxed.points.len()))
+        SESSION.with(|s| {
+            s.borrow()
+                .as_ref()
+                .map_or(0, |s| s.over_brackets.points.len())
+        })
     }
 
     /// `id`'s reading at the leaf's point, as the refuter takes it.
