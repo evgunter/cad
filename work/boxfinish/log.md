@@ -5695,3 +5695,4 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
 
 - 2026-12-23: **PR 9839 merged: a chart's curvature arm is read outward from its brackets.** Three straight lofts keep their certificate under the switch's deletion. Reviewed at 9b48611400, addendum at 503452c55, delta at 43bb1096d4, all by one Opus reviewer in Fable's outage (no row). Verified locally on that head (geom-brep's library suite, topo's `ci` set, sweep's loft rows, clippy); the hosted gate had not run, CI being in busy mode.
+- 2026-12-23 04:35Z: 9839 is in (3fc3b1c3c3). PR 9843 is told to merge main, take the delta review's three rows and freeze.
