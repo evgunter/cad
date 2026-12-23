@@ -2,7 +2,9 @@
 //! certificate (`crates/topo/README.md`, "The embedding question"), so it
 //! signs a narrow arm or a tongue in the band on its sides alone, and the
 //! one reading that refuses such a body is the asks'
-//! (`clearance::part_distance`), by naming the part. Read on [`super`]'s fixtures, at the scalar of the
+//! (`clearance::part_distance`), by naming the part. And **a valid body
+//! that a length would refuse** ([`the_lid`]), beside its neighbour in
+//! the band. Read on [`super`]'s fixtures, at the scalar of the
 //! module that compiles them.
 
 use super::*;
@@ -163,5 +165,174 @@ fn a_rim_lying_a_rounding_off_another_face_is_refused_by_the_asks_by_name() {
                 pose.name
             );
         }
+    }
+}
+
+/// **A lid that leaves its plate at a shallow corner at both ends of
+/// their edge**: `P`, the plate in `z = 0`, and `S`, the lid, share
+/// `P0`–`P1`, one long. At each end `P` turns 176° and `S` 175°, each onto
+/// an edge that ends five units out, so near each end `S` hangs over `P`.
+/// `S` opens from `P` by `phi` about `P0`–`P1` and reaches two across it;
+/// its near corners `SL`, `SR` hang `5·sin 5°·phi = 0.436·phi` over `P`,
+/// and every other part of it off `P0`–`P1` stands farther. `riseL`,
+/// `riseR` and `riseB` climb from `S`'s free edges to the outer walls, so
+/// no wall is low along its length. `S`'s and `P`'s charts start along
+/// `P0`–`P1` in every pose.
+fn the_lid(phi: f64, pose: Pose) -> Built {
+    let (sin, cos) = 5.0_f64.to_radians().sin_cos();
+    let (left, right, near) = (-5.0 * cos, 1.0 + 5.0 * cos, 5.0 * sin);
+    let front = 5.0 * cos * 4.0_f64.to_radians().tan();
+    let up = |x: f64, y: f64| [x, y * phi.cos(), y * phi.sin()];
+    // A mirrored body's cycles are run backward: turned so that they too
+    // start on `P0`–`P1`.
+    let charted = |mut cycle: [&'static str; 6]| {
+        if pose.mirrored {
+            cycle.rotate_left(2);
+        }
+        &*Box::leak(Box::new(cycle))
+    };
+    polyhedron(
+        &[
+            ("P0", [0.0, 0.0, 0.0]),
+            ("P1", [1.0, 0.0, 0.0]),
+            ("L0", [left, front, 0.0]),
+            ("L1", [left, 3.0, 0.0]),
+            ("R0", [right, front, 0.0]),
+            ("R1", [right, 3.0, 0.0]),
+            ("SL", up(left, near)),
+            ("SR", up(right, near)),
+            ("BL", up(left, 2.0)),
+            ("BR", up(right, 2.0)),
+            ("TL", [left, front, 0.5]),
+            ("TR", [right, front, 0.5]),
+            ("UL", [left, 3.0, 1.0]),
+            ("UR", [right, 3.0, 1.0]),
+        ],
+        &[
+            ("S", charted(["P0", "P1", "SR", "BR", "BL", "SL"])),
+            ("P", charted(["P1", "P0", "L0", "L1", "R1", "R0"])),
+            ("left", &["L0", "TL", "SL", "BL", "UL", "L1"]),
+            ("right", &["R0", "R1", "UR", "BR", "SR", "TR"]),
+            ("back", &["L1", "UL", "UR", "R1"]),
+            ("riseB", &["BL", "BR", "UR", "UL"]),
+            ("frontL", &["P0", "TL", "L0"]),
+            ("frontR", &["P1", "R0", "TR"]),
+            ("riseL", &["P0", "SL", "TL"]),
+            ("riseR", &["P1", "TR", "SR"]),
+        ],
+        pose,
+    )
+}
+
+/// **A valid body that a length refuses, and its neighbour in the band
+/// that the asks refuse**: [`the_lid`], in every pose of [`poses`].
+/// - `phi` of five bands: the near corners clear `P` by 2.2 bands, so the
+///   body is valid, and the pair `S`, `P` and the whole body are
+///   `Embedded`. At either end of `P0`–`P1` the two faces part at a sine of
+///   at most `sin 5°·phi`, which times the two that `S` reaches is 0.87 of
+///   a band. With that product held past the band the walk halves the pair
+///   at the ends until its budget is spent, 65,533 splits.
+/// - `phi` of two bands: the near corners stand 0.87 of a band off, and
+///   the pair is refused by that part, by name. Its walk is given a short
+///   budget: nothing it certifies lifts a held refusal.
+///
+/// Red on the first where a length gates a cell's certificate, and on the
+/// second where the asks are not asked.
+#[test]
+fn a_lid_shallow_at_both_ends_of_its_edge_is_embedded_and_in_the_band_is_refused_by_name() {
+    let ask = |bands: f64, pose: Pose, max_cell_pairs: usize| {
+        let built = the_lid(bands * band(), pose);
+        let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the lid");
+        let pair = ["S", "P"].map(|name| built.faces[name]).to_vec();
+        let all = built.body.faces().map(|(k, _)| k).collect();
+        [pair, all].map(|faces| {
+            let budgets = Budgets {
+                max_cell_pairs,
+                ..budgets()
+            };
+            let band = Band::linear(tol()).unwrap();
+            crate::clearance::embedded(&geometric, faces, band, budgets).verdict
+        })
+    };
+    for pose in poses() {
+        let [pair, body] = ask(5.0, pose, 4096);
+        assert!(
+            matches!((&pair, &body), (Embedding::Embedded, Embedding::Embedded)),
+            "the lid five bands open, {}, at {SCALAR}: embedded: {pair:?}, {body:?}",
+            pose.name
+        );
+        let [pair, body] = ask(2.0, pose, 64);
+        assert!(
+            names_a_part(&pair) && !matches!(body, Embedding::Embedded),
+            "the lid two bands open, {}, at {SCALAR}: refused by its near corner: {pair:?}, \
+             {body:?}",
+            pose.name
+        );
+    }
+}
+
+/// **A floor and a wall on one edge whose other rims run along one ray**,
+/// closed as a body about `O` (the origin): `F`, the floor `z = 0` from
+/// `+x` round to 180°, and `G`, the wall `y = 0` from `+x` up and round to
+/// `-x`, on the shared edge `O`–`E`. `F`'s rim `O`–`F2` is three units
+/// long, as `sin 180°` rounds it, so `F2` stands `3.7e-16` off `G`'s
+/// longer rim `O`–`G2`; `X1` to `X3` fan between the two rims beneath, and
+/// the faces about `Pk` close the ring. `F` and `G` are the cell pair of
+/// `injective`'s `a_partner_on_one_edge_crossing_the_other_piece_is_never_parted`
+/// at 180°.
+fn rims_along_one_ray(pose: Pose) -> Built {
+    polyhedron(
+        &[
+            ("O", [0.0, 0.0, 0.0]),
+            ("E", [4.0, 0.0, 0.0]),
+            ("Fy", [0.0, 4.0, 0.0]),
+            ("F2", floor_at(180.0, 3.0)),
+            ("Gz", [0.0, 0.0, 4.0]),
+            ("G2", [-4.0, 0.0, 0.0]),
+            ("Z1", [-2.0, 1.0, -1.7]),
+            ("Z2", [-2.0, -1.9, 0.7]),
+            ("Pk", [-1.0, 3.0, 3.0]),
+        ],
+        &[
+            ("F", &["O", "F2", "Fy", "E"]),
+            ("G", &["O", "E", "Gz", "G2"]),
+            ("X1", &["O", "Z1", "F2"]),
+            ("X2", &["O", "Z2", "Z1"]),
+            ("X3", &["O", "G2", "Z2"]),
+            ("PF1", &["Pk", "Fy", "F2"]),
+            ("PF2", &["Pk", "E", "Fy"]),
+            ("PG1", &["Pk", "Gz", "E"]),
+            ("PG2", &["Pk", "G2", "Gz"]),
+            ("P1", &["Pk", "F2", "Z1"]),
+            ("P2", &["Pk", "Z1", "Z2"]),
+            ("P3", &["Pk", "Z2", "G2"]),
+        ],
+        pose,
+    )
+}
+
+/// **An edge lying a rounding off another face's own edge is refused by
+/// the asks, naming its far vertex**: [`rims_along_one_ray`]'s pair `F`,
+/// `G`, as built and in every pose of [`poses`]. The far vertex's nearest
+/// point of `G` is on `G`'s rim, where the taper's is inside `P`. Red
+/// where the asks are not asked. The walk is given a short budget:
+/// nothing it certifies lifts a held refusal.
+#[test]
+fn an_edge_along_the_other_faces_edge_is_refused_by_the_asks_by_name() {
+    let short = Budgets {
+        max_cell_pairs: 64,
+        ..budgets()
+    };
+    for pose in poses() {
+        let built = rims_along_one_ray(pose);
+        let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the rims");
+        let band = Band::linear(tol()).unwrap();
+        let pair = ["F", "G"].map(|name| built.faces[name]).to_vec();
+        let verdict = crate::clearance::embedded(&geometric, pair, band, short).verdict;
+        assert!(
+            names_a_part(&verdict),
+            "the rims along one ray, {}, at {SCALAR}: refused by its part in the band: {verdict:?}",
+            pose.name
+        );
     }
 }

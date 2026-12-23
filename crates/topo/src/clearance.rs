@@ -15006,7 +15006,7 @@ mod lens_pencil_rows {
     /// the curvature's lower bound sets only the ball that routes an
     /// unparted cell to refuse at once or to split. Red if the curvature
     /// is read so low that the ball swallows a cell a split would part
-    /// (the body refuses), or the lens is levered at a length again.
+    /// (the body refuses).
     #[test]
     fn the_lens_is_read_with_no_length_at_any_angle_and_radius() {
         for (theta, r) in [(0.5_f64, 0.7_f64), (0.7, 1.3)] {

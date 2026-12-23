@@ -30290,11 +30290,14 @@ mod presentation_rows {
     /// the floor's rim 0 is stored `2.4e-16` off the wall `x = 0` at its
     /// far end, so as stored the two faces meet at the vertex alone and
     /// the rim stands a rounding off the other face. The cell pair is
-    /// certified: the rate across the rim is signed ([`departing`]). A part of one face within the band of the other is
-    /// read by the asks (`clearance::part_distance`), whose refusal is held
-    /// whatever the walk certifies, so the whole body holding this contact
-    /// is refused by name:
-    /// `near_run_bodies::no_lever::a_rim_lying_a_rounding_off_another_face_is_refused_by_the_asks_by_name`.
+    /// certified: the rate across the rim is signed ([`departing`]). A
+    /// part of one face within the band of the other is read by the asks
+    /// (`clearance::part_distance`), whose refusal is held whatever the
+    /// walk certifies, so a whole body holding either contact is refused by
+    /// name (`near_run_bodies::no_lever`): the wall's by
+    /// `a_rim_lying_a_rounding_off_another_face_is_refused_by_the_asks_by_name`,
+    /// and two faces on one rim whose other rims stand a rounding apart by
+    /// `an_edge_along_the_other_faces_edge_is_refused_by_the_asks_by_name`.
     /// Red where a length gates the cell's certificate again.
     #[test]
     fn pinched_faces_meeting_a_rounding_apart_are_the_asks() {
@@ -31368,7 +31371,7 @@ mod presentation_rows {
     /// half-plane meets it nowhere but the vertex, and the pair is parted
     /// on the sides alone. That edge's far vertex stands within the band
     /// of the half-plane, which is the asks' reading of a part; its body
-    /// row is `near_run_bodies`' `no_lever::an_edge_from_the_shared_vertex_within_the_band_is_refused_by_the_asks_by_name`.
+    /// row is `near_run_bodies`' `no_lever::an_edge_along_the_other_faces_edge_is_refused_by_the_asks_by_name`.
     #[test]
     fn a_partner_on_one_edge_crossing_the_other_piece_is_never_parted() {
         for end in [180.0001, 200.0, 300.0, 350.0] {
