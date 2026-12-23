@@ -5,8 +5,8 @@
 
 use eframe::egui;
 use pncad::document::{
-    DimensionError, DocumentId, Formula, MateSide, Node, RecipeNodeId, Said, Sentence, Speaker,
-    TracePassage, TraceSense,
+    DimensionError, Formula, MateSide, Node, RecipeNodeId, Said, Sentence, Speaker, TracePassage,
+    TraceSense,
 };
 use pncad::quantity::WrittenLength;
 use pncad::select::SplitHalf;

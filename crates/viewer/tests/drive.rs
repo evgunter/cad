@@ -1620,7 +1620,7 @@ mod one_reader {
         pick_the_face(&mut d);
         let dump = d.dump();
         assert!(
-            dump.contains("; to: none picked"),
+            dump.matches("plane: pick a flat face").count() == 1,
             "the premise: a mate with one side picked: {dump}"
         );
         d
@@ -2116,7 +2116,7 @@ mod one_reader {
         pick_the_face(&mut d);
         click(&mut d, "add a mate");
         assert!(
-            d.dump().contains("none picked"),
+            d.dump().matches("plane: pick a flat face").count() == 2,
             "the premise: {}",
             d.dump()
         );

@@ -489,7 +489,7 @@ mod driven {
         pick(&mut d, at);
         pick(&mut d, at);
         assert!(
-            d.dump().contains("; to: none picked"),
+            d.dump().matches("plane: pick a flat face").count() == 1,
             "the premise: {}",
             d.dump()
         );
@@ -506,7 +506,7 @@ mod driven {
             click(&mut d, "Add");
             click(&mut d, entry);
             let dump = d.dump();
-            assert!(!dump.contains("; to: none picked"), "it went: {dump}");
+            assert!(!dump.contains("plane: pick a flat face"), "it went: {dump}");
             assert!(
                 dump.contains("the changes pending in the placement editor were discarded"),
                 "{entry}: {dump}"
