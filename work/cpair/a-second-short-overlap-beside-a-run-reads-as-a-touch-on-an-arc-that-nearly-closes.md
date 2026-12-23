@@ -32,8 +32,9 @@ turn less 1 rad to a turn and 15 ε.
 ## How bad
 
 **P2, because** the pair is still read as sharing a run
-(`Meetings::shares_a_run`), so no reader takes the two for clear. What goes unsaid is that they overlap in two
-places. No body is known to have such an arc.
+(`Meetings::shares_a_run`), so no reader takes the two for clear. What goes
+unsaid is that they overlap in two places. No body is known to have such an
+arc.
 
 ## Owed
 

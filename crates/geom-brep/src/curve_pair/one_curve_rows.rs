@@ -666,11 +666,13 @@ fn off_an_end(rng: &mut Rng) -> f64 {
 /// about the first's ([`off_an_end`]), so that no two ends stand in the
 /// band's gap of each other. By the overlap's true length: past the
 /// escalation it is a run or a refusal, and no longer than the zero it is no
-/// run. A refusal is owed only between one and about two escalations: of the
-/// overlap, or of an end inside the other span, halfway to which is in the
-/// gap. About two, since a touch's point stands up to the zero off. Red where a witness is taken from a foot past its span (halfway to
-/// one just outside is in the gap of the end), and where a short overlap is
-/// answered by its ends alone.
+/// run. A refusal is owed only between one and 2.3 escalations: of the
+/// overlap, or of an end inside the other span. Up to two, the point halfway
+/// is in the gap of both ends. Past two it was measured, up to 2.26: a touch
+/// names its point up to the zero from the end that it reads at. Red where a
+/// witness is taken from a foot past its span (halfway to one just outside is
+/// in the gap of the end), and where a short overlap is answered by its ends
+/// alone.
 #[test]
 fn two_spans_of_one_curve_are_read_as_they_overlap() {
     let mut rng = fuzz::start("two_spans_of_one_curve_are_read_as_they_overlap");
