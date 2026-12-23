@@ -2,7 +2,8 @@
 id: main-red-two-topo-source-gates-name-props-rs-since-pr-9949
 kind: issue
 title: Main red (slow set): topo's edge-view and surface-door gates name props.rs since PR 9949
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-12-23
 priority: P2
 cost: E
@@ -29,4 +30,10 @@ text and are in the slow set, so a PR's gate does not run them.
 views, or the reader is listed with its reason, and `run_edges` leaves the
 list.
 
-**More sites (BOXES, 2026-12-23, PR 10081's gate, run 51448088853; its diff touches none of them).** The surface-door gate also names `topo/src/lib.rs`, which reads `body.face_surface(face)` since `2abbdb08f7`. The edge-view gate also names `topo/src/mirror.rs:164` and `:195`, `place_stated_images`.
+## Closed (2026-12-23)
+
+`lifted_exits` reads the face through its view, `edges_with_exits` is listed
+in `run_edges`' place (it reports its own miss), and `mirror.rs`'s
+`place_stated_images`, red since for the same reason, reads the edge through
+its view. The curve gate now also sees every use of the field, so a read broken
+across lines no longer passes it.
