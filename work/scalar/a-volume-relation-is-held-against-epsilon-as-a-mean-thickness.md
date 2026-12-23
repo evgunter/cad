@@ -1,7 +1,7 @@
 ---
 id: a-volume-relation-is-held-against-epsilon-as-a-mean-thickness
 kind: issue
-title: A volume against a user's bound is held against ε as a mean thickness, and two ratified clauses disagree on whether it may be
+title: A volume is held against its limit as a mean thickness against ε, and the claim cannot state a tolerance
 status: open
 opened: 2026-12-23
 priority: P1
@@ -14,17 +14,12 @@ band, `A` the measured surface's area. `contains_step` holds
 `(hi − lo)/A` the same way. That quotient is how far the whole boundary
 would have to move on average. It is not the distance of any point.
 
-Two ratified clauses of `docs/DESIGN.md` disagree on whether it may be
-held against ε:
+So a volume at its limit gets no answer, and neither does one that is
+within ten times ε times the area of it.
 
-- `[intrinsic.epsilon]`: "A quantity that is not such a distance (a mean
-  width 2A/P, a mean thickness V/A) decides nothing against ε."
-- `[tolerance.measure]`: "The door refines where the enclosure is widest
-  until the predicate is definite, the enclosure lies wholly in the band,
-  refinement stops paying, or the budget is spent". A volume enclosure can
-  lie in the band only if some length stands for a volume. The same
-  clause says that "the model defines its measures only to ε of boundary
-  displacement".
+**Settled by Ev on PR 10110 (2026-12-23)**: the claim states its own
+volume tolerance (`docs/DESIGN.md` `[tolerance.measure]`), and nothing is
+held against ε as a thickness.
 
 ## Done when
 
