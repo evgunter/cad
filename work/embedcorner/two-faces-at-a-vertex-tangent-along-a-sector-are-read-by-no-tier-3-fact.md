@@ -42,3 +42,11 @@ Found weighing PR 9070's list of where the body's tangency occurs
   relative curvature is definite across it. That follows from item 3;
   it is unbuilt.
 
+
+## Note (EMBEDGATE, 2026-12-23)
+
+A witness that shares edges is common: the lens at the node of two equal
+cylinders (PR 9909, Ev). Its unit,
+`tier-3-keeps-no-tie-at-a-lens-node`, builds one reading over the sector
+that covers this row too. What stays open here is a body that reaches it
+with no shared edge.

@@ -54,7 +54,7 @@ it or the name is not a predicate literal.
   on `(28, 21, 11, 0)` (probe run 47094980035). The re-pin
   with its cause is filed on STRUT, an owner of the extrude, P2 (the move
   is toward building more):
-  `work/strut/the-shallow-arc-grid-certifies-three-extrudes-it-refused-at-the-default-eps`.
+  `the-shallow-arc-grid-certifies-three-extrudes-it-refused-at-the-default-eps` (`docs/doc-ledger/strut-leaves-the-tracker.md`).
 - **`on_surface_circle_frame`** is listed, not held. It is decided through
   `geom_core::RigidMotion::from_axis_and_reference`, which hands its site
   to the unit-vector and residual doors. The census could not see through

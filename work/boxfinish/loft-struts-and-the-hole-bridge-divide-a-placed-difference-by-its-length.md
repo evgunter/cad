@@ -27,7 +27,7 @@ the depth arm. It is not true of:
 - **the vector extrusion**: its wall normal is `place(d) × (v/‖v‖)`,
   normalised, and its strut `v/‖v‖` (`crates/sweep/src/extrude.rs:694`,
   `:831`). That arm has its own row from PR 6972's fix pass, and STRUT's
-  `work/strut/extrude-arc-walls-are-ruled-in-n-not-w.md` beside it.
+  `work/lathe/extrude-arc-walls-are-ruled-in-n-not-w.md` beside it.
 
 **Why it was left.** The struts and the bridge are scaffolds: edges
 restated or killed before the body is at rest. And no frame holds a

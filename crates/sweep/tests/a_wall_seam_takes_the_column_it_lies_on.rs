@@ -456,8 +456,8 @@ fn an_in_band_stated_column_with_nothing_shown_takes_the_general_image() {
             .expect("each child has a half on the flat wall");
         let got = derived(&shifted, on_flat);
         assert!(
-            matches!(got, Ok(Pcurve::General(_))),
-            "{on_flat:?}: nothing shown, the child takes its General image: {got:?}"
+            matches!(got, Ok(Pcurve::Fitted(_))),
+            "{on_flat:?}: nothing shown, the child takes the general lane's fit: {got:?}"
         );
     }
 }

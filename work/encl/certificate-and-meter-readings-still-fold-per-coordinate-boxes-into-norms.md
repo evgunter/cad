@@ -77,8 +77,8 @@ head.
   the integrand hull `‖cross(h_su, h_sv)‖` of hull boxes and the
   Lipschitz pads `norm_hi(d_u/d_v)`.
 - `trimmed.rs` `sup_g`, `rate_u/v`, `col_g`, `lune_g` (the `widen` pads
-  and the extent gate) and its `norm_lo` rate floor
-  (`props_trim_piece_monotone`).
+  and the extent gate). Its `norm_lo` rate floor went with
+  `props_trim_piece_monotone`'s retirement (PR 9765's build).
 - `rotational.rs`'s chart-term pad (a lever's 1-norm) and `spiric.rs`'s
   planar cap area (the norm of a vector-area box).
 

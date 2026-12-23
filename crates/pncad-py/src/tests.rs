@@ -1140,8 +1140,8 @@ fn every_door_keeps_its_word_for_each_standing() {
 ///
 /// Every other pin in this file builds its subject by naming a variant
 /// and filling its fields. That is unavailable here: `Resolved` is
-/// decided absent from the façade (`crates/pncad/tests/all.rs`'s
-/// `NOT_CARRIED`, and its field is an arena key), and the two failure
+/// decided absent from the façade (interior to `editor_core::resolve`,
+/// and its field is an arena key), and the two failure
 /// arms that can be spelled cannot be FILLED — `Vanished` needs a
 /// `Diagnosis`, `Ambiguous` a `TieWitness`, `NodeGone` a
 /// `RecipeEditRef`, all three of them interior. So a `Resolution`
@@ -3124,6 +3124,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         },
         &[],
     );
+    carries(&E::CountOutdated { assertion: sp(1) }, &["node"]);
 }
 
 /// The workspace tags `Doc()` publishes. `randomness_unavailable` is
@@ -3683,13 +3684,10 @@ fn check_registry_tags_are_stable() {
     assert_eq!(
         check_evidence_tag(&CheckEvidence::Connectedness {
             actual: 2,
-            expected: 1
+            expected: 1,
+            answer: pncad::document::PiecesAnswer::None,
         }),
         "connectedness"
-    );
-    assert_eq!(
-        check_evidence_tag(&CheckEvidence::StaleExpectation { expected: 1 }),
-        "stale_expectation"
     );
     assert_eq!(
         check_evidence_tag(&CheckEvidence::AtRest {
@@ -3766,10 +3764,10 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
         &E::Connectedness {
             actual: 2,
             expected: 1,
+            answer: pncad::document::PiecesAnswer::None,
         },
         &["actual", "expected"],
     );
-    carries(&E::StaleExpectation { expected: 1 }, &["expected"]);
 
     // The two arms that hold another door's refusal: its sentence and
     // its own word, which is the half a caller branches on.

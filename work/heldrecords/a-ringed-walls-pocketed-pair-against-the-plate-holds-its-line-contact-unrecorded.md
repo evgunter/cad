@@ -105,7 +105,7 @@ So this row is blocked on the same lane as the parked producer row.
 The lane's measurement above shows the door decides the whole line, but
 minting its edge–face record turns a built op into a typed refusal: no
 census or carry lane confirms an edge lying on a curved face
-(`work/censusread/an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane.md`,
+(`work/reachhold/an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane.md`,
 `design: true`). This is the third instance of CENSUSREAD's parked
 `a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`,
 which sits at P2 for the same reason, so this row parks beside it at the

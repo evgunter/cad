@@ -4,7 +4,7 @@ kind: issue
 title: an out-of-plane sweep has no document spelling: a document's path is planar, so projectbox's helix spring is not sayable
 status: open
 opened: 2026-10-02
-priority: P3
+priority: P1
 cost: H
 refs: [node-sweep-evaluates-along-its-path, python-authors-a-path-and-a-sweep]
 ---
@@ -94,3 +94,6 @@ and sweeps as one leg: the row asserts the two-arc loop has exactly
 twice the leg walls of the 270° arc swept alone. `s_duct` (row 20), a
 planar S, flipped with it (`TestSDuct`). What this row still holds is
 `projectbox`'s helix, and G2 holds `lily` and the twisted duct beside it.
+
+- 2026-12-23 — P1, from P3: the guide's audit marks it as a gap, and it
+  blocks four of the tour's 54 stops from being written as a document.

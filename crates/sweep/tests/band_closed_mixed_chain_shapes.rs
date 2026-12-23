@@ -13,7 +13,7 @@ use core::f64::consts::PI;
 use crate::band_open_mixed_chain::chamfer_row;
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
-use sweep::blend::{BlendError, chamfer_edges, fillet_edges};
+use sweep::blend::{BlendError, BlendRefusal, Filleted, chamfer_edges, fillet_edges};
 use sweep::test_support::{at_rest, extruded};
 use topo::{Body, EdgeKey, FinishedBody as _, LeafBody as _, validate_geometric};
 
@@ -424,33 +424,96 @@ fn arcs(list: &[(P, f64, f64, f64)]) -> Outline {
     )
 }
 
-/// **The shared row's touch reading at `Interval` at the tightest ε**:
-/// at ε = 1e-12 every mixed rim's section refuses at the certified
-/// scalar, its contact class `shared_row_touch` escalating
-/// (`row_contact`'s touch bound, levered at the edge's extent, encloses
-/// about `[0, 4e-12]`, in that row's band), while it builds at every
-/// other ε, and at `f64` everywhere
-/// (`work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`).
-/// The rows pin it both ways: at `Interval` and ε = 1e-12 a mixed rim
-/// refuses with exactly that escalation ([`assert_touch_escalation`]),
-/// and anywhere else it builds.
+/// `Interval` at ε = 1e-12, the row where a mixed chain can still refuse
+/// at the certified scalar ([`Tightest`]).
 pub(crate) fn tightest_interval<T>() -> bool {
     core::any::type_name::<T>().contains("Interval") && tol().eps().to_bits() == 1e-12_f64.to_bits()
 }
 
-/// The refusal [`tightest_interval`] pins: the description pass's
-/// certificate escalating the section's `shared_row_touch`. Every rim
-/// these rows read reaches it, the pentagon, the hexagon and the
-/// rectangle and the slot at 30° included, whose sections' frames are
-/// minted keeping their stored axes rather than squared over their
-/// brackets.
-pub(crate) fn assert_touch_escalation(what: &str, e: &BlendError) {
+/// What a chain's fillet does at `Interval` at ε = 1e-12
+/// ([`tightest_interval`]); at every other row it builds. An ordinary
+/// mixed rim builds there too: its sections' contact class is decided
+/// over the whole edge, a touch at the bounds of the edge's own reach.
+#[derive(Clone, Copy)]
+pub(crate) enum Tightest {
+    Builds,
+    /// The refusal the row pins, asserted on its error.
+    Refuses(fn(&str, &BlendError)),
+}
+
+/// `out` where the row builds; `None` where it stops on the refusal
+/// `tightest` pins at [`tightest_interval`]. A pinned row that builds is
+/// red, and so is any other refusal.
+pub(crate) fn built_or_pinned<T: topo::AtRestPolicy + Decide>(
+    what: &str,
+    out: Result<Filleted<T>, BlendRefusal>,
+    tightest: Tightest,
+) -> Option<Filleted<T>> {
+    match (out, tightest) {
+        (Ok(_), Tightest::Refuses(_)) if tightest_interval::<T>() => {
+            panic!("{what}: built where it is pinned to refuse")
+        }
+        (Err(e), Tightest::Refuses(pin)) if tightest_interval::<T>() => {
+            pin(what, &e.error);
+            None
+        }
+        (Ok(out), _) => Some(out),
+        (Err(e), _) => panic!("{what}: fillets whole, got {:?}", e.error),
+    }
+}
+
+/// The rims whose fillet stops at `Interval` at ε = 1e-12 on a contact
+/// edge's touch, each with its enclosure's upper end
+/// ([`touch_encloses`]): read over the whole edge, the touch encloses
+/// `[0, hi]`, thousands of times its band's width, and neither touches
+/// nor crosses
+/// (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
+const TOUCH_UNREAD_AT_THE_TIGHTEST: &[(&str, f64)] = &[("barrel at Interval", 5.8e-6)];
+
+/// Whether `text`, a refusal's `Debug`, stops on a contact edge's touch
+/// enclosing `[0, hi]`, its upper end within a factor of two of `hi`.
+/// The end is not held closer: its digits move with the machine's own
+/// rounding (the barrel's reads 5.96e-6 on one and 5.69e-6 on another),
+/// and a reader that tightens the touch moves it by orders.
+fn touch_encloses(text: &str, hi: f64) -> bool {
+    let end = text
+        .split_once("Enclosure { lo: 0.0, hi: ")
+        .and_then(|(_, rest)| rest.split_once(','))
+        .and_then(|(end, _)| end.parse::<f64>().ok());
+    text.contains("predicate: Some(\"contact_touch\")")
+        && end.is_some_and(|end| (hi / 2.0..=hi * 2.0).contains(&end))
+}
+
+/// What the row `what` does at the tightest `Interval`: the stop
+/// [`TOUCH_UNREAD_AT_THE_TIGHTEST`] lists it with, or it builds.
+fn at_the_tightest(what: &str) -> Tightest {
+    if TOUCH_UNREAD_AT_THE_TIGHTEST.iter().any(|(w, _)| *w == what) {
+        Tightest::Refuses(|what, e| {
+            let (_, hi) = TOUCH_UNREAD_AT_THE_TIGHTEST
+                .iter()
+                .find(|(w, _)| *w == what)
+                .expect("a listed rim");
+            assert_contact_touch_escalates(what, e, *hi);
+        })
+    } else {
+        Tightest::Builds
+    }
+}
+
+/// A fillet's stop at the tightest ε on a contact edge's touch, its
+/// enclosure's upper end at `hi` ([`touch_encloses`]).
+pub(crate) fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: f64) {
     let text = format!("{e:?}");
+    for piece in [
+        "surgery contact edge",
+        "Escalated { check: Transversality",
+        "Band { zero: 1e-12, escalate: 1e-11 }",
+    ] {
+        assert!(text.contains(piece), "{what}: pinned on {piece}, got {e:?}");
+    }
     assert!(
-        text.contains("surgery contact edge")
-            && text.contains("Escalated { check: Transversality")
-            && text.contains("predicate: Some(\"shared_row_touch\")"),
-        "{what}: at Interval at ε 1e-12 the section's shared row escalates its touch, got {e:?}"
+        touch_encloses(&text, hi),
+        "{what}: pinned on a touch enclosing [0, {hi:e}], got {e:?}"
     );
 }
 
@@ -464,25 +527,16 @@ fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     r: f64,
 ) -> Option<Body<T>> {
     let body = prism::<T>(o, 0.0, h);
-    let out = match fillet_edges(
-        &at_rest(&body, tol()),
-        &every_edge(&body),
-        T::from_f64(r),
-        tol(),
-    ) {
-        Ok(out) => {
-            assert!(
-                !tightest_interval::<T>(),
-                "{what}: built where its touch escalates"
-            );
-            out
-        }
-        Err(e) if tightest_interval::<T>() => {
-            assert_touch_escalation(what, &e.error);
-            return None;
-        }
-        Err(e) => panic!("{what}: fillets whole, got {:?}", e.error),
-    };
+    let out = built_or_pinned(
+        what,
+        fillet_edges(
+            &at_rest(&body, tol()),
+            &every_edge(&body),
+            T::from_f64(r),
+            tol(),
+        ),
+        at_the_tightest(what),
+    )?;
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     let (f0, _, _) = counts(&body);
     let (f1, e1, v1) = counts(&out.body);
@@ -785,25 +839,13 @@ fn a_lattice_drawn_rounded_plate_fillets_whole() {
         r: f64,
     ) {
         let body = lattice_slab::<T>(0.0, 0.0, 0.0, 0.5);
-        let out = match fillet_edges(
+        let out = fillet_edges(
             &at_rest(&body, tol()),
             &every_edge(&body),
             T::from_f64(r),
             tol(),
-        ) {
-            Ok(out) => {
-                assert!(
-                    !tightest_interval::<T>(),
-                    "{what}: built where its touch escalates"
-                );
-                out
-            }
-            Err(e) if tightest_interval::<T>() => {
-                assert_touch_escalation(what, &e.error);
-                return;
-            }
-            Err(e) => panic!("{what}: fillets whole, got {:?}", e.error),
-        };
+        )
+        .unwrap_or_else(|e| panic!("{what}: fillets whole, got {:?}", e.error));
         validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, {e:?}"));
         let truth = 2.0 * rect(1.0, 0.6, [0.3; 4]).pappus(r, true);
         let ((va, wa), (vb, wb)) = (volume(&body), volume(&out.body));
@@ -855,20 +897,8 @@ fn a_lattice_drawn_pockets_mouth_off_the_origin_fillets_whole() {
             (p.x - 1.5).abs() <= 1.0 + 1e-9 && (p.y - 1.0).abs() <= 0.6 + 1e-9
         });
         assert_eq!(mouth.len(), 8, "{what}: the mouth");
-        let out = match fillet_edges(&at_rest(&pocket, tol()), &mouth, T::from_f64(r), tol()) {
-            Ok(out) => {
-                assert!(
-                    !tightest_interval::<T>(),
-                    "{what}: built where its touch escalates"
-                );
-                out
-            }
-            Err(e) if tightest_interval::<T>() => {
-                assert_touch_escalation(what, &e.error);
-                return;
-            }
-            Err(e) => panic!("{what}: fillets whole, got {:?}", e.error),
-        };
+        let out = fillet_edges(&at_rest(&pocket, tol()), &mouth, T::from_f64(r), tol())
+            .unwrap_or_else(|e| panic!("{what}: fillets whole, got {:?}", e.error));
         validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, {e:?}"));
         let truth = rect(1.0, 0.6, [0.3; 4]).pappus(r, false);
         let ((va, wa), (vb, wb)) = (volume(&pocket), volume(&out.body));

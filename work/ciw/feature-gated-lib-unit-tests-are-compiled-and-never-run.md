@@ -94,7 +94,7 @@ all of the swept shape (a `#[cfg(feature = "probe")]` directly above
 `props::wiring_rows::probe_is_wired_to_the_certified_shell_door` and
 `splitting::containment::tests::an_ellipses_centre_records_no_invalid_margin`.
 All seven pass there. The per-op scalpel's half of the same gap is
-`work/ciw/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md`.
+`work/vigil/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md`.
 
 ## Moved to UNREAD (2026-10-26, GUARD's split)
 

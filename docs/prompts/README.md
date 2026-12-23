@@ -5,7 +5,9 @@ binding. It is not background reading and it is not a design document.
 
 **The rule: point, never paste.** A dispatch says "read
 `docs/prompts/<file>.md` in full before you start"; it does not reproduce the
-text.
+text. The same goes for a program's plan and its briefs: they say what is
+particular to the program and point here for the rest, because a copy does not
+change when the rule does.
 
 | file | given to | dispatcher notes |
 |---|---|---|

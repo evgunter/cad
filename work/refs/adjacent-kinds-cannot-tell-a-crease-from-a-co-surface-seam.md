@@ -4,7 +4,7 @@ kind: issue
 title: The selection vocabulary cannot say 'the crease between two spheres': AdjacentKinds(Sphere, Sphere) also names every seam meridian, and only rim_of's CoSurface refusal separates them
 status: open
 opened: 2026-10-02
-refs: [3803, seed-finder-home-reads-only-the-y-station, 3787]
+refs: [3803, 7890, 3787]
 priority: P3
 cost: M
 ---

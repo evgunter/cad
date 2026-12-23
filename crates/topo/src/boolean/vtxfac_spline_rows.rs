@@ -337,16 +337,15 @@ struct ValueReading {
 ///
 /// At each, what a `Dual64` build's mint built on the value channel
 /// ([`ValueReading`]: classes, germs, ring) is the `f64` build's, bit
-/// for bit, and a refusal is the same refusal with the same payload. A
-/// `Dual<Interval>` build is compared with the `Interval` build: on the
-/// crease both refuse it by name, and on the bump both refuse the lever
-/// (`Poisoned`: the sectors' reach is an enclosure wider than a point,
-/// `work/encl/an-interval-pierce-of-a-spline-face-reads-its-arm-over-a-reach-that-is-no-point.md`),
-/// so no `Interval` pierce of a spline face reaches a germ until that
-/// row lands. The dual bodies carry the tangent `1e3·(0.37 − x)·(0.9 +
+/// for bit, and a refusal is the same refusal with the same payload. The
+/// `Interval` build answers as the `f64` one: the sectors' reach is an
+/// enclosure wider than a point there, and the arm is read outward from
+/// it. A `Dual<Interval>` build is compared with the `Interval`
+/// build. The dual bodies carry the tangent `1e3·(0.37 − x)·(0.9 +
 /// x)` on every stored number `x`, so a reading that took a number with
 /// its tangent folded in moves by hundreds. Red where a dual refuses
-/// where its base answers, or builds otherwise.
+/// where its base answers, or builds otherwise, and at `Interval` where
+/// the arm refuses a reach that is no single number.
 #[test]
 fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
     use SideCode::{In, Out};
@@ -393,6 +392,21 @@ fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
             "{what}: Dual64 builds as f64"
         );
         let at_interval = pierce_at::<Interval>(&chart, uv, point, |x| x);
+        match (&at_f64, &at_interval) {
+            (Ok(at_f64), Ok(at_interval)) => {
+                assert_eq!(at_interval.classes, at_f64.classes, "{what} at Interval");
+                assert_eq!(
+                    at_interval.germs.len(),
+                    at_f64.germs.len(),
+                    "{what} at Interval"
+                );
+            }
+            (
+                Err(BooleanError::NormalAtSplineCrease { .. }),
+                Err(BooleanError::NormalAtSplineCrease { .. }),
+            ) => {}
+            _ => panic!("{what}: Interval answers as f64: {at_interval:?}"),
+        }
         let at_dual_interval = pierce_at::<DualInterval>(
             &chart,
             uv,

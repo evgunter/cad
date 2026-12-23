@@ -47,3 +47,42 @@ scaled to the body and what it sits on, now that "minimal sensible
 defaults" is Ev's rule; and whether the pattern reads as one node
 named for what the author made. Plain fixes: the label field names the
 node, the commit selects the pattern, a selected body seeds the pick.
+
+If the form asks a direction, draw it with `marks::given`, before the
+click and while the seat holds it
+(`a-patterns-direction-pick-does-not-show-its-direction`).
+
+## Met by a drive of assemblies (2026-12-23)
+
+Driven at 1280×800 on main `42c927aa7`: a row of six holes in a bar, 20 mm
+apart. Still so, and three things more.
+
+- **The spacing cannot be typed as a spacing.** The row is `slide along x
+  value = scalar(k) * 8 mm`. A click on it and `20`, Enter, as for any other
+  number, is refused: "the edit was refused: k would yield Place 1, which
+  reads none of the binder's indices. Recourse: yield a variable that reads
+  the binder's index, or read Place 1 outside the binder". A
+  person has to write `scalar(k) * 20 mm`.
+- **The count is behind `edit k`**, which puts the keyboard in `count of k`
+  among the variables. Found at the second try.
+- **Nothing seems to happen at Commit** where the source is a cutter drawn
+  into the bar: all its copies are inside the bar
+  (`a-body-inside-another-cannot-be-seen-or-picked`).
+
+Once written, a change of 6 to 8 members and of 20 to 14 mm gives the right
+holes each time.
+
+```text
+# after Extrude of the circle by -8 on the bar's top
+click "Combine"
+click "Pattern tool…"
+settle
+click "Commit pattern"
+settle
+clickat 1060 340                 # the x slide's value
+settle
+type "20"
+key Enter
+settle
+dump
+```

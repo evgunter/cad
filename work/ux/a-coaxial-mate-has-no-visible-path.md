@@ -2,13 +2,13 @@
 id: a-coaxial-mate-has-no-visible-path
 kind: issue
 title: nothing shows how to make a coaxial mate: which kind, and which pick reads which axis (an elbow's curved wall reads the torus's axis, not the tube's)
-status: review
+status: closed
 opened: 2026-12-18
 priority: P1
 cost: M
-design: true
 branch: ux/mate-marks-2
 pr: 9810
+closed: 2026-12-23
 ---
 
 
@@ -34,3 +34,20 @@ point: butted end to end"), better as a small picture than words.
 design: which axis a face of a torus offers (its own centre axis, or
 the tube's axis at the picked point) is a choice, and so is whether the
 editor offers kinds by what was picked.
+
+## Closed
+
+PR 9810. Hovering something under a mate row draws what a click on it would
+give the mate (a line along the axis, a circle on the plane, a dot at the
+point), seen through the solid and before the click; a seated row and the row
+that just landed keep drawing it. With no row yet, the first pick says the
+kind. Each kind's button says in words what its joint does.
+
+The two choices this row left open: a torus face still offers the torus's
+centre axis, which is now seen to stand clear of the tube before anyone picks
+it; and a new row takes the kind the person last chose where that kind reads
+the pick, otherwise the pick's own.
+
+Not built: a picture on the kind buttons in place of the words. The pattern
+tool's direction pick has the same gap, filed as
+`a-patterns-direction-pick-does-not-show-its-direction`.

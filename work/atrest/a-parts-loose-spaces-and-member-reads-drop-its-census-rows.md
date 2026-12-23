@@ -4,7 +4,7 @@ kind: issue
 title: A part's loose spaces never cross the seam, and a member read of an instance drops the part's census rows
 status: open
 opened: 2026-10-19
-priority: P3
+priority: P1
 cost: M
 refs: [5810, 5325]
 ---
@@ -63,3 +63,6 @@ before it. The member-read half stands as written.
 ## Slate triage (2026-10-28, INTENT)
 
 Moved from `work/intent/` by `git mv`, id and body unchanged: residue of INTENT's D10 build that belongs to ATREST's charter (at-rest census work; ATREST's stage 5 C makes the census a check at each `⊔`, the same door). INTENT keeps D10's core (G and its riders, the stage-3 umbrellas, the carry, the refactor rows, the roots rename); Ev asked for INTENT's slate to be cut to its charter and its residue handed on (in chat, 2026-10-28).
+
+- 2026-12-23 — P1, from P3: a design page marks this as *Not yet*, and a
+  host gates `Ok` over a part's space that refuses, and says nothing.

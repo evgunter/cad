@@ -327,7 +327,7 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
     assert_names_its_factors("junction", turn, &shown, [sin_turn, 1.0, 1.0], 1e-9);
     assert!(
         shown.contains("if smooth, declare it: .tangent()")
-            && shown.contains("or line(len) for a straight continuation"),
+            && shown.contains("or, to continue straight, .continue_to(p) or line(len)"),
         "the smooth joint's declarations are offered: {shown}"
     );
     leg.line(1.0, tol)

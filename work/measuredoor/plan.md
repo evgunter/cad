@@ -29,12 +29,10 @@ they work on different functions of it
 
 ## Review posture
 
-FLUX's, inherited: the review tiers of `memories/orchestration-model.md`
-(orchestrator's read, single style or full review, or a dual under
-`docs/DUAL-REVIEW-PROTOCOL.md`, logged in `docs/DUAL-REVIEW-LOG.md`),
-named with its reason at dispatch. Expect a dual on a row that changes
-what the kernel will certify over a family: a wrong closed form is the
-error that reads as an improvement.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. Expect a dual
+on a row that changes what the kernel will certify over a family: a
+wrong closed form is the error that reads as an improvement.
 
 What PROPS and FLUX learned, stated so that briefs carry it:
 

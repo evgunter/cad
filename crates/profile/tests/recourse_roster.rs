@@ -243,7 +243,7 @@ fn the_undecided_endings_follow_the_gates_kind() {
     };
     let junction = "if the angle is real, lengthen the shorter leg (or grow an arc's radius); \
                     if smooth, declare it: .tangent() (.tangent().tangent_arc_to(p) for an \
-                    arc), or line(len) for a straight continuation; otherwise move the geometry";
+                    arc), or, to continue straight, .continue_to(p) or line(len); otherwise move the geometry";
     let cases = [
         (
             "a junction's turn, value",

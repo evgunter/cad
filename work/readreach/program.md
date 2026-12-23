@@ -2,7 +2,7 @@
 id: readreach
 kind: program
 title: READREACH — the read door's reach: values, validity and a selection's arm read past the read door, bracket reads outside the decision door, and what was built for wide reads
-status: ready
+status: active
 opened: 2026-12-20
 group: kernel/boolean/one-home
 prefix: readreach/

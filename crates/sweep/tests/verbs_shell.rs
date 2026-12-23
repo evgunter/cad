@@ -126,11 +126,14 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// - `bool_ring_run_winding` — the planar-boundary check decides it
 ///   through the one winding predicate the boolean's ring-run test also
 ///   reads (`topo::loop_winding`).
-/// - the point-in-solid walk's planar family — check 10 (shell winding)
+/// - the point-in-solid walk's two — check 10 (shell winding)
 ///   probes a vertex of each shell of a multi-shell solid against the
 ///   other shells through `topo::solid_contain::point_in_solid_faces`,
-///   the boolean's containment fallback, and on these planar fixtures that walk
-///   decides only its planar predicates, listed below. It is a
+///   the boolean's containment fallback. On these planar fixtures it logs
+///   two names: `bool_point_in_solid_plane`, whether the point lies on a
+///   face's plane, and `bool_point_in_solid_read`, which side of the
+///   shell a point off every face lies on, the one answer its rays leave
+///   (`topo::ray_walk::walk` records nothing of a ray). It is a
 ///   containment read, never a crossing.
 ///
 /// That the validator shares these names is exactly why a silent prefix
@@ -147,12 +150,7 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 const VALIDATOR_SHARED: &[&str] = &[
     "bool_ring_run_winding",
     "bool_point_in_solid_plane",
-    "bool_point_in_solid_denom",
-    "bool_point_in_solid_clearance",
-    "bool_point_in_solid_beside",
-    "bool_point_in_solid_advance",
-    "bool_point_in_solid_order",
-    "bool_point_in_solid_infinity",
+    "bool_point_in_solid_read",
 ];
 
 #[test]

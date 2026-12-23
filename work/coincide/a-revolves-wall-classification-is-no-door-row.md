@@ -2,10 +2,11 @@
 id: a-revolves-wall-classification-is-no-door-row
 kind: issue
 title: A revolve reads a meridian leg as a cylinder (or a plane, or a sphere) from its ends' values, and no door row records it
-status: open
+status: dispatched
 opened: 2026-10-29
 priority: P1
-cost: M
+cost: H
+branch: coincide/a-proof-answers-for-its-zeros
 ---
 
 Found by INTENT stage 6 PR B's review (probe `r2_probe_split_bore`, adopted as `coincidence_door::a_wall_whose_two_ends_are_two_variables_is_not_one_radius`).
@@ -14,7 +15,11 @@ Found by INTENT stage 6 PR B's review (probe `r2_probe_split_bore`, adopted as `
 
 The consequence: a bore wall reading `bore` at one end and `bore2` (a second variable of equal value) at the other is a cylinder of radius `bore` while the values agree, and a cone once `bore2` moves. The kernel's carrier-pair verdict (`topo::boolean::carrier_pair_decided`) reads that cylinder at `Sym` and proves the bore against a shaft of radius `bore`. It proves it only when the first end reads `bore` (`shaft_and_bearing::split_bore(true)`), and not with the ends swapped. The door's own two-cylinder reading (`coincide/replay.rs` `one_cylinder`) asks every rim of each wall to be its radius, so it does not prove either order. The kernel verdict's proof is still accepted beside it.
 
-**Done when** the revolve's value-decided wall kinds (`LineRadial`, `LineAxial`, `ArcCenter`) are door rows of the revolve node, or the `Sym` carrier carries both ends of the leg so a verdict reading it sees the second variable. Either way, `split_bore(true)`'s bore rows stop proving, and the pin above flips to unproven in both orders.
+**Done when** the door calls a row structural only where every Zero its
+proof rests on is an identity or is a coincidence the lint reads:
+`split_bore`'s bore rows are unproven in both orders and the pin above
+flips; the two bore rows of `a_bushing_stacked_on_its_own_axis_glues_its_walls`
+flip with it; and a wall whose two ends read one variable still proves.
 
 ## Evidence (2026-12-21, `the-door-names-its-residual`)
 
@@ -32,3 +37,46 @@ no cylinder component is left, and these wall rows keep
 for both radii, at both ends of each wall"). Once the classification
 is a door row, or the `Sym` carrier carries both ends, the margin
 would hold all four coordinates and the withholding could be revisited.
+
+## Decided (Ev, PR 9886, 2026-12-23; weighed by three designers)
+
+The rule is `docs/DESIGN.md` `[coincidence.structural]`: a proof may rest
+on a Zero only where that Zero is an identity in the variables or a
+coincidence the lint reads. A wall that meets nothing gets no finding.
+Ev was open to one ("if you think that would be better"); it was left
+out because a revolve whose two ends read one variable is a cylinder the
+document establishes, and one typed by two numbers claims no coincidence
+until something meets it.
+
+
+- **Neither fix this row first asked for works.** A door row for the
+  classification leaves the bore's row proving, since nothing links the
+  two. Carrying both ends in the radius was built by two designers: it
+  turns `split_bore(true)` unproven, but a wall against a copy of itself
+  slid along the axis still proves, because both sides hold the same
+  radius expression and it cancels.
+- **The bushing is a second false proof, pinned as correct.** Its bore
+  (`corpus/axis_projection.rs`) is typed by two literals, two variables.
+  Move one and each bore is a cone, and the copy slid 1 m up the axis is
+  a different cone. (Read off the source; the moved document was not
+  built.)
+- **The means, a lean and not a ruling:** a mark in the symbolic value,
+  naming the Zero, that the form's data carries and derived values
+  inherit. Collect marks from the expression graph and from both cells'
+  carriers, never from the reduced polynomial. A row that decides two
+  faces one carrier takes both carriers' marks; any other row takes those
+  its own margin reaches. The same wall read twice through the same maps
+  is one construction whatever its kind, and owes none.
+- **What retires:** `one_cylinder`'s rim check, and `prove_row`'s
+  withholding of the one-variable edit where a cylinder is left.
+- **The plane has the hole already.** On `revolves_on_one_axis` the door
+  offers one variable for two annuli's heights; that edit makes the row
+  prove while each annulus's other end stays free.
+- **Sites of the class**, by reading: `LineRadial` (cylinder), `LineAxial`
+  (plane), `ArcCenter` (sphere), the horn torus kept on `ArcReach`, and
+  the section circles kept on `pc_rim_alignment` and `pn_axis_normal`
+  (`geom-brep/src/intersect.rs`). A collinear run classed by its first
+  segment (`revolve/runs.rs`) is worth one check. The build sweeps for more.
+- The half turn's caps are a recorded Zero no lint reads
+  (`a-sweeps-result-cell-row-is-not-named-or-proven-by-the-document`), so
+  until that row lands a proof may not lean on it.

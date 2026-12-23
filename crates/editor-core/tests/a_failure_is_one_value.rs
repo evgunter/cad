@@ -7,8 +7,8 @@
 
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
-    LoopProgram, Node, NodeError, NodeResult, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, SlotId, Speaker, apply, evaluate,
+    LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, SlotId, Speaker, apply, evaluate,
 };
 use geom_core::{Notation, Tol};
 
@@ -41,10 +41,8 @@ fn mm(x: f64) -> Formula {
 }
 
 fn failed(ev: &Evaluation<f64>, node: RecipeNodeId) -> &NodeError {
-    match ev.nodes.get(&node) {
-        Some(NodeResult::Failed(e)) => e,
-        other => panic!("expected a failure, got {other:?}"),
-    }
+    crate::fixture::own_failure(ev, node)
+        .unwrap_or_else(|| panic!("expected a failure, got {:?}", ev.stand(node)))
 }
 
 /// An 80 × 50 × 10 mm plate, written in millimetres, one vertical edge
@@ -127,10 +125,7 @@ fn an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit() {
     );
     let (built_doc, built_fillet) = plate(49.9);
     assert!(
-        matches!(
-            eval(&built_doc).nodes.get(&built_fillet),
-            Some(NodeResult::Ok(_))
-        ),
+        eval(&built_doc).usable(built_fillet).is_ok(),
         "the size stated builds as told: a 49.9 mm fillet on the plate"
     );
     assert_eq!(
@@ -276,10 +271,7 @@ fn blended(
         Node::fillet(extrude, mm(size), vec![edge.clone()])
     };
     let (doc, node) = mint(base, node);
-    match eval(&doc).nodes.get(&node) {
-        Some(NodeResult::Failed(error)) => Some((doc.clone(), error.clone())),
-        _ => None,
-    }
+    crate::fixture::own_failure(&eval(&doc), node).map(|error| (doc.clone(), error.clone()))
 }
 
 /// **The size stated is the whole decision's**: on the parallelogram's
@@ -365,10 +357,7 @@ fn review_try(
         Node::fillet(extrude, mm(size), edges.to_vec())
     };
     let (doc, node) = mint(base, node);
-    match eval(&doc).nodes.get(&node) {
-        Some(NodeResult::Failed(error)) => Some((doc.clone(), error.clone())),
-        _ => None,
-    }
+    crate::fixture::own_failure(&eval(&doc), node).map(|error| (doc.clone(), error.clone()))
 }
 
 /// Whether `e` is the clearance decision's: its refusal, or the same
@@ -788,7 +777,7 @@ fn the_size_told_in_inches_types_back_and_builds() {
     {
         let (d, node) = mint(&doc, Node::fillet(ex, inch(6.0), vec![edge.clone()]));
         let ev = eval(&d);
-        let Some(NodeResult::Failed(e)) = ev.nodes.get(&node) else {
+        let Some(e) = crate::fixture::own_failure(&ev, node) else {
             panic!("6 in fails")
         };
         let failure = e.failure(&d, Speaker::of(&d));
@@ -813,7 +802,7 @@ fn the_size_told_in_inches_types_back_and_builds() {
         // (`work/ux/a-blend-refusals-stated-size-reads-at-float-length-in-inches.md`).
         let (d2, node2) = mint(&doc, Node::fillet(ex, inch(size), vec![edge.clone()]));
         assert!(
-            matches!(eval(&d2).nodes.get(&node2), Some(NodeResult::Ok(_))),
+            eval(&d2).usable(node2).is_ok(),
             "the stated {told} builds as told"
         );
         seen += 1;

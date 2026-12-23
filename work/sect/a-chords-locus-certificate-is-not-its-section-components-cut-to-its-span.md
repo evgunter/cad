@@ -73,3 +73,10 @@ A blocker of `a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-b
 remove are about 29 % of ball ∪ rod (−0.55 to −0.6 s at opt-level 2;
 that row's 2026-11-21 section). Its design question is still open; weigh
 it per `docs/prompts/designer.md` before a lane builds it. (SECT orchestrator)
+
+## 2026-12-23: re-measured, the premise holds
+
+Still 12 rung-3 derivations at the join per ball ∪ rod, on 8 distinct
+inputs. They are 0.86 s: 4 % of main, and 14 % once PRs 9957 and 9707 are
+in (29 % on 11-21). Numbers and method: the 2026-12-23 section of
+`a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`.

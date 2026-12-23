@@ -104,7 +104,7 @@ edits inside a test. They are:
 
 The review of that PR also read which rows the second run reached: each
 of the six once, at the default ε, in the slow-set step, and nowhere
-else (`work/ciw/an-extra-eps-step-that-selects-no-test-reads-green.md`).
+else (`work/vigil/an-extra-eps-step-that-selects-no-test-reads-green.md`).
 
 ## The workaround in the tree, and when it goes (GREEN `green/goldens`, PR 6956, 2026-11-14)
 
