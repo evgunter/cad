@@ -2,12 +2,13 @@
 id: the-gap-between-two-rays-is-dropped-where-their-points-read-equal-so-a-box-decides-a-corner-twice
 kind: issue
 title: extent::Origin::gap_to drops the gap where two rays' points read equal, so f64 decides a side once where a box decides it off its gap twice
-status: review
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: M
 branch: boxfinish/a-corners-gap-asks-alike
 pr: 9853
+closed: 2026-12-23
 ---
 
 Found by the chart-region-tilt unit's sweep (PR 9751). Read from the code,
@@ -52,3 +53,12 @@ to be measured first.
 - Seven more (1, 19, 25, 41, 43, 62, 161) are undecided there on
   `curve_carrier_gap` and decide on a narrower leaf. 19, 25, 41, 43 and 62
   then certify; 1 and 161 still part.
+
+## Closed
+
+PR 9853. A corner logs alike at `f64`, `Interval` and `Sym<Interval>` where
+its two points differ only in how they were computed, and the reported case
+(`kitchen_sink`, mint ordinal 21) certifies in one leaf on a scratch merge
+with the deletion's branch. The wide boxes at 1e-5 and 1e-4 and the tour's
+pins read the same with and without it. What it leaves:
+`a-third-side-at-a-corners-own-point-is-read-across-that-points-distance-from-itself` (P3).

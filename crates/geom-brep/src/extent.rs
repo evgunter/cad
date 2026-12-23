@@ -1324,9 +1324,9 @@ impl<T: Real> SideLength<T> {
     /// at**, not out of where this side's own ray leaves: the census's
     /// line through a contact point, levered at its corner's first
     /// bound. Both sides of a pair stated so leave one point and carry no
-    /// gap: a caller says it of two sides that do by construction, one
-    /// corner's two bounds or one edge's sheets, never of two points that
-    /// only read equal. Its gap to a side placed off that point is then the
+    /// gap: a caller says it of two sides that leave one stored point, by
+    /// its key (one vertex, two vertices on one point key, one foot), never
+    /// of two points that only read equal. Its gap to a side placed off that point is then the
     /// distance between the two rays' origins ([`Self::decide_levered`]),
     /// so the move is counted, never dropped; the bounds stay this side's
     /// (a placed reach's are widened by its move, which over-states the

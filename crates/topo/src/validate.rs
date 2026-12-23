@@ -10847,9 +10847,12 @@ impl<T: Real> WedgeSide<T> {
         }
     }
 
-    /// **This side read against the other bound of its own corner**: the
-    /// two leave one vertex, or one foot of the edge they run along, so no
-    /// gap stands between them ([`SideLength::unplaced`]).
+    /// **This side read against the wedge's other bound**: the two leave
+    /// one stored point, so no gap stands between them
+    /// ([`SideLength::unplaced`]). That point is one point key, or one foot
+    /// of the edge both run along; the two bounds need not be one corner's
+    /// or one vertex's (`splitting::section_cones` reads a wedge between two
+    /// corners at two vertices on one key).
     fn of_one_corner(self) -> Self {
         Self {
             length: match self.length {
