@@ -12,9 +12,9 @@
 use std::collections::BTreeSet;
 
 use pncad::document::{
-    Bodies, CancelToken, Doc, DocEdit, EditError, Evaluation, Moved, Node, Operand,
-    ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording, Speaker, VarDef, VarId,
-    product_recorded,
+    Bodies, BodyRead, CancelToken, Doc, DocEdit, EditError, Evaluation, Moved, Node, Operand,
+    OperandSlot, ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId,
+    SlotValue, Speaker, VarDef, VarId, product_recorded,
 };
 use pncad::prelude::{RoleSeg, StableName};
 
@@ -22,7 +22,7 @@ use super::{
     Current, DocSession, OpOutcome, PlaceTarget, Refusal, SessionOp, Takeover, retarget, select,
 };
 use crate::generation::Settled;
-use crate::group::{self, Group, InWorld, Replaced, Rewrite};
+use crate::group::{self, Group, InWorld, Replaced, Rewrite, Several};
 use crate::recourse::Answers;
 use crate::world::{self, RunStanding};
 
@@ -31,7 +31,8 @@ use crate::world::{self, RunStanding};
 pub struct ProductAct {
     /// The control's label, naming every body the act brings.
     pub label: String,
-    /// Whether it adds to a group that has its `⊔` already.
+    /// Whether it brings more to a body the product has: to a group that
+    /// has its `⊔`, or to the copy of a body others are mated to since.
     pub joins: bool,
     /// Why the act does not land, in the words of its own refusal.
     pub held: Option<String>,
@@ -104,24 +105,32 @@ impl Door {
             })
         };
         if doc.space_of(body) == Some(VarId::WORLD) {
-            return if in_product(body) {
-                already(node)
-            } else {
-                Ok(Self::Add(body))
-            };
-        }
-        if let Some(group) = Group::of(doc, standing, read, product) {
-            if let Some(failed) = group
-                .members()
-                .filter_map(|member| doc.operation_of(member))
-                .find(|&member| standing.lacks(member))
-            {
-                return Err(Refusal::NoValue {
-                    node: doc.spoken(failed),
-                });
+            if !in_product(body) {
+                return Ok(Self::Add(body));
             }
+            // A copy of a body others are mated to since: they join it.
+            let placement = group::drawn_as(doc, body).and_then(|drawn| doc.operation_of(drawn));
+            let source = placement
+                .and_then(|placement| doc.copied_read(placement))
+                .map(|read| doc.through_sources(read).read);
+            if let Some(source) = source
+                && let Some(group) =
+                    Group::of(doc, standing, source, product, placement).map_err(which)?
+                && placement.is_some_and(|at| group.in_world == InWorld::OfOneMember(at))
+            {
+                has_values(doc, standing, &group)?;
+                return Ok(Self::Group(Box::new(group)));
+            }
+            return already(node);
+        }
+        let group = Group::of(doc, standing, read, product, None).map_err(which)?;
+        if let Some(group) = group {
+            has_values(doc, standing, &group)?;
             return match &group.in_world {
                 InWorld::Apart(copies) => Err(Refusal::GroupApart {
+                    copies: copies.iter().map(|&copy| doc.spoken(copy)).collect(),
+                }),
+                InWorld::OfOneMemberTwice(copies) => Err(Refusal::WhichCopy {
                     copies: copies.iter().map(|&copy| doc.spoken(copy)).collect(),
                 }),
                 InWorld::OfAnEarlierBody { copy, now } => Err(Refusal::CopiesAnEarlierBody {
@@ -193,7 +202,9 @@ impl Door {
             (true, false) => format!("Replace {swapped} in the product"),
             (false, false) => format!("Add {added} to the product, replacing {swapped}"),
             (true, true) => format!("Add {} to the product", group.said(doc)),
-            (false, true) => format!("Add {added} to the product"),
+            (false, true) => {
+                format!("Add {added} to the product{}", group.in_place_of(doc))
+            }
         }
     }
 }
@@ -519,23 +530,14 @@ impl DocSession {
             InWorld::Nowhere => {
                 return super::placed_in_world(run, Operand::Node(list)).map_err(refused);
             }
-            InWorld::OfOneMember(places) => places
-                .iter()
-                .find(|&&place| {
-                    run.doc()
-                        .output(place, 0)
-                        .is_some_and(|copy| product.contains(&copy))
-                })
-                .or(places.first()),
-            InWorld::Apart(_) | InWorld::OfAnEarlierBody { .. } => {
+            InWorld::OfOneMember(place) => *place,
+            InWorld::Apart(_) | InWorld::OfOneMemberTwice(_) | InWorld::OfAnEarlierBody { .. } => {
                 unreachable!("the door refuses a group no one placement answers for")
             }
         };
-        let Some((copy, source)) = place.and_then(|&place| {
-            let steps = run.doc().source_steps(run.doc().copied_read(place)?);
-            Some((run.doc().output(place, 0)?, steps.last()?.0))
-        }) else {
-            unreachable!("a placement copies its body through a source")
+        let source = own_source(run, place)?;
+        let Some(copy) = run.doc().output(place, 0) else {
+            unreachable!("a placement defines its copy")
         };
         Takeover::source(run.doc(), source).stranded_pick(run.doc())?;
         let mut taken = run
@@ -571,7 +573,8 @@ impl DocSession {
                 _ => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
             };
             let joins = matches!(&door, Ok(Door::Group(group))
-                    if group.list.is_some() && !group.is_written());
+                if (group.list.is_some() && !group.is_written())
+                    || doc.space_of(read) == Some(VarId::WORLD));
             let held = door
                 .and_then(|_| self.recordable(&SessionOp::AddToProduct { node, body }))
                 .err()
@@ -770,6 +773,7 @@ impl Current<'_> {
         let doc = self.doc();
         let strays = world::strays(doc);
         let mut brought: Vec<VarId> = Vec::new();
+        let mut places = String::new();
         let mut moves = true;
         for &stray in &strays {
             let door = Door::of(doc, self.run_standing(), &world::product_reads(doc), stray)
@@ -779,6 +783,9 @@ impl Current<'_> {
                 Door::Group(group) => group.members().collect(),
                 Door::Add(_) | Door::IntoWorld { .. } | Door::Place(_) => vec![stray],
             };
+            if let Door::Group(group) = &door {
+                places += &group.in_place_of(doc);
+            }
             for body in bodies {
                 if !brought.contains(&body) {
                     brought.push(body);
@@ -787,10 +794,66 @@ impl Current<'_> {
         }
         let verb = if moves { "Move" } else { "Bring" };
         Ok(format!(
-            "{verb} {} into the world",
+            "{verb} {} into the world{places}",
             group::named(doc, &brought)
         ))
     }
+}
+
+/// The click the door asks for, where a body has become several.
+fn which(several: Several) -> Refusal {
+    Refusal::WhichBody {
+        was: several.was,
+        now: several.now,
+    }
+}
+
+/// Every body of `group` has a value, or the first that has none refuses.
+fn has_values(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    group: &Group,
+) -> Result<(), Refusal> {
+    let failed = group
+        .members()
+        .filter_map(|member| doc.operation_of(member))
+        .find(|&member| standing.lacks(member));
+    match failed {
+        Some(failed) => Err(Refusal::NoValue {
+            node: doc.spoken(failed),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// **The source `placement` alone reads**: the one it has, or, where
+/// another placement reads that too, one of its own of the same body, so
+/// that re-pointing it moves nothing else.
+fn own_source(
+    run: &mut Recording<'_, ProfileProgram>,
+    placement: RecipeNodeId,
+) -> Result<VarId, Refusal> {
+    let source = |doc: &Doc<ProfileProgram>| {
+        doc.copied_read(placement)
+            .and_then(|read| Some(doc.source_steps(read).last()?.0))
+            .unwrap_or_else(|| unreachable!("a placement copies its body through a source"))
+    };
+    let doc = run.doc();
+    let shared = source(doc);
+    if doc.plain_copies_of(shared) == [placement] {
+        return Ok(shared);
+    }
+    let body = BodyRead::plain(Operand::Var(doc.through_sources(shared).read));
+    apply(
+        run,
+        DocEdit::SetParam {
+            node: placement,
+            slot: SlotId::Operand(OperandSlot::Source),
+            value: SlotValue::Read(Operand::Source(Box::new(body))),
+            fresh: Vec::new(),
+        },
+    )?;
+    Ok(source(run.doc()))
 }
 
 /// The body `node` draws, `body` naming which of several.

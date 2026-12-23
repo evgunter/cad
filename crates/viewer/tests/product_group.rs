@@ -502,8 +502,10 @@ fn rested(session: &mut DocSession, plate: RecipeNodeId, bolt: RecipeNodeId) -> 
 /// on its top.
 fn rest_in(session: &mut DocSession, plate: RecipeNodeId, bolt: RecipeNodeId, copy: RecipeNodeId) {
     let home = session.committed_doc().node_space(plate).expect("a body");
-    common::into_space(session, copy, home);
-    session.pump();
+    if session.committed_doc().node_space(copy) != Some(home) {
+        common::into_space(session, copy, home);
+        session.pump();
+    }
     common::commit_mate(
         session,
         SessionOp::AddMate {
@@ -719,8 +721,11 @@ fn a_patterned_member_joins_whole() {
     );
 }
 
-/// **A family a feature took one member of joins without it**: the
-/// member split, its two halves join, and the other two by their index.
+/// **A family a feature took one member of joins as what is drawn of
+/// it, a click at a time**: the member split, the mate no longer says
+/// which body it is on, so the door asked on the plate names them all
+/// and offers no press; asked on the family, then on each half, it
+/// brings that one, the two members left by their index.
 ///
 /// Red if the member is listed twice, whole and as its halves, or the
 /// members left are dropped.
@@ -757,7 +762,17 @@ fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
     assert!(!session.run_standing().lacks(split), "the member is cut");
-    add(&mut session, plate);
+    let held = session
+        .product_act(plate, None)
+        .answer
+        .and_then(|act| act.held)
+        .expect("no press says which body");
+    for now in [family, split] {
+        assert!(held.contains(&said(&session, now)), "{held}");
+    }
+    for (node, body) in [(family, None), (split, Some(0)), (split, Some(1))] {
+        did(&mut session, SessionOp::AddToProduct { node, body });
+    }
     let (_, _, mut listed) = group_of(&session);
     listed.sort();
     let mut want = vec![plate, family, family, split, split];
@@ -971,6 +986,164 @@ fn pressed_again(session: &mut DocSession, node: RecipeNodeId) -> (String, Vec<R
     one_undo(session, &before);
     did(session, SessionOp::Undo);
     (act.label, listed)
+}
+
+/// Another copy of `body`, its source the one its other placements read,
+/// added to the product.
+fn another_in_product(session: &mut DocSession, body: RecipeNodeId) -> RecipeNodeId {
+    let place = placed(session, body);
+    add(session, place);
+    place
+}
+
+/// What `place` copies.
+fn copies(session: &DocSession, place: RecipeNodeId) -> RecipeNodeId {
+    let doc = session.committed_doc();
+    let read = doc.copied_read(place).expect("a copy");
+    doc.operation_of(doc.through_sources(read).read)
+        .expect("a body")
+}
+
+/// **A press moves the one placement its label names.** The plate stands
+/// twice in the product, both copies reading one source, and a bolt is
+/// mated to it: asked on the bolt the door names both copies and offers
+/// no press; asked on one copy it turns that one into the group, and the
+/// other stays a plate.
+///
+/// Red if the other placement follows, or the door picks a copy itself.
+#[test]
+fn the_group_stands_in_place_of_the_copy_clicked_alone() {
+    let (mut session, plate, bolt) = plate_and_bolt("group-two-copies");
+    let places = ["left plate", "right plate"].map(|label| {
+        let place = another_in_product(&mut session, plate);
+        did(
+            &mut session,
+            SessionOp::SetLabel {
+                node: place,
+                label: Some(pncad::document::Label::new(label).expect("a label")),
+            },
+        );
+        place
+    });
+    let sources = places.map(|at| session.committed_doc().copied_read(at));
+    assert_eq!(sources[0], sources[1], "premise: one source");
+    let bolt = rested(&mut session, plate, bolt);
+
+    let asked = session.product_act(bolt, None).answer.expect("a body");
+    let held = asked.held.expect("no press says which copy");
+    for place in places {
+        assert!(held.contains(&said(&session, place)), "{held}");
+    }
+
+    for (clicked, other) in [(places[0], places[1]), (places[1], places[0])] {
+        let act = session.product_act(clicked, None).answer.expect("a body");
+        assert_eq!(act.held, None);
+        assert!(act.joins);
+        assert!(
+            act.label.contains(&said(&session, clicked)),
+            "names the placement: {}",
+            act.label
+        );
+        assert!(!act.label.contains(&said(&session, other)), "{}", act.label);
+        let before = session.committed_doc().clone();
+        add(&mut session, clicked);
+        assert!(session.product_fault().is_none());
+        assert_eq!(copies(&session, other), plate, "the other copy is a plate");
+        let list = copies(&session, clicked);
+        assert!(
+            matches!(
+                session.committed_doc().node(list),
+                Some(pncad::document::Node::Assemble { .. })
+            ),
+            "the one clicked is the group"
+        );
+        untouched(&before, session.committed_doc(), &[clicked]);
+        one_undo(&mut session, &before);
+        did(&mut session, SessionOp::Undo);
+    }
+}
+
+/// **A second copy of the plate, mated onto the plate**, joins it: the
+/// copy goes on reading the plate, and the world's copy the group.
+///
+/// Red if the copy's own source is re-pointed onto the `⊔` it is in, a
+/// cycle.
+#[test]
+fn a_second_copy_of_a_body_mated_onto_it_joins_it() {
+    let (mut session, plate, _) = plate_and_bolt("group-second-copy");
+    let place = another_in_product(&mut session, plate);
+    let second = placed(&mut session, plate);
+    let doc = session.committed_doc();
+    assert_eq!(
+        doc.copied_read(place),
+        doc.copied_read(second),
+        "premise: one source"
+    );
+    rest_in(&mut session, plate, plate, second);
+    let act = session.product_act(second, None).answer.expect("a body");
+    assert_eq!(act.held, None);
+    add(&mut session, second);
+    assert_eq!(group_of(&session).2, [plate, second]);
+    assert_eq!(group_of(&session).0, place);
+    assert_eq!(copies(&session, second), plate);
+    assert!(session.product_fault().is_none());
+}
+
+/// **A mate reaches one drawn body.** Two fillets of one plate are two
+/// versions of it, and nothing mates them to each other: asked on the
+/// bolt rested on the plate, the door names both and offers no press;
+/// asked on one fillet it brings that fillet and the bolt.
+///
+/// Red if the two fillets are offered as mated bodies.
+#[test]
+fn two_versions_of_a_mated_body_are_not_added_together() {
+    let (mut session, plate, bolt) = plate_and_bolt("group-versions");
+    let alone = filleted(&mut session, plate);
+    let edge = pncad::select::all_edges(session.evaluation().expect("landed"), plate)
+        .into_iter()
+        .nth(1)
+        .expect("an edge");
+    let other = common::session_insert(
+        &mut session,
+        SessionOp::AddFillet {
+            target: plate,
+            radius: common::len(0.001),
+            selection: vec![edge],
+        },
+    );
+    session.pump();
+    let act = session.product_act(alone, None).answer.expect("a body");
+    assert_eq!(act.held, None);
+    assert_eq!(
+        act.label,
+        viewer::recourse::ADD_TO_THE_PRODUCT,
+        "nothing is mated to it"
+    );
+    let bolt = rested(&mut session, plate, bolt);
+    let held = session
+        .product_act(bolt, None)
+        .answer
+        .and_then(|act| act.held)
+        .expect("no press says which version");
+    for version in [alone, other] {
+        assert!(held.contains(&said(&session, version)), "{held}");
+    }
+    let before = session.committed_doc().clone();
+    for version in [alone, other] {
+        let act = session.product_act(version, None).answer.expect("a body");
+        assert_eq!(act.held, None);
+        add(&mut session, version);
+        let mut listed = group_of(&session).2;
+        listed.sort();
+        let mut want = vec![bolt, version];
+        want.sort();
+        assert_eq!(listed, want);
+        // The group's own list says which from then on.
+        let again = session.product_act(bolt, None).answer.expect("a body");
+        assert!(!again.joins, "{again:?}");
+        one_undo(&mut session, &before);
+        did(&mut session, SessionOp::Undo);
+    }
 }
 
 /// **A member split after the press is its two halves**, in the `⊔` the

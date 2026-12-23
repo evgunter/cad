@@ -787,6 +787,22 @@ pub enum Refusal {
         copies: Vec<SpokenNode>,
     },
     /// **Add to the product** was asked of bodies mated together, one of
+    /// which the world holds twice, and the click was on neither copy
+    /// ([`crate::group::InWorld::OfOneMemberTwice`]).
+    WhichCopy {
+        /// The world's placements of that one.
+        copies: Vec<SpokenNode>,
+    },
+    /// **Add to the product** was asked of bodies mated to one that has
+    /// become several, and the click was on none of them
+    /// ([`crate::group::Several`]).
+    WhichBody {
+        /// The body mated to.
+        was: VarId,
+        /// What it has become.
+        now: Vec<VarId>,
+    },
+    /// **Add to the product** was asked of bodies mated together, one of
     /// which the world holds as it was before a feature
     /// ([`crate::group::InWorld::OfAnEarlierBody`]).
     CopiesAnEarlierBody {
@@ -879,6 +895,10 @@ impl Refusal {
             Self::GroupApart { copies } => Self::GroupApart {
                 copies: copies.into_iter().map(again).collect(),
             },
+            Self::WhichCopy { copies } => Self::WhichCopy {
+                copies: copies.into_iter().map(again).collect(),
+            },
+            Self::WhichBody { was, now } => Self::WhichBody { was, now },
             Self::CopiesAnEarlierBody { copy, now } => Self::CopiesAnEarlierBody {
                 copy: again(copy),
                 now: again(now),
@@ -986,6 +1006,8 @@ impl Refusal {
             | Self::NotInTheProduct { .. }
             | Self::PieceRead { .. }
             | Self::GroupApart { .. }
+            | Self::WhichCopy { .. }
+            | Self::WhichBody { .. }
             | Self::CopiesAnEarlierBody { .. }
             | Self::NoValue { .. }
             | Self::ClaimHeld { .. } => None,
@@ -1047,6 +1069,8 @@ impl Refusal {
             | Self::NotInTheProduct { .. }
             | Self::PieceRead { .. }
             | Self::GroupApart { .. }
+            | Self::WhichCopy { .. }
+            | Self::WhichBody { .. }
             | Self::CopiesAnEarlierBody { .. }
             | Self::NoValue { .. }
             | Self::ClaimHeld { .. }
@@ -1360,6 +1384,14 @@ impl Refusal {
     ) {
         let node = |node: &SpokenNode| by.mention(node);
         let var = |var: &SpokenVar| by.var(var);
+        let each = |nodes: &[SpokenNode]| {
+            Sentence::joined(
+                nodes
+                    .iter()
+                    .map(|at| pncad::document::sentence!(by.mention(at))),
+                " and ",
+            )
+        };
         let space = |space: &SpokenSpace| Said(space, by).sentence();
         let _ = match self {
             Self::DrivenByExpression {
@@ -1684,20 +1716,26 @@ impl Refusal {
                 " in the product's copy of it: re-pick or delete what reads that first, then \
                  try again"
             ),
-            Self::GroupApart { copies } => {
-                let each = Sentence::joined(
-                    copies
-                        .iter()
-                        .map(|copy| pncad::document::sentence!(node(copy))),
-                    " and ",
-                );
-                say!(
-                    out,
-                    "these bodies are mated together, and the world holds ",
-                    each,
-                    " apart: delete all but one of those placements, then add them again"
-                )
-            }
+            Self::GroupApart { copies } => say!(
+                out,
+                "these bodies are mated together, and the world holds ",
+                each(copies),
+                " apart: delete all but one of those placements, then add them again"
+            ),
+            Self::WhichCopy { copies } => say!(
+                out,
+                "these bodies are mated together, and the world holds one of them more than \
+                 once, as ",
+                each(copies),
+                ": click the one they are to join, once it is in the product"
+            ),
+            Self::WhichBody { was, now } => say!(
+                out,
+                by.read(*was),
+                " is now ",
+                Sentence::joined(now.iter().map(|&now| by.read(now)), " and ",),
+                ": click the one the bodies mated to it go with"
+            ),
             Self::CopiesAnEarlierBody { copy, now } => say!(
                 out,
                 node(copy),

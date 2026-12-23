@@ -3385,8 +3385,7 @@ and writes their `⊔` in that space and one placement of it into the
 world by the identity bundle, as one action. No mate, value or target of
 a member is touched. The members are proposed from the mates once; from
 then on the `⊔`'s own list is the group, and a body mated on later joins
-it by another press, never by itself. Where a member already has a copy
-in the world, that placement is re-pointed onto the `⊔`. A pick on a
+it by another press, never by itself. A pick on a
 piece of a placed `⊔` reaches that member's own placement, and a member
 is taken out on the `⊔`'s list: from the picture by a click on its
 piece, the control naming every body the press takes, while the group's
@@ -3403,6 +3402,16 @@ press again; taking out the last takes the group's copy out of the
 product and leaves its placement. Where no one press brings the group
 together the control is greyed and says the steps: two members the world
 holds apart, or a copy there of a member as it was before a feature.
+
+A press changes only the placement its label names, and takes only the
+body clicked and what is mated to it. Where a member already has a copy
+in the world, that placement is re-pointed onto the `⊔`, through a source
+of its own, so no other placement of the member follows. Where the click
+does not say which of several is meant there is no button, and the words
+name them and say which to click: a member the world holds twice, where
+the click is on neither copy, or a body mated to that has since become
+several, where it is on none of them (a mate reaches one drawn body, and
+the `⊔`'s own list says which once it holds one).
 
 **A button that answers a fault clears it.** It asks its own act's check
 first, as the re-point offer does, and is drawn only where one press

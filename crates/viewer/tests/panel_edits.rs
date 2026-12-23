@@ -775,6 +775,8 @@ test_utils::f6_variants! {
         NotInTheProduct,
         PieceRead,
         GroupApart,
+        WhichCopy,
+        WhichBody,
         CopiesAnEarlierBody,
         NoValue,
         ClaimHeld,

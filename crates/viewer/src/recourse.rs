@@ -891,6 +891,8 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::NotInTheProduct { .. }
         | Refusal::PieceRead { .. }
         | Refusal::GroupApart { .. }
+        | Refusal::WhichCopy { .. }
+        | Refusal::WhichBody { .. }
         | Refusal::CopiesAnEarlierBody { .. }
         | Refusal::NoValue { .. }
         | Refusal::ClaimHeld { .. } => Offers::default(),

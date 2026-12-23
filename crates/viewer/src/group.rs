@@ -7,7 +7,8 @@
 //! **Membership is read off the mates**: every placement in the space
 //! whose mates read a body there stands with that body, and what stands
 //! with either stands with both. Each is read as the drawn body it has
-//! become ([`Doc`] order: the fillet of the elbow, not the elbow). A
+//! become ([`Doc`] order: the fillet of the elbow, not the elbow), one
+//! body for each mate: where a body became several, the one clicked. A
 //! `⊔` in the space that lists one of them is the group's own, and what
 //! it lists is in the group whatever the mates say.
 //!
@@ -74,8 +75,10 @@ pub enum InWorld {
     Nowhere,
     /// These copies of its `⊔`, in document order.
     Copies(Vec<VarId>),
-    /// Placements of one member alone, which are to copy the `⊔`.
-    OfOneMember(Vec<RecipeNodeId>),
+    /// A placement of one member alone, which is to copy the `⊔`.
+    OfOneMember(RecipeNodeId),
+    /// Several placements of one member alone, none of them clicked.
+    OfOneMemberTwice(Vec<RecipeNodeId>),
     /// Copies that each hold a part of it, which no one placement
     /// answers for.
     Apart(Vec<RecipeNodeId>),
@@ -96,6 +99,16 @@ pub struct Replaced {
     pub was: VarId,
     /// What that body has become, in place of the entry: itself among
     /// them where a feature took only members of it.
+    pub now: Vec<VarId>,
+}
+
+/// **A body that has become several**, none of which was clicked: which
+/// one is meant is for the click to say.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Several {
+    /// The body a mate or a list reads.
+    pub was: VarId,
+    /// The drawn bodies made from it.
     pub now: Vec<VarId>,
 }
 
@@ -133,18 +146,32 @@ impl Group {
     /// product slot reads: `None` for a body in the world, which enters
     /// nothing, and for one nothing is mated to and no placed `⊔` lists.
     /// A piece of a copy the product reads is a member as that piece.
+    /// `at` is the placement clicked, where the click was on a copy.
+    ///
+    /// # Errors
+    ///
+    /// [`Several`] where a mate or the list reads a body that has become
+    /// several, and the click is on none of them.
     pub fn of(
         doc: &Doc<ProfileProgram>,
         standing: &RunStanding,
         read: VarId,
         product: &[VarId],
-    ) -> Option<Self> {
-        let body = drawn_as(doc, read)?;
-        let space = doc.space_of(body).filter(|&space| space != VarId::WORLD)?;
-        let mated = mated_with(doc, standing, space, body);
-        let lists: Vec<RecipeNodeId> = lists_in(doc, space)
+        at: Option<RecipeNodeId>,
+    ) -> Result<Option<Self>, Several> {
+        let Some(body) = drawn_as(doc, read) else {
+            return Ok(None);
+        };
+        let Some(space) = doc.space_of(body).filter(|&space| space != VarId::WORLD) else {
+            return Ok(None);
+        };
+        let every: Vec<RecipeNodeId> = lists_in(doc, space)
             .into_iter()
             .map(|(list, _)| list)
+            .collect();
+        let mated = mated_with(doc, standing, space, body, &every)?;
+        let lists: Vec<RecipeNodeId> = every
+            .into_iter()
             .filter(|&list| {
                 bodies_listed(doc, list)
                     .into_iter()
@@ -163,7 +190,7 @@ impl Group {
         .map(|list| (list, copies_in_world(doc, list)))
         .collect();
         if mated.len() < 2 && placed.is_empty() {
-            return None;
+            return Ok(None);
         }
         let list = placed
             .first()
@@ -171,7 +198,7 @@ impl Group {
             .or_else(|| outermost(doc, lists).first().copied());
         let mut now = AsNow::default();
         if let Some(list) = list {
-            now.read(doc, standing, list);
+            now.read(doc, standing, list, body)?;
         }
         let joining: Vec<Member> = mated
             .iter()
@@ -199,12 +226,15 @@ impl Group {
                 match &of_each[..] {
                     [] => copy_of_an_earlier_body(doc, standing, space, &mated)
                         .unwrap_or(InWorld::Nowhere),
-                    [copies] => InWorld::OfOneMember(copies.clone()),
-                    several => InWorld::Apart(several.concat()),
+                    [copies] => match (&copies[..], at.filter(|at| copies.contains(at))) {
+                        (&[one], _) | (_, Some(one)) => InWorld::OfOneMember(one),
+                        _ => InWorld::OfOneMemberTwice(copies.clone()),
+                    },
+                    several => apart(several.concat()),
                 }
             }
             [(_, copies)] => InWorld::Copies(copies.clone()),
-            several => InWorld::Apart(
+            several => apart(
                 several
                     .iter()
                     .flat_map(|(_, copies)| copies)
@@ -212,7 +242,7 @@ impl Group {
                     .collect(),
             ),
         };
-        Some(Self {
+        Ok(Some(Self {
             space,
             list,
             listed: now.listed,
@@ -220,7 +250,7 @@ impl Group {
             rewrites: now.rewrites,
             joining,
             in_world,
-        })
+        }))
     }
 
     /// Every body of the group, those its `⊔` lists first.
@@ -270,12 +300,34 @@ impl Group {
             .filter(|replaced| !replaced.now.contains(&replaced.was))
     }
 
+    /// Which placement a press re-points onto the group's `⊔`, by name:
+    /// " in place of Place 3"; nothing where it re-points none.
+    pub fn in_place_of(&self, doc: &Doc<ProfileProgram>) -> String {
+        match self.in_world {
+            InWorld::OfOneMember(at) => {
+                format!(" in place of {}", crate::tree::spelled(&doc.spoken(at)))
+            }
+            _ => String::new(),
+        }
+    }
+
     /// Its bodies by name.
     pub fn said(&self, doc: &Doc<ProfileProgram>) -> String {
         let mut members: Vec<VarId> = self.members().collect();
         members.dedup();
         named(doc, &members)
     }
+}
+
+/// [`InWorld::Apart`] over `copies`, of which there are two at least.
+fn apart(mut copies: Vec<RecipeNodeId>) -> InWorld {
+    copies.sort();
+    copies.dedup();
+    assert!(
+        copies.len() > 1,
+        "one placement holds nothing apart: {copies:?}"
+    );
+    InWorld::Apart(copies)
 }
 
 /// `bodies` by name, each once: "A, B and C".
@@ -458,16 +510,17 @@ struct AsNow {
 }
 
 impl AsNow {
-    /// Reads `list`, whose entries follow what is read already; whether
-    /// any of it is new.
+    /// Reads `list`, whose entries follow what is read already, for a
+    /// click on `clicked`; whether any of it is new.
     fn read(
         &mut self,
         doc: &Doc<ProfileProgram>,
         standing: &RunStanding,
         list: RecipeNodeId,
-    ) -> bool {
+        clicked: VarId,
+    ) -> Result<bool, Several> {
         if !self.lists.insert(list) {
-            return false;
+            return Ok(false);
         }
         let mut entries = Vec::new();
         let mut changed = false;
@@ -501,7 +554,7 @@ impl AsNow {
                         new
                     }
                     (Some(at), _) if matches!(doc.node(at), Some(Node::Assemble { .. })) => {
-                        self.read(doc, standing, at)
+                        self.read(doc, standing, at, clicked)?
                     }
                     (_, Some(one)) => {
                         let new = !self.held.contains(&body) && self.indexed.insert((body, one));
@@ -526,7 +579,7 @@ impl AsNow {
             }
             changed = true;
             let now: BTreeSet<VarId> = match one {
-                None => become_of(doc, standing, body),
+                None => listed_as(doc, standing, body, clicked)?,
                 Some(one) => takers
                     .iter()
                     .filter(|(_, only)| only.as_ref().is_none_or(|only| only.contains(&one)))
@@ -553,7 +606,7 @@ impl AsNow {
         if changed && holds {
             self.rewrites.push(Rewrite { list, entries });
         }
-        holds
+        Ok(holds)
     }
 
     /// Whether any of `body` is met: itself, a member or a piece of it.
@@ -572,7 +625,10 @@ pub fn lists_each_body_once(
     list: RecipeNodeId,
 ) -> bool {
     let mut now = AsNow::default();
-    now.read(doc, standing, list) && now.rewrites.is_empty() && now.replaced.is_empty()
+    // A list with nothing to replace asks nothing of the click.
+    now.read(doc, standing, list, VarId::WORLD) == Ok(true)
+        && now.rewrites.is_empty()
+        && now.replaced.is_empty()
 }
 
 /// The entries of the `⊔` `list`, each as it reads and as authored.
@@ -641,15 +697,21 @@ fn copies_in_world(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Vec<VarId> 
 }
 
 /// **`body` and every body in `space` mated to it**, at any remove, each
-/// as the drawn body it has become, in document order.
+/// as the one drawn body the mate reaches ([`reached`]), in document
+/// order; `body` alone where nothing is mated to it.
 fn mated_with(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     space: VarId,
     body: VarId,
-) -> BTreeSet<VarId> {
-    // Each placement in the space with what its mates read there.
-    let mut together: Vec<BTreeSet<VarId>> = doc
+    lists: &[RecipeNodeId],
+) -> Result<BTreeSet<VarId>, Several> {
+    let bodies = |set: BTreeSet<VarId>| -> BTreeSet<VarId> {
+        set.into_iter().filter(|&var| is_a_body(doc, var)).collect()
+    };
+    // Each placement in the space with what its mates read there, and
+    // what of it no click has said.
+    let mut together: Vec<(BTreeSet<VarId>, Vec<Several>)> = doc
         .placements()
         .into_iter()
         .filter(|&placement| doc.node_space(placement) == Some(space))
@@ -666,20 +728,86 @@ fn mated_with(
             if read.is_empty() {
                 return None;
             }
-            Some(
-                read.into_iter()
-                    .chain(doc.output(placement, 0))
-                    .flat_map(|var| become_of(doc, standing, var))
-                    .collect(),
-            )
+            let mut said = BTreeSet::new();
+            let mut unsaid = Vec::new();
+            for var in read.into_iter().chain(doc.output(placement, 0)) {
+                match reached(doc, standing, var, body, lists) {
+                    Ok(now) => said.extend(bodies(now)),
+                    Err(several) => unsaid.push(several),
+                }
+            }
+            Some((said, unsaid))
         })
         .collect();
-    let mut group = become_of(doc, standing, body);
-    while let Some(at) = together.iter().position(|set| !set.is_disjoint(&group)) {
-        group.extend(together.swap_remove(at));
+    let (mut group, unsaid) = match reached(doc, standing, body, body, lists) {
+        Ok(now) => (bodies(now), None),
+        Err(several) => (several.now.iter().copied().collect(), Some(several)),
+    };
+    let mut alone = true;
+    while let Some(at) = together.iter().position(|(said, unsaid)| {
+        !said.is_disjoint(&group)
+            || unsaid
+                .iter()
+                .any(|several| several.now.iter().any(|now| group.contains(now)))
+    }) {
+        alone = false;
+        let (said, unsaid) = together.swap_remove(at);
+        if let Some(several) = unsaid.into_iter().next() {
+            return Err(several);
+        }
+        group.extend(said);
     }
-    group.retain(|&var| is_a_body(doc, var));
-    group
+    match unsaid {
+        Some(several) if !alone => Err(several),
+        Some(_) => Ok(BTreeSet::from([body])),
+        None => Ok(group),
+    }
+}
+
+/// **The drawn body a mate on `var` reaches, for a click on `clicked`**:
+/// the one `var` has become; where it became several, the one clicked,
+/// else those one of the `⊔`s `lists` holds, whose list is the group.
+///
+/// # Errors
+///
+/// [`Several`] where neither says which.
+fn reached(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    var: VarId,
+    clicked: VarId,
+    lists: &[RecipeNodeId],
+) -> Result<BTreeSet<VarId>, Several> {
+    let now = become_of(doc, standing, var);
+    if now.len() < 2 {
+        return Ok(now);
+    }
+    if now.contains(&clicked) {
+        return Ok(BTreeSet::from([clicked]));
+    }
+    let holding: Vec<(RecipeNodeId, BTreeSet<VarId>)> = lists
+        .iter()
+        .map(|&list| {
+            let held = bodies_listed(doc, list)
+                .into_iter()
+                .filter_map(|var| drawn_as(doc, var))
+                .filter(|held| now.contains(held))
+                .collect();
+            (list, held)
+        })
+        .filter(|(_, held): &(_, BTreeSet<VarId>)| !held.is_empty())
+        .collect();
+    let outer = outermost(doc, holding.iter().map(|&(list, _)| list).collect());
+    match &outer[..] {
+        [one] => Ok(holding
+            .into_iter()
+            .find_map(|(list, held)| (list == *one).then_some(held))
+            .unwrap_or_default()),
+        _ => Err(Several {
+            was: var,
+            now: now.into_iter().collect(),
+        }),
+    }
 }
 
 /// **What a mate's side stands on**: the bodies and datums `read` is
@@ -735,6 +863,69 @@ fn become_of(doc: &Doc<ProfileProgram>, standing: &RunStanding, var: VarId) -> B
         }
     }
     drawn
+}
+
+/// **What a listed body has become**, for a click on `clicked`: every
+/// drawn body made from it, a split's halves and what a feature left of
+/// a family among them. Where two features each took the same material,
+/// they made two versions of one body: the version clicked.
+///
+/// # Errors
+///
+/// [`Several`] where the click is on none of the versions.
+fn listed_as(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    var: VarId,
+    clicked: VarId,
+) -> Result<BTreeSet<VarId>, Several> {
+    let mut drawn = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    let mut next = vec![var];
+    while let Some(at) = next.pop() {
+        if !seen.insert(at) {
+            continue;
+        }
+        let takers = takers(doc, standing, at);
+        if !takers.iter().any(|(_, only)| only.is_none()) {
+            drawn.insert(at);
+        }
+        // Each version, by what it has become.
+        let versions: Vec<(Option<BTreeSet<u32>>, BTreeSet<VarId>)> = takers
+            .into_iter()
+            .map(|(taker, only)| {
+                let now = doc
+                    .outputs(taker)
+                    .into_iter()
+                    .filter(|&out| is_a_body(doc, out))
+                    .flat_map(|out| become_of(doc, standing, out))
+                    .collect();
+                (only, now)
+            })
+            .collect();
+        for (at_version, (only, now)) in versions.iter().enumerate() {
+            let rivals = versions
+                .iter()
+                .enumerate()
+                .filter(|(other, (theirs, made))| {
+                    let shared = match (only, theirs) {
+                        (Some(only), Some(theirs)) => !only.is_disjoint(theirs),
+                        _ => true,
+                    };
+                    *other != at_version && shared && made != now
+                });
+            let rivals: Vec<&BTreeSet<VarId>> = rivals.map(|(_, (_, made))| made).collect();
+            if rivals.is_empty() || now.contains(&clicked) {
+                drawn.extend(now);
+            } else if !rivals.iter().any(|made| made.contains(&clicked)) {
+                return Err(Several {
+                    was: at,
+                    now: become_of(doc, standing, at).into_iter().collect(),
+                });
+            }
+        }
+    }
+    Ok(drawn)
 }
 
 /// The features in `var`'s space with a value that read it as a body,
