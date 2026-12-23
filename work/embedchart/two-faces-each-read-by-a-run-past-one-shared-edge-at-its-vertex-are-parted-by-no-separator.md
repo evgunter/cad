@@ -1,8 +1,9 @@
 ---
 id: two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator
 kind: issue
-title: Two faces each read by a run on past one shared edge at its vertex are parted by no separator: past_read wants a partner whose zero is on the shared cell, so the pair splits to the depth floor
-status: open
+title: An obtuse corner on a coordinate line is read as one run along the line, so a partner that runs straight on past the same vertex is parted by no separator
+status: review
+branch: embedgate/obtuse-corner-over-its-lines-axis
 opened: 2026-12-22
 refs: [two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens]
 ---
@@ -31,12 +32,36 @@ past the shared cell only against a partner whose zero is on the shared
 cell. Here neither is, and every cell holding the vertex reads both faces
 so.
 
-## What a fix needs
+## The cause (2026-12-23)
 
-A separator for two runs that share one arc and part at its end, or a
-presentation of one of the two that stops at the vertex. It is needed
-only once a sphere reads the one-shared straight angle (the row in
-`refs`, choice A's second half).
+Not a missing separator: a choice between two readings main already has.
+
+At the vertex the partner runs straight on along the section, while the
+torus turns onto its own seam at an obtuse corner: 93 to 154 degrees in the
+bodies below, the two onward edges 26 to 87 degrees apart and the faces
+transversal along the shared edge. The seam is a parallel. `present_curved_as`
+tries the column axes `U` then `V` and keeps the first that reads. Over `U`
+the parallel advances, so the section and the seam are one run, whose zero is
+past the vertex along the seam. Over `V` the parallel has no width, the
+section folds back at it, and the zero is the section up to the vertex, the
+shared edge alone. The partner's run is then read against an exact zero, by
+the graph main has. A pipe with a rod just off its seam ruling has the same
+corner and certifies, since a ruling is held on `U`, the axis tried first.
+
+Neither axis can simply be tried first: over the 474 sweep tests in files
+that ask `embedded`, 298 cells certify only with the line's axis first and
+239 only with `U` first (8 tests reached a 240 s cap and are partly
+counted). So the corner is read again over the line's axis only where nothing
+parts the first reading (`across_the_line`).
+
+**A second cause at the same corner.** In a cell just across the seam the
+columns hold a sliver of the section at the vertex. Its rate box is a
+difference quotient of rounding ([-1.2, 14.3] where the rate at the vertex
+is 5.872), so the seam's leave was undecided. The rate is now read off a
+longer stretch of the same piece too (`Pieces::rate_over`).
+
+**What stays.** A corner whose other edge is held on neither axis has no
+such second reading. No body is known to stop there.
 
 ## Bodies that reach it (2026-12-23)
 
