@@ -2,11 +2,13 @@
 id: the-spaces-of-two-added-parts-are-both-called-space
 kind: issue
 title: two parts added one after the other each stand in a space called "Space", so a refused mate reads "mate 1's to is in Space; this placement is into Space"
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
 branch: ux/mate-sense
+closed: 2026-12-23
+pr: 10093
 ---
 
 ## Finding
@@ -63,3 +65,7 @@ numbered as other nodes are.
 ## Band
 
 P2: every assembly of two added parts has it. The button beside it helps.
+
+## Closed (2026-12-23)
+
+PR 10093. A space with neither name nor label is said by the first body placed in it, and two that would read alike are numbered (`spaces::name_of`).
