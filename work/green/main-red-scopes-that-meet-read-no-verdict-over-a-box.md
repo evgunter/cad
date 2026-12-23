@@ -22,6 +22,9 @@ the document over that box ends `Failed { node }` on an upstream node
   `crates/topo/src/clearance.rs` (PR 10161's only kernel change put back),
   so it is main's and not that PR's. Which merge between the two broke it
   is not bisected.
+- Checked again at main `a609516744d` with every file under `crates/`
+  exactly main's (PR 10161's four files put back): it fails the same way,
+  at the same `expect` ("a clearance's verdict over the box: None").
 
 Found by the CLEAR cross-program sitting on PR 10161, which edits the
 file (another row of it).

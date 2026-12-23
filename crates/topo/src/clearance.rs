@@ -970,23 +970,38 @@ impl Ask {
 /// past the bound by more than the band's zero, however far the others
 /// stand on the allowed side. What stays undecided keeps the whole
 /// margin's escalation.
+///
+/// One reading is recorded: the whole margin's verdict or escalation,
+/// or, where its part past the bound decides Zero, that verdict alone.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: the whole margin's escalation is superseded by its part \
+              past the bound deciding Zero, and that part's reading is dropped where it does \
+              not, the whole margin's standing for it (ledger row F17)"
+)]
 fn decide_one_sided(
     site: &'static str,
     margin: Interval,
     fails: NonzeroSign,
     band: Band,
 ) -> Result<Sign, geom_core::Indeterminate> {
-    decide(site, Margin::of(margin), band).or_else(|open| {
+    let (whole, whole_run) = k_stats::detached(|| decide(site, Margin::of(margin), band));
+    if whole.is_err() {
         let zero = Interval::from_f64(0.0);
         let past = match fails {
             NonzeroSign::Negative => margin.min(zero),
             NonzeroSign::Positive => margin.max(zero),
         };
-        match decide(site, Margin::of(past), band) {
-            Ok(Sign::Zero) => Ok(Sign::Zero),
-            _ => Err(open),
+        let (part, part_run) = k_stats::detached(|| decide(site, Margin::of(past), band));
+        if let Ok(Sign::Zero) = part {
+            drop(whole_run);
+            k_stats::splice(part_run);
+            return Ok(Sign::Zero);
         }
-    })
+        drop(part_run);
+    }
+    k_stats::splice(whole_run);
+    whole
 }
 
 /// **What a lower bound on a separation is read against**: `c`, and

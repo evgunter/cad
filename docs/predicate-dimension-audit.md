@@ -1311,7 +1311,10 @@ Flagged, NOT fixed here (dispositions):
   `[verdicts.bound]`): where the band leaves `d − c` open, its part
   past the bound alone (`min(d − c, 0)` for `≥`, `max(d − c, 0)` for
   `≤`) is decided at the same site, and a Zero there answers as Zero
-  does.
+  does. One reading of the two is recorded (`decide_one_sided`, each
+  run `detached`): the part's Zero, whose answer supersedes the whole
+  margin's escalation, or else the whole margin's verdict or
+  escalation, which stands for the part's.
 
   A third compare, `clearance_support_gap` (`separated_by_support`),
   is asked of a pair whose box margin is indeterminate, and by the
