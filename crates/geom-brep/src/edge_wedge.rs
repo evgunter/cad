@@ -2197,8 +2197,8 @@ mod tests {
     #[test]
     fn a_stray_first_row_parts_by_the_stray() {
         let stray = 0.9 * band().zero();
-        for (p, parts) in [(2, 1.0), (3, 0.75)] {
-            let wall = wall_off_its_edge(p, 1e-3, &[stray, stray], 0.0);
+        for (p, parts) in [(2_u8, 1.0), (3, 0.75)] {
+            let wall = wall_off_its_edge(usize::from(p), 1e-3, &[stray, stray], 0.0);
             let (stations, whole) = beside_the_floor(&wall);
             let WedgeVerdict::Seam {
                 margin: Some(margin),
@@ -2211,8 +2211,13 @@ mod tests {
             else {
                 panic!("degree {p}: {margin:?}")
             };
+            // The greatest of `sin θ·s − ½κ·s²` is `sin²θ / 2κ`, and a graph
+            // of slope `t` has `sin θ = t/√(1 + t²)` and `κ = z″/(1 + t²)^{3/2}`:
+            // its rise `t² / 2z″` times `√(1 + t²)`.
+            let slope = f64::from(p) * stray / 1e-3;
+            let parting = parts * stray * slope.hypot(1.0);
             assert!(
-                (margin / (parts * stray) - 1.0).abs() < 1e-9,
+                (margin / parting - 1.0).abs() < 1e-9,
                 "degree {p}: parts by {margin:e}"
             );
             let WedgeVerdict::InBand(refusal) = whole else {
