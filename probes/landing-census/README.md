@@ -48,6 +48,9 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 - `raw/buckets.py`: counts the refused tests by arm, shared cell and face kinds.
 - `raw/kinds.py <test>...`: runs tests under the pair logger, which re-asks
   each pair of a slow ask alone and writes its face kinds and verdict;
+- `raw/cell-traces.tsv`: for 24 of the tests the trial still refuses, each finding
+  with the cells that no face was presented on, from the traced runs of 2026-12-22
+  and 23 on older heads (line numbers are those heads');
 - `raw/`: the local runs' results and the scripts that make the tables.
 - `refusal-trace.patch`: logs each finding of the at-rest gate with its face
   kinds and the departure arm's exits (`CAD_GATE_LOG=<file>`);
