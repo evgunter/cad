@@ -43,8 +43,8 @@ whole box keeps the whole part that near its cut.
 
 The length read was the arc at the *span's* greatest speed, which says nothing
 of whether the part goes anywhere. At `f64` a short part of a slow start was
-then walked, and its kept end read as a crossing: 14 of 285 pairs of near ends
-within the zero.
+then walked, and its kept end read as a crossing: 14 of 480 pairs of near ends,
+all among the 285 whose ends lie within the zero.
 
 `walk.rs` `leaves` now asks whether the part leaves its cut, by its middle and
 else its pieces, and a part that may at some members only is refused. Rows:
