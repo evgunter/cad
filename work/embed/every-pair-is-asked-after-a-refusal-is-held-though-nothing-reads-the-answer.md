@@ -7,6 +7,7 @@ opened: 2026-12-23
 closed: 2026-12-23
 priority: P1
 cost: E
+pr: 9978
 branch: embed/no-ask-after-a-held-refusal
 ---
 
