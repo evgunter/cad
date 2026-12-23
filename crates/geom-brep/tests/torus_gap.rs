@@ -1141,3 +1141,73 @@ fn sphere_gap_reads_no_wrong_side_at_the_least_eps() {
         "a gap of 2.14e-12 m (past Kε) read tangent"
     );
 }
+
+// ---------------------------------------------------------------------
+// The log
+// ---------------------------------------------------------------------
+
+/// Four pipes about a torus `R = 2`, `r = 0.5`, all clear of tangency, at
+/// a scalar `T`: `(torus, pipe)`.
+fn clear_pipe<T: geom_brep::ScalarLanes>(pose: usize, radius: f64) -> [Surface<T>; 2] {
+    let n = T::from_f64;
+    let v = |x: [f64; 3]| Vec3::new(n(x[0]), n(x[1]), n(x[2]));
+    let q = |x: [f64; 3]| Point3::new(n(x[0]), n(x[1]), n(x[2]));
+    let (o, axis, u_ref) = [
+        ([0.0, 0.1, 0.05], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+        ([1.9, 0.0, 0.1], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+        ([2.1, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        ([1.7, 0.2, 0.1], [0.36, 0.48, 0.8], [0.8, -0.6, 0.0]),
+    ][pose];
+    let tol = geom_core::Tol::witness();
+    [
+        Surface::Torus {
+            frame: geom::Frame::new(q([0.0; 3]), v([0.0, 0.0, 1.0]), v([1.0, 0.0, 0.0])),
+            ring: geom::RingTorus::fixture(n(2.0), n(0.5), tol),
+        },
+        Surface::Cylinder {
+            frame: geom::Frame::new(q(o), v(axis), v(u_ref)),
+            radius: geom::Radius::fixture(n(radius), tol),
+        },
+    ]
+}
+
+/// What deciding a clear pipe's pose logs, in order.
+fn logged<T: geom_brep::ScalarLanes>(
+    pose: usize,
+    radius: f64,
+) -> Vec<(&'static str, geom_core::Sign)> {
+    let [torus, pipe] = clear_pipe::<T>(pose, radius);
+    let (read, run) = geom_core::k_stats::detached(|| {
+        CylinderTorusPose::decide(&pipe, &torus, band()).expect("a cylinder and a torus")
+    });
+    let read = read.expect("a pipe clear of tangency is decided");
+    assert!(
+        matches!(read.gap(), TorusGap::Transverse),
+        "pose {pose} is clear"
+    );
+    let verdicts = &run.recorded().verdicts;
+    verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
+}
+
+/// **A pose decided over a box of no width logs what its `f64` build
+/// logs.** A drive certifies a box by comparing the two logs, so a sweep
+/// that logs one verdict a cell, and cuts its cells where its scalar's
+/// rounding falls, parts from its own witness at the witness's own point.
+#[test]
+fn a_box_of_no_width_logs_what_the_f64_build_logs() {
+    let parted: Vec<String> = (0..4)
+        .flat_map(|pose| [0.2, 0.35].map(|radius| (pose, radius)))
+        .filter_map(|(pose, radius)| {
+            let float = logged::<f64>(pose, radius);
+            let boxed = logged::<geom_core::Interval>(pose, radius);
+            (float != boxed).then(|| {
+                format!(
+                    "pose {pose}, radius {radius}: {} verdicts at f64, {} over the box",
+                    float.len(),
+                    boxed.len()
+                )
+            })
+        })
+        .collect();
+    assert!(parted.is_empty(), "{}", parted.join("\n"));
+}
