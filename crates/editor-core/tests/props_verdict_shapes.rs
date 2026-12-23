@@ -36,8 +36,8 @@ use std::sync::Arc;
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, NodeResult, ProfileDoc, RecipeNodeId, VerdictFlip,
-    VerdictVector, diff_verdicts, evaluate,
+    CancelToken, EvalOptions, Evaluation, ProfileDoc, RecipeNodeId, evaluate, resolve::VerdictFlip,
+    resolve::VerdictVector, resolve::diff_verdicts,
 };
 use fixture::on_frame;
 use geom_core::k_stats::{Role, Verdict};
@@ -90,9 +90,9 @@ fn pair(a_log: Vec<Verdict>, b_log: Vec<Verdict>) -> (Evaluation<f64>, Evaluatio
     let (mut b, other) = run();
     assert_eq!(node, other, "one document, one node id");
     for (ev, log) in [(&mut a, a_log), (&mut b, b_log)] {
-        match ev.nodes.get_mut(&node) {
-            Some(NodeResult::Ok(value)) => value.verdicts = Arc::new(log),
-            _ => panic!("the profile node built"),
+        match ev.value_mut(node) {
+            Some(value) => value.verdicts = Arc::new(log),
+            None => panic!("the profile node built"),
         }
     }
     (a, b)
@@ -249,10 +249,8 @@ fn marked(
 ) -> (Evaluation<f64>, Evaluation<f64>) {
     let (mut a, mut b) = pair(a_log, b_log);
     for (ev, marks) in [(&mut a, a_marks), (&mut b, b_marks)] {
-        for result in ev.nodes.values_mut() {
-            if let NodeResult::Ok(value) = result
-                && !value.verdicts.is_empty()
-            {
+        for (_, value) in ev.values_mut() {
+            if !value.verdicts.is_empty() {
                 value.marks = Arc::new(marks.clone());
             }
         }
