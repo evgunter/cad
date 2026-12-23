@@ -5647,3 +5647,10 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   - **Tier note:** the dual pair runs at once on the frozen head, though the letter is M. The protocol's sequence for M (one drawn, the other on a MAJOR) is an experiment rule, and nothing is drawn or recorded in the outage; four units wait on this one.
 - The sweep: nothing new on main only in what has run of cases 120 to 196. Every single variable would take about 5 h (the lane's estimate), so `die` is sampled by kind now, and every variable is run once the fixes are in.
 - 2026-12-23 02:05Z: main moved under PRs 9839 and 9843. EMBEDSMOOTH's PR 9695 has the edge reader decide `sin θ · r` piece by piece (`contact.rs`, `edge_wedge.rs`, `curvature_arm.rs`), and CERTREAD's PR 9772 gives a bracket's ends a type, `geom_core::Ends`. Both PRs merge main before their next review and measure their lofts again. `Ends` is likely the type 9839's reach wanted (ordered, may be infinite).
+
+**2026-12-23 02:15Z — The sweep found a sixth cause: the tubes, undecided at only ±ε/16.**
+- `tube_arc` and `hollow_tube_elbow`: main certifies in one leaf, 4 to 19 s. The deletion needs two leaves and 155 s on one variable, and gives no result in 240 s on five cases. Where a one-leaf run was read, every escalation is `curve_face_end_run_at`, the distance of an edge's end from its wall.
+- New lane, `boxfinish/a-tubes-end-run-over-a-box`, trace and proposal first. Tier: set at its proposal.
+- **Cost where both certify:** other tube arcs 34 to 89 s against 3 to 7 s, `pin_in_bore` 32 to 57 s against 3 to 7 s.
+- **Ruled: sample real widths now,** before the fixes. The pin and the tubes fail for want of precision, not because the lanes part, and ±ε/16 hides most of that class. About 15 cheap documents at 1e-4, listing the predicates that escalate at each node. **The result decides whether the deletion is a unit with blockers or a program of its own**, and if the second, that goes to Ev.
+- The deletion's causes so far: the lofts (9839), the corner's gap, the solid rays (9850), the foot's reading, the pin's census, the tubes' end run; and `kitchen_sink`'s seven, not yet named.
