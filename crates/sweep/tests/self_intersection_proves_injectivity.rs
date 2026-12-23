@@ -760,6 +760,39 @@ fn the_two_lunes_of_a_large_ball_hold() {
     }
 }
 
+/// **The one-chart reading takes its concession at the ball's own
+/// radius.** Three large balls, each turned about its axis and then cut
+/// into its two lunes, so that the two rows of the cut's meridian are
+/// stored a few floats apart. All hold. At ε = 1e-12 such a gap can be
+/// wider than the band at these radii, so some pair is split and holds on
+/// its halves; at a wider ε each is read whole. Whether one ball splits is
+/// its rows' rounding, so the row asks that one of the three does.
+///
+/// *Breaks if* the reading is given the radius 1, or none: at 1e-12 every
+/// pair is then read whole too.
+#[test]
+fn large_turned_balls_are_read_at_their_own_radius() {
+    use geom_core::{Affine3, Vec3};
+    let mut splits = 0;
+    for (r, turn) in [
+        (460.133_862_604_475_5, -2.545_685_692_760_056_6),
+        (600.0, 0.4259),
+        (600.0, 2.4407),
+    ] {
+        let p = |y: f64, b: f64| (Point2::new(0.0, y), b);
+        let ball: Body<f64> =
+            revolved_about_y_at(vec![p(-r, 1.0), p(r, 0.0)], Revolution::Full, tol());
+        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), turn);
+        let turn = geom_core::test_support::rigid(&turn, tol());
+        let mut lunes = topo::transform_rigid(&ball, &turn).unwrap();
+        crate::seam_region_common::two_lunes(&mut lunes, tol());
+        let report = injective(&lunes, None, BUDGET);
+        assert_holds("the two lunes of a large turned ball", &report, &lunes);
+        splits += report.receipt.splits;
+    }
+    assert_eq!(splits > 0, tol().eps() <= 1e-12, "{splits} splits");
+}
+
 /// **The flat cone**: the triangle `(0,0) (1,0) (0,k·ε)` revolved a full
 /// turn about `y`, in the sketch plane turned by `turn` (as built when
 /// `None`). The cone and the disc share the base circle and part at
@@ -1244,10 +1277,10 @@ fn bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars() {
 fn a_revolved_sheet_is_decided_once_at_its_wall() {
     use geom_core::k_stats::{Bracket, margin_watch};
     let ends = [
-        "spindle_tube_positive",
-        "spindle_far_end",
-        "spindle_not_sphere",
-        "spindle_horn_end",
+        geom::SpindleEnd::Tube.key(),
+        geom::SpindleEnd::Far.key(),
+        geom::SpindleEnd::Sphere.key(),
+        geom::SpindleEnd::Horn.key(),
     ];
     let rows = |log: Bracket| -> Vec<&'static str> {
         log.finish()
@@ -4149,7 +4182,7 @@ fn mirrored_across_a_generic_plane<T: Scalar>(b: &topo::AtRestBody<T>) -> topo::
     .expect("a plane with a normal");
     finished(
         "the mirror image",
-        topo::mirror_body(b, &reflection).expect("the body mirrors"),
+        topo::mirror_body(b, &reflection, tol()).expect("the body mirrors"),
         tol(),
     )
 }
@@ -4402,8 +4435,9 @@ fn mirrored_across<T: Scalar>(b: &Body<T>, point: [f64; 3], normal: [f64; 3]) ->
         tol(),
     )
     .unwrap();
-    let mirrored = topo::test_support::completed(topo::mirror_body(b, &across).unwrap(), tol())
-        .expect("the mirror image's rows complete");
+    let mirrored =
+        topo::test_support::completed(topo::mirror_body(b, &across, tol()).unwrap(), tol())
+            .expect("the mirror image's rows complete");
     assert!(
         mirrored.pcurves().next().is_some(),
         "the mirror image holds its rows"
@@ -5303,8 +5337,8 @@ fn posed_arc_disc<T: Scalar>(pose: Pose) -> Result<Body<T>, String> {
             )
             .map_err(|e| format!("{e:?}"))?;
             // The mirror image's rows completed, as its finish completes them.
-            let image =
-                topo::mirror_body(&home.into_body(), &across).map_err(|e| format!("{e:?}"))?;
+            let image = topo::mirror_body(&home.into_body(), &across, tol())
+                .map_err(|e| format!("{e:?}"))?;
             topo::test_support::completed(image, tol()).map_err(|e| format!("{e:?}"))
         }
     }
@@ -8171,10 +8205,8 @@ fn the_rounded_octagon_holds_at_both_scalars_in_every_pose() {
 /// in either case: the plane then reaches the depth floor holding the
 /// arc, and the pair refuses on the plane against the cylinder.
 ///
-/// Held at both scalars in the four rigid poses. The mirror image, its
-/// rows completed, is refused by tier 3's battery
-/// (`work/pcert/tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed.md`),
-/// and is pinned there.
+/// Held at both scalars in the four rigid poses and mirrored across a
+/// generic plane, its rows completed.
 #[test]
 fn a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose() {
     use crate::band_closed_mixed_chain_shapes::{every_edge, holed_plate};
@@ -8196,21 +8228,13 @@ fn a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose() {
             ("non-dyadic", off.into_body()),
             ("turned", turned.into_body()),
             ("turned and 100 out", out.into_body()),
+            ("mirrored", mirrored_generically(&body)),
         ] {
             let report = embedding(&posed);
             println!("[split-arm] {what}, {pose}: {report:?}");
             if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
                 wrong.push(format!("{what}, {pose}: {report:?}"));
             }
-        }
-        let mirrored = mirrored_generically(&body);
-        let first = match topo::geometric(&mirrored, tol()) {
-            Ok(_) => panic!("{what}, mirrored: tier 3 passes it; ask it"),
-            Err(findings) => format!("{:?}", findings.first()),
-        };
-        println!("[split-arm] {what}, mirrored: tier 3 refuses, {first}");
-        if !(first.contains("EdgeCertification") && first.contains("FidelityU")) {
-            wrong.push(format!("{what}, mirrored: tier 3's FidelityU, got {first}"));
         }
     }
     let mut wrong = Vec::new();
@@ -8311,15 +8335,14 @@ fn a_support_face_c1_through_a_vertex_at_interval() {
 /// filleted, at `f64`: as built, turned about a generic axis, a hundred
 /// units out and 990 units out on each axis (the session box's wall is
 /// at 1000; at ε = 1e-12 that move does not finish, at
-/// `shared_row_touch`, and only that refusal is passed over), all
-/// `Embedded`.
+/// `shared_row_touch`, and only that refusal is passed over), and
+/// mirrored across `x = 0` and across a generic plane, its rows
+/// completed: all `Embedded`.
 ///
-/// **Its mirror image is not asked.** With the image's rows completed,
-/// tier 3's local battery refuses it (an edge's certification, its
-/// image's `FidelityU` envelope term), across `x = 0` and across a
-/// generic plane alike, as the at-rest finish does. The embedding
-/// question reads tier 3's verdict, so a body with none is pinned at
-/// tier 3's refusal and not at an embedding.
+/// The mirrors are red where a shared row's image on a wall keeps the
+/// mirror's restatement of it: its azimuth negated stands the row a
+/// whole period off the image the mint places, and tier 3 refuses the
+/// edge at `FidelityU`.
 #[test]
 fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
     use crate::band_closed_mixed_chain_shapes::{every_edge, prism, rect};
@@ -8367,10 +8390,6 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
         }
         Err(e) => panic!("the uneven plate 990 units out does not finish: {e:?}"),
     }
-    // The plate's mirror image is not asked: with its rows completed,
-    // tier 3's local battery still refuses it, across `x = 0` as across
-    // a generic plane, and a body tier 3 refuses has no verdict for the
-    // question to read. Pinned as tier 3 reads it, by its first finding.
     for (what, point, n) in [
         (
             "x = 0",
@@ -8385,18 +8404,14 @@ fn one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror() {
     ] {
         let reflection = topo::Reflection::across(point, n, tol()).expect("a plane");
         let mirrored = topo::test_support::completed(
-            topo::mirror_body(&body, &reflection).expect("mirrors"),
+            topo::mirror_body(&body, &reflection, tol()).expect("mirrors"),
             tol(),
         )
         .expect("the mirror image's rows complete");
-        let first = match topo::geometric(&mirrored, tol()) {
-            Ok(_) => panic!("mirrored across {what}: tier 3 passes it; ask it"),
-            Err(findings) => format!("{:?}", findings.first()),
-        };
-        println!("[tangent] the uneven plate mirrored across {what}: tier 3 refuses, {first}");
-        assert!(
-            first.contains("EdgeCertification") && first.contains("FidelityU"),
-            "mirrored across {what}: {first}"
+        assert_eq!(
+            door_class::<f64>(&mirrored),
+            "Embedded",
+            "mirrored across {what}"
         );
     }
 }
@@ -9376,7 +9391,7 @@ fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
         predicate,
         a,
         b,
-        separation: (lo, _),
+        separation: (lo, hi),
         near: None,
     }) = report.verdict
     else {
@@ -9387,6 +9402,11 @@ fn two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask() {
     assert!(
         band.zero() < lo && lo <= band.escalate(),
         "the bracket's lower end is in the band: {lo:e}"
+    );
+    // The bricks stand `3ε` apart, to some ulps of a coordinate about one.
+    assert!(
+        lo <= 3.0 * e + 1e-15 && 3.0 * e - 1e-15 <= hi,
+        "the bracket holds the bricks' distance: {lo:e}..{hi:e}"
     );
     assert_ne!(
         first.contains(&a),
@@ -11151,7 +11171,7 @@ fn try_split_cone<T: Scalar>(
             .expect("a mirror plane");
             // The mirror image's rows completed, as its finish completes
             // them: a row the image cannot certify refuses here.
-            let image = topo::mirror_body(&body, &across).map_err(SplitConeRefusal::Map)?;
+            let image = topo::mirror_body(&body, &across, tol()).map_err(SplitConeRefusal::Map)?;
             topo::test_support::completed(image, tol()).map_err(SplitConeRefusal::Rows)?
         }
     })

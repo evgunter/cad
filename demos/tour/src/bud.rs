@@ -140,7 +140,7 @@ pub const ROLL: f64 = 0.05;
 ///
 /// **Not shared with `bodies::bud_rim`, deliberately.** That body is
 /// this same bud, probe-lane only (no stop, no cell), and it exists so
-/// the `fillet3_*` family records margins in the K corpus. Its own
+/// the `BlendDecision` family records margins in the K corpus. Its own
 /// meridian is authored VIA a decimal midpoint rather than about a
 /// centre, and its bytes are what that corpus is pinned to — re-spelling
 /// it to share this function would move the K baseline for a

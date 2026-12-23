@@ -5,8 +5,8 @@ title: main red: topo's recourse roster lists no line for region.rs's one_side_a
 status: closed
 opened: 2026-12-23
 priority: P1
-cost: C
 closed: 2026-12-23
+cost: C
 ---
 
 
@@ -24,6 +24,4 @@ in the slow set, so the PR gate does not run it unless a diff spells it.
 The line, with what carries the name (`FORWARDS`, if it takes the row from
 its caller), and its `NameCarrier::Call`.
 
-## Closed
-
-2026-12-23: main lists the line and its carrier since `6e0ab4e2070`.
+**Closed 2026-12-23 (GREEN orchestrator):** the line `("region.rs: one_side_along: row", FORWARDS)` is in `INDIRECT` on main since `6e0ab4e207`.

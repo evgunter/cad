@@ -526,6 +526,16 @@ pub enum Refusal {
         /// The evaluator's refusal, in its own words.
         source: EvalError,
     },
+    /// [`SessionOp::DeclareInto`] was handed a variable's text that reads
+    /// no variable, so it is not the entry the new one is declared for.
+    ///
+    /// [`SessionOp::DeclareInto`]: crate::session::SessionOp::DeclareInto
+    EntryReadsNoVariable {
+        /// The variable to declare.
+        name: VarName,
+        /// The text.
+        text: String,
+    },
     /// The New door was asked for a blank name.
     EmptyName,
     /// The New door was asked for a name that is not one file's name on
@@ -1050,6 +1060,7 @@ impl Refusal {
             Self::StepClear(fault) => Self::StepClear(fault.respoken(doc)),
             unspoken @ (Self::NoSuchVariable(_)
             | Self::NotABodyRead { .. }
+            | Self::EntryReadsNoVariable { .. }
             | Self::EmptyName
             | Self::NotAFileName(_)
             | Self::Dimension(_)
@@ -1072,20 +1083,33 @@ impl Refusal {
     }
 
     /// **Whether what was refused is the typed text itself**, so that
-    /// its field keeps it and says why under it: text that did not parse
-    /// ([`Self::parse_error`]), or that reads as another kind of value
-    /// than its slot's.
+    /// its field keeps it and says why under it: the one rule for a
+    /// slot's field and a variable's row. It is text that did not parse
+    /// ([`Self::parse_error`]), that reads as another kind of value than
+    /// its field takes, that names no number, or that no definition can
+    /// be.
     pub fn keeps_text(&self) -> bool {
-        self.parse_error().is_some()
-            || matches!(
-                self,
-                Self::Edit(error)
-                    if matches!(
-                        **error,
-                        pncad::document::EditError::SlotDimensionMismatch { .. }
-                            | pncad::document::EditError::AssertionDimension { .. }
-                    )
-            )
+        use pncad::document::EditError;
+        match self {
+            Self::Parse(_) | Self::ConstantRefused { .. } => true,
+            Self::Edit(error) => matches!(
+                **error,
+                EditError::SlotDimensionMismatch { .. }
+                    | EditError::AssertionDimension { .. }
+                    | EditError::VarKindFixed { .. }
+                    | EditError::VarValueKindMismatch { .. }
+                    | EditError::VarUnitMismatch { .. }
+                    | EditError::ContinuousVarCannotBeCount { .. }
+                    | EditError::NonFiniteVar { .. }
+                    | EditError::Index { .. }
+                    | EditError::DefinitionCycle { .. }
+                    | EditError::DefinitionTooLarge { .. }
+                    | EditError::DefinitionUnknownVarName { .. }
+                    | EditError::DefinitionUnresolvedVar { .. }
+                    | EditError::DefinitionVarKind { .. }
+            ),
+            _ => false,
+        }
     }
 
     /// **The parse error, when the refusal is the expression door's
@@ -1101,6 +1125,7 @@ impl Refusal {
             | Self::ConstantRefused { .. }
             | Self::NotOffered(_)
             | Self::OfferIsNamed(_)
+            | Self::EntryReadsNoVariable { .. }
             | Self::EmptyName
             | Self::NotAFileName(_)
             | Self::WrongNodeKind { .. }
@@ -1173,6 +1198,7 @@ impl Refusal {
             | Self::ConstantRefused { .. }
             | Self::NotOffered(_)
             | Self::OfferIsNamed(_)
+            | Self::EntryReadsNoVariable { .. }
             | Self::EmptyName
             | Self::NotAFileName(_)
             | Self::WrongNodeKind { .. }
@@ -1296,12 +1322,12 @@ impl Refusal {
     /// whether to offer the move BEFORE it is attempted and owe the
     /// reader the sentence the attempt would have given.
     ///
-    /// Those two buttons are the only hand that pushes
-    /// [`super::SessionOp::Undo`] or [`super::SessionOp::Redo`], and
-    /// they are disabled while this is `Some`, unless an open editor
-    /// takes the undo first (`ViewerApp::nothing_to_step`) — so the
-    /// tooltip is the only place that sentence is ever read, and the
-    /// status line is not a second surface for it.
+    /// Those two buttons and their keys are all that push
+    /// [`super::SessionOp::Undo`] or [`super::SessionOp::Redo`], unless
+    /// an open editor takes the undo first
+    /// (`ViewerApp::nothing_to_step`). While this is `Some` the button is
+    /// disabled and says the sentence in its tooltip, and the key says it
+    /// on the status line.
     pub fn nothing_to_step(history: &History, direction: Step) -> Option<Self> {
         let available = match direction {
             Step::Undo => history.can_undo(),
@@ -1637,6 +1663,13 @@ impl Refusal {
             Self::Dimension(error) => {
                 let text = error.to_string();
                 say!(out, text)
+            }
+            Self::EntryReadsNoVariable { name, text } => {
+                let said = format!(
+                    "“{text}” reads no variable, so {name} is not declared for it — type a text \
+                     that reads {name}, or declare {name} on its own"
+                );
+                say!(out, said)
             }
             Self::Parse(error) => {
                 let text = core::fmt::from_fn(|f| parse_said(f, error)).to_string();

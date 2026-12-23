@@ -807,7 +807,7 @@ fn d_rod_doc(bored: bool, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 /// its cause the first choice that turned at the fillet: the bore's rim
 /// circle on the end face beside the cut-off, metered against the region
 /// that encloses the sliver the cut removes, stops reading clear of it,
-/// `PredicateFlip { fillet3_ring_clearance, Positive → Negative }`.
+/// `PredicateFlip { BlendDecision::RingClearance, Positive → Negative }`.
 #[test]
 fn a_bore_a_radius_edit_puts_inside_the_sliver_vanishes_on_the_blends_verdict() {
     let a = 0.002;
@@ -873,7 +873,7 @@ fn a_bore_a_radius_edit_puts_inside_the_sliver_vanishes_on_the_blends_verdict() 
     assert_eq!(
         diagnosis,
         editor_core::resolve::Diagnosis::PredicateFlip {
-            predicate: "fillet3_ring_clearance",
+            predicate: sweep::blend::BlendDecision::RingClearance.key(),
             from: geom_core::Sign::Positive,
             to: geom_core::Sign::Negative,
         },
