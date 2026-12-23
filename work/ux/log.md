@@ -4340,6 +4340,21 @@ puts the keyboard on the commit.
 - The hand to the commit has no test of its own for a pattern's member, nor
   for a split's half outside the Boolean tool. They use the same door.
 
+**13:23Z. Tiers for the bundles from the closing drives.** Each of these has one
+full review, since each changes what a press or a typed text does, and a read
+of the diff alone would not show a lost text or a stray press: PR 10080 (a
+path's next step), 10087 (the keys), 10088 (a requirement's bound, which also
+reaches the document model), 10092 (a variable from a field), 10093 (mating
+added parts), 10094 (a broken requirement).
+
+- PR 10080's review found no major problem and is answered. A verb changed on
+  an arc kept its centre and its end and turned the other way, so the rule for
+  what two verbs share now has to hold the side as well.
+- **A broken requirement makes the `checks:` badge loud** (PR 10094). Ev asked
+  on 2026-12-10 that most checks be visible at a glance and not loudly, and no
+  finding is loud still. A requirement is something the author asked for, so a
+  part that does not have it is told as a failure is. The other choice was a
+  quiet count. Ev is told, and the change back is one tone.
 **14:10Z. A path's next step is one press** (PR 10080, one full review, and my own
 read of the round after it). Landed on a full local run of the viewer's suite
 merged with main. The report is `reviews/10080.md` on `ux/briefs`.
@@ -4424,3 +4439,12 @@ step of it will be an ordinary edit: saved, undone and redone.
   the part's solid is off the screen until the outline closes again.
 - The build is `ux/outline-held`: the doors and evaluation first, and the
   profile editor once the three branches that are in `drafts.rs` have landed.
+
+**17:07Z. Two more lanes, while the outline lane works.** No P0 or P1 row is
+left to dispatch, but the sitting has `ux/outline-held` to wait for, so the
+easy rows that this sitting knows best go out now: `ux/planes-drawn` (the plane
+that split and mirror take, a plane's circle on its own outline, callouts over
+the axes) and `ux/narrow-window` (what a narrow window cuts, a file dropped on
+the window, the unit picker's `mixed`). One full review each, since both are
+judged by what a person sees. Also out, with one full review each:
+`ux/measure-faces` and `ux/frame-cost`.
