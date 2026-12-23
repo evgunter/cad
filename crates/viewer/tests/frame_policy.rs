@@ -51,6 +51,13 @@ use viewer::session::{
     Step,
 };
 
+/// The badge's count over a document that asks nothing.
+const NO_REQUIREMENT: frame::RequirementCount = frame::RequirementCount {
+    broken: 0,
+    undecided: 0,
+    pending: 0,
+};
+
 /// An empty document and its evaluation: the landed pair a door that
 /// says its names within an evaluation is handed where nothing is drawn.
 fn empty_landed(
@@ -871,6 +878,7 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
                     pending: Vec::new(),
                 }),
                 None,
+                NO_REQUIREMENT,
             )),
             frame::Subject::Document,
             "so do the advisory checks",
@@ -1444,13 +1452,13 @@ fn the_readme_counts_its_two_populations_correctly() {
     );
 }
 
-/// **The checks badge is always there, and always quiet** (Ev,
-/// 2026-12-10: whether any check is flagging anything is visible at a
-/// glance, but not loudly). It counts by severity, highest first, and
+/// **The checks badge is always there, and no finding makes it loud**
+/// (Ev, 2026-12-10: whether any check is flagging anything is visible at
+/// a glance, but not loudly). It counts by severity, highest first, and
 /// "unused" — every feature, the moment after it is made — is the
 /// lowest. Its silence used to be a row here; its presence is now.
 #[test]
-fn the_checks_badge_is_always_drawn_and_never_loud() {
+fn findings_never_make_the_checks_badge_loud() {
     let finding = |check, evidence, quiet| CheckFinding {
         check,
         subject: editor_core::FindingSubject::Node(RecipeNodeId::new(0, tagged(3))),
@@ -1530,7 +1538,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
             "checks: 1 note, more pending",
         ),
     ] {
-        let badge = frame::checks_badge(report.as_ref(), None);
+        let badge = frame::checks_badge(report.as_ref(), None, NO_REQUIREMENT);
         assert_eq!(badge.label(), words, "{what}");
         assert_eq!(badge.tone(), frame::Tone::Advisory, "{what}: never loud");
         assert_eq!(
@@ -1541,7 +1549,7 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
     }
     // The registry run and refused is a refusal, said in its own words
     // on hover — not "not run", and not loud either.
-    let refused = frame::checks_badge(None, Some("the tolerance forms no band"));
+    let refused = frame::checks_badge(None, Some("the tolerance forms no band"), NO_REQUIREMENT);
     assert_eq!(refused.label(), "checks: refused");
     assert_eq!(refused.tone(), frame::Tone::Advisory);
     assert!(
@@ -1554,7 +1562,8 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
     assert_eq!(
         frame::checks_badge(
             Some(&report(Vec::new(), Vec::new(), Vec::new())),
-            Some("stale")
+            Some("stale"),
+            NO_REQUIREMENT,
         )
         .label(),
         "checks: clear",
@@ -1582,6 +1591,82 @@ fn the_checks_badge_is_always_drawn_and_never_loud() {
         (frame::CheckSeverity::Caution, frame::CheckSeverity::Warning),
         "a body in pieces holds at today's values; one that cannot be counted is unchecked"
     );
+}
+
+/// **The checks badge counts the document's requirements first and by
+/// name**, whatever the registry did, and is loud exactly while one is
+/// broken; `clear` is never said beside one that is broken, undecided
+/// or pending.
+///
+/// *Breaks if* the undecided are counted with the broken, a finding is
+/// said ahead of them, an undecided or pending one is loud, or a
+/// document whose registry did not run says so in their place.
+#[test]
+fn the_checks_badge_counts_requirements_first_and_by_name() {
+    use pncad::document::{CheckEvidence, CheckFinding, CheckId, ChecksReport, DocumentId};
+    let clear = ChecksReport {
+        document: DocumentId(1),
+        findings: Vec::new(),
+        skipped: Vec::new(),
+        pending: Vec::new(),
+    };
+    let noted = ChecksReport {
+        findings: vec![CheckFinding {
+            check: CheckId::Unused,
+            subject: editor_core::FindingSubject::Node(RecipeNodeId::new(0, tagged(3))),
+            evidence: CheckEvidence::Unused { named: Vec::new() },
+            quiet: None,
+        }],
+        ..clear.clone()
+    };
+    for (report, refused, [broken, undecided, pending], words) in [
+        (
+            Some(&clear),
+            None,
+            [1, 0, 0],
+            "checks: 1 requirement broken",
+        ),
+        (
+            Some(&clear),
+            None,
+            [0, 1, 0],
+            "checks: 1 requirement undecided",
+        ),
+        (Some(&clear), None, [0, 0, 1], "checks: pending"),
+        (
+            Some(&noted),
+            None,
+            [2, 3, 1],
+            "checks: 2 requirements broken, 3 requirements undecided, 1 note, more pending",
+        ),
+        (
+            None,
+            None,
+            [1, 0, 0],
+            "checks: 1 requirement broken, others not run",
+        ),
+        (
+            None,
+            Some("the tolerance forms no band"),
+            [0, 2, 0],
+            "checks: 2 requirements undecided, others refused",
+        ),
+    ] {
+        let count = frame::RequirementCount {
+            broken,
+            undecided,
+            pending,
+        };
+        let badge = frame::checks_badge(report, refused, count);
+        assert_eq!(badge.label(), words);
+        let tone = if broken > 0 {
+            frame::Tone::Actionable
+        } else {
+            frame::Tone::Advisory
+        };
+        assert_eq!(badge.tone(), tone, "{words}");
+        assert_eq!(badge.affordance(), frame::Affordance::Opens, "{words}");
+    }
 }
 
 /// **Every badge's silence is a row now**, which is the whole reason
@@ -1848,7 +1933,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         skipped: Vec::new(),
         pending: Vec::new(),
     };
-    let badge = frame::checks_badge(Some(&report), None);
+    let badge = frame::checks_badge(Some(&report), None, NO_REQUIREMENT);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
     assert_eq!(badge.label(), "checks: 1 caution");
     assert!(
@@ -3550,11 +3635,11 @@ fn the_pixel_to_ndc_conversion_round_trips_and_flips_y_once() {
 /// policies hand both to the chrome.** An expression naming an
 /// undeclared variable refuses at the parse door (typo-safety — text
 /// never creates a variable); its offer is the lead that prefills
-/// the add-variable affordance, and `retype_draft` hands the
-/// refused text back so acting on the offer does not cost the very
-/// expression that raised it.
+/// the add-variable affordance, and `Refusal::keeps_text` leaves the
+/// refused text in its field so acting on the offer does not cost the
+/// very expression that raised it.
 #[test]
-fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
+fn an_unknown_parameter_refusal_offers_creation_and_keeps_the_text() {
     let tol = Tol::witness();
     let doc: Doc<ProfileProgram> = Doc::empty_derived("frame-offer", tol);
     let (doc, profile) = common::square_profile(&doc, 0.04, tol);
@@ -3591,10 +3676,9 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         },
         "the offer is the heard lead to create the undeclared name"
     );
-    assert_eq!(
-        frame::retype_draft(&batch, refusal.as_ref()),
-        Some((extrude, SlotId::Distance, "margin * 2.0".to_owned())),
-        "and the refused draft comes back"
+    assert!(
+        refusal.as_ref().is_some_and(Refusal::keeps_text),
+        "and the field keeps the text"
     );
 
     // A parse refusal that names NO variable restores the draft but
@@ -3615,7 +3699,7 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         refusal_offers(refusal.as_ref()),
         viewer::recourse::Offers::default()
     );
-    assert!(frame::retype_draft(&batch, refusal.as_ref()).is_some());
+    assert!(refusal.as_ref().is_some_and(Refusal::keeps_text));
 
     // And a clean batch offers and restores nothing.
     let batch = vec![SessionOp::SetSlotExpression {
@@ -3634,7 +3718,6 @@ fn an_unknown_parameter_refusal_offers_creation_and_returns_the_draft() {
         refusal_offers(refusal.as_ref()),
         viewer::recourse::Offers::default()
     );
-    assert_eq!(frame::retype_draft(&batch, refusal.as_ref()), None);
 }
 
 /// The offers a refused batch makes, or none for a clean one.

@@ -44,7 +44,8 @@ In `read_to_face` (`crates/topo/src/clearance/part_distance.rs`), on the
 slab `1.002·K·ε` wide:
 1. **The carrier** reads the height, `K·ε` to rounding, which is all the
    low end above holds.
-2. **The projection** (`by_projection`) has the trim's distance past the
+2. **The feet** (`by_feet`, whose straight part over a plane is read by its
+   projection as when this was traced) have the trim's distance past the
    band (`1.00404e-8`) and then declines, in every pose where it is asked,
    moved or not. `cell_region::near_is_free` needs the foot clear of
    each stop past the stop's error, and the foot is `0.9ε` off:
@@ -74,6 +75,16 @@ So this is not
 unmoved body refuses, and a trim error carried through the move (ε) would
 still be past the foot's `0.9ε`.
 
+## The slab is mended, the prism is not (2026-12-23, `embed/thin-slab-spends`)
+
+`part_gap` reads a straight piece as the hull of its two ends' enclosures.
+The slab's pairs are `Embedded` in every pose, at both scalars and the three
+ε, and its test pins them so. The prism, extruded turned at `f64`, still
+refuses `3v1`/`4v1`: `RunCuts` at `δ = 0.9ε` at the three ε, and at
+`δ = 0.5ε` `RunCuts` at 1e-9 and 1e-6 and `BandGap` at 1e-12.
+(A part's spent cuts are an `EngineRefusal::BracketBudget` since PR 9959.) What is left of
+this row is the prism.
+
 ## What a mend needs
 
 A reading of a straight part against a plane face that does not first
@@ -81,8 +92,7 @@ place the foot. The part's distance to the face is at least the least of
 its distance to the trim and, over the feet on the face, its height: where
 the feet are not decided outside, both ends could be bounded beside the
 trim without cutting the edge down to the gap. Reading the piece as its
-segment in `part_gap` is a smaller step that answers the slab alone.
+segment in `part_gap` is a smaller step that answers the slab alone (built, above).
 
-**Done when** both bodies above read `Embedded` on these pairs turned as
-they do as built, and the loose pairs of the thin slab's test are re-pinned
-so.
+**Done when** the prism above reads `Embedded` on its pair turned as it does
+as built.

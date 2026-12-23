@@ -4340,6 +4340,21 @@ puts the keyboard on the commit.
 - The hand to the commit has no test of its own for a pattern's member, nor
   for a split's half outside the Boolean tool. They use the same door.
 
+**13:23Z. Tiers for the bundles from the closing drives.** Each of these has one
+full review, since each changes what a press or a typed text does, and a read
+of the diff alone would not show a lost text or a stray press: PR 10080 (a
+path's next step), 10087 (the keys), 10088 (a requirement's bound, which also
+reaches the document model), 10092 (a variable from a field), 10093 (mating
+added parts), 10094 (a broken requirement).
+
+- PR 10080's review found no major problem and is answered. A verb changed on
+  an arc kept its centre and its end and turned the other way, so the rule for
+  what two verbs share now has to hold the side as well.
+- **A broken requirement makes the `checks:` badge loud** (PR 10094). Ev asked
+  on 2026-12-10 that most checks be visible at a glance and not loudly, and no
+  finding is loud still. A requirement is something the author asked for, so a
+  part that does not have it is told as a failure is. The other choice was a
+  quiet count. Ev is told, and the change back is one tone.
 **14:10Z. A path's next step is one press** (PR 10080, one full review, and my own
 read of the round after it). Landed on a full local run of the viewer's suite
 merged with main. The report is `reviews/10080.md` on `ux/briefs`.
@@ -4371,3 +4386,118 @@ with main. The report is `reviews/10093.md` on `ux/briefs`.
 - A layout saved before today marks no frame as an insert's, so its frames count
   as a person's and are still said.
 - New row: `a-placement-drag-is-not-drawn-until-it-is-let-go`.
+- 2026-12-23, from ONEROUND: the red you reported on PR 9907 (the browser build's clippy, `lever` and `ends` in `crates/topo/src/props.rs`) is fixed by the PR that brings this note: `SignReading::Exact` holds the volume alone and `ends` is gone. Your command runs clean on it. The row is closed, so nothing needs adding to it.
+
+**15:39Z. A test over the limit on main, from PR 10093.** The gate's time check read
+`one_mate::rv_the_sense_named_is_one_that_agrees` at 2.36 s against 1.0 s, on
+every PR that runs the viewer's tests. It is in the slow set now. **Class:** a
+landing on a local run never has its new tests' hosted times read, since that
+check is a step of the hosted run alone. From now on I read the local times of a
+landing's new tests too, at about a sixth of what they cost here.
+
+**16:08Z. A broken requirement is said without being selected** (PR 10094, one
+full review). Landed on a full local run of the viewer, editor-core and pncad
+suites, merged with main and with PRs 10087 and 10088. The report is
+`reviews/10094.md` on `ux/briefs`.
+
+- **The badge is red for a broken requirement, and for that alone.** Ev asked on
+  2026-12-10 for checks that are "not loudly" said, of findings, and those stay
+  quiet. A requirement is what a person asked for, so a broken one is loud. To
+  turn it back is one tone in `frame::checks_badge`.
+- **Class:** an `_ => None` over a family of values hid a broken requirement
+  from three surfaces. Each match over a verdict now names its arms.
+- New rows: `a-part-with-a-broken-requirement-says-nothing-where-it-is-used`,
+  `a-clearance-between-two-bodies-names-the-faces-beside-the-gap`,
+  `a-failure-put-away-comes-back-over-a-rename`.
+
+**16:09Z. A requirement's bound is typed on its row** (PR 10088, one full
+review). Landed on the same local run as PR 10094. The report is
+`reviews/10088.md` on `ux/briefs`.
+
+- **A new requirement opens at zero, with its bound's field selected.** I had
+  ruled that it open on the measured value, and took that back: zero holds for
+  any real gap, and only a gap read through material is broken by it, which is
+  true of it.
+- **Class:** refused text was kept at one slot's field and dropped at every other
+  one. Text of the wrong kind now stays wherever a value is typed, with the
+  reason under it (`Refusal::keeps_text`).
+- New rows: `a-tools-other-choices-say-nothing-of-themselves`,
+  `a-count-field-cuts-the-fraction-off-what-is-typed`,
+  `a-gap-or-distance-is-offered-on-faces-that-are-not-parallel`,
+  `a-gap-through-material-does-not-point-at-a-distance`.
+
+**16:15Z. The document will hold an outline that is not finished** (Ev,
+PR 10075). Fifty presses of a knob's outline were lost to one click on empty
+space, because the outline was held beside the document until it closed. Each
+step of it will be an ordinary edit: saved, undone and redone.
+
+- **Ev's one question was whether steps out of order would still type check
+  when they are loaded.** They do, since the steps as written and the finished
+  outline are two types already, and only evaluation makes the second from the
+  first. The profile page now says so.
+- **The price that Ev took**: while the outline of a finished part is reworked,
+  the part's solid is off the screen until the outline closes again.
+- The build is `ux/outline-held`: the doors and evaluation first, and the
+  profile editor once the three branches that are in `drafts.rs` have landed.
+
+**17:07Z. Two more lanes, while the outline lane works.** No P0 or P1 row is
+left to dispatch, but the sitting has `ux/outline-held` to wait for, so the
+easy rows that this sitting knows best go out now: `ux/planes-drawn` (the plane
+that split and mirror take, a plane's circle on its own outline, callouts over
+the axes) and `ux/narrow-window` (what a narrow window cuts, a file dropped on
+the window, the unit picker's `mixed`). One full review each, since both are
+judged by what a person sees. Also out, with one full review each:
+`ux/measure-faces` and `ux/frame-cost`.
+
+**17:36Z. The keys, and the subtraction's click** (PR 10087, one full review and
+a narrow second look). Landed on a full local run of the viewer's suite merged
+with main. The reports are `reviews/10087.md` on `ux/briefs`.
+
+- **One queue for everything a person did.** The first version read keys, typing
+  and clicks by three paths, so a slow frame could do them out of order and
+  lose typed text. A second look was worth its cost here, since the queue is
+  what every later reader of input stands on.
+- **A click that waited behind a key is dropped, and said**, where what it was
+  aimed at has changed, and never lands on something else.
+- **Eight of nine mechanisms broken one at a time turned no test red** in the
+  first version. Now each is held by a test, or gone.
+- The second look found four small faults more, each with a test that was red:
+  all fixed (`reviews/10087-second.md`).
+- New rows: `a-save-that-worked-says-nothing`,
+  `what-is-refused-in-a-drag-is-said-until-the-next-move`,
+  `which-keys-were-never-pressed-in-a-real-browser`.
+
+**17:36Z. The keyboard at a value field, and the re-pick tool** (PR 10098, one
+full review, and my own read of the rounds after it). Landed on the same local
+run as PRs 10087 and 10092. The report is `reviews/10098.md` on `ux/briefs`.
+
+- **One record of the text field with the keyboard**, and one answer to whether
+  a person has typed in it (`widgets::typing`). Undo, Escape, a value field
+  and Tab each had their own, and they disagreed about an input method's empty
+  report and about a modifier pressed alone.
+- **Class:** what a tool holds of the document was copied as it opened and
+  compared with later, so an Undo under it made it say something false. The
+  re-pick tool asks the document each time now.
+- **Class:** a lane that ran only its own new tests did not see an existing
+  guard go red. A lane runs the whole suite of each crate that it touches.
+- New rows: `a-pattern-members-edges-cannot-be-re-picked-since-the-old-index-is-left-unread`,
+  `a-sweeps-path-cannot-be-re-picked`,
+  `an-edge-a-blend-tool-lets-go-of-stays-lit-as-the-selection`,
+  `a-profiles-outline-covers-the-held-edges-it-lies-on`,
+  `a-refusal-calls-a-lofts-height-section-2-slide`.
+
+**17:36Z. A variable made from a field's text is joined to it** (PR 10092, one
+full review, and my own read of the rounds after it). Landed on the same local
+run as PRs 10087 and 10098. The report is `reviews/10092.md` on `ux/briefs`.
+
+- **Which refused text stays is one rule** (`Refusal::keeps_text`), and one door
+  holds it (`Drafts::hold`), for a slot's field and a variable's row.
+- **Class:** an offer remembered its field by position (an index in the draft, a
+  slot with no placement), so it could enter the text on another row, another
+  copy, or a node made since. An offer names its field by identity, and asks
+  whether the text still stands there.
+- **A value that is not known was taken as 0 or 1**, so a name typed over a
+  pattern's count left one copy. The form now says what the variable starts at,
+  and why.
+- New rows: `a-kernel-refusal-writes-glyphs-the-viewer-cannot-draw`,
+  `a-placement-values-refused-text-goes-unsaid-with-its-row`.
