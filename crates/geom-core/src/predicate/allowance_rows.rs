@@ -523,7 +523,7 @@ fn a_bound_at_its_number_decides_as_its_unknown_did_or_where_it_did_not() {
         let u = |s: &mut u64| (mix(s) >> 11) as f64 / (1u64 << 53) as f64;
         let size = |s: &mut u64| {
             let m = 10f64.powi((mix(s) % 11) as i32 - 10) * (0.5 + u(s));
-            if mix(s) % 2 == 0 { m } else { -m }
+            if mix(s).is_multiple_of(2) { m } else { -m }
         };
         let (shape, term) = (mix(&mut state) % 6, mix(&mut state) % 4);
         let c = size(&mut state);

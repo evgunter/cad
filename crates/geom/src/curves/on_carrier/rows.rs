@@ -1393,6 +1393,7 @@ fn a_point_turned_with_its_carrier_reads_on_over_a_box() {
 /// runs one, discharges it. Red where the closed foot's gap is read under
 /// a bound of zero, over which nothing is proven.
 #[test]
+#[allow(clippy::panic)]
 fn a_closed_foots_gap_discharges_in_a_deferring_session() {
     use geom_core::sym::deferred::{discharge_or_why, with_deferred_session};
     use geom_core::{ParamSymbol, Sym, SymBudget, SymRetry, SymRules};
