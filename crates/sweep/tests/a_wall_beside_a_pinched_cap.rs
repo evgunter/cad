@@ -14,7 +14,7 @@ use geom_core::{Affine3, Arc2, Point2, Point3, Tol, Vec3};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::test_support::{brick, finished};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+use topo::clearance::{Budgets, Embedding, embedded};
 use topo::{AtRestBody, FaceKey};
 
 fn tol() -> Tol {
@@ -103,8 +103,8 @@ fn the_cap_between_two_tangent_rims_and_its_wall_are_embedded() {
             }
             asked += 1;
             let budgets = Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
+                ..Budgets::MIN_SEPARATION
             };
             let band = geom_core::Band::linear(tol()).unwrap();
             let verdict = embedded(&of, vec![cap, wall], band, budgets).verdict;
