@@ -32,9 +32,10 @@
 //! half-edges' stated pcurve rows (closed forms, stated nets); a fit is
 //! not carried, and the door that finishes the image fits it again
 //! ([`geom_brep::PcurveCache::stretched`]).
-//! The map decides nothing: [`transform_rigid`] and [`crate::mirror`]
-//! return construction state, which the finish that follows decides,
-//! and a finished body's own door ([`crate::FinishedBody::moved`])
+//! The map decides nothing. [`transform_rigid`] and [`crate::mirror`]
+//! return construction state, which the finish that follows decides (the
+//! mirror places the chart images its edges state first, at the caller's
+//! band), and a finished body's own door ([`crate::FinishedBody::moved`])
 //! carries its verdict as well.
 //!
 //! # What maps how
