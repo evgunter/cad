@@ -22,8 +22,8 @@
 use geom_core::{Band, BandError, Indeterminate, MarginDiag, Sign, Tol};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{
-    BlendError, BlendKind, BlendRefusal, BlendSite, ClassifiedMargin, Convexity, KnifeRefusal,
-    OddEdge, PairMiss, UnbuiltEnd,
+    BlendDecision, BlendError, BlendKind, BlendRefusal, BlendSite, ClassifiedMargin, Convexity,
+    KnifeRefusal, OddEdge, PairMiss, UnbuiltEnd,
 };
 use sweep::test_support::cube;
 use topo::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -51,19 +51,19 @@ fn seeds() -> Vec<BlendError> {
         },
         BlendError::RadiusHeadroom {
             face: FaceKey::default(),
-            margin: decided("fillet3_radius_headroom", -1e-3, Sign::Negative),
+            margin: decided(BlendDecision::RadiusHeadroom.key(), -1e-3, Sign::Negative),
             radius: 0.5,
         },
         BlendError::FaceClearanceUncertified {
             face: FaceKey::default(),
-            margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
+            margin: decided(BlendDecision::FaceClearance.key(), -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
             fit: None,
             cross_chain: false,
         },
         BlendError::FaceClearanceUncertified {
             face: FaceKey::default(),
-            margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
+            margin: decided(BlendDecision::FaceClearance.key(), -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
             fit: None,
             cross_chain: true,
@@ -74,21 +74,21 @@ fn seeds() -> Vec<BlendError> {
         },
         BlendError::KnifeEdge {
             meet: sweep::blend::Meet::Edge(EdgeKey::default()),
-            margin: decided("fillet3_knife_room", -1e-3, Sign::Negative),
+            margin: decided(BlendDecision::KnifeRoom.key(), -1e-3, Sign::Negative),
             refusal: KnifeRefusal::NoRoom { radius: 1.2 },
         },
         BlendError::BallDoesNotFit {
             meet: sweep::blend::Meet::Edge(EdgeKey::default()),
-            margin: decided("fillet3_ball_room", -0.2, Sign::Negative),
+            margin: decided(BlendDecision::BallRoom.key(), -0.2, Sign::Negative),
             radius: 0.6,
         },
         BlendError::SpineIrregular {
-            margin: decided("fillet3_spine_regularity", -1e-3, Sign::Negative),
+            margin: decided(BlendDecision::SpineRegularity.key(), -1e-3, Sign::Negative),
             radius: 0.5,
         },
         BlendError::ChainNotG1 {
             vertex: VertexKey::default(),
-            margin: decided("fillet3_chain_g1", 1e-3, Sign::Positive),
+            margin: decided(BlendDecision::ChainG1.key(), 1e-3, Sign::Positive),
             arm: MarginDiag::value(0.5),
         },
         BlendError::ConvexitySignFlip {
@@ -109,7 +109,11 @@ fn seeds() -> Vec<BlendError> {
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
             vertex: VertexKey::default(),
-            margin: Some(decided("fillet3_corner_independence", 1e-12, Sign::Zero)),
+            margin: Some(decided(
+                BlendDecision::CornerIndependence.key(),
+                1e-12,
+                Sign::Zero,
+            )),
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::Indeterminate {
             vertex: VertexKey::default(),
@@ -122,7 +126,7 @@ fn seeds() -> Vec<BlendError> {
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross {
             edge: EdgeKey::default(),
-            margin: decided("fillet3_cut_off_feet", -1e-3, Sign::Negative),
+            margin: decided(BlendDecision::CutOffFeet.key(), -1e-3, Sign::Negative),
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::RunOut {
             vertex: VertexKey::default(),
@@ -140,7 +144,7 @@ fn seeds() -> Vec<BlendError> {
         BlendError::ObliqueMixedCorner {
             vertex: VertexKey::default(),
             odd: EdgeKey::default(),
-            margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
+            margin: decided(BlendDecision::CapTransverse.key(), 1e-3, Sign::Positive),
         },
         BlendError::SpineUnsupported {
             meet: sweep::blend::Meet::Edge(EdgeKey::default()),
@@ -150,7 +154,11 @@ fn seeds() -> Vec<BlendError> {
         BlendError::SpineUnsupported {
             meet: sweep::blend::Meet::Edge(EdgeKey::default()),
             supports: "a curved support pair off one axis",
-            miss: PairMiss::NotCoaxial(decided("fillet3_support_coaxiality", 1e-3, Sign::Positive)),
+            miss: PairMiss::NotCoaxial(decided(
+                BlendDecision::SupportCoaxiality.key(),
+                1e-3,
+                Sign::Positive,
+            )),
         },
         BlendError::ChamferArmUnsupported {
             meet: sweep::blend::Meet::Edge(EdgeKey::default()),
@@ -160,25 +168,29 @@ fn seeds() -> Vec<BlendError> {
         BlendError::ChamferArmUnsupported {
             meet: sweep::blend::Meet::Edge(EdgeKey::default()),
             supports: "non-(plane–plane)",
-            miss: PairMiss::NotCoaxial(decided("fillet3_support_coaxiality", 1e-3, Sign::Positive)),
+            miss: PairMiss::NotCoaxial(decided(
+                BlendDecision::SupportCoaxiality.key(),
+                1e-3,
+                Sign::Positive,
+            )),
         },
         BlendError::Escalated {
             site: BlendSite::Chain,
-            decision: sweep::blend::BlendDecision::RingClearance,
+            decision: BlendDecision::RingClearance,
             source: Indeterminate {
                 margin: MarginDiag::value(0.0),
                 band,
-                predicate: Some("fillet3_ring_clearance"),
+                predicate: Some(BlendDecision::RingClearance.key()),
                 terminal_sliver: false,
             },
         },
         BlendError::Escalated {
             site: BlendSite::Chain,
-            decision: sweep::blend::BlendDecision::RadiusHeadroom,
+            decision: BlendDecision::RadiusHeadroom,
             source: Indeterminate {
                 margin: MarginDiag::value(0.0),
                 band,
-                predicate: Some("fillet3_radius_headroom"),
+                predicate: Some(BlendDecision::RadiusHeadroom.key()),
                 terminal_sliver: false,
             },
         },
@@ -187,11 +199,11 @@ fn seeds() -> Vec<BlendError> {
                 meet: sweep::blend::Meet::Edge(EdgeKey::default()),
                 crescent: sweep::blend::Crescent::First,
             },
-            decision: sweep::blend::BlendDecision::RingClearance,
+            decision: BlendDecision::RingClearance,
             source: Indeterminate {
                 margin: MarginDiag::value(0.0),
                 band,
-                predicate: Some("fillet3_ring_clearance"),
+                predicate: Some(BlendDecision::RingClearance.key()),
                 terminal_sliver: false,
             },
         },
@@ -199,11 +211,11 @@ fn seeds() -> Vec<BlendError> {
             site: BlendSite::Joint {
                 vertex: VertexKey::default(),
             },
-            decision: sweep::blend::BlendDecision::ChainG1,
+            decision: BlendDecision::ChainG1,
             source: Indeterminate {
                 margin: MarginDiag::value(0.0),
                 band,
-                predicate: Some("fillet3_chain_g1"),
+                predicate: Some(BlendDecision::ChainG1.key()),
                 terminal_sliver: false,
             },
         },
@@ -239,7 +251,7 @@ fn seeds() -> Vec<BlendError> {
         BlendError::RingClearance {
             face: FaceKey::default(),
             chain: sweep::blend::Convexity::Convex,
-            margin: decided("fillet3_ring_clearance", -1e-3, Sign::Negative),
+            margin: decided(BlendDecision::RingClearance.key(), -1e-3, Sign::Negative),
             bounded: false,
         },
         BlendError::Op {
@@ -269,12 +281,12 @@ fn verb_words_allowed(err: &BlendError) -> bool {
         | BlendError::BallDoesNotFit { .. }
         | BlendError::ChamferArmUnsupported { .. } => true,
         BlendError::Escalated { source, .. } => matches!(
-            source.predicate,
+            source.decided::<BlendDecision>(),
             Some(
-                "fillet3_radius_headroom"
-                    | "fillet3_spine_regularity"
-                    | "fillet3_knife_room"
-                    | "fillet3_ball_room"
+                BlendDecision::RadiusHeadroom
+                    | BlendDecision::SpineRegularity
+                    | BlendDecision::KnifeRoom
+                    | BlendDecision::BallRoom
             )
         ),
         _ => false,
@@ -321,19 +333,14 @@ fn no_arm_renders_a_verb_prefix_over_the_whole_battery() {
 /// **Probe 1b — mid-text verb words appear only where a disposition
 /// covers them.** Outside the allowlisted arms (ball facts, the
 /// chamfer's own arm, the conditioned per-verb clauses), an arm's
-/// rendered text carries neither verb's word at all — modulo the
-/// `fillet3_*` predicate names, which are roster carriers both verbs
-/// meter under and are stripped first, as the shipped suite strips
-/// them.
+/// rendered text carries neither verb's word at all.
 #[test]
 fn verb_words_appear_only_where_a_disposition_covers_them() {
     for seed in seeds() {
         if verb_words_allowed(&seed) {
             continue;
         }
-        let text = seed
-            .render(geom_brep::recourse::Reading::Build)
-            .replace("fillet3_", "");
+        let text = seed.render(geom_brep::recourse::Reading::Build);
         assert!(
             !text.contains("fillet") && !text.contains("chamfer"),
             "a shared arm with no per-verb disposition must be verb-free: {seed:?} — {text}"

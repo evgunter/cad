@@ -68,6 +68,8 @@ mod curves {
 mod exact_q;
 
 // ---- curves ----
+#[path = "curves/a_closed_splines_length.rs"]
+mod curves_a_closed_splines_length;
 #[path = "curves/accel_upper_bound.rs"]
 mod curves_accel_upper_bound;
 #[path = "curves/anchored_resolution.rs"]
@@ -180,8 +182,6 @@ mod net_finiteness;
 mod net_finiteness_interval;
 #[path = "r2_turn_probes.rs"]
 mod r2_turn_probes;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "review_turn_follow_ups_probes.rs"]
 mod review_turn_follow_ups_probes;
 #[path = "span_bit_identity.rs"]

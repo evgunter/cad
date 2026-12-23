@@ -132,9 +132,12 @@ pub(super) fn door_shape<T: Decide>(
             }
             MeetFault::Unsettled(why) => Ok(Err(why)),
             MeetFault::Contradiction { readings } => Err(DoorRefusal::Invariant(readings)),
-            MeetFault::Desync | MeetFault::Unwalked(_) | MeetFault::Unsupported { .. } => Err(
-                DoorRefusal::Invariant("a root door's method answered a window of no root door"),
-            ),
+            MeetFault::Desync
+            | MeetFault::Unwalked(_)
+            | MeetFault::Unsupported { .. }
+            | MeetFault::SurfaceUnread { .. } => Err(DoorRefusal::Invariant(
+                "a root door's method answered a window of no root door",
+            )),
         },
     }
 }

@@ -55,7 +55,7 @@ pub use solve::{
     Composing, PoseRefusal, SolveScalar, SolvedPoses, in_space, mate_coset, mate_holds,
     mate_implies, relative_freedom_components, solve_document, solve_document_at,
 };
-pub use turn::{SNAP_TURN, least_turn_onto, slides_across, slides_left_along, turn_onto};
+pub use turn::{least_turn_onto, slides_across, slides_left_along, turn_onto};
 pub use unobservable::{Unobservable, unobservable};
 pub use value::{
     ChainTurn, Charted, DatumFrame, MatedDirection, MatedHold, chain_turns, face_chart_slides,
@@ -1428,19 +1428,19 @@ impl MateFault {
 /// between two runs of a placement reads what turned.
 pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
     (
-        "mate_axes_parallel",
+        MateRead::AxesParallel.key(),
         "whether a mate's two axes are parallel",
     ),
     (
-        "mate_axis_normal_perpendicular",
+        MateRead::AxisNormalPerpendicular.key(),
         "whether a mate's axis lies across its plane's normal",
     ),
     (
-        "mate_axis_point_offset",
+        MateRead::AxisPointOffset.key(),
         "whether a mate's point lies on its axis",
     ),
     (
-        MATE_POINT_HELD,
+        MateRead::PointHeld.key(),
         "whether a pose the copy could stand at leaves a mated point where the mate holds it",
     ),
     // The `f64` door's rigidity margins (`geom_core::RigidMotion::
@@ -1474,11 +1474,11 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         "whether the map keeps its handedness",
     ),
     (
-        "mate_chart_pole",
+        MateRead::ChartPole.key(),
         "whether the mated direction lies opposite to where the orientation puts the copy's",
     ),
     (
-        "mate_chart_nearest",
+        MateRead::ChartNearest.key(),
         "whether the mated direction lies opposite to where the orientation nearest the target puts the copy's",
     ),
     (
@@ -1486,35 +1486,64 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         "whether a chart's least turn is determined at the tolerance by the two directions it turns between",
     ),
     (
-        value::FACE_CHART_SELECTION_POLE,
+        MateRead::FaceSelectionPole.key(),
         "whether a face's chart's least turn has an answer over the session box, before what it carries is read",
     ),
     (
-        value::DATUM_SELECTION_POLE,
+        MateRead::DatumSelectionPole.key(),
         "whether a datum's least turn has an answer over the session box, before its readers decide it",
     ),
     (
-        MATE_READ_SLIDE_WITHIN,
+        MateRead::ReadSlideWithin.key(),
         "whether a placement's slide along a read direction stands off what its mates leave by no more than the tolerance",
     ),
     (
-        MATE_SLIDES_INDEPENDENT,
+        MateRead::SlidesIndependent.key(),
         "whether a placement's slides, along the directions they name, are independent",
     ),
 ];
 
-/// The predicate deciding a pose a copy could stand at leaves a mated
-/// point where the mate holds it.
-pub(crate) const MATE_POINT_HELD: &str = "mate_point_held";
-
-/// The predicate deciding a read slide's stand-off is within the band:
-/// the length its value would leave the copy off what the mates leave,
-/// its value times its direction's tilt out of it.
-pub(crate) const MATE_READ_SLIDE_WITHIN: &str = "mate_read_slide_within";
-
-/// The predicate deciding a bundle's slides, along the directions they
-/// name, are independent.
-pub(crate) const MATE_SLIDES_INDEPENDENT: &str = "mate_slides_independent";
+geom_core::decisions! {
+    /// **What the mate solve decides**, and what the doors a gesture
+    /// seats a copy through decide beside it.
+    pub enum MateRead {
+        /// Whether two axes are parallel.
+        AxesParallel,
+        /// Whether an axis lies across a plane's normal.
+        AxisNormalPerpendicular,
+        /// Whether a point lies on an axis.
+        AxisPointOffset,
+        /// A pose a copy could stand at leaves a mated point where the
+        /// mate holds it.
+        PointHeld,
+        /// A placement's chart's least turn: its pole verdict.
+        ChartPole,
+        /// The least turn an unoriented placement is read against, from
+        /// the orientation nearest its target.
+        ChartNearest,
+        /// A face's chart's least turn where it is selected before the
+        /// extent it is consumed over exists (`value::Chart::selected`):
+        /// its pole verdict over the session box.
+        FaceSelectionPole,
+        /// A datum's least turn where it mints it (`value::DatumChart`):
+        /// its pole verdict over the session box.
+        DatumSelectionPole,
+        /// Whether a read slide's stand-off is within the band: the
+        /// length its value would leave the copy off what the mates
+        /// leave, its value times its direction's tilt out of it.
+        ReadSlideWithin,
+        /// Whether a bundle's slides, along the directions they name,
+        /// are independent.
+        SlidesIndependent,
+        /// The snap's least turn ([`turn_onto`]).
+        SnapTurn,
+        /// A seat's direction, carried back into the copy's own
+        /// coordinates.
+        SeatUnplaced,
+        /// Which side of the chart's cut a spin's azimuth lies.
+        SpinCutSide,
+    }
+}
 
 // Every node the fault names is in the mate's own document; a part's
 // face and refusal are numbered in the part and said by their own

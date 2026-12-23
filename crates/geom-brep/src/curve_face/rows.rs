@@ -197,7 +197,7 @@ fn an_end_on_the_rim_and_a_far_span_are_clear() {
 /// **A boundary vertex in the band's gap escalates, and never prunes**:
 /// a line through the corner `(0, 1)` but for three zero bands, outside
 /// the disc either way. The meeting reading of the edge arriving there
-/// reads its end in the gap of the line first (`curve_carrier_gap`), a
+/// reads its end in the gap of the line first (`geom::CarrierRead::Gap`), a
 /// decision of the meeting.
 #[test]
 fn a_corner_in_the_gap_escalates() {
@@ -205,7 +205,7 @@ fn a_corner_in_the_gap_escalates() {
     let grazing = line([-off, 1.0 + off, 0.0], [1.0, 1.0, 0.0]);
     match read(&grazing, (-1.0, 1.0)) {
         Err(BoundaryRefusal::Met(crate::curve_pair::MeetKind::Escalated(diag))) => {
-            assert_eq!(diag.predicate, Some("curve_carrier_gap"));
+            assert_eq!(diag.predicate, Some(geom::CarrierRead::Gap.key()));
         }
         other => panic!("a corner in the gap: {other:?}"),
     }
@@ -607,6 +607,7 @@ fn every_door_name_carries_a_listed_prefix() {
             "pose.rs: harmonic_constant_as: reach_row",
             "pose.rs: lane_first_as: second_harmonic",
             "pose.rs: plane_conic_offset_as: parallel",
+            "pose.rs: spiric_plane: name",
             "spline_face.rs: settle: row",
             "stretch.rs: decided_past: name",
         ],

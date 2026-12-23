@@ -2894,7 +2894,7 @@ pub(in crate::boolean) mod tests {
         };
         type Carrier = fn(Indeterminate) -> geom::EllipseInvalid;
         let rows: [(&str, &str, Carrier); 1] = [(
-            "ellipse_frame",
+            geom::EllipseFrame::Basis.key(),
             "whether the ellipse's frame has a basis",
             frame,
         )];
