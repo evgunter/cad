@@ -4278,7 +4278,6 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<CurvedEvent<T>, BooleanError> {
     use super::carrier_cross::{HeldBoundary, boundary_refusal, read_boundary, stored_meeting};
-    use geom_brep::curve_face::Boundary;
     use geom_brep::curve_pair::Span;
     let unbuilt = || BooleanError::CurvedBooleanUnsupported {
         operand: x_is.other(),
@@ -4287,15 +4286,12 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
     };
     let swept = Span::new(curve.carrier(), curve.params());
     match read_boundary(y, face, &swept, band)? {
-        Some(Ok(HeldBoundary {
-            boundary: Boundary::Meets { t, .. },
-            held,
-        })) => {
+        Some(Ok(HeldBoundary::Meets { t, met })) => {
             let p = curve.carrier().eval(t);
             match crate::contain::curved_boundary_containment(y, face, p, band)
                 .map_err(|e| esc(e, x_is.other(), face))?
             {
-                Some((at, margin)) => match stored_meeting(y, &swept, (t, at), held, band)? {
+                Some((at, margin)) => match stored_meeting(y, &swept, (t, at), met)? {
                     Ok((t, on_edge)) => Ok(CurvedEvent::Pierce {
                         t,
                         p: curve.carrier().eval(t),
@@ -4313,19 +4309,13 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
                 None => Err(disagree()),
             }
         }
-        Some(Ok(HeldBoundary {
-            boundary: Boundary::Along { .. },
-            ..
-        })) => {
+        Some(Ok(HeldBoundary::Along)) => {
             for end in ends {
                 along_boundary(x_is, y, end, face, contacts, band, tol)?;
             }
             Ok(CurvedEvent::Along { recorded: true })
         }
-        Some(Ok(HeldBoundary {
-            boundary: Boundary::Clear,
-            ..
-        })) => {
+        Some(Ok(HeldBoundary::Clear)) => {
             if !twin_edge(y, (x_is, face, edge_key), &swept, ends, band)? {
                 return spline_interior(
                     (x, x_is, edge_key),

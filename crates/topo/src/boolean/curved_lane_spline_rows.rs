@@ -985,22 +985,19 @@ const CHORD_ON_Y: [Point3<f64>; 3] = [
     Point3::new(0.0, -1.0, 0.0),
 ];
 
-/// **An edge that meets a spline face's boundary is split, and splits the
-/// boundary edge, at parameters that carry the model's tangents**, at a
-/// dual over either base. The edge is the cubic
-/// `(0.3t − 0.12, 0.03t² − 0.01t³)` sliding along `x` at unit rate, and the
-/// boundary the line `x = 0`. They meet at `t = 0.4`, which moves at
-/// `−1/0.3`, and at `y + 1` on the line, which moves at
-/// `(0.06t − 0.03t²)·(−1/0.3) = −0.064`. The parameters are read off the
-/// split bodies.
-///
-/// Mutant: either parameter stored as the search left it, red at
-/// `Dual<Interval>`: a zero tangent.
-#[test]
-fn an_edge_splits_with_a_spline_faces_boundary_at_the_models_tangents() {
-    use geom_core::{Bounds, Dual, Interval, Real, TangentSlot};
-    /// Where the split edge of `body` was cut: the end two of its pieces
-    /// share.
+/// An edge of `a` on the net `swept`, `a` moved by `slide` along `x`, split
+/// with the boundary edge it meets of a spline face bounded by the arc on
+/// `arc` and its chord: the parameters stored in the two split bodies, the
+/// boundary edge's a line's where `chord`.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls curved_face_arm, which
+// carries the bound; reads no bracket of its own
+fn split_with_the_boundary<T: geom_core::Bounds + crate::props::AtRestPolicy>(
+    slide: T,
+    (knots, swept): (&[f64], &[Point3<f64>]),
+    (arc, chord): (&[Point3<f64>; 3], bool),
+) -> [T; 2] {
+    // Where the split edge of `body` was cut: the end two of its pieces
+    // share.
     fn cut<T: geom_core::Decide>(body: &Body<T>, w: crate::VertexKey, line: bool) -> T {
         body.edges_of_vertex(w)
             .unwrap()
@@ -1013,48 +1010,48 @@ fn an_edge_splits_with_a_spline_faces_boundary_at_the_models_tangents() {
             })
             .expect("a piece starts at the split")
     }
-    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls curved_face_arm, which
-    // carries the bound; reads no bracket of its own
-    fn slid<T: Bounds + crate::props::AtRestPolicy>(slide: T) -> [T; 2] {
-        let tol = Tol::witness();
-        let band = geom_core::Band::linear(tol).unwrap();
-        let c = T::from_f64;
-        let cubic = [(-0.12, 0.0), (-0.02, 0.0), (0.08, 0.01), (0.18, 0.02)]
-            .map(|(x, y)| Point3::new(x, y, 0.0));
-        let (mut a, _, edge) = spline_sheet_placed(
-            &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
-            &cubic,
-            &[1.0; 4],
-            -Vec3::unit_z(),
-            |p| Point3::new(c(p.x) + slide, c(p.y), c(p.z)),
-        );
-        let (mut b, face, _) =
-            spline_sheet_at::<T>(&ARC_KNOTS, &CHORD_ON_Y, &[1.0; 3], Vec3::unit_z());
-        let event = against_a_spline_face((&a, edge), (&mut b, face));
-        let Ok(super::CurvedEvent::Pierce {
-            t,
-            p,
-            at: crate::contain::FaceContainment::OnEdge(on),
-            on_edge,
-            ..
-        }) = event
-        else {
-            panic!("the cubic meets the chord: {event:?}");
-        };
-        let acc = &mut super::ContactAcc::default();
-        let by = crate::boolean::Cell::Face(face);
-        let w = super::split_logged(&mut a, Operand::A, edge, t, Some(p), by, tol, acc).unwrap();
-        let by = crate::boolean::Cell::Edge(edge);
-        let held = (p, on_edge);
-        let wy = super::split_other_at_point(&mut b, Operand::B, on, held, by, band, tol, acc);
-        [cut(&a, w, false), cut(&b, wy.unwrap(), true)]
-    }
-    let (over_f64, over_interval) = (
-        slid(Dual::variable(0.0)),
-        slid(Dual::variable(Interval::from_f64(0.0))),
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let c = T::from_f64;
+    let (mut a, _, edge) = spline_sheet_placed(
+        knots,
+        swept,
+        &vec![1.0; swept.len()],
+        -Vec3::unit_z(),
+        |p| Point3::new(c(p.x) + slide, c(p.y), c(p.z)),
     );
-    let rate = -1.0 / 0.3;
-    let want = [(0.4, rate), (1.004_16, (0.06 * 0.4 - 0.03 * 0.16) * rate)];
+    let (mut b, face, _) = spline_sheet_at::<T>(&ARC_KNOTS, arc, &[1.0; 3], Vec3::unit_z());
+    let event = against_a_spline_face((&a, edge), (&mut b, face));
+    let Ok(super::CurvedEvent::Pierce {
+        t,
+        p,
+        at: crate::contain::FaceContainment::OnEdge(on),
+        on_edge,
+        ..
+    }) = event
+    else {
+        panic!("the edge meets the boundary: {event:?}");
+    };
+    let acc = &mut super::ContactAcc::default();
+    let by = crate::boolean::Cell::Face(face);
+    let w = super::split_logged(&mut a, Operand::A, edge, t, Some(p), by, tol, acc).unwrap();
+    let by = crate::boolean::Cell::Edge(edge);
+    let held = (p, on_edge);
+    let wy = super::split_other_at_point(&mut b, Operand::B, on, held, by, band, tol, acc);
+    [cut(&a, w, false), cut(&b, wy.unwrap(), chord)]
+}
+
+/// [`split_with_the_boundary`]'s two parameters are `want`'s, each with its
+/// rate, at a dual over either base.
+fn splits_at(
+    swept: (&[f64], &[Point3<f64>]),
+    boundary: (&[Point3<f64>; 3], bool),
+    want: [(f64, f64); 2],
+) {
+    use geom_core::{Bounds, Dual, Interval, Real, TangentSlot};
+    let over_f64 = split_with_the_boundary(Dual::variable(0.0), swept, boundary);
+    let slide = Dual::variable(Interval::from_f64(0.0));
+    let over_interval = split_with_the_boundary(slide, swept, boundary);
     for (k, (t, dt)) in want.into_iter().enumerate() {
         let near = |x: f64, y: f64| (x - y).abs() < 1e-8;
         let slot = TangentSlot(0);
@@ -1070,6 +1067,51 @@ fn an_edge_splits_with_a_spline_faces_boundary_at_the_models_tangents() {
             "parameter {k} over Interval: {at:?} moving at {moved:?}, for {t} at {dt}"
         );
     }
+}
+
+/// **An edge that meets a spline face's boundary is split, and splits the
+/// boundary edge, at parameters that carry the model's tangents**, at a
+/// dual over either base. The edge is the cubic
+/// `(0.3t − 0.12, 0.03t² − 0.01t³)` sliding along `x` at unit rate, and the
+/// boundary the line `x = 0`. They meet at `t = 0.4`, which moves at
+/// `−1/0.3`, and at `y + 1` on the line, which moves at
+/// `(0.06t − 0.03t²)·(−1/0.3) = −0.064`. The parameters are read off the
+/// split bodies.
+///
+/// Mutant: either parameter stored as the search left it, red at
+/// `Dual<Interval>`: a zero tangent.
+#[test]
+fn an_edge_splits_with_a_spline_faces_boundary_at_the_models_tangents() {
+    let cubic = [(-0.12, 0.0), (-0.02, 0.0), (0.08, 0.01), (0.18, 0.02)]
+        .map(|(x, y)| Point3::new(x, y, 0.0));
+    let rate = -1.0 / 0.3;
+    splits_at(
+        (&[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], &cubic),
+        (&CHORD_ON_Y, true),
+        [(0.4, rate), (1.004_16, (0.06 * 0.4 - 0.03 * 0.16) * rate)],
+    );
+}
+
+/// **The tangents are read where the two curves meet, and not where a
+/// search from the boundary edge's middle ends.** The boundary is the
+/// skewed parabola `(3s² − 2s, 12s(1 − s))`, met at `s = 0.1`, the point
+/// `(−0.17, 1.08)`, on the arm that rises from its start. Its middle is
+/// past the turn, and the gap to that point falls from there down the other
+/// arm, to a foot `0.8` away. The edge is `(0.4t − 0.37, 0.98 + 0.4t²)`,
+/// sliding along `x` at unit rate, and meets it at `t = 1/2`. The two rates
+/// solve `0.4t′ + 1 = −1.4s′` and `0.4t′ = 9.6s′`: `s′ = −1/11`,
+/// `t′ = −24/11`.
+///
+/// Mutant: the boundary edge's place searched from its middle, red on `t′`.
+#[test]
+fn a_tangent_is_read_on_the_arm_of_the_boundary_the_edge_meets() {
+    let edge = [(-0.37, 0.98), (-0.17, 0.98), (0.03, 1.38)].map(|(x, y)| Point3::new(x, y, 0.0));
+    let arc = [(0.0, 0.0), (-1.0, 6.0), (1.0, 0.0)].map(|(x, y)| Point3::new(x, y, 0.0));
+    splits_at(
+        (&ARC_KNOTS, &edge),
+        (&arc, false),
+        [(0.5, -24.0 / 11.0), (0.1, -1.0 / 11.0)],
+    );
 }
 
 /// **Where the edge runs parallel to the boundary it meets, its parameter
