@@ -29,3 +29,8 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 - **PR 9976 (early forms) frozen at 65b1fea8c8, single FULL review dispatched on Opus**, judged low-risk: the diff is small, both new rows go red on named mutants, and nothing outside tests is known to move a bracket (the review is asked to check that). Fable is out until 2026-12-26 15:00Z: no draw, no row. Emphasis: what the PR newly keeps at a parameter's first bracket, and whether `trig_closed` and `reductions` really read none.
 - PR 9973 (plain spellings) and PR 9980 (one view of ends) are drafts, still running their suites.
 - **PR 9980's dual review is asked of Ev** (Fable's outage): proceed on two Opus reviewers, or wait for the reset. Nothing is dispatched for it until Ev answers.
+
+## 2026-12-23: PR 9976's review in, fix pass out (READREACH orchestrator)
+
+- APPROVE-WITH-FIXES, 0 MAJOR, 4 MINOR, 3 NOTE. Its differential tests found no false zero after a move. All four MINOR taken. **`unbracketed` goes, and a changed bracket forgets everything**: keeping caches at a first bracket lost a refutation main finds, and none of 14,405 logged first brackets had anything to keep.
+- Argued down: a private module for `params` and its caches (half the rule enforced, in code PR 9980 is moving).
