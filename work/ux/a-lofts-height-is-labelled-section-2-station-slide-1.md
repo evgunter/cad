@@ -2,10 +2,11 @@
 id: a-lofts-height-is-labelled-section-2-station-slide-1
 kind: issue
 title: a loft's height is a row called "section 2 station slide 1", beside "v degree … structural"
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/small-ends
 ---
 
 ## Finding

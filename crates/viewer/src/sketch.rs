@@ -517,7 +517,7 @@ impl HeldStep {
             let Some(formula) = node.expr_mut(slot) else {
                 unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
             };
-            if formula.literal_value().is_none() {
+            if formula.literal_or_zero().is_none() {
                 let value = reading(arg).ok_or(HeldStepFault::Unread(arg))?;
                 *formula =
                     Formula::literal(value, arg.dimension()).map_err(HeldStepFault::Reading)?;
@@ -554,7 +554,6 @@ impl HeldStep {
                 step: 0,
                 arg,
             })
-            .filter(|old| old.literal_value().is_some())
             .and_then(Formula::display_unit)
             .or_else(|| noted(arg))
         };
@@ -566,9 +565,9 @@ impl HeldStep {
             let Some(new) = now.expr_mut(slot) else {
                 unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
             };
-            let kept = old
-                .literal_value()
-                .is_none_or(|value| new.literal_value().map(f64::to_bits) == Some(value.to_bits()));
+            let kept = old.literal_or_zero().is_none_or(|value| {
+                new.literal_or_zero().map(f64::to_bits) == Some(value.to_bits())
+            });
             if kept {
                 *new = old.clone();
             }
@@ -637,7 +636,7 @@ impl HeldStep {
                 }
                 None => {
                     let written = crate::props::shown_formula(doc, &formula);
-                    let literal = formula.literal_value().is_some();
+                    let literal = formula.literal_or_zero().is_some();
                     crate::props::Equation {
                         name: Some(label),
                         expression: (!literal).then_some(written.as_str()),

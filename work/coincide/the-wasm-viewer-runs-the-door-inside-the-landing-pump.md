@@ -40,3 +40,7 @@ the door's replay of the fillet at `Sym`: `sweep::blend::surgery::ring_clearance
 `coincide::replay::rungs`. So the cost is one reading per hole of the
 filleted face, and that reading at the symbolic scalar is worth a look of
 its own.
+
+The table is from main `0561d22df`. On `4e28e7d0e` only the last row was run
+again, as one script that opens the united part and settles: 15.9 s in all,
+almost all of it one core's work.
