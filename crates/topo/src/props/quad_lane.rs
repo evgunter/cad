@@ -1434,6 +1434,11 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
                    walk read — the loop's cycle and its flattened edges disagree",
         });
     }
+    // A loop with a corner past the seam of its closed chart is no
+    // rectangle of the net's own domain, which is all this lane reads.
+    if past_its_seam(&lift, payload) {
+        return Ok(None);
+    }
     let collapsed: Vec<(geom_brep::ChartSide, f64)> =
         geom_brep::chart_singularity::collapsed_sides(payload)
             .into_iter()
@@ -1484,6 +1489,35 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         perimeter,
         boundary_defect,
     }))
+}
+
+/// Whether `lift` moved a row by a period to a corner wholly outside the
+/// net's knot domain. A line at an end of the domain moved one period is the
+/// other end, and is inside it: the period and the move each round once, by
+/// no more than an ulp of the domain's larger end.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn past_its_seam<T: Decide + Bounds + CertifiedEnclosure>(
+    lift: &crate::pcurves::Lift<T>,
+    payload: &geom::NurbsSurface<T>,
+) -> bool {
+    let ring = |x: T| Interval::from_certified(x);
+    let outside = |x: T, (lo, hi): (T, T)| {
+        let (x, lo, hi) = (ring(x), ring(lo), ring(hi));
+        let rounded = 4.0 * f64::EPSILON * lo.lo().abs().max(hi.hi().abs());
+        x.hi() < lo.lo() - rounded || x.lo() > hi.hi() + rounded
+    };
+    let (du, dv) = (
+        payload.knot_values_u().domain(),
+        payload.knot_values_v().domain(),
+    );
+    (0..lift.rows().len())
+        .filter(|&i| lift.rows()[i].lift != crate::joint::Deck::IDENTITY)
+        .any(|i| {
+            [lift.joint_point(i), lift.exit_point(i)]
+                .iter()
+                .any(|p| outside(p.x, du) || outside(p.y, dv))
+        })
 }
 
 /// A rectangle of a chart, `u.0 < u.1` and `v.0 < v.1`.

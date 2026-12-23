@@ -215,6 +215,25 @@ fn stored_middles(body: &Body<f64>) -> Vec<f64> {
         .collect()
 }
 
+/// Asserts that `body` has one finding, the volume lane's refusal of a face
+/// past its chart's seam.
+fn refuses_its_volume_alone(body: &Body<f64>) {
+    let findings = validate_geometric(body, tol()).unwrap_err();
+    assert!(
+        matches!(
+            &findings[..],
+            [ValidationError::VolumeUncomputable {
+                source: MassPropsError::Face {
+                    source: PropsError::QuadratureUnsupported { what },
+                    ..
+                },
+                ..
+            }] if what.contains("past the seam")
+        ),
+        "the volume lane's refusal, and nothing else: {findings:?}"
+    );
+}
+
 /// **The rows of a face across the seam certify at rest, and the volume
 /// lane alone refuses the body.** The rims over `[0.95, 1.3]` are stated a
 /// period above their placed copy, whose middle is `0.125`.
@@ -238,20 +257,7 @@ fn a_face_across_its_walls_seam_certifies_its_rows_and_refuses_its_volume_by_nam
                 == 2,
         "every row is the placed copy: {middles:?}"
     );
-    let findings = validate_geometric(&body, tol()).unwrap_err();
-    assert!(
-        matches!(
-            &findings[..],
-            [ValidationError::VolumeUncomputable {
-                source: MassPropsError::Face {
-                    source: PropsError::QuadratureUnsupported { what },
-                    ..
-                },
-                ..
-            }] if what.contains("past the seam")
-        ),
-        "the volume lane's refusal, and nothing else: {findings:?}"
-    );
+    refuses_its_volume_alone(&body);
 }
 
 /// **Each rim of the solid cut across the seam reads a convex crease**, the
@@ -333,4 +339,135 @@ fn a_split_across_the_seam_places_each_childs_row() {
 #[test]
 fn the_same_solid_cut_on_the_seam_finishes() {
     assert_eq!(validate_geometric(&tube(0.0, 0.5), tol()), Ok(()));
+}
+
+/// The rim over `[a, b]` in the knot domain, at `v = 0` or `1`: the wall's
+/// own boundary row and the iso image it is.
+fn iso_rim(key: SurfaceKey, (a, b): (f64, f64), z: f64) -> EdgeCurveSpec<f64> {
+    let wall = wall();
+    let row = if z == 0.0 { 0 } else { 2 };
+    let control: Vec<_> = wall
+        .control()
+        .iter()
+        .skip(row)
+        .step_by(3)
+        .copied()
+        .collect();
+    let weights = vec![1.0; control.len()];
+    let mut knots = vec![0.0; 2];
+    knots.extend((0..=16).map(|k| f64::from(k) / 16.0));
+    knots.extend([1.0; 2]);
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(key, Pcurve::iso_row(z, (a, b), (a, b))),
+        carrier: Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), control, weights).unwrap(),
+        )),
+        param_start: a,
+        param_end: b,
+    }
+}
+
+/// [`tube`], `0 < a`, its rims split at vertices on the seam, so that every
+/// image of the face across it is an iso line in the knot domain.
+fn split_tube(a: f64, b: f64) -> Body<f64> {
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(at(a, 0.0), FaceSense::ALONG).unwrap();
+    let key = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Nurbs(Arc::new(wall())),
+                sense: FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let chords = |he1, he2| MefSite::Chords { he1, he2 };
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let ab = body
+        .mev(lone, at(b, 0.0), iso_rim(key, (a, b), 0.0), tol())
+        .unwrap();
+    let bs = body
+        .mev(
+            fan(ab.he_minus),
+            at(0.0, 0.0),
+            iso_rim(key, (b, 1.0), 0.0),
+            tol(),
+        )
+        .unwrap();
+    let floor = body
+        .mef(
+            chords(bs.he_minus, ab.he_plus),
+            iso_rim(key, (0.0, a), 0.0),
+            FaceSurface::Inherit,
+            tol(),
+        )
+        .unwrap();
+    let up_a = body
+        .mev(fan(ab.he_plus), at(a, 1.0), generator(key, a), tol())
+        .unwrap();
+    let up_b = body
+        .mev(fan(bs.he_plus), at(b, 1.0), generator(key, b), tol())
+        .unwrap();
+    let top = body
+        .mef(
+            chords(up_a.he_minus, up_b.he_minus),
+            iso_rim(key, (a, b), 1.0),
+            FaceSurface::Inherit,
+            tol(),
+        )
+        .unwrap();
+    let top_s = body
+        .mev(
+            fan(up_b.he_minus),
+            at(0.0, 1.0),
+            iso_rim(key, (b, 1.0), 1.0),
+            tol(),
+        )
+        .unwrap();
+    body.mef(
+        chords(top_s.he_minus, top.he_plus),
+        iso_rim(key, (0.0, a), 1.0),
+        FaceSurface::Inherit,
+        tol(),
+    )
+    .unwrap();
+    let plane = |z: f64, n: Vec3<f64>| Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), n, Vec3::unit_x()),
+    };
+    body.set_face_surfaces_describing(
+        vec![
+            Rechart::new(plane(0.0, -Vec3::unit_z()), floor.face, FaceSense::ALONG),
+            Rechart::new(plane(1.0, Vec3::unit_z()), seed.face, FaceSense::ALONG),
+        ],
+        &[],
+        tol(),
+    )
+    .unwrap();
+    topo::mint_pcurves(&mut body, tol()).unwrap();
+    body
+}
+
+/// **A face across the seam bounded by iso lines alone refuses its volume by
+/// name**: no image of it leaves the knot domain, and its loop, lifted to the
+/// cover, does.
+///
+/// *Breaks if* the rectangle lane takes the lifted loop for a rectangle of
+/// the net and reads the boundary cells' extension (the body finishes, its
+/// volume `1e-2` off the wall's with a pad of `1e-14`).
+#[test]
+fn a_face_of_iso_rows_across_its_walls_seam_refuses_its_volume_by_name() {
+    for (a, b) in [
+        (0.3, 0.95),
+        (0.05, 0.95),
+        (0.2, 0.7),
+        (0.0625, 0.875),
+        (0.25, 0.5),
+        (0.001, 0.4),
+        (0.4, 0.999),
+    ] {
+        refuses_its_volume_alone(&split_tube(a, b));
+    }
 }
