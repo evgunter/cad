@@ -18,7 +18,7 @@ test_utils::gated_to![
     "crates/geom-brep/tests/shared/"
 ];
 
-use crate::shared::spine_gap::Truth;
+use crate::shared::spine_gap::{Truth, rounding};
 use core::f64::consts::TAU;
 use geom::Surface;
 use geom_brep::{
@@ -28,8 +28,8 @@ use geom_brep::{
 use geom_core::{Band, Point3, Tol, Vec3};
 use test_utils::fuzz;
 
-/// How far past the band's outer edge every gap is decided, as a multiple
-/// of it.
+/// How far from the ambiguity band every gap is decided: past its outer
+/// edge by this multiple, and inside its inner one by its reciprocal.
 const DECIDED_PAST: f64 = 1.01;
 
 // ---------------------------------------------------------------------
@@ -204,12 +204,10 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
 }
 
 /// **No pose is decided on a side its true gap contradicts, and none is
-/// left undecided clear of the band.** A tangent reading's gap is within
-/// the zero band, and a transverse one's past the band's outer edge, each
-/// to the last digit: the sweep reads enclosures, so rounding buys it no
-/// allowance. A gap past [`DECIDED_PAST`] of the outer edge is decided. One
-/// inside the zero band may be undecided: a turn is read only where the
-/// slope clears the band on both sides of it.
+/// left undecided clear of the ambiguity band.** A tangent reading's gap is
+/// within the zero band, and a transverse one's past the band's outer edge,
+/// each to the rounding of the pose's own size ([`rounding`]). A gap
+/// [`DECIDED_PAST`] either edge is decided.
 ///
 /// Mutants: a line's bound on the third derivative dropped, and a circle's
 /// or a cone's far foot not swept (each a wrong side).
@@ -217,7 +215,6 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
 fn no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts() {
     let mut g = fuzz::start("torus_gap_near_tangent");
     let mut tally = [[0usize; 3]; 3];
-    let mut worst = 0.0f64;
     for k in 0..fuzz::scaled(90) {
         let kind = k % 3;
         let eps = [1e-6, 1e-9, 1e-12][(k / 3) % 3];
@@ -232,6 +229,7 @@ fn no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts() {
             continue;
         };
         let gap = Truth::of(&pose.torus, &pose.partner).gap(pose.near);
+        let lost = rounding(&pose.torus, &pose.partner);
         let said = || {
             format!(
                 "pose {k} at ε {eps:e}, laid {off:e} off, its true gap {gap:e}, read {got:?}: {}; {}",
@@ -240,11 +238,11 @@ fn no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts() {
             )
         };
         match got {
-            Some(true) => assert!(gap <= band.zero(), "{}", said()),
-            Some(false) => assert!(gap >= band.escalate(), "{}", said()),
+            Some(true) => assert!(gap <= band.zero() + lost, "{}", said()),
+            Some(false) => assert!(gap >= band.escalate() - lost, "{}", said()),
             None => {
-                worst = worst.max(gap / band.escalate());
                 assert!(gap < DECIDED_PAST * band.escalate(), "{}", said());
+                assert!(gap > band.zero() / DECIDED_PAST, "{}", said());
             }
         }
         tally[kind][match got {
@@ -253,10 +251,7 @@ fn no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts() {
             None => 2,
         }] += 1;
     }
-    println!(
-        "[beside a tangency] tangent, transverse, undecided, by kind: {tally:?}; the farthest \
-         undecided gap {worst:.4} of the band's outer edge"
-    );
+    println!("[beside a tangency] tangent, transverse, undecided, by kind: {tally:?}");
 }
 
 /// **A gap of twenty zeros of the band is decided, whatever the partner.**
@@ -508,4 +503,241 @@ fn the_recorded_pipes_along_the_tangent_read_transverse() {
         wrong.len(),
         wrong.join("\n")
     );
+}
+
+// ---------------------------------------------------------------------
+// Far from the world origin
+// ---------------------------------------------------------------------
+
+/// `s` with its origin at `to(origin)`.
+fn reseated(s: &Surface<f64>, to: impl Fn(Point3<f64>) -> Point3<f64>) -> Surface<f64> {
+    let mut s = s.clone();
+    match &mut s {
+        Surface::Torus { frame, .. }
+        | Surface::Cylinder { frame, .. }
+        | Surface::Cone { frame, .. } => *frame = frame.with_origin(to(frame.origin())),
+        _ => unreachable!("a torus, a cylinder or a cone"),
+    }
+    s
+}
+
+/// The pose with one offset longer by `by`: the partner's own, or the
+/// torus's against a cone. `None` where that leaves no ring torus.
+fn relevelled(pose: &Pose, by: f64) -> Option<Pose> {
+    let tol = Tol::witness();
+    let (mut torus, mut partner) = (pose.torus.clone(), pose.partner.clone());
+    let grow = |s: &mut Surface<f64>| match s {
+        Surface::Cylinder { radius, .. } => {
+            let r = radius.get() + by;
+            (r > 0.0).then(|| *radius = geom::Radius::fixture(r, tol))
+        }
+        Surface::Torus { ring, .. } => {
+            let (big, r) = (ring.major_radius(), ring.minor_radius() + by);
+            (r > 0.0 && r < big).then(|| *ring = geom::RingTorus::fixture(big, r, tol))
+        }
+        _ => unreachable!("a cylinder or a torus"),
+    };
+    if matches!(partner, Surface::Cone { .. }) {
+        grow(&mut torus)?;
+    } else {
+        grow(&mut partner)?;
+    }
+    let what = format!("{torus:?}, {partner:?}");
+    Some(Pose {
+        torus,
+        partner,
+        near: pose.near,
+        what,
+    })
+}
+
+/// **A pose reads alike a thousand kilometres from the world origin.** At ε
+/// 1e-12, where a coordinate there holds `2.3e-10` m: each pose's origins
+/// are laid on that grid, so the move changes no difference between them
+/// and the two poses are one shape. Its offset is then set a drawn number
+/// of ε from tangent. The two readings are the same, and neither
+/// contradicts the true gap. Mutant: the pose read where it stands
+/// (`about_the_anchor` dropped), which reads the moved pose apart.
+#[test]
+fn a_pose_reads_alike_a_thousand_kilometres_out() {
+    let mut g = fuzz::start("torus_gap_near_tangent::far_out");
+    let eps = 1e-12;
+    let band = Band::linear_at(Tol::witness(), eps).unwrap();
+    let grid = 2f64.powi(32);
+    let snap = |p: Point3<f64>| {
+        let on = |x: f64| (x * grid).round() / grid;
+        Point3::new(on(p.x), on(p.y), on(p.z))
+    };
+    let out = Vec3::new(1_048_576.0, -524_288.0, 262_144.0);
+    let mut tally = [[0usize; 3]; 3];
+    for k in 0..fuzz::scaled(90) {
+        let kind = k % 3;
+        let Some(mut laid) = pose(&mut g, kind, 0.0, 0.0) else {
+            continue;
+        };
+        laid.torus = reseated(&laid.torus, snap);
+        laid.partner = reseated(&laid.partner, snap);
+        // The snap moved the pose off its level: back to it, by whichever
+        // sign returns it, and then the drawn distance off.
+        let gap_of = |p: &Pose| Truth::of(&p.torus, &p.partner).gap(p.near);
+        let slipped = gap_of(&laid);
+        let Some(near) = [slipped, -slipped]
+            .into_iter()
+            .filter_map(|by| relevelled(&laid, by))
+            .min_by(|a, b| gap_of(a).total_cmp(&gap_of(b)))
+        else {
+            continue;
+        };
+        let off = [0.0, 0.5, 5.0, 20.0, 1000.0][(k / 3) % 5] * eps;
+        let Some(near) = relevelled(&near, off) else {
+            continue;
+        };
+        let away = Pose {
+            torus: reseated(&near.torus, |p| p + out),
+            partner: reseated(&near.partner, |p| p + out),
+            near: near.near,
+            what: String::new(),
+        };
+        let (Some(here), Some(there)) = (read(&near, band), read(&away, band)) else {
+            continue;
+        };
+        let (gap, lost) = (gap_of(&near), rounding(&near.torus, &near.partner));
+        let said = || {
+            format!(
+                "pose {k}, its true gap {gap:e}: {}; {}",
+                near.what,
+                fuzz::replay()
+            )
+        };
+        assert_eq!(here, there, "read apart: {}", said());
+        match here {
+            Some(true) => assert!(gap <= band.zero() + lost, "{}", said()),
+            Some(false) => assert!(gap >= band.escalate() - lost, "{}", said()),
+            None => assert!(gap < DECIDED_PAST * band.escalate(), "{}", said()),
+        }
+        tally[kind][match here {
+            Some(true) => 0,
+            Some(false) => 1,
+            None => 2,
+        }] += 1;
+    }
+    println!("[a thousand kilometres out] tangent, transverse, undecided, by kind: {tally:?}");
+    assert!(
+        tally.iter().all(|row| row[0] > 0 && row[1] > 0),
+        "a partner kind was never read on each side: {tally:?}"
+    );
+}
+
+// ---------------------------------------------------------------------
+// The other scalars
+// ---------------------------------------------------------------------
+
+/// `s` at the scalar `T`, each number through `lift`.
+fn at<T: geom_brep::ScalarLanes>(s: &Surface<f64>, lift: &impl Fn(f64) -> T) -> Surface<T> {
+    let tol = Tol::witness();
+    let seat = |f: &geom::Frame<f64>| {
+        let v = |x: Vec3<f64>| Vec3::new(lift(x.x), lift(x.y), lift(x.z));
+        let o = f.origin();
+        geom::Frame::new(
+            Point3::new(lift(o.x), lift(o.y), lift(o.z)),
+            v(f.axis()),
+            v(f.u_ref()),
+        )
+    };
+    match s {
+        Surface::Torus { frame, ring } => Surface::Torus {
+            frame: seat(frame),
+            ring: geom::RingTorus::fixture(
+                lift(ring.major_radius()),
+                lift(ring.minor_radius()),
+                tol,
+            ),
+        },
+        Surface::Cylinder { frame, radius } => Surface::Cylinder {
+            frame: seat(frame),
+            radius: geom::Radius::fixture(lift(radius.get()), tol),
+        },
+        Surface::Cone { frame, half_angle } => Surface::Cone {
+            frame: seat(frame),
+            half_angle: geom::HalfAngle::fixture(lift(half_angle.get())),
+        },
+        _ => unreachable!("a torus, a cylinder or a cone"),
+    }
+}
+
+/// `Some(true)` tangent, `Some(false)` transverse, `None` for any refusal.
+fn read_at<T: geom_brep::ScalarLanes>(
+    pose: &Pose,
+    band: Band,
+    lift: impl Fn(f64) -> T,
+) -> Option<bool> {
+    let (t, p) = (at(&pose.torus, &lift), at(&pose.partner, &lift));
+    let of = |gap: TorusGap<T>| matches!(gap, TorusGap::Tangent { .. });
+    match p {
+        Surface::Cylinder { .. } => CylinderTorusPose::decide(&p, &t, band)?
+            .ok()
+            .map(|x| of(x.gap())),
+        Surface::Torus { .. } => TorusTorusPose::decide(&t, &p, band)?
+            .ok()
+            .map(|x| of(x.gap())),
+        _ => match ConeTorusPose::decide(&p, &t, band)?.ok()?.stance() {
+            KtStance::Apart(gap) => Some(of(gap)),
+            _ => None,
+        },
+    }
+}
+
+/// **No other scalar reads the opposite side.** Each pose beside a
+/// tangency, read over its own point (a dual, a box of no width, a symbol,
+/// a dual over the box) and over a box about every number it stores: a
+/// definite answer is never the other side from the pose's true gap, and
+/// `f64`'s own is the dual's.
+#[test]
+fn no_other_scalar_reads_the_side_the_gap_contradicts() {
+    use geom_core::{Dual, Interval, Sym};
+    let mut g = fuzz::start("torus_gap_near_tangent::scalars");
+    let mut definite = std::collections::BTreeMap::<&str, [usize; 2]>::new();
+    for k in 0..fuzz::scaled(36) {
+        let kind = k % 3;
+        let eps = [1e-6, 1e-9, 1e-12][(k / 3) % 3];
+        let band = Band::linear_at(Tol::witness(), eps).unwrap();
+        let off = [0.0, 0.5, 5.0, 15.0, 100.0, 1e4][g.below(6)] * eps;
+        let Some(pose) = pose(&mut g, kind, 0.0, off) else {
+            continue;
+        };
+        let gap = Truth::of(&pose.torus, &pose.partner).gap(pose.near);
+        let lost = rounding(&pose.torus, &pose.partner);
+        let point = |x: f64| Interval::from_bounds(x, x);
+        let wide = |x: f64| Interval::from_bounds(x - 0.1 * eps, x + 0.1 * eps);
+        let float = read_at(&pose, band, |x| x);
+        let dual = read_at::<Dual<f64>>(&pose, band, Dual::variable);
+        assert_eq!(float, dual, "a dual reads its value: {}", pose.what);
+        for (name, got) in [
+            ("f64", float),
+            ("a dual", dual),
+            ("a box of no width", read_at(&pose, band, point)),
+            ("a symbol", read_at(&pose, band, |x| Sym::opaque(point(x)))),
+            (
+                "a dual over a box",
+                read_at(&pose, band, |x| Dual::variable(point(x))),
+            ),
+            ("a box of 0.1 ε", read_at(&pose, band, wide)),
+        ] {
+            let counts = definite.entry(name).or_default();
+            let Some(tangent) = got else { continue };
+            counts[usize::from(tangent)] += 1;
+            assert!(
+                if tangent {
+                    gap <= band.zero() + lost
+                } else {
+                    gap >= band.escalate() - lost
+                },
+                "pose {k} at ε {eps:e}, its true gap {gap:e}, over {name} reads tangent \
+                 {tangent}: {}; {}",
+                pose.what,
+                fuzz::replay()
+            );
+        }
+    }
+    println!("[the other scalars] transverse, tangent: {definite:?}");
 }

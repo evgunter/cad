@@ -20,7 +20,7 @@ test_utils::gated_to![
     "crates/geom-brep/tests/shared/"
 ];
 
-use crate::shared::spine_gap::Truth;
+use crate::shared::spine_gap::{Truth, rounding};
 use crate::shared::tol::{band, eps};
 use core::f64::consts::TAU;
 use geom::Surface;
@@ -804,7 +804,7 @@ fn tube_circles_at_scale(g: &mut fuzz::Rng, b: geom_core::Band, poses: usize) {
             let gap = gap_between(&t, &partner, [r, rho]);
             (gap, 1e-11 + 1e-14 * (scale + far))
         } else {
-            (Truth::of(&t, &partner).gap(phi), 0.0)
+            (Truth::of(&t, &partner).gap(phi), rounding(&t, &partner))
         };
         let mut reads = Vec::new();
         for (x, y) in [(&t, &partner), (&partner, &t)] {
@@ -1147,8 +1147,9 @@ fn sphere_gap_reads_no_wrong_side_at_the_least_eps() {
 // ---------------------------------------------------------------------
 
 /// Four pipes about a torus `R = 2`, `r = 0.5`, all clear of tangency, at
-/// a scalar `T`: `(torus, pipe)`.
-fn clear_pipe<T: geom_brep::ScalarLanes>(pose: usize, radius: f64) -> [Surface<T>; 2] {
+/// a scalar `T`: `(torus, pipe)`, the pipe's origin moved by `by` along
+/// `(2, 0, 1)/2`.
+fn clear_pipe<T: geom_brep::ScalarLanes>(pose: usize, radius: T, by: T) -> [Surface<T>; 2] {
     let n = T::from_f64;
     let v = |x: [f64; 3]| Vec3::new(n(x[0]), n(x[1]), n(x[2]));
     let q = |x: [f64; 3]| Point3::new(n(x[0]), n(x[1]), n(x[2]));
@@ -1165,8 +1166,8 @@ fn clear_pipe<T: geom_brep::ScalarLanes>(pose: usize, radius: f64) -> [Surface<T
             ring: geom::RingTorus::fixture(n(2.0), n(0.5), tol),
         },
         Surface::Cylinder {
-            frame: geom::Frame::new(q(o), v(axis), v(u_ref)),
-            radius: geom::Radius::fixture(n(radius), tol),
+            frame: geom::Frame::new(q(o) + v([1.0, 0.0, 0.5]) * by, v(axis), v(u_ref)),
+            radius: geom::Radius::fixture(radius, tol),
         },
     ]
 }
@@ -1174,9 +1175,10 @@ fn clear_pipe<T: geom_brep::ScalarLanes>(pose: usize, radius: f64) -> [Surface<T
 /// What deciding a clear pipe's pose logs, in order.
 fn logged<T: geom_brep::ScalarLanes>(
     pose: usize,
-    radius: f64,
+    radius: T,
+    by: T,
 ) -> Vec<(&'static str, geom_core::Sign)> {
-    let [torus, pipe] = clear_pipe::<T>(pose, radius);
+    let [torus, pipe] = clear_pipe(pose, radius, by);
     let (read, run) = geom_core::k_stats::detached(|| {
         CylinderTorusPose::decide(&pipe, &torus, band()).expect("a cylinder and a torus")
     });
@@ -1189,25 +1191,65 @@ fn logged<T: geom_brep::ScalarLanes>(
     verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
 }
 
-/// **A pose decided over a box of no width logs what its `f64` build
-/// logs.** A drive certifies a box by comparing the two logs, so a sweep
-/// that logs one verdict a cell, and cuts its cells where its scalar's
-/// rounding falls, parts from its own witness at the witness's own point.
+/// **A pose decided over a box logs what its `f64` build logs**, the box
+/// of no width or a millimetre each way, in the pipe's radius or its place
+/// (the third pose is a drum standing in a donut). A drive certifies a box
+/// by comparing the two logs, so a sweep that logged one verdict a cell
+/// would part from its own witness where the two scalars cut differently.
 #[test]
-fn a_box_of_no_width_logs_what_the_f64_build_logs() {
-    let parted: Vec<String> = (0..4)
-        .flat_map(|pose| [0.2, 0.35].map(|radius| (pose, radius)))
-        .filter_map(|(pose, radius)| {
-            let float = logged::<f64>(pose, radius);
-            let boxed = logged::<geom_core::Interval>(pose, radius);
-            (float != boxed).then(|| {
-                format!(
-                    "pose {pose}, radius {radius}: {} verdicts at f64, {} over the box",
-                    float.len(),
-                    boxed.len()
-                )
-            })
-        })
-        .collect();
+fn a_box_logs_what_the_f64_build_logs() {
+    let about = |x: f64, by: f64| geom_core::Interval::from_bounds(x - by, x + by);
+    let mut parted = Vec::new();
+    for pose in 0..4 {
+        for radius in [0.2, 0.35] {
+            let float = logged(pose, radius, 0.0);
+            for half in [0.0, 1e-6, 1e-3] {
+                let sized = logged(pose, about(radius, half), about(0.0, 0.0));
+                let moved = logged(pose, about(radius, 0.0), about(0.0, half));
+                for (what, boxed) in [("radius", sized), ("place", moved)] {
+                    if float != boxed {
+                        parted.push(format!(
+                            "pose {pose}, radius {radius}, a box of ±{half:e} in its {what}: \
+                             {float:?} at f64, {boxed:?} over the box"
+                        ));
+                    }
+                }
+            }
+        }
+    }
     assert!(parted.is_empty(), "{}", parted.join("\n"));
+}
+
+/// **A gap inside the ambiguity band is left undecided** (the square-wall
+/// search's seed 2 at ε 1e-12): two equal tubes whose true gap is `4.638`
+/// ε, which plain `f64` with each cell's slope read as a quotient by the
+/// distance called transverse.
+#[test]
+fn the_square_walls_pose_inside_the_band_is_left_undecided() {
+    let v = |x: [f64; 3]| Vec3::new(x[0], x[1], x[2]);
+    let tol = geom_core::Tol::witness();
+    let r = 14.836018343503703;
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(
+            p(16.909952042996103, 26.077582873272497, -14.270457060157774),
+            v([0.5830657277810899, 0.7157129626209374, -0.38443375531223695]),
+            v([-0.5504535398950671, 0.0, -0.8348657978483667]),
+        ),
+        ring: geom::RingTorus::fixture(61.633163516757584, r, tol),
+    };
+    let axis = v([0.39531731833511924, 0.16345597083862504, 0.9038840431280623]);
+    let pipe = Surface::Cylinder {
+        frame: geom::Frame::new(
+            p(23.84729752870605, 88.88236751687401, 113.17705815280227),
+            axis,
+            axis.orthonormal_basis().0,
+        ),
+        radius: geom::Radius::fixture(r, tol),
+    };
+    let gap = (0..32)
+        .map(|k| Truth::of(&torus, &pipe).gap(TAU / 32.0 * f64::from(k)))
+        .fold(f64::INFINITY, f64::min);
+    assert!((gap - 4.638e-12).abs() < 1e-14, "its gap {gap:e}");
+    let band = geom_core::Band::linear_at(tol, 1e-12).unwrap();
+    assert_eq!(gap_at(&torus, &pipe, band), None);
 }

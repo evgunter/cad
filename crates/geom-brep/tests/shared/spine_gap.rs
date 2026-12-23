@@ -51,6 +51,25 @@ fn rotation(frame: &geom::Frame<f64>) -> [V3; 2] {
     [step[0], step[1]]
 }
 
+/// **What `f64` can lose on a pose's gap**: [`ROUNDING_ULPS`] ulps of the
+/// pose's own size, its two spines' radii, its two offsets and how far its
+/// anchors stand apart. The sweep is plain `f64`, so a gap this near an edge
+/// of the band may be read on either side of that edge. The pose's distance
+/// from the world origin is not in it.
+pub(crate) fn rounding(t: &Surface<f64>, partner: &Surface<f64>) -> f64 {
+    let extent = |s: &Surface<f64>| match s {
+        Surface::Torus { ring, .. } => ring.major_radius() + ring.minor_radius(),
+        Surface::Cylinder { radius, .. } => radius.get(),
+        _ => 0.0,
+    };
+    let anchor = |s: &Surface<f64>| s.axis_line().unwrap().origin;
+    let apart = (anchor(t) - anchor(partner)).norm();
+    ROUNDING_ULPS * f64::EPSILON * (extent(t) + extent(partner) + apart)
+}
+
+/// About four times the most a draw of the searches has shown.
+const ROUNDING_ULPS: f64 = 2.0;
+
 #[derive(Clone, Copy)]
 enum Partner {
     Line,

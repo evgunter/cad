@@ -326,10 +326,10 @@ pub(super) fn swept<T: Decide>(
 ) -> Result<TorusGap<T>, TorusPoseRefusal> {
     match critical_gap(ring.core(), spine, radii, rows, band) {
         Ok(Gap::Transverse) => Ok(TorusGap::Transverse),
-        Ok(Gap::Tangent { margin, at }) => Ok(TorusGap::Tangent {
+        Ok(Gap::Tangent { margin }) => Ok(TorusGap::Tangent {
             row: rows.gap(),
             margin,
-            at: Some(at),
+            at: None,
         }),
         Err(diag) => Err(TorusPoseRefusal::Undecided {
             question: TorusQuestion::Gap,
@@ -344,14 +344,14 @@ pub enum TorusGap<T: Real> {
     /// Every critical value stands past the band from both levels.
     Transverse,
     /// The surfaces are tangent: the row that decided it, its margin,
-    /// and the core point the sweep read it at (none for a coaxial
-    /// pose's closed form).
+    /// and the one point they touch at, where a closed form reads one.
     Tangent {
         /// The deciding row.
         row: &'static str,
         /// Its `Zero` margin.
         margin: MarginDiag,
-        /// The core point, where the sweep decided it.
+        /// The point of touch, where the pose's closed form reads one: a
+        /// sweep and a tangency along a circle give none.
         at: Option<Point3<T>>,
     },
 }
