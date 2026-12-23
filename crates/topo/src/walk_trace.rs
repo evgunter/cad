@@ -366,7 +366,15 @@ pub(crate) fn shape(line: &str) {
 pub(crate) enum AxisRule {
     Bend(f64),
     Relative,
-    Narrow { ratio: f64, rel: f64 },
+    Narrow {
+        ratio: f64,
+        rel: f64,
+    },
+    /// [`Self::Narrow`] by the cell's own width, for a pair near two shared edges.
+    Two {
+        ratio: f64,
+        rel: f64,
+    },
 }
 
 /// Probe: `RW_AXIS`: `bend:<least>`, `rel` or `narrow:<ratio>:<rel>`.
@@ -379,6 +387,10 @@ pub(crate) fn axis_rule() -> Option<AxisRule> {
             ["bend", x] => Some(AxisRule::Bend(x.parse().ok()?)),
             ["rel"] => Some(AxisRule::Relative),
             ["narrow", a, b] => Some(AxisRule::Narrow {
+                ratio: a.parse().ok()?,
+                rel: b.parse().ok()?,
+            }),
+            ["two", a, b] => Some(AxisRule::Two {
                 ratio: a.parse().ok()?,
                 rel: b.parse().ok()?,
             }),

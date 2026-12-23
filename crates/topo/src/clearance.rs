@@ -9327,7 +9327,7 @@ fn widest<T: Real>(root: &Window<'_, T>, axis: Axis) -> f64 {
 /// a wall that turns once. A choice of cost, as the rule is.
 const WIDTH_STATIONS: u32 = 5;
 
-fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
+fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes, two_edges: bool) -> Axis {
     let (ru, rv) = match axes {
         Axes::Relative => cell.relative(root),
         Axes::Metric => {
@@ -9377,6 +9377,21 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
                                 )
                             });
                             return axis;
+                        }
+                    }
+                    Some(crate::walk_trace::AxisRule::Two { ratio, rel }) => {
+                        let j = root.surface.point_jet(
+                            geom::mid_param(cell.u.0, cell.u.1),
+                            geom::mid_param(cell.v.0, cell.v.1),
+                        );
+                        let lu = j.du.norm().hi() * (cell.u.1 - cell.u.0);
+                        let lv = j.dv.norm().hi() * (cell.v.1 - cell.v.0);
+                        let (ru, rv) = cell.relative(root);
+                        if two_edges && lu > ratio * lv && rv > rel {
+                            return Axis::V;
+                        }
+                        if two_edges && lv > ratio * lu && ru > rel {
+                            return Axis::U;
                         }
                     }
                     None => {}
@@ -9633,7 +9648,14 @@ fn split_by<T: Real>(
     // A named axis decides nothing but cost.
     let halve = |split_b: bool, named: Option<Axis>| -> Result<(CellPair, CellPair), Uncut> {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-        let axis = named.unwrap_or_else(|| split_axis(cell, root, axes));
+        let axis = named.unwrap_or_else(|| {
+            split_axis(
+                cell,
+                root,
+                axes,
+                near.is_some_and(|(n, _)| n.holds_two_edges()),
+            )
+        });
         let at = match axes {
             Axes::Metric => {
                 let shared = near.map(|(n, band)| (n.side(split_b), band));
@@ -9678,7 +9700,7 @@ fn split_self<T: Real>(
     floor: u32,
 ) -> Result<[CellPair; 3], Uncut> {
     let cell = pair.a;
-    let axis = split_axis(cell, w, Axes::Metric);
+    let axis = split_axis(cell, w, Axes::Metric, false);
     let (lo, hi) = cell.along(axis);
     let [p, q] = halves(cell, w, axis, geom::mid_param(lo, hi), floor)?;
     let depth = pair.depth + 1;
@@ -16929,8 +16951,8 @@ mod collapse_rows {
     fn read(w: &Window<'_, f64>, v: (f64, f64)) -> (Axis, Axis) {
         let c = cell(v);
         (
-            split_axis(c, w, Axes::Metric),
-            split_axis(c, w, Axes::Relative),
+            split_axis(c, w, Axes::Metric, false),
+            split_axis(c, w, Axes::Relative, false),
         )
     }
 
