@@ -1,5 +1,5 @@
 //! **The mutants a dependent crate's rows read**: the hooks of
-//! [`super::mutants`] whose rows live in topo, which compiles this crate
+//! `pcurve_cache::mutants` whose rows live in topo, which compiles this crate
 //! without `cfg(test)`, so they are on under `test-support` as well
 //! (topo's tests turn it on). Each answers nothing unless
 //! `PCERT_RADIAL_PAIR_MUTANT` names its site at compile time.

@@ -12,7 +12,7 @@ are not references.
     measure_door_census.py BASELINE NAME... [--reasons] [--marker=TEXT] [--per-file] [--counts=KIND]
 
 With `--counts=KIND`, also prints `COUNT KIND n key` per key: the lines
-`census_ratchet.py` holds against the same census of the merge base.
+`census_ratchet.py` holds against the same census of the base.
 Prints `ROSE key: was -> now` / `FELL key: was -> now` per key that
 moved, then `TOTAL n`. A BASELINE of `-` pins nothing and prints no
 moves: the census then only counts, and with `--reasons` checks each

@@ -2,10 +2,11 @@
 id: the-early-forms-are-not-forgotten-when-a-bracket-moves
 kind: issue
 title: The leaf's early forms are not forgotten when Sym::param_over moves a bracket, though each is a function of the brackets
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P2
 cost: E
+branch: readreach/early-forms
 ---
 
 Filed by BOXFINISH's form-remainder-bound lane (branch
