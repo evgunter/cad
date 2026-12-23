@@ -1632,7 +1632,7 @@ mod stated_rows {
     use super::{Mat3, UnitVec3, Vec3};
     use crate::dual::Dual64;
     use crate::interval::Interval;
-    use crate::real::{Bounds, Real};
+    use crate::real::Real;
     use crate::test_support::RawEnds as _;
     use geom_core::scalar_map::Included as _;
 

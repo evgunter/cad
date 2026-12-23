@@ -58,7 +58,7 @@
 use geom_core::interval::certification::Certification;
 use geom_core::predicate::{Band, Decide, Indeterminate, MarginDiag};
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, CertifiedEnclosure, Interval, Real};
+use geom_core::{CertifiedEnclosure, Interval, Real};
 
 /// A domain violation with finite endpoints: `sqrt([−1, 4])` clamps to
 /// `[0, 2]` and records the violation only in the decoration.

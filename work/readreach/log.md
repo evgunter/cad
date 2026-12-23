@@ -18,3 +18,11 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 ## 2026-12-23: one view of a moving value's ends (`readreach/one-view-of-ends`)
 
 Every bracket and validity read of a `Sym` value that moves answers the read door's enclosure (`Sym::door_ends`); `door_bracket` and `DOOR` are deleted. Six rows close: the bracket row, the two-reads row, the merged validity row, the reported range, the chart windows and the invalid-and-straddling question. The arm row keeps a selection's arm alone. The two rows parked on the bracket row are open, each starting with its recount. A lift's bracket is the interim named on the tier-3 row. (one-view-of-ends lane)
+## 2026-12-23: a sitting opens (READREACH orchestrator)
+
+- **The bracket unit is one change at `Sym`, not site work (decided).** The bracket row left open whether each of the 60-odd sites reads the door or the door is every bracket read. The three designers of the wide-support fork settled it in round 10 (one view of a moving value's ends; no cheaper second view), and Ev approved the text on PR 8421. So the ends, the certified bracket, the validity and `bracket_read` of a moving `Sym` are the door's, and no site is edited to ask it.
+- **It stacks on CERTREAD's PR 9946**, which makes `Bounds` one read, `ends()`, answering the refusal. Without it there are three spellings to route. Alternative: wait for the merge; the design is approved and the PR is in its gate, so stacking costs nothing.
+- **Validity rides the same unit.** A refusal is what `ends()` answers when a value does not certify, so its validity cannot be read through the door in a second unit without a time when the two disagree.
+- **Not a selection's arm, yet.** `a-selections-value-…` asks whether the arm is read where the selection is made or where its value is read. The door's walk does the second today. What is left once every read of ends is the door's is measured first.
+- **Plain spellings and early forms go now**, beside it: neither depends on it.
+- **Tiers, at spec time.** One view of ends: H, dual, because every certified lane over a box reads what it answers, and a wrong enclosure there is a silent wrong certificate. Plain spellings: M, single, FULL: each removal claims that no verdict and no bit moves. Early forms: S, single, FULL: a stale form is an unsound zero.

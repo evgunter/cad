@@ -338,7 +338,6 @@ fn the_cavity_is_a_two_wall_torus_at_the_inner_bits() {
 /// bounded relative to the quantity), which is the direction the unit
 /// suite's own containment rows cannot pin.
 mod certified {
-    use geom_core::Bounds;
     use geom_core::interval::Interval;
 
     use super::*;

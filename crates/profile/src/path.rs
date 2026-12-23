@@ -8709,8 +8709,8 @@ mod stored_arc_landing {
     use crate::structure::{Piece, PieceRole};
     use crate::sugar::{ArcSweep, centre_split, split_half_tan_near};
     use core::f64::consts::{FRAC_PI_2, TAU};
+    use geom_core::Interval;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval};
 
     const CHORD: f64 = 2.7;
 

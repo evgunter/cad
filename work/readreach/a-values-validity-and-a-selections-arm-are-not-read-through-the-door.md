@@ -6,6 +6,7 @@ status: open
 priority: P1
 cost: M
 opened: 2026-12-13
+branch: readreach/one-view-of-ends
 ---
 
 ERROR-DESIGN E12 names five reads that go through the read door over a

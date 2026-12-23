@@ -4068,7 +4068,7 @@ mod tests {
     /// combination has the bits the `f64` expression has.
     #[test]
     fn a_band_width_is_a_point_a_literal_and_no_tangent() {
-        use crate::{Bounds, Dual64, Interval, Real, Sym, lit};
+        use crate::{Dual64, Interval, Real, Sym, lit};
         let band = Band::linear(Tol::witness()).unwrap();
         let pad = band.escalate_width() + band.zero_width().times(lit!(2.0));
         let want = band.escalate() + 2.0 * band.zero();

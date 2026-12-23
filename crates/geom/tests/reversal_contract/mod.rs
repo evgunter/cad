@@ -8,7 +8,7 @@
 //! helper module `tests/reversal_contract/mod.rs` for the loft's), and
 //! the mounting module names the five items below.
 
-use super::{Bounds as _, Interval, NurbsSurface, Point3, Real as _};
+use super::{Interval, NurbsSurface, Point3, Real as _};
 use geom_core::scalar_map::Included as _;
 use geom_core::test_support::RawEnds as _;
 

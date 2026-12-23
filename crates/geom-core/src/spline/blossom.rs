@@ -621,7 +621,6 @@ pub(crate) fn restrict_window(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::real::Bounds;
     use crate::spline::{KnotVector, SpanLocate};
     use crate::test_support::RawEnds as _;
 

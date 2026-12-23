@@ -488,7 +488,6 @@ mod tests {
     #[test]
     fn an_interval_coefficient_encloses_the_unrounded_knot_gap() {
         use crate::interval::Interval;
-        use crate::real::Bounds;
         let tiny = 2f64.powi(-60);
         let k = kv(&[tiny, tiny, 1.0, 1.0], 1);
         let t = Interval::from_bounds(0.5, 0.5);

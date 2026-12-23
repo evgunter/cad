@@ -557,8 +557,8 @@ impl<T: crate::SpanLocate> Arc2<T> {
 #[allow(clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::Interval;
     use crate::test_support::RawEnds as _;
-    use crate::{Bounds, Interval};
 
     fn quarter() -> Arc2<f64> {
         Arc2 {

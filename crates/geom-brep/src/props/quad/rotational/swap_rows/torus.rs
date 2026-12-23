@@ -27,7 +27,6 @@
 use super::*;
 use crate::props::spiric::{SpiricEdgeQ, WallImageQ};
 use core::f64::consts::{PI, TAU};
-use geom_core::test_support::RawEnds as _;
 
 /// A torus `c + (R + r·cos v)·(cos u·û + sin u·ŵ) + r·sin v·â`,
 /// `ŵ = â × û`.

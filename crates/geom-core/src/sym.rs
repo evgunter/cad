@@ -8228,7 +8228,7 @@ mod meet_rows {
     //! reading is built only where the inner scalar meets.
 
     use super::*;
-    use crate::{Bounds, Interval};
+    use crate::Interval;
 
     fn budget() -> SymBudget {
         SymBudget {

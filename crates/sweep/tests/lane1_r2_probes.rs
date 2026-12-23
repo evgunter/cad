@@ -11,7 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::cert_corpus::corpus;
-use geom_core::{Bounds, Sym, Tol};
+use geom_core::{Sym, Tol};
 use topo::{Body, ContactRecords};
 
 /// `body` finished, or `None` for one of the corpus's inside-out

@@ -5,6 +5,7 @@ title: CertifiedEnclosure::door_bracket and PR 9104's bracket_read are two brack
 status: closed
 opened: 2026-12-20
 priority: P2
+cost: E
 refs: [9639, 9104, tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it]
 closed: 2026-12-23
 ---

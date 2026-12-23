@@ -4,7 +4,7 @@ kind: unit
 title: A spheroid face writes exact STEP: SURFACE_OF_REVOLUTION over an ELLIPSE
 status: parked
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: E
 parent: an-ovoid-cannot-be-authored
 blocked_on: [the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis]
@@ -43,3 +43,5 @@ spheroid does not read back. That is EXCH's
 - Runs beside units 6, 7 and 9.
 - Review: **single (STYLE)**: one printer, its entity checked against
   the standard. Difficulty **S**.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

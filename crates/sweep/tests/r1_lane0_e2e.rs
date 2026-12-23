@@ -162,7 +162,7 @@ fn the_f64_seam_answers_every_public_door() {
 /// DERIVATION's; the map derives nothing and carries the certificate.
 #[test]
 fn the_interval_seam_refuses_at_every_public_door() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
 
     let approx_f64 = geom_brep::approx_offset_surface_at(
@@ -254,7 +254,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
 /// no fit: a NURBS cap, offset at `Interval`.
 #[test]
 fn the_interval_mint_refuses_through_the_public_offset_door() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
 
     use crate::common::interval::{iv, p2};

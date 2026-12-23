@@ -44,7 +44,6 @@ test_utils::roster! {
 }
 
 use crate::fixture;
-use geom_core::test_support::RawEnds as _;
 
 use std::collections::BTreeMap;
 

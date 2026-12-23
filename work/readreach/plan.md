@@ -1,12 +1,19 @@
 # READREACH: the plan
 
-No orchestrator holds the track. Live state is the tail of `work/readreach/log.md` and the item files beside this plan.
+An orchestrator holds the track. Live state is the tail of `work/readreach/log.md` and the item files beside this plan.
 
 The branch prefix is **`readreach/`**. The away-channel tag is `(READREACH orchestrator)`.
 
 ## Charter
 
 Every read ERROR-DESIGN E12 names (a margin's sign, a value's validity, a selection's arm, a measure's range, any bracket) encloses the expression over a box at the read door, and what was built because a value read wide is re-judged once it does.
+
+## In flight (2026-12-23)
+
+1. **Plain spellings** (`readreach/plain-spellings`): `sites-re-spelled-…`, against the door as main has it. A later, tighter read moves none of its removals.
+2. **Early forms** (`readreach/early-forms`): `the-early-forms-…`.
+
+Then a selection's arm (`a-values-validity-and-a-selections-arm-are-not-read-through-the-door`, which carries what an open selector still costs a read: the door's walk already reads only the arm the decision takes), and the two lane rows, open since the ends of a moving value are the door's.
 
 ## Slate (2026-12-23)
 

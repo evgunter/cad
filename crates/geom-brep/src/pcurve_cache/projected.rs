@@ -2830,6 +2830,37 @@ pub(crate) fn part_reach(
 }
 
 impl Meters<geom_core::Interval> {
+    /// **The metres a residual within `m` allows** (`crate::implicit`'s
+    /// table, not the form `f`): how far a point whose residual is at most
+    /// `m` in magnitude may lie from the chart. On a plane and a cone the
+    /// residual is the distance. On a cylinder or a sphere of radius `r`
+    /// it is `|q² − r²|/2r`, `q` the distance from the axis or the centre,
+    /// and on a torus the same of the distance from the core circle at the
+    /// tube radius: [`Self::over`]'s circle at `|q² − r²| ≤ 2r·m`, which is
+    /// `m·r/(r − m)`, read at the radius's low end, where it is greatest.
+    ///
+    /// A sheet's residual is of its whole meridian circle, both sheets', so
+    /// `m` there is only a bound its reader already holds as metres.
+    pub(crate) fn of_residual(self, m: geom_core::Interval) -> geom_core::Interval {
+        use geom_core::{CertifiedEnclosure, Interval};
+        let r = match self {
+            Self::Plane | Self::Cone { .. } | Self::Spindle { .. } => return m,
+            Self::Cylinder { radius } | Self::Sphere { radius } => radius,
+            Self::Torus { minor, .. } => minor,
+        };
+        let radius = r
+            .certified_bracket()
+            .map_or(r, |r| Interval::from_bounds(r.lo(), r.lo()));
+        let none = Interval::from_f64(0.0);
+        let Ok(metres) = Self::Cylinder { radius }.over(
+            Interval::from_f64(2.0) * radius * m,
+            (none, none),
+            (0.0, 0.0),
+            |x, _| Ok::<_, core::convert::Infallible>(x),
+        );
+        metres
+    }
+
     /// **The factor `D` with `f = d·D`** over a part whose `ρ` lies in
     /// `rho` and whose `z` in `z`, `d` the signed distance from the
     /// chart's surface (positive on the side `f` is): `1` on the plane

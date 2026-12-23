@@ -342,7 +342,6 @@ impl<T: Real> Neg for UnitVec2<T> {
 #[allow(clippy::expect_used, clippy::float_cmp)]
 mod tests {
     use super::*;
-    use crate::Bounds;
     use crate::test_support::RawEnds as _;
     use crate::test_support::{box_holds_a_unit, unit_gram_sign};
 

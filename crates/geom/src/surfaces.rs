@@ -2083,8 +2083,8 @@ mod tests {
     // ------------------------------------------------------------------
 
     mod interval {
+        use geom_core::Interval;
         use geom_core::test_support::RawEnds as _;
-        use geom_core::{Bounds, Interval};
 
         use super::*;
 

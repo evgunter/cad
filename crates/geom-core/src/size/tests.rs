@@ -81,8 +81,6 @@ fn iv_ends(x: Interval) -> (f64, f64) {
     )
 }
 
-use crate::Bounds;
-
 const MAX: f64 = f64::MAX;
 const INF: f64 = f64::INFINITY;
 const TINY: f64 = f64::MIN_POSITIVE;

@@ -304,9 +304,9 @@ fn tangent_plane_lands_the_cylinder_below() {
 /// surfaces (the exact-in-ℝ claim, certified).
 mod interval {
     use super::*;
+    use geom_core::Interval;
     use geom_core::Tol;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval};
 
     #[test]
     fn tilted_cut_at_interval_encloses_zero_residuals() {

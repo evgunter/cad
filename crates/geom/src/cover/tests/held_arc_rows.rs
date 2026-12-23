@@ -16,7 +16,7 @@
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_core::scalar_map::Included as _;
 
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::{Interval, Point3, Real, Vec3};
 use test_utils::fuzz::Rng;
 
 /// How many roundings of the anchor's distance plus the semi-axis the
