@@ -11,11 +11,11 @@ Filed by GERM's `germ/co-surface-table` lane (PR 7431).
 ## Finding
 
 The co-surface arm now holds an edge's own section of its plane
-(`geom_brep::curve_pair::on_surface::Section::{Circle, AxisSide}`, read
+(`geom_brep::curve_pair::on_surface::Section::{Circle, Oval}`, read
 by `OnSurface::meet`): which of a torus circle's plane curves, and which
-oval of a spiric's plane, a meeting lies on. `AxisSide` is a spiric's
-oval and, since PR 9953, a ring torus's meridian edge, each by its side of
-the axis's projection. The ring path keeps its own
+oval of a spiric's plane, a meeting lies on: an oval by its side of the
+axis's projection, and a circle by how much nearer the meeting is to it
+than to its mirror through the torus's centre. The ring path keeps its own
 copy of that reading: `ArcLoop` and `LoopSplit` in
 `crates/topo/src/ring_path.rs` decide, on
 `split_ring_path_torus_loop`, which loop of a torus loop arc's plane
@@ -70,13 +70,17 @@ naming `ring_path.rs`. Re-run 2026-11-23 on worktrees:
 
 From PR 9953's review. `Quadric::torus_circle_arc`
 (`crates/topo/src/ring_path.rs`) already picks a meridian by its side of
-the axis (`LoopSplit::Side`), the reading `OnSurface::section_on` takes
-since PR 9953. The two class the circle differently. `torus_circle_arc`
+the axis (`LoopSplit::Side`), the reading `OnSurface::section_on` took
+in PR 9953. The two classed the circle differently. `torus_circle_arc`
 asks `n̂·â`, at the circle's radius, to be decided zero
-(`split_ring_torus_meridian`); `section_on` asks `|n̂·â|·R` against half a
-Villarceau circle's, where the classes stand apart. Over a box a zero is
-the reading that can come out undecided, so the move should keep
-`section_on`'s.
+(`split_ring_torus_meridian`); `section_on` asked `|n̂·â|·R` against half
+a Villarceau circle's, where the classes stand apart. Over a box a zero is
+the reading that can come out undecided.
+
+**Since PR 10052 the co-surface arm classes no circle**: `section_on` is
+gone, and a meeting is the edge's where it is nearer the edge than its
+mirror through the torus's centre, a meridian and a Villarceau circle
+alike. The move should take that reading.
 
 **Whether that zero escalates over a box**: not found to, on the edges a
 tube has. Measured in a scratch row on the edges of boxed tubes

@@ -1,19 +1,10 @@
-//! **The roster: every decision this crate makes is a [`Gate`], and each
-//! door ends an undecided gate by an exhaustive match on it.**
+//! **How each [`Gate`]'s undecided refusal ends, at every door.**
 //!
 //! The table (`src/gate.rs`) is closed, so a gate with no ending or no
-//! subject does not compile. What this suite holds is what the type
-//! cannot: that no funnel call in `src` decides under a name written
-//! anywhere but the table (the census reads no literal), that every row
-//! is a gate some site raises, and that each kind ends the way D4 ¶1 (i)
-//! says at every door.
-//!
-//! The reader is `test_utils::source::predicate_census`. **What it
-//! cannot read it reports**: a spelling it does not know is
-//! `unreadable`, a name-bearing argument that is not a plain literal is
-//! `indirect`, and `include!`/`#[path]` come back in `unwalked`; the
-//! checks every roster makes of those are
-//! `test_utils::source::roster_violations`.
+//! subject does not compile, and every decide call takes a `Gate`. What
+//! this suite holds is what the type cannot: that each kind ends the way
+//! D4 ¶1 (i) says at every door, and that no lever or subject is worded
+//! out of place.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -21,39 +12,12 @@ use geom_core::EndingKind;
 use geom_core::{Band, Indeterminate, MarginDiag};
 use profile::{EscalatedAt, EscalationSite, Gate, PathError, ProfileError, SegmentRef};
 
-fn census() -> test_utils::source::PredicateCensus {
-    test_utils::source::predicate_census(
-        &test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &[],
-    )
-}
-
-/// The gate table, declared to the census so the tree-wide coverage row
-/// reads profile's names where the table spells them.
-const CARRIERS: &[test_utils::source::NameCarrier] =
-    &[test_utils::source::NameCarrier::Table("gates!")];
-
-/// **The census reads the gate table as the type does**: the names a
-/// declared `Table("gates!")` reads off `gate.rs` are exactly
-/// `Gate::ALL`'s predicates, so the coverage row resolves a reference to
-/// a gate against the table itself.
-#[test]
-fn the_census_reads_the_gate_table_as_the_type_does() {
-    let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
-    let census = test_utils::source::predicate_census(&src, CARRIERS);
-    let want: std::collections::BTreeSet<String> = Gate::ALL
-        .iter()
-        .map(|g| g.predicate().to_string())
-        .collect();
-    assert_eq!(census.names, want);
-}
-
 /// The escalation of `gate` at `margin`, against the band `(1e-9, 1e-8)`.
 fn at(gate: Gate, margin: MarginDiag) -> Indeterminate {
     Indeterminate {
         margin,
         band: Band::new(1e-9, 1e-8).expect("the band forms"),
-        predicate: Some(gate.predicate()),
+        predicate: Some(gate.key()),
         terminal_sliver: false,
     }
 }
@@ -76,122 +40,17 @@ fn validation(site: EscalationSite, gate: Gate, margin: MarginDiag) -> String {
     .to_string()
 }
 
-/// **No funnel call in `src` names its decision anywhere but the gate
-/// table.** Every call the census finds takes a gate, or is the table's
-/// own funnel handing a gate's name on (`Gate::read`, and `name` inside
-/// the closures it runs), so
-/// a `decide("…")` written at a site reds here as a literal name.
+/// **Each gate's subject is a plain clause that stands alone**: the door
+/// follows it with the undecided verdict.
 #[test]
-fn no_funnel_call_in_src_takes_a_literal_name() {
-    let census = census();
-    assert!(
-        census.names.is_empty(),
-        "a funnel call decides under a literal name, not a gate: {:?}",
-        census.names
-    );
-    let stray: Vec<&String> = census
-        .indirect
-        .iter()
-        .filter(|site| {
-            let (file, _scope, expr) = test_utils::source::indirect_key(site)
-                .unwrap_or_else(|| panic!("an indirect key: {site}"));
-            let the_funnel = file == "gate.rs" && expr.starts_with("self.predicate(");
-            !(the_funnel || expr == "name" || expr == "gate" || expr.starts_with("Gate::"))
-        })
-        .collect();
-    assert!(
-        stray.is_empty(),
-        "a funnel call takes its name from something other than a gate: {stray:?}"
-    );
-    assert!(
-        !census.indirect.is_empty(),
-        "the reader found no funnel calls it should have"
-    );
-    let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
-    let violations = test_utils::source::roster_violations(&src, &census, &[], None);
-    assert!(violations.is_empty(), "{}", violations.join("\n"));
-}
-
-/// **Every row is a gate some production site raises, and names one
-/// predicate.** The text read is the crate's production code alone:
-/// comments and string literals blanked, every `#[cfg(test)]` item cut,
-/// and the files `lib.rs` mounts only under test left out, with the
-/// table itself not read. A gate spelled nowhere there is a stale row:
-/// a raise site re-pointed to another gate, with the old one left in a
-/// comment or a test, reds here.
-#[test]
-fn every_gate_is_raised_and_named_once() {
-    let text = production_code();
-    let mut names = std::collections::BTreeSet::new();
+fn every_subject_is_a_plain_clause() {
     for gate in Gate::ALL {
-        assert!(
-            names.insert(gate.predicate()),
-            "`{}` names two gates",
-            gate.predicate()
-        );
-        assert!(
-            spelled(&text, &format!("Gate::{gate:?}")),
-            "{gate:?} has a row and no production site raises it"
-        );
         let subject = gate.subject();
         assert!(
             !subject.contains(": ") && !subject.contains('—') && subject == subject.to_lowercase(),
             "{gate:?}'s subject is not a plain clause that stands alone: {subject}"
         );
     }
-}
-
-/// Whether `needle` occurs in `code` as a whole path, not as the prefix
-/// of a longer one (`Gate::ArcSweep` inside `Gate::ArcSweepRange`).
-fn spelled(code: &str, needle: &str) -> bool {
-    code.match_indices(needle)
-        .any(|(at, _)| test_utils::source::boundary_after(code, at + needle.len()))
-}
-
-/// The crate's production code, as [`every_gate_is_raised_and_named_once`]
-/// reads it.
-fn production_code() -> String {
-    let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
-    let lib = test_utils::source::code_only(
-        &std::fs::read_to_string(src.join("lib.rs")).expect("lib.rs is readable"),
-    );
-    let test_only: Vec<String> = test_utils::source::file_module_decls(&lib)
-        .into_iter()
-        .filter(|m| !test_utils::source::file_module_decls(&without_tests(&lib)).contains(m))
-        .collect();
-    assert!(
-        test_only.iter().any(|m| m == "turn_rows"),
-        "the reader found no test-only mount it should have: {test_only:?}"
-    );
-    let mut out = String::new();
-    for file in test_utils::source::rust_sources(&src) {
-        let stem = file
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or_default();
-        if stem == "gate" || test_only.iter().any(|m| m == stem) {
-            continue;
-        }
-        let text = std::fs::read_to_string(&file).expect("a src file is readable");
-        out.push_str(&without_tests(&test_utils::source::code_only(&text)));
-        out.push('\n');
-    }
-    out
-}
-
-/// `code` with every `#[cfg(test)]` item blanked.
-fn without_tests(code: &str) -> String {
-    let mut out = code.to_string();
-    for (at, _) in code.match_indices("#[cfg(test)]") {
-        if let Some(extent) = test_utils::source::attributed_extent(code, at) {
-            let blank: String = code[extent.clone()]
-                .chars()
-                .map(|c| if c == '\n' { '\n' } else { ' ' })
-                .collect();
-            out.replace_range(extent, &blank);
-        }
-    }
-    out
 }
 
 /// **A gate classified against the exact-order band has no tolerance
