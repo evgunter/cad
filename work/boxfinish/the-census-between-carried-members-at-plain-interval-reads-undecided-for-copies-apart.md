@@ -59,3 +59,8 @@ Not measured: `Sym<Interval>`'s census on the same document.
   and pins both sessions. What is left: the 6 undecided findings beside
   the overlap in one place. Whether that is still this row is the
   orchestrator's call.
+- 2026-12-23 — **6 cm apart is decided with the read door shut too**:
+  the census is empty there since PR 9898, which reads a straight edge's
+  length off its own line and not between two placed ends. In one place
+  the shut door still reads only undecided findings. The test's
+  shut-and-apart arm is re-pinned to an empty census.
