@@ -115,3 +115,45 @@ reached, since a larger cap would not help it.
    - *When:* after unit 2, whose runs show how far the questions stay
      from their caps. Until then unit 1 hands the allowance down as one
      opaque value, so that a pool changes what is in it and no signature.
+
+## Unit 1 (built 2026-12-23)
+
+The class, the factor and the offset fit are in. The names later units
+build on: `geom_core::work` (`Cap`, `WorkAllowance`, `Counter`, `RanOut`)
+and `geom_core::descent` (`Descent`, `Capped`), and the standing
+`Refusal::Capped`. A question that takes the factor asks
+`WorkAllowance::of` for its cap; one that no call hands an allowance yet
+states `Allowed::fixed`, which is how the hull subdivision, the cover, the
+section refinement and the quadrature stand.
+
+Decided on the way, for the units after it:
+
+- **A cap met on an idle round is not a reached cap.** The stall rule lets
+  one idle round pass, so a cap there is neither finding: nothing shows
+  that refining still narrowed the bound. The fit refuses it as
+  `IdleAtWall`, the kernel's limit, with the cap as a payload. The same for
+  a bound that never became finite, or stopped being so.
+- **Only a `Descent` makes a `Capped`**, so a loop with no stall rule cannot
+  claim one (unit 5 gives those loops a rule first).
+- **A stored refusal is never served across factors.** A prior serves no
+  refusal, and a drive's store is of the factor that it was filled at. A
+  build of record that was refused at a smaller factor than the run's is
+  not that run's record.
+- **At rest there is no search to cap**, so the checks take no factor.
+- `bisect::Budget` stays (unit 6): its loops have no stall rule to speak
+  before it.
+
+Measured, for whoever sizes the caps:
+
+- A shell whose walls are fitted costs far more after the fits than in
+  them. The twisted loft of `sweep`'s rows, shelled at 0.05 m in a release
+  build: about 3 s for a wall's fit to reach its cap, and one to four
+  minutes for the shell where the fits certify, in the sections between
+  them.
+- No document was found whose shell is refused at the fit's cap and then
+  built at a larger factor. Eight lofts whose walls fit at 2 were tried, and
+  each stops at a section of the fitted walls instead
+  (`FootPointInconclusive` or `PairBoundaryUnresolved`), as does one that
+  fits at 1 (the square turned by 0.45). So the factor is not the cause,
+  and `work/ssiedge/plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps.md`
+  is the nearest row.
