@@ -195,8 +195,9 @@ mod driven {
 
     /// **A combine in one space that would read itself has no commit**: the
     /// `⊔` the product shows, united with a body it lists. The panel says
-    /// why at the pick. On main the commit is drawn, and its press is
-    /// refused.
+    /// why at the pick.
+    ///
+    /// *Breaks if* a combine of operands in one space is offered unjudged.
     #[test]
     fn a_union_with_the_list_that_holds_it_has_no_commit() {
         let tol = pncad::tolerance::witness();
@@ -226,7 +227,9 @@ mod driven {
     /// **Every other tool of the menu is offered only where its press
     /// lands**: with a pick the door refuses there is no commit, and the
     /// panel says why; with one that it takes the commit is there and
-    /// lands. On main the commit is drawn in both, and one is refused.
+    /// lands.
+    ///
+    /// *Breaks if* a tool's commit is drawn unjudged.
     #[test]
     fn a_tool_of_the_menu_has_a_commit_only_where_it_lands() {
         let tol = pncad::tolerance::witness();

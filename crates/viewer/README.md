@@ -1427,6 +1427,12 @@ in two spaces, its button says what it will place or move, and is
 offered only where that lands with nothing left broken and nothing drawn
 moves. Otherwise the panel says what is in the way.
 
+**A tool of the Combine menu offers its commit only where the press
+lands** (G6). The press is tried on a scratch copy of the document at
+each pick, and what would refuse it is said there, in the place of the
+commit. *Not yet*: the other tools' commits are not tried
+(`work/ux/a-tool-outside-the-combine-menu-offers-a-commit-the-door-refuses.md`).
+
 **A delete splices.** Each reader of the deleted node is handed the body
 that the node continued (a fillet's input), and a node that continued
 nothing takes its readers with it (DM6,

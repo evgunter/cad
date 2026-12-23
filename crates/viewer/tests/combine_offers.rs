@@ -335,56 +335,66 @@ fn every_other_creation_of_the_menu_is_withheld_where_the_door_refuses_it() {
 ///
 /// *Breaks if* a space is passed over untried that a combine would have
 /// landed in.
-#[test]
-fn the_space_offered_is_the_first_that_lands() {
+fn the_space_offered_is_the_first_that_lands(name: &str) {
     let tol = Tol::witness();
     let corpus = crate::corpus::documents();
     let (mut later, mut nowhere) = (0, 0);
-    for name in ["die", "die_composed_tour", "kitchen_sink"] {
-        let held = corpus.iter().find(|doc| doc.name == name);
-        let doc = held.expect("a corpus document").doc.clone();
-        let mut session = common::inline_without_door(doc, tol);
-        let s = &mut session;
-        let [one, two] = ["h1", "h2"].map(|label| {
-            let body = common::xy_box_in(s, BOX);
-            held_copy(s, body, label)[1]
-        });
-        let [loose, moves, shown] = [(); 3].map(|()| common::xy_box_in(s, BOX));
-        let [moves, shown] = [moves, shown].map(|body| copy(s, body, "copy"));
-        let out = s.perform(SessionOp::AddToProduct {
-            node: shown,
-            body: None,
-        });
-        assert!(out.refusal.is_none(), "{:?}", out.refusal);
-        s.pump();
-        // Where a combine of `operands` lands, if one does.
-        let lands = |s: &mut DocSession, operands: &[RecipeNodeId]| {
-            let read = operands.iter().map(|&node| node.into()).collect();
-            let offer = s.combine_offer(&BooleanSpec::Union(read));
-            let out = s.perform(offer.op.ok()?);
-            assert!(out.refusal.is_none(), "{:?}", out.refusal);
-            let space = s.committed_doc().node_space(out.made.expect("made"));
-            assert!(s.perform(SessionOp::Undo).refusal.is_none());
-            space
+    let held = corpus.iter().find(|doc| doc.name == name);
+    let doc = held.expect("a corpus document").doc.clone();
+    let mut session = common::inline_without_door(doc, tol);
+    let s = &mut session;
+    let [one, two] = ["h1", "h2"].map(|label| {
+        let body = common::xy_box_in(s, BOX);
+        held_copy(s, body, label)[1]
+    });
+    let [loose, moves, shown] = [(); 3].map(|()| common::xy_box_in(s, BOX));
+    let [moves, shown] = [moves, shown].map(|body| copy(s, body, "copy"));
+    let out = s.perform(SessionOp::AddToProduct {
+        node: shown,
+        body: None,
+    });
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    s.pump();
+    // The space a combine of `operands` brings the others into, if one
+    // lands.
+    let lands = |s: &DocSession, operands: &[RecipeNodeId]| {
+        let read = operands.iter().map(|&node| node.into()).collect();
+        let offer = s.combine_offer(&BooleanSpec::Union(read));
+        let SessionOp::AddBoolean { relates, .. } = offer.op.ok()? else {
+            panic!("a combine");
         };
-        for operands in [
-            [moves, one, loose],
-            [moves, shown, loose],
-            [loose, moves, one],
-            [shown, moves, one],
-            [moves, shown, one],
-            [moves, one, two],
-        ] {
-            let homes = operands.map(|node| s.committed_doc().node_space(node));
-            let first = (0..operands.len()).find_map(|k| {
-                let mut asked = operands;
-                asked[..=k].rotate_right(1);
-                lands(s, &asked).filter(|&space| Some(space) == homes[k])
-            });
-            assert_eq!(lands(s, &operands), first, "{name}: {operands:?}");
-            later += usize::from(first.is_some() && first != homes[0]);
-            nowhere += usize::from(first.is_none());
-        }
+        relates.first().map(Relation::into_space)
+    };
+    for operands in [
+        [moves, one, loose],
+        [shown, moves, one],
+        [moves, shown, one],
+        [moves, one, two],
+    ] {
+        let homes = operands.map(|node| s.committed_doc().node_space(node));
+        let first = (0..operands.len()).find_map(|k| {
+            let mut asked = operands;
+            asked[..=k].rotate_right(1);
+            lands(s, &asked).filter(|&space| Some(space) == homes[k])
+        });
+        assert_eq!(lands(s, &operands), first, "{name}: {operands:?}");
+        later += usize::from(first.is_some() && first != homes[0]);
+        nowhere += usize::from(first.is_none());
     }
     assert!(later > 0 && nowhere > 0, "{later} later, {nowhere} nowhere");
+}
+
+#[test]
+fn the_space_offered_on_the_die_is_the_first_that_lands() {
+    the_space_offered_is_the_first_that_lands("die");
+}
+
+#[test]
+fn the_space_offered_on_the_composed_die_is_the_first_that_lands() {
+    the_space_offered_is_the_first_that_lands("die_composed_tour");
+}
+
+#[test]
+fn the_space_offered_on_the_kitchen_sink_is_the_first_that_lands() {
+    the_space_offered_is_the_first_that_lands("kitchen_sink");
 }

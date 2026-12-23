@@ -486,7 +486,8 @@ fn one_unit_change_of_several_slots_is_one_step_or_none() {
     );
     let point = [Axis3::X, Axis3::Y].map(SlotId::Origin);
     let units = |session: &DocSession| {
-        point.map(|slot| row_of(session.committed_doc(), revolve, slot).unit)
+        let rows = props::slot_rows(session.committed_doc(), revolve);
+        point.map(|slot| rows.iter().find(|row| row.slot == slot).map(|row| row.unit))
     };
     let (before, steps) = (units(&session), session.history().len());
     let to_cm = |slots: Vec<SlotId>| SessionOp::SetSlotUnit {
@@ -499,7 +500,7 @@ fn one_unit_change_of_several_slots_is_one_step_or_none() {
     assert_eq!(units(&session), before, "a refusal writes neither");
     let out = session.perform(to_cm(point.to_vec()));
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
-    assert_eq!(units(&session), [Some(CM.def()); 2]);
+    assert_eq!(units(&session), [Some(Some(CM.def())); 2]);
     assert_eq!(session.history().len(), steps + 1, "one step");
     session.perform(SessionOp::Undo);
     assert_eq!(units(&session), before, "which one undo takes back");
