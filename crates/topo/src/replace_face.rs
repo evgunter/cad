@@ -5001,9 +5001,9 @@ fn corner_of_root<T: Decide>(
 ///
 /// A spline or fitted surface is not rooted: the lane roots a plane
 /// along a spline carrier and the closed forms an analytic surface. It
-/// is not skipped either. The one vertex of a closed section, on no other
-/// edge, is a start and not a corner: it is put at its foot on the moved
-/// section. A candidate lies on the surface it roots and
+/// is not skipped either. A corner every edge of which is the section of
+/// one pair of surfaces has no third surface to root, and is placed on
+/// that section ([`place_on_pair`]). A candidate lies on the surface it roots and
 /// on both sides of the edge it was rooted along, and every MOVED
 /// surface at the corner must lie under at least one candidate, or the
 /// corner refuses naming it ([`ReplaceFaceError::CornerSection`]).
@@ -5128,22 +5128,18 @@ fn solve_corners<T: geom::StoresFoot>(
             && !transported.is_empty()
         {
             transported.into_iter().map(|p| (p, 0.0)).collect()
-        } else if let [lone] = incident.as_slice()
-            && lone.derived
-            && lone.ends.len() == 2
-            && lone.carrier.period().is_some()
-        {
-            // The vertex of one closed section and of no other edge is a
-            // start and no corner: nothing but the section places it, and
-            // it stays as near where it was as the moved section passes.
-            corners.rooted.extend(group.iter().copied());
-            let (t, _) = crate::offset_derive::passes_nearest(
-                &lone.carrier,
-                lone.span,
-                old_point,
+        } else if refused_here.is_none()
+            && around.len() == 2
+            && let Some(point) = place_on_pair(
+                (vertex, old_point),
+                &incident,
+                plans,
+                [surface_of(around[0]), surface_of(around[1])],
                 band,
-            );
-            vec![(lone.carrier.eval(t), 0.0)]
+            )?
+        {
+            corners.rooted.extend(group.iter().copied());
+            vec![(point, 0.0)]
         } else {
             corners.rooted.extend(group.iter().copied());
             let mut points = Vec::new();
@@ -5330,6 +5326,74 @@ fn solve_corners<T: geom::StoresFoot>(
     Ok(corners)
 }
 
+/// **A corner on one pair of surfaces alone**, every edge meeting it a
+/// derived section of the two: `None` where some edge is not.
+///
+/// Where the surfaces are tangent at the old corner it is a **node** of
+/// their section, two arcs crossing, and lands at the moved section's
+/// node nearest it ([`crate::offset_derive::node_near`]). An offset keeps
+/// a surface's normals, so the tangency is read on the moved surfaces at
+/// the old point (`offset_corner_node`), levered as the edges' own
+/// corner roots are. A moved section with no node there no longer crosses
+/// itself, and the arcs meeting at the old one meet nowhere:
+/// [`CornerVerdict::NoRoot`](crate::offset_derive::CornerVerdict::NoRoot).
+///
+/// Anywhere else nothing but the section fixes the vertex: it is a start
+/// on it (a closed edge's one vertex, a joint along one curve), and lands
+/// at its foot on the moved one. Every edge there reads its end at that
+/// point, so two that part there disagree and refuse.
+fn place_on_pair<T: geom::StoresFoot>(
+    (vertex, old): (VertexKey, Point3<T>),
+    incident: &[Incident<T>],
+    plans: &[EdgePlan<T>],
+    [a, b]: [&Surface<T>; 2],
+    band: Band,
+) -> Result<Option<Point3<T>>, ReplaceFaceError<T>> {
+    use crate::offset_derive::CornerVerdict;
+    let [first, ..] = incident else {
+        return Ok(None);
+    };
+    let on_pair = |i: &Incident<T>| i.derived && i.sides[0] != i.sides[1];
+    if !incident.iter().all(on_pair) || !geom_brep::is_analytic(a) || !geom_brep::is_analytic(b) {
+        return Ok(None);
+    }
+    let esc = |source| ReplaceFaceError::Escalated { source };
+    let refused = |verdict| ReplaceFaceError::CornerSection {
+        vertex,
+        edge: first.edge,
+        verdict,
+    };
+    let normal = |s| geom_brep::implicit_gradient(s, old).normalize();
+    let sine = normal(a).cross(normal(b)).norm();
+    let arm = geom_brep::edge_extent_inf(&first.carrier, first.span.0, first.span.1);
+    match decide("offset_corner_node", Margin::levered(sine, arm), band).map_err(esc)? {
+        Sign::Positive => {
+            let (t, _) =
+                crate::offset_derive::passes_nearest(&first.carrier, first.span, old, band);
+            Ok(Some(first.carrier.eval(t)))
+        }
+        Sign::Zero | Sign::Negative => {
+            let Some(plan) = plans.iter().find(|p| p.edge == first.edge) else {
+                unreachable!("{:?} is derived, so it was planned", first.edge)
+            };
+            let region = match plan.read_over {
+                Some(ball) => ball,
+                None => its_own_reach(plan)?.ball(),
+            };
+            match crate::offset_derive::node_near((a, b), region, old, band).map_err(esc)? {
+                Ok(Some(node)) => Ok(Some(node)),
+                Ok(None) => Err(refused(CornerVerdict::NoRoot)),
+                Err(verdict) => Err(ReplaceFaceError::EdgeSection {
+                    edge: first.edge,
+                    kind: a.kind(),
+                    other_kind: b.kind(),
+                    verdict,
+                }),
+            }
+        }
+    }
+}
+
 /// The edges meeting the vertex copies `group`, as [`solve_corners`]
 /// reads them.
 fn incident_edges<T: Decide>(
@@ -5441,12 +5505,13 @@ fn net_about<T: Decide>(
         }
         _ => (near, near),
     };
-    carrier.clamped_net(over).transpose().map_err(|_| {
-        ReplaceFaceError::CarrierLaneUnsupported {
+    carrier
+        .clamped_net(over)
+        .transpose()
+        .map_err(|_| ReplaceFaceError::CarrierLaneUnsupported {
             edge,
             what: "its closed spline has no clamped spline over the turn about its corner",
-        }
-    })
+        })
 }
 
 /// An edge's parameters, read where its two corners landed. A derived

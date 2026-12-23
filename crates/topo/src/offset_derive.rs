@@ -1105,6 +1105,41 @@ fn listed<T: Decide>(
     Ok(carriers)
 }
 
+/// **The node of the two surfaces' section nearest `p`**: a point where
+/// they are tangent and its arcs cross ([`geom_brep::PairSection::nodes`]),
+/// the section read over the ball `region`. `None` where it lists none;
+/// two in contention refuse as [`nearest`]'s branches do.
+pub(crate) fn node_near<T: Decide>(
+    (a, b): (&Surface<T>, &Surface<T>),
+    region: geom_brep::ExtentBall<T>,
+    p: Point3<T>,
+    band: Band,
+) -> Result<Result<Option<Point3<T>>, SectionVerdict>, Indeterminate> {
+    let read = geom_brep::pair_section(a, b, Some(region), None::<geom_core::NoLane>, band);
+    let section = match read {
+        Ok(geom_brep::SectionRead::Built(section)) => section,
+        Ok(geom_brep::SectionRead::Elsewhere(_)) => return Ok(Ok(None)),
+        Err(geom_brep::SectionError::Escalated(source)) => return Err(source),
+        Err(e) => return Ok(Err(SectionVerdict::Closed(e))),
+    };
+    let reached: Vec<(Point3<T>, T)> = section
+        .nodes()
+        .iter()
+        .map(|n| (n.point, n.point.distance(p)))
+        .collect();
+    let cmp = |x: &(Point3<T>, T), y: &(Point3<T>, T)| {
+        decide("offset_section_branch", Margin::of(x.1 - y.1), band).map_err(Undecided::of)
+    };
+    match argmin_decided(reached, cmp, FreeOf::Nothing) {
+        Ok(best) => Ok(Ok(best.map(|(point, _)| point))),
+        Err(unpicked) => match unpicked.carried() {
+            Ok(diag) => Err(diag),
+            Err(Uncarried::Tied(_)) => Ok(Err(SectionVerdict::BranchesTied)),
+            Err(Uncarried::Cyclic) => unreachable!("a node's distance ranks in no cycle"),
+        },
+    }
+}
+
 /// How far, over the section's first-order slide at a point, the
 /// component continuing the old edge may stand from it: the inflation
 /// `replace_face`'s `moved_region` gives the ball the section is read
@@ -1191,9 +1226,7 @@ fn section_marched<T: geom::StoresFoot>(
 /// `c` run back: `t ↦ −t`, whatever its kind.
 fn run_back<T: Decide>(c: &Curve3<T>) -> Curve3<T> {
     match c {
-        Curve3::Nurbs(net) => {
-            Curve3::Nurbs(std::sync::Arc::new(geom_brep::reversed_column(net)))
-        }
+        Curve3::Nurbs(net) => Curve3::Nurbs(std::sync::Arc::new(geom_brep::reversed_column(net))),
         other => other
             .reversed()
             .unwrap_or_else(|| unreachable!("every carrier but a clamped spline reverses")),
