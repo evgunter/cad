@@ -15,10 +15,12 @@ pub(crate) struct Tally {
     pub(crate) fresh: usize,
     /// Taken from a store.
     pub(crate) kept: usize,
+    /// Dropped, for the level did not read it.
+    pub(crate) dropped: usize,
 }
 
 thread_local! {
-    static TALLY: Cell<Tally> = const { Cell::new(Tally { fresh: 0, kept: 0 }) };
+    static TALLY: Cell<Tally> = const { Cell::new(Tally { fresh: 0, kept: 0, dropped: 0 }) };
 }
 
 /// What `run` answers, and what the stores gave while it ran.
@@ -33,6 +35,15 @@ pub(super) fn presented() {
     let t = TALLY.get();
     TALLY.set(Tally {
         fresh: t.fresh + 1,
+        ..t
+    });
+}
+
+/// A store dropped `n` that its last level did not read.
+pub(super) fn dropped(n: usize) {
+    let t = TALLY.get();
+    TALLY.set(Tally {
+        dropped: t.dropped + n,
         ..t
     });
 }
@@ -82,8 +93,8 @@ pub(in super::super) fn words(of: &Result<Presentation<'_>, Unpresented>) -> Str
 /// tongue over a plate (planes) and a revolved notch (cones and planes),
 /// each asked whole. Of what their certificates read, a tongue's store
 /// gives 176 of 416 and a notch's 202 of 504 at the default ε. Red where
-/// the walk's certificates are not handed the stores, or a store drops what
-/// the last level read.
+/// the walk's certificates are not handed the stores, a store drops what the
+/// last level read, or the walk never tells its stores that a level is done.
 #[test]
 fn a_question_presents_a_cell_once_for_the_pairs_that_read_it_again() {
     use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
@@ -112,5 +123,6 @@ fn a_question_presents_a_cell_once_for_the_pairs_that_read_it_again() {
         assert_eq!(report.verdict, Embedding::Embedded, "the {what}");
         let read = tally.fresh + tally.kept;
         assert!(3 * tally.kept > read, "the {what}: {tally:?}");
+        assert!(2 * tally.dropped > tally.fresh, "the {what}: {tally:?}");
     }
 }

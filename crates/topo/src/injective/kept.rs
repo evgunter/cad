@@ -101,7 +101,10 @@ impl KeptCells {
     /// dropped.
     pub(crate) fn age(&self) {
         let this = core::mem::take(&mut *self.this.borrow_mut());
-        *self.last.borrow_mut() = this;
+        let dropped = self.last.replace(this);
+        #[cfg(test)]
+        rows::dropped(dropped.len());
+        drop(dropped);
     }
 }
 

@@ -62216,16 +62216,15 @@ mod posed_rows {
             cells.iter().map(each).collect()
         };
         let asked = cells.len() * nears.len();
-        let (fresh, kept) = (
-            Tally {
-                fresh: asked,
-                kept: 0,
-            },
-            Tally {
-                fresh: 0,
-                kept: asked,
-            },
-        );
+        let none = Tally::default();
+        let fresh = Tally {
+            fresh: asked,
+            ..none
+        };
+        let kept = Tally {
+            kept: asked,
+            ..none
+        };
         let (read, first) = taken_by(all);
         assert_eq!(first, fresh, "each is presented");
         // For each part of the key, two asks that differ in it alone and are
@@ -62264,11 +62263,12 @@ mod posed_rows {
         assert_eq!(taken_by(all).1, kept, "through one level");
         store.age();
         assert_eq!(taken_by(all).1, kept, "and the next that reads them");
-        store.age();
-        store.age();
-        assert_eq!(taken_by(all).1, fresh, "a level that did not drops them");
+        let drops = taken_by(|| [store.age(), store.age()]).1;
+        let dropped = asked;
+        assert_eq!(drops, Tally { dropped, ..none }, "a level that did not");
+        assert_eq!(taken_by(all).1, fresh, "so each is presented again");
         let toward = || cells.iter().map(|&c| ask(c, &nears[0], Some(0))).count();
-        assert_eq!(taken_by(toward).1, Tally::default(), "toward an edge");
+        assert_eq!(taken_by(toward).1, none, "toward an edge");
     }
 
     /// **A sphere face beside an off-axis circle reads it as a parallel
