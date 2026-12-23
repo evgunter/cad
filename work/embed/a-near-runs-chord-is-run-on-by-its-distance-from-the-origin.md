@@ -45,14 +45,30 @@ Where the curve's rate along its chord is certified positive over the whole
 piece (`near_run::runs_along`, the derivative over the hull of the piece's
 two ends), the coordinate along the chord rises all along the piece, so its
 feet lie between its two ends and the chord is run on by nothing. Elsewhere
-the run-on stands, and so it does at a point scalar, where the hull of two
-parameters is poison.
+the run-on stands, and so it does for every curved piece at a point scalar,
+where the hull of two parameters is poison.
 
-- `an_edge_is_parted_from_its_own_curve_run_on_however_far_out`: an
-  ellipse and a spiric oval to 10 000 units out, a spline to 100.
-- `a_piece_that_turns_back_along_its_chord_is_run_on_past_its_ends`.
-- `piece_fuzz::no_piece_leaves_its_bulge_and_no_low_end_passes_a_sampled_distance`:
-  random pieces of every curved kind against sampled points.
+**A run cut to its floor keeps what it proved.** A pair's low is folded
+into its two halves' readings one bound at a time (`near_run::raised`), a
+bound that is no enclosure left out, so no cut lowers the low end. A piece
+is cut only where both its halves have a direction (`RunPiece::halves`),
+and the run ends at the first least pair neither piece of which can be cut.
+
+Folded at once, one poison reading took the pair's low with it, and the low
+end fell to zero. The guard before a cut asked only that the piece's own
+segment be certainly longer than nothing. A segment run on has ends as wide
+as the run-on's rounding, so it failed that guard before its halves lost
+their direction; a bare chord does not. Over 4000 ellipse pieces from
+3e-16 to 1e-12 wide, a piece past the guard had a half with no direction
+143 times one unit out and 318 times a hundred out, and never once run on.
+
+| row | red with |
+|---|---|
+| `an_edge_is_parted_from_its_own_curve_run_on_however_far_out` (an ellipse and a spiric oval to 10 000 units out, two splines to 100, each cut on to its floor) | the run-on always taken; a pair's low dropped with a reading that is no enclosure; the halves' directions not asked |
+| `a_piece_that_turns_back_along_its_chord_is_run_on_past_its_ends` (a cubic, and an ellipse over more than a turn) | no sign asked; the sign asked at the two ends alone, or at the middle |
+| `a_piece_with_box_ends_is_its_chord_only_where_every_member_runs_one_way` | the hull taken of the ends' middles; no sign asked |
+| `piece_fuzz::no_piece_leaves_its_bulge_and_no_low_end_passes_a_sampled_distance` | no sign asked; the bulge dropped |
+| `piece_fuzz::no_cut_lowers_a_low_end` | a pair's low dropped with a reading that is no enclosure; the halves' directions not asked |
 
 A spline past that is
 `a-splines-rate-over-a-span-is-read-off-its-control-points-where-they-stand`.

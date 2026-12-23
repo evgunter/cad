@@ -20,6 +20,14 @@ off, in 21 cuts at the origin and a hundred units out; ten thousand out the
 sign is not certified, the cover's run-on stands, and the low end reads
 zero after 200 cuts. The direction is safe: the piece under-reads.
 
+**It costs cuts where the knots are close, too** (PR 9867's review). The
+enclosure is loose in the hull's width over the knot spacing: five control
+points, a hull 0.2 wide on a spacing of 0.5, read an `x` rate of
+`[-40430, 40710]` for a true 3.12, and past about half a spacing the
+bracket is unbounded. So the sign certifies only on a piece well under a
+knot spacing. Parting `1.1e-8` a hundred units out takes 24 to 26 cuts on 8
+and 20 control points and 83 to 88 on 60. The row's knotted spline has 8.
+
 `NurbsCurve3::span_deriv` (`crates/geom/src/curves/nurbs.rs`) reads the
 same derivative about each piece's own middle, so its width does not move
 with the curve, but it is a door of the `Interval` curve alone and the near
