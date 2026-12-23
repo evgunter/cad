@@ -853,32 +853,64 @@ fn running_with<T: Decide>(
     )
 }
 
+/// A closed form [`section_closed`] picks among: a carrier, and the span
+/// of it the section's component is, where that is not the whole of it.
+struct Listed<T: Real> {
+    curve: Curve3<T>,
+    over: Option<(T, T)>,
+}
+
+impl<T: Real> Listed<T> {
+    /// The whole of `curve`.
+    fn whole(curve: Curve3<T>) -> Self {
+        Self { curve, over: None }
+    }
+}
+
+impl<T: geom::StoresFoot> Listed<T> {
+    /// The distance from `p` to the component, read at its foot on the
+    /// carrier brought into the component's span, or `None` where the
+    /// carrier has no closed-form parameter. Two arcs of one carrier, cut
+    /// where the section crosses itself, are told apart by it: the whole
+    /// carrier passes `p` alike for both.
+    fn gap(&self, p: Point3<T>, band: Band) -> Option<T> {
+        // The unit-coordinate angle alone reads an ellipse's point up to
+        // `(1 + a/b)` times farther off than its foot ([`Curve3::foot`]).
+        let foot = self
+            .curve
+            .foot(p, self.curve.param_near(p, T::zero())?, band);
+        Some(match self.over {
+            None => foot.gap(),
+            Some((lo, hi)) => {
+                let t = match self.curve.period() {
+                    Some(turn) => turn.near(foot.seed(), geom::mid_param(lo, hi)),
+                    None => foot.seed(),
+                };
+                self.curve.eval(t.max(lo).min(hi)).distance(p)
+            }
+        })
+    }
+}
+
 /// Of `candidates`, the one passing nearest the old carrier's middle
-/// ([`argmin_decided`], free of nothing): two left in contention refuse,
+/// ([`Listed::gap`], [`argmin_decided`], free of nothing): two left in contention refuse,
 /// a decided tie as [`SectionVerdict::BranchesTied`] and an in-band pair
 /// on its margin.
 fn nearest<T: geom::StoresFoot>(
-    candidates: Vec<Curve3<T>>,
+    candidates: Vec<Listed<T>>,
     old: &Curve3<T>,
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> {
     let mid = old.mid_point(t0, t1);
-    // The distance at the foot ([`Curve3::foot`]): the unit-coordinate
-    // angle alone reads an ellipse's point up to `(1 + a/b)` times
-    // farther off. A carrier with no closed-form parameter is refused.
-    let reach = |c: &Curve3<T>| {
-        c.param_near(mid, T::zero())
-            .map(|t| c.foot(mid, t, band).gap())
-    };
     let mut reached = Vec::with_capacity(candidates.len());
     for c in candidates {
-        let Some(r) = reach(&c) else {
+        let Some(r) = c.gap(mid, band) else {
             return Ok(Err(SectionVerdict::Unsupported {
                 what: "a closed-form section whose carrier has no closed-form parameter",
             }));
         };
-        reached.push((c, r));
+        reached.push((c.curve, r));
     }
     let cmp = |a: &(Curve3<T>, T), b: &(Curve3<T>, T)| {
         decide("offset_section_branch", Margin::of(a.1 - b.1), band).map_err(Undecided::of)
@@ -946,9 +978,10 @@ fn closed_candidates<T: Decide>(
     region: &geom_brep::Reach<T>,
     extent: geom_core::Lever<T>,
     band: Band,
-) -> Result<Result<Vec<Curve3<T>>, SectionVerdict>, geom_brep::SectionError> {
+) -> Result<Result<Vec<Listed<T>>, SectionVerdict>, geom_brep::SectionError> {
     use geom_brep::intersect as c5;
     use geom_brep::{ClosedDoor, ClosedSection, SectionRead};
+    let wholes = |curves: Vec<Curve3<T>>| curves.into_iter().map(Listed::whole).collect();
     // `region` is the ball the moved edge can occupy (`replace_face`'s
     // `moved_region`), which plane × cone reads its pose over. A line
     // pair through a cone's apex is read again over the new edge's span
@@ -962,11 +995,11 @@ fn closed_candidates<T: Decide>(
     match (new.kind(), held.kind()) {
         (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone) => {
             return c5::plane_cone_section(new, held, region, band)
-                .map(|section| plane_cone_carriers(&section));
+                .map(|section| plane_cone_carriers(&section).map(wholes));
         }
         (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane) => {
             return c5::plane_cone_section(held, new, region, band)
-                .map(|section| plane_cone_carriers(&section));
+                .map(|section| plane_cone_carriers(&section).map(wholes));
         }
         _ => {}
     }
@@ -991,20 +1024,22 @@ fn closed_candidates<T: Decide>(
         at: old.mid_point(span.0, span.1),
     };
     Ok(match door.read(new, held, reach, band)? {
-        ClosedSection::PlanePlane(c5::PlanePlaneSection::Line(line)) => Ok(vec![line]),
+        ClosedSection::PlanePlane(c5::PlanePlaneSection::Line(line)) => {
+            Ok(vec![Listed::whole(line)])
+        }
         ClosedSection::PlanePlane(c5::PlanePlaneSection::Parallel) => {
             Err(SectionVerdict::Unsupported {
                 what: "the two planes are parallel",
             })
         }
         ClosedSection::ConeSphere(section) => match section {
-            c5::ConeSphereSection::CoaxialCircles(circles) => Ok(circles),
+            c5::ConeSphereSection::CoaxialCircles(circles) => Ok(wholes(circles)),
             c5::ConeSphereSection::TangentCircle(_) => Err(SectionVerdict::Tangent),
             c5::ConeSphereSection::Empty => Err(SectionVerdict::NoBranch),
         },
         ClosedSection::ConeTorus(section) => {
             match (section.crossing.is_empty(), section.tangent.is_empty()) {
-                (false, true) => Ok(section.crossing),
+                (false, true) => Ok(wholes(section.crossing)),
                 (true, true) => Err(SectionVerdict::NoBranch),
                 // A tangency beside or instead of a crossing: the build's
                 // tangent lane reads which the edge is, not this one.
@@ -1043,16 +1078,18 @@ fn plane_cone_carriers<T: Real>(
 /// ([`ValueAnswer`]).
 fn listed<T: Decide>(
     section: &geom_brep::PairSection<T>,
-) -> Result<Vec<Curve3<T>>, SectionVerdict> {
+) -> Result<Vec<Listed<T>>, SectionVerdict> {
     use geom_brep::{ClassCarrier, NoCarrier};
     let answer = |a| SectionVerdict::Value(a);
     let components = section.counted().ok_or(answer(ValueAnswer::GeneralRung))?;
     let mut carriers = Vec::with_capacity(components.len());
     for component in components {
         match &component.carrier {
-            ClassCarrier::Closed(curve) | ClassCarrier::Span { curve, .. } => {
-                carriers.push(curve.clone());
-            }
+            ClassCarrier::Closed(curve) => carriers.push(Listed::whole(curve.clone())),
+            ClassCarrier::Span { curve, span } => carriers.push(Listed {
+                curve: curve.clone(),
+                over: Some(*span),
+            }),
             ClassCarrier::General | ClassCarrier::Fitted(_) => {
                 return Err(answer(ValueAnswer::GeneralRung));
             }
