@@ -1291,12 +1291,18 @@ fn the_policies_that_expire_are_the_subjects_the_roster_names() {
         }],
         refused: None,
     };
+    let moved = SessionOp::PreviewVariableGesture {
+        var: VarId::WORLD,
+        value: 1.0,
+    };
     let issued: Vec<frame::Subject> = [
         frame::fold_status(&clean),
         frame::cursor_status(IdStep::Void),
         frame::cursor_status(IdStep::Ask { serial: 7 }),
         frame::cursor_status(IdStep::Hold),
         frame::tool_status(None, Some(viewer::tools::ToolKind::Boolean)),
+        frame::drag_status(&[moved]),
+        frame::drag_status(&[SessionOp::CancelGesture]),
         frame::tool_status(
             Some(viewer::tools::ToolKind::Boolean),
             Some(viewer::tools::ToolKind::Boolean),

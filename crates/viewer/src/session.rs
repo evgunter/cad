@@ -107,7 +107,7 @@ pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
     GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct,
-    SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
+    Saved, SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -4769,6 +4769,10 @@ impl DocSession {
                 self.bind_file(path);
                 self.reread_store(None);
                 OpOutcome {
+                    saved: Some(Saved {
+                        file: refuse::file_name(path).into_owned(),
+                        as_new: false,
+                    }),
                     layout: self.save_layout(path),
                     ..OpOutcome::default()
                 }
@@ -4816,6 +4820,10 @@ impl DocSession {
                 }
                 self.reread_store(None);
                 OpOutcome {
+                    saved: Some(Saved {
+                        file: refuse::file_name(path).into_owned(),
+                        as_new: true,
+                    }),
                     layout: self.save_layout(path),
                     ..OpOutcome::default()
                 }

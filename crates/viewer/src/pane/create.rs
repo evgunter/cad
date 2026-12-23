@@ -31,7 +31,8 @@ use crate::session::{
 use crate::theme::Theme;
 use crate::tools::{FormKind, ToolKind, Way};
 use crate::widgets::{
-    CANCEL, FieldRoom, FieldVocabulary, GestureVocabulary, count_field, door, value_field_ops,
+    CANCEL, FieldRoom, FieldVocabulary, GestureVocabulary, count_field, count_note, door,
+    value_field_ops,
 };
 
 /// **The smallest instance index the part form offers.**
@@ -62,10 +63,12 @@ pub(crate) const PROJECTION_IS_PLACED: &str = "the selected copy is read out of 
 /// application, so this is the only seam a headless row can drive, and
 /// the method's job is to call it.
 pub(crate) fn part_selector_rows(ui: &mut egui::Ui, theme: &Theme, instance: &mut i64) {
+    let key = egui::Id::new("part instance");
     ui.horizontal(|ui| {
         ui.label("instance");
-        ui.add(count_field(instance).range(MIN_PART_INSTANCE..=i64::MAX));
+        count_field(ui, key, None, instance, MIN_PART_INSTANCE..=i64::MAX);
     });
+    count_note(ui, theme, key);
     crate::widgets::message_toned(
         ui,
         "instances are numbered from zero, in placement order",
@@ -301,15 +304,17 @@ pub(crate) const MEMBER_BUTTONS: usize = 8;
 /// answer is the pick and what a click chose, which it then reads.
 pub(crate) fn member_rows(
     ui: &mut egui::Ui,
+    theme: &Theme,
     waiting: impl IntoIterator<Item = MemberRow>,
 ) -> Option<MemberChoice> {
     // Arriving with a pick that reads a family: a hold block of its own.
-    super::hold::block(ui, "tool members", |ui| members_drawn(ui, waiting))
+    super::hold::block(ui, "tool members", |ui| members_drawn(ui, theme, waiting))
 }
 
 /// [`member_rows`]' rows, drawn.
 fn members_drawn(
     ui: &mut egui::Ui,
+    theme: &Theme,
     waiting: impl IntoIterator<Item = MemberRow>,
 ) -> Option<MemberChoice> {
     let mut chosen = None;
@@ -320,6 +325,7 @@ fn members_drawn(
         widens,
     } in waiting
     {
+        let id = ui.id().with(("member row", pick));
         crate::widgets::row(ui, |ui| {
             ui.label(format!("{called}: read member"));
             if members.len() <= MEMBER_BUTTONS {
@@ -329,9 +335,8 @@ fn members_drawn(
                     }
                 }
             } else {
-                let id = ui.id().with(("member row", pick));
                 let mut position = ui.data_mut(|d| *d.get_temp_mut_or(id, 0_usize));
-                ui.add(count_field(&mut position).range(0..=members.len() - 1));
+                count_field(ui, id, None, &mut position, 0..=members.len() - 1);
                 ui.data_mut(|d| d.insert_temp(id, position));
                 ui.label(format!("of {}", members.len()));
                 if let Some(at) = members.get(position)
@@ -346,6 +351,7 @@ fn members_drawn(
                 chosen = Some((pick, None));
             }
         });
+        count_note(ui, theme, id);
     }
     chosen
 }
@@ -885,6 +891,7 @@ pub(crate) fn placement_number(
         standing,
         source,
         unit: writing.unit.map(|unit| unit.symbol()),
+        stops: None,
     };
     let mut acts = Vec::new();
     let response = value_field_ops(
@@ -1896,7 +1903,10 @@ impl ViewerBehavior<'_> {
         // Before any field is drawn: text typed under another draft is
         // never shown or committed on this one's rows.
         self.drafts.sync_placement_door(tool.editing());
-        self.drafts.retain_placement_offsets(&tool);
+        let doc = self.session.committed_doc();
+        let gone = self.drafts.retain_placement_offsets(&tool, doc);
+        self.notices
+            .extend(gone.iter().map(crate::offer::TextGone::notice));
         let mut edited = tool.clone();
         // What it is doing changes as it is used: a hold block of its own.
         super::hold::block(ui, "tool_prompt", |ui| {
@@ -2092,7 +2102,9 @@ impl ViewerBehavior<'_> {
                     .collect::<Vec<_>>(),
             )
         });
-        self.drafts.retain_placement_values(coords.as_deref());
+        let gone = (self.drafts).retain_placement_values(coords.as_deref(), doc);
+        self.notices
+            .extend(gone.iter().map(crate::offer::TextGone::notice));
         let mut refused = Vec::new();
         match proposal {
             Some(Ok(proposal)) => {
@@ -3213,10 +3225,17 @@ impl ViewerBehavior<'_> {
     /// The trace's gesture: the crossing it goes to, and the sense it
     /// follows the trace in.
     fn trace_gesture_ui(&mut self, ui: &mut egui::Ui) {
+        let key = egui::Id::new("trace crossing");
         let gesture = &mut self.drafts.trace_gesture;
         crate::widgets::row(ui, |ui| {
             ui.label("to crossing");
-            ui.add(count_field(&mut gesture.crossing.nth).range(1..=MAX_TRACE_CROSSING));
+            count_field(
+                ui,
+                key,
+                None,
+                &mut gesture.crossing.nth,
+                1..=MAX_TRACE_CROSSING,
+            );
             for passage in [TracePassage::Leave, TracePassage::Enter] {
                 ui.radio_value(&mut gesture.crossing.passage, passage, passage.word())
                     .on_hover_text(match passage {
@@ -3225,6 +3244,7 @@ impl ViewerBehavior<'_> {
                     });
             }
         });
+        count_note(ui, &self.theme, key);
         crate::widgets::row(ui, |ui| {
             ui.label("then along the trace");
             for (sense, word, does) in [
@@ -3432,7 +3452,7 @@ impl ViewerBehavior<'_> {
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Boolean));
         }
         let waiting = boolean_family_picks(&tool, self.session.committed_doc());
-        if let Some((pick, at)) = member_rows(ui, waiting) {
+        if let Some((pick, at)) = member_rows(ui, &self.theme, waiting) {
             self.tools.choose_members(pick, at);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Boolean));
         }
@@ -4571,7 +4591,7 @@ mod tests {
             let mut chosen = None;
             let drawn = painted_after_clicking(target, |ui| {
                 let waiting = super::boolean_family_picks(&tool, &doc);
-                if let Some(choice) = super::member_rows(ui, waiting) {
+                if let Some(choice) = super::member_rows(ui, &Theme::DEFAULT, waiting) {
                     chosen = Some(choice);
                 }
             });
@@ -4601,7 +4621,11 @@ mod tests {
         let mut tool = BooleanTool::new();
         tool.pick(&doc, row);
         let whole = painted_after_clicking("[1]", |ui| {
-            let _ = super::member_rows(ui, super::boolean_family_picks(&tool, &doc));
+            let _ = super::member_rows(
+                ui,
+                &Theme::DEFAULT,
+                super::boolean_family_picks(&tool, &doc),
+            );
         });
         assert!(
             !whole.contains(super::EVERY_MEMBER),
@@ -4610,7 +4634,11 @@ mod tests {
         tool.choose_member(0, vec![1]);
         let mut chosen = None;
         let drawn = painted_after_clicking(super::EVERY_MEMBER, |ui| {
-            if let Some(choice) = super::member_rows(ui, super::boolean_family_picks(&tool, &doc)) {
+            if let Some(choice) = super::member_rows(
+                ui,
+                &Theme::DEFAULT,
+                super::boolean_family_picks(&tool, &doc),
+            ) {
                 chosen = Some(choice);
             }
         });
@@ -4638,7 +4666,7 @@ mod tests {
         let [before, clicked, after] = crate::pane::headless::rects_around_clicking("[0]", |ui| {
             let waiting = super::boolean_family_picks(&tool, &doc);
             painted_every |= waiting.iter().any(|row| row.widens);
-            if let Some((pick, at)) = super::member_rows(ui, waiting) {
+            if let Some((pick, at)) = super::member_rows(ui, &Theme::DEFAULT, waiting) {
                 tool.choose_members(pick, at);
             }
         });

@@ -4746,7 +4746,9 @@ impl EditError {
             Self::NotStructuralSlot { slot } => {
                 match slot {
                     // A bound may be a count, and still shapes nothing.
-                    SlotId::Bound => f.write_str("a bound shapes nothing, so a structural edit cannot set it"),
+                    SlotId::Bound => {
+                        f.write_str("a bound shapes nothing, so a structural edit cannot set it")
+                    }
                     _ => write!(f, "slot {} is continuous, not a whole number", slot.label()),
                 }?;
                 tail.recourse(f, format_args!("set it with a continuous edit"))

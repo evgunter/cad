@@ -66,7 +66,10 @@ pub(crate) fn name_of(doc: &Doc<ProfileProgram>, space: VarId) -> Sentence {
 /// target change leaves behind**: how many read `space`, which it leaves.
 pub(crate) fn remove_readers(doc: &Doc<ProfileProgram>, reading: usize, space: VarId) -> String {
     let read = if reading == 1 { "reads" } else { "read" };
-    format!("remove the {reading} that {read} {}", Stands::at(doc, space).name())
+    format!(
+        "remove the {reading} that {read} {}",
+        Stands::at(doc, space).name()
+    )
 }
 
 /// An empty space's kind, said.

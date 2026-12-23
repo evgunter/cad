@@ -239,10 +239,11 @@ impl PlacementFields {
             .collect()
     }
 
-    /// What is held for a field `keeps` does not name is let go of.
-    fn retain(&mut self, keeps: impl Fn(&PlacementField) -> bool) {
-        self.refused.retain(|(field, _)| keeps(field));
+    /// What is held for a field `keeps` does not name is let go of, its
+    /// refused text answered ([`Self::take_gone`]).
+    fn retain(&mut self, keeps: impl Fn(&PlacementField) -> bool) -> Vec<(PlacementField, String)> {
         self.dragged.take_if(|(field, _)| !keeps(field));
+        self.take_gone(keeps)
     }
 }
 
@@ -2751,22 +2752,49 @@ impl Drafts {
     }
 
     /// **Drop what is held for a freedom the draft no longer lists**
-    /// (`coords`), with its row. `None` while the draft derives no rows:
-    /// none is drawn, and none is gone.
+    /// (`coords`), with its row, and answer the text to be said, `doc`
+    /// naming the placement. `None` while the draft derives no rows: none
+    /// is drawn, and none is gone.
     pub(crate) fn retain_placement_values(
         &mut self,
         coords: Option<&[pncad::document::Coord<pncad::document::Operand>]>,
-    ) {
-        self.placement_fields.retain(|field| match field {
+        doc: &Doc<ProfileProgram>,
+    ) -> Vec<TextGone> {
+        let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(coord) => coords.is_none_or(|coords| coords.contains(coord)),
             PlacementField::Offset(_) => true,
         });
+        self.placement_texts_gone(gone, doc)
     }
 
-    /// **Drop what is held for an offset no row of `tool` draws**: its row
+    /// The texts `gone` from the placement editor's fields, the placement
+    /// still standing, as they are said.
+    fn placement_texts_gone(
+        &self,
+        gone: Vec<(PlacementField, String)>,
+        doc: &Doc<ProfileProgram>,
+    ) -> Vec<TextGone> {
+        let Some(door) = self.placement_value_door.as_ref() else {
+            return Vec::new();
+        };
+        gone.into_iter()
+            .map(|(_, text)| TextGone {
+                said: crate::nodes::name_of(doc, door.id()),
+                text,
+                stays: true,
+            })
+            .collect()
+    }
+
+    /// **Drop what is held for an offset no row of `tool` draws**, and
+    /// answer the text to be said, `doc` naming the placement: its row
     /// removed, or of a kind that stands off by nothing. A row that landed
     /// since keeps its own.
-    pub(crate) fn retain_placement_offsets(&mut self, tool: &crate::placement::PlacementEditor) {
+    pub(crate) fn retain_placement_offsets(
+        &mut self,
+        tool: &crate::placement::PlacementEditor,
+        doc: &Doc<ProfileProgram>,
+    ) -> Vec<TextGone> {
         let rows = tool.rows();
         for &(was, now) in tool.landed_as() {
             let held = &mut self.placement_fields;
@@ -2794,10 +2822,11 @@ impl Drafts {
                     && crate::placement::offset_role(row.kind()).is_some()
             })
         };
-        self.placement_fields.retain(|field| match field {
+        let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(_) => true,
             PlacementField::Offset(key) => drawn(*key),
         });
+        self.placement_texts_gone(gone, doc)
     }
 
     /// **The faces a trace is to be read for** — while the
@@ -4287,9 +4316,12 @@ mod tests {
             .refuse(Value(y()), "7 deg".to_owned());
         let reloaded = door(7, pncad::document::stand().bundle());
         drafts.sync_placement_door(Some((&reloaded, &seven)));
-        drafts.retain_placement_values(None);
+        let doc = Doc::empty_derived("drafts-placement-text", Tol::witness());
+        assert_eq!(drafts.retain_placement_values(None, &doc), Vec::new());
         assert_eq!(drafts.placement_fields.refused(&Value(x())), Some("5 deg"));
-        drafts.retain_placement_values(Some(&[x()]));
+        let gone = drafts.retain_placement_values(Some(&[x()]), &doc);
+        let texts: Vec<&str> = gone.iter().map(|gone| gone.text.as_str()).collect();
+        assert_eq!(texts, ["7 deg"], "the text that goes is answered");
         assert_eq!(drafts.placement_fields.refused(&Value(x())), Some("5 deg"));
         assert_eq!(drafts.placement_fields.refused(&Value(y())), None);
         assert!(drafts.take_dropped().is_empty(), "nothing was left");

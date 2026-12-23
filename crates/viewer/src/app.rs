@@ -273,16 +273,16 @@ impl Standing {
 }
 
 /// **`next` kept as the batch's refusal** where it outranks the one kept
-/// ([`Refusal::preferred`]), with `over`, the document it was raised
-/// over, kept beside it.
+/// ([`Refusal::preferred`]), with `raised` kept beside it: the document it
+/// was raised over, and what it is about.
 fn keep_refusal(
     kept: &mut Option<Refusal>,
-    kept_over: &mut Option<DocumentKey>,
+    kept_raised: &mut Option<(DocumentKey, frame::Subject)>,
     next: Refusal,
-    over: DocumentKey,
+    raised: (DocumentKey, frame::Subject),
 ) {
     if kept.as_ref().is_none_or(|shown| shown.rank() > next.rank()) {
-        *kept_over = Some(over);
+        *kept_raised = Some(raised);
     }
     *kept = Refusal::preferred(kept.take(), next);
 }
@@ -2302,8 +2302,9 @@ impl ViewerApp {
         // module docs).
         let mut performed: Vec<SessionOp> = Vec::with_capacity(ops.len());
         let mut answered_save_choice = false;
-        // The document the kept refusal was raised over.
-        let mut refused_over = None;
+        // The document the kept refusal was raised over, and what it is
+        // about.
+        let mut raised = None;
         for (i, op) in ops.into_iter().enumerate() {
             if i >= first_offer && self.document_key() != drawn_over {
                 notices.push(frame::Message::new(
@@ -2438,8 +2439,8 @@ impl ViewerApp {
             }
             match outcome.refusal {
                 Some(next) => {
-                    let over = self.document_key();
-                    keep_refusal(&mut refusal, &mut refused_over, next, over);
+                    let at = (self.document_key(), frame::refusal_subject(&accepted_op));
+                    keep_refusal(&mut refusal, &mut raised, next, at);
                 }
                 None if replaced => {
                     self.document_replaced();
@@ -2504,8 +2505,8 @@ impl ViewerApp {
                 let selected = self.session.select_as_asked(selection);
                 notices.extend(frame::outcome_notices(&selected));
                 if let Some(next) = selected.refusal {
-                    let over = self.document_key();
-                    keep_refusal(&mut refusal, &mut refused_over, next, over);
+                    let at = (self.document_key(), frame::Subject::Document);
+                    keep_refusal(&mut refusal, &mut raised, next, at);
                 }
             }
             // After the match, so a replaced document's held picks are
@@ -2530,10 +2531,18 @@ impl ViewerApp {
         // later op of the batch took that field away, what went is said.
         let in_field =
             (refusal.as_ref()).is_some_and(|said| said_in_field.contains(&crate::shown(said)));
+        let about = raised.map_or(frame::Subject::Document, |(_, about)| about);
+        frame::deliver(
+            &mut Vec::new(),
+            &mut self.status,
+            frame::drag_status(&performed),
+        );
         let verdict = frame::frame_status(
             &notices,
             &performed,
-            refusal.as_ref().filter(|_| !in_field),
+            (refusal.as_ref())
+                .filter(|_| !in_field)
+                .map(|refusal| (refusal, about)),
             frame::refusal_speaker(&performed, self.session.committed_doc()),
         );
         // A refusal that offers a save stands it up; a save, fork or
@@ -2551,7 +2560,7 @@ impl ViewerApp {
                 *slot = None;
             }
         }
-        let refusal = refusal.filter(|_| refused_over == Some(now));
+        let refusal = refusal.filter(|_| raised.is_some_and(|(over, _)| over == now));
         if matches!(
             &refusal,
             Some(Refusal::Workspace(error))

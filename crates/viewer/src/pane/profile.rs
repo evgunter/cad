@@ -439,7 +439,19 @@ impl ArgDoors for HeldArgs<'_, '_> {
         self.slots.is_some() && self.committed.get(row).is_some_and(|args| !args.is_empty())
     }
 
+    fn count(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: usize,
+        name: &str,
+        value: &mut usize,
+        range: core::ops::RangeInclusive<usize>,
+    ) {
+        crate::widgets::count_field(ui, self.count_key(row), Some(name), value, range);
+    }
+
     fn under(&mut self, ui: &mut egui::Ui, row: usize) {
+        crate::widgets::count_note(ui, &self.theme, self.count_key(row));
         // Said once, here, under the row: the committed slot's doors
         // below say no refusal of their own.
         let said = self.standing.as_ref().filter(|(at, ..)| *at == row);
@@ -465,6 +477,11 @@ impl ArgDoors for HeldArgs<'_, '_> {
 }
 
 impl HeldArgs<'_, '_> {
+    /// What the field of row `row`'s count is drawn under.
+    fn count_key(&self, row: usize) -> egui::Id {
+        egui::Id::new(("step count", self.node, self.index, row))
+    }
+
     /// **Row `row`'s slots, as its doors serve them**: those its fields
     /// drew this frame, each under the field's name; for a row that
     /// drew none (one shown as written), its committed slots, each

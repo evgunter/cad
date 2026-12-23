@@ -2186,7 +2186,7 @@ impl AnywayChoice {
 
 /// A path as a label names it: its file name, both files of a
 /// [`SaveChoice`] being in one folder.
-fn file_name(path: &Path) -> std::borrow::Cow<'_, str> {
+pub(crate) fn file_name(path: &Path) -> std::borrow::Cow<'_, str> {
     path.file_name()
         .map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy())
 }
