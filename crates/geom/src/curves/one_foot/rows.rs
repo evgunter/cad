@@ -117,13 +117,7 @@ where
             geom_core::tolerance::SESSION_BOX_EXTENT,
         )
     });
-    let speed_hi = |a: f64, b: f64| {
-        carrier
-            .speed_hi_between_at(a, b)
-            .structure_bracket()
-            .unwrap()
-            .1
-    };
+    let speed_hi = |a: f64, b: f64| carrier.speed_hi_between_at(a, b).unasked_ends().unwrap().1;
     let speed = match found {
         FootSearch::Root(found) => speed_hi(found.bracket().0, found.bracket().1),
         _ => f64::NAN,
@@ -204,7 +198,8 @@ fn the_admitted_foots_enclosure_holds_the_exact_foot() {
 /// re-enters the base's value with a zero tangent, or solves its own.
 #[test]
 fn a_dual_foot_is_its_bases_bit_for_bit() {
-    use geom_core::{Bounds, Dual, Dual64, DualInterval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Dual, Dual64, DualInterval};
     let base = cubic();
     let q = Point3::new(1.40625, 0.5, 0.0);
     let want = -3.0 / (3.0 * 0.375 - 9.5625);

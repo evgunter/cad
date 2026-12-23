@@ -72,6 +72,7 @@
 //! A carrier with no closed-form distance and foot (a cone, a spline)
 //! localizes nothing, and the door stays.
 
+use geom_core::interval::certified_hi;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign};
 
 use super::BooleanError;
@@ -263,8 +264,10 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             surface,
             bend,
             rho,
-            floor: geom_core::bisect::tangency_floor(parting(rho, bend), band.escalate_width())
-                .hi(),
+            floor: certified_hi(geom_core::bisect::tangency_floor(
+                parting(rho, bend),
+                band.escalate_width(),
+            )),
             ends: span.ends().map(|(_, p)| p).collect(),
             band,
         }
@@ -303,7 +306,8 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
                 decide("bool_touch_piece_clear", Margin::of(range.0), band),
                 Ok(Sign::Positive)
             );
-            let at_floor = ell.hi() <= self.floor;
+            // A piece whose reach does not certify is not halved either.
+            let at_floor = !ell.ends().is_some_and(|x| x.hi() > self.floor);
             let piece = Piece {
                 span: (a, b),
                 mid,

@@ -166,7 +166,7 @@ impl<T: Decide + Bounds> EndCut<T> {
             let placed = placed.ok_or_else(unbuilt)?;
             let turn = (foot_a - center).cross(foot_b - center);
             let backward = match placed.conic() {
-                Some(conic) => turn.dot(conic.axis()).hi() < 0.0,
+                Some(conic) => turn.dot(conic.axis()).ends().ok_or_else(unbuilt)?.hi() < 0.0,
                 None => return Err(unbuilt()),
             };
             Ok(EndCurve::Round(if backward {
@@ -193,7 +193,10 @@ impl<T: Decide + Bounds> EndCut<T> {
                     carrier_frame_refused(BlendSite::Joint { vertex }, EntityId::Vertex(vertex)),
                 )?;
                 debug_assert!(
-                    (foot_a - center).dot(frame.u_ref()).lo() > 0.0,
+                    (foot_a - center)
+                        .dot(frame.u_ref())
+                        .ends()
+                        .is_none_or(|x| x.lo() > 0.0),
                     "the band's seam reference points at face_a's foot"
                 );
                 let circle = Curve3::Circle(geom::Circle::new(frame, radius.size()));
@@ -603,7 +606,7 @@ impl<T: Decide + Bounds> CapSliver<T> {
         // the candidate would spread over the segment and read `G` over
         // all of it. A skipped candidate can only raise the reading, and
         // never past the ends.
-        let over = |x: T, y: T| (y.lo() > 0.0 || y.hi() < 0.0).then(|| x / y);
+        let over = |x: T, y: T| y.ends().filter(|y| y.mig() > 0.0).map(|_| x / y);
         // Both ends, though a clamped crossing would reach either: they
         // are what soundness against `S` reads, so no skipped quotient
         // may lose one.
@@ -978,7 +981,7 @@ impl<T: Decide + Bounds> CapSliver<T> {
                     )
                 };
                 let (ta, tb) = arc_window(arc, foot_a, None, foot_b).ok_or_else(backward)?;
-                if (tb - ta).lo() <= 0.0 {
+                if !(tb - ta).ends().is_some_and(|x| x.lo() > 0.0) {
                     return Err(backward());
                 }
                 let frame = SectionFrame { shape };
@@ -1413,7 +1416,8 @@ mod poly_rows;
 mod tests {
     use super::{CapSliver, CycleReading, Exact, SectionFrame, SliverBoundary};
     use geom::Curve3;
-    use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
     use topo::{EdgeKey, FaceKey};
 
     /// A sliver enclosure about the origin in the `z = 0` plane, spelled

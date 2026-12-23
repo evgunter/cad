@@ -158,7 +158,7 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// [`geom::carrier_speed::speed_between`]'s over the piece.
     fn hi_over(&self, p: Piece<T>) -> SupSpeed<T> {
         let clear = |x: T, y: T| {
-            matches!((x.structure_bracket(), y.structure_bracket()),
+            matches!((x.structure_ends().map(geom_core::Ends::pair), y.structure_ends().map(geom_core::Ends::pair)),
                 (Some((_, x_hi)), Some((y_lo, _))) if x_hi <= y_lo)
         };
         let (lo, hi) = (p.a.min(p.b), p.a.max(p.b));

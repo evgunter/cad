@@ -363,7 +363,8 @@ mod tests {
     use super::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
     use geom_core::lift::{Certified, CertifiedPoint, Embed, Stated};
     use geom_core::scope::Bracket;
-    use geom_core::{Band, Bounds, Dual64, Interval, Real, Sign, SizeRefusal, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Dual64, Interval, Real, Sign, SizeRefusal, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the run's band")

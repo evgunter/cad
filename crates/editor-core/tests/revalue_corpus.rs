@@ -262,11 +262,25 @@ fn build(doc: &ProfileDoc, opts: &EvalOptions) -> Vec<Decision> {
     .1
 }
 
+/// How far two builds' choices are compared.
+#[derive(Clone, Copy, Debug)]
+enum Until<'a> {
+    /// To the end: builds that take different decisions answer nothing.
+    End,
+    /// To where the builds take different decisions.
+    Parting,
+    /// To the first choice under this predicate that the builds answer
+    /// with different signs, or to the parting if that comes first. Past
+    /// a turned choice of what to read, the two read different things
+    /// and pair by name alone.
+    Turn(&'a str),
+}
+
 /// The comparison under [`Move::Apart`], or under [`Move::InStep`]
 /// where the first moves a branch.
 fn compare(name: &str, doc: &ProfileDoc) -> Found {
-    compare_moved(doc, Move::Apart, false)
-        .or_else(|| compare_moved(doc, Move::InStep, false))
+    compare_moved(doc, Move::Apart, Until::End)
+        .or_else(|| compare_moved(doc, Move::InStep, Until::End))
         .unwrap_or_else(|| {
             panic!(
                 "{name}: the builds at p0 and p1 took different decisions under both moves — \
@@ -281,8 +295,10 @@ fn compare(name: &str, doc: &ProfileDoc) -> Found {
 /// Weaker than [`compare`] — a branch taken without a decision before
 /// that point would show here as a laundering — and never a gating row.
 fn compare_prefix(doc: &ProfileDoc) -> Found {
-    let a = compare_moved(doc, Move::Apart, true).expect("a prefix comparison always answers");
-    let b = compare_moved(doc, Move::InStep, true).expect("a prefix comparison always answers");
+    let a = compare_moved(doc, Move::Apart, Until::Parting)
+        .expect("a prefix comparison always answers");
+    let b = compare_moved(doc, Move::InStep, Until::Parting)
+        .expect("a prefix comparison always answers");
     if a.compared >= b.compared { a } else { b }
 }
 
@@ -576,8 +592,8 @@ fn asks_hold(asks: &Asks, floor: usize) -> Result<(), String> {
 }
 
 /// The two builds' decisions compared: the choices aligned
-/// ([`in_step`]) and read ([`tally`]); `None` where they part, unless
-/// `prefix`. The checks are paired among themselves, up to their own
+/// ([`in_step`]) and read ([`tally`]) as far as `until` says. The checks
+/// are paired among themselves, up to their own
 /// first difference, and re-valued as the choices are: a laundering
 /// among them counts in `laundered`, while one of their flips, and what
 /// follows it, parts and flips nothing. Past that difference a build may
@@ -591,14 +607,20 @@ fn asks_hold(asks: &Asks, floor: usize) -> Result<(), String> {
 fn compare_decisions(
     p0: &[Decision],
     p1: &[Decision],
-    prefix: bool,
+    until: Until<'_>,
     env0: &dyn Fn(ParamSymbol) -> Option<f64>,
     env: &dyn Fn(ParamSymbol) -> Option<f64>,
 ) -> Option<Found> {
     let ((d0, f0), (d1, f1)) = (streams(&asks(p0).0), streams(&asks(p1).0));
     let common = in_step(&d0, &d1);
+    let common = match until {
+        Until::Turn(turned) => (d0.iter().zip(&d1).take(common))
+            .position(|(a, b)| a.predicate == turned && a.sign != b.sign)
+            .map_or(common, |k| k + 1),
+        Until::End | Until::Parting => common,
+    };
     let parts = common < d0.len().max(d1.len());
-    if parts && !prefix {
+    if parts && matches!(until, Until::End) {
         return None;
     }
     let mut found = Found {
@@ -692,9 +714,8 @@ fn tally(
     }
 }
 
-/// `None` when the two builds did not take the same decisions, unless
-/// `prefix`, which compares the decisions before the first difference.
-fn compare_moved(doc: &ProfileDoc, mode: Move, prefix: bool) -> Option<Found> {
+/// The two builds of `doc` compared under `mode` as far as `until` says.
+fn compare_moved(doc: &ProfileDoc, mode: Move, until: Until<'_>) -> Option<Found> {
     let vars = continuous_vars(doc);
     let at_p1 = offsets(&vars, mode);
     let at_p0: BTreeMap<VarId, f64> = at_p1.keys().map(|id| (*id, 0.0)).collect();
@@ -707,7 +728,7 @@ fn compare_moved(doc: &ProfileDoc, mode: Move, prefix: bool) -> Option<Found> {
     let p1 = replayed(&at_p1, |opts| build(doc, opts)).0;
     replayed(&at_p0, |opts| {
         let p0 = build(doc, opts);
-        compare_decisions(&p0, &p1, prefix, &|s| env0.get(&s).copied(), &|s| {
+        compare_decisions(&p0, &p1, until, &|s| env0.get(&s).copied(), &|s| {
             env.get(&s).copied()
         })
         .map(|found| Found {
@@ -837,7 +858,9 @@ impl PerRow {
 /// not move under a dilation), up to where the builds part. The parting
 /// is held exactly: it falls at `parting`, the work item `item` owes it,
 /// and no decision before it flips but the last in step, where that one
-/// is a `turned` and is what parts them. The floor counts the choices' margins
+/// is a `turned` and is what parts them: the comparison ends at the first
+/// `turned` that flips, though the builds may still agree by name past
+/// it. The floor counts the choices' margins
 /// that moved: the checks align apart ([`streams`]). Past it the row says nothing, which
 /// the document's in-step row covers.
 ///
@@ -862,7 +885,8 @@ fn holds_until_parting(
         .into_iter()
         .find(|cd| cd.name == name)
         .unwrap_or_else(|| panic!("{name} is not a corpus document"));
-    let found = compare_moved(&cd.doc, Move::Apart, true).expect("a prefix comparison answers");
+    let until = turned.map_or(Until::Parting, Until::Turn);
+    let found = compare_moved(&cd.doc, Move::Apart, until).expect("a prefix comparison answers");
     question_holds(name, &found);
     for item in owed.iter().map(|(_, i)| *i).chain([item]) {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1008,19 +1032,23 @@ fn revalue_boss_union_apart_to_its_parting() {
     // the boss's arc stored its radius as its turn's literal times the
     // signed radius, read along its recorded radial (1406: forty-four
     // more).
+    //
+    // The nominal's axis-aligned faces are one axis each way and the
+    // moved ones, tilted, are kept (`topo`'s `separating::face_axes`,
+    // F61), so the builds read other axes from the first merge that turns
+    // (PR 10046). The comparison ends there; the parting was
+    // `pcurve_cylinder_chart_incident` after 2,954 before the merge was a
+    // reading.
     holds_until_parting(
         "boss_union",
-        (2954, 2714),
+        (2955, 2714),
         PerRow {
-            at_1e6: 1968,
-            at_1e9: 1873,
-            at_1e12: 1877,
+            at_1e6: 1972,
+            at_1e9: 1878,
+            at_1e12: 1883,
         },
         &[],
-        // PCERT E1c (every mint reads incidence first, PR 5889): the apart move now parts
-        // at the read every mint makes first, before the radial decision.
-        // No decision before it flips.
-        (None, "pcurve_cylinder_chart_incident"),
+        (Some("bool_pair_same_axis"), "bool_pair_same_axis"),
         "work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md",
     );
 }
@@ -1177,10 +1205,11 @@ fn revalue_census() {
         let t = std::time::Instant::now();
         // `REVALUE_APART=1`: the apart move only, read to where it parts.
         let found = if std::env::var_os("REVALUE_APART").is_some() {
-            compare_moved(&cd.doc, Move::Apart, true).expect("a prefix comparison always answers")
+            compare_moved(&cd.doc, Move::Apart, Until::Parting)
+                .expect("a prefix comparison always answers")
         } else {
-            compare_moved(&cd.doc, Move::Apart, false)
-                .or_else(|| compare_moved(&cd.doc, Move::InStep, false))
+            compare_moved(&cd.doc, Move::Apart, Until::End)
+                .or_else(|| compare_moved(&cd.doc, Move::InStep, Until::End))
                 .unwrap_or_else(|| compare_prefix(&cd.doc))
         };
         let Found {
@@ -1302,7 +1331,7 @@ fn a_check_laundering_is_caught_and_its_flips_part_nothing() {
             p0.iter().any(|d| d.role == geom_core::scope::Role::Check),
             "the recorder tags the checks"
         );
-        compare_decisions(&p0, &p1, false, &|s| (s == w).then_some(0.25), &|s| {
+        compare_decisions(&p0, &p1, Until::End, &|s| (s == w).then_some(0.25), &|s| {
             (s == w).then_some(0.5)
         })
     })
@@ -1381,7 +1410,8 @@ fn planted(p: &Plant) -> Found {
             edit(&mut p0, &mut p1);
         }
         let at = |d: f64| move |s: ParamSymbol| (s == w).then_some(d);
-        compare_decisions(&p0, &p1, true, &at(0.0), &at(1.0e-6)).expect("a prefix answers")
+        compare_decisions(&p0, &p1, Until::Parting, &at(0.0), &at(1.0e-6))
+            .expect("a prefix answers")
     })
 }
 

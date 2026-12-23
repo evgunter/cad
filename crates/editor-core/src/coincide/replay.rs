@@ -694,7 +694,7 @@ fn swept_along(
     //   at or above a decided pair's reach, a lever's scale: a positive constant factor, so the
     //   margin it levers is zero as a polynomial exactly where its sine is
     let arm = geom_core::Lever::unsourced(<Lane as geom_core::Real>::from_f64(libm::exp2(
-        libm::log2(geom_core::Bounds::hi(arm.length())).ceil(),
+        libm::log2(geom_core::interval::certified_hi(arm.length())).ceil(),
     )));
     let zero = |component: Lane| {
         geom_core::k_stats::decide_reported(
@@ -1147,7 +1147,7 @@ mod tests {
                         (topo::Seat::own(&b), fb),
                         band,
                     )
-                    .map(|arm| <Lane as geom_core::Bounds>::hi(arm.length()));
+                    .map(|arm| geom_core::test_support::RawEnds::hi(arm.length()));
                     let read = one_cylinder(
                         (topo::Seat::own(&a), fa),
                         (topo::Seat::own(&b), fb),

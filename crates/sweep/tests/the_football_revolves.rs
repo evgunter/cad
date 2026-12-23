@@ -14,6 +14,7 @@
 
 use crate::revolve_common::{half_length, validated};
 use core::f64::consts::PI;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Point2, Tol, Vec2};
 use profile::test_support::bulge_loop;
 use sweep::{Revolution, RevolveAxis, RevolveError, revolve};

@@ -873,6 +873,7 @@ which is what actually moves the number.
 | injective.rs (CORNER, `bends_onto_face`) | self_intersection_corner_bend | the second derivative of a corner's other edge's height off the separator over the piece at the vertex, oriented so the face's side is positive; read for its sign alone | sign (`enclosure_sign_as`) | OK. Only a definite `Positive` reads the bend onto the face's side |
 | injective.rs (CORNER, `straight_angle`; `present_line_corner`'s `line_away`) | self_intersection_corner_straight | an edge's advance from a corner's vertex along the axis the read edge runs on: the other edge's, whether it leaves along the read edge's continuation, and the read line's own; read for its sign alone | sign (`enclosure_sign_as`) | OK |
 | injective.rs (SELFX, `graph_slope`: `graphs_of`'s `graph_pieces`, `graph_run`; `Psi::corner_value`) | self_intersection_graph | `t̂·C′` over the graph's edge's piece, and over a run's other edge's reach from the vertex turned by the way its parameter runs from it: the rate the edge advances along the projection's first axis, read for its sign alone; and, at a run's junction, `t̂·(p − q)` turned onto the run, for a corner `p` against each of the junction's two roots `q`: which side of both the corner lies on | sign (`Margin::sign_of` under `Band::enclosure_sign`) | OK. A premise of the graph's construction from the stored carrier: a strict sign makes the edge monotone over the axis, so the graph is a function. No band is held against it: the advance's magnitude enters each edge's slope `m·C′ / t̂·C′` (the own edge's and the run's other edge's), hulled into the separator's gradient, which divides the departure's rate and weights its banded sum (`graph_slope`'s docs). Where `m·C′` is zero the slope does not carry the magnitude, and needs not: `ψ` is then `m·p`, independent of the graph. A length held at the band (its earlier reading) was undecided over a piece shorter than the band, or a reach that is the vertex alone, at every depth. The junction's side is a choice between readings, each sound on its side (the corner read off that side's root): an enclosure that holds zero, or does not certify, reads both, by their hull |
+| injective.rs (`one_sphere_meets_on_shared`; `pole_band` and `meets_on_shared`) | self_intersection_chart_concession | an angle of a sphere's chart levered at the sphere's radius, for two quantities. At a pole, how far from it the reading of the two faces stops: twice a boundary box's angle where `pole_band` ends the band at it, and in `meets_on_shared` the band's end's angle plus the farthest shared joint's. Beside a shared meridian, the width in `u` of the cluster its rows merge into, on the equator, where a longitude is longest | m | OK. Only a definite `Zero` concedes; anything else ends no band there and grants no cluster, so the pair is declined |
 | injective.rs (SELFX, `present_plane`) | self_intersection_span | how far inside a line edge's two ends the cell's extent stays: the fraction's distance from the ends (dimensionless) times the edge's length | m | OK (new in SELFX). Only a definite `Positive` presents the rectangle |
 | injective.rs (SELFX, `present_plane`, `present_vertex_corner`; CORNER, `curves_lean`'s readers `corner_lean`, `alone_run`, `curves_corner_in` and `present_curves_corner`, `join_smooth`, `chord_on`, `straight_through`) | self_intersection_corner | a plane corner's sides, read for their signs alone: an edge's far end off the other edge's line, `n·w/\|n\|`; the ray into the face off each edge's line; a line-and-curve corner's second axis off the line; at a lens (`chord_on`), the far end of `W` and the other end of `E` either side of `V` along the line, a product of their two frame coordinates. And, at the band in metres, the distances of pieces clear of a separator: the base's points off a cap's line (`capped`), a strip middle's cap height over its base; and `pieces`' `in_quadrant`. Two curves' lean at a vertex (`curves_lean`): the sine between their tangents in the surface's metric times the shorter of their chords, read for its sign at the band. A closed edge's join (`join_smooth`): the sine between its end tangents times the chord to its half point, a `Zero` reading it G1. Two plane lines' turn (`straight_through`): `\|d_l × d_m\|` of their unit directions | sign (`Margin::sign_of` under `Band::enclosure_sign`); m for the distances, `in_quadrant`, the lean and the join; 1 for the turn | OK (new in SELFX), but the turn: it is a sine, decided at the band with no lever (FINDING, `work/embed/straight-through-decides-two-lines-turn-a-sine-at-the-linear-band-with-no-lever.md`). A side reads the corner convex, or the ray strictly inside it, only where definite `Positive`; a distance only where past the band; a lean within the band admits a run |
 | injective.rs (`departing`, `turn_read`, `lens_parts`, `present_vertex_corner`) | self_intersection_departure_side | one face's sine off the separator (as `self_intersection_departure` reads it), a carrier's gradient against its face's outward normal, or a tie's parting against the face's side of its straight edge (a lens's or a horn's end), read for its sign alone | sign (`Margin::sign_of` under `Band::enclosure_sign`) | OK. The side a face leaves the separator to; no band is held against it, because the band is held against the pair's sum, which no choice of separator moves. An enclosure that holds zero has no side and the arm fails |
@@ -2701,6 +2702,33 @@ Flagged, NOT fixed here (dispositions):
   `curve_face::rows::choosing_a_crossings_part_leaves_no_record`, and over
   documents `editor-core`'s `revalue_corpus::revalue_boss_union` and
   `revalue_plate_param` (slow set).
+
+- **F61** (added by BOXES' axis-key unit) `topo/src/separating.rs`
+  `face_axes`, under `bool_pair_same_axis`: the sine between two
+  candidate axes, levered at the diameter of a ball about the faces they
+  were read off (metres: how far reading one for the other moves the gap
+  of two points there). A length, so `Margin::levered` fits it
+  dimensionally. What keeps it off the logged doors is WHAT it decides:
+  which directions are read.
+  - Zero, the later axis is dropped. Otherwise both are kept.
+  - It can move an answer one way only. A pair is apart on a gap decided
+    on the log along an axis read (`bool_pair_gap`), so a merge parts
+    nothing; a pair the dropped axis parts by less than ε past the band
+    can read "not apart", the caller's conservative verdict.
+  - Logged, an undecided pair of directions over a wide box would hand
+    the driver a cue, where both axes are read and the gaps decide.
+
+  It is not `k_stats::choose`'s: that door reads a sign, and the levered
+  sine less ε is no zero of the symbolic tier, so a leaf over a wide box
+  would keep two axes its witness merges. **Carried as
+  `k_stats::check_unlogged(.., "F61")` inside `k_stats::unlogged("F61",
+  ..)`**, so an undecided sine reaches no attempt around the merge
+  either. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
+  move. Rows: `topo` `separating::tests`,
+  `the_axes_of_a_turned_pair_are_the_same_at_every_scalar`,
+  `the_merge_reads_the_tilt_at_the_reach_against_the_kept_axes`,
+  `a_leafs_box_of_turns_reads_the_axes_its_witness_does` and
+  `a_wide_box_keeps_axes_its_witness_merges`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

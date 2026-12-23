@@ -66,6 +66,7 @@
 
 use geom::Surface;
 use geom_brep::OutwardNormal;
+use geom_core::interval::certified_lo;
 use geom_core::{Band, Bounds, Decide, Margin, OrthonormalizeError, Point3, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, VertexKey};
 
@@ -563,7 +564,7 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
         // The third support of the corner — the one this edge does not
         // touch.
         let n_c = planar(third)?;
-        let score = n_c.cross(n_a.cross(n_b).normalize()).norm().lo().abs();
+        let score = certified_lo(n_c.cross(n_a.cross(n_b).normalize()).norm()).abs();
         // The feet's directions, the one fold; a concave corner's chart
         // also swaps the first two to keep its handedness.
         let foot = |n: Vec3<T>| sided(ball_side(convexity, geom_brep::FaceSense::ALONG), n);

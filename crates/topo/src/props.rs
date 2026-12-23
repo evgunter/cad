@@ -47,10 +47,10 @@ use geom_brep::props::{
     CarrierId, FaceContribution, LoopEdge, PropsError, curved_face_holding, planar_face,
 };
 use geom_brep::recourse::{Classified, RefusedArm, RefusedSide, SizedDecision, SizedPass};
-use geom_core::interval::{self, Interval};
+use geom_core::interval::{self, Interval, certified_hi, certified_lo};
 use geom_core::scope::Detached;
 use geom_core::{
-    Band, BandError, Bounds, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Tol,
+    Band, BandError, Bounds, Decide, Decided, Ends, Indeterminate, Margin, Point3, Real, Sign, Tol,
 };
 use quantity::Length;
 use slotmap::Key;
@@ -676,13 +676,13 @@ fn resolution_len(len: Length, tol: Tol) -> Result<f64, MassPropsError> {
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn whole_width_len<T: Decide + geom_core::Bounds>(runs: &[FaceRun<T>]) -> Result<f64, PropsError> {
     let whole = fold_runs(runs);
-    let flux = (Interval::from_bounds(whole.volume_pad, whole.volume_pad)
-        * Interval::from_bounds(3.0, 3.0))
-    .hi();
+    let flux = certified_hi(
+        Interval::from_bounds(whole.volume_pad, whole.volume_pad) * Interval::from_bounds(3.0, 3.0),
+    );
     let area = whole.surface_area;
     geom_brep::props::quad::mean_boundary_displacement(
         Interval::from_bounds(-flux, flux),
-        Interval::from_bounds(geom_core::Bounds::lo(area), geom_core::Bounds::hi(area))
+        Interval::from_bounds(certified_lo(area), certified_hi(area))
             + Interval::from_bounds(-whole.area_pad, whole.area_pad),
     )
 }
@@ -901,18 +901,18 @@ fn deciding_walk<T: AtRestPolicy>(
                 VolumeSignRead::AtBase => step(round.props().enclosure()),
                 VolumeSignRead::Rederived(lane) => {
                     match lane.rederive(round.body, round.band, round.tol, round.runs, true) {
-                        Ok(Rederived { volume, area, .. })
-                            if volume.is_certified() && area.is_certified() =>
-                        {
-                            step(VolumeEnclosure {
-                                // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — deciding_walk:
-                                //   a bracket end held as a T field
-                                volume_lo: T::from_computed(volume.lo()),
-                                volume_hi: T::from_computed(volume.hi()),
-                                surface_area: T::from_computed(area.hi()),
-                            })
+                        Ok(Rederived { volume, area, .. }) => {
+                            match volume.ends().zip(area.ends()) {
+                                Some((volume, area)) => step(VolumeEnclosure {
+                                    // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — deciding_walk:
+                                    //   a bracket end held as a T field
+                                    volume_lo: T::from_computed(volume.lo()),
+                                    volume_hi: T::from_computed(volume.hi()),
+                                    surface_area: T::from_computed(area.hi()),
+                                }),
+                                None => settle::Step::Refine,
+                            }
                         }
-                        Ok(_) => settle::Step::Refine,
                         Err(source) => return Ask::Decided(Err(source)),
                     }
                 }
@@ -2325,9 +2325,14 @@ fn vertex_rings<T: geom_core::Certifies>(
         return Ok(None);
     }
     let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-    let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
+    let bits = |x: Interval| {
+        let x = x.ends()?;
+        Some((x.lo().to_bits(), x.hi().to_bits()))
+    };
     let same = |a: Point3<Interval>, b: Point3<Interval>| {
-        bits(a.x) == bits(b.x) && bits(a.y) == bits(b.y) && bits(a.z) == bits(b.z)
+        [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+            .into_iter()
+            .all(|(a, b)| bits(a).is_some() && bits(a) == bits(b))
     };
     loops
         .iter()
@@ -2562,7 +2567,8 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     pub(crate) fn interval_volume(&self) -> Option<(f64, f64)> {
         rederived_round(self.body, self.band, self.tol, &self.runs)
             .and_then(Result::ok)
-            .map(|r| (r.volume.lo(), r.volume.hi()))
+            .and_then(|r| r.volume.ends())
+            .map(Ends::pair)
     }
 
     /// The certificate's parts without its borrow of the body, for the
@@ -2688,8 +2694,8 @@ impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
         self.interval_volume().unwrap_or_else(|| {
             let enclosure = self.enclosure();
             (
-                geom_core::Bounds::lo(enclosure.volume_lo).next_down(),
-                geom_core::Bounds::hi(enclosure.volume_hi).next_up(),
+                certified_lo(enclosure.volume_lo).next_down(),
+                certified_hi(enclosure.volume_hi).next_up(),
             )
         })
     }
@@ -3398,6 +3404,7 @@ mod fold_order_rows {
 #[cfg(test)]
 mod region_carry_tests {
     #![allow(clippy::expect_used)]
+    use geom_core::test_support::RawEnds as _;
 
     use super::*;
     use geom_core::interval::certification::Certification as _;
@@ -4345,8 +4352,8 @@ pub fn every_door(
         })?;
         let interval = rederive(body, band, tol, QuadLane::certified(), &walked.runs, true)?.volume;
         Ok(DoorOutcome::Span(Some((
-            geom_core::Bounds::lo(interval),
-            geom_core::Bounds::hi(interval),
+            geom_core::test_support::RawEnds::lo(interval),
+            geom_core::test_support::RawEnds::hi(interval),
         ))))
     })?;
     for (shell, _) in body.shells.iter() {
@@ -4395,7 +4402,7 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     body: &Body<T>,
     tol: Tol,
 ) -> Result<Vec<ClosedFormRead>, MassPropsError> {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let lane = QuadLane::certified();
@@ -4454,7 +4461,10 @@ pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     let volume = match rederived_round(body, certificate.band, tol, &certificate.runs) {
         Some(rederived) => {
             let volume = rederived?.volume;
-            (geom_core::Bounds::lo(volume), geom_core::Bounds::hi(volume))
+            (
+                geom_core::test_support::RawEnds::lo(volume),
+                geom_core::test_support::RawEnds::hi(volume),
+            )
         }
         None => certificate.outward_volume(),
     };
@@ -5792,7 +5802,6 @@ fn far_from(
     c_g: Point3<Interval>,
     c: Point3<Interval>,
 ) -> bool {
-    use geom_core::Bounds as _;
     let lever =
         |p: Point3<Interval>, x: Point3<Interval>, plane: Option<geom_core::Vec3<Interval>>| {
             plane.map_or_else(|| p.distance_squared(x), |n| (p - x).dot(n).powi(2))
@@ -5803,7 +5812,10 @@ fn far_from(
         let mid = geom::mid_param(e.t0, e.t1);
         for t in [e.t0, mid, e.t1] {
             let p = e.carrier.eval(t);
-            let (to_c, to_g) = (lever(p, c, *plane).lo(), lever(p, c_g, *plane).hi());
+            let (to_c, to_g) = (
+                certified_lo(lever(p, c, *plane)),
+                certified_hi(lever(p, c_g, *plane)),
+            );
             // A sample that does not read leaves the region near.
             if to_c.is_nan() || to_g.is_nan() {
                 return false;
@@ -6724,7 +6736,8 @@ fn lifted_exits<T: Decide>(
 ) -> Result<Vec<Option<T>>, LoopEdgesError> {
     let on_sheet = |he: HalfEdgeKey| {
         body.face_of_half_edge(he)
-            .is_some_and(|f| matches!(body.face_surface(f), Ok(Surface::Spindle { .. })))
+            .and_then(|f| body.face(f))
+            .is_some_and(|f| matches!(f.surface(), Ok(Surface::Spindle { .. })))
     };
     let mut exits = vec![None; halves.len()];
     let mut loops: Vec<crate::entity::LoopKey> = Vec::new();
@@ -10784,7 +10797,7 @@ mod face_list_door_tests {
     /// How far `volume` lies outside `exact`, in m³: NaN where the walk
     /// read NaN, which is inside no bound.
     fn miss_of(volume: f64, exact: Interval) -> f64 {
-        use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let (above, below) = (volume - exact.lo(), exact.hi() - volume);
         // `f64::max` drops a NaN.
         if above.is_nan() || below.is_nan() {
@@ -10816,7 +10829,8 @@ mod face_list_door_tests {
     #[test]
     fn a_plane_records_origin_slid_far_along_its_plane_moves_the_walk_by_rounding_alone() {
         let tol = Tol::witness();
-        use geom_core::Bounds;
+
+        use geom_core::test_support::RawEnds as _;
         let lane = QuadLane::<f64>::certified();
         for slide in [1e3, 1e6, 1e8, 1e10, 1e12] {
             let mut body = crate::test_support_fixtures::turned_brick::<f64>(
@@ -11283,8 +11297,9 @@ mod exact_enclosure_rows {
     //! integers and compared with the interval's ends exactly.
 
     use super::*;
+    use geom_core::Tol;
     use geom_core::exact::Dyadic;
-    use geom_core::{Bounds, Tol};
+    use geom_core::test_support::RawEnds as _;
 
     use geom_core::test_support::exact as d;
 
@@ -11816,7 +11831,7 @@ mod shell_reference_rows {
         centre: Point3<Interval>,
         measured: Option<((Interval, Interval), Point3<Interval>)>,
     ) -> Result<(FaceContribution<Interval>, bool), PropsError> {
-        use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let up = matches!(surface, Surface::Plane { frame, .. } if frame.axis().z > 0.5);
         let off = [centre.x, centre.y, centre.z]
             .iter()
@@ -11918,7 +11933,8 @@ mod shell_reference_rows {
             "the top and the disc refuse about the reference"
         );
         assert_eq!(carried, 2, "two faces were carried from the origin");
-        use geom_core::Bounds;
+
+        use geom_core::test_support::RawEnds as _;
         let volume = flux / Interval::from_f64(3.0);
         assert!(
             volume.lo() <= 6.0 && 6.0 <= volume.hi(),

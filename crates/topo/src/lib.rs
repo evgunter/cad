@@ -445,7 +445,7 @@ pub mod test_support {
         band: geom_core::Band,
     ) -> Option<geom_core::Band> {
         use crate::cell_region::{lift_boundary, placement_band};
-        let surface = body.face_surface(face).ok()?;
+        let surface = body.face(face)?.surface().ok()?;
         Some(placement_band(
             surface,
             &lift_boundary(body, face, band),
@@ -2024,7 +2024,9 @@ pub use pieces::PieceSortError;
 pub use query::{
     CurveKind, CurveKindSet, POSE_UNIT_NORM, RimBreak, RimError, SurfaceKind, SurfaceKindSet,
 };
-pub use readback::{EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError};
+pub use readback::{
+    CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
+};
 pub use replace_face::{
     EndGap, MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset,
     replace_faces_offset,

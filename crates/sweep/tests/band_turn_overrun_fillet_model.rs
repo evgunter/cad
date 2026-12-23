@@ -16,6 +16,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Interval, Point3};
 use sweep::blend::BlendError;
 use sweep::blend::build::{Blended, fillet_edges};
