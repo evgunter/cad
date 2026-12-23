@@ -152,10 +152,18 @@ sampled proximity. Identity is at the
 locus level: two descriptions of one locus may differ as charts
 (`u_ref`, seam), which C3's chart authorities answer for.
 
-Face-pair procedure: exclusion, structural rung, record rung, definite
+Two faces of two solids are read by the embedding question, around the
+ties between them, and each shell of either solid is decided outside the
+other (DESIGN `[topology.tiers]`, "Two solids of one body").
+
+**Where the code stands against that today.** The question is asked of
+one solid's faces only. Between two solids the census runs a face-pair
+procedure: exclusion, structural rung, record rung, definite
 separation/crossing by geometry, in-band ⇒ escalate. The exclusion step
-is `census::sweep_cross_solid_backstop`. A cross-solid pair with a curved
-side clears only
+is `census::sweep_cross_solid_backstop`, which cannot clear two curved
+faces that meet
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+A cross-solid pair with a curved side clears only
 
 - on a definitely-positive separation margin between certified reach boxes
   (`face_reach_in`), read along each world axis and then along the
@@ -213,7 +221,13 @@ tangent line runs through both, are read on the lane that confirms a
 two-carrier face–face record, where a material crescent is
 `CuspEdgesMissing` (C4).
 
-A record licenses a coincidence, never a side. Every meeting between
+A record licenses a coincidence, never a side, nor a pair of faces: no
+record excuses a meeting or a face from being read. The sides are read
+at every curve and area two solids share, and a shell that shares only
+points with the other solid is placed by one decided point of it
+(DESIGN `[topology.tiers]`).
+
+In the code today every meeting between
 two solids — found unrecorded by a sweep, named by a record, or backed by
 a recorded face pair — is read for sides, along one line between planar
 faces by tier 3′'s wedge reading where every sheet it levers runs at
@@ -225,8 +239,7 @@ point by a record or a finding — and every meeting at the point shares
 that verdict. A point two solids share a key at is read whether or not
 anything names it, and an undecided reading there refuses. A record's certificate licenses
 only what it checked (a patch record's opposed conformal interface; a
-vertex record's coincidence), so no record excuses a meeting or a face
-from being read.
+vertex record's coincidence).
 
 Refusals are typed with `CONTACT_RECOURSE`: move the geometry so the
 faces clearly touch or clearly part. There is no tolerance arm, since
