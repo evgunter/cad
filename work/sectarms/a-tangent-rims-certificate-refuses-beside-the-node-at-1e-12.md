@@ -12,7 +12,7 @@ Filed by the tangent-end unit (`sectarms/nurbs-cone-arm-3`).
 
 ## Where it stands
 
-A rim on a cylinder certifies at 1e-12 at any slope tried, and klein wall 3
+A rim on a cylinder certifies at 1e-12 at slopes 0.02 and 0.2, and klein wall 3
 gets past `59v3`: `φ` on the wall's row is read about the row's own ends
 (`ssi/section.rs`), so at a node on the partner it falls to zero as the sine
 does. Klein wall 3 then stops at its volume, at the trimmed lane's span
