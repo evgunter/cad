@@ -3559,3 +3559,8 @@ the product is no node. The press is judged by the same faults 9783 compares
 (a node's own failure, the product's, a body nothing uses), so the two checks
 can become one. I read the last delta and merge; 9783 follows. 9810 is back
 with its reviewer at 6ccd8a1683, while its lane merges main with 9792 in it.
+
+**01:41Z. 9818: one MAJOR on its delta, ruled.** A caption could stand under
+a body in the world and say it is not, because it is centred under all of its
+space's bodies together. A caption is now drawn only where the nearest body
+above it, over the caption's own width, is one it captions.
