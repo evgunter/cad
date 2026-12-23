@@ -927,11 +927,16 @@ fn factor_crosses<T: Decide>(
 /// name of the one decision each attempt takes. A crossing piece's
 /// verdict takes those decisions again at the sign this answered
 /// ([`record`]), outside the door: the same question, answered.
+///
+/// # Errors
+///
+/// The question's own escalation, which the door has recorded, where
+/// neither sign is decided.
 fn crossing_sign<T: Decide>(
     factors: &[Factor<'_, T>],
     norms: Norms<T>,
     band: Band,
-) -> Option<NonzeroSign> {
+) -> Result<NonzeroSign, Indeterminate> {
     let read = geom_core::k_stats::read_in_turn(
         CONTACT_CROSSING,
         [Sign::Positive, Sign::Negative],
@@ -949,16 +954,18 @@ fn crossing_sign<T: Decide>(
         },
     );
     match read {
-        Ok(Ok(Sign::Positive)) => Some(NonzeroSign::Positive),
-        Ok(Ok(Sign::Negative)) => Some(NonzeroSign::Negative),
-        _ => None,
+        Ok(Ok(Sign::Positive)) => Ok(NonzeroSign::Positive),
+        Ok(Ok(Sign::Negative)) => Ok(NonzeroSign::Negative),
+        Ok(Err(geom_core::k_stats::Unanswered::Escalated { escalation, .. })) => Err(escalation),
+        _ => Err(crate::dihedral_side::unread(CONTACT_CROSSING, band)),
     }
 }
 
 /// **One piece's class**: a touch where any factor of its margin is
 /// decided within the band at its touch's reach, a crossing where every
 /// factor is decided off zero, of one sign, at its crossing arm, else
-/// undecided with the first touch's escalation.
+/// undecided with the first touch's escalation, or the crossing's where
+/// every touch was decided.
 fn classify<T: Decide>(
     p: &Piece<T>,
     arms: ContactArms<'_, T>,
@@ -980,12 +987,10 @@ fn classify<T: Decide>(
             }
         }
     }
-    if let Some(sign) = crossing_sign(&factors, norms, band) {
-        return PieceRead::Crossing(sign);
+    match crossing_sign(&factors, norms, band) {
+        Ok(sign) => PieceRead::Crossing(sign),
+        Err(crossing) => PieceRead::Undecided(cause.unwrap_or(crossing)),
     }
-    PieceRead::Undecided(
-        cause.unwrap_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band)),
-    )
 }
 
 /// **A factor of a piece that touches an end of the edge, read one order
@@ -1115,7 +1120,7 @@ fn end_read<T: Decide>(
             .then(|| end_read_factor(f, conceding, norms, end, band));
         let read = closing
             .flatten()
-            .or_else(|| crossing_sign(core::slice::from_ref(f), norms, band))?;
+            .or_else(|| crossing_sign(core::slice::from_ref(f), norms, band).ok())?;
         if sign.is_some_and(|s| s != read) {
             return None;
         }
@@ -1154,7 +1159,9 @@ fn crossing_margin<T: Decide>(
 /// Records, in the caller's frame, the decisions that read `p` as `got`:
 /// its crossing's, its touch's, or its reading one order down. A touch
 /// records only `touched`, the factor it was decided by (found aside by
-/// the caller), never the factors before it left undecided.
+/// the caller), never the factors before it left undecided. A piece left
+/// undecided records its whole reading, so the escalation it is left on
+/// is on the caller's log.
 fn record<T: Decide>(
     p: &Piece<T>,
     got: PieceRead,
@@ -1185,12 +1192,11 @@ fn record<T: Decide>(
                 let _recorded = factor_touch(f, norms, band);
             }
         }
+        // The whole reading, both questions: a piece may be decided no
+        // touch and its crossing left unread, and the crossing's
+        // escalation is then the only one there is.
         PieceRead::Undecided(_) => {
-            for f in &factors(p, arms, faces) {
-                if let Ok(geom_core::k_stats::Magnitude::Zero) = factor_touch(f, norms, band) {
-                    break;
-                }
-            }
+            let _recorded = classify(p, arms, faces, band);
         }
     }
 }
