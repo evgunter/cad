@@ -5980,6 +5980,10 @@ class PlacedInstance:
     def transform(self) -> Optional[int]: ...
     @property
     def placement(self) -> Optional[Frame]: ...
+    @property
+    def eps_in(self) -> float:
+        """The input tolerance this solid was read at, in metres: the
+        call's `eps_in`, or the uncertainty the solid's own part declares."""
 
 class ImportReport:
     """What a successful STEP import produced: the body, the gate's own
