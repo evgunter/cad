@@ -1,0 +1,164 @@
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 54f7a0df55..729b21ee39 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -2018,7 +2018,7 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
+             let edge = x.edge(piece).ok_or(BooleanError::ClassificationInvariant {
+                 what: "a piece of an edge lying in a face vanished",
+             })?;
+-            if plane.is_none() {
++            if plane.is_none() && !crate::census::r1_mut("no_carrier") {
+                 let curve = certified(edge)?;
+                 let on = super::slit::carrier_on_surface(
+                     y,
+diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
+index 30f2e12ac0..649de314f1 100644
+--- a/crates/topo/src/boolean/slit.rs
++++ b/crates/topo/src/boolean/slit.rs
+@@ -1033,7 +1033,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
+     for (face, (pieces, minted)) in divisions {
+         let division = crate::lineage::Division {
+             pieces: core::iter::once(face)
+-                .chain(pieces)
++                .chain(pieces.into_iter().filter(|_| !crate::census::r1_mut("slit_one_piece")))
+                 .map(Cell::Face)
+                 .collect(),
+             minted: minted.into_iter().collect(),
+diff --git a/crates/topo/src/census.rs b/crates/topo/src/census.rs
+index 3bdf7face4..8dae92da17 100644
+--- a/crates/topo/src/census.rs
++++ b/crates/topo/src/census.rs
+@@ -5097,7 +5097,13 @@ fn runs_past_shared_ends<T: geom_brep::ScalarLanes>(
+     };
+     let step = |v: VertexKey| {
+         if geo.vertex_faces.get(&v).is_some_and(|fs| fs.contains(&f)) {
+-            band.escalate_width().times(geom_core::lit!(2.0)).at()
++            if r1_mut("step_zero") {
++                T::zero()
++            } else if r1_mut("step_large") {
++                e.len / (T::one() + T::one() + T::one())
++            } else {
++                band.escalate_width().times(geom_core::lit!(2.0)).at()
++            }
+         } else {
+             T::zero()
+         }
+@@ -5109,7 +5115,9 @@ fn runs_past_shared_ends<T: geom_brep::ScalarLanes>(
+     {
+         return runs;
+     }
+-    errors.extend(unread);
++    if !r1_mut("past_silent") {
++        errors.extend(unread);
++    }
+     Vec::new()
+ }
+ 
+@@ -5356,6 +5364,7 @@ fn edge_in_curved_face_sides<T: crate::props::AtRestPolicy>(
+         Err(why) => return Ok(TouchSides::Unread(why)),
+     };
+     let mut unread = match strictly_inside(&w, -floor, band) {
++        Ok(true) if r1_mut("wedge_unasked") => None,
+         Ok(true) => return Ok(TouchSides::Crossing),
+         Ok(false) => None,
+         Err(_) => Some(TouchUnread::InBand),
+@@ -5420,7 +5429,7 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
+         Some(over) => run(face, over),
+         None => run(face, side).zip(run(face, -side)).map(|(a, b)| a.min(b)),
+     };
+-    let Some(arm) = run(wall, sheet).zip(face_run).map(|(a, b)| a.min(b)) else {
++    let Some(arm) = run(wall, sheet).zip(face_run).map(|(a, b)| if r1_mut("arm_longer") { a.max(b) } else { a.min(b) }) else {
+         return Ok(Beside::Unread(TouchUnread::Curved(
+             CurvedUnread::Unreadable,
+         )));
+@@ -5452,12 +5461,18 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
+     // greatest: at `|lean|/back`, or at the run's end where that is past
+     // it. `lean·arm/(|lean| + back·arm)` is within both, and at least half
+     // the nearer.
+-    let back = if leans == Sign::Positive { -bend } else { bend }.max(T::zero());
++    let back = if r1_mut("bend_dropped") {
++        T::zero()
++    } else {
++        if leans == Sign::Positive { -bend } else { bend }.max(T::zero())
++    };
+     let apex = lean.abs() * arm / (lean.abs() + back * arm);
+     Ok(match read("pm_census_ef_wall_parts", apex) {
+-        Ok(sign) if sign == leans => match sign {
+-            Sign::Positive => Beside::Clear,
+-            _ => Beside::Behind,
++        Ok(sign) if sign == leans => match (sign, r1_mut("sides_reversed")) {
++            (Sign::Positive, false) => Beside::Clear,
++            (Sign::Positive, true) => Beside::Behind,
++            (_, false) => Beside::Behind,
++            (_, true) => Beside::Clear,
+         },
+         _ => Beside::Unread(TouchUnread::InBand),
+     })
+@@ -5487,11 +5502,12 @@ fn wall_along_face<T: crate::props::AtRestPolicy>(
+         }
+     }
+     match crate::boolean::tangent_table_along(body, [wall, face], (&e.carrier(), span), band)? {
++        TangentVerdict::Touch(_) if r1_mut("along_reversed") => Ok(Beside::Behind),
+         TangentVerdict::Touch(_) => Ok(Beside::Clear),
+         TangentVerdict::Ruled(TangentRuling::Row {
+             row: TangentRow::Overlap | TangentRow::SensesAligned,
+             ..
+-        }) => Ok(Beside::Behind),
++        }) => Ok(if r1_mut("along_reversed") { Beside::Clear } else { Beside::Behind }),
+         // The table's levers run the whole meet, along the line too, where
+         // the lean's run is off it: a wall it rules out of tangency is one
+         // the lean left Zero over that run.
+@@ -13502,7 +13518,7 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
+         if cells.is_empty() && errors.len() == before {
+             errors.push(stale);
+         }
+-        if reading == Reading::Sides {
++        if reading == Reading::Sides && !r1_mut("planar_sides_skipped") {
+             let runs: Vec<_> = cells.iter().map(|c| (c.lo.s, c.hi.s)).collect();
+             errors.extend(run_sides(body, geo, e, face, &runs, band));
+         }
+@@ -13559,14 +13575,14 @@ fn confirm_line_in_curved_face<T: crate::props::AtRestPolicy>(
+     if errors.len() > before {
+         return point::Read::Pushed;
+     }
+-    if runs.is_empty() {
++    if runs.is_empty() && !r1_mut("never_stale") {
+         return point::Read::Stale;
+     }
+     for &(lo, hi) in beside.map_or(&[][..], |_| &runs[..]) {
+         let backed = |s, errors: &mut Vec<ValidationError>| {
+             beside.is_some_and(|d| run_end_backed(body, geo, d, e, face, s, band, errors))
+         };
+-        if !(backed(lo, errors) && backed(hi, errors)) && errors.len() == before {
++        if !r1_mut("ends_unchecked") && !(backed(lo, errors) && backed(hi, errors)) && errors.len() == before {
+             errors.push(ValidationError::UnrecordedContact {
+                 contact: CensusContact::EdgeFaceOverlap { edge: e.key, face },
+                 witness: witness(e.p0 + e.dir.get() * geom::mid_param(lo, hi)),
+@@ -13578,7 +13594,7 @@ fn confirm_line_in_curved_face<T: crate::props::AtRestPolicy>(
+     // itself ([`sweep_edge_in_curved_face`]), and none of another's.
+     let solid = |x| census_entity_solid(body, x);
+     let across = || solid(EntityId::Edge(e.key)) != solid(EntityId::Face(face));
+-    if reading == Reading::Sides || beside.is_some() && across() {
++    if reading == Reading::Sides || beside.is_some() && across() && !r1_mut("across_dropped") {
+         errors.extend(run_sides(body, geo, e, face, &runs, band));
+     }
+     if errors.len() > before {
+@@ -13656,6 +13672,9 @@ fn run_sides<T: crate::props::AtRestPolicy>(
+ ) -> Option<ValidationError> {
+     let mut rests = false;
+     let mut refused = None;
++    if r1_mut("sides_skipped") {
++        return None;
++    }
+     for &run in runs {
+         match edge_in_face_finding(body, geo, e, face, run, band) {
+             None => rests = true,
+@@ -27381,3 +27400,8 @@ mod edges_meet_rows {
+         }
+     }
+ }
++
++/// Review mutant switch (not for landing).
++pub(crate) fn r1_mut(name: &str) -> bool {
++    std::env::var("R1_MUT").is_ok_and(|v| v.split(',').any(|m| m == name))
++}
