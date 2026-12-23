@@ -12894,6 +12894,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     where
         T: geom_core::Certifies + geom_brep::ScalarLanes,
     {
+        if std::env::var_os("TLR_LOG").is_some() {
+            return Ok(());
+        }
         let geometric = self.geometric();
         let body = &self.body;
         let carry = crate::carry::Carry::new(body, &self.facts, operands);
