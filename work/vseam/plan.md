@@ -183,14 +183,12 @@ the unit lands on — not a register.
 ## Review posture
 
 **Inherited from VIEW unchanged (Ev, in-chat, 2026-09-04, reaffirmed
-2026-09-04 evening; `docs/MODEL-AB-LOG.md`'s roster line).** No A/B
-duals, no row in `docs/MODEL-AB-LOG.md`; the band stays claimed and
-empty. The default is a style review against
-`docs/prompts/reviewer-style-lane.md`, with a correctness arm added
-only where a unit's failure mode is a confident wrong answer rather
-than a refusal. A new op entering the replay/undo vocabulary takes the
-arm for its round trip; so does anything that changes what crosses the
-seam.
+2026-09-04 evening).** No A/B duals; the band stays claimed and empty.
+The default is a style review against
+`docs/prompts/reviewer-style-lane.md`, with a correctness arm added only
+where a unit's failure mode is a confident wrong answer rather than a
+refusal. A new op entering the replay/undo vocabulary takes the arm for
+its round trip; so does anything that changes what crosses the seam.
 
 ## Exit shape
 
