@@ -792,6 +792,17 @@ tiers".
   never by a numeric compare or a default. Every "which way is out"
   consumer reads the signed normal. Reversal is therefore exact
   structure: `revert ∘ revert` is bit-identical at every scalar.
+- **Which way a loop turns is taken only from a reading that no movement
+  within ε reverses.** What the loop runs back along is left out first:
+  an edge that it runs both ways, or two edges that the operation holds
+  as one place. A loop with nothing left encloses nothing, and any order
+  it needs is the record's. *Today's means* is the reading of a shell's
+  role ([coincidence.booleans]): off a ray in the face's surface aimed at
+  one of the loop's edges, and off the certified sign of its area where
+  no ray reads and every two of its edges are definitely apart
+  ([topology.census]). Where neither reads, the reading refuses, naming
+  two edges that are not. *Not yet:* it is read off the loop's mean width
+  (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
 promises, and holds the tier before it.
