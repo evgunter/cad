@@ -4004,6 +4004,25 @@ looks at what one projection costs; the reviewer times it again.
 **9782's merge of 9153 read** (195db0706a): one rule says what each way out of
 a tool loses (`tools::Way`), the waiting boolean tool among it. Nothing to
 change; its rows are running.
+**05:17Z. PR 9837 lands: every callout's size is read before
+anything is placed.** The same failures, window and view draw the same
+picture; the callouts take at most a third of it, those with a point on the
+model first; the line for the rest has one row in the top right corner. It
+closes `a-callout-never-drawn-is-placed-at-a-guess` and
+`which-failures-get-a-callout-depends-on-the-window-you-came-from`. A hundred
+failures cost 9 to 14 ms a frame where main takes up to 41. A hundred that all
+have a point on the model, seconds a frame on main at 1600 by 1000, are being
+measured on its head; a row follows if they are still slow.
+
+**06:00Z. 9810 is in; three more stand on it, landing in order.**
+9782 (two rows' words corrected by its lane), 9873 and 9816 are each merged
+onto the one before, with no conflict beyond 9782's one, so that the lanes of
+9783, 9818 and 9887 merge main once and now rather than wait for it. The fast
+suite of viewer, editor-core and pncad runs once over 9782 and 9873 together.
+**Read, nothing to change:** 9887's rulings built (831b5fe1ec), 9818's two
+fixes (030a594e84), 9783's three (e701d64bdd). 9783 keeps 56 lines where I had
+allowed 40 for one version of a body in a group: the alternative was a refusal
+that sends a person to take the old version out by hand.
 
 **05:34Z. 9810's landing.** Main with 9153, 9901 and 9837 merged in.
 One conflict, the binding census: both it and 9901 listed main's two missing
@@ -4077,3 +4096,15 @@ session of 2026-12-18.
   the first). A row that needs a name should ask `tree::name_of` for it.
 - **Next:** `extrude-on-a-face-makes-a-separate-body` came to P1 from a survey
   session: seed the tools from the selection, and select what a commit makes.
+
+**07:56Z. Five lanes out.** The P1, `extrude-on-a-face-makes-a-separate-body`,
+with two small rows beside it (`ux/open-on-the-selection`), and four batches
+of small rows whose ground this sitting knows: `ux/number-fields`,
+`ux/foot-captions`, `ux/said-at-the-button` and `ux/mate-implies-tight`. The
+last also takes GREEN's display budget row, which has been red in every
+viewer run since 12-17. Briefs are on `ux/briefs`.
+
+- **The nightly on d35fffba5b** (run 51255719130, before today's landings):
+  this program's reds in it are the display budget row and rustdoc over the
+  viewer's app half, now seven links and one dead method. Both are with the
+  lanes above. Its other reds are the kernel's.
