@@ -7,7 +7,10 @@ Protocol a1a39cc344c.
 | 2026-12-23 | PR 9971 (torus line beside a section row) | M | SINGLE, FULL: one arm added to an existing table, but it certifies pairs that refused, so reading it is not enough | 158 | Opus |
 | 2026-12-23 | PR 9990 (a pair read past its vertex goes to the tied-vertex arm) | M | SINGLE, FULL: a short change that sends pairs once refused to an arm that can certify them | 36 | Opus |
 | 2026-12-23 | PR 9967 (a shared edge and its unshared next read as one run) | H | DUAL, concurrent on b4381a1b2ad: three loosened conditions that let faces on four kinds of chart certify where they never did | 166 | R1 Opus |
+| 2026-12-23 | PR 10011 (the interval trig's grid test read off two f64 quotients) | M | SINGLE, FULL: one short function, but every interval bound in the kernel stands on it | 46 | Opus |
 
 No draw was taken, and no row will be recorded, for units whose reviews were dispatched before this file on the orchestrator's standing Opus instruction from the Fable outage of 2026-12-06: PRs 9876, 9880, 9885, 9894, 9903, 9959 and the branch embedgate/pinned-two-face-pair. That instruction had lapsed; the orchestrator's error.
 
 PR 9967: seven lane commits carry a Co-Authored-By trailer naming the implementer's model, pushed before the lanes were told to leave it out. Both reviewers are exposed alike.
+
+PR 10011: its one commit carries a Co-Authored-By trailer naming the implementer's model. The reviewer is given the diff and told not to read the commit log.
