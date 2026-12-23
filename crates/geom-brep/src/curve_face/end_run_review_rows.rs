@@ -95,7 +95,7 @@ fn band() -> Band {
 fn end_class<T: Decide>(s: &Surface<T>, c: &Curve3<T>, t: T, band: Band) -> &'static str {
     let (read, _) = k_stats::detached(|| {
         decide(
-            "review_end",
+            "curve_face_end_run_at",
             Margin::of(distance(s, c.eval(t)).unwrap().0),
             band,
         )
@@ -313,4 +313,38 @@ fn a_run_reads_as_the_ascending_order_read_it() {
     println!("{tally:#?}");
     println!("both lanes off: {both_off}, records apart: {parted}");
     assert_eq!(parted, 0, "the lanes' records part");
+}
+
+/// **Two open ends are one question**: a line `3ε` off a plane from end to
+/// end, whichever end is called the root. Red with an escalation an end.
+#[test]
+fn two_open_ends_escalate_once() {
+    let band = band();
+    let plane = Surface::Plane {
+        frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let line = Curve3::line(
+        Point3::new(0.0, 0.0, 3.0 * band.zero()),
+        UnitVec3::squared(Vec3::unit_x()),
+    );
+    for run in [
+        Run {
+            root: 0.0,
+            end: 1.0,
+        },
+        Run {
+            root: 1.0,
+            end: 0.0,
+        },
+    ] {
+        let (read, record) = k_stats::detached(|| run_reading(&plane, &line, run, band));
+        assert_eq!(read, RunReading::Off);
+        let open: Vec<_> = record
+            .recorded()
+            .escalations
+            .iter()
+            .map(k_stats::Escalation::predicate)
+            .collect();
+        assert_eq!(open, ["curve_face_end_run_off"]);
+    }
 }
