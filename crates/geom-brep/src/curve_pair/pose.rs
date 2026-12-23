@@ -1769,15 +1769,6 @@ fn line_conic<T: geom::StoresFoot>(
     // point is clear of either span, by the span's own walk, the stretch
     // holds no pair on the spans.
     let place = |theta: T| -> Result<Option<Candidate<T>>, MeetFault> {
-        if flat && level.within_zero(theta) {
-            let point = k.point_at(theta);
-            return Ok(Some(Candidate {
-                point,
-                ta: line.param(point),
-                tb: theta,
-                bound: None,
-            }));
-        }
         let (floor, run) = level.read(theta)?;
         let point = k.point_at(theta);
         let reach = k.speed_hi() * run + level.e;
