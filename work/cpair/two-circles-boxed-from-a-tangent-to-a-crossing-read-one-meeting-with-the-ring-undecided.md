@@ -2,8 +2,10 @@
 id: two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided
 kind: issue
 title: Two circles boxed from a tangent to a crossing read one meeting: a ring the box leaves undecided is taken as the found meeting's, and a second meeting is dropped
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+branch: boxfinish/an-undecided-ring-is-no-ring
 priority: P1
 cost: M
 refs: [a-fillets-tangent-joint-is-solved-again-over-a-box-after-the-census-found-it]
@@ -76,6 +78,13 @@ the silence is masked there, not harmless.
 On main, read and not driven: only the census's `meet_unlogged` drops the
 escalation. `meet`'s other callers leave it on the node.
 
+**The line and the arc come round: not drawable as tried.** A ring with a
+radial slot `w` wide, alone, beside a block with an edge through the
+arc's start, and cut by it: at every member tried with `w` from 1.2e-8 to
+1e-6 the profile refuses (`NearFullArc`), so the boxes there do not start.
+At `w = 1e-3` it builds and the gap is no ring's. An arc a Boolean leaves
+that nearly closes was not tried.
+
 ## What a ring that keeps the undecided case costs
 
 A probe reads the ring in three: within the escalation at every member
@@ -107,3 +116,19 @@ held as undecided; a held refusal is masked only by a closed ring.
 
 **Closes when** the table's first row refuses in both orders and no
 document that certifies loses its certificate for it.
+
+## Closed (2026-12-23)
+
+A ring has three answers and each caller matches them (`Ring`): an open
+ring's candidate is read, and refuses unless it is off a span
+(`Found::offer`); an open ring hides no held refusal (`Found::finish`), and
+drops no meeting beside a shared run. The table's first row refuses in both
+orders (`found_meeting_rows::two_circles_boxed_from_a_kiss_to_a_crossing_refuse`),
+and the circle come round to a boxed gap refuses.
+
+**The rail row was lost to a witness and not to the polished pair.** The
+edge's witness halfway to the foot of the rail's far end, a foot past the
+edge's own end, is the shared vertex at one member of the box and off the
+rail at the rest. A foot past a span ends no overlap, so
+`Span::witness_params` holds each foot to its span. That also certifies
+the corpus's `kitchen_sink#v19` with the box-scalar leaf deleted.

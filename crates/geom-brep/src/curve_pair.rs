@@ -39,8 +39,10 @@
 //! first. A candidate nearer a found meeting than the band's escalation
 //! width cannot be decided distinct from it, so it is not read again,
 //! and a refusal held at such a point is no refusal of the answer
-//! (`ringed`). A stretch holding one meeting is reported as that
-//! meeting; two meetings in one stretch escalate (`stretches`). A
+//! (`ring`). Over a box that ring can be open, a point in it at one
+//! member and out of it at another: the point is then read, and refuses
+//! the answer unless it is off a span. A stretch holding one meeting is
+//! reported as that meeting; two meetings in one stretch escalate (`stretches`). A
 //! closed form whose equation is the meeting's own divides the roots of
 //! the meetings its ends found out of it; one across a plane, whose roots
 //! are crossings of the plane and not meetings, divides nothing out
@@ -436,10 +438,7 @@ fn closed<T: geom::StoresFoot>(
     for c in pose::end_candidates(a, b, band) {
         found.read(a, b, c, band);
     }
-    let known = pose::Known::of(
-        found.points.iter().map(|m| candidate(a, b, m)).collect(),
-        found.whole(),
-    );
+    let known = pose::Known::of(a, b, &found);
     let pose = pose::closed(arm, a, b, &known, band).map_err(|fault| MeetRefusal {
         fault,
         found: found.points.clone(),
@@ -509,26 +508,23 @@ fn candidate<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, m: &Meeting<T>) -> Can
     }
 }
 
-/// **Whether `point` lies nearer a meeting already found than the band's
-/// escalation width** (`curve_pair_meet_same`): it cannot be decided
-/// distinct from that meeting, so it is not read again (C5). Only a
-/// distance decided past the band reads a new point.
-fn ringed<T: Decide>(found: &[Meeting<T>], point: Point3<T>, band: Band) -> bool {
-    ringed_by(found.iter().map(|m| m.point), point, band)
-}
-
-/// Where a point stands to the ring of the meetings already found
-/// ([`ringed`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// **Where a point stands to the ring of the meetings already found**
+/// (`curve_pair_meet_same`): nearer one than the band's escalation width
+/// it cannot be decided distinct from that meeting, so it is not read
+/// again (C5). Over a box the ring can be open, and that is neither
+/// answer: each caller says what it does with it.
+#[derive(Clone, Copy, Debug)]
 enum Ring {
     /// Decided past the band of every one.
     Out,
-    /// Within the band's escalation of one, at every member of a box.
+    /// Within the escalation width of one, at every member of a box. A
+    /// point reading in the band's gap is within it.
     In,
-    /// Neither: over a box some member may stand outside. A decided or
-    /// in-band point reading is never open, since the gap itself is within
-    /// the escalation. A poisoned reading is, the side that claims nothing.
-    Open,
+    /// Neither: some member may stand past the band and another within it.
+    /// With the distance's undecided reading. A decided or in-band point
+    /// reading is never open, since the gap itself is within the
+    /// escalation. A poisoned reading is, the side that claims nothing.
+    Open(Indeterminate),
 }
 
 /// [`Ring`] about the meetings at `found`.
@@ -537,6 +533,7 @@ fn ring<T: Decide>(
     point: Point3<T>,
     band: Band,
 ) -> Ring {
+    let mut open = None;
     for m in found {
         match geom_core::k_stats::decide(
             "curve_pair_meet_same",
@@ -544,22 +541,16 @@ fn ring<T: Decide>(
             band,
         ) {
             Ok(geom_core::Sign::Positive) => {}
-            Err(diag) if diag.edge_reach().above => return Ring::Open,
+            Err(diag) if diag.edge_reach().above => open = open.or(Some(diag)),
             Ok(geom_core::Sign::Zero | geom_core::Sign::Negative) | Err(_) => return Ring::In,
         }
     }
-    Ring::Out
+    open.map_or(Ring::Out, Ring::Open)
 }
 
-/// [`ringed`] by the meetings at `found`: an open ring is taken for a
-/// closed one
-/// (`work/cpair/two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided.md`).
-fn ringed_by<T: Decide>(
-    found: impl IntoIterator<Item = Point3<T>>,
-    point: Point3<T>,
-    band: Band,
-) -> bool {
-    ring(found, point, band) != Ring::Out
+/// The points of `found`.
+fn points_of<T: geom_core::Real>(found: &[Meeting<T>]) -> impl Iterator<Item = Point3<T>> + '_ {
+    found.iter().map(|m| m.point)
 }
 
 /// A meeting's two sides: where its point sits on each span.
@@ -692,9 +683,6 @@ fn pair_both<T: Decide>(
 struct Found<T: geom_core::Real> {
     points: Vec<Meeting<T>>,
     held: Vec<(Point3<T>, MeetFault)>,
-    /// Whether a candidate was dropped by a ring some member of the box may
-    /// lie outside ([`Ring::Open`]).
-    open_ring: bool,
 }
 
 impl<T: geom_core::Real> Default for Found<T> {
@@ -702,7 +690,6 @@ impl<T: geom_core::Real> Default for Found<T> {
         Self {
             points: Vec::new(),
             held: Vec::new(),
-            open_ring: false,
         }
     }
 }
@@ -806,9 +793,13 @@ impl<T: Decide> Found<T> {
             self.offer(c.point, || on_both(how).0, band);
             return;
         };
-        if ringed(&self.points, c.point, band) {
-            how.supersede();
-            return;
+        match self.ring(c.point, band) {
+            Ring::In => {
+                how.supersede();
+                return;
+            }
+            // An open ring's candidate is read, and [`Self::offer`] holds it.
+            Ring::Out | Ring::Open(_) => {}
         }
         let floor = geom_core::k_stats::decide_reported(
             "curve_pair_pose_closest",
@@ -835,37 +826,44 @@ impl<T: Decide> Found<T> {
         );
     }
 
-    /// Whether every candidate read so far was decided: none held as
-    /// undecided or refused, and none dropped by an open ring.
-    fn whole(&self) -> bool {
-        self.held.is_empty() && !self.open_ring
+    /// Where `point` stands to the ring of the meetings found.
+    fn ring(&self, point: Point3<T>, band: Band) -> Ring {
+        ring(points_of(&self.points), point, band)
     }
 
-    /// `point` read on both spans by `read`, unless it is ringed.
+    /// Whether every candidate read so far was decided: none held as
+    /// undecided or refused. A candidate in an open ring is held
+    /// ([`Self::offer`]), so a list that a ring leaves short is not whole.
+    fn whole(&self) -> bool {
+        self.held.is_empty()
+    }
+
+    /// **`point` read on both spans by `read`**, unless it is a meeting
+    /// already found ([`Self::ring`]). Where the ring is open the point is
+    /// read, and one not decided off a span is held as undecided: it is a
+    /// found meeting at one member and may be another at the next.
     fn offer<E: Into<MeetFault>>(
         &mut self,
         point: Point3<T>,
         read: impl FnOnce() -> Result<Option<Sides<T>>, E>,
         band: Band,
     ) {
-        match ring(self.points.iter().map(|m| m.point), point, band) {
-            Ring::Out => {}
+        let open = match self.ring(point, band) {
             Ring::In => return,
-            Ring::Open => {
-                self.open_ring = true;
-                return;
-            }
-        }
-        match read() {
-            Ok(None) => {}
-            Ok(Some((on_a, on_b))) => self.points.push(Meeting { point, on_a, on_b }),
-            Err(why) => self.held.push((point, why.into())),
+            Ring::Out => None,
+            Ring::Open(diag) => Some(diag),
+        };
+        match (read(), open) {
+            (Ok(None), _) => {}
+            (Ok(Some(_)), Some(diag)) => self.held.push((point, MeetFault::Escalated(diag))),
+            (Ok(Some((on_a, on_b))), None) => self.points.push(Meeting { point, on_a, on_b }),
+            (Err(why), _) => self.held.push((point, why.into())),
         }
     }
 
-    /// **The answer**: a refusal held at a point no meeting rings
-    /// refuses, carrying the meetings; and, but on a shared run, two
-    /// meetings in one stretch escalate (`stretches`).
+    /// **The answer**: a refusal held at a point in no meeting's ring, or
+    /// in one left open, refuses, carrying the meetings; and, but on a
+    /// shared run, two meetings in one stretch escalate (`stretches`).
     fn finish(
         self,
         a: &Span<'_, T>,
@@ -883,7 +881,10 @@ impl<T: Decide> Found<T> {
         let held = this
             .held
             .iter()
-            .find(|(q, _)| !ringed(&this.points, *q, band))
+            .find(|(q, _)| match ring(points_of(&this.points), *q, band) {
+                Ring::In => false,
+                Ring::Out | Ring::Open(_) => true,
+            })
             .map(|&(_, fault)| fault);
         let fault = match (held, shared) {
             (Some(fault), _) => Some(fault),

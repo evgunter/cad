@@ -898,8 +898,10 @@ fn one_spline_run<T: geom::StoresFoot>(
                     on_b: m.on_a,
                 }
             };
-            if !super::ringed(&beside, m.point, band) {
-                beside.push(m);
+            match super::ring(super::points_of(&beside), m.point, band) {
+                super::Ring::In => {}
+                super::Ring::Out => beside.push(m),
+                super::Ring::Open(diag) => fault = fault.or(Some(MeetFault::Escalated(diag))),
             }
         }
     }

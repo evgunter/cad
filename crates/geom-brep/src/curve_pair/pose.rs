@@ -949,8 +949,9 @@ pub fn pose<T: geom::StoresFoot>(
 /// **The meetings the spans' ends found**, and whether that is every end
 /// that meets the other span: `whole` where every end's reading, and its
 /// ring by the meetings before it, was decided. Over a box an end can be
-/// read as a found meeting's though some member parts the two, and the
-/// list is then short.
+/// left undecided, and the list is then short. Each meeting on it is one
+/// all the same, so its root is divided out of a short list too; that
+/// they are all there are is [`Known::every`]'s to say.
 pub(super) struct Known<T: geom_core::Real> {
     found: Vec<Candidate<T>>,
     whole: bool,
@@ -970,9 +971,20 @@ impl<T: geom_core::Real> Known<T> {
         }
     }
 
-    /// The meetings `found`, `whole` where no end was left undecided.
-    pub(super) const fn of(found: Vec<Candidate<T>>, whole: bool) -> Self {
-        Self { found, whole }
+    /// The meetings `read` holds of `a` and `b`, once both spans' ends are
+    /// read into it. The one way to a list that is whole.
+    pub(super) fn of(a: &Span<'_, T>, b: &Span<'_, T>, read: &super::Found<T>) -> Self
+    where
+        T: Decide,
+    {
+        Self {
+            found: read
+                .points
+                .iter()
+                .map(|m| super::candidate(a, b, m))
+                .collect(),
+            whole: read.whole(),
+        }
     }
 
     /// The list with the spans' roles swapped.
@@ -1006,16 +1018,16 @@ pub(super) fn closed<T: geom::StoresFoot>(
         Arm::LineLine => line_line(a, b, band),
         Arm::LineConic => line_conic(a, b, known, band),
         Arm::ConicLine => Ok(swapped(line_conic(b, a, &flipped, band)?)),
-        Arm::CircleCircle => conic_conic(a, b, Coplanar::Circles, &known.found, band),
-        Arm::EllipseCircle => conic_conic(a, b, Coplanar::Ellipses, &known.found, band),
+        Arm::CircleCircle => conic_conic(a, b, Coplanar::Circles, known, band),
+        Arm::EllipseCircle => conic_conic(a, b, Coplanar::Ellipses, known, band),
         Arm::CircleEllipse => Ok(swapped(conic_conic(
             b,
             a,
             Coplanar::Ellipses,
-            &flipped.found,
+            &flipped,
             band,
         )?)),
-        Arm::EllipseEllipse => conic_conic(a, b, Coplanar::Ellipses, &known.found, band),
+        Arm::EllipseEllipse => conic_conic(a, b, Coplanar::Ellipses, known, band),
     }
 }
 
@@ -2097,7 +2109,7 @@ fn conic_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     coplanar: Coplanar,
-    known: &[Candidate<T>],
+    known: &Known<T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (ka, kb) = (conic_of(a.carrier())?, conic_of(b.carrier())?);
@@ -2156,8 +2168,7 @@ fn conic_conic<T: geom::StoresFoot>(
             Pick::Negative | Pick::Tie => false,
         };
         if across_b {
-            let flipped: Vec<_> = known.iter().copied().map(flip).collect();
-            let read = transverse((b, &kb, &ka, a), &hb, arm, &flipped, band);
+            let read = transverse((b, &kb, &ka, a), &hb, arm, &known.flipped(), band);
             return Ok(swapped(read?));
         }
         return transverse((a, &ka, &kb, b), &ha, arm, known, band);
@@ -2238,7 +2249,7 @@ fn transverse<T: geom::StoresFoot>(
     (a, ka, kb, b): (&Span<'_, T>, &dyn Conic<T>, &dyn Conic<T>, &Span<'_, T>),
     h: &Over<T>,
     lever: Lever<T>,
-    known: &[Candidate<T>],
+    known: &Known<T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let range = Range::over(h);
@@ -2250,6 +2261,7 @@ fn transverse<T: geom::StoresFoot>(
         height: h.h,
     };
     let joints: Vec<_> = known
+        .found
         .iter()
         .map(|c| window::Joint {
             point: c.point,
@@ -2382,7 +2394,7 @@ fn coplanar_circles<T: Decide>(
     kb: &dyn Conic<T>,
     slant: T,
     place: &impl Fn(T) -> Candidate<T>,
-    known: &[Candidate<T>],
+    known: &Known<T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (ra, rb) = (ka.speed_hi(), kb.speed_hi());
@@ -2418,7 +2430,7 @@ fn coplanar_circles<T: Decide>(
             cross_hi: hi * (far + rb) / swing,
         },
     };
-    let found: Vec<T> = known.iter().map(|c| c.ta).collect();
+    let found: Vec<T> = known.found.iter().map(|c| c.ta).collect();
     Ok(match owed(ka, &range, &found, band)? {
         Harmonic::Apart => Pose::Apart,
         Harmonic::Touch(theta) => {
@@ -2919,8 +2931,11 @@ fn reflected<T: Decide>(
     band: Band,
 ) -> bool {
     let mirror = r.at_hi + r.at_hi - j.tb;
-    if !super::ringed_by([j.point], k.point_at(mirror), band) {
-        return true;
+    match super::ring([j.point], k.point_at(mirror), band) {
+        super::Ring::Out => return true,
+        // Which branch a ring that may hold the reflection is on, the angle
+        // below reads, and an angle it leaves undecided reads both roots.
+        super::Ring::In | super::Ring::Open(_) => {}
     }
     let tau = T::pi() + T::pi();
     let turn = mirror - j.tb;
@@ -3089,8 +3104,7 @@ mod held_bound_rows {
                 tb: core::f64::consts::FRAC_PI_2,
                 bound: None,
             };
-            let known = Known::of(vec![j], true);
-            slant.found_run(&known.every().unwrap(), (1.0, r.swing()), band)
+            slant.found_run(&Every(&[j]), (1.0, r.swing()), band)
         };
         assert!(run(0.0), "in the plane");
         assert!(!run(5e-9), "over it by half the gap");

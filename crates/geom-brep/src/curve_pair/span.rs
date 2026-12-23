@@ -870,10 +870,24 @@ impl<'a, T: Decide> Span<'a, T> {
     /// **The parameters a shared run of this span and another is read
     /// at**: this span's middle, and halfway between each of its ends and
     /// each of `feet`, the feet on this carrier of the other span's ends,
-    /// each named about the middle ([`Self::branch`]). A positive-length
-    /// overlap of the two spans holds one of them. An endless span has no
-    /// ends, so its middle alone: the overlap with an ended span is that
-    /// span, whose own middle holds it.
+    /// each named about the middle ([`Self::branch`]) and held to the span.
+    /// A positive-length overlap of two spans of one curve holds one of
+    /// either span's: it ends at ends of this span and at feet inside it.
+    ///
+    /// - No foot inside: the overlap is this span, and holds its middle.
+    /// - One inside: the overlap runs from it to one of this span's ends.
+    /// - Both inside: it is the other span, which reads its own middle, or
+    ///   on a closed curve the two pieces from this span's ends.
+    ///
+    /// Holding a foot inside changes nothing, so no overlap loses its
+    /// point. **A foot past the span ends no overlap**: unheld, the points
+    /// halfway to it lie on this span by accident of where that end lies,
+    /// and over a box can fall on a joint at some members alone. Held, it
+    /// is this span's end, and so is one point halfway. That point says
+    /// nothing of a run: it reads at the end ([`Hit::End`]), and a run is
+    /// read from a point inside. An endless span has no ends, so its middle
+    /// alone: the overlap with an ended span is that span, whose own middle
+    /// holds it.
     ///
     /// The naming's one tie is a foot at the middle's antipode. On a span
     /// short of a turn that is past the span on either copy; a foot at an
@@ -887,8 +901,9 @@ impl<'a, T: Decide> Span<'a, T> {
         if !self.ended {
             return ts;
         }
+        let (lo, hi) = (self.t0.min(self.t1), self.t0.max(self.t1));
         for t in feet {
-            let t = self.branch(t);
+            let t = self.branch(t).max(lo).min(hi);
             ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
         }
         ts

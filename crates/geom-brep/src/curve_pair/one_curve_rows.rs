@@ -6,11 +6,12 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::Curve3;
-use geom_core::{Band, Point3, Tol, Vec3};
+use geom_core::{Band, Point3, Size, Tol, Vec3};
+use test_utils::fuzz::{self, Rng};
 
 use super::meet_rows::{circle, ellipse};
 use super::pose::{one_curve, one_curve_gap};
-use super::{MeetFault, MeetRefusal, Meetings, Span, meet};
+use super::{Hit, MeetFault, MeetRefusal, Meeting, Meetings, Span, meet};
 use geom::Conic;
 
 fn band() -> Band {
@@ -428,4 +429,79 @@ fn two_circles_tilted_out_of_one_plane_are_not_one_curve() {
     for (e, f) in [(ka, kb), (kb, ka)] {
         assert_eq!(one_curve(e, f, band()), Ok(false), "a tilt of {tilt:e} rad");
     }
+}
+
+/// A distance in metres from an end of the other span, at one the band
+/// reads: on it, inside it past where halfway to it is past the band, or
+/// outside it past the band, near it or far.
+fn off_an_end(rng: &mut Rng) -> f64 {
+    let e = band().escalate();
+    match rng.below(4) {
+        0 => rng.range(-0.8, 0.8) * band().zero(),
+        1 => e * rng.range(2.2, 30.0),
+        2 => -e * rng.range(1.05, 3.0),
+        _ => 0.1 * rng.range(-1.0, 1.0).powi(3),
+    }
+}
+
+/// **Two spans of one curve are read as they overlap**: a line's or a
+/// circle's, each on a carrier of its own naming, the second's ends set
+/// about the first's ([`off_an_end`]), so that every end is on the other
+/// span or off it past the band. A run where the overlap is longer than
+/// twice the escalation, none where it is no longer than the zero, and
+/// neither refused. Red where a witness is taken from a foot past its
+/// span: halfway to one just outside lies in the band's gap of the end.
+#[test]
+fn two_spans_of_one_curve_are_read_as_they_overlap() {
+    let mut rng = fuzz::start("two_spans_of_one_curve_are_read_as_they_overlap");
+    let (z, e) = (band().zero(), band().escalate());
+    let settled = |d: f64| d.abs() < 0.9 * z || d > 2.1 * e || d < -1.02 * e;
+    let (mut runs, mut none) = (0, 0);
+    for draw in 0..fuzz::scaled(600) {
+        let r = rng.log_uniform(0.3, 10.0);
+        let turned = rng.range(-1.0, 1.0);
+        let round = draw % 2 == 1;
+        // The first span is `[0, long]` metres along its curve.
+        let long = rng.range(1.0, 2.5) * r;
+        let (lo, hi) = match rng.below(3) {
+            0 => (off_an_end(&mut rng), long - off_an_end(&mut rng)),
+            1 => (long - off_an_end(&mut rng), long + r),
+            _ => (-r, off_an_end(&mut rng)),
+        };
+        // Each of the second's ends, into the first and into the second.
+        let inside = [lo, long - lo, hi, long - hi];
+        if hi - lo < 0.01 * r || !inside.into_iter().all(settled) {
+            continue;
+        }
+        let (a, b, spans) = if round {
+            let x = Vec3::new(turned.cos(), turned.sin(), 0.0);
+            let whole = |x| Curve3::circle(Point3::origin(), Vec3::unit_z(), Size::fixture(r), x);
+            let b = (lo / r - turned, hi / r - turned);
+            (whole(Vec3::unit_x()), whole(x), [(0.0, long / r), b])
+        } else {
+            let along = |x| Curve3::line(Point3::new(x, 0.0, 0.0), geom_core::UnitVec3::exact_x());
+            let b = (lo - turned, hi - turned);
+            (along(0.0), along(turned), [(0.0, long), b])
+        };
+        let (a, b) = (Span::new(&a, spans[0]), Span::new(&b, spans[1]));
+        let overlap = hi.min(long) - lo.max(0.0);
+        for (p, q) in [(&a, &b), (&b, &a)] {
+            let label = format!(
+                "draw {draw}: {lo:e} to {hi:e} on {long:e}; {}",
+                fuzz::replay()
+            );
+            let met = meet(p, q, band()).unwrap_or_else(|r| panic!("{label}: {r:?}"));
+            let inside =
+                |m: &Meeting<f64>| matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }));
+            let run = met.shared.is_some() && met.points.iter().any(inside);
+            if overlap > 2.0 * e {
+                assert!(run, "{label}: a run of {overlap:e}: {met:?}");
+                runs += 1;
+            } else {
+                assert!(!run, "{label}: an overlap of {overlap:e}: {met:?}");
+                none += 1;
+            }
+        }
+    }
+    assert!(runs > 0 && none > 0, "{runs} runs and {none} without");
 }

@@ -17,11 +17,15 @@ use geom::{Circle, Curve3, Ellipse, Frame, StoresFoot};
 use geom_core::k_stats::Bracket;
 use geom_core::sym::with_session_rules;
 use geom_core::{
-    Band, Interval, ParamSymbol, Point3, Real, Sign, Size, Sym, SymBudget, SymRules, UnitVec3, Vec3,
+    Band, Interval, MarginDiag, ParamSymbol, Point3, Real, Sign, Size, Sym, SymBudget, SymRules,
+    UnitVec3, Vec3,
 };
 use test_utils::fuzz::{self, Rng};
 
-use super::{MeetRefusal, Meetings, Span, meet};
+use super::{
+    Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, Span, WindowBound, WindowSpans, meet,
+    posed,
+};
 
 type Boxed = Sym<Interval>;
 type Met<T> = Result<Meetings<T>, MeetRefusal<T>>;
@@ -386,12 +390,11 @@ fn an_end_held_undecided_leaves_the_list_short() {
     assert_eq!(boxed, None, "a box whose members part is refused");
 }
 
-/// **The same on a circle**, in the tangent and across: pinned red, since
-/// the pose's solve is ringed by the one end there too
-/// (`work/cpair/two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided.md`).
+/// **The same on a circle**, in the tangent and across. Red where a ring
+/// left open is read as the found meeting's.
 #[test]
 fn a_circle_come_round_to_a_boxed_gap_is_not_one_meeting() {
-    let round = |tilt: f64, lo: f64, hi: f64| {
+    for (tilt, lo, hi) in [(0.0, 1e-8, 1e-7), (0.02, 1e-8, 9e-8)] {
         let c = circle(0.0, 0.0, 0.5);
         let member = |gap: f64| beside::<f64>(&c, 0.5, round_to(gap), tilt);
         assert_eq!((member(lo), member(hi)), (Some(1), Some(2)), "{tilt}");
@@ -400,12 +403,90 @@ fn a_circle_come_round_to_a_boxed_gap_is_not_one_meeting() {
             beside(&circle(k(0.0), k(0.0), k(0.5)), 0.5, round_to(gap), tilt)
         });
         assert_eq!(boxed, None, "tilt {tilt}: the members part");
-    };
-    for (tilt, lo, hi) in [(0.0, 1e-8, 1e-7), (0.02, 1e-8, 9e-8)] {
-        let what = "an arc come round to a boxed gap";
-        let says = format!("tilt {tilt}: the members part");
-        test_utils::pinned_red::row(1e-9, &[1e-9], what, &[&says], || round(tilt, lo, hi));
     }
+}
+
+/// The meetings of the circle of radius 0.5 about the origin with one of
+/// radius `r` through its end `J = (0.5, 0)` and held there, its centre at
+/// `J + r·(cos t, sin t)`, in both orders. `None` where a reading refuses.
+fn hinged<T: StoresFoot>(r: f64, t: T) -> [Option<usize>; 2] {
+    let k = T::from_f64;
+    let (sin, cos) = (t.sin(), t.cos());
+    let fixed = circle(k(0.0), k(0.0), k(0.5));
+    let centre = Point3::new(k(0.5) + k(r) * cos, k(r) * sin, k(0.0));
+    let x = Vec3::new(-cos, -sin, k(0.0));
+    let z = v([0.0, 0.0, 1.0]);
+    let turned = Curve3::Circle(Circle::new(Frame::new(centre, z, x), Size::fixture(k(r))));
+    let (a, b) = (
+        Span::new(&fixed, (k(0.0), k(3.0))),
+        Span::new(&turned, (k(-3.0), k(0.0))),
+    );
+    let count = |p: &Span<'_, T>, q: &Span<'_, T>| meet(p, q, band()).ok().map(|m| m.points.len());
+    [count(&a, &b), count(&b, &a)]
+}
+
+/// **Two circles boxed from a tangent to a crossing refuse**: held
+/// together at an end of each and turned about it, they kiss there at one
+/// member and meet a second time at another, nearer the first than the box
+/// tells. Red where a ring left open is read as the found meeting's.
+#[test]
+fn two_circles_boxed_from_a_kiss_to_a_crossing_refuse() {
+    for hi in [1e-3, 1e-1] {
+        assert_eq!(hinged(0.3, 0.0_f64), [Some(1); 2], "the kiss");
+        assert_eq!(hinged(0.3, hi), [Some(2); 2], "{hi}: the crossing");
+        for lo in [0.0, 1e-9] {
+            let boxed = over_a_box(0.5 * (lo + hi), 0.5 * (hi - lo), |t| hinged(0.3, t));
+            assert_eq!(boxed, [None; 2], "[{lo}, {hi}]");
+        }
+    }
+}
+
+/// **A candidate in an open ring is held or off a span, by either door**,
+/// so a list a ring leaves short is not whole: the found meeting is the
+/// origin of the line along `x`, the candidate a line's own crossing of it
+/// at `p` in `[0, 1e-3]`, or that line's point a metre over it. The window
+/// states a floor that clears nothing. Red where the candidate is dropped
+/// with nothing held.
+#[test]
+fn a_candidate_in_an_open_ring_is_held_or_off() {
+    let whole = |height: f64, windowed: bool| {
+        over_a_box(5e-4, 5e-4, |p| {
+            let k = Boxed::from_f64;
+            let x = line(Point3::origin(), [1.0, 0.0, 0.0]);
+            let y = line(Point3::new(p, k(0.0), k(height)), [0.0, 1.0, 0.0]);
+            let (a, b) = (
+                Span::new(&x, (k(-1.0), k(1.0))),
+                Span::new(&y, (k(-1.0), k(1.0))),
+            );
+            let mut found = Found::default();
+            let on = Hit::On {
+                t: k(0.0),
+                margin: MarginDiag::value(0.0),
+            };
+            found.points.push(Meeting {
+                point: Point3::origin(),
+                on_a: on,
+                on_b: on,
+            });
+            let c = Candidate {
+                point: Point3::new(p, k(0.0), k(0.0)),
+                ta: p,
+                tb: k(0.0),
+                bound: windowed.then(|| WindowBound {
+                    floor: k(f64::NEG_INFINITY),
+                    reach: k(f64::INFINITY),
+                    bend: k(f64::INFINITY),
+                    spans: WindowSpans::Held,
+                }),
+            };
+            posed(&mut found, &a, &b, c, band());
+            (found.points.len(), found.whole())
+        })
+    };
+    assert_eq!(whole(0.0, false), (1, false), "read as a point, on both");
+    assert_eq!(whole(0.0, true), (1, false), "read as a pair, on both");
+    assert_eq!(whole(1.0, false), (1, true), "read as a point, off one");
+    assert_eq!(whole(1.0, true), (1, false), "a window nothing clears");
 }
 
 /// Whether `row` answered `sign` for the line through the conic's vertex
