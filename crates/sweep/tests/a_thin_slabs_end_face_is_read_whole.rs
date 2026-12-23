@@ -158,9 +158,6 @@ struct Row {
     at_the_band: [(Pose, Reads); 5],
     /// A slab past the band: its placements. Each is embedded.
     past_it: [Pose; 5],
-    /// The loose pairs that stop on their cuts, showing no bracket
-    /// ([`Slab::loose`]), as measured: `(ε, width, which pair)`.
-    spent: &'static [(f64, f64, usize)],
 }
 
 const AT_F64: Row = Row {
@@ -180,7 +177,6 @@ const AT_F64: Row = Row {
         Pose::OffGrid,
         Pose::Mirrored,
     ],
-    spent: &[],
 };
 
 /// At `Interval` the enclosures straddle the band's edge in every
@@ -202,7 +198,6 @@ const AT_INTERVAL: Row = Row {
         Pose::OffGrid,
         Pose::Mirrored,
     ],
-    spent: &[(1e-9, 1.1, 0), (1e-6, 1.002, 0), (1e-6, 1.1, 1)],
 };
 
 impl Row {
@@ -435,9 +430,10 @@ fn reads(slab: &Slab, verdict: &Embedding) -> Option<Reads> {
             StrangerPart::WholeEdge(_) => (*a, *b, Reads::NoRest),
             _ => (*a, *b, Reads::Sliver),
         },
-        Embedding::Refused(EngineRefusal::BandGap { a, b, near, .. }) if near.is_some() => {
-            (*a, *b, Reads::BandGap)
-        }
+        Embedding::Refused(
+            EngineRefusal::BandGap { a, b, near, .. }
+            | EngineRefusal::BracketBudget { a, b, near, .. },
+        ) if near.is_some() => (*a, *b, Reads::BandGap),
         _ => return None,
     };
     names(a, b, slab.front_and_top()).then_some(how)
@@ -447,8 +443,8 @@ fn reads(slab: &Slab, verdict: &Embedding) -> Option<Reads> {
 /// embedded, or, at the band's edge, a distance read at the band between
 /// two faces that stand `Kε` apart: the caps, or the front wall and the top
 /// cap; and never embedded where an edge of it has no rest, nor refused at
-/// such an edge where none has. A budget spent is no such reading, and off
-/// the edge no distance is.
+/// such an edge where none has. The walk's budget spent is no such reading,
+/// and off the edge no distance is.
 fn may_read(slab: &Slab, row: &Row, dims: Dims, verdict: &Embedding) -> bool {
     match verdict {
         Embedding::Embedded => !row.without_rest(dims),
@@ -513,48 +509,29 @@ fn loose_distance() -> f64 {
     (tol.k().powi(2) + LEAN.powi(2)).sqrt() * tol.eps()
 }
 
-/// What a pair asked alone shows of the bound that refuses it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Shows {
-    /// Its bracket holds a distance past the band: the low end is under the
-    /// band's edge, the high end at the pair's true distance.
-    Loose,
-    /// It stopped on its cuts and shows no bracket.
-    Spent,
-}
-
-/// What `verdict`, `pair`'s own, shows; `None` for anything else, a bracket
-/// about the band's edge itself among them. The high end is a distance
-/// found, so never under the true one: past half way from the band's edge
-/// to [`loose_distance`], it is not a pair's at the edge.
-fn shows(pair: [FaceKey; 2], verdict: &Embedding) -> Option<Shows> {
+/// **Whether `verdict`, `pair`'s own, shows the bound that refuses it to be
+/// loose**: its bracket's low end is under the band's edge and its high end
+/// at the pair's true distance, past it, whether the reading stalled or spent
+/// its cuts. False for anything else, a bracket about the band's edge itself
+/// among them. The high end is a distance found, so never under the true
+/// one: past half way from the band's edge to [`loose_distance`], it is not
+/// a pair's at the edge.
+fn shows_loose(pair: [FaceKey; 2], verdict: &Embedding) -> bool {
     let tol = Tol::witness();
     let edge = tol.k() * tol.eps();
-    match verdict {
-        Embedding::Refused(EngineRefusal::BandGap {
-            a,
-            b,
-            separation: (low, high),
-            near: Some(_),
-            ..
-        }) if names(*a, *b, pair) && *low < edge && *high > 0.5 * (edge + loose_distance()) => {
-            Some(Shows::Loose)
-        }
-        Embedding::Refused(EngineRefusal::Budget {
-            stop: CellBudget::RunCuts { .. },
-            a,
-            b,
-        }) if names(*a, *b, pair) => Some(Shows::Spent),
-        _ => None,
-    }
+    matches!(
+        verdict,
+        Embedding::Refused(
+            EngineRefusal::BandGap { a, b, separation: (low, high), near: Some(_), .. }
+            | EngineRefusal::BracketBudget { a, b, separation: (low, high), near: Some(_), .. },
+        ) if names(*a, *b, pair) && *low < edge && *high > 0.5 * (edge + loose_distance())
+    )
 }
 
 /// **The loose pairs of each mirrored slab at the band's edge**, asked
 /// alone: `(width, which pair, the pair, its verdict)`. Each is refused with
-/// its bracket's high end at the distance it stands, past the band. The ones
-/// that spend their cuts show no bracket and are pinned as that
-/// ([`Row::spent`]): never counted as loose. **Red here with `Embedded` is
-/// the bound tightened: re-pin it so.**
+/// its bracket's high end at the distance it stands, past the band. **Red
+/// here with `Embedded` is the bound tightened: re-pin it so.**
 fn the_loose_pairs(got: &[(f64, usize, [FaceKey; 2], Embedding)], row: &Row) {
     let at_the_band = row.slabs.iter().filter(|s| s.1 == Height::AtTheBand);
     assert_eq!(
@@ -562,16 +539,9 @@ fn the_loose_pairs(got: &[(f64, usize, [FaceKey; 2], Embedding)], row: &Row) {
         2 * at_the_band.count(),
         "two pairs of each slab at the band's edge"
     );
-    let eps = Tol::witness().eps();
     for (width, which, pair, verdict) in got {
-        let want = if row.spent.contains(&(eps, *width, *which)) {
-            Shows::Spent
-        } else {
-            Shows::Loose
-        };
-        assert_eq!(
-            shows(*pair, verdict),
-            Some(want),
+        assert!(
+            shows_loose(*pair, verdict),
             "loose pair {which} of the slab {width} wide reads {verdict:?}"
         );
     }
@@ -654,14 +624,13 @@ fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
     assert_eq!(links!(body), faces.links, "a face keeps its key");
     let verdict = asked!(body, faces.front_and_top());
     assert_eq!(reads(&faces, &verdict), Some(Reads::BandGap), "{verdict:?}");
-    assert_eq!(
-        shows(faces.front_and_top(), &verdict),
-        None,
+    assert!(
+        !shows_loose(faces.front_and_top(), &verdict),
         "a pair at the band's edge is not loose: {verdict:?}"
     );
     for pair in faces.loose {
         let verdict = asked!(body, pair);
-        assert_eq!(shows(pair, &verdict), Some(Shows::Loose), "{verdict:?}");
+        assert!(shows_loose(pair, &verdict), "{verdict:?}");
     }
 }
 

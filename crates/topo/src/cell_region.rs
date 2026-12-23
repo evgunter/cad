@@ -323,7 +323,7 @@ fn place<T: geom_brep::ScalarLanes>(
 ///   returned of it is read on the trim, or refused, and never on a side.
 ///
 /// The other carriers are [`placed_at_the_band`].
-fn placement_band<T: geom_core::Real>(
+pub(crate) fn placement_band<T: geom_core::Real>(
     surface: &Surface<T>,
     boundary: &[BoundaryStop],
     band: Band,

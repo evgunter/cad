@@ -17,7 +17,7 @@ use crate::entity::{EdgeKey, VertexKey};
 
 /// **The cuts one part's reading may make**: counted per part and face.
 /// Reaching it is a typed refusal
-/// ([`crate::clearance::CellBudget::RunCuts`]), never a silent stop.
+/// ([`crate::clearance::EngineRefusal::BracketBudget`]), never a silent stop.
 ///
 /// Two earlier stops fall back to a sound reading rather than refuse:
 /// the part's bracket to the other face's boundary and to its trim, each
