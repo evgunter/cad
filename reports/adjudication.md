@@ -38,7 +38,7 @@ Every finding is accepted, 1 and 2 as MAJOR. On severity:
 
 **18** stands as the code has it. The crossing is one meeting with the edge the curve comes within the band of; the fragments left by that split are read again, and the second edge is theirs to answer. The code is to say so.
 
-## The re-read of the fixes (2026-12-23 09:20Z)
+## The re-read of the fixes (2026-12-23 09:09Z)
 
 Verdict APPROVE-WITH-FIXES on `faefbf0f6a7`. Findings 1 and 2 are closed. New:
 
