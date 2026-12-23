@@ -10,8 +10,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
-use geom_core::Bounds;
 use geom_core::spline::SplineError;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Interval, Point2, Real};
 use sweep::{ArcSweepDecision, SegmentError, SketchSegment, segment_curve};
 

@@ -215,6 +215,22 @@ fn rims_crossing_on_tangent_walls_build_every_op() {
 /// tilt.
 #[test]
 fn no_body_at_the_crossing_rims_is_told_it_crosses() {
+    // Pinned red at ε 1e-6: `A ∪ B` at tilts (0, 0.3) spends the pair
+    // budget beside the shared vertex rather than refusing there
+    // (`work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the crossing rims at ε 1e-6",
+        &[
+            "tilts (0, 0.3) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }",
+            "a: FaceKey(5v1), b: FaceKey(8v7)",
+        ],
+        no_body_at_the_crossing_rims_is_told_it_crosses_as_written,
+    );
+}
+
+fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
     use topo::clearance::{
         Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
         embedded,
