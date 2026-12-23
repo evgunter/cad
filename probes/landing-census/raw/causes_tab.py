@@ -66,6 +66,8 @@ S={}
 for f in ('sm.jsonl',):
     for l in open(f):
         t,s,q,_=json.loads(l); S[t]=s
+for r in R: # the merge lane's fast sets at the default eps, 2026-12-23
+    if r[2]=='kernel job' and 'default' in r[4].split('/') and r[3].split(' ')[0].split('::')[0] in('topo','sweep'): S.setdefault(r[3],'FAIL')
 C=collections.defaultdict(list)
 for r in R:
     if r[0]!='b': continue

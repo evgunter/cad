@@ -1,13 +1,26 @@
-# Landing census probes
+# The landing census
 
-MEASUREMENT ONLY, for the at-rest gate's landing census
-(`work/embedgate/the-at-rest-gate-certifies-embedding.md`), on gate `9053a00a6d`.
+What stands between `embedgate/gate` and main, measured at the gate tip
+`9053a00a6d` and partly again at `embedgate/merge-main` `85793e605a`.
 
-- `reds.tsv`: every red of PR 9757's kernel job (three ε legs) and of
-  PR 9689's slow-set job, one line each, with its class, refusal and
-  the face kinds the refusal names.
-- `refusal-trace.patch`: applies to `9053a00a6d`. With `CAD_GATE_LOG=<file>`
-  the gate appends one line per finding (test, scalar, cells' kinds,
-  the departure arm's exits on that pair). With `CAD_GATE_PASS=1` it logs
-  the finding and lets the body finish, so a test that then passes has the
-  gate as its only cause.
+- `reds.tsv`: every red found at `9053a00a6d`, one line each. Class: `a` also
+  red on main, `b` blocks landing, `c` needs a re-pin, `d` unclear. The
+  `cause` here is the first grouping, by face kinds or by the test's subject.
+- `causes.tsv`: the `b` rows regrouped by the exit each body leaves at,
+  wherever a refusal was logged. "Traced" means logged on the old gate. The
+  merged-gate columns count only tests rerun there: the slow set and mesh by
+  this lane, topo's and sweep's fast sets by the merge lane, default eps.
+- `raw/`: the local runs' results and the scripts that make the tables.
+- `refusal-trace.patch`: logs each finding of the at-rest gate with its face
+  kinds and the departure arm's exits (`CAD_GATE_LOG=<file>`);
+  `CAD_GATE_PASS=1` then lets the body finish. Measurement only.
+
+Not covered: 102 slow tests were never reached, and the slow set was run at
+the default eps alone.
+
+## Merging main from PR 9827 (`56ce68e7be`) on
+
+Two things break when it meets the gate, both met on a local merge:
+- a doc-comment conflict at the head of `crates/topo/src/injective.rs`;
+- `crates/sweep/tests/germ_sphere_torus_placements.rs` builds a `Budgets`
+  without the gate's `max_decisions`.
