@@ -2,12 +2,13 @@
 id: a-curve-cloned-before-its-speed-meters-first-read-computes-them-again
 kind: issue
 title: A spline cloned before its speed meter's first read computes the meter again in every clone
-status: review
+status: closed
 branch: sect/projected-certificate-cost
 opened: 2026-11-20
 priority: P1
 cost: C
 pr: 10138
+closed: 2026-12-23
 ---
 
 

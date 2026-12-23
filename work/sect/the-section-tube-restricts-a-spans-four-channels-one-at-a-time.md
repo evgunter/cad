@@ -12,7 +12,7 @@ cost: C
 Found by SECT's `sect/projected-certificate-cost` lane (2026-12-23), as
 the sweep for the shape it fixed in the projected certificate.
 
-`Span::restrict_windows` (`crates/geom-core/src/spline/blossom.rs`) cuts
+`Span::bernstein_rows` (`crates/geom-core/src/spline/blossom.rs`) cuts
 several channels of one span at one pair of ends, forming each level's
 ratio once for all of them, bit for bit what each gives alone. Two
 readers still cut channel by channel:
@@ -27,5 +27,5 @@ readers still cut channel by channel:
   (`crates/geom/src/curves/nurbs.rs`), whose four rows are each restricted
   and then restricted again for the derivative. Not in these profiles.
 
-What closing it takes: both through `Span::restrict_windows`, with a row
+What closing it takes: both through `Span::bernstein_rows`, with a row
 that the enclosures are the same bits.
