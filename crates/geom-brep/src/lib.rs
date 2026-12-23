@@ -55,6 +55,8 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 pub mod carrier_eq;
+mod carrier_image;
+pub use carrier_image::{AMBIGUOUS_BRANCH_ENDING, WallImageStop};
 mod carrier_net;
 pub mod carrier_pose;
 pub mod carrier_resolution;
@@ -143,6 +145,7 @@ pub mod plane_gap;
 pub mod polygon_orientation;
 pub mod props;
 pub mod quartic;
+pub mod recorded;
 pub mod recourse;
 pub mod roots;
 pub mod row_contact;
@@ -203,10 +206,10 @@ pub use dihedral_side::{
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
     CarrierDomainRefusal, HullStop, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
-    Rung3Limb, analytic_edge_limbs, analytic_rung3, arc_rim_candidates, arc_rim_measured,
-    curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs, pick_arc_rim,
-    plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction, sub_arc_at,
-    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
+    Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3, arc_rim_candidates,
+    arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs,
+    pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction,
+    sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
     Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
@@ -289,8 +292,8 @@ pub use pair_section::{
     ConeTorusRefusal, CsDecision, CsStance, CtStance, CylinderCylinderPose, CylinderSpherePose,
     CylinderTorusPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow, KtQuestion, KtStance,
     LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose,
-    PairSection, PairSide, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch,
-    PtStance, RaySense, Reached, RegionPlacement, Ring, SectionComponent, SectionDecision,
+    PairSection, PairSide, PlaneConePose, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut,
+    PtPinch, PtStance, RaySense, Reached, RegionPlacement, Ring, SectionComponent, SectionDecision,
     SectionNode, SectionPick, SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd,
     SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,
     TT_COINCIDENT, TT_COINCIDENT_FLOOR, TorusCoincidence, TorusData, TorusDatum, TorusDisplacement,
@@ -319,7 +322,8 @@ pub use pcurve_cache::{
     chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf, chart_stretch_sup,
     chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of, harmonic_range,
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
-    read_incidence, read_point_incidence, reads_singular_ends, ruling_miss, spline_net_closes,
+    read_edge_incidence_held, read_incidence, read_point_incidence, read_point_incidence_held,
+    reads_singular_ends, ruling_miss, spline_net_closes,
 };
 pub use plane_eq::{PlaneDesc, PlaneRung, oriented_plane_eq};
 pub use polygon_orientation::PolygonOrientation;
@@ -331,16 +335,17 @@ pub use reach::{
     Acts, EverySign, Levered, Order, REACH_FOLD_BINDS, ReachBounds, ReachRows, ReadAbove,
     TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
+pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
 pub use shared_run::{
     AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,
-    SharedRun, chord_slack, loop_ends, shared_run,
+    SharedRun, chord_slack, loop_ends, shared_run, shared_run_by_side,
 };
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
-    ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane, Exhaustiveness,
-    ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection, ReachBound,
-    SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionReading, SectionRoot,
+    ChartLayout, ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane,
+    Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection,
+    ReachBound, SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionReading, SectionRoot,
     SettlingRefusal, SsiBoundaryContact, SsiBranch, SsiCertificate, SsiDecision, SsiDomain,
     SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiTube, StepFault, StepperMode, TangentPair,
     TorusPair, TraceDecision, TubeDegeneracy, boundary_section, certify_rung3, cone_torus_ssi,

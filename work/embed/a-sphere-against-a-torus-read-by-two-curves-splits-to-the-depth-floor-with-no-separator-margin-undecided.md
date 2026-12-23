@@ -2,12 +2,12 @@
 id: a-sphere-against-a-torus-read-by-two-curves-splits-to-the-depth-floor-with-no-separator-margin-undecided
 kind: issue
 title: A sphere and a torus face, each presented by a curve along their shared edge, split to the depth floor with no separator's margin undecided, at up to 0.5 s a cell pair
-status: dispatched
+status: parked
 opened: 2026-12-08
 priority: P1
 cost: M
 refs: [a-failed-local-certificate-answers-split-with-no-ground]
-branch: embed/section-edge-point
+blocked_on: [two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens]
 ---
 
 
@@ -146,11 +146,20 @@ and every reading derives from one place (`injective.rs` `Lap`,
 have both faces presented by the curve. The ring still refuses at the
 same pair (2,243 splits). In 120 of the 141 pairs the only separator read
 is a plane, which signs neither face. In the other 21 the shared edge's
-graph separator is offered, and it parts them. The graph is missing at
+graph separator is offered, and it parts them. The graph was missing at
 the join because `edge_piece` read a closed edge cyclically through its
 seam only for a conic, so a closed spline's piece at its join was its
-whole span. `embed/section-edge-graph-at-join` builds that reading, and
-there the ring reads `Embedded`.
+whole span.
+
+**The graph at the join (`embed/section-edge-graph-at-join`).** A closed
+edge's carrier is read past its span by whole laps (`CarrierLaps`).
+`edge_piece`'s cyclic run through the seam serves any closed edge, and
+the graph's piece, roots, derivative and junction read through it. A
+curve zero's parameters on a closed spline repeat by its span width
+(`Params::lap`). The ring's one solid, asked as the gate asks it (f64,
+ε 1e-9, gate profile, alone), is `Embedded` after 1,885 splits in 540 s.
+It is pinned in the slow set by
+`sweep::all germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join`.
 
 What remains of this row is the three unions that refuse at the root
 (`two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens`).

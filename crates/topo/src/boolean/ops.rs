@@ -2316,6 +2316,7 @@ fn walk_certify_refusal(error: &geom_brep::PcurveCertifyError) -> WalkRefusal {
         | C::ResidualExceeded { .. }
         | C::MissLocated { .. }
         | C::FittedLimb { .. }
+        | C::WallImage(_)
         | C::FittedEscalated { .. }
         | C::Escalated { .. }
         | C::Band(_) => WalkRefusal::Unread,
@@ -2569,7 +2570,20 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         return Ok(Err(SectionRefusal::LoneVertex));
     }
     let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
-    let held = sections.held((a, fa.face), (b, fb.face));
+    // Plane × cone is held for the join (its germs ride the carried
+    // lane), and certified on the certificate's own cone × plane
+    // classifier, which reads no apex offset
+    // (`section_cert::cone_pair`): the value's touch at an apex in band of
+    // the plane is no component count the certificate can clear with no
+    // crossing event.
+    let plane_cone = matches!(
+        (fa.surface.kind(), fb.surface.kind()),
+        (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone)
+            | (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane)
+    );
+    let held = sections
+        .held((a, fa.face), (b, fb.face))
+        .filter(|_| !plane_cone);
     // A spline pair is read here, with the rows and corners its faces
     // share handed in; the glue door's table never holds one
     // (`glue::section_door`), and one held would be read with none of
@@ -7426,7 +7440,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let face_box = |body: &Body<T>, f| Some(crate::boxes::face_box(body, f, pad, band));
     crate::finish::fed(&mut body, Some(held.contacts), tol, |body| {
         // cover-reader: refuses — the cylinder-face arm clears a face box against the ball's extent before refusing by kind: a bigger box refuses an operation whose faces never meet
-        crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box))
+        crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box), None)
     })
     .map_err(|fed| match (fed, guard) {
         // The finish's findings, read early where completion refused or
@@ -9788,6 +9802,34 @@ mod gate_finding_set_rows;
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    /// **∖ refuses a part holding two spline edges along one curve**, the
+    /// check whole: a brick less two cubes inside it that meet along one
+    /// vertical edge, each one's edge there one degree-1 spline. Red where
+    /// the meeting reader reads no run of the two.
+    #[test]
+    fn a_part_with_two_spline_edges_along_one_curve_is_not_subtracted() {
+        use crate::test_support_fixtures::{brick, two_cubes_on_one_spline_edge};
+        let tol = geom_core::Tol::witness();
+        let (cubes, _) = two_cubes_on_one_spline_edge(tol);
+        let around = brick::<f64>((-1.0, 3.0), (-1.0, 3.0), (-1.0, 2.0), tol);
+        let said = crate::subtract(
+            &finished("the brick", around, tol),
+            &finished("the cubes", cubes, tol),
+            tol,
+        )
+        .map(drop);
+        assert!(
+            matches!(
+                said,
+                Err(crate::BooleanError::Revert {
+                    source: crate::RevertError::CoincidentArcs { .. },
+                    ..
+                })
+            ),
+            "∖ whole: {said:?}"
+        );
+    }
 
     /// **The loop walk reads a carrier decided off its chart as torn, and
     /// one read in band at a pose as unread** (D3): only a definite miss

@@ -2,10 +2,13 @@
 id: knots-and-weights-lift-cross-scalars-unchecked-outside-the-sealed-walk
 kind: issue
 title: Knots::lift and Weights::lift cross a spline's held knots and weights between scalars through any closure, public for the NURBS doors' walk
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
+branch: boxfinish/knots-weights-seal
+pr: 9692
+closed: 2026-12-21
 ---
 
 
@@ -27,7 +30,8 @@ Why `two-doors` did not seal them: the walk that calls them is in `geom`, and `K
 What would close it: `Knots` and `Weights` cross by the sealed walk only; the test callers build their fixtures through a test-support door or through `Knots::map`.
 
 - 2026-12-19 (PR 9104's review): **the target can be a dual.** Both doors are bounded `U: Real`, and `Real` includes the duals.
-  - `Knots::lift(|x| Dual64::new(-x, 1.0))` mints a knot vector whose breakpoints run backwards and carry a tangent. `Knots::new` refuses both: breakpoints must be points and must ascend.
-  - `Weights::lift` mints a tangent-carrying or non-positive weight the same way.
+  - `Knots::lift(|x| Dual64::new(-x, 1.0))` mints a knot vector whose breakpoints run backwards and carry a tangent. `Knots::new` and `Knots::map` refuse the order: breakpoints must ascend (and `map` must keep each point). A tangent they admit: a knot held as a `Dual` variable is C6's design.
+  - `Weights::lift` mints a non-positive weight the same way, which `Weights::new` refuses by sign; a tangent-carrying positive weight it admits.
   - So the hole is wider than "a closure that moves a point": these doors reach a scalar no `f64` spline may enter (DUAL-DESIGN DL5.2: no door embeds `f64` geometry into a dual).
   - `NurbsCurve3<Interval>::bracketed`, named above as a caller, is gone: it retired in the fix pass for `read_brackets`, which is the identity at `Interval`. The decoration-cap question it raised is answered: no reader is above `Def`.
+- 2026-12-20 (PR 9692's review, n5): the addendum above said `new` refuses tangents. It refuses order and sign only, and is corrected in place.

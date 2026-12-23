@@ -74,7 +74,7 @@ fn polyhedron(corners: &[(&'static str, P)], faces: &Faces, pose: Pose) -> Built
 }
 
 /// The band the run decides with, `K·ε`.
-fn band() -> f64 {
+pub(crate) fn band() -> f64 {
     Band::linear(tol()).unwrap().escalate()
 }
 
@@ -98,7 +98,7 @@ fn budgets() -> Budgets {
 /// the vertical triangle `G` (`S`'s end, `T`'s start and `F`'s foot
 /// there, on the line through the first two). `T` starts at `x = xt`:
 /// at `1` it meets the end of `S`'s span.
-fn the_tongue(h: f64, y0: f64, w: f64, xt: f64) -> Built {
+pub(crate) fn the_tongue(h: f64, y0: f64, w: f64, xt: f64) -> Built {
     the_tongue_in(h, y0, w, xt, AS_BUILT, false)
 }
 
@@ -343,7 +343,7 @@ const NEEDLE_POSES: [(&str, Pose, bool); 5] = [
 /// So this row reads every pose only where every pose builds; it prints
 /// the poses it read.
 #[test]
-fn the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds() {
+pub(crate) fn the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds() {
     let mut unbuilt = Vec::new();
     for (name, pose, mirrored) in NEEDLE_POSES {
         let mut built = None;

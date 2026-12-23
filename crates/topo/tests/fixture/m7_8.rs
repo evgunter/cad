@@ -32,8 +32,8 @@ pub fn nurbs_wall<T: SpanLocate>() -> geom::Surface<T> {
         }
     }
     let n = geom::NurbsSurface::new(
-        Knots::from(k.clone()).lift(geom_core::Real::from_f64),
-        Knots::from(k).lift(geom_core::Real::from_f64),
+        Knots::from(k.clone()).fixture_at(geom_core::Real::from_f64),
+        Knots::from(k).fixture_at(geom_core::Real::from_f64),
         control,
         weights,
     )
@@ -84,7 +84,7 @@ where
         let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
-                Knots::from(kv).lift(geom_core::Real::from_f64),
+                Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 vec![p0, p1],
                 vec![Real::one(); 2],
             )

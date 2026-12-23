@@ -291,6 +291,7 @@
 //! one home, [`frame`](super::frame)'s module docs; nothing is
 //! restated here.
 
+use crate::decision::Names;
 use crate::linalg::{
     Affine3, Angle, Mat3, Point3, Turns, UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3,
 };
@@ -2004,7 +2005,7 @@ impl<T: Decide> RigidMotion<T> {
     ///
     /// [`UnitVec3Error`] for the first axis whose length the band cannot
     /// decide.
-    pub fn renormalized(self, site: &'static str, band: Band) -> Result<Self, UnitVec3Error> {
+    pub fn renormalized(self, site: impl Names, band: Band) -> Result<Self, UnitVec3Error> {
         Ok(Self {
             origin: self.origin,
             u: UnitVec3::new(self.u.get(), site, band)?,
@@ -2080,7 +2081,7 @@ impl<T: Decide> RigidMotion<T> {
         origin: Point3<T>,
         u_raw: Vec3<T>,
         v_raw: Vec3<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
         let u = UnitVec3::new(u_raw, site, band).map_err(|error| OrthonormalizeError {
@@ -2102,7 +2103,7 @@ impl<T: Decide> RigidMotion<T> {
     fn residual(
         kept: UnitVec3<T>,
         raw: Vec3<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<UnitVec3<T>, OrthonormalizeError> {
         UnitVec3::new(square_part(kept.get(), raw), site, band).map_err(|error| {
@@ -2132,7 +2133,7 @@ impl<T: Decide> RigidMotion<T> {
         origin: Point3<T>,
         aim: UnitVec3<T>,
         perp_raw: Vec3<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
         let u = UnitVec3::new(perp_raw, site, band).map_err(|error| OrthonormalizeError {
@@ -2186,7 +2187,7 @@ impl<T: Decide> RigidMotion<T> {
         origin: Point3<T>,
         aim: UnitVec3<T>,
         reference: Vec3<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
         Self::residual(aim, reference, site, band)?;
@@ -2228,7 +2229,7 @@ impl<T: Decide> RigidMotion<T> {
         origin: Point3<T>,
         axis_raw: Vec3<T>,
         reference: Vec3<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
         let aim = UnitVec3::new(axis_raw, site, band).map_err(|error| OrthonormalizeError {
@@ -2315,7 +2316,7 @@ impl<T: Decide> RigidMotion<T> {
         b: UnitVec3<T>,
         about: Point3<T>,
         arm: Lever<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
         tol: Tol,
     ) -> Result<Self, TurnError> {
@@ -2353,7 +2354,7 @@ impl<T: Decide> RigidMotion<T> {
         b: UnitVec3<T>,
         about: Point3<T>,
         arm: Lever<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
     ) -> Result<Self, TurnError> {
         Self::least_turn_minted(a, b, about, arm, site, band, None)
@@ -2363,12 +2364,12 @@ impl<T: Decide> RigidMotion<T> {
     /// [`Self::least_turn_selected`], deciding the conditioning against
     /// `reach` where one is given (the run's, read through
     /// [`Tol::rounding_reach`] by [`Self::least_turn`]).
-    fn least_turn_minted(
+    fn least_turn_minted<N: Names>(
         a: UnitVec3<T>,
         b: UnitVec3<T>,
         about: Point3<T>,
         arm: Lever<T>,
-        site: &'static str,
+        site: N,
         band: Band,
         reach: Option<f64>,
     ) -> Result<Self, TurnError> {
@@ -2392,7 +2393,7 @@ impl<T: Decide> RigidMotion<T> {
         let pole = match crate::k_stats::decide(site, Margin::levered(chord, arm), band) {
             Ok(Sign::Positive) => Ok(()),
             Ok(Sign::Zero | Sign::Negative) => return Err(TurnError::Opposed),
-            Err(source) => Err(source),
+            Err(source) => Err(N::erase(source)),
         };
         let Some(reach_f) = reach else {
             pole.map_err(TurnError::Undecided)?;
@@ -2466,7 +2467,7 @@ impl<T: Decide> RigidMotion<T> {
         self,
         direction: UnitVec3<T>,
         arm: Lever<T>,
-        site: &'static str,
+        site: impl Names,
         band: Band,
         tol: Tol,
     ) -> Result<Self, TurnError> {

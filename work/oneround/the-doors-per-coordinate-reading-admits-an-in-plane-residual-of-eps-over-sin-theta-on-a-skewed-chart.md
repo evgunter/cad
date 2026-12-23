@@ -4,6 +4,9 @@ kind: issue
 title: the projection door's per-coordinate reading admits an in-plane residual up to ε/sin θ on a skewed chart
 status: open
 opened: 2026-12-19
+priority: P2
+cost: M
+design: true
 ---
 
 

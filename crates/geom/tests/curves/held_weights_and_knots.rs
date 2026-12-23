@@ -246,8 +246,8 @@ fn a_surface_carries_a_held_weight_through_its_knot_algebra() {
         c(1.0),
     ];
     let held = NurbsSurface::new(
-        Knots::from(ku).lift(geom_core::Real::from_f64),
-        Knots::from(kv).lift(geom_core::Real::from_f64),
+        Knots::from(ku).fixture_at(geom_core::Real::from_f64),
+        Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         control,
         weights,
     )
@@ -362,8 +362,8 @@ fn a_surface_carries_a_held_weight_through_every_knot_operation() {
         c(1.0),
     ];
     let held = NurbsSurface::new(
-        Knots::from(ku).lift(c),
-        Knots::from(kv).lift(c),
+        Knots::from(ku).fixture_at(c),
+        Knots::from(kv).fixture_at(c),
         control,
         weights,
     )
@@ -406,5 +406,112 @@ fn a_surface_carries_a_held_weight_through_every_knot_operation() {
                 }
             }
         }
+    }
+}
+
+/// Every held number of `image` against `source`'s under `same`: the
+/// knots, the control coordinates and the weights, one by one, and the
+/// knot structure carried.
+fn walked_alike<T: geom_core::Real, U: geom_core::Real>(
+    source: &NurbsCurve3<T>,
+    image: &NurbsCurve3<U>,
+    same: impl Fn(T, U) -> bool,
+    what: &str,
+) {
+    assert_eq!(
+        source.knot_values().structure(),
+        image.knot_values().structure(),
+        "{what}: the knot structure is carried"
+    );
+    let pairs = source
+        .knot_values()
+        .values()
+        .iter()
+        .zip(image.knot_values().values())
+        .chain(source.weights().iter().zip(image.weights()));
+    for (i, (&a, &b)) in pairs.enumerate() {
+        assert!(
+            same(a, b),
+            "{what}: knot or weight {i}: {a:?} read as {b:?}"
+        );
+    }
+    for (i, (a, b)) in source.control().iter().zip(image.control()).enumerate() {
+        for (x, y) in [(a.x, b.x), (a.y, b.y), (a.z, b.z)] {
+            assert!(same(x, y), "{what}: control {i}: {x:?} read as {y:?}");
+        }
+    }
+}
+
+/// **A `NurbsCurve3` and a `NurbsSurface` read each held number as their
+/// walk states**, the knots and weights crossing by their own record
+/// walks (the other families' walks: `review_knots_weights_seal`): the
+/// inclusion (`f64` to point `Interval`s), the projection at `f64` (the
+/// identity) and at a dual (the value channel, the tangent dropped), and
+/// the `f64` shadow of an `Interval` net (each point's value). The
+/// surface's walk is the same one dimension up. Red where a walk
+/// misreads or reorders a knot or a weight, or drops the structure.
+#[test]
+fn a_cubic_and_a_surface_read_each_held_number_as_their_walk_states() {
+    use geom_core::scalar_map::{Included, MapScalar, Reads};
+    use geom_core::{Bounds, Interval};
+    let bits = |a: f64, b: f64| a.to_bits() == b.to_bits();
+    let point = |a: f64, b: Interval| bits(a, b.lo()) && bits(a, b.hi());
+    let source = curve_f64(0.7, WEIGHTS);
+
+    let at_interval = source.included::<Interval>();
+    walked_alike(&source, &at_interval, point, "inclusion");
+    walked_alike(&source, &source.projected(), bits, "projection at f64");
+    walked_alike(
+        &at_interval,
+        &at_interval.read_brackets(),
+        |a, b| point(a.lo(), b) && point(a.hi(), b),
+        "brackets at Interval",
+    );
+    walked_alike(
+        &at_interval,
+        &at_interval.point_values(),
+        |a, b| point(b, a),
+        "point values at Interval",
+    );
+
+    let at_dual = curve_dual(Dual64::new(0.7, 1.0), Dual64::new(1.8, -0.5));
+    walked_alike(
+        &at_dual,
+        &at_dual.projected(),
+        |a, b| bits(a.value, b),
+        "projection at a dual",
+    );
+
+    let surface = NurbsSurface::<f64>::new(
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+        (0..6)
+            .map(|i| Point3::new(f64::from(i % 2), f64::from(i / 2) * 0.5, 0.1 * f64::from(i)))
+            .collect(),
+        vec![1.0, 0.5, 2.0, 1.0, 0.75, 1.0],
+    )
+    .unwrap();
+    let lifted = surface.included::<Interval>();
+    for (knots, image, dir) in [
+        (surface.knot_values_u(), lifted.knot_values_u(), "u"),
+        (surface.knot_values_v(), lifted.knot_values_v(), "v"),
+    ] {
+        assert_eq!(
+            knots.structure(),
+            image.structure(),
+            "surface {dir}: structure"
+        );
+        for (&a, &b) in knots.values().iter().zip(image.values()) {
+            assert!(point(a, b), "surface {dir} knot {a} read as {b:?}");
+        }
+    }
+    for (&a, &b) in surface.weights().iter().zip(lifted.weights()) {
+        assert!(point(a, b), "surface weight {a} read as {b:?}");
+    }
+    for (a, b) in surface.control().iter().zip(lifted.control()) {
+        assert!(
+            point(a.x, b.x) && point(a.y, b.y) && point(a.z, b.z),
+            "surface control {a:?} read as {b:?}"
+        );
     }
 }

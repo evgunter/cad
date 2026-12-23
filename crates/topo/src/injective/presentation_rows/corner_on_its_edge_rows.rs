@@ -1,6 +1,9 @@
-//! Rows of [`corner_on_its_edge`]: a plane face's corner presented off
-//! the line edge its separator was built through, read in three parts at
-//! order zero, and the corners that are read by their value instead.
+//! Rows of [`corner_on_its_anchor`]: a plane face's corner spelled from
+//! the cell its separator is anchored on (a line edge's end or the stored
+//! vertex), read by its parts at order zero; a corner spelled from the
+//! shared edge's end under the vertex's plane, read by the composed sum
+//! of its recorded residuals; and the corners that are read by their
+//! value instead.
 //!
 //! Each fixture of the first rows is a family over a parameter box, as
 //! the engine holds a body at `Sym<Interval>`: edge 1 runs from the
@@ -10,7 +13,9 @@
 //! face, its origin edge 1's end placed in the plane's chart, as
 //! `present_plane` reads it. Whether edge 1 is on the face's plane is
 //! check 5's own answer ([`checked`]). The last rows read a corner
-//! through `present_plane` and `planes_through`.
+//! through `present_plane` and `planes_through`, and run tier 3's chain on
+//! a body: its records kept, read into a face's facts, and read at the
+//! corner.
 
 use super::*;
 use geom_core::Tol;
@@ -55,6 +60,7 @@ fn edge_one(delta: f64, lift: f64) -> Rim {
         )),
         stated: None,
         ends: [vertex(2), vertex(1)],
+        tied_ends: false,
         uses: Vec::new(),
         pair_chart: Default::default(),
     }
@@ -87,7 +93,7 @@ fn leaned(rim: &Rim, m: Vec3<Interval>) -> (anchored::Anchored, On) {
 /// **`rim` as check 5 reads it on the face `surface`**
 /// ([`crate::validate::edge_on_plane`]), kept as tier 3 keeps it and
 /// read into the face's facts as the question does ([`Facts::of`]).
-fn checked(rim: &Rim, surface: &Surface<Interval>) -> OriginEdge {
+fn checked(rim: &Rim, surface: &Surface<Interval>) -> Origin {
     let mut kept = crate::Tier3Facts::<Interval>::default();
     let (carrier, (t0, t1)) = rim.arc.as_ref().expect("a carrier");
     let finding = crate::validate::edge_on_plane(
@@ -106,17 +112,20 @@ fn checked(rim: &Rim, surface: &Surface<Interval>) -> OriginEdge {
             &Default::default(),
             &Default::default(),
             &Default::default(),
+            &Default::default(),
         ),
     );
-    let on_plane = facts.on_plane.contains(&rim.key);
+    let held = facts.on_plane.get(&rim.key);
     assert_eq!(
-        on_plane,
+        held.is_some(),
         finding.is_none(),
         "kept where check 5 finds nothing"
     );
-    OriginEdge {
-        edge: rim.key,
-        on_plane,
+    Origin {
+        at: anchored::Anchor::Through(rim.key),
+        on_plane: held.is_some(),
+        held: held.copied().flatten(),
+        pin: None,
         // These rows place the origin by hand: the round trip reads them.
         end: None,
     }
@@ -128,7 +137,7 @@ fn checked(rim: &Rim, surface: &Surface<Interval>) -> OriginEdge {
 fn corner_piece<'a>(
     surface: &'a Surface<Interval>,
     point: Point3<Interval>,
-    from: OriginEdge,
+    from: Origin,
 ) -> Presented<'a> {
     let Surface::Plane { frame } = surface else {
         unreachable!("the face is a plane")
@@ -148,7 +157,7 @@ fn corner_piece<'a>(
         zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
         corner: false,
         cache: Cache::default(),
-        origin_edge: Some(from),
+        origin: Some(from),
     }
 }
 
@@ -318,45 +327,61 @@ fn a_corner_that_is_not_the_origin_is_read_by_its_value() {
     }
 }
 
-/// **A frame's departure from orthonormal is read, not assumed** (the
-/// frame's slack): the face's frame held as an enclosure, its first leg
-/// `x·[1 − w, 1 + w]` before it is squared, as a family's frame is;
-/// squared, its legs read about `4·w²` off unit. With `w = 4·10⁻³·√ε`
-/// that is about `6·10⁻⁵·ε`. Its origin stands `10⁵` m out, so edge 1's
-/// end lies about `1.4·10⁵` m from it, and the chart placement could move
-/// the corner by that times the frame's departure, several ε off the
-/// edge's line. The corner, read off edge 1 which check 5 reads on the
-/// plane, is refused, at `δ = 10⁻³` and at one member. The same frame with
-/// its origin near the corner signs it, its slack about `10⁻⁴·ε`. Red if
-/// the frame is taken as orthonormal without reading it.
+/// **A frame is read as the rotation its type holds at each member**
+/// (the frame's part): the face's frame held as an enclosure, its first
+/// leg `x·[1 − w, 1 + w]` before it is squared, as a family's frame is.
+/// Squared, its legs' enclosures read about `4·w²` off unit, though each
+/// member's legs are `x` and `y` exactly. With `w = 4·10⁻³·√ε` that is
+/// about `6·10⁻⁵·ε`; its origin stands `10⁵` m out, so edge 1's end lies
+/// about `1.4·10⁵` m from it, and a read of `G` over the family would
+/// place the corner several ε off the edge's line. The corner, read off
+/// edge 1 which check 5 reads on the plane, is signed at `δ = 10⁻³` and
+/// at one member, with the frame's origin far and near; its value alone
+/// does not settle it. Red if the frame's part is read over the family.
 #[test]
-fn a_corner_placed_through_a_frame_not_read_orthonormal_reads_its_slack() {
+fn a_corner_placed_through_a_turning_frame_is_read_per_member() {
     let w = 4e-3 * eps().sqrt();
-    for (origin, signs) in [((-1e5, -1e5), false), ((-0.5, -1.0), true)] {
+    for origin in [(-1e5, -1e5), (-0.5, -1.0)] {
         let surface = plane_at(origin, w);
+        let Surface::Plane { frame } = surface else {
+            unreachable!("a plane")
+        };
+        let (u, v) = (frame.u_ref(), frame.v_ref());
+        let det = u.dot(u) * v.dot(v) - u.dot(v).powi(2);
+        assert!(
+            det.hi() > det.lo(),
+            "{origin:?}: the frame's Gram enclosure is wide, {det:?}"
+        );
         for delta in [1e-3, 0.0] {
             let rim = edge_one(delta, 0.0);
             let (plane, on) = built_through(&rim);
+            let psi = Psi::Anchored(plane);
             let p = corner_piece(&surface, end_of(&rim), checked(&rim, &surface));
-            assert_eq!(
-                sign_on(&Psi::Anchored(plane), Some(&on), &p, None, band()).is_some(),
-                signs,
+            assert!(
+                sign_on(&psi, Some(&on), &p, None, band()).is_some(),
                 "δ {delta}, the frame's origin at {origin:?}: the corner is signed"
             );
+            if origin.0 < -1.0 {
+                let value = psi
+                    .corner_value(p.corner(Side::XLo, Side::YLo))
+                    .is_some_and(|x| is_zero(x / psi.gradient_norm(), band()));
+                assert!(
+                    !value,
+                    "δ {delta}: the far corner's value alone does not settle it"
+                );
+            }
         }
     }
 }
 
-/// **The frame's slack is a distance under a short normal**: the far
+/// **A short normal changes nothing the frame's part rests on**: the far
 /// frame of the row above, under the plane through edge 1 leaned off the
 /// line by `10⁻²` rad, as a separator built from a bisector near the
 /// line's own direction is: its normal `n` is the lean less its part
-/// along the line, about `10⁻²` long at every member. The slack's value is `|n|` times
-/// its distance, so read over `|n|` it is as far off as under a unit
-/// normal, and refused at `δ = 10⁻³` and at one member. Red if the slack
-/// is read as a value rather than a distance.
+/// along the line, about `10⁻²` long at every member. The corner is
+/// signed at `δ = 10⁻³` and at one member.
 #[test]
-fn the_frame_slack_is_read_over_the_normals_length() {
+fn a_short_normal_reads_the_frames_part_per_member() {
     let surface = plane_at((-1e5, -1e5), 4e-3 * eps().sqrt());
     let a = across();
     let lean = 1e-2_f64;
@@ -373,8 +398,8 @@ fn the_frame_slack_is_read_over_the_normals_length() {
         assert!(norm.hi() < 2e-2, "δ {delta}: the normal is short, {norm:?}");
         let p = corner_piece(&surface, end_of(&rim), checked(&rim, &surface));
         assert!(
-            sign_on(&Psi::Anchored(plane), Some(&on), &p, None, band()).is_none(),
-            "δ {delta}: a short normal does not shrink the slack"
+            sign_on(&Psi::Anchored(plane), Some(&on), &p, None, band()).is_some(),
+            "δ {delta}: the corner is signed"
         );
     }
 }
@@ -382,7 +407,7 @@ fn the_frame_slack_is_read_over_the_normals_length() {
 /// **Every member's corner lies within what the read concedes**: the
 /// family of the first row, its edge on the face and lifted `0.5ε` off it
 /// (which check 5 reads on the plane), at 41 members across `θ₀ ± 10⁻³`.
-/// The read in three parts signs the family's corner; at each member, in
+/// The read by its parts signs the family's corner; at each member, in
 /// `f64`, the member's own plane through its own edge, its corner placed
 /// through the frame lies within ε of that plane. Red if the read signs a
 /// family with a member whose corner lies more than ε off its own plane.
@@ -427,7 +452,7 @@ fn every_members_corner_lies_within_what_the_read_concedes() {
 
 /// **A corner read zero whose sector turns through the plane is not
 /// signed** (the must-refuse (a)): the corner off edge 1, read zero in
-/// three parts, its piece's axes turned with the family so that the axis
+/// its parts, its piece's axes turned with the family so that the axis
 /// across the face leaves the plane above it at one end of the box and
 /// below it at the other: the face crosses the other face's side at some
 /// members. The order-zero read makes the corner a zero; the rates across
@@ -452,7 +477,7 @@ fn a_corner_read_zero_whose_sector_turns_through_the_plane_is_not_signed() {
         ];
     }
     assert!(
-        corner_on_its_edge(&psi, &p, (Side::XLo, Side::YLo), band()),
+        corner_on_its_anchor(&psi, &p, (Side::XLo, Side::YLo), band()),
         "the corner itself is read zero in parts"
     );
     assert!(
@@ -466,7 +491,14 @@ fn a_corner_read_zero_whose_sector_turns_through_the_plane_is_not_signed() {
 /// along `+x` from the vertex, rim 0 (key 2) back along `170°` into it,
 /// that rim's start moved `gap` up the chart's `v` and each rim lifted
 /// `lift` off the plane. Its facts hold what check 5 reads of each rim
-/// on the face's plane ([`checked`]).
+/// on the face's plane ([`checked`]) and what check 3 reads of each
+/// vertex, and end pins the floor states by hand: each rim's ends'
+/// distances from its vertices, recorded as value reads whatever their
+/// size. Check 2 would keep no pin of a rim whose end stands more than ε
+/// off its vertex, so a floor with `gap` past ε is a state tier 3 does not
+/// reach; the rows that take one read the shared spelling alone, and the
+/// production chain's pins are read by
+/// [`a_corner_spelled_from_an_edge_carries_its_certificates_pin_at_that_vertex`].
 fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
     let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, heading(170.0), (1, 2));
     let up = Vec3::new(iv0(0.0), iv0(gap), iv0(lift));
@@ -481,24 +513,59 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
     let on_plane = boundary
         .edges
         .iter()
-        .filter(|r| checked(r, &surface).on_plane)
-        .map(|r| r.key)
+        .filter_map(|r| {
+            let read = checked(r, &surface);
+            read.on_plane.then_some((r.key, read.held))
+        })
         .collect();
-    boundary
-        .facts
-        .as_mut()
-        .expect("the fixture's runs")
-        .on_plane = on_plane;
+    let mut kept = crate::Tier3Facts::<Interval>::default();
+    for (&v, &p) in &boundary.vertices {
+        crate::validate::vertex_on_plane(&mut kept, (face(1), v), p, &surface, band());
+    }
+    let read = Facts::of(
+        &crate::rest_facts::FaceFacts::of(&kept, face(1), [], []),
+        &[],
+        &BTreeMap::new(),
+        (
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+        ),
+    );
+    // Each rim's end pins, stated: its ends' distances from the vertices
+    // they end at, read off the fixture's points.
+    let pins = boundary
+        .edges
+        .iter()
+        .map(|r| {
+            let (line, (t0, t1)) = r.arc.as_ref().expect("a carrier");
+            let pin = |t: Interval, v: VertexKey| {
+                let gap = (line.eval(t) - boundary.vertices[&v]).norm();
+                Some(geom_brep::Recorded::stated(
+                    gap,
+                    geom_brep::DecidedBy::Value,
+                ))
+            };
+            (r.key, [pin(*t0, r.ends[0]), pin(*t1, r.ends[1])])
+        })
+        .collect();
+    let facts = boundary.facts.as_mut().expect("the fixture's runs");
+    facts.on_plane = on_plane;
+    facts.vertices_on_plane = read.vertices_on_plane;
+    facts.end_pins = pins;
     (surface, boundary)
 }
 
-/// **A corner piece's origin is the end of the edge it names**: the
-/// floor's two rims' ends at vertex 1 a millimetre apart, so that each
-/// piece `present_plane` cuts at the corner has its origin at one rim's
-/// end. Every piece that names an edge ([`Presented::origin_edge`]) has
-/// its origin at that edge's end, and names check 5's reading of it.
-/// Red if a piece names the edge its origin is not on, or a reading other
-/// than check 5's.
+/// **A corner piece's origin is the point it names** (the shared
+/// spelling's naming alone, in a state the floor states by hand): the
+/// floor's two rims' ends at vertex 1 a millimetre apart, their end pins
+/// stated, so that each piece `present_plane` cuts at the corner has its
+/// origin at one rim's end or at the stored vertex. Near rim 0 the origin is rim 0's end, near rim 1
+/// rim 1's, near the vertex alone the stored vertex's
+/// ([`Presented::origin`]), each with tier 3's reading of it, check 5's
+/// or check 3's. Red if a piece names a point its origin is not at, or a
+/// reading other than tier 3's.
 #[test]
 fn a_corner_piece_names_the_edge_its_origin_is_the_end_of() {
     let gap = 1e-3;
@@ -507,20 +574,33 @@ fn a_corner_piece_names_the_edge_its_origin_is_the_end_of() {
     let about = (-0.5, 0.5);
     let x = cell_keyed(1, &f, &local, about, about);
     let mut named = 0;
-    for (edges, vertices) in [(&[0][..], &[][..]), (&[1], &[]), (&[], &[vertex(1)])] {
+    for (edges, vertices, spelled) in [
+        (&[0][..], &[][..], anchored::Anchor::Through(edge(2))),
+        (&[1], &[], anchored::Anchor::Through(edge(1))),
+        (&[], &[vertex(1)], anchored::Anchor::At(vertex(1))),
+    ] {
         let read = present_plane(&x, edges, vertices, band()).expect("presented");
         for p in read.pieces() {
-            let (Some(from), Map::Affine { o, .. }) = (p.origin_edge, p.map) else {
+            let (Some(from), Map::Affine { o, .. }) = (p.origin, p.map) else {
                 continue;
             };
             named += 1;
+            assert_eq!(
+                from.at, spelled,
+                "near {edges:?} {vertices:?}: the origin is spelled from what the pair shares"
+            );
             assert!(from.on_plane, "near {edges:?}: check 5 reads both rims on");
-            // Rim 1 (key 1) starts at the vertex, rim 0 (key 2) `gap` up.
-            let v = if from.edge == edge(1) { 0.0 } else { gap };
+            // Rim 1 (key 1) starts at the vertex, rim 0 (key 2) `gap` up,
+            // and the stored vertex is at the origin.
+            let v = match from.at {
+                anchored::Anchor::Through(e) if e == edge(1) => 0.0,
+                anchored::Anchor::Through(_) => gap,
+                anchored::Anchor::At(_) => 0.0,
+            };
             assert!(
                 o[1].lo() <= v && v <= o[1].hi() && o[1].hi() - o[1].lo() < 1e-9,
-                "near {edges:?}: the piece names {:?}, whose end is at v = {v}, from {:?}",
-                from.edge,
+                "near {edges:?}: the piece names {:?}, whose point is at v = {v}, from {:?}",
+                from.at,
                 o[1]
             );
         }
@@ -535,17 +615,29 @@ fn a_corner_piece_names_the_edge_its_origin_is_the_end_of() {
 /// piece whose zero is the vertex is read zero in parts and signed. With
 /// both rims lifted `10ε` off the floor's plane, which check 5 refuses,
 /// the same piece is read by its value, `10ε` off at that lean, and not
-/// signed. Folded off rim 1 instead, the pieces' origin is rim 0's end,
-/// not the plane's edge, and the corner is read by its value. Red if the
-/// presentation, the plane or check 5's reading does not reach the read.
+/// signed. Folded off rim 1 instead, the pieces' origin is spelled from
+/// rim 1's end, the plane's own edge, and the corner is again read in
+/// parts and signed. Red if the presentation, the plane or check 5's
+/// reading does not reach the read, or if the origin is left at the first
+/// edge's end whichever edge the pair shares.
+///
+/// **A poke past a rim at the vertex end, within the residual, is held**
+/// (the module docs' sliver past a corner's unspelled rim, row
+/// `the-two-edge-frame-concedes-an-unstated-sliver-past-its-second-rim`):
+/// rim 0's end at the vertex `0.5ε` off rim 1's, so the frame spelled
+/// from rim 0's end has its second rim a chord that rim 1's own line
+/// misses by `0.5ε` at the vertex, tapering to nothing at its far end.
+/// The corner is read in parts and signed. A residual-wide poke at
+/// mid-rim has no fixture here: each rim is a chord to its own edge's far
+/// end, so a line edge's miss tapers to nothing there by construction.
 #[test]
 fn the_read_is_reached_through_the_presentation() {
-    let read = |shared: usize, lift: f64| {
+    let read = |shared: usize, gap: f64, lift: f64| {
         let (key, d) = [(2, heading(170.0)), (1, PX)][shared];
         let phi = 0.5_f64;
         let w = [-d[1] * phi.cos(), d[0] * phi.cos(), phi.sin()];
         let n = [d[1] * phi.sin(), -d[0] * phi.sin(), phi.cos()];
-        let f = floor(0.0, lift);
+        let f = floor(gap, lift);
         let g = sector_at_vertex_1(n, d, w, (key, 9));
         let local = both_rims_and_vertex_1();
         let about = (-0.5, 0.5);
@@ -571,7 +663,7 @@ fn the_read_is_reached_through_the_presentation() {
             for q in py.pieces() {
                 for (psi, on) in planes_through(&x, &y, &near, p, q) {
                     at_the_vertex.push((
-                        corner_on_its_edge(&psi, p, (s, t), band()),
+                        corner_on_its_anchor(&psi, p, (s, t), band()),
                         sign_on(&psi, Some(&on), p, Some(q), band()).is_some(),
                     ));
                 }
@@ -584,17 +676,516 @@ fn the_read_is_reached_through_the_presentation() {
         at_the_vertex
     };
     assert!(
-        read(0, 0.0).iter().all(|&(parts, signed)| parts && signed),
+        read(0, 0.0, 0.0)
+            .iter()
+            .all(|&(parts, signed)| parts && signed),
         "folded off rim 0: read zero in parts and signed"
     );
     assert!(
-        read(0, 10.0 * eps())
+        read(0, 0.0, 10.0 * eps())
             .iter()
             .all(|&(parts, signed)| !parts && !signed),
         "rims lifted 10ε: read by value and not signed"
     );
     assert!(
-        read(1, 0.0).iter().all(|&(parts, _)| !parts),
-        "folded off rim 1: the origin is not the plane's edge"
+        read(1, 0.0, 0.0)
+            .iter()
+            .all(|&(parts, signed)| parts && signed),
+        "folded off rim 1: the origin is spelled from rim 1, read in parts and signed"
+    );
+    assert!(
+        read(0, 0.5 * eps(), 0.0)
+            .iter()
+            .all(|&(parts, signed)| parts && signed),
+        "rim 0's end 0.5ε off rim 1's: the poke past rim 1 at the vertex end is held"
+    );
+}
+
+/// The plane through vertex 1 alone ([`anchored::Anchored::at`]), at
+/// `rim`'s end and with the normal of the plane built through `rim`,
+/// listing the vertex alone: the separator the vertex-alone arm builds.
+fn at_the_vertex(rim: &Rim) -> (Psi, On) {
+    let (through, _) = built_through(rim);
+    let plane = anchored::Anchored::at(vertex(1), end_of(rim), through.n());
+    let on = On {
+        vertices: vec![vertex(1)],
+        ..On::default()
+    };
+    (Psi::Anchored(plane), on)
+}
+
+/// `rim`'s corner piece spelled from its own end, read under the vertex's
+/// plane with check 5's residual `held` and its end pin `pin` recorded.
+fn spelled_from_the_edge<'a>(
+    surface: &'a Surface<Interval>,
+    rim: &Rim,
+    held: geom_brep::Recorded<Interval>,
+    pin: geom_brep::Recorded<Interval>,
+) -> Presented<'a> {
+    let from = Origin {
+        at: anchored::Anchor::Through(rim.key),
+        on_plane: true,
+        held: Some(held),
+        pin: Some((vertex(1), pin)),
+        end: None,
+    };
+    corner_piece(surface, end_of(rim), from)
+}
+
+/// A residual recorded as `by` decided it, its value `[0, x·ε]`.
+fn recorded(x: f64, by: geom_brep::DecidedBy) -> geom_brep::Recorded<Interval> {
+    geom_brep::Recorded::stated(Interval::from_bounds(0.0, x * eps()), by)
+}
+
+/// **A corner spelled from the shared edge, under the vertex's plane, is
+/// settled by the composed bound where its value is not** (row (h)): the
+/// family of the first row, its corner spelled from edge 1's end and read
+/// under the plane through vertex 1 alone. Between them lie two recorded
+/// residuals, check 5's on the plane and edge 1's end pin at the vertex.
+/// The value reads the family's turn and does not settle at `δ = 10⁻³`.
+/// With an identity and a value read `[0, ε/2]` recorded, the sum is
+/// within the band and the corner is signed; the same plane claiming
+/// nothing ([`anchored::Anchored::bare`]) is read by its value and signs
+/// nothing. Red if the composed read is not reached, or reads its sum
+/// past the band.
+#[test]
+fn a_corner_spelled_from_the_shared_edge_under_the_vertex_plane_is_settled_by_the_composed_bound() {
+    use geom_brep::DecidedBy::{Identity, Value};
+    let surface = plane();
+    let rim = edge_one(1e-3, 0.0);
+    let (psi, on) = at_the_vertex(&rim);
+    let p = spelled_from_the_edge(
+        &surface,
+        &rim,
+        recorded(0.0, Identity),
+        recorded(0.5, Value),
+    );
+    let value = psi.corner_value(p.corner(Side::XLo, Side::YLo)).unwrap();
+    assert!(
+        !is_zero(value / psi.gradient_norm(), band()),
+        "the corner's value {value:?} does not settle it"
+    );
+    assert!(
+        sign_on(&psi, Some(&on), &p, None, band()).is_some(),
+        "the composed bound signs the corner"
+    );
+    let Psi::Anchored(plane) = psi else {
+        unreachable!("an anchored plane")
+    };
+    assert!(
+        sign_on(&plane.bare(), Some(&on), &p, None, band()).is_none(),
+        "with no claim the corner is read by its value"
+    );
+}
+
+/// **Each residual enters the sum as its decision kind counts it, and the
+/// sum is decided once at the band** (rows (h)): the composed read of the
+/// row above over check 5's residual and the end pin, each recorded `[0,
+/// x·ε]` as an identity, a value read or a pass at the band. An identity
+/// counts nothing however wide its value; a value read counts its
+/// enclosure; a pass counts the band. Two value reads of `0.4ε` sign and
+/// two of `0.6ε` do not; a pass beside an identity signs, beside a value
+/// read of `0.1ε` it does not, and two passes never do. Red if a pass
+/// counts as nothing (the last two sign), or an identity counts its
+/// value (the first refuses).
+#[test]
+fn each_recorded_residual_enters_the_sum_as_its_kind_counts_it() {
+    use geom_brep::DecidedBy::{Band, Identity, Value};
+    let surface = plane();
+    let rim = edge_one(1e-3, 0.0);
+    let (psi, on) = at_the_vertex(&rim);
+    for ((x, by), (y, also), signs) in [
+        ((2.0, Identity), (0.5, Value), true),
+        ((0.4, Value), (0.4, Value), true),
+        ((0.6, Value), (0.6, Value), false),
+        ((1.0, Band), (0.0, Identity), true),
+        ((1.0, Band), (0.1, Value), false),
+        ((1.0, Band), (1.0, Band), false),
+    ] {
+        let p = spelled_from_the_edge(&surface, &rim, recorded(x, by), recorded(y, also));
+        assert_eq!(
+            sign_on(&psi, Some(&on), &p, None, band()).is_some(),
+            signs,
+            "check 5 {x}ε as {by:?}, the pin {y}ε as {also:?}: the corner is signed"
+        );
+    }
+}
+
+/// **Check 5 keeps the residual it decided, with how it was decided**
+/// ([`crate::Tier3Facts::on_plane`]): a line on the plane `z = 0`, read by
+/// [`crate::validate::edge_on_plane`] at a point scalar and at an
+/// enclosure scalar. At `f64` its zero is a pass at the band; at
+/// `Interval` it is a value read, the enclosure of the line's farthest
+/// distance from the plane, here exactly zero. Red if the record's kind
+/// is not its scalar's, or no record is kept.
+#[test]
+fn check_five_keeps_its_residual_with_how_it_was_decided() {
+    fn kept<T: geom_core::Decide>(lift: f64) -> crate::Tier3Facts<T> {
+        let f = |x: f64| T::from_f64(x);
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(f(0.0), f(0.0), f(0.0)),
+                Vec3::new(f(0.0), f(0.0), f(1.0)),
+                Vec3::new(f(1.0), f(0.0), f(0.0)),
+            ),
+        };
+        let line = Curve3::line(
+            Point3::new(f(0.0), f(0.0), f(lift)),
+            geom_core::UnitVec3::checked(Vec3::new(f(0.6), f(0.8), f(0.0))),
+        );
+        let mut facts = crate::Tier3Facts::<T>::default();
+        let finding = crate::validate::edge_on_plane(
+            &mut facts,
+            (face(1), edge(1)),
+            &line,
+            (f(0.0), f(1.0)),
+            &plane,
+            band(),
+        );
+        assert!(finding.is_none(), "the line is on the plane");
+        facts
+    }
+    // Both scalars hold a record as itself (`Real::Carries`).
+    let at_f64 = kept::<f64>(0.0)
+        .on_plane(face(1))
+        .next()
+        .and_then(|(_, held)| *held)
+        .expect("a record");
+    assert_eq!(
+        at_f64.by(),
+        geom_brep::DecidedBy::Band,
+        "a pass at the band at f64"
+    );
+    let at_interval = kept::<Interval>(0.0)
+        .on_plane(face(1))
+        .next()
+        .and_then(|(_, held)| *held)
+        .expect("a record");
+    assert_eq!(
+        at_interval.by(),
+        geom_brep::DecidedBy::Value,
+        "a value read at Interval"
+    );
+    let count = at_interval.count(band());
+    assert!(count.hi() == 0.0, "the value read's enclosure, {count:?}");
+}
+
+/// **The slotted plate** (PR 9639's reviewer's): an extruded `3 × 2`
+/// plate with a slot `[1, 2]` wide cut down from its top to the floor
+/// `y = t`, extruded along `z` (pose 0) or posed with its axes turned
+/// (pose 1), described as its faces' intersections.
+fn slotted<T: geom_core::Decide + crate::props::AtRestPolicy>(t: T, pose: usize) -> crate::Body<T> {
+    const MARK: f64 = 0.625;
+    let profile = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 2.0),
+        (2.0, 2.0),
+        (2.0, MARK),
+        (1.0, MARK),
+        (1.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let c = T::from_f64;
+    let mut body = crate::Body::<T>::new();
+    crate::test_support_fixtures::prism_ops(
+        &mut body,
+        &profile,
+        (0.0, 1.0),
+        |x, y, z| {
+            let py = if y == MARK { t } else { c(y) };
+            match pose {
+                0 => Point3::new(c(x), py, c(z)),
+                _ => Point3::new(c(z), c(x), py),
+            }
+        },
+        crate::test_support_fixtures::FaceGeometry::Certified,
+        Tol::witness(),
+    );
+    crate::test_support_fixtures::describe_as_intersections(&mut body, Tol::witness());
+    body
+}
+
+/// The slotted plate whose floor is the family `t ∈ [0.999, 1.001]`, as
+/// the engine holds it at `Sym<Interval>`, asked whether its faces are
+/// embedded ([`crate::clearance::embedded`]).
+fn the_slot_is_embedded(pose: usize) -> crate::clearance::Embedding {
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, embedded};
+    use geom_core::{ParamSymbol, Sym, SymBudget};
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    geom_core::sym::with_session(budget, || {
+        let t = Sym::param_over(
+            ParamSymbol::new(test_utils::symbol_id("corner_on_its_edge_rows_slot_floor")),
+            Interval::from_bounds(0.999, 1.001),
+            0.999,
+            1.001,
+        );
+        let body = slotted::<Sym<Interval>>(t, pose);
+        let g = crate::geometric(&body, Tol::witness()).expect("the slotted plate is valid");
+        let budgets = Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+            max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
+        };
+        let faces = body.faces().map(|(k, _)| k).collect();
+        embedded(&g, faces, band(), budgets).verdict
+    })
+    .0
+}
+
+/// **A slot whose floor moves is embedded through the corners read off
+/// its anchors** (the production chain, on a body): the slotted plate,
+/// its floor a family `t ∈ [0.999, 1.001]` at `Sym<Interval>`. Tier 3 keeps
+/// every edge's end pins and each plane face's check 5 and check 3
+/// residuals, all identities here; the question reads them into each
+/// face's facts ([`Facts::of`]); the floor's corners are spelled from what
+/// each pair shares and read under planes through a shared edge, through
+/// the stored vertex alone, and, where a corner spelled from the shared
+/// edge's end meets the vertex's plane, by the composed sum of the edge's
+/// end pin at that vertex and check 5's residual. Every face is embedded
+/// in each pose. Red if tier 3 keeps no end pins, the question drops
+/// them, the vertex-alone plane claims no anchor, or the composed read is
+/// not taken.
+#[test]
+fn a_slot_whose_floor_moves_is_embedded_in_pose_0() {
+    let verdict = the_slot_is_embedded(0);
+    assert!(
+        matches!(verdict, crate::clearance::Embedding::Embedded),
+        "pose 0: the slotted plate is embedded, {verdict:?}"
+    );
+}
+
+/// [`a_slot_whose_floor_moves_is_embedded_in_pose_0`], posed with its axes
+/// turned.
+#[test]
+fn a_slot_whose_floor_moves_is_embedded_in_pose_1() {
+    let verdict = the_slot_is_embedded(1);
+    assert!(
+        matches!(verdict, crate::clearance::Embedding::Embedded),
+        "pose 1: the slotted plate is embedded, {verdict:?}"
+    );
+}
+
+/// **A corner spelled from an edge carries that edge's end pin at its
+/// vertex, as tier 3 decided it** (the production chain from tier 3 to the
+/// presentation): a unit cube at `Interval` whose vertex at the origin is
+/// stored `0.6ε` along `x` off the point its three edges' carriers end at,
+/// so each of those edges' end pin there reads `0.6ε` and its pin at its
+/// far end reads nothing. Tier 3 validates it and keeps the pins with the
+/// edges' certificates ([`geom_brep::Certificate::ends`]); the question
+/// reads them into each face's facts ([`crate::clearance::Side::windows_of`],
+/// [`Facts::of`]). On every face at the vertex, each edge's pin there is
+/// its `0.6ε` and its far pin is nothing, and the corner piece spelled
+/// from each edge's end carries that edge's pin at the vertex
+/// ([`Origin`]), as a composed read sums it. Red if tier 3 keeps no pins,
+/// the question drops them, a certificate holds its ends' pins swapped,
+/// or a corner is handed the pin of its edge's other end.
+#[test]
+fn a_corner_spelled_from_an_edge_carries_its_certificates_pin_at_that_vertex() {
+    use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
+    let mut body = crate::Body::<Interval>::new();
+    prism_ops(
+        &mut body,
+        &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+        (0.0, 1.0),
+        |x, y, z| Point3::new(iv0(x), iv0(y), iv0(z)),
+        FaceGeometry::Certified,
+        Tol::witness(),
+    );
+    describe_as_intersections(&mut body, Tol::witness());
+    let (v, _) = body
+        .vertex_points()
+        .find(|(_, p)| {
+            [p.x, p.y, p.z]
+                .iter()
+                .all(|c| c.lo() == 0.0 && c.hi() == 0.0)
+        })
+        .expect("a vertex at the origin");
+    let at = body.vertices[v].point;
+    body.points[at] = Point3::new(iv0(0.6 * eps()), iv0(0.0), iv0(0.0));
+    let g = crate::geometric(&body, Tol::witness()).expect("a vertex 0.6ε off its edges is valid");
+    let faces = body.faces().map(|(k, _)| k).collect();
+    let windows = crate::clearance::Side::windows_of(&g, faces, crate::clearance::Which::First)
+        .expect("the cube's windows");
+    let (moved, none) = (0.5 * eps(), 0.1 * eps());
+    let mut corners = 0;
+    for (face, surface, boundary) in windows.boundaries() {
+        let at_v: Vec<usize> = (0..boundary.edges.len())
+            .filter(|&i| boundary.edges[i].ends.contains(&v))
+            .collect();
+        if at_v.is_empty() {
+            continue;
+        }
+        let facts = boundary
+            .facts
+            .as_ref()
+            .expect("tier 3's facts on the window");
+        for &i in &at_v {
+            let r = &boundary.edges[i];
+            let far = if r.ends[0] == v { r.ends[1] } else { r.ends[0] };
+            let (Some(near_pin), Some(far_pin)) = (facts.pin(r, v), facts.pin(r, far)) else {
+                panic!("{face:?}, {:?}: tier 3 keeps both its end pins", r.key)
+            };
+            let (n, f) = (near_pin.count(band()), far_pin.count(band()));
+            assert!(
+                n.lo() >= moved && n.hi() <= eps(),
+                "{face:?}, {:?}: its pin at the moved vertex reads 0.6ε, {n:?}",
+                r.key
+            );
+            assert!(
+                f.hi() <= none,
+                "{face:?}, {:?}: its far pin reads nothing, {f:?}",
+                r.key
+            );
+        }
+        let Surface::Plane { frame } = surface else {
+            unreachable!("the cube's faces are planes")
+        };
+        let d = body.points[at] - frame.origin();
+        let mid = |c: Interval| 0.5 * (c.lo() + c.hi());
+        let (cu, cv) = (mid(d.dot(frame.u_ref())), mid(d.dot(frame.v_ref())));
+        let local = Local {
+            edges: at_v.clone(),
+            vertices: vec![v],
+        };
+        let piece = Piece {
+            face,
+            surface,
+            whole: false,
+            boundary,
+            u: (cu - 0.25, cu + 0.25),
+            v: (cv - 0.25, cv + 0.25),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+            toward: None,
+        };
+        for &i in &at_v {
+            let key = boundary.edges[i].key;
+            let read = present_plane(&piece, &[i], &[], band()).expect("the corner is presented");
+            for p in read.pieces() {
+                let Some(from) = p.origin else { continue };
+                corners += 1;
+                assert_eq!(
+                    from.at,
+                    anchored::Anchor::Through(key),
+                    "{face:?}: the corner is spelled from the shared edge's end"
+                );
+                let Some((w, pin)) = from.pin else {
+                    panic!("{face:?}, {key:?}: the corner carries the edge's pin")
+                };
+                let n = pin.count(band());
+                assert!(
+                    w == v && n.lo() >= moved,
+                    "{face:?}, {key:?}: the corner carries the pin at its vertex, {n:?}"
+                );
+            }
+        }
+    }
+    assert!(corners > 0, "no corner piece was spelled from an edge");
+}
+
+/// **The vertex's plane reads a corner at the stored vertex by check 3's
+/// verdict** (the production chain from check 3 to the read): the floor
+/// against a face that shares vertex 1 alone, folded `0.5` rad up off
+/// `60°`, read through `present_plane`, `planes_through` and [`sign_on`].
+/// Each piece at the vertex is spelled at the stored vertex, the plane is
+/// built through it ([`anchored::Anchored::at`]), and the corner is read
+/// in parts and signed. With the stored vertex lifted `10ε` off the
+/// floor's plane, check 3 ([`crate::validate::vertex_on_plane`]) refuses
+/// it on the floor, so its piece is not read in parts and is not signed:
+/// its value is several ε off the plane through the lifted point. Red if
+/// the vertex-alone plane claims no anchor, or the anchor's read is taken
+/// without check 3's verdict.
+#[test]
+fn the_vertex_plane_reads_a_corner_at_the_stored_vertex_by_check_threes_verdict() {
+    let read = |lift: f64| {
+        let d = heading(60.0);
+        let phi = 0.5_f64;
+        let w = [-d[1] * phi.cos(), d[0] * phi.cos(), phi.sin()];
+        let n = [d[1] * phi.sin(), -d[0] * phi.sin(), phi.cos()];
+        let mut f = floor(0.0, 0.0);
+        if lift != 0.0 {
+            let at = f.1.vertices.get_mut(&vertex(1)).expect("vertex 1");
+            *at = *at + Vec3::new(iv0(0.0), iv0(0.0), iv0(lift));
+            let mut kept = crate::Tier3Facts::<Interval>::default();
+            for (&v, &p) in &f.1.vertices {
+                crate::validate::vertex_on_plane(&mut kept, (face(1), v), p, &f.0, band());
+            }
+            let read = Facts::of(
+                &crate::rest_facts::FaceFacts::of(&kept, face(1), [], []),
+                &[],
+                &BTreeMap::new(),
+                (
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                ),
+            );
+            f.1.facts
+                .as_mut()
+                .expect("the floor's facts")
+                .vertices_on_plane = read.vertices_on_plane;
+        }
+        let g = sector_at_vertex_1(n, d, w, (8, 9));
+        let local = both_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        let (x, y) = (
+            cell_keyed(1, &f, &local, about, about),
+            cell_keyed(2, &g, &local, about, about),
+        );
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        let (Ok(px), Ok(py)) = (
+            present_plane(&x, &[], &[vertex(1)], band()),
+            present_plane(&y, &[], &[vertex(1)], band()),
+        ) else {
+            panic!("lift {lift:e}: both presented");
+        };
+        let mut at_the_vertex = Vec::new();
+        for p in px.pieces() {
+            let Zero::Point(s, t, _) = p.zero else {
+                continue;
+            };
+            let from = p.origin.expect("a two-line corner piece names its origin");
+            assert_eq!(
+                from.at,
+                anchored::Anchor::At(vertex(1)),
+                "lift {lift:e}: spelled at the stored vertex"
+            );
+            assert_eq!(
+                from.on_plane,
+                lift == 0.0,
+                "lift {lift:e}: check 3's verdict"
+            );
+            for q in py.pieces() {
+                for (psi, on) in planes_through(&x, &y, &near, p, q) {
+                    at_the_vertex.push((
+                        corner_on_its_anchor(&psi, p, (s, t), band()),
+                        sign_on(&psi, Some(&on), p, Some(q), band()).is_some(),
+                    ));
+                }
+            }
+        }
+        assert!(
+            !at_the_vertex.is_empty(),
+            "lift {lift:e}: a piece at the vertex under a plane"
+        );
+        at_the_vertex
+    };
+    assert!(
+        read(0.0).iter().all(|&(parts, signed)| parts && signed),
+        "the stored vertex on the floor: read in parts and signed"
+    );
+    assert!(
+        read(10.0 * eps())
+            .iter()
+            .all(|&(parts, signed)| !parts && !signed),
+        "the stored vertex lifted 10ε: check 3 refuses it, so it is neither read in parts nor signed"
     );
 }

@@ -30,10 +30,10 @@ fn budget() -> SymBudget {
 /// in lowest terms (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`)
 /// the pad freezes nothing the ladder takes at the drive's default, so
 /// the rows that need a retry read it where its forms still outgrow the
-/// budget: 64 terms. Below `3e4·ε` the read door certifies the pad whole
-/// at its root box, its root leaf retrying 11 decisions; at `3e4·ε` the
-/// three-leaf drive splits into two leaves and retries 24 (measured, the
-/// test profile).
+/// budget: 64 terms. Up to `3e6·ε` the read door certifies the pad whole
+/// at its root box, retrying 5 decisions; at `1e7·ε` the three-leaf
+/// drive splits into two leaves and retries 15 (measured, the test
+/// profile, with the tangent touch reading the fillet seams' identity).
 const RETRY_TERMS: usize = 64;
 
 fn retry_budget() -> SymBudget {
@@ -287,11 +287,11 @@ fn driven(
 #[test]
 fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without() {
     let tol = Tol::witness();
-    // The pad past the box it certifies whole, so the drive splits (below
-    // 3e4·ε the read door certifies it whole); its leaves are the
+    // The pad past the box it certifies whole, so the drive splits (up to
+    // 3e6·ε the read door certifies it whole); its leaves are the
     // costliest here, so three of them.
     for (label, doc, max_leaves) in [
-        ("retrying", retrying(3.0e4, tol), (3, RETRY_TERMS)),
+        ("retrying", retrying(1.0e7, tol), (3, RETRY_TERMS)),
         ("registering", registering(tol), (8, DEFAULT_SYM_MAX_TERMS)),
     ] {
         let reference = driven(&doc, max_leaves, false, editor_core::MemoDial::Table, tol);
@@ -334,7 +334,7 @@ fn carried(ev: &Evaluation<Sym<Interval>>) -> (SymCounts, usize) {
         sum.absorb(record.counts());
         registrations += record.registrations();
     }
-    for part in &ev.parts_sym {
+    for (_, part) in &ev.parts_sym {
         sum.absorb(part.counts());
     }
     (sum, registrations)
@@ -488,13 +488,16 @@ fn a_parts_run_is_the_parts_and_its_identities_reach_its_instance() {
     let (doc, instance) = instancing(&part, "session-state-assembly", tol);
     let (ev, session) = one_leaf(&doc, Some(Arc::new(OneDoc(part))), None, &table(), tol);
     assert_eq!(ev.parts_sym.len(), 1, "one part run");
-    assert!(ev.parts_sym[0].counts().decisions() > 0, "the part decided");
+    assert!(
+        ev.parts_sym[0].1.counts().decisions() > 0,
+        "the part decided"
+    );
     let Some(NodeResult::Ok(placed)) = ev.result(instance) else {
         panic!("the instance builds");
     };
     assert_eq!(
         placed.sym.registrations(),
-        ev.parts_sym[0].registrations(),
+        ev.parts_sym[0].1.registrations(),
         "the instance node's record holds the part's identities"
     );
     assert_eq!(session, carried(&ev).0, "the receipt is nodes and parts");
@@ -523,7 +526,7 @@ fn a_parts_run_is_the_same_in_two_instancing_documents() {
             &table(),
             tol,
         );
-        let counts = ev.parts_sym[0].counts();
+        let counts = ev.parts_sym[0].1.counts();
         assert!(
             counts.decisions() > 0,
             "the part's run decided, in a scope of its own"
@@ -856,5 +859,142 @@ fn a_family_with_a_member_taken_from_an_earlier_leaf_carries_that_members_record
         record(&served),
         record(&fresh),
         "the family's record is the same served or built"
+    );
+}
+
+/// **A drive counts a part's run once, however many leaves run it.**
+/// A slab whose depth is toleranced, with the cylinder instanced beside
+/// it, over the two halves of its depth: each leaf runs the part, and
+/// a part takes no arguments, so both run it alike. What the drive's
+/// total gains from the second leaf is then exactly what the slab
+/// alone gains from it: the extrude's result under its new key, and no
+/// second count of the part.
+///
+/// Mutant: a part's run counted per leaf (`Total` summing
+/// `Rests::parts` as it sums a refusal before its keys) adds the
+/// part's decisions again for the second leaf.
+#[test]
+fn a_drive_counts_a_parts_run_once_over_its_leaves() {
+    let tol = Tol::witness();
+    let part = cylinder("session-state-part", tol);
+    let pin = editor_core::content_pin(&part, tol).expect("the pin computes");
+    let doc_ref = editor_core::DocRef { id: part.id(), pin };
+    let host = crate::m10_3_driver_interval::slab(1.0, 0.25);
+    let (instancing, _) =
+        crate::fixture::insert(host.clone(), crate::fixture::mated_instance(doc_ref));
+    let instancing = crate::fixture::assemble_world_copies(instancing);
+    let halves: Vec<ParamBox> = boxes(&host).into_iter().skip(1).collect();
+    assert_eq!(halves.len(), 2, "premise: the slab varies its depth alone");
+    let resolver: Arc<dyn editor_core::PartResolver> = Arc::new(OneDoc(part));
+
+    // Each leaf runs the one part, and its receipt holds that run.
+    let table = table();
+    let runs: Vec<SymCounts> = halves
+        .iter()
+        .map(|box_| {
+            let opts = EvalOptions {
+                param_box: Some(Arc::new(box_.clone())),
+                resolver: Some(Arc::clone(&resolver)),
+                ..EvalOptions::default()
+            };
+            let (ev, session) = with_session_memo_retry(
+                budget(),
+                SymRules::shipped(),
+                SymRetry::kept_atom(),
+                &table,
+                || evaluate(&instancing, None, &CancelToken::new(), &opts, tol),
+            );
+            let [(ran, run)] = &ev.parts_sym[..] else {
+                panic!(
+                    "premise: the leaf runs the one part: {:?}",
+                    ev.parts_sym.len()
+                );
+            };
+            assert_eq!(*ran, doc_ref, "premise: the run is the cylinder's");
+            assert_eq!(
+                SymCounts {
+                    frozen: 0,
+                    ..session
+                },
+                carried(&ev).0,
+                "premise: the leaf's receipt holds its nodes' records and the part's run"
+            );
+            run.counts()
+        })
+        .collect();
+    assert!(runs[0].decisions() > 0, "premise: the part decides");
+    assert_eq!(runs[0], runs[1], "premise: both leaves run the part alike");
+
+    // A drive of two leaves gains from the second what its own results
+    // add.
+    let gained = |doc: &ProfileDoc| {
+        let (total, receipts) =
+            editor_core::test_support::drive_total_over(doc, &halves, Arc::clone(&resolver), tol);
+        total.decisions() - receipts[0].decisions()
+    };
+    assert_eq!(
+        gained(&instancing),
+        gained(&host),
+        "the second leaf adds the slab's own results, and the part's run never again"
+    );
+}
+
+/// **A part two documents instance is run once under each, and the
+/// drive's total counts it once, by its reference** (a reviewer's row).
+/// The cylinder under two middles, both instanced by one top: the
+/// descent shares a part's row within a document and not across two,
+/// so the one leaf runs the cylinder twice, under one reference, and
+/// its receipt holds both runs. The total of a drive of that one leaf
+/// is its receipt less the second run: a duplicate is not a second
+/// result.
+///
+/// Mutant: a part's run counted per run (`Total` summing
+/// `Rests::parts` instead of keying them) totals the whole receipt.
+#[test]
+fn a_part_run_under_two_documents_of_one_leaf_is_counted_once_by_its_reference() {
+    let tol = Tol::witness();
+    let mut store = crate::fixture::resolver::PartStore::new();
+    let leaf_ref = store.insert(cylinder("session-state-shared-leaf", tol), tol);
+    let mut middle = |label: &str| {
+        let doc = ProfileDoc::empty(editor_core::DocumentId::derive(label), tol);
+        let (doc, _) = crate::fixture::insert(doc, crate::fixture::mated_instance(leaf_ref));
+        store.insert(crate::fixture::assemble_world_copies(doc), tol)
+    };
+    let first = middle("session-state-middle-a");
+    let second = middle("session-state-middle-b");
+    let top = ProfileDoc::empty(
+        editor_core::DocumentId::derive("session-state-two-middles"),
+        tol,
+    );
+    let (top, _) = crate::fixture::insert(top, crate::fixture::mated_instance(first));
+    let (top, _) = crate::fixture::insert(top, crate::fixture::mated_instance(second));
+    let top = crate::fixture::assemble_world_copies(top);
+    let resolver: Arc<dyn editor_core::PartResolver> = Arc::new(store);
+
+    let (ev, session) = one_leaf(&top, Some(Arc::clone(&resolver)), None, &table(), tol);
+    let runs_of_the_leaf: Vec<_> = ev
+        .parts_sym
+        .iter()
+        .filter(|(doc_ref, _)| *doc_ref == leaf_ref)
+        .map(|(_, run)| run.counts())
+        .collect();
+    assert_eq!(
+        runs_of_the_leaf.len(),
+        2,
+        "premise: the leaf runs the shared part once under each middle"
+    );
+    assert!(
+        runs_of_the_leaf[0].decisions() > 0,
+        "premise: the shared part decides"
+    );
+    assert_eq!(session, carried(&ev).0, "the receipt holds both runs");
+
+    let root = ParamBox::of(&analyzed_box(&top, &AnalysisPolicy::default()));
+    let (total, receipts) =
+        editor_core::test_support::drive_total_over(&top, &[root], Arc::clone(&resolver), tol);
+    assert_eq!(
+        total.decisions(),
+        receipts[0].decisions() - runs_of_the_leaf[1].decisions(),
+        "the total holds the shared part's run once: the leaf's receipt less the second run"
     );
 }

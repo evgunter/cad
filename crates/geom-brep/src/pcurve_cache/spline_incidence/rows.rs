@@ -364,8 +364,8 @@ fn knotted_patch<T: geom_core::SpanLocate>(lift: impl Fn(f64) -> T) -> NurbsSurf
         }
     }
     NurbsSurface::new(
-        geom_core::spline::Knots::from(ku).lift(&lift),
-        geom_core::spline::Knots::from(kv).lift(&lift),
+        geom_core::spline::Knots::from(ku).fixture_at(&lift),
+        geom_core::spline::Knots::from(kv).fixture_at(&lift),
         control,
         weights,
     )

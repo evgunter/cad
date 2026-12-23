@@ -54,7 +54,7 @@ fn masquerading_curve<T: SpanLocate>() -> NurbsCurve3<T> {
         })
         .collect();
     NurbsCurve3::new(
-        Knots::from(knots5()).lift(geom_core::Real::from_f64),
+        Knots::from(knots5()).fixture_at(geom_core::Real::from_f64),
         control,
         vec![Real::one(); 5],
     )
@@ -64,8 +64,8 @@ fn masquerading_curve<T: SpanLocate>() -> NurbsCurve3<T> {
 /// A bilinear net over the four points given, unit weights.
 fn bilinear<T: SpanLocate>(control: Vec<Point3<T>>) -> NurbsSurface<T> {
     NurbsSurface::new(
-        Knots::from(knots2()).lift(geom_core::Real::from_f64),
-        Knots::from(knots2()).lift(geom_core::Real::from_f64),
+        Knots::from(knots2()).fixture_at(geom_core::Real::from_f64),
+        Knots::from(knots2()).fixture_at(geom_core::Real::from_f64),
         control,
         vec![Real::one(); 4],
     )

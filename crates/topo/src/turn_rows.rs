@@ -163,7 +163,7 @@ fn the_chart_region_excess_forms_agree_with_the_old_excess() {
 /// is certainly no whole turn.
 #[test]
 fn the_wrap_band_agrees_with_the_old_excess_through_its_forward_door() {
-    use crate::chart_region::wrap_band;
+    use crate::chart_region::full_wrap;
     use geom_core::Point2;
     use geom_core::scope::Bracket;
     fn old<T: Decide>(span: T, radius: T, band: Band) -> Result<bool, Option<f64>> {
@@ -193,7 +193,7 @@ fn the_wrap_band_agrees_with_the_old_excess_through_its_forward_door() {
         let u1 = u0 + span;
         let corners = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)].map(|(u, v)| Point2::new(u, v));
         let bracket = Bracket::open();
-        let new = wrap_band(&corners, radius, band)
+        let new = full_wrap(corners, radius, band)
             .map(|band| band.is_some())
             .map_err(chart_margin);
         let recorded = bracket.finish();

@@ -2523,12 +2523,13 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     }
 
     /// [`Cone::reads_tied`], the sides of the sectors `departed` given
-    /// by their bounds' departures ([`Cone::reads_given`]).
+    /// by their bounds' departures ([`Cone::reads_given`]), and the
+    /// sectors `unreferenced` no parity arc's reference sector.
     pub(crate) fn reads_tied_departed(
         &self,
         q: R,
         given: &[(usize, Sign)],
-        departed: &[usize],
+        (departed, unreferenced): (&[usize], &[usize]),
         band: Band,
     ) -> Result<Material, Unread<T>> {
         let rd = self.reading(band);
@@ -2537,7 +2538,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             Some(false),
             "a gathered cone closes by construction"
         );
-        self.reads_given_departed(q, given, departed, rd)
+        self.reads_given_departed(q, given, (departed, unreferenced), rd)
     }
 
     /// **[`Cone::reads_over`], `q`'s side of some sectors' faces given**:
@@ -2578,16 +2579,19 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         given: &[(usize, Sign)],
         rd: Reading<T>,
     ) -> Result<Material, Unread<T>> {
-        self.reads_given_departed(q, given, &[], rd)
+        self.reads_given_departed(q, given, (&[], &[]), rd)
     }
 
     /// [`Cone::reads_given`], the sides of the sectors `departed` given
-    /// by their bounds' departures.
+    /// by their bounds' departures. A sector of `unreferenced` is crossed
+    /// by every parity arc as any is, its face being the cone's, but is no
+    /// arc's reference sector: the caller holds that nothing given decides
+    /// `q`'s side of it.
     pub(crate) fn reads_given_departed(
         &self,
         q: R,
         given: &[(usize, Sign)],
-        departed: &[usize],
+        (departed, unreferenced): (&[usize], &[usize]),
         rd: Reading<T>,
     ) -> Result<Material, Unread<T>> {
         let p = self.p;
@@ -2610,7 +2614,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 // decide its sign, or a departure gave it.
                 let taken = departed.contains(&k) || !decided_off;
                 let (side, own) = match (given.iter().find(|&&(j, _)| j == k), read, taken) {
-                    (None, read, _) => (read, true),
+                    (None, read, _) => (read, !unreferenced.contains(&k)),
                     (Some(&(_, side)), Ok(sign), _) if sign == side => (Ok(side), true),
                     (Some(&(_, side)), read, true) => {
                         let place = s.place(p, q, rd).ok();
@@ -6951,8 +6955,13 @@ mod tests {
         // crossing read on the given side, behind the floor in, on it on
         // the floor.
         let departed = |given: Sign| {
-            cone.reads_given_departed(point_ray(O, p(-1.0, 0.3, 0.5)), &[(0, given)], &[0], plain)
-                .ok()
+            cone.reads_given_departed(
+                point_ray(O, p(-1.0, 0.3, 0.5)),
+                &[(0, given)],
+                (&[0], &[]),
+                plain,
+            )
+            .ok()
         };
         assert_eq!(
             departed(Sign::Negative),
