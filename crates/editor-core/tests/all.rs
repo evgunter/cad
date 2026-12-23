@@ -103,6 +103,8 @@ mod a_path_node;
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
+#[path = "review_two_leaves_probe.rs"]
+mod review_two_leaves_probe;
 #[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
 mod a_tilted_cut_is_read_through_the_door_interval;
 #[path = "a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs"]
