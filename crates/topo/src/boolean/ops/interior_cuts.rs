@@ -561,35 +561,37 @@ pub(super) fn meridian_chord<T: Decide>(
     Ok(Ok(crossings))
 }
 
-/// Each piece of a loop's tube ([`CutSection::Loop`]) by its eight
-/// corners: bounds the march computed, entered as such.
-pub(super) fn tube_corners<T: Real>(tube: &[([f64; 3], [f64; 3])]) -> Vec<[Point3<T>; 8]> {
-    tube.iter()
-        .map(|&(lo, hi)| {
-            core::array::from_fn(|corner| {
-                // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — tube_corners:
-                //   a loop tube's corners, the march's f64 bounds lifted into T
-                let pick =
-                    |i: usize| T::from_computed(if (corner >> i) & 1 == 0 { lo[i] } else { hi[i] });
-                Point3::new(pick(0), pick(1), pick(2))
-            })
-        })
-        .collect()
+/// Each piece of a loop's tube ([`CutSection::Loop`]) along `along` from
+/// `from`, read in the lane that marched it
+/// ([`geom_brep::SsiLaneOf::extents_along`]); `None` at a scalar with no
+/// march, which marched no loop.
+pub(super) fn tube_along<T: AtRestPolicy>(
+    tube: &[geom_brep::TubeBox],
+    (from, along): (Point3<T>, Vec3<T>),
+) -> Option<Vec<(f64, f64)>> {
+    let lane = T::ssi_lane()?;
+    Some(geom_brep::SsiLaneOf::extents_along(
+        lane,
+        (from, along),
+        tube,
+    ))
 }
 
-/// **The side every point of `points` takes**, read by `read`: `Zero`
-/// where two decide different sides, or where `points` is empty. Every
-/// point is needed, so the first reading that refuses is the answer's.
-fn common_side<T: Real, E>(
-    points: &[Point3<T>],
-    mut read: impl FnMut(Point3<T>) -> Result<Sign, E>,
+/// **The side every extent of `extents` takes**, each end decided by
+/// `read`: `Zero` where two decide different sides, or where `extents` is
+/// empty. Every end is needed, so the first reading that refuses is the
+/// answer's.
+fn common_side<E>(
+    extents: &[(f64, f64)],
+    mut read: impl FnMut(f64) -> Result<Sign, E>,
 ) -> Result<Sign, E> {
-    let Some((&first, rest)) = points.split_first() else {
+    let mut ends = extents.iter().flat_map(|&(lo, hi)| [lo, hi]);
+    let Some(first) = ends.next() else {
         return Ok(Sign::Zero);
     };
     let first = read(first)?;
-    for &q in rest {
-        if read(q)? != first {
+    for end in ends {
+        if read(end)? != first {
             return Ok(Sign::Zero);
         }
     }
@@ -606,37 +608,35 @@ pub(super) enum LoopTubeRefusal {
 }
 
 /// **Whether a loop's tube places a cut-in** along the half-meridian of
-/// the sphere about `centre` on `h`'s side of the meridian plane normal to
-/// `k`: every piece (`pieces`, each by its corners) in that half-plane
-/// holds the loop there, off the poles, and a piece wholly on each side
-/// of the plane puts a point of the loop on that side, so the loop
-/// crosses the half-meridian.
+/// a sphere on `h`'s side of the meridian plane normal to `k`: every
+/// piece in that half-plane holds the loop there, off the poles, and a
+/// piece wholly on each side of the plane puts a point of the loop on
+/// that side, so the loop crosses the half-meridian. The pieces are read
+/// by their extents from the sphere's centre
+/// ([`geom_brep::SsiLaneOf::extents_along`]), `along_h` and `along_k`.
 ///
 /// # Errors
 ///
-/// A corner of a piece in the half-plane read in band; the crossing
+/// An end of a piece in the half-plane read in band; the crossing
 /// search's kept reading where no piece answers ([`some_piece_wholly`]).
 pub(super) fn read_loop_tube<T: Decide>(
-    pieces: &[[Point3<T>; 8]],
-    centre: Point3<T>,
-    (h, k): (Vec3<T>, Vec3<T>),
+    along_h: &[(f64, f64)],
+    along_k: &[(f64, f64)],
     band: Band,
 ) -> Result<Result<(), LoopTubeRefusal>, Indeterminate> {
-    let along = |by: Vec3<T>, name: InteriorCutRead| {
-        move |q: Point3<T>| {
-            decide(name, Margin::of(by.dot(q - centre)), band).map_err(Escalation::erased)
-        }
+    let bound = |name: InteriorCutRead| {
+        move |end: f64| decide(name, Margin::<T>::bound(end), band).map_err(Escalation::erased)
     };
-    let half = along(h, InteriorCutRead::LoopHalf);
-    for q in pieces {
-        if common_side(q, half)? != Sign::Positive {
+    let half = bound(InteriorCutRead::LoopHalf);
+    for &piece in along_h {
+        if common_side(&[piece], half)? != Sign::Positive {
             return Ok(Err(LoopTubeRefusal::OffHalf));
         }
     }
-    let side = along(k, InteriorCutRead::LoopSide);
+    let side = bound(InteriorCutRead::LoopSide);
     Ok(
-        if some_piece_wholly(pieces, Sign::Positive, side)?
-            && some_piece_wholly(pieces, Sign::Negative, side)?
+        if some_piece_wholly(along_k, Sign::Positive, side)?
+            && some_piece_wholly(along_k, Sign::Negative, side)?
         {
             Ok(())
         } else {
@@ -645,44 +645,45 @@ pub(super) fn read_loop_tube<T: Decide>(
     )
 }
 
-/// **A height on the half-meridian against a loop's tube**, by every
-/// corner of it (`corners`) along `axis` from `centre`: `Negative` below
-/// the whole tube, `Positive` above it, `Zero` within its heights.
+/// **A height on the half-meridian against a loop's tube**, by the
+/// extents of its pieces along the axis (`heights`,
+/// [`geom_brep::SsiLaneOf::extents_along`]), from the point `height` is
+/// read from: `Negative` below the whole tube, `Positive` above it,
+/// `Zero` within its heights.
 ///
 /// # Errors
 ///
-/// A corner read in band.
+/// An end read in band.
 pub(super) fn height_against_tube<T: Decide>(
-    corners: &[Point3<T>],
-    (centre, axis): (Point3<T>, Vec3<T>),
+    heights: &[(f64, f64)],
     height: T,
     band: Band,
 ) -> Result<Sign, Indeterminate> {
-    common_side(corners, |q| {
+    common_side(heights, |end| {
         decide(
             InteriorCutRead::LoopHeight,
-            Margin::of(height - axis.dot(q - centre)),
+            Margin::of(height).less(end),
             band,
         )
     })
     .map_err(Escalation::erased)
 }
 
-/// **Whether some piece of a tube lies wholly on `side`**, each corner
-/// read by `read`: a search over the pieces through the ladder
-/// ([`geom_core::ladder::climb`]), a piece whose corner `read` does not
+/// **Whether some piece of a tube lies wholly on `side`**, each end of
+/// its extent read by `read`: a search over the pieces through the ladder
+/// ([`geom_core::ladder::climb`]), a piece with an end `read` does not
 /// decide kept, and refused only where no piece answers.
 ///
 /// # Errors
 ///
 /// The kept reading, where no piece answers and one was undecided.
-fn some_piece_wholly<T: Real>(
-    pieces: &[[Point3<T>; 8]],
+fn some_piece_wholly(
+    pieces: &[(f64, f64)],
     side: Sign,
-    read: impl Fn(Point3<T>) -> Result<Sign, Indeterminate>,
+    read: impl Fn(f64) -> Result<Sign, Indeterminate>,
 ) -> Result<bool, Indeterminate> {
     use geom_core::ladder::{Answering, Rung, climb};
-    let piece = |corners: &[Point3<T>; 8]| match common_side(corners, &read) {
+    let piece = |&extent: &(f64, f64)| match common_side(&[extent], &read) {
         Ok(s) if s == side => Rung::Answers(()),
         Ok(_) => Rung::Passes,
         Err(diag) => Rung::InBand(diag),
@@ -695,11 +696,17 @@ fn some_piece_wholly<T: Real>(
 #[cfg(test)]
 mod loop_tube_rows {
     #![allow(clippy::unwrap_used)]
-    use super::{LoopTubeRefusal, height_against_tube, read_loop_tube, tube_corners};
+    use super::{LoopTubeRefusal, height_against_tube, read_loop_tube};
+    use geom_brep::SsiLaneOf as _;
     use geom_core::{Band, Point3, Sign, Tol, Vec3};
 
     /// A tube by its pieces' corners.
     type Tube = [([f64; 3], [f64; 3])];
+
+    /// The pieces' extents along `by` from the origin.
+    fn extents(tube: &Tube, by: Vec3<f64>) -> Vec<(f64, f64)> {
+        geom_brep::SsiLane::marched().extents_along((Point3::origin(), by), tube)
+    }
 
     /// The reading of the cut on the half-meridian through `+x` of the
     /// sphere about the origin poled on `z`: the half-plane `x > 0`, the
@@ -707,15 +714,42 @@ mod loop_tube_rows {
     fn read(tube: &Tube) -> Result<(), LoopTubeRefusal> {
         let band = Band::linear(Tol::witness()).unwrap();
         let (h, k) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
-        read_loop_tube(&tube_corners(tube), Point3::origin(), (h, k), band).unwrap()
+        read_loop_tube::<f64>(&extents(tube, h), &extents(tube, k), band).unwrap()
     }
 
     /// `height` along `z` against `tube`.
     fn place(tube: &Tube, height: f64) -> Sign {
         let band = Band::linear(Tol::witness()).unwrap();
-        let corners: Vec<Point3<f64>> = tube_corners(tube).into_iter().flatten().collect();
-        let along = (Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
-        height_against_tube(&corners, along, height, band).unwrap()
+        height_against_tube(&extents(tube, Vec3::new(0.0, 0.0, 1.0)), height, band).unwrap()
+    }
+
+    /// **An extent's two ends are its box's least and greatest corners**
+    /// to rounding, in random frames.
+    #[test]
+    fn an_extent_is_its_boxs_eight_corners() {
+        let mut g = test_utils::fuzz::start("an_extent_is_its_boxs_eight_corners");
+        for _ in 0..test_utils::fuzz::scaled(4000) {
+            let p = |g: &mut test_utils::fuzz::Rng, r: f64| {
+                [g.range(-r, r), g.range(-r, r), g.range(-r, r)]
+            };
+            let (c, d, lo) = (p(&mut g, 5.0), p(&mut g, 1.0), p(&mut g, 5.0));
+            let w = g.log_uniform(1e-12, 1.0);
+            let hi = lo.map(|x| x + w * g.unit());
+            let along = Vec3::new(d[0], d[1], d[2]);
+            let centre = Point3::new(c[0], c[1], c[2]);
+            let got = geom_brep::SsiLane::marched().extents_along((centre, along), &[(lo, hi)])[0];
+            let corners: [f64; 8] = core::array::from_fn(|corner| {
+                let pick = |i: usize| if (corner >> i) & 1 == 0 { lo[i] } else { hi[i] };
+                along.dot(Point3::new(pick(0), pick(1), pick(2)) - centre)
+            });
+            let least = corners.into_iter().fold(f64::INFINITY, f64::min);
+            let most = corners.into_iter().fold(f64::NEG_INFINITY, f64::max);
+            let slack = 1e-13;
+            assert!(
+                (got.0 - least).abs() <= slack && (got.1 - most).abs() <= slack,
+                "{got:?} against [{least:e}, {most:e}]"
+            );
+        }
     }
 
     /// **Each of the loop's three readings refuses the tube it should**:
