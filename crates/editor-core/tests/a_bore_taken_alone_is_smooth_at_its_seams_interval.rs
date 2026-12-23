@@ -21,7 +21,7 @@
 use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
-use editor_core::{CancelToken, EvalOptions, Evaluation, NodeResult, ProfileDoc, evaluate};
+use editor_core::{CancelToken, EvalOptions, Evaluation, NodeStanding, ProfileDoc, evaluate};
 use geom_core::{Interval, Sym, SymRules, Tol};
 
 /// The pad at its certifying width (`m10_9_pins_interval`'s
@@ -39,7 +39,7 @@ fn seam_leaves_taken_alone<T: geom_core::Decide + topo::AtRestPolicy>(
     let mut taken = 0;
     let mut refused = Vec::new();
     for id in &ev.order {
-        let Some(NodeResult::Ok(v)) = ev.result(*id) else {
+        let Ok(v) = ev.usable(*id) else {
             continue;
         };
         let Ok(framed) = v.payload.output_body(0) else {
@@ -70,8 +70,11 @@ fn first_refusal<T: geom_core::Decide + topo::AtRestPolicy>(ev: &Evaluation<T>) 
 where
     Evaluation<T>: Sized,
 {
-    ev.order.iter().find_map(|id| match ev.result(*id) {
-        Some(NodeResult::Failed(e)) => Some(format!("node {}: {} — {:?}", id.0, e.kind, e.kind)),
+    ev.order.iter().find_map(|id| match ev.usable(*id) {
+        Err(NodeStanding::Failed { .. }) => {
+            let e = crate::fixture::own_failure(ev, *id)?;
+            Some(format!("node {}: {} — {:?}", id.0, e.kind, e.kind))
+        }
         _ => None,
     })
 }

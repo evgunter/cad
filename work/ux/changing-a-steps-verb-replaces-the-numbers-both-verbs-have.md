@@ -2,10 +2,11 @@
 id: changing-a-steps-verb-replaces-the-numbers-both-verbs-have
 kind: issue
 title: changing a step's verb replaces the numbers both verbs share: a 5 mm circle becomes a 1.3 mm split circle
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: M
+branch: ux/path-steps
 ---
 
 ## Finding

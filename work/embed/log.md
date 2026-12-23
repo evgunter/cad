@@ -2446,3 +2446,16 @@ still calls the bar less the ring untraced — the carrier moves it.
   - **A rest beside a spline** decides `lily_leaf_a` now, in at most 15 cuts a rest: the gap is read between the piece's hull and the cell's net along a direction, which needs no premise about the surface.
   - **The teapot vessel is refused for another reason**: its spline face's trim has no certified error, so its stops are read at the whole band. That row is P0 now, and a unit of its own, `embed/spline-trim-error`, stacked on PR 9992: dual, letter M. An error read too small places a cell on the wrong side, and the argument is short.
   - **Order under the wiring**: PR 10051, PR 9992, PR 9999, PR 10050, the heads' cost, the rest beside a spline, the spline trim's error. Then the rest ask (single, full, letter M), then 8537 with 8634.
+
+- 2026-12-23, 11:34Z to 12:35Z (EMBED orchestrator):
+  - **A wrong side, live on main**, found by PR 10052's review and not its own: a torus's parallel leg by the crest reads a spline edge off its torus at the wrong place (16 of 512 stations at the default band, with the face moved 0.9ε). P0, `embed/leg-by-the-crest`, stacked on PR 10052. It claims CPAIR's row, which had no wrong answer yet. Tier: dual, letter M, since a wrong side is a silent wrong verdict on a short argument about a near tangency.
+  - **The slab's red is traced.** The cells read a turned straight piece as its axis-aligned box, so the cuts run out on a valid pair. PR 9890 only moved the order of the cuts. The mend reads the piece as the hull of its ends: single, full, letter S.
+  - **Class**: the `ci` profile and the gate both skip `sweep`'s slow set, which is how PR 9890 put two reds on main. A change to a reading that a verdict rests on now runs it once before it lands. It is in the lanes' common rules.
+  - **Landing order**: PR 10052 before PR 9992. On a torus patch with a moved face, PR 9992 alone puts 192 of 1,512 cells on the wrong side, and the two together none. Main has none there, since it reads the whole face at the band. PR 9992 may have to wait for the crest's unit too, which is being measured.
+  - **Reviews in**: PR 10050 and PR 10052, no major finding on either unit. Fix passes are running. PR 10051 waits for its second report.
+  - **The rest ask, measured again** with PR 9992 in: the tour's 84 bodies take 432 s against 195 s. Heads are 212 s of what is added, rests 70 s. Two new units come of it:
+    - `embed/rest-on-the-axis` (P0): a rest along a revolved face's own axis. Single, full, letter M.
+    - `embed/a-stops-start-is-kept` (P0): a stop's first cover is made once and kept, where every run made it again. Single, style, letter S.
+  - **The two tipped cones hold** in the wired tree, and PR 10050's door is what cures them.
+  - **The teapot vessel**: with PR 9992 and a trim error on its spline faces supposed, every rest of it clears, and it is still refused later, for a departure at a torus/torus edge. Main is being asked for its own verdict. If main refuses it too, it does not gate the rest ask.
+  - **PRs 8537 and 8634 are merged with main.** `EngineRefusal::OpensWithinBand` goes with 8537: the proof behind it leans on the lever that PR 8452 retired, and PR 9735's sentence admits a refusal at once only where no split could show either answer.
