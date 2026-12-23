@@ -146,16 +146,17 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
     }
 }
 
-/// How many times the census asked its boxes for candidates in `marks`:
-/// once each pass, whatever its pairs read. The two copies stand apart, so
-/// every pair the boxes hand on is read clear and leaves no verdict
-/// (`geom_core::k_stats::read_candidate`): the queries are what shows that
-/// a census ran.
+/// How many times the gate's census asked its boxes for the faces near an
+/// edge, in `marks`: once an edge, whatever its pairs read. The two copies
+/// stand apart, so every pair the boxes hand on is read clear and leaves no
+/// verdict (`geom_core::k_stats::read_candidate`): the queries are what
+/// shows that a census ran. The flush pass's are another door's, which
+/// its first reader runs.
 fn census_queries(marks: &[geom_core::k_stats::Mark]) -> usize {
     marks
         .iter()
         .filter(|m| {
-            m.item == geom_core::k_stats::MarkItem::End && m.site.name.starts_with("census_")
+            m.item == geom_core::k_stats::MarkItem::End && m.site.name == "census_edge_face"
         })
         .count()
 }
