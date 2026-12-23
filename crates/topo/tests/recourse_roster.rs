@@ -1140,6 +1140,7 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_FIRST,
     ),
     ("contain.rs: face_placement: body", NOT_FIRST),
+    ("contain.rs: face_placement_charted: body", NOT_FIRST),
     ("contain.rs: face_placement_passed: on_plane", FORWARDS),
     ("link/second_order.rs: thorns: j", SAME_NAMED_AHEAD),
     ("solid_contain.rs: ray_crossings: ray", NOT_FIRST),

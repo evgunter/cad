@@ -44,7 +44,7 @@ M = {
     'cone_tilt_without_the_half_angles_difference': [('claim', "\n                    + (t1.get() - t2.get()).abs(),", ",")],
     'torus_tilt_without_its_width': [('claim', "width: crate::TorusDisplacement::of(data(f1, r1), data(f2, r2)).upper,", "width: zero,")],
     # A1: a point that stands off its face's cover is taken as known.
-    'inside_off_cover_taken': [('extent', "                Ok(d) if d.sign == geom_core::Sign::Positive => {", "                Ok(d) if d.sign == geom_core::Sign::Positive && false => {")],
+    'inside_off_cover_taken': [('extent', "                Ok(geom_core::Sign::Positive) => {", "                Ok(geom_core::Sign::Positive) if false => {")],
     # A1: a gap in band refuses (the withdrawn rule).
     # A8: every two-carrier pair read on a face's own reading.
     'census_every_two_unparted': [('verdict', "        if parted(seat_held, reach) {", "        if false {"), ('verdict', "        if parted(seat_held, &inside.region) {", "        if false {")],
