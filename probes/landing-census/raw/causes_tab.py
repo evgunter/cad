@@ -53,7 +53,7 @@ SAY={
 'HORN':'a line and an arc that leave a plane vertex tangent','NOTCH-END':'a plane cell at the end of a notch','NARROW':'a turned thin sector',
 'SEAM-ON-WALL':'a cylinder and a plane at a vertex of a seam on the wall','PINNED':'a loft\'s pinned joint at its collapsed side','BOX-DOC':'a round hole over a document box',
 'TIPS':'editor-core tangency unions; not traced','UNREAD-REFUSAL':'not known: the test does not print its refusal','SINGLE':'not one cause: tests whose exit matches no group'}
-LANE={'JUNCTION':'PR 9827 (EMBED), aimed at it','V-THROUGH':'implementer lane, embedgate/pinned-two-face-pair','PINNED':'embedgate/pinned-two-face-pair','SPINDLE-RIM':'gate lane','TIE-tangent':'line-and-arc lane','LUNES':'EMBEDWALK','BALL-WALL':'runaway lane','TORUS-FITTED':'runaway lane is filing the row'}
+LANE={'V-TANGENT':'carry lane, diagnosis','ARC-RETURN':'embedgate/arc-return lane (files the row)','RUNCUTS':'embedgate/arc-return lane, after ARC-RETURN','TIE-curve':'line-and-arc lane, next','JUNCTION':'PR 9827 (EMBED), aimed at it','V-THROUGH':'implementer lane, embedgate/pinned-two-face-pair','PINNED':'embedgate/pinned-two-face-pair','SPINDLE-RIM':'gate lane','TIE-tangent':'line-and-arc lane','LUNES':'EMBEDWALK','BALL-WALL':'runaway lane','TORUS-FITTED':'runaway lane is filing the row'}
 def st(row):
     if not row: return 'none'
     for ref in ('origin/main','origin/embedgate/merge-main','origin/embedgate/gate'):
@@ -75,12 +75,19 @@ for r in R:
     if 'a_box_along_an_inflection' in r[3]: c='V-TANGENT'
     if r[1]=='HOLE-RIM' and not s: c='JUNCTION'
     C[c].append((r,'exit' if D.get(r[3]) else 'kinds or subject'))
+def xsig(e): # (kinds, arm, exit) without counts
+    return e[1]+' '+e[2]+' '+re.sub(r'x\d+','',e[3])[:110]
+def second(t):
+    v=D.get(t) or []
+    f=lambda e:(tuple(sorted(e[1].split()[:2])),tuple(e[1].split()[2:]),e[2],tuple(sorted(re.findall(r'@(\d+)',e[3]))[-1:]))
+    return next((xsig(e) for e in v[1:] if f(e)!=f(v[0])),'')
 nov=lambda r:r[6].startswith(('runaway','no verdict'))
 if __name__=='__main__':
     o=open('/home/user/cad/probes/landing-census/causes.tsv','w')
-    o.write('cause\ttests\told gate: refused\told gate: no verdict\tmerged gate 85793e605a: rerun so far\trefused\tpass\tno verdict\ttraced to an exit\twhat the kernel cannot read\towning row\tin flight\n')
+    o.write('cause\ttests\told gate: refused\told gate: no verdict\tmerged gate 85793e605a: rerun so far\trefused\tpass\tno verdict\ttraced to an exit\twhat the kernel cannot read\towning row\tin flight\ttests seen refusing a second way\ttheir second refusals\n')
     for c,v in sorted(C.items(),key=lambda z:-len(z[1])):
         a=[S.get(r[3]) for r,_ in v]; n=sum(nov(r) for r,_ in v)
         L=[c,len(v),len(v)-n,n,sum(x is not None for x in a),a.count('FAIL'),a.count('PASS'),a.count('TIMEOUT'),sum(b=='exit' for _,b in v),SAY.get(c,'?'),st(m.ROW[c][1]),LANE.get(c,'none')]
-        o.write('\t'.join(map(str,L))+'\n'); print(*L[:9],'|',L[10][:90],'|',L[11])
+        z=[(r[3].split('::')[-1],second(r[3])) for r,_ in v]; z=[x for x in z if x[1]]; L+=[len(z),'; '.join(f'{a}: {b}' for a,b in z)]
+        o.write('\t'.join(map(str,L))+'\n'); print(*L[:9],'|',L[10][:90],'|',L[11],'| second',L[12])
     o.close(); print(len(C),sum(map(len,C.values())))
