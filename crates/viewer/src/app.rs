@@ -11815,6 +11815,16 @@ mod properties_pane_tests {
             said("showing ") && said(" in place of "),
             "the stand-in drawn for the fillet is captioned: {painted:?}"
         );
+        // The callout's lever opens the radius in the pane, which comes to
+        // the front for it.
+        driven.click("View");
+        let bounds = |painted: &[(String, egui::Rect)]| {
+            let ending = painted.iter().filter(|(run, _)| run.ends_with(" builds"));
+            ending.count()
+        };
+        assert_eq!(bounds(&driven.quiet()), 1, "the premise: the pane is covered");
+        driven.click("radius…");
+        assert_eq!(bounds(&driven.quiet()), 2, "the field is in view");
     }
 
     /// The failures of four

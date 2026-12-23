@@ -54,9 +54,10 @@ it does not move when the selection changes.
   failed, its name and its failure are under the tool as well, because
   no other place says a failure in full.
 - What the menu bar opens or makes is shown: it brings the pane to the
-  front of its tabs, and so does a tool opened from anywhere else, one
-  that was open already included. The **View** tab can be put over it
-  again, and stays there: a pick, an undo and a redo ask for nothing.
+  front of its tabs. So do a tool opened from anywhere else, one that
+  was open already included, and the field that a failure's button
+  opens. The **View** tab can be put over it again, and stays there: a
+  pick, an undo and a redo ask for nothing.
 - Closing a tool leaves the selection alone, and a commit selects what
   it made. An editor that is left while it holds an unfinished draft
   lets the draft go, and says so.
