@@ -57824,6 +57824,99 @@ mod presentation_rows {
             "no side named past the edge's certain span: {got:?}"
         );
     }
+
+    /// **Probe r25, the joint row: a cell on the edge's own line, past the
+    /// vertex's enclosure, names it nowhere.** On the plane, the cell
+    /// `u ∈ (¼, ½ − δ)`, `v ∈ (¼, ½)` touches edge 2's possible end and
+    /// runs a quarter past it; the face goes on across `v = ½` there.
+    #[test]
+    fn p25_a_cell_past_the_joint_names_nothing() {
+        let got = p24_rect(&floor(), ((0.25, 0.5 - 1e-14), (0.25, 0.5)));
+        eprintln!("P25ROW past: {got:?}");
+        assert!(
+            got.as_ref()
+                .is_some_and(|(_, z)| !z.contains("EdgeKey(3v1)")),
+            "edge 2 is named past its end: {got:?}"
+        );
+    }
+
+    /// **Probe r25, two faces that meet past the vertex are never
+    /// certified by the edge they share before it.** Two rectangles of the
+    /// plane abut along the whole of `v = ½` and share only its part past
+    /// `V = (½, ½)`: each has its own edge on `u < ½`, so the two touch at
+    /// every point of it, on no shared cell.
+    #[test]
+    fn p25_faces_meeting_past_the_joint_are_not_certified() {
+        let d = 1e-14;
+        let on = |r: &mut Rim, key: u64, ends: [u64; 2], at: f64| {
+            r.key = edge(key);
+            r.ends = ends.map(vertex);
+            let [a, b] = r.uses[0].image.unwrap();
+            let (lo, hi) = (a.x.lo().min(b.x.lo()), a.x.hi().max(b.x.hi()));
+            r.arc = Some((
+                Curve3::line(
+                    Point3::new(iv0(0.0), iv0(at), iv0(0.0)),
+                    geom_core::UnitVec3::exact_x(),
+                ),
+                (iv0(lo), iv0(hi)),
+            ));
+        };
+        let wide = Point2::new(Interval::from_bounds(0.5 - d, 0.5 + d), iv0(0.5));
+        let mut below = staircase(&[(0.0, 0.0), (1.0, 0.0), (1.0, 0.5), (0.5, 0.5), (0.0, 0.5)]);
+        on(&mut below.edges[2], 3, [3, 4], 0.5);
+        on(&mut below.edges[3], 4, [4, 5], 0.5);
+        below.edges[2].uses[0].image.as_mut().unwrap()[1] = wide;
+        below.edges[3].uses[0].image.as_mut().unwrap()[0] = wide;
+        let mut above = staircase(&[(0.0, 0.5), (0.5, 0.5), (1.0, 0.5), (1.0, 1.0), (0.0, 1.0)]);
+        for (i, r) in above.edges.iter_mut().enumerate() {
+            r.key = edge(20 + i as u64);
+            r.ends = [vertex(20 + i as u64), vertex(20 + (i as u64 + 1) % 5)];
+        }
+        on(&mut above.edges[0], 20, [20, 4], 0.5);
+        on(&mut above.edges[1], 3, [4, 3], 0.5);
+        above.edges[2].ends[0] = vertex(3);
+        above.edges[0].uses[0].image.as_mut().unwrap()[1] = wide;
+        above.edges[1].uses[0].image.as_mut().unwrap()[0] = wide;
+        let (below, above) = (below.with_runs(), above.with_runs());
+        let s = floor();
+        let hi = 0.5 - d;
+        let at = |x: f64, y: f64| Point3::new(iv0(x), iv0(y), iv0(0.0));
+        let (la, lb) = (
+            Local {
+                edges: vec![2, 3],
+                vertices: vec![vertex(4)],
+            },
+            Local {
+                edges: vec![0, 1],
+                vertices: vec![vertex(4)],
+            },
+        );
+        let piece = |n: u64, b, local, v: (f64, f64)| Piece {
+            face: face(n),
+            surface: &s,
+            whole: false,
+            boundary: b,
+            u: (0.25, hi),
+            v,
+            local,
+            ball: Ball::holding(at(0.25, v.0), at(hi, v.1)),
+        };
+        let (x, y) = (
+            piece(1, &below, &la, (0.25, 0.5)),
+            piece(2, &above, &lb, (0.5, 0.75)),
+        );
+        let near = Near {
+            edges: vec![(2, 1)],
+            vertices: vec![vertex(4)],
+        };
+        let none = FacePoses::default();
+        let got = departure(&x, &y, &near, band(), true, (&none, &none));
+        eprintln!("P25ROW meet: {got:?}");
+        assert!(
+            !matches!(got, Outcome::Certified { .. }),
+            "two faces that meet are certified apart: {got:?}"
+        );
+    }
 }
 
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by
