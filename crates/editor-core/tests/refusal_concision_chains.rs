@@ -2515,6 +2515,14 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "SliverSector/InPlaneFaceEndsOffIt",
+            R::SliverSector {
+                vertex,
+                face,
+                reading: topo::SectorReading::InPlaneFaceEndsOffIt { far: vertex },
+            },
+        ),
+        (
             "NonFiniteSectorChord",
             R::NonFiniteSectorChord { vertex, face },
         ),

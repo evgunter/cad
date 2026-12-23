@@ -428,7 +428,8 @@ impl ReducedRows {
 /// **The margin of the decision that put operand edge `edge` in the
 /// plane**, its ends `ends`: a curved edge's crossing reading, the
 /// carrier decided lying in the plane over its span at the within-band
-/// reader's margin (`Pose::Lies`, `lies`); a line's (`line`) two ends'
+/// reader's margin (`Pose::Lies`, `lies`), or the claim of a face beside
+/// it proved in the plane; a line's (`line`) two ends'
 /// ON verdicts (`margins`), the worse of the two: its residual is affine,
 /// so the crossing reading reads it `Lies` where both its carrier's ends
 /// decide on the plane, and the ends' records are checked against that
@@ -812,6 +813,13 @@ pub enum SectorReading {
     /// the band across from them: the entry would go across on a side the
     /// face's claim does not give.
     ClearOnItsNeighboursSide,
+    /// A face lying in the plane, every point of it within the band, and
+    /// the far end of an edge of that face at the vertex, recorded off the
+    /// plane: two acts that give one edge two sides.
+    InPlaneFaceEndsOffIt {
+        /// The edge's far vertex.
+        far: VertexKey,
+    },
 }
 
 /// The two decided readings a [`SectorReading::SmoothEdgeDisagrees`]
@@ -828,6 +836,16 @@ pub struct TangencyReadings {
     pub band: Band,
 }
 
+impl From<crate::bound_side::Unread> for SectorReading {
+    fn from(why: crate::bound_side::Unread) -> Self {
+        use crate::bound_side::Unread;
+        match why {
+            Unread::InBand(diag) => Self::Escalated(diag),
+            Unread::EndsOff(far) => Self::InPlaneFaceEndsOffIt { far },
+        }
+    }
+}
+
 impl SectorReading {
     /// The refused arm the shared table reads this reading as.
     #[must_use]
@@ -838,7 +856,9 @@ impl SectorReading {
             Self::SmoothEdgeDisagrees(TangencyReadings { clear, .. }) => {
                 RefusedArm::SignCertain(*clear)
             }
-            Self::ClearOnItsNeighboursSide => RefusedArm::SignCertain(None),
+            Self::ClearOnItsNeighboursSide | Self::InPlaneFaceEndsOffIt { .. } => {
+                RefusedArm::SignCertain(None)
+            }
         }
     }
 
@@ -884,6 +904,11 @@ impl core::fmt::Display for SectorReading {
                 f,
                 "a face beside an in-plane entry is clear of the plane, and no point known on it \
                  stands past the band across from the edges beside the entry"
+            ),
+            Self::InPlaneFaceEndsOffIt { .. } => write!(
+                f,
+                "a face at the vertex lies in the plane, and an edge of it ends at a vertex read \
+                 off the plane"
             ),
         }
     }
@@ -1214,21 +1239,23 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
 
     classify::carrier_gate(&body, plane, band)?;
     let tips = crate::sector_shape::SlitTips::of(&body);
+    let mut claims = parallel_face::FaceClaims::new(plane, band);
     let (mut sides, mut on_vertices, on_margins, on_plane) =
-        classify::classify_vertices_margined(&body, plane, &tips, band)?;
+        classify::classify_vertices_margined(&body, plane, (&tips, &mut claims), band)?;
     let (edge_pieces, lies) = classify::insert_crossings(
         &mut body,
-        plane,
+        (plane, &mut claims),
         (&mut sides, &mut on_vertices, &on_plane),
         tol,
     )?;
+    claims.reread_regions(&body);
 
     let mut null_edges = Vec::new();
     let mut apex_germs = SecondaryMap::new();
     let mut coincidences = Vec::new();
     let mut one_run = Vec::new();
     for &v in &on_vertices {
-        let hood = neighborhood::classify(&body, plane, &sides, v, &tips, band)?;
+        let hood = neighborhood::classify(&body, plane, &sides, v, (&tips, &mut claims), band)?;
         let members = hood.star.moved(|k| hood.classes[k] == PlaneSide::Above);
         let runs = crate::star::runs(&members);
         // An operand vertex decided ON whose neighbourhood leaves two or
