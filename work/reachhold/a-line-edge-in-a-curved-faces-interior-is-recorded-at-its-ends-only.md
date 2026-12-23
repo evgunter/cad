@@ -2,11 +2,12 @@
 id: a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only
 kind: issue
 title: A line edge lying in a curved face's interior is recorded by its ends' vertex-on-face rests alone; D1's edge-face record is absent
-status: parked
+status: dispatched
 opened: 2026-10-11
-priority: P2
+priority: P0
 cost: M
-blocked_on: [an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane]
+parent: an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane
+branch: reachhold/line-in-a-curved-wall
 refs: [4650]
 ---
 
@@ -65,3 +66,8 @@ the seam's span in the wall, alike in both operand orders; the rows pin
 the count at two.
 
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+Claimed by REACHHOLD on 2026-12-23 at P0, from `work/censusread/` by
+`git mv`: it is built with its lane, whose row says why. The same
+missing record is
+`work/heldrecords/a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact.md`.

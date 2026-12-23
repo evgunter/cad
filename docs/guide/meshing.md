@@ -1,30 +1,17 @@
-# Meshing: the ladder's steps 4 and 5
+# Meshes, the cross-check in Python, and STL
 
-The guide's ladder is *author → validate → measure → tessellate →
-cross-check → export*. Steps 4 and 5 are the pair this page is about,
-and they are a pair on purpose: a mesh you have not cross-checked is
-a picture, and a cross-check without a second, independent measure is
-a tautology.
+This page covers three steps of the guide's journey: tessellate,
+cross-check, and export to STL.
 
-Everything below runs. The Python blocks are executed by
-`crates/pncad-py/tests/test_guide.py` and the door's own suite is
-`crates/pncad-py/tests/test_mesh.py`.
+## The budget is not the tolerance
 
-## δ is a budget, not a tolerance
-
-The chordal parameter δ is **a distance in metres**: the furthest the
-piecewise-linear mesh may sag from the exact analytic surface. It is
-deliberately *not* the kernel's ε.
-
-| | δ (chordal) | ε (kernel tolerance) |
+| | δ, the chordal budget | ε, the tolerance |
 |---|---|---|
-| what it decides | how coarsely a **view** of the model may approximate it | what the **model is** — predicate bands, residual certification |
-| where it is set | per call, at `body.tessellate(δ)` | per document, `DocEdit.set_tolerance` |
-| effect on the body | none. Two budgets see the same solid | it *is* the body's definition |
+| decides | how far a **picture** of the model may stray from it | what the **model** is |
+| is set | at each `body.tessellate(δ)` | once for the run |
+| changes the body | never | it is part of what the body means |
 
-So δ crosses as a `Length`, like every other distance on this
-surface, and nothing is pre-checked: a zero, negative or non-finite
-budget is the kernel's own refusal, raised where you wrote the call.
+δ is a `Length`. One that is zero, negative or not finite refuses.
 
 ```python
 from pncad import Doc, Formula, Node, TessellateError, evaluate, m, mm
@@ -53,53 +40,29 @@ except TessellateError as refusal:
     assert refusal.value == 0.0
 ```
 
-The bound δ carries is **certified-conservative**: every emitted
-triangle is checked against a closed-form, per-surface-kind deviation
-certificate before the mesh is handed back. A triangle that cannot be
-certified is a refusal (`certificate_exceeded`, carrying `bound` and
-`requested`), not a shipped approximation.
+Each triangle is checked against the surface before you get the mesh.
+One that cannot be shown to be within δ refuses as
+`certificate_exceeded`, with its `bound` and what was `requested`.
 
-## What crosses, and what does not
+## What a `Mesh` holds
 
-A `Mesh` is the kernel's own value, and it keeps two contracts across
-the boundary.
+- **`mesh.positions`** is one array of points, which everything else
+  indexes. Neighbouring faces share the *indices* along their boundary.
+  So whether a mesh is watertight is a question about integers, with no
+  tolerance in it.
+- **`mesh.patch(i)`** is one face's triangles, and `mesh.triangles` is
+  all the patches in order. An STL file has them in the same order.
+- **`mesh.boundaries`** has a polyline for each edge of the model, for
+  drawing its edges. One that closes ends on the index it began with.
 
-**One shared position buffer.** `mesh.positions` is the single array
-every triangle indexes into. Adjacent faces share the *indices* along
-their common boundary, which is why a closed body's mesh is
-watertight by construction rather than by a repair pass — and why
-checking that from Python compares integers, with no coordinate
-comparison and no tolerance anywhere in it.
+A patch and a polyline are addressed by number. `NodePick`'s
+`patch_names` and `boundary_names` give the name of each, in the same
+order.
 
-**Per-face patches.** `mesh.patch(i)` answers one face's triangles;
-`mesh.triangles` is those same patches concatenated in the fixed
-export order — the walk both STL writers make, so the array and an
-exported file agree facet for facet.
+## The cross-check
 
-**Per-edge boundary polylines.** `mesh.boundaries` answers one
-polyline per model edge, in the same index alphabet — the surface is
-drawn from the triangles, the model's *edges* from these, which is
-what a wireframe or a hidden-line view is made of. A polyline runs in
-its edge's intrinsic direction; an edge that closes on itself repeats
-its vertex index at both ends, so `line[0] == line[-1]` is the
-closure, decided on indices like everything else here.
-
-What does **not** cross are the arena keys. A patch's face, a boundary
-polyline's edge and their vertex back-references are keys, and keeping
-those unnameable is what the whole curated surface is for. So a patch
-and a polyline are addressed by INDEX here. The door from an index to
-a `StableName` is the honest shape and it exists: `NodePick`'s
-`patch_names` and `boundary_names` answer one name per patch and per
-polyline, in the same order, with the key never leaving the kernel.
-
-## Step 5, written by the caller
-
-Rust cross-checks with `pncad::mesh::validate`'s `check_mesh`,
-`signed_volume` and `triangle_count`. Python does not bind them, and
-that is the deliberate half of this door: those helpers are not on
-the façade's curated lists, and — more to the point — a cross-check
-is only evidence when the second measure comes from somewhere else.
-The mesh's arrays are the somewhere else.
+Python does not bind the kernel's own mesh-measuring helpers. The check
+is worth more when you sum the triangles yourself:
 
 ```python
 import math
@@ -187,33 +150,18 @@ assert errors[0] > 2 * errors[1] > 4 * errors[2]
 assert errors[-1] < 1e-3
 ```
 
-A positive signed volume is a cross-check of the measure, not a proof
-that the mesh bounds a region: a mesh within δ of a body thinner than
-δ can cross itself while the sum stays positive, and the STL writers
-ask that question themselves (below). The patches promise
-counterclockwise-seen-from-outside triangles **in the outward frame**
-— the tessellator reaches
-that without consulting a face's sense bit — so a consumer derives
-orientation from the winding alone and must not re-apply a sense on
-top of it.
+**A positive volume does not prove that the mesh bounds a region.** A
+body thinner than δ can mesh with its faces crossing, and still sum to a
+positive number. The STL writers check for that themselves.
 
-## Step 6 for the mesh: STL
+Triangles run counterclockwise seen from outside. Read orientation from
+that alone, and apply no other sign.
 
-The two writers first read whether each solid's mesh bounds a region,
-on the coordinates the file holds (`crates/mesh/README.md`
-`[mesh.boundary]`), and write only a mesh that does. One that does not
-raises `StlError` with `variant` `unbalanced_edge`, `winding` or
-`triangle_side`, its `chordal` the budget it was meshed at, and where
-it failed (`at`, `patches`): a body thinner than the budget can mesh
-with its faces' triangles crossing, and a finer budget may separate
-them.
+## STL
 
-The two writers answer the bytes rather than take a sink, because
-Python holds no `Write`. Their option structs are keyword arguments,
-and the two validated newtypes behind them cross as the `str` those
-arguments take — so a name or header that cannot be written is
-refused **at the call**, not when someone later fails to open the
-file.
+`to_stl_ascii` and `to_stl_binary` return the text or the bytes, for you
+to write to a file. A name or header that cannot be written refuses at
+the call.
 
 ```python
 from pncad import Doc, Formula, Node, StlError, evaluate, m, mm
@@ -256,31 +204,22 @@ except StlError as refusal:
     assert refusal.variant == "binary_header_sniffs_ascii"
 ```
 
-Writing the file is then Python's own business — `open(path, "wb")`
-and the bytes — which is the same division `Evaluation.step_string`
-already makes.
+**A mesh whose solids do not each bound a region refuses**, as
+`StlError` with `variant` `unbalanced_edge`, `winding` or
+`triangle_side`. It says where: `edge` for `unbalanced_edge`, the point
+`at` for the other two, and the `patches` around it. And `chordal` is
+the budget it was meshed at. A finer budget may cure it.
 
-## Reading a tessellation refusal
+## Reading a `TessellateError`
 
-`TessellateError` carries `variant`, the refusing arm's stable tag,
-and the arm's numbers as attributes — always present, `None` where
-the arm has nothing to put there. The offending face or edge is an
-arena key and does not cross, so what a caller gets is *which* arm
-fired and, where there is one, the number that makes it actionable:
+`variant` says which refusal it was. The numbers are attributes, always
+present, and `None` where the refusal has none:
 
-- `invalid_chordal_tolerance` — `value` is the budget that was
-  refused;
-- `resolution_overflow` — `value` is the chord or grid count that
-  blew the sanity cap, i.e. δ was small enough to be a mistake;
-- `certificate_exceeded` — `bound` is the worst triangle's
-  closed-form deviation and `requested` the budget it was checked
-  against;
-- `unsupported_surface` / `unsupported_nurbs_face` /
-  `unsupported_curve` — a lane that is not written, with `note`
-  carrying the kernel's own prose about which one and why. Partial
-  coverage stated typed beats a dishonest bound.
+| `variant` | What it carries |
+|---|---|
+| `invalid_chordal_tolerance` | `value`, the budget refused |
+| `resolution_overflow` | `value`, the count that passed the cap. δ was probably a mistake |
+| `certificate_exceeded` | `bound`, the worst triangle's deviation, and `requested` |
+| `unsupported_nurbs_face`, `unsupported_curve` | a face or edge that the mesher cannot do yet. `note` says why |
 
-One honest wrinkle: the message on this class is a `Debug` rendering
-rather than the door's own prose, because `mesh::TessellateError`
-implements no `Display`. The tag is the branchable part and is not
-affected; the message will improve when the kernel type grows one.
+There are others, so keep a branch for a `variant` that you do not know.

@@ -8,9 +8,10 @@ the equal-setback chamfer: one battery of checks before any surface is
 made, one surgery that carves the band in place, one birth record per
 entity. Nothing is sampled or approximated.
 
-The six predicates of the battery and the fillet's table of arms are
-CURVED-DESIGN C8, in `crates/geom-brep/README.md`. What is not built is
-registered in `docs/KERNEL-VERBS.md`.
+The six predicates of the battery are CURVED-DESIGN C8, in
+`crates/geom-brep/README.md`, and the fillet's table of arms is
+`src/blend/arms.rs`. What is not built is registered in
+`docs/KERNEL-VERBS.md`.
 
 ## Where in the code
 
@@ -301,7 +302,8 @@ tag can fire**.
 **A3-3 — A run-out in the middle of an edge is not implemented.** A band
 that stops at a station with no vertex could end in a ball's cap or
 taper to nothing. The ball cap is the presumptive first when a consumer
-comes.
+comes. How each end is chosen, and any setback, are left for that
+design.
 
 ## Where a straight band ends, and where it turns
 
