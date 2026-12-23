@@ -53,10 +53,11 @@ the rim and clear of the cusp holds no cusp and is not stuck. So the pair
 is refused at the root, naming the rim, before any split could part the
 rim from the cusp.
 
-## The local fix (prototyped, not built)
+## The local fix (ruled local by the orchestrator, built)
 
 Count a face stuck at the end only where its `Stuck::Vertices` hold one
-of the edge's ends; `Stuck::Edge` and `Stuck::Face` stay as they are.
+of the edge's ends; `Stuck::Edge` and `Stuck::Face` stay as they are
+(`injective::stuck_at_edge`, which `departure`'s end branch asks).
 This decides the same premise more tightly and adds no reading. A
 refusal becomes a split, so no certificate moves. It touches neither
 `sign_on` nor `tie_between`.
@@ -93,8 +94,34 @@ the gate (`revolve`, tier 3 `NegativeVolume`). A disc crossing the sheet
 near its rim has no row; the change only turns a refusal into a split,
 which certifies nothing by itself.
 
-## Open
+Rows (`sweep::all the_football_revolves`):
+- `a_disc_crossing_the_needles_sheet_beside_its_rim_is_never_embedded`:
+  the needle with a disc grafted across its sheet just below the rim, the
+  must-refuse neighbour. It is told it crosses
+  (`Crosses(Coincidence)`, 15 s).
+- `a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses`:
+  the part-way lune pinned refused, never told it crosses (about 340 s,
+  slow set).
+- The three freed rows certify their bodies.
 
-Whether to take the two part-way lunes' 340 s budget refusal, or to make
-a face stuck at a vertex refuse quickly once its cells hold only that
-vertex's neighbourhood (the P3 above), before or with this.
+## The cusp's budget (not taken here)
+
+The two part-way lunes spend the pair budget at the cusp. That fix (the
+P3 `the-depth-floor-names-departure-where-a-face-is-stuck-at-an-unread-corner`)
+was ruled to refuse early only where both faces are stuck at the same
+vertex with no reading of the corner. A probe on `first_order`'s stuck
+exits (`probes/football-rim/`) shows that condition never holds here:
+
+- In 22,791 departure fallbacks, the caps (`1v1`, `2v1`, planes)
+  against the sheet `4v1` at or beside the cusp, the sheet is
+  `Structural` at the cusp.
+- The cap is presented, and `against` finds no unsigned vertex on it, so
+  `stuck_together` does not fire. The pair falls to
+  `Split { Departure }` at every depth.
+
+A fix that saves the budget would refuse a presented face against a face
+`Structural` at a vertex both cells hold. Its liveness claim needs every
+exit that reads a pair with one face unpresented shown never to certify
+deeper: the end arm, `notch_apart`, `seam_parted`, the pencil, and on
+`embedgate/pinned-two-face-pair` also `grown_to_arc`. That is a new
+argument, so it was reported as a fork, not built.

@@ -2866,15 +2866,42 @@ enum EndExit {
 }
 
 /// **An end's exit** ([`departure`]): certified where the arm parted
-/// it; split where it is undecided and neither face is stuck
-/// ([`stuck`]), since a smaller cell may decide it; refused at once
-/// where no depth decides it, or a face is stuck, which no smaller cell
-/// near the edge changes.
+/// it; split where it is undecided and neither face is stuck at the edge
+/// ([`stuck_at_edge`]), since a smaller cell may decide it; refused at
+/// once where no depth decides it, or a face is stuck at the edge, which
+/// no smaller cell near the edge changes.
 fn end_exit(read: EndRead, stuck: bool) -> EndExit {
     match read {
         EndRead::Parted => EndExit::Certify,
         EndRead::Undecided if !stuck => EndExit::Split,
         EndRead::Undecided | EndRead::Never => EndExit::Refuse,
+    }
+}
+
+/// **Whether `piece`'s part is stuck at `edge`** ([`end_exit`]): stuck
+/// ([`stuck`]) along an edge or across the face, or at a vertex of
+/// `edge`'s own. Every cell near the edge's end holds that vertex, so no
+/// smaller cell near the edge changes it. A part stuck only at vertices
+/// off `edge` is not: a cell near the edge and clear of them holds none,
+/// and is read again (a horn's sheet stuck at its cusp, against the disc
+/// it meets tangent along its rim,
+/// `work/embedgate/the-end-arm-refuses-a-rim-at-once-for-a-face-stuck-at-a-vertex-off-the-rim.md`).
+fn stuck_at_edge(
+    piece: &Piece<'_>,
+    p: &Result<Presentation<'_>, Unpresented>,
+    near: &Near,
+    edge: EdgeKey,
+) -> bool {
+    let ends = piece
+        .boundary
+        .edges
+        .iter()
+        .find(|r| r.key == edge)
+        .map(|r| r.ends);
+    match stuck(piece, p, near) {
+        None => false,
+        Some(Stuck::Vertices(vs)) => ends.is_none_or(|ends| vs.iter().any(|v| ends.contains(v))),
+        Some(Stuck::Edge(_) | Stuck::Face) => true,
     }
 }
 
@@ -21757,7 +21784,7 @@ fn first_order(
             arm: CertificateArm::SecondOrder,
         });
         let read = second_order_edge(x, y, &px, &py, (edge, &classes), extent, band);
-        let stuck = stuck(x, &px, near).is_some() || stuck(y, &py, near).is_some();
+        let stuck = stuck_at_edge(x, &px, near, edge) || stuck_at_edge(y, &py, near, edge);
         return match end_exit(read, stuck) {
             EndExit::Certify => Outcome::Certified {
                 corner: read_a_corner(&px, &py),

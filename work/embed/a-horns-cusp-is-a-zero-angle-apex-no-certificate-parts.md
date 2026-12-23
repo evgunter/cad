@@ -87,3 +87,17 @@ refuse at the revolve's finish:
 
 The first three are this row's named asks. The last two are placed
 here by family, a horn's cusp, and were not traced.
+
+## 2026-12-23: three of its asks were the rim's (EMBEDGATE)
+
+`work/embedgate/the-end-arm-refuses-a-rim-at-once-for-a-face-stuck-at-a-vertex-off-the-rim.md`.
+The needle tip, the lower needle and the bullet's band closed by a rim
+were refused at the root on their disc's tangency to the sheet along the
+rim. The sheet was stuck at its cusp, off the rim. With the end arm
+reading that, they certify, and the cusp is read by kind (the sheet
+reaches it from one side).
+
+The horn's lunes revolved part way are still this row's. Their caps
+meet the sheet at the cusp, where the sheet is `Structural`, and each
+pair holding the cusp now splits until the pair budget is spent (about
+340 s) where the rim refused it at once.
