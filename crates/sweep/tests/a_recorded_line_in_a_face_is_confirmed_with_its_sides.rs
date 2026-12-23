@@ -120,26 +120,27 @@ fn prism(section: &[(f64, f64)]) -> Body<f64> {
     piece(bulge_loop(corners(section)))
 }
 
+/// One pose of a touch: its name, the host, the piece, and the `x` its
+/// edge lies at.
+type Row = (&'static str, Body<f64>, Body<f64>, f64);
+
+/// The gate finishes each pose: the piece's material lies clear of the
+/// host's.
+fn rests(rows: impl IntoIterator<Item = Row>) {
+    for (what, host, piece, x) in rows {
+        let found = gate(&posed(&host, &piece, x), 2);
+        assert!(found.is_empty(), "{what}: {found:?}");
+    }
+}
+
 #[test]
-fn material_on_the_far_side_finishes() {
-    for (what, host, piece, x) in [
+fn material_clear_of_a_rod_finishes() {
+    rests([
         (
             "a rod's seam on a rod",
             rod(),
             piece(circle((1.5, 0.0), 0.5, 0.0)),
             1.0,
-        ),
-        (
-            "a rod's seam on a bore",
-            bore(1.0),
-            piece(circle((0.5, 0.0), 0.5, 0.0)),
-            1.0,
-        ),
-        (
-            "a rod's seam on a plate",
-            plate(),
-            piece(circle((0.0, 0.5), 0.5, PI / 2.0)),
-            0.0,
         ),
         (
             "a prism's edge on a rod",
@@ -153,44 +154,62 @@ fn material_on_the_far_side_finishes() {
             prism(&[(1.0, 0.0), (1.5, 0.0), (1.5, 0.5), (1.0, 0.5)]),
             1.0,
         ),
+    ]);
+}
+
+#[test]
+fn material_clear_of_a_bore_finishes() {
+    rests([(
+        "a rod's seam on a bore",
+        bore(1.0),
+        piece(circle((0.5, 0.0), 0.5, 0.0)),
+        1.0,
+    )]);
+}
+
+#[test]
+fn material_clear_of_a_plate_finishes() {
+    rests([
+        (
+            "a rod's seam on a plate",
+            plate(),
+            piece(circle((0.0, 0.5), 0.5, PI / 2.0)),
+            0.0,
+        ),
         (
             "a prism's edge on a plate",
             plate(),
             prism(&[(0.0, 0.0), (0.5, 0.5), (-0.5, 0.5)]),
             0.0,
         ),
-    ] {
-        let found = gate(&posed(&host, &piece, x), 2);
-        assert!(found.is_empty(), "{what}: {found:?}");
+    ]);
+}
+
+/// The gate refuses each pose on its line alone: the piece's material
+/// overlaps the host's beside it.
+fn overlaps(rows: impl IntoIterator<Item = Row>) {
+    for (what, host, piece, x) in rows {
+        let pose = posed(&host, &piece, x);
+        let found = gate(&pose, 2);
+        assert!(
+            matches!(
+                found[..],
+                [ValidationError::TouchInterference { a: Cell::Edge(edge), b: Cell::Face(face), .. }]
+                    if (edge, face) == (pose.edge, pose.face)
+            ),
+            "{what}: {found:?}"
+        );
     }
 }
 
 #[test]
-fn material_overlapping_the_faces_refuses() {
-    for (what, host, piece, x) in [
+fn material_overlapping_a_rod_refuses() {
+    overlaps([
         (
             "a rod inside a rod",
             rod(),
             piece(circle((0.5, 0.0), 0.5, 0.0)),
             1.0,
-        ),
-        (
-            "a rod wider than its bore",
-            bore(1.0),
-            piece(circle((-0.1, 0.0), 1.1, 0.0)),
-            1.0,
-        ),
-        (
-            "a rod in a bore's wall",
-            bore(1.0),
-            piece(circle((1.3, 0.0), 0.3, 0.0)),
-            1.0,
-        ),
-        (
-            "a rod under a plate's face",
-            plate(),
-            piece(circle((0.0, -0.25), 0.25, PI / 2.0)),
-            0.0,
         ),
         (
             "a prism inside a rod",
@@ -204,24 +223,43 @@ fn material_overlapping_the_faces_refuses() {
             prism(&[(1.0, 0.0), (1.5, 0.2), (0.7, 0.4)]),
             1.0,
         ),
+    ]);
+}
+
+#[test]
+fn material_overlapping_a_bore_refuses() {
+    overlaps([
+        (
+            "a rod wider than its bore",
+            bore(1.0),
+            piece(circle((-0.1, 0.0), 1.1, 0.0)),
+            1.0,
+        ),
+        (
+            "a rod in a bore's wall",
+            bore(1.0),
+            piece(circle((1.3, 0.0), 0.3, 0.0)),
+            1.0,
+        ),
+    ]);
+}
+
+#[test]
+fn material_overlapping_a_plate_refuses() {
+    overlaps([
+        (
+            "a rod under a plate's face",
+            plate(),
+            piece(circle((0.0, -0.25), 0.25, PI / 2.0)),
+            0.0,
+        ),
         (
             "a prism dipping under a plate's face",
             plate(),
             prism(&[(0.0, 0.0), (0.5, -0.2), (0.5, 0.5)]),
             0.0,
         ),
-    ] {
-        let pose = posed(&host, &piece, x);
-        let found = gate(&pose, 2);
-        assert!(
-            matches!(
-                found[..],
-                [ValidationError::TouchInterference { a: Cell::Edge(edge), b: Cell::Face(face), .. }]
-                    if (edge, face) == (pose.edge, pose.face)
-            ),
-            "{what}: {found:?}"
-        );
-    }
+    ]);
 }
 
 /// A rod a few bands narrower than its bore hugs it all the way round,

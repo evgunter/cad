@@ -5088,7 +5088,7 @@ fn edge_in_own_face<T: crate::props::AtRestPolicy>(
 /// ruled wall by its tangent, levered at the edge's length, which says
 /// nothing of where the arc bends back across the plane, while the chord
 /// reading takes the arc's side at the face's own lever and bounds what
-/// lies short of it (`crates/topo/README.md` tier 3′, the chord reading).
+/// lies short of it (`src/link/README.md`, the chord reading).
 fn edge_in_face_finding<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
