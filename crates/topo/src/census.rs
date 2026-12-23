@@ -12505,15 +12505,6 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 });
                 if std::env::var("BF_LC").is_ok() {
                     let w = |x: T, y: T| format!("{:?}", decide("zz_gap", Margin::of(x.max(y)), band).map_err(|e| e.margin));
-                    if std::env::var("BF_ED").is_ok() {
-                        for f in [a.face, b.face] {
-                            println!("EDG face {f:?}: reach {:?}", if f == a.face { a.boxed } else { b.boxed });
-                            for (_, e) in crate::boolean::boundary_edges_bf(body, [f]) {
-                                let c = body.get_edge(e).and_then(|d| body.get_curve_geom(d.curve)).and_then(|c| c.certified());
-                                println!("EDG {f:?} {e:?}: {:?} params {:?} verts {:?}", c.map(|c| c.carrier().clone()), c.map(|c| c.params()), edge_line_span(body, e).map(|_| edge_geo(body, e).map(|g| (g.p0, g.p1))));
-                            }
-                        }
-                    }
                     println!("BG {:?}/{:?} kinds {:?} {:?} world={world} x {} y {} z {}", a.face, b.face, body.face_surface(a.face).map(geom::Surface::kind), body.face_surface(b.face).map(geom::Surface::kind), w(blo.x - ahi.x, alo.x - bhi.x), w(blo.y - ahi.y, alo.y - bhi.y), w(blo.z - ahi.z, alo.z - bhi.z));
                 }
                 if !world
