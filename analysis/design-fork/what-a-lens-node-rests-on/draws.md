@@ -17,3 +17,5 @@ Round 2, A: yes to the text; on the implementer note, a crease that closes past 
 Tokens (harness): A 174,488 first report, 229,174 total; B 132,645 first report, 156,117 total.
 Round 3 (Ev, PR 9909, 2026-12-23 06:15Z, on "it adds a second way to bound what is conceded, for this one kind of cell"): "is a little concerning--why only this kind of cell? is it not applicable to / not useful for any others?" Relayed to both with the text as it stands, separately.
 Round 3, A: one bound, not two; the depth is the remainder where one factor is taken twice, the lens needs two different factors. Recommends stating one rule (a form and a rest) with both as worked cases; no code or verdict changes.
+Round 3, B: the same answer reached separately: one reading, the conceded distance is the most by which the rest outweighs the decided term, the depth its value for one direction of leaving. Moves from the round-2 text.
+Round 4: the merged text (round4-text.md), each shown the other's round 3.
