@@ -1,19 +1,20 @@
 //! **A cone face is measured by its boundary's vector area, whatever
 //! the boundary's shape** (`cone_face_closed_form`).
 //!
-//! The flux `apex·A⃗` and the area `|axis·A⃗|/sin α` read nothing but
-//! `A⃗`, so they are exact for any region on one nappe: a notched wall,
-//! an L-shaped wall, a wall with a hole, and a sector whose closure holds
-//! the apex. These rows measure such faces against Gauss–Legendre over
-//! the chart, `∫∫ p·(p_u × p_v)` and `∫∫ |p_u × p_v|`, which never forms
-//! `A⃗`; and they pin what the form does need, each refused by name: one
-//! nappe (`props_cone_nappe`), loops that close (`props_loop_closed`)
-//! and bound their region once (`props_cone_loop_winding`), and a side
-//! (`props_cone_area_side`).
+//! The area is the boundary's chart area, and the flux its vector area at
+//! an anchor on the face with a shape term beside it
+//! (`props::cone_shape`), so both hold for any region on one nappe: a
+//! notched wall, an L-shaped wall, a wall with a hole, and a sector whose
+//! closure holds the apex. These rows measure such faces against
+//! Gauss–Legendre over the chart, `∫∫ p·(p_u × p_v)` and `∫∫ |p_u × p_v|`,
+//! which reads no boundary integral; and they pin what the form does need,
+//! each refused by name: one nappe (`props_cone_nappe`), loops that close
+//! (`props_loop_closed`) and bound their region once
+//! (`props_cone_loop_winding`), and a side (`props_cone_area_side`).
 //!
 //! The cone has an off-origin apex and a half-angle that is not 45°, so
-//! a dropped or mis-signed component of `A⃗` moves the flux. This file
-//! is on CI's `eps ∈ {default, 1e-6, 1e-12}` matrix.
+//! a dropped or mis-signed component of the vector area moves the flux.
+//! This file is on CI's `eps ∈ {default, 1e-6, 1e-12}` matrix.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::shared::point::{p3, v3};
@@ -392,9 +393,9 @@ fn verdicts(loops: &[Vec<LoopEdge<f64>>]) -> Vec<(String, Sign)> {
 }
 
 /// **A face crossing the apex onto the other nappe refuses**, named
-/// `props_cone_nappe`: `n·axis` changes sign at the apex, so
-/// `|axis·A⃗|/sin α` is no area there. The quad `[0, 1] × [−1, 2]` runs
-/// its generators through the apex.
+/// `props_cone_nappe`: the chart's area element changes sign at the
+/// apex, so the boundary's integral is no area there. The quad
+/// `[0, 1] × [−1, 2]` runs its generators through the apex.
 #[test]
 fn a_face_crossing_the_apex_refuses_by_name() {
     let quad = [(0.0, -1.0), (1.0, -1.0), (1.0, 2.0), (0.0, 2.0)];

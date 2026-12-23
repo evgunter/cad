@@ -38,6 +38,14 @@ contained):
   interval flux `1.65e-7` of its area wide, wider than the flux
   itself (`1.05e-11` of the area).
 
+**A cone face has the same limit** (`props/cone_shape.rs`, through
+`Real::cone_foot`): at `Interval` its anchor's standing off the cone is
+the plain enclosure, as wide as the apex's distance rounds. A metre wall
+turned and moved 600 m reads its flux `1.3e-11` of its area wide with its
+apex 1 km off, `5.5e-10` at 100 km and `1.1e-9` at 200 km; at home, where
+the enclosures are narrow, `1.2e-14` at each
+(`scripts/oracles/cone_face_mpmath.py`). The same cure reaches it.
+
 ## Cure
 
 Read `d` from stated points: snap the anchor to the stated point its

@@ -498,3 +498,117 @@ fn ellipse_far<T: Decide>(frame: &Frame<T>, edge: &LoopEdge<T>) -> Far<T> {
         proved,
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use core::f64::consts::PI;
+
+    /// The cone of half angle `alpha` about `z` with its apex at the
+    /// origin, an anchor on it at slant `v` and azimuth 0, and the ellipse
+    /// a plane leaning by `slope` cuts from it there, over `span` of its
+    /// parameter either way from the anchor.
+    fn cut(alpha: f64, v: f64, slope: f64, span: f64) -> (Vec3<f64>, LoopEdge<f64>) {
+        let (s, c) = alpha.sin_cos();
+        let (r, z, tan) = (v * s, v * c, s / c);
+        let flat = 1.0 - (tan * slope).powi(2);
+        let radius = r * (1.0 - tan * slope);
+        let (along, across) = (radius / flat, radius / flat.sqrt());
+        let lean = (1.0 + slope * slope).sqrt();
+        let centre = tan * slope * along;
+        let carrier = Curve3::ellipse(
+            Point3::new(centre, 0.0, z + slope * (centre - r)),
+            Vec3::new(-slope, 0.0, 1.0) / lean,
+            geom_core::Size::fixture(along * lean),
+            geom_core::Size::fixture(across),
+            Vec3::new(1.0, 0.0, slope) / lean,
+        )
+        .unwrap();
+        (
+            Vec3::new(r, 0.0, z),
+            LoopEdge::hand_built(carrier, -span, span, true, 0, 1),
+        )
+    }
+
+    fn face(alpha: f64, anchor: Vec3<f64>) -> ConeFace<'static, f64> {
+        ConeFace {
+            apex: Point3::origin(),
+            axis: Vec3::unit_z(),
+            half_angle: alpha,
+            nappe: 1.0,
+            anchor: FaceAnchor {
+                lever: Point3::origin() + anchor,
+                offset: Vec3::zero(),
+            },
+            edges: Vec::new(),
+            holds_apex: false,
+            va: Vec3::zero(),
+        }
+    }
+
+    fn frame(face: &ConeFace<'_, f64>) -> Frame<f64> {
+        let (sin_a, cos_a) = face.half_angle.sin_cos();
+        let at = face.anchor.lever - face.apex;
+        Frame {
+            k: Vec3::unit_z(),
+            e: Vec3::unit_x(),
+            t: Vec3::unit_y(),
+            sin_a,
+            cos_a,
+            radial: Vec3::new(at.x, 0.0, 0.0),
+            rho: at.x,
+            height: at.z,
+            stand: 0.0,
+            anchor: face.anchor,
+            level: 0.0,
+            radius: at.x,
+        }
+    }
+
+    /// **An ellipse arc's quadrature is its closed form** wherever its
+    /// bound is proved and the apex near enough for the closed form to
+    /// keep its digits: within a few ulps of the arc's own terms, over
+    /// short arcs and whole turns, on steep cones and flat ones. And the
+    /// bound is proved for a plane that leans little against its cone, and
+    /// not for one that takes the arc most of the way to the apex.
+    #[test]
+    fn an_ellipse_arcs_two_readings_agree() {
+        let mut read = [0, 0];
+        for alpha in [0.05, 0.4, 0.785, 0.79, 1.1, 1.4] {
+            for steepness in [0.01, 0.05, 0.12, 0.6, 0.9] {
+                for span in [0.01, 0.4, 1.5, PI] {
+                    let slope = steepness / f64::tan(alpha);
+                    let (at, arc) = cut(alpha, 1.0, slope, span);
+                    let face = face(alpha, at);
+                    let frame = frame(&face);
+                    let far = ellipse_far(&frame, &arc);
+                    let what = format!("α {alpha}, steepness {steepness}, span {span}");
+                    if far.proved <= 0.0 {
+                        read[0] += 1;
+                        assert!(steepness > 0.1, "{what}: the bound is not proved");
+                        continue;
+                    }
+                    read[1] += 1;
+                    let turn = |t: f64| {
+                        let p = arc.carrier.eval(t);
+                        p.y.atan2(p.x)
+                    };
+                    let du = turn(span) - turn(-span);
+                    let near =
+                        ellipse_near(&frame, &face, &arc, if span == PI { 2.0 * PI } else { du });
+                    let size = alpha.sin() * span;
+                    for (name, near, far) in
+                        [("area", near.0, far.area), ("bend", near.1, far.bend)]
+                    {
+                        assert!(
+                            (near - far).abs() <= 32.0 * f64::EPSILON * size,
+                            "{what}: {name} {far:e} against its closed form {near:e}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(read[0] > 10 && read[1] > 40, "both sides read: {read:?}");
+    }
+}

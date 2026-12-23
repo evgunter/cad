@@ -366,14 +366,17 @@ fn interval_read(
 /// Every face with its record's readings, at home and placed.
 fn cases() -> impl Iterator<Item = (String, Face, bool, &'static Reading)> {
     FACES.iter().zip(&READINGS).flat_map(|(face, readings)| {
-        [false, true].into_iter().zip(readings).map(move |(placed, r)| {
-            let how = if placed {
-                "turned and moved"
-            } else {
-                "at home"
-            };
-            (format!("{face:?}, {how}"), *face, placed, r)
-        })
+        [false, true]
+            .into_iter()
+            .zip(readings)
+            .map(move |(placed, r)| {
+                let how = if placed {
+                    "turned and moved"
+                } else {
+                    "at home"
+                };
+                (format!("{face:?}, {how}"), *face, placed, r)
+            })
     })
 }
 

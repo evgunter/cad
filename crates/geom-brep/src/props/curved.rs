@@ -1,7 +1,7 @@
 //! Closed-form flux/area for the curved M2 surfaces, over every loop
 //! of a face, holes included ([`curved_face_loops`]): cylinder and
-//! torus faces by their chart Green forms, cone faces by their
-//! boundary's vector area, and sphere faces bounded by circle arcs by
+//! cone faces by their chart Green forms at the face, torus faces by
+//! theirs, and sphere faces bounded by circle arcs by
 //! Gauss–Bonnet (see [`super`] module docs for the formulation and the
 //! stored-data discipline).
 //!
@@ -1676,8 +1676,8 @@ fn cylinder_face<T: Decide>(
     })
 }
 
-/// **A cylinder face's boundary vector area**, `Σ_loops (1/2)∮(p − l)×dp`
-/// about `l`, its anchor's lever, as [`loop_vector_area`] reads it: the
+/// **A cylinder or cone face's boundary vector area**, `Σ_loops
+/// (1/2)∮(p − l)×dp` about `l`, its anchor's lever, as [`loop_vector_area`] reads it: the
 /// loops closed through their vertices' stored points
 /// (`[geom-brep.face-anchored.closed]`), whose closing segments take a
 /// whole rim's chord, a turn on, back to its vertex, leaving only the
@@ -2634,23 +2634,23 @@ fn empty_boundary() -> PropsError {
 // Cone
 // ---------------------------------------------------------------------
 
-/// **A cone face's flux and area, in closed form** — no quadrature, and
-/// the one home of both for every cone face on one nappe, whatever its
-/// boundary's shape, with or without rings.
+/// **A cone face's flux and area, off its boundary alone** — the one home
+/// of both for every cone face on one nappe that lines, circles and
+/// ellipses bound, whatever its boundary's shape, with or without rings.
 ///
-/// Every point of a cone lies on a generator through the apex, and the
-/// generator lies in the tangent plane, so `(p − apex)·n = 0` on the
-/// whole face. The flux is therefore `∮ p·n dA = apex·∮ n dA = apex·A⃗`,
-/// with `A⃗` the boundary's vector area (Stokes; [`loop_vector_area`]),
-/// summed over every loop. The normal makes the constant angle
-/// `n·axis = ∓sin α` with the axis on each nappe, so the area is
-/// `|axis·A⃗| / sin α`. The traversal's winding orients `A⃗`, so no sense
-/// bit is read.
+/// It is read at the face (`[geom-brep.face-anchored.shape]`): its flux
+/// about the world origin `c` is `(a − c)·A⃗ + S(a)`, `a` the face's
+/// anchor ([`super::face_anchor`]), `A⃗` its boundary's vector area summed
+/// about the anchor's lever ([`loops_vector_area`]), and `S(a) =
+/// ∫(x − a)·n dA` the face's shape term; its area is the chart's. Both of
+/// those are read by Green on the cone's chart ([`cone_shape`]), and the
+/// apex levers no term. The traversal's winding orients every one, so no
+/// sense bit is read.
 ///
-/// Both read `A⃗` and nothing else, so the form is exact for any region
-/// on one nappe — a notched or stepped wall as much as a rectangle, and
-/// a region whose closure holds the apex, where `n` is undefined on a
-/// set of no area. What it needs, each decided by name:
+/// They read the boundary and nothing else, so the form holds for any
+/// region on one nappe — a notched or stepped wall as much as a
+/// rectangle, and a region whose closure holds the apex, where `n` is
+/// undefined on a set of no area. What it needs, each decided by name:
 ///
 /// - **edges on the cone** — generators through the apex, coaxial
 ///   sections, plane sections (the incidence premises,

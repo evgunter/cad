@@ -33,19 +33,19 @@
 //!   to its vertex's stored point by a straight segment — with exact
 //!   per-carrier closed forms ([line and circular-arc][mod@self#boundary-closed-forms]),
 //!   summed about a point near the face: a plane's about the least corner
-//!   of its vertices' box, a cylinder's about its anchor's lever, the
-//!   other curved kinds' about their surface's datum. It is
+//!   of its vertices' box, a cylinder's and a cone's about their anchor's
+//!   lever, a sphere's and a torus's about their centre. It is
 //!   automatically signed by the stored loop orientation (outward CCW,
 //!   D1), so no orientation data is needed for this term.
 //! - `∮_f (p − a)·n dA` is the **shape term**. A plane's is minus the
 //!   anchor's offset from its record times the projected area
-//!   ([`planar_face`]). A cylinder's is read at its anchor: the curvature
-//!   term and the anchor's offset term (`curved::cylinder_shape`). The
-//!   other curved kinds' are read against their surface's datum,
-//!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`, with `c_f` the cone's apex,
-//!   or the sphere's or torus's centre: `s_f·K_f` against the chart
-//!   normal, 0 for cones (generators through the apex), `radius·Area_f`
-//!   for spheres, and an elementary trig form for tori.
+//!   ([`planar_face`]). A cylinder's and a cone's are read at their
+//!   anchor: the curvature term and the anchor's offset term
+//!   (`curved::cylinder_shape`, `cone_shape`). A sphere's and a torus's
+//!   are read against their centre `c_f`,
+//!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`: `s_f·K_f` against the chart
+//!   normal, `radius·Area_f` for spheres and an elementary trig form for
+//!   tori.
 //!   `s_f = ±1` records whether the face's outward normal is the chart
 //!   normal or its negation, recovered from stored boundary data
 //!   (below).
@@ -65,9 +65,9 @@
 //! the *agreement* of the two encodings is a tier-3 obligation (check
 //! 6), not this module's.
 //!
-//! Areas of curved faces: a cylinder's and a torus's from the chart
-//! Jacobian over the region their loops bound (`−∮ v du` on the
-//! cylinder, every loop included); a cone's `|axis·A⃗|/sin α`; a
+//! Areas of curved faces: a cylinder's, a cone's and a torus's from the
+//! chart Jacobian over the region their loops bound (`−∮ v du` on the
+//! cylinder, `−∮ ½v²·sin α du` on the cone, every loop included); a
 //! sphere's Gauss–Bonnet's over its circle arcs, holes included; a
 //! planar face's `‖A⃗_f‖` (rings subtract automatically via their
 //! stored opposite orientation).
