@@ -246,6 +246,8 @@ const CARRIERS: &[NameCarrier] = &[
     // `SurfaceCurve::section_of` and `OnSurface::meet` hand on the row a
     // region door names.
     NameCarrier::Call("section_side_as"),
+    // `curve_pair.rs`'s reading against the band's far edge, on its caller's row.
+    NameCarrier::Call("far_edge"),
     // The composite walk's and the line × patch reader's names.
     NameCarrier::Const("AT_CREASE"),
     NameCarrier::Const("ROOT_ON"),
