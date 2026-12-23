@@ -90,7 +90,13 @@ fn a_plate_minus_a_pattern_picked_whole_is_one_plate_with_two_holes() {
         },
         "the pattern is read plainly, whole"
     );
-    let made = common::session_insert(&mut session, SessionOp::AddBoolean { spec });
+    let made = common::session_insert(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec,
+            relates: Vec::new(),
+        },
+    );
     let v = one_body(&mut session, made, tol);
     assert!(
         (v - (C_VOL - 2.0 * OVERLAP)).abs() < 1e-12,
@@ -128,7 +134,13 @@ fn a_viewport_pick_on_a_copy_at_the_tool_seat_cuts_every_member() {
         },
         "the pattern whole, as a graph pick reads it"
     );
-    let made = common::session_insert(&mut session, SessionOp::AddBoolean { spec });
+    let made = common::session_insert(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec,
+            relates: Vec::new(),
+        },
+    );
     let v = one_body(&mut session, made, tol);
     assert!(
         (v - (C_VOL - 2.0 * OVERLAP)).abs() < 1e-12,
@@ -177,7 +189,13 @@ fn the_member_row_narrows_a_tool_pick_and_a_further_pick_adds_a_tool() {
         line.contains("body removed 1:") && line.contains("body removed 2:"),
         "two tools, each by its place: {line}"
     );
-    let made = common::session_insert(&mut session, SessionOp::AddBoolean { spec });
+    let made = common::session_insert(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec,
+            relates: Vec::new(),
+        },
+    );
     let v = one_body(&mut session, made, tol);
     assert!(
         (v - (C_VOL - 2.0 * OVERLAP)).abs() < 1e-12,

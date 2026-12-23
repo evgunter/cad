@@ -34,8 +34,8 @@ at the carrier's ends. The three limb 2 floor rows are one measurement and go la
 
 ## Review posture
 
-OPEN, for this program's first dispatch, under
-`docs/DUAL-REVIEW-PROTOCOL.md` as SSI's was.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## SSIMARCH's slate, merged in 2026-11-02
 
@@ -76,5 +76,5 @@ schedule) share one question, what density the certificate asks for.
 
 ### Review posture
 
-OPEN, for this program's first dispatch, under
-`docs/DUAL-REVIEW-PROTOCOL.md` as SSI's was.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.

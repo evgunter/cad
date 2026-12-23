@@ -2,10 +2,12 @@
 id: a-callout-never-drawn-is-placed-at-a-guess
 kind: issue
 title: a failure callout that has room can stay in the overflow line, because one never drawn is placed at a guessed size, and no callout is drawn in a viewport narrower than 442 points
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P2
 cost: M
+pr: 9837
+branch: ux/callouts-measured-first
 ---
 
 ## Finding
