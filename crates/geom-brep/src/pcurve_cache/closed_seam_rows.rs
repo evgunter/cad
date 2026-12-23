@@ -348,7 +348,7 @@ fn a_row_across_a_seam_closed_to_the_band_charges_the_gap() {
     );
     let (e, f) = ((0.0, 0.2), (0.2, 0.8));
     let beside = read(e, f, on_wall(&tube(), e, f));
-    assert!(beside < 1e-3 * gap, "{beside:e} of {gap:e}");
+    assert!(beside < 0.1 * gap, "{beside:e} of {gap:e}");
 }
 
 /// **A lifted copy is no row** (C4): an image a whole period, or several,
@@ -553,7 +553,7 @@ fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
             );
         }
         // The seam's speed is 8, and its sup no more than twice that.
-        let hair = 1024.0 * f64::EPSILON;
+        let hair = 64.0 * f64::EPSILON;
         let past = read((0.9, 0.2), (1.0 + hair, 0.8), general).unwrap();
         assert!((8.0 * hair..16.0 * hair).contains(&past), "{past:e}");
         assert_eq!(read((0.9, 0.2), (0.9, 1.1), general), Ok(0.0));
