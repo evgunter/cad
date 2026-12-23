@@ -344,6 +344,20 @@ impl<T: Decide> Dir<T> {
         self.extent
     }
 
+    /// **An edge that holds the cone's point inside it, one way along it**:
+    /// the unit `u` over the edge's own reach from the point to its end that
+    /// way, and that end's vertex `far` where the edge is a line.
+    pub(crate) fn along_edge(
+        u: UnitVec3<T>,
+        reach: geom_brep::LeverBounds<T>,
+        far: Option<Point3<T>>,
+    ) -> Self {
+        Self {
+            far,
+            ..Self::one(u, reach)
+        }
+    }
+
     /// **This ray as a line edge runs along it to its vertex `far`**: an
     /// edge that holds the cone's point inside it ([`Dir::on_face`]) leaves
     /// it both ways, each to its own vertex.
