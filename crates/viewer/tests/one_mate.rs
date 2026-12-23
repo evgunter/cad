@@ -1211,8 +1211,9 @@ fn rv_an_offset_reading_a_variable_still_drives() {
     }
 }
 
-/// **A direction the kept mate contradicts is offered nothing, and the
-/// kept row is the one that holds the other, whichever came first.**
+/// **The kept row is the one that holds the other, whichever came
+/// first**, and so where the other asks for that direction the other way
+/// round: it adds nothing that the kept one does not already fix.
 #[test]
 fn rv_keep_only_is_the_row_that_implies_the_other() {
     use VarKind::{Axis, Direction, Plane};
@@ -1237,8 +1238,8 @@ fn rv_keep_only_is_the_row_that_implies_the_other() {
             Some(Says::Row(1)),
             Some(Says::Row(0)),
             Some(Says::Row(1)),
-            None,
-            None,
+            Some(Says::Row(0)),
+            Some(Says::Row(1)),
         ]
     );
 }
@@ -1859,6 +1860,7 @@ fn a_mate_nothing_before_it_turns_opens_as_its_kind_does() {
     scene.mated(&mut tool, VarKind::Point, false, point);
     assert!(scene.offered(&mut tool));
     assert!(scene.opened(&mut tool, VarKind::Plane, ends), "opposed");
+    let scene = Scene::blocks(EVEN);
     let axes = scene.axes(EVEN).to_vec();
     let mut tool = scene.editor();
     assert!(
@@ -1866,9 +1868,10 @@ fn a_mate_nothing_before_it_turns_opens_as_its_kind_does() {
         "same"
     );
 
+    let mut scene = Scene::blocks(EVEN);
     let mut tool = scene.editor();
     scene.mated(&mut tool, VarKind::Axis, true, scene.axes(EVEN));
-    assert!(scene.offered(&mut tool));
+    assert!(scene.offered(&mut tool), "{:?}", tool.pending());
     let walls = vec![scene.wall(RIGHT), scene.wall(LEFT)];
     assert!(
         scene.opened(&mut tool, VarKind::Plane, walls),
@@ -1973,7 +1976,11 @@ fn a_contradiction_is_said_and_one_press_lands_the_way_out() {
         one.hover(),
         "mate 2 asks the copy to face the other way: strikes out mate 2"
     );
-    taken(&mut scene, &mut tool, &one);
+    // Mate 1 is what the document holds, so nothing is left to land.
+    one.put(scene.session.committed_doc(), &mut tool);
+    assert!(!scene.offered(&mut tool));
+    assert!(tool.pending().is_none(), "{:?}", tool.pending());
+    assert_eq!(tool.rows().len(), 1);
     assert_eq!(scene.holds().0, [VarKind::Axis]);
 }
 

@@ -782,7 +782,7 @@ pub(crate) fn placement_number(
         .map(|(_, by)| by.clone());
     let by = dragged.as_ref().unwrap_or(by);
     let written = crate::placement::value_text(reads.doc, by);
-    let lone = if by.is_zero() {
+    let lone = if crate::placement::constant_zero(reads.doc, by) {
         Some((None, 0.0))
     } else {
         crate::placement::typed_number(reads.doc, by).map(|(unit, value)| (Some(unit), value))

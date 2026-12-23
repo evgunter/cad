@@ -3695,6 +3695,18 @@ pub fn value_text(doc: &Doc<ProfileProgram>, by: &Formula) -> String {
     }
 }
 
+/// **Whether a formula is the constant `0`**: as written, or read from a
+/// variable of its own that is defined as it, which is what a bundle
+/// holds of a freedom nobody has set.
+pub(crate) fn constant_zero(doc: &Doc<ProfileProgram>, by: &Formula) -> bool {
+    by.is_zero()
+        || by
+            .as_var()
+            .filter(|&var| doc.var_name(var).is_none())
+            .and_then(|var| doc.var(var)?.def().defined())
+            .is_some_and(pncad::document::Expr::is_zero)
+}
+
 /// **The number a formula is, where it is one alone**: the unit it was
 /// typed in and its value, canonical. A value read from a variable of
 /// its own (VR2: one reader, no name) is that variable's number; its id

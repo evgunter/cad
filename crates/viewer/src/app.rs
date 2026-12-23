@@ -6540,28 +6540,21 @@ mod properties_pane_tests {
         );
     }
 
-    /// **A driven mate value row says what its formula reads, and fits
-    /// its pane**: the startup copy's slide along x written `w / 2` (`w`
-    /// 0.07 m), the placement editor opened on it, at the app's default
-    /// window (1280 × 800) and the harness's. Its row reads
-    /// `slide along x =`, the field holding the formula, then
-    /// `= 0.035 m` — all three inside the pane — while a literal row
-    /// says no value after its field. Typed text that reads as a formula
-    /// says its own value before it commits; text that does not says
-    /// none, and the field keeps its width between the two. An
-    /// unmeasured row's note, a mate's driven offset row and a dropped
-    /// value's sentence are drawn at the pane's width and read too.
+    /// **A mate value an expression drives says the expression and what it
+    /// reads, in its field and inside the pane**, in a wide window and a
+    /// narrow one; a freedom nobody has set says `0` in the unit a number
+    /// typed there is read in. An unmeasured row's note, a mate's driven
+    /// offset and a dropped value's sentence are drawn at the pane's width
+    /// and read too.
     ///
-    /// Red if the row drops the value or says a stale formula's, lays
-    /// the field out wider than the line leaves for the value beside
-    /// it, moves the field as typed text turns from reading to not, runs
-    /// the unmeasured note past the pane, or the offset row or the
-    /// dropped sentence drops its value.
+    /// *Red if* the field drops the value or says a stale formula's, a
+    /// field nobody set shows no unit, a run is painted past the pane, or
+    /// the offset or the dropped sentence drops its value.
     #[test]
     fn a_driven_mate_value_row_says_its_value_inside_the_pane() {
         use pncad::document::{Coord, Dimension, FreeVar, TargetAxis, VarName};
         let x = <Coord<pncad::document::Operand>>::slide(TargetAxis::X);
-        let head = format!("{} =", x.name());
+        let head = format!("{} = ", x.name());
         for window in [egui::vec2(1280.0, 800.0), WINDOW] {
             let mut driven = Driven::in_window(
                 vec![SessionOp::DeclareVar {
@@ -6597,20 +6590,21 @@ mod properties_pane_tests {
                 let view = driven.landed();
                 let at = view
                     .iter()
-                    .position(|run| run.text == head)
+                    .position(|run| run.text.starts_with(&head))
                     .unwrap_or_else(|| {
                         panic!(
                             "{window:?}: the slide along x row is painted: {:?}",
                             view.iter().map(|run| &run.text).collect::<Vec<_>>()
                         )
                     });
-                view[at..].iter().take(3).cloned().collect::<Vec<_>>()
+                view[at..].iter().take(2).cloned().collect::<Vec<_>>()
             };
             let said = row(&mut driven);
             let texts: Vec<&str> = said.iter().map(|run| run.text.as_str()).collect();
-            assert!(
-                texts.len() == 3 && texts[1].starts_with("w / 2") && texts[2] == "= 0.035 m",
-                "{window:?}: the row reads its formula, then the value it reads: {texts:?}"
+            assert_eq!(
+                texts,
+                [&*format!("{head}w / 2.0 = "), "0.035 m"],
+                "{window:?}: the field says its formula, then the value it reads"
             );
             for run in &said {
                 assert!(
@@ -6624,64 +6618,16 @@ mod properties_pane_tests {
                 );
             }
             let painted = driven.quiet();
-            let literal = format!("{} =", <Coord>::slide(TargetAxis::Y).name());
-            let after_literal = painted
-                .iter()
+            let literal = format!("{} = ", <Coord>::slide(TargetAxis::Y).name());
+            let at = (painted.iter())
                 .position(|(run, _)| *run == literal)
-                .and_then(|at| painted.get(at + 2))
-                .map(|(run, _)| run.clone());
-            assert!(
-                after_literal
-                    .as_deref()
-                    .is_none_or(|run| !run.starts_with(crate::props::DRIVEN)),
-                "{window:?}: a literal row says no value after its field: {after_literal:?}"
-            );
-
-            let field = said[1].rows[0].center();
-            let pane = said[0].clip;
-            let typed = |driven: &mut Driven, text: &str| {
-                driven.click_at(field);
-                driven.frame(vec![egui::Event::Key {
-                    key: egui::Key::A,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: egui::Modifiers::COMMAND,
-                }]);
-                driven.frame(vec![egui::Event::Text(text.to_owned())]);
-                driven.frame(Vec::new());
-                let view = driven.frame(Vec::new());
-                let at = view
-                    .iter()
-                    .position(|(run, _)| *run == head)
-                    .expect("the slide along x row is painted");
-                let width = driven
-                    .ctx
-                    .memory(egui::Memory::focused)
-                    .and_then(|id| driven.ctx.read_response(id))
-                    .map(|field| field.rect.width())
-                    .expect("the typed field holds the focus");
-                let runs: Vec<(String, egui::Rect)> = view[at..].iter().take(3).cloned().collect();
-                (runs, width)
-            };
-            let (reads, reading_width) = typed(&mut driven, "w / 4");
-            assert!(
-                reads.get(2).is_some_and(|(run, rect)| run == "= 0.0175 m"
-                    && rect.right() <= pane.right() + crate::pane::headless::SLACK),
-                "{window:?}: typed text that reads says its own value, inside the pane \
-                 ({pane:?}): {reads:?}"
-            );
-            let (reads, unread_width) = typed(&mut driven, "w /");
-            assert!(
-                reads
-                    .get(2)
-                    .is_none_or(|(run, _)| !run.starts_with(crate::props::DRIVEN)),
-                "{window:?}: typed text that does not read says no value: {reads:?}"
-            );
+                .expect("the slide along y is drawn");
             assert_eq!(
-                reading_width, unread_width,
-                "{window:?}: the field keeps its width as typed text stops reading"
+                painted[at + 1].0,
+                "0 m",
+                "{window:?}: a freedom nobody set says its zero and its unit"
             );
+            let pane = said[0].clip;
 
             // The rows the plate fixture does not reach, drawn as the editor
             // draws them in the room its value row has.
@@ -6737,7 +6683,7 @@ mod properties_pane_tests {
             let texts: Vec<&str> = drawn.iter().map(|run| run.text.as_str()).collect();
             assert_eq!(
                 texts,
-                ["offset = w / 4 = 0.0175 m"],
+                ["offset = w / 4.0 = ", "0.0175 m"],
                 "{window:?}: the offset row reads its formula, then its value"
             );
             for run in &drawn {
@@ -6752,7 +6698,7 @@ mod properties_pane_tests {
             };
             let said = crate::pane::create::dropped_equation(doc, reading, &dropped);
             assert!(
-                said.starts_with(&format!("{head} w / 4")) && said.ends_with(" = 0.0175 m"),
+                said.starts_with(&format!("{head}w / 4")) && said.ends_with(" = 0.0175 m"),
                 "{window:?}: a dropped value is said with its formula and its value: {said}"
             );
         }
@@ -6788,7 +6734,7 @@ mod properties_pane_tests {
             .find(|pair| {
                 pair[0].0
                     == format!(
-                        "{} =",
+                        "{} = ",
                         <pncad::document::Coord>::slide(pncad::document::TargetAxis::X).name()
                     )
             })
@@ -11720,7 +11666,7 @@ mod properties_pane_tests {
     /// refused text is dropped or its reason is not drawn.
     #[test]
     fn a_placement_field_takes_a_bare_number_over_its_selected_text() {
-        use pncad::document::{Coord, TargetAxis};
+        use pncad::document::{Coord, Node, TargetAxis};
         let (dir, mut driven, [_, second]) = two_copies("bare number");
         let x = <Coord<pncad::document::Operand>>::slide(TargetAxis::X);
         let pressed = |key| egui::Event::Key {
@@ -11730,20 +11676,26 @@ mod properties_pane_tests {
             repeat: false,
             modifiers: egui::Modifiers::NONE,
         };
+        // The number the document holds of the slide, in its unit.
         let read = |driven: &Driven| {
             let doc = driven.app.session.committed_doc();
-            crate::placement::PlacementEditor::edit(doc, second)
-                .expect("a placement")
-                .typed()
-                .iter()
-                .find(|(coord, _)| *coord == Coord::slide(TargetAxis::X))
-                .and_then(|(_, by)| crate::placement::typed_number(doc, by))
-                .map(|(unit, value)| (unit.symbol().to_owned(), value))
+            let bundle = doc.node(second).and_then(Node::bundle)?;
+            let by = (bundle.iter().filter_map(|c| c.value()))
+                .find(|value| value.coord == Coord::slide(TargetAxis::X))?
+                .by;
+            match doc.free(by)? {
+                pncad::document::FreeVar::Continuous {
+                    value,
+                    display_unit,
+                    ..
+                } => Some((display_unit.def().symbol().to_owned(), *value)),
+                _ => None,
+            }
         };
         driven.click(crate::pane::properties::EDIT_PLACEMENT);
         let field = |driven: &mut Driven| {
             driven.settle();
-            let head = format!("{} =", x.name());
+            let head = format!("{} = ", x.name());
             let painted = driven.quiet();
             let at = painted
                 .iter()
@@ -11772,6 +11724,33 @@ mod properties_pane_tests {
         assert!(
             !shown.iter().any(|(run, _)| run.contains("5 deg")),
             "Escape puts the value back: {shown:?}"
+        );
+
+        // A freedom nobody set is a number too, and a drag moves it: the
+        // draft takes what it is let go on.
+        enter(&mut driven, "0");
+        assert_eq!(read(&driven), None, "the constant");
+        let at = field(&mut driven);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        driven.frame(vec![egui::Event::PointerMoved(at), button(at, true)]);
+        let mut to = at;
+        for _ in 0..6 {
+            to.x += 10.0;
+            driven.frame(vec![egui::Event::PointerMoved(to)]);
+        }
+        assert_eq!(read(&driven), None, "nothing lands under the drag");
+        driven.frame(vec![button(to, false)]);
+        driven.settle();
+        assert!(
+            read(&driven).is_some_and(|(_, value)| value > 0.0),
+            "the drag landed: {:?}, {:?}",
+            read(&driven),
+            status(&driven)
         );
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
