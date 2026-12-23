@@ -7,7 +7,7 @@ opened: 2026-12-23
 priority: P1
 cost: M
 branch: boxfinish/a-shared-chart-areas-sign-over-a-box
-refs: [delete-the-box-scalar-sweep-leaf-switch, a-closed-foots-zero-reach-enters-its-gap-as-an-unknown]
+refs: [delete-the-box-scalar-sweep-leaf-switch]
 ---
 
 
