@@ -1131,6 +1131,7 @@ pub(super) fn within_band_from(
         let (t0, t1) = piece;
         let tm = geom::mid_param(t0, t1);
         if !(t0 < tm && tm < t1) {
+            if edge_probe::m() == 12 { reached = near_end(span) + (reached - near_end(span)) * 1.01; }
             return Within {
                 reached,
                 stop: Some(RunStop::Floor),
@@ -1476,39 +1477,58 @@ fn farthest_from_edge(
     s: &Stretch<'_>,
     level: f64,
 ) -> Option<f64> {
-    let (a, b) = inside_span(span)?;
-    let ends = s.ends();
-    let inside = |t: f64| (a < t && t < b).then_some(t);
+    let (a, b) = if edge_probe::m() == 2 { (place(span.0).0, place(span.1).1) } else { inside_span(span)? };
+    let mut ends = s.ends();
+    if edge_probe::m() == 5 { ends = [ends[0]; 2]; }
+    if edge_probe::m() == 4 { ends = [s.mid; 2]; }
+    let m = edge_probe::m();
+    let inside = |t: f64| (m == 1 || a < t && t < b).then_some(t);
     // A spline's sampled seed may take the far side of a closed edge's
     // seam, and its search then ends there: it is tried from each end too.
     let seeds = match edge.whole_net() {
         Some(net) => vec![net.project_seed(ends[0]), a, b],
         None => vec![geom::mid_param(a, b)],
     };
-    let s0 = seeds
-        .into_iter()
-        .find_map(|seed| inside(foot_near(edge, &ends[0], seed, (a, b))))?;
+    let s0 = if m == 20 {
+        let gap = |t: f64| hi((ends[0] - edge.eval(Interval::from_f64(t))).norm());
+        let sampled = (0..=64)
+            .map(|k| a + (b - a) * f64::from(k) / 64.0)
+            .min_by(|x, y| gap(*x).total_cmp(&gap(*y)))?;
+        [sampled, a, b]
+            .into_iter()
+            .filter_map(|seed| inside(foot_near(edge, &ends[0], seed, (a, b))))
+            .min_by(|x, y| gap(*x).total_cmp(&gap(*y)))?
+    } else {
+        seeds
+            .into_iter()
+            .find_map(|seed| inside(foot_near(edge, &ends[0], seed, (a, b))))?
+    };
     // from_f64: concrete — a parameter place the reading chose, an exact f64
     let at = Interval::from_f64;
     let d0 = ends[0] - edge.eval(at(s0));
-    if hi(d0.norm()) > level {
+    if m != 13 && hi(d0.norm()) > level {
         return None;
     }
     let s1 = inside(foot_near(edge, &ends[1], s0, (a, b)))?;
     let d1 = ends[1] - edge.eval(at(s1));
-    let far = hi(d0.norm()).max(hi(d1.norm()));
+    let far = if m == 11 { lo(d0.norm()).max(lo(d1.norm())) } else { hi(d0.norm()).max(hi(d1.norm())) };
+    if m == 3 || m == 4 { return Some(far); }
     let Some((carrier, (t0, t1))) = s.over else {
         return Some(far);
     };
     let length = at(t1) - at(t0);
     let slope = (at(s1) - at(s0)) / length;
+    let slope = if m == 9 { Interval::from_f64(0.0) - slope } else { slope };
     // Each curve's rate less its own at the middle, so that what is
     // left is how far it turns over the range and not its rounding.
     let turns = |curve: &geom::Curve3<Interval>, t: (f64, f64)| {
         Some(rate_over(curve, t)? - curve.deriv(middle(t)))
     };
-    let turned = turns(carrier, (t0, t1))? - turns(edge, (s0.min(s1), s0.max(s1)))? * slope;
-    Some(hi(at(far) + turned.norm() * length * at(0.5)))
+    let er = (s0.min(s1), s0.max(s1));
+    let te = match m { 6 => rate_over(edge, er)?, 10 => turns(edge, er)? * at(0.0), _ => turns(edge, er)? };
+    let tc = if m == 7 { rate_over(carrier, (t0, t1))? } else { turns(carrier, (t0, t1))? };
+    let turned = tc - te * slope;
+    Some(hi(at(far) + turned.norm() * length * at(if m == 8 { 0.25 } else { 0.5 })))
 }
 
 /// **Whether a stretch is within `level` of the face's surface stratum**:
@@ -1698,6 +1718,15 @@ enum Met {
 
 /// **The wholeness search's tally**, in a test build: the counts a row
 /// reads ([`witness_stats`]) and the budget a row may set.
+#[cfg(test)]
+mod edge_probe;
+#[cfg(not(test))]
+mod edge_probe {
+    pub(super) fn m() -> u32 {
+        0
+    }
+}
+
 #[cfg(test)]
 use witness_stats::Search as Tally;
 
