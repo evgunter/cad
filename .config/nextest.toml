@@ -980,9 +980,9 @@ failure-output = "immediate-final"
 # The same for a sphere cap on one seamless rim, at the certified scalar
 # and over a spread of heights and tilts, and every operation on a ball
 # and a lemon apart, at four distances (a local run, alone):
-#    @A@ s  topo::all props_sphere_cap_door::a_seamless_cap_lies_in_the_zone_its_cover_reads_at_interval
-#    @B@ s  topo::all props_sphere_cap_door::seamless_caps_at_every_height_and_tilt_lie_in_their_covers
-#    @C@ s  sweep::all a_ball_beside_a_lemon_unites::a_ball_apart_from_a_lemon_reads_apart_in_every_operation
+#    2.3 s  topo::all props_sphere_cap_door::a_seamless_cap_lies_in_the_zone_its_cover_reads_at_interval
+#    0.93 s  topo::all props_sphere_cap_door::seamless_caps_at_every_height_and_tilt_lie_in_their_covers
+#    1.1 s  sweep::all a_ball_beside_a_lemon_unites::a_ball_apart_from_a_lemon_reads_apart_in_every_operation
 # The arc-held cover's three seeded sweeps (6,000, 3,000 and 4,000
 # ellipses and windows each, against points of the stored curve):
 #    3.2 s  geom cover::tests::held_arc_rows::an_arc_held_cover_holds_its_stored_points_at_f64

@@ -4818,6 +4818,40 @@ pub(crate) mod sphere_rect_rows {
         }
     }
 
+    /// **A face's window is its outer loop's, whatever ring it has**: a
+    /// patch with a smaller one cut from its middle covers what the whole
+    /// patch does. The ring is the smaller patch's far face's loop, hung
+    /// on the larger face as `kfmrh` would hang it.
+    ///
+    /// *Breaks if* the ring is folded, or is read as the outer loop.
+    #[test]
+    fn a_ringed_patch_is_covered_as_its_outer_loop_is() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (mut body, patch) = sphere_zone_sheet((0.2, 1.4), (-0.3, 0.4), tol);
+        let (hole, middle) = sphere_zone_sheet((0.6, 0.9), (-0.1, 0.1), tol);
+        let of = |body: &Body<f64>, face| {
+            let (lo, hi) = face_cover(body, face, band)
+                .unwrap()
+                .box_in(&BoxAxes::World);
+            [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
+        };
+        let whole = of(&body, patch);
+        let around = hole
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| k != middle)
+            .expect("the far face");
+        let keys = crate::instance::graft_disjoint_all_keyed(&mut body, &hole).unwrap();
+        let ring = body.faces[keys.face(around).unwrap()].outer;
+        body.faces[patch].rings.push(ring);
+        body.loops[ring].face = patch;
+        assert_eq!(of(&body, patch), whole);
+        // The control: the ring's own patch is narrower.
+        let inner = of(&hole, middle);
+        assert!(whole[0] < inner[0] && inner[3] < whole[3], "{inner:?}");
+    }
+
     /// **The complement of a patch off both poles reads no window**: its
     /// one loop closes in the chart as the patch's does, and the face holds
     /// both poles and the patch's antipode.

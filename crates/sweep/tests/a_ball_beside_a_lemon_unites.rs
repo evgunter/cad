@@ -45,8 +45,8 @@ fn lemon_volume() -> f64 {
 }
 
 /// **Apart, they unite as two lumps**, the volume and the faces theirs:
-/// beside each other, and so far apart that the lemon's carrier, a
-/// tube of radius 1.45, is clear of the ball too.
+/// here so far apart that the lemon's carrier, a tube of radius 1.45, is
+/// clear of the ball too.
 ///
 /// *Breaks if* the scan takes no arm for a spindle, or refuses its kind
 /// before it asks whether the ball reaches it.
@@ -54,24 +54,23 @@ fn lemon_volume() -> f64 {
 fn a_ball_apart_from_a_lemon_unites_with_it() {
     let tol = Tol::witness();
     let ball = turned(1.0, Vec3::zero());
-    for x in [1.41, 3.6] {
-        let lemon = turned(WAIST, Vec3::new(x, 0.0, 0.0));
-        let united = topo::union(&ball, &lemon, tol);
-        assert_eq!(
-            united
-                .as_ref()
-                .unwrap_or_else(|e| panic!("at {x}: {e:?}"))
-                .body()
-                .expect("two lumps")
-                .body
-                .faces()
-                .count(),
-            ball.faces().count() + lemon.faces().count(),
-            "at {x}"
-        );
-        let line = outcome(united, ball_volume(1.0) + lemon_volume(), tol);
-        assert!(line.starts_with("OK SOUND"), "at {x}: {line}");
-    }
+    let x = 3.6;
+    let lemon = turned(WAIST, Vec3::new(x, 0.0, 0.0));
+    let united = topo::union(&ball, &lemon, tol);
+    assert_eq!(
+        united
+            .as_ref()
+            .unwrap_or_else(|e| panic!("at {x}: {e:?}"))
+            .body()
+            .expect("two lumps")
+            .body
+            .faces()
+            .count(),
+        ball.faces().count() + lemon.faces().count(),
+        "at {x}"
+    );
+    let line = outcome(united, ball_volume(1.0) + lemon_volume(), tol);
+    assert!(line.starts_with("OK SOUND"), "at {x}: {line}");
 }
 
 /// **Every operation reads the pair apart**, in both orders and at more
@@ -84,6 +83,11 @@ fn a_ball_apart_from_a_lemon_reads_apart_in_every_operation() {
     for x in [1.41, 2.0, 3.6, 5.0] {
         let lemon = turned(WAIST, Vec3::new(x, 0.0, 0.0));
         for (what, got, want) in [
+            (
+                "ball ∪ lemon",
+                topo::union(&ball, &lemon, tol),
+                ball_v + lemon_v,
+            ),
             (
                 "lemon ∪ ball",
                 topo::union(&lemon, &ball, tol),
