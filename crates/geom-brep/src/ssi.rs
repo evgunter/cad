@@ -1582,7 +1582,6 @@ impl SsiError {
             | E::ApexStandOff(_)
             | E::RoutesToGeneralRung { .. }
             | E::NoRegion { .. }
-            | E::BeyondOperandExtent { .. }
             | E::CoincidentSurfaces
             | E::Carrier(_)
             | E::Spiric(_)
@@ -2234,7 +2233,7 @@ pub struct SsiBranch {
     pub end: BranchEnd,
     /// The three-limb certificate. An `SsiBranch` cannot be built
     /// without one.
-    pub certificate: SsiCertificate<f64>,
+    pub certificate: SsiCertificate,
     /// The witness, `carrier(mid)` — unchanged from M2
     /// (`WitnessMidpoint`; S2 stays discharged).
     pub witness: Point3<f64>,
@@ -3138,7 +3137,7 @@ impl OneArcRefusal {
     /// The ending this refusal carries at `door`, read at `at`: the
     /// door's one recourse ([`TUBE_ONE_ARC`], [`REST_ONE_ARC`]), on its
     /// sign-certain arm for a certified count, missing link or short
-    /// end, and escalating for a walk that resolved nothing; at the STEP
+    /// end, and escalating for a reading that resolved nothing; at the STEP
     /// import door, with the file's ε_in words on a band-decided arm
     /// ([`SizedDecision::recourse`]).
     #[must_use]
@@ -3160,7 +3159,9 @@ impl OneArcRefusal {
             OneArcDoor::AtRest => REST_ONE_ARC,
         };
         let arm = match self {
-            Self::Undecided(cause) => RefusedArm::Undecided(cause),
+            Self::Undecided(cause) | Self::EndUndecided { cause, .. } => {
+                RefusedArm::Undecided(cause)
+            }
             Self::Count { .. }
             | Self::Unlinked
             | Self::Short
@@ -4750,7 +4751,7 @@ pub fn certify_rung3<T: geom_core::Decide + geom_core::Bounds + geom_core::Certi
     b: &SsiOperand<'_, T>,
     extent: T,
     band: Band,
-) -> Result<SsiCertificate<T>, SsiError> {
+) -> Result<SsiCertificate, SsiError> {
     certify::certify_branch(
         &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
         carrier.knot_values().domain(),

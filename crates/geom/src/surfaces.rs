@@ -67,6 +67,7 @@ pub mod sheet;
 
 use std::sync::Arc;
 
+use geom_core::decision::{Escalation, Names};
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
 use geom_core::{Band, Point3, Real, Vec3};
@@ -555,7 +556,7 @@ impl SurfaceKind {
 /// `s` swept by a tube of radius `r`, decided `Positive` on a band by
 /// [`SpineRegular::regular_as`], its one mint, and then the ring half
 /// `s − r` decided `Positive` on that band under the ring convention's
-/// row ([`crate::rows::RING_ROW`]), as [`RingTorus`]'s own mint decides
+/// row ([`crate::rows::RingConvention::Ring`]), as [`RingTorus`]'s own mint decides
 /// it. P3's margin `(s − r)·r/s` and `s − r` share a zero but not a
 /// value: at `f64` the margin can clear the band where the rounded
 /// difference does not, so the token carries the ring's own decision.
@@ -648,8 +649,8 @@ impl<T: geom_core::Decide> SpineRegular<T> {
     /// sign, or where it is undecided; [`SpineMiss::Ring`] where it reads
     /// `Positive` and the ring half does not; [`SpineMiss::Spine`] where
     /// both read `Positive` on a spine the mint refuses.
-    pub fn regular_as(
-        site: &'static str,
+    pub fn regular_as<N: Names>(
+        site: N,
         spine: T,
         tube: geom_core::Size<T>,
         band: Band,
@@ -657,11 +658,16 @@ impl<T: geom_core::Decide> SpineRegular<T> {
         let margin = Self::margin(spine, tube.get());
         match geom_core::k_stats::decide(site, geom_core::Margin::of(margin), band) {
             Ok(geom_core::Sign::Positive) => {}
-            verdict => return Err(SpineMiss::Folds { margin, verdict }),
+            verdict => {
+                return Err(SpineMiss::Folds {
+                    margin,
+                    verdict: verdict.map_err(N::erase),
+                });
+            }
         }
         let ring = spine - tube.get();
         match geom_core::k_stats::decide_reported(
-            crate::rows::RING_ROW,
+            crate::rows::RingConvention::Ring,
             geom_core::Margin::of(ring),
             band,
         ) {
@@ -672,7 +678,7 @@ impl<T: geom_core::Decide> SpineRegular<T> {
             verdict => {
                 return Err(SpineMiss::Ring {
                     margin: ring,
-                    verdict: verdict.map(|d| d.sign),
+                    verdict: verdict.map(|d| d.sign).map_err(Escalation::erased),
                 });
             }
         }
@@ -757,7 +763,7 @@ fn revolved_jet<T: Real>(
 /// choice standing in for one (`work/lathe/copysign-stands-in-for-a-nappe-and-a-max-fold-and-hulls.md`):
 /// a ring torus carries `R > r > 0` ([`RingTorus`]), and
 /// [`SpindleSheet`] holds a sheet's `R` decided clear of zero
-/// (`spindle_not_sphere`, `R = 0` is the sphere). So no datum at rest
+/// (`SpindleEnd::Sphere`, `R = 0` is the sphere). So no datum at rest
 /// gives it a zero, and at `Interval` an enclosure of `R` that holds
 /// no zero gives the point `±1`, never the hull.
 pub fn meridian_side<T: Real>(major_radius: T) -> T {
@@ -1424,6 +1430,14 @@ mod tests {
         }
     }
 
+    geom_core::decisions! {
+        /// The spine token's test decides under a family of its own, as
+        /// the blend that mints it does.
+        enum SpineRow {
+            Regular,
+        }
+    }
+
     /// **The token mints exactly on `Positive`, and its ring is its own
     /// radii**: a spine wider than its tube by past the band mints and
     /// hands its `(s, r)` to the ring; one the tube swallows, or one
@@ -1432,15 +1446,15 @@ mod tests {
     fn the_spine_token_mints_on_positive_only() {
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let size = |x: f64| geom_core::Size::new(x).unwrap();
-        let token = SpineRegular::regular_as("fillet3_spine_regularity", 2.0, size(0.5), band)
-            .expect("s > r mints");
+        let token =
+            SpineRegular::regular_as(SpineRow::Regular, 2.0, size(0.5), band).expect("s > r mints");
         let ring = RingTorus::of_regular_spine(token);
         assert_eq!((ring.major_radius(), ring.minor_radius()), (2.0, 0.5));
         for (s, want) in [
             (0.5, geom_core::Sign::Zero),
             (0.25, geom_core::Sign::Negative),
         ] {
-            match SpineRegular::regular_as("fillet3_spine_regularity", s, size(0.5), band) {
+            match SpineRegular::regular_as(SpineRow::Regular, s, size(0.5), band) {
                 Err(SpineMiss::Folds { margin, verdict }) => {
                     assert_eq!(verdict, Ok(want), "s = {s}");
                     assert_eq!(margin, 0.5 - 0.25 / s, "s = {s}: the margin it decided");
@@ -1450,12 +1464,7 @@ mod tests {
         }
         assert!(
             matches!(
-                SpineRegular::regular_as(
-                    "fillet3_spine_regularity",
-                    f64::INFINITY,
-                    size(0.5),
-                    band
-                ),
+                SpineRegular::regular_as(SpineRow::Regular, f64::INFINITY, size(0.5), band),
                 Err(SpineMiss::Spine(geom_core::SizeRefusal::Unbounded { .. }))
             ),
             "an infinite spine reads the tube's margin and is no size"
@@ -2421,7 +2430,7 @@ mod tests {
             Err(SpineMiss::Ring {
                 verdict: Err(cause),
                 ..
-            }) => cause.predicate == Some(crate::rows::RING_ROW),
+            }) => cause.predicate == Some(crate::rows::RingConvention::Ring.key()),
             _ => false,
         };
         let got = SpineRegular::regular_as("p3", s, geom_core::Size::fixture(r), band);
@@ -2451,7 +2460,7 @@ mod tests {
 
     /// **A spindle a hair past the ring refuses without a false
     /// tolerance offer.** `R − r ≈ −5e-10` decides zero on the negative
-    /// side of `ring_torus_convention`, which passes only a positive
+    /// side of `RingConvention::Ring`, which passes only a positive
     /// margin: every smaller tolerance decides it negative, so the
     /// refusal says so rather than offering one. A ring a hair inside
     /// the convention, the same distance on the positive side, keeps

@@ -289,10 +289,10 @@ fn read_back(kind: &ReplayErrorKind<f64>) -> Option<bool> {
         PathError::Escalated { source, .. }
             if source.predicate.is_some_and(|p| {
                 [
-                    "path_arc_start_on_carrier",
-                    "path_arc_landing",
-                    "path_arc_through_point",
-                    "path_arc_branch",
+                    profile::Gate::PathArcStartOnCarrier.key(),
+                    profile::Gate::PathArcLanding.key(),
+                    profile::Gate::PathArcThroughPoint.key(),
+                    profile::Gate::PathArcBranch.key(),
                 ]
                 .iter()
                 .any(|read| p.starts_with(read))

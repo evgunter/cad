@@ -9,9 +9,9 @@
 //! height off a plane is its support along the normal
 //! ([`Cover::range_along`](crate::cover::Cover::range_along)). What is
 //! left lives here, in the cover's home (`[one-way.readings]`): the
-//! cone's two lines, and an arc read jointly in `(ρ, h)` off a cone or a
-//! ring torus. Each bounds the distance to the WHOLE carrier from below,
-//! so a distance to any face on it from below.
+//! cone's two lines, and an arc's signed distances read jointly in
+//! `(ρ, h)`. Each encloses a distance to the WHOLE carrier, whose low end
+//! is a distance to any face on it from below.
 
 use geom_core::{CertifiedEnclosure, Interval, Point3, Real as _, Vec3};
 
@@ -85,45 +85,30 @@ pub fn cone_lines(
     ])
 }
 
-/// **An arc's distance off a cone or a ring torus, from below**, read
-/// jointly in `(ρ, h)` along the circle: zero for any other carrier or
-/// piece ([`circle_off_round`]).
+/// **An arc's signed distances to a carrier, enclosed over its span**,
+/// read along the circle: a plane's, a sphere's, a cylinder's or a ring
+/// torus's one, a cone's two in [`cone_lines`]' order. `None` for any other
+/// carrier or curve.
+///
+/// With `o` and `a` the surface's frame origin and axis, the arc's height
+/// `h = a·(c − o)` and its squared offset `|c − o|²` are each
+/// `A + B cos θ + C sin θ` exactly in the circle's angle, read over the span
+/// with the coefficients dotted first; `ρ² = |c − o|² − h²`, and each
+/// distance is the carrier's own in `(ρ, h)`. A circle about the surface's
+/// own axis so reads its distances to rounding however long the arc is, in
+/// any pose, where its box, as thick as it is long, reads neither end. The
+/// coefficients are read off the circle at `θ = 0`: its centre is the point
+/// there plus its second derivative, `r·u` the second derivative negated,
+/// `r·v` the first derivative.
 #[must_use]
-pub fn arc_off_cone_or_torus(
+pub fn arc_forms(
     surface: &Surface<Interval>,
     carrier: &crate::Curve3<Interval>,
-    span: (f64, f64),
-) -> f64 {
-    match carrier {
-        crate::Curve3::Circle(circle) => circle_off_round(surface, circle, span),
-        _ => 0.0,
-    }
-}
-
-/// **An arc of a circle's distance off a cone or a ring torus, from
-/// below, read along the circle**: with `o` and `a` the
-/// surface's frame origin and axis, the arc's height `h = a·(c − o)` and
-/// its squared offset `|c − o|²` are each `A + B cos θ + C sin θ` exactly
-/// in the circle's angle, read over the span with the coefficients dotted
-/// first; `ρ² = |c − o|² − h²`, and the distance is the carrier's own in
-/// `(ρ, h)` (the lesser of `|ρ cos α ∓ h sin α|`, or
-/// `|√((ρ − R)² + h²) − r|`): main's arc range about a torus's core reads
-/// it through the axis line and the support apart, which a posed arc
-/// over the tube does not clear. A circle about the
-/// surface's own axis reads its distance however long the arc is, in any
-/// pose, where a box of it reads none. The coefficients are read off the
-/// circle at `θ = 0`: its centre is the point there plus its second
-/// derivative, `r·u` the second derivative negated, `r·v` the first
-/// derivative. Zero for any other carrier.
-fn circle_off_round(
-    surface: &Surface<Interval>,
-    circle: &crate::Circle<Interval>,
     (t0, t1): (f64, f64),
-) -> f64 {
+) -> Option<Vec<Interval>> {
     use crate::Conic as _;
-    let frame = match surface {
-        Surface::Cone { frame, .. } | Surface::Torus { frame, .. } => frame,
-        _ => return 0.0,
+    let (crate::Curve3::Circle(circle), Some(frame)) = (carrier, surface.frame()) else {
+        return None;
     };
     let zero = Interval::from_f64(0.0);
     let (p0, d1, d2) = (
@@ -139,19 +124,22 @@ fn circle_off_round(
     let theta = Interval::from_bounds(t0, t1);
     let (cos, sin) = (theta.cos(), theta.sin());
     let h = a.dot(mo) + a.dot(ru) * cos + a.dot(rv) * sin;
-    let r2 = ru.dot(ru);
-    let w2 = mo.dot(mo) + r2 + Interval::from_f64(2.0) * (mo.dot(ru) * cos + mo.dot(rv) * sin);
-    let rho = (w2 - h.powi(2)).max(zero).sqrt();
-    let d = match surface {
+    let square = || {
+        mo.dot(mo) + ru.dot(ru) + Interval::from_f64(2.0) * (mo.dot(ru) * cos + mo.dot(rv) * sin)
+    };
+    let rho = || (square() - h.powi(2)).max(zero).sqrt();
+    match surface {
+        Surface::Plane { .. } => Some(vec![h]),
+        Surface::Sphere { radius, .. } => Some(vec![square().max(zero).sqrt() - radius.get()]),
+        Surface::Cylinder { radius, .. } => Some(vec![rho() - radius.get()]),
         Surface::Cone { half_angle, .. } => {
             let (s, c) = half_angle.sin_cos();
-            let (p, q) = (rho * c - h * s, rho * c + h * s);
-            return least_magnitude(p).min(least_magnitude(q));
+            let rho = rho();
+            Some(vec![rho * c - h * s, rho * c + h * s])
         }
-        Surface::Torus { ring, .. } => {
-            ((rho - ring.major_radius()).powi(2) + h.powi(2)).sqrt() - ring.minor_radius()
-        }
-        _ => return 0.0,
-    };
-    least_magnitude(d)
+        Surface::Torus { ring, .. } => Some(vec![
+            ((rho() - ring.major_radius()).powi(2) + h.powi(2)).sqrt() - ring.minor_radius(),
+        ]),
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+    }
 }

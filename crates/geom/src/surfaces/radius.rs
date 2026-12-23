@@ -16,12 +16,13 @@
 //! let _ = geom::Radius(size);
 //! ```
 
+use geom_core::decision::Escalation;
 use geom_core::lift::{Lift, TryLift};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, Real, Sign, Size, SizeRefusal, SizeRole,
 };
 
-use crate::rows::{RadiusMint, RadiusSite};
+use crate::rows::RadiusMint;
 
 /// **A radius decided positive on a band** (the module docs). The field
 /// is private; [`Radius::of`] mints it.
@@ -53,7 +54,7 @@ pub enum NotARadius {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RadiusNotPositive {
     /// The row it was decided under.
-    pub site: &'static str,
+    pub site: RadiusMint,
     /// Its verdict.
     pub verdict: Result<Decided, Indeterminate>,
 }
@@ -71,7 +72,8 @@ impl RadiusNotPositive {
                 decided,
                 band,
                 geom_core::SizedPass::Positive,
-            ),
+            )
+            .erased(),
         }
     }
 }
@@ -167,7 +169,7 @@ impl<T: Decide> Radius<T> {
     /// [`NotARadius::NotPositive`] with the verdict where it is anything
     /// but `Positive`; [`NotARadius::Unbounded`] where a radius decided
     /// positive is no finite length.
-    pub fn of(radius: T, role: SizeRole, site: RadiusSite, band: Band) -> Result<Self, NotARadius> {
+    pub fn of(radius: T, role: SizeRole, site: RadiusMint, band: Band) -> Result<Self, NotARadius> {
         Self::decided_positive(radius, site, band).map_err(NotARadius::NotPositive)?;
         Size::of(radius, role)
             .map(Self)
@@ -175,15 +177,17 @@ impl<T: Decide> Radius<T> {
     }
 
     /// The mint's decision: `radius > 0` on `band`, logged once under
-    /// `site`'s row.
-    fn decided_positive(radius: T, site: RadiusSite, band: Band) -> Result<(), RadiusNotPositive> {
-        let site = site.row();
+    /// `site`.
+    fn decided_positive(radius: T, site: RadiusMint, band: Band) -> Result<(), RadiusNotPositive> {
         match geom_core::k_stats::decide_reported(site, Margin::of(radius), band) {
             Ok(Decided {
                 sign: Sign::Positive,
                 ..
             }) => Ok(()),
-            verdict => Err(RadiusNotPositive { site, verdict }),
+            verdict => Err(RadiusNotPositive {
+                site,
+                verdict: verdict.map_err(Escalation::erased),
+            }),
         }
     }
 
@@ -194,7 +198,7 @@ impl<T: Decide> Radius<T> {
     ///
     /// [`RadiusNotPositive`] with the verdict where it is anything but
     /// `Positive`.
-    pub fn of_size(size: Size<T>, site: RadiusSite, band: Band) -> Result<Self, RadiusNotPositive> {
+    pub fn of_size(size: Size<T>, site: RadiusMint, band: Band) -> Result<Self, RadiusNotPositive> {
         Self::decided_positive(size.get(), site, band).map(|()| Self(size))
     }
 
@@ -205,12 +209,7 @@ impl<T: Decide> Radius<T> {
     ///
     /// As [`Radius::of`].
     pub fn new(radius: T, band: Band) -> Result<Self, NotARadius> {
-        Self::of(
-            radius,
-            SizeRole::Computed,
-            RadiusMint::Convention.site(),
-            band,
-        )
+        Self::of(radius, SizeRole::Computed, RadiusMint::Convention, band)
     }
 
     /// **The mint at the caller's or the file's own number**, under the
@@ -220,7 +219,7 @@ impl<T: Decide> Radius<T> {
     ///
     /// As [`Radius::of`].
     pub fn given(radius: T, band: Band) -> Result<Self, NotARadius> {
-        Self::of(radius, SizeRole::Given, RadiusMint::Convention.site(), band)
+        Self::of(radius, SizeRole::Given, RadiusMint::Convention, band)
     }
 
     /// **A fixture's radius**: a size the run's linear band reads
@@ -316,7 +315,7 @@ mod tests {
     /// The verdict a refusal as not positive carries, under `row`.
     fn not_positive<T: Real>(
         got: Result<Radius<T>, NotARadius>,
-        row: &str,
+        row: RadiusMint,
     ) -> Result<Sign, geom_core::Indeterminate> {
         match got {
             Err(NotARadius::NotPositive(RadiusNotPositive { site, verdict })) => {
@@ -337,7 +336,7 @@ mod tests {
     /// mints).
     #[test]
     fn the_mint_refuses_what_no_radius_is() {
-        let (b, row) = (band(), "surface_radius_positive");
+        let (b, row) = (band(), RadiusMint::Convention);
         let read = |r: f64| not_positive(Radius::given(r, b), row);
         assert_eq!(read(-1.0), Ok(Sign::Negative), "a negative radius");
         assert_eq!(read(0.0), Ok(Sign::Zero), "zero");
@@ -348,7 +347,7 @@ mod tests {
             b.zero() + 0.9 * (b.escalate() - b.zero()),
         ] {
             let undecided = read(in_band).expect_err("a radius in the band is undecided");
-            assert_eq!(undecided.predicate, Some(row), "{in_band:e}");
+            assert_eq!(undecided.predicate, Some(row.key()), "{in_band:e}");
             assert!(!undecided.margin.is_invalid(), "{in_band:e}: {undecided:?}");
         }
         let poisoned = read(f64::NAN).expect_err("NaN is undecided");
@@ -383,7 +382,7 @@ mod tests {
     /// radius; one reaching `∞` decides positive and is no size.
     #[test]
     fn the_mint_reads_an_enclosure_whole() {
-        let (b, row) = (band(), "surface_radius_positive");
+        let (b, row) = (band(), RadiusMint::Convention);
         let iv = Interval::from_bounds;
         let held = Radius::new(iv(0.5, 0.75), b).expect("an enclosure past the band");
         assert_eq!((held.get().lo(), held.get().hi()), (0.5, 0.75));
@@ -409,29 +408,23 @@ mod tests {
     /// fixture door decides nothing the log holds.
     ///
     /// Mutant: the fixture door reading through the funnel logs a
-    /// decision under `surface_radius_positive`.
+    /// decision under `RadiusMint::Convention`.
     #[test]
     fn a_mint_is_one_decision_under_its_producers_row() {
-        use strum::VariantArray as _;
         let b = band();
-        for producer in RadiusMint::VARIANTS {
-            let site = producer.site();
+        for &site in RadiusMint::ALL {
             let log = Bracket::open();
             let minted = Radius::of(0.25_f64, SizeRole::Computed, site, b);
             let refused = Radius::of(-0.25_f64, SizeRole::Computed, site, b);
             let recorded = log.finish();
-            assert!(minted.is_ok(), "{producer:?}");
-            assert_eq!(
-                not_positive(refused, site.row()),
-                Ok(Sign::Negative),
-                "{producer:?}"
-            );
+            assert!(minted.is_ok(), "{site:?}");
+            assert_eq!(not_positive(refused, site), Ok(Sign::Negative), "{site:?}");
             let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
-            assert_eq!(rows, [site.row(), site.row()], "{producer:?}");
+            assert_eq!(rows, [site.key(), site.key()], "{site:?}");
         }
         let size = geom_core::Size::new(0.25_f64).unwrap();
         let log = Bracket::open();
-        let of_size = Radius::of_size(size, RadiusMint::Convention.site(), b);
+        let of_size = Radius::of_size(size, RadiusMint::Convention, b);
         let recorded = log.finish();
         assert!(of_size.is_ok());
         assert_eq!(recorded.verdicts.len(), 1, "a size is decided once");

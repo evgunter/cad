@@ -151,9 +151,8 @@ impl<'a> Reader<'a> {
         (rung, pads): (f64, (f64, f64)),
         band: Band,
     ) -> (Self, Point3<Interval>) {
-        // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — Reader::new: an f64
-        //   carrier lifted to Interval to read a tube bound, as pad_and_reach lifts it
-        let lift = <Interval as Real>::from_computed;
+        // from_f64: concrete — a parameter of an f64 carrier, held exactly
+        let lift = Interval::from_f64;
         let lifted = geom_core::scalar_map::Included::included::<Interval>(carrier);
         let length: f64 = carrier
             .control()

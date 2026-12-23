@@ -421,7 +421,7 @@ fn repeated_meet_gate(meets: &[Meet]) -> Result<(), BlendError> {
 
 /// **Both doors' size**: the request's number minted once, through the
 /// one mint as given ([`Size::given`]), then decided positive on the
-/// band (`fillet3_size`, [`BlendDecision::Size`]), before anything else
+/// band (`BlendDecision::Size`, [`BlendDecision::Size`]), before anything else
 /// is metered. A number that is no size refuses
 /// [`BlendError::Size`] with [`BlendSizeRefusal::Size`]; a size the band
 /// decides zero refuses it with [`BlendSizeRefusal::Band`], carrying the
@@ -442,7 +442,7 @@ fn request_size<T: Decide>(size: T, band: Band) -> Result<Size<T>, BlendError> {
             band,
         )))),
         Sign::Negative => unreachable!(
-            "fillet3_size decided a minted size negative: the mint admits only a size above \
+            "the size gate decided a minted size negative: the mint admits only a size above \
              zero somewhere"
         ),
     }

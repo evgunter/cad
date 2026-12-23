@@ -1204,10 +1204,9 @@ class RangeRefusal(PncadError):
     as `lo` and `hi`, in the kernel's units); the document declares no
     such continuous parameter (`not_a_continuous_param`, `param`); it
     has no such node (`unknown_node`, `node`), or the node carries no
-    such slot (`unknown_slot`, `node` and `slot`); the slot is a
-    count, which selects between shapes and has no interval
-    (`structural_slot`); or the slot reads a variable defined by a
-    formula, which has no interval of its own (`slot_is_defined`). A
+    such slot (`unknown_slot`, `node` and `slot`); the slot holds a
+    count, which has no interval (`count_slot`); or the slot reads a
+    variable defined by a formula, which has no interval of its own (`slot_is_defined`). A
     `built` evaluation of another document is
     `evaluation_of_another_document` at the kernel's door; this door
     raises ValueError for it first.
@@ -2763,7 +2762,8 @@ class Node:
         scalar as readily as a length. `Doc.parse_formula("0.5 mm")` is
         the one spelling, and it reaches document parameters
         (`"min_web"`) in the same call — which is what makes an
-        assertion re-decidable by a parameter edit.
+        assertion re-decidable by a parameter edit. It is the node's
+        `bound` slot, which `DocEdit.set_param` rewrites.
 
         That the value's dimension is the bound's is checked at
         `Doc.apply` (EditError `assertion_dimension`): a document never
@@ -4008,7 +4008,7 @@ class DocEdit:
     def set_param(node: NodeId, slot: str, value: _SlotArg | NodeId) -> DocEdit:
         """Replace a CONTINUOUS slot's expression on a live node — an
         extrude's `distance`, a fillet's `radius`, a revolve's
-        `revolve_angle` — after the constructor that minted it.
+        `revolve_angle`, an assertion's `bound` — after the constructor that minted it.
 
         The constructors take numbers, so a node arrives with its
         slots holding literals. This moves one afterwards, and puts an
@@ -4037,7 +4037,8 @@ class DocEdit:
         Refuses typed: `unknown_node`, `unknown_slot` naming the slot
         the node lacks, `slot_dimension_mismatch` carrying what the
         slot takes and the offered dimension (an expression at an
-        operand among them), and `slot_unknown_var_name` /
+        operand among them), `assertion_dimension` for a `bound` of
+        another dimension than its value, and `slot_unknown_var_name` /
         `slot_var_kind` for a read the slot does not take; at an
         operand also `operand_unresolved`, `ambiguous_output`,
         `defines_nothing` and `would_cycle`."""
@@ -5724,7 +5725,7 @@ class Settle:
     @staticmethod
     def sign() -> Settle:
         """The volume's sign: `verdict` is `"outer"` (positive) or
-        `"void"` (negative). Recorded under `py_measure_sign` and
+        `"void"` (negative). Recorded under
         `py_measure_sign_exact`."""
     @staticmethod
     def at_most(bound: float) -> Settle:

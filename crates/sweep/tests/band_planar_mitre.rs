@@ -17,6 +17,7 @@
 
 use core::f64::consts::PI;
 
+use geom_core::decision::Decision as _;
 use geom_core::k_stats::Bracket;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point2, Point3, Sign, UnitVec3, Vec3};
@@ -447,7 +448,16 @@ fn the_mitre_carves_at_the_certified_scalar() {
             .finish()
             .verdicts
             .into_iter()
-            .filter(|v| v.predicate.starts_with("fillet3_turn_"))
+            .filter(|v| {
+                matches!(
+                    BlendDecision::of_key(v.predicate),
+                    Some(
+                        BlendDecision::TurnFeetGap
+                            | BlendDecision::TurnOverrunChord
+                            | BlendDecision::TurnFeet
+                    )
+                )
+            })
             .collect();
         assert!(
             turns.len() == 2 && turns.iter().all(|v| v.sign == Sign::Zero),

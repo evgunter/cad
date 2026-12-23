@@ -281,7 +281,7 @@ use crate::entity::{EdgeKey, FaceKey};
 ///   within `band.zero()` (`bool_vertex_face_side`, `contfp`'s
 ///   `bool_contact_*` sites) — one `zero` for the point-to-face gap;
 /// - vertices sit on their carriers only up to attachment-time
-///   certification (`Certificate::max_residual ≤ ε`, the same run
+///   certification (`Certificate::max_residual` and `limb_sup` ≤ ε, the same run
 ///   tolerance the linear band's `zero` is built from) — one more
 ///   `zero` per side for vertex-extent honesty;
 /// - `band.escalate()` on top keeps a point the band leaves undecided

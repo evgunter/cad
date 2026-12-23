@@ -161,7 +161,7 @@ pub(super) fn along_line(
     (u, v): (Interval, Interval),
     along_u: bool,
 ) -> (Interval, Interval) {
-    let jet = crate::ssi::node::jet(jets, u, v, JetOrder::First);
+    let (jet, phi) = crate::ssi::node::seated_jet(jets, phi, (u, v), JetOrder::First);
     let p = Vec3::new(jet.point.x, jet.point.y, jet.point.z);
     let d = if along_u { jet.du } else { jet.dv };
     let q = phi.framed(crate::ssi::enclose::Box3 {
@@ -190,10 +190,13 @@ pub(super) fn at_crossing(
     phi: Phi<'_>,
     (u, v): (f64, f64),
 ) -> Interval {
-    let q = phi.framed(
-        UvWindow::new(u, u, v, v)
-            .map_or_else(crate::ssi::enclose::refused_box, |w| boxes.points_box(w)),
-    );
+    let chart = crate::ssi::enclose::ChartPhi(phi);
+    let at = UvWindow::new(u, u, v, v);
+    let seated = chart.seat(boxes, at);
+    let phi = &*seated.form;
+    let q = phi.framed(at.map_or_else(crate::ssi::enclose::refused_box, |w| {
+        seated.boxes.points_box(w)
+    }));
     phi.floor_metres(phi.value(q), q)
 }
 

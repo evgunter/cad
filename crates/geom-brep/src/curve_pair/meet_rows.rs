@@ -2821,7 +2821,7 @@ fn a_line_leaving_an_arcs_end_along_its_tangent_meets_there_by_the_one_sided_win
 /// `0.59` m from it. The ball of `ℓ + e = 2·10⁻⁸` m about the crossing is
 /// clear of the arc by its walk (`Span::clear_by`), so the
 /// window, the region on the spans, holds no pair, and the pose reads
-/// none (`curve_carrier_piece_clear_by`): no meeting. Read
+/// none (`geom::CarrierRead::PieceClearBy`): no meeting. Read
 /// with the region on the arc, the polish holds the pair at the arc's
 /// end `0.6` m from the crossing, where the basin, `sin φ` less twice the
 /// turn over that run, is not proved, and the pose refuses.
@@ -3264,7 +3264,7 @@ fn a_segment_across_a_thin_ellipses_vertex_meets_it_at_a_root() {
 /// (`curve_pair_pose_slant_tight`, module docs, "One meeting to a part"),
 /// in either order. Red with that gate off: both roots are read, and the
 /// second's gap, in an enclosure the thin ellipse's carrier cannot narrow
-/// past the band, escalates (`curve_carrier_straddle`).
+/// past the band, escalates (`geom::CarrierRead::Straddle`).
 #[test]
 fn a_segment_slanted_over_a_thin_ellipses_vertex_refuses_at_a_tight_band() {
     let band = Band::new(1e-9, 1.037_893_055_681_901_7e-9).unwrap();
@@ -3466,7 +3466,7 @@ const ENDS_BESIDE: [EndBeside; 2] = [
 /// read (module docs, "The spans' ends, and deflation"). The root on the
 /// end's side lies just past the ellipse's span, `1.2·10⁻⁹` m from the
 /// end's meeting, outside its ring. It reads its gap in the band
-/// (`curve_carrier_gap`, draw 4009), or its place past the span against a
+/// (`geom::CarrierRead::Gap`, draw 4009), or its place past the span against a
 /// gap read zero (`curve_pair_meet_window_contact`, draw 3534), and the
 /// pair refuses. Never fewer than two meetings, in either order. Red where
 /// the found end meeting is taken for a root and its reflection

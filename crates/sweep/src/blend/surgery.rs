@@ -116,16 +116,16 @@
 //! [`super::build::fillet_edges`] runs it first and hands the verdict
 //! in). The surgery adds numeric decisions of its own, each before any
 //! mutation but the last. The ring carry-through honesty check,
-//! **`fillet3_ring_clearance`**: a Q1
+//! **`BlendDecision::RingClearance`**: a Q1
 //! trilean whose margin (meters) is the closed-form clearance between
 //! each edge of a support face's ring and a blend's trimline, exact,
 //! never sampled — between each other outer-boundary edge of a closed
 //! rim's support and that support's trim, and, on the end face of every
 //! cut-off, convex or concave, between each edge the cut leaves on it
 //! and a region enclosing the sliver it removes. The planar strip meter
-//! decides under predicate 2's name, **`fillet3_face_clearance`**, as
+//! decides under predicate 2's name, **`BlendDecision::FaceClearance`**, as
 //! that screen's closed form ([`strip_clearance`]); two cut-offs' feet
-//! on one rim under **`fillet3_cut_off_feet`**
+//! on one rim under **`BlendDecision::CutOffFeet`**
 //! ([`super::open::end_face::shared_rims_clear`]). A ring edge read
 //! against a trimline must be a line or circle, and one of another
 //! carrier refuses typed. An outer-boundary edge, and an edge of a ring
@@ -160,7 +160,7 @@
 //! junction ([`junction::admit`]),
 //! the ends a straight band's cut-off does not build (an oblique end
 //! face under a cylinder band, which the battery's
-//! `fillet3_cap_transverse` refuses, a curved end face, a foot landing
+//! `BlendDecision::CapTransverse` refuses, a curved end face, a foot landing
 //! inside a face — the run-outs; the turn, two of a vertex's three
 //! edges requested),
 //! closed rims that are neither a circle-carried ring of a PLANE
@@ -2525,13 +2525,13 @@ fn worse<T: Bounds>((a, a_bounded): (T, bool), (b, b_bounded): (T, bool)) -> (T,
     )
 }
 
-/// **`fillet3_ring_clearance`** — decide one ring carry-through
+/// **`BlendDecision::RingClearance`** — decide one ring carry-through
 /// margin (module docs): the exact closed-form clearance between a
 /// support face's ring and a blend trimline, meters. Positive
 /// carries the ring through; zero/negative refuses
 /// [`BlendError::RingClearance`]; an in-band margin escalates with
 /// the SAME recourse (two-tolerance, D4 ¶1 addendum — this arm is
-/// trio-pinned like every `fillet3_*` predicate). Crate-visible, and
+/// trio-pinned like every [`BlendDecision`]). Crate-visible, and
 /// reached from outside the crate only through the test-support door
 /// ([`ring_clearance_for_tests`], re-exported as
 /// `test_support::ring_clearance`) for exactly that trio: the margins

@@ -1,22 +1,25 @@
-//! **Two shared edges as one run through their vertex**: the one mint of
-//! [`SharedRun`], which [`super::graph_read`]'s run through a both-shared
-//! corner is read under.
+//! **A shared edge and its next as one run through their vertex**: the
+//! one mint of [`StraightRun`], which [`super::graph_read`]'s run through a
+//! corner of a shared edge at a straight angle is read under.
 
 use super::{
     Band, Interval, PIECES, Rim, Surface, certified_hi, certified_lo, chart_curve, periodic_axes,
     pieces_of, reach_of, runs_through, whole_turn,
 };
 
-/// **Two shared edges are one run on their chart**: [`shared_run`] said
-/// so. Nothing else makes one, so a reading that holds it need not ask
-/// again.
+/// **A shared edge and its next are one run on their chart**:
+/// [`straight_run`] said so. Nothing else makes one, so a reading that
+/// holds it need not ask again.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct SharedRun(());
+pub(super) struct StraightRun(());
 
-/// **Two shared edges read as one run through their vertex on the chart
-/// `s`** ([`super::curve_onward`], [`super::OnShared::Both`]): on a chart
-/// with no periodic axis any two, else two that each reach under a turn
-/// ([`reaches_under_a_turn`]).
+/// **A shared edge `e` and its next, `o`, read as one run through their
+/// vertex on the chart `s`** ([`super::curve_onward`]): on a chart with no
+/// periodic axis any two, else two that each reach under a turn
+/// ([`reaches_under_a_turn`]). Where `o` is shared too
+/// ([`super::OnShared::Both`]) the run is on the shared cell; where it is
+/// not ([`super::OnShared::Read`]) the run's part along `o` is past it,
+/// read only where [`super::past_read`] admits it.
 ///
 /// **It decides how an unread edge is typed, and no more**: an edge that
 /// reaches a turn is typed unread at every depth (`Structural`), where the
@@ -29,9 +32,14 @@ pub(super) struct SharedRun(());
 /// At a scalar whose rows are brackets each reach is the outer range of
 /// the bracket's, so an edge whose bracket spans a turn is refused though
 /// the edge may not.
-pub(super) fn shared_run(s: &Surface<Interval>, e: &Rim, o: &Rim, band: Band) -> Option<SharedRun> {
+pub(super) fn straight_run(
+    s: &Surface<Interval>,
+    e: &Rim,
+    o: &Rim,
+    band: Band,
+) -> Option<StraightRun> {
     (runs_through(s) || [e, o].into_iter().all(|r| reaches_under_a_turn(s, r, band)))
-        .then_some(SharedRun(()))
+        .then_some(StraightRun(()))
 }
 
 /// **Whether an edge's chart curve reaches under a turn on each periodic

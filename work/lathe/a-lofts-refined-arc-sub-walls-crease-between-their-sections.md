@@ -1,11 +1,12 @@
 ---
 id: a-lofts-refined-arc-sub-walls-crease-between-their-sections
 kind: issue
-title: A loft of an arc refined at non-uniform breaks creases between its sub-walls between section rows, though every section's arc is smooth there
+title: A loft at v-degree 2 or more creases between its sections at the sub-arc seams of an arc whose sub-arcs differ in angle from section to section, refined or not, though every section's arc is smooth there
 status: open
 opened: 2026-12-14
 priority: P1
-cost: M
+cost: H
+design: true
 ---
 
 
@@ -49,3 +50,120 @@ between sections as well as at them (a compatible refinement across
 sections, so the seam's across-derivatives stay parallel as they
 interpolate), then re-pin the row to build, with its volume.
 
+
+## Census (2026-12-23, cross-program sitting)
+
+Measured on main fe9512aa03 with a scratch probe (not committed): the
+walls of `sweep::test_support::loft_body_construction`, finite-difference
+normals of wall `q` at its `u = 1` against wall `q + 1` at its `u = 0`,
+17 rows in `v`, and `sweep::loft_body`'s verdict. The same at the
+default ε, 1e-6 and 1e-12: the crease is geometry, and the verdicts
+match but for one more finding at 1e-6 (below).
+
+| Sweeps of the +x arc, by section | v-degree | Worst crease on the arc's seams | `loft_body` |
+|---|---|---|---|
+| 90°, 200°, 120° (the row's fixture) | 2 | 4.65° | `MixedDihedral` on the seam at ½ and on both struts at the arc's ends |
+| 60°, 170°, 110° (one sub-arc, refined at ½) | 2 | 5.05° | `MixedDihedral` on the arc's seam alone |
+| 100°, 160°, 130° (two sub-arcs each, no refinement) | 2 | 1.84° | `MixedDihedral` on the arc's seam alone |
+| 300°, 200°, 340° | 2 | 8.41° | `MixedDihedral` on three of its five seams |
+| 120°, 180° (two sections) | 1 | 0.0001° | builds |
+| 90°, 200°, 120° as slabs | 1 | 0.0000° (slab 0) | `MixedDihedral` on the struts at the arc's ends |
+
+What this adds to the row:
+
+- **Refinement is not the cause.** Any loft at v-degree 2 or more
+  through three sections or more creases at an arc's sub-arc seams
+  where that arc's sub-arcs differ in angle between sections, with
+  equal sub-arc counts too (100°, 160°, 130°). Two-section lofts and
+  slabs (v-degree 1) are G1 there, by the argument below.
+- **The row's fixture cannot be re-pinned to build.** Its 200° section
+  turns concave at both ends of the arc (−10°) where the 90° and 120°
+  sections turn convex (+45°, +30°), so the struts at the arc's ends
+  (`seam_edges[0][1]` and `[0][2]`, edges 9v1 and 13v1) are mixed
+  dihedrals in fact, at every v-degree. The `MixedDihedral` the test
+  pins is partly theirs. A re-pin needs sweeps that keep both corners
+  convex: 60°, 170°, 110° refuses on the arc's seam alone, the same
+  defect, refined at ½. At 1e-6 the row's fixture's findings also name
+  its seam at ⅓ (10v1), read as a `Turn`.
+
+**Why.** At a C⁰ joint of a section's homogeneous net, the joint's
+point is `q = α·b₋ + β·b₊`, where `b₋` and `b₊` are the control points
+either side. Every section is Euclidean-C¹ at every joint in its own
+parametrization: `α/β = h₊/h₋`, the knot spans beside the joint (the
+standard form's equal sub-arcs give 1 = 1, and knot insertion keeps the
+relation). That alone makes a two-section wall G1: there
+`det(S_j, ∂S_j/∂v, S_{j−1}, S_{j+1}) = v(1 − v)(α_B β_A − α_A β_B)`,
+zero exactly when the ratios agree. At v-degree 2 or more through three
+sections the columns interpolate as general combinations of the
+sections' rows, and the seam stays G1 only where `α` and `β` themselves
+are one pair in every section. They are not: the size of the pair
+follows each section's sub-arc weights (at the row's seam at ⅓,
+`(α, β)` is `(0.333, 0.667)` in the 90° section and `(0.374, 0.749)` in
+the 200°).
+
+**No re-weighting of rational-quadratic sub-arcs reaches it.** The
+freedom is a Möbius weight ratio `ρ` per span and a scale per section.
+`ρ` multiplies `α` at a span's right joint and divides `β` at its left,
+so for a span with a seam at each end the product of those two
+coefficients is invariant. Across the row's sections it is 0.333,
+0.374 and 0.349 for the span from ⅓ to ½. An arc whose only seam is
+one joint (two end spans) could be re-weighted to agree, but `ρ ≠ 1`
+moves which point of each section sits at each `u`, which is the loft's
+correspondence.
+
+**A lift that does reach it, prototyped** (a model of the skin in
+numpy: standard-form sub-arcs, refinement to the union, Eq. 10.8
+parameters, homogeneous interpolation; it reads 4.81° on the row's
+fixture where the kernel reads 4.65°, the difference being the chord
+parameters averaged over the arc's rows alone): raise each section's
+arc strip to u-degree 3 and multiply each span by a positive linear
+factor `e(t)`, chosen joint by joint so that the section is
+homogeneously C¹ at every joint, the joints kept as triple knots.
+`e(t)·Q(t)` projects to the same point as `Q(t)` at every `t`, so every
+section's locus and parametrization are kept (the solve came out at
+`ρ = 1` in every case tried), and `α`, `β` are then `h₊/(h₋+h₊)` and
+`h₋/(h₋+h₊)` in every section. Measured crease after the lift: 2·10⁻⁴°
+or less (the probe's finite-difference floor) on the row's sweeps,
+120°/180°/150°, 300°/200°/340° and 20°/340°/100°, locus unchanged to
+1e-14. The factors grow along the arc (to 14 over six spans with the
+first span's factor fixed at 1); the first factor is free and can
+balance them.
+
+## The design question
+
+Each answer below changes the skin's representation of an arc wall,
+which pcert's arc-rim image reads, so this row is not a local fix.
+
+- **A. Lift every arc strip** (u-degree 3, homogeneously C¹ at every
+  joint, joints kept as triple knots). One representation. The wall is
+  still cut at each joint, where DESIGN `[topology]` puts a cut: where
+  a carrier is not C¹ by its knot structure (a lofted circle stays four
+  walls, Ev on `[ev]` PR 5913). Lofts whose sections share one sub-arc
+  structure keep their body, since identical weights in every section
+  interpolate as the Euclidean net (concentric circles, every station
+  sweep). Two-section lofts and slabs of arcs that differ change their
+  body between the sections, though they are G1 today.
+- **B. Lift only where the v-interpolation needs it**: v-degree 2 or
+  more, three sections or more, and an arc whose joint pairs differ.
+  No body that builds today moves, but one wall kind gets two
+  representations, which `work/README.md` ranks P1 to avoid.
+- **C. Stay rational-quadratic and re-parametrize**: a single knot
+  inside each sub-arc gives each span's two halves their own `ρ`,
+  which frees the invariant. It moves which point of each section
+  joins which inside each sub-arc (the correspondence the README says
+  the loft states), and breaks the arc-rim image's one span per
+  sub-arc. Not prototyped.
+- **D. State the crease as the loft's body** at v-degree 2 or more,
+  and re-pin to a fixture that keeps its corners convex. That keeps a
+  refusal of arcs that are smooth in every section.
+
+Under A and B the arc rim's image has to learn the lifted row. Pcert's
+`IsoArc` (`crates/geom-brep/src/pcurve_cache.rs`, the variant's `ends`
+and `iso_arc_g`) states a boundary row as rational-quadratic sub-arcs at
+held end weights, and the certificate compares those weights to the
+chart's exactly. Every cap–wall rim and interior section rim of a
+lifted wall goes through it. Hence cost H, not M.
+
+Not proposed: removing the triple knots once the lift makes them
+removable. That would merge the sub-arc walls into one face and
+reverse PR 5913's ruling.

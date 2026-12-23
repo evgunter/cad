@@ -104,7 +104,8 @@ fn posed_discs<T: Scalar>() -> Vec<(&'static str, Result<Body<T>, String>)> {
             tol(),
         )
         .map_err(|e| format!("{e:?}"))?;
-        let image = topo::mirror_body(&home.into_body(), &across).map_err(|e| format!("{e:?}"))?;
+        let image =
+            topo::mirror_body(&home.into_body(), &across, tol()).map_err(|e| format!("{e:?}"))?;
         topo::test_support::completed(image, tol()).map_err(|e| format!("{e:?}"))
     };
     vec![

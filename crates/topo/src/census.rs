@@ -3992,7 +3992,7 @@ fn edge_vertex_at<T: Decide>(
 ///
 /// At a vertex cut, `q` is where [`on_edge_interior_reading`] put the
 /// vertex's foot, so the distance read here is the gap that reading
-/// decided `Zero` (`curve_carrier_gap`), recomputed from `q`: one
+/// decided `Zero` (`geom::CarrierRead::Gap`), recomputed from `q`: one
 /// quantity in two spellings, which can part by a rounding at the band's
 /// edge. A parting is loud (the bound goes unbacked, or an escalation is
 /// pushed), never a silent pass. The helper also serves a bound at the
@@ -4635,7 +4635,7 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
 /// more than `Kε + reach − c` from every point of `S`. The height gate
 /// holds `h`, and so `2c`, under `(K − 1)ε`, so that is past `g`: no
 /// point of the curve lies over `S`. At `f64` the bound's own rounding is
-/// not charged, as at `curve_carrier_clear` and the cleared disc: the
+/// not charged, as at `geom::CarrierRead::Clear` and the cleared disc: the
 /// chain also needs that rounding under `Kε − c`, which it is to
 /// kilometres and can pass at far coordinates. A clear it falsely
 /// licenses there needs the curve to approach `S` near head-on, where
@@ -8719,7 +8719,7 @@ fn aligned_area<T: geom_brep::ScalarLanes>(
 enum SameSideUnread {
     /// The region door refused the pair, not at a shared boundary.
     Region(ChartRegionError),
-    /// The region walk refused at a shared boundary, and the faces' own
+    /// The region door refused at a shared boundary, and the faces' own
     /// reading did not decide.
     Interiors(InteriorsUnread),
 }
@@ -8729,7 +8729,7 @@ enum SameSideUnread {
 /// Door 1 decided the carrier, [`crate::chart_region::CarrierPremise::InBand`]
 /// where it read it in band): the region door's positive area or
 /// empty intersection in either frame order, as [`pair_verified`] reads
-/// it, and where its walk refuses at a shared boundary, the faces' own
+/// it, and where it refuses at a shared boundary, the faces' own
 /// reading ([`face_interiors_meet`]). Where the walk refuses an arc,
 /// that reading's answer is the answer, and the refusal stands where it
 /// reads none. Two faces with an arc are read so only on a
@@ -12229,65 +12229,79 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
     mut trace: Option<&mut CensusTrace>,
     errors: &mut Vec<ValidationError>,
 ) {
-    use crate::entity::{FaceKey as FK, SolidKey};
     if body.solids().count() < 2 {
         return; // single-solid bodies have no cross-solid pairs
     }
-    let solid_of = |f: FK| -> Option<SolidKey> { body.solid_of_face(f) };
-    // The face pairs the aligned face-pair arms decided overlap, either
-    // order: arm 2 reports their solids' interference.
-    let decided: BTreeSet<(FK, FK)> = same_side
-        .iter()
-        .flat_map(|p| [(p.a, p.b), (p.b, p.a)])
-        .collect();
-    // Boundary-vertex hull of a face (every loop), as raw points.
-    //
-    // A loop this cannot walk contributes nothing, and an EMPTY loop is
-    // one of them: a lone-vertex loop has no cycle, and a face whose
-    // OUTER loop is empty is unbounded — there is no hull of it. This
-    // closure does not decide what that means, because its two callers
-    // want opposite things from it; each answers emptiness itself, and
-    // both say so at the call site. What is never allowed is the third
-    // reading, "empty means nothing to look at" — a `continue` on an
-    // empty set, under exactly that reading, is the same defect one
-    // deferral over, and `splitting/rules.rs` carried one.
-    let face_points = |f: FK| -> Vec<Point3<T>> {
-        let mut out = Vec::new();
-        let Some(face) = body.get_face(f) else {
-            return out;
-        };
-        for v in body.unchecked_face_vertices(face) {
-            if let Some(p) = body.vertices.get(v).and_then(|v| body.points.get(v.point)) {
-                out.push(*p);
-            }
-        }
-        out
-    };
-    let hull = |pts: &[Point3<T>]| point_hull(pts.iter().copied());
-    let reach_box = |f: FK| face_reach(body, f, band);
+    let reaches = backstop_reaches(body, geo, band, errors);
+    backstop_face_proximity(
+        body,
+        declared,
+        same_side,
+        apart,
+        &reaches,
+        band,
+        cands,
+        trace.as_deref_mut(),
+        errors,
+    );
+    backstop_instance_containment(
+        body, geo, declared, same_side, answered, band, tol, cands, trace, errors,
+    );
+}
 
-    // Arm 1: cross-solid proximity — curved × curved, (F5) curved ×
-    // planar, and the planar × planar pairs the exact sweeps cannot
-    // see (a pair is theirs only when BOTH faces are wholly
-    // line-bounded, which is what puts a whole boundary in the
-    // snapshot — the module docs carry the argument).
-    struct ProximityFace<T: Real> {
-        face: crate::entity::FaceKey,
-        solid: crate::entity::SolidKey,
-        /// The sound reach box (`reach_box` docs), or `None` for a
-        /// kind with no cheap sound box — its pairs refuse without a
-        /// distance test.
-        boxed: Option<(Point3<T>, Point3<T>)>,
-        verts: BTreeSet<VertexKey>,
-        planar: bool,
-        /// Planar, bounded entirely by line edges, and with no lone loop,
-        /// so the exact sweeps hold this face's whole boundary.
-        line_bounded: bool,
-        /// Planar, every edge a line, and holding a lone-vertex loop:
-        /// the lone loop, which the exact sweeps read no ring of, is the
-        /// one reason this face leaves them.
-        lone: bool,
+/// Boundary-vertex hull of a face (every loop), as raw points.
+///
+/// A loop this cannot walk contributes nothing, and an EMPTY loop is
+/// one of them: a lone-vertex loop has no cycle, and a face whose
+/// OUTER loop is empty is unbounded — there is no hull of it. This
+/// function does not decide what that means, because its two callers
+/// want opposite things from it; each answers emptiness itself, and
+/// both say so at the call site. What is never allowed is the third
+/// reading, "empty means nothing to look at" — a `continue` on an
+/// empty set, under exactly that reading, is the same defect one
+/// deferral over, and `splitting/rules.rs` carried one.
+fn face_points<T: Real>(body: &Body<T>, f: FaceKey) -> Vec<Point3<T>> {
+    let mut out = Vec::new();
+    let Some(face) = body.get_face(f) else {
+        return out;
+    };
+    for v in body.unchecked_face_vertices(face) {
+        if let Some(p) = body.vertices.get(v).and_then(|v| body.points.get(v.point)) {
+            out.push(*p);
+        }
     }
+    out
+}
+
+/// A face as arm 1 of [`sweep_cross_solid_backstop`] reads it.
+struct ProximityFace<T: Real> {
+    face: crate::entity::FaceKey,
+    solid: crate::entity::SolidKey,
+    /// The sound reach box ([`face_reach`]), or `None` for a
+    /// kind with no cheap sound box — its pairs refuse without a
+    /// distance test.
+    boxed: Option<(Point3<T>, Point3<T>)>,
+    verts: BTreeSet<VertexKey>,
+    planar: bool,
+    /// Planar, bounded entirely by line edges, and with no lone loop,
+    /// so the exact sweeps hold this face's whole boundary.
+    line_bounded: bool,
+    /// Planar, every edge a line, and holding a lone-vertex loop:
+    /// the lone loop, which the exact sweeps read no ring of, is the
+    /// one reason this face leaves them.
+    lone: bool,
+}
+
+/// **The faces arm 1 pairs** ([`backstop_face_proximity`]), curved then
+/// planar; a face it cannot bound is refused here instead.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
+fn backstop_reaches<T: Decide + crate::props::AtRestPolicy + Bounds>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Vec<ProximityFace<T>> {
     let mut reaches: Vec<ProximityFace<T>> = Vec::new();
     let planar_keys: Vec<FaceKey> = geo.faces.iter().map(|f| f.key).collect();
     for (&f, planar) in geo
@@ -12320,8 +12334,10 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
         {
             continue;
         }
-        let Some(solid) = solid_of(f) else { continue };
-        let pts = face_points(f);
+        let Some(solid) = body.solid_of_face(f) else {
+            continue;
+        };
+        let pts = face_points(body, f);
         if pts.is_empty() {
             // No boundary vertex at all: an unbounded face (empty outer
             // loop) or one whose boundary does not resolve. Either way
@@ -12350,7 +12366,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
         // scanning every vertex's face set for this one (that scan was
         // faces × vertices, the arena-scan shape of PERF-PLAN §2.1).
         let verts = face_vertices(body, f);
-        let boxed = reach_box(f);
+        let boxed = face_reach(body, f, band);
         // One reading of the boundary ([`line_loops`]), so the two facts
         // below exclude each other by construction. Every boundary edge,
         // outer loop and rings, passes [`edge_is_line`], the exact sweeps'
@@ -12372,6 +12388,35 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
             lone: lines == Some(true),
         });
     }
+    reaches
+}
+
+/// **Arm 1 of [`sweep_cross_solid_backstop`]: cross-solid proximity** —
+/// curved × curved, (F5) curved × planar, and the planar × planar pairs
+/// the exact sweeps cannot see (a pair is theirs only when BOTH faces are
+/// wholly line-bounded, which is what puts a whole boundary in the
+/// snapshot — the module docs carry the argument).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
+#[allow(clippy::too_many_arguments)] // the backstop's signature, less what arm 2 alone reads
+fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
+    body: &Body<T>,
+    declared: &Declared,
+    same_side: &[FoundPair],
+    apart: &BTreeSet<(FaceKey, FaceKey)>,
+    reaches: &[ProximityFace<T>],
+    band: Band,
+    cands: &Candidates,
+    mut trace: Option<&mut CensusTrace>,
+    errors: &mut Vec<ValidationError>,
+) {
+    use crate::entity::FaceKey as FK;
+    // The face pairs the aligned face-pair arms decided overlap, either
+    // order: arm 2 reports their solids' interference.
+    let decided: BTreeSet<(FK, FK)> = same_side
+        .iter()
+        .flat_map(|p| [(p.a, p.b), (p.b, p.a)])
+        .collect();
     // The vf-record deferral for the curved × planar arm (F5): a
     // planar face NAMED by a v-on-f record is the declared interface
     // the confirm pass and the exact sweeps examine (the boss-on-plate
@@ -12420,7 +12465,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
     let reach = cands.class(reach_boxes);
     for (i, a) in reaches.iter().enumerate() {
         for j in reach.later(BACKSTOP_REACHES, i) {
-            let b = candidate(&reaches, j);
+            let b = candidate(reaches, j);
             if a.solid == b.solid || !a.verts.is_disjoint(&b.verts) {
                 continue; // same instance / structural adjacency
             }
@@ -12540,9 +12585,29 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
             }
         }
     }
+}
 
-    // Arm 2: instance containment (the contained side's vertex hull
-    // against the containing side's reach box).
+/// **Arm 2 of [`sweep_cross_solid_backstop`]: instance containment** —
+/// the contained side's vertex hull against the containing side's reach
+/// box, then every vertex against the other's material.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
+#[allow(clippy::too_many_arguments)] // the backstop's signature, less what arm 1 alone reads
+fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    declared: &Declared,
+    same_side: &[FoundPair],
+    answered: &[((EntityId, EntityId), Undecidable)],
+    band: Band,
+    tol: Tol,
+    cands: &Candidates,
+    mut trace: Option<&mut CensusTrace>,
+    errors: &mut Vec<ValidationError>,
+) {
+    use crate::entity::{FaceKey as FK, SolidKey};
+    let solid_of = |f: FK| -> Option<SolidKey> { body.solid_of_face(f) };
+    let pad = sweep_pad(band);
     /// A vertex hull: its low and high corners.
     type Hull<U> = (Point3<U>, Point3<U>);
     let join = |(l, h): Hull<T>, (lo, hi): Hull<T>| -> Hull<T> {
@@ -12562,7 +12627,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
         let Some(shell) = body.get_face(f).map(|d| d.shell) else {
             continue;
         };
-        let pts = face_points(f);
+        let pts = face_points(body, f);
         // The CONTAINED side's hull, and it may be any subset of the
         // solid's locus (this arm's own comment below). A face that
         // contributes no vertices shrinks the hull, which makes a
@@ -12571,9 +12636,11 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
         // conservative direction — and the vertices it would have
         // contributed are probed by the material test whether or not
         // the hull saw them. Skipping it here is therefore sound where
-        // the same skip in the `reaches` build above is not. Arm 1 has
+        // the same skip in [`backstop_reaches`] is not. Arm 1 has
         // already refused the face itself.
-        let Some(h) = hull(&pts) else { continue };
+        let Some(h) = point_hull(pts.iter().copied()) else {
+            continue;
+        };
         shell_boxes
             .entry(shell)
             .and_modify(|(_, b)| *b = join(*b, h))
@@ -12615,7 +12682,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
         std::collections::BTreeMap::new();
     for (f, _) in body.faces.iter() {
         let Some(solid) = solid_of(f) else { continue };
-        let this = reach_box(f);
+        let this = face_reach(body, f, band);
         let slot = solid_reach.entry(solid).or_insert(this);
         *slot = match (*slot, this) {
             (Some((l, h)), Some((lo, hi))) => Some((
@@ -14168,12 +14235,10 @@ pub struct RecordedAtRest {
     pub findings: Vec<ValidationError>,
 }
 
-/// How many times [`record_at_rest`] runs the census before it reports
-/// what it found: once to find the touches, once to confirm their
-/// records, and twice more for what a recorded touch exposes — a pair
-/// found interpenetrating whose touches were recorded on an earlier
-/// pass.
-const RECORDING_PASSES: usize = 4;
+/// How many passes of [`record_at_rest`]'s census may mint records: one
+/// to find the touches, and two more for what a recorded touch exposes.
+/// A touch found after them stays a finding.
+const MINTING_PASSES: usize = 3;
 
 /// Two groups, the lesser first.
 type GroupPair = (u32, u32);
@@ -14181,12 +14246,13 @@ type GroupPair = (u32, u32);
 /// **The tier-3′ census over a body at rest, recording what it
 /// decides** (D1 (ii), (iii); D10): every touch it finds between cells
 /// of two different groups that no record backs is a row of its own
-/// Zero, and a record of that pair citing it, and the census runs again
-/// over the records so each is confirmed like any other. `group` is the caller's partition of the body's solids (a
-/// placement's copies, an import's solids); a solid it answers `None`
-/// for is in no group, and no touch of it is recorded. Where everything
-/// is one group nothing is recorded, and the census is an op's
-/// finished-body gate.
+/// Zero, and a record of that pair citing it. **The census runs again
+/// exactly where a pass recorded a touch or dropped one**, so each record
+/// is confirmed like any other, and a pass that did neither is the last.
+/// `group` is the caller's partition of the body's solids (a placement's
+/// copies, an import's solids); a solid it answers `None` for is in no
+/// group, and no touch of it is recorded. Where everything is one group
+/// nothing is recorded, and the census is an op's finished-body gate.
 ///
 /// **Two groups that interpenetrate have nothing recorded.** Where the
 /// census finds the pair's material overlapping, or cannot clear it —
@@ -14200,7 +14266,9 @@ type GroupPair = (u32, u32);
 /// `census` is the caller's door to the tier-3′ pass over `body` with
 /// the records it is handed (its at-rest policy, or the certificate
 /// form an import keeps): this door decides nothing of its own, and
-/// what it records is only what that pass found.
+/// what it records is only what that pass found. **It must answer the
+/// same for the same body and records**: the loop ends on a pass that
+/// changed nothing because another would find what it found.
 pub fn record_at_rest<T: Real>(
     body: &Body<T>,
     contacts: &ContactRecords,
@@ -14213,52 +14281,38 @@ pub fn record_at_rest<T: Real>(
     };
     let mut minted: Vec<(GroupPair, crate::OwnRow, crate::Contact)> = Vec::new();
     let mut overlapping: std::collections::BTreeSet<GroupPair> = std::collections::BTreeSet::new();
-    let mut findings = Vec::new();
-    let mut read = 0;
-    for pass in 1..=RECORDING_PASSES {
-        let records = cite_minted(contacts, &minted);
-        read = minted.len();
-        findings = census(&records);
-        let found = findings
-            .iter()
-            .filter_map(|f| census_uncleared_solids(body, f))
-            .filter_map(|(x, y)| groups(x, y))
-            .filter(|pair| !overlapping.contains(pair))
-            .collect::<Vec<_>>();
-        let mut changed = !found.is_empty();
-        overlapping.extend(found);
-        let before = minted.len();
+    let mut pass = 0;
+    loop {
+        pass += 1;
+        let read = minted.len();
+        let mut findings = census(&cite_minted(contacts, &minted));
+        overlapping.extend(
+            findings
+                .iter()
+                .filter_map(|f| census_uncleared_solids(body, f))
+                .filter_map(|(x, y)| groups(x, y)),
+        );
         minted.retain(|(pair, ..)| !overlapping.contains(pair));
-        changed |= minted.len() != before;
-        if pass < RECORDING_PASSES {
-            let mut kept = Vec::new();
-            for finding in findings {
-                match recordable(body, &finding, &groups)
-                    .filter(|(pair, ..)| !overlapping.contains(pair))
-                {
-                    Some(touch) => {
-                        minted.push(touch);
-                        changed = true;
-                    }
-                    None => kept.push(finding),
-                }
-            }
-            findings = kept;
+        let held = minted.len();
+        if pass <= MINTING_PASSES {
+            findings.retain(|finding| {
+                let touch = recordable(body, finding, &groups)
+                    .filter(|(pair, ..)| !overlapping.contains(pair));
+                let kept = touch.is_none();
+                minted.extend(touch);
+                kept
+            });
         }
-        if !changed {
-            break;
+        // The passes end: past the last that mints, each one that another
+        // follows dropped a touch.
+        let (dropped, recorded) = (held < read, held < minted.len());
+        if !dropped && !recorded {
+            return RecordedAtRest {
+                records: cite_minted(&ContactRecords::default(), &minted),
+                rows: minted.into_iter().map(|(_, row, _)| row).collect(),
+                findings,
+            };
         }
-    }
-    // A last pass that found a pair interpenetrating dropped its records
-    // after the census read them, so its touches are in no finding: read
-    // the census once more over what is kept, and report what it finds.
-    if minted.len() != read {
-        findings = census(&cite_minted(contacts, &minted));
-    }
-    RecordedAtRest {
-        records: cite_minted(&ContactRecords::default(), &minted),
-        rows: minted.into_iter().map(|(_, row, _)| row).collect(),
-        findings,
     }
 }
 
@@ -14399,10 +14453,9 @@ const FLUSH_UNREAD: &str = "they lie on one surface facing the same way with the
 ///   ([`shared_edge_run`], the one meeting reading for every edge kind).
 /// - **Door 2**, two planes: the declared-pair overlap door, on Door 1's
 ///   verdict, finds no area both interiors hold (`Empty`). A pair whose
-///   trims share a boundary is refused `TouchingBoundary` by the region
-///   walk; its interior-witness rung then certifies a point strictly
-///   inside both (`PositiveArea`) or declines, and a decline carries the
-///   refusal. On that refusal, or on a trim with an arc the region walk
+///   trims share a boundary is refused `TouchingBoundary`, where its two
+///   outlines are apart or no reading certifies an area
+///   (`PositiveArea`). On that refusal, or on a trim with an arc the region walk
 ///   does not read (Door 1 `Definite`), the faces' own reading decides
 ///   ([`face_interiors_meet`]). Two cylinders or two spheres: that
 ///   reading alone, on Door 1 `Definite`.
@@ -15974,8 +16027,9 @@ mod tests {
     /// raises comes from [`Undecided`], so its variants — what the
     /// refusal-budget row renders — are every `what` a run can show. A
     /// raise site that wrote a sentence inline would be a `what` no row
-    /// measures; this reads the function's source for a multi-word
-    /// string literal (a predicate name is one word) and reds on one.
+    /// measures; this reads the source of the function and of the three it
+    /// calls for a multi-word string literal (a predicate name is one word)
+    /// and reds on one.
     ///
     /// It reads LITERALS, not provenance: a `what` built some other way
     /// (a `format!`, a string from another module) passes it. A type
@@ -15987,21 +16041,31 @@ mod tests {
         use test_utils::source::{Region, balanced_end, code_only, keeping};
         let src = include_str!("census.rs");
         let code = code_only(src);
-        let at = code
-            .find("\nfn sweep_cross_solid_backstop")
-            .expect("the backstop is in this file");
-        let open = at + code[at..].find('{').expect("the backstop's body");
-        let close = balanced_end(&code, open).expect("the backstop's closing brace");
         // Every space marked before lexing, then only the literals
         // kept: a literal still holding a mark had a space in it — a
         // sentence, where a predicate name is one word.
-        let marked = src[open..=close].replace(' ', "\u{1}");
-        let literals = keeping(&marked, &[Region::Literal]);
-        let sentences: Vec<String> = literals
-            .split([' ', '\n'])
-            .filter(|literal| literal.contains('\u{1}'))
-            .map(|literal| literal.replace('\u{1}', " "))
-            .collect();
+        let sentences_of = |name: &str| -> Vec<String> {
+            let at = code
+                .find(&format!("\nfn {name}<"))
+                .unwrap_or_else(|| panic!("`{name}` is in this file"));
+            let open = at + code[at..].find("{\n").expect("the function's body");
+            let close = balanced_end(&code, open).expect("the function's closing brace");
+            let marked = src[open..=close].replace(' ', "\u{1}");
+            keeping(&marked, &[Region::Literal])
+                .split([' ', '\n'])
+                .filter(|literal| literal.contains('\u{1}'))
+                .map(|literal| literal.replace('\u{1}', " "))
+                .collect()
+        };
+        let sentences: Vec<String> = [
+            "sweep_cross_solid_backstop",
+            "backstop_reaches",
+            "backstop_face_proximity",
+            "backstop_instance_containment",
+        ]
+        .into_iter()
+        .flat_map(sentences_of)
+        .collect();
         assert!(
             sentences.is_empty(),
             "the backstop writes a `what` inline; name an `Undecided` reason instead: \
@@ -18312,7 +18376,7 @@ mod tests {
             let _ = ef_overlap_cells(&body, e, f, &geo, band(), &mut errors);
             escalated(&errors)
                 .into_iter()
-                .filter(|p| p.starts_with("curve_carrier_"))
+                .filter(|p| geom::CarrierRead::ALL.iter().any(|c| c.key() == *p))
                 .collect()
         };
         // Two readings in the band's edge: the corner's own on the
@@ -20879,7 +20943,7 @@ mod tests {
         /// from well below it: whether that edge crosses the line is
         /// not decidable, and the lane refuses, typed. The side edge's
         /// end is read first, and its distance from the line is in the
-        /// band (`curve_carrier_gap`).
+        /// band (`geom::CarrierRead::Gap`).
         #[test]
         fn a_crossing_within_the_band_escalates() {
             let lift = 0.3 + 3.0 * band().zero();
@@ -20893,7 +20957,7 @@ mod tests {
             let (cuts, errors) = crossings(&body, face, edge);
             assert!(cuts.is_none(), "{cuts:?}");
             assert!(
-                escalated(&errors).contains(&"curve_carrier_gap"),
+                escalated(&errors).contains(&geom::CarrierRead::Gap.key()),
                 "{errors:?}"
             );
         }
@@ -20904,7 +20968,7 @@ mod tests {
         /// slanted side meeting the line at `x ≈ 0.917`) is none; a
         /// crossing in the band of the end refuses the lane: the edge's
         /// end, read first, lies in the band of the side's line
-        /// (`curve_carrier_gap`).
+        /// (`geom::CarrierRead::Gap`).
         #[test]
         fn a_crossing_is_cut_only_strictly_inside_the_span() {
             let (body, face, edge) = lap(&[(0.9, 0.2), (1.1, 0.2), (1.1, 0.42), (0.9, 0.42)]);
@@ -20926,7 +20990,7 @@ mod tests {
             let (cuts, errors) = crossings(&body, face, edge);
             assert!(cuts.is_none(), "{cuts:?}");
             assert!(
-                escalated(&errors).contains(&"curve_carrier_gap"),
+                escalated(&errors).contains(&geom::CarrierRead::Gap.key()),
                 "{errors:?}"
             );
         }
