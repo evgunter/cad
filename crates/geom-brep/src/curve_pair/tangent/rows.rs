@@ -159,6 +159,15 @@ impl<T: geom::StoresFoot> Lane<T> {
         );
         ((upright, (-0.7, 1.0)), (flat, (-1.0, 1.5)))
     }
+    /// The unit circle, and a line [`GAP`] above its top, sliding with it.
+    fn apart(&self) -> Pair<T> {
+        let ring = self.circle((self.v)(0.0), Self::c(0.0), Self::c(1.0));
+        let over = self.at(Self::c(0.0), Self::c(1.0 + GAP), Self::c(0.0));
+        (
+            (ring, (0.6, 2.4)),
+            (self.line(over, Self::dir(1.0, 0.0, 0.0)), (-1.0, 1.0)),
+        )
+    }
     /// A circle standing on the origin along `x`, sliding along `y`, and a
     /// line that passes [`GAP`] above it at the angle [`SHALLOW`].
     fn passing(&self) -> Pair<T> {
@@ -432,8 +441,10 @@ macro_rules! as_root {
 /// **A pair no reading decided at an angle has a tangent only where the
 /// angle is past the curves' turning**: two lines square enough are read as
 /// a crossing, and at a touch the tangent is not real, the value standing
-/// and nothing refusing. Red where that is not read, which hands on a
-/// finite slope at `Dual<f64>` for a sine that is rounding.
+/// and nothing refusing, where the two stand a gap apart as well. Red where
+/// that is not read, which hands on a finite slope at `Dual<f64>` for a sine
+/// that is rounding, and where only the divisor is, which the gap holds
+/// positive at no angle at all.
 #[test]
 fn an_unread_pair_has_a_tangent_where_it_stands_at_an_angle() {
     use crate::curve_pair::Root;
@@ -450,6 +461,8 @@ fn an_unread_pair_has_a_tangent_where_it_stands_at_an_angle() {
     for read in [
         as_root!(f64, rolling_outside, Root::Unread),
         as_root!(Interval, rolling_outside, Root::Unread),
+        as_root!(f64, apart, Root::Unread),
+        as_root!(Interval, apart, Root::Unread),
     ] {
         for (lo, hi) in read {
             assert!(!lo.is_finite() && !hi.is_finite(), "not real: {lo}..{hi}");
