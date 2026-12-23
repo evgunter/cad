@@ -670,6 +670,8 @@ const INDIRECT: &[(&str, &str)] = &[
     ("boolean/reduce.rs: vf: row", NOT_A_NAME),
     ("boolean/reduce.rs: vv: row", NOT_A_NAME),
     ("region.rs: short_of_end: end.row", ROW_FIELD),
+    // A door's `COMPONENT`, handed on by `clear_of`.
+    ("region.rs: one_side_along: row", CARRIER_CALL),
     ("region.rs: side_at_closest_as: cross", FORWARDS),
     ("rim_wedge.rs: touch: a", CARRIER_CALL),
     ("rim_wedge.rs: touch: b", CARRIER_CALL),
