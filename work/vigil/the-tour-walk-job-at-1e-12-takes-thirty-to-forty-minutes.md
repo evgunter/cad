@@ -73,6 +73,14 @@ On a 4-core box, the two partly side by side, each wall's join alone took:
 | 1e-9 | 89 s | 60 s |
 | 1e-12 | 498 s | 374 s |
 
-At 1e-12 the fitted loop's two walls took 157 and 152 s (the table in
-`work/splice/curved-demo-joins-build.md`), so this walk is longer by about
-nine minutes of that box's time until that row's march is cut short.
+That is no slower than the loop it replaces, which was fitted through 13
+stations. The rows that run both joins, side by side on one box with main
+`8cb2b5b749` merged and other builds going on, took:
+
+| ε | exact loop (`klein`) | fitted loop (`rim_tangent_loft`) |
+|---|---|---|
+| 1e-9 | 175 s | 977 s |
+| 1e-12 | 1196 s | 1224 s |
+
+The 157 and 152 s that `work/splice/curved-demo-joins-build.md` gives for the
+fitted loop at 1e-12 are from a main where its joins stopped earlier.

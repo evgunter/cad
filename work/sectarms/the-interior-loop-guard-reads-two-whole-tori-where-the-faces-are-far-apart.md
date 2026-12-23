@@ -77,3 +77,11 @@ With the refusal skipped, the bodies are:
 | ∖ | 18 | 2 (the bulb, and the disc in the loop's bore) | 2.12270998342 ± 1.6e-7 | 2.12270998354 ± 3.3e-10 |
 
 Not run at 1e-12.
+
+**The same two walls without the tour**:
+`crates/sweep/tests/two_torus_walls_apart_whose_tori_nearly_touch.rs` puts
+each on a small solid of its own. The solids are disjoint, so their union
+stops one door earlier, at the containment fallback's extent scan
+(`FallbackExtentUnsupported`, on the blend's torus), because the same march
+refuses. It takes 2.4, 5.6 and 25 s at ε 1e-6, 1e-9 and 1e-12. The guard's
+own door is pinned only by the tour's `klein::join_pinned`.
