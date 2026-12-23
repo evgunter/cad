@@ -479,6 +479,13 @@ impl<T: geom_core::Real> MeetRefusal<T> {
         };
         first.fault
     }
+
+    /// Whether it is about a piece of a span ([`Unread::piece`]), which
+    /// may hold a meeting beside those `found`.
+    #[must_use]
+    pub fn leaves_a_piece(&self) -> bool {
+        self.unread.iter().any(|unread| unread.piece.is_some())
+    }
 }
 
 impl<T: Decide> MeetRefusal<T> {

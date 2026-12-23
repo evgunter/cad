@@ -668,8 +668,9 @@ pub(super) fn interiors_meeting<T: geom::StoresFoot>(
 }
 
 /// The first meeting [`meet_unlogged`] places on both
-/// interiors, a decided one standing whatever refusal followed it; a
-/// refusal with none such pushed typed on both edges.
+/// interiors, a decided one standing but where the refusal leaves a piece
+/// of an edge unread; any other refusal pushed typed on both edges
+/// ([`meetings_of`]).
 fn interior_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     ra: &Read<T>,
@@ -699,7 +700,8 @@ pub(super) fn interior_meetings<T: geom::StoresFoot>(
 /// The meetings on two read edges' interiors, in the order the meeting
 /// lists them, and whether it settled: `false` where it refused after
 /// placing some, so the list need not be all of them. A refusal that
-/// placed none is pushed, and reads `None`.
+/// placed none, or that leaves a piece of an edge unread, is pushed, and
+/// reads `None`.
 fn meetings_of<T: geom::StoresFoot>(
     body: &Body<T>,
     ra: &Read<T>,
@@ -728,7 +730,9 @@ fn meetings_of<T: geom::StoresFoot>(
         Ok(met) => return Some((all(&met.points, &met.beside, met.shared), true)),
         Err(refusal) => {
             let found = all(&refusal.found, &refusal.beside, refusal.shared);
-            if !found.is_empty() {
+            // A piece not read may hold a second meeting, which no found
+            // one answers for.
+            if !found.is_empty() && !refusal.leaves_a_piece() {
                 return Some((found, false));
             }
             refusal

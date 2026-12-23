@@ -6434,6 +6434,15 @@ mod tests {
         expected.retain(|e| {
             !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == start)
         });
+        // The two vertices stand on one point key, and the plane face's
+        // boundary passes both: a pinch whose corner has the M7-8 edge, a
+        // NURBS curve, for a side, which tier 3's loop arm does not read.
+        expected.push(crate::ValidationError::LoopSelfMeetingUndecided {
+            face: plane_face,
+            r#loop: body.get_face(plane_face).unwrap().outer,
+            parts: [created.vertex, start].map(crate::Cell::Vertex),
+            why: crate::SelfMeetingUnread::Unsided,
+        });
         // A third finding on the new edge differs by ε. At the default
         // ε and at 1e-6 the circle leaves the patch it bounds by enough
         // that the sign of the wedge between its faces is read at a

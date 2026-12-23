@@ -11,10 +11,12 @@ refs: [tier3-never-checks-a-planar-loop-is-simple, a-census-meeting-decided-befo
 
 Found in the sweep of `MeetRefusal.found`'s readers that PR 9830's review
 asked for. `curve_pair::meet` can refuse one place of a pair and decide a
-meeting at another. In `crates/topo/src/census/curved.rs`, `meetings_of`
-keeps the meetings on both interiors and answers `(found, false)`,
-`false` being "this need not be all of them". `interior_meetings` hands
-that flag on. `interior_meeting` and `interiors_meeting` drop it, and
+meeting at another. Where the refusal names a piece of an edge
+(`MeetRefusal::leaves_a_piece`: two coplanar conics) the census refuses
+the pair. The walk's and the spans' own refusals name none. For those,
+in `crates/topo/src/census/curved.rs`, `meetings_of` keeps the meetings
+on both interiors and answers `(found, false)`, `false` being "this need
+not be all of them". `interior_meetings` hands that flag on. `interior_meeting` and `interiors_meeting` drop it, and
 with it the refusal, so pass 5′ and the confirm of a curved edge–edge
 record read the first meeting and are silent about the place the reader
 could not decide.
