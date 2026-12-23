@@ -548,8 +548,8 @@ fn annulus<S: Scalar>(m: &Meridian, cx: f64, tol: Tol) -> Vec<ConstructedLoop<S>
 /// `section` swept along `spine` by `sweep_body` at `stations`
 /// stations and v-degree `v_degree`, from the world frame at the
 /// spine's start turned onto its start tangent ([`frame_across`]). The
-/// spine is built in `f64`, so its start point and tangent enter `S` as
-/// the computed values they are; the section is drawn at `S`.
+/// spine is `f64` data, so its start point and tangent are constants
+/// and enter `S` as such; the section is drawn at `S`.
 pub fn swept_loop<S: Scalar>(
     spine: &NurbsCurve3<f64>,
     section: &[ConstructedLoop<S>],
@@ -559,13 +559,9 @@ pub fn swept_loop<S: Scalar>(
 ) -> Result<Body<S>, LoftError> {
     let (t0, _) = spine.domain();
     let (start, tangent) = spine.ders1(t0);
-    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
-    //   points a demo lifts into its scalar
-    let place = frame_across(
-        start.map(S::from_computed),
-        tangent.map(S::from_computed),
-        tol,
-    );
+    // from_f64: owed(sweep-body-makes-every-caller-derive-its-start-frame) — the start point and
+    //   tangent of an f64 path, constants as the path is
+    let place = frame_across(start.map(S::from_f64), tangent.map(S::from_f64), tol);
     sweep_body::<S>(
         section,
         SketchPlane::from_frame(place),
