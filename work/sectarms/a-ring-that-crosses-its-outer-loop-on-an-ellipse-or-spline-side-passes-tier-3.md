@@ -87,6 +87,10 @@ embedding question names it. It is evidence on EMBEDGATE's row.
 | ring through its outer loop | refuses | finishes |
 | outer loop through itself | finishes | finishes |
 
+PR 9830 at `06ab848378` refuses one of these three, the outline on a
+circle side, and still finishes the solid of this row; `embedgate/gate`
+at `4fc26d2e47` refuses all of them, the solid and the lofts.
+
 A ring through another ring refuses on a circle side. A spiric side was
 read and not run: `ring_outer_meeting`'s skip names it with the other two.
 

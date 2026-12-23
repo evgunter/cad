@@ -1524,4 +1524,9 @@ twin, in 10 ms to 1 s at opt 1:
   splines, and an outline re-charted through its own far side. Tier 3′
   refuses these.
 
-The gate turns the file's `Finish::Passes` rows on crossed bodies red.
+On `embedgate/gate` at `4fc26d2e47`, every crossed body refuses at the
+same three ε (`LoftError::SelfIntersecting` at the loft door,
+`BoundaryMeetsItself` at the finish) and every twin above finishes. So
+the gate's merge turns the file's rows on crossed bodies red: each
+`Finish::Passes` there becomes the refusal, and the crossed lofts
+refuse at their own door.
