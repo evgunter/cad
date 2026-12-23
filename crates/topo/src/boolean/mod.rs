@@ -357,9 +357,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         geom_brep::contact::CONTACT_END_ORDER => {
             "whether an edge's faces part one way from an end of the edge where they meet flush"
         }
-        geom_brep::contact::CONTACT_ROWS_ONE => {
-            "whether two curved faces hold one edge along their shared side"
-        }
         geom_brep::contact::CONTACT_ROW_ON_PLANE => {
             "whether a spline face's edge lies on the plane it meets"
         }
