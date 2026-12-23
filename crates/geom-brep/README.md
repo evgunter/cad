@@ -444,10 +444,11 @@ The fourth has one question and one answer, for every reader:
   between, the boundary point belongs to another crossing. Where the
   span is shown to meet no part of the boundary so, the crossing's own
   point says which side it is on. Where neither is shown, or two such
-  points are decided apart, the reading refuses. Today `Stored::near`
-  gives the part of the span to read, `Stored::until` decides what lies
-  in between, and `stored_beside` gives the point's parameter the
-  tangent of the equation that it solves.
+  points are decided apart, the reading refuses. Today
+  `Stored::part_about` gives the part of the span to read,
+  `Stored::until` decides what lies in between, and `stored_beside`
+  gives the point's parameter the tangent of the equation that it
+  solves.
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
   distance.

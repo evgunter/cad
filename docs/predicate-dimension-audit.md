@@ -742,7 +742,7 @@ which is what actually moves the number.
 | face_normal.rs (`face_outward_normal_at_foot`) | foot_off_locus | a point's distance off a cylinder's axis or from a sphere's centre (`Margin::norm3`), and its height over a cone's apex plane along the axis (`Margin::of`), in m | m | OK (CLEAVE) |
 | splitting/classify.rs (`split_vertex_side`) | split_vertex_side | plane residual | m | OK |
 | geom-brep curve_face/plane_crossing.rs and curve_face/pose.rs, curve_face/cross.rs (the plane arm's pose, `place`) | curve_face_pose_plane_parallel / curve_face_pose_belly_graze / curve_face_pose_graze_side / curve_face_cross_apart / curve_face_cross_order (a span place is `curve_pair::Span::place_param`'s, below) | plane residual; rooted amplitude; the roots' chord (`_roots_apart`), then their parameter gap × the span's sup speed (`_root_order`) | m | OK |
-| geom-brep curve_face/stretch.rs (`near_surface`, for `Stored::near`) | curve_face_near_surface / curve_face_stretch_order | the distance from the face's surface to a point of the edge (`carrier_distance::distance`; a cone's `implicit_residual`), less the band's escalation; two span parameters' difference, proved on its sign alone (`curve_pair::compare`) | m / the span's parameter | OK |
+| geom-brep curve_face/stretch.rs (`reach_toward`, `stretch`) | curve_face_stretch_chord / curve_face_stretch_order | a probe's chord to the vertex; the next probe's reach along the span less the run's length at its greatest speed, or two span parameters' difference, each proved on its sign alone (`curve_pair::compare`) | m / m or the span's parameter | OK |
 | geom-brep curve_face/carrier_distance.rs (`run_within` and `between`, for the end rule and `Stored::until`) | curve_face_end_run_at / curve_face_end_run / curve_face_end_run_off_axis | the distance from the face's surface to a point of the edge; the upper end of its range over a piece (`piece_range`), at the band's zero and, scaled by zero over escalation, at its escalation; the medial axis's distance past the piece | m | OK |
 | splitting/classify.rs `reach_clears` | split_gate_box_side | an unarmed entity's reach, read in the plane's own frame, against the plane: its gap from the plane's offset along the unit normal, less the sweep pad (metres) | m | OK |
 | cover.rs `sphere_window` | cover_sphere_axis | a sphere's polar axis, read as a unit direction (`UnitVec3::new`'s own length decision) | m | OK |
@@ -2674,6 +2674,44 @@ Flagged, NOT fixed here (dispositions):
   `topo`
   `torus_region::crest_leg_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost`
   and `ruled_region::cone_stand_rows::at_the_border_between_the_plane_and_the_sphere_no_station_is_lost`.
+
+- **F60** (added by SCALAR's one-meeting unit)
+  `geom-brep/src/curve_face/store.rs` `Stored::part_about`, under the
+  `curve_face_end_run_at` as `Stored::until` asks it: how far along its
+  span a crossing is read against the face's trim. A point's distance from
+  the face's surface, in metres. What keeps the readings off the logged
+  doors is that **no outcome is a reading, only the part's length**, and
+  that no answer rests on that length: the argument is in the function's
+  doc.
+  - What the part holds is asked on the log: each member of the trim, and
+    `until` again on the way to each meeting found.
+  - Logged, a box whose members leave the surface at different places
+    would leave an escalation at a step that parts them, where every member
+    reads the same side of the trim.
+  - Nor are they samples of the K statistics, which want the margins that
+    the model drives toward zero. The doubling sets how near the band its
+    last points fall and, by the model's size over the band, how many it
+    asks.
+  - The length still reaches the log. `curve_pair_pose_parallel`'s margin
+    holds half the overlap of the part with a trim edge, and a longer part
+    asks `bool_touch_edge_clear` of a member that a shorter one prunes. So
+    a leaf may escalate or part by where an end lands, and no side moves
+    (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
+
+  **Carried as `k_stats::trial`**, which drops all five of the node's
+  records: `k_stats::detached` inside it the verdicts, the escalations, the
+  marks and the K samples, and `sym::trial` the symbolic layer's, its
+  decision logs among them, which `detached` alone leaves standing. Only
+  which point is the end comes out of it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES`
+  does not move. Rows: `topo` `boolean::face_reading::face_reading_rows`
+  `a_crossing_clear_of_the_trim_over_a_box_leaves_nothing_undecided`,
+  `an_edge_in_band_at_a_curves_second_crossing_does_not_refuse_its_first`,
+  and, for a meeting that the part holds and `until` drops,
+  `a_dip_the_doubled_points_step_over_is_told_by_the_way_there`. That
+  nothing is left on the record: `geom-brep`
+  `curve_face::rows::choosing_a_crossings_part_leaves_no_record`, and over
+  documents `editor-core`'s `revalue_corpus::revalue_boss_union` and
+  `revalue_plate_param` (slow set).
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
