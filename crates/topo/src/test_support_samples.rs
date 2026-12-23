@@ -563,6 +563,18 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         },
         PlaneNurbsRefusal::TubeNotOneArc {
             rungs: 3,
+            cause: geom_brep::ssi::OneArcRefusal::TurnsBack { by: Some(0.2) },
+        },
+        PlaneNurbsRefusal::TubeNotOneArc {
+            rungs: 0,
+            cause: geom_brep::ssi::OneArcRefusal::ComesBack { by: 0.2 },
+        },
+        PlaneNurbsRefusal::TubeNotOneArc {
+            rungs: 3,
+            cause: geom_brep::ssi::OneArcRefusal::TurnsBack { by: None },
+        },
+        PlaneNurbsRefusal::TubeNotOneArc {
+            rungs: 3,
             cause: geom_brep::ssi::OneArcRefusal::Count { solutions: 0 },
         },
         PlaneNurbsRefusal::TubeNotOneArc {
@@ -738,6 +750,8 @@ fn certify_errors() -> Vec<CertifyError> {
             verdict: negative_verdict(-1e-3),
         },
         CertifyError::WindingExceeded,
+        CertifyError::CarrierComesBack { by: Some(0.2) },
+        CertifyError::CarrierComesBack { by: None },
         CertifyError::PeriodicView(geom::PeriodicViewError::Span {
             asked: (0.5, 2.75),
             window: (0.0, 2.0),

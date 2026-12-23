@@ -824,6 +824,9 @@ impl core::fmt::Display for PlaneNurbsRefusal {
                 "the image stated for an arc rim on its spline wall did not certify: {}",
                 exact_arc_rim_words(*iso)
             ),
+            Self::TubeNotOneArc { rungs: 0, cause } => {
+                write!(f, "no uniqueness tube was tried, since {cause}")
+            }
             Self::TubeNotOneArc { rungs, cause } => write!(
                 f,
                 "the tube was not proved to hold one arc spanning the carrier at {rungs} rungs; \
@@ -3388,6 +3391,9 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                 verdict.margin(),
                 crate::ssi::certify::HalvedUntil(*stop)
             ),
+            Self::TubeNotOneArc { rungs: 0, cause } => {
+                write!(f, "no uniqueness tube was tried, since {cause}")
+            }
             Self::TubeNotOneArc { rungs, cause } => write!(
                 f,
                 "the tube was not proved to hold one arc spanning the carrier at {rungs} rungs; \
@@ -4026,6 +4032,7 @@ mod tests {
             OneArcRefusal::Count { solutions: 4 },
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
+            OneArcRefusal::ComesBack { by: 0.2 },
             OneArcRefusal::TurnsBack { by: Some(0.2) },
             OneArcRefusal::TurnsBack { by: None },
             OneArcRefusal::Undecided(undecided),

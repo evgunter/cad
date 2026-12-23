@@ -30,6 +30,10 @@
 //! `s < t` the two means pair each earlier value with one no earlier:
 //! `g(s) − g(t) ≤ max (gᵢ − gⱼ)` over `i ≤ j`. No derivative is read, and
 //! a slow stretch reads as a fall of nothing.
+//!
+//! **A section that closes** is one arc however often the carrier goes
+//! round it, and going round again is no fall. So the carrier is read
+//! against its start as well ([`passes_start`]).
 
 use geom::NurbsCurve2;
 use geom_core::interval::certification::Certification;
@@ -83,6 +87,25 @@ impl<const N: usize> Channels<N> {
         Some(out)
     }
 
+    /// The curve's control points over `part` of the span. `None` where
+    /// one does not read.
+    pub(crate) fn points(&self, part: (f64, f64)) -> Option<Vec<[Interval; N]>> {
+        let weights = restrict_segment(&self.weights, self.span, part);
+        let rows: [Vec<Interval>; N] =
+            core::array::from_fn(|k| restrict_segment(&self.homogeneous[k], self.span, part));
+        (0..weights.len())
+            .map(|i| {
+                let p: [Interval; N] = core::array::from_fn(|k| rows[k][i] / weights[i]);
+                p.iter().all(|c| c.is_certified()).then_some(p)
+            })
+            .collect()
+    }
+
+    /// The curve's point at `t` of the span.
+    pub(crate) fn at(&self, t: f64) -> Option<[Interval; N]> {
+        self.points((t, t))?.into_iter().next()
+    }
+
     /// The control values of the curve's component along `axis` over
     /// `part` of the span, each channel read from its first value there,
     /// so that a value's width is the part's and not the place's. `None`
@@ -125,7 +148,7 @@ pub(crate) fn state_spans<T: CertifiedBounds>(
 }
 
 /// The parts of `spans` over `stretch`, in order, each with its span.
-fn parts<const N: usize>(
+pub(crate) fn parts<const N: usize>(
     spans: &[Channels<N>],
     stretch: (f64, f64),
 ) -> impl Iterator<Item = (&Channels<N>, (f64, f64))> {
@@ -179,12 +202,31 @@ pub(crate) fn one_sense(reads: impl IntoIterator<Item = Interval>) -> bool {
 }
 
 /// **A stretch of the carrier and the section beside it**: its parameter
-/// range, and the cross product of the two surfaces' normals enclosed
-/// over limb 3's box about it, `None` in a node's box, where the product
-/// vanishes.
+/// range, and the two surfaces' normals enclosed over limb 3's box about
+/// it, `None` in a node's box, where their cross product vanishes.
 pub(crate) struct Stretch {
     pub(crate) params: (f64, f64),
-    pub(crate) tangent: Option<[Interval; 3]>,
+    pub(crate) normals: Option<[[Interval; 3]; 2]>,
+}
+
+impl Stretch {
+    /// The heading of the section in the box; `None` too in a node's.
+    fn heading(&self) -> Option<Heading> {
+        let [a, b] = self.normals.as_ref()?;
+        Heading::of(&geom_core::interval::cross(a, b))
+    }
+}
+
+/// A lower bound on the sine between the normals enclosed by `n1` and
+/// `n2`; zero where none reads.
+pub(crate) fn sine(n1: &[Interval; 3], n2: &[Interval; 3]) -> f64 {
+    let norm = |v: &[Interval; 3]| Certification::sqrt(geom_core::interval::norm_sq(v));
+    let s = norm(&geom_core::interval::cross(n1, n2)) / (norm(n1) * norm(n2));
+    if s.is_certified() {
+        s.lo().clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 /// The section's direction over a stretch: a unit axis, and a lower bound
@@ -233,8 +275,10 @@ pub(crate) fn backs_up(
 ) -> Option<f64> {
     let own: Vec<Option<Heading>> = stretches
         .iter()
-        .map(|s| s.tangent.as_ref().map(Heading::of))
-        .map(|h| h.map_or(Some(None), |h| h.map(Some)))
+        .map(|s| match s.normals {
+            Some(_) => s.heading().map(Some),
+            None => Some(None),
+        })
         .collect::<Option<_>>()?;
     let last = own.len().checked_sub(1)?;
     let headings: Vec<Heading> = own
@@ -272,6 +316,120 @@ pub(crate) fn backs_up(
         }
     }
     Some(behind.most)
+}
+
+/// What [`passes_start`] read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Closing {
+    /// The carrier runs past its start by no more than ε.
+    Once,
+    /// It runs past by at least this many metres.
+    Past(f64),
+    /// Neither is proved.
+    Unread,
+}
+
+/// **Whether the carrier, once it has left its start, runs past it
+/// again** by more than ε: round a section that closes, limb 3's arc is
+/// one arc however often the carrier goes round.
+///
+/// Two points that stand for one point of the section lie within
+/// `2 ε / sin θ` of each other, `θ` the least angle the surfaces cross at
+/// in the box, and within `slack`, how far apart two points of the tube
+/// that stand for one can be at all; and the carrier's lead over its start
+/// there is read along the section's direction in the box ([`Heading`]).
+/// The boxes from the first on that touch the start are the carrier leaving it: the section
+/// is a graph in each, over which the carrier stands ahead of its start
+/// however far it goes, and the first box off the start ends them. A
+/// chain that starts in a node's box does not pass its start, since the
+/// tube holds no node but at an end.
+pub(crate) fn passes_start(
+    spans: &[Channels<3>],
+    stretches: &[Stretch],
+    (eps, slack): (f64, f64),
+    halvings: usize,
+) -> Closing {
+    let (Some(span), Some(first)) = (spans.first(), stretches.first()) else {
+        return Closing::Unread;
+    };
+    if first.normals.is_none() {
+        return Closing::Once;
+    }
+    let Some(from) = span.at(span.span.0.max(first.params.0)) else {
+        return Closing::Unread;
+    };
+    let mut work = Work::new(halvings);
+    let mut left = false;
+    let mut said = Closing::Once;
+    for stretch in stretches {
+        // At a node's box, the chain's last, the arc ends.
+        let Some(normals) = &stretch.normals else {
+            continue;
+        };
+        let near = |points: &[[Interval; 3]], reach: f64| {
+            points
+                .iter()
+                .copied()
+                .reduce(|a, b| core::array::from_fn(|k| Interval::hull(a[k], b[k])))
+                .is_none_or(|h| {
+                    let off = core::array::from_fn(|k| h[k] - from[k]);
+                    let far = Certification::sqrt(geom_core::interval::norm_sq(&off));
+                    !(far.lo() > reach)
+                })
+        };
+        let sine = sine(&normals[0], &normals[1]);
+        let reach = (point(2.0) * point(eps) / point(sine)).hi();
+        // `min` takes the slack where no angle reads.
+        let reach = reach.min(slack);
+        let mut open: Vec<_> = parts(spans, stretch.params).collect();
+        let whole: Option<Vec<_>> = open.iter().map(|(s, p)| s.points(*p)).collect();
+        let touches = whole.is_none_or(|w| near(&w.concat(), reach));
+        if !left {
+            left = !touches;
+            continue;
+        }
+        if !touches {
+            continue;
+        }
+        let Some(heading) = stretch.heading() else {
+            return Closing::Unread;
+        };
+        // The carrier's way along the heading, over the stretch.
+        let step = |(s, p): &(&Channels<3>, (f64, f64))| {
+            let g = s.along(&heading.axis, *p)?;
+            let d = *g.last()? - *g.first()?;
+            Some(geom::mid_param(d.lo(), d.hi()))
+        };
+        let run: f64 = open.iter().filter_map(step).sum();
+        let sense = point(if run < 0.0 { -1.0 } else { 1.0 });
+        let lead = |p: &[Interval; 3]| {
+            let off = core::array::from_fn(|k| p[k] - from[k]);
+            geom_core::interval::dot(&off, &heading.axis) * sense
+        };
+        while let Some((s, part)) = open.pop() {
+            let Some(points) = s.points(part) else {
+                return Closing::Unread;
+            };
+            let most = points.iter().map(|p| lead(p).hi()).fold(0.0, f64::max);
+            if !near(&points, reach) || (point(most) / point(heading.cosine)).hi() <= eps {
+                continue;
+            }
+            // A point beside the start and surely past it.
+            if let Some(p) = s.at(geom::mid_param(part.0, part.1)) {
+                let off = core::array::from_fn(|k| p[k] - from[k]);
+                let far = Certification::sqrt(geom_core::interval::norm_sq(&off));
+                if far.hi() <= reach && lead(&p).lo() > eps {
+                    return Closing::Past(lead(&p).lo());
+                }
+            }
+            match halved(part, &mut work) {
+                Some(halves) => open.extend(halves.map(|h| (s, h))),
+                // No finer: what else is open may still say it surely.
+                None => said = Closing::Unread,
+            }
+        }
+    }
+    said
 }
 
 /// How far the carrier stands behind the farthest point it has reached,

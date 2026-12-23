@@ -2,8 +2,9 @@
 id: a-spline-carriers-reversal-between-stations-certifies-into-a-finished-body
 kind: issue
 title: A spline carrier that doubles back along its section certifies, and a finished body holds it
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P0
 cost: M
 ---
@@ -44,6 +45,30 @@ section's direction, the cross product of the two surfaces' normals, along
 the whole edge: enclosed over each span, not sampled, and cut at a node's
 box, where that direction vanishes, as limb 3's enclosure is.
 
-**Not driven:** `mev`, an import and a boolean. No wrong answer downstream
-is shown either: a plane cut across the edge refuses
+No wrong answer downstream is shown: a plane cut across the edge refuses
 `CurvedEdgeUnsupported`, and refuses the same edge with no reversal.
+
+## Closed (2026-12-23)
+
+**Who could reach it**, driven on main:
+
+- **An edge described on a pair** (`OnPair`) with a spline wall: the
+  certificate proves incidence and no tube, so it accepted reversals of
+  2 ε to 20 cm, and with its images minted anew `topo::finish` finished
+  the body at 2 ε, 1 mm and 5 cm.
+- **A strut of `mev`**, on the same carrier as the described edge.
+- **A second turn round a closed section** certified, at two turns and at
+  one and a half. In a body on a cylinder `finish` refused it
+  (`AzimuthPeriodExceeded`).
+- **The kernel's own march**: it laid a carrier that doubled back by
+  5.2 ε at ε 1e-6
+  (`a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418`).
+- **An import did not**, in what was driven: an edited file's edge came
+  back described as its wall's row, or retraced from the section.
+
+**What holds it now.** Limb 3's tubes read how far the carrier falls back
+along the section, enclosed over the whole carrier, and whether it runs
+past its own start again (`ssi::onward`). Every other kind of description
+reads the carrier against itself (`retrace`), through one match at the end
+of the edge certificate that names a reading for each kind. More than ε
+refuses, typed; up to ε is not backing up.

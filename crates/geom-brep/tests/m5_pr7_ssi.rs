@@ -5758,27 +5758,11 @@ fn arms_wall(gap: f64, h: f64) -> NurbsSurface<f64> {
 /// count, however close the other arm's crossing, and each joins its own
 /// two crossings, on its own side of the wall's middle. Every ε.
 ///
-/// Pinned red at 1e-6, where gap 1e-4's section refuses on its uniqueness
-/// tube since SECTARMS's PR 9418:
-/// `work/sectarms/a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418.md`.
+/// At 1e-6 the march at gap 1e-4 first lays a carrier that doubles back by
+/// 5 ε, which its certificate refuses (`ssi::onward`), and the next one
+/// certifies. Red there where a carrier's sense along its arc is not read.
 #[test]
 fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
-    test_utils::pinned_red::row(
-        eps(),
-        &[1e-6],
-        "the branch beside a close crossing",
-        &[
-            "gap 1e-4 at ε 1e-6",
-            "the uniqueness tube was a graph but not proved one arc",
-            "holds 4 boundary solutions, not two",
-        ],
-        a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row,
-    );
-}
-
-/// The row [`a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature`]
-/// runs, under its pin.
-fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
     let plane = Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.5, 0.0, 0.5),

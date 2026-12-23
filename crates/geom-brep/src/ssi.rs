@@ -117,7 +117,7 @@ pub mod jet;
 pub mod march;
 pub(crate) mod node;
 pub(crate) mod one_arc;
-mod onward;
+pub(crate) mod onward;
 pub(crate) mod pair;
 mod refine;
 pub(crate) mod residual;
@@ -610,7 +610,7 @@ pub enum SsiError {
     /// is the narrowest probed. Its `cause` says what that rung found.
     TubeNotOneArc {
         /// How many rungs were graphs over their chain but not proved
-        /// one arc.
+        /// one arc; none where the carrier alone refuses.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -1174,6 +1174,9 @@ impl core::fmt::Display for SsiError {
                 verdict.margin(),
                 certify::HalvedUntil(*stop)
             ),
+            Self::TubeNotOneArc { rungs: 0, cause } => {
+                write!(f, "ssi: no uniqueness tube was tried, since {cause}")
+            }
             Self::TubeNotOneArc { rungs, cause } => write!(
                 f,
                 "ssi: at {rungs} rungs the uniqueness tube was a graph but not proved one arc; \
@@ -3165,6 +3168,7 @@ impl OneArcRefusal {
             Self::Count { .. }
             | Self::Unlinked
             | Self::Short
+            | Self::ComesBack { .. }
             | Self::TurnsBack { .. }
             | Self::AlongSide { .. }
             | Self::EndOnSides { .. }
@@ -6019,6 +6023,20 @@ mod ending_tests {
                 SsiError::TubeNotOneArc {
                     rungs: 3,
                     cause: super::OneArcRefusal::Short,
+                },
+            ),
+            (
+                "tube not one arc, turns back",
+                SsiError::TubeNotOneArc {
+                    rungs: 3,
+                    cause: super::OneArcRefusal::TurnsBack { by: Some(0.2) },
+                },
+            ),
+            (
+                "tube not one arc, comes back",
+                SsiError::TubeNotOneArc {
+                    rungs: 0,
+                    cause: super::OneArcRefusal::ComesBack { by: 0.2 },
                 },
             ),
             (

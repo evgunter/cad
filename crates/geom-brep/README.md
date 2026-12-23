@@ -94,15 +94,25 @@ it:
 2. **It lies on both surfaces between the samples.** The curve is put
    into the surface's equation, or, on a spline, compared with its image
    there. The whole result is bounded in certification arithmetic (C9).
-3. **It is the only branch near.** In a tube round the carrier, an
-   enclosure of the surfaces' crossing angle excludes zero, and the
-   section is shown to enter and leave each box of the tube once. So the
-   tube holds one arc, and it runs the carrier's whole length.
+3. **It is the only branch near, and the carrier runs it once.** In a
+   tube round the carrier, an enclosure of the surfaces' crossing angle
+   excludes zero, and the section is shown to enter and leave each box of
+   the tube once. So the tube holds one arc, and it runs the carrier's
+   whole length. The carrier in turn runs the arc once: it backs up along
+   it by no more than ε, and it does not run past its own start again by
+   more than ε. Both are bounded over the whole carrier, and not at
+   samples.
 
 Limbs 1 and 2 are owed by every carrier, whatever made it. Limb 3 proves
-two things: how steeply the surfaces cross along the edge, and how far
-off the next branch is. Where a pair's closed form already gives both,
-no tube is needed (`intersect::tube_bounds`).
+three things: how steeply the surfaces cross along the edge, how far off
+the next branch is, and that the carrier runs the arc once. Where a
+pair's closed form already gives the first two, the tube's own proof is
+not needed (`intersect::tube_bounds`), and the third is read in the tube
+that the closed form states. A description that proves no tube (a pair's
+incidence, a chart image, a shared row) has its carrier read against
+itself: it does not come back within 2 ε of where it has been after going
+on from there by more than ε. That reach is twice ε because two points
+that each stand within ε of one curve can stand that far apart.
 
 - **Only a measured value shows a miss.** The bound of limb 2 is an
   upper bound. When it will not come down far enough, that says nothing

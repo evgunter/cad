@@ -153,6 +153,12 @@ pub(crate) enum Shortfall {
     /// domains at once, each within the end box: its root may sit on
     /// their shared edge or corner, which no face's walk isolates.
     EndOnSides(u32),
+    /// The carrier comes back to where it has been, by at least this many
+    /// metres ([`crate::retrace`]).
+    ComesBack {
+        /// The least it falls back, in metres.
+        by: f64,
+    },
     /// The chain is one arc, and the carrier is not proved to run it
     /// once ([`super::onward`]).
     TurnsBack {

@@ -148,6 +148,7 @@ pub mod props;
 pub mod quartic;
 pub mod recorded;
 pub mod recourse;
+pub(crate) mod retrace;
 pub mod roots;
 pub mod row_contact;
 pub mod rows;

@@ -4035,6 +4035,9 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
         }
         CertifyError::PlaneNurbs(P::TubeStraddles { .. })
         | CertifyError::AnalyticRung3(A::TubeStraddles { .. }) => STRADDLES,
+        CertifyError::CarrierComesBack { .. } => {
+            "its curve is not proved to run the edge once, without coming back along itself"
+        }
         CertifyError::PlaneNurbs(P::TubeNotOneArc { .. })
         | CertifyError::AnalyticRung3(A::TubeNotOneArc { .. }) => {
             "its curve is not proved to span one arc of its faces' crossing"
@@ -4098,6 +4101,7 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
             | CertifyError::ResidualExceeded { .. }
             | CertifyError::IntervalNotForward { .. }
             | CertifyError::WindingExceeded
+            | CertifyError::CarrierComesBack { .. }
             | CertifyError::StatedInterval { .. }
             | CertifyError::NotTransverse { .. }
             | CertifyError::ArmCollapsed { .. }

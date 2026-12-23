@@ -105,3 +105,124 @@ pub fn hairpin(
     };
     curve
 }
+
+/// **A one-span polynomial `curve` that backs up along itself**: the same
+/// points in a cubic of the parameter that turns at `at ± half`, so it
+/// runs to the point of `at − half`, back, and on from there, never off
+/// `curve` and smooth in its parameter throughout. Its speed is zero at
+/// the two turns. `half` zero stands still at `at` and does not back up.
+///
+/// It backs up in the parameter of `curve` by
+/// `4 half³ / (3 (1/3 − at + at² − half²))`.
+///
+/// # Panics
+///
+/// Where `curve` has an interior knot or a weight other than one, or its
+/// net is no spline.
+#[must_use]
+pub fn folded(curve: &NurbsCurve3<f64>, at: f64, half: f64) -> NurbsCurve3<f64> {
+    let (knots, points) = (curve.knots_f64_interim(), curve.control());
+    let p = knots.degree();
+    assert!(points.len() == p + 1, "one span");
+    assert!(
+        curve.weights_f64_interim().iter().all(|w| *w == 1.0),
+        "a polynomial"
+    );
+    // The cubic's Bernstein values, from its values a, b, c in
+    // `a t³ + b t² + c t`, scaled to end at one.
+    let unscaled = (1.0 / 3.0, -at, at * at - half * half);
+    let scale = 1.0 / (unscaled.0 + unscaled.1 + unscaled.2);
+    let (b, c) = (unscaled.1 * scale, unscaled.2 * scale);
+    let share = vec![0.0, c / 3.0, (2.0 * c + b) / 3.0, 1.0];
+    let rest: Vec<f64> = share.iter().map(|x| 1.0 - x).collect();
+    let choose = |n: usize, k: usize| (0..k).fold(1.0, |x, i| x * (n - i) as f64 / (i + 1) as f64);
+    let times = |x: &[f64], y: &[f64]| -> Vec<f64> {
+        let (m, n) = (x.len() - 1, y.len() - 1);
+        (0..=m + n)
+            .map(|k| {
+                (k.saturating_sub(n)..=k.min(m))
+                    .map(|i| choose(m, i) * choose(n, k - i) * x[i] * y[k - i])
+                    .sum::<f64>()
+                    / choose(m + n, k)
+            })
+            .collect()
+    };
+    let origin = points[0];
+    let mut control = vec![origin; 3 * p + 1];
+    for (i, point) in points.iter().enumerate() {
+        let mut basis = vec![choose(p, i)];
+        for k in 0..p {
+            basis = times(&basis, if k < i { &share } else { &rest });
+        }
+        for (x, b) in control.iter_mut().zip(&basis) {
+            *x = *x + (*point - origin) * *b;
+        }
+    }
+    let last = control.len() - 1;
+    control[last] = points[p];
+    let mut knots = vec![0.0; 3 * p + 1];
+    knots.extend(vec![1.0; 3 * p + 1]);
+    let weights = vec![1.0; control.len()];
+    let Ok(knots) = KnotVector::clamped(knots, 3 * p) else {
+        unreachable!("two full runs")
+    };
+    let Ok(curve) = NurbsCurve3::new(knots, control, weights) else {
+        unreachable!("one weight a point, and a point a basis function")
+    };
+    curve
+}
+
+/// **`turn` radians of a circle on a C¹ rational quartic**, from
+/// `centre + x·radius` toward `y`, on `arcs` equal arcs: more than one
+/// round where `turn` is past `2π`.
+///
+/// An arc of the usual rational quadratic is scaled by `1 + a t (1 − t)`,
+/// which moves no point of it and makes the weight's slope vanish at both
+/// its ends, so equal arcs join C¹ and no knot is a crease.
+///
+/// # Panics
+///
+/// Where the net is no spline: an arc of a half turn or more.
+#[must_use]
+pub fn rounds(
+    centre: Point3<f64>,
+    (x, y): (Vec3<f64>, Vec3<f64>),
+    radius: f64,
+    turn: f64,
+    arcs: usize,
+) -> NurbsCurve3<f64> {
+    let half = 0.5 * turn / arcs as f64;
+    let (cos, a) = (half.cos(), 2.0 * (1.0 - half.cos()));
+    let at = |angle: f64| (x * angle.cos() + y * angle.sin()) * radius;
+    let (mut control, mut weights) = (vec![centre + x * radius], vec![1.0]);
+    for k in 0..arcs {
+        let from = 2.0 * half * k as f64;
+        let (p, q) = (at(from), at(from + 2.0 * half));
+        // The quadratic's middle point times its weight.
+        let m = at(from + half);
+        // Its product with the scale's Bernstein values 1, 1 + a/2, 1.
+        let s = 1.0 + 0.5 * a;
+        let ends = 0.5 * s;
+        let mid = (2.0 + 4.0 * s * cos) / 6.0;
+        control.extend([
+            centre + (p * ends + m * 0.5) / (ends + 0.5 * cos),
+            centre + (p + q + m * (4.0 * s)) / (6.0 * mid),
+            centre + (q * ends + m * 0.5) / (ends + 0.5 * cos),
+        ]);
+        weights.extend([ends + 0.5 * cos, mid, ends + 0.5 * cos]);
+    }
+    control.push(centre + at(turn));
+    weights.push(1.0);
+    let mut knots = vec![0.0; 5];
+    for k in 1..arcs {
+        knots.extend([k as f64 / arcs as f64; 3]);
+    }
+    knots.extend([1.0; 5]);
+    let Ok(knots) = KnotVector::clamped(knots, 4) else {
+        unreachable!("triple knots at degree four")
+    };
+    let Ok(curve) = NurbsCurve3::new(knots, control, weights) else {
+        unreachable!("one weight a point, and a point a basis function")
+    };
+    curve
+}

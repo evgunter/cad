@@ -164,3 +164,5 @@ Another PR 9750 slow set (run 51098971175) drew
 `CAD_FUZZ_SEED=0x9226327b9414a0dc CAD_FUZZ_EFFORT=1`: draw 42, an `f64`
 `Recedes` on (-3.0449e-10, -3.0433e-10) of a circle centred about 333 m out.
 The same seed gives the same draw and interval on main `126147c7d6`.
+
+- 2026-12-23 (`sectarms/carrier-doubles-back`, a local run at ε 1e-6): seed `0xe802dbf0ebeb27e7` at effort 1 fails `each_window_reading_holds_on_a_dense_distance` at draw 10, `Recedes`. The branch does not touch `curve_pair`.

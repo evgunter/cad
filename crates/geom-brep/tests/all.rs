@@ -54,6 +54,8 @@ mod shared;
 
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
+#[path = "a_carrier_does_not_come_back_on_itself.rs"]
+mod a_carrier_does_not_come_back_on_itself;
 #[path = "a_carrier_runs_its_arc_once.rs"]
 mod a_carrier_runs_its_arc_once;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]

@@ -36,3 +36,4 @@ passes on its seed.
 
 
 - 2026-12-18 (`sectcone/plane-cone-on-the-value`, a local `test-fast.sh -p geom-brep` run): a second seed, `CAD_FUZZ_SEED=0x07ee7c200dbf83e0`, fails the same assertion on a level section: `draw 338: α 1.563020534071616e0, far 2.3067859049481433e2, h 4.155163883744107e-1, τ 0e0` (widest `1.96e-15`). The branch does not touch `pcurve_cache` or the cone section's form.
+- 2026-12-23 (`sectarms/carrier-doubles-back`, a local run of the crate's unit rows at ε 1e-6): a third seed, `CAD_FUZZ_SEED=0xe802dbf0ebeb27e7` at effort 1, fails it at draw 74. The branch does not touch `pcurve_cache` or the cone section's form.

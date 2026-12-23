@@ -8,20 +8,28 @@
 //! both surfaces everywhere, and its speed is never zero. Only which way
 //! it runs differs.
 //!
+//! Where the two surfaces cross at a small angle, points within ε of both
+//! spread across the section by ε over its sine, and a carrier may turn
+//! back along the section without coming back beside itself: only the
+//! tube's own reading sees it. A second turn there may lie wide of the
+//! first by more than 2 ε, which only the tube's sine tells.
+//!
 //! Red under:
 //!
-//! - the reading left out, at any one of the four tubes (`20 cm` and
-//!   `2 ε` there);
-//! - the reading taken at the carrier's stations alone (every reversal
-//!   between them);
-//! - a carrier refused for backing up at all (`0.9 ε`);
-//! - the reading left out at a stretch beside an end (the end rows).
+//! - the reading left out (every hairpin), or taken at the carrier's
+//!   stations alone (every reversal between them);
+//! - a carrier refused for backing up at all (`0.9 ε`, and the chevrons'
+//!   half);
+//! - `ssi::onward`'s reading left out, at the stated tube or a wall's
+//!   (its chevron);
+//! - the tube's sine left out of how far apart two turns can lie (the
+//!   spiral).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
 
-use geom::test_support::hairpin::hairpin;
+use geom::test_support::hairpin::{hairpin, rounds};
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::ssi::OneArcRefusal;
 use geom_brep::{AnalyticRung3Refusal, PlaneNurbsRefusal};
@@ -147,8 +155,8 @@ fn doors(back: f64, from: f64) -> [(&'static str, Said); 4] {
     ]
 }
 
-/// A reversal past ε refuses at every door, naming a fall no less than
-/// the reversal; the straight carrier and one that backs up within ε
+/// A reversal past ε refuses at every door, naming a fall past ε
+/// and no more than the reversal; the straight carrier and one that backs up within ε
 /// certify.
 #[test]
 fn a_carrier_backs_up_by_eps_at_most() {
@@ -160,13 +168,11 @@ fn a_carrier_backs_up_by_eps_at_most() {
     }
     for back in [2.0 * eps, 1e-3, 0.2] {
         for (door, said) in doors(back, 0.5) {
-            let Err(OneArcRefusal::TurnsBack { by: Some(by) }) = said else {
+            let Err(OneArcRefusal::ComesBack { by }) = said else {
                 panic!("{door} refuses a carrier backing up {back:e} m: {said:?}");
             };
-            // A hairpin rounds its corner, so the reversal falls short of
-            // the net's by a share of its width.
             assert!(
-                by >= back - eps && by > eps,
+                by > eps && by <= back + eps,
                 "{door} reads {by:e} m of a reversal of {back:e} m"
             );
         }
@@ -180,10 +186,120 @@ fn a_carrier_does_not_back_up_beside_an_end() {
         for back in [2.0 * band().zero(), 0.05] {
             for (door, said) in doors(back, from) {
                 assert!(
-                    matches!(said, Err(OneArcRefusal::TurnsBack { by: Some(_) })),
+                    matches!(said, Err(OneArcRefusal::ComesBack { .. })),
                     "{door} refuses a reversal of {back:e} m at {from} of the way: {said:?}"
                 );
             }
         }
     }
+}
+
+/// Half the angle the shallow pairs cross at.
+const TILT: f64 = 0.05;
+
+/// The segment [`SEGMENT`] run by a chevron across the section at its
+/// middle: it leans over, turns back along the section by `fall` ε while
+/// it crosses 30 ε to the other side, and goes on. `along` and `across`
+/// place it; it stays within ε of both surfaces that lean [`TILT`] either
+/// way from holding `across`.
+fn chevron(along: Vec3<f64>, across: Vec3<f64>, fall: f64) -> NurbsCurve3<f64> {
+    let eps = band().zero();
+    let m = 0.75;
+    let net = [
+        (0.25, -19.0),
+        (m - 8.0 * eps, -19.0),
+        (m + fall * eps, -11.0),
+        (m, 19.0),
+        (1.25, 19.0),
+    ];
+    let control = net
+        .iter()
+        .map(|&(a, w)| Point3::origin() + along * a + across * (w * eps))
+        .collect();
+    let knots = vec![0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0];
+    NurbsCurve3::new(
+        KnotVector::clamped(knots, 1).unwrap(),
+        control,
+        vec![1.0; 5],
+    )
+    .unwrap()
+}
+
+/// At a shallow crossing a carrier that turns back along the section by
+/// more than ε, and never comes back beside itself, refuses at a section
+/// that states its tube and at a wall's; at half that fall it certifies.
+/// An ℝ³ chain and two walls' refuse this carrier on their own boxes,
+/// whose axis its second leg turns nearly square to the section.
+#[test]
+fn a_carrier_turns_back_along_no_shallow_section() {
+    let (y, z) = (Vec3::unit_y(), Vec3::unit_z());
+    let (sin, cos) = TILT.sin_cos();
+    // Two planes about the `z` axis, leaning either way from `x = 0`.
+    let leaning = |sign: f64| plane(Vec3::new(cos, sign * sin, 0.0), z);
+    let at = |a: f64, w: f64| Point3::new(sin * w, cos * w, a);
+    let sheet = wall([at(0.0, -1.0), at(0.0, 1.0), at(2.0, -1.0), at(2.0, 1.0)]);
+    let doors = |fall: f64| -> [(&'static str, Said); 2] {
+        let net = chevron(z, y, fall);
+        let carrier = Curve3::Nurbs(Arc::new(net.clone()));
+        [
+            ("two planes", analytic(&net, &leaning(1.0), &leaning(-1.0))),
+            (
+                "a plane and a wall",
+                chart(geom_brep::plane_nurbs_limbs(
+                    &carrier,
+                    (0.0, 1.0),
+                    &leaning(1.0),
+                    &sheet,
+                    fixture_lever(1.0),
+                    band(),
+                )),
+            ),
+        ]
+    };
+    for (door, said) in doors(0.6) {
+        assert_eq!(said, Ok(()), "{door}, falling back 0.6 ε");
+    }
+    for (door, said) in doors(1.2) {
+        assert!(said.is_err(), "{door} refuses a fall of 1.2 ε");
+    }
+}
+
+/// Two turns of a section, the second wide of the first by more than two
+/// points within ε of a square crossing could be, refuse; one turn
+/// certifies.
+#[test]
+fn a_carrier_runs_no_second_turn_wide_of_the_first() {
+    let eps = band().zero();
+    // A flat cone about `z`, a metre under its apex's plane at radius 1.
+    let half = core::f64::consts::FRAC_PI_2 - 2.0 * TILT;
+    let z = 1.0 / half.tan();
+    let flat = Surface::Cone {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(half),
+    };
+    let at = Point3::new(0.0, 0.0, z);
+    let level = Surface::Plane {
+        frame: geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let spiral = |turns: f64, arcs: usize| {
+        let axes = (Vec3::unit_x(), Vec3::unit_y());
+        let c = rounds(at, axes, 1.0, turns * core::f64::consts::TAU, arcs);
+        let last = (c.control().len() - 1) as f64;
+        let wide = |(i, p): (usize, &Point3<f64>)| {
+            let grown = 1.0 + 8.0 * eps * (turns - 1.0) * i as f64 / last;
+            Point3::new(p.x * grown, p.y * grown, p.z)
+        };
+        NurbsCurve3::new(
+            c.knots_f64_interim().clone(),
+            c.control().iter().enumerate().map(wide).collect(),
+            c.weights_f64_interim().to_vec(),
+        )
+        .unwrap()
+    };
+    assert_eq!(analytic(&spiral(1.0, 12), &level, &flat), Ok(()));
+    let two = analytic(&spiral(2.0, 24), &level, &flat);
+    assert!(
+        matches!(two, Err(OneArcRefusal::ComesBack { .. })),
+        "two turns: {two:?}"
+    );
 }

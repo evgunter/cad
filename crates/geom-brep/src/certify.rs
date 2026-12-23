@@ -644,6 +644,19 @@ pub enum CertifyError {
     /// lever ([`crate::recourse::RefusedSide::Unminted`]), and at rest it
     /// is a defect of the kernel or the file.
     WindingExceeded,
+    /// **The spline carrier comes back to where it has been**, by more
+    /// than ε: it backs up along its own run, goes round a loop again, or
+    /// runs past its own start (`retrace`). A hairpin whose legs stand
+    /// within 2 ε of each other reads the same. Read for a description whose
+    /// certificate proves no tube round the carrier; where limb 3 proves
+    /// one, its refusal is the tube's
+    /// ([`crate::ssi::OneArcRefusal::ComesBack`]). It ends as that does.
+    CarrierComesBack {
+        /// How far it falls back at the least, in metres, at the first
+        /// place found; `None` where the reading's budget ended before
+        /// either answer was proved.
+        by: Option<f64>,
+    },
     /// **The interval a door was handed runs no clear length forward, or
     /// past one full turn**: the span checks' reading is certainly on
     /// their refused side ([`CertCheck::ParamSpan`],
@@ -1151,6 +1164,16 @@ impl core::fmt::Display for CertifyError {
                 crate::DIHEDRAL_ARM_CLAUSE,
                 verdict.margin().readable()
             ),
+            Self::CarrierComesBack { by: Some(by) } => write!(
+                f,
+                "the edge's curve comes back by at least {by:e} m along its own run, on it or \
+                 within twice the tolerance beside it, which read the same"
+            ),
+            Self::CarrierComesBack { by: None } => write!(
+                f,
+                "the edge's curve is not proved to run its edge once, without coming back \
+                 along itself"
+            ),
             Self::WindingExceeded => {
                 StatedSpan::Winding(WindingReading::Exceeded).tell(STORED_INTERVAL, f)
             }
@@ -1371,6 +1394,13 @@ impl CertifyError {
             Self::Incidence(refusal) => (CertCheck::ChartIncidence, refusal.arm()),
             Self::PlaneNurbs(refusal) => return Some(refusal.decided()),
             Self::AnalyticRung3(refusal) => return Some(refusal.decided()),
+            Self::CarrierComesBack { by } => {
+                use crate::ssi::OneArcRefusal::{ComesBack, TurnsBack};
+                return Some(Decision::OneArc(match *by {
+                    Some(by) => ComesBack { by },
+                    None => TurnsBack { by: None },
+                }));
+            }
             Self::Row { refusal, .. } => refusal.decision()?,
             Self::OutsideSessionBox { .. }
             | Self::SessionBoxUnshown { .. }
@@ -3302,6 +3332,9 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         crate::edge_nurbs::PlaneNurbsIncidence<T>,
         crate::edge_nurbs::PlaneNurbsRefusal,
     >,
+    /// How a spline carrier runs, where no tube reads it
+    /// (`retrace::comes_back`).
+    comes_back: fn(&Curve3<T>, (T, T), crate::retrace::Ends, Band) -> Result<(), Option<f64>>,
     /// [`NurbsLane::spline_face_meetings`] at `T`.
     spline_face: fn(
         &Curve3<T>,
@@ -3379,6 +3412,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             tangent_witness: crate::edge_nurbs::tangent_witness_limb::<T>,
             tangent_touch: crate::edge_nurbs::tangent_touch_limb::<T>,
             incidence: crate::edge_nurbs::plane_nurbs_incidence::<T>,
+            comes_back: crate::retrace::comes_back::<T>,
             spline_face: Self::spline_face_meetings,
             surface_foot: Self::certified_surface_foot,
             chart_arm: Self::certified_chart_arm,
@@ -3755,6 +3789,18 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
     ) -> Result<crate::edge_nurbs::PlaneNurbsIncidence<T>, crate::edge_nurbs::PlaneNurbsRefusal>
     {
         (self.incidence)(carrier, params, plane, wall, stated, band)
+    }
+
+    /// Whether `carrier` comes back over `params` to where it has been
+    /// (`retrace::comes_back`).
+    fn comes_back(
+        self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        ends: crate::retrace::Ends,
+        band: Band,
+    ) -> Result<(), Option<f64>> {
+        (self.comes_back)(carrier, params, ends, band)
     }
 
     /// The lane's limbs for a declared carrier of any kind between two
@@ -6719,6 +6765,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         tube_separated(tangent_kappa_min, drift, arm, band)?;
     }
 
+    let runs_once = |ends| {
+        lane.comes_back(&spec.carrier, (t0, t1), ends, band)
+            .map_err(|by| CertifyError::CarrierComesBack { by })
+    };
     // The spline lanes lever their transversality and size their
     // uniqueness tube at the edge's own extent, beside the analytic
     // arms' faces' `reach`.
@@ -7044,6 +7094,26 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?;
     }
 
+    // ---- Every kind: the carrier runs its edge once. Each names the
+    // reading that says so, and a kind that is added names its own. ----
+    match &resolved {
+        // Limb 3's tube reads it, along the section it proves one arc of
+        // (`ssi::onward`).
+        Resolved::Intersection { .. }
+        | Resolved::ResidualNurbs { .. }
+        | Resolved::PairNurbs { .. } => {}
+        Resolved::SharedRow { .. } => runs_once(crate::retrace::Ends::Held)?,
+        Resolved::Chart {
+            image: Some(Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }),
+            ..
+        } => runs_once(crate::retrace::Ends::Held)?,
+        Resolved::Chart { .. }
+        | Resolved::Tangent { .. }
+        | Resolved::OnPair { .. }
+        | Resolved::OnPairNurbs { .. }
+        | Resolved::Scaffold(_) => runs_once(crate::retrace::Ends::Read)?,
+    }
+
     Ok(Certificate {
         samples: CERT_SAMPLES,
         max_residual,
@@ -7311,6 +7381,12 @@ mod wiring_rows {
             crate::edge_nurbs::plane_nurbs_incidence::<T> as fn(_, _, _, _, _, _) -> _,
         ) {
             return Err("incidence is not `edge_nurbs::plane_nurbs_incidence`");
+        }
+        if !std::ptr::fn_addr_eq(
+            lane.comes_back,
+            crate::retrace::comes_back::<T> as fn(_, _, _, _) -> _,
+        ) {
+            return Err("comes_back is not `retrace::comes_back`");
         }
         if !std::ptr::fn_addr_eq(
             lane.surface_foot,
@@ -11678,6 +11754,9 @@ mod tests {
             OneArcRefusal::Count { solutions: 0 },
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
+            OneArcRefusal::ComesBack { by: 0.2 },
+            OneArcRefusal::TurnsBack { by: Some(0.2) },
+            OneArcRefusal::TurnsBack { by: None },
             undecided,
             OneArcRefusal::AlongSide { chart: 0 },
             OneArcRefusal::EndOnSides { sides: 2 },
