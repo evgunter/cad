@@ -572,7 +572,7 @@ pub(crate) fn edit_door_ui(
                 .push(frame::tool_news(&FormKind::EditProfile.refuses(&fault))),
         }
     }
-    ui.label(format!("profile {}", crate::tree::name_of(landed, node)));
+    ui.label(format!("profile {}", crate::nodes::name_of(landed, node)));
     let loops = edit.loops().len();
     // Whether the draft is ahead of the landed run: it holds what the
     // document does not, or the run that answers the document is owed.
@@ -3640,7 +3640,7 @@ mod tests {
             .collect();
         assert_eq!(
             line,
-            vec![crate::tree::said(
+            vec![crate::nodes::said(
                 &pncad::document::Said(&expected[0], pncad::document::Speaker::TAG).sentence()
             )],
             "the status line carries it in its own words"

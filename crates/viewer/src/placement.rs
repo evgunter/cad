@@ -7,7 +7,7 @@
 //! # Place, then edit
 //!
 //! The editor is the **Place tool** ([`crate::tools::ToolKind::Place`]).
-//! It edits a placement ([`PlaceDoor`]), opened from its tree row, its
+//! It edits a placement ([`PlaceDoor`]), opened from its node row, its
 //! constraint rows, a held target change, a new datum, or a pick on its
 //! copy in the picture or in the graph, each by one rule ([`door_on`]): a
 //! pattern's member opens the pattern's placement, and a split picked
@@ -149,11 +149,11 @@ type Coord = pncad::document::Coord<Operand>;
 use pncad::select::{EntityKind, Resolution};
 
 use crate::marks::{Gives, PairRole, Paired, Referent};
+use crate::nodes::{DrawnBody, HeldPick, Named, PickedEntity};
 use crate::pickindex::{PickKinds, PickedKind};
 use crate::session::select::resolves;
 use crate::session::{EdgeSelection, FaceSelection, Hovered, Refusal, SessionOp, VertexSelection};
 use crate::session::{PlaceTarget, PlacementBase};
-use crate::tree::{DrawnBody, HeldPick, Named, PickedEntity};
 use crate::vocab::partial_mirror;
 
 /// **The kinds a mate's picks are read as**, with their labels: a plane
@@ -1788,14 +1788,14 @@ impl SeatReads {
     }
 
     /// **What the panel says the read reads**, as a sentence: a
-    /// selection's entities as [`crate::tree::entities_said`] says them (as
+    /// selection's entities as [`crate::nodes::entities_said`] says them (as
     /// picks where the body is known), a node and a variable by the
     /// speaker, a built pose by what it is built of, a built part in
     /// parentheses.
     #[must_use]
     pub fn said(&self, by: Speaker<'_>) -> Sentence {
         match self {
-            Self::Entities(names, on, _) => crate::tree::entities_said(names, *on, by),
+            Self::Entities(names, on, _) => crate::nodes::entities_said(names, *on, by),
             Self::Node(node, _) => sentence!(by.node(*node)),
             Self::Var(var) => by.read(*var),
             Self::Built(built, parts) => {
@@ -2684,7 +2684,7 @@ pub enum PlacementError {
         kind: VarKind,
         /// The node whose failure leaves the body with no value, where
         /// that is why.
-        failed: Option<crate::tree::Named>,
+        failed: Option<crate::nodes::Named>,
     },
     /// A pick is on a node the document no longer holds: the survival
     /// step ([`PlacementEditor::reconcile`]) has not emptied its seat yet.
@@ -2856,8 +2856,8 @@ impl core::fmt::Display for PlacementError {
     }
 }
 
-/// Its nodes are said by [`crate::tree::spelled`].
-impl crate::tree::Plain for PlacementError {}
+/// Its nodes are said by [`crate::nodes::spelled`].
+impl crate::nodes::Plain for PlacementError {}
 
 impl core::error::Error for PlacementError {}
 
@@ -2938,7 +2938,7 @@ pub const NOTHING_OPEN: &str = "pick a body to place it, or a copy to edit its p
 /// mirror tool's (`crate::combine::PlaneEvent`).
 pub(crate) fn pick_lost<P: PickedEntity>(
     f: &mut pncad::document::Sentence,
-    role: impl crate::tree::Plain,
+    role: impl crate::nodes::Plain,
     pick: &HeldPick<P>,
     by: Speaker<'_>,
 ) -> core::fmt::Result {
@@ -2967,7 +2967,7 @@ pub enum PlacementEvent {
         /// for its nodes ([`PlacementEditor::respeak`]).
         pick: HeldPick<MatePick>,
         /// The resolution machinery's own verdict
-        /// ([`crate::tree::resolution_as_drawn`]); boxed for width.
+        /// ([`crate::nodes::resolution_as_drawn`]); boxed for width.
         resolution: Box<Resolution>,
     },
     /// The bundle the editor loaded is not the one the placement
@@ -3070,7 +3070,7 @@ impl core::fmt::Display for PlacementEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::PickLost { pick, .. } => {
-                crate::tree::display_said(self, Speaker::held(pick.said()), f)
+                crate::nodes::display_said(self, Speaker::held(pick.said()), f)
             }
             Self::Reloaded { .. }
             | Self::PlacementGone { .. }
@@ -3080,7 +3080,7 @@ impl core::fmt::Display for PlacementEvent {
             // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG,
             // f)`): its spelling with no document, which no pane paints; a painted surface says the
             // value by its document (`Said`), and the painted-run check reads what it paints
-            | Self::NotADatum { .. } => crate::tree::display_said(self, Speaker::TAG, f),
+            | Self::NotADatum { .. } => crate::nodes::display_said(self, Speaker::TAG, f),
         }
     }
 }
@@ -3189,7 +3189,7 @@ pub fn said_target(doc: &Doc<ProfileProgram>, target: &PlaceTarget) -> String {
     match target {
         PlaceTarget::NewSpace => "a new space".to_owned(),
         PlaceTarget::Space(space) => {
-            crate::tree::said_in(doc, &crate::spaces::Stands::at(doc, *space).target())
+            crate::nodes::said_in(doc, &crate::spaces::Stands::at(doc, *space).target())
         }
     }
 }
@@ -3206,16 +3206,16 @@ fn said_few(mut names: Vec<String>, one: &str, more: &str) -> String {
         1 => names.push(format!("1 other {one}")),
         count => names.push(format!("{count} other {more}")),
     }
-    crate::tree::listed(&names)
+    crate::nodes::listed(&names)
 }
 
 /// **The body `read` reads, by name**: a split's by its half
-/// ([`crate::tree::spelled_body`]).
+/// ([`crate::nodes::spelled_body`]).
 #[must_use]
 pub fn said_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, read: &Operand) -> String {
     match crate::world::read_output(doc, read) {
-        Some((at, Some(port))) => crate::tree::spelled_body(doc, at, u32::from(port)),
-        _ => crate::tree::name_of(doc, node),
+        Some((at, Some(port))) => crate::nodes::spelled_body(doc, at, u32::from(port)),
+        _ => crate::nodes::name_of(doc, node),
     }
 }
 
@@ -3240,8 +3240,8 @@ pub(crate) fn said_left(
                 .filter(|&half| picture.drawn.iter().any(|drawn| drawn.draws(node, half)))
                 .collect();
             match halves[..] {
-                [half] => crate::tree::spelled_body(after, node, half),
-                _ => crate::tree::name_of(after, node),
+                [half] => crate::nodes::spelled_body(after, node, half),
+                _ => crate::nodes::name_of(after, node),
             }
         })
         .collect();
@@ -3249,7 +3249,7 @@ pub(crate) fn said_left(
         format!(
             "leaves {} {}",
             said_few(left, "body", "bodies"),
-            crate::tree::said_in(after, &crate::spaces::Stands::at(after, space).within())
+            crate::nodes::said_in(after, &crate::spaces::Stands::at(after, space).within())
         )
     })
 }
@@ -3296,7 +3296,7 @@ pub(crate) fn said_broken(
         let mut names: Vec<String> = Vec::new();
         let mut seen = std::collections::BTreeSet::new();
         for node in nodes.into_iter().filter(|&node| seen.insert(node)) {
-            names.push(crate::tree::name_of(after, node));
+            names.push(crate::nodes::name_of(after, node));
         }
         (!names.is_empty()).then(|| format!("leaves {} {what}", said_few(names, "node", "nodes")))
     };
@@ -3321,7 +3321,7 @@ pub(crate) fn said_broken(
         }))
         .chain(named(raised.unused.clone(), "used by nothing"))
         .collect();
-    crate::tree::listed(&parts)
+    crate::nodes::listed(&parts)
 }
 
 /// **A face read as its plane**: `face`, a one-name face selection,
@@ -3787,7 +3787,7 @@ impl core::fmt::Display for TypedValueError {
     }
 }
 
-impl crate::tree::Plain for TypedValueError {}
+impl crate::nodes::Plain for TypedValueError {}
 
 impl core::error::Error for TypedValueError {}
 
@@ -3818,7 +3818,7 @@ impl PlacementEditor {
     ) -> Result<Self, PlacementError> {
         let Some(_) = doc.node(placement).and_then(Node::bundle) else {
             return Err(PlacementError::NotAPlacement {
-                node: crate::tree::Named::of(doc, placement),
+                node: crate::nodes::Named::of(doc, placement),
             });
         };
         Ok(Self::loaded(doc, placement))
@@ -5321,17 +5321,17 @@ impl PlacementEditor {
         if let Some(split) = &self.awaiting_half {
             return format!(
                 "{} is two bodies: choose the half to place",
-                crate::tree::called(doc, split)
+                crate::nodes::called(doc, split)
             );
         }
         let Some(door) = self.door() else {
             return NOTHING_OPEN.to_owned();
         };
         let placement = door.placement;
-        let said = crate::tree::name_of(doc, placement);
+        let said = crate::nodes::name_of(doc, placement);
         // A placement with no label is said as the copy or the pattern
         // it is, which says its kind.
-        let as_copy = crate::tree::named_as_copy(doc, placement).is_some();
+        let as_copy = crate::nodes::named_as_copy(doc, placement).is_some();
         let kind = |noun: &str| {
             let noun = if as_copy { "" } else { noun };
             format!("{noun}{said}")
@@ -5350,7 +5350,7 @@ impl PlacementEditor {
                 });
             let indices: Vec<String> = crate::props::indices_read(doc, placement)
                 .into_iter()
-                .map(|index| crate::tree::spelled_var(&doc.spoken_var(index)))
+                .map(|index| crate::nodes::spelled_var(&doc.spoken_var(index)))
                 .collect();
             let read = if indices.is_empty() {
                 String::new()
@@ -5572,7 +5572,7 @@ impl PlacementEditor {
             for side in [MateSide::On, MateSide::To] {
                 let resolution = |pick: &MatePick| {
                     let on = pick.on();
-                    crate::tree::pick_resolution(doc, eval, on.node(), on.body(), pick.name())
+                    crate::nodes::pick_resolution(doc, eval, on.node(), on.body(), pick.name())
                 };
                 // Of the picks lost, those at a seat, or that a seat
                 // waits over: one another pick stands in for is not said.
@@ -5706,7 +5706,7 @@ impl PlacementEditor {
                         .map_or_else(|| doc.spoken(datum), |(_, said)| said);
                     return Err(PlacementError::PickGone {
                         side,
-                        node: crate::tree::Named::spoken(doc, said),
+                        node: crate::nodes::Named::spoken(doc, said),
                     });
                 }
                 let read =
@@ -5773,7 +5773,7 @@ impl PlacementEditor {
                 {
                     return Err(PlacementError::PickGone {
                         side,
-                        node: crate::tree::Named::spoken(
+                        node: crate::nodes::Named::spoken(
                             doc,
                             Self::spoken(doc, held, held.pick().node()),
                         ),
@@ -5784,7 +5784,7 @@ impl PlacementEditor {
                     (None, SeatHold::Picked(held)) => {
                         return Err(PlacementError::MemberUnread {
                             side,
-                            node: crate::tree::Named::spoken(
+                            node: crate::nodes::Named::spoken(
                                 doc,
                                 Self::spoken(doc, held, held.pick().node()),
                             ),
@@ -5800,7 +5800,7 @@ impl PlacementEditor {
                         side,
                         kind: row.kind,
                         failed: failed_under(doc, ev, &read)
-                            .map(|node| crate::tree::Named::of(doc, node)),
+                            .map(|node| crate::nodes::Named::of(doc, node)),
                     });
                 };
                 sites.extend(site);
