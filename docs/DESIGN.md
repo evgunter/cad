@@ -1342,8 +1342,8 @@ suits the slot. How variables are stored is
     along the profile's +z, and its left along the direction `heading`
     names in the profile's plane.
 - *Spaces:* `Space`, a coordinate system ([placement.spaces]).
-- *Text:* `Text`, a string; and `Font`, the letters it is drawn with
-  ([variables.text]).
+- *Text:* `Text`, a string; and `Font`, the font file that it is drawn
+  with ([variables.text]).
 - *Selections* of a shape: one cell of a body (`Face`, `Edge`,
   `Vertex`), or the set of them a slot reads (`Faces`, `Edges`).
 
@@ -1351,17 +1351,26 @@ suits the slot. How variables are stored is
 ([units]) and optionally a distribution) or **defined**: by an `Expr`
 over other variables, by a selection of a `Body` variable, as a read of
 a body (a source, a pick), or as an output of an operation. Poses are
-only defined, spaces only minted, and a `Text` and a `Font` only free.
+only defined, spaces only minted, and a `Text` only free. A `Font` is
+free, or a read of the font that another document holds.
 
-**Text.** `[variables.text]` A document carries the letters that it
-uses, so it draws the same words wherever it is opened. A `Font` is a
-value: for each character that its author brought in, the outline and the
-spacing exactly as the font states them. A font file is a foreign file
-that is read once, at a door ([import]), and nothing looks for it again.
-A character that the font does not hold refuses, by name. Words are laid
-out a character at a time, with the font's own spacing, so a script whose
-letters change shape with their neighbours is refused where the font is
-read. A letter's outline is built as the font states it and never fitted
+**Text.** `[variables.text]` A string means what its font says it means.
+So a `Font` is a real font file, held as a value, and what lays out the
+words and gives the letters' outlines is a font library that reads that
+file whenever the document is evaluated. The kernel states no rule of its
+own for spacing, joined letters or a script. *Today's means* are the
+`harfrust` and `skrifa` crates, and a test that holds known strings to
+known letters, so that a new version which would move a letter is seen
+before it lands.
+
+Nothing looks for a font on the machine. A document holds the font
+itself, cut down to the characters that its author asks for, or it reads
+the font that another document holds, by a `DocRef` and under its pin
+([assemblies.pins]). The first builds wherever it is sent. The second
+needs its folder, as an assembly does, and many parts share one font. A
+character that the font does not have refuses, by name.
+
+A letter's outline is built as the font states it and never fitted
 ([surfaces]). *Not yet*
 (`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`).
 
