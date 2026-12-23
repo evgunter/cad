@@ -170,27 +170,30 @@ where
     shown_at_the_door(
         BlendKind::Fillet,
         (body, &meets, radius),
+        certified_lo(radius),
         |body, meets, radius| fillet_edges_inner(body, meets, radius, tol),
     )
 }
 
 /// **A blend door's one run, and what builds in its place where that is
 /// refused**: `run` over the whole request at the size asked, and where
-/// it is refused, what [`answered`] finds. Each try runs as a trial
+/// it is refused, what [`answered`] finds from `asked`, that size in
+/// metres. Each try runs as a trial
 /// (`k_stats::trial`): its verdicts, escalations, marks and its whole
 /// symbolic record are dropped, since the node's record is what its own
 /// request took (NAMING-DESIGN N5), and a try decides a request nobody
 /// made, which the refusal speaks for only through what it states.
-fn shown_at_the_door<T: Decide + Bounds + topo::AtRestPolicy>(
+fn shown_at_the_door<T: Decide + topo::AtRestPolicy>(
     verb: BlendKind,
     (body, meets, size): (&T::Finished, &[Meet], T),
+    asked: f64,
     run: impl Fn(&T::Finished, &[Meet], T) -> Result<Blended<T>, BlendError>,
 ) -> Result<Blended<T>, BlendRefusal> {
     run(body, meets, size)
         .map_err(|error| {
             answered(
                 error,
-                certified_lo(size),
+                asked,
                 |order| {
                     geom_core::k_stats::trial(
                         &[TRIAL_APART, u64::from(order == Order::Asked)],
@@ -894,6 +897,7 @@ where
     shown_at_the_door(
         BlendKind::Chamfer,
         (body, &meets, distance),
+        certified_lo(distance),
         |body, meets, distance| chamfer_edges_inner(body, meets, distance, tol),
     )
 }

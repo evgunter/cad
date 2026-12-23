@@ -23,6 +23,12 @@ fn refused(label: &str, by_variable: bool) -> (Driver, RecipeNodeId) {
     let doc = pncad::document::Doc::empty_derived(label, tol);
     let mut session = DocSession::inline(doc, tol);
     let plate = common::xy_box_in(&mut session, [0.08, 0.05, 0.006]);
+    // The app opens only on a document that has a product.
+    let product = session.perform(SessionOp::AddToProduct {
+        node: plate,
+        body: None,
+    });
+    assert!(product.refusal.is_none(), "{:?}", product.refusal);
     session.pump();
     let laterals: Vec<_> = {
         let eval = session.evaluation().expect("landed");
