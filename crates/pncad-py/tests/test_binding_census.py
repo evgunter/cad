@@ -2641,6 +2641,10 @@ NOT_BOUND = {
     # The pair an id is: Python reads it whole through the same repr,
     # and orders nothing by it.
     "MintId": SHAPE,
+    # The words a button says each of an overlap's faces by, told apart: a
+    # window's labels. Python reads the faces themselves, each by its copy
+    # and its name (`InterferenceFinding.faces`).
+    "faces_apart": SHAPE,
     "HeldNodes": SHAPE,
     "held_by": SHAPE,
     # The name tables a speaker says names within: the binding speaks
@@ -4075,6 +4079,9 @@ MEMBERS_BOUND_AS = {
     "CarriedInterference::route": "CarriedInterference.of",
     "CarriedCoincidence::route": "CarriedCoincidence.of",
     "CarriedCoincidence::doc": "CarriedCoincidence.finding",
+    # A carried overlap's bodies are said from the part's document too,
+    # in the row that carries it.
+    "CarriedInterference::doc": "CheckFinding.headline",
     "DocEdit::SetProduct": "Doc.set_product",
     # A mate's sense and orientation, held together where its kind
     # fixes a direction: Python's `Mate` reads them as its own `sense`

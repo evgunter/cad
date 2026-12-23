@@ -109,7 +109,7 @@ pub use checks::CarriedAssertion;
 pub use checks::at_rest::{
     AtRestEvidence, AtRestRow, CarriedAtRestFinding, CarriedCoincidence, CarriedCoincidenceRows,
     CarriedFindings, CarriedInterference, CopyRef, FaceSite, InterferenceFinding, Overlap,
-    PinnedDoc, Route, RouteHop, Unlocalized,
+    PinnedDoc, Route, RouteHop, Unlocalized, faces_apart,
 };
 pub use checks::quieting::{OpposedPair, Quieting, QuietingRef, Recount};
 pub use checks::{
