@@ -1326,28 +1326,74 @@ impl CertifyError {
         self.decided()?.check()
     }
 
-    /// **Whether this refusal reads the edge's two surfaces** rather than
-    /// what was stated of them: a decision on a size they have (their
-    /// angle, their curvatures' difference), a crossing's decision left
-    /// open, or limb 3's proof that the section is one arc along the edge.
-    /// Such a refusal is the geometry's whoever built the carrier; a
-    /// residual's is the builder's.
+    /// **How this refusal ends of a description the kernel built**, on an
+    /// exact carrier or a `fitted` one, at the operation that built it.
+    /// Only a measured value shows a miss (C3), so only a measured value
+    /// blames the geometry or the kernel's construction:
+    ///
+    /// - A size read at a point ([`Reads::Point`]), the faces' angle at a
+    ///   sample among them, ends as its decision does: in its lever.
+    /// - A bound that would not clear ([`Reads::Bound`]), and an enclosure
+    ///   too wide to decide, say nothing of either: the kernel's limit.
+    ///   Limb 3's one-arc proof, read over boxes, is one.
+    /// - A residual read at a point is a miss of a carrier the kernel
+    ///   built exactly, its defect; of a fitted one, the fit's.
+    ///
+    /// Every other refusal ends on an exact carrier in the defect ending,
+    /// and on a fitted one as [`Self::ending`] gives.
+    fn built_end(&self, fitted: bool) -> Option<crate::recourse::End<'_>> {
+        use crate::recourse::End;
+        let rest = || (!fitted).then_some(End::Defect);
+        let Some(decision) = self.decided() else {
+            return rest();
+        };
+        if matches!(decision, Decision::OneArc(_)) {
+            return Some(End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE));
+        }
+        let Some((check, arm)) = decision.check() else {
+            return rest();
+        };
+        let wide = match arm {
+            RefusedArm::Undecided(cause) => cause.margin.kind() == geom_core::MarginKind::Enclosure,
+            RefusedArm::Straddle => true,
+            RefusedArm::Zero(_) | RefusedArm::SignCertain(_) => false,
+        };
+        match (check.reads(), check.ending()) {
+            (Reads::Bound, _) => Some(End::Unsized(Unsized::Bound, arm)),
+            (Reads::Point, Ending::Sized(_)) if wide => Some(End::Unsized(Unsized::Bound, arm)),
+            (Reads::Point, Ending::Sized(sized)) => Some(End::Sized(sized, arm)),
+            (Reads::Point, _) => rest(),
+        }
+    }
+
+    /// The ending of this refusal of a description the kernel built, on a
+    /// `fitted` carrier or an exact one, where it built it: a size read at
+    /// a point ends in its lever, a bound in the kernel's limit, and a
+    /// miss of an exact carrier in the kernel's defect.
     #[must_use]
-    pub fn reads_the_surfaces(&self) -> bool {
-        matches!(
-            self.decided(),
-            Some(
-                Decision::Check(
-                    CertCheck::Transversality
-                        | CertCheck::TransversalityTube
-                        | CertCheck::TransversalityArm
-                        | CertCheck::TangentSecondOrder
-                        | CertCheck::TangentTube,
-                    _,
-                ) | Decision::SsiUndecided(..)
-                    | Decision::OneArc(_)
-            )
-        )
+    pub fn built_ending(&self, fitted: bool) -> String {
+        // reads-at: build — the operation that built the description reads its refusal
+        let at = crate::recourse::Reading::Build;
+        match self.built_end(fitted) {
+            Some(end) => end.render(at),
+            None => self
+                .ending(at)
+                .unwrap_or_else(|| geom_core::KERNEL_DEFECT_ENDING.to_owned()),
+        }
+    }
+
+    /// The class of [`Self::built_ending`] ([`crate::recourse::Standing`]).
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`] where it ends in the defect ending.
+    pub fn built_standing(&self, fitted: bool) -> crate::recourse::Standing {
+        // reads-at: build — the operation that built the description reads its refusal
+        let at = crate::recourse::Reading::Build;
+        match self.built_end(fitted) {
+            Some(end) => end.standing(at),
+            None => self.standing(at).unwrap_or(Err(geom_core::ladder::Aborts)),
+        }
     }
 
     /// **The decision this refusal is a refused arm of**, one per arm
@@ -1603,6 +1649,16 @@ enum Ending {
     /// door, as an incidence read in band does. The image passes only on
     /// its carrier, so no arm offers a tolerance.
     Stated(crate::recourse::LeverOnly),
+}
+
+/// What a check's refused margin is a reading of ([`CertCheck::reads`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reads {
+    /// The quantity itself, where it was measured.
+    Point,
+    /// A certified bound on it, which where it does not clear shows
+    /// nothing of the quantity (C3).
+    Bound,
 }
 
 /// **What a span check refused of a door's input**
@@ -1877,6 +1933,46 @@ impl CertCheck {
     #[must_use]
     pub fn bounds_a_miss(self) -> bool {
         matches!(self.ending(), Ending::Residual(Unsized::Bound))
+    }
+
+    /// Whether this check decides the quantity its word names, measured,
+    /// or a certified bound on it.
+    const fn reads(self) -> Reads {
+        match self {
+            Self::ParamSpanMeter
+            | Self::TransversalityTube
+            | Self::TangentTube
+            | Self::TangentHull
+            | Self::PlaneNurbsHull
+            | Self::PlaneNurbsHullValue
+            | Self::AnalyticHull
+            | Self::PlaneNurbsChartSpeedBound => Reads::Bound,
+            Self::ParamSpan
+            | Self::ParamWinding
+            | Self::ImageSpan
+            | Self::EndpointStart
+            | Self::EndpointEnd
+            | Self::SurfaceResidual { .. }
+            | Self::WitnessSurfaceResidual { .. }
+            | Self::WitnessMidpoint
+            | Self::Transversality
+            | Self::TransversalityArm
+            | Self::TangentPlanes
+            | Self::TangentParallel
+            | Self::TangentGap
+            | Self::TangentSecondOrder
+            | Self::MappedSource
+            | Self::ChartImage
+            | Self::ChartClass
+            | Self::ChartIncidence
+            | Self::GeneralLane
+            | Self::ChartResidual
+            | Self::StatedImage
+            | Self::PlaneNurbsOnLocus
+            | Self::AnalyticBreakResidual
+            | Self::PlaneNurbsReportedTransversality
+            | Self::PlaneNurbsChartSpeed => Reads::Point,
+        }
     }
 
     /// **The span decision this check reads, and the side it refuses
