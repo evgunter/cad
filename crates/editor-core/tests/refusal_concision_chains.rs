@@ -181,7 +181,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Profile/NestingTooDeep",
     "Profile/NonSimple",
     "Profile/RayCastingExhausted",
-    "Profile/SliverLoop",
     "Profile/TangencyContradicted",
     // Its sample is `Profile/NonSimple`'s refusal, which is filed above.
     "RepeatedProfile",
@@ -5882,8 +5881,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::MeasureNonFinite { source }
         }),
         ("PayloadExpr", |source| NodeErrorKind::PayloadExpr {
-            what: "placement",
-            index: 2,
+            what: "the assertion's value",
             source,
         }),
         ("IndexCount", |source| NodeErrorKind::IndexCount {
