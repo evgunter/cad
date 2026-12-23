@@ -7,6 +7,8 @@ opened: 2026-12-21
 priority: P1
 cost: M
 design: true
+pr: 9858
+branch: coincide/ev-a-finding-names-a-checked-edit
 ---
 
 
@@ -80,3 +82,20 @@ designer pair and then Ev. B is the narrowest build and has a precedent
 on the door's own ground, at the cost above; A reads the residual the
 recourse is about, at the cost of a symbol-to-coordinate map; C changes
 what the ratified paragraph decides.
+
+## Provenance, and the question as put to Ev (2026-12-23)
+
+The quoted sentence is not ratified text. PR 4322's body, diff and
+comments do not contain it; commit `5d6c8f2783`, after that PR merged,
+wrote it into the tracker from the stage 4 spec's own recommendation.
+Two designers weighed this row and agreed: the finding names a mate
+where the placement's bundle can still carry it, decided from the
+bundle and never from the residual, else the one-variable edit, and no
+edit is named unchecked. `[ev]` PR 9858 asks for that rule.
+
+Two facts for the build, both read off the code and not run:
+- `checks.rs` `axes_words` names "mate X's axis onto Y" without asking
+  whether X's bundle admits an axis mate. A collar resting on a face by
+  a plane mate would be sent to an edit that refuses `Overconstrained`.
+- A row at rest never reaches `one_variable` in `replay::prove_row`
+  (the census is not re-run), so a residual-keyed edit is silent there.
