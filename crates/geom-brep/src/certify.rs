@@ -2438,9 +2438,8 @@ pub struct Certificate<T: Real> {
     /// certificate the edge read (a stated chart image's, a shared row's
     /// two). Transversality margins (clearance margins, not residuals)
     /// and the analytic limbs (an `Intersection`'s, and a tangent
-    /// witness's with the touch they bound) are not folded, and a limb's
-    /// bound is [`Self::limb_sup`], apart: one number for both would let
-    /// a reader take a bound for a measurement. Certified ≤ ε by
+    /// witness's with the touch they bound) are not folded, and what a
+    /// limb left is [`Self::limb_sup`], apart. Certified ≤ ε by
     /// construction.
     ///
     /// **This number may MOVE at the conventional arms across the U2
@@ -2456,10 +2455,13 @@ pub struct Certificate<T: Real> {
     /// lanes (the residual × NURBS and NURBS × NURBS limbs' on-locus
     /// maximum and sup bound), with the envelopes of the pcurve
     /// certificates the edge read (a stated chart image's, a shared
-    /// row's two), in meters; zero where none ran. An `f64` at every
-    /// scalar: a bound is decided against and is no operand of the
-    /// scalar's arithmetic (`geom-core` README, DL5.2), and an envelope
-    /// is read at its bracket's upper end. A reader that needs how far
+    /// row's two), in meters; zero where none ran. The split from
+    /// [`Self::max_residual`] is a limb's numbers, held as `f64`s,
+    /// against what the schedule decided at `T`, and not a bound against
+    /// a measurement: limb 1's on-locus maximum is a sampled one. At
+    /// every scalar an `f64`: a sup bound is decided against and is no
+    /// operand of the scalar's arithmetic (`geom-core` README, DL5.2),
+    /// and the other two are read at their brackets' upper ends. A reader that needs how far
     /// the carrier can be from its surfaces takes the greater of this
     /// and [`Self::max_residual`]. Certified ≤ ε by construction.
     pub limb_sup: f64,
