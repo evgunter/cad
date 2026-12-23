@@ -195,7 +195,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("cover_side", &BOOLEAN),
     ("cover_sphere_seam", &BOOLEAN),
     ("cover_face_nearest_foot", &BOOLEAN),
-    ("curve_carrier_clear", &BOOLEAN),
     // The star's cuts and their order (`topo::star`), which both verbs
     // read; the Boolean's is the first door to raise them.
     ("germ_line", &BOOLEAN),
@@ -225,6 +224,7 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // names the boolean's, the first to raise them.
     ("spline_trim_arm", &BOOLEAN),
     ("spline_trim_clear", &BOOLEAN),
+    ("spline_trim_side", &BOOLEAN),
     ("stands_across_meeting", &BOOLEAN),
     ("tangent_lump_senses", &BOOLEAN),
     ("vertex_section_side", &BOOLEAN),
@@ -262,8 +262,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("walk_slot_d", &UNIT_TEST),
     ("rh_straddle", &UNIT_TEST),
     ("t", &UNIT_TEST),
-    // `offset_axial`'s unit row does the same for a spiric's frame.
-    ("spiric_frame", &UNIT_TEST),
 ];
 
 /// The carriers that hand a name to a funnel from somewhere other than
@@ -452,12 +450,15 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SPAN_ORDER_CHARGED"),
     NameCarrier::Const("SPAN_ROUNDING"),
     NameCarrier::Const("SPHERE_SEAM"),
+    NameCarrier::Const("OUTLINE_SLOT"),
     NameCarrier::Const("RING_PLACE_ARM"),
     NameCarrier::Const("RING_PLACE_CLEAR"),
+    NameCarrier::Const("RING_PLACE_SIDE"),
     NameCarrier::Const("RING_PLACE_UNREAD"),
     NameCarrier::Const("SPLINE_REGION_CARRIER"),
     NameCarrier::Const("SPLINE_TRIM_ARM"),
     NameCarrier::Const("SPLINE_TRIM_CLEAR"),
+    NameCarrier::Const("SPLINE_TRIM_SIDE"),
     NameCarrier::Const("SPLIT_GATE_BOX_SIDE"),
     NameCarrier::Const("TORUS_WITNESS"),
     NameCarrier::Const("TORUS_WITNESS_STRADDLE"),
@@ -569,6 +570,8 @@ const IDENTITY: &str = "a `read_identity` call over data named by declared const
 const CLOSED_TYPE: &str = "a closed type's `predicate()`, whose names the census reads where the \
                            type spells them: `TangentRow`'s table, a declared `NameCarrier::Table`, \
                            or the consts `ClearanceBound`'s arms return, declared carriers";
+const CLOSED_ENUM: &str = "a variant of one of `geom`'s closed decision enums, whose key `geom` \
+                           spells (`geom_core::decision::Decision`)";
 const CARRIER_CALL: &str = "a declared carrier's call holding no literal name: the name comes from \
                             its enclosing function's caller or a binding, named here by the call's \
                             first argument";
@@ -609,6 +612,15 @@ const ROWS_NAME: &str = "a declared `geom_brep::ReachRows` carrier, read off its
 /// The indirect sites whose expression is not a declared `const`, as
 /// `<file>: <expr>`, with what carries the name there.
 const INDIRECT: &[(&str, &str)] = &[
+    (
+        "offset_axial.rs: a_moved_rims_frame_escalation_is_the_edges_escalation: \
+         geom::SpiricFrame::Basis",
+        CLOSED_ENUM,
+    ),
+    (
+        "solid_contain/curved_edges.rs: passes: geom::CarrierRead::Clear",
+        CLOSED_ENUM,
+    ),
     (
         "pcurves/decision.rs: turn_at_reach: SINGULAR_TURN.name",
         ROWS_NAME,
@@ -721,6 +733,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("boolean/sectors.rs: runs_into: dir", CARRIER_CALL),
     (
         "solid_contain.rs: a_root_whose_reach_margin_lies_in_band_is_set_aside: SCHEDULE_ROWS.reaches()",
+        ROW_FIELD,
+    ),
+    (
+        "solid_contain.rs: an_unread_face_is_passed_over_only_beside_one_of_its_own_sense: SCHEDULE_ROWS.order()",
         ROW_FIELD,
     ),
     (
