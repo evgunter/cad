@@ -32,6 +32,7 @@ Protocol a1a39cc344c.
 | 2026-12-23 | PR 10210 (a dropped strip is the neighbour's; into main) | M | SINGLE, full, on d5bd462364 | 79 | odd, by the protocol's rule |
 | 2026-12-23 | PR 10229 (a cylinder's wall pinched at its rim's vertex; into main) | H | DUAL, concurrent, full, on 9aa3cd9bf5 | 23 | odd, by the protocol's rule |
 | 2026-12-23 | PR 10230 (a running sheet is cut at its partner's end; into main) | M | SINGLE, full, on 3784583a4e | 32 | even, by the protocol's rule |
+| 2026-12-23 | PR 10234 (ties across a contact record; into the gate) | H | DUAL, concurrent, full, on e9df3ff6ee | 38 | even, by the protocol's rule |
 
 No draw was taken, and no row will be recorded, for units whose reviews were dispatched before this file on the orchestrator's standing Opus instruction from the Fable outage of 2026-12-06: PRs 9876, 9880, 9885, 9894, 9903, 9959 and the branch embedgate/pinned-two-face-pair. That instruction had lapsed; the orchestrator's error.
 
