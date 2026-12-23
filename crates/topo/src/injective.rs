@@ -24308,6 +24308,23 @@ fn one_plane(a: &Curve3<Interval>, b: &Curve3<Interval>) -> bool {
         && matches!((a.conic(), b.conic()), (Some(x), Some(y)) if x.same_plane(y) == Some(true))
 }
 
+/// **Whether two edges' conics lie in one plane, as one value**: the
+/// carriers a point-scalar body stores are one conic restated
+/// ([`one_stated_conic`]), or the lifts lie in one plane ([`one_plane`]).
+///
+/// The first is asked because a lift need not be a point: a circle whose
+/// stored frame is not exactly rigid (one a rigid motion turned) lifts to
+/// a bracket, and [`one_plane`] then reads no plane, not even of the
+/// circle with itself. One conic has one plane whatever encloses it, and
+/// two stated alike lift alike, so each edge's lift lies on the plane read
+/// off the other's as on its own. The comparison is exact: two circles a
+/// rounding apart are two.
+fn on_one_plane(r: &Rim, s: &Rim) -> bool {
+    let stated = matches!((&r.stated, &s.stated), (Some(a), Some(b)) if one_stated_conic(a, b));
+    let lifted = matches!((&r.arc, &s.arc), (Some((a, _)), Some((b, _))) if one_plane(a, b));
+    stated || lifted
+}
+
 /// **Every number a lifted carrier stores certifies**: the walk of its
 /// stored data ([`Curve3::data`]); a spline kind's is not walked, and
 /// reads no.
@@ -25315,10 +25332,7 @@ fn planes_through(
     if !rims.is_empty()
         && let Some(frames) = rims.iter().map(|r| conic(r)).collect::<Option<Vec<_>>>()
     {
-        let one = |i: usize, j: usize| match (frames[i].2, frames[j].2) {
-            (Some(a), Some(b)) => one_plane(a, b),
-            _ => false,
-        };
+        let one = |i: usize, j: usize| on_one_plane(rims[i], rims[j]);
         let mut held: Vec<(Psi, On)> = frames
             .iter()
             .enumerate()
@@ -54141,7 +54155,7 @@ mod presentation_rows {
     }
 
     /// **Two conics hold one plane only as one value** ([`one_plane`],
-    /// read by [`planes_through`]'s dedup): a sphere's two seam
+    /// read by [`planes_through`]'s dedup through [`on_one_plane`]): a sphere's two seam
     /// meridians, centred alike with their axes turned over, hold one
     /// plane, and so does a circle about another point of that plane, an
     /// ellipse among them; a circle leaned `1e-8` off the axis about the
@@ -54192,6 +54206,50 @@ mod presentation_rows {
         let w = Interval::from_bounds(-1e-9, 1e-9);
         let wide = circle(o, Vec3::new(w, iv0(0.0), iv0(-1.0)));
         assert!(!one_plane(&wide, &wide), "one bracket twice");
+    }
+
+    /// **Two arcs of one turned circle lie in one plane, by the circle the
+    /// body stores** ([`on_one_plane`]): the circle's axis lifts to a
+    /// bracket, so the lifts read no plane, of either arc with itself
+    /// included; the stored circles are one, and one is the other run back.
+    /// Two stored an ulp apart are two, though their lifts are the same
+    /// brackets, and so are two arcs of a body that stores none. Red if the
+    /// stored circles are not asked, or are asked by the band.
+    #[test]
+    fn two_arcs_of_a_turned_circle_lie_in_one_plane_by_the_circle_stored() {
+        let w = |x: f64| Interval::from_bounds(x - 1e-15, x + 1e-15);
+        let (sin, cos) = 1.2_f64.sin_cos();
+        let lift = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(iv0(0.0), w(-1.3 * sin), w(1.3 * cos)),
+                Vec3::new(iv0(0.0), w(-sin), w(cos)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            geom_core::Size::fixture(iv0(0.55)),
+        ));
+        let stored = |centre: f64, sense: f64| {
+            Curve3::circle(
+                Point3::new(0.0, -1.3 * sin, centre),
+                Vec3::new(0.0, -sin * sense, cos * sense),
+                geom_core::Size::fixture(0.55),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+        };
+        let rim = |stated: Option<Curve3<f64>>| Rim {
+            arc: Some((lift.clone(), (iv0(0.0), iv0(3.0)))),
+            stated,
+            ..Rim::bare()
+        };
+        let c = 1.3 * cos;
+        let one = rim(Some(stored(c, 1.0)));
+        assert!(!one_plane(&lift, &lift), "the lift is a bracket");
+        assert!(on_one_plane(&one, &one), "one circle twice");
+        assert!(on_one_plane(&one, &rim(Some(stored(c, -1.0)))), "run back");
+        assert!(
+            !on_one_plane(&one, &rim(Some(stored(c.next_up(), 1.0)))),
+            "an ulp apart"
+        );
+        assert!(!on_one_plane(&rim(None), &rim(None)), "none stored");
     }
 
     /// **A spline edge's plane is chosen near its control points, with a
