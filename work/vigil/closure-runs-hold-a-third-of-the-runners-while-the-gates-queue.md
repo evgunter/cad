@@ -7,6 +7,7 @@ opened: 2026-12-23
 priority: P0
 cost: M
 branch: vigil/closure-slots
+pr: 9864
 ---
 
 
