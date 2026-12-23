@@ -1359,9 +1359,9 @@ So a `Font` is a real font file, held as a value, and what lays out the
 words and gives the letters' outlines is a font library that reads that
 file whenever the document is evaluated. The kernel states no rule of its
 own for spacing, joined letters or a script. *Today's means* are the
-`harfrust` and `skrifa` crates, and a test that holds known strings to
-known letters, so that a new version which would move a letter is seen
-before it lands.
+`harfrust` and `skrifa` crates. Before either is updated, a large set of
+strings in many fonts is laid out with both versions, so that a letter
+which would move in a saved part is seen, and decided on, first.
 
 Nothing looks for a font on the machine. A document holds the font
 itself, cut down to the characters that its author asks for, or it reads
