@@ -2401,3 +2401,19 @@ still calls the bar less the ring untraced — the carrier moves it.
   spent `RUN_CUTS`, or stalled first. With the new reading its longest idle run before a
   paying cut is 393 with lows clipped at zero and 24 with the share. Raising the
   constant to 1024 instead turns the slit ring's row red.
+
+## 2026-12-23 06:20Z — the near run's chord is merged; what still stands under the rest ask (orchestrator)
+
+- **PR 9857 merged** (`d35fffba5b`): the crossing proof's search over a family of segments ends, and refuses at its pair budget in place of running out of memory.
+- **PR 9867 merged** (`a48629d528`): a near run's piece that certainly runs one way along its chord is no longer run on by a rounding that grows with the distance from the origin. Its review found that a run cut to its floor dropped the low end it had proved; a cut now keeps it.
+- **The rest ask, wired, cannot merge yet** (`embed/rest-ask-wired`, held). It is right on its own rows, and no pinned crossing moves. But 43 slow `sweep` rows refuse at `f64` with it on, valid bodies all, and the tour's first 48 bodies go from 32 s to 986 s. The bar for its cost: the tour within twice today's, and no rest over a second that is more than ten bands clear.
+- **`HeadFloor` names two causes.** On the pinned corner turned, every head reaches its true leave and the rest past it stalls at the band when read from below; the refusal still says the head stopped short. The 20 rows so labelled are being sorted, with four poses of the curved pair (filed with PR 9867).
+- **Units under the wiring**, each dual:
+  - `embed/moved-trim-bound` (PR 9890, letter M): one review, no major finding. Inside a sphere or a cylinder the certified reading understates the distance by up to 5% at the least radius, and its fix turns the reading into a distance. In a fix pass.
+  - `embed/near-region-singular-charts` (PR 9896, letter M): one review, no major finding, two guards of the cone's case held by no row. In a fix pass.
+  - `embed/rest-feet-run` (letter H): connected runs of a rest's feet, each placed by one station. It takes the place of the placement and the projection readings.
+  - `embed/head-on-any-carrier` (letter H): a head is read against a path in the face's chart beside it, on every kind of carrier, in place of a reading per kind. In 84 closed-form cases every head reaches its leave, against 70 today. It calls the stop-clearing step `embed/rest-feet-run` splits out.
+  - `embed/trim-error-without-locus` (letter M): an edge with no locus certificate gives its trim no error, so nothing within a band of it is placed. The face's pcurve row may hold the bound. The tilted elbow waits on it and on the head's unit.
+  - `embed/placement-near-stops`: one stop with no error puts its whole face's stations at the band. In design.
+- **Out of the wiring's way**: an edge from a cone's apex comes with the head's unit; a circle on a cone beside a vertex (`4v3` of the tipped cones) escalates in the point door, and is with the near stops' lane.
+- **CI's busy mode is off** since 06:02Z.

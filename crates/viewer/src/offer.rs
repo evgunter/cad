@@ -125,13 +125,92 @@ impl<P, C, W> Offer<P, C, W> {
 /// records it (`Drafts::let_go`, [`crate::tools::Tools`]'s own).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dropped {
-    /// The node the draft edited, as the document the draft was made
-    /// over spoke it.
-    pub said: String,
+    /// What it held.
+    pub lost: Lost,
     /// Why it went.
     pub why: DropWhy,
-    /// Which editor held it.
-    pub editor: Editor,
+}
+
+/// **What leaving an editor loses**, whichever editor and whichever way
+/// it is left: said before, on the hover of each control that leaves it
+/// ([`Lost::goes`]), and after, on the line ([`Dropped`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lost {
+    /// Changes the document does not hold, pending in a live editor.
+    Changes {
+        /// The node they are of, as the document the draft was made over
+        /// spoke it.
+        said: String,
+        /// Which editor holds them.
+        editor: Editor,
+    },
+    /// Picks a tool holds that nothing was made of.
+    Picks {
+        /// The tool, by its name.
+        tool: String,
+        /// Each pick, or each set picked on one body.
+        picks: Vec<LostPick>,
+    },
+}
+
+/// One pick a tool lets go of, or one set of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LostPick {
+    /// How many were picked.
+    pub count: usize,
+    /// Its role and what it is, or how many on what.
+    pub said: String,
+}
+
+/// How many picks the words name; more are counted.
+const PICKS_NAMED: usize = 2;
+
+impl Lost {
+    /// **Before it goes**: the hover of a control that leaves the editor.
+    pub fn goes(&self) -> String {
+        format!("{self} will be discarded")
+    }
+
+    /// [`Self::goes`] of each of `lost`, a line each; `None` of none.
+    pub fn all_go(lost: &[Self]) -> Option<String> {
+        let said: Vec<String> = lost.iter().map(Self::goes).collect();
+        (!said.is_empty()).then(|| said.join("\n"))
+    }
+
+    /// Whether it is one thing, for the verb.
+    fn is_one(&self) -> bool {
+        match self {
+            Self::Changes { .. } => false,
+            Self::Picks { picks, .. } => picks.iter().map(|pick| pick.count).sum::<usize>() == 1,
+        }
+    }
+}
+
+impl std::fmt::Display for Lost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Changes { said, editor } => {
+                write!(f, "{said}: the changes pending in the {editor}")
+            }
+            Self::Picks { tool, picks } if picks.len() > PICKS_NAMED => {
+                let count: usize = picks.iter().map(|pick| pick.count).sum();
+                write!(f, "{tool}: {count} picks")
+            }
+            Self::Picks { tool, picks } => {
+                let said: Vec<&str> = picks.iter().map(|pick| pick.said.as_str()).collect();
+                write!(f, "{tool}: {}", said.join(" and "))
+            }
+        }
+    }
+}
+
+/// **Why a door that acts on the profile `said` itself waits** while its
+/// editor holds changes: it would let go of them.
+pub(crate) fn waits_for_the_outline(said: &str) -> String {
+    format!(
+        "{said} has changes pending in the {}: finish them, or discard them, first",
+        Editor::Profile
+    )
 }
 
 /// **A creation that left the selection where it was**, since moving it
@@ -163,11 +242,8 @@ impl std::fmt::Display for Stayed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{} made; the {} in the {} stay open on {}",
-            self.made,
-            self.editor.holds(),
-            self.editor,
-            self.said
+            "{} made; the changes pending in the {} stay open on {}",
+            self.made, self.editor, self.said
         )
     }
 }
@@ -180,19 +256,6 @@ pub enum Editor {
     Profile,
     /// The placement editor (`crate::placement::PlacementEditor`).
     Placement,
-    /// The boolean tool (`crate::combine::BooleanTool`), waiting behind
-    /// the placement editor.
-    Boolean,
-}
-
-impl Editor {
-    /// What it holds that nothing was made of yet.
-    fn holds(self) -> &'static str {
-        match self {
-            Self::Profile | Self::Placement => "changes pending",
-            Self::Boolean => "picks held",
-        }
-    }
 }
 
 impl std::fmt::Display for Editor {
@@ -200,7 +263,6 @@ impl std::fmt::Display for Editor {
         f.write_str(match self {
             Self::Profile => "profile editor",
             Self::Placement => "placement editor",
-            Self::Boolean => "boolean tool",
         })
     }
 }
@@ -212,7 +274,7 @@ pub enum DropWhy {
     Undo,
     /// The editor was closed by its own button.
     Closed,
-    /// Another tool was opened in the editor's place.
+    /// A tool was opened in the editor's place.
     ToolOpened,
     /// The editor was opened on another placement.
     OtherPlacement,
@@ -246,10 +308,15 @@ impl Dropped {
 
 impl std::fmt::Display for Dropped {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let picks = matches!(self.lost, Lost::Picks { .. });
         let why = match self.why {
+            DropWhy::Closed if picks => "the tool was closed",
+            DropWhy::ToolOpened if picks => "another tool was opened",
+            DropWhy::DocumentMoved if picks => "another document took this one's place",
+            DropWhy::NodeGone if picks => "the node it was opened on is no longer in the document",
             DropWhy::Undo => "undo took them back first; undo again to step the history",
             DropWhy::Closed => "the editor was closed",
-            DropWhy::ToolOpened => "another tool was opened",
+            DropWhy::ToolOpened => "a tool was opened",
             DropWhy::OtherPlacement => "the editor was opened on another placement",
             DropWhy::Reopened => "the editor was opened again",
             DropWhy::SelectionLeft => "the selection left the profile",
@@ -257,12 +324,7 @@ impl std::fmt::Display for Dropped {
             DropWhy::NodeGone => "it is no longer in the document",
             DropWhy::NotLanded => "the change they were made over did not land",
         };
-        write!(
-            f,
-            "{}: the {} in the {} were discarded — {why}",
-            self.said,
-            self.editor.holds(),
-            self.editor
-        )
+        let were = if self.lost.is_one() { "was" } else { "were" };
+        write!(f, "{} {were} discarded — {why}", self.lost)
     }
 }
