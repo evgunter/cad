@@ -321,6 +321,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::AddMate { .. }
         | SessionOp::Place { .. }
         | SessionOp::SetBundle { .. }
+        | SessionOp::PlaceAndSetBundle { .. }
         // select-pick: admitted — the tool table's arm, and `Tools::feed` reading picks
         | SessionOp::Select(_)
         | SessionOp::Follow(_)
@@ -846,9 +847,26 @@ impl Tools {
     /// there already. The application puts it first in each frame's
     /// batch, so the tool opening or closing — by its button, a commit,
     /// a node undone away — is what moves the picture.
-    pub fn standing(&self, stood: Option<RecipeNodeId>) -> Option<SessionOp> {
-        let node = self.repick().map(RepickTool::node);
-        (stood != node).then_some(SessionOp::ShowBefore { node })
+    ///
+    /// The placement editor open on a copy placed `⊔`s hide stands it
+    /// before them all ([`crate::world::hiding_groups`]): the copy is
+    /// drawn in its own space beside what it is mated to, and each group's
+    /// placed copy, another drawing of the same bodies, is left out. `doc`
+    /// is the committed document.
+    pub fn standing(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        stood: &std::collections::BTreeSet<RecipeNodeId>,
+    ) -> Option<SessionOp> {
+        let nodes = match (
+            self.repick(),
+            self.placement().and_then(PlacementEditor::door),
+        ) {
+            (Some(tool), _) => std::collections::BTreeSet::from([tool.node()]),
+            (None, Some(door)) => crate::world::hiding_groups(doc, door.placement),
+            (None, None) => std::collections::BTreeSet::new(),
+        };
+        (*stood != nodes).then_some(SessionOp::ShowBefore { nodes })
     }
 
     /// Close whatever is open (the Cancel door, and the one a committed
@@ -1144,7 +1162,9 @@ impl Tools {
                 tool.placed(doc, placement);
                 Vec::new()
             }
-            (SessionOp::SetBundle { .. }, _) if tool.landing() == Some(op) => {
+            (SessionOp::SetBundle { .. } | SessionOp::PlaceAndSetBundle { .. }, _)
+                if tool.landing() == Some(op) =>
+            {
                 if committed {
                     tool.landed(doc)
                         .into_iter()
