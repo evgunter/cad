@@ -2,12 +2,13 @@
 id: a-scheduled-ray-set-aside-over-a-box-leaves-its-steps-on-the-record
 kind: issue
 title: A scheduled point-in-solid ray set aside over a box leaves its decided steps on the record, so the lanes compare out of step
-status: dispatched
+status: review
 opened: 2026-12-22
 priority: P1
 cost: M
 branch: boxfinish/solid-rays-record-alike
 refs: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, delete-the-box-scalar-sweep-leaf-switch]
+pr: 9850
 ---
 
 Blocks `delete-the-box-scalar-sweep-leaf-switch`: with the switch gone,
@@ -47,17 +48,18 @@ against `(3, 1, 0.25)` over ±ε/16 at `Interval` records 51 steps where
 tree, refuses `FlipCrossing` at the union's census on
 `point_in_loop_arm`: `point_in_loop`'s rays go through the same `walk`,
 and the box leaves the second ray's arm undecided where `f64` reads it
-Zero. Not run on main.
+Zero. Main refuses it as well (measured by the deletion's lane).
 
-## The fix proposed
+## The fix
 
-`ray_walk::walk` tries its rays through the reader door
+`ray_walk::walk` reads its rays through the reader door
 (`geom_core::k_stats::read_in_turn`), under a question each of its
-readers names. The record holds the point's side once. DESIGN and
-ERROR-DESIGN E6 state this already; nothing ratified changes.
+readers names, so the record holds the point's side once (PR 9850).
+Cured with it: the two documents above, the round gap's bore (±1e-8,
+±1e-6) and `blocks_on_one_floor`'s first eight variables at 1e-4, each
+measured on a scratch merge with the deletion.
 
-The boundary pre-passes (`ray_walk::on_boundary`,
-`solid_contain::point_in_faces`) are ladders of the same form and stay
-with
-`a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node`:
+Left: the boundary pre-passes (`ray_walk::on_boundary`,
+`solid_contain::point_in_faces`) are ladders of the same form, held by
+`a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node`;
 no parting of theirs is measured.
