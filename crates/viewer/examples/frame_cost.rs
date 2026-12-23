@@ -218,7 +218,7 @@ fn main() {
             if args.get(4).is_some() {
                 println!("{}", d.dump());
             }
-            held = d.find("0.01", 0).expect("the height");
+            held = d.find("distance", 0).expect("the height") + egui::vec2(55.0, 0.0);
             d.move_to(held);
             d.step(vec![button(held, egui::PointerButton::Primary, true)]);
         }
