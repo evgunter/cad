@@ -571,7 +571,7 @@ enum CarrierFail {
 }
 
 /// Why [`one_cylinder`] did not establish a component.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Unestablished {
     /// Its Zero is not discharged, or its datum is not Zero.
     Undischarged(deferred::Undischarged),
@@ -633,7 +633,9 @@ fn carrier_verdict(
         return Some(Err(CarrierFail::Frame));
     };
     let over_ball = || match topo::boolean::seated_planes_over_ball((a_in, fa), (b_in, fb), band) {
-        Ok(Some(Ok(geom_brep::CarrierVerdict::One { relation, margin }))) if relation == wanted => {
+        Ok(Some(Ok(geom_brep::CarrierVerdict::Holds { relation, margin })))
+            if relation == wanted =>
+        {
             Some(margin)
         }
         _ => None,

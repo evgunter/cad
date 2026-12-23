@@ -2578,6 +2578,30 @@ Flagged, NOT fixed here (dispositions):
   `T`). Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
   move. Row: as F56's.
 
+- **F58** (added by ONEROUND's face-pair door, PR 9767)
+  `geom-brep/src/extent.rs` `Reach::with_inside`, under
+  `reach_inside_on_cover` (`INSIDE_ON_COVER`): the gap from a face's
+  cover to a point the placement door decided inside the face, in
+  metres (the cover's distance range from the point, its lower end). A
+  length, so `Margin::of` would fit it dimensionally. What keeps it off
+  the logged doors is WHAT it decides: it is asked only for evidence
+  that two readings of one face disagree.
+  - Decided past the band, the reach refuses as `OffCover`, quoting the
+    gap's margin; a gap that is no number refuses the same way.
+  - Zero, or in the band, nothing is concluded: the region becomes the
+    hull of the cover and the point, which holds both, and the face-pair
+    door's claims over that region decide on their own names
+    (`carrier_pair_every_point`, `carrier_pair_some_point`), which stay
+    on the log.
+  - Logged, an in-band reading would leave an escalation where the
+    claims later answered, though no answer rests on it.
+
+  **Carried as `k_stats::check_unlogged(.., "F58")`**, read at the
+  reach's `T`. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
+  not move. Row: `geom-brep`
+  `extent::tests::a_point_inside_a_face_is_refused_only_past_the_band_off_its_cover`
+  (its gap leaves nothing on the log, in band and past it).
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

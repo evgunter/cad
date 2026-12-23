@@ -75,7 +75,7 @@ fn replays(proofs: &[Proof]) -> Vec<Option<coincide::Unreplayed>> {
         .iter()
         .map(|p| match p {
             Proof::Structural(_) => None,
-            Proof::Unproven { residual, .. } => Some(residual.replay),
+            Proof::Unproven { residual, .. } => Some(residual.replay.clone()),
         })
         .collect()
 }
@@ -521,7 +521,7 @@ fn a_filleted_box_proves_its_turn_at_every_corner() {
     let proved = proofs(&doc, fillet, &got);
     assert_eq!(
         replays(&proved),
-        [None; 8],
+        [const { None }; 8],
         "the door proves each turn: its margin is the zero form in lowest terms \
          (work/sym/the-mitres-feet-distance-freezes-at-sym.md)"
     );

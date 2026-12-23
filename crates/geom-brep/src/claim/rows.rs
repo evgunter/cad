@@ -974,3 +974,403 @@ fn an_all_claim_holds_over_an_arc_off_the_axis() {
         c.floor()
     );
 }
+
+/// The All door over two carriers, decided as the rows' own names.
+fn between(
+    reach: &Arc<Reach<f64>>,
+    on: &Surface<f64>,
+    against: &Surface<f64>,
+) -> Result<All<f64>, AllRefused> {
+    all_points_between(
+        reach,
+        on,
+        against,
+        ["claim_rows_far", "claim_rows_floor"],
+        band(),
+    )
+}
+
+/// **A strip of the unit cylinder about `z` as its region**: `z` from 0
+/// to `len`, a hundredth of a radian round from `+x`; its cover the hull
+/// of its two rulings and two arcs, as a cylinder face's cover is.
+fn strip(len: f64) -> Arc<Reach<f64>> {
+    let phi = 0.01;
+    let arc = |z: f64| {
+        Curve3::circle(
+            p(0.0, 0.0, z),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        )
+    };
+    let corner = |z: f64| p(phi.cos(), phi.sin(), z);
+    let edges = [
+        line(p(1.0, 0.0, 0.0), p(1.0, 0.0, len)),
+        line(corner(0.0), corner(len)),
+        (arc(0.0), (0.0, phi)),
+        (arc(len), (0.0, phi)),
+    ];
+    let cover = edges
+        .iter()
+        .map(|(c, (t0, t1))| {
+            c.cover_over(geom::cover::ParamWindow::new(*t0, *t1))
+                .unwrap()
+        })
+        .reduce(Cover::hull)
+        .unwrap()
+        .convex();
+    let refs: Vec<_> = edges.iter().map(|(c, s)| (c, *s)).collect();
+    let vs = [p(1.0, 0.0, 0.0), p(1.0, 0.0, len), corner(len), corner(0.0)];
+    Arc::new(Reach::of_face_region(cover, &vs, &refs).unwrap())
+}
+
+/// The unit cylinder about `z`, and one of radius `r` whose axis passes
+/// through `(0, 0, at)` turned `theta` about `x`.
+fn tilted_cylinders(at: f64, theta: f64, r: f64) -> (Surface<f64>, Surface<f64>) {
+    (
+        cylinder(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 1.0),
+        cylinder(p(0.0, 0.0, at), Vec3::new(0.0, theta.sin(), theta.cos()), r),
+    )
+}
+
+/// As [`tilted_cylinders`], the second turned about `y` instead, toward
+/// the strip, so a point of the strip moves across the wall, not along it.
+fn leaning_cylinders(at: f64, theta: f64, r: f64) -> (Surface<f64>, Surface<f64>) {
+    (
+        cylinder(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 1.0),
+        cylinder(p(0.0, 0.0, at), Vec3::new(theta.sin(), 0.0, theta.cos()), r),
+    )
+}
+
+/// **The tilt door reads two cylinders at the middle of the window along
+/// the second's axis, and widens the datum by the tilt times the cover's
+/// far distance from there.** A strip 100 long of the unit cylinder,
+/// against the unit cylinder turned about `x` through the strip's middle
+/// by `0.4·ε/50`: no point of the strip stands more than `0.4·ε` off it.
+/// The cover's own range reads the strip's sagitta (about `1.25e-5`) and
+/// refuses; the tilt, read at `(0, 0, 50)`, proves `AllZero`. Turned the
+/// same about the strip's end, the second axis stands `0.4·ε` off the
+/// first at the middle, and the bound (`0.8·ε`) still proves it. Red
+/// where the datum is read at the cover's ball's centre, a unit off the
+/// axis.
+#[test]
+fn a_tilt_is_read_at_the_middle_of_the_window_along_the_axis() {
+    let eps = band().zero();
+    let theta = 0.4 * eps / 50.0;
+    let face = strip(100.0);
+    let (on, against) = tilted_cylinders(50.0, theta, 1.0);
+    let tilt = Tilt::between(&on, &against, &face).expect("two cylinders tilt");
+    assert!(
+        (tilt.site() - p(0.0, 0.0, 50.0)).norm() < 1e-9,
+        "the site is the middle of the window: {:?}",
+        tilt.site()
+    );
+    assert!(
+        tilt.datum() == 0.0 && (tilt.rate() - theta).abs() < 1e-3 * theta,
+        "{tilt:?}"
+    );
+    assert!(
+        matches!(all(&face, &against, band()), Err(AllRefused::InBand(_))),
+        "the cover's own range reads the sagitta"
+    );
+    let got = between(&face, &on, &against);
+    assert!(
+        matches!(got, Ok(All::Zero(_))),
+        "turned about the middle: {got:?}"
+    );
+    let (on, against) = tilted_cylinders(0.0, theta, 1.0);
+    let got = between(&face, &on, &against);
+    assert!(
+        matches!(got, Ok(All::Zero(_))),
+        "turned about the end: {got:?}"
+    );
+}
+
+/// **A tilt read past the band at the strip's ends proves no claim about
+/// every point, and a far end is a known point past it.** The strip
+/// against the unit cylinder turned about `y` through its middle by
+/// `30·ε/50`, toward the strip: the
+/// range straddles zero out to `30·ε`, so neither All claim holds, and
+/// the far vertex stands `30·ε` off. Red where the tilt bound is decided
+/// with its two ends swapped (the bounds then miss, refused).
+#[test]
+fn a_tilt_past_the_band_at_the_ends_proves_no_claim_about_every_point() {
+    let eps = band().zero();
+    let face = strip(100.0);
+    let (on, against) = leaning_cylinders(50.0, 30.0 * eps / 50.0, 1.0);
+    let got = between(&face, &on, &against);
+    assert!(
+        matches!(got, Err(AllRefused::InBand(_))),
+        "the range straddles the band: {got:?}"
+    );
+    let far = known(&face, p(1.0, 0.0, 100.0));
+    let got = some(&face, far, &against, band());
+    assert!(
+        matches!(&got, Ok(c) if c.floor() > 25.0 * eps),
+        "the far vertex stands off: {got:?}"
+    );
+}
+
+/// **Radii that differ read as the datum, the tilt widening it.** The
+/// strip against a cylinder `20·ε` wider turned about `y` through its
+/// middle by `2·ε/50`, toward the strip: every point stands within the
+/// tilt's reach of the radii's difference inside it, so `AllNonzero`
+/// negative, its floor at most the difference less the tilt's rate over
+/// the strip's half-length (`50`, no more than the cover's far distance
+/// from the site). Both are read from the carriers as stored (`1 + 20·ε`
+/// rounds). The floor is a stand-off of points near the unit radius,
+/// computed in `f64`, so it is held to the bound only up to the rounding
+/// of that radius, one ulp of it: a part of `ε` that grows as `ε`
+/// shrinks (a quarter ulp at `1e-9` and `1e-12`), so no slack relative
+/// to `ε` holds at every `ε`. Red where the tilt bound is decided with
+/// its two ends swapped.
+#[test]
+fn radii_that_differ_read_as_the_datum_widened_by_the_tilt() {
+    let eps = band().zero();
+    let face = strip(100.0);
+    let r = 1.0 + 20.0 * eps;
+    // The radii's difference as stored: exact, the two within a factor
+    // of two of each other.
+    let datum = r - 1.0;
+    let (on, against) = leaning_cylinders(50.0, 2.0 * eps / 50.0, r);
+    let rate = Tilt::between(&on, &against, &face)
+        .expect("two cylinders tilt")
+        .rate();
+    let got = between(&face, &on, &against);
+    let Ok(All::Nonzero(c)) = got else {
+        panic!("every point stands inside: {got:?}")
+    };
+    assert_eq!(c.side(), NonzeroSign::Negative);
+    assert!(
+        c.floor() <= datum - rate * 50.0 + r * f64::EPSILON && c.floor() > datum - 3.0 * eps,
+        "floor {}·ε against the stored difference {}·ε less the stored rate's {}·ε",
+        c.floor() / eps,
+        datum / eps,
+        rate * 50.0 / eps
+    );
+}
+
+/// **Two bounds that miss are refused, never decided.** A square 5 off
+/// the origin, held as on a unit sphere about the origin and against that
+/// sphere: the tilt reads the datum zero (the strip is not on the sphere
+/// it is said to be on), the cover's own range 4 and more; the door
+/// refuses rather than decide either.
+#[test]
+fn two_bounds_that_miss_are_refused_never_decided() {
+    let face = polygon(&[
+        p(5.0, 0.0, 0.0),
+        p(5.5, 0.0, 0.0),
+        p(5.5, 0.5, 0.0),
+        p(5.0, 0.5, 0.0),
+    ]);
+    let ball = sphere(Point3::origin(), 1.0);
+    let got = between(&face, &ball, &ball);
+    assert!(
+        matches!(got, Err(AllRefused::Disjoint(Ok(_)))),
+        "the two bounds miss by 4: {got:?}"
+    );
+}
+
+/// **Every kind the tilt door reads, and the planes it does not.** A
+/// circle on one sphere, cone ruling and torus circle against its twin
+/// moved by `0.3·ε` (the sphere's centre, the cone turned about its apex
+/// so the ruling's far end moves that much, the torus's centre along its
+/// axis): `AllZero` each. Two planes have no tilt, and the door reads the
+/// cover's own range alone: the hinged slab at `k = 0.5`.
+#[test]
+fn every_kind_the_tilt_door_reads_and_the_planes_it_does_not() {
+    let eps = band().zero();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let (_, ring) = circle(Point3::origin(), z, 1.0);
+    let got = between(
+        &ring,
+        &sphere(Point3::origin(), 1.0),
+        &sphere(p(0.3 * eps, 0.0, 0.0), 1.0),
+    );
+    assert!(matches!(got, Ok(All::Zero(_))), "spheres: {got:?}");
+    let alpha = 0.5_f64;
+    let cone = |axis: Vec3<f64>| Surface::Cone {
+        frame: frame(Point3::origin(), axis),
+        half_angle: geom::HalfAngle::fixture(alpha),
+    };
+    let ruling = span(
+        Point3::origin(),
+        p(100.0 * alpha.sin(), 0.0, 100.0 * alpha.cos()),
+    );
+    let theta = 0.3 * eps / 100.0;
+    let got = between(
+        &ruling,
+        &cone(z),
+        &cone(Vec3::new(0.0, theta.sin(), theta.cos())),
+    );
+    assert!(matches!(got, Ok(All::Zero(_))), "cones: {got:?}");
+    let torus = |o: Point3<f64>| Surface::Torus {
+        frame: frame(o, z),
+        ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+    };
+    let (_, rim) = circle(Point3::origin(), z, 2.5);
+    let got = between(
+        &rim,
+        &torus(Point3::origin()),
+        &torus(p(0.0, 0.0, 0.3 * eps)),
+    );
+    assert!(matches!(got, Ok(All::Zero(_))), "tori: {got:?}");
+    let (face, turned) = slab(0.5);
+    let flat = plane(Point3::origin(), z);
+    assert!(
+        Tilt::between(&flat, &turned, &face).is_none(),
+        "two planes: no tilt"
+    );
+    let got = between(&face, &flat, &turned);
+    assert!(matches!(got, Ok(All::Zero(_))), "planes: {got:?}");
+}
+
+/// **A tilt's width widens its datum.** A meridian circle of a torus
+/// (major 2, minor ½), the tube's circle in the plane `y = 0`, against
+/// the same torus moved `20·ε` along its axis: the circle's top and
+/// bottom stand `20·ε` off the moved tube, so no claim that every point
+/// is Zero holds. The circle's own cover straddles zero, so only the
+/// tilt's range decides: red where it drops its width (`datum ±
+/// rate·far`, here `[0, 0]`).
+#[test]
+fn a_torus_moved_past_the_band_proves_no_all_zero() {
+    let eps = band().zero();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let torus = |o: Point3<f64>| Surface::Torus {
+        frame: frame(o, z),
+        ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+    };
+    let (_, meridian) = circle(p(2.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), 0.5);
+    let got = between(
+        &meridian,
+        &torus(Point3::origin()),
+        &torus(p(0.0, 0.0, 20.0 * eps)),
+    );
+    assert!(
+        !matches!(got, Ok(All::Zero(_))),
+        "the circle's top stands 20ε off: {got:?}"
+    );
+}
+
+/// **Two spheres' tilt is widened by their centres' separation.** The
+/// unit sphere's equator against the unit sphere moved `20·ε` along `x`:
+/// the equator's points at `x = ±1` stand `∓20·ε` off it, so no claim
+/// that every point is Zero holds. Red where the sphere arm drops the
+/// centres' separation (the tilt then reads `[0, 0]`, met with the
+/// cover's straddling range at zero).
+#[test]
+fn two_spheres_apart_by_their_centres_prove_no_all_zero() {
+    let eps = band().zero();
+    let (_, equator) = circle(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 1.0);
+    let got = between(
+        &equator,
+        &sphere(Point3::origin(), 1.0),
+        &sphere(p(20.0 * eps, 0.0, 0.0), 1.0),
+    );
+    assert!(
+        !matches!(got, Ok(All::Zero(_))),
+        "the equator's ends stand 20ε off: {got:?}"
+    );
+}
+
+/// **Two cones' tilt moves at their half-angles' difference.** A ruling
+/// 100 long from the apex of a cone of half-angle ½, against the cone on
+/// the same apex and axis whose half-angle is `20·ε/100` wider: the
+/// ruling's far end stands `20·ε` inside it, so no claim that every
+/// point is Zero holds. Red where the cone arm drops the half-angles'
+/// difference (the tilt then reads `[0, 0]`, met with the cover's range,
+/// which reaches zero at the apex).
+#[test]
+fn two_cones_apart_by_their_half_angles_prove_no_all_zero() {
+    let eps = band().zero();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let alpha = 0.5_f64;
+    let cone = |half: f64| Surface::Cone {
+        frame: frame(Point3::origin(), z),
+        half_angle: geom::HalfAngle::fixture(half),
+    };
+    let ruling = span(
+        Point3::origin(),
+        p(100.0 * alpha.sin(), 0.0, 100.0 * alpha.cos()),
+    );
+    let got = between(&ruling, &cone(alpha), &cone(alpha + 20.0 * eps / 100.0));
+    assert!(
+        !matches!(got, Ok(All::Zero(_))),
+        "the far end stands 20ε inside: {got:?}"
+    );
+}
+
+/// **A tilt's range holds every point's true stand-off, its far distance
+/// read from the site alone** (counterexample search, `Tilt`'s doc for
+/// the proof). Two cylinders and two cones drawn at random, the second
+/// the first moved off by up to a unit, turned by up to half a radian and
+/// its radius or half-angle changed; a segment of a ruling of the first,
+/// sampled: every sample's true stand-off ([`true_stand_off`]) from the
+/// second lies in [`Tilt::range_over`] the segment's cover. Where the
+/// first carrier's own form point (its foot on the first axis, the first
+/// apex) stands nearer the samples than the site, the site's far distance
+/// is the smaller one, and the row is what shows it still holds.
+#[test]
+fn a_tilts_range_from_its_site_alone_holds_every_sampled_point() {
+    let mut rng = fuzz::start("claim_tilt_site_alone");
+    for case in 0..fuzz::scaled(400) {
+        let o1 = p(
+            rng.range(-3.0, 3.0),
+            rng.range(-3.0, 3.0),
+            rng.range(-3.0, 3.0),
+        );
+        let a1 = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), 1.0).normalize();
+        let (n, m) = a1.orthonormal_basis();
+        let turn = rng.range(0.0, 0.5);
+        let spin = rng.range(0.0, std::f64::consts::TAU);
+        let a2 = (a1 * turn.cos() + (n * spin.cos() + m * spin.sin()) * turn.sin()).normalize();
+        let o2 = o1
+            + Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            ) * rng.range(0.0, 1.0);
+        let around = rng.range(0.0, std::f64::consts::TAU);
+        let out = n * around.cos() + m * around.sin();
+        let (on, against, a, b, kind) = if rng.below(2) == 0 {
+            let r1 = rng.range(0.5, 3.0);
+            let r2 = r1 + rng.range(-0.3, 0.3);
+            let t0 = rng.range(-6.0, 6.0);
+            let base = o1 + out * r1;
+            (
+                cylinder(o1, a1, r1),
+                cylinder(o2, a2, r2),
+                base + a1 * t0,
+                base + a1 * (t0 + rng.range(0.1, 8.0)),
+                "cylinders",
+            )
+        } else {
+            let alpha = rng.range(0.2, 1.2);
+            let cone = |o: Point3<f64>, axis: Vec3<f64>, half: f64| Surface::Cone {
+                frame: frame(o, axis),
+                half_angle: geom::HalfAngle::fixture(half),
+            };
+            let ruling = (a1 * alpha.cos() + out * alpha.sin()).normalize();
+            let t0 = rng.range(0.0, 6.0);
+            (
+                cone(o1, a1, alpha),
+                cone(o2, a2, alpha + rng.range(-0.2, 0.2)),
+                o1 + ruling * t0,
+                o1 + ruling * (t0 + rng.range(0.1, 8.0)),
+                "cones",
+            )
+        };
+        let reach = span(a, b);
+        let tilt = Tilt::between(&on, &against, &reach).expect("two of a kind tilt");
+        let (lo, hi) = tilt.range_over(reach.region().unwrap().held());
+        let label = format!("case {case}: {kind}, {tilt:?}; {}", fuzz::replay());
+        for i in 0..=64 {
+            let q = a + (b - a) * (f64::from(i) / 64.0);
+            let d = true_stand_off(&against, q);
+            assert!(
+                lo - slack(20.0) <= d && d <= hi + slack(20.0),
+                "{label}: {q:?} stands {d:e}, outside the tilt's range [{lo:e}, {hi:e}]"
+            );
+        }
+    }
+}
