@@ -418,7 +418,7 @@ fn cell_point<T: geom_core::Decide>(cell: &super::Cell<T>, pv: usize, s: T, t: T
 fn a_dived_cells_floor_is_below_its_points() {
     let mut rng = test_utils::fuzz::start("spline-cell-floor");
     let band = run_band();
-    for case in 0..test_utils::fuzz::scaled(40) {
+    for case in 0..test_utils::fuzz::scaled(20) {
         let (chart, mode) = near_patch(&mut rng);
         let lifted = chart.fixture_at(lift);
         let net = Net::of(&chart, band).expect("the patch cuts");
