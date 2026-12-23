@@ -2,7 +2,9 @@
 id: a-cells-presentation-is-read-again-for-every-pair-it-joins
 kind: issue
 title: The certificate presents a cell afresh in every touching pair it joins; on the shell's curved cavities 39 to 52% of present's calls, and 46 to 60% of its time, repeat a (face, cell, shared cell) the ask already read
-status: open
+status: closed
+closed: 2026-12-23
+branch: embedgate/kept-presentations
 opened: 2026-12-08
 priority: P2
 cost: M
@@ -47,3 +49,24 @@ A per-ask store beside `FacePoses` (the walk keeps one per window) is
 the natural home, which makes it a seam with `clearance.rs`
 (EMBEDWALK's): the walk would hand the store in, as it hands `poses` in
 today.
+
+## Resolution (EMBEDGATE, 2026-12-23)
+
+The walk hands the certificate a store for each window
+(`injective::kept::KeptCells`, in `clearance::LocalMemo`), and a cell is
+presented once for what it is near. A presentation is kept without the
+surface it borrows, with its pose's place in the face's list, and put
+back on it when it is taken. What a presentation is a function of is
+written on `KeptCells`, and every test of topo's that asks the question
+holds each one it takes against a fresh one.
+
+The store keeps what the walk's last level and this one read. Measured on
+19 slow `sweep` tests of the at-rest gate
+(`embedgate/gate-speed-measure`, with the held plane images and the fast
+period test), three at a time, once each: 239 s of CPU without the
+store, 161 s with it. Kept for the whole question instead it takes 167 s
+and saves 250 presentations of 184,913. The 3,637 face pairs those tests
+ask took the same cells to the same ends and depths, with 13% fewer
+decisions. The most any test's peak memory rose is 44 MB (122 to 166 MB,
+on a question that spends its whole pair budget), and 66 MB kept for the
+whole question.
