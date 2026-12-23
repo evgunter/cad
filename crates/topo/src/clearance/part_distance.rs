@@ -675,6 +675,7 @@ fn piece_of(
             over: Some((carrier, (t0, t1))),
             mid: carrier.eval(middle((t0, t1))),
             enc: Point3::new(line, line, line),
+            ends: core::cell::OnceCell::new(),
         }
     });
     let (enc, on) = (stretch.enc, stretch.mid);
@@ -1191,7 +1192,7 @@ fn piece_within(
         return true;
     }
     let arcs = || boundary.edges.values().filter_map(|part| part.arc.as_ref());
-    if arcs().any(|(edge, span)| farthest_from_edge(edge, *span, &s).is_some_and(within)) {
+    if arcs().any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within)) {
         return true;
     }
     if within_by_surface(&s, w, region, level, band) {
@@ -1206,7 +1207,7 @@ fn piece_within(
         .vertices
         .values()
         .map(|v| farthest_from_vertex(v, &mid))
-        .chain(arcs().filter_map(|(edge, span)| farthest_from_edge(edge, *span, &mid)))
+        .chain(arcs().filter_map(|(edge, span)| farthest_from_edge(edge, *span, &mid, level)))
         .chain(station_near(w, &s.mid, region, band).map(|x| hi(separation(&s.mid, &x))))
         .fold(f64::INFINITY, f64::min);
     // from_f64: concrete — two bounds from above, summed outward
@@ -1219,15 +1220,28 @@ fn middle((t0, t1): (f64, f64)) -> Interval {
     Interval::from_f64(geom::mid_param(t0, t1))
 }
 
+/// A curve's derivative over a parameter range, enclosed; `None` where a
+/// spline's does not evaluate.
+fn rate_over(
+    carrier: &geom::Curve3<Interval>,
+    (t0, t1): (f64, f64),
+) -> Option<geom_core::Vec3<Interval>> {
+    match carrier {
+        geom::Curve3::Nurbs(n) if t0 < t1 => n.span_deriv(t0, t1),
+        _ => Some(carrier.deriv(Interval::from_bounds(t0, t1))),
+    }
+}
+
 /// **A stretch of a curve, read for its distances**: the curve over a
 /// parameter range `T`, its middle `c(tm)` and its enclosure `c(T)`; or a
 /// point, a stretch of no length.
-#[derive(Clone, Copy)]
 struct Stretch<'a> {
     /// The curve and its range; `None` for a point.
     over: Option<(&'a geom::Curve3<Interval>, (f64, f64))>,
     mid: Point3<Interval>,
     enc: Point3<Interval>,
+    /// [`Self::ends`]'s, once asked.
+    ends: core::cell::OnceCell<[Point3<Interval>; 2]>,
 }
 
 impl<'a> Stretch<'a> {
@@ -1242,6 +1256,7 @@ impl<'a> Stretch<'a> {
             over: Some((carrier, t)),
             mid: carrier.eval(middle(t)),
             enc,
+            ends: core::cell::OnceCell::new(),
         })
     }
 
@@ -1251,18 +1266,24 @@ impl<'a> Stretch<'a> {
             over: None,
             mid: p,
             enc: p,
+            ends: core::cell::OnceCell::new(),
         }
     }
 
-    /// Its two ends where it is straight (a point's are the point);
-    /// `None` where it bends.
-    fn straight_ends(&self) -> Option<[Point3<Interval>; 2]> {
-        let Some((carrier, (t0, t1))) = self.over else {
-            return Some([self.mid; 2]);
-        };
-        let line = carrier.as_line()?;
-        // from_f64: concrete — a parameter place the reading chose, an exact f64
-        Some([t0, t1].map(|t| line.at(Interval::from_f64(t))))
+    /// Its two ends (a point's are the point), evaluated once for all of a
+    /// face's vertices and edges.
+    fn ends(&self) -> &[Point3<Interval>; 2] {
+        self.ends.get_or_init(|| match self.over {
+            None => [self.mid; 2],
+            // from_f64: concrete — a parameter place the reading chose, an exact f64
+            Some((carrier, (t0, t1))) => [t0, t1].map(|t| carrier.eval(Interval::from_f64(t))),
+        })
+    }
+
+    /// Its two ends where it is straight; `None` where it bends.
+    fn straight_ends(&self) -> Option<&[Point3<Interval>; 2]> {
+        let bends = self.over.is_some_and(|(c, _)| c.as_line().is_none());
+        (!bends).then(|| self.ends())
     }
 
     /// The curve's derivative over the range, enclosed; `None` where a
@@ -1270,8 +1291,7 @@ impl<'a> Stretch<'a> {
     fn rate(&self) -> Option<geom_core::Vec3<Interval>> {
         match self.over {
             None => Some(geom_core::Vec3::zero()),
-            Some((geom::Curve3::Nurbs(n), (t0, t1))) => n.span_deriv(t0, t1),
-            Some((carrier, (t0, t1))) => Some(carrier.deriv(Interval::from_bounds(t0, t1))),
+            Some((carrier, t)) => rate_over(carrier, t),
         }
     }
 
@@ -1366,32 +1386,21 @@ fn inside_span((a, b): (Interval, Interval)) -> Option<(f64, f64)> {
     }
 }
 
-/// **An arc's turn, in radians, past which its sector is read as the
-/// complement of a sector under a half turn** ([`farthest_from_edge`]): a little
-/// more than `π`, so that the complement read is under a half turn
-/// however its span rounds. Under it the sector is read as the meet of
-/// the half-planes past its two ends: the sector itself up to a half
-/// turn, and between `π` and this the part of it within a half turn of
-/// both ends, so a direction in the meet is in the sector there too. A
-/// direction of the sector outside the meet is left undecided, which
-/// costs a cut and no soundness.
-const PAST_A_HALF_TURN: f64 = 3.2;
+/// The most steps [`foot_near`] takes. From a start within a level or so
+/// of the foot each squares the error, so two or three reach rounding and
+/// the loop stops itself. From farther, on an ellipse whose parameter of a
+/// point is not its foot, the first few close the distance.
+const FOOT_STEPS: u32 = 8;
 
-/// **A stretch's greatest distance to a boundary edge, from above**,
-/// where its feet on the edge's carrier are decided within the edge's
-/// span, past its end vertices' brackets: then each point's distance to
-/// the carrier is its distance to a point of the edge. A line and a
-/// circle have their feet and distances in closed form; any other
-/// carrier reads `None`.
-/// - **A line**: a straight stretch's feet run affinely along it and its
-///   distance is convex, so both ends decide both; a curved stretch's
-///   foot parameter and offset `(c − o) × d` are read by the mean value
-///   ([`Stretch::mean`]).
-/// - **A circle**: the height `h` over its plane and the radial distance
-///   `ρ` from its axis are read by the mean value (`ρ′ = ρ̂ · c′`, `ρ̂`
-///   over the stretch's enclosure, which must stand off the axis), the
-///   distance `√(h² + (ρ − r)²)`; the feet's directions, the enclosure's
-///   radial vectors, lie in the arc's sector.
+/// The most pieces [`nearest_foot`]'s walk reads.
+const FOOT_PIECES: u32 = 512;
+
+/// **The parameter of `edge` the search about `p` settles at from `near`**:
+/// the carrier's nearest point where it has one in closed form
+/// ([`geom::Curve3::nearest`]: a line, a circle), read near `near`; else
+/// Gauss–Newton on the enclosures' middles, held to `(a, b)`, from the
+/// carrier's own parameter of `p` where it has an angle, or `near`. A
+/// place and not a foot: nothing is certified of it.
 #[cfg_attr(
     not(test),
     expect(
@@ -1399,73 +1408,168 @@ const PAST_A_HALF_TURN: f64 = 3.2;
         reason = "read by the rest ask, wired beside the part ask in a follow-up"
     )
 )]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre (its height and radial distance about it), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+fn foot_near(
+    edge: &geom::Curve3<Interval>,
+    p: &Point3<Interval>,
+    near: f64,
+    (a, b): (f64, f64),
+) -> f64 {
+    // from_f64: concrete — a parameter place the reading chose, an exact f64
+    let about = Interval::from_f64(near);
+    match edge.nearest(*p, about) {
+        geom::Nearest::At(t) => return place_mid(t),
+        geom::Nearest::Every { .. } => return near,
+        geom::Nearest::Unread => {}
+    }
+    let seed = edge.param_near(*p, about).map_or(near, place_mid);
+    let (mut t, mut last) = (seed.clamp(a, b), f64::INFINITY);
+    for _ in 0..FOOT_STEPS {
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
+        let (on, along) = edge.ders1(Interval::from_f64(t));
+        let next = (t + place_mid((*p - on).dot(along) / along.dot(along))).clamp(a, b);
+        let step = (next - t).abs();
+        t = next;
+        // Each step is far shorter than the last until they are rounding.
+        if step >= last {
+            break;
+        }
+        last = step;
+    }
+    t
+}
+
+/// **`p`'s nearest foot strictly inside `(a, b)` on `edge`**, where the
+/// edge comes within `level` of `p`; `None` where it does not, or where
+/// every foot is at an end.
+///
+/// An edge decided farther than `level` is left first: by its carrier's
+/// clearance, or on a spline by its net's box. A line, a circle, an
+/// ellipse and an oval are then searched once, from `p`'s own parameter
+/// on them ([`foot_near`]).
+///
+/// A spline may pass near `p` on several branches, two of them ending at
+/// one corner. The walk over `(a, b)` ([`geom::Curve3::point_walk`]), in
+/// the edge's own parameter, leaves a piece only where it is decided
+/// farther than `level` or than a foot already found, and searches from
+/// each piece whose points are all within `level` of its middle. So no
+/// branch that near is passed over, whatever the spline's number of
+/// spans, and the foot kept is the nearest the searches reach.
+/// [`FOOT_PIECES`] bounds the walk: a parametrisation that all but stalls
+/// beside `p` can spend it, and the foot is then the nearest found so far.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
+)]
+fn nearest_foot(
+    edge: &geom::Curve3<Interval>,
+    p: &Point3<Interval>,
+    (a, b): (f64, f64),
+    level: f64,
+) -> Option<f64> {
+    let inside = |t: f64| a < t && t < b;
+    let Some(net) = edge.whole_net() else {
+        if edge.clearance(*p).is_some_and(|d| lo_signed(d) > level) {
+            return None;
+        }
+        return Some(foot_near(edge, p, geom::mid_param(a, b), (a, b))).filter(|t| inside(*t));
+    };
+    let at = bvh::Aabb::from_points([*p])?;
+    if geom::curves::boxes::nurbs_curve_aabb(net).separation_lo(&at) > level {
+        return None;
+    }
+    // from_f64: concrete — a parameter place the reading chose, an exact f64
+    let place = Interval::from_f64;
+    let speed = geom::carrier_speed::speed_range(edge).1;
+    let (mut found, mut least, mut read) = (None, level, 0);
+    let walked = edge.point_walk(*p, (place(a), place(b)), speed, |piece| {
+        read += 1;
+        if read > FOOT_PIECES {
+            return geom::PieceStep::Stop(());
+        }
+        if lo_signed(piece.gap - piece.reach) > least {
+            return geom::PieceStep::Settled;
+        }
+        if hi(piece.reach) > level {
+            return geom::PieceStep::Halve;
+        }
+        let t = foot_near(edge, p, place_mid(piece.mid), (a, b));
+        let gap = hi(separation(p, &edge.eval(place(t))));
+        if inside(t) && gap <= least {
+            (found, least) = (Some(t), gap);
+        }
+        geom::PieceStep::Settled
+    });
+    walked.ok().and(found)
+}
+
+/// **A stretch's greatest distance to a boundary edge, from above**, on
+/// any carrier, where it may be within `level`: its distance to points of
+/// the edge the reading chooses, one for each point of the stretch.
+///
+/// Let `c` be the stretch over `[t₀, t₁]`, `e` the edge's curve, and `s`
+/// the affine map that takes `t₀` and `t₁` to two parameters `s₀` and
+/// `s₁` strictly inside the edge's span ([`inside_span`]). Then all of `s`
+/// is inside it, and `D(t) = c(t) − e(s(t))` is at least as long as
+/// `c(t)`'s distance to the edge. `D` differs from the segment between
+/// `D(t₀)` and `D(t₁)` by a term `E` that is zero at both ends. Let `t̄` be
+/// the middle and `G = D′ − D′(t̄)`. At a fraction `λ` along the range, `E`
+/// is `1 − λ` times `G`'s integral up to there less `λ` times its integral
+/// from there, so `|E| ≤ 2λ(1 − λ)(t₁ − t₀) · sup|G|`, and
+/// `|D(t)| ≤ max(|D(t₀)|, |D(t₁)|) + ½(t₁ − t₀) · sup|D′ − D′(t̄)|`.
+/// (Any constant in place of `D′(t̄)` serves the argument; its enclosure
+/// at the middle is near all of `D′`.)
+///
+/// **The bound holds for any `s₀` and `s₁` in the span; how near it comes
+/// rests on which.** They are the feet of the stretch's two ends: the
+/// first end's nearest ([`nearest_foot`]), and the last end's on the same
+/// branch. A foot a little off costs length, and a cut. A foot on another
+/// branch costs the head: the stretch leaves that branch while it is still
+/// on its own, however finely it is cut.
+///
+/// `None`: an end past `level` of the edge; a foot at the span's end or
+/// past it; a spline whose derivative does not evaluate. On a closed edge
+/// a stretch whose feet fall either side of the seam reads a map the whole
+/// way round, far too long, and is cut; the stretch at the seam is its
+/// vertex's.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "read by the rest ask, wired beside the part ask in a follow-up"
+    )
 )]
 fn farthest_from_edge(
     edge: &geom::Curve3<Interval>,
     span: (Interval, Interval),
     s: &Stretch<'_>,
+    level: f64,
 ) -> Option<f64> {
     let (a, b) = inside_span(span)?;
-    if let Some(line) = edge.as_line() {
-        let inside = |t: Interval| a < lo_signed(t) && hi(t) < b;
-        if let Some(ends) = s.straight_ends() {
-            let feet = ends.map(|q| line.param_and_offset(q));
-            return feet.iter().all(|(t, _)| inside(*t)).then(|| {
-                feet.iter()
-                    .map(|(_, off)| hi(off.norm()))
-                    .fold(0.0, f64::max)
-            });
-        }
-        // The offset as `(c − o) × d` and not as `param_and_offset`'s
-        // `w − d·t`: its derivative `c′ × d` reads `c′` once, where
-        // `c′ − d (c′·d)` reads it twice and is looser over a range.
-        let (d, rate) = (line.dir.get(), s.rate()?);
-        let square = d.dot(d);
-        let t = s.mean(line.param(s.mid), rate.dot(d) / square);
-        return inside(t).then(|| {
-            let offset = s.mean((s.mid - line.origin).cross(d), rate.cross(d));
-            hi(offset.norm() / square.sqrt())
-        });
-    }
-    let circle = edge.as_circle()?;
-    let (c, n, r) = (
-        circle.frame().origin(),
-        circle.axis_unit().get(),
-        circle.radius(),
-    );
-    let radial = |p: Point3<Interval>| {
-        let x = p - c;
-        x - n * x.dot(n)
-    };
-    let out = radial(s.enc);
-    let (unit, off_axis) = out.direction_and_length();
-    if lo(off_axis) <= 0.0 {
-        return None;
-    }
+    let ends = s.ends();
+    let s0 = nearest_foot(edge, &ends[0], (a, b), level)?;
+    let s1 = Some(foot_near(edge, &ends[1], s0, (a, b))).filter(|t| a < *t && *t < b)?;
     // from_f64: concrete — a parameter place the reading chose, an exact f64
-    let (va, vb) = (
-        radial(edge.eval(Interval::from_f64(a))),
-        radial(edge.eval(Interval::from_f64(b))),
-    );
-    let turn = |x: geom_core::Vec3<Interval>, y: geom_core::Vec3<Interval>| x.cross(y).dot(n);
-    // Under a half turn the sector is the two half-planes' meet; past a
-    // little more than one, the complement's (a sector under a half turn)
-    // is left. Between the two the meet is a part of the sector.
-    let in_sector = if b - a < PAST_A_HALF_TURN {
-        lo_signed(turn(va, out)) > 0.0 && lo_signed(turn(out, vb)) > 0.0
-    } else {
-        hi(turn(vb, out)) < 0.0 || hi(turn(out, va)) < 0.0
+    let at = Interval::from_f64;
+    let off = |end: usize, t: f64| hi(separation(&ends[end], &edge.eval(at(t))));
+    let far = off(0, s0).max(off(1, s1));
+    let Some((carrier, (t0, t1))) = s.over else {
+        return Some(far);
     };
-    if !in_sector {
+    if far > level {
         return None;
     }
-    let rate = s.rate()?;
-    let h = s.mean((s.mid - c).dot(n), rate.dot(n));
-    let k = s.mean(radial(s.mid).norm() - r, unit.dot(rate));
-    Some(hi((h.powi(2) + k.powi(2)).sqrt()))
+    let length = at(t1) - at(t0);
+    let slope = (at(s1) - at(s0)) / length;
+    // Each curve's rate less its own at the middle, so that what is
+    // left is how far it turns over the range and not its rounding.
+    let turns = |curve: &geom::Curve3<Interval>, t: (f64, f64)| {
+        Some(rate_over(curve, t)? - curve.deriv(middle(t)))
+    };
+    let turned = turns(carrier, (t0, t1))? - turns(edge, (s0.min(s1), s0.max(s1)))? * slope;
+    Some(hi(at(far) + turned.norm() * length * at(0.5)))
 }
 
 /// **Whether a stretch is within `level` of the face's surface stratum**:
@@ -1496,7 +1600,7 @@ fn within_by_surface(
         return false;
     }
     let feet = match (is_plane(w.surface), s.straight_ends(), s.over) {
-        (true, Some(ends), _) => plane_feet(w, ends),
+        (true, Some(ends), _) => plane_feet(w, *ends),
         (_, _, Some((carrier, (t0, t1)))) => {
             // from_f64: concrete — a parameter place the reading chose, an exact f64
             let span = (Interval::from_f64(t0), Interval::from_f64(t1));
@@ -1537,7 +1641,7 @@ fn farthest_from_carrier(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> 
     };
     match s.straight_ends() {
         Some([a, b]) if is_plane(surface) => {
-            Some(of(&Stretch::point(a))?.max(of(&Stretch::point(b))?))
+            Some(of(&Stretch::point(*a))?.max(of(&Stretch::point(*b))?))
         }
         _ => of(s),
     }
@@ -1545,18 +1649,22 @@ fn farthest_from_carrier(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> 
 
 /// **A piece's greatest distance to the whole carrier, from above**
 /// ([`farthest_from_carrier`]): `carrier` over `t`, or the point `p`.
+/// `None` where the bound is not finite: it says nothing of the piece, and
+/// a set read at it would hold [`crate::cell_region::Near`]'s premise by an
+/// infinity against itself.
 pub(crate) fn piece_farthest_from_carrier(
     surface: &geom::Surface<Interval>,
     piece: &crate::cell_region::NearPiece,
 ) -> Option<f64> {
     use crate::cell_region::NearPiece;
-    match piece {
+    let far = match piece {
         NearPiece::Point(p) => farthest_from_carrier(surface, &Stretch::point(*p)),
         NearPiece::Span(arc) => {
             let (carrier, (a, b)) = (&arc.0, arc.1);
             farthest_from_carrier(surface, &Stretch::of(carrier, (place(a).0, place(b).1))?)
         }
-    }
+    };
+    far.filter(|d| d.is_finite())
 }
 
 /// **A point of the face near `p`, where the face's point door places it
@@ -2227,7 +2335,7 @@ pub(super) fn ask(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod rows {
+pub(super) mod rows {
     use geom::{Curve3, Surface};
     use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
 
@@ -2738,6 +2846,58 @@ mod rows {
         };
         let keyed = crate::injective::near_run::Keyed::of(&w.boundary);
         f(&w.face_read(true), &keyed, &mut Regions { read: &mut read })
+    }
+
+    /// The head of `carrier` from the start of `span` against `face`, at
+    /// the head's level.
+    pub(crate) fn head_of(
+        body: &crate::Body<f64>,
+        face: crate::FaceKey,
+        carrier: &Curve3<Interval>,
+        span: (f64, f64),
+        band: geom_core::Band,
+    ) -> super::Within {
+        on_body(body, face, None, band, |w, boundary, regions| {
+            let level = super::head_level(band);
+            super::within_band_from(carrier, span, false, w, boundary, regions, level, band)
+        })
+    }
+
+    /// **A piece whose distance to the carrier does not certify has none**
+    /// (`super::piece_farthest_from_carrier`): a point known nowhere, and a
+    /// segment to it, beside a plane; the same at known places reads its
+    /// height. Red where an unbounded bound is handed on as a distance:
+    /// `Near`'s premise, a piece no farther from the carrier than the set's
+    /// reach, is then an infinity held against itself.
+    #[test]
+    fn a_piece_whose_distance_does_not_certify_has_none() {
+        use super::piece_farthest_from_carrier;
+        use crate::cell_region::NearPiece;
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        }
+        .fixture_at(geom_core::lift::Certified);
+        let far = |piece| piece_farthest_from_carrier(&plane, &piece);
+        let (line, (start, end)) = exact_segment([0.0, 0.0, 0.5], [1.0, 0.0, 0.5]);
+        let nowhere = Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY);
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let point = |z| NearPiece::Point(Point3::new(at(0.0), at(0.0), z));
+        assert_eq!(far(point(at(0.5))), Some(0.5), "a point known");
+        assert_eq!(far(point(nowhere)), None, "a point known nowhere");
+        let lifted = Curve3::line(
+            Point3::new(at(0.0), at(0.0), nowhere),
+            line.as_line().unwrap().dir,
+        );
+        assert_eq!(
+            far(NearPiece::Span(Box::new((line, (start, end))))),
+            Some(0.5),
+            "a segment known"
+        );
+        assert_eq!(
+            far(NearPiece::Span(Box::new((lifted, (start, end))))),
+            None,
+            "a segment known nowhere"
+        );
     }
 
     /// The described unit cube, and its top face `z = 1`.
@@ -3437,19 +3597,16 @@ mod rows {
     ///   from the one to the other: `1e-6` to a hundredth, and not under
     ///   its true distance.
     ///
-    /// On arcs of the same circle past a half turn, whose sectors are read
-    /// two ways about [`super::PAST_A_HALF_TURN`]: over `[0, 3.17]` and
+    /// On arcs of the same circle past a half turn, over `[0, 3.17]` and
     /// over `[0, 4]`, a tangent at angle 1.5 reads its distance and one at
-    /// angle 5 none; a segment through the axis reads none.
+    /// angle 5 none.
     ///
     /// Red where an edge's span is not read (the rows past it are read at
     /// the line's distance); where a curved piece's feet are read at its
     /// middle's alone (the arc across the end); where a bracket is read at
     /// its near side (the wide ends); where a straight piece is read by its
-    /// ends against a circle (the chord reads zero); where a circle's
-    /// distance leaves out the height over its plane (the raised
-    /// tangents); or where a curved piece's distance is read about its
-    /// middle (the arc reads its length).
+    /// ends alone against a circle (the chord reads zero); or by one end
+    /// (the tangent).
     #[test]
     fn a_piece_is_read_against_an_edge_only_where_its_feet_lie_in_its_span() {
         use super::{Stretch, farthest_from_edge};
@@ -3461,7 +3618,7 @@ mod rows {
         let read_over = |edge: &Curve3<Interval>,
                          span: (Interval, Interval),
                          (c, t): (Curve3<Interval>, (f64, f64))| {
-            farthest_from_edge(edge, span, &Stretch::of(&c, t).unwrap())
+            farthest_from_edge(edge, span, &Stretch::of(&c, t).unwrap(), f64::INFINITY)
         };
         let read = |edge: &Curve3<Interval>, (a, b): (f64, f64), of| {
             read_over(edge, (wide(a, 0.0), wide(b, 0.0)), of)
@@ -3556,14 +3713,339 @@ mod rows {
                 at(5.0)
             );
         }
-        assert_eq!(
-            read(
-                &unit_circle,
-                (0.0, 4.0),
-                piece([-0.5, 0.0, 0.0], [0.5, 0.0, 0.0])
-            ),
-            None,
-            "through the axis"
+    }
+
+    /// **A piece's distance to an edge on any carrier is read from above,
+    /// and closely**: on an ellipse's arc, the same arc on a rational
+    /// spline, a whole ellipse, and a spline whose parametrisation stalls
+    /// at a corner in its middle, each a unit or so across; against a
+    /// tangent segment, a chord and an arc of the osculating radius, `1e-4`
+    /// and `1e-2` long, offset by up to `1e-6` in the plane and across it,
+    /// about nine places along the edge and one astride each end.
+    ///
+    /// Each piece is read not at all or no nearer than its farthest sample
+    /// is from the edge, whose own distance is the one the carrier's own foot
+    /// search finds. At `1e-4` long and clear of the ends and the stall each
+    /// is read, within three times that and the square of its length, the
+    /// order of the reading's slack. Astride an end each reads none; so
+    /// does one astride the whole ellipse's seam.
+    ///
+    /// Red where the reading leaves out what a stretch does between its
+    /// ends (the chords), or is taken at its middle alone (the tangents),
+    /// or where an edge's span is not read, or at its ends too.
+    #[test]
+    fn a_piece_is_read_against_an_edge_on_any_carrier_from_above() {
+        use super::{Stretch, farthest_from_edge};
+        let band = geom_core::Band::linear(Tol::witness()).unwrap();
+        let exact = |x: f64| Interval::from_bounds(x, x);
+        let ellipse = Curve3::<f64>::ellipse(
+            Point3::new(0.1, 0.2, 0.3),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture(0.6),
+            Vec3::unit_x(),
+        )
+        .unwrap();
+        let spline = crate::region::fixture_spline_of_conic(&ellipse, (0.3, 2.5));
+        let stalled = {
+            let knots =
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2)
+                    .unwrap();
+            let net = [[0.0, 0.0], [0.5, 0.1], [0.5, 0.1], [1.0, -0.2]];
+            let net = net.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec();
+            let net = geom::NurbsCurve3::new(knots, net, vec![1.0; 4]).unwrap();
+            Curve3::Nurbs(std::sync::Arc::new(net))
+        };
+        let turn = core::f64::consts::TAU;
+        let edges = [
+            ("an ellipse's arc", ellipse.clone(), (0.3, 2.5), None),
+            ("that arc on a spline", spline, (0.0, 1.0), None),
+            ("a whole ellipse", ellipse, (0.0, turn), None),
+            ("a spline that stalls", stalled, (0.0, 1.0), Some(0.5)),
+        ];
+        let mut close = 0;
+        for (what, edge, (a, b), stall) in edges {
+            let lifted = edge.fixture_at(geom_core::lift::Certified);
+            let places = (1..=9).map(|k| (f64::from(k) / 10.0, false));
+            for (f, astride) in places.chain([(0.0, true), (1.0, true)]) {
+                let t = a + (b - a) * f;
+                let at_stall = stall.is_some_and(|s: f64| (s - t).abs() < 0.15);
+                let at = edge.eval(t);
+                let along = edge.deriv(if at_stall { t + 0.1 } else { t });
+                let along = along / along.norm();
+                let across = Vec3::unit_z().cross(along);
+                for (long, off, up) in [
+                    (1e-4, 0.0, 0.0),
+                    (1e-4, 1e-6, 0.0),
+                    (1e-4, -1e-7, 1e-6),
+                    (1e-2, 0.0, 1e-6),
+                ] {
+                    let mid = at + across * off + Vec3::unit_z() * up;
+                    let ends = [mid - along * (0.5 * long), mid + along * (0.5 * long)];
+                    let xyz = |p: Point3<f64>| [p.x, p.y, p.z];
+                    let chord = [-0.5, 0.5].map(|x| {
+                        let q = edge.foot_within(mid + along * (x * long), (a, b), t, band);
+                        edge.eval(q.seed()) + Vec3::unit_z() * up
+                    });
+                    let mut pieces = vec![("a tangent", piece(xyz(ends[0]), xyz(ends[1])))];
+                    if !astride {
+                        pieces.push(("a chord", piece(xyz(chord[0]), xyz(chord[1]))));
+                    }
+                    let arc = circle(xyz(mid - across), Vec3::unit_z(), across, 1.0);
+                    pieces.push(("an arc", (arc, (-0.5 * long, 0.5 * long))));
+                    for (kind, (c, (t0, t1))) in pieces {
+                        let read = farthest_from_edge(
+                            &lifted,
+                            (exact(a), exact(b)),
+                            &Stretch::of(&c, (t0, t1)).unwrap(),
+                            1e-3,
+                        );
+                        let gap = |p: Point3<f64>| edge.foot_within(p, (a, b), t, band).gap();
+                        let truth = (0..=4)
+                            .map(|k| t0 + (t1 - t0) * f64::from(k) / 4.0)
+                            .map(|t| c.eval(exact(t)).map(super::place_mid))
+                            .map(gap)
+                            .fold(0.0, f64::max);
+                        let row =
+                            format!("{kind} {long:e} long, {off:e} and {up:e} off {what} at {t}");
+                        let Some(d) = read else {
+                            assert!(
+                                astride || at_stall || long > 1e-3,
+                                "{row}: not read, truly {truth:e}"
+                            );
+                            continue;
+                        };
+                        assert!(d >= truth - 1e-15, "{row}: read {d:e}, truly {truth:e}");
+                        if astride {
+                            assert!(
+                                what == "a whole ellipse" && d > 0.1,
+                                "{row}: read {d:e} astride the span's end"
+                            );
+                        } else if long < 1e-3 && !at_stall {
+                            assert!(
+                                d <= 3.0 * (truth + long * long),
+                                "{row}: read {d:e}, truly {truth:e}"
+                            );
+                            close += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(close, 3 * 3 * (9 * 3 + 6), "the pieces read closely");
+    }
+
+    /// A clamped spline of unit weights in the plane `z = 0`.
+    fn plane_spline(net: &[[f64; 2]], knots: &[f64], degree: usize) -> Curve3<f64> {
+        let knots = geom_core::spline::KnotVector::clamped(knots.to_vec(), degree).unwrap();
+        let net: Vec<_> = net.iter().map(|[x, y]| Point3::new(*x, *y, 0.0)).collect();
+        let weights = vec![1.0; net.len()];
+        let net = geom::NurbsCurve3::new(knots, net, weights).unwrap();
+        Curve3::Nurbs(std::sync::Arc::new(net))
+    }
+
+    /// The line from `at` along `d`, by its length.
+    fn along(at: Point3<f64>, d: Vec3<f64>) -> Curve3<f64> {
+        Curve3::line(at, geom::stated_direction(d / d.norm()))
+    }
+
+    /// `carrier` over exact places.
+    fn certified(carrier: &Curve3<f64>) -> Curve3<Interval> {
+        carrier.fixture_at(geom_core::lift::Certified)
+    }
+
+    /// `farthest_from_edge` on the edge over the exact span `(a, b)`.
+    fn off_edge(
+        edge: &Curve3<Interval>,
+        (a, b): (f64, f64),
+        (c, t): (&Curve3<Interval>, (f64, f64)),
+        level: f64,
+    ) -> Option<f64> {
+        let exact = |x: f64| Interval::from_bounds(x, x);
+        let stretch = Stretch::of(c, t).unwrap();
+        super::farthest_from_edge(edge, (exact(a), exact(b)), &stretch, level)
+    }
+
+    /// **A head beside a spline edge runs out to where it leaves it, on
+    /// whichever branch and in whatever parameter**: a straight head along
+    /// an edge's tangent, cut as [`super::within_band_from`] cuts one and
+    /// read against that edge alone, reaches at least `0.9` of its leave
+    /// and no farther.
+    /// - A closed cubic with a corner at its seam, of `0.1`, `0.5` and `1.5`
+    ///   radians: from the corner, at the vertex's reach, along the branch
+    ///   that starts there and along the one that ends there.
+    /// - A periodic loop over its base turn, over the next, over one from
+    ///   `0.6`, and run back over the turn before zero: from a point of it,
+    ///   at five places each.
+    ///
+    /// The leave is where the head's distance to its own branch passes the
+    /// level, the distance found by a ternary search of the branch.
+    ///
+    /// Red where the first foot within the span, or within the level, is
+    /// taken and not the nearest (the corner's end branches); and where a
+    /// seed is read in the loop's stored parameter (the turns past the base
+    /// and the loop run back).
+    #[test]
+    fn a_head_beside_a_spline_edge_reaches_its_leave_on_every_branch_and_turn() {
+        let level = strata_level();
+        let mut heads = Vec::new();
+        for corner in [0.1_f64, 0.5, 1.5] {
+            let (sin, cos) = (corner / 2.0).sin_cos();
+            let net = [
+                [0.0, 0.0],
+                [cos, sin],
+                [2.0 * cos, 0.0],
+                [cos, -sin],
+                [0.0, 0.0],
+            ];
+            let knots = [0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0];
+            let edge = plane_spline(&net, &knots, 3);
+            for (branch, up, own) in [("start", 1.0, (0.0, 0.1)), ("end", -1.0, (0.9, 1.0))] {
+                let head = along(Point3::origin(), Vec3::new(cos, up * sin, 0.0));
+                let what = format!("a corner of {corner}, its {branch} branch");
+                heads.push((what, edge.clone(), (0.0, 1.0), own, head, 0.95 * level));
+            }
+        }
+        let ring: Vec<_> = (0..23)
+            .map(|k| core::f64::consts::TAU * f64::from(k) / 23.0)
+            .map(|x| Point3::new(2.0 * x.cos(), x.sin(), 0.3 * (2.0 * x).sin()))
+            .collect();
+        let ring = geom::PeriodicNurbs3::interpolate(&ring).unwrap();
+        for (turn, ring, (a, b)) in [
+            ("its base turn", ring.clone(), (0.0, 1.0)),
+            ("the next", ring.clone(), (1.0, 2.0)),
+            ("a turn from 0.6", ring.clone(), (0.6, 1.6)),
+            ("the loop run back", ring.reversed(), (-1.0, 0.0)),
+        ] {
+            let edge = Curve3::Periodic(std::sync::Arc::new(ring));
+            for f in [0.1, 0.3, 0.5, 0.7, 0.9] {
+                let t = a + f;
+                let head = along(edge.eval(t), edge.deriv(t));
+                let what = format!("{turn}, at {t}");
+                heads.push((what, edge.clone(), (a, b), (t - 0.05, t + 0.05), head, 0.0));
+            }
+        }
+        for (what, edge, span, own, head, from) in heads {
+            let gap = |x: f64| {
+                let p = head.eval(x);
+                let to = |t: f64| (edge.eval(t) - p).norm();
+                let (mut lo, mut hi) = own;
+                for _ in 0..100 {
+                    let third = (hi - lo) / 3.0;
+                    if to(lo + third) < to(hi - third) {
+                        hi -= third;
+                    } else {
+                        lo += third;
+                    }
+                }
+                to(lo)
+            };
+            let (mut on, mut off) = (from, 0.03);
+            assert!(
+                gap(on) <= level && gap(off) > level,
+                "{what}: leaves between"
+            );
+            for _ in 0..60 {
+                let mid = 0.5 * (on + off);
+                if gap(mid) <= level {
+                    on = mid;
+                } else {
+                    off = mid;
+                }
+            }
+            let (edge, head) = (certified(&edge), certified(&head));
+            let (mut pieces, mut reached) = (vec![(from, 0.5)], from);
+            while let Some((t0, t1)) = pieces.pop() {
+                if off_edge(&edge, span, (&head, (t0, t1)), level).is_some_and(|d| d <= level) {
+                    reached = t1;
+                    continue;
+                }
+                let tm = geom::mid_param(t0, t1);
+                if !(t0 < tm && tm < t1) {
+                    break;
+                }
+                pieces.extend([(tm, t1), (t0, tm)]);
+            }
+            assert!(
+                (0.9 * on..=1.001 * on).contains(&reached),
+                "{what}: the head reaches {reached:e}, its leave {on:e}"
+            );
+        }
+    }
+
+    /// **The bound is no less than the farthest point, and not twice
+    /// it**, on the pieces that hold each of its terms, at a level `L`:
+    /// - a degree-one spline over the `x` axis, up to `1.5 L`, a short flat
+    ///   about its middle, and down: its height, which half the turn's
+    ///   supremum reads exactly and no smaller part reads;
+    /// - a segment `0.45 L` over a line known to `±0.4 L` alone: the
+    ///   farthest line's distance, `0.85 L`;
+    /// - a creased spline and itself `0.1 L` off, the crease past the
+    ///   middle: no more than `0.1 L` and half the crease's turn over the
+    ///   length. Each turn is one-sided, so the two added and not
+    ///   subtracted would read all of it: a looser bound, though as sound a
+    ///   one, the two enclosures being of one width;
+    /// - a segment square to a straight spline, both its feet one place:
+    ///   its far end's distance.
+    #[test]
+    fn each_term_of_a_pieces_bound_against_an_edge_is_held() {
+        let level = strata_level();
+        let (axis, x) = (Point3::origin(), Vec3::unit_x());
+        let line = certified(&along(axis, x));
+        let near = |read: Option<f64>, truth: f64, most: f64, what: &str| {
+            let d = read.unwrap_or_else(|| panic!("{what}: not read"));
+            assert!(
+                (truth * (1.0 - 1e-6)..=most * (1.0 + 1e-6)).contains(&d),
+                "{what}: read {d:e}, truly {truth:e}, at most {most:e}"
+            );
+        };
+
+        let (top, half) = (1.5 * level, 1e-3);
+        let (up, down) = (0.5 - half, 0.5 + half);
+        let net = [[0.0, 0.0], [up, top], [down, top], [1.0, 0.0]];
+        let trapezoid = certified(&plane_spline(&net, &[0.0, 0.0, up, down, 1.0, 1.0], 1));
+        let read = off_edge(&line, (-1.0, 2.0), (&trapezoid, (0.0, 1.0)), level);
+        near(read, top, 1.01 * top, "a trapezoid over a line");
+
+        let exact = |x: f64| Interval::from_bounds(x, x);
+        let wide = Interval::from_bounds(-0.4 * level, 0.4 * level);
+        let wide = Curve3::line(
+            Point3::new(exact(0.0), wide, exact(0.0)),
+            geom_core::UnitVec3::exact_x(),
+        );
+        let over = certified(&along(Point3::new(0.0, 0.45 * level, 0.0), x));
+        let read = off_edge(&wide, (0.0, 1.0), (&over, (0.2, 0.8)), level);
+        near(read, 0.85 * level, 0.85 * level, "an edge known to a box");
+
+        let creased = |y: f64| {
+            let net = [[0.0, y], [0.6, y + 0.24 * level], [1.0, y]];
+            certified(&plane_spline(&net, &[0.0, 0.0, 0.6, 1.0, 1.0], 1))
+        };
+        let read = off_edge(
+            &creased(0.0),
+            (0.0, 1.0),
+            (&creased(0.1 * level), (0.1, 0.9)),
+            level,
+        );
+        near(read, 0.1 * level, 0.51 * level, "a creased pair");
+
+        let straight = plane_spline(
+            &[[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]],
+            &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            2,
+        );
+        let square = certified(&along(Point3::new(0.5, 0.0, 0.0), Vec3::unit_y()));
+        let read = off_edge(
+            &certified(&straight),
+            (0.0, 1.0),
+            (&square, (0.1 * level, 0.5 * level)),
+            level,
+        );
+        near(
+            read,
+            0.5 * level,
+            0.5 * level,
+            "a segment square to a spline",
         );
     }
 
