@@ -64,7 +64,7 @@ stack samples taken in it were both in `topo`'s validation of a Boolean
 
 With the bottle's loop swept by `path_sweep`, walls 3 and 4 each run one
 torus/torus march to its cell budget before they refuse
-(`work/sectarms/a-near-tangent-pair-of-tori-exhausts-its-march-past-both-faces.md`).
+(`work/sectarms/the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart.md`).
 On a 4-core box, the two partly side by side, each wall's join alone took:
 
 | ε | union (wall 3) | subtract (wall 4) |

@@ -202,8 +202,10 @@
 //!     section moving along its own normal, so each wall of the loop is a
 //!     torus whose centre lies in the rim's plane and whose tube has the
 //!     neck wall's radius, bit for bit: the two walls are tangent all the
-//!     way round the rim. The same holds where the loop lands on the
-//!     inner tube, its far end placed to rounding. [`stops`] asserts both.
+//!     way round the rim. Where the loop lands on the inner tube, at
+//!     z = 0.6, the radii are again the same to the bit, but the turns
+//!     place the centres, so the walls are tangent there to rounding and
+//!     not to the bit. [`stops`] asserts both.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

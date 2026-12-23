@@ -38,6 +38,6 @@ chain of lines and arcs exactly, into pieces of torus.
 The loop is `path_sweep`'s, tangent to both rims all round, its volume
 Pappus's to 1e-12 relative. Walls 3 and 4 refuse at the three ε on one
 near-tangent pair of whole tori, and wait on
-`work/sectarms/a-near-tangent-pair-of-tori-exhausts-its-march-past-both-faces.md`.
+`work/sectarms/the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart.md`.
 The lofted loop is the test fixture `rim_tangent_loft`
 (`demos/tour/tests/common/rim_tangent_loft.rs`).

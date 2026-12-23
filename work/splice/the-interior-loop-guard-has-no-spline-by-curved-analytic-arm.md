@@ -78,4 +78,4 @@ whole carriers, that holds at a shared rim the two are tangent along.
 Lily's wall 8 (NURBS × torus) was an instance of the missing arm; it
 has not been re-read since the arm landed.
 
-**2026-12-23, klein no longer rests on this row.** The scene's loop is exact now (`path_sweep`), so its walls are tori and wall 4 stops at `sectarms/a-near-tangent-pair-of-tori-exhausts-its-march-past-both-faces`. The fitted loop this row traced is a test fixture, `demos/tour/tests/common/rim_tangent_loft.rs`, whose joins with the bulb `demos/tour/tests/rim_tangent_loft.rs` pins. The band above was inherited from the scene.
+**2026-12-23, klein no longer rests on this row.** The scene's loop is exact now (`path_sweep`), so its walls are tori and wall 4 stops at `sectarms/the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart`. The fitted loop this row traced is a test fixture, `demos/tour/tests/common/rim_tangent_loft.rs`, whose joins with the bulb `demos/tour/tests/rim_tangent_loft.rs` pins. The band above was inherited from the scene.

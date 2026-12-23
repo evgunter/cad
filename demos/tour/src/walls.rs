@@ -130,12 +130,12 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
     JoinStop {
         scene: "bottle",
         wall: 3,
-        rows: &["a-near-tangent-pair-of-tori-exhausts-its-march-past-both-faces"],
+        rows: &["the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart"],
     },
     JoinStop {
         scene: "bottle",
         wall: 4,
-        rows: &["a-near-tangent-pair-of-tori-exhausts-its-march-past-both-faces"],
+        rows: &["the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart"],
     },
     // At the tour's scalar the union builds and meshes at 1e-6 and
     // 1e-9, and at 1e-9 its volume holds its mesh's
