@@ -123,8 +123,8 @@ pub use select::{
 /// What a gesture is dragging.
 #[derive(Clone, Debug)]
 enum GestureTarget {
-    /// A node's named slot, with the display unit that slot's literal
-    /// remembered when the gesture opened.
+    /// A node's named slot, with its dimension ([`props::slot_dimension`])
+    /// and the display unit its literal remembered when the gesture opened.
     ///
     /// Captured at `begin_gesture` rather than re-read per preview
     /// because a gesture is defined against its BASE document (the one
@@ -134,6 +134,7 @@ enum GestureTarget {
     Slot {
         node: RecipeNodeId,
         slot: SlotId,
+        dimension: Dimension,
         unit: Option<UnitDef>,
     },
     /// A document variable, with the dimension it is declared at.
@@ -151,12 +152,11 @@ enum GestureTarget {
 }
 
 impl GestureTarget {
-    /// This target's dimension — a slot's from its `SlotId`, a
+    /// This target's dimension — a slot's as the document fixes it, a
     /// variable's from its declaration.
     fn dimension(&self) -> Dimension {
         match self {
-            Self::Slot { slot, .. } => slot.expr_dimension(),
-            Self::Variable { dimension, .. } => *dimension,
+            Self::Slot { dimension, .. } | Self::Variable { dimension, .. } => *dimension,
         }
     }
 
@@ -204,7 +204,9 @@ impl GestureTarget {
         value: SlotValue,
     ) -> Result<DocEdit<ProfileProgram>, DimensionError> {
         match self {
-            Self::Slot { node, slot, unit } => props::slot_edit(doc, *node, *slot, value, *unit),
+            Self::Slot {
+                node, slot, unit, ..
+            } => props::slot_edit(doc, *node, *slot, value, *unit),
             // A count dragged on an index is its count, as typed text is.
             Self::Variable { var, .. } => Ok(match value {
                 SlotValue::Count(count) => {
@@ -291,6 +293,7 @@ pub(crate) fn driven_refusal(
             node,
             slot: row.slot,
             variables: variables.clone(),
+            dimension: row.dimension,
             current: row.value.as_ref().ok().and_then(props::Reading::one),
             notation,
         }),
@@ -3427,11 +3430,11 @@ impl DocSession {
     /// field's number is).
     fn set_slot(&mut self, node: RecipeNodeId, slot: SlotId, value: SlotValue) -> OpOutcome {
         let unit = props::rendering_unit(
-            slot.expr_dimension(),
+            props::slot_dimension(self.committed_doc(), node, slot),
             props::slot_unit(self.committed_doc(), node, slot),
             self.notation,
         );
-        match props::slot_typed_edit(node, slot, value, unit) {
+        match props::slot_typed_edit(self.committed_doc(), node, slot, value, unit) {
             Ok(edit) => {
                 let outcome = self.commit_written(edit);
                 self.offer_after(node, slot, &outcome);
@@ -3493,7 +3496,7 @@ impl DocSession {
             let spoken = self.committed_doc().spoken_var(var);
             return OpOutcome::refused(Refusal::OfferIsNamed(spoken));
         }
-        let read = props::slot_read_edit(node, slot, var);
+        let read = props::slot_read_edit(self.committed_doc(), node, slot, var);
         let outcome = match name {
             None => self.commit_written(read),
             Some(name) => self.commit_action(vec![
@@ -3859,6 +3862,7 @@ impl DocSession {
             Ok(GestureTarget::Slot {
                 node,
                 slot,
+                dimension: props::slot_dimension(doc, node, slot),
                 unit: props::slot_unit(doc, node, slot),
             })
         })

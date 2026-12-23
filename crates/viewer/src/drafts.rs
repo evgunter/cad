@@ -643,14 +643,14 @@ impl ProfileEdit {
             .args()
             .into_iter()
             .find(|(each, _)| *each == arg)?;
-        let slot = Self::held_slot((loop_, row), arg);
+        let (slot, dimension) = (Self::held_slot((loop_, row), arg), arg.dimension());
         // A name typed into the draft is read as the variable `landed`
         // names so; one it does not hold reads nothing, and says why.
         Some(match landed.resolve(&formula) {
-            Ok(read) => props::formula_row(landed, slot, slot.label(), &read),
+            Ok(read) => props::formula_row(landed, (slot, dimension), slot.label(), &read),
             Err(fault) => props::SlotRow {
                 value: Err(props::SlotFault::Unresolved(fault)),
-                ..props::formula_row(landed, slot, slot.label(), &formula)
+                ..props::formula_row(landed, (slot, dimension), slot.label(), &formula)
             },
         })
     }

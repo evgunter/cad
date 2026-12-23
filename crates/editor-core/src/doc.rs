@@ -3563,6 +3563,26 @@ impl<P> Doc<P> {
         }
     }
 
+    /// **The dimension an expression at a node's slot must have**: the
+    /// one its address fixes ([`SlotId::dimension`]), and at
+    /// [`SlotId::Bound`] that of the value the assertion bounds — or,
+    /// where the value is no scalar this document holds, the bound's
+    /// own. `None` if the node is gone or does not carry the slot, and
+    /// for an operand, which holds no expression.
+    pub fn slot_dimension(&self, node: RecipeNodeId, slot: SlotId) -> Option<crate::Dimension>
+    where
+        P: crate::ProfilePayload,
+    {
+        let var = self.slot(node, slot)?;
+        let scalar = |var: VarId| self.vars.get(&var)?.kind().dimension();
+        match self.nodes.get(&node)? {
+            Node::Assertion(crate::Claim::Value { value, .. }) if slot == SlotId::Bound => {
+                scalar(*value).or_else(|| scalar(var))
+            }
+            _ => slot.dimension(),
+        }
+    }
+
     /// **The free variable a node's slot reads**, or `None` where the
     /// slot reads a defined variable, a variable the document no longer
     /// holds, or no slot is there.
@@ -3607,7 +3627,7 @@ impl<P> Doc<P> {
             .vars
             .get(&var)
             .and_then(|v| v.kind().dimension())
-            .unwrap_or_else(|| slot.expr_dimension());
+            .or_else(|| self.slot_dimension(node, slot))?;
         Some(self.written(&Expr::var(var, dim)))
     }
 

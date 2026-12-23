@@ -3566,7 +3566,7 @@ mod layout_tests {
         );
         let refusal = Refusal::affordance_said(
             &[thickness],
-            SlotId::Distance,
+            Dimension::Length,
             Some(value),
             Notation::DEFAULT,
             pncad::document::Speaker::TAG,

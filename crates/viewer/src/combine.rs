@@ -1923,6 +1923,29 @@ impl AssertionMeasure {
             .map_or("clearance", pncad::document::MeasureVerb::verb)
     }
 
+    /// **What the choice measures and what a person would use it for**,
+    /// in one sentence: its hover in the form's row.
+    pub fn meaning(self) -> &'static str {
+        match self {
+            Self::Clearance => {
+                "The shortest distance between two bodies or faces, checked all over them: \
+                 for parts that must never come too close."
+            }
+            Self::Gap => {
+                "The space between two faces, negative where it is filled by material: \
+                 for the play in a fit, which reads 2 mm where a 2 mm wall reads -2 mm."
+            }
+            Self::Distance => {
+                "How far apart two faces are, never negative, whatever is between them: \
+                 for the thickness of a wall or the width of a slot."
+            }
+            Self::Solids => {
+                "How many separate pieces a body is made of: \
+                 for a part that must stay in one piece."
+            }
+        }
+    }
+
     /// **The claim this choice writes**, its bound at `at` and related
     /// to it as `relation` relates: a clearance bounded so, a measure
     /// between the two seats, or a count of the first seat's solids.
@@ -2221,6 +2244,34 @@ impl AssertionTool {
             .collect()
     }
 
+    /// **Why the seats as picked cannot be measured by `measure`**, if
+    /// they cannot: the first seat it reads that holds a pick of the
+    /// wrong kind. An empty seat rules nothing out. The form greys the
+    /// choice over it, and [`Self::op`] refuses the commit over it, so a
+    /// person reads one reason at both.
+    pub fn unread(&self, measure: AssertionMeasure) -> Option<SeatError> {
+        // A clearance reads a body or a face at either seat.
+        let verb = measure.verb()?;
+        (0..measure.seats()).find_map(|i| self.unread_at(i, verb))
+    }
+
+    /// [`Self::unread`] of seat `i` by `verb`.
+    fn unread_at(&self, i: usize, verb: pncad::document::MeasureVerb) -> Option<SeatError> {
+        use pncad::document::VarKind;
+        let face = match self.picks[i].as_ref()? {
+            AssertedPick::Body(_) => false,
+            // A finding's pair is of faces, or of the planes they lie
+            // in, and never a body.
+            AssertedPick::Face(_) | AssertedPick::Minted(_) => true,
+        };
+        let kind = if face { VarKind::Face } else { VarKind::Body };
+        (!verb.admits(kind)).then_some(SeatError::Unread {
+            seat: asserted(i).0,
+            verb,
+            face,
+        })
+    }
+
     /// **The one committed edit**: `claim` between the two seats, or a
     /// count of solids over the first ([`SessionOp::AssertSolids`]).
     /// A count reads the first seat alone: a second seat still held,
@@ -2229,9 +2280,14 @@ impl AssertionTool {
     ///
     /// # Errors
     ///
-    /// [`SeatError::Empty`] naming the first seat still open that the
-    /// claim reads.
+    /// [`SeatError::Unread`] of a pick the claim's measure cannot read
+    /// ([`Self::unread`]), then [`SeatError::Empty`] naming the first
+    /// seat still open that the claim reads.
     pub fn op(&self, claim: impl Into<Asserting>) -> Result<SessionOp, SeatError> {
+        let claim = claim.into();
+        if let Some(unread) = claim.measure().and_then(|measure| self.unread(measure)) {
+            return Err(unread);
+        }
         let seat = |i: usize| match &self.picks[i] {
             Some(AssertedPick::Body(node)) => Ok(AssertedSeat::Body(Operand::Node(node.id()))),
             Some(AssertedPick::Face(held)) => Ok(AssertedSeat::Face(held.face().clone())),
@@ -2240,7 +2296,7 @@ impl AssertionTool {
                 seat: asserted(i).0,
             }),
         };
-        Ok(match claim.into() {
+        Ok(match claim {
             Asserting::Solids { relation, bound } => SessionOp::AssertSolids {
                 of: seat(0)?,
                 relation,
@@ -2271,6 +2327,23 @@ pub enum Asserting {
         /// The bound, a count.
         bound: Formula,
     },
+}
+
+impl Asserting {
+    /// The form's choice this claim is of; `None` for a measure the
+    /// form does not offer.
+    fn measure(&self) -> Option<AssertionMeasure> {
+        use pncad::document::PairMeasure as P;
+        match self {
+            Self::Solids { .. } => Some(AssertionMeasure::Solids),
+            Self::Between(AssertedClaim::Clearance(_)) => Some(AssertionMeasure::Clearance),
+            Self::Between(AssertedClaim::Value { measure, .. }) => match measure {
+                P::Gap => Some(AssertionMeasure::Gap),
+                P::Distance => Some(AssertionMeasure::Distance),
+                P::Angle => None,
+            },
+        }
+    }
 }
 
 impl From<AssertedClaim> for Asserting {

@@ -2154,6 +2154,132 @@ mod one_reader {
         assert_eq!(selected_kind(&d), "Assertion");
     }
 
+    /// The bound of the selected requirement, as written, and the
+    /// variable it reads.
+    fn bound(d: &Driver) -> (pncad::document::Formula, pncad::document::VarId) {
+        use pncad::document::SlotId;
+        let (doc, node) = (d.session().committed_doc(), selected_node(d));
+        let written = doc.slot_expansion(node, SlotId::Bound).expect("a bound");
+        let read = doc.slot(node, SlotId::Bound).expect("a bound");
+        (written, read)
+    }
+
+    /// The bound of the selected requirement evaluated, a length in
+    /// metres or a count.
+    fn bound_value(d: &Driver) -> f64 {
+        let row = viewer::props::slot_rows(d.session().committed_doc(), selected_node(d))
+            .into_iter()
+            .find(|row| row.slot == pncad::document::SlotId::Bound)
+            .expect("the bound is a row");
+        row.value.expect("reads").one().expect("one value").as_f64()
+    }
+
+    /// **The bound of a requirement about a distance or a gap is typed
+    /// on its own row**, as any value is: with a unit, as an expression,
+    /// with a variable, and each undone.
+    ///
+    /// Red where the row is missing (its `0 mm` is not on the screen),
+    /// where what is typed is not what the bound holds, or where one
+    /// undo leaves it.
+    #[test]
+    fn a_distance_or_a_gap_has_its_bound_typed_on_its_row() {
+        for measure in ["distance", "gap"] {
+            let (mut d, [left, right]) = two_blocks("one-reader-bound");
+            click(&mut d, "New variable…");
+            enter_name(&mut d, "limit");
+            click(&mut d, "length");
+            click(&mut d, "Create variable");
+            d.settle().expect("settles");
+            click(&mut d, "Require");
+            click(&mut d, "Assertion tool…");
+            pick(&mut d, left);
+            pick(&mut d, right);
+            click(&mut d, measure);
+            click(&mut d, "Commit assertion");
+            let bound_field = |d: &Driver| {
+                let label = d.find("bound", 1).expect("the bound's own row");
+                d.screen()
+                    .iter()
+                    .filter(|run| run.text.ends_with("mm"))
+                    .filter_map(|run| run.at(&run.text))
+                    .find(|at| (at.y - label.y).abs() < 4.0)
+                    .unwrap_or_else(|| panic!("{measure}'s bound: {}", d.dump()))
+            };
+            assert_eq!(bound_value(&d), 0.0, "{measure} starts at contact");
+
+            let at = bound_field(&d);
+            pick(&mut d, at);
+            enter(&mut d, "0.3 cm", false);
+            assert!((bound_value(&d) - 0.003).abs() < 1e-12, "{}", d.dump());
+
+            let at = bound_field(&d);
+            pick(&mut d, at);
+            enter(&mut d, "1 mm + 1 mm", false);
+            assert!((bound_value(&d) - 0.002).abs() < 1e-12, "{}", d.dump());
+
+            let at = bound_field(&d);
+            pick(&mut d, at);
+            enter(&mut d, "limit", false);
+            let limit = d.session().committed_doc().var_named("limit");
+            assert_eq!(Some(bound(&d).1), limit, "{measure}: {}", d.dump());
+
+            click(&mut d, "Undo");
+            assert!((bound_value(&d) - 0.002).abs() < 1e-12, "{}", d.dump());
+            click(&mut d, "Undo");
+            assert!((bound_value(&d) - 0.003).abs() < 1e-12, "{}", d.dump());
+        }
+    }
+
+    /// `name` typed in the variable form's field, which has the cursor.
+    fn enter_name(d: &mut Driver, name: &str) {
+        d.type_text(name).expect("typed");
+        d.settle().expect("settles");
+    }
+
+    /// **What each measure is, on its hover, and the ones the picks
+    /// rule out greyed with the reason**: two faces are not a body to
+    /// count the solids of.
+    ///
+    /// Red where a choice says nothing, where `solids` is taken over two
+    /// faces, or where its hover does not say why it is not.
+    #[test]
+    fn a_measure_says_what_it_is_and_one_the_picks_rule_out_says_why() {
+        use viewer::combine::AssertionMeasure as M;
+        let (mut d, [left, right]) = two_blocks("one-reader-measures");
+        click(&mut d, "Require");
+        click(&mut d, "Assertion tool…");
+        for measure in M::ALL {
+            d.hover(measure.label(), 0).expect("the choice");
+            d.settle().expect("settles");
+            let dump = d.dump();
+            assert!(said(&dump, measure.meaning()), "{measure:?}: {dump}");
+        }
+        pick(&mut d, left);
+        pick(&mut d, right);
+        d.hover("solids", 0).expect("the choice");
+        d.settle().expect("settles");
+        let dump = d.dump();
+        let why = "solids reads a body, and the first seat holds a face";
+        assert!(said(&dump, why), "{dump}");
+        assert!(said(&dump, M::Solids.meaning()), "{dump}");
+        click(&mut d, "solids");
+        click(&mut d, "Commit assertion");
+        let doc = d.session().committed_doc();
+        let Some(pncad::document::Node::Assertion(claim)) = doc.node(selected_node(&d)) else {
+            panic!("a requirement is selected: {}", d.dump())
+        };
+        assert!(
+            matches!(claim, pncad::document::Claim::Clearance { .. }),
+            "the greyed choice is not taken: {claim:?}"
+        );
+    }
+
+    /// Whether `dump` says `words`, wherever its lines break.
+    fn said(dump: &str, words: &str) -> bool {
+        let flat = |text: &str| text.replace('⏎', " ");
+        flat(dump).contains(&flat(words))
+    }
+
     /// The pattern is its placement over an index, and a projection a
     /// read of one of its members.
     #[test]

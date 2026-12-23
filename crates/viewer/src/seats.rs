@@ -388,6 +388,17 @@ pub enum SeatError {
         /// Which one.
         seat: Seat,
     },
+    /// A seat of the assertion tool holds a pick the form's measure
+    /// does not read: a face where it counts a body's solids, or a body
+    /// where it measures between two faces.
+    Unread {
+        /// Which one.
+        seat: Seat,
+        /// The measure.
+        verb: pncad::document::MeasureVerb,
+        /// Whether the seat holds a face, rather than a body.
+        face: bool,
+    },
 }
 
 impl core::fmt::Display for SeatError {
@@ -407,6 +418,25 @@ impl core::fmt::Display for SeatError {
                 return write!(
                     f,
                     "the {} is a split: choose its above or below half",
+                    seat.name()
+                );
+            }
+            Self::Unread { seat, verb, face } => {
+                let (reads, held, pick) = if *face {
+                    ("a body", "a face", "a body in the recipe graph")
+                } else {
+                    ("two faces", "a body", "a face in the picture")
+                };
+                // A pick fills the second seat once the first is held,
+                // so only a second seat takes another pick in place.
+                let first = match seat {
+                    Seat::AssertedSecond => "",
+                    _ => "cancel, then ",
+                };
+                return write!(
+                    f,
+                    "{} reads {reads}, and the {} holds {held}: {first}pick {pick}",
+                    verb.verb(),
                     seat.name()
                 );
             }

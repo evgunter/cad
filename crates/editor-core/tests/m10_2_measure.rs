@@ -745,7 +745,6 @@ fn a_non_finite_measure_refuses_and_asserts_nothing() {
         matches!(
             err,
             NodeErrorKind::PayloadExpr {
-                index: 0,
                 source: editor_core::EvalError::NonFiniteResult,
                 ..
             }
