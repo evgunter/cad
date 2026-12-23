@@ -2040,3 +2040,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Which way a loop turns:** agreed after three rounds, and with Ev as `[ev]` PR 10034. One question: may an operation stop, naming two edges that are too close to tell apart. The order of the work is on `a-mean-width-or-thickness-is-not-a-distance-margin`, on that branch.
 - **Its first unit waits on no answer** and is dispatched: a run that folds back on itself is known by its edges, and not by a zero area or an error's text (`scalar/a-run-that-folds-back-is-known-by-its-edges`). Letter M, SINGLE, FULL: no verdict should move, but a wrong order there puts the material on the wrong side.
 - **Filed from the designers' reports:** `a-shells-role-inside-an-operation-falls-to-its-volume-where-two-faces-touch` (P3), `whether-two-faces-share-an-area-is-held-against-epsilon-as-a-mean-width` (P2) and `a-section-strip-thinner-than-epsilon-ends-the-boolean-as-a-defect` (P2).
+
+## 2026-12-23 11:07Z — main's gates were red by 9799; the profile's half is in review
+
+- **Main's `gates` step was red from 10:39Z to 11:04Z, and it was this program's doing.** PR 9799 added `TrimUnread` to a refusal and gave it no entry in `scripts/payload-rung-sweep.py`. I merged it on the local gate list, which did not run that script: only the workflow did. **10045** adds the entry and has `scripts/run-gates.sh` run the sweep, so that a local run asks what the hosted one does.
+- **10043** (the profile's half of the mean widths): head `ca9bd9c3755` is frozen and in review. Letter M, SINGLE, FULL, as logged at 09:26Z.
+- **10020** (a dual holds its value view) is finished and read. It is being run on today's main, with a fix for main's doc gate (two link targets in `topo`'s `ray_walk.rs`), and then merges.
+- **10034** and **10010** are with Ev.
