@@ -25,3 +25,5 @@ The six reads found, each shown to ask `is_certified()` or argued at its
 site, and then the pin.
 
 **Re-read 2026-12-23 on main `1e3dde8e24` (GREEN orchestrator):** the pin is now (469, 193), and the census reads (478, 199) in `injective.rs`. Two more files have moved with it: `geom-brep/src/offset_meters.rs` reads (25, 16) against its pin of (22, 14), and `geom-brep/src/patch_bound.rs` reads (16, 6) against (8, 6). Local run: `cargo test -p geom-core --test all -- --include-ignored certified_endpoint_census::every_production_endpoint_read_is_counted_and_dispositioned`.
+
+**Re-read 2026-12-23 at `a609516744` (PERF):** `injective.rs` reads (488, 199), `offset_meters.rs` and `patch_bound.rs` read as above, and a fourth file has moved: `geom-brep/src/ssi/certify.rs` reads (39, 10) against its pin of (38, 10).
