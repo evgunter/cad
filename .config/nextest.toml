@@ -1718,6 +1718,8 @@ failure-output = "immediate-final"
 #    9.1 s   topo census::same_side_undecided::a_brick_in_a_hole_over_a_box_reads_as_its_members_do (PR 9693 fix 2; local, dev profile, in a run of 14)
 #    0.34 s  viewer::all certify_reads::a_kept_run_answers_as_a_run_from_nothing (local, opt 1, LTO off, -j1, the faster of two)
 #   13.8 s   editor-core::all m4_pr8_corpus::a_nodes_reads_evaluated_alone_are_the_whole_documents_results (as above)
+#   72.5 s   viewer::all certify_reads_review::random_edits_answer_as_a_run_from_nothing (review of PR 9836; local, opt 1, LTO off, -j1, scaled)
+#  122.5 s   viewer::all certify_reads_review::the_corpus_answers_as_a_run_from_nothing (as above)
 # Rows of files PR 7537 edits for the one image function, over the bar for
 # a row the diff edits; the PR's gate read them alone, scaled, on a runner
 # at 1.225x the median one (run 50780895822):
@@ -2209,6 +2211,7 @@ not (
   (binary_id(viewer::all) & (test(=drawn_on_face::the_face_is_read_through_the_body_the_ray_met_and_not_the_feature) | test(=creation_ops::a_boss_is_authored_on_a_picked_face) | test(=whole_rim_pick::the_teapot_lids_three_rims_roll_from_one_click_each))) |
   (binary_id(viewer::all) & test(=node_labels::every_creation_labelled_is_one_undo_whatever_door_commits_it)) |
   (binary_id(viewer::all) & test(=certify_reads::a_kept_run_answers_as_a_run_from_nothing)) |
+  (binary_id(viewer::all) & (test(=certify_reads_review::random_edits_answer_as_a_run_from_nothing) | test(=certify_reads_review::the_corpus_answers_as_a_run_from_nothing))) |
   (binary_id(editor-core::all) & test(=m4_pr8_corpus::a_nodes_reads_evaluated_alone_are_the_whole_documents_results)) |
   (binary_id(viewer::all) & test(=blend_authoring::a_blend_inserted_with_no_size_field_takes_a_formula_at_its_size_row)) |
   (binary_id(viewer::all) & test(=combine_ops::the_body_seats_admissions_evaluate_as_bodies)) |
