@@ -95,7 +95,9 @@ impl<T: Real> FaceClaim<T> {
 /// bounds (`neighborhood::classify`) and rule (a) read the one answer
 /// kept here. It is about the face's points, which the
 /// split's own insertions (vertices on its edges, null edges) leave
-/// where they are, so an answer read before one holds after it.
+/// where they are, so an answer read before one holds after it. The
+/// points known on the face are more after the first
+/// ([`Self::reread_regions`]).
 #[derive(Debug)]
 pub(super) struct FaceClaims<T: Real> {
     against: geom::Surface<T>,
@@ -146,6 +148,25 @@ impl<T: geom_brep::ScalarLanes> FaceClaims<T> {
                 .insert(face, Arc::new(FaceClaim { region, claim }));
         }
         Ok(&self.read[face])
+    }
+
+    /// **Each face's region read again, its claim kept**, once the crossing
+    /// insertion has put its vertices on `body`: they move no point of a
+    /// face, so its claim stands, but each splits an edge, whose pieces'
+    /// middles are points known on the face that the whole edge's were
+    /// not. A face whose region no longer reads is asked anew.
+    pub(super) fn reread_regions(&mut self, body: &Body<T>) {
+        let band = self.band;
+        self.read.retain(|face, read| {
+            let Ok(region) = face_region(body, face, band) else {
+                return false;
+            };
+            *read = Arc::new(FaceClaim {
+                region,
+                claim: read.claim.clone(),
+            });
+            true
+        });
     }
 
     /// **Whether what lies between the faces `beside` lies in the plane by

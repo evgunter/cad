@@ -27,3 +27,13 @@ Beside it, the same shape, both designers: `splitting::rules::WallReading::Clear
 ## Specified (2026-12-23)
 
 `crates/topo/README.md` `[topo.split-face]`, on PR 7948's branch (Ev, PR 9905). Brief: `briefs/split-face.md` on `lever/briefs`. It builds after `lever/corner-side`'s first PR and `restfront/check4-meter`.
+
+**What the review of the in-plane act left for the knife edge** (2026-12-23).
+
+- A flat that runs tangent into a wide wall no cut has narrowed refuses at
+  the join (`Join`), and not in band at the wall.
+- Strips bowing between `ε` and `2.5ε` are read by nothing built.
+- An edge can be marked lying in the plane by a face's claim while the
+  sections put one of its ends Above or Below (`sides`). At a vertex of that
+  face the split refuses it (`SectorReading::InPlaneFaceEndsOffIt`). No body
+  that reaches it is built; the row that shows it records the end by hand.

@@ -356,9 +356,12 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 ///
 /// - `Lies` and `Apart` insert nothing: an edge in the plane has its
 ///   ends ON through the vertex sides.
-/// - A curved edge of a face proved in the plane (`claims`) lies in it
-///   by that claim, and inserts nothing: an arc bowing within the band
-///   off the plane would else take a vertex where it touches.
+/// - An edge of a face proved in the plane (`claims`) lies in it by that
+///   claim, and inserts nothing: an arc bowing within the band off the
+///   plane would else take a vertex where it touches. The claim is asked
+///   only where the edge's own reading meets the plane or refuses in
+///   band, and answers those two alone. A limit of the reading
+///   (`Unsupported`) and a kernel fault are heard with or without it.
 /// - Each meeting strictly inside the span, a crossing or the pose's
 ///   touch, splits the edge, ascending: the first split leaves the parent
 ///   with `[t₀, tₐ]` and mints the trailing child `[tₐ, t₁]`, on which
@@ -378,7 +381,8 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 /// - A spline carrier's span is read by the table's ring composite, and
 ///   each crossing it stores is admitted at the store
 ///   ([`stored_crossing`]).
-/// - Any window is [`SplitReduceError::CrossingEscalated`].
+/// - Any window the claim of a face beside the edge does not answer is
+///   [`SplitReduceError::CrossingEscalated`].
 /// - Two line edges ending on one pair of point keys are one segment by
 ///   structure, so they cross the plane at one point: the later crossing
 ///   lands on the earlier's point and shares its key, as an op's copies

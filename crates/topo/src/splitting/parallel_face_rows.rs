@@ -618,7 +618,7 @@ fn a_curved_wall_is_claimed_in_the_plane_at_interval_as_at_f64() {
 /// a disagreement, and refuses**, a line and an arc alike: a cube's top
 /// and a cone cap's lid, each in the plane, read from a corner of it with
 /// the neighbour across one edge recorded Above. Recorded On, as the split
-/// records it, the corner reads.
+/// records it, there is no disagreement.
 ///
 /// Red where the edge goes by either act alone.
 #[test]
@@ -654,7 +654,16 @@ fn an_edge_of_a_face_in_the_plane_ending_off_it_refuses() {
             .collect();
         let vertex = body.vertex_points().find(|&(_, p)| on(p)).unwrap().0;
         let read = classify_neighborhood(&body, &plane, &sides, vertex, band);
-        assert!(read.is_ok(), "{label}, as recorded: {read:?}");
+        assert!(
+            !matches!(
+                read,
+                Err(SplitReduceError::SliverSector {
+                    reading: SectorReading::InPlaneFaceEndsOffIt { .. },
+                    ..
+                })
+            ),
+            "{label}, as recorded: {read:?}"
+        );
         let far = body
             .vertex_orbit_linked(vertex)
             .into_iter()

@@ -1238,6 +1238,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         (&mut sides, &mut on_vertices, &on_plane),
         tol,
     )?;
+    claims.reread_regions(&body);
 
     let mut null_edges = Vec::new();
     let mut apex_germs = SecondaryMap::new();

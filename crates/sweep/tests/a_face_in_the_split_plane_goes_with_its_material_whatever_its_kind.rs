@@ -359,42 +359,56 @@ fn a_strip_in_the_plane_goes_with_its_material_in_a_general_pose() {
 }
 
 /// **A plane turned within the band of the strip still takes it whole.**
-/// The plane through the strip's near ruling is turned about that ruling
-/// (`z`) and about the strip's chord (`x`), each leaving every point of
-/// the strip within `0.7ε`. Under the block the plane takes the wedge the
-/// turn sweeps off the bar over `x ∈ [0, 1]`, to `ε` over that square.
+///
+/// - A strip bowing `0.2ε`, the plane through its near ruling turned about
+///   that ruling (`z`) and about the strip's chord (`x`), each leaving
+///   every point of the strip within `0.7ε`.
+/// - A strip bowing `0.05ε`, the plane through the middle of its chord
+///   turned `±0.9ε` over the strip's width: each arc's own reading is in
+///   band (`curve_face_pose_belly_graze`), and the strip's claim answers it.
+///
+/// Under the block the plane takes the wedge the turn sweeps off the bar
+/// over `x ∈ [0, 1]`, to `ε` over that square.
 #[test]
 fn a_plane_turned_within_the_band_of_a_strip_takes_it_whole() {
     let eps = Tol::witness().eps();
-    let w = thin_strip(true, true).width();
     for (bulges, boss) in [(true, true), (false, false)] {
-        let body = thin_strip(bulges, boss).body();
-        let (whole, _) = measured(&body);
-        for (about_z, about_x) in [
-            (0.4 * eps / w, 0.0),
-            (-0.4 * eps / w, 0.0),
-            (0.25 * eps / w, -0.25 * eps),
+        for (bow, pivot, turns) in [
+            (0.2, 0.0, &[(0.4, 0.0), (-0.4, 0.0), (0.25, -0.25)][..]),
+            (0.05, 0.5, &[(0.9, 0.0), (-0.9, 0.0)][..]),
         ] {
-            for s in [1.0, -1.0] {
-                let label = format!(
-                    "bulges {bulges}, block {boss}, turned {about_z:e} about z, {about_x:e} about \
-                     x, normal {s}"
-                );
-                let n = Vec3::new(-about_z, 1.0, -about_x) * s;
-                let got = split(&body, &plane(Point3::new(1.0, 1.0, 0.0), n), Tol::witness())
-                    .unwrap_or_else(|e| panic!("{label}: {e:?}"));
-                let [a, b] = parts(&label, &body, &got);
-                let (over, under) = if s > 0.0 { (a, b) } else { (b, a) };
-                let block = if boss {
-                    1.0 + 0.5 * about_z - 0.5 * about_x
-                } else {
-                    0.0
-                };
-                assert!(
-                    (over - block).abs() <= 2.0 * eps
-                        && (under - (whole - block)).abs() <= 2.0 * eps,
-                    "{label}: over {over:e}, under {under:e}, of {whole:e}"
-                );
+            let strip = Strip {
+                r: 1.0,
+                bow: bow * eps,
+                bulges,
+                boss,
+            };
+            let (body, w) = (strip.body(), strip.width());
+            let (whole, _) = measured(&body);
+            for &(z, x) in turns {
+                let (about_z, about_x) = (z * eps / w, x * eps);
+                for s in [1.0, -1.0] {
+                    let label = format!(
+                        "bow {bow}ε, bulges {bulges}, block {boss}, turned {about_z:e} about z, \
+                         {about_x:e} about x, normal {s}"
+                    );
+                    let at = Point3::new(1.0 + pivot * w, 1.0, 0.0);
+                    let n = Vec3::new(-about_z, 1.0, -about_x) * s;
+                    let got = split(&body, &plane(at, n), Tol::witness())
+                        .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+                    let [a, b] = parts(&label, &body, &got);
+                    let (over, under) = if s > 0.0 { (a, b) } else { (b, a) };
+                    let block = if boss {
+                        1.0 + (0.5 + pivot * w) * about_z - 0.5 * about_x
+                    } else {
+                        0.0
+                    };
+                    assert!(
+                        (over - block).abs() <= 2.0 * eps
+                            && (under - (whole - block)).abs() <= 2.0 * eps,
+                        "{label}: over {over:e}, under {under:e}, of {whole:e}"
+                    );
+                }
             }
         }
     }
