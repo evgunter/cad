@@ -216,7 +216,8 @@ fn a_pair_beside_its_vertex_is_parted_as_one_that_holds_it() {
 /// **A grown pair that takes in a second shared vertex is not asked**: two
 /// faces with vertices 1 and 6 in common, `apart` along their planes' common
 /// line, and each its own corner between them, in cells beside the two. Red
-/// where a grown pair is asked near one vertex while it holds the other.
+/// where a grown pair that holds both is taken as parted at one; asked, it
+/// is presented by neither face.
 #[test]
 fn a_grown_pair_that_holds_another_shared_vertex_is_not_asked() {
     for apart in [3.0, 30.0].map(|k| k * Tol::witness().eps()) {
@@ -272,8 +273,8 @@ fn faces_that_part_at_the_vertex_and_come_back_are_never_certified_there() {
 /// `1e-6` to 1.5 rad apart about a line drawn at any heading, and cells
 /// drawn at any distance from the vertex and any width. No pair that shares
 /// a run is certified in cells that both hold a point of it, and pairs that
-/// share nothing but the vertex are, often. Red where the sign of a grown
-/// face is read over less than its part of the cell.
+/// share nothing but the vertex are, often. Red where a grown pair is
+/// certified unread, or none is grown.
 #[test]
 fn drawn_pairs_are_certified_only_where_they_share_nothing() {
     let mut rng = test_utils::fuzz::pinned_sweep("to_vertex", 0x5eed_2510_7e57_0001);
