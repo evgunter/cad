@@ -237,6 +237,9 @@ mod driven {
             "the line placed off the arc's end closes on the start"
         );
         for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
+            // The strip has the last node made in view; all of it, then.
+            driver.click("Fit", 0).expect("the graph's Fit");
+            driver.settle().expect("settles");
             // The profile's name on screen, by its label.
             let row = driver
                 .screen()
@@ -644,15 +647,10 @@ mod inspector_surfaces {
         d.click("Assemble", 0).expect("the Assemble menu");
         d.click("Place…", 0).expect("the Place tool");
         d.settle().expect("settles");
-        // The graph fitted to its tile, so its box is the first
-        // `Revolve 1` drawn (the inspector's name field is another).
-        d.click("Fit", 0).expect("the graph's Fit");
-        d.settle().expect("settles");
-        d.click("Revolve 1", 0).expect("the revolve's box");
-        d.settle().expect("settles");
         assert!(
             matches!(d.session().selection(), Selection::Node(n) if *n != revolve),
-            "the premise: the pick placed it, and the placement is selected"
+            "the premise: the tool opened on the revolve and placed it, and the \
+             placement is selected"
         );
         let dump = d.dump();
         assert!(dump.contains("editing the copy of Revolve 1."), "{dump}");
@@ -901,6 +899,9 @@ mod inspector_holds {
         let mut d = empty("rev-d-s5", egui::vec2(1400.0, 900.0));
         profile_with(&mut d, "Add rectangle loop");
         d.click("Revolve", 0).expect("revolve");
+        d.settle().expect("settles");
+        // The strip has the revolve in view; its profile is above it.
+        d.click("Fit", 0).expect("the graph's Fit");
         d.settle().expect("settles");
         d.click("Profile 1", 0).expect("the profile's box");
         d.settle().expect("settles");

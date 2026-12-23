@@ -315,10 +315,15 @@ mod driven {
         assert!(taken.is_empty(), "the second tap edited: {taken:?}");
     }
 
-    /// Place opened over the block, and a point of its Close where the
-    /// block's Delete comes to stand once it closes.
+    /// Place opened over the block's profile, which it does not take and
+    /// so opens empty, and a point of its Close where the profile's Delete
+    /// comes to stand once it closes.
     fn where_close_covers_delete(d: &mut Driver) -> egui::Pos2 {
-        let delete = d.find("Delete", 0).expect("the block's Delete");
+        click(d, "Fit");
+        click(d, "Profile 1");
+        let delete = d
+            .find("Delete and 1 dependent feature", 0)
+            .expect("the profile's Delete");
         open(d, ToolKind::Place);
         let close = d.find("Close", 0).expect("a way out");
         assert!(
@@ -326,10 +331,7 @@ mod driven {
             "the premise: over Delete, {close} on {delete}"
         );
         // Midway, over both: a button is some 20 points tall.
-        egui::pos2(
-            delete.x.max(close.x - 10.0),
-            f32::midpoint(close.y, delete.y),
-        )
+        egui::pos2(close.x, f32::midpoint(close.y, delete.y))
     }
 
     /// **The time runs from the release**: a button acts on it, however
