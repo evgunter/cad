@@ -135,3 +135,11 @@ stops at containment (INSIDE's `point-containments-ray-test-has-no-spline-arm`).
 What this row still holds is the cone partner, which waits on SECTCONE's
 `the-cone-has-no-implicit-enclosure-or-metres-conversion`; the torus is
 its own row. The cone was built, and its lane started 2026-12-22.
+
+## Measured (2026-12-22, `sectarms/demo-joins-remeasure`)
+
+On main `cef6ddf28e` klein walls 3 and 4 stop on the cone partner at every
+ε, with one refusal: `GermFrameUnsupported { a_face: 6v1, a_kind: Cone,
+b_face: 3v3, b_kind: Nurbs }` at 1e-6, 1e-9 and 1e-12
+(`klein::wall3_pinned` holds at each), after 66, 74 and 157 s for the
+union (`ci-tour` profile). No other curved demo join stops on this row.

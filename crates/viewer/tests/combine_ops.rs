@@ -21,6 +21,8 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
+use std::collections::BTreeSet;
+
 use crate::common;
 use pncad::document::AuthoredNode;
 use pncad::document::Bodies;
@@ -956,7 +958,11 @@ fn a_re_pick_stands_before_its_node_with_each_upstream_bodys_covers() {
     common::stand_as_the_tool_does(&mut session, &tools);
 
     let (doc, eval) = session.landed_pair().expect("landed");
-    let before = viewer::world::Picture::before(doc, &viewer::world::RunStanding::of(eval), s3);
+    let before = viewer::world::Picture::before(
+        doc,
+        &viewer::world::RunStanding::of(eval),
+        &BTreeSet::from([s3]),
+    );
     let view = session.display_view();
     assert_eq!(
         view.shown_drawn, before.drawn,
@@ -1137,6 +1143,7 @@ fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
         &mut session,
         SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         },
     );
     tools.open_repick(
@@ -3104,6 +3111,7 @@ fn open_flags(tools: &Tools) -> [bool; ToolKind::ALL.len()] {
         ToolKind::Loft => tools.loft().is_some(),
         ToolKind::Shell => tools.shell().is_some(),
         ToolKind::Repick => tools.repick().is_some(),
+        ToolKind::ProfileOnFace => tools.on_face().is_some(),
     })
 }
 
@@ -3667,6 +3675,20 @@ fn a_tool_closes_on_its_own_committed_edit() {
                 },
             },
         ),
+        (
+            ToolKind::ProfileOnFace,
+            SessionOp::DrawOnFace {
+                face: end_cap(RecipeNodeId::new(0, tagged(1))),
+                traced: Vec::new(),
+                chains: Vec::new(),
+            },
+        ),
+        (
+            ToolKind::ProfileOnFace,
+            SessionOp::DrawOnDatum {
+                datum: RecipeNodeId::new(0, tagged(1)),
+            },
+        ),
         // The re-pick tool opens aimed at a slot (`open_kind`), and its
         // edit is the re-pick of that slot.
         (
@@ -3680,8 +3702,21 @@ fn a_tool_closes_on_its_own_committed_edit() {
             },
         ),
     ];
+    // A labelled creation is its creation's commit.
+    let labelled = edits
+        .iter()
+        .filter_map(|(author, op)| {
+            let creation = viewer::session::Creation::of(op.clone()).ok()?;
+            let label = pncad::document::Label::new("named").expect("a label");
+            Some((*author, SessionOp::CreateLabelled { creation, label }))
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        !labelled.is_empty(),
+        "the premise: some edits create a node"
+    );
     let mut tools = Tools::new();
-    for (author, op) in &edits {
+    for (author, op) in edits.iter().chain(&labelled) {
         for open in ToolKind::ALL {
             open_kind(&mut tools, open, &repick);
             assert_eq!(tools.open_kind(), Some(open), "{open:?} is open");
@@ -4137,6 +4172,8 @@ fn each_tool_narrows_the_cursor_to_what_it_can_use() {
             // Its slot's: a split's plane is a face, a datum's frame
             // being what the slot door cannot write.
             ToolKind::Repick => PickKinds::FacesOnly,
+            // A profile is drawn on a face or a datum.
+            ToolKind::ProfileOnFace => PickKinds::FacesAndDatums,
         };
         assert_eq!(tools.pick_kinds(), want, "{kind:?}");
     }
@@ -4733,6 +4770,8 @@ fn a_viewport_pick_seats_the_drawn_body_in_every_body_seat() {
             // holds no node with a body seat to open it on. Its body
             // seat is a `Seats`, the one this row reads for the split's.
             ToolKind::Repick => continue,
+            // It holds the face itself.
+            ToolKind::ProfileOnFace => continue,
         };
         assert_eq!(
             held,
@@ -5784,13 +5823,13 @@ fn a_re_pick_whose_node_is_undone_away_closes_and_says_so() {
         .expect("a split's plane re-picks"),
     );
     common::stand_as_the_tool_does(&mut session, &tools);
-    assert_eq!(session.display().before(), Some(split));
+    assert_eq!(session.display().before(), &BTreeSet::from([split]));
     let undone = session.perform(SessionOp::Undo);
     assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
     session.pump();
     assert_eq!(
         session.display().before(),
-        None,
+        &BTreeSet::new(),
         "a picture before a node gone stands at the end"
     );
     let notices = tools.reconcile(session.committed_doc(), session.landed_pair());

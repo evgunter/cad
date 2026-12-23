@@ -218,10 +218,10 @@ impl Step {
 }
 
 /// **Why the door refuses a `SetBundle`** (`DocSession::bundle_door`):
-/// the three refusals its judgement answers, each a [`Refusal`] arm's
+/// the refusals its judgement answers, each a [`Refusal`] arm's
 /// payload. Kept beside the judgement, and owned again as that arm
 /// wherever it is said or an op lands with it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum BundleRefusal {
     /// [`Refusal::BundleStale`].
     Stale {
@@ -235,6 +235,9 @@ pub enum BundleRefusal {
         /// The fault the placement would evaluate to.
         fault: Option<Box<pncad::document::MateFault>>,
     },
+    /// [`Refusal::Workspace`]: the document the bundle makes is one the
+    /// history does not hold.
+    Unsaved(std::sync::Arc<WorkspaceError>),
 }
 
 impl From<BundleRefusal> for Refusal {
@@ -243,6 +246,7 @@ impl From<BundleRefusal> for Refusal {
             BundleRefusal::Stale { node } => Self::BundleStale { node },
             BundleRefusal::Edit(error) => Self::Edit(error),
             BundleRefusal::Fails { fault } => Self::PlacementFails { fault },
+            BundleRefusal::Unsaved(error) => Self::Workspace(error),
         }
     }
 }
@@ -404,6 +408,22 @@ impl FileName {
 impl core::fmt::Display for FileName {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(&self.0)
+    }
+}
+
+/// What [`Refusal::NoDocumentDirectory`] says of a session with
+/// `folders`: saving first is the way through only where a save lands
+/// in a folder.
+#[must_use]
+pub fn no_document_directory(folders: crate::platform::Folders) -> &'static str {
+    match folders {
+        crate::platform::Folders::OnDisk => {
+            "parts are added from the folder this document is saved in: save it first"
+        }
+        crate::platform::Folders::None => {
+            "a browser tab has no folder to take a part from — save this document, and add the \
+             part in the desktop viewer, with both files in one folder"
+        }
     }
 }
 
@@ -605,8 +625,8 @@ pub enum Refusal {
     /// part reference to be picked from or to resolve against — the
     /// directory rule's consequence at authoring time. Its recourse
     /// rides the sentence, composed in `Display` like every other arm
-    /// here.
-    NoDocumentDirectory,
+    /// here, for the [`crate::platform::Folders`] the session has.
+    NoDocumentDirectory(crate::platform::Folders),
     /// The workspace refused — the scan (duplicate id, unreadable
     /// sibling) or the read of the part being referenced — in the
     /// store's own words.
@@ -652,6 +672,15 @@ pub enum Refusal {
         /// The identity that is both the open document and the part
         /// asked for.
         id: DocumentId,
+    },
+    /// The part asked for is a document whose product slot reads
+    /// nothing, so it has no body to instance: refused before a node
+    /// exists, as the Add part chooser greys its row, and onto such a
+    /// version by an accept (D10 `[operations]`: nothing stands in for
+    /// an empty slot). The act is in that document.
+    PartHasNoProduct {
+        /// The part's file, by name.
+        file: String,
     },
     /// The path editor's program was loaded from one the document no
     /// longer holds (an undo, or an edit from elsewhere, landed in
@@ -883,10 +912,11 @@ impl Refusal {
             | Self::WrongGesture
             | Self::Io(_)
             | Self::NothingToDo { .. }
-            | Self::NoDocumentDirectory
+            | Self::NoDocumentDirectory(_)
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
+            | Self::PartHasNoProduct { .. }
             // Spoken off the document the admission read, which is the
             // shown one; a refusal outlives no edit of it.
             | Self::Range(_)) => unspoken,
@@ -923,10 +953,11 @@ impl Refusal {
             | Self::Display(_)
             | Self::SlotUnit(_)
             | Self::Range(_)
-            | Self::NoDocumentDirectory
+            | Self::NoDocumentDirectory(_)
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
+            | Self::PartHasNoProduct { .. }
             | Self::ProfileEditStale { .. }
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
@@ -980,10 +1011,11 @@ impl Refusal {
             | Self::Parse(_)
             | Self::SlotUnit(_)
             | Self::Range(_)
-            | Self::NoDocumentDirectory
+            | Self::NoDocumentDirectory(_)
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
+            | Self::PartHasNoProduct { .. }
             | Self::ProfileEditStale { .. }
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
@@ -1450,10 +1482,10 @@ impl Refusal {
                 say!(out, text)
             }
             Self::Range(refusal) => say!(out, Said(&**refusal, by)),
-            Self::NoDocumentDirectory => say!(
-                out,
-                "save the document first — references resolve against the file's directory"
-            ),
+            Self::NoDocumentDirectory(folders) => {
+                let text = no_document_directory(*folders);
+                say!(out, text)
+            }
             Self::Workspace(error) => say!(
                 out,
                 // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with
@@ -1481,6 +1513,10 @@ impl Refusal {
                     ". {}",
                     pncad::document::Recourse(pncad::workspace::SAVE_NOT_HELD_RECOURSE)
                 )
+            ),
+            Self::PartHasNoProduct { file } => say!(
+                out,
+                format_args!("{file} has no product: open it and add a body to its product")
             ),
             Self::SelfInstance { id } => say!(
                 out,
