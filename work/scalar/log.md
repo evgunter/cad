@@ -2251,3 +2251,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **PR 10104** is mergeable: its reviewer's second MAJOR is closed, and over 7,176 fresh lines nothing that main builds is refused or changed. Four notes: two taken with a row each, one said in the doc and not taken, one half taken. The lane pushes that small change, and the merge waits for CIW as above.
 - **The loop reader** takes its ring lane now, on PR 10104's branch, and does not wait for main.
+
+## 2026-12-23 21:51Z: PR 10129's whole list is in
+
+- **PR 10129**, on its merge with main: the dependents' fast sets pass too (`sweep`, `verbs` and `editor-core`, 6,426 of 6,426), and rustdoc is clean. Three reds, none of them this PR's: `the_public_surface_door_is_read_only_outside_the_crate` (main's); `every_decided_name_is_read`, on `far_edge`, which main brought in (CIW's `main-red-the-geom-brep-roster-trails-every-merge-that-adds-a-name-site`; PR 10061 deletes the test); and the fuzz seed named above, which a clean main `b377fe3537b` fails with the same words. It is added to GREEN's row.
+- **PR 10159's lane** has two reds of its own, each one line: `recourse_roster` (a local helper shares a name) and the Python stub census (`Body.measure` for `Body.validate_geometric_measured`). Both are fixed locally, and are pushed after the review.
