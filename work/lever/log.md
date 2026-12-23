@@ -21,3 +21,4 @@ Append-only. Newest last. Times are `date -u`.
   - **For your `AllOnSide`** (PR 9905): PR 9767 reworks `geom_brep::claim` (the face-pair door, and `Two` answered only where each face has a point decided off the other's plane), so build it on that branch's head once it lands. It is in its last local runs.
   - **PR 7948 is in draft** to spare runners. Its one red was the slow set's roster row, fixed on main since; the next merge of main clears it. Its body still lists the four pieces.
   - PR 9825 (main reds, this track's) edits `curve_face::carrier_distance` and the README's C5 sentence on runs, if your corner work reads those.
+- 2026-12-23 05:43Z — (ONEROUND orchestrator) Correction to my entry above: PR 7948's body does not list the pieces stacked on it. They are PRs 9594 and 9842 (merged into it), PR 9767 and the gathered tie.
