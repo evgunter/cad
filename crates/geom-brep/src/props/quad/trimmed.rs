@@ -20,7 +20,7 @@ use super::net::{
 use super::run::{
     Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
 };
-use crate::props::bracket::{AbsEnclosure, ends, lo_or_refuse, mid, pt};
+use crate::props::bracket::{AbsEnclosure, lo_or_refuse, mid, pt};
 use crate::props::{PropsCheck, PropsError};
 
 /// Weight of one chord cell of the trimmed lane's exact arm, by the
@@ -3254,7 +3254,7 @@ impl BandPart {
             });
             let (x, y) = (widen(x, slack), widen(y, slack));
             // Refused where either is.
-            let ((left, right), _) = (ends(x)?, ends(y)?);
+            let ((left, right), _) = (x.ends()?.pair(), y.ends()?);
             if right < lo || hi < left {
                 continue;
             }
@@ -3385,7 +3385,10 @@ impl AreaRule<'_> {
     fn by_density(&self, poly: &Polygon, cells: &mut usize) -> Option<(Interval, f64)> {
         // The region is clamped to both of the trim box's ranges, so both
         // must hold it.
-        let (box_u, box_v) = (ends(self.trim_box.0)?, ends(self.trim_box.1)?);
+        let (box_u, box_v) = (
+            self.trim_box.0.ends()?.pair(),
+            self.trim_box.1.ends()?.pair(),
+        );
         let (du, dv) = (self.net.knots_u().domain(), self.net.knots_v().domain());
         let covers = |b: (f64, f64), d: (f64, f64)| (b.1 - b.0) / (d.1 - d.0);
         let along_v = covers(box_v, dv) > covers(box_u, du);
@@ -3421,7 +3424,7 @@ impl AreaRule<'_> {
             } = BandPart::of(&poly.cells, along_v, [band[0], band[1]], dy.0)?;
             // No boundary in the band's columns, so no region either.
             let Some((x, y)) = reach else { continue };
-            let (x, y) = (ends(x)?, ends(y)?);
+            let (x, y) = (x.ends()?.pair(), y.ends()?.pair());
             let x = (x.0.max(band[0]), x.1.min(band[1]));
             let (x, y) = (within(x, across, dx)?, within(y, along, dy)?);
             let (u, v) = if along_v { (y, x) } else { (x, y) };
