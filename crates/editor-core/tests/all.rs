@@ -183,6 +183,8 @@ mod bound_shape_door;
 mod cascade_delete;
 #[path = "cert3r1_dump.rs"]
 mod cert3r1_dump;
+#[path = "check_headlines_over_the_corpus.rs"]
+mod check_headlines_over_the_corpus;
 #[path = "clearance_refusals_say_what_they_found.rs"]
 mod clearance_refusals_say_what_they_found;
 #[path = "coincidence_door.rs"]
@@ -397,6 +399,8 @@ mod rv_matehead_probes;
 mod a_boxed_rectangle_certifies_over_its_box;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
 mod a_pipe_unions_with_its_elbow;
+#[path = "a_point_read_by_its_rays_over_a_box_interval.rs"]
+mod a_point_read_by_its_rays_over_a_box_interval;
 #[path = "a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs"]
 mod a_taken_slab_over_a_box_is_never_refused_as_a_flip;
 #[path = "gui1_pick.rs"]

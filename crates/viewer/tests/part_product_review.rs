@@ -52,7 +52,11 @@ mod driven {
         let mut pin = started(dir, "pin");
         extruded(&mut pin, "Add circle loop");
         click(&mut pin, "Extrude 1", 0);
-        click(&mut pin, "Add to the product", 0);
+        click(
+            &mut pin,
+            "Place Extrude 1 into the world and add to the product",
+            0,
+        );
         pin.save(path).expect("the part saves");
         assert!(pin.session().doc().product().is_some(), "the premise");
         pin
