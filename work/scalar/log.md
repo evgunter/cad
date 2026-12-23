@@ -1928,3 +1928,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - On main they are still over the target, for costs that landed later: PR 9591 lets the drum pair's union build, and the one-arc walk takes about twice as long on the cone bite. The lane is bisecting the second.
 - **Busy mode** is off since 06:02Z. The lanes are told: the gate takes the wide fast sets again.
 - **9771** is on its last rows. **9799** has pushed the fix for its first blocking item (`3739a95dfe3`) and is on the rest.
+
+## 2026-12-23 07:09Z — 9245's least-tested rows pass
+
+- The eight `spline_section_trims` rows of `mesh` pass on 9245 merged with main (`d4d77607f15`, local), at the default ε. They are the slow rows the lane could not finish, and the part of that change with the least evidence. `every_op_of_a_spline_operand_refuses_typed_or_builds_right` and `crossing_rods_mesh_manifold` are still the nightly's.
