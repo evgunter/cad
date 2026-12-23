@@ -81,31 +81,64 @@ pub(crate) fn part_selector_rows(ui: &mut egui::Ui, theme: &Theme, instance: &mu
 /// assertion's own shape row, its bounds its slot rows.
 ///
 /// Each choice says on hover what it measures
-/// ([`AssertionMeasure::meaning`]), and one that cannot read what
-/// `tool` holds is greyed, its reason first on the same hover
-/// ([`crate::combine::AssertionTool::unread`]).
+/// ([`AssertionMeasure::meaning`]), and one that `tool`'s picks rule out
+/// is greyed, its reason first on the same hover
+/// ([`crate::combine::AssertionTool::unmeasured`], over what the kernel
+/// `reads` of them). One the picture does not answer for yet stays open,
+/// and says that it waits. A gap over the two sides of a wall says what a
+/// person has there, on its hover and, chosen, under the row
+/// ([`crate::combine::PairReads::note`]).
 pub(crate) fn assertion_claim_rows(
     ui: &mut egui::Ui,
+    theme: &Theme,
     drafts: &mut Drafts,
     tool: &crate::combine::AssertionTool,
+    reads: &crate::combine::PairReads,
 ) {
     ui.horizontal(|ui| {
         ui.label("measure");
         for choice in AssertionMeasure::ALL {
-            let unread = tool.unread(choice);
+            let unmeasured = tool.unmeasured(choice, reads);
+            let ruled_out = (unmeasured.as_ref()).is_some_and(|why| why.rules_out());
+            let first = (unmeasured.map(|why| why.to_string()))
+                .or_else(|| reads.note(choice).map(str::to_owned));
+            let hover = match first {
+                Some(first) => format!("{first}\n{}", choice.meaning()),
+                None => choice.meaning().to_owned(),
+            };
             let radio = ui.add_enabled(
-                unread.is_none(),
+                !ruled_out,
                 egui::RadioButton::new(drafts.assertion_measure == choice, choice.label()),
             );
-            let radio = match unread {
-                Some(reason) => {
-                    radio.on_disabled_hover_text(format!("{reason}\n{}", choice.meaning()))
-                }
-                None => radio.on_hover_text(choice.meaning()),
-            };
+            let radio = radio
+                .on_hover_text(hover.as_str())
+                .on_disabled_hover_text(hover.as_str());
             if radio.clicked() {
                 drafts.assertion_measure = choice;
             }
+        }
+    });
+    super::hold::block(ui, "assertion through material", |ui| {
+        if let Some(note) = reads.note(drafts.assertion_measure) {
+            crate::widgets::message_toned(ui, note, theme, Tone::Advisory);
+        }
+    });
+}
+
+/// **A radio row whose every choice says on hover what a person would
+/// use it for** (`meaning`), each drawn as `label`.
+fn radio_row<T: Copy + PartialEq>(
+    ui: &mut egui::Ui,
+    name: &str,
+    held: &mut T,
+    choices: impl IntoIterator<Item = (T, &'static str)>,
+    meaning: impl Fn(T) -> &'static str,
+) {
+    ui.horizontal(|ui| {
+        ui.label(name);
+        for (choice, label) in choices {
+            ui.radio_value(held, choice, label)
+                .on_hover_text(meaning(choice));
         }
     });
 }
@@ -873,7 +906,6 @@ pub(crate) fn placement_number(
             text: PlacementAct::Text,
         },
         &mut acts,
-        notices,
     );
     let entered = response.as_ref().is_some_and(egui::Response::gained_focus)
         || acts.iter().any(|act| matches!(act, PlacementAct::Press));
@@ -1803,7 +1835,8 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
-        assertion_claim_rows(ui, self.drafts, &tool);
+        let reads = self.session.pair_reads(&tool);
+        assertion_claim_rows(ui, &self.theme, self.drafts, &tool, &reads);
         let measure = self.drafts.assertion_measure;
         super::hold::block(ui, "assertion inserted", |ui| {
             crate::widgets::message_toned(
@@ -1827,6 +1860,9 @@ impl ViewerBehavior<'_> {
             .length_literal(0.0)
             .map_err(CommitFault::from)
             .and_then(|contact| {
+                if let Some(why) = tool.unmeasured(measure, &reads) {
+                    return Err(CommitFault::Unmeasured(why));
+                }
                 formed(tool.op(measure.claim(tool.relation(), measure.at(contact))))
             });
         self.tool_commit_row(ui, ToolKind::Assertion, None, work);
@@ -2323,7 +2359,9 @@ impl ViewerBehavior<'_> {
                 });
                 if let Some(senses) = crate::placement::senses(row.kind()) {
                     for (label, flip) in senses {
-                        if ui.radio(row.flip() == flip, label).clicked() {
+                        let does = crate::placement::sense_does(row.kind(), flip);
+                        let radio = ui.radio(row.flip() == flip, label);
+                        if radio.on_hover_text(does).clicked() {
                             edited.focus(at);
                             edited.set_sense(at, flip);
                         }
@@ -3183,13 +3221,29 @@ impl ViewerBehavior<'_> {
             ui.label("to crossing");
             ui.add(count_field(&mut gesture.crossing.nth).range(1..=MAX_TRACE_CROSSING));
             for passage in [TracePassage::Leave, TracePassage::Enter] {
-                ui.radio_value(&mut gesture.crossing.passage, passage, passage.word());
+                ui.radio_value(&mut gesture.crossing.passage, passage, passage.word())
+                    .on_hover_text(match passage {
+                        TracePassage::Leave => "Counts where the path comes out of the material.",
+                        TracePassage::Enter => "Counts where the path goes into the material.",
+                    });
             }
         });
         ui.horizontal(|ui| {
             ui.label("then along the trace");
-            for (sense, word) in [(TraceSense::With, "with"), (TraceSense::Against, "against")] {
-                ui.radio_value(&mut gesture.sense, sense, word);
+            for (sense, word, does) in [
+                (
+                    TraceSense::With,
+                    "with",
+                    "Runs with the material on the left.",
+                ),
+                (
+                    TraceSense::Against,
+                    "against",
+                    "Runs with the material on the right.",
+                ),
+            ] {
+                ui.radio_value(&mut gesture.sense, sense, word)
+                    .on_hover_text(does);
             }
         });
         crate::widgets::message(
@@ -3335,14 +3389,16 @@ impl ViewerBehavior<'_> {
             return;
         };
         let mut op = tool.operation();
-        ui.horizontal(|ui| {
-            ui.label("operation");
-            // One button per operation the KERNEL has, in its order:
-            // the form offers the vocabulary, never a copy of it.
-            for &choice in BooleanOp::ALL {
-                ui.radio_value(&mut op, choice, boolean_op_label(choice));
-            }
-        });
+        // One button per operation the KERNEL has, in its order: the
+        // form offers the vocabulary, never a copy of it.
+        let operations = BooleanOp::ALL.iter().map(|&op| (op, boolean_op_label(op)));
+        radio_row(
+            ui,
+            "operation",
+            &mut op,
+            operations,
+            crate::combine::boolean_op_meaning,
+        );
         if op != tool.operation()
             && let Some(open) = self.tools.boolean_mut()
         {
@@ -3670,7 +3726,8 @@ impl ViewerBehavior<'_> {
             self.tools.choose_half(seat, half);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Split));
         }
-        self.tool_commit_row(ui, ToolKind::Split, None, formed(tool.op()));
+        let op = tool.offered(self.session.evaluation());
+        self.tool_commit_row(ui, ToolKind::Split, None, formed(op));
     }
 
     /// **The re-pick tool's panel**, in the inspector's first rows
@@ -3774,7 +3831,8 @@ impl ViewerBehavior<'_> {
             self.tools.choose_half(seat, half);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Mirror));
         }
-        self.tool_commit_row(ui, ToolKind::Mirror, None, formed(tool.op()));
+        let op = tool.offered(self.session.evaluation());
+        self.tool_commit_row(ui, ToolKind::Mirror, None, formed(op));
     }
 
     /// The pattern tool's panel: a body pick, the rule and output
@@ -3803,18 +3861,20 @@ impl ViewerBehavior<'_> {
             self.tools.choose_half(seat, half);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Pattern));
         }
-        ui.horizontal(|ui| {
-            ui.label("rule");
-            for (kind, label) in PatternLayoutChoice::ALL {
-                ui.radio_value(&mut self.drafts.pattern_kind, kind, label);
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label("output");
-            for (output, label) in PatternOutputChoice::ALL {
-                ui.radio_value(&mut self.drafts.pattern_output, output, label);
-            }
-        });
+        radio_row(
+            ui,
+            "rule",
+            &mut self.drafts.pattern_kind,
+            PatternLayoutChoice::ALL,
+            PatternLayoutChoice::meaning,
+        );
+        radio_row(
+            ui,
+            "output",
+            &mut self.drafts.pattern_output,
+            PatternOutputChoice::ALL,
+            PatternOutputChoice::meaning,
+        );
         let session = self.session;
         // The work is the body read its ops take, and the spacing is
         // measured off that body only at the click.
@@ -3921,12 +3981,13 @@ impl ViewerBehavior<'_> {
             })
         });
         self.all_edges_row(ui, target);
-        ui.horizontal(|ui| {
-            ui.label("blend");
-            for (kind, label) in BlendKindChoice::ALL {
-                ui.radio_value(&mut self.drafts.blend_kind, kind, label);
-            }
-        });
+        radio_row(
+            ui,
+            "blend",
+            &mut self.drafts.blend_kind,
+            BlendKindChoice::ALL,
+            BlendKindChoice::meaning,
+        );
         // `Clear picks` is this tool's third button: a set-valued tool
         // needs a way to start the PICKS over without closing the form
         // beside them, which is what `BlendTool::clear` is and what
@@ -4306,7 +4367,13 @@ mod tests {
     fn the_assertion_form_offers_no_bound_shape_and_inserts_at_least() {
         let mut drafts = crate::drafts::Drafts::default();
         let painted = painted_text(|ui| {
-            assertion_claim_rows(ui, &mut drafts, &crate::combine::AssertionTool::new());
+            assertion_claim_rows(
+                ui,
+                &Theme::DEFAULT,
+                &mut drafts,
+                &crate::combine::AssertionTool::new(),
+                &crate::combine::PairReads::Unasked,
+            );
         });
         for (_, label) in crate::combine::BOUND_SHAPES {
             assert!(!painted.contains(label), "{label:?} offered: {painted}");

@@ -3201,6 +3201,9 @@ pub(crate) struct TraceShown {
 pub(crate) enum CommitFault {
     /// A pick the commit needs is not held, or not read yet.
     Seat(SeatError),
+    /// The measure chosen is not taken over what the seats hold, or not
+    /// known to be yet.
+    Unmeasured(crate::combine::Unmeasured),
     /// A draft field is not a value a literal may hold.
     Dimension(DimensionError),
     /// A profile draft is not a program's shape.
@@ -3216,12 +3219,12 @@ pub(crate) enum CommitFault {
 
 impl CommitFault {
     /// **Whether the commit is withheld over this fault** before the
-    /// click: a pick it waits for, the fault the form itself is still
-    /// short of. A literal or a measure the click would be refused over
+    /// click: a pick or a reading it waits for, or one that rules the
+    /// choice out. A literal or a measure the click would be refused over
     /// is said at the click.
     pub(crate) fn withholds(&self) -> bool {
         match self {
-            Self::Seat(_) => true,
+            Self::Seat(_) | Self::Unmeasured(_) => true,
             Self::Dimension(_)
             | Self::Program(_)
             | Self::Traced(_)
@@ -3265,6 +3268,7 @@ impl std::fmt::Display for CommitFault {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Seat(error) => error.fmt(f),
+            Self::Unmeasured(why) => why.fmt(f),
             Self::Dimension(error) => error.fmt(f),
             Self::Program(error) => error.fmt(f),
             Self::Traced(error) => error.fmt(f),

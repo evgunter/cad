@@ -2,11 +2,12 @@
 id: a-file-dropped-on-the-browser-page-is-swallowed
 kind: issue
 title: A file dropped on the browser build does nothing and says nothing
-status: dispatched
+status: review
 opened: 2026-12-22
 priority: P3
 cost: E
 branch: ux/narrow-window
+pr: 10166
 ---
 
 
