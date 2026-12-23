@@ -66,7 +66,7 @@
 //! lattice operations.
 
 use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncovered};
-use geom::{Conic, Curve3, Line};
+use geom::{Conic, Curve3, Ellipse, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
 use geom_core::{CertifiedBounds, Lever, Point3, Real, Vec3, is_finite_length, poison};
@@ -2451,19 +2451,20 @@ impl<T: SpanLocate> BoundaryStations<T> {
     /// **[`Self::run_from_edge`] with every station read against each
     /// piece's whole cover** ([`Cover::distance_range`]), the reading
     /// [`Pieced`] shares the work of: a reference a row holds the run
-    /// to, value for value.
+    /// to, value for value. An edge on a line, a circle or an ellipse has
+    /// no pieces, and reads as [`Self::run_from_edge`].
     #[cfg(any(test, feature = "test-support"))]
     pub fn run_from_edge_by_covers(&self, carrier: &Curve3<T>, _span: (T, T)) -> Lever<T> {
         let locus = Locus::of(carrier);
         let covers: Vec<Option<Cover<T>>> = match &locus {
-            Locus::About(_) => Vec::new(),
+            Locus::About(_) | Locus::Ellipse(_) => Vec::new(),
             Locus::Pieces { over, .. } => span_pieces(carrier, *over)
                 .into_iter()
                 .map(|(_, cover)| cover)
                 .collect(),
         };
         let below = |p: Point3<T>| match &locus {
-            Locus::About(_) => locus.distance_below(p),
+            Locus::About(_) | Locus::Ellipse(_) => locus.distance_below(p),
             Locus::Pieces { .. } => covers
                 .iter()
                 .map(|cover| {
@@ -2622,8 +2623,9 @@ impl<T: SpanLocate> EdgeLocus<T> {
     }
 }
 
-/// Each station is read as its own one-point cover about the locus, or
-/// against the locus's pieces' covers ([`Cover::range_about`],
+/// Each station is read as its own one-point cover about the locus, by
+/// the locus's own distance, or against the locus's pieces' covers
+/// ([`Cover::range_about`], [`Ellipse::distance_below`],
 /// [`Pieced::nearest_from`]).
 #[derive(Clone, Debug)]
 enum Locus<T: Real> {
@@ -2631,6 +2633,11 @@ enum Locus<T: Real> {
     /// exact. A face's run along the line or round the circle is no
     /// distance from it.
     About(Around<T>),
+    /// An ellipse, whole: the station's distance from it, from below. It
+    /// is not read in pieces: a piece of an ellipse many times longer
+    /// than wide is long beside the curve's width, and its cover reads
+    /// next to nothing at a station between the ellipse's two sides.
+    Ellipse(Ellipse<T>),
     /// Any other carrier, over the span `over` of its parameter that
     /// holds the whole curve once ([`Locus::of`]), in `2^`
     /// [`LOCUS_HALVINGS`] pieces: the nearest any piece's cover stands
@@ -2659,11 +2666,11 @@ impl<T: SpanLocate> Locus<T> {
     /// ends it is what they share there, which is so of the spline seams
     /// measured and checked by nothing here.
     ///
-    /// A line and a circle are read about themselves, exactly. A closed
-    /// conic and a spiric oval are pieced over one turn of their
-    /// parameter, a clamped spline over its domain as held, and a
-    /// periodic one over its base turn, whose ends are held points: any
-    /// one period is the whole loop.
+    /// A line and a circle are read about themselves, exactly, and an
+    /// ellipse against itself, from below. A spiric oval is pieced over
+    /// one turn of its parameter, a clamped spline over its domain as
+    /// held, and a periodic one over its base turn, whose ends are held
+    /// points: any one period is the whole loop.
     fn of(carrier: &Curve3<T>) -> Self {
         let pieced = |over: (T, T)| Self::Pieces {
             over,
@@ -2682,7 +2689,8 @@ impl<T: SpanLocate> Locus<T> {
                     }))
                 },
             ),
-            Curve3::Ellipse(_) | Curve3::Spiric { .. } => pieced(one_turn()),
+            Curve3::Ellipse(ellipse) => Self::Ellipse(*ellipse),
+            Curve3::Spiric { .. } => pieced(one_turn()),
             Curve3::Nurbs(spline) => pieced(spline.knot_values().domain()),
             Curve3::Periodic(spline) => pieced(spline.base_span_in()),
         }
@@ -2696,6 +2704,7 @@ impl<T: SpanLocate> Locus<T> {
             Self::About(around) => {
                 Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
             }
+            Self::Ellipse(ellipse) => ellipse.distance_below(p),
             Self::Pieces { pieces, .. } => pieces
                 .nearest_from(&Site::Point(p))
                 .into_iter()
@@ -3914,23 +3923,6 @@ mod tests {
     /// stations standing off them at several scales.
     fn pieced() -> (Vec<Spanned>, Vec<Point3<f64>>) {
         use core::f64::consts::{PI, TAU};
-        let ellipse = |a: f64, b: f64| {
-            Curve3::ellipse(
-                p(0.3, -0.2, 0.1),
-                v(0.1, 0.2, 1.0),
-                geom_core::Size::fixture(a),
-                geom_core::Size::fixture(b),
-                v(1.0, 0.3, 0.0),
-            )
-            .unwrap()
-        };
-        let held = Curve3::ellipse_anchored(
-            p(3.0, 0.0, 0.0),
-            v(0.0, 0.0, 1.0),
-            v(1.0, 0.0, 0.0),
-            (geom_core::Size::fixture(3.0), geom_core::Size::fixture(1.0)),
-        )
-        .unwrap();
         let oval = Curve3::spiric(
             p(0.0, 0.0, 0.0),
             v(0.0, 0.0, 1.0),
@@ -3971,10 +3963,6 @@ mod tests {
         let start = -1.5 * skew.period();
         let skew_span = (start, start + 0.2 * skew.period());
         let carriers = vec![
-            (ellipse(3.0, 1.0), (0.2, 1.9)),
-            (ellipse(1.0, 3.0), (PI, TAU)),
-            (ellipse(2.0, 1.999), (0.0, TAU)),
-            (held, (-0.4, 0.7)),
             (oval, (0.0, PI)),
             (spline, (0.25, 0.8)),
             (Curve3::Periodic(std::sync::Arc::new(skew)), skew_span),
@@ -3990,9 +3978,8 @@ mod tests {
     }
 
     /// **The run is the reading against each piece's whole cover, bit
-    /// for bit** ([`BoundaryStations::run_from_edge_by_covers`]): over
-    /// an ellipse held at its centre and one held on its arc, a spiric
-    /// oval, a rational spline and a skew periodic loop run back, at
+    /// for bit** ([`BoundaryStations::run_from_edge_by_covers`]): over a
+    /// spiric oval, a rational spline and a skew periodic loop run back, at
     /// `f64` and at `Interval`, with each station a point and each a
     /// box. A run past the reference anywhere levers a pair further than
     /// the covers support.
@@ -4018,26 +4005,22 @@ mod tests {
                 assert!(run.is_finite(), "carrier {index}, station {n}: {run}");
             }
             // At `Interval`, one boxed station a carrier (the reference
-            // costs milliseconds a station there), and a point station
-            // more on the ellipses held at their centres.
+            // costs milliseconds a station there).
             let lifted = carrier.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let span = (Interval::from_f64(span.0), Interval::from_f64(span.1));
-            let pads: &[f64] = if index < 3 { &[1e-3, 0.0] } else { &[1e-3] };
-            for (k, &pad) in pads.iter().enumerate() {
-                let at = points[(index + 2 * k) % points.len()];
-                let boxed = |x: f64| Interval::from_bounds(x - pad, x + pad);
-                let one =
-                    BoundaryStations(vec![Point3::new(boxed(at.x), boxed(at.y), boxed(at.z))]);
-                let (run, reference) = (
-                    one.run_from_edge(&lifted, span).length(),
-                    one.run_from_edge_by_covers(&lifted, span).length(),
-                );
-                assert_eq!(
-                    ends(run),
-                    ends(reference),
-                    "Interval, pad {pad}, carrier {index}: {run:?} against {reference:?}"
-                );
-            }
+            let pad = 1e-3;
+            let at = points[index % points.len()];
+            let boxed = |x: f64| Interval::from_bounds(x - pad, x + pad);
+            let one = BoundaryStations(vec![Point3::new(boxed(at.x), boxed(at.y), boxed(at.z))]);
+            let (run, reference) = (
+                one.run_from_edge(&lifted, span).length(),
+                one.run_from_edge_by_covers(&lifted, span).length(),
+            );
+            assert_eq!(
+                ends(run),
+                ends(reference),
+                "Interval, pad {pad}, carrier {index}: {run:?} against {reference:?}"
+            );
         }
     }
 
@@ -4048,8 +4031,7 @@ mod tests {
     /// - A half-ellipse of semi-axes 3 and 1 on its major axis, read
     ///   from its arc: its chord's middle is the centre, 1 from the
     ///   ellipse. The mean-circle bound reads zero there (the centre is
-    ///   within half the axes' difference of the mean circle); the
-    ///   cover's gauge reads the minor semi-axis, the true run.
+    ///   within half the axes' difference of the mean circle).
     /// - The same shape at semi-axes 2 and 1.9: the run is at least
     ///   1.9 less 0.05.
     /// - A face whose far edge is a segment 5 above an ellipse's plane:
@@ -4305,14 +4287,11 @@ mod tests {
         .unwrap()
     }
 
-    /// **The joined reading keeps the pieces' where it is the greater**:
-    /// twice out along the major axis of the ellipse of semi-axes 3 and
-    /// 1, the point is 3 from the ellipse. The gauge reads 1 there and
-    /// the pieces' annulus nearly 3, and the run of a face with that one
-    /// station reads the annulus. Red if the cover's gauge replaces its
-    /// annulus reading rather than joining it.
+    /// **A station off an ellipse's tip reads its distance**: twice out
+    /// along the major axis of the ellipse of semi-axes 3 and 1, the
+    /// point is 3 from the ellipse. Its gauge reads 1 there.
     #[test]
-    fn the_joined_reading_keeps_the_pieces_where_they_read_more() {
+    fn a_station_off_a_tip_reads_its_distance_and_not_its_gauge() {
         let long = ellipse_at(
             p(0.0, 0.0, 0.0),
             v(0.0, 0.0, 1.0),
@@ -4324,8 +4303,8 @@ mod tests {
             .run_from_edge(&long, (0.0, core::f64::consts::TAU))
             .length();
         assert!(
-            run > 2.9 && run <= 3.0 + 1e-12,
-            "twice out along the major axis reads {run}, the pieces' near 3"
+            (3.0 - 1e-12..=3.0 + 1e-12).contains(&run),
+            "twice out along the major axis reads {run}, not 3"
         );
     }
 
@@ -4391,20 +4370,21 @@ mod tests {
         (float, (boxed.lo(), boxed.hi()))
     }
 
-    /// **A strip of a long ellipse runs from its arc no farther than the
-    /// strip reaches, and the gauge reads most of it**: the ellipse of
+    /// **A strip of a long ellipse runs from its arc as far as the strip
+    /// reaches**: the ellipse of
     /// semi-axes `1/cos 1.4` and 1 (a steep cut of a unit cylinder), the
     /// face between its arcs over `θ ∈ [0.24, 1]` and `[−1, −0.24]` and
     /// the chords across at `θ = ±0.24` and `±1`, read from the first
     /// arc. Every point of the face is between the semi-axes from the
     /// centre, where the mean circle reads zero. The face's farthest
     /// point from the ellipse is about `0.836` off it (the wide chord's
-    /// middle); the gauge there reads `1 − cos 1`, `0.4597`. At `f64` and
-    /// at `Interval`, against the face sampled on a grid.
+    /// middle), and the run reads it; the gauge there reads `1 − cos 1`,
+    /// `0.4597`. At `f64` and at `Interval`, against the face sampled on
+    /// a grid.
     ///
     /// Red if a station reads past the face (a lever past the run), or
-    /// the run falls back to the mean circle's zero. This is the one row
-    /// that holds the gauge's tight LOWER side (the gauge ×0.9999999 is
+    /// the run falls back to the gauge or the mean circle's zero. This is
+    /// the one row that holds the gauge's tight LOWER side (the gauge ×0.9999999 is
     /// red here alone); `geom::cover`'s
     /// `gauge_rows::the_gauges_sigma_is_the_least_semi_axis_on_a_near_circle_and_a_thin_ellipse`
     /// holds its tight upper side.
@@ -4436,10 +4416,19 @@ mod tests {
             float <= run && hi <= run + 1e-9,
             "the strip's run {float}, [{lo}, {hi}] stays under its sampled run {run}"
         );
-        let gauge = 1.0 - far.cos();
         assert!(
-            (float - gauge).abs() < 1e-9 && lo >= gauge - 1e-9,
-            "the strip's run reads the gauge at the wide chord's middle, {gauge}: {float}, [{lo}, {hi}]"
+            float > 0.999 * run && lo > 0.999 * run,
+            "the strip's run reads its sampled run {run}: {float}, [{lo}, {hi}]"
+        );
+        let gauge = 1.0 - far.cos();
+        let middle = p(a * far.cos(), 0.0, 0.0);
+        let Curve3::Ellipse(ellipse) = &e else {
+            panic!("the strip's edge is an ellipse")
+        };
+        let read = ellipse.gauge_at(0.0).distance_below(middle);
+        assert!(
+            (read - gauge).abs() < 1e-9,
+            "the gauge at the wide chord's middle reads {read}, not {gauge}"
         );
     }
 
