@@ -298,7 +298,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
     };
     let (read, part, found) = match walked {
         Walked::Read(found) => (shorter, values[shorter].clone(), found),
-        Walked::Spent(stood) if walls == [false; 2] => return Err(unsettled(stood, band)),
+        Walked::Spent(stood) if walls == [false; 2] => return unsettled(stood, band),
         // Nothing was decided on the way: a wall reads the pair afresh,
         // the edge off it cut where it leaves the other's reach.
         Walked::Spent(_) => {
@@ -739,14 +739,11 @@ enum Walked<V> {
 
 /// The refusal of a walk that settled nothing: a point standing off a
 /// side's other way in the band is its reading; one clear is not.
-fn unsettled<V: Decide>(stood: Option<V>, band: Band) -> EdgeSideRefusal {
-    let Some(stood) = stood else {
-        return Unread::Unsettled.into();
-    };
-    match decide("edge_side_one_sided", Margin::of(-stood), band) {
-        Err(diag) => EdgeSideRefusal::InBand(diag),
-        Ok(_) => Unread::Unsettled.into(),
+fn unsettled<V: Decide, R>(stood: Option<V>, band: Band) -> Result<R, EdgeSideRefusal> {
+    if let Some(stood) = stood {
+        decide("edge_side_one_sided", Margin::of(-stood), band).map_err(EdgeSideRefusal::InBand)?;
     }
+    Err(Unread::Unsettled.into())
 }
 
 /// **The walk out along the edge read** (module docs). A side is open
@@ -810,7 +807,7 @@ fn walk<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeS
             let run = (pair.part.param(at), pair.part.param(at + step));
             step /= 2;
             if step < 2 || at_least(zero, half_length(&pair.part.carrier, run)) {
-                return Err(unsettled(stood, band));
+                return unsettled(stood, band);
             }
             continue;
         }
