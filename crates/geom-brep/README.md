@@ -2807,7 +2807,7 @@ it crosses another branch of the same pair and the two surfaces are
 tangent, or one is a cone singular there, at its apex (two equal cylinders with intersecting axes: their section is
 two ellipses crossing at p ± r·unit(â₁×â₂)); there the section is one
 connected set, so the witness selects the branch, and transversality
-holds on the open edge, which is where certification samples it. A tangency's validity sits one
+holds on the open edge, which is where certification reads it. A tangency's validity sits one
 differential order up: surfaces coincident within ε and normal-parallel
 within the derived angular threshold ε·κ_rel ([tolerance.epsilon]: lever arm
 r = 1/κ_rel) *along* the locus, separating quadratically *transverse*
