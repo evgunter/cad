@@ -1,6 +1,6 @@
 # Wild corpus — license audit and montage clearance
 
-**Purpose.** 13 of the 23 STEP files under `crates/step-import/tests/fixtures/wild/`
+**Purpose.** 13 of the 26 STEP files under `crates/step-import/tests/fixtures/wild/`
 were license-verified when imported (M7-4, PR #193; dispositions recorded in
 `crates/step-import/NOTICE` and in each file's provenance comment). This
 document (a) consolidates that record, (b) re-verifies every upstream by
@@ -192,3 +192,23 @@ question above asked of it first.
 | `partcad/Arm.step` | `partcad/partcad` | Apache-2.0 | imports, five placed solids; no `NOTICE` at the repository's root |
 | `cad_to_dagmc/extrude_rectangle.stp` | `fusion-energy/cad_to_dagmc` | MIT | refuses (an empty component placed); Open CASCADE |
 | `foxtrot/abstract_pca.step` | `Formlabs/foxtrot` | MIT OR Apache-2.0, taken as MIT | refuses (unrecorded contacts); Open CASCADE |
+
+## CC BY files (2026-12-23)
+
+**CC BY files are allowed as test fixtures, with their attribution** (Ev, in
+chat, 2026-12-23). Attribution is met beside the file: `NOTICE` names the
+work, its copyright holder, its source and its license, the license text is
+committed with the file, and the provenance comment says what was changed. A
+CC BY file stays under CC BY, and is not covered by this repo's own license.
+As above, none is on the montage. Share-alike (CC BY-SA) and copyleft files
+are not covered by this.
+
+| file | upstream | license | notes |
+|---|---|---|---|
+| `framework/13_5_hinge_l_assy.stp` | `FrameworkComputer/Framework-Laptop-13` | CC BY 4.0 | refuses (a radius inside its part's own uncertainty); Creo assembly |
+| `framework/ExpansionCard_SelfTapping.stp` | `FrameworkComputer/ExpansionCards` | CC BY 4.0 | refuses (a distance inside its part's own uncertainty); Creo assembly |
+| `framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp` | `FrameworkComputer/Framework-Desktop` | CC BY 4.0, stated in its README | refuses (`SURFACE_OF_LINEAR_EXTRUSION`); Creo |
+
+Left out: `FreeCAD/FreeCAD-library` (CC BY 3.0), which asks that each part be
+credited to its own author as named in the commit log. This repo keeps
+personal names out of its files.

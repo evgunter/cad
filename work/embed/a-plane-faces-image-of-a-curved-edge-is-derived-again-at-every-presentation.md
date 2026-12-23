@@ -44,7 +44,8 @@ A plane face's rim derives its image of the edge when a cell first reads
 it and keeps it (`injective::PlaneImage`, on `Rim`) with what it was
 derived from: the carrier, its span, whether the edge closes, the plane
 and the band. Asked of anything else it is derived afresh. The cube row
-takes 13,400 restrictions where it took 32,600.
+takes 13,400 restrictions where it took 32,600 (10,848 since the walk
+keeps its presentations, `a-cells-presentation-is-read-again-for-every-pair-it-joins`).
 
 Measured on 19 slow `sweep` tests of the at-rest gate, one run each,
 three at a time (`embedgate/gate-with-held-readings-trace` at `faa7f4004a`, `RW_ROW=1`,
