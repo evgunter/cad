@@ -77,6 +77,13 @@ impl Strip {
     }
 
     fn body(&self) -> AtRestBody<f64> {
+        let at = Point3::new(1.0 + self.width(), 0.0, 0.0);
+        below(&self.bar(false), &plane(at, Vec3::unit_x()))
+    }
+
+    /// The bar before it is cut down to its strip, its flat top beside the
+    /// wall (`flat`) or no top but the wall and the block.
+    fn bar(&self, flat: bool) -> AtRestBody<f64> {
         let (r, w) = (self.r, self.width());
         let up = if self.bulges { 1.0 } else { -1.0 };
         // The wall runs on from the strip to `far` along the bar.
@@ -85,13 +92,15 @@ impl Strip {
         let rise = (r * r - (far - 0.5 * w).powi(2)).sqrt();
         let turn = (far - 0.5 * w).atan2(rise) + (0.5 * w).atan2(r - self.bow);
         let mut pts = vec![
-            ((if self.boss { 0.0 } else { 1.0 }, -r), 0.0),
+            ((if self.boss || flat { 0.0 } else { 1.0 }, -r), 0.0),
             ((1.0 + far, -r), 0.0),
             ((1.0 + far, cy + up * rise), up * (0.25 * turn).tan()),
             ((1.0, 1.0), 0.0),
         ];
         if self.boss {
             pts.extend([((1.0, 2.0), 0.0), ((0.0, 2.0), 0.0)]);
+        } else if flat {
+            pts.push(((0.0, 1.0), 0.0));
         }
         let outline = bulge_loop(
             pts.into_iter()
@@ -107,8 +116,7 @@ impl Strip {
             side: sweep::ExtrudeSide::Along,
         };
         let bar = sweep::extrude(&profile, along, tol).unwrap().body;
-        let bar = sweep::test_support::finished("the bar", bar, tol);
-        below(&bar, &plane(Point3::new(1.0 + w, 0.0, 0.0), Vec3::unit_x()))
+        sweep::test_support::finished("the bar", bar, tol)
     }
 
     /// The volume under the strip's plane: the bar's rectangle, with the
@@ -611,4 +619,53 @@ fn a_plate_cut_under_its_boss_parts_the_same_at_interval() {
         at_f64,
         "Interval against f64"
     );
+}
+
+/// **A flat that runs into a wide wall nearly tangent to it is refused
+/// where they meet.** The bar with its flat top in the plane, running into
+/// a wall of radius 1 that bows `0.2ε` over its first `w ≈ 4e-5` and then
+/// leaves the plane for good, bulging and hollow. The wall's arcs leave
+/// the flat on one side of the plane and end on the other, and pass it so
+/// close to the vertex that no crossing is read there: the vertex refuses,
+/// saying so. A bow from there to the band's edge is no profile: its flat
+/// and its arc are neither tangent nor apart. The same wall bowing `1e3·ε` is parted from the flat.
+///
+/// Red where the two readings of the arc are not compared: the split then
+/// goes on, and the join refuses what it cannot pair.
+#[test]
+fn a_flat_running_nearly_tangent_into_a_wide_wall_is_refused_at_the_vertex() {
+    let eps = Tol::witness().eps();
+    for bulges in [true, false] {
+        for bow in [0.2, 0.9, 1e3] {
+            let strip = Strip {
+                r: 1.0,
+                bow: bow * eps,
+                bulges,
+                boss: false,
+            };
+            let bar = strip.bar(true);
+            for tilt in [0.0, 0.3, -0.3] {
+                for s in [1.0, -1.0] {
+                    let label = format!("bulges {bulges}, bow {bow}ε, turned {tilt}ε, normal {s}");
+                    let n = Vec3::new(-tilt * eps, 1.0, 0.0) * s;
+                    let got = split(&bar, &plane(Point3::new(1.0, 1.0, 0.0), n), Tol::witness());
+                    if bow == 1e3 {
+                        let got = got.unwrap_or_else(|e| panic!("{label}: {e:?}"));
+                        parts(&label, &bar, &got);
+                    } else {
+                        assert!(
+                            matches!(
+                                got,
+                                Err(SplitError::Reduce(SplitReduceError::SliverSector {
+                                    reading: SectorReading::EdgeEndsAcross { .. },
+                                    ..
+                                }))
+                            ),
+                            "{label}: {got:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

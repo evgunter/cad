@@ -2517,6 +2517,14 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "SliverSector/EdgeEndsAcross",
+            R::SliverSector {
+                vertex,
+                face,
+                reading: topo::SectorReading::EdgeEndsAcross { far: vertex },
+            },
+        ),
+        (
             "SliverSector/InPlaneFaceEndsOffIt",
             R::SliverSector {
                 vertex,

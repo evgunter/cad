@@ -295,6 +295,14 @@ pub(super) fn classify<T: geom_brep::ScalarLanes>(
                     EntryFault::Unread(why) => refuse(why.into()),
                 }
             })?;
+        // Every crossing is a vertex by now, so an edge that leaves on one
+        // side ends there or on the plane.
+        if bound.real() && class != PlaneSide::On {
+            let end = body.proven_half_edge_end(bound.he);
+            if far(end)? == class.opposite() {
+                return Err(refuse(SectorReading::EdgeEndsAcross { far: end }));
+            }
+        }
         classes.push(class);
         unresolved.push(tie);
     }

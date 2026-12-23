@@ -824,6 +824,13 @@ pub enum SectorReading {
         /// The edge's far vertex.
         far: VertexKey,
     },
+    /// A curved edge leaves the vertex on one side of the plane and ends
+    /// on the other, with no crossing read between: the plane passes it
+    /// within the band beside the vertex, and two readings disagree.
+    EdgeEndsAcross {
+        /// The edge's far vertex.
+        far: VertexKey,
+    },
     /// Whether the cut leaves a knife edge at the vertex is not read: no
     /// point is known on the face to read its run at, on the side where
     /// the wedge would be, or on the ruling the cut would leave as an
@@ -853,6 +860,7 @@ impl SectorReading {
             Self::FaceAcrossItsEdge
             | Self::InPlaneFacesDisagree
             | Self::InPlaneFaceEndsOffIt { .. }
+            | Self::EdgeEndsAcross { .. }
             | Self::KnifeEdgeUnread => RefusedArm::SignCertain(None),
         }
     }
@@ -895,6 +903,11 @@ impl core::fmt::Display for SectorReading {
                 f,
                 "a face at the vertex lies in the plane, and an edge of it ends at a vertex read \
                  off the plane"
+            ),
+            Self::EdgeEndsAcross { .. } => write!(
+                f,
+                "an edge at the vertex leaves on one side of the plane and ends on the other, \
+                 with no crossing read between"
             ),
             Self::KnifeEdgeUnread => write!(
                 f,
