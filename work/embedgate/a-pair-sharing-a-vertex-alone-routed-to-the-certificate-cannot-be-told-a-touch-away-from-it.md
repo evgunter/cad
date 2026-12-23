@@ -203,13 +203,14 @@ Readings (local, CI's build settings, each row alone, at the default ε,
 | row | default | 1e-12 | 1e-9 | 1e-6 |
 |---|---|---|---|---|
 | the slotted pyramid (certified but at 1e-12, PR 9747; read in the topo crate's parallel pass) | 2.8 s | 50.1 s | 2.4 s | 0.4 s |
+| the slotted pyramid, certified at every ε once `newell_plane` reads the needle tight (read the same way) | 1.2 s | 1.1 s | 1.8 s | 0.2 s |
 | `a_recorded_slit_is_shared_and_only_there` | 11.1 s | 13.7 s | 13.6 s | 11.6 s |
 | `a_recorded_span_is_shared_and_only_there` | 25.6 s | 26.5 s | 30.8 s | 29.1 s |
 | `a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else` | 24.4 s | 29.5 s | 30.5 s | 56.3 s |
 | `two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only` | 23.9 s | 30.2 s | 31.5 s | 27.4 s |
 
-The pyramid is certified at every ε but 1e-12, where it is allowed to
-refuse on the depth floor
+The pyramid is certified at every ε. Its 1e-12 leg reached the depth
+floor until `newell_plane` read the needle's normal tight
 (`work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`); the four
 rows are refused on the pair budget, pinned refused and never told they
 cross. All five sit in the slow set.

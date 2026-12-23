@@ -90,3 +90,24 @@ filter='test(/a_flush_union_at_the_session_boxs_wall_holds$/)' -f
 eps=1e-12` reads green while the stop holds; the same probe on a branch
 that calls `a_flush_union_at_the_session_boxs_wall_holds_row` directly
 prints the refusal.
+
+## 2026-12-23: the stage moved with `newell_plane`'s tighter planes (PR 9759)
+
+With `geom_brep::newell_plane`'s tighter normal (PR 9759), the
+`Interval` union at ε = 1e-12 gets past the crossing's insertion,
+where it escalated at `EndpointEnd` (`hi` 1.36e-12). It now escalates
+the same check on the same predicate one stage on, in a minted edge's
+description:
+
+```
+Err(Euler(DescriptionUncertified { edge: Minted, error: Escalated {
+check: EndpointEnd, sample: 8, cause: Indeterminate { margin:
+MarginDiag(Enclosure { lo: 0.0, hi: 1.0231815394945443e-12, .. }),
+band: Band { zero: 1e-12, escalate: 1e-11 },
+predicate: Some("carrier_endpoint_end") } } }))
+```
+
+It is still a refusal and closer to building: its enclosure narrowed
+from 1.36e-12 to 1.02e-12 against a zero band of 1e-12. Why the
+insertion passes was inferred from the planes, not traced. The row's
+pin now names the check and its predicate, not the stage or the digits.
