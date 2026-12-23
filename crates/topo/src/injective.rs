@@ -1138,6 +1138,9 @@ pub(crate) struct Facts {
     /// **Each vertex of the face tier 3 kept the face tied to another at**
     /// ([`crate::Tier3Facts::tied_faces`]), with the pairs it is one of.
     tied_faces: BTreeMap<VertexKey, Vec<TiedPair>>,
+    /// **Where each crease of the face closes** ([`crate::Tier3Facts::closes`]),
+    /// for those whose ends check 4 read.
+    closes: BTreeMap<EdgeKey, geom_brep::contact::CreaseCloses>,
     /// **The face's line edges tier 3's check 5 read on its plane**
     /// ([`crate::Tier3Facts::on_plane`]): each within ε of the face's
     /// plane over its span, at every member, with the residual the check
@@ -1253,6 +1256,26 @@ fn tied_at(
         });
     }
     found
+}
+
+/// **What a node with no fact answers**: where tier 3 read the pair apart
+/// across one of its shared `arcs` up to `v`, that reading and the tangency
+/// disagree, and the answer names the arc ([`Pencil::Apart`]); else
+/// [`Pencil::Unread`].
+fn with_no_fact(x: &Piece<'_>, arcs: &[&Rim], v: VertexKey) -> Pencil {
+    let apart = |arc: &&&Rim| -> bool {
+        let closes = x
+            .boundary
+            .facts
+            .as_ref()
+            .and_then(|f| f.closes.get(&arc.key));
+        closes.is_some_and(|c| {
+            let at = if arc.ends[0] == v { c.start } else { c.end };
+            at.is_none()
+        })
+    };
+    let first = arcs.iter().find(apart);
+    first.map_or(Pencil::Unread, |arc| Pencil::Apart(arc.key))
 }
 
 impl SideAt {
@@ -1380,6 +1403,10 @@ impl Facts {
                     (!pairs.is_empty()).then_some((v, pairs))
                 })
                 .collect(),
+            closes: edges
+                .iter()
+                .filter_map(|e| Some((e.key, kept.closes(e.key)?)))
+                .collect(),
             on_plane: kept
                 .on_plane(face)
                 .map(|(e, held)| (e, crossed::<T>(held)))
@@ -1497,6 +1524,7 @@ impl Boundary {
             singular: BTreeSet::new(),
             ties: BTreeMap::new(),
             tied_faces: BTreeMap::new(),
+            closes: BTreeMap::new(),
             on_plane: BTreeMap::new(),
             vertices_on_plane: BTreeMap::new(),
             end_pins: BTreeMap::new(),
@@ -1598,6 +1626,20 @@ impl Boundary {
                 side,
                 held_apart,
             });
+        self
+    }
+
+    /// This boundary with `edge` read as check 4 reads a crease whose faces
+    /// close at neither end.
+    pub(crate) fn with_edge_apart(mut self, edge: EdgeKey) -> Self {
+        let apart = geom_brep::contact::CreaseCloses {
+            start: None,
+            end: None,
+        };
+        self.facts
+            .get_or_insert_with(Facts::default)
+            .closes
+            .insert(edge, apart);
         self
     }
 
@@ -23384,6 +23426,12 @@ fn node_outcome(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, read: Pencil) -> Opt
             b,
             shared: SharedCell::Vertex(v),
         }),
+        Pencil::Apart(edge) => Outcome::Refuse(EngineRefusal::ReadingsDisagree {
+            a,
+            b,
+            vertex: v,
+            edge,
+        }),
         Pencil::Unread => Outcome::Refuse(EngineRefusal::Uncertified {
             a,
             b,
@@ -24237,6 +24285,9 @@ enum Pencil {
     Contradicted(EdgeKey),
     /// The side read contradicts the one tier 3 kept at the node.
     Crossed,
+    /// Tier 3 kept no side at the node, and read the two apart across this
+    /// shared arc up to it, where their corners read tangent.
+    Apart(EdgeKey),
     /// Unread here, and a smaller cell may be read.
     Smaller,
     /// Unread, and no smaller cell holding the node changes it.
@@ -24488,7 +24539,7 @@ fn pencil<'p>(
     };
     let own = [re.key, rf.key];
     let Some(kept) = tied_at((x, own), (y, own), v) else {
-        return Pencil::Unread;
+        return with_no_fact(x, &[re, rf], v);
     };
     // The planes as `x`'s lift holds them, matched to an arc by key.
     let plane_of = |rim: &Rim| {
@@ -24520,9 +24571,6 @@ fn pencil<'p>(
         // The relative curvature along `t`, from below.
         let (dot_e, dot_f) = (plane_e.1.dot(lift(t)), plane_f.1.dot(lift(t)));
         let kappa = curvature_along([plane_e.1, plane_f.1 * at(mu)], t, r);
-        if enclosure_sign_as(kappa, SELF_INTERSECTION_DEPARTURE_SIDE) != Some(Sign::Positive) {
-            return Pencil::Unread;
-        }
         // A smaller cell may be read only while the cell reaches past it.
         let wide = past_the_ball(x, y, kappa, band);
         unread = if crowded && wide {
@@ -24793,7 +24841,7 @@ fn arc_pencil<'p>(
         return (beside[0].is_some()
             && beside[0] == beside[1]
             && tangent_at_the_node(&read[0].0[0], &read[0].0[1], band))
-        .then_some((v, Pencil::Unread));
+        .then(|| (v, with_no_fact(x, &[arc], v)));
     };
     // Whether a smaller cell holding `v` may part them.
     let mut narrower = crowded_about(x, y, v);
@@ -50747,6 +50795,13 @@ mod presentation_rows {
         /// The two faces share the node alone: `b`'s other edge is its own
         /// too, edge 13, leaving at this angle.
         alone: Option<f64>,
+        /// Whether tier 3 read the two apart across the shared arc up to
+        /// the node.
+        apart: bool,
+        /// Another pair of corners of the two faces tier 3 kept tied at the
+        /// node, on the other side: between edges of their own, or, `true`,
+        /// this pair again over a second sector.
+        besides: Option<bool>,
         h: f64,
     }
 
@@ -50768,6 +50823,8 @@ mod presentation_rows {
                 reflex: false,
                 one_way: false,
                 alone: None,
+                apart: false,
+                besides: None,
                 h,
             }
         }
@@ -50796,6 +50853,11 @@ mod presentation_rows {
             let normal = v3_at([if self.outside_b { 1.0 } else { -1.0 }, 0.0, 0.0]);
             let facts = |b: Boundary| {
                 let b = b.with_stated_runs(&[edge(10)], 1.0);
+                let b = if self.apart {
+                    b.with_edge_apart(edge(10))
+                } else {
+                    b
+                };
                 let b = match self.class {
                     Some(turn) => b.with_class(edge(10), crate::EdgeClass::Crease(turn)),
                     None => b,
@@ -50808,7 +50870,15 @@ mod presentation_rows {
                     (face(1), [edge(10), edge(11)]),
                     (face(2), [edge(12), other]),
                 ];
-                b.with_tied_faces(vertex(1), corners, (normal, side), self.held_apart)
+                let b = b.with_tied_faces(vertex(1), corners, (normal, side), self.held_apart);
+                let Some(same) = self.besides else {
+                    return b;
+                };
+                let others = corners.map(|(f, edges)| {
+                    let edges = if same { edges } else { [edge(20), edge(21)] };
+                    (f, edges)
+                });
+                b.with_tied_faces(vertex(1), others, (normal, side.flip()), self.held_apart)
             };
             let face = |w: NodeWall, n, (arc, own), along| {
                 w.face(n, arc, own, geom_brep::FaceSense::of_same_sense(along))
@@ -50928,6 +50998,91 @@ mod presentation_rows {
             .ask();
             assert!(refuses_at_the_node(&got), "own edges at {own:?}: {got:?}");
         }
+    }
+
+    /// **The side looked up is this pair of corners', over every sector they
+    /// share** ([`tied_at`]): the two faces tied on the other side at another
+    /// pair of their corners say nothing of this one, and this pair on two
+    /// sides over two sectors has no one side. Red if a fact is taken by its
+    /// faces alone, or the first of two is.
+    #[test]
+    fn the_side_looked_up_is_of_these_corners_over_every_sector() {
+        let besides = |besides| {
+            NodeWalls {
+                besides,
+                ..NodeWalls::tied(0.0, 0.02)
+            }
+            .ask()
+        };
+        let other = besides(Some(false));
+        assert!(certifies(&other), "another pair of corners: {other:?}");
+        let two = besides(Some(true));
+        assert!(refuses_at_the_node(&two), "two sectors, two sides: {two:?}");
+    }
+
+    /// **The question holds what each rim of a tied pair read**
+    /// ([`Facts::of`]): apart where neither read Zero, and not where one did.
+    /// Red if a rim's Zero is dropped as the facts cross.
+    #[test]
+    fn a_rim_read_zero_crosses_into_the_questions_facts() {
+        use crate::SectorRim::{Crease, Decided, Zero};
+        for (rims, want) in [
+            ([Crease(edge(1)), Decided], true),
+            ([Crease(edge(1)), Zero], false),
+            ([Zero, Crease(edge(1))], false),
+        ] {
+            let mut kept = crate::Tier3Facts::<f64>::default();
+            kept.keep_tied_faces(
+                vertex(1),
+                crate::TiedFaces {
+                    faces: [face(1), face(2)],
+                    sides: [[crate::HalfEdgeKey::default(); 2]; 2],
+                    edges: [[edge(1), edge(2)], [edge(1), edge(3)]],
+                    normal: Vec3::unit_z(),
+                    side: Sign::Positive,
+                    rims,
+                    arm: geom_core::test_support::fixture_lever(1.0),
+                },
+            );
+            let at = BTreeMap::from([(vertex(1), origin())]);
+            for of in [face(1), face(2)] {
+                let facts = Facts::of(&kept, of, &[], &at);
+                let held: Vec<bool> = facts.tied_faces[&vertex(1)]
+                    .iter()
+                    .map(|t| t.held_apart)
+                    .collect();
+                assert_eq!(held, [want], "{rims:?}");
+            }
+            assert!(Facts::of(&kept, face(3), &[], &at).tied_faces.is_empty());
+        }
+    }
+
+    /// **Where check 4 read the two walls apart up to the node, the refusal
+    /// names both readings** ([`with_no_fact`]): the walls tangent at the
+    /// node, no fact kept, and the arc whose crease does not close there.
+    /// With the fact kept the pair certifies. Red if the crease's own
+    /// reading is not asked, or is asked where tier 3 kept a side.
+    #[test]
+    fn a_node_whose_arc_was_read_apart_refuses_naming_the_two_readings() {
+        let apart = |tied: bool| {
+            NodeWalls {
+                tied,
+                apart: true,
+                ..NodeWalls::tied(0.0, 0.02)
+            }
+            .ask()
+        };
+        let got = apart(false);
+        assert!(
+            matches!(
+                got,
+                Outcome::Refuse(EngineRefusal::ReadingsDisagree { vertex: v, edge: e, .. })
+                    if (v, e) == (vertex(1), edge(10))
+            ),
+            "{got:?}"
+        );
+        let kept = apart(true);
+        assert!(certifies(&kept), "{kept:?}");
     }
 
     /// **A shared arc tier 3 read no class on is not read**: no turn could

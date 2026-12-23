@@ -1356,6 +1356,23 @@ pub enum EngineRefusal {
         /// The edge that leaves the other face there.
         edge: EdgeKey,
     },
+    /// **Two of tier 3's readings of one corner disagree, each to within the
+    /// band**: two faces share `edge` from `vertex`, and check 4 read them
+    /// apart across it up to the vertex, while their corners there read
+    /// tangent. So the crease does not close there and gives no side, tier 3
+    /// keeps none ([`crate::TiedFaces`]), and nothing parts the two at the
+    /// vertex. A refusal, not a finding: the body may be valid, its angle
+    /// there within the band over one length and past it over another.
+    ReadingsDisagree {
+        /// The pair's face on the first side.
+        a: FaceKey,
+        /// Its face on the second side.
+        b: FaceKey,
+        /// The vertex the corners read tangent at.
+        vertex: VertexKey,
+        /// The shared edge the two are read apart across.
+        edge: EdgeKey,
+    },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
     /// touching pair that no reading at the side decides. The blow-up
@@ -1518,7 +1535,8 @@ impl EngineRefusal {
                     arm.name()
                 )
             }
-            Self::OpensWithinBand { a, b, vertex, edge } => {
+            Self::OpensWithinBand { a, b, vertex, edge }
+            | Self::ReadingsDisagree { a, b, vertex, edge } => {
                 format!("first={a:?} second={b:?} {vertex:?} {edge:?}")
             }
             Self::CollapsedChart { face, side, vertex } => {
@@ -1549,6 +1567,7 @@ impl EngineRefusal {
             Self::EmptyScope { .. } => "empty_scope",
             Self::Uncertified { .. } => "uncertified",
             Self::OpensWithinBand { .. } => "opens_within_band",
+            Self::ReadingsDisagree { .. } => "readings_disagree",
             Self::CollapsedChart { .. } => "collapsed_chart",
             Self::TurnContradicted { .. } => "turn_contradicted",
             Self::MaterialUnread { .. } => "material_unread",
@@ -1851,6 +1870,18 @@ impl EngineRefusal {
                      face's other edge there part at a chord that, levered, reads within the \
                      band, and no reading at the shared edge's far end parts them in a cell \
                      holding it"
+                )
+            }
+            Self::ReadingsDisagree { a, b, vertex, edge } => {
+                write!(f, "face {a:?} of ")?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    " are read apart across their shared edge {edge:?} up to {vertex:?}, and \
+                     tangent at that vertex, so the body's own validity check holds no side of \
+                     one the other stands on there"
                 )
             }
             Self::CollapsedChart { face, side, vertex } => {

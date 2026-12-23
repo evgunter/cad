@@ -32,15 +32,17 @@
 //! - a reading in band, of the tangency, of a ray's place or of a curvature;
 //! - a shared crease that closes at order two, that check 4 read apart up to
 //!   the vertex, or whose ends it did not read;
+//! - a shared edge that is a cusp or a seam, whose class is the side
+//!   ([`crate::EdgeClass`]);
+//! - a direction inside the sector the two read Zero along beside a crease,
+//!   which gives the side beside itself and not past that direction;
 //! - two edges on one carrier that are not one shared edge, at a rim: a
 //!   coincidence, handed on by [`crate::tied_vertex`];
 //! - a face with no certified bend or normal at the vertex: a spline's, or
 //!   one at an apex.
 //!
 //! **What is no pair here**: two planes, and two faces on one surface, which
-//! lie on each other where they overlap and are a coincidence's to read; two
-//! faces that share a cusp edge at the vertex, whose side is that edge's
-//! class ([`crate::EdgeClass::End`]); and corners that meet along one ray
+//! lie on each other where they overlap and are a coincidence's to read; and corners that meet along one ray
 //! alone, tied there by [`crate::tied_vertex::tied`], whose sector has no
 //! width.
 
@@ -235,7 +237,7 @@ enum RimRead {
 /// and the middles as they were read.
 fn one_side(reads: &[Option<RimRead>]) -> Result<Option<Sign>, TiedFacesRefused> {
     let mut side: Option<Sign> = None;
-    let (mut creased, mut zero) = (false, false);
+    let (mut creased, mut zero, mut inside) = (false, false, false);
     for read in reads {
         let Some(read) = *read else {
             return Ok(None);
@@ -245,8 +247,12 @@ fn one_side(reads: &[Option<RimRead>]) -> Result<Option<Sign>, TiedFacesRefused>
                 creased = true;
                 given
             }
-            RimRead::Open(Sign::Zero) | RimRead::Inner(Sign::Zero) => {
+            RimRead::Open(Sign::Zero) => {
                 zero = true;
+                continue;
+            }
+            RimRead::Inner(Sign::Zero) => {
+                inside = true;
                 continue;
             }
             RimRead::Open(given) | RimRead::Inner(given) => given,
@@ -260,10 +266,13 @@ fn one_side(reads: &[Option<RimRead>]) -> Result<Option<Sign>, TiedFacesRefused>
             Some(_) => return Err(TiedFacesRefused::Cross),
         }
     }
-    if zero && !creased {
-        return Err(TiedFacesRefused::Narrow);
+    match (zero || inside, creased) {
+        (true, false) => Err(TiedFacesRefused::Narrow),
+        // A crease gives the side beside it, not past a direction the two
+        // read Zero along.
+        (true, true) if inside => Ok(None),
+        _ => Ok(side),
     }
-    Ok(side)
 }
 
 /// Whether some reading of a sector is a curvature decided off zero.
@@ -332,13 +341,6 @@ fn tied_faces<T: geom::StoresFoot>(
         let [Some(ao), Some(ab), Some(bo), Some(bb)] = sides else {
             return None;
         };
-        let ends = |e: &Leaving<T>| matches!(facts.class(e.edge), Some(crate::EdgeClass::End(_)));
-        if [ao, ab]
-            .iter()
-            .any(|x| ends(x) && [bo, bb].iter().any(|y| y.edge == x.edge))
-        {
-            return None;
-        }
         let normal = |f| crate::validate::corner_normal(body, f, vertex, band).ok()?;
         let (ma, mb) = (normal(fa)?, normal(fb)?);
         let arm = [ab, bo, bb].iter().fold(ao.extent, |l, x| l.min(x.extent));
@@ -432,6 +434,18 @@ struct Sector<'a, T: geom_core::Real> {
     facts: &'a Tier3Facts<T>,
 }
 
+/// **A sector cut to wedges no wider than a quarter turn**: the rays between
+/// them, from its first rim on. A sector past half a turn is cut over half a
+/// turn alone, for the form is one value along a direction and its opposite,
+/// and the rays then do not end at its last rim (`ends`).
+struct Cut<T: geom_core::Real> {
+    rays: Vec<Vec3<T>>,
+    ends: bool,
+    rims: [RimRead; 2],
+    /// What its two rims say, then every ray inside it.
+    reads: Vec<Option<RimRead>>,
+}
+
 /// A sector's side and what each rim said.
 type Sided = (Sign, [SectorRim; 2]);
 
@@ -439,14 +453,20 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
     /// **The sector from `first` round to `last`**: its side and its rims, or
     /// `None` where a reading does not answer.
     fn read(&self, [first, last]: &[Rim<T>; 2]) -> Result<Option<Sided>, TiedFacesRefused> {
-        let Some((rays, rims, mut reads)) = self.rims(first, last) else {
+        let Some(Cut {
+            rays,
+            ends,
+            rims,
+            mut reads,
+        }) = self.cut(first, last)
+        else {
             return Ok(None);
         };
         for (k, pair) in rays.windows(2).enumerate() {
             // Beside a crease the mixed value is the crease's own, and check
             // 4 decided it.
             let beside = (k == 0 && matches!(rims[0], RimRead::Crease(..)))
-                || (k + 2 == rays.len() && matches!(rims[1], RimRead::Crease(..)));
+                || (ends && k + 2 == rays.len() && matches!(rims[1], RimRead::Crease(..)));
             if !beside {
                 reads.push(self.middle([pair[0], pair[1]]).map(RimRead::Inner));
             }
@@ -462,49 +482,39 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
         Ok(Some((side, kept)))
     }
 
-    /// The sector's rays, cut to wedges no wider than a quarter turn, with
-    /// what its two rims say and every ray's reading.
-    #[allow(clippy::type_complexity)]
-    fn rims(
-        &self,
-        first: &Rim<T>,
-        last: &Rim<T>,
-    ) -> Option<(Vec<Vec3<T>>, [RimRead; 2], Vec<Option<RimRead>>)> {
+    /// The sector cut to wedges no wider than a quarter turn ([`Cut`]);
+    /// `None` where a rim or a turn does not answer.
+    fn cut(&self, first: &Rim<T>, last: &Rim<T>) -> Option<Cut<T>> {
         let rims = [self.rim(first)?, self.rim(last)?];
         let (x, y) = (first.ray()?, last.ray()?);
-        let mut rays = vec![x.dir];
         let quarter = self.normal.cross(x.dir);
-        let ahead = |u: Vec3<T>| {
+        let ahead = || {
             sign(
                 "tied_faces_ahead",
-                Margin::levered(u.dot(y.dir), self.arm),
+                Margin::levered(x.dir.dot(y.dir), self.arm),
                 self.band,
             )
         };
-        match turn(x, y, self.normal, self.band)? {
+        let (rays, ends) = match turn(x, y, self.normal, self.band)? {
             Turn::Same => return None,
-            Turn::Less => {
-                if ahead(x.dir) != Some(Sign::Positive) {
-                    rays.push(quarter);
-                }
-            }
-            Turn::Half => rays.push(quarter),
-            Turn::More => {
-                rays.extend([quarter, -x.dir]);
-                // Past three quarters of a turn the last ray leads ahead
-                // along the first.
-                if ahead(x.dir) != Some(Sign::Negative) {
-                    rays.push(-quarter);
-                }
-            }
-        }
-        rays.push(y.dir);
-        let inner = rays[1..rays.len() - 1]
+            Turn::Less if ahead() == Some(Sign::Positive) => (vec![x.dir, y.dir], true),
+            Turn::Less | Turn::Half => (vec![x.dir, quarter, y.dir], true),
+            Turn::More => (vec![x.dir, quarter, -x.dir], false),
+        };
+        let inner = rays[1..]
             .iter()
+            .take(if ends { rays.len() - 2 } else { rays.len() - 1 })
             .map(|&u| self.along(u, self.arm, None).map(RimRead::Inner));
-        let reads = [Some(rims[0]), Some(rims[1])].into_iter().chain(inner);
-        let reads = reads.collect();
-        Some((rays, rims, reads))
+        let reads = [Some(rims[0]), Some(rims[1])]
+            .into_iter()
+            .chain(inner)
+            .collect();
+        Some(Cut {
+            rays,
+            ends,
+            rims,
+            reads,
+        })
     }
 
     /// What one rim says; `None` where it does not answer.
@@ -661,19 +671,23 @@ mod rows {
     type CreaseRead = (Convexity, Option<Option<CloseOrder>>);
 
     /// The sector from the angle `from` to `to`, `sized` metres its arm,
-    /// between the plane `z = 0` and a second face past it by `q`; its first
-    /// rim the crease `1` where `crease` is given, else an edge of each.
+    /// between the plane `z = 0` and a second face past it by `q`; its rims
+    /// the creases `1` and `2` where `creases` gives them, else an edge of
+    /// one face, the last `long` metres.
     fn sector<T: geom::StoresFoot>(
         q: [f64; 3],
         (from, to): (f64, f64),
-        sized: f64,
-        crease: Option<CreaseRead>,
+        (sized, long): (f64, f64),
+        creases: [Option<CreaseRead>; 2],
     ) -> Result<Option<Sided>, TiedFacesRefused> {
         let body = crate::Body::<T>::new();
         let mut facts = Tier3Facts::<T>::default();
-        if let Some((convexity, order)) = crease {
+        for (k, crease) in (1..).zip(creases) {
+            let Some((convexity, order)) = crease else {
+                continue;
+            };
             facts.keep_wedge(
-                edge(1),
+                edge(k),
                 geom_brep::WedgeVerdict::Crease {
                     convexity,
                     margin: geom_core::MarginDiag::value(1.0),
@@ -681,13 +695,13 @@ mod rows {
                 },
             );
         }
-        let first = leaving(1, from, sized);
+        let (first, last) = (leaving(1, from, sized), leaving(2, to, long));
         let rims = [
             Rim {
-                edges: [Some(first), crease.map(|_| first)],
+                edges: [Some(first), creases[0].map(|_| first)],
             },
             Rim {
-                edges: [None, Some(leaving(2, to, sized))],
+                edges: [creases[1].map(|_| last), Some(last)],
             },
         ];
         Sector {
@@ -701,17 +715,27 @@ mod rows {
         .read(&rims)
     }
 
-    /// `sector` at both scalars, which answer alike.
+    /// [`sector`] at both scalars, which answer alike.
+    fn read_between(
+        q: [f64; 3],
+        rims: (f64, f64),
+        sized: (f64, f64),
+        creases: [Option<CreaseRead>; 2],
+    ) -> Result<Option<Sided>, TiedFacesRefused> {
+        let at = sector::<f64>(q, rims, sized, creases);
+        let boxed = sector::<Interval>(q, rims, sized, creases);
+        assert_eq!(at, boxed, "{q:?} over {rims:?}, {sized:?} m, {creases:?}");
+        at
+    }
+
+    /// The same with its last rim open and every edge `sized` metres.
     fn read(
         q: [f64; 3],
         rims: (f64, f64),
         sized: f64,
         crease: Option<CreaseRead>,
     ) -> Result<Option<Sided>, TiedFacesRefused> {
-        let at = sector::<f64>(q, rims, sized, crease);
-        let boxed = sector::<Interval>(q, rims, sized, crease);
-        assert_eq!(at, boxed, "{q:?} over {rims:?}, {sized} m, {crease:?}");
-        at
+        read_between(q, rims, (sized, sized), [crease, None])
     }
 
     const CLOSED: Option<Option<CloseOrder>> = Some(Some(CloseOrder::First));
@@ -800,6 +824,11 @@ mod rows {
         let within = curving(0.5 * (band().zero() + band().escalate()));
         assert_eq!(at(-1.0 + within), Ok(None), "in band");
         assert_eq!(at(-1.0), Err(TiedFacesRefused::Narrow), "zero between");
+        // Rims just past the band, the mixed value in band against them: what
+        // is left between is in band.
+        let escalate = band().escalate();
+        let (rim, mixed) = (curving(1.05 * escalate), curving(0.9 * escalate));
+        assert_eq!(read([rim, -mixed, rim], quarter, 1.0, None), Ok(None));
     }
 
     /// **A curvature in band keeps nothing and refuses nothing**; one the
@@ -857,6 +886,61 @@ mod rows {
                 assert_eq!(at(closes), Ok(None), "{closes:?}");
             }
         }
+    }
+
+    /// **Between two creases** ([`super::one_side`]): of one class, kept on
+    /// its side; of two, two readings of check 4's that disagree, so no fact
+    /// and no crossing shown; and over more than a quarter turn the ray
+    /// between is read too, a crossing where it is against both. Red if two
+    /// classes are read as a crossing, or that ray is passed over.
+    #[test]
+    fn between_two_creases_the_side_is_theirs_and_the_middle_agrees() {
+        let (concave, convex) = (
+            Some((Convexity::Concave, CLOSED)),
+            Some((Convexity::Convex, CLOSED)),
+        );
+        let to = 2.5_f64;
+        // Zero along both rims, `sign` between them.
+        let q = |sign: f64| [0.0, sign * to.sin(), -sign * 2.0 * to.cos()];
+        let at = |sign, creases| read_between(q(sign), (0.0, to), (1.0, 1.0), creases);
+        let rims = [SectorRim::Crease(edge(1)), SectorRim::Crease(edge(2))];
+        assert_eq!(at(1.0, [concave; 2]), Ok(Some((Sign::Positive, rims))));
+        assert_eq!(at(-1.0, [convex; 2]), Ok(Some((Sign::Negative, rims))));
+        assert_eq!(at(-1.0, [concave; 2]), Err(TiedFacesRefused::Cross));
+        let narrow = |creases| read_between(q(1.0), (0.0, 1.0), (1.0, 1.0), creases);
+        assert_eq!(narrow([concave, convex]), Ok(None));
+    }
+
+    /// **A direction inside the sector the two read Zero along beside a
+    /// crease keeps no fact**: a sector past half a turn holds the crease's
+    /// own direction turned round, where the form is zero too. Red if that
+    /// Zero is taken for an open rim's.
+    #[test]
+    fn a_zero_inside_the_sector_beside_a_crease_keeps_no_fact() {
+        let concave = Some((Convexity::Concave, CLOSED));
+        // `y²`: zero along the crease alone, and its opposite.
+        let q = [0.0, 0.0, 1.0];
+        let kept = [SectorRim::Crease(edge(1)), SectorRim::Decided];
+        assert_eq!(
+            read(q, (0.0, 2.0), 1.0, concave),
+            Ok(Some((Sign::Positive, kept)))
+        );
+        assert_eq!(read(q, (0.0, 4.0), 1.0, concave), Ok(None));
+    }
+
+    /// **An open rim's Zero is over its own edge as trimmed**, not over the
+    /// least of the corners': a sagitta within the band over the shorter and
+    /// past it over the rim's own is neither, and keeps no fact. Red if the
+    /// rim's own edge is not asked.
+    #[test]
+    fn an_open_rims_zero_is_read_over_its_own_edge() {
+        let to = 0.7_f64;
+        let concave = Some((Convexity::Concave, CLOSED));
+        let m = curving(0.5 * band().zero()) / (2.0 * to.cos() * to.sin());
+        let over = |long| read_between([0.0, m, 0.0], (0.0, to), (1.0, long), [concave, None]);
+        let rims = [SectorRim::Crease(edge(1)), SectorRim::Zero];
+        assert_eq!(over(1.0), Ok(Some((Sign::Positive, rims))));
+        assert_eq!(over(10.0), Ok(None));
     }
 
     /// **An open rim beside a crease that closes**: read Zero over its edge,

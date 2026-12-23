@@ -2316,6 +2316,24 @@ fn tier_3_keeps_a_lens_s_walls_tied_at_its_nodes_and_the_fact_goes_with_the_body
         let kept = body.geometric();
         let mut nodes = 0;
         for (vertex, _) in body.vertices() {
+            for t in kept.facts().tied_faces(vertex) {
+                let of = |he| body.get_half_edge(he).unwrap().edge;
+                assert_eq!(t.edges(), t.sides().map(|c| c.map(of)), "{what}");
+                // The rims run counterclockwise about the first's normal.
+                let away = t.rims().map(|rim| {
+                    let crate::SectorRim::Crease(e) = rim else {
+                        panic!("{what}: a lens's rims are creases: {t:?}");
+                    };
+                    let plus = body.get_edge(e).unwrap().he_plus;
+                    let plus = body.get_half_edge(plus).unwrap().start == vertex;
+                    let curve = body.edge(e).unwrap().certified().unwrap();
+                    curve.walk_tangents(plus).0
+                });
+                assert!(
+                    t.normal().dot(away[0].cross(away[1])) > 0.0,
+                    "{what}: the rims' order"
+                );
+            }
             let (kept, derived) = (
                 tied_faces_at(kept.facts(), vertex),
                 tied_faces_at(derived.facts(), vertex),
