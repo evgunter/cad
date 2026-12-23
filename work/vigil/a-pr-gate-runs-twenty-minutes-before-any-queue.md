@@ -77,10 +77,12 @@ rustdoc 4.2, gates 3.2, rustfmt 0.7. Checkout, toolchain, cache and nextest are
    harness (topo's is the longest unit of the build, eight minutes) until the
    library had finished, though the harness uses nothing of it. The gate's
    builds have the pin crates for those features, so they drop the edge
-   (`scripts/cut-self-dev-deps.py`, which reads the resolved features before
-   and after and is red if one moved).
+   (`scripts/cut-self-dev-deps.py`, which runs `check-gate-features.py` on the
+   committed manifests, then cuts, and is red if a resolved feature moved).
 7. **Line tables**, generated for every test build and stripped by the linker
-   from every binary. No backtrace showed a line before, and none does now.
+   from every binary, so no backtrace showed a line before and none does now.
+   `sym instrument` alone kept them: it was not stripped, and its backtraces
+   lose their line numbers. A failed assertion still prints its own.
 8. **Third-party crates**, compiled again in every build job for over a
    week because the job that saves them never finishes:
    `main-push-ci-dies-priming-the-build-cache-on-every-run-today`.

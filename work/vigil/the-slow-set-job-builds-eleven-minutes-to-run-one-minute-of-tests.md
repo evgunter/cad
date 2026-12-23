@@ -4,12 +4,14 @@ kind: issue
 title: The slow set job builds the kernel a second time, eleven minutes at the median, to run one minute of tests
 status: open
 opened: 2026-12-23
-priority: P1
+priority: P2
 cost: M
 ---
 
 `ci.yml`'s `slow` job runs, on a runner of its own, the slow-set tests a diff
 adds or edits. It is the largest single user of pull-request runner time.
+P2: the lever gains runner minutes alone, costs the median 0.2 minutes, and
+nothing is built on the job that would make it harder to change later.
 
 ## Measured
 
