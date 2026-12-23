@@ -1,0 +1,19 @@
+test	tree	switches	result
+moved revolved body (and seed 0x4c2da0ffa569f501)	1	EXP_AXIS EXP_HALF	passes, no finding
+support plates	1	EXP_AXIS EXP_HALF	passes, no finding
+contact9 x2	1	EXP_HALF	pass, no finding; refused without the switch
+notch (partner tipped off the face)	1	EXP_HALF	passes, no finding
+trimmed ball	1	EXP_AXIS EXP_HALF	passes, no finding
+ball across a lofted wall	1	EXP_AXIS EXP_HALF	passes, no finding
+donut rod	2	EXP_HALF	passes, no finding
+corpus document	1		refused
+corpus document	2		passes, no finding
+section ends reads the same	1	EXP_AXIS EXP_HALF	5 findings, test passes past them
+section ends x2	3	EXP_PIN EXP_HALF	pass, no finding
+steep ellipse	1	EXP_AXIS EXP_HALF	6 findings, test passes past them
+slab round the prism	1	EXP_AXIS EXP_HALF	6 findings (spline/spline), test passes past them
+boss traced on a hole	2	EXP_HALF	3 findings, test passes past them
+join2 unions through ring vertices	2	EXP_HALF	12 findings, test passes past them
+seams on the walls	1	EXP_AXIS EXP_HALF	16 findings, stopped at 1500 s
+inflection ruling	2	EXP_AXIS EXP_HALF	15 findings, stopped at 1500 s
+azimuth split	2	EXP_AXIS EXP_HALF	refused, 1v1/7v3 at 9v1

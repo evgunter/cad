@@ -15388,7 +15388,11 @@ fn one_vertex(gap: Interval, band: Band) -> bool {
 /// bounds it
 /// (`work/embed/a-corners-vertex-gap-past-its-rectangles-side-is-read-with-the-rectangles-partials.md`).
 fn on_vertex(a: [Interval; 2], b: [Interval; 2], (fu, fv, _): RectJet, band: Band) -> bool {
-    one_vertex((fu * (a[0] - b[0]) + fv * (a[1] - b[1])).norm(), band)
+    // MEASUREMENT ONLY (EXP_PIN): a gap a millionth past the band's zero read
+    // as in it, standing in for the two edges' recorded end pins.
+    let gap = (fu * (a[0] - b[0]) + fv * (a[1] - b[1])).norm();
+    let hair = std::env::var_os("EXP_PIN").is_some();
+    one_vertex(if hair { gap * at(1.0 - 1e-6) } else { gap }, band)
 }
 
 /// The funnel site of a corner's depth ([`bends_onto_face`],
