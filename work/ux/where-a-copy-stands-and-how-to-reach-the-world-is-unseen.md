@@ -2,13 +2,14 @@
 id: where-a-copy-stands-and-how-to-reach-the-world-is-unseen
 kind: issue
 title: nothing shows which space a body or copy stands in, that a graph selection does not place it, or the order of steps that brings two mated bodies into the world
-status: dispatched
+status: closed
 opened: 2026-12-18
 priority: P1
 cost: H
 branch: ux/ev-into-the-world-together
 refs: [a-copy-moved-into-a-bodys-space-lands-inside-it, the-into-the-world-recourse-leaves-its-mate-held]
 pr: 9783
+closed: 2026-12-23
 ---
 
 
@@ -93,3 +94,12 @@ than what Ev met.
 - `Cone::Space` marks a space's members in the graph only for a
   `new_space()`. It should mark a construction's own space too.
 - `a-copy-moved-into-a-bodys-space-lands-inside-it` is not fixed by this.
+
+## Closed
+
+By PRs 9818 and 9783. The Properties pane and the picture say which space a
+body stands in, a copy is named by what it copies, and one press on either
+body takes both into the world. Ev's session of 2026-12-18 is a test, driven
+through the app (`into_the_world_together`): from the tube and the elbow to
+both in the world with the mate landed. Not done, on purpose: what shares a
+space is not lit in the picture (`nothing-says-which-space-a-body-stands-in`).
