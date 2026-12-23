@@ -2,10 +2,11 @@
 id: the-re-pick-tool-does-not-show-what-is-picked
 kind: issue
 title: the re-pick tool for a fillet's edges starts empty, lights only the last edge it has taken, and has no Select all edges
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: M
+branch: ux/small-ends
 ---
 
 ## Finding

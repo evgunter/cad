@@ -18,10 +18,10 @@ use editor_core::AuthoredNode;
 
 use editor_core::NodeStanding;
 use editor_core::{
-    CancelToken, CapEnd, Diagnosis, DocEdit, EntityKind, Entry, EvalOptions, Evaluation, NameTable,
-    Node, ProfileDoc, Qualifier, RecipeEditRef, RecipeNodeId, Resolution, ResolveError,
-    ResolveIndeterminate, RoleSeg, RunCtx, SlotId, StableName, apply_with_names, evaluate,
-    rebind_suggestions,
+    CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc,
+    RecipeNodeId, Resolution, ResolveError, ResolveIndeterminate, RoleSeg, RunCtx, SlotId,
+    StableName, evaluate, names::Entry, names::Qualifier, resolve::Diagnosis,
+    resolve::RecipeEditRef, resolve::apply_with_names, resolve::rebind_suggestions,
 };
 use fixture::{insert, len, minted, on_frame, step};
 use geom_core::Tol;
@@ -1239,7 +1239,7 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
 /// and N keep their ids across the re-point.
 #[test]
 fn grandparent_repoint_rederives_the_grandchild_names() {
-    use editor_core::NodeResult;
+    use editor_core::Stand;
     let doc = ProfileDoc::empty_derived("m4_pr4_resolve", Tol::witness());
     let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, twin) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
@@ -1266,8 +1266,8 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
     let ev2 = run(&doc2, Some(&ev1));
     // The grandchild's table must speak C's names now (the family
     // wraps the union's rows, whose member edge is the twin).
-    let table = match ev2.nodes.get(&n) {
-        Some(NodeResult::Members(family)) => {
+    let table = match ev2.stand(n) {
+        Ok(Stand::Family(family)) => {
             assert!(family.of_bodies(), "grandchild is its members");
             ev2.table_at(n).expect("the grandchild's table")
         }
@@ -1276,7 +1276,7 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
     let mentions = |m: RecipeNodeId| {
         table
             .iter()
-            .any(|(name, _)| editor_core::derivation_nodes(name).contains(&m))
+            .any(|(name, _)| editor_core::resolve::derivation_nodes(name).contains(&m))
     };
     assert!(
         mentions(twin),
@@ -1371,19 +1371,19 @@ fn one_node_eval(
     let mut nodes = std::collections::BTreeMap::new();
     nodes.insert(
         node,
-        editor_core::NodeResult::Ok(editor_core::NodeValue::hand_built(
+        editor_core::NodeValue::hand_built(
             t,
-            editor_core::FragmentGroups::default(),
+            editor_core::names::FragmentGroups::default(),
             vec![],
-        )),
+        ),
     );
     Evaluation::<f64>::hand_built(document, vec![node], nodes, Tol::witness())
 }
 
-fn body_ent(i: u32) -> editor_core::EntityRef {
-    editor_core::EntityRef {
+fn body_ent(i: u32) -> editor_core::names::EntityRef {
+    editor_core::names::EntityRef {
         body: i,
-        key: editor_core::EntityKey::Body,
+        key: editor_core::names::EntityKey::Body,
     }
 }
 

@@ -82,8 +82,8 @@ fn cut(
     );
     let ev = fixture::run(&doc, &Default::default());
     let value = ev
-        .value(cut)
-        .unwrap_or_else(|| panic!("the subtract evaluates: {:?}", ev.result(cut)));
+        .usable(cut)
+        .unwrap_or_else(|e| panic!("the subtract evaluates: {e:?}"));
     let rows = value.coincidences.to_vec();
     let proofs = editor_core::coincide::prove(
         &doc,
