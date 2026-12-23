@@ -479,6 +479,8 @@ mod a_reflex_corner_pierced_through_a_plate;
 mod a_ring_crossed_along_its_line_places_its_germs_apart;
 #[path = "a_ring_crossed_at_its_vertices_is_divided_or_refused.rs"]
 mod a_ring_crossed_at_its_vertices_is_divided_or_refused;
+#[path = "a_scheduled_ray_set_aside_leaves_nothing_on_the_record.rs"]
+mod a_scheduled_ray_set_aside_leaves_nothing_on_the_record;
 #[path = "a_seamless_pipe_cut_by_an_oblique_plane_measures.rs"]
 mod a_seamless_pipe_cut_by_an_oblique_plane_measures;
 #[path = "a_seamless_spline_tube_reads_its_sense.rs"]

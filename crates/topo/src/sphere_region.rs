@@ -309,6 +309,7 @@ impl<T: Decide> SphereFaceRegion<T> {
             )
         });
         ray_walk::walk(
+            <Self as region::Legs<T>>::READ,
             rays.chain(paths),
             |probe| match probe {
                 Probe::Ray(toward) => {
@@ -552,6 +553,7 @@ impl<T: geom::StoresFoot> Legs<T> for SphereFaceRegion<T> {
 
     const COMPONENT: &'static str = "bool_sphere_region_component";
 
+    const READ: &'static str = "bool_sphere_region_read";
     const SIDE_ROWS: (&'static str, &'static str) =
         ("bool_sphere_region_order", "bool_sphere_region_cross");
 
