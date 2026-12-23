@@ -3257,3 +3257,94 @@ mod tests {
         assert!(matches!(class, Ok(Some(_))), "{class:?}");
     }
 }
+
+#[cfg(test)]
+mod review_parted {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use geom::Surface;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Interval, Point3, Tol, Vec3};
+
+    /// A rational wall creased 1 above the edge it stands on: the box whose
+    /// reach straddles the crease against the witness whose reach is past it.
+    /// Red at 9b4861140: the witness logs `contact_touch`, the box
+    /// `contact_crossing`, and neither escalates.
+    #[test]
+    fn a_crease_between_the_reachs_ends_is_logged_alike() {
+        fn over<T: Decide>(
+            reach: T,
+            lane: impl crate::NurbsLaneOf<T> + Copy,
+        ) -> (String, Vec<String>, usize) {
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+            let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let prof = [(0.0, 0.0), (0.0, 0.5), (0.0, 1.0), (0.5, 1.5), (1.0, 2.0)];
+            let w = [1.0, 0.8, 1.0, 0.8, 1.0];
+            let (mut c, mut ws) = (vec![], vec![]);
+            for x in [-1.0, 1.0] {
+                for (k, (y, z)) in prof.iter().enumerate() {
+                    c.push(Point3::new(x, *y, *z));
+                    ws.push(w[k]);
+                }
+            }
+            let t = T::from_f64;
+            let chart = geom::NurbsSurface::new(ku, kv, c, ws)
+                .unwrap()
+                .fixture_at(t);
+            let wall = Surface::Nurbs(std::sync::Arc::new(chart));
+            let floor = Surface::Plane {
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x())
+                    .fixture_at(t),
+            };
+            let edge = geom::Curve3::line(
+                Point3::new(-0.05, 0.0, 0.0),
+                geom::stated_direction(Vec3::unit_x()),
+            )
+            .fixture_at(geom_core::lift::Embed);
+            let image = SideImage::of_edge(crate::Pcurve::iso_row(
+                t(0.0),
+                (t(0.475), t(0.525)),
+                (t(0.0), t(0.1)),
+            ));
+            let sense = crate::FaceSense::ALONG;
+            let walk = WedgeWalk::along_edge(
+                crate::SideFace {
+                    surface: &wall,
+                    sense,
+                },
+                crate::SideFace {
+                    surface: &floor,
+                    sense,
+                },
+                &edge,
+                t(0.0),
+                t(0.1),
+            )
+            .on_charts(Some(image), None)
+            .bounded_by(Some(lane));
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = walk.contact_class(
+                false,
+                &[],
+                crate::ReachBounds::exact(geom_core::Lever::curvature_radius(reach)),
+                Band::linear(Tol::witness()).unwrap(),
+            );
+            let log = bracket.finish();
+            (
+                format!("{got:?}").chars().take(160).collect(),
+                log.verdicts
+                    .iter()
+                    .map(|v| format!("{} {:?}", v.predicate, v.sign))
+                    .collect(),
+                log.escalations.len(),
+            )
+        }
+        let witness = over::<f64>(1.2, crate::NurbsLane::certified());
+        let boxed = over::<Interval>(
+            Interval::from_bounds(0.5, 1.5),
+            crate::NurbsLane::certified(),
+        );
+        assert_eq!((witness.2, boxed.2), (0, 0), "neither lane escalates");
+        assert_eq!(witness.1, boxed.1, "one record in both lanes");
+    }
+}

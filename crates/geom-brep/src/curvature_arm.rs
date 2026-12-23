@@ -387,3 +387,77 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod review_bracket_rows {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+    use geom::Curve3;
+    use geom_core::{Interval, Lever, Point3, Vec3};
+
+    fn dented() -> geom::NurbsSurface<f64> {
+        let kv = || {
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap()
+        };
+        let control = (0..3)
+            .flat_map(|i| {
+                (0..3).map(move |j| {
+                    let (u, v) = (f64::from(i) - 1.0, f64::from(j) - 1.0);
+                    let z = if i == 1 && j == 1 { -0.2 } else { 0.0 };
+                    Point3::new(10.0 + 0.1 * u, 0.1 * v, z)
+                })
+            })
+            .collect();
+        geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 9]).unwrap()
+    }
+
+    /// Red where a wide box drops the slack it was handed, and where its
+    /// half-diagonal is read as its longest half-side.
+    #[test]
+    fn a_wide_box_keeps_its_slack_and_its_diagonal() {
+        let cells = crate::ChartArmCells::spans(&dented()).unwrap();
+        let point = (0.0, 0.0);
+        for (what, p, slack) in [
+            ("the slack handed in", [(8.0, 9.6), point, point], 0.2),
+            ("the diagonal", [(8.0, 9.6), (0.0, 1.6), point], 0.0),
+        ] {
+            let arm = cells.arm_outward(p, slack, (3.0, 3.0)).expect("an arm");
+            let near = cells
+                .arm_within(Point3::new(9.6, 0.0, 0.0), slack, 3.0)
+                .expect("a member's arm");
+            assert!(arm <= near, "{what}: {arm} is longer than {near}");
+        }
+    }
+
+    /// Red where the carrier's length to its farther end is read at its
+    /// bracket's lower end.
+    #[test]
+    fn an_edges_wide_end_is_read_at_its_farthest() {
+        let edge = Curve3::line(
+            Point3::new(9.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        );
+        let i = |x: f64| Interval::from_bounds(x, x);
+        let boxed = super::chart_arm_over(
+            crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Interval>::certified()),
+            &dented().fixture_at(i),
+            &edge.fixture_at(geom_core::lift::Embed),
+            (i(0.0), Interval::from_bounds(0.1, 0.7)),
+            Lever::curvature_radius(i(3.0)),
+        )
+        .expect("an arm")
+        .length();
+        let member = super::chart_arm_over(
+            crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<f64>::certified()),
+            &dented(),
+            &edge,
+            (0.0, 0.7),
+            Lever::curvature_radius(3.0),
+        )
+        .expect("a member's arm")
+        .length();
+        assert!(
+            geom_core::Bounds::hi(boxed) <= member,
+            "{boxed:?} is longer than the member's {member}"
+        );
+    }
+}
