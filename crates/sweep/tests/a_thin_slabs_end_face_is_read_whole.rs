@@ -553,9 +553,10 @@ type SlantReading = (f64, Pose, [FaceKey; 2], Embedding);
 /// **The slant pairs of each slab at the band's edge, moved in a generic
 /// pose ([`Pose::Turned`], [`Pose::Mirrored`]) and asked alone, are
 /// embedded where no rest is asked, and refuse at an edge with no rest where
-/// one is** ([`slant_holds`]). Red at `Interval` where a straight edge is
+/// one is** ([`slant_holds`]). Red at both scalars where a straight edge is
 /// read as its box: the pair then stalls with its low end at the edge's
-/// height, or spends its cuts.
+/// height, or spends its cuts, and its refusal is of the bracket and not of
+/// an edge with no rest.
 fn the_slant_pairs(got: &[SlantReading], row: &Row) {
     let at_the_band = row.slabs.iter().filter(|s| s.1 == Height::AtTheBand);
     assert_eq!(
