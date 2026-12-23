@@ -80,13 +80,6 @@ fn pierces(errors: &[ValidationError]) -> usize {
         .count()
 }
 
-fn escalations(errors: &[ValidationError]) -> usize {
-    errors
-        .iter()
-        .filter(|e| matches!(e, ValidationError::CensusEscalated { .. }))
-        .count()
-}
-
 /// Every placement refusal's `what`, cut to its reason: the text before
 /// the recourse. A decided overlap is no refusal of this kind, and a row
 /// that meets one reads it on its own.

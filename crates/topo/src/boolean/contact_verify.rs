@@ -164,7 +164,7 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
 
 /// What the `Rest` door says of a pair the face-pair door left unread
 /// ([`geom_brep::CoincidenceMeasure::Unread`]).
-pub(crate) const PAIR_INSIDE_UNREAD: &str = "no point is known inside either face of the pair: \
+pub const PAIR_INSIDE_UNREAD: &str = "no point is known inside either face of the pair: \
      their boundaries read in band against each other's carriers, and the placement door placed \
      no point inside either face (a face too thin or degenerate for one is a common reason)";
 

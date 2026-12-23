@@ -56,6 +56,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("EXTERNAL"),
     NameCarrier::Const("INTERNAL"),
     NameCarrier::Const("TANGENCY"),
+    // A point decided inside a face against its cover (`extent.rs`).
+    NameCarrier::Const("INSIDE_ON_COVER"),
     // A section node's ray sense (`pair_section.rs`) and the crossing
     // reader's two partner decisions (`ssi/crossing.rs`), each a `const`
     // its `decide` call names.

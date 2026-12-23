@@ -18,7 +18,7 @@ use crate::face_normal::{face_plane, seated_carrier_desc};
 mod verdict;
 use verdict::Over;
 pub(in crate::boolean) use verdict::{CarrierUse, OneCarrierGlue};
-pub(crate) use verdict::{FaceReading, FacesParted};
+pub use verdict::{FacesParted, UnpartedReading};
 pub use verdict::{PairVerdict, SameCarrier};
 
 /// **The one flush-pair door**: the carrier ladder for a single
@@ -104,12 +104,22 @@ pub enum InsideGap {
 
 impl InsideGap {
     /// The gap's reading, from the refusal [`geom_brep::Reach::with_inside`] gave.
-    pub(crate) fn of<T: geom_core::Real>(refused: &geom_brep::InsideRefused<T>) -> Self {
+    fn of<T: geom_core::Real>(refused: &geom_brep::InsideRefused<T>) -> Self {
         match refused {
             geom_brep::InsideRefused::NotAPoint(_) => Self::NotAPoint,
             geom_brep::InsideRefused::OffCover { gap: Ok(_), .. } => Self::Past,
             geom_brep::InsideRefused::OffCover { gap: Err(_), .. } => Self::GapNotANumber,
         }
+    }
+}
+
+impl std::fmt::Display for InsideGap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Past => "the gap is decided past the band",
+            Self::GapNotANumber => "the gap is not a number",
+            Self::NotAPoint => "the point is not a number",
+        })
     }
 }
 
@@ -291,7 +301,7 @@ pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
 /// # Panics
 ///
 /// As [`carrier_pair_relation`].
-pub(crate) fn carrier_pair_faces_parted<T: geom_brep::ScalarLanes>(
+pub fn carrier_pair_faces_parted<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,

@@ -531,6 +531,7 @@ pub enum MergeCoplanarError {
         /// The face.
         face: FaceKey,
         /// How the two readings disagree.
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
         gap: crate::boolean::InsideGap,
     },
     /// After absorbing a group, the survivor's loops admit no unique
@@ -996,6 +997,7 @@ pub(crate) enum ContinuationUnread {
     Extent(FaceKey),
     /// The face a point placed inside of stands past the band off its own
     /// cover ([`crate::boolean::PairUnread::InsideDisagrees`]).
+    // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
     Disagrees(FaceKey, crate::boolean::InsideGap),
 }
 
@@ -1428,7 +1430,7 @@ impl MergeCoplanarError {
             Self::PairInsideDisagrees { face, gap } => write!(
                 f,
                 "merge_coplanar_faces: a point the placement door decided inside face {face} \
-                 stands past the band off the face's own cover ({gap:?}), so two readings of the \
+                 stands past the band off the face's own cover ({gap}), so two readings of the \
                  face disagree and its carrier is not compared with its neighbour's. A face \
                  whose sense and loops disagree (its material on the side its sense does not \
                  say) is one such body, which the at-rest gate refuses"
@@ -2990,6 +2992,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             Err(crate::boolean::PairUnread::Extent(side)) => {
                 Err(ContinuationUnread::Extent(side.of(faces)))
             }
+            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
             Err(crate::boolean::PairUnread::InsideDisagrees { face, gap, .. }) => {
                 Err(ContinuationUnread::Disagrees(face, gap))
             }

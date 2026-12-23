@@ -1166,7 +1166,7 @@ pub fn displacement_over<T: Decide>(
     }
 }
 
-/// **The displacement's upper bound over `reach`, as read** under its
+/// **The displacement's upper bound over `reach`, as read** by its
 /// kind's row ([`reading`]): the bound a verdict that the carriers differ
 /// holds beside the datum that decided it. Read, not decided: past the
 /// band, in it or Zero, its margin is what it read.
@@ -1176,10 +1176,12 @@ pub(crate) fn upper_read<T: Decide>(
     reach: crate::ExtentBall<T>,
     band: Band,
 ) -> MarginDiag {
-    let Some(((row, _), upper)) = reading(c1, c2, reach) else {
+    let Some((_, upper)) = reading(c1, c2, reach) else {
         unreachable!("a pair of one kind the data rungs read has a displacement bound")
     };
-    match decide_reported(row, Margin::of(upper), band) {
+    // NO-DECISION: the bound's margin as read, held beside the datum that decided; no sign of it is taken.
+    let read = upper.sign_within(band);
+    match read {
         Ok(read) => read.margin,
         Err(read) => read.margin,
     }

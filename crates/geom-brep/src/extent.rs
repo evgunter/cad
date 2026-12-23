@@ -2352,6 +2352,16 @@ impl<T: geom_core::Decide> Reach<T> {
     /// [`InsideRefused`], at the first point that is not a number, or
     /// whose gap to the cover is decided past the band or is not a
     /// number.
+    ///
+    /// The gap is read off the log (ledger row F58,
+    /// `docs/predicate-dimension-audit.md`): decided past the band it
+    /// refuses, and otherwise the region hulls, so nothing the pair door
+    /// then answers rests on it, and a logged reading in the band would
+    /// leave an escalation where the claims over the hull answered.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F58): a face's inside point is read against its cover only for evidence that two readings disagree; otherwise the region hulls, and the claims over it decide under their own names"
+    )]
     pub fn with_inside(
         &self,
         inside: &[InsidePoint<T>],
@@ -2367,22 +2377,18 @@ impl<T: geom_core::Decide> Reach<T> {
             }
             let (gap, _) = region.cover.distance_range(&Site::Point(at));
             // NO-DECISION: an exact test that the cover already holds the point (its distance bound is nothing), read at no tolerance: no hull is needed and no question asked; any other gap is asked below.
-            if gap
-                .sign_within(Band::least())
-                .is_ok_and(|d| d.sign != geom_core::Sign::Positive)
-            {
+            let held = gap.sign_within(Band::least());
+            if held.is_ok_and(|d| d.sign != geom_core::Sign::Positive) {
                 continue;
             }
             // One test: decided past the band refuses, else hull.
-            match geom_core::k_stats::decide_reported(
-                INSIDE_ON_COVER,
-                geom_core::Margin::of(gap),
-                band,
-            ) {
-                Ok(d) if d.sign == geom_core::Sign::Positive => {
+            match geom_core::k_stats::check_unlogged(INSIDE_ON_COVER, gap, band, "F58") {
+                Ok(geom_core::Sign::Positive) => {
+                    // NO-DECISION: the decided gap's margin, quoted by the refusal; the decision is the check's above.
+                    let read = gap.sign_within(band);
                     return Err(InsideRefused::OffCover {
                         point: *point,
-                        gap: Ok(d.margin),
+                        gap: read.map(|d| d.margin),
                     });
                 }
                 Err(diag) if diag.margin.is_invalid() => {
@@ -2391,6 +2397,7 @@ impl<T: geom_core::Decide> Reach<T> {
                         gap: Err(diag),
                     });
                 }
+                // discard: not-a-search — the gap is asked only for evidence that two readings of one face disagree; any other reading hulls, and the hull holds the cover and the point both.
                 Ok(_) | Err(_) => {}
             }
         }
@@ -3082,6 +3089,17 @@ mod tests {
         let in_band = reach.with_inside(&[point(1.0 + edge)], band).unwrap();
         let aabb = in_band.region().unwrap().held().aabb(0.0);
         assert!(aabb.max_x >= 1.0 + edge, "hulled with the point: {aabb:?}");
+        // The gap is read off the log (ledger row F58), in band and past it.
+        for x in [1.0 + 0.3 * eps, 1.0 + edge, 5.0] {
+            let (_, log) = geom_core::k_stats::detached(|| reach.with_inside(&[point(x)], band));
+            let log = log.recorded();
+            assert!(
+                log.verdicts.is_empty() && log.escalations.is_empty(),
+                "{x:e}: the gap leaves {:?} and {:?} on the log",
+                log.verdicts,
+                log.escalations
+            );
+        }
         assert!(matches!(
             Reach::fixture(at(0.0), 1.0).with_inside(&[point(5.0)], band),
             Ok(Reach::Measured { .. })

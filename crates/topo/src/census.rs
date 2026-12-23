@@ -8054,14 +8054,19 @@ fn door_one<T: geom_brep::ScalarLanes>(
     fb: FaceKey,
     band: Band,
 ) -> DoorOne {
+    // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
     use crate::boolean::PairVerdict;
+    // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
     match crate::boolean::carrier_pair_decided(body, fa, body, fb, band) {
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
         Ok(Ok(PairVerdict::One(one))) => DoorOne::One {
             aligned: one.aligned(),
             margin: one.margin(),
         },
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
         Ok(Ok(PairVerdict::Two(_))) => DoorOne::Two,
         Ok(Err(err)) => DoorOne::Undecided(err),
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
         Ok(Ok(PairVerdict::TwoKinds)) | Err(_) => DoorOne::Neither,
     }
 }
@@ -8171,19 +8176,25 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                     // one holds none, its own reading is the pair's.
                     let reading = match door {
                         DoorOne::Undecided(err) => UndecidedReading::Refused(err),
+                        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
                         _ => match crate::boolean::carrier_pair_faces_parted(
                             body, fa.key, body, fb.key, band,
                         ) {
+                            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
                             Ok(crate::boolean::FacesParted::Unparted {
                                 relation: Ok(relation),
                                 reading,
                             }) => UndecidedReading::Unparted { relation, reading },
+                            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
                             Ok(crate::boolean::FacesParted::Unparted {
                                 relation: Err(refusal),
                                 ..
                             }) => UndecidedReading::Refused(refusal),
+                            // discard: not-a-search — the door already read this pair to its `Two`, and this re-reads the same faces; a pair it cannot re-read stays the sweeps', as `door_one`'s own refusal does.
                             Ok(
+                                // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
                                 crate::boolean::FacesParted::Each
+                                // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
                                 | crate::boolean::FacesParted::TwoKinds,
                             )
                             | Err(_) => continue,
@@ -8458,11 +8469,13 @@ fn undecided_carriers<T: geom_brep::ScalarLanes>(
         })
         | UndecidedReading::Unparted {
             relation,
-            reading: crate::boolean::FaceReading::InBand(diag),
+            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+            reading: crate::boolean::UnpartedReading::InBand(diag),
         } => (relation, diag.margin, of(&diag), diag.edge_reach().inside()),
         UndecidedReading::Unparted {
             relation,
-            reading: crate::boolean::FaceReading::Zero(margin),
+            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+            reading: crate::boolean::UnpartedReading::Zero(margin),
         } => (relation, margin, UnreadOf::Carrier, true),
         UndecidedReading::Refused(other) => {
             return unread(Undecidable::MayOverlap, of(&other.reported()));
@@ -8494,11 +8507,13 @@ enum UndecidedReading {
     Refused(geom_brep::CarrierEqError),
     /// A face with no point past the band: its reading, and the two
     /// carriers' decided orientation.
+    // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
     Unparted {
         /// The two carriers' orientation.
         relation: geom_brep::CarrierRelation,
         /// The face's own reading over its region.
-        reading: crate::boolean::FaceReading,
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
+        reading: crate::boolean::UnpartedReading,
     },
 }
 
@@ -13354,6 +13369,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             });
             return;
         }
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
         Err(crate::boolean::PairUnread::InsideDisagrees { .. }) => {
             errors.push(ValidationError::CensusUnsupported {
                 subject: CensusSubject::FacePair(a, b),
@@ -27010,7 +27026,9 @@ mod in_band_readers {
 
     /// The census of `body` with one face–face record on `(a, b)`.
     fn census_with_record(body: &Body<f64>, a: FaceKey, b: FaceKey) -> Vec<ValidationError> {
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
         let records: ContactRecords = [crate::Cited::new(
+            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
             crate::Contact::of(crate::Cell::Face(a), crate::Cell::Face(b)).unwrap(),
             crate::Cites::decided(0),
         )]
@@ -27051,6 +27069,7 @@ mod in_band_readers {
         let (body, a, b) = walls(30.0);
         assert_eq!(word(one_carrier(&body, a, b, band())), "Distinct");
         let (body, a, b) = pillow();
+        // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
         let read = crate::boolean::carrier_pair_relation(&body, a, &body, b, band());
         assert!(
             matches!(
@@ -27119,6 +27138,7 @@ mod in_band_readers {
                     subject: CensusSubject::FacePair(..),
                     cause: CensusUnsupportedCause::ContactLane(
                         crate::contact::ContactRefusal::NotCertifiable {
+                            // engine-leaves: row work/onecopy/the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
                             what: crate::boolean::contact_verify::PAIR_INSIDE_UNREAD,
                             reach: crate::contact::ContactReach::Unread,
                         }

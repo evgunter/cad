@@ -698,7 +698,7 @@ fn held<T: ScalarLanes>(
 /// region** ([`FacesParted::Unparted`]): the All door's claim of every
 /// point Zero, or the in-band reading it refused on.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum FaceReading {
+pub enum UnpartedReading {
     /// Every point of the face decided Zero from the other's carrier: the
     /// claim's margin.
     Zero(MarginDiag),
@@ -713,7 +713,7 @@ pub(crate) enum FaceReading {
 /// face, so where one face is not parted, nothing shows two carriers
 /// over it, whatever the other face does elsewhere.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum FacesParted {
+pub enum FacesParted {
     /// Each face holds a known point decided past the band from the
     /// other's carrier.
     Each,
@@ -723,7 +723,7 @@ pub(crate) enum FacesParted {
     /// orientation (its refusal where it is undecided).
     Unparted {
         /// Its own reading over its region.
-        reading: FaceReading,
+        reading: UnpartedReading,
         /// The two descriptions' orientation.
         relation: Result<CarrierRelation, CarrierEqError>,
     },
@@ -791,8 +791,8 @@ pub(super) fn faces_parted<T: ScalarLanes>(
             PAIR_EVERY_POINT,
             band,
         ) {
-            Ok(All::Zero(claim)) => FaceReading::Zero(claim.margin()),
-            Err(AllRefused::InBand(diag)) => FaceReading::InBand(diag),
+            Ok(All::Zero(claim)) => UnpartedReading::Zero(claim.margin()),
+            Err(AllRefused::InBand(diag)) => UnpartedReading::InBand(diag),
             Ok(All::Nonzero(_)) => inside
                 .region
                 .known()
@@ -805,7 +805,7 @@ pub(super) fn faces_parted<T: ScalarLanes>(
                         PAIR_SOME_POINT,
                         band,
                     ) {
-                        Err(SomeRefused::InBand(diag)) => Some(FaceReading::InBand(diag)),
+                        Err(SomeRefused::InBand(diag)) => Some(UnpartedReading::InBand(diag)),
                         _ => None,
                     }
                 })
