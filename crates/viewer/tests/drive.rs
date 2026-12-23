@@ -1684,7 +1684,12 @@ mod pattern_member_pick {
         click(&mut driver, "subtract");
         vclick(&mut driver, plate_at.0, plate_at.1);
         vclick(&mut driver, pin_at.0, pin_at.1);
-        click(&mut driver, "Commit boolean");
+        // The pin was drawn on a free profile, so the pattern stands in a
+        // space of its own, and the commit names where it goes.
+        click(
+            &mut driver,
+            "Place Union 1 into the space of Extrude 1 and subtract",
+        );
         assert!(
             driver
                 .session()
