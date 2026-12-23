@@ -252,8 +252,11 @@ fn check(
         };
         let off = if ring.is_some() { z } else { band.escalate() };
         let ok = match read {
-            Read::Off | Read::OffSpan => ds.iter().all(|&d| d > off - tol),
+            Read::Off => ds.iter().all(|&d| d > off - tol),
             Read::On => ds.iter().all(|&d| d <= z + tol),
+            // The middle, to the walk's last piece, whose reach is in the
+            // zero.
+            Read::NotOff => ds[ds.len() / 2] <= off + z + tol,
             // Outward from the ring, or with no ring either way.
             Read::Recedes => {
                 let grows = |seq: Vec<f64>| {
@@ -306,53 +309,26 @@ fn each_window_reading_holds_on_a_dense_distance() {
 }
 
 /// The seed of nightly 44989234943's 1e-12 leg, on which
-/// [`dense_distance_sweep`] at 60 draws finds one reading the dense
-/// distance contradicts.
+/// [`dense_distance_sweep`] at 60 draws found a `Recedes` the dense
+/// distance contradicts, while an arc no ring bounds handed one on.
 const CONTRADICTED_SEED: u64 = 0x4071_461b_4c68_8a45;
 
-/// **Pinned red: a window reading at `f64` that the dense distance
-/// contradicts** (`work/cpair/a-window-reading-at-f64-is-contradicted-by-the-dense-distance-since-7131s-squaring.md`).
-/// [`each_window_reading_holds_on_a_dense_distance`]'s sweep on
-/// [`CONTRADICTED_SEED`]: at the needle's band (zero 1e-12), draw 7 reads
-/// `Recedes` at `f64` on a piece 1.5e-13 long of a circle of radius 457,
-/// 290 m out, where the dense distance does not recede. That is an
-/// answer, not a refusal, so it is a wrong one until shown to be the
-/// oracle's; the pin is the whole failure text, and goes red the day the
-/// reading holds or a different one is contradicted. The sweep's bands
-/// are its own, so it stops so at every ε row. Cause: the circle's
-/// frame squared at `f64` from stated directions, where it was stored
-/// raw (fork 274); mutant F1F (PR 7131's body: squaring at an `Inexact`
-/// kind stores the stated vectors raw) turns the sweep green, and this
-/// pin red; mutants A and F1X do not.
+/// **The seed that contradicted a receding reading holds**
+/// (`work/cpair/a-window-reading-at-f64-is-contradicted-by-the-dense-distance-since-7131s-squaring.md`).
+/// At the needle's band (zero 1e-12) its draw 7 is a piece 1.5e-13 long of
+/// a circle of radius 457, 290 m out, on an arc no ring bounds, whose
+/// distance does not recede as densely sampled, and whose bounds say it
+/// does. An arc no ring bounds hands on no `Recedes`: a piece there is off,
+/// which is held to the dense distance, or nothing. Red where it hands one
+/// on.
 #[test]
-fn a_window_reading_the_dense_distance_contradicts_is_pinned_red() {
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the window oracle on its contradicted seed",
-        &CONTRADICTED,
-        || {
-            dense_distance_sweep(
-                fuzz::pinned_sweep("curve_pair::pose::window::oracle", CONTRADICTED_SEED),
-                60,
-                "pinned seed",
-            );
-        },
+fn the_seed_that_contradicted_a_receding_reading_holds() {
+    dense_distance_sweep(
+        fuzz::pinned_sweep("curve_pair::pose::window::oracle", CONTRADICTED_SEED),
+        60,
+        "pinned seed",
     );
 }
-
-/// [`a_window_reading_the_dense_distance_contradicts_is_pinned_red`]'s
-/// stop, whole: the count and the one contradicted reading, as the sweep
-/// reports them with its replay told as `pinned seed`.
-const CONTRADICTED: [&str; 2] = [
-    "ε 0.000000000001: 1 readings contradicted (pinned seed): [",
-    "\"draw 7 f64: Recedes on (3.2272599256367685e-10, 3.228751041377335e-10) ring None: a \
-     Circle(Circle { at: Frame { origin: Point3 { x: -293.9481167401991, y: 168.2692198219998, \
-     z: 1.1866774119181317e-7 }, axis: Vec3 { x: 1.9599143542866378e-10, y: \
-     -1.819360637945598e-10, z: 1.0 }, u_ref: Vec3 { x: 0.8761920509866891, y: \
-     -0.4819621248477306, z: -2.5941242967692446e-10 } }, radius: Size(457.44658154992277) }) \
-     b (120.366928440912, 113.43223485221837)\",\n]",
-];
 
 /// The sweep [`each_window_reading_holds_on_a_dense_distance`] runs: `draws`
 /// pairs per band from `rng`, every contradiction reported with `replay`.

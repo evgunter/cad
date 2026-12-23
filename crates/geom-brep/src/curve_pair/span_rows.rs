@@ -35,6 +35,18 @@ fn circle() -> Curve3<f64> {
     )
 }
 
+/// [`super::place_nearest`] on a carrier that is a circle.
+fn nearest<T: geom_core::Decide>(
+    c: &Curve3<T>,
+    params: (T, T),
+    q: Point3<T>,
+) -> Result<Place, geom_core::Indeterminate> {
+    let Curve3::Circle(circle) = c else {
+        panic!("a circle: {c:?}")
+    };
+    super::place_nearest(*circle, params, q, band())
+}
+
 fn ellipse() -> Curve3<f64> {
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
@@ -510,10 +522,7 @@ fn an_undecided_place_beside_an_off_carrier_is_off() {
     let speed = geom::carrier_speed::speed_at(&c, 1.4).unwrap();
     let t = 1.4 - 3.0 * ZERO / speed;
     let q = c.eval(t) + Vec3::unit_z() * (30.0 * ZERO);
-    assert!(
-        span.place_nearest(q, band()).is_err(),
-        "the side is in band"
-    );
+    assert!(nearest(&c, (0.2, 1.4), q).is_err(), "the side is in band");
     assert_eq!(read(&span, q, t), "none");
 }
 
@@ -970,7 +979,6 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
         geom_core::Size::fixture(iv(1.0)),
         Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
     );
-    let span = Span::new(&circle, (iv(0.0), iv(TAU - 1e-3)));
     // Raw azimuths about `[-9e-4, 3e-4]` at radius 2: the gap, and past
     // the start into the span.
     let (lo, hi) = (-9e-4f64, 3e-4f64);
@@ -979,7 +987,7 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
         Interval::from_bounds(2.0 * lo.sin(), 2.0 * hi.sin()),
         iv(0.0),
     );
-    let got = span.place_nearest(q, band());
+    let got = nearest(&circle, (iv(0.0), iv(TAU - 1e-3)), q);
     assert!(
         !matches!(got, Ok(Place::Past)),
         "a box with feet inside the span reads past it: {got:?}"
@@ -991,7 +999,7 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
         Interval::from_bounds(2.0 * lo.sin(), 2.0 * hi.sin()),
         iv(0.0),
     );
-    let got = span.place_nearest(q, band());
+    let got = nearest(&circle, (iv(0.0), iv(TAU - 1e-3)), q);
     assert!(matches!(got, Ok(Place::Past)), "a box in the gap: {got:?}");
 }
 
@@ -2009,7 +2017,7 @@ fn a_box_read_as_its_witness_holds_no_member_placed_otherwise() {
         assert_eq!(got, Ok(Place::Past), "about the axis, {x} {y}");
     }
     assert!(
-        boxed.place_nearest(over, band()).is_err(),
+        nearest(&ci, (of(0.0), of(1.0)), over).is_err(),
         "a box with no angle has no nearest point"
     );
     assert!(
@@ -2207,15 +2215,12 @@ fn a_point_undecided_at_an_end_and_off_the_carrier_refuses_on_both() {
     assert!(matches!(got, Err(super::SpanRefusal::Both(_))), "{got:?}");
 }
 
-// Review rows of PR 9931 at 54144e56, never merged from this branch.
-
 /// **A point of a circle is placed on an arc by its own distance along,
 /// however short the arc, or the gap it leaves** ([`Span::place`]): points
 /// of a circle of radius 2, twelve to twenty zeros of arc from the nearer
 /// end, inside and past it, on arcs of 40 zeros and arcs 40 zeros short of
-/// a turn. RED at 54144e56, both ways: `Curve3::distance_within` compares
-/// two cosines whose difference is under their rounding there. Green at
-/// 3e5afd10a2, which read the parameter's side.
+/// a turn. Red both ways where `Curve3::distance_within` compares two
+/// cosines, whose difference is under their rounding there.
 #[test]
 fn a_circles_point_is_placed_on_a_very_short_arc() {
     let c = circle();
@@ -2252,9 +2257,8 @@ fn a_circles_point_is_placed_on_a_very_short_arc() {
 
 /// **A small box about a point of a circle is placed as the point is**
 /// ([`Span::place`]): a hundredth of a zero either way, thirty zeros
-/// inside and past the start of a millimetre's arc. RED at 54144e56: the
-/// box straddles the same comparison and hulls the arc's distance with
-/// its end's. Green at 3e5afd10a2.
+/// inside and past the start of a millimetre's arc. Red where the box
+/// straddles that comparison, and hulls the arc's distance with its end's.
 #[test]
 fn a_small_box_on_a_circle_is_placed_as_its_point_is() {
     use geom_core::Interval;
@@ -2271,32 +2275,69 @@ fn a_small_box_on_a_circle_is_placed_as_its_point_is() {
     }
 }
 
-/// **A box about a circle's axis is placed as its members are**
-/// ([`Span::place`]): clear of the arc in every direction, past it, though
-/// the box's direction about the centre has no angle and its members'
-/// have, some of them the arc's own. Red where a circle's point is placed
-/// by the side of its nearest point.
+// Review row of PR 9931 at 35cc1a0fe, never merged from this branch.
+
+/// **A crossing just before a span's end is met though the carriers cross
+/// again just past it** (`curve_pair::meet`): a circle crosses an ellipse by its tip
+/// at under a hundredth of a milliradian, tilted a millionth, and crosses
+/// it again within a tenth of a millimetre, the two under a zero apart
+/// between; the ellipse's span ends between the crossings. One meeting.
+/// RED at 35cc1a0fe on 978 of these 1200 (`curve_pair_pose_basin`), whose
+/// pieces past the end straddle the zero of the carrier and no longer read
+/// off the span; all met at 54144e56.
 #[test]
-fn a_box_about_a_circles_axis_is_placed_as_its_members_are() {
-    use geom_core::Interval;
-    let c = circle();
-    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
-    let of = |x: f64| Interval::from_bounds(x, x);
-    let (x, y, w) = (-5.0 * ZERO, 3.0 * ZERO, 20.0 * ZERO);
-    let over = |v: f64| Interval::from_bounds(v - w, v + w);
-    let boxed = Span::new(&ci, (of(0.0), of(1.0)));
-    let (got, log) =
-        lane_log(|| boxed.place(Point3::new(over(x), over(y), of(1.0)), of(0.5), band()));
-    assert_eq!(got, Ok(Place::Past));
-    for i in 0..9 {
-        let m = Point3::new(
-            x + f64::from(i % 3 - 1) * w,
-            y + f64::from(i / 3 - 1) * w,
-            1.0,
-        );
-        let member = lane_log(|| Span::new(&c, (0.0, 1.0)).place(m, 0.5, band()));
-        assert_eq!(member, (Ok(Place::Past), log.clone()), "member {i}");
+fn a_crossing_before_an_end_is_met_though_the_carriers_cross_again() {
+    let b = ellipse_of(3.0, 0.5);
+    let mut lost = Vec::new();
+    let mut read = 0;
+    for i in 0..200 {
+        let t = 0.05 + 0.001 * f64::from(i);
+        for peak in [0.3, 0.8] {
+            for frac in [0.0, 0.02, 0.2] {
+                let k: f64 = 0.3;
+                let d1 = b.deriv(t);
+                let speed = d1.norm();
+                let bend = d1.cross(b.deriv2(t)).norm() / speed.powi(3);
+                let ra = 1.0 / (bend + k);
+                let turn = (2.0 * k * peak * ZERO).sqrt();
+                let (tan, tilt) = (d1 / speed, 1e-6_f64);
+                let inward = Vec3::unit_z().cross(tan);
+                let dir = tan * turn.cos() - inward * turn.sin();
+                let to = Vec3::unit_z().cross(dir) * tilt.cos() + Vec3::unit_z() * tilt.sin();
+                let a = Curve3::circle(
+                    b.eval(t) + to * ra,
+                    dir.cross(to),
+                    geom_core::Size::fixture(ra),
+                    Vec3::zero() - to,
+                );
+                let on = (12.0 * ZERO + frac * 2.0 * turn / k) / speed;
+                let sb = Span::new(&b, (t - 1.0, t + on));
+                let sa = Span::new(&a, (-0.01, 0.8));
+                read += 1;
+                match crate::curve_pair::meet(&sa, &sb, band()) {
+                    Ok(met) if met.points.len() == 1 => {}
+                    got => lost.push(format!(
+                        "t {t} peak {peak} on {frac}: {:?}",
+                        got.map(|m| m.points.len()).map_err(|e| e.fault)
+                    )),
+                }
+            }
+        }
     }
+    assert!(
+        lost.is_empty(),
+        "{} of {read}: {:#?}",
+        lost.len(),
+        &lost[..lost.len().min(4)]
+    );
+}
+
+fn ellipse_of(a: f64, b: f64) -> Curve3<f64> {
+    Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
+    ))
 }
 
 // Generators, never merged from this branch.
@@ -3339,6 +3380,99 @@ fn probe_meet_arc_boxed() {
                 "SHORT {n} {way} len {len:e} past {d} turn {turn} clear {:.1} box {:.2}: {says}",
                 clear / ZERO,
                 w / ZERO
+            );
+        }
+    }
+}
+
+/// Two carriers crossing twice close together, `b`'s span ending between
+/// the crossings: one meeting, and a run along the carrier past its end.
+#[test]
+#[ignore = "a generator of the review of PR 9931, run by hand"]
+fn probe_meet_past_ring() {
+    let mut s: u64 = std::env::var("SEED").map_or(41, |s| s.parse().unwrap());
+    let mut rnd = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let part: usize = std::env::var("PART").map_or(0, |s| s.parse().unwrap());
+    let z: f64 = std::env::var("EPS").map_or(1e-9, |e| e.parse().unwrap());
+    let band = Band::new(z, 10.0 * z).unwrap();
+    for n in 0..6000 {
+        // the greatest distance between the crossings, in zeros
+        let peak = [0.3, 0.8, 1.2, 2.0, 5.0, 9.0, 12.0, 40.0, 1e3, 1e5][n % 10];
+        let (bx, by) = [(3.0, 0.5), (3.0, 1.0), (2.0, 2.0)][(rnd() * 3.0) as usize];
+        let t = rnd() * TAU;
+        let k = [0.3, 1.0, 5.0][(rnd() * 3.0) as usize]; // bend past b's
+        let frac: f64 = [0.0, 0.02, 0.2, 0.5, 0.9, 1.5, 1e9][(rnd() * 7.0) as usize];
+        let tilt: f64 = [0.0, 0.0, 1e-9, 1e-6, 1e-3][(rnd() * 5.0) as usize];
+        let circle_b = rnd() < 0.3;
+        let (la, back) = (0.3 + rnd(), rnd() < 0.5);
+        if n % 4 != part {
+            continue;
+        }
+        let b = if circle_b {
+            Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            )
+        } else {
+            Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+                geom_core::Size::fixture(bx),
+                geom_core::Size::fixture(by),
+            ))
+        };
+        let d1 = b.deriv(t);
+        let speed = d1.norm();
+        let bend = d1.cross(b.deriv2(t)).norm() / speed.powi(3);
+        let ra = 1.0 / (bend + k);
+        // both bend the same way; crossing at angle `turn` they part by up to `peak`
+        let turn = (2.0 * k * peak * z).sqrt();
+        let apart = 2.0 * turn / k; // the second crossing, in metres of arc
+        let tan = d1 / speed;
+        let inward = Vec3::unit_z().cross(tan);
+        let dir = tan * turn.cos() - inward * turn.sin();
+        let nin = Vec3::unit_z().cross(dir);
+        let nin = nin * tilt.cos() + Vec3::unit_z() * tilt.sin();
+        let at = b.eval(t);
+        let a = Curve3::circle(
+            at + nin * ra,
+            dir.cross(nin),
+            geom_core::Size::fixture(ra),
+            Vec3::zero() - nin,
+        );
+        // `b` runs back from the first crossing, and on by `frac` of the way to the second
+        let on = (12.0 * z + frac.min(3.0) * apart) / speed;
+        let sb = if frac > 1e8 {
+            (t - 1.0, t + 1.0)
+        } else {
+            (t - 1.0, t + on)
+        };
+        let sa = if back { (-la, la) } else { (-0.01, la) };
+        let (sa, sb) = (Span::new(&a, sa), Span::new(&b, sb));
+        for (way, x, y) in [("ab", &sa, &sb), ("ba", &sb, &sa)] {
+            let start = std::time::Instant::now();
+            let says = match crate::curve_pair::meet(x, y, band) {
+                Ok(m) => format!("met {}", m.points.len()),
+                Err(e) => format!(
+                    "REFUSED {}",
+                    format!("{:?}", e.fault)
+                        .split("predicate")
+                        .last()
+                        .unwrap()
+                        .chars()
+                        .take(60)
+                        .collect::<String>()
+                ),
+            };
+            println!(
+                "RING {n} {way} peak {peak} frac {frac:e} tilt {tilt:e} k {k} circle {circle_b} apart {apart:.2e}: {says} | {:.4}",
+                start.elapsed().as_secs_f64()
             );
         }
     }

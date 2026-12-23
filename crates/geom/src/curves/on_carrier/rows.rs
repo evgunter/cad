@@ -155,6 +155,31 @@ fn a_thin_ellipses_foot_reads_the_distance_not_its_unit_image() {
     );
 }
 
+/// **A foot's record holds the admission of the foot that is kept, and of
+/// no other** ([`Curve3::foot_within`]): points beside the seam of an
+/// interval of a whole turn, each searched from its seed and from both
+/// ends. Red where a search that lost leaves its admission.
+#[test]
+fn a_kept_foots_record_holds_one_admission() {
+    let c = ellipse(3.0, 0.5);
+    let mut held = 0;
+    for start in (0..60).map(|i| 0.05 + 0.1 * f64::from(i)) {
+        let span = (start, start + core::f64::consts::TAU);
+        let q = c.eval(start) + normal(&c, start) * (10.0 * ZERO);
+        let (foot, verdicts, escalations) =
+            recorded(|| c.foot_within(q, span, start + 1.0, band()));
+        let admitted = matches!(foot.held, super::Held::Admitted(_));
+        assert_eq!(
+            verdicts.len(),
+            usize::from(admitted),
+            "{start}: {verdicts:?}"
+        );
+        assert!(escalations.is_empty(), "{start}: {escalations:?}");
+        held += usize::from(admitted);
+    }
+    assert!(held > 0, "some foot is admitted by its search");
+}
+
 /// **A closed spline's point across its seam is found from the other end**
 /// ([`Curve3::foot`]): a point on the loop just short of the domain's end,
 /// seeded at its start (the same point), and one just past the start
@@ -847,6 +872,102 @@ fn a_points_distance_within_a_span_is_the_dense_walks_least() {
             "no closed form on {c:?}"
         );
     }
+}
+
+/// **Whether a point's foot is in an arc is read as finely as the arc is
+/// long** ([`Curve3::distance_within`]): arcs from twenty-five zeros to
+/// that much short of a turn, half a turn among them, and points eleven
+/// zeros of arc and more to either side of each end, off the circle and
+/// off its plane, at the arc's middle and across from it too, and arcs of
+/// more than a turn. Which side a foot is on is
+/// known by construction: inside, the distance is the whole circle's, and
+/// past an end the nearer end's. At `f64` it is that; over a box a
+/// hundredth of a zero wide it encloses it, no wider than a tenth of one.
+/// Red where the side is read off the cosine from the arc's middle, whose
+/// slope at an end goes with the arc's length, or its gap's.
+#[test]
+fn an_arcs_distance_is_read_from_its_own_ends_at_every_length() {
+    use core::f64::consts::{PI, TAU};
+    use geom_core::{Bounds as _, Interval};
+    let c = circle();
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let zero = ZERO / 2.0;
+    let mut bad = Vec::new();
+    let mut read = 0;
+    for start in [0.0, 0.7, -2.9] {
+        for long in [
+            25.0 * zero,
+            100.0 * zero,
+            1e-3,
+            1.0,
+            PI - 30.0 * zero,
+            PI,
+            PI + 30.0 * zero,
+            5.0,
+            TAU - 1e-3,
+            TAU - 100.0 * zero,
+            TAU - 25.0 * zero,
+            TAU.next_up() + 1e-12,
+            7.0,
+        ] {
+            let span = (start, start + long);
+            let mut feet = vec![
+                (start + 0.5 * long, true),
+                (start + 0.5 * long + PI, long >= TAU),
+            ];
+            for step in [11.0, 12.0, 40.0, 1e4, 1e7] {
+                let by = step * zero;
+                if by < 0.5 * long {
+                    feet.extend([(start + by, true), (span.1 - by, true)]);
+                }
+                if by < 0.5 * (TAU - long) {
+                    feet.extend([(start - by, false), (span.1 + by, false)]);
+                }
+            }
+            for (at, inside) in feet {
+                for (out, up) in [
+                    (0.0, 0.0),
+                    (11.0 * ZERO, 0.0),
+                    (-0.5, 0.0),
+                    (3.0, 0.0),
+                    (0.0, 11.0 * ZERO),
+                    (0.3, 1.0),
+                ] {
+                    let q =
+                        c.eval(at) + Vec3::new(at.cos(), at.sin(), 0.0) * out + Vec3::unit_z() * up;
+                    let want = if inside {
+                        c.clearance(q).unwrap()
+                    } else {
+                        let ends = [span.0, span.1].map(|t| (q - c.eval(t)).norm());
+                        ends[0].min(ends[1])
+                    };
+                    let got = c.distance_within(q, span).unwrap();
+                    let of = |x: f64| Interval::from_bounds(x, x);
+                    let boxed = ci
+                        .distance_within(boxed(q, 0.01 * ZERO), (of(span.0), of(span.1)))
+                        .unwrap();
+                    read += 1;
+                    if (got - want).abs() > 1e-3 * ZERO
+                        || boxed.lo() > want
+                        || boxed.hi() < want
+                        || boxed.hi() - boxed.lo() > 0.1 * ZERO
+                    {
+                        bad.push(format!(
+                            "{long} from {start}, foot {at}, {out} out, {up} up: \
+                             {got:e}, {boxed:?} for {want:e}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(read > 2000, "{read} points");
+    assert!(
+        bad.is_empty(),
+        "{} of {read}: {:#?}",
+        bad.len(),
+        &bad[..bad.len().min(8)]
+    );
 }
 
 /// **A box about the arc's end ray reads a floor under every point of
@@ -1757,6 +1878,38 @@ fn a_loops_restart_that_leaves_its_piece_is_no_answer() {
     assert!(taken.is_empty(), "{taken:#?}");
 }
 
+// Review row of PR 9931 at 35cc1a0fe, never merged from this branch.
+
+/// **A box across from a short arc, or from a short gap, reads one
+/// distance** ([`Curve3::distance_within`]): both sines round to nothing
+/// there, or straddle over the box, and only which way the box lies from
+/// the arc's middle tells. Forty zeros either way, across from an arc, and
+/// from a gap, of twenty-five: a diameter off the one, and on the other.
+/// Red where an arc of half a turn or less is not asked whether the point
+/// is turned from its middle, and where a longer one is not asked whether
+/// it is turned toward it.
+#[test]
+fn a_box_across_from_a_short_arc_or_gap_reads_one_distance() {
+    use core::f64::consts::{PI, TAU};
+    use geom_core::{Bounds as _, Interval};
+    let c = circle();
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let of = |x: f64| Interval::from_bounds(x, x);
+    let long = 25.0 * ZERO / 2.0;
+    for i in 0..12 {
+        let t0 = 0.5 * f64::from(i);
+        let read = |span: (f64, f64)| {
+            let q = c.eval(0.5 * (span.0 + span.1) + if span.1 - span.0 < PI { PI } else { 0.0 });
+            ci.distance_within(boxed(q, 40.0 * ZERO), (of(span.0), of(span.1)))
+                .unwrap()
+        };
+        let far = read((t0, t0 + long));
+        assert!(far.lo() > 3.9, "across from the arc at {t0}: {far:?}");
+        let on = read((t0, t0 + TAU - long));
+        assert!(on.hi() < 1e-6, "across from the gap at {t0}: {on:?}");
+    }
+}
+
 fn probe_band() -> (f64, Band) {
     let z: f64 = std::env::var("EPS").map_or(1e-9, |e| e.parse().unwrap());
     (z, Band::new(z, 10.0 * z).unwrap())
@@ -1928,75 +2081,109 @@ fn probe_lanes2() {
     }
 }
 
-/// Whether a box's admitted reach covers each member's own foot, and how
-/// a member's foot is held where the box's is.
+/// An arc's distance at any frame, length and box, against its members'.
 #[test]
 #[ignore = "a generator of the review of PR 9931, run by hand"]
-fn probe_reach_covers_members() {
-    use geom_core::{Bounds, Interval};
-    let mut tally = std::collections::BTreeMap::<String, usize>::new();
-    let mut worst = std::collections::BTreeMap::<String, (f64, String)>::new();
-    let i0 = |x: f64| Interval::from_bounds(x, x);
-    let held = |h: super::Held| match h {
-        super::Held::Model => "end",
-        super::Held::Admitted(_) => "admitted",
-        super::Held::Seed(_) => "seed",
-    };
-    for (what, c, (t0, t1)) in [
-        ("ellipse 3 by 0.5", ellipse(3.0, 0.5), (-0.4, 5.8)),
-        ("ellipse 3 by 1", ellipse(3.0, 1.0), (0.5, 5.0)),
-        ("spiric", spiric(), (0.5, 4.0)),
-        ("spline", spline(), (0.2, 0.9)),
-        ("hairpin", hairpin(0.2).0, (0.05, 0.45)),
-    ] {
+fn probe_arc_distance() {
+    use core::f64::consts::{PI, TAU};
+    use geom_core::{Bounds as _, Interval};
+    let mut rnd = probe_rng(91);
+    let (mut n, mut bad, mut wide) = (0, Vec::new(), 0);
+    let start = std::time::Instant::now();
+    while start.elapsed().as_secs() < 30 {
+        let r = [0.01, 1.0, 2.0, 100.0][(rnd() * 4.0) as usize];
+        let axis = Vec3::new(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
+        let u = axis.cross(Vec3::new(rnd(), rnd(), 1.0)).normalize();
+        let o = Point3::new(rnd() * 5.0, rnd() * 5.0, 0.0);
+        let c = Curve3::circle(o, axis, geom_core::Size::fixture(r), u);
         let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
-        for inside in [-30.0, -11.0, -2.0, 0.0, 2.0, 10.5, 20.0, 1e6] {
-            for off in [0.0, 11.0, 1e6, 3e8] {
-                for w in [0.1, 2.0, 12.0, 100.0] {
-                    let speed = c.deriv(t0).norm();
-                    let t = t0 + inside * ZERO / speed;
-                    let q = c.eval(t)
-                        + normal(&c, t) * (0.6 * off * ZERO)
-                        + Vec3::unit_z() * (0.8 * off * ZERO);
-                    let w = w * ZERO;
-                    let foot = ci.foot_within(boxed(q, w), (i0(t0), i0(t1)), i0(t0), band());
-                    let reach = foot.held.reach().unwrap_or(f64::NAN);
-                    for s in 0..27 {
-                        let k = |d: i32| f64::from(s / d % 3 - 1) * w;
-                        let m = Point3::new(q.x + k(1), q.y + k(3), q.z + k(9));
-                        let f = c.foot_within(m, (t0, t1), t0, band());
-                        let far = (f.t - foot.t.lo()).abs().max((f.t - foot.t.hi()).abs());
-                        let arc = c.eval(f.t) - c.eval(foot.t.lo());
-                        let arc = arc.norm().max((c.eval(f.t) - c.eval(foot.t.hi())).norm());
-                        let _ = far;
-                        let k = format!("{what}: box {} member {}", held(foot.held), held(f.held));
-                        *tally.entry(k.clone()).or_default() += 1;
-                        if arc > reach + 1e-6 * ZERO || reach.is_nan() {
-                            *tally.entry(format!("{k} BEYOND THE REACH")).or_default() += 1;
-                        }
-                        let e = worst.entry(k).or_insert((0.0, String::new()));
-                        if !reach.is_nan() && arc - reach > e.0 {
-                            *e = (
-                                arc - reach,
-                                format!(
-                                    "inside {inside} off {off} w {:.1}: reach {:.3} zeros, member {:.3} zeros away",
-                                    w / ZERO,
-                                    reach / ZERO,
-                                    arc / ZERO
-                                ),
-                            );
-                        }
-                    }
+        let e = |z: f64| z * ZERO / r;
+        let long = [
+            e(5.0),
+            e(25.0),
+            e(100.0),
+            1e-3,
+            1.0,
+            PI - e(20.0),
+            PI,
+            PI + e(20.0),
+            5.0,
+            TAU - 1e-3,
+            TAU - e(100.0),
+            TAU - e(25.0),
+            TAU - e(1.0),
+            TAU - e(1e-3),
+            TAU,
+            TAU.next_up(),
+            TAU.next_down(),
+            7.0,
+            9.0,
+        ][(rnd() * 19.0) as usize];
+        let t0 = rnd() * 12.0 - 6.0;
+        let mid = t0 + 0.5 * long;
+        let near = [t0, t0 + long, mid, mid + PI, t0 + rnd() * TAU][(rnd() * 5.0) as usize];
+        let t = near + (rnd() - 0.5) * [e(1.0), e(40.0), e(1e4), 0.1][(rnd() * 4.0) as usize];
+        let rho = [r, r, r + 11.0 * ZERO, 0.5 * r, 3.0 * r, 1e-9, 0.0][(rnd() * 7.0) as usize];
+        let up = [0.0, 0.0, 11.0 * ZERO, 1.0][(rnd() * 4.0) as usize];
+        let q = o + (u * t.cos() + axis.cross(u) * t.sin()) * rho + axis * up;
+        let w = [0.0, 0.01, 1.0, 40.0, 1e5, 1e8][(rnd() * 6.0) as usize] * ZERO;
+        let of = |x: f64| Interval::from_bounds(x, x);
+        let truth = |m: Point3<f64>| {
+            let v = m - o;
+            let a = v.dot(axis.cross(u)).atan2(v.dot(u));
+            let x = (a - mid + PI).rem_euclid(TAU) - PI;
+            let ends = (m - c.eval(t0)).norm().min((m - c.eval(t0 + long)).norm());
+            // beside an end the two readings are one distance
+            if long >= TAU || x.abs() <= 0.5 * long {
+                c.clearance(m).unwrap()
+            } else {
+                ends
+            }
+        };
+        let boxed = ci
+            .distance_within(boxed(q, w), (of(t0), of(t0 + long)))
+            .unwrap();
+        for k in 0..8 {
+            let j = |x: f64, on: bool| {
+                if w == 0.0 || k == 0 {
+                    x
+                } else if on {
+                    x + w
+                } else {
+                    x - w
+                }
+            };
+            let m = Point3::new(j(q.x, k & 1 > 0), j(q.y, k & 2 > 0), j(q.z, k & 4 > 0));
+            let (want, got) = (truth(m), c.distance_within(m, (t0, t0 + long)).unwrap());
+            n += 1;
+            let tol = 1e-5 * ZERO + 1e-13 * (r + up);
+            if (got - want).abs() > tol {
+                bad.push(format!("f64 {got:e} for {want:e}"));
+            }
+            if boxed.lo() > want + tol || boxed.hi() < want - tol {
+                bad.push(format!("box {boxed:?} misses {want:e}"));
+            }
+            if bad.len() > 0 && bad.len() < 9 {
+                let l = bad.len() - 1;
+                if !bad[l].contains(" r ") {
+                    bad[l] += &format!(
+                        " r {r} long {long} (short of a turn {:.2} zeros) foot {:.3} zeros from t0, rho {rho} up {up} w {:.2}",
+                        (TAU - long) * r / ZERO,
+                        (t - t0) * r / ZERO,
+                        w / ZERO
+                    );
                 }
             }
         }
+        wide += usize::from(
+            w > 0.0 && w < 2.0 * ZERO && boxed.hi() - boxed.lo() > 10.0 * w + 1e-3 * ZERO,
+        );
     }
-    for (k, v) in tally {
-        println!("PROBE {v:6} {k}");
-    }
-    for (k, (d, s)) in worst {
-        if d > 0.0 {
-            println!("PROBE WORST {k}: {s}");
-        }
+    println!(
+        "PROBE arc distance: {} bad of {n}, {wide} small boxes read wide",
+        bad.len()
+    );
+    for b in bad.iter().take(8) {
+        println!("PROBE BAD {b}");
     }
 }

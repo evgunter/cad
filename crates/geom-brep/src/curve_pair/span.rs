@@ -131,7 +131,7 @@
 //! **A side needs a nearest foot.** Where a parameter lies against the
 //! ends says where the point lies only where the parameter is the point's
 //! own: the nearest point of a line or a circle
-//! ([`geom::Foot::nearest`]), which [`Span::place_nearest`] and an
+//! ([`geom::Foot::nearest`]), which [`place_nearest`] and an
 //! undecided carrier read, or one the carrier reads the point on at
 //! ([`Span::read`]). A joined end ([`Span::joined`])
 //! is a vertex within the band's zero `ε` of the carrier's end, so a chord
@@ -221,6 +221,48 @@ pub struct Span<'a, T: Real> {
     ended: bool,
     lo: InfSpeed<T>,
     hi: SupSpeed<T>,
+}
+
+/// **Where the point of a whole circle nearest `q` lies against its arc
+/// over `params`** (module docs, "A side needs a nearest foot"): at an end
+/// where `q` is, inside, or past an end, however far `q` stands off the
+/// circle. It is not whether `q` is on the arc ([`Span::place`]).
+///
+/// # Errors
+///
+/// A chord or a side in the band's gap; and where `q`'s direction about the
+/// axis has no angle to read, `q`'s distance from the circle, which is
+/// every point's (`curve_pair_arc_no_angle`).
+pub fn place_nearest<T: Decide>(
+    circle: geom::Circle<T>,
+    params: (T, T),
+    q: Point3<T>,
+    band: Band,
+) -> Result<Place, Indeterminate> {
+    let carrier = Curve3::Circle(circle);
+    let span = Span::new(&carrier, params);
+    let steps = || {
+        let chords = match span.end_rule(q, band) {
+            EndRule::At(which, _) => return Ok(Place::End(which)),
+            EndRule::Apart(chords) => chords,
+        };
+        match carrier.nearest(q, geom::mid_param(params.0, params.1)) {
+            geom::Nearest::At(t) => Ok(span.param_place(t, chords, band)?.into()),
+            geom::Nearest::Every { clearance } => {
+                let row = "curve_pair_arc_no_angle";
+                let off = decide_reported(row, Margin::of(clearance), band)?;
+                let passes = geom_core::SizedPass::Negative;
+                Err(k_stats::gate_rejection(row, off, band, passes))
+            }
+            geom::Nearest::Unread => unreachable!("a circle's nearest point is in closed form"),
+        }
+    };
+    Span::<T>::asked(
+        "curve_pair_arc_nearest",
+        || steps().map(Answered::<_, ()>::bare),
+        |why: &Indeterminate| CarrierRefusal::from(*why),
+    )
+    .map(|read| read.answer)
 }
 
 /// One end of a span.
@@ -975,7 +1017,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// `near` a seed. It is one question on every kind: a point beside the
     /// span and clear of it is past. It says nothing of which reading of a
     /// neighbourhood will settle, nor where along the carrier a point off
-    /// it lies ([`Self::place_nearest`]).
+    /// it lies ([`place_nearest`]).
     ///
     /// # Errors
     ///
@@ -1007,18 +1049,20 @@ impl<'a, T: Decide> Span<'a, T> {
         }
         let ends = (self.t0, self.t1);
         let within = |distance: T, why| {
-            let within = band.escalate_width().at::<T>() - distance;
-            k_stats::proved("curve_pair_span_near", Margin::of(within), why)
+            let spare = band.escalate_width().at::<T>() - distance;
+            k_stats::proved("curve_pair_span_near", Margin::of(spare), why)
         };
         if let Some(distance) = self.carrier.distance_within(q, ends) {
             if within(distance, "a span not proved near is read past the band") {
                 return Ok(Place::Inside);
             }
             let clear = decide_reported("curve_pair_span_clear", Margin::of(distance), band)?;
-            return Ok(match clear.sign {
-                Sign::Positive => Place::Past,
-                Sign::Zero | Sign::Negative => Place::Inside,
-            });
+            return match clear.sign {
+                Sign::Positive => Ok(Place::Past),
+                Sign::Zero | Sign::Negative => {
+                    unreachable!("a distance within the zero is proved within the escalation above")
+                }
+            };
         }
         let foot = self.carrier.foot_within(q, ends, near, band);
         if within(
@@ -1046,51 +1090,6 @@ impl<'a, T: Decide> Span<'a, T> {
                 geom_core::SizedPass::Positive,
             )
             .into()),
-        }
-    }
-
-    /// **Where the point of a whole line or circle nearest `q` lies against
-    /// the span** (module docs, "A side needs a nearest foot"): at an end
-    /// where `q` is, inside, or past an end, however far `q` stands off the
-    /// carrier. It is not whether `q` is on the span ([`Self::place`]).
-    ///
-    /// # Errors
-    ///
-    /// A chord or a side in the band's gap; and where `q` has no nearest
-    /// point to read, on another kind or about a circle's axis
-    /// (`curve_pair_span_nearest_unread`).
-    pub fn place_nearest(&self, q: Point3<T>, band: Band) -> Result<Place, Indeterminate> {
-        let refused = |why: &Indeterminate| CarrierRefusal::from(*why);
-        Self::asked(
-            "curve_pair_span_nearest",
-            || self.nearest_steps(q, band).map(Answered::<_, ()>::bare),
-            refused,
-        )
-        .map(|read| read.answer)
-    }
-
-    /// [`Self::place_nearest`]'s readings, one after the other.
-    fn nearest_steps(&self, q: Point3<T>, band: Band) -> Result<Place, Indeterminate> {
-        let middle = geom::mid_param(self.t0, self.t1);
-        let chords = match self.ends_read(q, band) {
-            None => return Ok(Place::Inside),
-            Some(EndRule::At(which, _)) => return Ok(Place::End(which)),
-            Some(EndRule::Apart(chords)) => chords,
-        };
-        match self.carrier.nearest(q, middle) {
-            geom::Nearest::At(t) => Ok(self.param_place(t, chords, band)?.into()),
-            // The distance from the carrier is what is left to state.
-            geom::Nearest::Every { .. } | geom::Nearest::Unread => {
-                let row = "curve_pair_span_nearest_unread";
-                let off = self.carrier.clearance(q).unwrap_or_else(T::zero);
-                let off = decide_reported(row, Margin::of(off), band)?;
-                Err(k_stats::gate_rejection(
-                    row,
-                    off,
-                    band,
-                    geom_core::SizedPass::Negative,
-                ))
-            }
         }
     }
 
