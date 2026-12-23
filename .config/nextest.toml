@@ -577,6 +577,7 @@ failure-output = "immediate-final"
 # The same rule, for an edit that is one `.get()` on a cone's half-angle
 # (the gate's build, PR 8014); no slower than main, three runs each:
 #    0.27 s  sweep::all a_revolve_takes_a_profile_on_either_side_of_its_axis::a_profile_and_its_mirror_across_the_axis_revolve_alike
+# Two swept bodies reversed, mirrored and booleaned, asked of tier 3 (this box, dev, four at a time):
 #    1.29 s  sweep::all a_reversed_bodys_stated_images_are_its_own::a_projected_image_is_its_mirrored_bodys_own_at_the_interval_scalar
 #    2.57 s  sweep::all a_reversed_bodys_stated_images_are_its_own::a_shared_row_on_a_plane_is_its_reversed_bodys_own
 #    3.37 s  sweep::all a_reversed_bodys_stated_images_are_its_own::a_boolean_takes_a_shared_row_on_a_plane_reversed_or_mirrored

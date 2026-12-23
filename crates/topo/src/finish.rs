@@ -2619,6 +2619,29 @@ impl ValidationError {
 mod tests {
     use super::FindingFamily;
 
+    /// **A mirror's own refusals read as findings too**: each is a value
+    /// a caller can hold, so [`MoveError::under_a_motion`] answers it
+    /// typed, though no motion makes one.
+    #[test]
+    fn a_mirrors_refusals_are_unmovable_findings() {
+        use crate::TransformError as E;
+        let edge = crate::EdgeKey::default();
+        let refusal = geom_brep::PcurveCertifyError::UnsupportedChart {
+            chart: geom::SurfaceKind::Sphere,
+        };
+        for refused in [E::Unplaced { edge, refusal }, E::PlacedOffItsRow { edge }] {
+            let what = format!("{refused:?}");
+            let findings = super::MoveError::Map(refused).under_a_motion();
+            assert!(
+                matches!(
+                    findings.as_slice(),
+                    [crate::ValidationError::Unmovable { .. }]
+                ),
+                "{what}: {findings:?}"
+            );
+        }
+    }
+
     /// **A refusal is the census's escalation only where every finding
     /// is a reading in band with a margin, and it carries the first,
     /// ending in its family's own recourse.** One row per arm of
