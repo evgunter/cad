@@ -29,7 +29,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::refusal::assert_refused;
-use geom_core::{Band, Bounds, Decide, Interval, Real, Sign};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Decide, Interval, Real, Sign};
 
 /// The fixed pure band used throughout (identical to `interval.rs`'s
 /// `band_1e9`): built via `Band::new`, so this file never touches the
