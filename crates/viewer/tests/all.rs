@@ -215,6 +215,8 @@ mod part_product_review;
 mod part_version;
 #[path = "path_authoring.rs"]
 mod path_authoring;
+#[path = "path_steps.rs"]
+mod path_steps;
 #[path = "pattern_member_pick.rs"]
 mod pattern_member_pick;
 #[path = "pick3_acceptance.rs"]
@@ -245,6 +247,8 @@ mod profile_edit;
 mod recipe_graph;
 #[path = "refusal_concision_edits.rs"]
 mod refusal_concision_edits;
+#[path = "review_10080.rs"]
+mod review_10080;
 #[path = "review_6302.rs"]
 mod review_6302;
 #[path = "review_9792.rs"]
