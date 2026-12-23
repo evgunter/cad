@@ -249,6 +249,16 @@ impl BooleanTool {
         picks_line(self.seated(by))
     }
 
+    /// [`Self::line`] while the next click may still settle which pick is
+    /// which ([`crate::tools::Tools::click_turns`]): what is held, and no
+    /// role.
+    pub fn line_without_roles(&self, by: Speaker<'_>) -> Sentence {
+        let held = self.seated(by).into_iter().filter_map(|(_, held)| held);
+        let mut line = Sentence::from("picked: ");
+        line.append(Sentence::joined(held, " and "));
+        line
+    }
+
     /// The line's items: each pick by its role, an open seat's `None`.
     pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
         let said = |i: usize| {
@@ -264,6 +274,28 @@ impl BooleanTool {
                 .map(|i| (self.pick_called(i), said(i)))
                 .collect(),
         }
+    }
+
+    /// **What a subtraction does with its picks, as a sentence**: the
+    /// line names each body by its role, and a glance at it reads as a
+    /// confirmation, whichever way round the two are. `None` for a member
+    /// list, and until a body is held on each side.
+    pub fn cut_said(&self, by: Speaker<'_>) -> Option<Sentence> {
+        if !matches!(self.held, BooleanPicks::Cut { .. }) {
+            return None;
+        }
+        let mut seated = self.seated(by).into_iter().map(|(_, held)| held);
+        let kept = seated.next()??;
+        let removed: Vec<Sentence> = seated.flatten().collect();
+        if removed.is_empty() {
+            return None;
+        }
+        let mut said = Sentence::from("this cuts ");
+        said.append(Sentence::joined(removed, " and "));
+        said.append(" out of ".into());
+        said.append(kept);
+        said.append(", which stays".into());
+        Some(said)
     }
 
     /// Feed one node pick; `doc` routes it, and does not judge it. A

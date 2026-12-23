@@ -297,6 +297,12 @@ mod scene_build;
 mod screen_view;
 #[path = "select_pick.rs"]
 mod select_pick;
+#[cfg(feature = "app")]
+#[path = "shortcuts.rs"]
+mod shortcuts;
+#[cfg(feature = "app")]
+#[path = "shortcuts_review.rs"]
+mod shortcuts_review;
 #[path = "split_of_a_family.rs"]
 mod split_of_a_family;
 #[path = "stand_ins.rs"]

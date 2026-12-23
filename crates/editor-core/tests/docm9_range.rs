@@ -115,7 +115,7 @@ fn notch(height: f64) -> ProfileDoc {
 const THROUGH: f64 = 0.0;
 
 /// The heights below [`THROUGH`] at which two of [`notch`]'s lines
-/// stop or start lying apart along one's axis, each a `segment_gap`
+/// stop or start lying apart along one's axis, each a `profile::Gate::SegmentGap`
 /// decision that changes sign (`profile::seg`'s `line_line` reads that
 /// gap before any side): `(1 − √2)/2`, where `(0.5, h)–(1, 0)`'s axis
 /// reads the left wall's top at its own start, and `−1/2`, where
@@ -383,9 +383,11 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
         })
         .collect();
     assert!(
-        named.iter().any(|(p, from, to)| *p == "path_junction_turn"
-            && *from == geom_core::Sign::Positive
-            && *to == geom_core::Sign::Negative),
+        named
+            .iter()
+            .any(|(p, from, to)| *p == profile::Gate::PathJunctionTurn.key()
+                && *from == geom_core::Sign::Positive
+                && *to == geom_core::Sign::Negative),
         "the flip was not named: {named:?}"
     );
 }
@@ -429,7 +431,7 @@ fn a_depth_too_small_is_not_decided_and_never_a_bound() {
 
 /// **A line pair's gap is a boundary of its own.** From a nominal below
 /// the first of the [`GAP_ZEROS`], the upward side is proven different
-/// just past it, short of the crossing, and names `segment_gap` leaving
+/// just past it, short of the crossing, and names `profile::Gate::SegmentGap` leaving
 /// Negative: the two lines' projections go from overlapping to apart
 /// there (through the zero band, which a coarse ε reaches first).
 #[test]
@@ -462,9 +464,11 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
         })
         .collect();
     assert!(
-        named.iter().any(|(p, from, to)| *p == "segment_gap"
-            && *from == geom_core::Sign::Negative
-            && *to != geom_core::Sign::Negative),
+        named
+            .iter()
+            .any(|(p, from, to)| *p == profile::Gate::SegmentGap.key()
+                && *from == geom_core::Sign::Negative
+                && *to != geom_core::Sign::Negative),
         "the gap's flip was not named: {named:?}"
     );
 }
@@ -554,9 +558,13 @@ fn decisions_at(doc: &ProfileDoc, value: f64) -> editor_core::resolve::VerdictVe
     );
     let mut vector = editor_core::drive::certifying_vector(&derived.doc, &built)
         .expect("the evaluation is of the document");
+    let representation = [
+        profile::Gate::CanonicalOrderX.key(),
+        profile::Gate::CanonicalOrderY.key(),
+    ];
     for row in &mut vector.rows {
         row.verdicts
-            .retain(|v| !v.predicate.starts_with("canonical_order_"));
+            .retain(|v| !representation.contains(&v.predicate));
     }
     vector
 }

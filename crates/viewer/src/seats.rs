@@ -356,6 +356,9 @@ pub enum SeatError {
         /// Which one.
         seat: Seat,
     },
+    /// The second body of two is still open, and which seat it goes in is
+    /// not settled ([`crate::tools::Tools::click_turns`]).
+    NoOther,
     /// A list that needs two or more picks holds one: the loft tool's
     /// sections, which skin nothing until there is a second.
     OnlyOne {
@@ -432,6 +435,7 @@ impl core::fmt::Display for SeatError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let (unpicked, how) = match self {
             Self::Empty { seat } => (seat.name(), ""),
+            Self::NoOther => ("other body", ""),
             Self::OnlyOne { seat } => {
                 return write!(f, "one {} picked: pick a second", seat.name());
             }

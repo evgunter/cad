@@ -317,7 +317,7 @@ fn the_pipped_cube_fillets_in_place_with_rings_carried() {
 /// extra)) at zero enclosure pad, and tessellates watertight.
 ///
 /// **K-funnel coverage rides along**: the surgery's one new predicate,
-/// `fillet3_ring_clearance`, must reach the funnel BY NAME during the
+/// `sweep::blend::BlendDecision::RingClearance`, must reach the funnel BY NAME during the
 /// composed-die construction (the ring carry-through is decided, not
 /// assumed). The verdict log is a `Vec` push per definite outcome
 /// inside `decide`, so installing it changes nothing the certification
@@ -333,8 +333,9 @@ fn the_composed_die_certifies_and_tessellates_watertight() {
     let log = bracket.finish().verdicts;
     let die = topo::test_support::finished("die", built, Tol::witness());
     assert!(
-        log.iter().any(|v| v.predicate == "fillet3_ring_clearance"),
-        "K-FUNNEL: fillet3_ring_clearance never reached the funnel"
+        log.iter()
+            .any(|v| v.predicate == sweep::blend::BlendDecision::RingClearance.key()),
+        "K-FUNNEL: sweep::BlendDecision::RingClearance never reached the funnel"
     );
     assert_eq!(topo::validate(&die), Ok(()), "tier 1");
     assert_eq!(topo::validate_closed(&die), Ok(()), "tier 2");
@@ -414,7 +415,7 @@ fn the_composed_die_replays_bit_identically() {
     );
 }
 
-/// **The two-tolerance trio for `fillet3_ring_clearance`** (D4 ¶1
+/// **The two-tolerance trio for `sweep::blend::BlendDecision::RingClearance`** (D4 ¶1
 /// addendum: every arm, definite ones included). The margins are the
 /// exact closed forms the surgery derives; here the decision function
 /// is pinned at its three outcomes, the S2/S9 trio idiom.
@@ -432,7 +433,10 @@ fn ring_clearance_trio_definite_pass_definite_refuse_in_band_escalate() {
         .expect_err("a consumed ring refuses");
     match err {
         sweep::blend::BlendError::RingClearance { margin, .. } => {
-            assert_eq!(margin.predicate, "fillet3_ring_clearance");
+            assert_eq!(
+                margin.predicate,
+                sweep::blend::BlendDecision::RingClearance.key()
+            );
             assert!(
                 margin
                     .reading
@@ -458,7 +462,10 @@ fn ring_clearance_trio_definite_pass_definite_refuse_in_band_escalate() {
         .expect_err("in-band escalates");
     match &err {
         sweep::blend::BlendError::Escalated { source, .. } => {
-            assert_eq!(source.predicate, Some("fillet3_ring_clearance"));
+            assert_eq!(
+                source.predicate,
+                Some(sweep::blend::BlendDecision::RingClearance.key())
+            );
         }
         other => panic!(
             "expected Escalated, got {other_at}",

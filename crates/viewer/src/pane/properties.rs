@@ -92,6 +92,7 @@ impl ViewerBehavior<'_> {
         // what is said about the selection is, so a pointer on one is
         // held when another above it arrives, leaves or wraps.
         super::hold::reserved(ui);
+        let from = self.ops.len();
         let edited = self.tools.edited(self.session.selection());
         if edited != Edited::Tool(ToolKind::Place) {
             self.drafts.sync_placement_door(None);
@@ -105,6 +106,12 @@ impl ViewerBehavior<'_> {
         }
         self.add_part_ui(ui);
         super::hold::settle(ui, &edited, self.tools.edited_node());
+        // **A Delete goes after the pane's other ops**: it is drawn above
+        // the fields, but the click on it is what takes the keyboard from
+        // one, whose entry the person made first (the sort is stable).
+        if let Some(asked) = self.ops.get_mut(from..) {
+            asked.sort_by_key(|op| matches!(op, SessionOp::DeleteNode { .. }));
+        }
     }
 
     /// **The selected node's failure under an open tool**: its name, what

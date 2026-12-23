@@ -4064,8 +4064,8 @@ pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> 
     }
 }
 
-/// The expression draft a batch whose text was refused should hand back
-/// ([`Refusal::keeps_text`]).
+/// The expression draft that `op`, whose text `refusal` refused, should
+/// hand back ([`Refusal::keeps_text`]).
 ///
 /// The chrome clears the expression field the moment Set is clicked —
 /// a draft is transient state and a committed one leaves nothing
@@ -4073,17 +4073,17 @@ pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> 
 /// for the unknown-variable case the offer above sends the user off to
 /// create the variable first: coming back to an empty field would
 /// make acting on the offer cost the very text that raised it. So a
-/// batch refused so restores the draft — the slot the text was
-/// aimed at and the text itself, read from the batch's own op.
+/// refusal of it restores the draft — the slot the text was aimed at and
+/// the text itself, read from the op.
 pub fn retype_draft(
-    ops: &[SessionOp],
+    op: &SessionOp,
     refusal: Option<&Refusal>,
 ) -> Option<(RecipeNodeId, SlotId, String)> {
     refusal.filter(|refusal| refusal.keeps_text())?;
-    ops.iter().rev().find_map(|op| match op {
+    match op {
         SessionOp::SetSlotExpression { node, slot, text } => Some((*node, *slot, text.clone())),
         _ => None,
-    })
+    }
 }
 
 /// **Whether a folded event stream is a camera event at all**: it

@@ -195,7 +195,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("cover_side", &BOOLEAN),
     ("cover_sphere_seam", &BOOLEAN),
     ("cover_face_nearest_foot", &BOOLEAN),
-    ("curve_carrier_clear", &BOOLEAN),
     // The star's cuts and their order (`topo::star`), which both verbs
     // read; the Boolean's is the first door to raise them.
     ("germ_line", &BOOLEAN),
