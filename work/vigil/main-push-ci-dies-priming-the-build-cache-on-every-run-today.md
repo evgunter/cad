@@ -2,7 +2,8 @@
 id: main-push-ci-dies-priming-the-build-cache-on-every-run-today
 kind: issue
 title: main's push CI dies in 'prime the build cache' to a runner shutdown on every run that finished today, so main has no push result
-status: open
+status: review
+branch: vigil/gate-long-pole
 opened: 2026-12-14
 priority: P2
 cost: M
@@ -52,3 +53,28 @@ So it is intermittent, and it lands on the heaviest slow-set scopes while
 That is the memory shape the closed nightly row measured. `ci.yml`'s
 `slow` job has no swap step; `nightly.yml`'s build jobs add 12 GB. Memory
 was not measured on these runs.
+
+## 2026-12-23: never saved since, and what it costs (`vigil/gate-long-pole`)
+
+Every push run of `ci.yml` on main from 2026-12-19 to 12-23, 204 of them:
+`prime the build cache` got a runner 159 times, held it for 2,670 minutes, and
+succeeded in none. Most are cancelled by the next push (10.8 minutes later at
+the median); the rest die as above. The four other priming jobs succeed.
+
+So `build-default` still holds an entry whose files are over a week old, and
+`rust-cache` deletes files that old when the key is not an exact match. In 42
+of 42 build jobs read (`test`, `slow set`, 12-21 on) the restore was `full
+match: false` and the build began by compiling every third-party crate, 18 to
+36 seconds before the first workspace crate.
+
+The job built the whole workspace's tests to save only the dependencies:
+`rust-cache` keeps no workspace member. It now blanks every member's sources
+first, so it builds the same graph at the same features and nothing of ours.
+Locally that takes 2 minutes on 4 cores and 0.7 GB of target. With that target
+restored, a gate scope of `-p geom-brep -p sweep -p topo` recompiles 10
+third-party crates (those whose features a narrower selection changes) where
+the hosted jobs recompile 52, and `--workspace` recompiles none.
+
+The slow-set jobs' deaths above are answered on main by the job's 16 GB swap
+file. This row closes when a push run's `prime the build cache` succeeds and a
+later gate job reads `full match: true`.
