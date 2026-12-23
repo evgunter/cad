@@ -2,9 +2,10 @@
 id: main-red-six-sweep-loft-rows-are-red-on-main-at-5d6d276dc2
 kind: issue
 title: main red: six sweep loft rows are red on main at 5d6d276dc2 (rim checks read twice, seams judged, an iso image lost, lens-blade bits)
-status: open
+status: closed
 opened: 2026-12-22
 priority: P1
+closed: 2026-12-23
 ---
 
 
@@ -64,3 +65,14 @@ set reads (run 51171477494):
   where `certified: 1, refused: 0` is pinned. The refusal is a `FlipCrossing`
   on `pcurve_iso_boundary`, `Positive` to `Zero`. Whether it shares a cause
   with the others is not traced.
+
+- 2026-12-23 (GREEN, lane B, PR 9849): the six sweep rows above are settled, each bisected locally over main's first-parent merges (sweep's `all` at opt-level 1, and at CI's opt-level-0 test-crate wrapper for the lens blade's bits, which an opt-1 build does not reproduce). Not PR 7537.
+  - The two cusp-seam rows turn at PR 9514 (EMBEDSMOOTH, one reader of an edge's contact class over the whole edge). It closed the gap they pinned: the cusp seam is now a cusp end (`SmoothUnderdetermined`, `End(Cusp)`), the disagreeing seam a convex crease (`Transverse`, `Crease(Convex)`). Re-blessed.
+  - The arc wall's and the sheath's iso-check counts (2 extra against 1; 56 against 52) turn at PR 9677 (EMBEDSMOOTH, a loft's junctions minted as shared rows). Pinned red at every ε on main's readings (the review found the move unexplained), on `work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`.
+  - The split-edge row turns at PR 9677 too: its fixtures hold no iso-image edge. Pinned red at every ε on `work/embedsmooth/split-edge-loft-charts-holds-no-iso-image-edge-since-pr-9677.md`.
+  - The lens blade's bits turn at PR 9719 (BOXFINISH, check 7 off the walk's own sum): the pad's last digits, two parts in 10¹¹; the volume is unchanged. Re-blessed.
+  - The two `editor-core` rows CIW added on 2026-12-22 (below) are not settled here, so the row stays open.
+- 2026-12-23 (GREEN, lane B, PR 9919): the two `editor-core` rows are settled, each bisected locally (editor-core's `all` at opt-level 1).
+  - `m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged` turns at PR 9514 with its sweep twin: the seam is marked `SmoothUnderdetermined` and classed `End(Cusp)`. Re-blessed.
+  - `m10_4_stackup_interval::a_loft_section_seed_rides_the_section_to_the_measure` turns at PR 9677: the box's one leaf refuses a `FlipCrossing` on `pcurve_iso_boundary`, `Positive` to `Zero`, which the merge does not explain. Pinned red at every ε on `work/embedsmooth/a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677.md`.
+  - Every row of this item is now settled, so it closes.

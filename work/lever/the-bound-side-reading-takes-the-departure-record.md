@@ -7,7 +7,7 @@ opened: 2026-11-30
 priority: P1
 cost: H
 parent: unsourced-levers-await-a-source
-blocked_on: [a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
+blocked_on: [a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray]
 ---
 
 
@@ -45,3 +45,4 @@ The second part of the departure unit's cut (`a-sector-bound-is-a-departure-reco
 **Open point (filed by the link's departure unit, PR 8333, 2026-12-05).** `bound_side::first_order_as` reads a bound against a face's plane at the bound's own reach. The census tangent link reads a direction against a sector's plane at the direction's own extent, as the base did, and leaves open whether a direction lying over a sector is capped at that sector's far side; that question is with Ev, and this reading is the same question asked of a bound.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+- 2026-12-23: parked on the design question itself, `a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges`, in place of the umbrella.
