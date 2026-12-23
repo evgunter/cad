@@ -1188,3 +1188,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-23 14:34Z — Cause 5 (a shared run counted as stuck) is still needed: on the gate's tip its two slanted-rims tests refuse at the touch, and on main the pair is certified with the fix in. Draft to come, into main, letter M. PR 9990's lane pushed a slow-set line after the merge; it is not on main, and PR 10029 carries it.
 - 2026-12-23 14:37Z — PR 10100: the first of its two reviews is in; held until the second is.
 - 2026-12-23 14:37Z — With PRs 10025 and 10076 together, `the_football_revolves` passes whole at 1e-12 and has one red at 1e-9 and 1e-6, the thin lemon's lune; the lune turned part way and the horn's kill now pass. `narrow_faces_rows` changed its refusal because of PR 9759, rightly; restated in the looser-pins PR.
+- 2026-12-23 14:40Z — PR 10055: the second reviewer's report is in; held until the first's is.
