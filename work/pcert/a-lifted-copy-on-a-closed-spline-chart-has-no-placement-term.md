@@ -8,6 +8,7 @@ priority: P3
 cost: M
 closed: 2026-12-23
 branch: pcert/closed-seam-image
+pr: 10026
 ---
 
 Filed by PCERT B2b's second fix pass (G7, from the delta review of

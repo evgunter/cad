@@ -2,12 +2,13 @@
 id: a-closed-spline-charts-image-across-its-seam-is-read-on-the-extension
 kind: issue
 title: On a spline chart closed in a channel, an image stated past the seam is certified against the boundary cell's polynomial extension, not the chart a period back, so the knot-rectangle hold skips that channel
-status: dispatched
+status: review
 opened: 2026-11-25
 priority: P1
 cost: H
 refs: [a-general-image-that-leaves-the-knot-rectangle-between-two-nodes-certifies-its-row-off-the-wall, a-lifted-copy-on-a-closed-spline-chart-has-no-placement-term]
 branch: pcert/closed-seam-image
+pr: 10026
 ---
 
 
