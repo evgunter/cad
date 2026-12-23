@@ -2,11 +2,13 @@
 id: a-chart-point-reads-off-its-chart-at-a-folded-spline-incidence-fuzz-seed
 kind: issue
 title: spline_incidence's fuzz row reads a chart point off its own chart at a folded case, ε 1e-12
-status: dispatched
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
 branch: pcert/folded-chart-incidence
+pr: 9966
+closed: 2026-12-23
 ---
 
 
@@ -49,3 +51,24 @@ neighbouring row on the same walk.
 
 **Letter M; review tier SINGLE, FULL**: an incidence read can answer that
 a point on the chart is off it.
+
+## Cause and fix (`pcert/folded-chart-incidence`)
+
+The walk answers unsettled at its visit cap, never off, and the door does
+too: the sample's foot misses it. No floor is at fault. Over 2000 charts'
+dives none passes a dense sample of its own cell by more than 3.4e-15, and
+the floors of the cells that hold the sample stay under 1.2e-15.
+
+The search is what misses. The chart's two parameter directions meet at a
+sine of 2.5e-3 at the sample, so its cells are needles there, and neither set
+the floor read (an axis-aligned box, the slab about the cell's own plane) is
+as thin as a needle. Cells 1e-6 away in parameter keep a floor in band or at zero, and
+the 4096 visits go to them while the sample's cell waits at depth 36. A
+tilted parallelogram sheared to a sine of 1e-2 misses in the walk too, though
+the door reads it on by its foot.
+
+The floor now reads a second slab, across the cell in its own plane, normal
+to its longer diagonal. The case reads on in 157 visits. Over 2000 seeds of
+the fuzz row at ε 1e-12: 1 red before, 0 after, and the longest of its
+400,000 walks goes from the cap to 203 visits. Pinned by
+`a_sample_on_a_sheared_chart_reads_on_it`.
