@@ -819,8 +819,6 @@ span, and each vertex's one stored point.
   kind forgets, to the place nearest a given point. The surface does not
   move. Only a coincidence needs this, since a measure reads no datum at
   a lever.
-- **`[geom-brep.face-anchored.bound]`** `topo`'s `props::rounding_bound`
-  takes its levers from the face's own extent, for the same reason.
 
 Two tests guard this: `topo`'s
 `sliding_every_record_along_its_symmetry_moves_no_reading`, and

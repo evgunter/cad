@@ -542,11 +542,15 @@ pub(crate) fn index_answered(app: &ViewerApp) -> bool {
 }
 
 /// **Nothing the toolbar's progress read names can change before the
-/// next op**: no wait is outstanding (so the document landed and its
-/// evaluation is current), the index attempt is answered, and every act
-/// a control offers has been tried.
+/// next op**: every key and click that arrived is done, no wait is
+/// outstanding (so the document landed and its evaluation is current), the
+/// index attempt is answered, and every act a control offers has been
+/// tried.
 pub(crate) fn quiescent(app: &ViewerApp) -> bool {
-    app.progress().is_none() && index_answered(app) && !app.session.trying()
+    app.pressed.is_done()
+        && app.progress().is_none()
+        && index_answered(app)
+        && !app.session.trying()
 }
 
 /// **[`quiescent`], and no check is still running at rest** — the
@@ -555,7 +559,7 @@ pub(crate) fn quiescent(app: &ViewerApp) -> bool {
 /// worker after the evaluation lands, so a driven step read only to
 /// [`quiescent`] can see the findings before the door has answered.
 /// A clearance requirement's certified answer is waited for too, which
-/// its row reads `certifying…` until it lands.
+/// its row reads `pending` until it lands.
 /// The in-crate rows wait on [`quiescent`] alone: a row about the
 /// checks waits for them itself.
 fn at_rest(app: &ViewerApp) -> bool {
@@ -595,8 +599,9 @@ fn settled<T>(
 /// Why the app has not settled, in the words a stuck run is read in.
 fn unsettled(app: &ViewerApp) -> String {
     format!(
-        "the app did not settle in {SETTLE_FRAMES} frames: progress {:?}, index held {}, \
-         refusal held {}, checks pending {:?}",
+        "the app did not settle in {SETTLE_FRAMES} frames: keys done {}, progress {:?}, \
+         index held {}, refusal held {}, checks pending {:?}",
+        app.pressed.is_done(),
         app.progress(),
         app.picks.index().is_some(),
         app.picks.error().is_some(),
@@ -762,6 +767,11 @@ impl Driver {
         let page = crate::page::RecordedPage::default();
         self.app.go_through(Some(Box::new(page.clone())));
         page
+    }
+
+    /// **The app on a Mac, from the next frame on**, as far as egui asks.
+    pub fn on_a_mac(&mut self) {
+        self.ctx.set_os(egui::os::OperatingSystem::Mac);
     }
 
     /// **The app on a machine that can show no file dialog, from the
@@ -1220,23 +1230,7 @@ impl Driver {
     /// smallest widget there, in the layer a press there reaches.
     #[must_use]
     pub fn disabled_at(&self, at: egui::Pos2) -> bool {
-        let Some(layer) = self.ctx.layer_id_at(at) else {
-            return false;
-        };
-        self.ctx.viewport(|viewport| {
-            // The pass that painted the last frame: egui swaps the two as
-            // one ends, so `this_pass` holds the one before it.
-            let widgets = &viewport.prev_pass.widgets;
-            let mut smallest: Option<&egui::WidgetRect> = None;
-            for widget in widgets.get_layer(layer) {
-                if widget.interact_rect.contains(at)
-                    && smallest.is_none_or(|held| widget.rect.area() <= held.rect.area())
-                {
-                    smallest = Some(widget);
-                }
-            }
-            smallest.is_some_and(|widget| !widget.enabled)
-        })
+        crate::widgets::under(&self.ctx, at).is_some_and(|widget| !widget.enabled)
     }
 
     /// **`text`, painted at `at`, can be pressed**.
@@ -1791,9 +1785,9 @@ mod drive_review_unclosed {
     /// a refusal of an outline that goes on to close.
     #[test]
     fn review_the_first_minute_of_an_outline_says_only_what_is_missing() {
-        let not_closed = "loop 0 is not closed: its last row has to end at \"Start (close)\"";
-        let filleted = "loop 0 is not closed: its last row can be \"close with the fillet\"";
-        let no_rows = "loop 0 is not closed: it has no rows yet, and its last row has to end at \"Start (close)\" or be \"close with the fillet\"";
+        let not_closed = "loop 0 is not closed: its last row has to end at \"Start (close)\" (\"Add step\", under its rows, writes the next one)";
+        let filleted = "loop 0 is not closed: its last row can be \"close with the fillet\" (\"Add step\", under its rows, writes the next one)";
+        let no_rows = "loop 0 is not closed: it has no rows yet, and its last row has to end at \"Start (close)\" or be \"close with the fillet\" (\"Add step\", under its rows, writes the next one)";
         let nothing_yet = crate::pane::profile::NOTHING_DRAWN_YET;
         let side = |x: f64, y: f64, th: f64| [at(x, y), Step::Angle(th), fillet(0.006)];
         let mut rounded = [

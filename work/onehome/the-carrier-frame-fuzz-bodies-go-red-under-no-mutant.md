@@ -18,3 +18,11 @@ The carrier-frame cost (PR 7131) is guarded at ε 1e-12 by mutants A, F1X and F1
 Only their pinned-seed companions (`a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses`, `a_line_near_a_ruling_pinned_where_the_frame_cost_refuses`) go red under A and F1X. Give each body an assertion a mutant can reach, or record why the companions are the whole guard.
 
 Filed from the second delta review of PR 7131.
+
+**2026-12-23 (PCERT, `pcert/mirrored-images`).** An enclosure chart is no
+longer squared a second time, and neither body lets a draw go any more:
+a refusal at `Interval` fails it. With the second squaring put back, the
+line body is red on its default seed at 1e-12; the exactness body still
+needs its companion's (8 of 420 seeds red). The companions are renamed
+`…_certifies_where_a_frame_squared_twice_refuses` and assert the build;
+each is red under that mutant.

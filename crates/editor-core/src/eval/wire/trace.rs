@@ -214,6 +214,7 @@ pub(crate) fn drawn_in<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                 // cover-reader: refuses — a traced face carries its cover for the plane-miss read: a bigger cover is shown to miss less often and hands off to the exact crossing, never a wrong miss
                 surface: closed(surface),
                 sense,
+                nappe: topo::boolean::trace::face_held(framed.body(), face, band),
                 cover: topo::face_cover(framed.body(), face, band),
                 sketch_to_body: body
                     .relative(&sketch)

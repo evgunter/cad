@@ -2,11 +2,13 @@
 id: nothing-shows-how-to-add-a-paths-next-step
 kind: issue
 title: a path with a start point shows no way to add its next step, which is inside the menu of the row's ☰
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
 branch: ux/path-steps
+closed: 2026-12-23
+pr: 10080
 ---
 
 
@@ -59,3 +61,7 @@ step". It asks that the message name the control too.
 
 P1: it is the second click of a first drawn profile, any part that is not a
 circle or a rectangle needs it, and two drives in two were stopped by it.
+
+## Closed (2026-12-23)
+
+PR 10080. An open path has **Add step** under its last row. It writes the last step's verb again, or a line where that verb cannot follow or would be refused, and puts the keyboard in the new row's first number. The knob's eight corners take 14 presses, where they took 46.

@@ -11,6 +11,7 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
+use crate::revolve::RevolveRead;
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom_core::k_stats::decide;
@@ -61,18 +62,18 @@ fn defects(band: Band, rate: f64) -> Vec<(f64, f64)> {
 /// **The oracle**: the revolve's partial angle as it was spelled.
 fn old_revolve<T: Decide>(t: T, r_max: T, band: Band) -> Outcome {
     let reverse = match decide(
-        "revolve_angle",
+        RevolveRead::Angle,
         Margin::metered(t, InfSpeed::new(r_max)),
         band,
     ) {
-        Err(cause) => return escalated(cause),
+        Err(cause) => return escalated(cause.erased()),
         Ok(Sign::Zero) => return Outcome::Degenerate,
         Ok(Sign::Positive) => true,
         Ok(Sign::Negative) => false,
     };
     let headroom = Margin::metered(T::tau() - t.abs(), InfSpeed::new(r_max));
-    match decide("revolve_angle_headroom", headroom, band) {
-        Err(cause) => escalated(cause),
+    match decide(RevolveRead::AngleHeadroom, headroom, band) {
+        Err(cause) => escalated(cause.erased()),
         Ok(Sign::Positive) => Outcome::Admitted(if reverse { 1.0 } else { 0.0 }),
         Ok(Sign::Zero | Sign::Negative) => Outcome::FullRange,
     }
@@ -111,14 +112,13 @@ fn the_revolve_angle_agrees_with_the_old_pair() {
 }
 
 /// The tube's funnel as the oracle spells it, under the closed
-/// decision's own name.
+/// decision itself.
 fn old_decide<T: Decide>(
     decision: TubeDecision,
     margin: Margin<T>,
     band: Band,
 ) -> Result<Sign, Indeterminate> {
-    let name = decision.predicate();
-    decide(name, margin, band)
+    decide(decision, margin, band).map_err(geom_core::decision::Escalation::erased)
 }
 
 /// **The oracle**: the tube's arc window as it was spelled.

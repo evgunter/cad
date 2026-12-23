@@ -641,10 +641,7 @@ fn a_refusal_the_asks_hold_is_never_lifted_by_the_walk() {
         assert!(
             matches!(
                 verdict,
-                Embedding::Refused(EngineRefusal::Budget {
-                    stop: crate::clearance::CellBudget::RunCuts { .. },
-                    ..
-                })
+                Embedding::Refused(EngineRefusal::BracketBudget { near: Some(_), .. })
             ),
             "{what}, every ask refusing: {verdict:?}"
         );

@@ -28,9 +28,15 @@ let (u, s) = (1.114_126_844_880_259_3, 2.158_911_485_294_619_6e-8);
 cell_region(&body, face, (u, u), (s, s), band());
 ```
 
+**Two reviews of PR 10051 met it by chance, on parts read near a cone's apex** (2026-12-23), so it is no rare cell. The cap was `fixtures::cone_cap(α, 1.0)`, turned and moved. The station that panics is the foot of a part, asked of the face's point door by the part reading:
+- 59 of 780 random parts on turned cones (α 20°, 45° and 80°) panicked on that PR, and on its merge base where they were read there;
+- of 20 lines half a band off the cone (four distances from the origin, five slants from 1e-7 to 1e-3), 2 panicked on that PR and 4 on the merge base, which asked more stations a part.
+
 **It does not need PR 9896.** The same call panics with a cone's face placed at the verdict's band, which is what main does.
 
 **A build without the assertion answered rightly wherever it was read.** With the assertion switched off, the cell above is `Outside`. So was a scan of 300 random cells at slants 1.05e-8 to 1e-6 on each of 16 faces (half-angles 0.05, 0.5, 1.3; the apex a vertex or just off the face; the apex about 0.4 and about 40 from the origin): each cell decided agreed with the closed form, at the verdict's band and at the trim's error. With the assertion on, up to 164 of the 300 panicked, more on the far faces.
+
+**The point door panics too, asked of a point and not a cell** (review of PR 10050): 34 of 361,982 calls of `curved_face_containment`, all on a turned cone's face that runs to its apex, at points 1 to 20 nm from it, below the slants scanned above as well as in them.
 
 **What is not shown.** The leg does run off its ruling, by its length times that tilt: about 1e-6 m over a metre at a slant of 1e-8, forty from the origin. A leg that passes that near a vertex could be read against the wrong edge. No such face was built.
 
