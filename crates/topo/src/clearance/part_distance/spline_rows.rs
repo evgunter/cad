@@ -321,7 +321,7 @@ fn a_part_beside_a_cylinder_spline_is_read_to_its_distance() {
 }
 
 /// **Beside a crease, a trim that parts, and a second sheet.** The chart
-/// folded at its middle: two unit runs of `x`, the second `1/2` over the
+/// folded at its middle: two unit runs of `y`, the second `1/2` over the
 /// first at its end, and the face on the first or on both.
 ///
 /// Red where a crease's two sides are read as one, where a cell off the
@@ -331,12 +331,21 @@ fn a_part_beside_a_cylinder_spline_is_read_to_its_distance() {
 fn a_part_beside_a_folded_spline_is_read_against_every_sheet() {
     let k = band().escalate();
     let b = 1.1 * k;
-    // `(x, z)` rows, ruled along `y` over a unit.
+    // `(y, z)` rows, ruled along `x`.
     let ridge = ruled(&[(0.0, 0.0), (1.0, 1.0), (2.0, 0.0)]);
     let fold = ruled(&[(1.0, 0.0), (0.0, 0.0), (1.0, 0.5)]);
-    let both = |c: &NurbsSurface<f64>| sheet(c, &rect((0.0, 0.95), (0.0, 1.0)));
+    // The crease parts each side across it into two straight edges.
+    let round = [
+        (0.0, 0.0),
+        (0.95, 0.0),
+        (0.95, 0.5),
+        (0.95, 1.0),
+        (0.0, 1.0),
+        (0.0, 0.5),
+    ];
+    let both = |c: &NurbsSurface<f64>| sheet(c, &round);
     let first = |c: &NurbsSurface<f64>| sheet(c, &rect((0.0, 0.95), (0.0, 0.4)));
-    let along = |x: f64, z: f64| Part::Line(p(x, 0.1, z), p(x, 0.9, z));
+    let along = |y: f64, z: f64| Part::Line(p(-0.5, y, z), p(0.5, y, z));
     let mut wrong = every_row(
         (&ridge, &both),
         &[
@@ -359,12 +368,12 @@ fn a_part_beside_a_folded_spline_is_read_against_every_sheet() {
             ),
             (
                 "over the crease, across it",
-                Part::Line(p(0.2, 0.5, 1.0 + b), p(1.8, 0.5, 1.0 + b)),
+                Part::Line(p(0.0, 0.2, 1.0 + b), p(0.0, 1.8, 1.0 + b)),
                 1.1,
             ),
         ],
     );
-    // Beside the upper sheet at its middle, `x = 1/2`, `z = 1/4`.
+    // Beside the upper sheet at its middle, `y = 1/2`, `z = 1/4`.
     let normal = 1.0 / 1.25_f64.sqrt();
     let under = |h: f64| along(0.5 + 0.5 * h * normal, 0.25 - h * normal);
     wrong.extend(every_row(
