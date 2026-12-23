@@ -3556,6 +3556,7 @@ fn walk<T: Real, Q: Question<T>>(
                     crate::walk_trace::cuts(),
                 )
             });
+            let shape = task.pair;
             let went = q.pair(&mut w, task, x, y);
             if let Some((at, dec, was, k, depth, cuts)) = probe {
                 let r = &w.receipt;
@@ -3572,6 +3573,29 @@ fn walk<T: Real, Q: Question<T>>(
                 } else {
                     "other"
                 };
+                if crate::walk_trace::shapes() {
+                    let len = |w: &Window<'_, T>, c: Cell| {
+                        let j = w.surface.point_jet(
+                            geom::mid_param(c.u.0, c.u.1),
+                            geom::mid_param(c.v.0, c.v.1),
+                        );
+                        (
+                            j.du.norm().hi() * (c.u.1 - c.u.0),
+                            j.dv.norm().hi() * (c.v.1 - c.v.0),
+                        )
+                    };
+                    let (a, b) = (shape.a, shape.b);
+                    crate::walk_trace::shape(&format!(
+                        "{k}\t{depth}\t{end}\t{:?}\t{:?}\t{:?}\t{:?}\t{:?}\t{:?}\t{}",
+                        a.u,
+                        a.v,
+                        b.u,
+                        b.v,
+                        len(x, a),
+                        len(y, b),
+                        crate::walk_trace::why()
+                    ));
+                }
                 crate::walk_trace::task(
                     k,
                     depth,
@@ -4124,6 +4148,7 @@ where
                 // `CUSP_DEPTH` is read against the pair's split count, not
                 // a cell's area: the dial counts the pair's halvings
                 // whichever cell took them.
+                crate::walk_trace::say_why(|| format!("{outcome:?}").chars().take(260).collect());
                 let outcome = match outcome {
                     Outcome::Cusp { shared } if pair.depth >= CUSP_DEPTH => {
                         Outcome::Refuse(EngineRefusal::Uncertified {
@@ -9464,6 +9489,33 @@ fn turned_axis(tu: f64, tv: f64) -> Option<bool> {
 }
 
 /// The axis `cell` of `root` is halved on.
+/// Probe: the axis along which the cell bends more off its middle, in
+/// model units, where that is over `least`: `None` where neither does.
+fn by_bend<T: Real>(cell: Cell, root: &Window<'_, T>, least: f64) -> Option<Axis> {
+    let bend = |axis: Axis| {
+        let (lo, hi) = cell.along(axis);
+        let across = cell.along(axis.other());
+        let at = geom::mid_param(across.0, across.1);
+        let p = |t: f64| {
+            let q = match axis {
+                Axis::U => root.surface.point_jet(t, at).point,
+                Axis::V => root.surface.point_jet(at, t).point,
+            };
+            [q.x, q.y, q.z].map(mid_of)
+        };
+        let (a, m, b) = (p(lo), p(geom::mid_param(lo, hi)), p(hi));
+        (0..3)
+            .map(|i| (m[i] - 0.5 * (a[i] + b[i])).powi(2))
+            .sum::<f64>()
+            .sqrt()
+    };
+    let (u, v) = (bend(Axis::U), bend(Axis::V));
+    if u.max(v) <= least {
+        return None;
+    }
+    Some(if v > u { Axis::V } else { Axis::U })
+}
+
 fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
     let (ru, rv) = match axes {
         Axes::Relative => cell.relative(root),
@@ -9478,6 +9530,35 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
             if meets_singular_set(cell, root) {
                 cell.relative(root)
             } else {
+                match crate::walk_trace::axis_rule() {
+                    Some(crate::walk_trace::AxisRule::Bend(least)) => {
+                        if let Some(axis) = by_bend(cell, root, least) {
+                            return axis;
+                        }
+                    }
+                    Some(crate::walk_trace::AxisRule::Relative) => {
+                        let (ru, rv) = cell.relative(root);
+                        return if rv > ru { Axis::V } else { Axis::U };
+                    }
+                    // The narrow side first, while it is more than `rel` of
+                    // the window's and the cell `ratio` times longer.
+                    Some(crate::walk_trace::AxisRule::Narrow { ratio, rel }) => {
+                        let j = root.surface.point_jet(
+                            geom::mid_param(cell.u.0, cell.u.1),
+                            geom::mid_param(cell.v.0, cell.v.1),
+                        );
+                        let lu = j.du.norm().hi() * (cell.u.1 - cell.u.0);
+                        let lv = j.dv.norm().hi() * (cell.v.1 - cell.v.0);
+                        let (ru, rv) = cell.relative(root);
+                        if lu > ratio * lv && rv > rel {
+                            return Axis::V;
+                        }
+                        if lv > ratio * lu && ru > rel {
+                            return Axis::U;
+                        }
+                    }
+                    None => {}
+                }
                 let j = root.surface.point_jet(
                     geom::mid_param(cell.u.0, cell.u.1),
                     geom::mid_param(cell.v.0, cell.v.1),

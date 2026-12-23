@@ -339,3 +339,66 @@ pub(crate) fn unplaced(say: impl FnOnce() -> String) {
         put(&format!("  UNPLACED\t{}", say()));
     }
 }
+
+/// Probe: one more of `name` in this ask.
+pub(crate) fn count(name: &'static str) {
+    OPEN.with(|o| {
+        if let Some(ask) = o.borrow_mut().last_mut() {
+            ask.phases.entry(name).or_default().0 += 1;
+        }
+    });
+}
+
+/// Probe: whether each cell pair's shape is written.
+pub(crate) fn shapes() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("RW_SHAPE").is_some())
+}
+
+/// Probe: one cell pair's shape.
+pub(crate) fn shape(line: &str) {
+    let id = OPEN.with(|o| o.borrow().last().map_or(0, |a| a.id));
+    put(&format!("SHAPE\t{id}\t{line}"));
+}
+
+/// Probe: how a touching cell's axis is chosen.
+#[derive(Clone, Copy)]
+pub(crate) enum AxisRule {
+    Bend(f64),
+    Relative,
+    Narrow { ratio: f64, rel: f64 },
+}
+
+/// Probe: `RW_AXIS`: `bend:<least>`, `rel` or `narrow:<ratio>:<rel>`.
+pub(crate) fn axis_rule() -> Option<AxisRule> {
+    static BY: std::sync::OnceLock<Option<AxisRule>> = std::sync::OnceLock::new();
+    *BY.get_or_init(|| {
+        let v = std::env::var("RW_AXIS").ok()?;
+        let p: Vec<&str> = v.split(':').collect();
+        match p.as_slice() {
+            ["bend", x] => Some(AxisRule::Bend(x.parse().ok()?)),
+            ["rel"] => Some(AxisRule::Relative),
+            ["narrow", a, b] => Some(AxisRule::Narrow {
+                ratio: a.parse().ok()?,
+                rel: b.parse().ok()?,
+            }),
+            _ => None,
+        }
+    })
+}
+
+thread_local! {
+    static WHY: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// Probe: how the last certificate ended.
+pub(crate) fn say_why(why: impl FnOnce() -> String) {
+    if shapes() {
+        WHY.with(|w| *w.borrow_mut() = why());
+    }
+}
+
+/// Probe: that, once.
+pub(crate) fn why() -> String {
+    WHY.with(|w| core::mem::take(&mut *w.borrow_mut()))
+}
