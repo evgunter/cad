@@ -8294,98 +8294,87 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             if sa == sb {
                 continue;
             }
-            let _ = read_candidate(
-                || planar_face_pair(body, geo, band, lane, (fa, fb), &mut found),
-                |&read| read,
-            );
+            // Clear where the two carriers are decided two, or the faces are
+            // decided to share no area.
+            let read = || {
+                let (aligned, margin) = match door_one(body, fa.key, fb.key, band) {
+                    DoorOne::One { aligned, margin } => (aligned, margin),
+                    DoorOne::Undecided(err) => {
+                        let unread = |reason, read| UnreadPair {
+                            a: fa.key,
+                            b: fb.key,
+                            reason,
+                            read,
+                        };
+                        match undecided_carriers(
+                            body,
+                            geo,
+                            |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+                                lane.declared_overlap(body, x.key, body, y.key, premise, band)
+                            },
+                            (fa, fb),
+                            err,
+                            band,
+                        ) {
+                            UndecidedCarriers::Overlap(margin) => found.same_side.push(FoundPair {
+                                a: fa.key,
+                                b: fb.key,
+                                margin,
+                            }),
+                            UndecidedCarriers::Unread(reason, read) => {
+                                found.unread.push(unread(reason, read));
+                            }
+                        }
+                        return CandidateRead::Stands;
+                    }
+                    DoorOne::Neither => return CandidateRead::Clear,
+                    DoorOne::Unread => return CandidateRead::Stands,
+                };
+                if !aligned {
+                    // Either frame order's area decides; none is decided where both
+                    // read none.
+                    let mut none = true;
+                    for (x, y) in [(fa.key, fb.key), (fb.key, fa.key)] {
+                        let premise = crate::chart_region::CarrierPremise::Decided;
+                        let area = lane.declared_overlap(body, x, body, y, premise, band);
+                        if matches!(area, Ok(crate::chart_region::ChartOverlap::PositiveArea)) {
+                            found.opposed.push(FoundPair {
+                                a: fa.key,
+                                b: fb.key,
+                                margin,
+                            });
+                            return CandidateRead::Stands;
+                        }
+                        none &= area.is_ok();
+                    }
+                    if none {
+                        return CandidateRead::Clear;
+                    }
+                } else {
+                    let read = |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
+                        lane.declared_overlap(body, x.key, body, y.key, premise, band)
+                    };
+                    match aligned_area(body, geo, read, fa, fb, band) {
+                        Ok(true) => found.same_side.push(FoundPair {
+                            a: fa.key,
+                            b: fb.key,
+                            margin,
+                        }),
+                        Ok(false) => return CandidateRead::Clear,
+                        Err(cause) => found.unread.push(UnreadPair {
+                            a: fa.key,
+                            b: fb.key,
+                            reason: cause.reason(|| aligned_unread(geo, fa, fb, band)),
+                            read: UnreadOf::Area(cause),
+                        }),
+                    }
+                }
+                CandidateRead::Stands
+            };
+            let _ = read_candidate(read, |&read| read);
         }
     }
     found
-}
-
-/// One face pair of [`planar_face_pairs`]: clear where the two carriers
-/// are decided two, or the faces are decided to share no area.
-fn planar_face_pair<T: crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    geo: &Geo<T>,
-    band: Band,
-    lane: T::RegionLane,
-    (fa, fb): (&FaceGeo<T>, &FaceGeo<T>),
-    found: &mut FacePairs,
-) -> CandidateRead {
-    let (aligned, margin) = match door_one(body, fa.key, fb.key, band) {
-        DoorOne::One { aligned, margin } => (aligned, margin),
-        DoorOne::Undecided(err) => {
-            let unread = |reason, read| UnreadPair {
-                a: fa.key,
-                b: fb.key,
-                reason,
-                read,
-            };
-            match undecided_carriers(
-                body,
-                geo,
-                |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
-                    lane.declared_overlap(body, x.key, body, y.key, premise, band)
-                },
-                (fa, fb),
-                err,
-                band,
-            ) {
-                UndecidedCarriers::Overlap(margin) => found.same_side.push(FoundPair {
-                    a: fa.key,
-                    b: fb.key,
-                    margin,
-                }),
-                UndecidedCarriers::Unread(reason, read) => {
-                    found.unread.push(unread(reason, read));
-                }
-            }
-            return CandidateRead::Stands;
-        }
-        DoorOne::Neither => return CandidateRead::Clear,
-        DoorOne::Unread => return CandidateRead::Stands,
-    };
-    if !aligned {
-        // Either frame order's area decides; none is decided where both
-        // read none.
-        let mut none = true;
-        for (x, y) in [(fa.key, fb.key), (fb.key, fa.key)] {
-            let premise = crate::chart_region::CarrierPremise::Decided;
-            let area = lane.declared_overlap(body, x, body, y, premise, band);
-            if matches!(area, Ok(crate::chart_region::ChartOverlap::PositiveArea)) {
-                found.opposed.push(FoundPair {
-                    a: fa.key,
-                    b: fb.key,
-                    margin,
-                });
-                return CandidateRead::Stands;
-            }
-            none &= area.is_ok();
-        }
-        if none {
-            return CandidateRead::Clear;
-        }
-    } else {
-        let read = |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
-            lane.declared_overlap(body, x.key, body, y.key, premise, band)
-        };
-        match aligned_area(body, geo, read, fa, fb, band) {
-            Ok(true) => found.same_side.push(FoundPair {
-                a: fa.key,
-                b: fb.key,
-                margin,
-            }),
-            Ok(false) => return CandidateRead::Clear,
-            Err(cause) => found.unread.push(UnreadPair {
-                a: fa.key,
-                b: fb.key,
-                reason: cause.reason(|| aligned_unread(geo, fa, fb, band)),
-                read: UnreadOf::Area(cause),
-            }),
-        }
-    }
-    CandidateRead::Stands
 }
 
 /// **The aligned face-pair arm on curved carriers** (the planar arm's
@@ -9284,12 +9273,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
             overlap,
             reach,
         }) => (carrier, overlap, reach),
-        Ok(
-            crate::boolean::RestTangent::Apart
-            | crate::boolean::RestTangent::NotTangent(_)
-            | crate::boolean::RestTangent::NoLocus { skew: true },
-        ) => return CandidateRead::Clear,
-        Ok(crate::boolean::RestTangent::NoLocus { skew: false }) => return CandidateRead::Stands,
+        Ok(rest) => return rest.read(),
         Err(refusal) => {
             errors.push(pair_lane_refused(a, b, refusal));
             return CandidateRead::Stands;

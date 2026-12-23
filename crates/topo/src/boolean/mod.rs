@@ -9266,6 +9266,21 @@ pub(crate) enum RestTangent<T: Real> {
     },
 }
 
+impl<T: Real> RestTangent<T> {
+    /// What a search for tangent lines makes of the pair: clear where the
+    /// two faces are decided to share no span of one, and standing where
+    /// one may lie in both, or no reading of the two carriers is built.
+    pub(crate) fn read(&self) -> geom_core::k_stats::CandidateRead {
+        use geom_core::k_stats::CandidateRead;
+        match self {
+            Self::Apart | Self::NotTangent(_) | Self::NoLocus { skew: true } => {
+                CandidateRead::Clear
+            }
+            Self::NoLocus { skew: false } | Self::Locus { .. } => CandidateRead::Stands,
+        }
+    }
+}
+
 /// **A face–face record on two carriers, read at rest** (C3): the
 /// closed-form line their carriers derive ([`tangent_line`]) and the two
 /// faces' extents along it. The `Tangent` table along it, material
