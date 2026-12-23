@@ -3758,7 +3758,7 @@ pub(super) mod rows {
     /// from `0.3` outside its edge `y = 0`, half a unit up from the face's
     /// plane, and a point there `0.2` up, each with its trim distance
     /// read as `0.3`. Each projects to one point a third of a unit off
-    /// the face, which the projection reads as its ends' box. Red where
+    /// the face, which `plane_feet` reads as its ends' box. Red where
     /// that box is not taken: a projection with no length has no
     /// direction to run along.
     #[test]
@@ -3898,8 +3898,8 @@ pub(super) mod rows {
         Shut,
         /// The engine's own.
         Engine,
-        /// The engine's for the plane part, placing no cell and no station, the
-        /// face's boundary not read, stopped at its first idle cut: with no
+        /// The engine's for the plane part, placing no cell, no set and no station,
+        /// the face's boundary not read, stopped at its first idle cut: with no
         /// distance found from above, a low end past the band clears, so a
         /// gap too large does.
         Unplaced,
@@ -3948,7 +3948,7 @@ pub(super) mod rows {
                                 }
                                 RegionAsk::Station(_) => RegionAnswer::Station(None),
                                 RegionAsk::Free(_) => RegionAnswer::Free(false),
-                                RegionAsk::Cell(_) | RegionAsk::Near(..) | RegionAsk::Side(_) => {
+                                RegionAsk::Cell(_) | RegionAsk::Side(_) | RegionAsk::Near(..) => {
                                     RegionAnswer::Cell(CellRegion::Undecided)
                                 }
                             };
