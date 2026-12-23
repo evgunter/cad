@@ -16357,7 +16357,7 @@ mod one_chart_rows {
     #[test]
     fn a_window_read_through_a_motion_is_not_read() {
         let (body, face, other) = lune();
-        let slide = geom_core::RigidMotion::translation(Vec3::new(0.25, 0.0, 0.0));
+        let slide = geom_core::RigidMotion::translation(Vec3::new(0.25, 0.0, 0.0)).unwrap();
         let asked = |at_x, at_y| {
             let x = window_of(&body, face, Which::First, at_x).unwrap();
             let y = window_of(&body, other, Which::Second, at_y).unwrap();
