@@ -68,7 +68,7 @@ that what you need belongs at the root or below.
 | Point and solid containment | `src/contain.rs` (`contfp`, `curved_face_containment`, `face_placement`, `ContainError`), `src/region.rs` and its arms `src/sphere_region.rs`, `src/torus_region.rs`, `src/ruled_region.rs`, `src/spline_region.rs`, `src/solid_contain.rs` (`point_in_solid`, `SolidContainment`), `src/rim_wedge.rs`, `src/surface_group.rs` |
 | Instances, separation | `src/instance.rs` (disjoint graft), `src/separation.rs` (certified no-touch), `src/boxes.rs` (the certified-conservative boxes of faces and edges, `sweep_pad`), `src/separating.rs` (the narrow phase's separating axes, `apart`), `src/transform.rs` (rigid placement) |
 | Shell and offset surgery | `src/shell.rs`, `src/replace_face.rs`, `src/offset_general.rs`, `src/offset_together.rs`, `src/offset_axial.rs`, `src/merge_faces.rs` — decisions in `crates/geom-brep/README.md` (OFFSET-DESIGN). `shell` and `shell_open` take a finished body (`AtRestBody`): their thickness is measured into the solid's material. `replace_face_offset`, `replace_faces_offset`, `offset_surfaces_together`, `offset_planes_together` and `offset_charts_together` take construction state (`Body`), tier 2 in and tier 2 out: their argument is a distance along each chart's stored normal, which no face's sense decides, and `shell` runs them over a clone mid-construction. Their result becomes finished only through `AtRestBody::validate`, where an inside-out result refuses `NegativeVolume`. A move that carries a face through its neighbours inverts the body too, and refuses there on the rings it leaves outside the moved face (`RingOutsideOuter`) |
-| Queries, flush detection, read-back | `src/query.rs` (the EXACT/DECIDED atoms and `rim_of`; `crates/verbs/README.md` S1), `src/flush.rs`, `src/readback.rs`, `src/props.rs` (mass properties, `AtRestPolicy`), `src/ray_walk.rs` |
+| Queries, read-back | `src/query.rs` (the EXACT/DECIDED atoms and `rim_of`; `crates/verbs/README.md` S1), `src/readback.rs`, `src/props.rs` (mass properties, `AtRestPolicy`), `src/ray_walk.rs` |
 
 The census's sweeps and backstop examine only pairs whose padded boxes
 overlap. The pad is at least escalate + 2·zero, so a pair the boxes
@@ -644,7 +644,7 @@ geometric; mate solving is not here).
 
 How `topo` keeps DESIGN `[topology]`. This is the text DESIGN held
 before the rules and the mechanics were split (2026-10-17), verbatim
-except for its profile, sweep and parameterization paragraphs, which went to those crates' pages, the wired-arm list, which went to `docs/KERNEL-VERBS.md`, and "The embedding question", which came later. Bracketed ids (`[topology]`, `[coincidence]` …) are `docs/DESIGN.md`'s clauses.
+except for its profile, sweep and parameterization paragraphs, which went to those crates' pages, the wired-arm list, which is `boolean::section_table`, and "The embedding question", which came later. Bracketed ids (`[topology]`, `[coincidence]` …) are `docs/DESIGN.md`'s clauses.
 
 - Topology entities (`Solid / Shell / Face / Loop / HalfEdge / Edge /
   Vertex`) live in generational arenas and reference each other by
@@ -1614,36 +1614,41 @@ piece's **order of contact** is the order of that function's first
 derivative there that is not zero. A piece that leaves the separator at
 an angle has order one. A piece tangent to it has order two or more.
 
-The side is read at the order of contact, by two readings over the
-piece:
-- The derivative of that order is decided one sign, off its enclosure.
-- The lower orders are zero on what is shared only to within the stored
-  data. How far they could carry the piece across the separator is
-  bounded as one distance and decided within ε. That crossing the proof
-  concedes. It is held within ε on its own, beside the error of the
-  shared edge or vertex itself; the two are not summed. Order zero is
-  among the lower orders: a shared vertex or edge lies on each of its
-  faces' surfaces only to within its residual ([tolerance.residuals]),
-  so the proof reads it as on a separator through it where its offset is
-  decided within ε. Today's means: the value of the separator's implicit
-  at the point the corner is presented from, over its gradient's length,
-  decided zero at the band; or each part read by what already decided
-  it, where a plane face's corner is spelled once from what its pair
-  shares (a shared line edge's end, the first edge read's where both are
-  shared, else the stored vertex) and a plane separator holds that cell
-  by its construction. It is spelled so only where tier 3 holds both
-  edges' end pins at the vertex, and otherwise from the end of the first
-  edge read. Along the cell the offset is zero by the plane's
-  construction. Off the face it is the cell's own error as tier 3
-  decided it, check 5 for the edge and check 3 for the vertex. The
-  frame's part is zero at each member by the frame's type, a rigid
-  motion whose rounding is zero at an enclosure scalar. Where the
-  separator is through the vertex and the corner is spelled from the
-  edge's end, the edge's end pin and its offset off the face are two
-  residuals at one point. Their recorded values are summed, each as its
-  decision counts it (an identity nothing, a value read its enclosure, a
-  pass at the band the band), and the sum is decided zero at the band,
-  so a sum holding two passes never decides.
+The side is read at the order of contact. Over the piece, its offset
+from the separator is a *leading term* and a *rest*, and each is read:
+- The leading term is a coefficient times as many factors as the order.
+  Each factor is zero on the piece only on what is shared, and leaves it
+  at order one: a distance from what is shared, or the value of a plane
+  through it. The coefficient is the derivative of that order, up to a
+  constant. Each is decided one sign, off its enclosure.
+- The rest is what the stored data leaves over, the lower orders among
+  it, which are zero on what is shared only to within that data. The
+  most by which the rest can outweigh the leading term, anywhere on the
+  piece, is bounded as one distance and decided within ε. That crossing
+  the proof concedes. It is held within ε on its own, beside the error
+  of the shared edge or vertex itself; the two are not summed. Order
+  zero is among the lower orders: a shared vertex or edge lies on each
+  of its faces' surfaces only to within its residual
+  ([tolerance.residuals]), so the proof reads it as on a separator
+  through it where its offset is decided within ε. Today's means: the
+  value of the separator's implicit at the point the corner is presented
+  from, over its gradient's length, decided zero at the band; or each
+  part read by what already decided it, where a plane face's corner is
+  spelled once from what its pair shares (a shared line edge's end, the
+  first edge read's where both are shared, else the stored vertex) and a
+  plane separator holds that cell by its construction. It is spelled so
+  only where tier 3 holds both edges' end pins at the vertex, and
+  otherwise from the end of the first edge read. Along the cell the
+  offset is zero by the plane's construction. Off the face it is the
+  cell's own error as tier 3 decided it, check 5 for the edge and check
+  3 for the vertex. The frame's part is zero at each member by the
+  frame's type, a rigid motion whose rounding is zero at an enclosure
+  scalar. Where the separator is through the vertex and the corner is
+  spelled from the edge's end, the edge's end pin and its offset off the
+  face are two residuals at one point. Their recorded values are summed,
+  each as its decision counts it (an identity nothing, a value read its
+  enclosure, a pass at the band the band), and the sum is decided zero
+  at the band, so a sum holding two passes never decides.
 
 An order is not enough where its derivative's enclosure holds zero at a
 point of what is shared. No smaller cell holding that point changes
@@ -1653,10 +1658,18 @@ chart's: it is counted against distance along the piece from what is
 shared, so a zero that a chart's parameterisation makes where it
 collapses a side is not an order of contact.
 
-At order two the conceded distance is the **depth**. Take the
-derivatives of the piece's distance off the separator. The depth is (the
-largest first derivative on what is shared)² ÷ (2 × the least second
-derivative over the piece).
+At order two the two factors are the same distance taken twice, but for
+the case below. A first derivative left over then concedes the
+**depth**. Take the derivatives of the piece's distance off the
+separator. The depth is (the largest first derivative on what is
+shared)² ÷ (2 × the least second derivative over the piece).
+
+Where two faces tangent at a vertex share a crease there (an edge along
+which they are not tangent), the two factors differ. One is zero on that
+crease. The other is zero on the second crease they share there or,
+where they share only one, on a plane that meets their corners only at
+the vertex. Along a shared crease the second derivative is zero, so one
+distance taken twice would bound nothing.
 
 A tangency is the body's or the proof's. That decides what a failure
 means.
@@ -1677,7 +1690,13 @@ share only in these places, taken by the kinds of the two cells
   face's tangent plane, inside its corner (on the corner's rim the ray
   is one of the face's edges, the case above);
 - **two faces at a vertex:** their corners overlap in one tangent plane,
-  so they are tangent along a whole sector of directions.
+  so they are tangent along a whole sector of directions. They may share
+  one or both of the edges that bound that sector, as the two faces at
+  the node of two equal cylinders with meeting axes share both. Along a
+  shared edge both hold its curve, so their relative curvature is zero
+  there: that zero is what they share, not an undecided reading. Their
+  side is its one sign over the other directions their corners share,
+  and where it changes sign there the faces cross.
 
 There the second derivative is the two cells' relative curvature across
 the contact, and the depth is how deep they could cross beside it. A
@@ -1686,11 +1705,11 @@ cell can resolve it the question refuses, naming the contact; its
 recourse is the relative curvature's reciprocal ([tolerance.epsilon]).
 
 Two things are not decided again over a cell. That the two curvatures
-are apart is tier 3's fact where it holds one (an end, a tied vertex).
-How far the faces part is asked by the distances between faces that
-meet, listed above. Where tier 3 has not read a tangency of the body,
-the question refuses, naming the vertex or edge and the reading tier 3
-lacks.
+are apart is tier 3's fact where it holds one (an end, a tied vertex of
+two edges or of two faces). How far the faces part is asked by the
+distances between faces that meet, listed above. Where tier 3 has not
+read a tangency of the body, the question refuses, naming the vertex or
+edge and the reading tier 3 lacks.
 
 **The proof's tangency.** A cell is tangent to a separator the proof
 chose, and shares its leaving ray with no other cell. The body is valid
