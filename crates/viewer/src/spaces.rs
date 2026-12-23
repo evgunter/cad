@@ -8,6 +8,8 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use std::collections::BTreeMap;
+
 use pncad::document::{Doc, Node, ProfileProgram, RecipeNodeId, Said, Sentence, Speaker, VarId};
 
 use crate::display::SpaceToggles;
@@ -39,9 +41,13 @@ pub struct Stands {
 /// document is at hand. Any other space reads as its document says it.
 pub(crate) fn name_of(doc: &Doc<ProfileProgram>, space: VarId) -> Sentence {
     let by = Speaker::of(doc);
+    let spoken = || Said(&doc.spoken_space(space), by).sentence();
+    if space == VarId::WORLD || doc.var_name(space).is_some() {
+        return spoken();
+    }
     let unnamed = unnamed(doc);
     let Some(&(_, of)) = unnamed.iter().find(|(at, _)| *at == space) else {
-        return Said(&doc.spoken_space(space), by).sentence();
+        return spoken();
     };
     let said = |of: Option<RecipeNodeId>| of.map(|node| crate::nodes::name_of(doc, node));
     let own = said(of);
@@ -89,7 +95,7 @@ fn unnamed(doc: &Doc<ProfileProgram>) -> Vec<(VarId, Option<RecipeNodeId>)> {
 /// standing as `standing` says ([`Doc::spaces`]); `None` where none is.
 fn first_placed(
     doc: &Doc<ProfileProgram>,
-    standing: &std::collections::BTreeMap<RecipeNodeId, VarId>,
+    standing: &BTreeMap<RecipeNodeId, VarId>,
     space: VarId,
 ) -> Option<RecipeNodeId> {
     doc.copies()
@@ -220,11 +226,19 @@ impl Stands {
 #[must_use]
 pub fn copies(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Vec<(RecipeNodeId, Sentence)> {
     let by = Speaker::of(doc);
-    doc.placements_of(node)
-        .into_iter()
-        .filter_map(|copy| {
+    // A space's name is told from every other's, so each space is named
+    // once, however many of the copies stand in it.
+    let mut within: BTreeMap<VarId, Sentence> = BTreeMap::new();
+    doc.read_index()
+        .placements_of(node)
+        .iter()
+        .filter_map(|&copy| {
+            let space = doc.node_space(copy)?;
+            let stands = within
+                .entry(space)
+                .or_insert_with(|| Stands::at(doc, space).within());
             let mut said = pncad::document::sentence!(by.node(copy), " is ");
-            said.append(Stands::of(doc, copy)?.within());
+            said.append(stands.clone());
             Some((copy, said))
         })
         .collect()

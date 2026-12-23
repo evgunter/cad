@@ -167,7 +167,6 @@ pub mod chart;
 pub(crate) mod chart_groups;
 pub mod chart_iso;
 pub mod chart_region;
-pub(crate) mod chart_window;
 pub(crate) mod chord_join;
 pub mod clearance;
 pub mod coincidence;
@@ -247,6 +246,7 @@ pub mod instance;
 #[cfg(test)]
 pub(crate) mod iso;
 pub mod joint;
+pub(crate) mod line_runs;
 pub(crate) mod lineage;
 pub mod link;
 pub(crate) mod live;
@@ -440,7 +440,7 @@ pub mod test_support {
         band: geom_core::Band,
     ) -> Option<geom_core::Band> {
         use crate::cell_region::{lift_boundary, placement_band};
-        let surface = body.face_surface(face).ok()?;
+        let surface = body.face(face)?.surface().ok()?;
         Some(placement_band(
             surface,
             &lift_boundary(body, face, band),
@@ -1728,9 +1728,6 @@ pub use boolean::{
     sweep_traces, sweep_traces_with_pad, take_carried_minted, take_output_stage_points,
     take_shared_points,
 };
-pub use chart_window::ChartWindowError;
-#[cfg(feature = "sweep-testing")]
-pub use chart_window::face_azimuth_window_traces;
 // The census's idealized/realized pair (its `Candidates`): the
 // vocabulary always, the door on the boolean sweep's terms.
 pub use census::{
@@ -1875,7 +1872,9 @@ pub use pieces::PieceSortError;
 pub use query::{
     CurveKind, CurveKindSet, POSE_UNIT_NORM, RimBreak, RimError, SurfaceKind, SurfaceKindSet,
 };
-pub use readback::{EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError};
+pub use readback::{
+    CarrierKind, EdgeSide, EdgeSides, EulerCounts, EulerParityError, Pose, ReadbackError,
+};
 pub use replace_face::{
     EndGap, MovedEdgeCause, OffsetOutcome, ReplaceFaceError, replace_face_offset,
     replace_faces_offset,

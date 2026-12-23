@@ -616,7 +616,9 @@ fn readback_refusal_tags_are_stable() {
         "dangling_entity"
     );
     assert_eq!(
-        tag(&E::Readback(R::NoCanonicalFrame { carrier: "nurbs" })),
+        tag(&E::Readback(R::NoCanonicalFrame {
+            carrier: pncad::select::CarrierKind::Surface(pncad::geom::SurfaceKind::Nurbs),
+        })),
         "no_canonical_frame"
     );
     assert_eq!(tag(&E::Readback(R::NoCarrier)), "no_carrier");
@@ -2692,6 +2694,17 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             read: Box::new(Operand::Node(id(2))),
         },
         &["node", "slot"],
+    );
+    carries(
+        &E::SourceBodyGone {
+            node: sp(1),
+            slot: SlotId::Operand(OperandSlot::Source),
+            source: Box::new(pncad::document::SpokenVar::new(
+                pncad::document::VarId(id(2).0),
+                Some(pncad::document::VarName::from_static("bracket")),
+            )),
+        },
+        &["node", "slot", "param"],
     );
     carries(
         &E::UnknownSlot {
