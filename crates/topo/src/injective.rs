@@ -3993,13 +3993,25 @@ pub(crate) fn line_cut(
             if iso.held != axis {
                 continue;
             }
-            let at = if periodic(surface, axis) { wrap(iso.at, middle) } else { iso.at };
+            let at = if periodic(surface, axis) {
+                wrap(iso.at, middle)
+            } else {
+                iso.at
+            };
             let Some(r) = along(u, iso) else { continue };
-            if !turned_copies(r, omid, periodic(surface, other)).any(|r| r.lo() <= ohi && olo <= r.hi()) {
+            if !turned_copies(r, omid, periodic(surface, other))
+                .any(|r| r.lo() <= ohi && olo <= r.hi())
+            {
                 continue;
             }
-            let Some(side) = face_side(u, iso, b.orientation()) else { continue };
-            let (fb, ob) = if side > 0.0 { (at.hi(), at.lo()) } else { (at.lo(), at.hi()) };
+            let Some(side) = face_side(u, iso, b.orientation()) else {
+                continue;
+            };
+            let (fb, ob) = if side > 0.0 {
+                (at.hi(), at.lo())
+            } else {
+                (at.lo(), at.hi())
+            };
             for (face_first, v) in [(true, fb), (false, ob)] {
                 if lo < v && v < hi {
                     let d = (v - middle).abs();
@@ -6120,13 +6132,19 @@ fn line_on_side(line: Interval, side: Side, cell: ChartRect, hull: bool) -> bool
     p24::seen("side", eq, far, || {
         format!(
             "side={side:?} at={} line=[{}, {}] near-at={} ulps (+ = inside the cell) cell={cell:?}",
-            p24::b(at), p24::b(line.lo()), p24::b(line.hi()),
+            p24::b(at),
+            p24::b(line.lo()),
+            p24::b(line.hi()),
             p24::ulps(at, near) * if side.low() { 1 } else { -1 }
         )
     });
     // Adjacent: the enclosure holds the side and its near bound is the
     // next float inside the cell, so no float lies between them.
-    let inward = if side.low() { f64::INFINITY } else { f64::NEG_INFINITY };
+    let inward = if side.low() {
+        f64::INFINITY
+    } else {
+        f64::NEG_INFINITY
+    };
     let adj = eq || (far && libm::nextafter(at, inward) == near);
     // Within: the cell's span on the axis lies inside the line's enclosure.
     let within = eq || (far && line.lo() <= lo && hi <= line.hi());
@@ -6149,16 +6167,23 @@ pub(crate) mod p24 {
         ARM.with(|a| a.set(n));
     }
     pub(crate) fn seen_always(k: &str) {
-        if SEEN.with(|m| m.borrow_mut().insert(k.to_string())) && SEEN.with(|m| m.borrow().len()) < 400 {
+        if SEEN.with(|m| m.borrow_mut().insert(k.to_string()))
+            && SEEN.with(|m| m.borrow().len()) < 400
+        {
             eprintln!("P24A {k}");
         }
     }
     pub(crate) fn deep(p: &super::Piece<'_>) -> bool {
-        let w = std::env::var("P24_TRACE").ok().and_then(|t| t.parse::<f64>().ok());
+        let w = std::env::var("P24_TRACE")
+            .ok()
+            .and_then(|t| t.parse::<f64>().ok());
         w.is_some_and(|w| (p.u.1 - p.u.0).min(p.v.1 - p.v.0) <= w)
     }
     pub(crate) fn cell(p: &super::Piece<'_>) -> String {
-        format!("{:?} u=({},{}) v=({},{})", p.face, p.u.0, p.u.1, p.v.0, p.v.1)
+        format!(
+            "{:?} u=({},{}) v=({},{})",
+            p.face, p.u.0, p.u.1, p.v.0, p.v.1
+        )
     }
     pub(crate) fn b(x: f64) -> String {
         format!("{x:e}({:#018x})", x.to_bits())
@@ -6171,7 +6196,10 @@ pub(crate) mod p24 {
         k(to) - k(from)
     }
     pub(crate) fn form4(site: &str, eq: bool, far: bool, adj: bool, within: bool) -> bool {
-        match std::env::var(site).as_deref().or(std::env::var("P24_FORM").as_deref()) {
+        match std::env::var(site)
+            .as_deref()
+            .or(std::env::var("P24_FORM").as_deref())
+        {
             Ok("far") => far,
             Ok("adj") => adj,
             Ok("within") => within,
@@ -6433,15 +6461,29 @@ fn present_chart_in<'a>(
     p24::FACE.with(|f| *f.borrow_mut() = format!("{:?}", piece.face));
     p24::POSSKEPT.with(|w| w.set(false));
     let cell = (piece.u, piece.v);
-    let tiny = |(a, b): (f64, f64)| b <= libm::nextafter(libm::nextafter(a, f64::INFINITY), f64::INFINITY);
+    let tiny =
+        |(a, b): (f64, f64)| b <= libm::nextafter(libm::nextafter(a, f64::INFINITY), f64::INFINITY);
     let span = |(a, b): (f64, f64)| b - a;
-    let trace = match std::env::var("P24_TRACE").ok().and_then(|t| t.parse::<f64>().ok()) {
+    let trace = match std::env::var("P24_TRACE")
+        .ok()
+        .and_then(|t| t.parse::<f64>().ok())
+    {
         Some(w) => span(piece.u).min(span(piece.v)) <= w,
         None => std::env::var_os("P24_TRACE").is_some() && (tiny(piece.u) || tiny(piece.v)),
     };
-    let tag = format!("{:?} u=({},{}) v=({},{})", piece.face, p24::b(piece.u.0), p24::b(piece.u.1), p24::b(piece.v.0), p24::b(piece.v.1));
+    let tag = format!(
+        "{:?} u=({},{}) v=({},{})",
+        piece.face,
+        p24::b(piece.u.0),
+        p24::b(piece.u.1),
+        p24::b(piece.v.0),
+        p24::b(piece.v.1)
+    );
     macro_rules! tr { ($($a:tt)*) => { if trace { eprintln!("P24T {} | {}", tag, format!($($a)*)); } } }
-    tr!("enter near_edges={near_edges:?} near_vertices={near_vertices:?} whole={} posed={posed}", piece.whole);
+    tr!(
+        "enter near_edges={near_edges:?} near_vertices={near_vertices:?} whole={} posed={posed}",
+        piece.whole
+    );
     let sheet = if piece.whole {
         [Sheet::Free; 2]
     } else if posed {
@@ -6554,8 +6596,15 @@ fn present_chart_in<'a>(
                 p24::seen("past", eq, fe, || {
                     format!(
                         "edge={ei} key={:?} held={:?} far={} out={out} line=[{}, {}] cell u=({}, {}) v=({}, {})",
-                        b.edges[ei].key, iso.held, p24::b(far), p24::b(line.lo()), p24::b(line.hi()),
-                        p24::b(piece.u.0), p24::b(piece.u.1), p24::b(piece.v.0), p24::b(piece.v.1)
+                        b.edges[ei].key,
+                        iso.held,
+                        p24::b(far),
+                        p24::b(line.lo()),
+                        p24::b(line.hi()),
+                        p24::b(piece.u.0),
+                        p24::b(piece.u.1),
+                        p24::b(piece.v.0),
+                        p24::b(piece.v.1)
                     )
                 });
                 // Adjacent: the bound on the cell's side of `far` is the
@@ -6600,26 +6649,46 @@ fn present_chart_in<'a>(
                     && line_ranges(b, lines, &same, held, Some(ei)).is_some_and(|rs| {
                         let want = along.of((x, y));
                         rs.iter().any(|r| {
-                            turned_copies(*r, geom::mid_param(want.0, want.1), lines.periodic[along.index()])
-                                .any(|r| wide || (r.lo() < want.1 && want.0 < r.hi()))
+                            turned_copies(
+                                *r,
+                                geom::mid_param(want.0, want.1),
+                                lines.periodic[along.index()],
+                            )
+                            .any(|r| wide || (r.lo() < want.1 && want.0 < r.hi()))
                         })
                     })
             };
             let narrow = poss(false);
-            let possible = if std::env::var_os("P24_POSS_WIDE").is_some() { poss(true) } else { narrow };
+            let possible = if std::env::var_os("P24_POSS_WIDE").is_some() {
+                poss(true)
+            } else {
+                narrow
+            };
 
             if possible && std::env::var_os("P24_POSSPRINT").is_some() {
                 let (alo, ahi) = held.of((x, y));
                 let straddle = alo < line.lo() && line.hi() < ahi;
                 eprintln!(
                     "P24P kept face={:?} edge={:?} side={side:?} line=[{}, {}] cell u=({}, {}) v=({}, {}) straddle={straddle} narrow={narrow} cores={:?} ranges={:?} periodic={}",
-                    piece.face, b.edges[ei].key, p24::b(line.lo()), p24::b(line.hi()), x.0, x.1, y.0, y.1,
-                    cores, line_ranges(b, lines, &same, held, Some(ei)).map(|rs| rs.iter().map(|r| (r.lo(), r.hi())).collect::<Vec<_>>()),
+                    piece.face,
+                    b.edges[ei].key,
+                    p24::b(line.lo()),
+                    p24::b(line.hi()),
+                    x.0,
+                    x.1,
+                    y.0,
+                    y.1,
+                    cores,
+                    line_ranges(b, lines, &same, held, Some(ei))
+                        .map(|rs| rs.iter().map(|r| (r.lo(), r.hi())).collect::<Vec<_>>()),
                     lines.periodic[along.index()]
                 );
                 p24::POSSKEPT.with(|w| w.set(true));
             }
-            tr!("reach: edge {:?} certain nowhere; possible={possible}", b.edges[ei].key);
+            tr!(
+                "reach: edge {:?} certain nowhere; possible={possible}",
+                b.edges[ei].key
+            );
             if possible && clips_it {
                 // Deferred: named only where the rectangle, moved to the
                 // other axis's certain clips, lies inside an end's
@@ -6643,10 +6712,26 @@ fn present_chart_in<'a>(
             clips.push(Clip::line(side, line, vec![ei]));
         }
     }
-    tr!("sheet={sheet:?} outside={:?} beside={:?} clips={:?} inside={inside}",
-        outside.iter().map(|(s, l, e)| (s, p24::b(l.lo()), p24::b(l.hi()), b.edges[*e].key)).collect::<Vec<_>>(),
-        beside.iter().map(|(s, l, e, c)| (s, p24::b(l.lo()), p24::b(l.hi()), b.edges[*e].key, c)).collect::<Vec<_>>(),
-        clips.iter().map(|c| (c.side, p24::b(c.at.lo()), p24::b(c.at.hi()), c.edges.iter().map(|e| b.edges[*e].key).collect::<Vec<_>>())).collect::<Vec<_>>());
+    tr!(
+        "sheet={sheet:?} outside={:?} beside={:?} clips={:?} inside={inside}",
+        outside
+            .iter()
+            .map(|(s, l, e)| (s, p24::b(l.lo()), p24::b(l.hi()), b.edges[*e].key))
+            .collect::<Vec<_>>(),
+        beside
+            .iter()
+            .map(|(s, l, e, c)| (s, p24::b(l.lo()), p24::b(l.hi()), b.edges[*e].key, c))
+            .collect::<Vec<_>>(),
+        clips
+            .iter()
+            .map(|c| (
+                c.side,
+                p24::b(c.at.lo()),
+                p24::b(c.at.hi()),
+                c.edges.iter().map(|e| b.edges[*e].key).collect::<Vec<_>>()
+            ))
+            .collect::<Vec<_>>()
+    );
     for (side, line, ei, ends, wide_only) in pending {
         let along = side.axis().other();
         let (mut mx, mut my) = (x, y);
@@ -6663,27 +6748,30 @@ fn present_chart_in<'a>(
         // the edge's held axis holds its line strictly inside splits.
         // The cell as the sheet clips it (the rectangle before any clip).
         let (hlo, hhi) = side.axis().of((x, y));
-        let straddles = hlo < line.lo() && line.hi() < hhi && std::env::var_os("P24_MUT_STRADDLE").is_none();
-        let joint = own && !straddles && (std::env::var_os("P24_POSS_JOINT").is_none()
-            || ends.iter().any(|&(rl, cl, ch, rh)| {
-                if !(cl.is_finite() && ch.is_finite()) {
-                    return false;
-                }
-                let mut ks = vec![0.0];
-                if periodic_along {
-                    let k = ((near - geom::mid_param(cl, ch)) / TURN).round();
-                    ks.extend([k - 1.0, k, k + 1.0]);
-                }
-                ks.into_iter().any(|k| {
-                    // The low end: from the hull's outer bound to the
-                    // core's inner one; the high end likewise.
-                    let lo_end = (wrap_by(at(rl), k).lo(), wrap_by(at(cl), k).hi());
-                    let hi_end = (wrap_by(at(ch), k).lo(), wrap_by(at(rh), k).hi());
-                    [lo_end, hi_end]
-                        .into_iter()
-                        .any(|(a, b)| a < b && a <= span.0 && span.1 <= b)
-                })
-            }));
+        let straddles =
+            hlo < line.lo() && line.hi() < hhi && std::env::var_os("P24_MUT_STRADDLE").is_none();
+        let joint = own
+            && !straddles
+            && (std::env::var_os("P24_POSS_JOINT").is_none()
+                || ends.iter().any(|&(rl, cl, ch, rh)| {
+                    if !(cl.is_finite() && ch.is_finite()) {
+                        return false;
+                    }
+                    let mut ks = vec![0.0];
+                    if periodic_along {
+                        let k = ((near - geom::mid_param(cl, ch)) / TURN).round();
+                        ks.extend([k - 1.0, k, k + 1.0]);
+                    }
+                    ks.into_iter().any(|k| {
+                        // The low end: from the hull's outer bound to the
+                        // core's inner one; the high end likewise.
+                        let lo_end = (wrap_by(at(rl), k).lo(), wrap_by(at(cl), k).hi());
+                        let hi_end = (wrap_by(at(ch), k).lo(), wrap_by(at(rh), k).hi());
+                        [lo_end, hi_end]
+                            .into_iter()
+                            .any(|(a, b)| a < b && a <= span.0 && span.1 <= b)
+                    })
+                }));
         if std::env::var_os("P24_POSSPRINT").is_some() {
             eprintln!(
                 "P24P pend face={:?} edge={:?} side={side:?} span=({}, {}) ends={ends:?} named={joint} wide_only={wide_only} own={own} straddles={straddles}",
@@ -6699,7 +6787,10 @@ fn present_chart_in<'a>(
         }
     }
     if !inside && !outside.is_empty() {
-        tr!("-> vacuous? {}", vacuous(b, piece.surface, (x, y), &outside, &beside, posed));
+        tr!(
+            "-> vacuous? {}",
+            vacuous(b, piece.surface, (x, y), &outside, &beside, posed)
+        );
         return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed) {
             Ok(Presentation::Vacuous)
         } else {
@@ -6824,9 +6915,23 @@ fn present_chart_in<'a>(
     // The width is read exactly, as
     // `a_filleted_drum_certifies_across_its_fillet` pins.
     let no_width = |(lo, hi): (f64, f64)| hi <= lo;
-    tr!("merged={:?} rect x=({},{}) y=({},{})",
-        merged.iter().map(|c| (c.side, p24::b(c.at.lo()), p24::b(c.at.hi()), c.edges.iter().map(|e| b.edges[*e].key).collect::<Vec<_>>(), c.collapsed)).collect::<Vec<_>>(),
-        p24::b(x.0), p24::b(x.1), p24::b(y.0), p24::b(y.1));
+    tr!(
+        "merged={:?} rect x=({},{}) y=({},{})",
+        merged
+            .iter()
+            .map(|c| (
+                c.side,
+                p24::b(c.at.lo()),
+                p24::b(c.at.hi()),
+                c.edges.iter().map(|e| b.edges[*e].key).collect::<Vec<_>>(),
+                c.collapsed
+            ))
+            .collect::<Vec<_>>(),
+        p24::b(x.0),
+        p24::b(x.1),
+        p24::b(y.0),
+        p24::b(y.1)
+    );
     if !piece.whole && (no_width(x) || no_width(y)) {
         tr!("-> no width");
         return Err(Unpresented::Local(None));
@@ -6932,7 +7037,10 @@ fn present_chart_in<'a>(
     // as `zero_of` names them, so the corner is found by both.
     tr!("zero={zero:?}");
     if p24::POSSKEPT.with(|w| w.replace(false)) {
-        eprintln!("P24P rect face={:?} x=({}, {}) y=({}, {}) zero={zero:?}", piece.face, x.0, x.1, y.0, y.1);
+        eprintln!(
+            "P24P rect face={:?} x=({}, {}) y=({}, {}) zero={zero:?}",
+            piece.face, x.0, x.1, y.0, y.1
+        );
     }
     if let Zero::Point(s, t, v) = zero
         && let Some(c) = at_corners
@@ -20322,7 +20430,12 @@ fn departure(
             Outcome::Split { .. } => "split".to_string(),
             o => format!("{o:?}"),
         };
-        eprintln!("P24W wide-only {kind} | {} / {} | {}", p24::cell(x), p24::cell(y), p24::SUB.with(|s| s.borrow().join(" || ")));
+        eprintln!(
+            "P24W wide-only {kind} | {} / {} | {}",
+            p24::cell(x),
+            p24::cell(y),
+            p24::SUB.with(|s| s.borrow().join(" || "))
+        );
     }
     if p24::deep(x) || p24::deep(y) {
         eprintln!("P24D out {} / {} | {:?}", p24::cell(x), p24::cell(y), got);
@@ -20333,9 +20446,25 @@ fn departure(
     {
         let a = p24::ARM.with(|a| a.get());
         let sub = p24::SUB.with(|a| a.borrow().join(" || "));
-        let sliver = [x, y].iter().any(|p| p.u.0 == 9.42477796076938 || p.u.1 == 9.42477796076938 || p.u.0 == 6.283185307179587 || p.u.1 == 6.283185307179587 || p.u.0 == 6.283185307179586 || p.u.1 == 6.283185307179586);
-        let detail = if sliver || std::env::var_os("P24_ARMALL").is_some() { sub } else { String::new() };
-        p24::seen_always(&format!("arm={a} near={:?} {} / {} :: {detail}", near.edges, p24::cell(x), p24::cell(y)));
+        let sliver = [x, y].iter().any(|p| {
+            p.u.0 == 9.42477796076938
+                || p.u.1 == 9.42477796076938
+                || p.u.0 == 6.283185307179587
+                || p.u.1 == 6.283185307179587
+                || p.u.0 == 6.283185307179586
+                || p.u.1 == 6.283185307179586
+        });
+        let detail = if sliver || std::env::var_os("P24_ARMALL").is_some() {
+            sub
+        } else {
+            String::new()
+        };
+        p24::seen_always(&format!(
+            "arm={a} near={:?} {} / {} :: {detail}",
+            near.edges,
+            p24::cell(x),
+            p24::cell(y)
+        ));
     }
     if !matches!(got, Outcome::Split { .. }) {
         return got;
@@ -20713,11 +20842,20 @@ fn first_order(
     if p24::deep(x) || p24::deep(y) {
         let st = |p: &Result<Presentation<'_>, Unpresented>| match p {
             Ok(Presentation::Vacuous) => "Vacuous".to_string(),
-            Ok(Presentation::Of(pr)) => format!("Of(x=({},{}) y=({},{}) zero={:?})", pr.x.0, pr.x.1, pr.y.0, pr.y.1, pr.zero),
+            Ok(Presentation::Of(pr)) => format!(
+                "Of(x=({},{}) y=({},{}) zero={:?})",
+                pr.x.0, pr.x.1, pr.y.0, pr.y.1, pr.zero
+            ),
             Ok(_) => "Ok(other)".to_string(),
             Err(e) => format!("Err({e:?})"),
         };
-        eprintln!("P24D pair {} / {} | px={} | py={}", p24::cell(x), p24::cell(y), st(&px), st(&py));
+        eprintln!(
+            "P24D pair {} / {} | px={} | py={}",
+            p24::cell(x),
+            p24::cell(y),
+            st(&px),
+            st(&py)
+        );
     }
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
@@ -20729,7 +20867,8 @@ fn first_order(
         }
     }
     if matches!(px, Ok(Presentation::Vacuous)) || matches!(py, Ok(Presentation::Vacuous)) {
-        p24::arm(1); return Outcome::Certified { corner: false };
+        p24::arm(1);
+        return Outcome::Certified { corner: false };
     }
     // What tier 3 decided on the shared edges the pair is near, and the
     // extent the pair's parting is levered at: read, not decided.
@@ -20847,7 +20986,8 @@ fn first_order(
                     }
                 }
             }
-            p24::arm(2); return Outcome::Certified {
+            p24::arm(2);
+            return Outcome::Certified {
                 corner: corner(&pieces),
             };
         }
@@ -20927,10 +21067,12 @@ fn first_order(
     let seamed = || seam_parted(x, y, (&px, &py), &classes, extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
         if notched() {
-            p24::arm(3); return Outcome::Certified { corner: true };
+            p24::arm(3);
+            return Outcome::Certified { corner: true };
         }
         if let Some(corner) = seamed() {
-            p24::arm(4); return Outcome::Certified { corner };
+            p24::arm(4);
+            return Outcome::Certified { corner };
         }
         return Outcome::Split {
             arm: CertificateArm::Departure,
@@ -20946,7 +21088,8 @@ fn first_order(
     let parted =
         |qx: &Presented<'_>, qy: &Presented<'_>| pieces_parted(x, y, near, qx, qy, extent, band);
     if every_piece_pair(&qxs, &qys, parted) {
-        p24::arm(5); return Outcome::Certified {
+        p24::arm(5);
+        return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
     }
@@ -20962,7 +21105,8 @@ fn first_order(
         if parted_at_its_vertex(x, y, near, &tx, &qys, Which::First, extent, band).is_some()
             || parted_at_its_vertex(x, y, near, &ty, &qxs, Which::Second, extent, band).is_some()
         {
-            p24::arm(6); return Outcome::Certified {
+            p24::arm(6);
+            return Outcome::Certified {
                 corner: corner(&qxs) || corner(&qys),
             };
         }
@@ -21036,7 +21180,8 @@ fn first_order(
             if let Some(corner_y) =
                 parted_at_its_vertex(x, y, near, &tagged, &[], Which::First, extent, band)
             {
-                p24::arm(7); return Outcome::Certified {
+                p24::arm(7);
+                return Outcome::Certified {
                     corner: corner(&rxs) || corner_y,
                 };
             }
@@ -21053,10 +21198,12 @@ fn first_order(
         return Outcome::Cusp { shared };
     }
     if notched() {
-        p24::arm(8); return Outcome::Certified { corner: true };
+        p24::arm(8);
+        return Outcome::Certified { corner: true };
     }
     if let Some(corner) = seamed() {
-        p24::arm(9); return Outcome::Certified { corner };
+        p24::arm(9);
+        return Outcome::Certified { corner };
     }
     Outcome::Split {
         arm: CertificateArm::Departure,
@@ -21127,7 +21274,12 @@ fn pieces_parted(
         None
     };
     if let Some(k) = r {
-        p24::SUB.with(|a| a.borrow_mut().push(format!("{k}: qx x=({},{}) y=({},{}) zero={:?} | qy x=({},{}) y=({},{}) zero={:?}", qx.x.0, qx.x.1, qx.y.0, qx.y.1, qx.zero, qy.x.0, qy.x.1, qy.y.0, qy.y.1, qy.zero)));
+        p24::SUB.with(|a| {
+            a.borrow_mut().push(format!(
+                "{k}: qx x=({},{}) y=({},{}) zero={:?} | qy x=({},{}) y=({},{}) zero={:?}",
+                qx.x.0, qx.x.1, qx.y.0, qx.y.1, qx.zero, qy.x.0, qy.x.1, qy.y.0, qy.y.1, qy.zero
+            ))
+        });
     }
     r.is_some()
 }
@@ -21295,7 +21447,10 @@ fn read_apart(
         sign_on(&psi, Some(&on), qy, Some(qx), band),
     );
     if p24::DEEP.with(|d| d.get()) {
-        eprintln!("P24R read_apart psi={psi:?} | qx zero={:?} -> {sa:?} | qy zero={:?} -> {sb:?}", qx.zero, qy.zero);
+        eprintln!(
+            "P24R read_apart psi={psi:?} | qx zero={:?} -> {sa:?} | qy zero={:?} -> {sb:?}",
+            qx.zero, qy.zero
+        );
     }
     match (sa, sb) {
         (Some(a), Some(b)) if a.side() == flip(b.side()) => match (a, b) {
@@ -23169,12 +23324,26 @@ fn graph_pieces<'a>(
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     if std::env::var_os("P24_PIECE").is_some() && piece != reached {
         let z = |p: &Presented<'_>| match &p.zero {
-            Zero::Side(s, a) => format!("Side({s:?}) params={:?} whole={} on_edges={} stops={:?}", a.params, a.whole, a.on_edges, a.stops),
+            Zero::Side(s, a) => format!(
+                "Side({s:?}) params={:?} whole={} on_edges={} stops={:?}",
+                a.params, a.whole, a.on_edges, a.stops
+            ),
             z => format!("{z:?}").chars().take(80).collect(),
         };
         p24::seen_always(&format!(
             "piece edge={:?} span=({:?}) reached=({}, {}) piece=({}, {}) widened_by=along.ending | px x=({},{}) {} | py x=({},{}) {}",
-            e.key, span, reached.0, reached.1, piece.0, piece.1, px.x.0, px.x.1, z(px), py.x.0, py.x.1, z(py)
+            e.key,
+            span,
+            reached.0,
+            reached.1,
+            piece.0,
+            piece.1,
+            px.x.0,
+            px.x.1,
+            z(px),
+            py.x.0,
+            py.x.1,
+            z(py)
         ));
     }
     let middle = at(geom::mid_param(piece.0, piece.1));
@@ -57595,6 +57764,81 @@ mod presentation_rows {
                 "plus {plus}: the same side overlaps: {got:?}"
             );
         }
+    }
+
+    /// Probe r24: [`notched`] with the reflex corner's two lines given
+    /// width `δ`: edge 3's line `u = ½` and edge 2's end there, so edge
+    /// 2 (on `v = ½`, the face below it) certainly runs from `½ + δ` and
+    /// possibly from `½ − δ`.
+    fn p24_notched_wide(d: f64) -> Boundary {
+        let mut b = notched();
+        if let Some(iso) = b.edges[3].uses[0].iso.as_mut() {
+            iso.at = Interval::from_bounds(0.5 - d, 0.5 + d);
+        }
+        if let Some(img) = b.edges[2].uses[0].image.as_mut() {
+            img[1] = Point2::new(Interval::from_bounds(0.5 - d, 0.5 + d), iv0(0.5));
+        }
+        b
+    }
+
+    /// The rectangle of [`p24_notched_wide`]'s face in `cell` on
+    /// `surface`, edge 2 shared: `None` where it is not one presentation.
+    fn p24_rect(surface: &Surface<Interval>, cell: ChartRect) -> Option<(ChartRect, String)> {
+        let b = p24_notched_wide(1e-14);
+        presented_near(
+            surface,
+            &b,
+            &[2, 3],
+            (&[2], &[vertex(4)]),
+            cell,
+            |p| match p {
+                Ok(Presentation::Of(p)) => Some(((p.x, p.y), format!("{:?}", p.zero))),
+                other => Some((
+                    ((f64::NAN, f64::NAN), (f64::NAN, f64::NAN)),
+                    format!("{:?}", other.err()),
+                )),
+            },
+        )
+    }
+
+    /// **Probe r24, the straddle row: a cell inside the joint whose span
+    /// holds the shared edge's line strictly inside names it nowhere.**
+    /// On the plane, the cell `u ∈ (½ − δ, ½ + δ/2)`, `v ∈ (¼, ¾)` at the
+    /// reflex corner: edge 2's line `v = ½` lies strictly inside its `v`
+    /// span, and the face there lies on both sides of it. The rectangle
+    /// keeps its top at `¾`. Red with the straddle condition off
+    /// (`P24_MUT_STRADDLE`; the switches are set by the runner): the cell is not presented as it
+    /// stands.
+    #[test]
+    fn p24_a_straddling_cell_inside_the_joint_names_nothing() {
+        let d = 1e-14;
+        let cell = ((0.5 - d, 0.5 + d / 2.0), (0.25, 0.75));
+        let got = p24_rect(&floor(), cell);
+        eprintln!("P24ROW straddle candidate: {got:?}");
+        assert!(
+            got.as_ref()
+                .is_some_and(|((_, y), z)| *y == (0.25, 0.75) && z == "None"),
+            "the cell as it stands, no zero: {got:?}"
+        );
+    }
+
+    /// **Probe r24, the spline row: a side whose chart line is not its
+    /// edge's own line or circle keeps its certain span.** On the
+    /// free-form sheet, the cell `u ∈ (½ − δ, ½ + δ/2)`, `v ∈ (¼, ½)`
+    /// below edge 2, inside the joint: edge 2 is named nowhere, so its
+    /// side is no zero. Red with the condition off (`P24_MUT_NOWHOLE`; the switches are set by the runner):
+    /// the edge is named and the side `v = ½` is the zero past the
+    /// edge's certain span.
+    #[test]
+    fn p24_a_spline_side_a_joint_wide_names_nothing() {
+        let d = 1e-14;
+        let cell = ((0.5 - d, 0.5 + d / 2.0), (0.25, 0.5));
+        let got = p24_rect(&sheet(), cell);
+        eprintln!("P24ROW spline candidate: {got:?}");
+        assert!(
+            got.as_ref().is_some_and(|(_, z)| !z.starts_with("Side(")),
+            "no side named past the edge's certain span: {got:?}"
+        );
     }
 }
 
