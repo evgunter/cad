@@ -22546,8 +22546,7 @@ mod properties_pane_tests {
                             if (kind == SurfaceKind::Plane) == plane.is_empty() {
                                 fault(format!("plane of {} ends", plane.len()));
                             }
-                            if direction.is_empty() == (axis.is_empty() && plane.is_empty()) {
-                            } else {
+                            if direction.is_empty() != (axis.is_empty() && plane.is_empty()) {
                                 fault(format!("direction of {} ends", direction.len()));
                             }
                             if !axis.is_empty() {
@@ -22562,8 +22561,12 @@ mod properties_pane_tests {
                                     }
                                     SurfaceKind::Cone => {
                                         let (lo, hi) = (
-                                            at.iter().min_by(|a, b| a.0.total_cmp(&b.0)).unwrap(),
-                                            at.iter().max_by(|a, b| a.0.total_cmp(&b.0)).unwrap(),
+                                            at.iter()
+                                                .min_by(|a, b| a.0.total_cmp(&b.0))
+                                                .expect("a face has corners"),
+                                            at.iter()
+                                                .max_by(|a, b| a.0.total_cmp(&b.0))
+                                                .expect("a face has corners"),
                                         );
                                         let k = (hi.1 - lo.1) / (hi.0 - lo.0);
                                         let s = spread(at.iter().map(|a| a.1 - k * a.0));
@@ -22612,12 +22615,12 @@ mod properties_pane_tests {
                                     fault(format!("normal points into the part: {past}"));
                                 }
                             }
-                            if let [c, _] = point.as_slice() {
-                                if kind == SurfaceKind::Sphere {
-                                    let s = spread(corners.iter().map(|&at| (at - p3(*c)).norm()));
-                                    if s > slack {
-                                        fault(format!("centre spreads {s}"));
-                                    }
+                            if let [c, _] = point.as_slice()
+                                && kind == SurfaceKind::Sphere
+                            {
+                                let s = spread(corners.iter().map(|&at| (at - p3(*c)).norm()));
+                                if s > slack {
+                                    fault(format!("centre spreads {s}"));
                                 }
                             }
                         }
