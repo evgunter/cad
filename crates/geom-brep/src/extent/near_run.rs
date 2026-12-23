@@ -25,12 +25,36 @@ fn least_norm<T: Real>(w0: Vec3<T>, w1: Vec3<T>) -> T {
     (w0 + d * t).norm()
 }
 
+/// **Whether the piece of `carrier` over `(t0, t1)` runs one way along
+/// `dir`**, its chord's direction: the curve's rate along `dir` is
+/// certified positive over the WHOLE piece, its derivative read over the
+/// hull of the two ends. The coordinate along `dir` then rises all along
+/// the piece, from its value at the one end to its value at the other.
+///
+/// At a box scalar the ends and the direction are enclosures. The hull
+/// holds every parameter between any two members' ends, and `dir` holds
+/// each member's own chord's direction, so the sign holds for each
+/// member's piece along that member's chord, and the feet lie between that
+/// member's ends, which are in the enclosures of the two points.
+///
+/// `false` where the sign is not certified, and at a point scalar, whose
+/// hull of two parameters is poison
+/// ([`SpanLocate::enclosure_hull`]): a sign read at the ends alone would
+/// miss a piece that turns back between them.
+fn runs_along<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), dir: UnitVec3<T>) -> bool {
+    carrier
+        .deriv(t0.enclosure_hull(t1))
+        .dot(dir.get())
+        .structure_positive()
+}
+
 /// **One piece of an edge read as a segment**: the chord between the
 /// carrier's points at the piece's ends, run on to the piece's cover's
-/// range along it, with the piece's bulge off the chord's line. Every
-/// point of the piece is within `bulge` of the segment `a..b`: its foot
-/// on the chord's line lies in the cover's range along it, and it stands
-/// no farther off the line than the cover does.
+/// range along it where the piece may turn back ([`Chord::curved`]), with
+/// the piece's bulge off the chord's line. Every point of the piece is
+/// within `bulge` of the segment `a..b`: its foot on the chord's line lies
+/// between them, and it stands no farther off the line than the cover
+/// does.
 #[derive(Clone, Debug)]
 struct Chord<T: Real> {
     a: Point3<T>,
@@ -74,6 +98,15 @@ impl<T: SpanLocate> Chord<T> {
     }
 
     /// A curved piece of `carrier` over `(t0, t1)` under `cover`.
+    ///
+    /// Where the piece runs one way along its chord ([`runs_along`]), its
+    /// points' feet on the chord's line lie between its two ends', and the
+    /// segment is the chord itself, run on by nothing. Elsewhere the chord
+    /// is run on to the cover's range along it. That range is a
+    /// difference of supports read from the world's origin, so its
+    /// rounding is about the distance out times the direction's width,
+    /// which grows as the piece shrinks: far out, a piece short enough to
+    /// part two edges can be run on past the gap between them.
     fn curved(carrier: &Curve3<T>, (t0, t1): (T, T), cover: Option<Cover<T>>) -> Self {
         let (p, q) = (carrier.eval(t0), carrier.eval(t1));
         let dir = UnitVec3::chord(q - p).0;
@@ -86,6 +119,15 @@ impl<T: SpanLocate> Chord<T> {
             };
         };
         let line = Line { origin: p, dir };
+        let bulge = Some(cover.range_about(&Around::Line(line)).1);
+        if runs_along(carrier, (t0, t1), dir) {
+            return Self {
+                a: p,
+                b: q,
+                dir,
+                bulge,
+            };
+        }
         let u = line.dir.get();
         let base = (p - Point3::origin()).dot(u);
         let (lo, hi) = cover.range_along(u);
@@ -93,7 +135,7 @@ impl<T: SpanLocate> Chord<T> {
             a: line.at((lo - base).min(T::zero())),
             b: line.at((hi - base).max((q - p).norm())),
             dir,
-            bulge: Some(cover.range_about(&Around::Line(line)).1),
+            bulge,
         }
     }
 
@@ -852,6 +894,9 @@ fn piece_below<T: Real>(
     sigma.select_le_zero(zero, reading)
 }
 
+#[cfg(test)]
+mod piece_fuzz;
+
 /// **The near run's rows**: its readings against closed forms, at `f64`
 /// and at a box scalar, and its pieces' forms.
 #[cfg(test)]
@@ -1243,6 +1288,122 @@ mod rows {
             along.is_certified() && along.lo() > 1.9 && along.lo() <= 2.0,
             "to a wide edge in pieces: {along:?}"
         );
+    }
+
+    /// `c` at `Interval`, as stated.
+    pub(super) fn lifted(c: &Curve3<f64>) -> Curve3<geom_core::Interval> {
+        c.fixture_at(geom_core::lift::Stated(geom_core::Interval::from_f64))
+    }
+
+    /// `c` moved by `by`, a spline by its control points.
+    pub(super) fn shifted(c: &Curve3<f64>, by: Vec3<f64>) -> Curve3<f64> {
+        match c {
+            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(|q| q + by))),
+            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_points(|q| q + by))),
+            _ => c.translated(by).expect("a carrier with a frame moves"),
+        }
+    }
+
+    /// A parameter span at `Interval`, its ends points.
+    pub(super) fn held((a, b): (f64, f64)) -> (geom_core::Interval, geom_core::Interval) {
+        let iv = geom_core::Interval::from_f64;
+        (iv(a), iv(b))
+    }
+
+    /// **An edge is parted from its own curve run on, however far out it
+    /// stands**: a stretch of a curve that ends `1.1e-8` short of the next
+    /// stretch of the same curve, at the world's origin and one, a hundred
+    /// and ten thousand units out. The low end passes `1.02e-8` in under a
+    /// hundred cuts and stays under the gap. A spline is read to a hundred
+    /// units: its derivative over a span is read off its control points
+    /// where they stand, and ten thousand out its sign is not certified.
+    ///
+    /// Red where a piece that runs one way along its chord is run on by
+    /// its cover's range all the same: that range's rounding grows with
+    /// the distance out and as the piece shrinks, and at a hundred units
+    /// the low end reads zero at the cutter's floor.
+    #[test]
+    fn an_edge_is_parted_from_its_own_curve_run_on_however_far_out() {
+        let ellipse = ellipse_at(
+            p(0.0, 0.0, 0.0),
+            v(0.0, 1.0, 1.0),
+            (2.0_f64.sqrt(), 1.0),
+            v(0.0, 1.0, -1.0),
+        );
+        let spiric = Curve3::spiric(
+            p(0.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0),
+            v(1.0, 0.0, 0.0),
+            geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+            0.3,
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
+        .unwrap();
+        for (what, curve, at, reach, farthest) in [
+            ("an ellipse", ellipse, 1.571, 1.5, 1e4),
+            ("a spiric oval", spiric, 0.8, 1.0, 1e4),
+            ("a spline", wave(0.0), 0.45, 0.3, 100.0),
+        ] {
+            for out in [0.0, 1.0, 100.0, 1e4]
+                .into_iter()
+                .filter(|&x| x <= farthest)
+            {
+                let there = shifted(&curve, v(out, -out, out));
+                let boxed = lifted(&there);
+                let gap = 1.1e-8;
+                let step = gap / curve.deriv(at).norm();
+                let mut run = NearRun::of(
+                    RunFrom::Span(&boxed, held((at - reach, at - step))),
+                    &[RunPart::Edge(&boxed, held((at, at + reach)))],
+                )
+                .unwrap();
+                while run.cuts() < 200 && key_lo(run.low()) < 1.02e-8 && run.step() {}
+                let (low, cuts) = (key_lo(run.low()), run.cuts());
+                assert!(
+                    low >= 1.02e-8 && low <= gap * (1.0 + 1e-3) && cuts < 100,
+                    "{what}, {out} out: {low:e} in {cuts} cuts"
+                );
+            }
+        }
+    }
+
+    /// **A piece that turns back along its chord is run on past its
+    /// ends.** A planar cubic whose coordinate along its chord runs from 0
+    /// out to 1.26, back to −0.26 and on to 1: its rate along the chord is
+    /// positive at both ends. A point `0.05` past its farthest reach reads
+    /// no more than `0.05` before any cut, and after eight.
+    ///
+    /// Red where the sign is not asked, or asked at the two ends alone:
+    /// the piece is then the chord from 0 to 1, and the point reads 0.3.
+    #[test]
+    fn a_piece_that_turns_back_along_its_chord_is_run_on_past_its_ends() {
+        let knots = geom_core::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap();
+        let control = [0.0, 4.0, -3.0, 1.0].map(|x| p(x, 0.0, 0.0)).to_vec();
+        let turning = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap(),
+        ));
+        assert!(
+            turning.deriv(0.0).x > 0.0 && turning.deriv(1.0).x > 0.0,
+            "the rate along the chord is positive at both ends"
+        );
+        let far = (0..=1000)
+            .map(|k| turning.eval(f64::from(k) / 1000.0).x)
+            .fold(0.0, f64::max);
+        let past = boxed(p(far + 0.05, 0.0, 0.0));
+        let curve = lifted(&turning);
+        with_near_run_start(0, || {
+            let mut run = NearRun::of(
+                RunFrom::Span(&curve, held((0.0, 1.0))),
+                &[RunPart::Vertex(past)],
+            )
+            .unwrap();
+            for cut in 0..=8 {
+                let low = key_lo(run.low());
+                assert!(low <= 0.05, "after {cut} cuts: {low}");
+                run.step();
+            }
+        });
     }
 
     /// A straight piece from `a` to `b` at either scalar.
