@@ -23,12 +23,9 @@ pub trait RawEnds: crate::SpanLocate {
 impl<T: crate::SpanLocate> RawEnds for T {}
 
 fn raw_ends<T: crate::SpanLocate>(x: T) -> (f64, f64) {
-    #[cfg_attr(
-        not(test),
-        expect(
-            clippy::disallowed_methods,
-            reason = "place: a row states what it reads, a clamped value's ends among them"
-        )
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "place: a row states what it reads, a clamped value's ends among them"
     )]
     let ends = x.unasked_ends();
     ends.unwrap_or((f64::NAN, f64::NAN))

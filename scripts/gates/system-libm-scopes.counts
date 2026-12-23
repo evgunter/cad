@@ -51,6 +51,7 @@ crates/geom-core/src/real.rs 1
 crates/geom-core/src/spline/knot_values.rs 1
 crates/geom-core/src/spline/locate.rs 3
 crates/geom-core/src/sym.rs 1
+crates/geom-core/src/test_support.rs 1
 crates/geom/src/azimuth.rs 1
 crates/geom/src/cover.rs 1
 crates/geom/src/curves.rs 2
