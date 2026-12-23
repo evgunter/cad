@@ -5,6 +5,7 @@ title: Over a family at Sym<Interval>, the bracket against the band places each 
 status: open
 opened: 2026-12-22
 priority: P2
+cost: M
 ---
 
 ## Finding (2026-12-22, `embed/crossing-search-ends`)
