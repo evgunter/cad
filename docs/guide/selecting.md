@@ -240,7 +240,7 @@ let seam = StableName {
     kind: EntityKind::Edge,
     node,
     path: vec![RoleSeg::Seam {
-        a: face(vec![RoleSeg::Cap(CapEnd::End)]).into(),
+        a: face(vec![RoleSeg::Cap(CapEnd::End, RegionRef::Drawn { step: StepId::new(0, 0), member: Vec::new() })]).into(),
         b: face(vec![RoleSeg::Band(ProfileEdgeRef::Piece { step: StepId::new(0, 1), role: PieceRole::Leg, member: Vec::new() }.into())]).into(),
     }],
 };
