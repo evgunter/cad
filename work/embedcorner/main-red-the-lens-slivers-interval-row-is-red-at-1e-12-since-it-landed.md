@@ -2,7 +2,7 @@
 id: main-red-the-lens-slivers-interval-row-is-red-at-1e-12-since-it-landed
 kind: issue
 title: Main red (1e-12): the lens sliver's Interval row has refused its turned pose on a carrier residual since PR 9520 landed it
-status: dispatched
+status: done
 opened: 2026-12-20
 priority: P1
 ---

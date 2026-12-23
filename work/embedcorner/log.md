@@ -2513,3 +2513,11 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - 2026-12-23 — **Verify once, locally or on CI, whichever is faster; a green local run needs no wait for the hosted one** (prompt review, at Ev's request in chat). `embedcorner/briefs` is changed to say so (`duet-common.md`, `fix-common-1219.md` and four older briefs). Those first two also told lanes to end commits with a Co-Authored-By trailer; they now say no trailer, as `docs/REVIEWER-COMPARE-PROTOCOL.md` rule 5 asks.
   - **Older text said otherwise**, and lanes were waiting on CI they knew would be green. The rule is `docs/prompts/implementer-discipline.md` §2, with "Merging is your judgement" in `memories/orchestration-model.md`. Tell any running lane whose brief predates this.
   - **Point at a general rule; do not copy it** into a brief or a plan. The copies are what outlived this one.
+
+## 2026-12-23 05:25Z — the lens 1e-12 row merged (PR 9811); the sitting ends
+
+- PR 9811 merged (0b68fc3514): the turned and mirrored poses are pinned at `Interval`, ε exactly 1e-12, refusing on the arc-held section's width (CONIC's open P2 `work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`), the pin reading the enclosure (holds zero, not a terminal sliver) and requiring the refusal, so it reds when CONIC narrows. Test-only; no verdict moved; neither pose builds at `Interval` at any ε. Seam: the test file is ciw's, green's and vigil's (announced in the PR).
+- Single FULL review, APPROVE-WITH-FIXES, MAJOR 0, MINOR 4, all taken; then a fit to main after another program moved the lens fixture into `crates/topo/src/lens_fixture.rs` (fixture untouched). Row `docs/reviewer-compare-log/rows/PR-9811.md`.
+- Off the CI ladder the row now reds where a pose refuses on the width at another ε (mirrored from about 2.7e-12 down; at 5e-13 it refuses `ParamWinding`): recorded in the PR body.
+- The three MEASUREMENT ONLY branches `embedcorner/lens-1e12-measure`, `-measure-point`, `-measure-frame` could not be deleted from here (the proxy refuses branch deletes); left for Ev.
+- **The sitting ends here:** no dispatchable P0 or P1 row of the track is open. P2s are not dispatched (Ev, 2026-12-22).
