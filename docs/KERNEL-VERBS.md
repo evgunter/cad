@@ -626,7 +626,7 @@ genuinely-oblique trihedral corners build through tiers 1–2 and report
 `VolumeUncomputable` — a gap in the props inventory (no sphere-face
 quadrature lane), not in the body.
 
-- **Curved booleans: which arms are wired** (the per-arm list DESIGN `[topology.conventions]` points to). A face kind with
+- **Curved booleans: which arms are wired** (the per-arm list DESIGN `[topology]`'s frontier points to). A face kind with
   no arm refuses typed `CurvedBooleanUnsupported` /
   `CurvedPairUnsupported` naming the pair, never falling through to a
   containment verdict a curved boundary can defeat. The wired germ join
