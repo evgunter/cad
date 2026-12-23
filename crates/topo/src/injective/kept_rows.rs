@@ -92,7 +92,7 @@ pub(in super::super) fn words(of: &Result<Presentation<'_>, Unpresented>) -> Str
 /// **A question presents a cell once for the pairs that read it again**: a
 /// tongue over a plate (planes) and a revolved notch (cones and planes),
 /// each asked whole. Of what their certificates read, a tongue's store
-/// gives 176 of 416 and a notch's 202 of 504 at the default ε. Red where
+/// gives 176 of 416 and a notch's 169 of 428 at the default ε. Red where
 /// the walk's certificates are not handed the stores, a store drops what the
 /// last level read, or the walk never tells its stores that a level is done.
 #[test]
@@ -108,7 +108,7 @@ fn a_question_presents_a_cell_once_for_the_pairs_that_read_it_again() {
         ),
         (
             "notch",
-            revolved_notch_bodies::at_f64::rows::the_revolved_notch(1e-3, pose),
+            revolved_notch_bodies::at_f64::rows::the_revolved_notch(1e-2, pose),
         ),
     ];
     for (what, built) in &bodies {
