@@ -767,7 +767,7 @@ fn a_faces_chart_reads_a_trace_before_anything_is_drawn_there() {
     else {
         unreachable!("a profile lowers to a profile")
     };
-    let faces = editor_core::traced_faces(&scratch, &ev, &program, Tol::witness())
+    let faces = editor_core::eval::traced_faces(&scratch, &ev, &program, Tol::witness())
         .unwrap_or_else(|e| panic!("the chart and the wall read: {e}"));
     let [traced] = faces.as_slice() else {
         panic!("one traced face: {}", faces.len())
