@@ -1497,10 +1497,10 @@ pub(crate) struct SectionCtx<T: Real> {
 }
 
 impl<T: Real> SectionCtx<T> {
-    /// The section plane as a surface, its chart any: what a straight
-    /// chord's line is read against ([`planes_chord`], [`ruling_chord`]).
-    fn plane(&self) -> geom::Surface<T> {
-        let (u_ref, _) = self.normal.get().orthonormal_basis();
+    /// The section plane as a surface, its chart running along `u_ref`, a
+    /// direction of the plane's: what a straight chord's line is read
+    /// against ([`planes_chord`], [`ruling_chord`]).
+    fn plane(&self, u_ref: Vec3<T>) -> geom::Surface<T> {
         geom::Surface::Plane {
             frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 self.origin,
@@ -2658,8 +2658,8 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
     let wall_key = view.record().surface;
     // The surface is a link of the face the join divides, mid-operation
     // ([`crate::live::OPERATORS_KEEP_LINKS`]): a torn one is not curved.
-    if let own @ geom::Surface::Plane { .. } = view.expect_described() {
-        let own = own.clone();
+    if let own @ geom::Surface::Plane { frame } = view.expect_described() {
+        let (own, own_normal) = (own.clone(), frame.axis());
         // The boolean's planar-side chord of a curved germ pair takes its
         // own lane; every other lane's is straight.
         return match lane {
@@ -2682,7 +2682,10 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                 planes_chord(body, face, [&own, &partner], (u1, u2), band)
             }
             JoinLane::Planar(None) => Ok(None),
-            JoinLane::Split(ctx) => planes_chord(body, face, [&own, &ctx.plane()], (u1, u2), band),
+            JoinLane::Split(ctx) => {
+                let cut = ctx.plane(own_normal.cross(ctx.normal.get()));
+                planes_chord(body, face, [&own, &cut], (u1, u2), band)
+            }
             // A plane against a spline wall: its chord is an arc of the
             // carried component, as the wall's is.
             JoinLane::Carried(ctx) => {
@@ -2717,7 +2720,11 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
     };
     let conic = match case {
         SectionCase::Straight(_) => {
-            return ruling_chord(body, face, (&ctx.plane(), &wall), (u1, u2), band);
+            let Some(axis) = wall.axis_line() else {
+                return Ok(None);
+            };
+            let cut = ctx.plane(axis.dir.get());
+            return ruling_chord(body, face, (&cut, &wall), (u1, u2), band);
         }
         // The tangent ruling stores what the must-carry rule over it
         // demands, and is pushed through the ordinary certification
