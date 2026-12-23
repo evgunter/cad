@@ -4557,3 +4557,25 @@ report is `reviews/10158.md` on `ux/briefs`.
   the known one (main's slow-set line). **A red with a known reason is still read
   to the end of its log**: the other was the kernel's, and may be able to end the
   browser page.
+
+**21:37Z. A narrow window cuts no button, and a dropped file opens** (PR 10166, one
+full review and a narrow second look, both on `ux/briefs`: `reviews/10166.md`,
+`reviews/10166-second.md`).
+
+- **One place says what does not fit in a row** (`widgets::place`), where six
+  rules had each decided for themselves, and what is asked for is what is drawn.
+- **Class:** the first test held a written list of what to look at, and passed
+  over four rows that it did not name. The test walks what egui would press now,
+  in every tool and every node's form, and what it does not reach is in the
+  README. The second look found two more in a state that the walk had not
+  opened: a walk says which states it reaches, as a list does.
+- **An open number keeps its seat.** A second press on a number wrote the number
+  beside it, on main too, because the row wrapped anew between the two.
+
+**21:41Z. Four more lanes, on the small rows.** The P1 rows that can be dispatched
+are all in flight, so the rows that this sitting's context makes cheap go out
+beside them: `ux/easy-said`
+(eight), `ux/easy-picks` (six), `ux/combine-offers` (three) and
+`ux/blend-size` (three). A single review each: what they change is words, marks
+and offers, except the re-pick of a pattern member's edges, whose claim is
+falsified in full.

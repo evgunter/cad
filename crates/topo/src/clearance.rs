@@ -131,13 +131,10 @@
 //! Two faces that wear one sphere record are read last as one chart
 //! ([`one_sphere`], [`crate::injective::one_sphere_meets_on_shared`]),
 //! and that arm decides no gap: it shows the faces meet in the pair's
-//! cells only within a few ulps of the chart of an edge or a pole both
-//! hold, and sets the reading `Reading::Clear` on that alone. Its concessions are
-//! its clusters' widths beside a shared meridian, the polar slivers at a
-//! shared pole, and the station's placement: by the point door, at the
-//! band, or where the door puts it neither in the face nor off it, by the
-//! face's rows in the chart, with no slack
-//! ([`crate::injective::SphereChain::places_off`]). A touching pair of those faces that the departure splits is
+//! cells only beside an edge or at a pole both hold, and sets the reading
+//! `Reading::Clear` on that alone. What it concedes there, all of it
+//! within the band in metres, is that function's to say ("What it
+//! concedes"). A touching pair of those faces that the departure splits is
 //! certified on the same reading.
 //!
 //! # No ε here, and the funnelled compares
@@ -4678,8 +4675,9 @@ impl LocalMemo {
 /// sphere, and the argument holds for it: every mark encloses that
 /// realization's row and joints, and a station placed off a face, by its
 /// point door or by enclosures of its rows, is off it at every
-/// realization. A cluster wider than [`injective`]'s `chart_slack` refuses
-/// the pair, so width costs verdicts and never grants one.
+/// realization. A cluster wider than [`injective`]'s `chart_slack`, or
+/// than the band at the record's radius, declines the pair, so width costs
+/// verdicts and never grants one.
 fn one_sphere<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
