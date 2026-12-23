@@ -51,3 +51,27 @@ The same node also differs in `pcurve_chart_placement` 500:508,
 `pcurve_cylinder_chart_incident` 176:180, `pcurve_envelope` and
 `pcurve_interval_forward` 152:154. Not traced: whether these are a second
 cause. The pin moves to them if they are.
+
+## Traced (2026-12-23)
+
+`boss_union` on main, each probe printed. The tie above is real: after
+the last halving the run's width less `first` is `+4.96e-24` at `f64`,
+which halves again, and `[-2.98e-23, 3.97e-23]` on the box lane, which
+stops. **It is one of three**, all in `reach_toward`:
+
+- **The probes stand on the threshold.** `near_surface` asks for a point
+  past two escalations and the step was a quarter of one, so on a span
+  square to the surface the eighth probe is the threshold exactly. `f64`
+  reads it off on one side of the crossing and not on the other; the box
+  lane straddles on both, and doubles once more. A vertex's chord has it
+  at the fourth probe.
+- **A run of no length was divided by.** From a crossing at the span's own
+  end toward that end, `first` is a division by zero, over one at `f64`
+  and undecided on the box lane.
+
+**`axis_projection`'s other predicates are not this cause.** With the
+repair the lanes hold the stretch's two predicates in equal counts, and the
+`pcurve_*` ones still differ by 2 and 4 each, as listed above
+(`pcurve_chart_cut_side` 367:371 to `pcurve_envelope` 168:170 over the whole
+document's definite verdicts), beside `bool_pair_gap` 326:485, the axis key's. Whether the `pcurve_*`
+ones follow from the axis key was not traced.
