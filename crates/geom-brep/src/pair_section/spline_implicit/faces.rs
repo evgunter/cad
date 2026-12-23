@@ -442,10 +442,7 @@ fn over(
             .map_or_else(refused_box, |w| coordinates.points_box(w));
         ends.stands(Vec3::new(b.x, b.y, b.z), pad, band)
     };
-    let spent = || {
-        boxes.read_so_far() + coordinates.read_so_far()
-            > std::env::var("GW").map_or(WORK, |w| w.parse().unwrap())
-    };
+    let spent = || boxes.read_so_far() + coordinates.read_so_far() > WORK;
     let mut declined = FacesDeclined::Unread;
     for at_most in AT_MOST {
         let faces = Faces {
@@ -464,14 +461,6 @@ fn over(
             Some(&faces),
         );
         let live = faces.live.take();
-        if std::env::var("GW").is_ok() {
-            eprintln!(
-                "   run {at_most}: {} live {} {:?}",
-                boxes.read_so_far() + coordinates.read_so_far(),
-                live.len(),
-                swept
-            );
-        }
         declined = match swept {
             Sweep::LoopFree(_) if part || live.is_empty() => {
                 let root = boxes.domain();
