@@ -81,28 +81,28 @@ mod tests {
     use super::*;
     use crate::test_support_fixtures::sphere_cap;
     use geom_core::Tol;
-    use geom_core::k_stats::{Bracket, Verdict};
+    use geom_core::k_stats::Bracket;
 
-    /// How many times `work` decides a sphere's chart axis.
-    fn axis_reads<R>(work: impl FnOnce() -> R) -> usize {
+    /// The predicates `work` decides, in order.
+    fn decided<R>(work: impl FnOnce() -> R) -> Vec<&'static str> {
         let bracket = Bracket::open();
         work();
         let recorded = bracket.finish();
-        let axis = |v: &&Verdict| v.predicate == crate::cover::SPHERE_AXIS;
-        recorded.verdicts.iter().filter(axis).count()
+        recorded.verdicts.iter().map(|v| v.predicate).collect()
     }
 
     /// **Check 12 reads a face's ball once, however many edges it
-    /// has.** A sphere cap meets its rim plane along two edges, and the
-    /// cap's ball decides its chart's axis each time it is read.
+    /// has.** A sphere cap meets its rim plane along two edges; its
+    /// ball's reading decides its rim's image, and two carriers of
+    /// different kinds are apart with nothing decided.
     #[test]
     fn check_twelve_reads_a_faces_ball_once() {
         let (body, cap) = sphere_cap(0.3, Tol::witness());
         let band = Band::linear(Tol::witness()).unwrap();
         assert_eq!(body.proven_face(cap).half_edges().len(), 2);
-        let ball = axis_reads(|| face_ball(&body, cap, band));
-        assert_eq!(ball, 1, "the premise: one decision a reading");
-        let sweep = axis_reads(|| crate::merge_faces::unmerged_pairs(&body, band, Tol::witness()));
-        assert_eq!(sweep, 1);
+        let ball = decided(|| face_ball(&body, cap, band));
+        assert!(!ball.is_empty(), "the premise: a reading shows");
+        let sweep = decided(|| crate::merge_faces::unmerged_pairs(&body, band, Tol::witness()));
+        assert_eq!(sweep, ball);
     }
 }
