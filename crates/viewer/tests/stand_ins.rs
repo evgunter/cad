@@ -288,7 +288,11 @@ fn a_poisoned_chain_draws_the_last_good_body_on_each_branch() {
     let session = landed(doc, tol);
     let run = session.evaluation().expect("landed");
     assert!(
-        run.node_error(a).is_some() && run.result(c).and_then(|r| r.poisoned_through()) == Some(a),
+        run.node_error(a).is_some()
+            && matches!(
+                run.usable(c),
+                Err(pncad::document::NodeStanding::Poisoned { through, .. }) if through == a
+            ),
         "the premise: the shell fails, and the union is poisoned through it"
     );
 

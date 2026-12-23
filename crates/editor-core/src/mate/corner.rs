@@ -7,7 +7,7 @@
 
 use geom_core::Tol;
 
-use crate::eval::{EvalOptions, Evaluation, NodeResult, ValuePayload};
+use crate::eval::{EvalOptions, Evaluation, Stand, ValuePayload};
 use crate::names::{EntityKey, EntityRef};
 use crate::node::RecipeNodeId;
 use crate::pose::{PoseDef, RoleRead};
@@ -116,15 +116,15 @@ pub(crate) fn read_of(
         Operand::Var(var) => doc.operation_of(*var).ok_or(PinRefusal::NoNode)?,
         _ => return Err(PinRefusal::NoNode),
     };
-    let value = match evaluation.result(node) {
-        Some(NodeResult::Ok(value)) => value,
+    let value = match evaluation.stand(node) {
+        Ok(Stand::Value(value)) => value,
         // A family is read through its first member that is a body, in
         // that member's own names: the names a reader evaluated once per
         // member reads at each (D10 `[repetition]`), which any member
         // spells. An empty member is refused where that reader is
         // evaluated at it; a family no member of which is a body holds
         // no body to pin to.
-        Some(NodeResult::Members(family)) => {
+        Ok(Stand::Family(family)) => {
             let Some((first, solid)) = family
                 .members
                 .members
@@ -139,9 +139,7 @@ pub(crate) fn read_of(
                 .table();
             return Ok((node, solid.clone(), table.clone(), first.motion));
         }
-        Some(NodeResult::Failed(_) | NodeResult::Poisoned { .. }) | None => {
-            return Err(PinRefusal::Unevaluated { node });
-        }
+        Err(_) => return Err(PinRefusal::Unevaluated { node }),
     };
     let port = match body {
         Operand::Output { port, .. } => *port,

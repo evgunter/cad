@@ -228,7 +228,7 @@ mod part_distance;
 pub(crate) mod ask_stand_in {
     use std::cell::Cell;
 
-    use super::{CellBudget, EngineRefusal, FaceKey};
+    use super::{EngineRefusal, FaceKey, NearPart, SharedCell, StrangerPart, Which};
 
     thread_local! {
         static ON: Cell<bool> = const { Cell::new(false) };
@@ -260,12 +260,19 @@ pub(crate) mod ask_stand_in {
     ) -> Option<EngineRefusal> {
         ASKED.with(|n| n.set(n.get() + 1));
         if ON.with(Cell::get) {
-            Some(EngineRefusal::Budget {
-                stop: CellBudget::RunCuts {
-                    max_run_cuts: crate::injective::near_run::RUN_CUTS,
-                },
+            let separation = (0.0, f64::INFINITY);
+            Some(EngineRefusal::BracketBudget {
+                predicate: super::SELF_INTERSECTION_GAP,
                 a,
                 b,
+                max_bracket_pairs: crate::injective::near_run::RUN_CUTS as usize,
+                separation,
+                near: Some(Box::new(NearPart {
+                    shared: SharedCell::Face(a),
+                    of: Which::First,
+                    stranger: StrangerPart::Face(a),
+                    length: separation,
+                })),
             })
         } else {
             asked
@@ -1239,14 +1246,23 @@ pub enum EngineRefusal {
         /// that share nothing. Boxed, as [`Self::Sliver`]'s is.
         near: Option<Box<NearPart>>,
     },
-    /// **Two faces that share nothing, their least distance undecided at
-    /// the bracket's own budget** (`[tolerance.measure]`: a deciding
-    /// predicate still undecided at the budget is a refusal, and it
-    /// carries the enclosure): the bracket ([`least_distance`]) still
-    /// straddles the band's edge, its lower end above the band's zero,
-    /// when its levels reach [`DEFAULT_MAX_BRACKET_PAIRS`]. A sibling of
-    /// [`Self::Budget`] rather than one of its [`CellBudget`]s, which
-    /// name the walk's own bounds and carry no enclosure.
+    /// **A least distance undecided at its bracket's own budget**
+    /// (`[tolerance.measure]`: a deciding predicate still undecided at the
+    /// budget is a refusal, and it carries the enclosure): refinement
+    /// still paid when it ran out. [`Self::BandGap`]'s two readings raise
+    /// it, told apart by `near` as there:
+    /// - **two faces that share nothing** (`near` is `None`): the bracket
+    ///   ([`least_distance`]) still straddles the band's edge, its lower
+    ///   end above the band's zero, when its levels reach
+    ///   [`DEFAULT_MAX_BRACKET_PAIRS`].
+    /// - **two faces that share an edge or a vertex** (`near` names the
+    ///   part): the part's bracket is neither past the band nor within it
+    ///   after `near_run::RUN_CUTS` cuts of a pair. Its lower end may be
+    ///   zero, as where the part lies on the other face.
+    ///
+    /// A sibling of [`Self::Budget`] rather than one of its
+    /// [`CellBudget`]s, which name the walk's own bounds and carry no
+    /// enclosure.
     BracketBudget {
         /// The funnel site the bracket was read at.
         predicate: &'static str,
@@ -1254,11 +1270,16 @@ pub enum EngineRefusal {
         a: FaceKey,
         /// Its face on the second side.
         b: FaceKey,
-        /// The bracket's budget, in cell pairs.
+        /// The bracket's budget, in cell pairs: those read, or, where
+        /// `near` names a part, those cut.
         max_bracket_pairs: usize,
-        /// The bracket of the two faces' least distance when the budget
-        /// ran out, `(lo, hi)` in metres.
+        /// The bracket when the budget ran out, `(lo, hi)` in metres: of
+        /// the two faces' least distance where `near` is `None`, else of
+        /// the named part's least distance to the other face, its upper
+        /// end infinite where no point of that face was placed.
         separation: (f64, f64),
+        /// The part read, as [`Self::BandGap`]'s.
+        near: Option<Box<NearPart>>,
     },
     /// A budget was exhausted, typed and named, on a cell pair of two
     /// faces: the pair whose split it refused, or the first pair of a
@@ -1462,11 +1483,17 @@ impl EngineRefusal {
                 b,
                 max_bracket_pairs,
                 separation,
-            } => format!(
-                "{predicate} max_bracket_pairs={max_bracket_pairs} first={a:?} second={b:?} \
-                 [{}, {}]",
-                separation.0, separation.1
-            ),
+                near,
+            } => {
+                let near = near.as_ref().map_or_else(String::new, |n| {
+                    format!(" {} {} {:?}", n.shared.payload(), n.of.name(), n.stranger)
+                });
+                format!(
+                    "{predicate} max_bracket_pairs={max_bracket_pairs} first={a:?} second={b:?} \
+                     [{}, {}]{near}",
+                    separation.0, separation.1
+                )
+            }
             Self::Budget { stop, a, b } => format!("{stop:?} first={a:?} second={b:?}"),
             Self::Unsupported {
                 carrier,
@@ -1635,7 +1662,31 @@ impl EngineRefusal {
                 a,
                 b,
                 max_bracket_pairs,
+                near: Some(n),
+                ..
+            } => {
+                write!(f, "beside {} of face {a:?} of ", n.shared.payload())?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    ", the least distance of the part {:?} of the {} face to the other face lies \
+                     in [{:e}, {:e}] m, which {predicate}'s ambiguity band does not decide, after \
+                     {max_bracket_pairs} cuts, its budget",
+                    n.stranger,
+                    n.of.name(),
+                    n.length.0,
+                    n.length.1
+                )
+            }
+            Self::BracketBudget {
+                predicate,
+                a,
+                b,
+                max_bracket_pairs,
                 separation: (lo, hi),
+                near: None,
             } => {
                 write!(f, "the least distance between face {a:?} of ")?;
                 first(f)?;
@@ -1679,16 +1730,6 @@ impl EngineRefusal {
                         f.write_str(
                             " could not be bisected: its midpoint lands on an endpoint, so the \
                              f64 grid itself is the bound",
-                        )
-                    }
-                    CellBudget::RunCuts { max_run_cuts } => {
-                        f.write_str("beside a cell shared by ")?;
-                        pair(f)?;
-                        write!(
-                            f,
-                            ", the distance from a part of one face's boundary that does not \
-                             meet it to the other face was cut {max_run_cuts} times, its \
-                             budget, and is still neither past the band nor within it"
                         )
                     }
                     CellBudget::RunFloor => {
@@ -2036,15 +2077,9 @@ pub enum CellBudget {
     Resolution,
     /// The injectivity question's part reading beside a shared cell, a
     /// bracket of the distance from a part of one face's boundary that
-    /// does not meet the cell to the other face, was cut this many times
-    /// against that face's cells, its budget, and the bracket is still
-    /// neither past the band nor within it.
-    RunCuts {
-        /// The bound.
-        max_run_cuts: u32,
-    },
-    /// The same part reading stopped at the cutter's floor, before its
-    /// budget: neither the piece of the part nor the cell of the face it
+    /// does not meet the cell to the other face, stopped at the cutter's
+    /// floor before its own budget ([`EngineRefusal::BracketBudget`]):
+    /// neither the piece of the part nor the cell of the face it
     /// was read against halves (its midpoint lands on an end), so the
     /// `f64` grid itself is the bound, and the bracket is still neither
     /// past the band nor within it.
@@ -3995,6 +4030,7 @@ where
                         b: y.face,
                         max_bracket_pairs: DEFAULT_MAX_BRACKET_PAIRS,
                         separation,
+                        near: None,
                     }),
                     Least::Open => {
                         split.below = true;
@@ -10170,7 +10206,8 @@ mod wiring_rows {
                 .expect("a face meets the first");
             let (verdict, asked) = refusing(|| ask(&faces));
             assert_eq!(asked, 1, "{order}: one pair is asked");
-            let super::Embedding::Refused(super::EngineRefusal::Budget { a, b, .. }) = verdict
+            let super::Embedding::Refused(super::EngineRefusal::BracketBudget { a, b, .. }) =
+                verdict
             else {
                 panic!("{order}: the held refusal: {verdict:?}");
             };

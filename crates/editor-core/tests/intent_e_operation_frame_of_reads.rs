@@ -19,9 +19,9 @@ use std::sync::Arc;
 
 use crate::fixture;
 use editor_core::{
-    BooleanValue, CancelToken, ComputingTwist, DocumentId, EntityKey, Entry, EvalCounters,
-    EvalOptions, Evaluation, Framed, Node, NodeResult, ProfileDoc, RecipeNodeId, SplitSide,
-    ValuePayload, evaluate,
+    BooleanValue, CancelToken, ComputingTwist, DocumentId, EvalCounters, EvalOptions, Evaluation,
+    Framed, Node, NodeStanding, ProfileDoc, RecipeNodeId, SplitSide, Stand, ValuePayload, evaluate,
+    names::EntityKey, names::Entry,
 };
 use fixture::{len, on_frame, square};
 use geom_core::Tol;
@@ -254,9 +254,12 @@ enum Reading {
 fn reading(ev: &Evaluation<f64>, node: RecipeNodeId) -> Option<Reading> {
     // A family of bodies: the bodies its read gathers, in member order.
     let mut gathered: Vec<Framed<f64>> = Vec::new();
-    let value = match ev.result(node)? {
-        NodeResult::Ok(value) => Some(value),
-        NodeResult::Members(family) if family.of_bodies() => {
+    let value = match ev.stand(node) {
+        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+            return None;
+        }
+        Ok(Stand::Value(value)) => Some(value),
+        Ok(Stand::Family(family)) if family.of_bodies() => {
             gathered = fixture::gathered(ev, node).into_iter().flatten().collect();
             None
         }
