@@ -27,3 +27,43 @@ unchanged. No row is dispatchable; the track opens `blocked`.
 - 2026-10-27 — **Seam (ATREST):** `atrest/a-crossing-touch-is-interference` touches this program's ground. A touch between two solids that the census's touch analysis decides is a crossing is now `ValidationError::TouchInterference { a, b }` (the touch's two `Cell`s), which `census_interference_solids` reads; `Undecided::MixedTouch` ("one passes into the other where they touch") retires. A pair that a standing finding already decides interferes (a pierce, a same-side crossing, two coincident edges' wedges overlapping) no longer also refuses `CensusUndecidable` beside it. New exhaustive-match arm: `boolean/ops.rs`, `checks/at_rest.rs` `finding_solids`, pncad-py `touch_interference`. Restated rows: `contact5_gate_and_beam` (the sunk beam and ridges), `contact7_touch_sweeps::refused`, `coincident_line_wedges` (the pinwheel), `a_vertex_read_by_two_sector_passes` (its allowlist). (ATREST crossing-touch lane)
 - 2026-11-14 — **The census chain moves in** by `git mv`, ids and bodies unchanged: RESTREAD's `census-cross-solid-curved-pairs-undecidable-on-shell-results` (P0 X, open, no blocker; the D10 hold it once cited lifted on 2026-10-30) and FLUSH's two P0s parked on the door census. With the door census, four P0s run in order here (plan.md, The census chain). (Ev in chat)
 - 2026-11-18 — **From EMBED: PR 7068 (Ev, answered in full) bears on your census rows.** The at-rest gate asks the embedding certificate of each solid alone, never of two solids' faces; a finished body holds its contact records (HELDRECORDS's first unit, being built on `embed/records`); and confirming the records a door writes between solids it cuts out of one piece stays tier 3′ at that door, parked on `census-cross-solid-curved-pairs-undecidable-on-shell-results` and `boolean-door-runs-the-census-over-its-result` as today (the EMBED orchestrator's sequencing, stated on the PR). Between two pieces of an assembly an op was handed, the rule is `work/embed/an-op-over-an-assembly-answers-only-for-what-it-made.md`: carried cells are not read again, so your cross-solid lane is asked only of what a door made. (EMBED orchestrator)
+- 2026-12-23 — **A sitting opens** (REACHHOLD orchestrator). The track is `active`. First dispatch: the census chain's head, `census-cross-solid-curved-pairs-undecidable-on-shell-results`, taken as a design fork (two designers, `docs/DESIGN-FORK-PROTOCOL.md`), with a measurement lane beside it that re-reads which cross-solid curved pairs refuse on today's main. The alternative was to build straight from the row's 2026-10-27 section; not taken, because the at-rest embedding question has since been built with a reading "beside what two faces share" that the census has no counterpart of, and `[topology.tiers]` (PRs 7068, 9621) says which engine reads between solids, so the choice of reader touches ratified text.
+- 2026-12-23 (orchestrator): the cross-solid touch fork, first reports in
+  (`analysis/design-fork/reachhold-cross-solid-touch`). Both make the
+  embedding question the one reader of a meeting no tie states, between
+  two solids as within one, and let no record excuse a face pair. They
+  differ on how overlap is ruled out where the solids touch (sides read
+  at each tie, or one decided point per piece of boundary between ties)
+  and on whether the exact planar sweeps stay. Round 1 is dispatched on
+  those two. If this stands, the chain's head waits on EMBEDGATE's tie
+  readings, asked across solids.
+  - To place once the fork is settled: with the question asked across
+    solids on a scratch build of `embedgate/gate`, a rod 2e-8 off a plate
+    ends `Budget { Depth 40 }` on two wall-plate pairs (33 s each) that
+    the census clears by one separating direction (EMBEDWALK's ground;
+    nothing on main asks it yet). The census's solid-containment check
+    and `clearance::buried` spell one argument twice.
+  - Not verified by me: both are the designers' findings.
+- 2026-12-23 (orchestrator): the cross-solid touch fork is agreed after
+  three rounds and goes to Ev. The two designers crossed over in round 1
+  (each took the other's way of ruling out overlap), agreed in round 2
+  that both ways establish one fact, and in round 3 on which means
+  decides which shell, asked per shell and other solid.
+- 2026-12-23 (orchestrator): Ev approved the cross-solid fork (PR 9881,
+  "sounds good!"). The chain's head is a build and parks on EMBEDGATE's
+  gate. The alternative, building against `embedgate/gate` now, is not
+  taken: that branch is far from main and its record ties are in review.
+- 2026-12-23 (orchestrator): the measurement is in (branch
+  `reachhold/measure-cross-solid`; rows 1 and 2 of the chain carry it).
+  **It found dispatchable P0 work**: right bodies whose touch along a line
+  no record states, which the search between solids would refuse. The
+  cause is a census lane CENSUSREAD held at P2 with nobody on the track,
+  so its row and its producer's move here at P0 as one unit, tier single
+  FULL, difficulty H. The `design` flag comes off: C3, D1 and PR 9881
+  already say what the lane certifies. The alternative, re-banding them in
+  place, is not taken: it leaves the chain's work on a track with no
+  orchestrator.
+  - The shared rim's missing record is HELDRECORDS' and goes to P0 there.
+  - Two slow-set reds the lane met on main are on GREEN's slate already.
+    Ten more topo slow tests failed with the meter on and were not re-run
+    without it.

@@ -44,7 +44,6 @@ needs the report it had keeps a copy (check-fast-set-times.py restores it).
 from __future__ import annotations
 
 import hashlib
-import os
 import subprocess
 import sys
 import tomllib
@@ -93,8 +92,8 @@ class RetimeError(RuntimeError):
 def report_path() -> Path:
     with open(CONFIG, "rb") as f:
         name = tomllib.load(f)["profile"][PROFILE]["junit"]["path"]
-    target = Path(os.environ.get("CARGO_TARGET_DIR") or "target")
-    return target / "nextest" / PROFILE / name
+    # nextest's store sits under the workspace root whatever CARGO_TARGET_DIR says.
+    return Path("target") / "nextest" / PROFILE / name
 
 
 def readings(report: Path | BinaryIO) -> dict[Pair, float | None]:

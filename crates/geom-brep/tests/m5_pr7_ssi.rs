@@ -5017,8 +5017,10 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
                 band(),
             )
             .unwrap_or_else(|e| panic!("{what}: the mint images the carrier: {e:?}"));
-        let geom_brep::Pcurve::General(minted) = minted.pcurve() else {
-            panic!("{what}: the mint's row is a general image");
+        // The mint admits its fit (`Pcurve::Fitted`); the bits are the held net's.
+        let minted = match minted.pcurve() {
+            fit @ geom_brep::Pcurve::Fitted(_) => fit.net().expect("a fit holds its net"),
+            _ => panic!("{what}: the mint's row is an admitted fit"),
         };
         let bits = |c: &geom::NurbsCurve2<f64>| -> Vec<u64> {
             c.knot_values()
@@ -5097,8 +5099,10 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
                 band(),
             )
             .unwrap_or_else(|e| panic!("d = {d}: the mint images the loop: {e:?}"));
-        let geom_brep::Pcurve::General(minted) = minted.pcurve() else {
-            panic!("d = {d}: the mint's row is a general image");
+        // The mint admits its fit (`Pcurve::Fitted`); the bits are the held net's.
+        let minted = match minted.pcurve() {
+            fit @ geom_brep::Pcurve::Fitted(_) => fit.net().expect("a fit holds its net"),
+            _ => panic!("d = {d}: the mint's row is an admitted fit"),
         };
         let bits = |c: &geom::NurbsCurve2<f64>| -> Vec<u64> {
             c.knot_values()
