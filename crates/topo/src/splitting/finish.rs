@@ -2618,7 +2618,7 @@ pub(crate) fn section_plane_restatements<T: Decide>(
 
 /// D6 (M3 PR 6a): describes every boundary edge of one just-promoted
 /// section face as the transverse `Intersection` of its two faces'
-/// surfaces (read through [`geom_brep::IntersectionDraft`]: witness ON
+/// surfaces (read through [`geom_brep::EdgeDraft`]: witness ON
 /// the edge, at its carrier's mid-parameter), through the certified
 /// [`crate::Body::describe_intersection`] lane. A smooth neighbor stores
 /// what its whole wedge, the fold tier 3 reads, demands
@@ -2684,13 +2684,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             body.proven_face(other_face).expect_described(),
         );
         let existing = body.proven_edge(edge).certified().cloned();
-        let draft = geom_brep::IntersectionDraft::of(
-            existing.as_ref(),
-            (p0, p1),
-            [surf_self, surf_other],
-            band,
-        )
-        .map_err(|diag| SplitFinishError::EdgeOnFacesEscalated { edge, diag })?;
+        let draft = geom_brep::EdgeDraft::of(existing.as_ref(), (p0, p1));
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(body, [face, other_face], carrier, interval, band);
         let reach = reach_read.bounds();
@@ -2703,6 +2697,9 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         let faces = [seam_face(he, surf_self)?, seam_face(mate, surf_other)?];
         match crate::pcurves::seam_reading(faces, witness, reach, band) {
             Ok(geom_brep::DihedralClass::Transverse) => {
+                let draft = draft
+                    .crossing([surf_self, surf_other], band)
+                    .map_err(|diag| SplitFinishError::EdgeOnFacesEscalated { edge, diag })?;
                 let carrier = draft.span().0.kind();
                 let drafted = crate::pcurves::seam_intersection(
                     body,
