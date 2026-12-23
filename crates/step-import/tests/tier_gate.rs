@@ -491,11 +491,11 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/band/band_d180.stp",
-        Refused("ORIENTATION-INVERTED cylinder band"),
+        Refused("ORIENTATION-INVERTED periodic band face"),
     ),
     (
         "tests/fixtures/band/band_d_invcyl.stp",
-        Refused("ORIENTATION-INVERTED cylinder band"),
+        Refused("ORIENTATION-INVERTED periodic band face"),
     ),
     ("tests/fixtures/band/ftc11_uref_off.stp", EpsSensitive),
     ("tests/fixtures/band/washer180.stp", Pass(1, 1, 3, 3, 2)),

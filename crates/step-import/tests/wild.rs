@@ -18,7 +18,7 @@
 //! CASCADE splits a periodic carrier at its seam on import and counts
 //! the seam edge and its vertices, and the kernel does not (D7 —
 //! adopt what the file states, do not heal it); conversely the
-//! kernel's M7-5 band re-mint seams a SEAMLESS periodic band at the
+//! kernel's band re-mint seams a SEAMLESS periodic band at the
 //! surface's own u_ref azimuth (a reported `StructureNormalization`,
 //! never silent), which can count MORE than OCC's healing where OCC
 //! re-charts a seam onto an existing rim vertex instead. Those
@@ -108,10 +108,6 @@ const WILD_REFUSALS: [(&str, &str); 11] = [
     ),
     // A `\X2\` string control directive (Japanese annotation text).
     ("stepcode/io1-cm-214.stp", r"\X2\"),
-    // Open CASCADE's SEAMLESS periodic bands (`nist_ftc_11_asme1_rb`,
-    // `cq_red_cube_blue_cylinder`) were refusal-class here until the
-    // M7-5 seam re-mint flipped both to `WILD_IMPORTS`.
-    //
     // Each file below refuses for one cause its tracker row owns.
     // `an-imported-tangency-with-no-closed-form-locus-refuses`.
     (

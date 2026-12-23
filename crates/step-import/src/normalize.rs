@@ -20,7 +20,7 @@
 //!   edge ([`geom::pole_form`]); the [`singularity`] pass mints it. A
 //!   wrap tip the file states (Open CASCADE's full cone and its sphere
 //!   cap, a seam ending at the point) already is that form.
-//! - **The seamless band** (M7-5). A cylinder or torus lateral face
+//! - **The seamless band.** A cylinder, cone, sphere or torus face
 //!   stated as its two full-period rim bounds with NO seam generator
 //!   at all. The kernel's face model is one outer loop plus rings,
 //!   and a ring that winds the chart's period is a loop whose chart
@@ -46,8 +46,8 @@
 //! file states, or of the surface's own meridian at the azimuth of the
 //! face's boundary point nearest the singularity;
 //! the band's seam generator is a
-//! NEW carrier — the surface's own `u_ref` ruling (cylinder) or
-//! `u_ref` meridian arc (torus), the same license under which the
+//! NEW carrier — the surface's own ruling (cylinder, cone) or
+//! meridian arc (sphere, torus), the same license under which the
 //! edge-free sphere's re-mint ([`crate::entities`]) states its one
 //! meridian from nothing but the surface's own fields. In
 //! every case the minted curve lies ON the file's stated surface by
@@ -156,18 +156,18 @@ pub(crate) fn normalize_shell(
     singularity::singularity_vertices(solid, file, mint, sink)
 }
 
-/// **The seamless periodic band** (M7-5): a cylinder/torus face whose
-/// two bounds each wrap the chart's full u period with no seam
+/// **The seamless periodic band**: a cylinder, cone, sphere or torus face
+/// two of whose bounds each wrap the chart's full u period with no seam
 /// generator between them, tagged by detection at
-/// [`crate::entities`]'s face gate. Re-minted as ONE single-loop face
-/// whose loop walks one rim, the minted seam generator, the other
+/// [`crate::entities`]'s face gate. Re-minted as ONE face, its interior
+/// rings kept, whose outer loop walks one rim, the minted seam generator, the other
 /// rim, and the generator again reversed — the seam edge used twice,
 /// the shape a natively revolved wall carries.
 ///
-/// The seam azimuth is the surface's own `u_ref` azimuth: a wrap
-/// edge may sit at any azimuth (D1), and cutting at `u_ref` keeps the
-/// imported surface as stated, where re-charting `u_ref` to dodge a
-/// split would mutate imported geometry beyond need. Where a rim
+/// The seam azimuth is the surface's own `u_ref` azimuth where no
+/// interior ring spans it, and else the middle of the widest range of
+/// azimuths the rings leave clear ([`band_seam_azimuth`]): a wrap edge
+/// may sit at any azimuth (D1), and it may not cross a ring. Where a rim
 /// has no vertex at that azimuth, the rim is split there
 /// ([`split_at_point`]) and the split propagates to EVERY face
 /// sharing the rim — load-bearing for shared
@@ -179,7 +179,7 @@ pub(crate) fn normalize_shell(
 /// (every coherent band boundary's property). Against `same_sense`
 /// they determine the face:
 ///
-/// - **Cylinder** — `v` is not periodic, so exactly one region lies
+/// - **Cylinder, cone, sphere** — `v` is not periodic, so exactly one region lies
 ///   between the rims and the winding is a pure cross-check: the CCW
 ///   boundary of the chart rectangle traverses its low-`v` rim in
 ///   `+u`, so a face whose derived winding disagrees with its stated
@@ -199,9 +199,8 @@ pub(crate) fn normalize_shell(
 ///   the oracle volume row catch. What DOES refuse here, typed, is
 ///   every unreadable winding: nothing is guessed.
 ///
-/// The minted seam generator is the cylinder's `u_ref` ruling (a
-/// Line segment) or the torus's `u_ref` meridian (a minor-circle
-/// arc): NEW carriers, not sub-arcs of file-stated ones — the same
+/// The minted seam generator is a ruling of the cylinder or the cone (a
+/// line segment) or a meridian of the sphere or the torus (an arc): NEW carriers, not sub-arcs of file-stated ones — the same
 /// license as the edge-free sphere's minted meridians (module docs).
 fn band_seam(
     solid: &mut SolidSpec,

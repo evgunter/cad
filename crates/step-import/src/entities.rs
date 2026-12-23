@@ -1674,27 +1674,11 @@ impl<'a> Resolver<'a> {
             .map(|lp| ring_samples(&lp.uses, edges))
             .collect::<Result<_, _>>()?;
         let inferred = chart::infer_outer(surface, &rings, self.budget());
-        // **Several stated outer bounds (M7-4).** A closed periodic
-        // face — a cylinder's lateral band — genuinely has no outer
-        // bound: its two boundary circles are not inside one another,
-        // and the Onshape-lineage writer measured in the wild marks
-        // BOTH `FACE_OUTER_BOUND` for exactly that reason. The file is
-        // not contradicting itself there; it is declining to choose,
-        // in a vocabulary with no way to say so — and on that face it
-        // is right, which is why the inference below answers
-        // `SeamDependent` for both rings.
-        //
-        // So: the geometry breaks the tie when it can, and when it
-        // cannot the file's own bound ORDER does. That second branch
-        // is not a guess about geometry — the kernel's `loops[0]` is
-        // where the face's traversal starts, not a claim that one
-        // circle encloses the other — and it is the same latitude the
-        // single-stated case below already takes when the inference
-        // declines (a NIST washer's cylindrical bands, stated
-        // `FACE_OUTER_BOUND` + `FACE_BOUND`, import through it today).
-        // What still refuses is a file whose geometry names an outer
-        // bound it did NOT state: that is a contradiction, not a
-        // declination.
+        // **Several stated outer bounds** are no statement of which is
+        // outer (some writers mark every bound so): the geometry says,
+        // and where it cannot, taking one of them would be a guess. A
+        // geometry that names a bound the file did not state outer is a
+        // contradiction.
         if stated.len() > 1 {
             return match inferred {
                 Ok(i) if stated.contains(&i) => Ok(i),
@@ -1704,7 +1688,7 @@ impl<'a> Resolver<'a> {
                            which is the bound its own geometry makes outer — the file \
                            contradicts itself",
                 }),
-                Err(_) => Ok(stated[0]),
+                Err(refusal) => Err(refusal.refused(id, self.budget())),
             };
         }
         match (stated.first().copied(), inferred) {
@@ -2400,7 +2384,7 @@ enum CurvedBounds {
 /// winds a torus's tube has no re-mint: both refuse. A bound that passes
 /// through a pole or an apex, or whose samples are too sparse to unwrap,
 /// reads no winding and is left to [`CurvedBounds::Nested`], which
-/// refuses it unless the file states the outer bound.
+/// refuses it unless the file states one outer bound.
 fn curved_bounds(
     surface: &Surface<f64>,
     loops: &[LoopSpec],

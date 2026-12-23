@@ -166,9 +166,8 @@
 //! chart's pcurve mint accepts; `RevolvedPoint` for arc rims, whose
 //! degree-1 chart image the certificate's hull refuses, on rational
 //! walls minting nothing — the native rational body's own state).
-//! Multi-ring NURBS faces keep refusing typed at the curved-face ring
-//! gate (no NURBS chart inversion — stage-1 recognition territory,
-//! named there), as do spline sub-types the writer never emits
+//! A NURBS face with more than one bound refuses typed (a spline chart
+//! has no closed-form inverse to read how a bound winds), as do spline sub-types the writer never emits
 //! (knots-implied `QUASI_UNIFORM_CURVE` and kin).
 //!
 //! **Coverage is bounded by what the writer can emit** (#207): the
@@ -226,16 +225,17 @@
 //!   half-edge direction; no carrier is ever reversed.
 //!
 //! What the wild states that this reader still refuses is named at
-//! the point of refusal: a curved face carrying a genuine interior
-//! ring, which this reader adopts on no curved chart yet — `topo`
-//! measures one on a cone wall and on a cylinder or torus wall bounded
-//! by rims and rulings, and no other — and edges whose built description does
-//! not certify. Open CASCADE's
-//! seamless periodic band NORMALIZES since
-//! M7-5: cylinder and torus bands take the seam re-mint
-//! ([`NormalizationKind::SeamlessPeriodicBand`]); band shapes on
-//! other charts keep a typed refusal naming that re-mint as the
-//! recourse.
+//! the point of refusal, among them edges whose built description does
+//! not certify.
+//!
+//! **A curved face with several bounds** is read off how each bound winds
+//! its surface's axis: bounds that wind nothing nest, one outer and the
+//! rest its interior rings; two that wind oppositely are the rims of a
+//! seamless band, re-minted with a seam
+//! ([`NormalizationKind::SeamlessPeriodicBand`]); one that winds a cone or
+//! a sphere alone is the rim of a cap. Any of the three may hold interior
+//! rings. Bounds that name no one region refuse typed, as does a spline
+//! face with more than one bound.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 mod adopt;
@@ -410,7 +410,9 @@ pub enum NormalizationKind {
     /// The minted wrap edge is the surface's own meridian
     /// (`geom::pole_form`) at the azimuth of the face's boundary point
     /// nearest the singular point (ties going to the least turn from the
-    /// surface's `u_ref`), so it meets the boundary there first; that
+    /// surface's `u_ref`), so it meets the boundary there first, or at an
+    /// azimuth clear of the face's interior rings where one of them
+    /// spans that one; that
     /// edge is split there for every face sharing it. A wrap tip the
     /// file states (Open CASCADE's full cone and sphere cap) is adopted
     /// as stated, with no record. What the file leaves undecidable, or
@@ -426,24 +428,27 @@ pub enum NormalizationKind {
         /// Where the file put the point.
         found: SingularityFound,
     },
-    /// A **seamless periodic band** (M7-5): a cylinder or torus
-    /// lateral face stated as its two full-period rim bounds with NO
+    /// A **seamless periodic band**: a cylinder, cone, sphere or torus
+    /// face stated as its two full-period rim bounds with NO
     /// seam generator between them (Open CASCADE never splits a
     /// periodic face on export). The kernel's face model has one outer
     /// loop plus rings, and a ring that winds the chart's period is a
     /// loop whose chart walk does not close on its start
     /// (`topo::loop_windings`), so the band cannot adopt as stated. Re-minted as the kernel's
     /// own shape for the same locus:
-    /// ONE single-loop face whose loop walks one rim, the minted seam
-    /// generator (the surface's u_ref ruling for a cylinder, its u_ref
-    /// meridian arc for a torus), the other rim, and the generator
-    /// again reversed — the seam edge used twice, exactly what a
-    /// natively revolved wall carries. Where a rim has no vertex at
-    /// the u_ref azimuth it is split there first, and the split
+    /// ONE face whose outer loop walks one rim, the minted seam
+    /// generator (the surface's ruling or its meridian arc), the other
+    /// rim, and the generator again reversed — the seam edge used
+    /// twice, exactly what a natively revolved wall carries. Interior
+    /// rings the file states stay rings of that face. The generator
+    /// stands at the surface's u_ref azimuth, or, where a ring spans
+    /// that azimuth, at the middle of the widest azimuth range the
+    /// rings leave clear; rings that leave none refuse typed. Where a
+    /// rim has no vertex there it is split first, and the split
     /// propagates to every face sharing that rim. The face's winding
     /// is DERIVED (each rim's chart-u direction against `same_sense`);
-    /// an orientation-inverted cylinder band refuses typed pre-body,
-    /// and a torus band's winding × sense pair selects which of the
+    /// an orientation-inverted cylinder, cone or sphere band refuses
+    /// typed pre-body, and a torus band's winding × sense pair selects which of the
     /// two v-intervals between its rims the face covers.
     SeamlessPeriodicBand,
     /// **A net side the file states one point, made exactly that

@@ -7,10 +7,8 @@
 //! `topo`'s `a_seamless_frustum_band_does_not_hold_its_apex` pins it on a
 //! body Euler operators build).
 //!
-//! The import door recognizes a seamless band on a cylinder or a torus
-//! only, and re-mints it seamed. On a cone it refuses the face typed
-//! before any body exists, so no imported part reaches the box with this
-//! face today.
+//! The import door re-mints such a band seamed, its seam a ruling of the
+//! cone between the two rings.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
@@ -91,31 +89,32 @@ END-ISO-10303-21;
 }
 
 /// **The seamless frustum imports to a body the box admits at the
-/// origin, or is refused typed as a band the door does not recognize**,
-/// whatever its taper: 0.1 m over 10 m (apex 100 m off) and 1 mm over
-/// 10 m (apex 10 km off, past the box). Today both refuse as an
-/// unrecognized band. *Breaks if* the door comes to import such a wall
-/// and the box refuses it, or the door refuses it for another reason.
+/// origin**, whatever its taper: 0.1 m over 10 m (apex 100 m off) and
+/// 1 mm over 10 m (apex 10 km off, past the box), its volume the
+/// frustum's own. *Breaks if* the box refuses such a wall, or the door
+/// does.
 #[test]
-fn a_seamless_frustum_wall_imports_inside_the_box_or_refuses_as_an_unrecognized_band() {
+fn a_seamless_frustum_wall_imports_inside_the_box() {
     let tol = Tol::witness();
     for (what, r1) in [("tapered 0.1 m", 900.0), ("tapered 1 mm", 999.0)] {
         let text = seamless_frustum(1000.0, r1, 10_000.0);
-        match import_step(&text, &ImportOptions::default(), tol) {
-            Ok(StepImport::Solid { body, .. }) => assert_eq!(
-                topo::validate_geometric(&body, tol),
-                Ok(()),
-                "{what}: the wall at the origin is a finished body"
-            ),
-            Ok(other) => panic!("{what}: imports as a solid or refuses, got {other:?}"),
-            Err(e) => {
-                let said = e.render();
-                assert!(
-                    said.contains("is not a recognized periodic band"),
-                    "{what}: refused as an unrecognized band: {said}"
-                );
-            }
-        }
+        let StepImport::Solid { body, .. } = import_step(&text, &ImportOptions::default(), tol)
+            .unwrap_or_else(|e| panic!("{what}: imports: {}", e.render()))
+        else {
+            panic!("{what}: imports as a solid");
+        };
+        assert_eq!(
+            topo::validate_geometric(&body, tol),
+            Ok(()),
+            "{what}: the wall at the origin is a finished body"
+        );
+        let r1 = r1 * 1e-3;
+        let want = 10.0 * core::f64::consts::PI / 3.0 * (1.0 + r1 + r1 * r1);
+        let got = topo::test_support::pinned_volume(what, &body, tol).volume;
+        assert!(
+            (got - want).abs() < 1e-9 * want,
+            "{what}: {got} m³, not {want}"
+        );
     }
 }
 

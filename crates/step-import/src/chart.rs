@@ -81,11 +81,8 @@ pub(crate) enum OuternessRefusal {
     /// another turns the same way it does.
     OrientationContradicts,
     /// The chart is one the closed-form inverse does not cover: a
-    /// NURBS face, which has no `uv_of` arm (M7-3 item 6 — the named
-    /// frontier past the imported single-bound loft class; a
-    /// multi-ring NURBS face refuses earlier still, at the
-    /// curved-face ring gate in `entities::face`, so this refusal is
-    /// the stage-1 banked backstop, not the common path).
+    /// spline face's. `entities::curved_bounds` refuses such a face with
+    /// several bounds before it asks here.
     UnsupportedChart,
 }
 
@@ -248,8 +245,8 @@ pub(crate) fn blocked_azimuths(image: &Image) -> (f64, f64) {
 }
 
 /// An azimuth outside every one of `arcs`: `preferred` where it is, or
-/// the middle of the widest gap between them (the first of equals, from
-/// azimuth zero up). `None` where the arcs leave no gap.
+/// the middle of the widest gap between them, in `[0, 2π)` (the first of
+/// equals, from azimuth zero up). `None` where the arcs leave no gap.
 pub(crate) fn clear_azimuth(preferred: f64, arcs: &[(f64, f64)]) -> Option<f64> {
     let period = geom_core::period::Period::<f64>::angle();
     let turn = period.length();
@@ -280,7 +277,9 @@ pub(crate) fn clear_azimuth(preferred: f64, arcs: &[(f64, f64)]) -> Option<f64> 
         }
         reached = reached.max(end);
     }
-    widest.map(|(_, u)| u).filter(|&u| clear(u))
+    widest
+        .map(|(_, u)| period.near(u, 0.5 * turn))
+        .filter(|&u| clear(u))
 }
 
 /// Which of `rings` is the outer bound (module docs' rule). `rings`

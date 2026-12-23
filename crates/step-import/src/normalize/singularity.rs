@@ -1396,16 +1396,16 @@ mod meetings_are_the_kernels {
         edges: Vec<(u64, EdgeSpec)>,
         vertices: Vec<(u64, Point3<f64>)>,
     ) -> SolidSpec {
-        let loops = edges
-            .iter()
-            .map(|&(edge, _)| LoopSpec {
-                outer: false,
-                uses: vec![EdgeUse {
+        let loops = vec![LoopSpec {
+            outer: true,
+            uses: edges
+                .iter()
+                .map(|&(edge, _)| EdgeUse {
                     edge,
                     forward: true,
-                }],
-            })
-            .collect();
+                })
+                .collect(),
+        }];
         SolidSpec {
             id: 100,
             faces: vec![FaceSpec {

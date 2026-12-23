@@ -611,7 +611,31 @@ fn choose(
             (file, eps_band),
         );
     }
+    let region = swept_region((sa, sb), region);
     analytic_pair(id, spec, (sa, sb), &region, extent, (file, eps_band))
+}
+
+/// **The region an edge's section is swept in**: the edge's own, and for
+/// two ruled surfaces its ball widened by an eighth. Their section is
+/// swept by its rulings and cut at the region's ball, and the edge's own
+/// ball touches the edge where it reaches farthest: a cut there reads in
+/// the band at every ε. The widened ball holds the edge clear of its
+/// boundary at the edge's own scale.
+fn swept_region(
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    region: geom_brep::Reach<f64>,
+) -> geom_brep::Reach<f64> {
+    let ruled = |s: &Surface<f64>| matches!(s, Surface::Cylinder { .. } | Surface::Cone { .. });
+    match region {
+        geom_brep::Reach::Region(cover) if ruled(sa) && ruled(sb) => {
+            let radius = geom_brep::ExtentBall::of_cover(&cover).radius();
+            geom_brep::Reach::Ball(geom_brep::ExtentBall::of_cover_within(
+                &cover,
+                0.125 * radius,
+            ))
+        }
+        other => other,
+    }
 }
 
 /// [`topo::section_near`] of the pair at `band`, through the printed
@@ -1027,15 +1051,38 @@ fn served_pair(
             }
         });
     };
-    // A marched loop is periodic; its edge is an arc of the loop's whole
-    // turn, read on the clamped spline of that turn.
-    let carrier = match component {
-        Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(p.whole_loop().clone())),
+    // A marched loop is periodic; its edge is an arc of the loop, read on
+    // a clamped spline of one turn.
+    let carrier = match running_with(id, component, spec, file)? {
+        Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(opened(&p, spec, file.band()))),
         other => other,
     };
-    let carrier = running_with(id, carrier, spec, file)?;
     on_description(id, spec, &carrier, file)?;
     Ok(Chosen::built(Description::Intersection, carrier))
+}
+
+/// **One turn of a marched loop, opened off the edge**: cut at the middle
+/// of the loop's part the printed edge leaves out, or at the edge's vertex
+/// where the edge is the whole loop, so the edge never crosses the cut.
+/// The loop runs with the printed edge. Where an end has no foot on the
+/// loop the turn is the one from its own start: the edge does not lie on
+/// it, and [`on_description`] refuses it.
+fn opened(
+    p: &geom::PeriodicNurbs3<f64>,
+    spec: &EdgeSpec,
+    band: geom_core::Band,
+) -> geom::NurbsCurve3<f64> {
+    let turn = p.whole_loop();
+    let foot = |t: f64| spline_param(turn, spec.carrier.eval(t), band);
+    let (lo, hi) = turn.domain();
+    let period = hi - lo;
+    let cut = match (foot(spec.t0), foot(spec.t1)) {
+        (Some(from), _) if spec.start == spec.end => from,
+        (Some(from), Some(to)) => from - 0.5 * (period - (to - from).rem_euclid(period)),
+        _ => return turn.clone(),
+    };
+    p.clamped_view((cut, cut + period))
+        .unwrap_or_else(|_| turn.clone())
 }
 
 /// A tangency read at the file band: the tangent locus at the run, a
@@ -1422,7 +1469,7 @@ fn running_with(
     }
 }
 
-/// **The parameter of a built spline's end `p`**, projected from `seed`.
+/// **The parameter of a built spline's end `p`**, projected.
 /// An end the run's band reads at a domain end is that end: a projection
 /// lands a hair inside it, and an interval a hair short of an iso's own
 /// domain is no iso of the wall.
@@ -1430,7 +1477,6 @@ fn spline_end_param(
     id: u64,
     n: &geom::NurbsCurve3<f64>,
     p: Point3<f64>,
-    seed: f64,
     band: geom_core::Band,
 ) -> Result<f64, StepImportError> {
     let (lo, hi) = n.domain();
@@ -1442,7 +1488,7 @@ fn spline_end_param(
     }
     // The end is cut at its foot's parameter, so the foot is read on
     // the point: its distance decides zero at the file's band too.
-    geom_brep::stopped_foot::foot_on(n.project_from_seed(p, seed), band, Reading::SplineEnd)
+    geom_brep::stopped_foot::foot_on(n.project(p), band, Reading::SplineEnd)
         .map(|f| f.iterate().t)
         .map_err(|_| StepImportError::Topology {
             id,
@@ -1451,11 +1497,12 @@ fn spline_end_param(
 }
 
 /// The parameter of `p`'s foot on `c`: the closed-form inverse of an
-/// analytic carrier, the projection of a spline one read at `band`
-/// ([`spline_param`]).
+/// analytic carrier, the projection of a spline one (a loop's over one
+/// turn) read at `band` ([`spline_param`]).
 fn param_at(c: &Curve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f64> {
     match c {
         Curve3::Nurbs(n) => spline_param(n, p, band),
+        Curve3::Periodic(n) => spline_param(n.whole_loop(), p, band),
         _ => c.param_near(p, 0.0),
     }
 }
@@ -2769,8 +2816,8 @@ fn params(
         id,
         what: "the run's tolerance makes no band to build at",
     })?;
-    let at = |p: Point3<f64>, seed: f64| spline_end_param(id, n, p, seed, band);
-    let (t0, t1) = (at(p_start, lo)?, at(p_end, hi)?);
+    let at = |p: Point3<f64>| spline_end_param(id, n, p, band);
+    let (t0, t1) = (at(p_start)?, at(p_end)?);
     if t1 <= t0 {
         return Err(unbuilt(
             file,

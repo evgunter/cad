@@ -234,7 +234,7 @@ fn r1_inverted_cylinder_band_refuses_pre_body() {
         let e = import_step(&band(name), &ImportOptions::default(), Tol::witness()).unwrap_err();
         let msg = e.render();
         assert!(
-            msg.contains("ORIENTATION-INVERTED cylinder band"),
+            msg.contains("ORIENTATION-INVERTED periodic band face"),
             "{name}: expected the typed pre-body inversion refusal, got: {msg}"
         );
     }
