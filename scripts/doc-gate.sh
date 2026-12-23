@@ -611,10 +611,20 @@ workspace_manifests() {
 # rejects one, so a red pass prints only the crates that happened to
 # run first, and every crate downstream of the failing one goes
 # unread.
+#
+# `--lib --examples` ON A WORKSPACE SELECTION'S FIRST INVOCATION, where
+# every package has a library. An example turns its package's
+# dev-dependencies on, and their features change every member's build, so
+# a first invocation without examples has the second check the whole
+# workspace again. With them the second finds everything built but the
+# binaries. The two stay two: a binary and a library of one name write one
+# directory, and cargo clears it before each.
 doc_pass_with() {
   local lints=$1 why=$2; shift 2
   local rc=0
-  RUSTDOCFLAGS="$lints" cargo doc --no-deps --document-private-items --keep-going "$@" || rc=1
+  local -a first=(--lib --examples)
+  case " $* " in *" --manifest-path "*) first=() ;; esac
+  RUSTDOCFLAGS="$lints" cargo doc --no-deps --document-private-items --keep-going ${first[@]+"${first[@]}"} "$@" || rc=1
   RUSTDOCFLAGS="$lints" cargo doc --no-deps --document-private-items --keep-going --bins --examples "$@" || rc=1
   [ "$rc" -eq 0 ] || gate_error "$(gate_name): rustdoc rejected $why"
   return "$rc"
