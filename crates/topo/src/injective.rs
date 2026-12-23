@@ -1260,7 +1260,7 @@ fn tied_at(
 
 /// **What a node with no fact answers**: where tier 3 read the pair apart
 /// across one of its shared `arcs` up to `v`, that reading and the tangency
-/// disagree, and the answer names the arc ([`Pencil::Apart`]); else
+/// disagree, and the answer names the arc ([`Pencil::ReadApart`]); else
 /// [`Pencil::Unread`].
 fn with_no_fact(x: &Piece<'_>, arcs: &[&Rim], v: VertexKey) -> Pencil {
     let apart = |arc: &&&Rim| -> bool {
@@ -1275,7 +1275,7 @@ fn with_no_fact(x: &Piece<'_>, arcs: &[&Rim], v: VertexKey) -> Pencil {
         })
     };
     let first = arcs.iter().find(apart);
-    first.map_or(Pencil::Unread, |arc| Pencil::Apart(arc.key))
+    first.map_or(Pencil::Unread, |arc| Pencil::ReadApart(arc.key))
 }
 
 impl SideAt {
@@ -23426,7 +23426,7 @@ fn node_outcome(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, read: Pencil) -> Opt
             b,
             shared: SharedCell::Vertex(v),
         }),
-        Pencil::Apart(edge) => Outcome::Refuse(EngineRefusal::ReadingsDisagree {
+        Pencil::ReadApart(edge) => Outcome::Refuse(EngineRefusal::ReadingsDisagree {
             a,
             b,
             vertex: v,
@@ -24287,7 +24287,7 @@ enum Pencil {
     Crossed,
     /// Tier 3 kept no side at the node, and read the two apart across this
     /// shared arc up to it, where their corners read tangent.
-    Apart(EdgeKey),
+    ReadApart(EdgeKey),
     /// Unread here, and a smaller cell may be read.
     Smaller,
     /// Unread, and no smaller cell holding the node changes it.
@@ -24991,8 +24991,10 @@ fn vertex_pencil(
         vertices: vec![v],
         ..On::default()
     };
-    for (sep, other, at, second) in [(y, x, ex, false), (x, y, ey, true)] {
-        let ([qs, qo], _, r) = wall_quadrics(sep, other, c, band)?;
+    // Each wall read against the other, `y`'s carrier on `x` first.
+    let orders = [(x, ex, false), (y, ey, true)];
+    let read = [wall_quadrics(y, x, c, band)?, wall_quadrics(x, y, c, band)?];
+    for ((other, at, second), ([qs, qo], _, r)) in orders.into_iter().zip(read) {
         let Ok(Presentation::Of(corner)) = present(other, &[], &[v], band, &unposed) else {
             continue;
         };

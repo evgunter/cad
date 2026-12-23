@@ -1897,6 +1897,9 @@ failure-output = "immediate-final"
 # gate's build, PR 10029's kernel shard, scaled):
 #    0.29 s  topo injective::presentation_rows::mirrored_and_recharted_wedges_never_certify_a_meeting
 #    0.27 s  topo spline_region::rows::a_spline_faces_stations_read_on_its_own_chart
+# Two faces tangent at a vertex, whole solids and walls swept over reaches (this box, dev, opt 1, beside other tests):
+#    1.24 s  sweep::all rim_star_nodes::a_wall_split_at_the_node_holds_beside_the_other_wall
+#    0.27 s  topo injective::presentation_rows::two_walls_sharing_the_node_alone_are_parted_by_the_same_pencil
 # A torus's coordinate line beside a section's row, each spline row minted at its scalar (this box, dev, alone):
 #   103 s    sweep::all torus_doors_join::a_rod_across_the_tubes_faces_are_parted_beside_their_corner (beside other work)
 #    5.0 s  topo injective::presentation_rows::a_toruss_line_beside_a_sections_row_is_read_where_convex_and_never_where_reflex
@@ -2515,6 +2518,8 @@ not (
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_thin_slab_is_embedded_across_its_ends_in_every_pose) | test(=self_intersection_proves_injectivity::a_needle_is_embedded_along_its_sides_in_every_pose) | test(=self_intersection_proves_injectivity::a_mirrored_turned_flush_union_holds) | test(=self_intersection_proves_injectivity::a_flush_union_a_hundred_units_out_holds))) |
   (binary_id(topo) & test(=injective::presentation_rows::a_presented_end_holds_the_faces_part_at_random)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_node_of_one_shared_arc_is_parted_by_its_pencil)) |
+  (binary_id(sweep::all) & test(=rim_star_nodes::a_wall_split_at_the_node_holds_beside_the_other_wall)) |
+  (binary_id(topo) & test(=injective::presentation_rows::two_walls_sharing_the_node_alone_are_parted_by_the_same_pencil)) |
   (binary_id(topo) & (test(=injective::presentation_rows::no_corner_bent_across_the_second_ellipse_in_its_cell_is_certified) | test(=injective::presentation_rows::a_corner_close_to_the_second_ellipse_is_parted_once_its_quadrant_is_signed) | test(=injective::presentation_rows::walls_off_one_pencil_by_a_few_bands_are_never_parted) | test(=injective::presentation_rows::a_second_ellipse_on_an_edge_or_inside_a_corner_refuses_at_once) | test(=injective::presentation_rows::corner_on_its_edge_rows::a_slot_whose_floor_moves_is_embedded_in_pose_0) | test(=injective::presentation_rows::corner_on_its_edge_rows::a_slot_whose_floor_moves_is_embedded_in_pose_1) | test(=injective::crossing_search_rows::a_search_out_of_readings_holds_every_parameter_it_has_not_decided))) |
   (binary_id(topo) & (test(=injective::presentation_rows::mirrored_and_recharted_wedges_never_certify_a_meeting) | test(=spline_region::rows::a_spline_faces_stations_read_on_its_own_chart))) |
   (binary_id(topo) & (test(=injective::presentation_rows::a_toruss_line_beside_a_sections_row_is_read_where_convex_and_never_where_reflex) | test(=injective::presentation_rows::a_toruss_thin_tip_parts_from_a_partner_what_two_lines_do) | test(=injective::presentation_rows::two_torus_faces_crossing_beside_the_shared_line_are_never_certified) | test(=injective::presentation_rows::a_toruss_row_winding_back_into_the_corners_cell_is_not_read) | test(=injective::presentation_rows::a_toruss_row_tangent_to_the_line_or_back_across_it_is_not_read) | test(=injective::presentation_rows::a_toruss_line_whose_far_end_is_a_turn_back_in_the_cell_is_not_read))) |

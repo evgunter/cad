@@ -80,6 +80,28 @@ enum Read<T: geom_core::Real> {
     Refused(TiedFacesRefused),
 }
 
+/// **A reading that did not answer**: in band, or of nothing this module
+/// reads. Every reading propagates it, and it ends in one of two places,
+/// each keeping no fact and refusing nothing: a sector's own readings in
+/// [`one_side`], where one decided crossing outweighs it, and all before
+/// them in [`tied_faces_errors`].
+///
+/// **An in-band reading's escalation stays on the record though no fact is
+/// kept.** The pair passes tier 3 here, but over a box some member may
+/// decide that the two cross and be refused, so the box has not settled what
+/// tier 3 says of its members, and the record says so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Blank;
+
+impl From<geom_core::Indeterminate> for Blank {
+    fn from(_: geom_core::Indeterminate) -> Self {
+        Self
+    }
+}
+
+/// A reading, or none ([`Blank`]).
+type Answer<X> = Result<X, Blank>;
+
 /// How far one ray stands counterclockwise of another about a normal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Turn {
@@ -93,14 +115,14 @@ enum Turn {
     More,
 }
 
-/// `y`'s turn from `x` about the unit `m`; `None` in band.
-fn turn<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, m: Vec3<T>, band: Band) -> Option<Turn> {
+/// `y`'s turn from `x` about the unit `m`.
+fn turn<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, m: Vec3<T>, band: Band) -> Answer<Turn> {
     if tied(x, y, band) {
-        return Some(Turn::Same);
+        return Ok(Turn::Same);
     }
     let arm = x.extent.min(y.extent);
     let across = Margin::levered(m.dot(x.dir.cross(y.dir)), arm);
-    Some(match sign("tied_faces_turn", across, band)? {
+    Ok(match sign("tied_faces_turn", across, band)? {
         Sign::Positive => Turn::Less,
         Sign::Negative => Turn::More,
         // Not one ray, so opposed.
@@ -108,9 +130,9 @@ fn turn<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, m: Vec3<T>, band: Band) -> Op
     })
 }
 
-/// `margin`'s sign; `None` in band.
-fn sign<T: Decide>(name: &'static str, margin: Margin<T>, band: Band) -> Option<Sign> {
-    crate::validate::decide(name, margin, band).ok()
+/// `margin`'s sign.
+fn sign<T: Decide>(name: &'static str, margin: Margin<T>, band: Band) -> Answer<Sign> {
+    Ok(crate::validate::decide(name, margin, band)?)
 }
 
 /// Where a ray lies against a corner.
@@ -130,27 +152,29 @@ struct Corner<T: geom_core::Real> {
 }
 
 impl<T: Decide> Corner<T> {
-    /// The corner from `first` round to `last` about `m`. `None` in band, and
-    /// where the two are one ray: a horn or its complement, whose fan
+    /// The corner from `first` round to `last` about `m`; [`Blank`] where the two are one ray: a horn or its complement, whose fan
     /// [`crate::tied_vertex`] reads.
-    fn of(first: Leaving<T>, last: Leaving<T>, m: Vec3<T>, band: Band) -> Option<Self> {
+    fn of(first: Leaving<T>, last: Leaving<T>, m: Vec3<T>, band: Band) -> Answer<Self> {
         let turn = turn(&first, &last, m, band)?;
-        (turn != Turn::Same).then_some(Self {
+        if turn == Turn::Same {
+            return Err(Blank);
+        }
+        Ok(Self {
             rays: [first, last],
             turn,
         })
     }
 
-    /// Where `d` lies against it; `None` in band.
-    fn place(&self, d: &Leaving<T>, m: Vec3<T>, band: Band) -> Option<Place> {
+    /// Where `d` lies against it.
+    fn place(&self, d: &Leaving<T>, m: Vec3<T>, band: Band) -> Answer<Place> {
         let [first, last] = &self.rays;
         let from = turn(first, d, m, band)?;
         if from == Turn::Same {
-            return Some(Place::OnFirst);
+            return Ok(Place::OnFirst);
         }
         let to = turn(d, last, m, band)?;
         if to == Turn::Same {
-            return Some(Place::OnLast);
+            return Ok(Place::OnLast);
         }
         let inside = match self.turn {
             Turn::Less => from == Turn::Less && to == Turn::Less,
@@ -158,9 +182,9 @@ impl<T: Decide> Corner<T> {
             // Outside it is the sector from the last to the first, under half
             // a turn.
             Turn::More => !(from == Turn::More && to == Turn::More),
-            Turn::Same => return None,
+            Turn::Same => return Err(Blank),
         };
-        Some(if inside {
+        Ok(if inside {
             Place::Inside
         } else {
             Place::Outside
@@ -183,13 +207,13 @@ impl<T: Decide> Rim<T> {
 
 /// **The sectors two corners share**, each from its first rim
 /// counterclockwise to its last: none where they do not overlap past a ray.
-/// `None` where a ray's place is in band.
+/// [`Blank`] where a ray's place does not read.
 fn shared_sectors<T: Decide>(
     a: &Corner<T>,
     b: &Corner<T>,
     m: Vec3<T>,
     band: Band,
-) -> Option<Vec<[Rim<T>; 2]>> {
+) -> Answer<Vec<[Rim<T>; 2]>> {
     let one = |i: usize, l: Leaving<T>| {
         let mut edges = [None, None];
         edges[i] = Some(l);
@@ -197,7 +221,7 @@ fn shared_sectors<T: Decide>(
     };
     // The rims a sector starts at, `end` 0, or ends at, 1: an edge of one
     // corner inside the other, or on its like edge.
-    let rims = |end: usize, on: Place| -> Option<[Option<Rim<T>>; 2]> {
+    let rims = |end: usize, on: Place| -> Answer<[Option<Rim<T>>; 2]> {
         let (ea, eb) = (a.rays[end], b.rays[end]);
         let first = match b.place(&ea, m, band)? {
             Place::Inside => Some(one(0, ea)),
@@ -207,18 +231,18 @@ fn shared_sectors<T: Decide>(
             _ => None,
         };
         let second = (a.place(&eb, m, band)? == Place::Inside).then(|| one(1, eb));
-        Some([first, second])
+        Ok([first, second])
     };
     let ([a0, b0], [a1, b1]) = (rims(0, Place::OnFirst)?, rims(1, Place::OnLast)?);
     match (a0, b0, a1, b1) {
-        (Some(a0), Some(b0), Some(a1), Some(b1)) => Some(vec![[a0, b1], [b0, a1]]),
+        (Some(a0), Some(b0), Some(a1), Some(b1)) => Ok(vec![[a0, b1], [b0, a1]]),
         (Some(first), None, Some(last), None)
         | (Some(first), None, None, Some(last))
         | (None, Some(first), Some(last), None)
-        | (None, Some(first), None, Some(last)) => Some(vec![[first, last]]),
-        (None, None, None, None) => Some(Vec::new()),
+        | (None, Some(first), None, Some(last)) => Ok(vec![[first, last]]),
+        (None, None, None, None) => Ok(Vec::new()),
         // The rays' places contradict each other within the band.
-        _ => None,
+        _ => Err(Blank),
     }
 }
 
@@ -235,11 +259,11 @@ enum RimRead {
 
 /// **The one side over a sector's wedges**, or why there is none: the rims
 /// and the middles as they were read.
-fn one_side(reads: &[Option<RimRead>]) -> Result<Option<Sign>, TiedFacesRefused> {
+fn one_side(reads: &[Answer<RimRead>]) -> Result<Option<Sign>, TiedFacesRefused> {
     let mut side: Option<Sign> = None;
     let (mut creased, mut zero, mut inside) = (false, false, false);
     for read in reads {
-        let Some(read) = *read else {
+        let Ok(read) = *read else {
             return Ok(None);
         };
         let given = match read {
@@ -276,7 +300,7 @@ fn one_side(reads: &[Option<RimRead>]) -> Result<Option<Sign>, TiedFacesRefused>
 }
 
 /// Whether some reading of a sector is a curvature decided off zero.
-fn decided(reads: &[Option<RimRead>]) -> bool {
+fn decided(reads: &[Answer<RimRead>]) -> bool {
     reads.iter().flatten().any(|r| {
         matches!(
             r,
@@ -299,7 +323,7 @@ pub(crate) fn tied_faces_errors<T: geom::StoresFoot>(
     for (vertex, at) in corners {
         for (i, &a) in at.iter().enumerate() {
             for &b in &at[i + 1..] {
-                for read in tied_faces(body, vertex, a, b, band, facts) {
+                for read in tied_faces(body, vertex, a, b, band, facts).unwrap_or_default() {
                     match read {
                         Read::Kept(tie) => facts.keep_tied_faces(vertex, tie),
                         Read::Refused(cause) => {
@@ -316,8 +340,8 @@ pub(crate) fn tied_faces_errors<T: geom::StoresFoot>(
     }
 }
 
-/// One corner pair at `vertex`, a reading per sector the two share: empty
-/// for no pair of this kind, and where a reading did not answer.
+/// One corner pair at `vertex`, a reading per sector the two share;
+/// [`Blank`] for no pair of this kind, and where a reading did not answer.
 fn tied_faces<T: geom::StoresFoot>(
     body: &Body<T>,
     vertex: VertexKey,
@@ -325,85 +349,83 @@ fn tied_faces<T: geom::StoresFoot>(
     (fb, b_out, b_back): (FaceKey, HalfEdgeKey, HalfEdgeKey),
     band: Band,
     facts: &Tier3Facts<T>,
-) -> Vec<Read<T>> {
-    let read = || -> Option<Vec<Read<T>>> {
-        let (ra, rb) = (body.get_face(fa)?, body.get_face(fb)?);
-        if ra.surface == rb.surface {
-            return None;
-        }
-        let surface = |key| body.get_surface(key).ok();
-        let (sa, sb) = (surface(ra.surface)?, surface(rb.surface)?);
-        let plane = |s: &geom::Surface<T>| s.kind() == geom::SurfaceKind::Plane;
-        if plane(sa) && plane(sb) {
-            return None;
-        }
-        let sides = [a_out, a_back, b_out, b_back].map(|he| leaving(body, he));
-        let [Some(ao), Some(ab), Some(bo), Some(bb)] = sides else {
-            return None;
-        };
-        let normal = |f| crate::validate::corner_normal(body, f, vertex, band).ok()?;
-        let (ma, mb) = (normal(fa)?, normal(fb)?);
-        let arm = [ab, bo, bb].iter().fold(ao.extent, |l, x| l.min(x.extent));
-        let reach = [ab, bo, bb].iter().fold(ao.reach, |l, x| l.min(x.reach));
-        let levers = geom_brep::LeverBounds::Between {
-            below: arm,
-            above: reach,
-        };
-        let tangent = geom_brep::decide_at_lever(
-            ("tied_faces_plane", "tied_faces_plane_straddle"),
-            levers,
-            |l| Margin::levered(ma.cross(mb).norm(), l),
-            band,
-        );
-        if tangent.ok()?.sign != Sign::Zero {
-            return None;
-        }
-        // About `a`'s normal: `b`'s corner turns the other way where the two
-        // normals are opposed.
-        let opposed = match sign("tied_faces_sense", Margin::levered(ma.dot(mb), arm), band)? {
-            Sign::Positive => false,
-            Sign::Negative => true,
-            Sign::Zero => return None,
-        };
-        let (b0, b1) = if opposed { (bb, bo) } else { (bo, bb) };
-        let (a, b) = (Corner::of(ao, ab, ma, band)?, Corner::of(b0, b1, ma, band)?);
-        let sectors = shared_sectors(&a, &b, ma, band)?;
-        if sectors.is_empty() {
-            return None;
-        }
-        let p = crate::readback::vertex_point(body, vertex).ok()?;
-        let (ka, kb) = (FaceBend::at(sa, ra.sense, p), FaceBend::at(sb, rb.sense, p));
-        if matches!(ka, FaceBend::Fitted) || matches!(kb, FaceBend::Fitted) {
-            return None;
-        }
-        let sector = Sector {
-            body,
-            bends: [ka, kb],
-            normal: ma,
-            arm,
-            band,
-            facts,
-        };
-        let reads: Vec<_> = sectors.iter().map(|rims| sector.read(rims)).collect();
-        Some(match over_every_sector(reads) {
-            Ok(sided) => sided
-                .into_iter()
-                .map(|(side, rims)| {
-                    Read::Kept(TiedFaces {
-                        faces: [fa, fb],
-                        sides: [[a_out, a_back], [b_out, b_back]],
-                        edges: [[ao.edge, ab.edge], [bo.edge, bb.edge]],
-                        normal: ma,
-                        side,
-                        rims,
-                        arm,
-                    })
-                })
-                .collect(),
-            Err(wrong) => wrong.into_iter().map(Read::Refused).collect(),
-        })
+) -> Answer<Vec<Read<T>>> {
+    let get = |f| body.get_face(f).ok_or(Blank);
+    let (ra, rb) = (get(fa)?, get(fb)?);
+    if ra.surface == rb.surface {
+        return Err(Blank);
+    }
+    let surface = |key| body.get_surface(key).map_err(|_| Blank);
+    let (sa, sb) = (surface(ra.surface)?, surface(rb.surface)?);
+    let plane = |s: &geom::Surface<T>| s.kind() == geom::SurfaceKind::Plane;
+    if plane(sa) && plane(sb) {
+        return Err(Blank);
+    }
+    let sides = [a_out, a_back, b_out, b_back].map(|he| leaving(body, he));
+    let [Some(ao), Some(ab), Some(bo), Some(bb)] = sides else {
+        return Err(Blank);
     };
-    read().unwrap_or_default()
+    let normal = |f| crate::validate::corner_normal(body, f, vertex, band)?.ok_or(Blank);
+    let (ma, mb) = (normal(fa)?, normal(fb)?);
+    let arm = [ab, bo, bb].iter().fold(ao.extent, |l, x| l.min(x.extent));
+    let reach = [ab, bo, bb].iter().fold(ao.reach, |l, x| l.min(x.reach));
+    let levers = geom_brep::LeverBounds::Between {
+        below: arm,
+        above: reach,
+    };
+    let tangent = geom_brep::decide_at_lever(
+        ("tied_faces_plane", "tied_faces_plane_straddle"),
+        levers,
+        |l| Margin::levered(ma.cross(mb).norm(), l),
+        band,
+    );
+    if tangent?.sign != Sign::Zero {
+        return Err(Blank);
+    }
+    // About `a`'s normal: `b`'s corner turns the other way where the two
+    // normals are opposed.
+    let opposed = match sign("tied_faces_sense", Margin::levered(ma.dot(mb), arm), band)? {
+        Sign::Positive => false,
+        Sign::Negative => true,
+        Sign::Zero => return Err(Blank),
+    };
+    let (b0, b1) = if opposed { (bb, bo) } else { (bo, bb) };
+    let (a, b) = (Corner::of(ao, ab, ma, band)?, Corner::of(b0, b1, ma, band)?);
+    let sectors = shared_sectors(&a, &b, ma, band)?;
+    if sectors.is_empty() {
+        return Err(Blank);
+    }
+    let p = crate::readback::vertex_point(body, vertex).map_err(|_| Blank)?;
+    let (ka, kb) = (FaceBend::at(sa, ra.sense, p), FaceBend::at(sb, rb.sense, p));
+    if matches!(ka, FaceBend::Fitted) || matches!(kb, FaceBend::Fitted) {
+        return Err(Blank);
+    }
+    let sector = Sector {
+        body,
+        bends: [ka, kb],
+        normal: ma,
+        arm,
+        band,
+        facts,
+    };
+    let reads: Vec<_> = sectors.iter().map(|rims| sector.read(rims)).collect();
+    Ok(match over_every_sector(reads) {
+        Ok(sided) => sided
+            .into_iter()
+            .map(|(side, rims)| {
+                Read::Kept(TiedFaces {
+                    faces: [fa, fb],
+                    sides: [[a_out, a_back], [b_out, b_back]],
+                    edges: [[ao.edge, ab.edge], [bo.edge, bb.edge]],
+                    normal: ma,
+                    side,
+                    rims,
+                    arm,
+                })
+            })
+            .collect(),
+        Err(wrong) => wrong.into_iter().map(Read::Refused).collect(),
+    })
 }
 
 /// **What the sectors one corner pair shares come to**: a sector found
@@ -443,7 +465,7 @@ struct Cut<T: geom_core::Real> {
     ends: bool,
     rims: [RimRead; 2],
     /// What its two rims say, then every ray inside it.
-    reads: Vec<Option<RimRead>>,
+    reads: Vec<Answer<RimRead>>,
 }
 
 /// A sector's side and what each rim said.
@@ -453,7 +475,7 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
     /// **The sector from `first` round to `last`**: its side and its rims, or
     /// `None` where a reading does not answer.
     fn read(&self, [first, last]: &[Rim<T>; 2]) -> Result<Option<Sided>, TiedFacesRefused> {
-        let Some(Cut {
+        let Ok(Cut {
             rays,
             ends,
             rims,
@@ -483,13 +505,13 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
     }
 
     /// The sector cut to wedges under half a turn ([`Cut`]);
-    /// `None` where a rim or a turn does not answer.
-    fn cut(&self, first: &Rim<T>, last: &Rim<T>) -> Option<Cut<T>> {
+    /// [`Blank`] where a rim or a turn does not answer.
+    fn cut(&self, first: &Rim<T>, last: &Rim<T>) -> Answer<Cut<T>> {
         let rims = [self.rim(first)?, self.rim(last)?];
-        let (x, y) = (first.ray()?, last.ray()?);
+        let (x, y) = (first.ray().ok_or(Blank)?, last.ray().ok_or(Blank)?);
         let quarter = self.normal.cross(x.dir);
         let (rays, ends) = match turn(x, y, self.normal, self.band)? {
-            Turn::Same => return None,
+            Turn::Same => return Err(Blank),
             Turn::Less => (vec![x.dir, y.dir], true),
             Turn::Half => (vec![x.dir, quarter, y.dir], true),
             Turn::More => (vec![x.dir, quarter, -x.dir], false),
@@ -498,11 +520,11 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
             .iter()
             .take(if ends { rays.len() - 2 } else { rays.len() - 1 })
             .map(|&u| self.along(u, self.arm, None).map(RimRead::Inner));
-        let reads = [Some(rims[0]), Some(rims[1])]
+        let reads = [Ok(rims[0]), Ok(rims[1])]
             .into_iter()
             .chain(inner)
             .collect();
-        Some(Cut {
+        Ok(Cut {
             rays,
             ends,
             rims,
@@ -510,17 +532,17 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
         })
     }
 
-    /// What one rim says; `None` where it does not answer.
-    fn rim(&self, rim: &Rim<T>) -> Option<RimRead> {
+    /// What one rim says.
+    fn rim(&self, rim: &Rim<T>) -> Answer<RimRead> {
         if let [Some(x), Some(y)] = &rim.edges {
             if x.edge == y.edge {
                 return self.crease(x);
             }
             if crate::tied_vertex::one_carrier(self.body, x, y, self.band) {
-                return None;
+                return Err(Blank);
             }
         }
-        let ray = rim.ray()?;
+        let ray = rim.ray().ok_or(Blank)?;
         // The rim's edge as trimmed: the longer of two that leave along it.
         let reach = rim
             .edges
@@ -535,24 +557,24 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
     /// the vertex at order one. Both corners stand on one side of it, so the
     /// faces close folded: material between them where it is convex, and the
     /// second behind the first; void where it is concave.
-    fn crease(&self, x: &Leaving<T>) -> Option<RimRead> {
+    fn crease(&self, x: &Leaving<T>) -> Answer<RimRead> {
         let Some(crate::EdgeClass::Crease(convexity)) = self.facts.class(x.edge) else {
-            return None;
+            return Err(Blank);
         };
-        let closes = self.facts.closes(x.edge)?;
+        let closes = self.facts.closes(x.edge).ok_or(Blank)?;
         let at = if x.at_start() {
             closes.start
         } else {
             closes.end
         };
         if at != Some(geom_brep::contact::CloseOrder::First) {
-            return None;
+            return Err(Blank);
         }
         let side = match convexity {
             geom_brep::Convexity::Convex => Sign::Negative,
             geom_brep::Convexity::Concave => Sign::Positive,
         };
-        Some(RimRead::Crease(x.edge, side))
+        Ok(RimRead::Crease(x.edge, side))
     }
 
     /// **The relative curvature's sign along the unit `u`**, as its sagitta at
@@ -563,10 +585,10 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
         u: Vec3<T>,
         below: geom_core::Lever<T>,
         above: Option<geom_core::Lever<T>>,
-    ) -> Option<Sign> {
+    ) -> Answer<Sign> {
         let [a, b] = self.bends;
         self.sagitta(
-            crate::bound_side::parting_rise(a, b, self.normal, u)?,
+            crate::bound_side::parting_rise(a, b, self.normal, u).ok_or(Blank)?,
             below,
             above,
         )
@@ -578,7 +600,7 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
         kappa: T,
         below: geom_core::Lever<T>,
         above: Option<geom_core::Lever<T>>,
-    ) -> Option<Sign> {
+    ) -> Answer<Sign> {
         geom_brep::decide_at_lever(
             ("tied_faces_side", "tied_faces_side_straddle"),
             geom_brep::LeverBounds::Between {
@@ -588,8 +610,8 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
             |l| Margin::sagitta(kappa, l),
             self.band,
         )
-        .ok()
-        .map(|d| d.sign)
+        .map(|read| read.sign)
+        .map_err(Blank::from)
     }
 
     /// **The form's sign inside a wedge** under half a turn. A
@@ -597,17 +619,20 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
     /// against them is read at the direction the form turns at
     /// ([`WedgeForm::least`]). One in band keeps theirs where the form's
     /// bound from their side is decided ([`WedgeForm::floor`]).
-    fn middle(&self, wedge: [Vec3<T>; 2]) -> Option<Sign> {
+    fn middle(&self, wedge: [Vec3<T>; 2]) -> Answer<Sign> {
         let [a, b] = self.bends;
-        let form = WedgeForm::over(a, b, self.normal, wedge)?;
+        let form = WedgeForm::over(a, b, self.normal, wedge).ok_or(Blank)?;
         let rim = self.sagitta(form.rims[0], self.arm, None)?;
         match self.sagitta(form.mixed, self.arm, None) {
-            Some(Sign::Zero) => Some(rim),
-            Some(mixed) if mixed == rim || rim == Sign::Zero => Some(mixed),
-            Some(_) => self.sagitta(form.least(), self.arm, None),
-            None => self
-                .sagitta(form.floor(rim), self.arm, None)
-                .filter(|&within| within == rim && rim != Sign::Zero),
+            Ok(Sign::Zero) => Ok(rim),
+            Ok(mixed) if mixed == rim || rim == Sign::Zero => Ok(mixed),
+            Ok(_) => self.sagitta(form.least(), self.arm, None),
+            Err(Blank) => {
+                let within = self.sagitta(form.floor(rim), self.arm, None)?;
+                (within == rim && rim != Sign::Zero)
+                    .then_some(rim)
+                    .ok_or(Blank)
+            }
         }
     }
 }
@@ -991,7 +1016,7 @@ mod rows {
     /// read as the turn it leaves, or a sector of no width is one.
     #[test]
     fn the_sectors_two_corners_share() {
-        fn at<T: Decide>(a: [f64; 2], b: [f64; 2]) -> Option<Vec<[Vec<u64>; 2]>> {
+        fn at<T: Decide>(a: [f64; 2], b: [f64; 2]) -> super::Answer<Vec<[Vec<u64>; 2]>> {
             let m = Vec3::unit_z();
             let corner = |k: u64, [from, to]: [f64; 2]| {
                 Corner::<T>::of(leaving(k, from, 1.0), leaving(k + 1, to, 1.0), m, band())
@@ -1001,7 +1026,7 @@ mod rows {
                 let named = |l: &Leaving<T>| (1..5).find(|&k| edge(k) == l.edge);
                 rim.edges.iter().flatten().filter_map(named).collect()
             };
-            Some(shared.iter().map(|s| [keys(&s[0]), keys(&s[1])]).collect())
+            Ok(shared.iter().map(|s| [keys(&s[0]), keys(&s[1])]).collect())
         }
         let one = |x: &[u64], y: &[u64]| vec![[x.to_vec(), y.to_vec()]];
         for (a, b, want) in [
@@ -1023,8 +1048,8 @@ mod rows {
             ([0.0, PI], [0.5, 1.0], one(&[3], &[4])),
             ([0.0, PI], [4.0, 5.0], Vec::new()),
         ] {
-            assert_eq!(at::<f64>(a, b), Some(want.clone()), "{a:?} {b:?}");
-            assert_eq!(at::<Interval>(a, b), Some(want), "{a:?} {b:?}, interval");
+            assert_eq!(at::<f64>(a, b), Ok(want.clone()), "{a:?} {b:?}");
+            assert_eq!(at::<Interval>(a, b), Ok(want), "{a:?} {b:?}, interval");
         }
     }
 }
