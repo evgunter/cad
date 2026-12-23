@@ -1738,3 +1738,38 @@ fn a_chamfered_end_picked_by_its_wall_is_offered_the_frame() {
         .transform_point(Point3::new(MATING_AT[RIGHT], 0.0, 0.0));
     assert!(near(foot, [0.0, 0.0, MATING_HEIGHT[LEFT]]), "{foot:?}");
 }
+
+/// **A plane mate said twice, the second standing off by a part of the
+/// band, is offered as one only where no pose tells the two apart**: at
+/// whatever tolerance the run is at.
+#[test]
+fn rv9981_an_offer_stops_where_a_pose_tells_the_two_apart() {
+    let tol = Tol::witness();
+    let band = pncad::geom_core::Band::linear(tol).expect("a band");
+    let mut said = Vec::new();
+    for (off, wants) in [
+        (0.0, Some(true)),
+        (0.5 * band.zero(), Some(true)),
+        (3.0 * band.zero(), Some(false)),
+        (1.2 * band.escalate(), Some(false)),
+        (-1.2 * band.escalate(), Some(false)),
+        (100.0 * band.escalate(), Some(false)),
+    ] {
+        let mut scene = Scene::blocks(EVEN);
+        let mut tool = scene.editor();
+        let plane = scene.ends();
+        scene.mated(&mut tool, VarKind::Plane, true, plane.clone());
+        assert!(scene.offered(&mut tool), "{:?}", tool.pending());
+        scene.mated(&mut tool, VarKind::Plane, true, plane);
+        if off != 0.0 {
+            tool.set_offset(1, Some(len(off)));
+        }
+        assert!(!scene.offered(&mut tool), "refused");
+        overconstrained(&tool);
+        let one = scene.session.one_mate(&tool);
+        said.push((off, wants, one.is_some(), one.map(|one| one.says)));
+    }
+    for (off, wants, offered, _) in &said {
+        assert_eq!(Some(*offered), *wants, "off by {off:e}: {said:?}");
+    }
+}
