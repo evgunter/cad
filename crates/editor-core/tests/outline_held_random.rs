@@ -2,7 +2,7 @@
 //! only when evaluated** (`[recipe.doors]`), over random lists: a
 //! counterexample search. Each run writes a profile, or a path, in one of
 //! the shapes the document has ([`Shape`]): one or two chains, or a chain
-//! in a block, beside a split circle or not, on a frame with a face to
+//! in a block, beside split circles or not, on a frame with a face to
 //! trace or on none. Its steps mostly follow one another, and sometimes
 //! one does not, or is found from the pen. Then it is edited a step at a
 //! time (a step added, put in, taken out or replaced), under an extrude
@@ -244,8 +244,8 @@ struct Shape {
     /// The first chain is a block's, drawn once per value of an index of
     /// two.
     block: bool,
-    /// A split circle is written after the chains.
-    circle: bool,
+    /// The centres of the split circles written after the chains.
+    circles: &'static [[f64; 2]],
 }
 
 /// What every run's document starts with: an index of two and a cylinder
@@ -285,14 +285,14 @@ impl Base {
             let index = Formula::var(self.index, Dimension::Count);
             loops[0] = LoopProgram::Each { index, body };
         }
-        if shape.circle {
-            loops.push(LoopProgram::CircleSplit {
-                centre: len2(CIRCLE),
+        loops.extend(
+            (shape.circles.iter()).map(|&centre| LoopProgram::CircleSplit {
+                centre: len2(centre),
                 radius: len(1.0),
                 n: 3,
                 phase: ang(0.0),
-            });
-        }
+            }),
+        );
         loops
     }
 
@@ -310,9 +310,17 @@ impl Base {
     }
 }
 
-/// Where the split circle is: over the grid's corner, so a chain can
-/// cross it, go round it or miss it.
-const CIRCLE: [f64; 2] = [3.0, 3.0];
+/// What split circles a run has: none, one over the grid's corner, so a
+/// chain can cross it, go round it or miss it, two that cross, and two
+/// apart.
+const CIRCLES: [&[[f64; 2]]; 6] = [
+    &[],
+    &[],
+    &[],
+    &[[3.0, 3.0]],
+    &[[3.0, 3.0], [4.0, 3.0]],
+    &[[3.0, 3.0], [9.0, 3.0]],
+];
 
 /// **What the chains owe**, each read on its own.
 enum Owed {
@@ -330,14 +338,14 @@ fn owed(shape: Shape, chains: &Chains) -> Option<(Owed, Vec<(u32, ConstructedLoo
     let mut steps: Vec<Vec<Step<f64>>> = (chains.iter())
         .map(|c| recorded(c))
         .collect::<Option<_>>()?;
-    if shape.circle {
-        steps.push(vec![Step::CircleSplit {
-            centre: Point2::new(CIRCLE[0], CIRCLE[1]),
+    steps.extend((shape.circles.iter()).map(|&[x, y]| {
+        vec![Step::CircleSplit {
+            centre: Point2::new(x, y),
             radius: 1.0,
             n: 3,
             phase: 0.0,
-        }]);
-    }
+        }]
+    }));
     let (mut closed, mut short) = (Vec::new(), Vec::new());
     for (at, steps) in (0u32..).zip(&steps) {
         if shape.path {
@@ -571,7 +579,11 @@ fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
             pen: traces || r.below(5) == 0,
             traces,
             block: !path && r.below(5) == 0,
-            circle: !path && r.below(3) == 0,
+            circles: if path {
+                &[]
+            } else {
+                CIRCLES[r.below(CIRCLES.len())]
+            },
         };
         let many = if path { 1 } else { 1 + r.below(2) };
         let mut chains: Chains = (0..many)
@@ -644,7 +656,9 @@ fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
             && reached.out_of_order >= runs / 2
             && reached.geometry >= runs / 4
             && reached.from_the_pen >= runs / 2
-            && reached.shells > 0,
+            && reached.shells > 0
+            // A run of a few states can miss it.
+            && (reached.beside > 0 || runs < 240),
         "the run no longer reaches each state: {reached:?} over {runs} runs"
     );
 }
