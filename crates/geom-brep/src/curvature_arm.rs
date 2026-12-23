@@ -246,7 +246,8 @@ mod tests {
 
     use geom::Curve3;
     use geom_core::scalar_map::Included as _;
-    use geom_core::{Bounds, Interval, Lever, Point3, Real, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Lever, Point3, Real, Vec3};
 
     fn read(
         chart: &geom::NurbsSurface<f64>,
@@ -644,7 +645,7 @@ mod tests {
         .expect("a member's arm")
         .length();
         assert!(
-            geom_core::Bounds::hi(boxed) <= member,
+            geom_core::test_support::RawEnds::hi(boxed) <= member,
             "{boxed:?} is longer than the member's {member}"
         );
     }

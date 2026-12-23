@@ -9,7 +9,8 @@ use core::f64::consts::PI;
 
 use crate::shared::interval::iv;
 use geom_brep::{MappedCurve, MappedSource, SketchLine, SketchSegment};
-use geom_core::{Affine3, Arc2, Bounds, Interval, Point2, Point3, Real, Sym, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Affine3, Arc2, Interval, Point2, Point3, Real, Sym, Vec3};
 
 fn width(e: Interval) -> f64 {
     e.hi() - e.lo()
