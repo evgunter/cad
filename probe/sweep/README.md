@@ -20,3 +20,9 @@ A process builds only the case it drives. Before, each built all 197 first
 `NAME~w` boxes each variable at `w` of its own value; a variable at zero takes
 `w` of the smallest nonzero value of its dimension in the document, or `w`
 itself where there is none.
+
+`zz_member::zz_member` (main's tree only) builds the members of a wide case's
+box at `f64` and compares each with the nominal: every node's record, the
+product gather's finish record and the checks' findings. `ZZ_AT=-0.37,0.37`
+picks the members as fractions of the half-width; `ZZ_LONG=1` takes ±1e-9 to
+±1e-4 and prints which node reads the variable.
