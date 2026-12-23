@@ -40,7 +40,10 @@
 //! (a plane, a sphere, a cylinder, a torus, a spindle sheet's outer side,
 //! a cone), a distance to the whole carrier and so to any part of it from
 //! below; off a plane a straight piece is read exactly in any pose, where
-//! its box is as thick as it is long. The high end is a distance between a
+//! its box is as thick as it is long. Beside a spline face, which has no
+//! such form, a pair its boxes do not part is read hull against hull, the
+//! piece's cover and the cell's restricted net along one direction
+//! (`super::piece_off_cell`), and cut where it bends ([`cut_of`]). The high end is a distance between a
 //! point of the part and a point certainly on the face: a point of the
 //! face's boundary ([`NearRun`]'s high end, over every boundary edge and
 //! vertex of the face, each over its own span), or the centre station
@@ -50,7 +53,7 @@
 //! attained.
 //!
 //! Each reading is refined best-first (the pair holding the least low,
-//! its wider side halved) until its low end passes the band or its high
+//! cut in two by [`cut_of`]) until its low end passes the band or its high
 //! end falls inside it, under [`RUN_CUTS`]; the boundary's bracket is
 //! first cut to where it decides, under a quarter of that. A reading
 //! whose low end is in the band and whose cuts have stopped paying (no
@@ -63,8 +66,8 @@ use geom_brep::{NearRun, RunFrom, RunPart};
 use geom_core::{CertifiedEnclosure as _, Real as _};
 
 use super::{
-    Band, Cell, CellBudget, CellRegion, EngineRefusal, FaceContainment, FaceRead, Interval, Margin,
-    NearPart, PartGap, Point3, Regions, SELF_INTERSECTION_GAP, Shared, SharedCell, Sign,
+    Band, Cell, CellBudget, CellRegion, EngineRefusal, FaceContainment, FaceRead, Hull, Interval,
+    Margin, NearPart, PartGap, Point3, Regions, SELF_INTERSECTION_GAP, Shared, SharedCell, Sign,
     StrangerPart, Which, separation,
 };
 use crate::cell_region::{FacePath, centre, spline_domain};
@@ -186,7 +189,7 @@ pub(crate) enum RunStop {
 
 /// A piece of a part: its parameter range (`None` for a point), its
 /// enclosure, and a point of the part in it.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct Piece {
     t: Option<(f64, f64)>,
     enc: Point3<Interval>,
@@ -194,10 +197,14 @@ struct Piece {
     /// Its distance from the other face's whole carrier, from below:
     /// zero where no reading holds one.
     floor: f64,
+    /// What its cells are read by beside a spline face
+    /// ([`super::piece_off_cell`]): its cover, or its box where the cover
+    /// refuses, and points along it. `None` beside any other face.
+    hull: Option<std::rc::Rc<(Hull, Vec<Point3<f64>>)>>,
 }
 
 /// A live pair: a piece and a kept cell, and their separation's low end.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct Pair {
     piece: Piece,
     cell: Cell,
@@ -790,16 +797,17 @@ fn piece_of(
         }
     });
     let (enc, on) = (stretch.enc, stretch.mid);
-    let along = carrier
+    let cover = carrier
         .cover_over(geom::cover::ParamWindow::new(
             // from_f64: concrete — a parameter place the reading chose, an exact f64
             Interval::from_f64(t0),
             // from_f64: concrete — a parameter place the reading chose, an exact f64
             Interval::from_f64(t1),
         ))
-        .map_or(0.0, |piece| {
-            off_level(surface, &piece).max(off_flat(surface, &piece, &on))
-        });
+        .ok();
+    let along = cover.as_ref().map_or(0.0, |piece| {
+        off_level(surface, piece).max(off_flat(surface, piece, &on))
+    });
     let floor = carrier_floor(surface, &enc)
         .max(along)
         .max(geom::cover::arc_off_cone_or_torus(
@@ -813,6 +821,13 @@ fn piece_of(
         enc,
         on,
         floor,
+        hull: surface.spline_chart().map(|_| {
+            let hull = cover.map_or(Hull::Box(enc), |c| Hull::Chart(Box::new(c)));
+            // from_f64: concrete — parameter places the reading chose, exact f64s
+            let at = |t: f64| carrier.eval(Interval::from_f64(t)).map(place_mid);
+            let along = [0.0, 0.25, 0.5, 0.75, 1.0].map(|f| at(t0 + (t1 - t0) * f));
+            std::rc::Rc::new((hull, along.to_vec()))
+        }),
     }
 }
 
@@ -862,6 +877,10 @@ pub(super) fn read_to_face(
                 enc: *p,
                 on: *p,
                 floor: carrier_floor(w.surface, p),
+                hull: w
+                    .surface
+                    .spline_chart()
+                    .map(|_| std::rc::Rc::new((Hull::Box(*p), vec![p.map(place_mid)]))),
             },
         ),
     };
@@ -933,6 +952,27 @@ pub(super) fn read_to_face(
                  region: &mut Regions<'_>,
                  high: &mut Option<Interval>,
                  live: &mut Vec<Pair>| {
+        let mut low = lo(separation(&piece.enc, &cell.enc))
+            .max(piece.floor)
+            .max(floor);
+        // Beside a spline face the two are read hull against hull, and
+        // first: past the band the pair holds nothing the reading asks, and
+        // where its cell lies about the trim is the dearer question.
+        if piece.hull.is_some() {
+            if !past_the_band(low, band)
+                && let Some(gap) = off_cell(w.surface, piece, cell)
+            {
+                low = low.max(gap);
+            }
+            if past_the_band(low, band) {
+                live.push(Pair {
+                    piece: piece.clone(),
+                    cell,
+                    low,
+                });
+                return;
+            }
+        }
         let undecided = match region.ask(w, cell) {
             CellRegion::Outside => return,
             CellRegion::Inside => {
@@ -962,9 +1002,6 @@ pub(super) fn read_to_face(
                 true
             }
         };
-        let mut low = lo(separation(&piece.enc, &cell.enc))
-            .max(piece.floor)
-            .max(floor);
         // An undecided cell of a plane face is read as the face's part of
         // it where the box does not part the pair ([`Regions::part`]):
         // every point of the face in the cell lies in that part, so the
@@ -1023,41 +1060,16 @@ pub(super) fn read_to_face(
         }
         let pair = live.remove(k);
         let kept = live.len();
-        let piece_wide = pair.piece.t.is_some() && width(&pair.piece.enc) >= width(&pair.cell.enc);
-        let cut = match (piece_wide, &pair.piece.t, at) {
-            (true, Some((t0, t1)), PartAt::Edge(carrier, _)) => {
-                let tm = geom::mid_param(*t0, *t1);
-                if !(*t0 < tm && tm < *t1) {
-                    false
-                } else {
-                    for half in [(*t0, tm), (tm, *t1)] {
-                        let piece = piece_of(carrier, half, w.surface);
-                        place(pair.cell, &piece, pair.low, region, &mut high, &mut live);
-                    }
-                    true
-                }
-            }
-            _ => {
-                let (u, v) = (pair.cell.u, pair.cell.v);
-                let halves = if u.1 - u.0 >= v.1 - v.0 {
-                    let m = geom::mid_param(u.0, u.1);
-                    (m > u.0 && m < u.1).then_some([((u.0, m), v), ((m, u.1), v)])
-                } else {
-                    let m = geom::mid_param(v.0, v.1);
-                    (m > v.0 && m < v.1).then_some([(u, (v.0, m)), (u, (m, v.1))])
-                };
-                match halves {
-                    Some(halves) => {
-                        for (u, v) in halves {
-                            let cell = (w.cell_on)(u, v);
-                            place(cell, &pair.piece, pair.low, region, &mut high, &mut live);
-                        }
-                        true
-                    }
-                    None => false,
-                }
+        let halves = match at {
+            PartAt::Edge(carrier, _) => cut_of(carrier, &pair, w, band),
+            PartAt::Point(_) => {
+                cell_halves(&pair.cell, w).map(|cells| cells.map(|cell| (pair.piece.clone(), cell)))
             }
         };
+        let cut = halves.is_some();
+        for (piece, cell) in halves.into_iter().flatten() {
+            place(cell, &piece, pair.low, region, &mut high, &mut live);
+        }
         if !cut {
             // At the floor of both: keep it read, cut nothing more.
             return Read::Undecided(RunStop::Floor);
@@ -1073,6 +1085,137 @@ pub(super) fn read_to_face(
             || live[kept..].iter().all(|p| p.low > pair.low);
         idle = if paid { 0 } else { idle + 1 };
     }
+}
+
+/// The gap of a piece and a spline face's cell, hull against hull
+/// ([`super::piece_off_cell`]); `None` beside any other face.
+fn off_cell(surface: &geom::Surface<Interval>, piece: &Piece, cell: Cell) -> Option<f64> {
+    let (hull, along) = &**piece.hull.as_ref()?;
+    super::piece_off_cell(surface, cell, (hull, along))
+}
+
+/// A cell halved across its side `axis`, `u` or `v`; `None` where the `f64`
+/// grid does not halve it.
+fn halved(cell: &Cell, w: &FaceRead<'_>, axis: usize) -> Option<[Cell; 2]> {
+    let (u, v) = (cell.u, cell.v);
+    let split = |(lo, hi): (f64, f64)| {
+        let m = geom::mid_param(lo, hi);
+        (m > lo && m < hi).then_some([(lo, m), (m, hi)])
+    };
+    Some(if axis == 0 {
+        split(u)?.map(|u| (w.cell_on)(u, v))
+    } else {
+        split(v)?.map(|v| (w.cell_on)(u, v))
+    })
+}
+
+/// A cell halved across the wider side of its rectangle.
+fn cell_halves(cell: &Cell, w: &FaceRead<'_>) -> Option<[Cell; 2]> {
+    let (u, v) = (cell.u, cell.v);
+    halved(cell, w, usize::from(u.1 - u.0 < v.1 - v.0))
+}
+
+/// How far the points of a curve between its ends stand off its chord, by
+/// samples in order along it: how far it bends, whatever its speed.
+fn bend(samples: &[Point3<f64>]) -> f64 {
+    let (Some(&a), Some(&b)) = (samples.first(), samples.last()) else {
+        return 0.0;
+    };
+    let chord = b - a;
+    let long = chord.dot(chord);
+    samples
+        .iter()
+        .map(|&p| {
+            let off = p - a;
+            let along = if long > 0.0 {
+                chord * (off.dot(chord) / long)
+            } else {
+                chord
+            };
+            (off - along).norm()
+        })
+        .fold(0.0, f64::max)
+}
+
+/// **The bend to cut beside a spline face**, where one is in the way: the
+/// piece's (`None`) or the cell's across an axis (`Some`), the greatest of
+/// the three; `None` where the wider is cut instead ([`cut_of`]).
+fn bend_in_the_way(pair: &Pair, w: &FaceRead<'_>, band: Band) -> Option<Option<usize>> {
+    let (_, along) = &**pair.piece.hull.as_ref()?;
+    // Two that meet, with no direction between them, lack all of the band.
+    let gap = off_cell(w.surface, &pair.piece, pair.cell).unwrap_or(0.0);
+    let (u, v) = (pair.cell.u, pair.cell.v);
+    let step = |(lo, hi): (f64, f64), k: usize| {
+        [
+            lo,
+            geom::mid_param(lo, geom::mid_param(lo, hi)),
+            geom::mid_param(lo, hi),
+            hi,
+        ][k]
+    };
+    let at = |j: usize, k: usize| w.surface.point_eval(step(u, j), step(v, k)).map(place_mid);
+    let across = |axis: usize| {
+        [0, 2, 3]
+            .map(|k| bend(&[0, 1, 2, 3].map(|j| if axis == 0 { at(j, k) } else { at(k, j) })))
+            .into_iter()
+            .fold(0.0, f64::max)
+    };
+    let (greatest, which) = [
+        (bend(along), None),
+        (across(0), Some(0)),
+        (across(1), Some(1)),
+    ]
+    .into_iter()
+    .max_by(|(a, _), (b, _)| a.total_cmp(b))?;
+    if greatest < 0.25 * (band.escalate() - gap) {
+        return None;
+    }
+    let off = |p: &Point3<f64>| {
+        // from_f64: concrete — a place the reading chose, exact f64s
+        let (u, v) = nearest_in(w.surface, pair.cell, &p.map(Interval::from_f64));
+        (*p - w.surface.point_eval(u, v).map(place_mid)).norm()
+    };
+    along
+        .iter()
+        .all(|p| off(p) > band.escalate())
+        .then_some(which)
+}
+
+/// **A pair's cut**: its two halves, the piece's or the cell's, whichever
+/// is the wider; `None` where that one does not halve.
+///
+/// Beside a spline face a bend is cut first where one is in the way
+/// ([`bend_in_the_way`]). Two hulls overlap by no more than their contents
+/// bend, so a long piece beside a cell that bends across it is parted by
+/// thin cells, and cut by width it takes as many pieces as cells. A bend is
+/// in the way where it could make up what the gap lacks of the band and
+/// the piece stands off the cell's own points: a piece on the carrier,
+/// parted from the face by its trim alone, gains nothing from flatter
+/// cells. The bends and the feet are read at samples, and only choose the
+/// cut; any cut is sound.
+fn cut_of(
+    carrier: &geom::Curve3<Interval>,
+    pair: &Pair,
+    w: &FaceRead<'_>,
+    band: Band,
+) -> Option<[(Piece, Cell); 2]> {
+    let of_piece = || {
+        let [later, earlier] = halves(pair.piece.t)?;
+        let half = |t: (f64, f64)| (piece_of(carrier, t, w.surface), pair.cell);
+        Some([half(earlier?), half(later?)])
+    };
+    let of_cell = |cells: [Cell; 2]| cells.map(|cell| (pair.piece.clone(), cell));
+    let bent = bend_in_the_way(pair, w, band).and_then(|which| match which {
+        None => of_piece(),
+        Some(axis) => halved(&pair.cell, w, axis).map(of_cell),
+    });
+    if bent.is_some() {
+        return bent;
+    }
+    if pair.piece.t.is_some() && width(&pair.piece.enc) >= width(&pair.cell.enc) {
+        return of_piece();
+    }
+    cell_halves(&pair.cell, w).map(of_cell)
 }
 
 /// **The hand-over between the head of an edge that meets what two faces
@@ -3222,6 +3365,10 @@ mod path_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod feet_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod spline_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

@@ -7951,6 +7951,107 @@ impl Hull {
     }
 }
 
+/// **How far a piece of an edge stands from a spline face's cell, from
+/// below** (the part reading beside a spline): the gap between the piece's
+/// cover and the cell's restricted net along a direction ([`support_gap`]).
+/// Each holds every point of its own, so the gap along any direction is a
+/// distance from every point of the piece to every point of the cell. It
+/// asks nothing of the carrier's shape: a second sheet in the cell is in
+/// its net, and so are both sides of a crease.
+///
+/// The direction is the one between the nearest points of the net and of
+/// `along`, points of the piece ([`nearest_apart`]). Which is read decides
+/// only how near the gap comes to the distance. Below zero it is how far
+/// the two overlap along it, which bounds no distance. `None` where none is
+/// found, or the gap does not certify.
+fn piece_off_cell(
+    surface: &Surface<Interval>,
+    cell: Cell,
+    (piece, along): (&Hull, &[Point3<f64>]),
+) -> Option<f64> {
+    let hull = Hull::of(surface, cell);
+    let Hull::Net(ref net) = hull else {
+        return None;
+    };
+    let net: Vec<_> = net.iter().map(|p| p.map(mid_of)).collect();
+    let gap = support_gap(piece, &hull, nearest_apart(along, &net)?)?;
+    gap.is_certified().then(|| gap.lo())
+}
+
+/// The most steps [`nearest_apart`] takes: each adds one point to a
+/// simplex of at most four, and sets of a few dozen points settle in under
+/// ten.
+const NEAREST_STEPS: usize = 32;
+
+/// **The vector between the nearest points of two point sets' hulls**, from
+/// `b`'s to `a`'s, in plain `f64`: the point nearest the origin of the hull
+/// of all differences, walked to by the simplex of differences nearest it
+/// (Gilbert, Johnson and Keerthi). Where the hulls meet it is `None` or any
+/// direction. A choice, and nothing is certified of it.
+fn nearest_apart(a: &[Point3<f64>], b: &[Point3<f64>]) -> Option<Vec3<f64>> {
+    let least_along = |points: &[Point3<f64>], n: Vec3<f64>| {
+        let at = |p: &Point3<f64>| p.x * n.x + p.y * n.y + p.z * n.z;
+        points
+            .iter()
+            .copied()
+            .min_by(|p, q| at(p).total_cmp(&at(q)))
+    };
+    let mut nearest = *a.first()? - *b.first()?;
+    let mut simplex = vec![nearest];
+    for _ in 0..NEAREST_STEPS {
+        let next = least_along(a, nearest)? - least_along(b, -nearest)?;
+        // No difference lies nearer along it, to rounding.
+        if (nearest - next).dot(nearest) <= 1e-12 * nearest.dot(nearest) {
+            break;
+        }
+        simplex.push(next);
+        let (to, face) = nearest_of_simplex(&simplex)?;
+        if to.dot(to) >= nearest.dot(nearest) {
+            break;
+        }
+        (nearest, simplex) = (to, face);
+    }
+    (nearest.dot(nearest) > 0.0).then_some(nearest)
+}
+
+/// The point nearest the origin of the corners, edges and triangles of a
+/// simplex of at most four corners, and the corners of the one it lies in:
+/// of those whose line's or plane's nearest point has every weight
+/// positive, the one whose point is nearest.
+fn nearest_of_simplex(corners: &[Vec3<f64>]) -> Option<(Vec3<f64>, Vec<Vec3<f64>>)> {
+    let mut best: Option<(Vec3<f64>, Vec<Vec3<f64>>)> = None;
+    for faces in 1_u32..1 << corners.len() {
+        let face: Vec<Vec3<f64>> = (0..corners.len())
+            .filter(|k| faces & (1 << k) != 0)
+            .map(|k| corners[k])
+            .collect();
+        let point = match *face.as_slice() {
+            [p] => Some(p),
+            [p, q] => {
+                let d = q - p;
+                let t = -p.dot(d) / d.dot(d);
+                (t > 0.0 && t < 1.0).then(|| p + d * t)
+            }
+            [p, q, r] => {
+                let (d, e) = (q - p, r - p);
+                let n = d.cross(e);
+                let nn = n.dot(n);
+                let (s, t) = (-p.cross(e).dot(n) / nn, -d.cross(p).dot(n) / nn);
+                (s > 0.0 && t > 0.0 && s + t < 1.0).then(|| n * (p.dot(n) / nn))
+            }
+            _ => None,
+        };
+        if let Some(point) = point
+            && best
+                .as_ref()
+                .is_none_or(|(b, _)| point.dot(point) < b.dot(*b))
+        {
+            best = Some((point, face));
+        }
+    }
+    best
+}
+
 /// **How far the box `enc` stands from a plane face's part of `cell`,
 /// from below** (the part reading's ask, [`RegionAsk::Part`]): the
 /// face's part of the cell as the walk reads it
