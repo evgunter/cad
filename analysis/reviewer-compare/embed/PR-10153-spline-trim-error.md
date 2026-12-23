@@ -1,0 +1,5 @@
+# PR 10153: `embed/spline-trim-error`
+
+- Tier DUAL by sequence, FULL, letter M, set in the tracker row before the draw (an error read too small is a silent wrong side). A second review only on a MAJOR.
+- Frozen head `488790f40600774bbc18b21a1119e7ed7a6401e5`. It is stacked on PR 9992 (`37ba59136cb8b50f6b055413495a98906a993d36`) and holds main at `b5a96470621cafe9c16b26c3d6f2281976d3c3fe`: its own change is `git diff $(git merge-tree --write-tree 37ba59136c b5a9647062 | head -1) 488790f40600774bbc18b21a1119e7ed7a6401e5`, twelve files. Brief `briefs/review-spline-trim-error.md` @ 7e9e1701c35 on `embed/w3-briefs`. Protocol a1a39cc344c.
+- Implementer: session_018u3gVGmeTzTPPSYG3vgRzA (Opus), dispatched 2026-12-23T11:32:11Z, state reported 2026-12-23T17:22:09Z with one slow row still running.
