@@ -1405,7 +1405,8 @@ impl<T: Real> Body<T> {
     /// half-edge's start along [`Body::loop_cycle`], or a lone-vertex
     /// loop's one vertex. `None` where the loop, or a link on the walk,
     /// does not resolve.
-    pub(crate) fn loop_vertices(&self, r#loop: LoopKey) -> Option<Vec<VertexKey>> {
+    #[must_use]
+    pub fn loop_vertices(&self, r#loop: LoopKey) -> Option<Vec<VertexKey>> {
         match self.loops.get(r#loop)?.boundary {
             crate::entity::LoopBoundary::Cycle { first } => self
                 .loop_cycle(first)?
@@ -1876,7 +1877,7 @@ impl<T: Real> Body<T> {
     /// **A face's loops in one sheet** ([`crate::pcurves::FaceLift`]):
     /// its outer loop's lift as [`Body::loop_lift`] reads it, and each
     /// cycle ring's moved by the one whole number of periods per closed
-    /// channel that puts the ring's first point in the region the outer
+    /// channel that puts one point of the ring in the region the outer
     /// loop's lift bounds, decided at `band` against the outer loop
     /// alone (`crate::pcurves`' ring rule).
     ///

@@ -792,7 +792,7 @@ fn a_save_writes_back_a_version_only_the_evaluation_holds() {
     for row in asm::instance_rows(&fresh) {
         assert_eq!(
             row.status,
-            viewer::tree::RowStatus::Ok,
+            viewer::nodes::RowStatus::Ok,
             "a fresh open resolves every instance: {row:?}"
         );
     }
@@ -818,7 +818,7 @@ fn a_save_writes_back_a_version_held_beneath_a_sub_assembly() {
     for row in asm::instance_rows(&outer) {
         assert_eq!(
             row.status,
-            viewer::tree::RowStatus::Ok,
+            viewer::nodes::RowStatus::Ok,
             "the sub-assembly builds: {row:?}"
         );
     }
@@ -858,7 +858,7 @@ fn a_folder_that_stops_scanning_leaves_the_evaluation_as_the_source() {
     let mut partial = asm::open_bench(&bench, tol);
     let failed: Vec<bool> = asm::instance_rows(&partial)
         .iter()
-        .map(|row| matches!(row.status, viewer::tree::RowStatus::Failed { .. }))
+        .map(|row| matches!(row.status, viewer::nodes::RowStatus::Failed { .. }))
         .collect();
     assert_eq!(
         failed.iter().filter(|f| **f).count(),
@@ -923,9 +923,9 @@ fn a_save_as_into_an_empty_folder_carries_the_closure() {
             .unwrap_or_else(|e| panic!("the pinned part is carried: {e}"));
     }
     session.pump();
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert!(
-        !viewer::tree::has_faults(&rows),
+        !viewer::nodes::has_faults(&rows),
         "every instance resolves in the new folder: {rows:?}"
     );
     std::fs::remove_dir_all(&elsewhere).expect("removable");

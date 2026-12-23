@@ -78,7 +78,7 @@ fn a_new_plane_is_a_datum_its_editor_mates_flush_on_a_picked_face() {
     );
     session.pump();
     assert!(
-        session.tree_rows().iter().any(|row| row.id == datum),
+        session.node_rows().iter().any(|row| row.id == datum),
         "the datum has a row"
     );
     assert_eq!(
@@ -259,7 +259,7 @@ fn a_datum_picked_whole_is_a_mates_far_side_through_its_role() {
                 .is_some_and(|read| doc.operation_of(doc.through_sources(read).read) == Some(block))
         })
         .expect("the block's copy");
-    let mut tool = crate::common::tree_picked(doc, copy).expect("the editor opens on the copy");
+    let mut tool = crate::common::graph_picked(doc, copy).expect("the editor opens on the copy");
     tool.add_mate(VarKind::Plane);
     let bottom = FaceSelection {
         name: StableName {
@@ -487,7 +487,7 @@ fn a_datum_side_stands_through_reconcile_and_reads_landed() {
                 .is_some_and(|read| doc.operation_of(doc.through_sources(read).read) == Some(block))
         })
         .expect("the block's copy");
-    let mut tool = crate::common::tree_picked(doc, copy).expect("the editor opens on the copy");
+    let mut tool = crate::common::graph_picked(doc, copy).expect("the editor opens on the copy");
     tool.add_mate(VarKind::Plane);
     let bottom = FaceSelection {
         name: StableName {

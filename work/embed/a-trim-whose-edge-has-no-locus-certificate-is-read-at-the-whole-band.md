@@ -41,11 +41,26 @@ none, and the elbow's edge is on one. Spline faces stay at the band:
 `1v1` against `3v1`) is gone, and it stops at cap `1v1` against `5v1`,
 `HeadFloor` at 1.1e-8, waiting on `embed/head-on-any-carrier`.
 
-**What it lets a torus face show.** With every stop at ε, a face whose other
-edges hold no certificate is placed at ε too, and on a torus the region's own
-reading of an edge can lie farther off than that:
-`a-torus-leg-is-crossed-with-the-edges-plane-whose-section-can-lie-past-the-trims-error`
-(P1).
+## What PR 10052 answers
+
+A torus face's region reads some edges by the plane they lie in, and where
+an edge stands off its torus and that plane grazes it, the section read is
+far from the edge
+(`a-region-reads-an-edges-plane-for-its-trim-though-the-edge-stands-off-its-torus`).
+Main hides it on a face with an edge of no certificate, whose stops at the
+band put the whole face there; giving that edge its error shows it. Measured
+at ε 1e-9 on a patch of the torus (3, 1) bounded by a spiric arc about the
+inner equator, two parallels and a meridian, the face's tube radius moved by
+±0.9ε under them: cells at three stations of the arc, 1.5ε to 60ε along the
+parallel on both sides, for seven offsets of the arc's plane from 1.0 to
+1.995, both faces of the arc. Of 1,512 cells, main places 428 right and
+leaves 1,084 undecided; this mend alone places 192 on the wrong side, up to
+11.9ε from the arc; this mend with PR 10052 (`ce464fdff0`) places 1,108
+right and none wrong, and leaves 404 undecided, the farthest at 19.8ε, at
+offset 1.995. With the face not moved, none is wrong on any of the three,
+and 48 of 756 are undecided with the mend against 540 on main. `Interval`
+gives the same counts on main and on the two together. The probe is
+`embed/leg-over-edge-probe-merged`.
 
 **Cost**, at opt level 1, one reading per edge of a face at each lift of
 it, and a face lifted at most twice in one ask (once as each side) on the

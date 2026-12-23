@@ -2211,8 +2211,12 @@ impl<T: SpanLocate> Pcurve<T> {
                 // `f` and `sin t` over the span, read as the carrier's
                 // cover reads its window (`geom::spiric_window`, the one
                 // home of the spiric's window reading).
-                let geom::SpiricWindow { f: (fa, fb), sin } =
-                    geom::spiric_window(*major, *minor, *offset, (t0, t1));
+                let geom::SpiricWindow { f: (fa, fb), sin } = geom::spiric_window(
+                    *major,
+                    *minor,
+                    *offset,
+                    &geom::curves::boxes::ArcWindow::new(t0, t1),
+                );
                 let (f_min, f_max) = (fa.min(fb), fa.max(fb));
                 let (s_min, s_max) = sin;
                 match image {
@@ -3473,7 +3477,9 @@ impl DoorCheck for PcurveCheck {
     }
 }
 
-pub use crate::recourse::{FITTED_GRADE_DOOR_RECOURSE, PLACEHOLDER_RECOURSE, fitted_door_recourse};
+pub use crate::recourse::{
+    FITTED_GRADE_DOOR_RECOURSE, PENDING_SURFACE_RECOURSE, fitted_door_recourse,
+};
 
 /// How a refusal of a [`PcurveCheck`] ends: as a span decision read on
 /// the image where the check restates one ([`SpanDecision`]), and
@@ -16339,6 +16345,7 @@ fn spiric_off_own_chart(why: &'static str) -> OffChart {
 // Check 4's per-arm lemma, swept, in a module of its own so the per-file
 // test gate can skip the sweep without skipping the deterministic rows.
 mod closed_bound;
+mod held_row;
 pub(crate) mod patch;
 pub mod projected;
 mod rate;
@@ -16347,6 +16354,7 @@ pub(crate) mod spline_incidence;
 mod stated;
 mod trig;
 mod trim_error;
+pub use held_row::{HeldRow, span_piece};
 pub use projected::{
     FramedCarrier, PoleEnd, ProjectedChart, ProjectedImage, SectorChannel, SingularEnds,
     reads_singular_ends,
