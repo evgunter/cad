@@ -11,8 +11,8 @@ use super::*;
 
 type Cell = ((f64, f64), (f64, f64));
 
-/// An arc of the chart over `u` in `span`, one end the rim's vertex, at
-/// `u = 0`.
+/// An arc of the chart over `u` in `span`, measured from the rim's vertex,
+/// one end there.
 #[derive(Clone, Debug)]
 struct Arm {
     /// `v = v[0] + v[1]·cos u + v[2]·sin u`.
@@ -42,9 +42,27 @@ fn halves(c: f64, b: f64) -> [Arm; 2] {
     ]
 }
 
-/// The rim (edge 0, key 10), closed at vertex `at`, its image a `full`
-/// parallel or not, and the arcs `arms` (keys 20 on).
-fn wall(arms: &[Arm], at: u64, full: bool) -> Boundary {
+/// How the rim's image is stored.
+#[derive(Clone, Copy, Debug)]
+enum Stored {
+    /// From `0` to a turn on, its longitude stated as an angle
+    /// ([`Iso::full`]): a rim as it is swept.
+    Angle,
+    /// From `−π` to the `f64` below `π`, its longitude a linear channel: a
+    /// rim a cut has made anew, as `a_grazed_rim_never_pinches`'s bore is.
+    Linear,
+    /// A third of the way round, though its ends are named one vertex.
+    Short,
+}
+
+/// The rim (edge 0, key 10), closed at vertex `at`, its image `stored` so,
+/// and the arcs `arms` (keys 20 on).
+fn wall(arms: &[Arm], at: u64, stored: Stored) -> Boundary {
+    let (from, to, full) = match stored {
+        Stored::Angle => (0.0, TURN, true),
+        Stored::Linear => (-PI, PI.next_down(), false),
+        Stored::Short => (0.0, TURN / 3.0, false),
+    };
     let turn = (iv0(0.0), iv0(TURN));
     let p2 = |u: f64, v: f64| Point2::new(iv0(u), iv0(v));
     let circle = Curve3::circle(origin(), ez(), geom_core::Size::fixture(iv0(1.0)), ex());
@@ -54,7 +72,7 @@ fn wall(arms: &[Arm], at: u64, full: bool) -> Boundary {
         ends: [vertex(at); 2],
         uses: vec![Use {
             plus: true,
-            image: Some([p2(0.0, 0.0), p2(TURN, 0.0)]),
+            image: Some([p2(from, 0.0), p2(to, 0.0)]),
             iso: Some(Iso {
                 held: Axis::V,
                 at: iv0(0.0),
@@ -67,7 +85,13 @@ fn wall(arms: &[Arm], at: u64, full: bool) -> Boundary {
     let arcs = arms.iter().zip(20..).map(|(arm, key)| {
         let [c0, a, b] = arm.v;
         let (t0, t1) = arm.span;
-        let at = |t: f64| Point2::new(iv0(t), c0 + a * iv0(t).cos() + b * iv0(t).sin());
+        // The rim's vertex, at the end of the rim's image the arc runs from.
+        let base = iv0(match (stored, arm.ends[0]) {
+            (Stored::Linear, 1) => -PI,
+            (Stored::Linear, _) => PI,
+            _ => 0.0,
+        });
+        let at = |t: f64| Point2::new(base + iv0(t), c0 + a * iv0(t).cos() + b * iv0(t).sin());
         Rim {
             key: edge(key),
             arc: Some((circle.clone(), (iv0(t0), iv0(t1)))),
@@ -77,7 +101,7 @@ fn wall(arms: &[Arm], at: u64, full: bool) -> Boundary {
                 image: Some([at(t0), at(t1)]),
                 iso: None,
                 curve: Some(ChartCurve::harmonic_for_tests(Harmonic {
-                    p0: [iv0(0.0), c0],
+                    p0: [base, c0],
                     pa: [iv0(0.0), a],
                     pb: [iv0(0.0), b],
                     pl: [iv0(1.0), iv0(0.0)],
@@ -136,7 +160,7 @@ fn read_with<R>(
     read(present_chart(&piece, &[0], &[vertex(1)], band()))
 }
 
-/// The square cell of half-side `h` about the vertex.
+/// The square cell of half-side `h` about the vertex, at `u = 0`.
 fn about(h: f64) -> Cell {
     ((-h, h), (-h, h))
 }
@@ -165,9 +189,10 @@ fn refused(b: &Boundary, cell: Cell) -> Option<Unpresented> {
 
 /// **Two arcs tangent to the rim at its vertex, bending onto the face's
 /// side, are read by the rim alone, in cells of any size about it**; so are
-/// two at a decided angle onto it, and one of each. Red if the rim's vertex
-/// is typed unread, or if an arc running back along the rim is not asked at
-/// order two.
+/// two at a decided angle onto it, and one of each; and so whichever way the
+/// rim's image is stored. Red if the rim's vertex is typed unread, if an arc
+/// running back along the rim is not asked at order two, or if the rim is
+/// asked to state its longitude as an angle.
 #[test]
 fn a_rim_is_read_through_its_vertex_where_two_arcs_leave_it_onto_the_face() {
     let tangent = halves(0.75, 0.0);
@@ -177,9 +202,16 @@ fn a_rim_is_read_through_its_vertex_where_two_arcs_leave_it_onto_the_face() {
     let steep = [up, down];
     let mixed = [tangent[0].clone(), steep[1].clone()];
     for (what, arms) in [("tangent", &tangent), ("steep", &steep), ("mixed", &mixed)] {
-        for h in [0.1, 1e-3, 1e-6] {
-            let b = wall(arms, 1, true);
-            assert_eq!(refused(&b, about(h)), None, "{what}, a cell of {h}");
+        for (stored, at) in [(Stored::Angle, 0.0), (Stored::Linear, PI)] {
+            for h in [0.1, 1e-3, 1e-6] {
+                let b = wall(arms, 1, stored);
+                let cell = ((at - h, at + h), (-h, h));
+                assert_eq!(
+                    refused(&b, cell),
+                    None,
+                    "{what}, a cell of {h}, the rim {stored:?}"
+                );
+            }
         }
     }
 }
@@ -199,7 +231,7 @@ fn an_arc_leaving_the_rims_vertex_across_it_is_not_read() {
             ("after", [off[0].clone(), onto[1].clone()]),
             ("before", [onto[0].clone(), off[1].clone()]),
         ] {
-            let got = refused(&wall(&arms, 1, true), about(h));
+            let got = refused(&wall(&arms, 1, Stored::Angle), about(h));
             assert!(got.is_some(), "bending off it {what} the vertex, at {h}");
         }
         for (what, arms) in [
@@ -207,7 +239,7 @@ fn an_arc_leaving_the_rims_vertex_across_it_is_not_read() {
             ("before", [onto[0].clone(), steep_before.clone()]),
         ] {
             assert_eq!(
-                refused(&wall(&arms, 1, true), about(h)),
+                refused(&wall(&arms, 1, Stored::Angle), about(h)),
                 Some(Unpresented::Structural(Stuck::at(vertex(1)))),
                 "falling across it {what} the vertex, at {h}"
             );
@@ -228,7 +260,7 @@ fn an_arc_whose_bend_off_the_rim_is_undecided_is_not_read() {
             span: (0.0, PI),
             ends: [1, 2],
         };
-        let b = wall(&[after, before.clone()], 1, true);
+        let b = wall(&[after, before.clone()], 1, Stored::Angle);
         for h in [0.1, 1e-3, 1e-6] {
             assert_eq!(
                 refused(&b, about(h)),
@@ -251,7 +283,7 @@ fn an_arc_that_comes_back_across_the_rim_in_the_cell_is_not_read() {
         span: (0.0, 4.0),
         ends: [1, 2],
     };
-    let b = wall(&[after, before], 1, true);
+    let b = wall(&[after, before], 1, Stored::Angle);
     assert_eq!(refused(&b, about(0.1)), None, "about the vertex");
     let far = ((-0.1, 3.5), (-0.2, 0.6));
     assert!(refused(&b, far).is_some(), "a cell holding the crossing");
@@ -271,15 +303,15 @@ fn an_arcs_copy_a_turn_on_across_the_rim_is_not_passed_over() {
         span: (0.0, TURN - 0.05),
         ends: [1, 2],
     };
-    let b = wall(&[after, before], 1, true);
+    let b = wall(&[after, before], 1, Stored::Angle);
     let cell = ((-0.1, 0.1), (-0.1, 0.1));
     assert!(refused(&b, cell).is_some());
 }
 
 /// **What the reading takes for its rim** ([`closed_line_at`]): the shared
-/// line a full turn, closed at the vertex the arcs leave. Not one that
+/// line all the way round, closed at the vertex the arcs leave. Not one that
 /// closes at another vertex, whose own join the arcs do not end at; not one
-/// whose image is no full line, whose join may be a corner; not one the pair
+/// whose image runs a third of the way, whatever its ends are named; not one the pair
 /// does not share; nor one on another chart. A third arc is held as the
 /// other two are.
 #[test]
@@ -290,14 +322,22 @@ fn only_a_shared_full_line_closed_at_the_arcs_vertex_is_read_so() {
         closed_line_at(&s, b, &(0..b.edges.len()).collect::<Vec<_>>(), near)
     };
     assert_eq!(
-        at(&wall(&arms, 1, true), &[0]),
+        at(&wall(&arms, 1, Stored::Angle), &[0]),
         Some((0, vertex(1))),
         "the rim"
     );
-    assert_eq!(at(&wall(&arms, 3, true), &[0]), None, "closed elsewhere");
-    assert_eq!(at(&wall(&arms, 1, false), &[0]), None, "no full line");
-    assert_eq!(at(&wall(&arms, 1, true), &[1]), None, "not shared");
-    let b = wall(&arms, 1, true);
+    assert_eq!(
+        at(&wall(&arms, 3, Stored::Angle), &[0]),
+        None,
+        "closed elsewhere"
+    );
+    assert_eq!(
+        at(&wall(&arms, 1, Stored::Short), &[0]),
+        None,
+        "not all the way round"
+    );
+    assert_eq!(at(&wall(&arms, 1, Stored::Angle), &[1]), None, "not shared");
+    let b = wall(&arms, 1, Stored::Angle);
     assert_eq!(
         closed_line_at(&unit_sphere(), &b, &[0, 1, 2], &[0]),
         None,
@@ -310,9 +350,13 @@ fn only_a_shared_full_line_closed_at_the_arcs_vertex_is_read_so() {
         span: (0.0, TURN),
         ends: [1, 1],
     };
-    assert_eq!(at(&wall(&[round], 1, true), &[0]), None, "a closed arc");
+    assert_eq!(
+        at(&wall(&[round], 1, Stored::Angle), &[0]),
+        None,
+        "a closed arc"
+    );
     let [third, _] = halves(1.5, 0.0);
-    let three = |third: Arm| wall(&[arms[0].clone(), arms[1].clone(), third], 1, true);
+    let three = |third: Arm| wall(&[arms[0].clone(), arms[1].clone(), third], 1, Stored::Angle);
     assert_eq!(refused(&three(third), about(0.01)), None, "a third onto it");
     let [third, _] = halves(-1.5, 0.0);
     assert!(
@@ -325,7 +369,7 @@ fn only_a_shared_full_line_closed_at_the_arcs_vertex_is_read_so() {
 /// never parted**: folded back over each other, they meet all along it.
 #[test]
 fn two_such_walls_folded_over_each_other_are_not_parted() {
-    let b = wall(&halves(0.75, 0.0), 1, true);
+    let b = wall(&halves(0.75, 0.0), 1, Stored::Angle);
     let s = cylinder();
     let local = Local {
         edges: vec![0, 1, 2],
@@ -369,13 +413,13 @@ fn a_larger_cell_about_the_rims_vertex_is_left_to_a_smaller_one() {
         span: (-1.0, 1.0),
         ends: [3, 4],
     };
-    let b = wall(&[arms[0].clone(), arms[1].clone(), apart], 1, true);
+    let b = wall(&[arms[0].clone(), arms[1].clone(), apart], 1, Stored::Angle);
     assert_eq!(
         refused(&b, about(0.6)),
         Some(Unpresented::Local(None)),
         "with a wall apart from it"
     );
-    let b = wall(&arms, 1, true);
+    let b = wall(&arms, 1, Stored::Angle);
     let two = read_with(&b, about(0.1), vec![vertex(1), vertex(2)], |got| got.err());
     assert_eq!(two, Some(Unpresented::Local(None)), "with another vertex");
     let wide = ((-3.2, 3.2), (-0.1, 1.6));

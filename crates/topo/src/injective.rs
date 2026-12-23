@@ -9177,17 +9177,23 @@ fn beside_line<'a>(
         .then(|| rebind(read, piece.surface))
 }
 
-/// **The shared closed coordinate line of a cylinder's face whose one
-/// vertex the other walls leave** ([`present_closed_line`]), and that
-/// vertex: of `walls`, one is on the shared cell, runs once round the
-/// chart ([`Iso::full`]) and closes at its vertex, and every other ends
-/// there and is no closed edge. The loop passes that vertex more than
-/// once: a rim a cut touches at one point leaves two edges there besides
-/// the rim, one to each side of the touch.
+/// **The shared rim of a cylinder's face whose one vertex the other walls
+/// leave** ([`present_closed_line`]), and that vertex: of `walls`, one is on
+/// the shared cell, a parallel closed at its vertex, and every other ends
+/// there and is no closed edge. The loop passes that vertex more than once: a
+/// cut that touches the rim at one point leaves two edges there besides it,
+/// one to each side of the touch.
 ///
-/// A full line has one tangent at its join, so nothing about how it
-/// closes is asked. Scope, not premise: a cone's or a sphere's parallel is
-/// as closed, but no body is known to need one, and none is argued.
+/// **It runs once round, whatever its row's form says.** Its ends are one
+/// vertex, so their longitudes are whole turns apart; more than half a turn
+/// apart, they are a turn or more, and the parallel's edge is all of it, with
+/// one tangent where it closes. [`Iso::full`] is not asked: it is read off a
+/// row whose moving channel is stated as an angle, and a rim a cut has made
+/// anew may store its longitude as a plain linear channel, its far end a
+/// rounding short of the turn.
+///
+/// Scope, not premise: a cone's or a sphere's parallel is as closed, but no
+/// body is known to need one, and none is argued.
 fn closed_line_at(
     s: &Surface<Interval>,
     b: &Boundary,
@@ -9197,12 +9203,22 @@ fn closed_line_at(
     let Surface::Cylinder { .. } = s else {
         return None;
     };
-    let full = |r: &Rim| {
-        closed(r) && matches!(r.uses.as_slice(), [u] if u.iso.is_some_and(|iso| iso.full))
+    let round = |r: &Rim| {
+        let [u] = r.uses.as_slice() else {
+            return false;
+        };
+        closed(r)
+            && u.iso
+                .filter(|iso| iso.held == Axis::V)
+                .zip(u.image)
+                .is_some_and(|(iso, [p, q])| {
+                    let run = (iso.moving(q) - iso.moving(p)).abs();
+                    run.is_certified() && run.lo() > 0.5 * TURN
+                })
     };
     let &e = walls
         .iter()
-        .find(|&&i| near_edges.contains(&i) && b.edges.get(i).is_some_and(full))?;
+        .find(|&&i| near_edges.contains(&i) && b.edges.get(i).is_some_and(round))?;
     let v = b.edges.get(e)?.ends[0];
     let leaves = |w: usize| {
         b.edges
