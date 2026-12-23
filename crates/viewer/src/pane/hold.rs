@@ -194,10 +194,6 @@ pub(crate) fn block<R>(
 ) -> R {
     // A block inside another is the outer one's: its height is counted
     // there, once.
-    let add = |ui: &mut egui::Ui| {
-        afresh(ui);
-        add(ui)
-    };
     let depth = id().with(DEPTH);
     let outer = ui
         .ctx()
@@ -270,43 +266,6 @@ pub(crate) fn blocks_in(ctx: &egui::Context, rect: egui::Rect) -> Vec<(egui::Id,
         .filter(|(_, (top, height))| *top >= rect.top() && top + height <= rect.bottom())
         .map(|(key, (top, height))| (key, (top - rect.top(), height)))
         .collect()
-}
-
-/// How many times what the pane edits has changed ([`edits`]).
-fn changes_id() -> egui::Id {
-    id().with("edits")
-}
-
-/// **What the pane edits, said before anything of it is drawn**: from
-/// here [`afresh`] counts from a place of its own each time that changes.
-pub(crate) fn edits<T: Clone + PartialEq + Send + Sync + 'static>(ctx: &egui::Context, now: T) {
-    ctx.data_mut(|data| {
-        let was = data.get_temp::<(T, usize)>(changes_id());
-        let changes = was.map_or(0, |(was, changes)| {
-            changes.wrapping_add(usize::from(was != now))
-        });
-        data.insert_temp(changes_id(), (now, changes));
-        data.insert_temp(changes_id(), changes);
-    });
-}
-
-/// **Name `ui`'s widgets from here on apart from the last thing's the
-/// pane edited** ([`edits`]), so that none of them has the id of one of
-/// its: the keyboard does not pass from a button of the last selection to
-/// the button at the same place of the next, a Delete say, which nobody
-/// reached for. Every `Ui` of the pane named by a key and not by what
-/// came before it owes this, as each block does.
-///
-/// It moves the count of a `Ui` and not its id. So a fold stays open or
-/// shut across a selection, and a block is the same block to the hold,
-/// neither of which a key that carried the selection would leave.
-pub(crate) fn afresh(ui: &mut egui::Ui) {
-    /// Room for every widget the pane draws of one thing.
-    const APART: usize = 1 << 16;
-    let changes = ui
-        .data(|data| data.get_temp::<usize>(changes_id()))
-        .unwrap_or(0);
-    ui.skip_ahead_auto_ids(changes.wrapping_mul(APART));
 }
 
 /// **Room `height` tall standing for `blocks`** ([`blocks_in`]), which

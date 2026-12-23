@@ -1190,11 +1190,7 @@ pub(super) fn own_row<R>(
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     let id = egui::Id::new("profile editor row").with(row);
-    ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {
-        super::hold::afresh(ui);
-        add(ui)
-    })
-    .inner
+    ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
 }
 
 /// **Why a driven argument keeps the draft pending**, if one does — said

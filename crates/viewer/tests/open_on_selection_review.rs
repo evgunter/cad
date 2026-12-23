@@ -54,7 +54,12 @@ impl Bench {
     }
 
     fn under(&self) -> Option<RecipeNodeId> {
-        viewer::world::stands_on(self.session.committed_doc(), self.boss).map(|on| on.node())
+        self.under_of(self.boss)
+    }
+
+    fn under_of(&self, node: RecipeNodeId) -> Option<RecipeNodeId> {
+        let standing = self.session.run_standing();
+        viewer::world::stands_on(self.session.committed_doc(), &standing, node).map(|on| on.node())
     }
 }
 
@@ -86,10 +91,24 @@ fn opened(session: &DocSession, index: &PickIndex, kind: ToolKind, on: &Selectio
     tools
 }
 
+/// Whether the commit of `kind` could read nothing of what is `called` so
+/// (a loft takes profiles, a part a pattern, a split and a mirror a datum
+/// for their plane, and each of the rest a body).
+fn no_use(kind: ToolKind, called: &str) -> bool {
+    match kind {
+        ToolKind::Loft => called != "a profile",
+        ToolKind::Part => !called.contains("the pattern of") && called != "a pattern whole",
+        ToolKind::Split | ToolKind::Mirror => called == "a profile",
+        _ => called == "a profile" || called == "a datum",
+    }
+}
+
 /// Every tool on a wider set of selections: what it opens on beside what a
 /// click on it leaves, notices included. Only a tool that opens holding
-/// something else than the click leaves is red; one that opens on nothing
-/// where a click would hold or say something is listed.
+/// something else than the click leaves is red; a click may say why it
+/// was declined where opening on the same thing says nothing. What a click
+/// seats for the commit to refuse, a tool does not open on, and that is
+/// the one difference in what they hold.
 #[test]
 fn review_every_selection_opens_as_its_click() {
     let mut bench = bench("review-matrix");
@@ -170,7 +189,6 @@ fn review_every_selection_opens_as_its_click() {
         ));
     }
     let mut wrong = Vec::new();
-    let mut silent = Vec::new();
     for kind in ToolKind::ALL {
         if matches!(kind, ToolKind::Repick | ToolKind::ProfileOnFace) {
             continue;
@@ -198,54 +216,10 @@ fn review_every_selection_opens_as_its_click() {
             if a != b {
                 let nothing = told.is_empty() && seeded.holding().is_none();
                 let row = format!("{kind:?} on {called}:\n   opened {a}\n   clicked {b}");
-                if nothing {
-                    silent.push(row);
-                } else {
+                if !nothing || (by_click.holding().is_some() && !no_use(kind, called)) {
                     wrong.push(row);
                 }
             }
-        }
-    }
-    println!("OPENED ON NOTHING, CLICK ANSWERS:\n{}", silent.join("\n"));
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// A blend opened on an edge, and a shell on a face, then that same thing
-/// clicked: `Tools::open_on` says picking everything after opening
-/// answers what it would have with nothing selected.
-#[test]
-fn review_the_seed_clicked_first_is_held_in_a_blend_and_a_shell() {
-    let bench = bench("review-toggle");
-    let index = common::plate_index(&bench.session);
-    let edge = edge_of(&index, bench.boss, 0);
-    let face = Selection::Face(common::displayed_face_at(
-        &bench.session,
-        &index,
-        &common::down_at(0.01, 0.0),
-    ));
-    let mut wrong = Vec::new();
-    for (kind, on) in [(ToolKind::Blend, edge), (ToolKind::Shell, face)] {
-        let mut tools = opened(&bench.session, &index, kind, &on);
-        clicked(
-            &mut tools,
-            &bench.session,
-            &index,
-            std::slice::from_ref(&on),
-        );
-        let mut fresh = Tools::new();
-        fresh.open(kind);
-        clicked(
-            &mut fresh,
-            &bench.session,
-            &index,
-            std::slice::from_ref(&on),
-        );
-        if tools.holding() != fresh.holding() {
-            wrong.push(format!(
-                "{kind:?}: opened on it and clicked {:?}, clicked alone {:?}",
-                tools.holding(),
-                fresh.holding()
-            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -258,7 +232,7 @@ fn review_a_seed_cleared_is_forgotten() {
     let index = common::plate_index(&bench.session);
     let (plate, boss) = (Selection::Node(bench.plate), Selection::Node(bench.boss));
     let mut tools = opened(&bench.session, &index, ToolKind::Boolean, &boss);
-    tools.boolean_mut().expect("open").clear();
+    tools.clear_picks();
     clicked(
         &mut tools,
         &bench.session,
@@ -303,9 +277,8 @@ fn review_a_plate_cut_away_is_not_what_the_boss_stands_on() {
         from: whole(block),
         tool: vec![whole(plate)],
     });
-    let under = viewer::world::stands_on(bench.session.committed_doc(), boss);
     assert_ne!(
-        under.map(|on| on.node()),
+        bench.under_of(boss),
         Some(cut),
         "the block with the plate's room cut out holds none of the plate"
     );
@@ -351,23 +324,6 @@ fn review_nothing_is_offered_where_a_union_across_spaces_holds_both() {
     assert_eq!(bench.under(), None, "the two are together in the union");
 }
 
-/// What is offered is a body the picture draws, as `world::stands_on`
-/// says: a click on the plate where it stands picks its copy.
-#[test]
-fn review_the_body_offered_is_drawn_where_the_plate_is_placed() {
-    let mut bench = bench("review-placed");
-    let op = common::place_named(bench.session.committed_doc(), bench.plate, "spot");
-    common::session_insert(&mut bench.session, op);
-    bench.session.pump();
-    let index = common::plate_index(&bench.session);
-    let under = bench.under().expect("something is offered");
-    assert!(
-        index.parts().iter().any(|part| part.node() == under),
-        "{} is offered and not drawn",
-        viewer::tree::name_of(bench.session.committed_doc(), under)
-    );
-}
-
 /// The offer taken, then the seed clicked: held once, where it was
 /// clicked, as a click on it is before the offer.
 #[test]
@@ -377,7 +333,9 @@ fn review_the_seed_clicked_after_the_offer_is_held_once() {
     let boss = Selection::Node(bench.boss);
     let mut tools = opened(&bench.session, &index, ToolKind::Boolean, &boss);
     let doc = bench.session.committed_doc();
-    let under = tools.stands_on(doc).expect("the plate");
+    let under = tools
+        .stands_on(doc, &bench.session.run_standing())
+        .expect("the plate");
     tools.pick_under(doc, under);
     clicked(
         &mut tools,
@@ -391,70 +349,60 @@ fn review_the_seed_clicked_after_the_offer_is_held_once() {
     );
 }
 
-/// The offer after each further feature on the plate, listed.
+/// **What is offered after each further feature is a body the picture
+/// draws, or nothing**: nothing where the plate is drawn as its copies, or
+/// what was made of it has no value or several bodies.
 #[test]
 fn review_the_offer_after_further_features() {
-    let mut rows = Vec::new();
-    let mut say = |what: &str, bench: &Bench| {
-        let doc = bench.session.committed_doc();
+    let mut wrong = Vec::new();
+    let mut say = |what: &str, bench: &Bench, of: RecipeNodeId, wanted: Option<RecipeNodeId>| {
         let index = common::plate_index(&bench.session);
-        rows.push(format!(
-            "{what}: {:?}, drawn {:?}; the picture: {:?}",
-            bench.under().map(|on| viewer::tree::name_of(doc, on)),
-            bench
-                .under()
-                .map(|on| index.parts().iter().any(|part| part.node() == on)),
-            index
-                .parts()
-                .iter()
-                .map(|part| viewer::tree::name_of(doc, part.node()))
-                .collect::<Vec<_>>()
-        ));
+        let under = bench.under_of(of);
+        let drawn = under.is_none_or(|on| index.parts().iter().any(|part| part.node() == on));
+        if under != wanted || !drawn {
+            wrong.push(format!(
+                "{what}: {under:?}, wanted {wanted:?}, drawn {drawn}"
+            ));
+        }
     };
-    let mut b = bench("review-offer-fillet");
-    say("plain", &b);
+    let b = bench("review-offer-plain");
+    say("plain", &b, b.boss, Some(b.plate));
     let index = common::plate_index(&b.session);
     let Selection::Edge(edge) = edge_of(&index, b.plate, 0) else {
         unreachable!()
     };
     let fillet = |b: &mut Bench, radius: f64| {
-        common::session_insert(
+        let made = common::session_insert(
             &mut b.session,
             SessionOp::AddFillet {
                 target: b.plate,
                 radius: len(radius),
                 selection: vec![edge.name.clone()],
             },
-        )
+        );
+        b.session.pump();
+        made
     };
-    fillet(&mut b, 0.001);
-    b.session.pump();
-    say("fillet", &b);
-    let mut b = bench("review-offer-fillet");
+    // The same label, so the edge named on the first plate is on these.
+    let mut b = bench("review-offer-plain");
+    let made = fillet(&mut b, 0.001);
+    say("a fillet", &b, b.boss, Some(made));
+    let mut b = bench("review-offer-plain");
     let made = fillet(&mut b, 5.0);
-    b.session.pump();
-    say("fillet that fails", &b);
-    println!(
-        "  its status {:?}",
-        common::status_of(&b.session.tree_rows(), made)
-    );
+    assert!(b.session.run_standing().lacks(made), "the premise");
+    say("a fillet that fails", &b, b.boss, None);
     let mut b = bench("review-offer-split");
     let plane = common::cut_across(&b.session, b.plate, 0.005);
-    common::session_insert(
-        &mut b.session,
-        SessionOp::AddSplit {
-            target: b.plate.into(),
-            plane,
-        },
-    );
+    let target = b.plate.into();
+    common::session_insert(&mut b.session, SessionOp::AddSplit { target, plane });
     b.session.pump();
-    say("split", &b);
+    say("a split", &b, b.boss, None);
     let mut b = bench("review-offer-pattern");
-    let plate = b.plate;
+    let input = b.plate.into();
     common::session_insert(
         &mut b.session,
         SessionOp::AddPattern {
-            input: plate.into(),
+            input,
             count: 2,
             rule: PatternRuleSpec::Linear {
                 direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::X),
@@ -463,33 +411,38 @@ fn review_the_offer_after_further_features() {
         },
     );
     b.session.pump();
-    say("pattern", &b);
-    let mut b = bench("review-offer-mirror");
-    let plane = common::cut_across(&b.session, b.plate, 0.005);
-    common::session_insert(
-        &mut b.session,
-        SessionOp::AddMirror {
-            body: b.plate.into(),
-            plane,
-        },
-    );
-    b.session.pump();
-    say("mirror", &b);
+    say("a pattern", &b, b.boss, None);
     let mut b = bench("review-offer-placed");
     let op = common::place_named(b.session.committed_doc(), b.plate, "spot");
     common::session_insert(&mut b.session, op);
     b.session.pump();
-    say("plate placed", &b);
-    let mut b = bench("review-offer-boss-placed");
-    let op = common::place_named(b.session.committed_doc(), b.boss, "spot");
-    let copy = common::session_insert(&mut b.session, op);
-    b.session.pump();
-    say("boss placed", &b);
-    println!(
-        "  of the boss's copy: {:?}",
-        viewer::world::stands_on(b.session.committed_doc(), copy)
-    );
-    println!("{}", rows.join("\n"));
+    say("the plate placed", &b, b.boss, None);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **A seed that undo takes away is no lost pick**, as closing the tool
+/// loses none; one the person picked is.
+#[test]
+fn review_a_seed_undone_is_not_said() {
+    let bench = bench("review-seed-undone");
+    let index = common::plate_index(&bench.session);
+    let (plate, boss) = (Selection::Node(bench.plate), Selection::Node(bench.boss));
+    let empty = Doc::empty_derived("review-seed-undone-empty", pncad::tolerance::witness());
+    for kind in [ToolKind::Boolean, ToolKind::Pattern, ToolKind::Loft] {
+        let on = if kind == ToolKind::Loft {
+            Selection::Node(bench.profile)
+        } else {
+            boss.clone()
+        };
+        let mut tools = opened(&bench.session, &index, kind, &on);
+        assert!(tools.holding().is_some(), "the premise: {kind:?}");
+        let said = tools.reconcile(&empty, None);
+        assert!(said.is_empty(), "{kind:?}: {said:?}");
+        assert!(tools.holding().is_none(), "{kind:?} let go of it");
+    }
+    let mut tools = opened(&bench.session, &index, ToolKind::Boolean, &boss);
+    clicked(&mut tools, &bench.session, &index, &[plate]);
+    assert_eq!(tools.reconcile(&empty, None).len(), 2, "one was picked");
 }
 
 /// Through the app.
@@ -668,7 +621,6 @@ mod driven {
                 }
                 let moved = *d.session().selection() != before;
                 let on = d.focused();
-                println!("{from} / {button} / {way}: moved {moved}, on {on:?}");
                 if moved && on.is_some() {
                     passed.push(format!("{from}, {button}, {way}: on {on:?}"));
                 }
@@ -712,7 +664,6 @@ mod driven {
         click(&mut d, "Undo");
         assert!(!d.dump().contains("Place Extrude 2 into"), "{}", d.dump());
         click(&mut d, "Redo");
-        println!("after redo:\n{}", d.dump());
         click(&mut d, "Close");
     }
 
@@ -721,7 +672,8 @@ mod driven {
     #[test]
     fn review_an_open_tool_joins_a_boss_by_the_keyboard() {
         let mut d = boss_on_a_plate("review-keys");
-        // By the mouse: Enter on an entry of a menu does nothing on main.
+        // By the mouse: `focused` names a menu's background by its first
+        // entry, so a tab to an entry's name stops one short of it.
         click(&mut d, "Combine");
         click(&mut d, "Boolean tool…");
         for button in ["Pick Extrude 1 too", "Commit boolean"] {
@@ -731,7 +683,6 @@ mod driven {
                 assert!(tabs < 90, "Tab reaches {button}: {}", d.dump());
                 d.key(Key::Tab, Modifiers::NONE).expect("pressed");
             }
-            println!("{button}: {tabs} tabs");
             d.key(Key::Enter, Modifiers::NONE).expect("pressed");
             d.settle().expect("settles");
         }

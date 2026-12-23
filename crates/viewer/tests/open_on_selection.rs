@@ -247,6 +247,19 @@ fn closing_a_tool_holding_only_what_it_opened_on_loses_nothing() {
             assert!(!tools.has_dropped(), "{kind:?} opened on {called}");
         }
     }
+    // Clicked by the person too, it is theirs, whether that click adds a
+    // pick or puts the same one back in its seat.
+    for kind in [
+        ToolKind::Boolean,
+        ToolKind::Split,
+        ToolKind::Pattern,
+        ToolKind::Mirror,
+    ] {
+        let boss = Selection::Node(bench.boss);
+        let mut tools = bench.opened(kind, &boss);
+        bench.click(&mut tools, &[boss]);
+        assert_eq!(tools.leaving_loses(Way::Close, None).len(), 1, "{kind:?}");
+    }
     let mut tools = bench.opened(ToolKind::Boolean, &Selection::Node(bench.boss));
     bench.click(&mut tools, &[Selection::Node(bench.plate)]);
     assert_eq!(tools.leaving_loses(Way::Close, None).len(), 1);
@@ -316,15 +329,18 @@ fn a_second_face_of_the_same_body_is_the_assertions_second_seat() {
 fn the_boolean_tool_offers_the_body_its_pick_stands_on() {
     let bench = bench("open-on-stands-on");
     let doc = bench.session.committed_doc();
+    let standing = bench.session.run_standing();
     let mut tools = bench.opened(ToolKind::Boolean, &Selection::Node(bench.boss));
-    let under = tools.stands_on(doc).expect("the boss stands on the plate");
+    let under = tools
+        .stands_on(doc, &standing)
+        .expect("the boss stands on the plate");
     assert_eq!((under.node(), under.body()), (bench.plate, 0));
     tools.pick_under(doc, under);
     assert_eq!(
         tools.boolean().expect("open").picks(),
         [bench.plate, bench.boss]
     );
-    assert_eq!(tools.stands_on(doc), None, "two are held");
+    assert_eq!(tools.stands_on(doc, &standing), None, "two are held");
     tools
         .boolean_mut()
         .expect("open")
@@ -335,7 +351,7 @@ fn the_boolean_tool_offers_the_body_its_pick_stands_on() {
         "the plate is kept"
     );
     let on_nothing = bench.opened(ToolKind::Boolean, &Selection::Node(bench.plate));
-    assert_eq!(on_nothing.stands_on(doc), None);
+    assert_eq!(on_nothing.stands_on(doc, &standing), None);
 }
 
 /// **What the body has gone into since is what is offered**, and nothing
@@ -346,19 +362,27 @@ fn the_body_offered_is_the_one_drawn_now() {
     let mut bench = bench("open-on-gone-into");
     let doc = bench.session.committed_doc().clone();
     let other = common::xy_box_in(&mut bench.session, [0.01, 0.01, 0.02]);
-    assert_eq!(viewer::world::stands_on(&doc, other), None);
+    assert_eq!(
+        viewer::world::stands_on(&doc, &bench.session.run_standing(), other),
+        None
+    );
     let whole = |node: RecipeNodeId| pncad::document::BodyRead::plain(node);
     let spec = BooleanSpec::Union(vec![whole(bench.plate), whole(other)]);
     let op = common::named(&bench.session, spec);
     let union = common::session_insert(&mut bench.session, op);
     let doc = bench.session.committed_doc();
-    let under = viewer::world::stands_on(doc, bench.boss).expect("still on it");
+    let under = viewer::world::stands_on(doc, &bench.session.run_standing(), bench.boss)
+        .expect("still on it");
     assert_eq!(under.node(), union);
     let spec = BooleanSpec::Union(vec![whole(union), whole(bench.boss)]);
     let op = common::named(&bench.session, spec);
     common::session_insert(&mut bench.session, op);
     assert_eq!(
-        viewer::world::stands_on(bench.session.committed_doc(), bench.boss),
+        viewer::world::stands_on(
+            bench.session.committed_doc(),
+            &bench.session.run_standing(),
+            bench.boss
+        ),
         None,
         "the boss is in it already"
     );
@@ -612,7 +636,7 @@ mod driven {
         click(&mut d, "Cancel");
         click(&mut d, "Reshape");
         click(&mut d, "Shell tool…");
-        assert!(!d.dump().contains("freeze at commit") || d.shows("If the body changes later"));
+        assert!(!d.dump().contains("freeze at commit"), "{}", d.dump());
     }
 
     /// **The keyboard is never on a button that took another's place**:

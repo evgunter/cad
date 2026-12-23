@@ -3958,7 +3958,8 @@ pub(crate) const AFTER_A_LATER_EDIT: &str = "If the body changes later";
 /// the last thing in the tool's form, so opening it moves nothing.
 fn after_a_later_edit(ui: &mut egui::Ui, note: &str) {
     egui::CollapsingHeader::new(AFTER_A_LATER_EDIT)
-        .id_salt(AFTER_A_LATER_EDIT)
+        // Each tool's its own, so opening one leaves the other shut.
+        .id_salt(note)
         .show(ui, |ui| crate::widgets::message(ui, note));
 }
 

@@ -804,19 +804,59 @@ impl OpenTool {
         })
     }
 
+    /// **Whether this tool has a use for what `selection` picks**: what
+    /// [`Tools::open_on`] opens on. Narrower than what a click seats: a
+    /// profile clicked is seated as a boolean's member, for the commit to
+    /// refuse in words, while a tool opened with that profile left selected
+    /// opens empty. It is asked by the kind a seat wants
+    /// ([`crate::seats::Seat::wants`]), and of nothing the person picks.
+    ///
+    /// The re-pick tool and the profile-on-a-face tool answer `false`:
+    /// each opens on what it was opened for ([`Tools::open_repick`], and
+    /// the create bar's own latch).
+    fn has_a_use_for(&self, doc: &Doc<ProfileProgram>, selection: &Selection) -> bool {
+        use crate::seats::{Seat, has_a_use};
+        let seats = |seat: Seat| has_a_use(doc, selection, seat.wants());
+        let plane = || match selection {
+            Selection::Face(_) => true,
+            Selection::Variable(var) => doc.var(*var).is_some_and(|var| {
+                matches!(
+                    var.kind(),
+                    pncad::document::VarKind::Plane | pncad::document::VarKind::Frame
+                )
+            }),
+            Selection::Node(node) => datum_frame(doc, *node).is_some(),
+            Selection::None | Selection::Edge(_) | Selection::Vertex(_) => false,
+        };
+        match self {
+            Self::Place(_) => PlacementEditor::opens_on(doc, selection),
+            Self::Boolean(_) => seats(Seat::Member),
+            Self::Pattern(_) => seats(Seat::PatternBody),
+            Self::Part(_) => seats(Seat::PartInstance),
+            Self::Loft(_) => seats(Seat::LoftSection),
+            Self::Split(_) => plane() || seats(Seat::SplitTarget),
+            Self::Mirror(_) => plane() || seats(Seat::MirrorBody),
+            Self::Assertion(_) => seats(Seat::AssertedFirst),
+            Self::Blend(_) => selection.edge().is_some(),
+            Self::Shell(_) => match selection {
+                Selection::Face(_) => true,
+                Selection::Node(_) => seats(Seat::ShelledBody),
+                Selection::None
+                | Selection::Edge(_)
+                | Selection::Vertex(_)
+                | Selection::Variable(_) => false,
+            },
+            Self::Repick(_) | Self::ProfileOnFace(_) => false,
+        }
+    }
+
     /// **The pick the tool opened on, let go of where `pick` is the same
     /// thing**, the picks after it closed up, so that feeding `pick` next
     /// seats it once, where the person picked it. Answers whether it was.
     /// Only a tool whose picks add up needs it: every other replaces what
     /// a seat held, or takes an entity picked again as let go of.
     fn repicks(&mut self, opened_on: &Selection, pick: &Selection) -> bool {
-        let same = opened_on.seat_node().is_some()
-            && opened_on.seat_node() == pick.seat_node()
-            && match (opened_on.seat_body(), pick.seat_body()) {
-                (Some(held), Some(picked)) => held == picked,
-                (None, _) | (_, None) => true,
-            };
-        let Some(node) = opened_on.seat_node().filter(|_| same) else {
+        let Some(node) = opened_on.seat_node().filter(|_| same_body(opened_on, pick)) else {
             return false;
         };
         match self {
@@ -856,6 +896,17 @@ impl OpenTool {
             Self::ProfileOnFace(_) => ToolKind::ProfileOnFace,
         }
     }
+}
+
+/// Whether two selections are on one body: one whose body is not said, as
+/// a node picked in the graph, is on any of its node's.
+fn same_body(a: &Selection, b: &Selection) -> bool {
+    a.seat_node().is_some()
+        && a.seat_node() == b.seat_node()
+        && match (a.seat_body(), b.seat_body()) {
+            (Some(a), Some(b)) => a == b,
+            (None, _) | (_, None) => true,
+        }
 }
 
 /// **The one guard every seated tool's pick shares.** A seated tool
@@ -1009,11 +1060,10 @@ impl Tools {
     }
 
     /// **Open one tool on what is selected**: [`Self::open`], and
-    /// `selection` is its first pick where it takes one like it
-    /// ([`OpenTool::takes`]). It is fed as a click on it is, by the next
-    /// [`Self::feed_drawn`] and ahead of that frame's own picks, so it is
-    /// read, taken and declined by the one door, and the tool opens as
-    /// [`Self::open`] leaves it where it takes nothing of the kind.
+    /// `selection` is its first pick where it has a use for it
+    /// ([`OpenTool::has_a_use_for`]). It is fed as a click on it is, by the
+    /// next [`Self::feed_drawn`] and ahead of that frame's own picks, and
+    /// where it is not taken the tool is as [`Self::open`] leaves it.
     ///
     /// Every tool opened by its kind opens so, whichever kind. A tool
     /// opened for something keeps that instead: a boolean tool that was
@@ -1034,11 +1084,8 @@ impl Tools {
     /// and the picture show it held.
     pub fn open_on(&mut self, kind: ToolKind, selection: &Selection) {
         let waiting = kind == ToolKind::Boolean && self.aside.is_some();
-        // Each opened for something: `Self::open_repick`, and the create
-        // bar's own latch.
-        let own = matches!(kind, ToolKind::Repick | ToolKind::ProfileOnFace);
         self.open(kind);
-        if !waiting && !own && self.open.is_some() && *selection != Selection::None {
+        if !waiting && self.open.is_some() && *selection != Selection::None {
             self.opened_on = Some(OpenedOn {
                 selection: selection.clone(),
                 stage: Stage::Waiting,
@@ -1789,10 +1836,13 @@ impl Tools {
         let mut notices = Vec::new();
         if self.opening()
             && let Some(OpenedOn { selection, .. }) = self.opened_on.take()
+            && self
+                .open
+                .as_ref()
+                .is_some_and(|tool| tool.has_a_use_for(doc, &selection))
         {
             let offered =
                 self.placement().is_some() && PlacementEditor::places(doc, &selection).is_some();
-            // A selection the tool has no seat for is no pick declined.
             let (taken, said) = if offered {
                 (true, Vec::new())
             } else {
@@ -1824,7 +1874,15 @@ impl Tools {
                 (true, true) => self.opened_on = None,
                 (true, false) => self.picked(),
                 (false, true) => self.open = before,
-                (false, false) => {}
+                // Picked again where a pick replaces what a seat held: the
+                // same is held, and now the person picked it.
+                (false, false) => {
+                    if (self.opened_on.as_ref()).is_some_and(|on| {
+                        on.selection == *selection || same_body(&on.selection, selection)
+                    }) {
+                        self.picked();
+                    }
+                }
             }
         }
         notices
