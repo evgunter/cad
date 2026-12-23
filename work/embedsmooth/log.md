@@ -540,3 +540,8 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
 - 2026-12-22: PR 9695 (cone arm) finished its fix round at e77abbad29 and is now `[ev]`.
   - **Question to Ev:** may an edge's end at a cone's apex, where the arm closes and not the angle, be read by the 9374 Q4 end rule? On yes, merge as it stands.
   - **CI:** the slow set is red on four rows only. I checked the log against the rows open on main: three `torus_ring_rows` at the filed counts, and `offer_rows`. They don't hold the merge.
+- 2026-12-23: PR 9707 (reader readings, without the refusal) is split and green at 858c94c341. It is in full review by two Opus reviewers.
+  - **Census:** the tour walk exits 0 and the skinned loft builds.
+  - **Merge order:** it conflicts with PR 9695 in `contact.rs` and `curvature_arm.rs`. Whichever lands second takes the merge.
+  - **Lapse, reported by the lane:** it pushed three temporary probe branches with `-f`. The lane says each push was a fast-forward, and the PR branch was not among them.
+  - **To delete by hand:** `embedsmooth/unread-refusal-dbg`, `-dbg2`, `-slow`, `-e12`, `-e6` and `-base`. The proxy refuses branch deletion.
