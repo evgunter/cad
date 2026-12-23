@@ -77,3 +77,4 @@ THIN-BORE	1	1	0	1	1	0	0	0	a torus bore about one band wide: its cells are halved
 LOFT-WALL	1	1	0	1	1	0	0	0	a plane's corner of about 80 degrees between two spline edges, one shared with a lofted wall, unread at depth	none	none	0	
 SPHERE-REFLEX	1	1	0	1	1	0	0	0	a ball's corner of about 281 degrees between a spline edge and its own circle	none	none	0	
 CUBIC-NET	1	1	0	0	0	0	0	0	two planes that share a straight edge stored as a cubic net	none	none	0	
+PRISM-1E-6	1	1	0	0	0	0	0	0	a planar union just past a trim edge runs out of cell pairs at 1e-6 alone	none	none	0	
