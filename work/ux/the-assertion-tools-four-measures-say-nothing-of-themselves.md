@@ -2,11 +2,12 @@
 id: the-assertion-tools-four-measures-say-nothing-of-themselves
 kind: issue
 title: the assertion tool offers clearance, gap, distance and solids with no word on what each measures or how they differ
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
 refs: [a-distance-or-gap-requirement-has-no-field-for-its-bound]
+branch: ux/requirement-bound
 ---
 
 ## Finding
