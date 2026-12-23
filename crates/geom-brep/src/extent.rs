@@ -1041,15 +1041,6 @@ pub fn edge_coordinate_along_below<T: SpanLocate, const N: usize>(
     }
 }
 
-/// **The largest `|coordinate|` of a box** `(lo, hi)` along the world
-/// axes: the one spelling of it, which the session box's reading of a
-/// cover (`crate::session_box::cover_reach`) and an exact edge's reach
-/// ([`edge_coordinate_along_below`]) both read.
-pub fn box_reach<T: Real>((lo, hi): (Point3<T>, Point3<T>)) -> T {
-    let origin = Point3::origin();
-    (lo - origin).norm_inf().max((hi - origin).norm_inf())
-}
-
 /// **A lever known exactly, or only between two bounds.** A reading
 /// that acts on every sign and is levered at a length known only from
 /// both sides is read at each bound, and decides only where the two

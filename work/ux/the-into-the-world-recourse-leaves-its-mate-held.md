@@ -2,13 +2,14 @@
 id: the-into-the-world-recourse-leaves-its-mate-held
 kind: issue
 title: the product fault's 'Move <copy> into the world' recourse leaves the copy's mate held, so pressing it does not fix the fault it answers
-status: dispatched
+status: closed
 opened: 2026-12-18
 priority: P0
 cost: M
 design: true
 branch: ux/ev-into-the-world-together
 pr: 9783
+closed: 2026-12-23
 ---
 
 
@@ -61,3 +62,10 @@ Not yet driven: Ev's own document was not available to this row, so a
 lane starts by reproducing it (a copy placed in a space of its own by
 Add part, mated to a body in that space, then the product's fault
 offer pressed).
+
+## Closed
+
+By PR 9783, which Ev approved. The button brings the bodies that are mated
+together into the world as one group, so every mate keeps its partner; and a
+button beside a fault is drawn only where one press clears that fault and
+raises no other.
