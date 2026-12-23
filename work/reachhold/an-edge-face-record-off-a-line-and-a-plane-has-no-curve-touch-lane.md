@@ -2,11 +2,11 @@
 id: an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane
 kind: issue
 title: The census refuses an edge-face curve touch typed, away from a conventional vertex: no lane reads an edge's carrier lying in a face (a circle in a plane, a line in a curved face)
-status: open
+status: dispatched
 opened: 2026-10-10
-cost: M
-priority: P2
-design: true
+cost: H
+priority: P0
+branch: reachhold/line-in-a-curved-wall
 ---
 
 
@@ -139,3 +139,35 @@ reads for a conic in a plane: worth handing to whoever weighs
 `an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`.
 
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+## 2026-12-23 — claimed by REACHHOLD at P0, with its producer
+
+The door census (`boolean-door-runs-the-census-over-its-result`, P0) is
+parked on this row. Measured on `87e0a5610` over the `ci` corpora
+(branch `reachhold/measure-cross-solid`,
+`analysis/reachhold/cross-solid/summary.md`): in 11 results two solids
+touch along a line that one solid's edge draws in the other's curved or
+plane face, and only its two ends are recorded, each on the other
+solid's rim. By test: `two_tubes_in_the_zero_band` (6),
+`a_cylinder_resting_on_a_box_top_grazes_along_a_line` (3) and
+`a_notch_beside_a_tangent_ruling_reads_its_run` (2). Those bodies are
+right. With the search between solids on (PR 9881) a meeting no tie
+states refuses, so each would.
+
+**The question the `design` flag held is answered by ratified text**, so
+the flag is off:
+- the locus is the edge's carrier, coincident with the face's surface
+  within ε along the piece, and its ends are bounded by vertex records
+  or the locus's closure (`crates/topo/README.md` C3);
+- an edge has no normal to oppose the face's, so its side is its
+  material wedge against the face's material (DESIGN D1, one check at
+  every contact; `[topology.tiers]`, sides read at every shared curve,
+  PR 9881).
+
+The unit is this row, `a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`, and
+the edge–face part of CENSUSREAD's
+`the-edge-edge-and-point-record-confirms-read-no-material-sides`, which
+is the same confirm. A conic lying in a plane face
+(`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`)
+is read by the same confirm; whether its producer lands with it is the
+lane's call. Review tier: single, FULL. Difficulty: H.

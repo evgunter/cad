@@ -1889,8 +1889,16 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
                 .is_some_and(crate::pcurves::Lift::closes_in_chart);
             let mut lifted: slotmap::SecondaryMap<HalfEdgeKey, geom_brep::Pcurve<T>> =
                 slotmap::SecondaryMap::new();
+            // A fit read beside its deck element has no image placed on
+            // the sheet: its step is `None`, which abandons the window. That
+            // is the conservative side, not a dropped charge: with no window
+            // the tube is read whole, so the fit costs reach and no
+            // verdict. A fit on the sheet it is stored on is placed and
+            // keeps its step, its allowance the row's own (`RowAllowance`).
             for row in lift.into_iter().flatten() {
-                lifted.insert(row.half_edge, row.pcurve);
+                if let geom_brep::LiftedImage::Placed(image) = row.image {
+                    lifted.insert(row.half_edge, image);
+                }
             }
             let steps = cycle
                 .into_iter()
@@ -2005,9 +2013,9 @@ fn step_corners<T: Decide>(
         }
         (false, Some(_), Some(rates)) => {
             let cut = |k| piece_cut((t0, t1), k);
-            let slack = (0..PIECES).fold(T::zero(), |acc, k| {
-                acc + piece_slack(image, rates, (cut(k), cut(k + 1)))
-            });
+            let slack = (0..PIECES).try_fold(T::zero(), |acc, k| {
+                Some(acc + piece_slack(image, rates, (cut(k), cut(k + 1)))?)
+            })?;
             Some(((0..=PIECES).map(|k| image.eval(cut(k))).collect(), slack))
         }
     }
@@ -2015,15 +2023,17 @@ fn step_corners<T: Decide>(
 
 /// **A curved piece's slack** ([`curved_piece_slack`]), its box read
 /// about the piece's own start, so the box's width is not read off ends
-/// far from the chart's origin, where they would round together.
+/// far from the chart's origin, where they would round together. `None`
+/// for a fit, which no translation moves (DL5.3); a harmonic image, the
+/// one a step reads pieces of, always moves.
 fn piece_slack<T: SpanLocate>(
     image: &geom_brep::Pcurve<T>,
     rates: (geom_core::Vec2<T>, geom_core::Vec2<T>, geom_core::Vec2<T>),
     (s0, s1): (T, T),
-) -> T {
+) -> Option<T> {
     let start = image.eval(s0);
-    let here = image.translate(T::zero() - start.x, T::zero() - start.y);
-    curved_piece_slack(&here.chart_box(s0, s1), rates, s1 - s0)
+    let here = image.translate(T::zero() - start.x, T::zero() - start.y)?;
+    Some(curved_piece_slack(&here.chart_box(s0, s1), rates, s1 - s0))
 }
 
 /// The `k`th of [`PIECES`] equal cuts of the span `(t0, t1)`, its ends
@@ -3241,7 +3251,10 @@ mod curved_piece_slack_rows {
         }
         let placed = image(at);
         let rates = placed.harmonic_rates().expect("a harmonic image");
-        (0.5 * twice.abs(), piece_slack(&placed, rates, (t0, t1)))
+        (
+            0.5 * twice.abs(),
+            piece_slack(&placed, rates, (t0, t1)).expect("a harmonic image moves"),
+        )
     }
 
     /// **The area between a harmonic piece and its chord is within its

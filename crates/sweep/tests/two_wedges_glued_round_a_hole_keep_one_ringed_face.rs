@@ -109,6 +109,9 @@ fn two_wedges_round_a_boxed_hole_merge_to_one_ringed_face_at_interval() {
     at_interval("Interval, a box", Interval::from_bounds(0.25, 0.25 + 1e-12));
 }
 
+/// Its time is the four booleans' (two cuts, two unions) in this
+/// binary's opt-0 build: about 36 s of kernel at opt 1, the ring door a
+/// sliver of it. A hole with three sides costs the same.
 #[test]
 fn two_wedges_round_a_hole_merge_to_one_ringed_face_at_sym() {
     let budget = SymBudget {

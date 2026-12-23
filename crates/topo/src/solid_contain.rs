@@ -233,7 +233,7 @@ use geom_brep::curve_face::line_quadric::{
 use geom_brep::quartic::QuarticRoots;
 use geom_brep::roots::{Found, RootRefusal, Roots, Unsettled};
 
-use crate::pcurves::{PIECE_VISITS, Side};
+use crate::pcurves::{PIECE_VISITS, RingUnread, Side};
 use crate::region::RegionRefusal;
 use crate::ruled_region::{RuledFaceRegion, ruled_face_region};
 use crate::sphere_region::{SphereFaceRegion, sphere_face_region};
@@ -4316,11 +4316,13 @@ fn spline_root_held<T: Decide>(
     ) {
         Side::In => Ok(Some(true)),
         Side::Out => Ok(Some(false)),
-        Side::Near(None) => Ok(None),
-        Side::Near(Some(diag)) => Err(RayFault::InBand(PointInSolidError::Escalated {
-            face,
-            diag,
-        })),
+        Side::Near(RingUnread::Stopped(_)) => Ok(None),
+        Side::Near(RingUnread::InBand(diag)) => {
+            Err(RayFault::InBand(PointInSolidError::Escalated {
+                face,
+                diag,
+            }))
+        }
     }
 }
 
