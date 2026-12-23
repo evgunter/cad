@@ -50,7 +50,7 @@ Each module's header has its own rules and what it does not do yet.
 | Contact at rest | `census.rs`, `contact.rs` (the vocabulary) |
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
-| The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_reach.rs` |
+| The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
 | A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies), `chart_window.rs` |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
 | A cell of a chart against a face | `cell_region.rs`, `pcurves/tier3.rs` |

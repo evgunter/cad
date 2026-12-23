@@ -537,7 +537,7 @@ fn glue_read(
     super::read(
         (Seat::own(a), fa),
         (Seat::own(b), fb),
-        &super::Over::Moved(crate::boolean::Operand::B, &moved),
+        super::Over::Moved(crate::boolean::Operand::B, &moved),
         band(),
     )
 }

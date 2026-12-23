@@ -31,11 +31,12 @@ use geom_brep::plane_gap::FacesReach;
 use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict, ExtentBall, ScalarLanes};
 use geom_core::{Band, Decided, MarginDiag};
 
-use super::{PairExtent, PairUnread, glue_extent, seated_carriers, seated_extent};
+use super::{PairExtent, PairUnread, glue_extent, held_extent, seated_carriers, seated_extent};
 use crate::Seat;
 use crate::SurfaceKey;
 use crate::body::Body;
 use crate::entity::FaceKey;
+use crate::face_balls::FaceBalls;
 
 /// **Two faces on one carrier over the region read**: the pair's
 /// displacement bound decided Zero over every face it was read over (two
@@ -366,9 +367,12 @@ impl<T: ScalarLanes> PairVerdict<T> {
 }
 
 /// The region a pair's verdict is read over, beside the two faces.
-pub(super) enum Over<'a> {
+pub(super) enum Over<'a, 'b, T: ScalarLanes> {
     /// The two faces alone ([`seated_extent`]).
     Pair,
+    /// The two faces alone, both of the one body whose balls these are,
+    /// each read as it stands ([`held_extent`]).
+    Held(&'a mut FaceBalls<'b, T>),
     /// The two faces and every face the verdict moves, on the moving
     /// side ([`glue_extent`]).
     Moved(
@@ -393,7 +397,7 @@ pub(super) enum Over<'a> {
 pub(super) fn read<T: ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
-    over: &Over<'_>,
+    over: Over<'_, '_, T>,
     band: Band,
 ) -> Result<Result<PairVerdict<T>, CarrierEqError>, PairUnread> {
     let (ca, cb) = seated_carriers((a, fa), (b, fb))?;
@@ -409,11 +413,12 @@ pub(super) fn read<T: ScalarLanes>(
             faces: [fb].into(),
         },
     ];
-    if let Over::Moved(side, moved) = *over {
+    if let Over::Moved(side, moved) = over {
         sides[side.index()].faces.extend(moved.iter().copied());
     }
-    let extent: PairExtent<T> = match *over {
+    let extent: PairExtent<T> = match over {
         Over::Pair => seated_extent((a, fa), (b, fb), band),
+        Over::Held(balls) => held_extent(balls, fa, fb),
         Over::Moved(side, moved) => glue_extent(a.body(), fa, b.body(), fb, (side, moved), band),
     }
     .map_err(PairUnread::Extent)?;
