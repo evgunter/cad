@@ -36,9 +36,10 @@ use std::time::Instant;
 use crate::corpus::{self, Recorder};
 use crate::fixture::{self, len};
 use editor_core::{
-    Diagnosis, EntityKind, EvalOptions, Evaluation, FaceName, Formula, HitTestError,
-    InterrogateError, NameTable, NameTables, Node, NodeError, NodeErrorKind, PickHit, ProfileDoc,
-    RecipeEditRef, RecipeNodeId, ResolveError, RoleSeg, SelectRefusal, Speaker, StableName,
+    EntityKind, EvalOptions, Evaluation, FaceName, Formula, HitTestError, InterrogateError,
+    NameTable, NameTables, Node, NodeError, NodeErrorKind, PickHit, ProfileDoc, RecipeNodeId,
+    ResolveError, RoleSeg, SelectRefusal, Speaker, StableName, resolve::Diagnosis,
+    resolve::RecipeEditRef,
 };
 use topo::BooleanOp;
 
@@ -932,7 +933,7 @@ fn each_boolean_join_says_its_operation() {
 /// subtract's `from` — the body's own continuation, said in the
 /// feature's words alone — does not, and a name with no path names its
 /// own node. The viewer says which node a pick is on only where this
-/// list does not hold it (`viewer::tree::PickedName`).
+/// list does not hold it (`viewer::nodes::PickedName`).
 #[test]
 fn leaf_role_nodes_name_the_feature_and_each_join() {
     for op in [BooleanOp::Subtract, BooleanOp::Union] {

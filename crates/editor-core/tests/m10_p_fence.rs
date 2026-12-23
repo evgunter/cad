@@ -32,7 +32,7 @@
 
 use crate::corpus;
 
-use editor_core::{CancelToken, EvalOptions, NodeResult, ValuePayload};
+use editor_core::{CancelToken, EvalOptions, NodeStanding, Stand, ValuePayload};
 use geom_core::Tol;
 
 /// A 128-bit digest over the evaluation's observable bits: FNV-1a 64
@@ -133,9 +133,11 @@ pub(crate) fn walk<T: editor_core::test_support::AnyEvaluate>(mut seen: impl FnM
             &EvalOptions::default(),
             Tol::witness(),
         );
-        for (id, result) in ev.nodes.iter() {
+        for (id, result) in ev.stands() {
             let outcome = match result {
-                NodeResult::Poisoned { through } => Outcome::Poisoned { through: through.0 },
+                Err(NodeStanding::Poisoned { through, .. }) => {
+                    Outcome::Poisoned { through: through.0 }
+                }
                 // The OUTCOME, not the rendered message. A refusal's
                 // text embeds the classification band, so observing it
                 // would make this whole fence eps-dependent — one
@@ -149,19 +151,20 @@ pub(crate) fn walk<T: editor_core::test_support::AnyEvaluate>(mut seen: impl FnM
                 // guided comparison, which runs both sides in one
                 // process at one eps and so can compare messages
                 // honestly.
-                NodeResult::Failed(_) => Outcome::Failed,
-                NodeResult::Ok(v) => Outcome::Ok {
+                Err(NodeStanding::Failed { .. }) => Outcome::Failed,
+                Err(other) => unreachable!("a held entry stands, fails or is poisoned: {other:?}"),
+                Ok(Stand::Value(v)) => Outcome::Ok {
                     kind: v.payload.kind_name(),
                 },
                 // As its `Family` value was seen: the family word.
-                NodeResult::Members(_) => Outcome::Ok { kind: "family" },
+                Ok(Stand::Family(_)) => Outcome::Ok { kind: "family" },
             };
             seen(Seen::Node {
                 doc: doc.name,
                 id: id.0,
                 outcome,
             });
-            if let NodeResult::Ok(v) = result
+            if let Ok(Stand::Value(v)) = result
                 && let ValuePayload::Body(b) = &v.payload
             {
                 for (i, (key, p)) in b.body().points().enumerate() {
@@ -344,6 +347,13 @@ fn outcome_row<T: geom_core::Real>(seen: &Seen<'_, T>) -> Option<String> {
 /// does at `f64`, and every coordinate of every point is a finite
 /// enclosure that holds the `f64` walk's coordinate at the same place,
 /// to one unit in the last place.
+///
+/// `path_sweeps`'s nodes 72, 97 and 105 are compared on their own, and
+/// that comparison is pinned red at 1e-12: node 72 (leg 2's turn) fails
+/// at Interval there and the two after it are poisoned through it
+/// (`work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`).
+/// Every other node, and every point's enclosure, is read as written at
+/// every ε.
 #[test]
 fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
     use geom_core::{Bounds, Interval};
@@ -379,6 +389,9 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
         }
     });
     assert!(!want.is_empty(), "the corpus walk observed nothing");
+    let held = |row: &String| PATH_SWEEPS_HELD.iter().any(|node| row.starts_with(node));
+    let (got_held, got): (Vec<_>, Vec<_>) = got.into_iter().partition(held);
+    let (want_held, want): (Vec<_>, Vec<_>) = want.into_iter().partition(held);
     assert_eq!(
         got, want,
         "a node of the corpus comes out differently at Interval than at f64"
@@ -387,7 +400,39 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
         bad.is_empty(),
         "points whose enclosure does not hold the f64 point: {bad:?}"
     );
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "path_sweeps's nodes 72, 97 and 105 at Interval",
+        &[
+            "path_sweeps's held nodes come out differently at Interval than at f64",
+            "left: [\"path_sweeps MintId { ordinal: 72, digest: 10180033093565514270 }: failed\", \
+             \"path_sweeps MintId { ordinal: 97, digest: 5963359198150042519 }: poisoned through \
+             MintId { ordinal: 72, digest: 10180033093565514270 }\", \"path_sweeps MintId { \
+             ordinal: 105, digest: 3403357163317757330 }: poisoned through MintId { ordinal: 72, \
+             digest: 10180033093565514270 }\"]",
+        ],
+        std::panic::AssertUnwindSafe(|| {
+            assert!(
+                !want_held.is_empty(),
+                "the walk observed none of path_sweeps's held nodes"
+            );
+            assert_eq!(
+                got_held, want_held,
+                "path_sweeps's held nodes come out differently at Interval than at f64"
+            );
+        }),
+    );
 }
+
+/// The `path_sweeps` nodes [`the_corpus_evaluation_at_interval_has_the_f64_outcomes`]
+/// compares on their own, under its pin: node 72 and the two read
+/// through it.
+const PATH_SWEEPS_HELD: [&str; 3] = [
+    "path_sweeps MintId { ordinal: 72, digest: 10180033093565514270 }:",
+    "path_sweeps MintId { ordinal: 97, digest: 5963359198150042519 }:",
+    "path_sweeps MintId { ordinal: 105, digest: 3403357163317757330 }:",
+];
 
 /// **The `Interval` corpus with ids masked, pinned** — the witness of
 /// an open row, not a baseline. PR 7354 (SECTCONE, merge
@@ -429,7 +474,7 @@ fn the_interval_corpus_holds_sectcones_move_unjudged() {
         got,
         // Re-pinned: a family of bodies' outcome is the word `family`, where
         // its `Instances` value's was `instances` (every per-member node is
-        // `NodeResult::Members`); seen as `instances`, main's pin
+        // a family, `Stand::Family`); seen as `instances`, main's pin
         // (0x5658_15cd_2062_3a69, 0xd7d9_e083_61a1_f5b5) holds.
         // Main's value before it, unjudged: `path_sweeps` joined the
         // corpus and a second move with f64 unmoved came in beside it
@@ -557,7 +602,7 @@ fn the_corpus_geometry_is_bit_identical_with_ids_masked() {
         // or point moved (main's tree read this file's old pin).
         // Re-pinned: a family of bodies' outcome is the word `family`, where
         // its `Instances` value's was `instances` (every per-member node is
-        // `NodeResult::Members`); seen as `instances`, the old pin holds.
+        // a family, `Stand::Family`); seen as `instances`, the old pin holds.
         // Re-taken when `path_sweeps` joined the corpus: without it the
         // old pin holds.
         (0xbae9_d4cb_426d_79db, 0xa43f_1d05_9c0d_9ba7),

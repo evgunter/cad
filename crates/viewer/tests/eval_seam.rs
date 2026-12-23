@@ -162,7 +162,7 @@ fn a_stale_result_is_discarded_by_generation() {
 /// **A canceled run never becomes the picture.**
 ///
 /// The prefix a cancel returns answers a document nobody asked to see
-/// half of: rendered, it is a tree of `Unevaluated` rows and a product
+/// half of: rendered, it is a graph of `Unevaluated` rows and a product
 /// that gathers to nothing. So the session keeps the last good
 /// evaluation, and `busy()` goes on saying the picture is older than
 /// the document — with `running()` false, which is the state
@@ -206,8 +206,8 @@ fn a_cancel_keeps_the_last_good_picture_and_reevaluate_recovers_it() {
         "the canceled prefix did not replace the last good evaluation"
     );
     assert!(
-        !viewer::tree::has_faults(&session.tree_rows()),
-        "the tree still shows the good run, not a blank one"
+        !viewer::nodes::has_faults(&session.node_rows()),
+        "the graph still shows the good run, not a blank one"
     );
 
     // The recovery op: ask again, and the picture comes back.
@@ -298,7 +298,7 @@ impl EvalService for NeverIdle {
 /// point of `outstanding()`'s domain no ordinary session reaches. The
 /// mapping is total regardless; what this row buys is that the answer
 /// is executed rather than asserted only by a doc comment, which is
-/// where the tree's statement about this case used to live before the
+/// where the graph's statement about this case used to live before the
 /// case moved down here.
 #[test]
 fn a_current_picture_reads_current_even_when_the_seam_claims_work() {
@@ -343,7 +343,7 @@ fn cancel_reaches_the_shipped_token_and_the_prefix_is_typed_canceled() {
     );
     assert!(!done.completed());
     assert!(
-        done.evaluation.nodes.is_empty(),
+        done.evaluation.stands().next().is_none(),
         "a run canceled before its first node returns an empty prefix"
     );
 

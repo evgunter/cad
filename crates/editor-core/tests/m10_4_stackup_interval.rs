@@ -46,8 +46,8 @@ use editor_core::stackup::{
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, CapEnd, Dimension, Distribution, DocEdit,
     EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node,
-    NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SitedRef, ValuePayload, VarId,
-    VarName, evaluate,
+    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SitedRef, ValuePayload, VarId, VarName,
+    evaluate,
 };
 use geom_core::Tol;
 
@@ -1074,12 +1074,13 @@ fn a_drifted_measured_value_refuses() {
     let (node, _) = handed
         .read_port(measure)
         .expect("the thickness is a measure's output");
-    let measured = match handed.nodes.get_mut(&node) {
-        Some(NodeResult::Ok(v)) => match &mut v.payload {
+    let standing = handed.usable(node).err();
+    let measured = match handed.value_mut(node) {
+        Some(v) => match &mut v.payload {
             ValuePayload::Measure { value, .. } => value,
             other => panic!("a measure's payload: {other:?}"),
         },
-        other => panic!("the measure built: {other:?}"),
+        None => panic!("the measure built: {standing:?}"),
     };
     // The pass measures the true value; the record is moved one ulp.
     let pass = *measured;
@@ -1122,10 +1123,8 @@ fn a_drift_on_every_parameter_refuses_the_same_in_either_schedule() {
     // Every measure under the web moved one ulp, so the web drifts in
     // every pass.
     let mut moved = 0;
-    for result in handed.nodes.values_mut() {
-        if let NodeResult::Ok(v) = result
-            && let ValuePayload::Measure { value, .. } = &mut v.payload
-        {
+    for (_, v) in handed.values_mut() {
+        if let ValuePayload::Measure { value, .. } = &mut v.payload {
             *value = f64::from_bits(value.to_bits() + 1);
             moved += 1;
         }
@@ -1744,7 +1743,7 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
         },
         Tol::witness(),
     );
-    let Some(NodeResult::Ok(v)) = seeded.result(measure) else {
+    let Ok(v) = seeded.usable(measure) else {
         panic!("the gap measures")
     };
     let ValuePayload::Measure { value, .. } = &v.payload else {
@@ -1803,8 +1802,28 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
 /// origin corner to its `x = w` corner moves one for one with `w`. And
 /// the drive over `w`'s box certifies in one leaf, the walls skinned
 /// over the box.
+///
+/// Pinned red at every ε since PR 9677 minted a loft's junctions as shared
+/// rows: the box's one leaf refuses a `FlipCrossing` on
+/// `pcurve_iso_boundary`, `Positive` to `Zero`.
 #[test]
 fn a_loft_section_seed_rides_the_section_to_the_measure() {
+    // (`work/embedsmooth/a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677.md`)
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "a loft section's seed rides to the measure and its box certifies",
+        &[
+            "a boxed section certifies at Interval",
+            "FlipCrossing",
+            "VerdictFlip { predicate: \"pcurve_iso_boundary\", from: Positive, to: Zero }",
+        ],
+        a_loft_section_seed_rides_the_section_to_the_measure_row,
+    );
+}
+
+/// The row [`a_loft_section_seed_rides_the_section_to_the_measure`] runs, under its pin.
+fn a_loft_section_seed_rides_the_section_to_the_measure_row() {
     let half = eps() / 16.0;
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {

@@ -165,7 +165,7 @@ pub(super) fn thorns<T: Decide>(
     // in, along the same ray.
     let next = |i: usize| -> Result<usize, TouchUnread> {
         let (d1, b1) = horns[i].ends[1];
-        let ahead_of = |j: usize| Picture::ahead(d1, p, horns[j].ends[0].0, rd).ok();
+        let ahead_of = |j: usize| Picture::ahead(d1, p, horns[j].ends[0].0, rd.into()).ok();
         let on = || (0..horns.len()).filter(|&j| horns[j].ends[0].1.edge == b1.edge);
         let mut found = on().filter(|&j| ahead_of(j) == Some(Sign::Positive));
         match (found.next(), found.next()) {
@@ -231,7 +231,7 @@ pub(super) fn thorns<T: Decide>(
         );
         let around = link
             .cone
-            .material_round(ray, rd)
+            .material_round(ray, rd.into())
             .ok_or(TouchUnread::InBand)?;
         match (side, around) {
             (Sign::Negative, Material::Out) | (Sign::Positive, Material::In) => {}
@@ -254,9 +254,9 @@ pub(super) fn thorns<T: Decide>(
                     wedges: vec![(horn.ends[0].0, horn.ends[1].0)],
                     closed: false,
                 };
-                Picture::side(*other, p, &plane, Reading::plain(rd.band)).ok()
+                Picture::side(*other, p, &plane, Reading::plain(rd.band).into()).ok()
             };
-            let apart = Picture::ahead(*ray, p, *other, rd).ok();
+            let apart = Picture::ahead(*ray, p, *other, rd.into()).ok();
             if apart == Some(Sign::Negative)
                 || cycle
                     .iter()
@@ -379,13 +379,13 @@ pub(super) fn parts<T: Decide>(
     let mut arm = r.arm();
     let mut sheets: Vec<Sheet<T>> = Vec::new();
     for (j, t) in link.cone.sectors.iter().enumerate() {
-        match link.cone.side(t, r, rd) {
+        match link.cone.side(t, r, rd.into()) {
             Some(Sign::Zero) => {}
             Some(_) => continue,
             None => return Err(TouchUnread::InBand),
         }
         let tangent = link.faces[j].tangent;
-        match t.place(p, r, rd) {
+        match t.place(p, r, rd.into()) {
             Ok(Place::Outside) => {}
             Ok(Place::Inside) => {
                 // The ray as the plane holds it: what the ray leans off
@@ -418,8 +418,8 @@ pub(super) fn parts<T: Decide>(
                 let mut in_band = false;
                 for (i, (b, q)) in bounds.into_iter().zip(rays).enumerate() {
                     let (on, ahead) = (
-                        Picture::turn(q, p, t.outward, r, rd).ok(),
-                        Picture::ahead(q, p, r, rd).ok(),
+                        Picture::turn(q, p, t.outward, r, rd.into()).ok(),
+                        Picture::ahead(q, p, r, rd.into()).ok(),
                     );
                     if on != Some(Sign::Zero) || ahead != Some(Sign::Positive) {
                         in_band |= on.is_none() || (on == Some(Sign::Zero) && ahead.is_none());
@@ -695,7 +695,7 @@ fn pair<T: Decide>(
     // the two sectors lie on one plane, turned over, so their outward
     // normals are opposed.
     let along = |(a, b): (Dir<T>, Dir<T>)| {
-        super::on_ray(p, s.outward, a, d, rd) && super::on_ray(p, s.outward, b, c, rd)
+        super::on_ray(p, s.outward, a, d, rd.into()) && super::on_ray(p, s.outward, b, c, rd.into())
     };
     let (&first, &last) = (s.wedges.first()?, s.wedges.last()?);
     let at_first = along(first);
@@ -719,7 +719,7 @@ fn pair<T: Decide>(
                 let [(e0, b0), (_, b1)] = h.ends;
                 ((b0.edge, b1.edge) == (ei.edge, ej.edge)
                     || (b0.edge, b1.edge) == (ej.edge, ei.edge))
-                    && super::on_ray(p, s.outward, ray, e0, rd)
+                    && super::on_ray(p, s.outward, ray, e0, rd.into())
             })
             .map(Close::Cap),
     };
@@ -826,7 +826,7 @@ fn along_a_line<T: Decide>(
     // The wedge runs from `c` round to `d` about `j`'s outward normal,
     // and the other way about `i`'s: the normals are opposed.
     if !(super::rest::in_plane_of(link, j, i, rd)
-        && Picture::turn(d, p, s.outward, c, rd).ok() == Some(Sign::Positive))
+        && Picture::turn(d, p, s.outward, c, rd.into()).ok() == Some(Sign::Positive))
     {
         return None;
     }
@@ -839,12 +839,12 @@ fn along_a_line<T: Decide>(
         if k == i || k == j {
             continue;
         }
-        match link.cone.side(other, line, rd) {
+        match link.cone.side(other, line, rd.into()) {
             Some(Sign::Positive | Sign::Negative) => continue,
             Some(Sign::Zero) => {}
             None => return Some(Err(TouchUnread::InBand)),
         }
-        match other.place(p, line, rd) {
+        match other.place(p, line, rd.into()) {
             Ok(Place::Outside | Place::Bound) => {}
             Ok(Place::Inside) => return Some(Err(unread)),
             Err(_) => return Some(Err(TouchUnread::InBand)),

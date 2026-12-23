@@ -3,6 +3,7 @@ id: spiric-step-spline-bound-is-second-order
 kind: issue
 title: The export-only spiric spline's sagitta certificate is second-order, so §5's node cap cannot state the kernel's eps
 status: open
+priority: P1
 opened: 2026-09-18
 ---
 
@@ -120,3 +121,7 @@ if the export is ever wanted at the kernel's own ε.
 
 Moved from CURVED at its close (2026-10-01): the arm lives in
 `crates/step-export/src/writer.rs`, EXPORT's ground.
+
+- 2026-12-23 — P1, unbanded until now: a design page marks this as *Not
+  yet*, and a sectioned vessel does not export to STEP at the kernel's
+  ε, though its curve is good to 1.7e-14.

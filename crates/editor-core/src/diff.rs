@@ -60,7 +60,7 @@ impl DocDiff {
     }
 }
 
-impl<P: PartialEq + crate::ProfilePayload> Doc<P> {
+impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
     /// Node-granular structural diff, `self` → `other` (spec D7).
     pub fn diff(&self, other: &Doc<P>) -> DocDiff {
         let mut nodes = Vec::new();

@@ -1,9 +1,9 @@
 //! **A pick on a drawn pattern member at a list seat reads the family**
 //! (`work/ux/subtracting-a-pattern-takes-only-the-member-clicked.md`, PR
 //! 9212, first written as its reviewer's rows): a viewport click on one
-//! member reads the family whole at a union's member and a subtract's
-//! tool until the member row chooses one, and reads the member clicked
-//! at an intersect's member and the body kept; a re-seat decides a
+//! member reads the family whole at a union's member, an intersect's
+//! member and a subtract's tool until the member row chooses one, and
+//! reads the member clicked at the body kept; a re-seat decides a
 //! clicked read again for its new seat and keeps a row's choice; nested
 //! families; a mirror of a pattern; the same-space cut; the combine's
 //! space across operands.
@@ -56,7 +56,13 @@ fn member(of: RecipeNodeId, k: i64) -> BodyRead<Formula> {
 }
 
 fn volume_of(session: &mut DocSession, spec: BooleanSpec, tol: Tol) -> f64 {
-    let made = common::session_insert(session, SessionOp::AddBoolean { spec });
+    let made = common::session_insert(
+        session,
+        SessionOp::AddBoolean {
+            spec,
+            relates: Vec::new(),
+        },
+    );
     session.pump();
     common::body_volume(session, made, tol)
 }
@@ -90,7 +96,7 @@ fn a_ray_picked_member_at_the_tool_seat_cuts_every_hole_in_one_space() {
     tool.set_operation(BooleanOp::Subtract);
     tool.pick(&doc, plate);
     tool.pick_at(&doc, face.node, Some(face.body));
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(line.contains(", every member"), "{line}");
     let spec = tool.spec().expect("seated");
     let v = volume_of(&mut session, spec, tol);
@@ -134,7 +140,7 @@ fn a_fused_pattern_clicked_at_the_tool_seat_is_read_as_it_was() {
         tool.family_picks().is_empty(),
         "no member row on a fused body"
     );
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(
         !line.contains("every member") && !line.contains('['),
         "{line}"
@@ -233,7 +239,7 @@ fn a_family_picked_in_the_graph_keeps_its_read_through_every_operation_pair() {
             tool.pick(&doc, holes);
             for op in [next, start] {
                 tool.set_operation(op);
-                let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+                let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
                 assert!(line.contains(", every member"), "{start:?}->{op:?}: {line}");
                 let reads = match tool.spec().expect("held") {
                     BooleanSpec::Union(m) | BooleanSpec::Intersect(m) => m,
@@ -265,7 +271,7 @@ fn a_narrowed_member_keeps_its_index_through_every_operation_pair() {
             tool.choose_member(1, vec![1]);
             for op in [next, start] {
                 tool.set_operation(op);
-                let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+                let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
                 assert!(
                     line.contains("[1]") && !line.contains("every member"),
                     "{start:?}->{op:?}: {line}"
@@ -301,7 +307,7 @@ fn a_member_clicked_at_the_body_kept_reseated_as_a_union_member_reads_the_family
         "the body kept reads the member clicked"
     );
     tool.set_operation(BooleanOp::Union);
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert_eq!(
         tool.spec().expect("held"),
         BooleanSpec::Union(vec![holes.into(), plate.into()]),
@@ -309,13 +315,12 @@ fn a_member_clicked_at_the_body_kept_reseated_as_a_union_member_reads_the_family
     );
 }
 
-/// **An intersect of a plate with one clicked pin of a row is not
-/// silently empty.** Read whole, the row would spread through the
-/// intersect: plate ∩ pin 0 ∩ pin 1, empty for any row of disjoint
-/// members. A click at an intersect's member reads the member clicked,
-/// so the commit is the plate ∩ that one pin.
+/// **An intersect of a plate with a clicked row of separate pins is
+/// empty, and says why** on the intersect's own row: the click reads the
+/// row whole, as at every seat that takes one, and pins that stand apart
+/// share no material. The member row narrows the read to the one pin.
 #[test]
-fn an_intersect_with_a_clicked_member_is_not_silently_empty() {
+fn an_intersect_with_a_clicked_row_is_empty_and_says_why() {
     let tol = Tol::witness();
     let (mut session, plate, holes) = plate_and_holes(tol);
     let doc = session.committed_doc().clone();
@@ -324,50 +329,57 @@ fn an_intersect_with_a_clicked_member_is_not_silently_empty() {
     tool.pick(&doc, plate);
     tool.pick_at(&doc, holes, Some(1));
     let spec = tool.spec().expect("held");
-    let out = session.perform(SessionOp::AddBoolean { spec });
-    if out.refusal.is_some() {
-        return;
-    }
-    let made = out.made.expect("made");
+    assert_eq!(
+        spec,
+        BooleanSpec::Intersect(vec![plate.into(), holes.into()])
+    );
+    let made = common::session_insert(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec,
+            relates: Vec::new(),
+        },
+    );
     session.pump();
-    let eval = session.evaluation().expect("landed");
-    let payload = eval.value(made).map(|v| format!("{:?}", v.payload));
-    assert!(
-        !payload.as_deref().is_some_and(|p| p.contains("Empty")),
-        "the click on one pin intersected the plate with the whole row, landing {payload:?} with no refusal"
+    let row = session.node_row(made).expect("a row");
+    let said = match row.readout {
+        Some(viewer::nodes::Readout::Empty(emptiness)) => emptiness.to_string(),
+        other => panic!("the row intersected whole is empty: {other:?}"),
+    };
+    assert_eq!(said, "empty: its operands share no material");
+
+    tool.choose_member(1, vec![1]);
+    assert_eq!(
+        tool.spec().expect("held"),
+        BooleanSpec::Intersect(vec![plate.into(), member(holes, 1)]),
+        "the member row narrows it to the pin"
     );
 }
 
-/// **A click at an intersect's member reads the member clicked, and a
-/// re-seat decides it again**: `holes[1]` at the intersect, the family
-/// whole once the operation is union, and `holes[1]` again back at the
-/// intersect.
+/// **A click on a row reads the same at every seat that takes one**:
+/// the family whole at a member and at a tool, through every change of
+/// operation.
 #[test]
-fn a_click_at_an_intersect_member_reads_that_member_and_reseats_by_seat() {
+fn a_click_on_a_row_reads_the_same_through_every_operation() {
     let tol = Tol::witness();
     let (session, plate, holes) = plate_and_holes(tol);
     let doc = session.committed_doc().clone();
     let mut tool = BooleanTool::new();
-    tool.set_operation(BooleanOp::Intersect);
     tool.pick(&doc, plate);
     tool.pick_at(&doc, holes, Some(1));
-    assert_eq!(
-        tool.spec().expect("held"),
-        BooleanSpec::Intersect(vec![plate.into(), member(holes, 1)]),
-        "the intersect reads the member clicked"
-    );
-    tool.set_operation(BooleanOp::Union);
-    assert_eq!(
-        tool.spec().expect("held"),
-        BooleanSpec::Union(vec![plate.into(), holes.into()]),
-        "a union member reads the click's family whole"
-    );
-    tool.set_operation(BooleanOp::Intersect);
-    assert_eq!(
-        tool.spec().expect("held"),
-        BooleanSpec::Intersect(vec![plate.into(), member(holes, 1)]),
-        "and the intersect the member clicked again"
-    );
+    for op in [
+        BooleanOp::Intersect,
+        BooleanOp::Subtract,
+        BooleanOp::Union,
+        BooleanOp::Intersect,
+    ] {
+        tool.set_operation(op);
+        assert_eq!(
+            tool.spec().expect("held").operands(),
+            [plate.into(), holes.into()],
+            "{op:?}"
+        );
+    }
 }
 
 /// **The member row widens a narrowed read back to every member**, where
@@ -395,7 +407,7 @@ fn the_member_row_widens_a_narrowed_read_back_to_every_member() {
         },
         "every member again"
     );
-    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    let line = viewer::nodes::said(&tool.line(Speaker::of(&doc)));
     assert!(line.contains(", every member"), "{line}");
     // The row chose every member: an intersect keeps it whole.
     tool.set_operation(BooleanOp::Intersect);
@@ -412,14 +424,14 @@ fn the_member_row_widens_a_narrowed_read_back_to_every_member() {
 }
 
 /// **A combine homes on its FIRST operand's space**
-/// (`session::in_one_space`): the plate and a pattern of a hole drawn in
-/// a space of its own. A union of [plate, a click on a member] reads the
-/// family whole in another space than the plate's and is refused; the
-/// same picks in the other order land, the plate placed into the
-/// pattern's space. Pinned as it is: the re-target that would move the
-/// pattern is `[ev]` PR 9153's decision 3.
+/// (`session::relations`): the plate and a pattern of a hole drawn in a
+/// space of its own. A union of [plate, a click on a member] reads the
+/// family whole and moves the pattern into the plate's space; the same
+/// picks in the other order place the plate into the pattern's. Neither
+/// lands by an op that names no relation.
 #[test]
 fn a_union_across_spaces_homes_on_its_first_operand() {
+    use viewer::session::Relation;
     let tol = Tol::witness();
     let mut session =
         common::inline_without_door(Doc::empty_derived("pattern-member-spaces", tol), tol);
@@ -430,11 +442,8 @@ fn a_union_across_spaces_homes_on_its_first_operand() {
         linear(hole, pncad::document::TargetAxis::X, 0.04),
     );
     let doc = session.committed_doc().clone();
-    assert_ne!(
-        doc.node_space(plate),
-        doc.node_space(holes),
-        "the premise: two spaces"
-    );
+    let space = |node| doc.node_space(node).expect("a space");
+    assert_ne!(space(plate), space(holes), "the premise: two spaces");
     let union = |first_is_plate: bool| {
         let mut tool = BooleanTool::new();
         if first_is_plate {
@@ -446,17 +455,93 @@ fn a_union_across_spaces_homes_on_its_first_operand() {
         }
         tool.spec().expect("held")
     };
-    let mut first = common::inline_without_door(doc.clone(), tol);
-    let out = first.perform(SessionOp::AddBoolean { spec: union(true) });
-    assert!(
-        out.refusal.is_some(),
-        "the plate first: the family whole in another space is refused"
+    for (first_is_plate, home, writes) in [
+        (
+            true,
+            plate,
+            Relation::Move {
+                placement: holes,
+                into: space(plate),
+            },
+        ),
+        (
+            false,
+            holes,
+            Relation::Place {
+                body: plate.into(),
+                into: space(holes),
+            },
+        ),
+    ] {
+        let spec = union(first_is_plate);
+        let mut session = common::inline_without_door(doc.clone(), tol);
+        let unnamed = session.perform(SessionOp::AddBoolean {
+            spec: spec.clone(),
+            relates: Vec::new(),
+        });
+        assert!(
+            matches!(
+                unnamed.refusal,
+                Some(viewer::session::Refusal::OperandInAnotherSpace { .. })
+            ),
+            "{:?}",
+            unnamed.refusal
+        );
+        let combine = common::named(&session, spec);
+        assert!(
+            matches!(&combine, SessionOp::AddBoolean { relates, .. } if *relates == [writes]),
+            "{combine:?}"
+        );
+        let made = common::session_insert(&mut session, combine);
+        assert_eq!(
+            session.committed_doc().node_space(made),
+            Some(space(home)),
+            "the union stands in its first operand's space"
+        );
+    }
+}
+
+/// **An empty subtract says why on its own row**: the tool, or several
+/// between them, hold all of the body kept, and a body kept that is
+/// empty already is said as that. A copy of an empty body says it is
+/// empty and no reason, which is the subtract's.
+#[test]
+fn an_empty_subtract_says_what_took_the_material() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("empty-subtract", tol), tol);
+    let small = common::xy_box_in(&mut session, HOLE);
+    let subtract = |from: RecipeNodeId, tool: Vec<BodyRead<Formula>>| BooleanSpec::Subtract {
+        from: from.into(),
+        tool,
+    };
+    let made = |session: &mut DocSession, spec| {
+        common::session_insert(
+            session,
+            SessionOp::AddBoolean {
+                spec,
+                relates: Vec::new(),
+            },
+        )
+    };
+    let gone = made(&mut session, subtract(small, vec![small.into()]));
+    let twice = made(
+        &mut session,
+        subtract(small, vec![small.into(), small.into()]),
     );
-    let mut second = common::inline_without_door(doc.clone(), tol);
-    let out = second.perform(SessionOp::AddBoolean { spec: union(false) });
-    assert!(
-        out.refusal.is_none(),
-        "the pattern first: the plate is placed into its space: {:?}",
-        out.refusal
-    );
+    let after = made(&mut session, subtract(gone, vec![small.into()]));
+    let joined = made(&mut session, BooleanSpec::Union(vec![gone.into()]));
+    session.pump();
+    for (node, said) in [
+        (gone, "empty: the tool removes all of it"),
+        // One body, however often it is spelled.
+        (twice, "empty: the tool removes all of it"),
+        (after, "empty: the body it cuts is empty"),
+        (joined, "empty: its operands hold no material"),
+    ] {
+        let row = session.node_row(node).expect("a row");
+        assert!(
+            matches!(&row.readout, Some(viewer::nodes::Readout::Empty(why)) if why.to_string() == said),
+            "{said}: {row:?}"
+        );
+    }
 }

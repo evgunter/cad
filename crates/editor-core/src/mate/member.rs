@@ -115,7 +115,7 @@ impl Walk {
 /// stand a member on. That is the node a refusal names, and it is not
 /// in general the reference's own head — a stranded operand stops the
 /// walk before the head is ever reached.
-pub(super) fn walk<P: crate::ProfilePayload>(
+pub(super) fn walk<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     at: RecipeNodeId,
     name: &crate::names::StableName,
@@ -248,14 +248,17 @@ pub(super) fn walk<P: crate::ProfilePayload>(
 /// The walk reads the name alone, so a head of any entity kind — a
 /// face, an edge or a vertex read at its node ([`Headed`]) — takes the
 /// one vocabulary.
-pub fn member_of<P: crate::ProfilePayload>(doc: &Doc<P>, head: &impl Headed) -> Option<Member> {
+pub fn member_of<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    head: &impl Headed,
+) -> Option<Member> {
     walked(doc, head).map(|w| w.member)
 }
 
 /// [`walk`] from `head`: its name at its node, or, for a head reading
 /// one member of a family (`xs[i]`), the family's name for that member's
 /// entity ([`member_spelling`]). `None` where the walk refuses.
-fn walked<P: crate::ProfilePayload>(doc: &Doc<P>, head: &impl Headed) -> Option<Walk> {
+fn walked<P: crate::program::ProfilePayload>(doc: &Doc<P>, head: &impl Headed) -> Option<Walk> {
     let (at, name) = head.head();
     let spelled;
     let name = match head.member() {
@@ -314,9 +317,9 @@ impl<H: Headed> Headed for &H {
 /// own product table.
 ///
 /// `None` exactly where [`member_of`] answers `None`.
-pub fn member_reading<P: crate::ProfilePayload>(
+pub fn member_reading<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
-    head: &crate::node::SitedFace,
+    head: &impl Headed,
 ) -> Option<(Member, crate::names::StableName)> {
     walked(doc, head).map(|w| (w.member, w.placed))
 }
@@ -327,7 +330,7 @@ pub fn member_reading<P: crate::ProfilePayload>(
 ///
 /// `None` when the side is outside A11's member vocabulary
 /// ([`member_of`] answers `None`), or when that name is no face's.
-pub fn head_face<P: crate::ProfilePayload>(
+pub fn head_face<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     head: &crate::node::SitedFace,
 ) -> Option<crate::FaceName> {
@@ -340,7 +343,7 @@ pub fn head_face<P: crate::ProfilePayload>(
 /// the read writes — counts written in the document, never evaluated
 /// ([`crate::edit::written_member`]). `None` where an index is no
 /// written count or the read is not at its family's rank.
-pub(crate) fn spelled_whole<P: crate::ProfilePayload>(
+pub(crate) fn spelled_whole<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     body: &crate::BodyRead<crate::VarId>,
     name: &crate::names::StableName,
@@ -359,7 +362,7 @@ pub(crate) fn spelled_whole<P: crate::ProfilePayload>(
 /// entity. The one spelling of a member read as a name, which the
 /// member walk reads; `None` where `member` is not one value per index
 /// of the family.
-pub(crate) fn member_spelling<P: crate::ProfilePayload>(
+pub(crate) fn member_spelling<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     at: RecipeNodeId,
     member: &[u32],
@@ -397,7 +400,7 @@ pub(crate) fn member_spelling<P: crate::ProfilePayload>(
 /// The walk reads it under the family's spelling ([`Headed::member`]);
 /// it lowers back to the side's own read, `xs[i]` by the own name.
 /// `None` where an index is no written count.
-pub fn head_of<P: crate::ProfilePayload>(
+pub fn head_of<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     side: crate::VarId,
 ) -> Option<crate::node::SitedFace> {
@@ -422,7 +425,7 @@ pub fn head_of<P: crate::ProfilePayload>(
 /// the family (an instance's copy) carries. A name, never a side to
 /// author: a split's crossing records it. `None` where the member is
 /// not one value per index of the family.
-pub(crate) fn spelled_head<P: crate::ProfilePayload>(
+pub(crate) fn spelled_head<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     head: &crate::node::SitedFace,
 ) -> Option<crate::names::StableName> {

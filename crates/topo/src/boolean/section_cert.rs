@@ -154,7 +154,7 @@
 //!   square wall, a fold or a strip crossing within the band of the
 //!   torus's top or bottom parallel, where the tube's sheets join: the
 //!   carriers cross there, but which side it falls on decides how the
-//!   folds pair.
+//!   folds pair. A side left undecided in the band's gap refuses alike.
 //! - **R-loop** and **R-undec**: the no-event decision, above.
 //! - **R-unread**: as R-undec, on a component W2 would have cleared had
 //!   the face's walk read.
@@ -823,10 +823,18 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
         }
         (
             S::Nurbs(_) | S::Approx(_),
-            S::Plane { .. } | S::Cylinder { .. } | S::Sphere { .. } | S::Torus { .. },
+            S::Plane { .. }
+            | S::Cylinder { .. }
+            | S::Cone { .. }
+            | S::Sphere { .. }
+            | S::Torus { .. },
         )
         | (
-            S::Plane { .. } | S::Cylinder { .. } | S::Sphere { .. } | S::Torus { .. },
+            S::Plane { .. }
+            | S::Cylinder { .. }
+            | S::Cone { .. }
+            | S::Sphere { .. }
+            | S::Torus { .. },
             S::Nurbs(_) | S::Approx(_),
         ) => spline_implicit(f, g, lane, band),
         (S::Nurbs(_) | S::Approx(_), S::Nurbs(_) | S::Approx(_)) => {
@@ -854,8 +862,8 @@ fn spline_pair<T: crate::props::AtRestPolicy>(
     of_pair_section(&read, band, |_| Section::Unmarched)
 }
 
-/// **A spline face against an implicit one (a plane, cylinder, sphere
-/// or torus), read off the pair's classification**
+/// **A spline face against an implicit one (a plane, cylinder, cone,
+/// sphere or torus), read off the pair's classification**
 /// ([`geom_brep::pair_section()`] through `lane`, module docs): the
 /// hull's apart is W0 and its coincidence R-tan; the door's and the
 /// boundary pass's refusals map by name; the regularity sweep's
@@ -1571,6 +1579,12 @@ pub(super) fn of_pair_section<T: Decide>(
                 single: false,
             };
         }
+        // A crossing's side, undecided or decided `Zero`: the carriers
+        // cross there, so it is no tangency.
+        Err(e) if let Some(predicate) = e.crossing_side_undecided() => {
+            return Section::Unordered(predicate);
+        }
+        Err(SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
         Err(SectionError::Escalated(diag) | SectionError::ApexStandOff(diag)) => {
             return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
@@ -1580,12 +1594,11 @@ pub(super) fn of_pair_section<T: Decide>(
         Err(SectionError::ConeAtTheBand { .. }) => {
             return Section::Tangent("section_cone_at_the_band");
         }
-        Err(SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
         // Two surfaces decided one share a carrier: no component count
         // is certified, as at a tangency. Two tori (`tt_coincident`), two
         // cylinders, and a spline wall on a plane
-        // (`section_nurbs_plane_coincident`) or on a cylinder, sphere or
-        // torus (`section_nurbs_implicit_coincident`) are decided one; the
+        // (`section_nurbs_plane_coincident`) or on a cylinder, cone,
+        // sphere or torus (`section_nurbs_implicit_coincident`) are decided one; the
         // refusal carries no pose, so it is named by the value.
         Err(SectionError::CoincidentSurfaces) => {
             return Section::Tangent("pair_section_coincident");

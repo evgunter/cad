@@ -17,7 +17,7 @@
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use crate::band_closed_mixed_chain_shapes::assert_touch_escalation;
+use crate::band_closed_mixed_chain_shapes::Tightest;
 use crate::band_open_mixed_chain::{
     R, assert_shared_row_unadmitted, edges_at, l_plate, outline, run_row, section, tol, volume,
 };
@@ -72,10 +72,9 @@ fn builds(what: &str, body: &Body<f64>, edges: &[EdgeKey], r: f64, links: usize,
         body,
         edges,
         r,
-        r,
         (links, links - 1),
         (-1.0, truth),
-        assert_touch_escalation,
+        Tightest::Builds,
     );
 }
 
@@ -297,11 +296,10 @@ fn two_arcs_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         what,
         &body,
         &run,
-        r,
         size,
         (5, 4),
         (-1.0, truth),
-        assert_touch_escalation,
+        Tightest::Builds,
     );
 }
 
@@ -357,11 +355,11 @@ fn s_run_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     let truth = a
         * ((1.0 - r1) + (1.0 - r1 - r2) + (1.0 - r2) + FRAC_PI_2 * (r1 - d) + FRAC_PI_2 * (r2 + d));
     let tightest = if turn == 0.0 {
-        assert_touch_escalation
+        Tightest::Builds
     } else {
-        assert_shared_row_unadmitted
+        Tightest::Refuses(assert_shared_row_unadmitted)
     };
-    run_row(what, &body, &run, r, size, (5, 4), (-1.0, truth), tightest);
+    run_row(what, &body, &run, size, (5, 4), (-1.0, truth), tightest);
 }
 
 #[test]
@@ -392,10 +390,9 @@ fn an_open_mixed_run_ending_at_a_turn_builds() {
             &body,
             &run,
             r,
-            r,
             (4, 2),
             (-1.0, truth),
-            assert_touch_escalation,
+            Tightest::Builds,
         );
     }
 }
@@ -474,10 +471,9 @@ fn the_top_and_bottom_runs_on_one_curved_mate_build() {
             &body,
             &run,
             r,
-            r,
             (6, 4),
             (-1.0, 2.0 * l_truth(r)),
-            assert_touch_escalation,
+            Tightest::Builds,
         );
     }
 }
@@ -701,9 +697,8 @@ fn a_kinked_junction_refuses_chain_not_g1() {
     }
 }
 
-/// The certified scalar on the L-plate's run turned off the axes: at
-/// the tightest ε its contact edges certify, and its section's shared row
-/// does not admit ([`assert_shared_row_unadmitted`]).
+/// The certified scalar on the L-plate's run turned off the axes: it
+/// builds at every ε, the tightest included.
 #[test]
 fn a_turned_l_plates_run_builds_at_interval() {
     let turn = PI / 6.0;
@@ -731,11 +726,10 @@ fn a_turned_l_plates_run_builds_at_interval() {
         "turned L-plate, Interval",
         &body,
         &run,
-        0.1,
         iv(0.1),
         (3, 2),
         (-1.0, l_truth(0.1)),
-        assert_shared_row_unadmitted,
+        Tightest::Builds,
     );
 }
 

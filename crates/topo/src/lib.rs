@@ -198,6 +198,8 @@ pub mod face_normal;
 pub(crate) mod face_reach;
 mod finish;
 #[cfg(test)]
+mod fit_mutants;
+#[cfg(test)]
 pub(crate) mod fixtures;
 pub(crate) mod fuse;
 pub mod geometry;
@@ -216,6 +218,8 @@ pub(crate) mod ruled_region;
 pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;
+#[cfg(test)]
+mod surface_stratum_rows;
 pub(crate) mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
@@ -351,6 +355,9 @@ mod test_support_impl;
 // gated on the test arms alone and its file-level `#![allow]` stays
 // exactly as wide as the code that earns it. Its own docs state what
 // separates it from `fixtures`.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+mod lens_fixture;
 #[cfg(test)]
 mod node_lens;
 #[cfg(any(test, feature = "test-support"))]
@@ -419,6 +426,24 @@ pub mod test_support {
     ) -> Result<geom_core::Sign, String> {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
         crate::spline_trim::chart_side(body, face, band).map_err(|e| format!("{e:?}"))
+    }
+
+    /// **The band the point door is handed for the centre of a cell clear
+    /// of `face`'s whole trim** ([`crate::cell_region::placement_band`]),
+    /// where the verdict's is `band`. `None` for a face with no surface.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn trim_band(
+        body: &Body<f64>,
+        face: crate::FaceKey,
+        band: geom_core::Band,
+    ) -> Option<geom_core::Band> {
+        use crate::cell_region::{lift_boundary, placement_band};
+        let surface = body.face_surface(face).ok()?;
+        Some(placement_band(
+            surface,
+            &lift_boundary(body, face, band),
+            band,
+        ))
     }
 
     /// **Where two edges' interiors meet at one point, by the census's one
@@ -733,6 +758,10 @@ pub mod test_support {
         quadrature_rounds, read_points, region_carries_of, shell_references,
         volume_role_door_reading, volume_role_reading,
     };
+    /// The sliver whose wall closes a lens at one vertex, posed.
+    pub mod lens {
+        pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
+    }
     pub use crate::star::with_ring_root;
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::restate_geometry;
@@ -1356,7 +1385,9 @@ pub mod test_support {
     /// constant.
     #[must_use]
     pub fn gate_sign<T: Real>() -> crate::Settle<T> {
-        crate::Settle::Sign(crate::validate::PLUS_V_SIGN)
+        crate::Settle::Sign {
+            name: crate::validate::PLUS_V_SIGN,
+        }
     }
 
     /// **The measurement door** ([`crate::props::measure_to`]) over every
@@ -1661,9 +1692,9 @@ pub use boolean::{
     ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError,
     Settler, Settling, SharedStarts, ShellOrientation, SideCode, SiteEntry, SlitFaceGap,
     SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal,
-    UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence, VoidInsertError,
-    VoidInserted, VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce,
-    decision_words, flush_pair_relation, insert_void, insert_voids, intersect,
+    TrimUnread, UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence,
+    VoidInsertError, VoidInserted, VvContact, WallRung, boolean_op_with, boolean_placed,
+    boolean_reduce, decision_words, flush_pair_relation, insert_void, insert_voids, intersect,
     is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge, nary_boolean,
     nary_boolean_apart, nary_placed, overlap, subtract, tangent_pair_relation, union,
 };
@@ -1808,10 +1839,10 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
 }
 pub use props::{
     AtRestPolicy, Budget, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError,
-    QuadLane, QuadLaneOf, Question, RoleNames, Settle, SettleVerdict, ShellClassification,
-    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
-    SignLimit, SignNames, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
-    classify_shells_structural, mass_properties, mass_properties_structural,
+    QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
+    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop,
+    Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
+    mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
@@ -1881,6 +1912,8 @@ pub use validate::{
 };
 #[cfg(test)]
 mod narrow_faces_rows;
+#[cfg(test)]
+mod one_question_restricts_once_rows;
 #[cfg(test)]
 mod pending_face_rows;
 #[cfg(test)]

@@ -22,8 +22,7 @@ Stage 4 I and stage 5 C are built (`mates-declare-no-contact`, `the-at-rest-cens
 
 ## Review posture
 
-The repo-wide tiers (`memories/orchestration-model.md`,
-`docs/DUAL-REVIEW-PROTOCOL.md`).
+The repo-wide review tiers (`memories/orchestration-model.md`).
 
 ## Exit criteria
 

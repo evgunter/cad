@@ -53,3 +53,18 @@ know to stop); any of it on a switch-on tree.
 
 With the box-scalar switch's box arm off, the revolved circle's finish is 759 ms of a 0.900 s test (0.104 s with the switch on), and about 700 ms of it is three predicates climbing the ladder to no answer: `curve_pair_span_end_chord` (16 decisions, 322 ms), `bool_torus_region_component` (16, 241 ms; 12 undecided) and `curve_face_end_run_at` (16, 136 ms), which this row did not name and no open row does. The build's own `pcurve_torus_chart_incident` climbs unproved in both arms (10 decisions, 46 ms). `probe/M24-REPORT.md` on `boxfinish/probe-4` at `8571572869`; `probe/briefs/M24c-report.md` on `boxfinish/briefs`.
 
+
+## 2026-12-23 (BOXFINISH, `boxfinish/a-tubes-end-run-over-a-box`): what `bool_torus_region_component` was asking
+
+On a ring torus the predicate read which of a meridian plane's two circles
+a crossing lies on as the crossing's distance from the edge's own circle:
+an identity, zero there, over a solved root the tier does not fold. It is
+now read by the side of the axis, `R − r` or more in size, and the tier is
+not asked. Measured on `sweep::tube_along_arc` (R 2, r 0.5) finished at
+`Sym<Interval>`, tube radius `± ε/16`, dev build: four distinct decisions
+climbed 2.2 to 7.5 s each, 14.7 of the finish's 17.9 s; with the side
+read, the finish is 3.1 s (prototype on the deletion of the leaf switch).
+`curve_face_end_run_at` was the root's own height, and is no longer asked
+where the run's end is decided off. `curve_pair_span_end_chord` and
+`bool_torus_region_corner` are as this row states them, and so is a
+spindle sheet's component, which keeps the distance.

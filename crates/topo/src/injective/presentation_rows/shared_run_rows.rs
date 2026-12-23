@@ -1,0 +1,690 @@
+//! **Two shared edges drawn in a chart, read as one run through their
+//! vertex** ([`shared_run`], [`curve_onward`], [`graph_read`]): each edge a
+//! spline row through control points given in the chart, on every chart
+//! with a periodic axis. A row here shows what refuses a cell by what is
+//! read without it: the same cell and edges with the one thing taken away.
+
+use core::f64::consts::{FRAC_PI_2, FRAC_PI_3};
+
+use super::*;
+
+type P = (f64, f64);
+type Cell = (P, P);
+
+/// A chart the rows draw on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum On {
+    Cylinder,
+    Cone,
+    Sphere,
+    Torus,
+    /// The spindle sheet `R = −½, r = 1`, its apexes at `v = ±π/3`.
+    Lemon,
+}
+
+impl On {
+    fn surface(self) -> Surface<Interval> {
+        match self {
+            On::Cylinder => cylinder(),
+            On::Cone => Surface::Cone {
+                frame: geom::Frame::new(origin(), ez(), ex()),
+                half_angle: geom::HalfAngle::fixture(iv0(0.5)),
+            },
+            On::Sphere => unit_sphere(),
+            On::Torus => ring(2.0),
+            On::Lemon => Surface::Spindle {
+                frame: geom::Frame::new(origin(), ez(), ex()),
+                sheet: geom::SpindleSheet::fixture(iv0(-0.5), iv0(1.0), geom_core::Tol::witness()),
+            },
+        }
+    }
+
+    fn periodic(self) -> [bool; 2] {
+        [true, self == On::Torus]
+    }
+}
+
+/// Two shared edges meeting at vertex 1, each its control points in the
+/// chart from the vertex outward: the read one (key 10), and the other.
+#[derive(Clone, Debug)]
+struct Drawn {
+    on: On,
+    points: [Vec<P>; 2],
+    /// Whole turns each row is stored off the vertex's own lift by.
+    lifts: [P; 2],
+    /// Whether each row is stored from the vertex, or into it.
+    from: [bool; 2],
+    /// Whether the loop comes into the vertex along the read edge.
+    in_on_read: bool,
+}
+
+impl Drawn {
+    fn new(on: On, read: &[P], other: &[P]) -> Self {
+        Self {
+            on,
+            points: [read.to_vec(), other.to_vec()],
+            lifts: [(0.0, 0.0); 2],
+            from: [false, true],
+            in_on_read: true,
+        }
+    }
+
+    /// Each control point moved by `f`.
+    fn moved(mut self, f: impl Fn(P) -> P) -> Self {
+        for p in self.points.iter_mut().flatten() {
+            *p = f(*p);
+        }
+        self
+    }
+
+    fn boundary(&self) -> Boundary {
+        let s = self.on.surface();
+        let point = |(u, v): P| s.point_eval(u, v);
+        let far = |i: usize| *self.points[i].last().expect("control points");
+        let edges = (0..2)
+            .map(|i| {
+                let (ku, kv) = self.lifts[i];
+                let mut p: Vec<P> = self.points[i]
+                    .iter()
+                    .map(|&(u, v)| (u + ku * TURN, v + kv * TURN))
+                    .collect();
+                let mut ends = [1, 2 + i as u64];
+                if !self.from[i] {
+                    p.reverse();
+                    ends.reverse();
+                }
+                let (row, _) = general_net(&p, (0.0, 1.0));
+                // A stand-in carrier: nothing here reads it.
+                let mut rim = harmonic_rim(
+                    10 + i as u64,
+                    ends,
+                    harmonic([0.0; 2], 1.0, (0.0, 0.0, 0.0)),
+                    (0.0, 1.0),
+                );
+                rim.uses[0].curve = ChartCurve::of(row, (0.0, 1.0), false);
+                rim.uses[0].plus = self.from[i] != ((i == 0) == self.in_on_read);
+                rim
+            })
+            .collect();
+        Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges,
+            vertices: BTreeMap::from([
+                (vertex(1), point(self.points[0][0])),
+                (vertex(2), point(far(0))),
+                (vertex(3), point(far(1))),
+            ]),
+            extent: None,
+            walk: None,
+            facts: None,
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)])
+    }
+
+    fn read(&self, cell: Cell) -> Result<SeamRead, String> {
+        let (s, b) = (self.on.surface(), self.boundary());
+        let mut local = Local::of(&b, chart_ball(&s, cell.0, cell.1), band());
+        local.edges = vec![0, 1];
+        if !local.vertices.contains(&vertex(1)) {
+            local.vertices.push(vertex(1));
+        }
+        seam_read(&about_the_seam(&s, &b, &local, 1, cell))
+    }
+
+    /// Read as a run in `cell`, or why not.
+    fn is_run(&self, cell: Cell, what: &str) {
+        let got = self.read(cell);
+        assert!(
+            got.as_ref()
+                .is_ok_and(|g| g.run == Some(edge(11)) && g.past.is_none()),
+            "{what}: read as one run: {got:?}"
+        );
+    }
+
+    fn is_unread(&self, cell: Cell, what: &str) {
+        assert!(
+            seam_corner(&self.on.surface(), &self.boundary()).is_some(),
+            "{what}: the corner has a reading"
+        );
+        let got = self.read(cell);
+        assert!(got.is_err(), "{what}: not read here: {got:?}");
+    }
+}
+
+/// The cell of half-widths `h` about `at`.
+fn about(at: P, h: P) -> Cell {
+    ((at.0 - h.0, at.0 + h.0), (at.1 - h.1, at.1 + h.1))
+}
+
+/// The vertex the rows below draw at, in reach of no pole.
+const V: P = (0.0, 0.3);
+
+/// A shape drawn about the origin, its run along the first coordinate, on
+/// each chart with a periodic axis at [`V`]: along `u`, and along a torus's
+/// `v` too, each with its cell about [`V`].
+fn on_each(read: &[P], other: &[P], h: P) -> Vec<(Drawn, Cell)> {
+    let along = |on| {
+        let drawn = Drawn::new(on, read, other).moved(|(a, b)| (V.0 + a, V.1 + b));
+        (drawn, about(V, h))
+    };
+    let across = Drawn::new(On::Torus, read, other).moved(|(a, b)| (V.0 + b, V.1 + a));
+    vec![
+        along(On::Cylinder),
+        along(On::Sphere),
+        along(On::Torus),
+        (across, about(V, (h.1, h.0))),
+    ]
+}
+
+/// The read edge of the rows below, straight back from the vertex.
+const BACK: [P; 4] = [(0.0, 0.0), (-0.1, 0.0), (-0.3, 0.0), (-0.5, 0.0)];
+
+/// **A next edge that turns back inside the columns is no run**
+/// ([`curve_onward`]'s later pieces): it leaves the vertex onward, folds
+/// back and forth over a hundredth, and passes the far end, so three of
+/// its points stand in one column. Red if the advance is asked of the
+/// first piece alone. The same edge with its fold drawn out is read.
+#[test]
+fn a_next_edge_folding_inside_the_columns_is_no_run() {
+    let next = |fold: f64| {
+        [
+            (0.0, 0.0),
+            (0.004, 0.0),
+            (0.008 + fold, 0.001),
+            (0.012 - fold, 0.004),
+            (0.016, 0.007),
+            (0.1, 0.008),
+            (0.5, 0.0),
+        ]
+    };
+    for (drawn, cell) in on_each(&BACK, &next(0.0), (0.02, 0.02)) {
+        drawn.is_run(cell, &format!("{:?}, drawn out", drawn.on));
+    }
+    for (drawn, cell) in on_each(&BACK, &next(0.005), (0.02, 0.02)) {
+        drawn.is_unread(cell, &format!("{:?}, folded", drawn.on));
+    }
+}
+
+/// **A next edge that leaves the columns and comes back into `R` is no
+/// run** ([`graph_read`]'s [`apart`] of the next edge's other runs): it
+/// goes round and back over the vertex a hundredth above it, its far end
+/// out of reach. Red if those runs are not held apart. The same edge
+/// coming back clear of `R` is read.
+#[test]
+fn a_next_edge_coming_back_into_r_is_no_run() {
+    let next = |above: f64| {
+        [
+            (0.0, 0.0),
+            (0.1, 0.0),
+            (0.3, 0.0),
+            (0.3, above),
+            (0.1, above),
+            (-0.1, above),
+            (-0.3, above),
+            (-0.3, 0.6),
+        ]
+    };
+    for (drawn, cell) in on_each(&BACK, &next(0.1), (0.02, 0.02)) {
+        drawn.is_run(cell, &format!("{:?}, clear of R", drawn.on));
+    }
+    for (drawn, cell) in on_each(&BACK, &next(0.01), (0.02, 0.02)) {
+        drawn.is_unread(cell, &format!("{:?}, back in R", drawn.on));
+    }
+}
+
+/// **A cusp of two shared edges is no run** ([`curve_onward`]'s first
+/// piece): both leave the vertex up one tangent a tenth of a radian off
+/// the column, and bend apart, so the next edge starts against the run and
+/// comes round past the columns' far end. The lean is undecided, as a
+/// straight angle's is, so the corner has a reading. Red if the advance is
+/// not asked of the first piece.
+#[test]
+fn a_cusp_of_two_shared_edges_is_no_run() {
+    let arm = |bend: f64| -> Vec<P> {
+        (0..8)
+            .map(|i| {
+                let t = 0.6 * f64::from(i) / 7.0;
+                let off = (t - 0.6 / 7.0).max(0.0);
+                (0.1 * t + bend * off * off, t)
+            })
+            .collect()
+    };
+    for (drawn, cell) in on_each(&arm(3.0), &arm(-3.0), (0.02, 0.02)) {
+        drawn.is_unread(cell, &format!("{:?}", drawn.on));
+    }
+}
+
+/// **A copy of a strand a turn on is held apart too** ([`apart`]'s copies
+/// a turn either side, on the axis across the columns): a torus's run
+/// climbs three and a half radians across the cell's columns, and the read
+/// edge comes round the ring to the same columns, on the copy nearest the
+/// cell clear of `R` and on the copy a turn from it inside `R`. Climbing
+/// it is the copy a turn up, and descending the copy a turn down. Red with
+/// either dropped, over `u` and, the two axes exchanged, over `v`. The run
+/// folds on its way up inside the cell, so the other axis reads no graph.
+/// The same edge stopped short of the columns is read.
+#[test]
+fn a_strand_whose_copy_a_turn_on_is_in_r_is_no_run() {
+    let read = [
+        (0.0, 0.0),
+        (-0.03, 0.0),
+        (-0.1, -0.7),
+        (-0.6, -1.0),
+        (-2.0, -2.0),
+        (-4.0, -3.0),
+        (-5.6, -3.0),
+        (-6.25, -3.0),
+    ];
+    let other = [
+        (0.0, 0.0),
+        (0.03, 0.0),
+        (0.06, 0.08),
+        (0.1, -0.04),
+        (0.15, 0.7),
+        (0.3, 2.1),
+        (0.6, 4.2),
+        (0.9, 4.4),
+    ];
+    for flip in [1.0, -1.0] {
+        for over_u in [true, false] {
+            let place = |(a, b): P| if over_u { (a, flip * b) } else { (flip * b, a) };
+            let cell = if over_u {
+                ((-0.05, 0.5), (-0.1, 0.1))
+            } else {
+                ((-0.1, 0.1), (-0.05, 0.5))
+            };
+            let what = format!("flip {flip}, over u {over_u}");
+            let run = |read: &[P]| Drawn::new(On::Torus, read, &other).moved(place);
+            run(&read[..6]).is_run(cell, &format!("{what}, stopped short"));
+            run(&read).is_unread(cell, &what);
+        }
+    }
+}
+
+/// **`R` as grown is off a collapsed row, not the cell alone**
+/// ([`graph_read`]'s [`chart_regular`]): the cell and the read edge stand
+/// well below a sphere's pole or a spindle's apex, and the next edge
+/// climbs to a billionth of it inside the columns, so `R` grown to its
+/// reach is not decided off it. Red if the rectangle is asked before it
+/// grows. The same edge climbing half as far is read.
+#[test]
+fn a_run_grown_to_a_collapsed_row_is_not_read() {
+    for (on, top, at) in [(On::Sphere, FRAC_PI_2, 1.2), (On::Lemon, FRAC_PI_3, 0.7)] {
+        // A control point `h` up lifts the edge three quarters of `h`.
+        let drawn = |climb: f64| {
+            let h = climb / 0.75;
+            let next = [
+                (0.0, 0.0),
+                (0.002, 0.0),
+                (0.008, 0.0),
+                (0.01, h),
+                (0.012, 0.0),
+                (0.1, 0.0),
+                (0.8, 0.0),
+                (1.5, 0.0),
+            ];
+            let back = [(0.0, 0.0), (-0.1, 0.0), (-0.8, 0.0), (-1.5, 0.0)];
+            Drawn::new(on, &back, &next).moved(|(a, b)| (a, at + b))
+        };
+        for down in [1.0, -1.0] {
+            let cell = about((0.0, down * at), (0.02, 0.01));
+            let flip = |(a, b): P| (a, down * b);
+            drawn(0.5 * (top - at))
+                .moved(flip)
+                .is_run(cell, &format!("{on:?} {down}, half way"));
+            drawn(top - at - 1e-9)
+                .moved(flip)
+                .is_unread(cell, &format!("{on:?} {down}, at the collapsed row"));
+        }
+    }
+}
+
+/// **A spindle's run is read off its apexes alone** ([`chart_regular`]):
+/// two edges at a straight angle five thousandths off an apex of the
+/// lemon, in a cell off it, up to it, and past the chart's end. Red if a
+/// spindle's apexes are not asked.
+#[test]
+fn a_spindles_run_is_read_off_its_apexes_only() {
+    for up in [1.0, -1.0] {
+        let at = FRAC_PI_3 - 0.005;
+        let line = |to: f64| -> Vec<P> {
+            (0..6)
+                .map(|i| to * f64::from(i) / 5.0)
+                .map(|u| (u, up * (at - 0.004 * u)))
+                .collect()
+        };
+        let drawn = Drawn::new(On::Lemon, &line(-0.5), &line(0.5));
+        let cell = |far: f64| {
+            let (a, b) = (up * (at - 0.001), up * far);
+            ((-0.02, 0.02), (a.min(b), a.max(b)))
+        };
+        drawn.is_run(cell(at + 0.001), "off the apex");
+        drawn.is_unread(cell(FRAC_PI_3), "up to the apex");
+        drawn.is_unread(cell(FRAC_PI_3 + 0.01), "past the chart's end");
+    }
+}
+
+/// A point of the uniform quadratic net through `p` at `t`, as
+/// [`general_net`] knots it, by de Boor's steps written out here.
+fn on_net(p: &[P], t: f64) -> P {
+    #[allow(clippy::cast_precision_loss)]
+    let (n, spans) = (p.len(), (p.len() - 2) as f64);
+    #[allow(clippy::cast_precision_loss)]
+    let knot = |i: usize| (i.clamp(2, n) - 2) as f64 / spans;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let k = ((t * spans) as usize).min(n - 3);
+    let mix = |a: P, b: P, i: usize, width: usize| {
+        let f = (t - knot(i)) / (knot(i + width) - knot(i));
+        (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f)
+    };
+    let (a, b) = (
+        mix(p[k], p[k + 1], k + 1, 2),
+        mix(p[k + 1], p[k + 2], k + 2, 2),
+    );
+    mix(a, b, k + 2, 1)
+}
+
+/// Where the edges as sampled, `lines` running with the loop, cross the
+/// column `a` within the heights `rb`, on every copy: whether each
+/// crossing has the face above it. `over_u`: the columns are `u`'s.
+fn crossings(lines: &[Vec<P>; 2], over_u: bool, turns: [bool; 2], a: f64, rb: P) -> Vec<bool> {
+    let split = |p: P| if over_u { p } else { (p.1, p.0) };
+    let [by_u, by_v] = turns;
+    let (across, along) = if over_u { (by_v, by_u) } else { (by_u, by_v) };
+    // The turns that move something in `from` into `to`.
+    let ladder = |periodic: bool, from: P, to: P| {
+        #[allow(clippy::cast_possible_truncation)]
+        let k = |x: f64| (x / TURN) as i32;
+        if periodic {
+            k(to.0 - from.1) - 1..=k(to.1 - from.0) + 1
+        } else {
+            0..=0
+        }
+    };
+    let mut out = Vec::new();
+    for l in lines {
+        let reach = l.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |r, &p| {
+            (r.0.min(split(p).0), r.1.max(split(p).0))
+        });
+        for k in ladder(along, reach, (a, a)) {
+            let a = a - f64::from(k) * TURN;
+            for w in l.windows(2) {
+                let ((x0, y0), (x1, y1)) = (split(w[0]), split(w[1]));
+                if (x0 <= a) == (x1 <= a) {
+                    continue;
+                }
+                let y = y0 + (y1 - y0) * (a - x0) / (x1 - x0);
+                let met = ladder(across, (y, y), rb)
+                    .map(|k| y + f64::from(k) * TURN)
+                    .filter(|y| rb.0 <= *y && *y <= rb.1);
+                // The face is on the loop's left: above a run along +u, and
+                // on the low side of one along +v.
+                out.extend(met.map(|_| (x1 > x0) == over_u));
+            }
+        }
+    }
+    out
+}
+
+/// **The region presented is the face's, on random edges** ([`shared_run`],
+/// [`curve_onward`], [`graph_read`]): two edges that leave a vertex at a
+/// straight angle, or a cusp, and wander, on a cylinder, a cone, a sphere
+/// and a torus, in cells of every size about the vertex, on every lift.
+/// Whatever is presented holds the cell, spans no turn and no collapsed
+/// row, and holds in each sampled column one point of the boundary, with
+/// the face on the side presented. The boundary is sampled off its control
+/// points by this file alone.
+#[test]
+fn a_run_presents_the_faces_part_of_the_cell_on_random_edges() {
+    const CASES: usize = 120;
+    const CELLS: usize = 6;
+    const COLUMNS: u32 = 12;
+    let mut rng = test_utils::fuzz::start("a_shared_run");
+    let mut presented = 0_usize;
+    for case in 0..test_utils::fuzz::scaled(CASES) {
+        let on = [On::Cylinder, On::Cone, On::Sphere, On::Torus, On::Torus][rng.below(5)];
+        let turns = on.periodic();
+        let v = match on {
+            On::Sphere => (rng.range(-3.0, 3.0), rng.range(-1.4, 1.4)),
+            On::Cone => (rng.range(-3.0, 3.0), rng.range(0.1, 2.0)),
+            _ => (rng.range(-3.0, 3.0), rng.range(-3.0, 3.0)),
+        };
+        // One tangent at the vertex, near an axis as often as not.
+        let quarter = f64::from([0_u8, 1, 2, 3][rng.below(4)]) * FRAC_PI_2;
+        let tilt = if rng.unit() < 0.5 { 0.2 } else { FRAC_PI_2 };
+        let (sin, cos) = (quarter + rng.range(-tilt, tilt)).sin_cos();
+        let cusp = rng.unit() < 0.1;
+        let mut arm = |way: f64| -> Vec<P> {
+            let first = rng.log_uniform(0.02, 1.0);
+            // How far each later point strays: from hugging the tangent to
+            // turning back over it.
+            let stray = rng.log_uniform(0.05, 2.0);
+            let mut p = vec![v, (v.0 + way * first * cos, v.1 + way * first * sin)];
+            for _ in 0..3 + rng.below(4) {
+                let q = p[p.len() - 1];
+                let step = way * rng.range(-0.3, 1.0);
+                p.push((
+                    q.0 + step * cos + stray * rng.range(-1.0, 1.0),
+                    q.1 + step * sin + stray * rng.range(-1.0, 1.0),
+                ));
+            }
+            p
+        };
+        let points = [arm(1.0), arm(if cusp { 1.0 } else { -1.0 })];
+        let off = |p: &P| match on {
+            On::Sphere => p.1.abs() < 1.55,
+            On::Cone => p.1 > 0.02,
+            _ => true,
+        };
+        if !points.iter().flatten().all(off) {
+            continue;
+        }
+        let mut turn = |axis: usize| {
+            if turns[axis] {
+                rng.range(-1.49, 1.49).round()
+            } else {
+                0.0
+            }
+        };
+        let (lifts, moved) = ([(turn(0), turn(1)), (turn(0), turn(1))], (turn(0), turn(1)));
+        let drawn = Drawn {
+            on,
+            points,
+            lifts,
+            from: [rng.unit() < 0.5, rng.unit() < 0.5],
+            in_on_read: rng.unit() < 0.5,
+        };
+        let lines = [0, 1].map(|i| {
+            let mut l: Vec<P> = (0..=1000)
+                .map(|k| on_net(&drawn.points[i], f64::from(k) / 1000.0))
+                .collect();
+            if (i == 0) == drawn.in_on_read {
+                l.reverse();
+            }
+            l
+        });
+        for _ in 0..CELLS {
+            let h = (rng.log_uniform(0.003, 3.3), rng.log_uniform(0.003, 3.3));
+            let at = (
+                v.0 + moved.0 * TURN + rng.range(-0.95, 0.95) * h.0,
+                v.1 + moved.1 * TURN + rng.range(-0.95, 0.95) * h.1,
+            );
+            let mut cell = about(at, h);
+            match on {
+                On::Sphere => cell.1 = (cell.1.0.max(-FRAC_PI_2), cell.1.1.min(FRAC_PI_2)),
+                On::Cone => cell.1.0 = cell.1.0.max(0.0),
+                _ => {}
+            }
+            let Ok(got) = drawn.read(cell) else {
+                continue;
+            };
+            presented += 1;
+            let said = || {
+                format!(
+                    "case {case}: {drawn:?} in {cell:?} read {got:?}; {}",
+                    test_utils::fuzz::replay()
+                )
+            };
+            for (r, own, turns) in [(got.x, cell.0, turns[0]), (got.y, cell.1, turns[1])] {
+                assert!(
+                    r.0 <= own.0 && own.1 <= r.1,
+                    "the cell is off R: {}",
+                    said()
+                );
+                assert!(!turns || r.1 - r.0 < TURN, "R a turn wide: {}", said());
+            }
+            assert!(
+                chart_regular(&on.surface(), got.y),
+                "a collapsed row in R: {}",
+                said()
+            );
+            let over_u = matches!(got.side, Side::YLo | Side::YHi);
+            let above = matches!(got.side, Side::YLo | Side::XLo);
+            let ((lo, hi), rb) = if over_u {
+                (got.x, got.y)
+            } else {
+                (got.y, got.x)
+            };
+            for j in 0..COLUMNS {
+                let a = lo + (hi - lo) * (f64::from(j) + 0.437) / f64::from(COLUMNS);
+                assert_eq!(
+                    crossings(&lines, over_u, turns, a, rb),
+                    [above],
+                    "the face above each point of the boundary in column {a}: {}",
+                    said()
+                );
+            }
+        }
+    }
+    println!("{presented} cells presented");
+}
+
+/// **A second crossing in the cells about the junction is not parted**
+/// ([`certify_pair`]): the unit sphere and a rod of radius ½ about a line
+/// along `z`, nearly tangent where they are nearest, so their section
+/// passes `z = ±g` there. The upper branch is cut in two at its lowest
+/// point and both halves are shared; the ball's face outside the rod and
+/// the rod's inside the ball meet along them, and cross along the lower
+/// branch. About the vertex each is presented by the run through it. In
+/// cells clear of the lower branch the pair is certified; in cells that
+/// hold it, it is not.
+#[test]
+fn a_second_crossing_beside_the_junction_is_not_parted() {
+    const R: f64 = 0.5;
+    const G: f64 = 0.05;
+    const REACH: f64 = 0.3;
+    let c = (1.0 - G * G).sqrt() - R;
+    // The section over the rod's azimuth, and its derivative.
+    let section = |a: f64| {
+        let (sin, cos) = a.sin_cos();
+        let z = (1.0 - c * c - R * R - 2.0 * c * R * cos).sqrt();
+        (
+            Vec3::new(c + R * cos, R * sin, z),
+            Vec3::new(-R * sin, R * cos, c * R * sin / z),
+        )
+    };
+    // The section over `[a, b]` as a cubic Hermite spline.
+    let spline = |(a, b): P| {
+        const N: u32 = 256;
+        let h = (b - a) / f64::from(N);
+        let (mut knots, mut points) = (vec![a; 4], Vec::new());
+        for i in 0..=N {
+            let t = a + h * f64::from(i);
+            let (x, d) = section(t);
+            let leg = d * (h / 3.0);
+            match i {
+                0 => points.extend([x, x + leg]),
+                N => points.extend([x - leg, x]),
+                _ => {
+                    points.extend([x - leg, x + leg]);
+                    knots.extend([t; 2]);
+                }
+            }
+        }
+        knots.extend([b; 4]);
+        let n = points.len();
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 3).expect("knots"),
+            points.into_iter().map(|x| Point3::origin() + x).collect(),
+            vec![1.0; n],
+        )
+        .expect("a net");
+        Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed)
+    };
+    let spans = [(0.0, REACH), (-REACH, 0.0)];
+    let halves = spans.map(spline);
+    let (ball, rod) = (
+        unit_sphere(),
+        Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(iv0(c), iv0(0.0), iv0(0.0)), ez(), ex()),
+            radius: geom::Radius::fixture(iv0(R), geom_core::Tol::witness()),
+        },
+    );
+    // Both faces lie below the section, on the right of loops along it.
+    let boundary = |s: &Surface<Interval>| {
+        let [first, second] = [0, 1].map(|i| {
+            let (a, b) = spans[i];
+            let row = geom_brep::chart_pcurve_over(&halves[i], iv0(a), iv0(b), s, band())
+                .expect("the section's row");
+            let row = ChartCurve::of(row, spans[i], false).expect("a chart curve");
+            ((halves[i].clone(), spans[i]), row)
+        });
+        let ends = [
+            halves[0].eval(iv0(0.0)),
+            halves[0].eval(iv0(REACH)),
+            halves[1].eval(iv0(-REACH)),
+        ];
+        let mut b = seam_boundary(false, [first, second], [ends[0], ends[1]]);
+        b.edges[1].ends = [vertex(3), vertex(1)];
+        b.vertices.insert(vertex(3), ends[2]);
+        b.with_runs().with_vertex_runs(&[vertex(1)])
+    };
+    let (on_ball, on_rod) = (boundary(&ball), boundary(&rod));
+    let near = Near {
+        edges: vec![(0, 0), (1, 1)],
+        vertices: vec![vertex(1)],
+    };
+    // The two faces in cells `h` about the vertex, reaching `down` below it.
+    let pair = |h: f64, down: f64| {
+        let cell = |wide: f64, v: f64| ((-wide * h, 0.9 * wide * h), (v - down, v + 0.8 * h));
+        let (at_ball, at_rod) = (cell(1.0, G.asin()), cell(2.0, G));
+        let local = |s: &Surface<Interval>, b: &Boundary, (u, v): Cell| {
+            let reach = Local::of(b, chart_ball(s, u, v), band());
+            assert_eq!(reach.vertices, [vertex(1)], "the far ends are out of reach");
+            Local {
+                edges: vec![0, 1],
+                ..reach
+            }
+        };
+        let (l, m) = (
+            local(&ball, &on_ball, at_ball),
+            local(&rod, &on_rod, at_rod),
+        );
+        let a = about_the_seam(&ball, &on_ball, &l, 1, at_ball);
+        let b = about_the_seam(&rod, &on_rod, &m, 2, at_rod);
+        for (piece, what) in [(&a, "the ball"), (&b, "the rod")] {
+            let got = seam_read(piece);
+            assert!(
+                got.as_ref()
+                    .is_ok_and(|g| g.run == Some(edge(11)) && g.side == Side::YHi),
+                "{what}, {down} down: below the run: {got:?}"
+            );
+        }
+        certify_pair(&a, &b, &near, band())
+    };
+    let clear = pair(0.03 * G, 0.03 * G);
+    assert!(
+        matches!(clear, Outcome::Certified { .. }),
+        "clear of the lower branch: {clear:?}"
+    );
+    let crossed = pair(0.4 * G, 2.24 * G);
+    assert!(
+        !matches!(crossed, Outcome::Certified { .. }),
+        "across the lower branch: {crossed:?}"
+    );
+}

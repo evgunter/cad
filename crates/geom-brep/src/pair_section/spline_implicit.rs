@@ -1,6 +1,6 @@
 //! **A spline wall and an implicit partner: the pair classified.** The
 //! partner is a surface with an implicit residual in metres, a plane, a
-//! cylinder, a sphere or a torus, and the wall a NURBS surface (an
+//! cylinder, a cone, a sphere or a torus, and the wall a NURBS surface (an
 //! approximating surface read as its fit). The section is the zero set of
 //! `φ = f∘S` over the wall's knot rectangle (C3's residual × chart trace
 //! shape), and the pair decides its tangency and coincidence once, in its
@@ -26,8 +26,12 @@
 //! 3. **the regularity sweep** ([`sweep`]): where `∇φ` is bounded off
 //!    zero, past the band's exclusions, no component closes in the
 //!    wall's chart outside the critical points it decides Zero. That
-//!    verdict is the section: no component where the pass found no end
-//!    and no point was decided, [`Components::Reaching`] on the sides the
+//!    verdict and the pass's ends are the section: no component where the
+//!    pass found no end, no point was decided and the wall's four sides
+//!    are decided past the band ([`sides`]: the sweep answers for the
+//!    rectangle's inside, and a side within the band, which the pass
+//!    reports nothing of where the section does not meet it, escalates),
+//!    [`Components::Reaching`] on the sides the
 //!    pass found ends on, and the touches as point components where they
 //!    are all the section has; the interior-loop guard's loop-free stage
 //!    is it. Where a node, or a touch beside components with ends, meets
@@ -38,14 +42,15 @@
 //!    ([`SectionError::Escalated`]). Where
 //!    the sweep declines otherwise, the pose is read whole on the same pass, on the
 //!    1×2 trace ([`crate::ImplicitSection`]), a plane's pass carried on
-//!    the pose.
+//!    the pose; a whole reading with no component is held to the sides
+//!    too, and to the cell the sweep declined at.
 //!
 //! The order is the proof's: the sweep's loop-free verdict says nothing
 //! of a wall within the band of the partner everywhere, which the hull
 //! decides, nor of a component touching a side without crossing it,
 //! which the pass refuses as a graze.
 //!
-//! Read whole, the section of a plane, cylinder, sphere or ring torus and
+//! Read whole, the section of a plane, cylinder, cone, sphere or ring torus and
 //! a NURBS wall (an approximating surface read as its fit) is
 //! [`crate::ImplicitSection::all`] over the wall's whole knot rectangle:
 //! every branch with its three-limb certificate, every boundary region,
@@ -144,6 +149,9 @@ mod curved;
 mod node_rows;
 #[cfg(test)]
 mod rest_rows;
+#[cfg(test)]
+mod side_rows;
+mod sides;
 mod sweep;
 
 /// **A spline wall and an implicit partner**, in the order the section
@@ -162,20 +170,12 @@ pub struct SplineImplicitPose<T: Real> {
 }
 
 impl<T: Real> SplineImplicitPose<T> {
-    /// The pose of `a` and `b`, one a plane, a cylinder, a sphere or a
-    /// torus and the other a NURBS or an approximating surface; `None`
+    /// The pose of `a` and `b`, one a plane, a cylinder, a cone, a sphere
+    /// or a torus and the other a NURBS or an approximating surface; `None`
     /// for any other pair.
     #[must_use]
     pub fn of(a: &Surface<T>, b: &Surface<T>) -> Option<Self> {
-        let implicit = |s: &Surface<T>| {
-            matches!(
-                s,
-                Surface::Plane { .. }
-                    | Surface::Cylinder { .. }
-                    | Surface::Sphere { .. }
-                    | Surface::Torus { .. }
-            )
-        };
+        let implicit = |s: &Surface<T>| ImplicitForm::kind(s.kind()).is_some();
         let (partner, wall, partner_first) = if implicit(a) {
             (a, b, true)
         } else if implicit(b) {
@@ -253,7 +253,10 @@ impl<T: Real> SplineImplicitPose<T> {
     /// [`SectionError::WrongLane`] for any other pair.
     fn served(a: &Surface<T>, b: &Surface<T>) -> Result<Self, SectionError> {
         Self::of(a, b).ok_or(SectionError::WrongLane {
-            expected: "a plane, cylinder, sphere or torus and a NURBS or approximating surface",
+            expected: concat!(
+                crate::ssi::implicit_partners!(),
+                " and a NURBS or approximating surface"
+            ),
         })
     }
 
@@ -737,8 +740,9 @@ pub(super) fn classified<T: Decide>(
 /// partner, stages 1 to 3 ([`curved`]); for a plane past its door, stage
 /// 2, the boundary pass ([`crate::ImplicitSection`]'s, run once), whose
 /// grazes and side tangencies refuse by name, then stage 3, the
-/// regularity sweep ([`sweep`]). Its loop-free verdict is the section:
-/// no component where the pass found no end, else
+/// regularity sweep ([`sweep`]). Its loop-free verdict and the pass's ends
+/// are the section: no component where the pass found no end and the
+/// wall's sides are past the band ([`sides::past_the_band`]), else
 /// [`Components::Reaching`] on the sides the pass's crossings and
 /// regions lie on, the pass carried on the pose. A critical point in
 /// band escalates; where the sweep declines otherwise, the plane's
@@ -747,8 +751,12 @@ pub(super) fn classified<T: Decide>(
 /// # Errors
 ///
 /// The pass's refusal and the whole reading's, mapped (module docs);
-/// [`SectionError::Escalated`] at a critical point in band; and
-/// [`curved::section`]'s.
+/// [`SectionError::Escalated`] at a critical point in band, and, where the
+/// section would have no component, at a point of a side or a cell the
+/// sweep declined at within the band ([`never_empty_in_band`]); the
+/// sides' reading's refusal there, its cell budget spent
+/// ([`crate::ssi::SsiError::CellBudget`]) or a stretch that does not
+/// certify, mapped; and [`curved::section`]'s.
 pub(super) fn section(
     mut pose: SplineImplicitPose<f64>,
     band: Band,
@@ -784,17 +792,12 @@ pub(super) fn section(
         }
         sweep::Sweep::Declined(declined) => {
             let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
-            let section = listed(
-                pose,
-                Bracketed {
-                    surface: &pivot.plane,
-                    form: &form,
-                },
-                out,
-                None,
-                band,
-            )?;
-            return never_empty_in_band(section, declined);
+            never_empty_in_band(&out, declined, (pose.net(), &form), read_band)?;
+            let partner = Bracketed {
+                surface: &pivot.plane,
+                form: &form,
+            };
+            return listed(pose, partner, out, None, band);
         }
         sweep::Sweep::Enclosing { decided } => {
             let (out, listing) = read_listing(reading, &decided)?;
@@ -813,6 +816,9 @@ pub(super) fn section(
             form: &form,
         };
         return listed(pose, partner, out, Some(&listing.of(&decided)), band);
+    }
+    if decided.is_empty() && !reach.any() {
+        sides::past_the_band(reading.boxes(), &form, read_band)?;
     }
     let witnesses = witnesses(reading.boxes(), &decided);
     drop(reading);
@@ -888,29 +894,32 @@ pub(super) fn read_crossing(
         .map_err(crossing_refused)
 }
 
-/// **A floor cell within the band never lets the certified empty
-/// stand** (`crates/geom-brep/README.md`: anything in band escalates):
-/// the whole reading's `section`, where the sweep declined at a floor
-/// cell whose `φ` in metres reads within the band (decided Zero, or in
-/// band), escalates in its place when it lists no component and decides
-/// no tangency. Any other answer stands.
+/// **A point of the wall within the band never lets the certified empty
+/// stand** (`crates/geom-brep/README.md`: anything in band escalates), on
+/// the path where the sweep `declined` and the wall was read `whole`
+/// against `form`. A whole reading with no branch and no region is the
+/// empty, which stands only where the sweep's floor cell does not read
+/// within the band and the wall's sides are past it
+/// ([`sides::past_the_band`]). With either, nothing is asked.
 ///
 /// # Errors
 ///
-/// [`SectionError::Escalated`] with the floor cell's escalation.
+/// [`SectionError::Escalated`] with the floor cell's escalation, where its
+/// `φ` in metres reads within the band (decided Zero, or in band); and
+/// [`sides::past_the_band`]'s.
 fn never_empty_in_band(
-    section: PairSection<f64>,
+    whole: &Whole,
     declined: sweep::Declined,
-) -> Result<PairSection<f64>, SectionError> {
-    match declined {
-        sweep::Declined::Floor(_, Some(why))
-            if section.tangency().is_none()
-                && matches!(section.components(), Components::Counted(c) if c.is_empty()) =>
-        {
-            Err(SectionError::Escalated(why))
-        }
-        _ => Ok(section),
+    (net, form): (&geom::NurbsSurface<f64>, &ImplicitForm),
+    band: Band,
+) -> Result<(), SectionError> {
+    if !(whole.out.branches.is_empty() && whole.regions.is_empty()) {
+        return Ok(());
     }
+    if let sweep::Declined::Floor(_, Some(why)) = declined {
+        return Err(SectionError::Escalated(why));
+    }
+    sides::past_the_band(&NurbsBoxes::new(net), form, band)
 }
 
 /// **What a crossing section's whole reading refuses as**

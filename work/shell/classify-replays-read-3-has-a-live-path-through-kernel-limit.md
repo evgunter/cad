@@ -22,7 +22,7 @@ box is undecided at that leaf). It is reached by the catch-all,
 though, not by a typed read.
 
 The arms' deletion question
-(`work/verdict/should-classify-replays-error-enum-arms-be-deleted.md`)
+(`should-classify-replays-error-enum-arms-be-deleted` (`docs/doc-ledger/verdict-leaves-the-tracker.md`))
 now has a live case to measure against: deleting the catch-all would
 change what these leaves do. When fork 203's mechanism lands, the stall
 should reach the drive as an undecided margin, read (2)'s path, and the
@@ -39,7 +39,7 @@ the bit is false. `KernelLimit` is left at point scalars only (`f64`,
 `Probe`), which the drive does not replay at. So read (3)'s comment at
 `crates/editor-core/src/drive.rs:1726` ("no live path to them today")
 is true again and stays as written. The deletion question
-(`work/verdict/should-classify-replays-error-enum-arms-be-deleted.md`)
+(`should-classify-replays-error-enum-arms-be-deleted` (`docs/doc-ledger/verdict-leaves-the-tracker.md`))
 loses this live case.
 
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
