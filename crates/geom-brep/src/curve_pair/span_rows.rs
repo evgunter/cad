@@ -1737,7 +1737,7 @@ fn a_point_past_a_span_on_its_carrier_is_recorded_alike() {
 /// a name of its own, or where the end's crossing is answered.
 #[test]
 fn a_point_that_crosses_a_spans_end_turns_its_record() {
-    use geom_core::{Interval, UnitVec3};
+    use geom_core::{Interval, Sym, SymBudget, UnitVec3, sym};
     fn read<T: geom::StoresFoot>(along: T) -> (Option<bool>, Vec<String>) {
         let (o, x) = (T::zero(), T::one());
         let origin = Point3::new(o, o, o);
@@ -1747,19 +1747,30 @@ fn a_point_that_crosses_a_spans_end_turns_its_record() {
         let (got, log) = lane_log(|| span.contact(Point3::new(along, o, o), along, band()));
         (got.ok().map(|hit| hit.is_some()), log)
     }
+    // The point is on the line at every member, which the symbolic lane
+    // alone reads over a box this wide.
+    let over = |lo: f64, hi: f64| {
+        let budget = SymBudget {
+            max_terms: 512,
+            max_degree: 16,
+        };
+        let along = Interval::from_bounds(lo, hi);
+        let read = || read(Sym::param_over(sym::ParamSymbol::new(1), along, lo, hi));
+        sym::with_session(budget, read).0
+    };
     let witness = read(1.5);
     assert_eq!(
         witness,
         (Some(false), vec!["curve_pair_span_on:Positive".to_owned()])
     );
-    let (on, log) = read(Interval::from_bounds(0.4, 0.6));
+    let (on, log) = over(0.4, 0.6);
     assert_eq!(on, Some(true));
     assert_eq!(
         log,
         ["curve_pair_span_on:Zero", "curve_pair_span_at:Zero"],
         "the same question, turned"
     );
-    let (on, log) = read(Interval::from_bounds(0.9, 1.1));
+    let (on, log) = over(0.9, 1.1);
     assert_eq!(on, None, "a box over the end is not answered");
     assert_eq!(log, ["ESC curve_pair_span_on"]);
 }

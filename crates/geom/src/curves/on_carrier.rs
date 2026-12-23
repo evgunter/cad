@@ -245,18 +245,34 @@ impl<'c, T: Decide> Foot<'c, T> {
     where
         T: StoresFoot,
     {
+        Self::placed(|| *self, band)
+    }
+
+    /// **[`Self::on_carrier`]'s one question, of the foot `found`
+    /// finds**, inside its first reading: a search that finds the foot is
+    /// part of the question, and leaves nothing on the record either (a
+    /// point scalar admits a foot by a logged decision where a box can
+    /// find none to admit).
+    fn placed(found: impl FnOnce() -> Self, band: Band) -> Result<OnCarrier<T>, CarrierRefusal>
+    where
+        T: StoresFoot,
+    {
         #[derive(Clone, Copy)]
         enum Reading {
             Gap,
             Bound,
         }
+        let mut found = Some(found);
+        let mut foot = None;
         let read = read_in_turn_with(
             "curve_carrier_on",
             [Reading::Gap, Reading::Bound],
             |reading, _| {
-                Ok::<_, core::convert::Infallible>(match reading {
-                    Reading::Gap => self.read_gap(band),
-                    Reading::Bound => self.read_bound(band),
+                Ok::<_, core::convert::Infallible>(match (reading, found.take(), &foot) {
+                    (Reading::Gap, Some(found), _) => foot.insert(found()).read_gap(band),
+                    // The bound reads the foot's point and carrier alone.
+                    (Reading::Bound, _, Some(foot)) => foot.read_bound(band),
+                    _ => unreachable!("the gap is read first, and once"),
                 })
             },
         );
@@ -1092,7 +1108,8 @@ impl<T: Decide> Curve3<T> {
     }
 
     /// **Whether `q` lies on the carrier**, read at its foot seeded at
-    /// `near` ([`Self::foot`], [`Foot::on_carrier`]).
+    /// `near` ([`Self::foot`], [`Foot::on_carrier`]), the search for the
+    /// foot part of the question.
     ///
     /// # Errors
     ///
@@ -1106,7 +1123,7 @@ impl<T: Decide> Curve3<T> {
     where
         T: StoresFoot,
     {
-        self.foot(q, near, band).on_carrier(band)
+        Foot::placed(|| self.foot(q, near, band), band)
     }
 
     /// **A lower bound on `q`'s distance from the whole carrier**, in

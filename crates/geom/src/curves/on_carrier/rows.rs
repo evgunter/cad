@@ -1303,6 +1303,14 @@ fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
         else {
             panic!("a restart answers at f64: {at_f64:?}");
         };
+        assert_eq!(
+            f64_log,
+            [
+                ("curve_carrier_on", geom_core::Sign::Zero),
+                ("curve_carrier_on_restarted", geom_core::Sign::Positive),
+            ],
+            "the record says a restart answered"
+        );
         for width in [0.05, 0.2, 0.4, 0.9] {
             let over = boxed(q, width * ZERO);
             let boxed_kept = ci
@@ -1357,4 +1365,28 @@ fn a_restart_that_leaves_its_piece_is_no_answer() {
     );
     assert!(foot.restart(0.18, band()).is_none(), "it left the piece");
     assert!(foot.restart(0.08, band()).is_some(), "it stands by it");
+}
+
+/// **The search for a point's foot is part of the question**
+/// ([`Curve3::on_carrier`]): on an ellipse, a spiric oval and a spline,
+/// whose foot is searched and admitted by a logged decision, a point on
+/// and a point off each record the answer alone, and alike over a box of
+/// no width. Red where the foot is found before the question is asked:
+/// `curve_foot_on` is on the record.
+#[test]
+fn the_search_for_a_foot_leaves_nothing_on_the_record() {
+    use geom_core::{Interval, Sign};
+    let on = [("curve_carrier_on", Sign::Zero)];
+    let off = [("curve_carrier_on", Sign::Positive)];
+    for (c, t) in [(ellipse(3.0, 1.0), 1.2), (spiric(), 0.8), (spline(), 0.35)] {
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        for (bands, want) in [(0.2, on), (30.0, off)] {
+            let q = c.eval(t) + normal(&c, t) * (bands * ZERO);
+            let (_, at_f64, _) = recorded(|| c.on_carrier(q, t + 0.01, band()));
+            assert_eq!(at_f64, want, "{:?}, {bands} zeros, f64", c.kind());
+            let seed = Interval::from_bounds(t + 0.01, t + 0.01);
+            let (_, boxed, _) = recorded(|| ci.on_carrier(boxed(q, 0.0), seed, band()));
+            assert_eq!(boxed, want, "{:?}, {bands} zeros, a box", c.kind());
+        }
+    }
 }
