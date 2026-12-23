@@ -567,8 +567,8 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
 /// crossing reading. At `Interval` each cut is an enclosure, and the
 /// offset is read over all of it, so the stretch is taken from outside.
 ///
-/// What it does not decide leaves its margins in the log, as the door's
-/// other readings of a pair do ([`off_leg`]).
+/// An answer's two margins are logged. What it does not decide it leaves to
+/// the crossing reading, and drops from the log.
 ///
 /// It is read of the edge as stored, a line within its error of a ruling
 /// and not one. Two rulings of a cone meet at its apex, and an edge stored
@@ -596,6 +596,10 @@ fn stands_beside<T: Decide, C: Course<T>>(
 /// [`stands_beside`]'s decision, on an edge's two ends: their offsets from
 /// the leg's plane and their places along the leg, which runs from `0` to
 /// `end`, or without one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: an undecided pair is answered by the crossing reading that follows, on its own margins; a decided one's are spliced into the log"
+)]
 fn one_side_along<T: Decide>(
     offset: [T; 2],
     place: [T; 2],
@@ -603,7 +607,8 @@ fn one_side_along<T: Decide>(
     row: &'static str,
     band: Band,
 ) -> bool {
-    // from_f64: concrete — the band's top, a length the reading allows past each end of the leg
+    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band: its top, the
+    // length the reading allows past each end of the leg
     let past = T::from_f64(band.escalate());
     let far = end.unwrap_or(place[0].max(place[1])) + past;
     // The stretch's ends, as fractions of the edge. An edge square to the
@@ -612,13 +617,21 @@ fn one_side_along<T: Decide>(
     let cut = [T::zero() - past, far].map(|s| (s - place[0]) / along);
     let side = |f: T| {
         let f = f.max(T::zero()).min(T::one());
-        let off = offset[0] + (offset[1] - offset[0]) * f;
-        decide(row, Margin::of(off), band).ok()
+        decide(
+            row,
+            Margin::of(offset[0] + (offset[1] - offset[0]) * f),
+            band,
+        )
     };
-    match [cut[0].min(cut[1]), cut[0].max(cut[1])].map(side) {
-        [Some(a), Some(b)] => a == b && a != Sign::Zero,
-        _ => false,
+    let (read, log) = geom_core::k_stats::detached(|| {
+        let first = side(cut[0].min(cut[1]))?;
+        Ok::<_, Indeterminate>((first, side(cut[0].max(cut[1]))?))
+    });
+    let clear = matches!(read, Ok((a, b)) if a == b && a != Sign::Zero);
+    if clear {
+        geom_core::k_stats::splice(log);
     }
+    clear
 }
 
 /// **Whether a point, every point within `reach` of it alike, is decided
