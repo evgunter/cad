@@ -2,11 +2,13 @@
 id: the-census-reads-an-edges-direction-off-its-two-ends
 kind: issue
 title: The census reads an edge's direction off its two vertices where the ray's pass reads its stored line
-status: open
+status: closed
 opened: 2026-11-15
 priority: P2
 cost: M
 refs: [6958]
+closed: 2026-12-23
+pr: 10137
 ---
 
 Left by the aimed-ray unit (PR 6958), disclosed in its body and raised by
