@@ -8,6 +8,7 @@ priority: P2
 cost: M
 refs: [a-carried-line-contact-an-op-cuts-is-dropped, a-finished-body-holds-its-contact-records-at-every-door]
 closed: 2026-12-23
+pr: 10042
 ---
 
 

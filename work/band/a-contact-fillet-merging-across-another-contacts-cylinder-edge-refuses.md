@@ -5,6 +5,7 @@ title: a line contact fillet whose support merges across another contact's edge 
 status: closed
 opened: 2026-12-14
 closed: 2026-12-23
+pr: 10042
 priority: P1
 cost: H
 ---

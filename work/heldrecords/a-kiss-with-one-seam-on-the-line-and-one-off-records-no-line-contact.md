@@ -7,6 +7,7 @@ opened: 2026-12-14
 priority: P2
 cost: M
 closed: 2026-12-23
+pr: 10042
 ---
 
 Found by the review of PR 8994 (BAND, `a-blend-names-a-line-contact-as-its-site`). Probes on `band/line-contact-review-8a7b66` and `band/line-contact-review-fbd40f`, `crates/sweep/tests/review_line_contact_probes.rs`: `p14_mixed_seams_debug`, and the mixed-seam halves of `probe_unequal_tubes` and `probe_rod_in_bore_builds_the_right_horn`.

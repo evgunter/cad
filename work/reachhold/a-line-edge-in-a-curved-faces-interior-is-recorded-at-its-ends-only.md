@@ -10,6 +10,7 @@ parent: an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane
 branch: reachhold/line-in-a-curved-wall
 refs: [4650]
 closed: 2026-12-23
+pr: 10042
 ---
 
 
