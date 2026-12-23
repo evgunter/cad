@@ -13,12 +13,11 @@ keep_out: [the 2026-10-26 cut moved the docs/prompts/ and memories/ rows to BRIE
 ---
 
 The tracker's own instruments: `scripts/work.py` (`lint`, `status`,
-`territory`) and `scripts/ci-pin.py`, `work/README.md`'s contract, the
-A/B ledger's rules and rosters in `docs/MODEL-AB-LOG.md`, and
-`docs/doc-ledger/`'s convention — plus custody of the two
-cross-program registers no fence owns, and the standing briefs in
-`docs/prompts/` (BRIEF held them for a day and closed once Ev had ruled
-on every row). The cross-tree citation and surface checkers went to
-UNSEEN in the 2026-10-26 cut, then UNREAD's, and CIW's since UNREAD
-merged into it on 2026-11-02. Charter and order:
-`work/meta/plan.md`; narrative in `work/meta/log.md`.
+`territory`) and `scripts/ci-pin.py`, `work/README.md`'s contract, and
+`docs/doc-ledger/`'s convention — plus custody of the two cross-program
+registers no fence owns, and the standing briefs in `docs/prompts/`
+(BRIEF held them for a day and closed once Ev had ruled on every row).
+The cross-tree citation and surface checkers went to UNSEEN in the
+2026-10-26 cut, then UNREAD's, and CIW's since UNREAD merged into it on
+2026-11-02. Charter and order: `work/meta/plan.md`; narrative in
+`work/meta/log.md`.
