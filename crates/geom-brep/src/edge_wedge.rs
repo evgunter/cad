@@ -544,6 +544,25 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         };
         let (plus, split_plus) = read(self.plus, &self.images[0], plus_runs)?;
         let (minus, split_minus) = read(self.minus, &self.images[1], minus_runs)?;
+        // PROBE: a station whose class the reading about the edge changes.
+        if [&plus[0], &minus[0]].iter().any(|f| matches!(f, FaceJet::Row { .. })) {
+            let mid = |x: T| geom_core::SpanLocate::middle(x).unwrap_or(f64::NAN);
+            let p = station.point();
+            let tau = station.tangent().normalize();
+            let sine = |a: geom_core::Vec3<T>, b: geom_core::Vec3<T>| {
+                mid(a.normalize().cross(b.normalize()).norm())
+            };
+            let [a, b] = FaceJet::normals_about([plus[0], minus[0]], p, Some(tau));
+            let turn = sine(a, b);
+            let full = sine(plus[0].stored_normal(p), minus[0].stored_normal(p));
+            let lift = mid(reach);
+            let class = |x: f64| {
+                let (e, k) = (geom_core::Tol::witness().eps(), geom_core::Tol::witness().k());
+                let m = x * lift;
+                if m <= e { 0 } else if m <= k * e { 1 } else { 2 }
+            };
+            assert_eq!(class(full), class(turn), "STATION CLASS CHANGED {}: full {full:e} turn {turn:e} lift {lift:e}", T::NAME);
+        }
         Ok(if split_plus || split_minus {
             vec![[plus[0], minus[0]], [plus[1], minus[1]]]
         } else {
