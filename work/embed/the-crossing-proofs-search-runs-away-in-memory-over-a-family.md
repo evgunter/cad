@@ -85,7 +85,7 @@ The same plate over wider families aborted on main and ends now (opt 1,
 |---|---|---|
 | `Right`, `[0.45, 0.55]` | aborts (8.3 GB, 10 GB cap) | `Budget`, pairs, 0.23 GB |
 | `Right`, `[0.4, 0.5]`, `[0.45, 0.5]`, `[0.5, 0.6]` | aborts (3.5 GB cap) | `Budget`, pairs, 0.23 GB |
-| `Down`, `[0.4, 0.5]` | aborts (3.5 GB cap) | `Budget`, pairs, 0.22 GB |
+| `Down`, `[0.4, 0.5]` | aborts (3.5 GB cap) | `Budget`, pairs, 0.21 GB |
 
 Rows: `injective::crossing_search_rows`. A second growth, in the distance
 ask and not this search, is
