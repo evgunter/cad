@@ -95,7 +95,9 @@ curve is no second branch. The strip has to end inside the tube, and its
 width there is not compared with ε. A search may still find such a
 curve. Where it can tell the curve from the row it returns the curve,
 and both are within ε of the two surfaces. Where it cannot, it
-escalates.
+escalates. *Not yet*: which of the two it returns can turn on a
+difference below ε
+(`work/sectarms/a-search-beside-a-zero-row-picks-its-curve-by-a-sub-eps-sign.md`).
 
 *Named by a witness.* The curve is the branch through a given point, so
 the proof has to show that there is one branch there, and that this is
@@ -120,8 +122,9 @@ no tube is needed (`intersect::tube_bounds`).
 
 - **An edge is placed by its distance from the surfaces, and not from
   the curve where they exactly meet.** It lies within ε of both, and it
-  stands for the one piece of their intersection in its tube. Where the
-  stored surfaces exactly meet beside it, that curve lies within about
+  stands for the one piece of their intersection in its tube, where
+  pieces that a coincident strip joins count as one. Where the stored
+  surfaces exactly meet beside it, that curve lies within about
   2ε over the sine of their angle. Where they touch there is no such
   bound, since a change below ε in the surfaces can move that curve much
   farther than ε, or remove it. The figure describes the pair and says
