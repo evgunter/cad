@@ -267,9 +267,10 @@ impl Quadric {
         }
         // One strict sign: the comparison above reads the least magnitude,
         // and an enclosure holding zero has none.
-        let least = bend.lo().abs().min(bend.hi().abs());
+        let ends = bend.ends()?;
+        let least = ends.lo().abs().min(ends.hi().abs());
         crate::order_two::depth_within(SELF_INTERSECTION_END_DEPTH, rate, least, 1.0, band)?;
-        Some(if bend.lo() > 0.0 {
+        Some(if ends.lo() > 0.0 {
             Sign::Positive
         } else {
             Sign::Negative
