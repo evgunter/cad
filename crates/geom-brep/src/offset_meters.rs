@@ -895,7 +895,7 @@ pub struct ChartArmCells {
     /// ([`Self::spans_enclosing`]), so `net` is one of them alone.
     enclosing: bool,
     /// Whether each cell is a whole span cell of `net`, which a reading
-    /// may cut finer ([`Self::finer`]).
+    /// may cut finer ([`FinerCells`]).
     spans: bool,
 }
 
