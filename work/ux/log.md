@@ -3851,3 +3851,21 @@ gate, since a refusal's offers wait outside the frame's ops, so the reviewer
 is asked first to list every path that replaces or drops the document. Full
 review, on Opus: a door missed loses a person's work. Still to come here: the
 function 9782 holds for what an open tool would lose.
+
+**04:07Z. 9887's review: don't merge yet** (`reviews/9887.md` on
+`ux/briefs`). Every operation that replaces the document passes the gate.
+Two losses go unasked, both checked by me in the source:
+
+- **A minimised or covered window.** eframe runs `App::logic` and no `ui`
+  then, and the question was raised from `ui`. Main has this too, since
+  9804. The driver ran `ui` always, so no row could see it; it gets
+  eframe's hidden path as well.
+- **Another writer.** Whether the folder keeps a change was answered from
+  memory, so a file someone else saved, or a fork another window made, went
+  unasked until a Save found it. Ruled: the folder is read when a document
+  is about to be left, and one function answers from that.
+
+Also ruled in: the sentence names a way that works, Cancel puts the New…
+name and the part chooser back, a file that does not open is refused before
+anything is asked. The same reviewer reads the change. The class it leaves,
+a change past a fork that nothing reaches, is filed on VERSIONS.
