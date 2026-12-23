@@ -559,8 +559,9 @@ pub struct DocSession {
     /// [`Self::inserts`] is keyed. In memory only: a step read from the
     /// folder has none, and its undo moves no selection.
     presses: std::collections::BTreeMap<HistoryId, Pressed>,
-    /// What the last undo or redo left selected: a selection still equal
-    /// to it is no choice the person has made since.
+    /// What stayed selected after the last undo or redo, its own
+    /// selection performed or withheld: a selection still equal to it is
+    /// no choice the person has made since.
     stepped: Option<Selection>,
     /// The document seam: the opened file's own directory, consulted
     /// lazily (the directory rule and the scan-at-resolution posture
@@ -4030,8 +4031,22 @@ impl DocSession {
                 .and_then(|press| press.made)
                 .map(Selection::Node),
         };
-        self.stepped = Some(selects.clone().unwrap_or_else(|| selection.clone()));
+        self.stepped = Some(selection.clone());
         selects
+    }
+
+    /// **Perform the selection an operation asked for**
+    /// ([`OpOutcome::selects`]), whose holder may withhold it instead: the
+    /// program's selection, so the next redo does not read it as the
+    /// person's.
+    pub fn select_as_asked(&mut self, selection: Selection) -> OpOutcome {
+        // select-pick: admitted — the selection an operation asked for,
+        // performed at once; never fed to a tool
+        let outcome = self.perform(SessionOp::Select(selection));
+        if outcome.refusal.is_none() {
+            self.stepped = Some(self.derived.selection.clone());
+        }
+        outcome
     }
 
     /// Refused mid-gesture by BOTH tables
