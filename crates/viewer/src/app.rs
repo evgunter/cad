@@ -15707,9 +15707,10 @@ mod properties_pane_tests {
         /// before the re-point.
         fn combine_and_repoint(&mut self, boss: RecipeNodeId, land: bool) -> RecipeNodeId {
             let selected = self.app.session.selection().clone();
-            self.app.perform_batch(vec![SessionOp::AddBoolean {
-                spec: crate::session::BooleanSpec::Union(vec![extrude().into(), boss.into()]),
-            }]);
+            let spec = crate::session::BooleanSpec::Union(vec![extrude().into(), boss.into()]);
+            let combine = self.app.session.combine_offer(&spec).op;
+            self.app
+                .perform_batch(vec![combine.expect("the union is offered")]);
             let union = self.the_one(|node| matches!(node, pncad::document::Node::Union { .. }));
             self.app.perform_batch(vec![SessionOp::Select(selected)]);
             self.repoint_onto(union, land);
