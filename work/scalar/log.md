@@ -1921,3 +1921,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Least evidence:** the slow `spline_section_trims` rows, which mesh fitted boundaries at spline sections, had not finished in the lane. They are running here on the merged code.
 - **Open after it:** `a-joint-gap-at-a-fit-is-padded-as-if-the-chart-were-isometric` and `every-smooth-seam-at-a-fit-refuses`.
 - **9771:** `76957575642` changes `outward`: it proves the computed side before it forms a continuation, which is the first half of what `past` asks, and halves 20 times where it halved 64, so a reach errs long. No answer moves by the first and no arc falls short by the second; accepted on my read.
+
+## 2026-12-23 07:08Z — the foot's scale built and in review; CI back to normal
+
+- **9957** (a foot reads its spline's scale off the net): head `c7e0391442d` is frozen. Letter M, SINGLE, FULL, as logged before the draw. On PR 9203's own merge the two timed rows are back within 1% of their time before it, and no foot, bracket, reach or pose differed in 65,586 searches.
+  - On main they are still over the target, for costs that landed later: PR 9591 lets the drum pair's union build, and the one-arc walk takes about twice as long on the cone bite. The lane is bisecting the second.
+- **Busy mode** is off since 06:02Z. The lanes are told: the gate takes the wide fast sets again.
+- **9771** is on its last rows. **9799** has pushed the fix for its first blocking item (`3739a95dfe3`) and is on the rest.
