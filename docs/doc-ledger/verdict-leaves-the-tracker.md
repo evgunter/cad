@@ -16,6 +16,7 @@ closes without an exit walk.
 | `part-per-node-logs-dropped-with-nested-evaluation` | `work/doctail/`, priced M with `design: true` (was D) |
 | `k-lint-roster-wants-a-kernel-side-vocabulary` | `work/instr/`, beside the row parked on it, priced M with `design: true` (was D) |
 | `sphere-and-torus-loops-keep-hand-listed-carrier-refusals` | `work/spiricarm/` |
+| `a-floor-decided-zero-beside-a-definite-far-row-bisects-to-the-budget-though-no-box-settles-it` (P3, filed the day VERDICT closed) | `work/scalar/`, which claims `k_stats.rs` |
 
 The moved rows went by `git mv`, ids and bodies otherwise unchanged.
 

@@ -149,3 +149,5 @@ Signed: (CARVE orchestrator)
   `design: true`; lily wall 3) moved here from STRUT, which closed the
   day it was filed (`docs/doc-ledger/strut-leaves-the-tracker.md`). It
   sits beside `extrude-arc-walls-are-ruled-in-n-not-w`, the row it cites.
+
+- 2026-12-23 — (BOXFINISH) `the-interval-ring-door-reads-its-shifts-off-point-values-so-it-places-no-ring` moved to `work/boxfinish/`, its id kept: it is one fix with BOXFINISH's `a-rings-ray-parity-counts-a-wide-chart-coordinate-as-below-the-ray`, since the ring door's reach, periods and piece ends all read `NaN` off a value with width. Branch `boxfinish/a-rings-side-is-decided`.
