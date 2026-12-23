@@ -7,4 +7,5 @@ Protocol `e4f7f90fbdb` (`docs/DESIGN-FORK-PROTOCOL.md`). Brief: `briefs/designer
 
 - Byte 1: **152**, at least 86, so **two designers**.
 - Byte 2: **245**, odd, so **Fable is A and Opus is B**.
-- Each designer is a cloud session of its own, read-only.
+- Each designer is a cloud session of its own, read-only: A `session_013mPGJ4rwV5h4dyt4xdghyh`, B `session_013mPGJ2wvopqBXPawZRLY6X`. Both created 2026-12-23 09:07Z.
+- B reported 2026-12-23 09:12Z: `scalar-a-reached-cap/round-1/B.md`.
