@@ -11504,6 +11504,13 @@ mod properties_pane_tests {
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
+    /// What the product's door says of a body alone and placed nowhere:
+    /// the placement it writes, and then the add.
+    fn placing(driven: &Driven, node: RecipeNodeId) -> String {
+        let said = crate::tree::name_of(driven.app.session.committed_doc(), node);
+        format!("Place {said} into the world and add to the product")
+    }
+
     /// The product the committed document's slot reads, piece by piece.
     fn product_of(driven: &Driven) -> Vec<pncad::document::VarId> {
         crate::world::product_reads(driven.app.session.committed_doc())
@@ -11672,7 +11679,6 @@ mod properties_pane_tests {
     /// a failed node.
     #[test]
     fn a_failed_nodes_product_door_is_greyed_with_why() {
-        use crate::recourse::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
         let rim = {
@@ -11709,7 +11715,7 @@ mod properties_pane_tests {
             "the premise: the failure is on screen: {painted:?}"
         );
         // Offered greyed, saying why, and a click adds nothing.
-        let at = Driven::only(&painted, ADD_TO_THE_PRODUCT);
+        let at = Driven::only(&painted, &placing(&driven, fillet));
         let hovered = Driven::gained(&painted, driven.hovered(at));
         assert!(
             hovered
@@ -13242,7 +13248,7 @@ mod properties_pane_tests {
         let painted = driven.quiet();
         let offer = painted
             .iter()
-            .find(|(run, _)| run.starts_with("Add ") && run.ends_with(" to the product"))
+            .find(|(run, _)| run.starts_with("Place ") && run.ends_with(" to the product"))
             .cloned()
             .unwrap_or_else(|| panic!("the recourse is painted: {painted:?}"));
         let checks = painted
@@ -14401,6 +14407,54 @@ mod properties_pane_tests {
                 run.starts_with("Into ") || run.ends_with(" here and mate to that copy")
             }),
             "a press that would not land is not drawn: {painted:?}"
+        );
+    }
+
+    /// **"Add to the product" says the placement it writes**: a body in no
+    /// space but its own is put into the world by the press, and its
+    /// Properties and its finding in the Checks window both say so, in the
+    /// words a combine's commit uses. Once it is there, the control that
+    /// adds its copy back is the short one.
+    ///
+    /// *Breaks if* either surface draws the short label over a press that
+    /// writes a placement, or the long one over a press that writes none.
+    #[test]
+    fn a_press_that_puts_a_body_into_the_world_says_so_wherever_it_is_drawn() {
+        use crate::recourse::ADD_TO_THE_PRODUCT;
+        let (session, _, elbow) = tube_and_elbow();
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        let label = placing(&driven, elbow);
+        let labels = |painted: &[(String, egui::Rect)]| -> Vec<String> {
+            painted
+                .iter()
+                .filter(|(run, _)| run.contains("to the product"))
+                .map(|(run, _)| run.clone())
+                .collect()
+        };
+        driven.select(Selection::Node(elbow));
+        assert_eq!(labels(&driven.quiet()), [label.clone()], "Properties");
+        driven.select(Selection::None);
+        driven.app.checks_shown = true;
+        driven.quiet();
+        assert!(labels(&driven.quiet()).contains(&label), "the finding");
+        driven.app.checks_shown = false;
+        driven.select(Selection::Node(elbow));
+        driven.quiet();
+        let placements = driven.app.session.committed_doc().placements().len();
+        driven.click(&label);
+        driven.quiet();
+        let doc = driven.app.session.committed_doc();
+        assert_eq!(doc.placements().len(), placements + 1, "it placed one");
+        let copy = *doc.placements().last().expect("placed");
+        driven.perform(SessionOp::TakeFromProduct {
+            node: copy,
+            body: None,
+        });
+        driven.select(Selection::Node(copy));
+        assert_eq!(
+            labels(&driven.quiet()),
+            [ADD_TO_THE_PRODUCT],
+            "in the world"
         );
     }
 
@@ -15690,9 +15744,9 @@ mod properties_pane_tests {
     /// identity bundle and adds that copy, as one action.
     #[test]
     fn the_product_door_is_offered_on_a_selected_body_and_as_the_unused_findings_recourse() {
-        use crate::recourse::ADD_TO_THE_PRODUCT;
         let (mut driven, revolve) = with_revolve(|_| vec![SessionOp::Select(Selection::None)]);
         let before = product_of(&driven);
+        let door = placing(&driven, revolve);
         // The unused finding's row, in the Checks window.
         driven.app.checks_shown = true;
         let painted = driven.quiet();
@@ -15711,14 +15765,11 @@ mod properties_pane_tests {
             "the revolve's unused finding offers the door"
         );
         assert_eq!(
-            painted
-                .iter()
-                .filter(|(run, _)| run == ADD_TO_THE_PRODUCT)
-                .count(),
+            painted.iter().filter(|(run, _)| *run == door).count(),
             1,
             "one door, on the one unused body: {painted:?}"
         );
-        driven.click(ADD_TO_THE_PRODUCT);
+        driven.click(&door);
         driven.quiet();
         let doc = driven.app.session.committed_doc();
         let [copy] = doc.placements_of(revolve)[..] else {
@@ -15737,7 +15788,7 @@ mod properties_pane_tests {
         // Selecting the revolve offers the door in the pane.
         driven.app.checks_shown = false;
         driven.select(Selection::Node(revolve));
-        driven.click(ADD_TO_THE_PRODUCT);
+        driven.click(&door);
         driven.quiet();
         assert_eq!(
             driven

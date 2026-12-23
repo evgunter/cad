@@ -21,7 +21,8 @@ use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
 
 use super::{
-    Current, DocSession, OpOutcome, PlaceTarget, Refusal, SessionOp, Takeover, retarget, select,
+    Current, DocSession, OpOutcome, PlaceTarget, Refusal, Relation, SessionOp, Takeover, retarget,
+    select,
 };
 use crate::evalseam::{Trial, TrialRequest, TrialService};
 use crate::generation::{Moment, RunMemo, Settled, Waits};
@@ -234,9 +235,33 @@ impl Door {
     /// What the act does, by name: the bodies it brings that the product
     /// does not hold, and each member it replaces with what that has
     /// become; `read` is the body it was asked of.
+    ///
+    /// **A press that puts a body into the world says so**, a lone one in
+    /// the words a combine's commit has for its relation
+    /// ([`crate::combine::into_words`]); a body in the world already is
+    /// added, and nothing more is said.
     fn says(&self, doc: &Doc<ProfileProgram>, read: VarId) -> String {
-        let Self::Group(group) = self else {
-            return format!("Add {} to the product", group::named(doc, &[read]));
+        let group = match self {
+            Self::Group(group) => group,
+            Self::Add(_) => return format!("Add {} to the product", group::named(doc, &[read])),
+            Self::IntoWorld { placement, .. } => {
+                return into_the_world(
+                    doc,
+                    Relation::Move {
+                        placement: *placement,
+                        into: VarId::WORLD,
+                    },
+                );
+            }
+            Self::Place(body) => {
+                return into_the_world(
+                    doc,
+                    Relation::Place {
+                        body: BodyRead::plain(Operand::Var(*body)),
+                        into: VarId::WORLD,
+                    },
+                );
+            }
         };
         let product = world::product_reads(doc);
         let held = matches!(&group.in_world, InWorld::Copies { one, .. }
@@ -258,16 +283,26 @@ impl Door {
             .collect();
         let swapped = swapped.join(" and ");
         let changed = group.placements_changed(doc);
-        match (added.is_empty(), swapped.is_empty()) {
-            (true, false) => format!("Replace {swapped} in the product{changed}"),
-            (false, false) => {
-                format!("Add {added} to the product{changed}, replacing {swapped}")
-            }
-            (true, true) => format!("Add {} to the product", group.said(doc)),
-            (false, true) => {
-                format!("Add {added} to the product{changed}")
-            }
+        if added.is_empty() && !swapped.is_empty() {
+            return format!("Replace {swapped} in the product{changed}");
         }
+        // The bodies the press puts into the world: all of them where the
+        // world has no copy of the group, else those that copy gains.
+        let placed = match &group.in_world {
+            InWorld::Nowhere | InWorld::OfOneMember(_) => added.clone(),
+            InWorld::Copies { .. } => group::named(doc, &group.arriving()),
+        };
+        let mut words = if placed.is_empty() {
+            format!("Add {} to the product", group.said(doc))
+        } else if placed == added {
+            format!("Place {added} into the world and add to the product{changed}")
+        } else {
+            format!("Place {placed} into the world and add {added} to the product{changed}")
+        };
+        if !swapped.is_empty() {
+            words += &format!(", replacing {swapped}");
+        }
+        words
     }
 }
 
@@ -603,8 +638,8 @@ impl Bench {
             Err(_) => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
         };
         let label = match &door {
-            Ok(Door::Group(_)) => named.clone(),
-            _ => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
+            Ok(Door::Group(_) | Door::IntoWorld { .. } | Door::Place(_)) => named.clone(),
+            Ok(Door::Add(_)) | Err(_) => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
         };
         let joins = matches!(&door, Ok(Door::Group(group))
             if (group.list.is_some() && !group.is_written())
@@ -1157,6 +1192,12 @@ fn no_press(doc: &Doc<ProfileProgram>, held: NoOnePress) -> Refusal {
             now: doc.spoken(now),
         },
     }
+}
+
+/// The control that writes `relation` and adds its body to the product.
+fn into_the_world(doc: &Doc<ProfileProgram>, relation: Relation) -> String {
+    crate::combine::into_words(doc, &[relation], "add to the product")
+        .unwrap_or_else(|| unreachable!("one relation is said"))
 }
 
 /// Every body of `group` has a value, or the first that has none refuses.

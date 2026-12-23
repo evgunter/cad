@@ -1137,7 +1137,10 @@ and nothing joins unasked, a document's first body included. A copy in
 the world is added. A copy elsewhere is moved into the world where
 nothing there reads it, and it reads nothing there. Bodies that are
 mated together are added together. Any other body is placed in the
-world.
+world. A press that puts a body into the world says so on its button, in
+the words of a combine's commit ("Place Extrude 1 into the world and add
+to the product"), wherever the button is drawn. A body that is there
+already has the short label.
 
 **Bodies mated together in one space enter another together, as one body
 placed once.** Their mates already say how they stand against each

@@ -3063,6 +3063,18 @@ pub fn relating_words(
     op: BooleanOp,
     relates: &[Relation],
 ) -> Option<String> {
+    into_words(doc, relates, boolean_op_label(op))
+}
+
+/// **The relations `relates` writes, and then the act `then`, as one
+/// control says them** ([`relating_words`]'s sentence, for every press
+/// that writes a placement and does something with it). `None` where it
+/// writes none.
+pub(crate) fn into_words(
+    doc: &Doc<ProfileProgram>,
+    relates: &[Relation],
+    then: &str,
+) -> Option<String> {
     let (mut moved, mut placed) = (Vec::new(), Vec::new());
     let mut home = None;
     for relation in relates {
@@ -3085,7 +3097,7 @@ pub fn relating_words(
         .map(|(verb, named)| format!("{verb} {}", listed(&named)))
         .collect::<Vec<_>>()
         .join(" and ");
-    let mut words = format!("{acts} into {home} and {}", boolean_op_label(op));
+    let mut words = format!("{acts} into {home} and {then}");
     if let Some(first) = words.get_mut(..1) {
         first.make_ascii_uppercase();
     }

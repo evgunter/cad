@@ -138,7 +138,11 @@ mod driven {
 
         // In the pin: its body into the product, and saved.
         click(&mut pin, "Extrude 1", 0);
-        click(&mut pin, "Add to the product", 0);
+        click(
+            &mut pin,
+            "Place Extrude into the world and add to the product",
+            0,
+        );
         pin.save(&asm.join("pin.pncad"))
             .expect("the pin saves again");
         assert!(
@@ -185,13 +189,17 @@ mod driven {
         pin.hover(NONE, 0).expect("the entry is drawn");
         assert!(
             pin.dump()
-                .contains("select a body and press Add to the product"),
+                .contains("select a body and add it to the product"),
             "its hover says where the act is: {}",
             pin.dump()
         );
 
         click(&mut pin, "Extrude 1", 0);
-        click(&mut pin, "Add to the product", 0);
+        click(
+            &mut pin,
+            "Place Extrude into the world and add to the product",
+            0,
+        );
         let dump = pin.dump();
         assert!(!pin.shows(NONE), "{dump}");
         assert!(
@@ -262,7 +270,11 @@ mod driven {
             pncad::document::Speaker::of(driver.session().doc()).node(extrude)
         ));
         click(&mut driver, &tag, 0);
-        click(&mut driver, "Add to the product", 0);
+        click(
+            &mut driver,
+            "Place Extrude into the world and add to the product",
+            0,
+        );
         let mended = entries(&driver);
         assert_eq!(
             mended.len(),
@@ -317,7 +329,11 @@ mod driven {
         let mut pin = started(&dir, "pin");
         extruded(&mut pin, "Add circle loop");
         click(&mut pin, "Extrude 1", 0);
-        click(&mut pin, "Add to the product", 0);
+        click(
+            &mut pin,
+            "Place Extrude into the world and add to the product",
+            0,
+        );
         pin.save(&dir.join("pin.pncad")).expect("the pin saves");
 
         let mut plate = started(&dir, "plate");

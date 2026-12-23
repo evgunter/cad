@@ -485,7 +485,10 @@ fn a_body_mated_on_later_joins_the_same_group() {
     let act = act_on(&mut session, c1, None).answer.expect("a body");
     assert_eq!(
         act.label,
-        format!("Add {} to the product", said(&session, c3))
+        format!(
+            "Place {} into the world and add to the product",
+            said(&session, c3)
+        )
     );
     add(&mut session, c3);
     assert_eq!(group_of(&session), (place, list, vec![c1, c2, c3]));
@@ -1270,7 +1273,10 @@ fn two_versions_of_a_mated_body_are_not_added_together() {
     assert_eq!(act.held, None);
     assert_eq!(
         act.label,
-        viewer::recourse::ADD_TO_THE_PRODUCT,
+        format!(
+            "Place {} into the world and add to the product",
+            said(&session, alone)
+        ),
         "nothing is mated to it"
     );
     let bolt = rested(&mut session, plate, bolt);
@@ -1536,7 +1542,10 @@ fn joining_a_group_placed_twice_names_both_placements() {
     assert!(act.joins);
     assert_eq!(
         act.label,
-        format!("Add {} to the product{both}", said(&session, washer))
+        format!(
+            "Place {} into the world and add to the product{both}",
+            said(&session, washer)
+        )
     );
     add(&mut session, washer);
     let doc = session.committed_doc();

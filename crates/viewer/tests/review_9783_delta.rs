@@ -136,8 +136,10 @@ fn the_rest_of_a_family_stays_mated_to_the_plate_one_member_is_welded_to() {
     assert!(!session.run_standing().lacks(weld), "the weld builds");
     let act = act_on(&mut session, weld, None).expect("a body");
     let rest = act_on(&mut session, family, None).expect("a body");
+    let alone = name(session.committed_doc(), weld);
     assert_ne!(
-        act.label, "Add to the product",
+        act.label,
+        format!("Place {alone} into the world and add to the product"),
         "{:?}: the two bolts left are mated to the plate the weld is made of",
         rest.held
     );
@@ -235,10 +237,23 @@ fn check(session: &mut DocSession, at: &str, label: &str, op: SessionOp, bad: &m
     }
     for body in made(&after).difference(&was) {
         let said = viewer::group::named(&after, &[*body]);
-        if !label.contains(&said) && label != "Add to the product" && !label.contains(" replacing ")
+        // A copy the press makes is said as the body it places.
+        let placed = after
+            .operation_of(*body)
+            .and_then(|copy| after.copied_read(copy))
+            .map(|read| viewer::group::named(&after, &[after.through_sources(read).read]));
+        if !label.contains(&said)
+            && !placed.is_some_and(|placed| label.contains(&placed))
+            && label != "Add to the product"
+            && !label.contains(" replacing ")
         {
             bad.push(format!("{at}: {label:?} brings {said} unsaid"));
         }
+    }
+    let stood: BTreeSet<_> = places.iter().map(|(place, ..)| *place).collect();
+    if worlds(&after).iter().any(|(p, ..)| !stood.contains(p)) && !label.contains(" into the world")
+    {
+        bad.push(format!("{at}: {label:?} puts a body into the world unsaid"));
     }
     for (place, copies, bundle) in &places {
         let there = worlds(&after).into_iter().find(|(p, ..)| p == place);
@@ -454,7 +469,8 @@ fn walk(seed: u64) -> (Vec<String>, usize) {
 /// random walk of fillets, splits, unions, cuts, patterns, copies and
 /// presses round a plate with a bolt mated on it: it lands, raises no
 /// product fault and no node's own failure, names each body it brings and
-/// each world placement it changes, and is one undo.
+/// each world placement it changes, says that it puts one there where it
+/// does, and is one undo.
 #[test]
 fn generated_documents() {
     let from_env = |key: &str, or: u64| {
