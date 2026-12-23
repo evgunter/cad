@@ -1120,8 +1120,11 @@ impl<'a, T: Decide> Span<'a, T> {
     /// together. Where every reading puts the root in one place, that is
     /// its place; where they differ, the place turns on a run the band
     /// does not read, and the root escalates over it
-    /// ([`RootUnplaced::Run`]), or on its chord where that is in the gap
-    /// too and binds first (`MarginDiag::binds_before`). A run [`RunReading::Unread`] joins
+    /// ([`RootUnplaced::Run`]); where its chord is in the gap too, it
+    /// escalates on the chord as it would alone ([`RootUnplaced::Band`]),
+    /// quoting the run's reading where that binds first
+    /// (`MarginDiag::binds_before`), so the tolerance it offers decides
+    /// both. A run [`RunReading::Unread`] joins
     /// nothing, and the root is placed by its chords.
     ///
     /// # Errors
@@ -1191,13 +1194,14 @@ impl<'a, T: Decide> Span<'a, T> {
             .unwrap_or_else(|| unreachable!("an uncertain run was read"));
         match (first, diag) {
             // The place turns on a chord in the gap and on a run too: the
+            // root escalates on its chord, as it would alone, and the
             // refusal quotes the reading that binds, so the tolerance it
             // offers decides both.
-            (Err(chord), Some(diag)) if !diag.margin.binds_before(chord.margin) => {
-                Err(RootUnplaced::Band(chord))
+            (Err(chord), Some(diag)) if diag.margin.binds_before(chord.margin) => {
+                Err(RootUnplaced::Band(diag))
             }
-            (Err(chord), None) => Err(RootUnplaced::Band(chord)),
-            _ => Err(RootUnplaced::Run(diag, run)),
+            (Err(chord), _) => Err(RootUnplaced::Band(chord)),
+            (Ok(_), diag) => Err(RootUnplaced::Run(diag, run)),
         }
     }
 

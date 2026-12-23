@@ -1734,7 +1734,8 @@ offset is affine and zero at the root); a root so joined is
 an end `0.5ε` off the surface is that end's meeting and no inside one.
 A run read neither way is read both ways, and a root whose place
 differs between them escalates over the run (`curve_pair::RootUnplaced`),
-or on its chord where that is in the gap too and binds first.
+or on its chord where that is in the gap too, quoting whichever of the
+two readings binds first.
 Each span end is then read against the surface once
 (`carrier_distance::end_reading`, `cross`'s end pass) on every door
 whose surface has a distance: an end decided off is owed nothing; any

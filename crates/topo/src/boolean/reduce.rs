@@ -11733,7 +11733,11 @@ mod end_rule_rows {
     /// outside the sphere, the root `9.5ε` or `3ε` along. An exact root
     /// keeps an end within its own chord of the surface, so `9.5ε` is the
     /// farthest off this reader can meet a root `9.5ε` along; the end
-    /// `10.5ε` off is `cross`'s placement's row.
+    /// `10.5ε` off is `cross`'s placement's row. The end stands in the
+    /// gap too, so the root's place turns on its run as well as its
+    /// chord: the refusal quotes whichever binds first, the end's own
+    /// reading (`curve_face_end_run_at`) where the sphere brings it in
+    /// under the chord (C5's end rule).
     #[test]
     fn a_root_near_an_end_no_run_joins_it_to_escalates() {
         let pole = Point3::new(0.0, 0.0, -1.0);
@@ -11741,7 +11745,10 @@ mod end_rule_rows {
             let got = read(pole, into(sin), along);
             assert!(
                 matches!(&got, Err(BooleanError::Escalated { diag, .. })
-                    if diag.predicate == Some("curve_pair_span_end_chord")),
+                if matches!(
+                    diag.predicate,
+                    Some("curve_pair_span_end_chord" | "curve_face_end_run_at")
+                )),
                 "a root {along}ε along from a start {}ε off: {got:?}",
                 along * sin
             );
