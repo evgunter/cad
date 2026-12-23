@@ -1859,7 +1859,7 @@ fn a_new_mate_opens_the_way_round_a_direction_mate_stands_the_copy() {
 /// *Red if* a plane opens `flush` with no mate before it.
 #[test]
 fn a_mate_nothing_before_it_turns_opens_as_its_kind_does() {
-    let mut scene = Scene::blocks(EVEN);
+    let scene = Scene::blocks(EVEN);
     let mut tool = scene.editor();
     let ends = scene.ends().to_vec();
     assert!(scene.opened(&mut tool, VarKind::Plane, ends));
