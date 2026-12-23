@@ -170,6 +170,9 @@ pub struct PeriodicNurbs3<T: Real> {
     /// Whether the carrier's parameter is the data's negated: the same
     /// loop run back.
     flipped: bool,
+    /// [`Self::held_scale`], filled on first read outside a symbolic
+    /// session: a function of the fields above, which nothing mutates.
+    scale: std::sync::OnceLock<f64>,
 }
 
 impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
@@ -181,6 +184,7 @@ impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
             base: _,
             two_turns: _,
             flipped,
+            scale: _,
         } = self;
         f.debug_struct("PeriodicNurbs3")
             .field("knots", knots)
@@ -290,6 +294,7 @@ impl PeriodicNurbs3<f64> {
             control,
             period,
             flipped: false,
+            scale: std::sync::OnceLock::new(),
         })
     }
 
@@ -423,6 +428,7 @@ impl<T: Real> PeriodicNurbs3<T> {
     pub fn reversed(&self) -> Self {
         Self {
             flipped: !self.flipped,
+            scale: std::sync::OnceLock::new(),
             ..self.clone()
         }
     }
@@ -448,6 +454,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.walk_by(walk),
             two_turns: self.two_turns.walk_by(walk),
             flipped: self.flipped,
+            scale: std::sync::OnceLock::new(),
         }
     }
 
@@ -464,6 +471,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.map_points(&f),
             two_turns: self.two_turns.map_points(&f),
             flipped: self.flipped,
+            scale: std::sync::OnceLock::new(),
         }
     }
 
@@ -477,6 +485,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: _, // two clamped views of the three above
             two_turns: _,
             flipped,
+            scale: _, // a memo of the fields above
         } = self;
         *flipped == other.flipped
             && knots.len() == other.knots.len()
@@ -735,6 +744,12 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// The point at `t`.
     pub fn eval(&self, t: T) -> Point3<T> {
         self.two_turns.eval(self.reduced(t))
+    }
+
+    /// The loop's rounding scale, held with it
+    /// ([`NurbsCurve3::held_scale`]).
+    pub(crate) fn held_scale(&self, read: impl FnOnce() -> f64) -> f64 {
+        crate::memo::session_memo(&self.scale, read)
     }
 
     /// The first derivative at `t`.

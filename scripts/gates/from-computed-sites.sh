@@ -91,7 +91,7 @@
 #
 # WHAT THE NET CENSUS CANNOT SEE:
 #   - An item of a listed name in a nested module of a listed file:
-#     `mod zz { fn certify_general(…) { admit_net(…) } }` or
+#     `mod zz { fn admit_fit(…) { admit_net(…) } }` or
 #     `mod zz { struct RowAdmitted; impl …Listed for RowAdmitted {} }`
 #     inside `pcurve_cache.rs` reads as the listed caller or certificate.
 #     The rosters key on `file:fn` and `file:Type`; the view knows the
@@ -292,7 +292,7 @@ NET_ENTRY_CALLERS=(
   crates/geom-brep/src/edge_nurbs.rs:residual_nurbs_limbs
   crates/geom-brep/src/edge_nurbs.rs:plane_nurbs_incidence
   crates/geom-brep/src/edge_nurbs.rs:nurbs_pair_limbs
-  crates/geom-brep/src/pcurve_cache.rs:certify_general
+  crates/geom-brep/src/pcurve_cache.rs:admit_fit
 )
 NET_CERTIFICATES=(
   crates/geom-brep/src/edge_nurbs.rs:PlaneNurbsIncidence

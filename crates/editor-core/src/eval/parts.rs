@@ -1384,6 +1384,29 @@ pub(crate) struct Carried<T: topo::AtRestPolicy + Decide> {
     costs: Costs,
 }
 
+/// **The parts one run read, answered again**
+/// ([`super::Evaluation::parts_as_read`]): the document that run read for
+/// each reference it built, and its own resolver for any other. It holds
+/// the documents and not the run.
+#[derive(Debug)]
+pub(crate) struct AsRead {
+    pub(crate) read: BTreeMap<DocRef, Arc<ProfileDoc>>,
+    pub(crate) beside: Arc<dyn PartResolver>,
+}
+
+impl PartResolver for AsRead {
+    fn resolve(
+        &self,
+        doc_ref: &DocRef,
+        tol: Tol,
+    ) -> Result<ProfileDoc, crate::part::ResolveFailure> {
+        match self.read.get(doc_ref) {
+            Some(doc) => Ok(ProfileDoc::clone(doc)),
+            None => self.beside.resolve(doc_ref, tol),
+        }
+    }
+}
+
 /// A document's own families' listing steps against a remainder, `None`
 /// past it ([`super::evaluate`]'s, over the document's nominal
 /// environment): what [`PartStore::charge`] charges each build.
@@ -1408,10 +1431,11 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
         self.rows.keys().copied()
     }
 
-    /// The document a carried row's build read for `doc_ref`: a carried
-    /// row's own, or one its build entered at any depth below it
-    /// ([`Refusals::parts`]).
-    pub(crate) fn held(&self, doc_ref: &DocRef) -> Option<&Arc<ProfileDoc>> {
+    /// The document the carried rows' builds read for each reference: a
+    /// carried row's own, and every one its build entered at any depth
+    /// below it ([`Refusals::parts`]).
+    pub(crate) fn documents(&self) -> BTreeMap<DocRef, Arc<ProfileDoc>> {
+        let mut read = BTreeMap::new();
         let mut seen = BTreeSet::new();
         let mut stack: Vec<((DocRef, u64), &Refusals)> = self
             .rows
@@ -1419,16 +1443,15 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
             .map(|(&key, value)| (key, value.refused.as_ref()))
             .collect();
         while let Some((key, refused)) = stack.pop() {
-            if key.0 == *doc_ref {
-                return Some(&refused.doc);
-            }
             if seen.insert(key) {
+                read.entry(key.0)
+                    .or_insert_with(|| Arc::clone(&refused.doc));
                 stack.extend(refused.parts.iter().filter_map(|(&key, row)| {
                     row.as_ref().ok().map(|refused| (key, refused.as_ref()))
                 }));
             }
         }
-        None
+        read
     }
 
     /// `node` of the part `key` names, refused in this row's build of

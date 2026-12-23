@@ -42,7 +42,7 @@ pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
 pub(crate) use wire::Arrivals;
-pub(crate) use wire::pose::{read_directly_off, read_off_cell, read_pose};
+pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
 pub(crate) use wire::{DECISION_WORDS, EVAL_DIRECTION_NORM};
@@ -62,7 +62,7 @@ pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand}
 pub(crate) use topo::Seat;
 pub use wire::DirectionRefusal;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -210,6 +210,10 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// The parts this run entered and evaluated, carried for the run
     /// that names it as its prior.
     parts: parts::Carried<T>,
+    /// **The nominal `f64` evaluation this run built beside itself**, for
+    /// a clearance's verifier or a profile's traces, at a lane that is
+    /// not that evaluation: the prior of the one the next run builds.
+    rebuild: Option<Box<Evaluation<f64>>>,
     /// The resolver this run crossed the document seam with: what a
     /// replay of the same document at another scalar resolves its parts
     /// through ([`Self::resolver`]). Asserted unwind-safe: the evaluation
@@ -279,8 +283,8 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// pin is [`HeldVersion::OffPin`], never that version.
     #[must_use]
     pub fn held_version(&self, doc_ref: &crate::ident::DocRef, tol: Tol) -> Option<HeldVersion> {
-        let doc = self.parts.held(doc_ref)?;
-        Some(match crate::persist::canonical_bytes(doc, tol) {
+        let doc = self.parts.documents().remove(doc_ref)?;
+        Some(match crate::persist::canonical_bytes(&doc, tol) {
             Ok(bytes) if crate::ident::ContentPin::of_bytes(&bytes) == doc_ref.pin => {
                 HeldVersion::Version(bytes)
             }
@@ -294,6 +298,20 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     #[must_use]
     pub fn resolver(&self) -> Option<&Arc<dyn crate::part::PartResolver>> {
         self.resolver.as_ref().map(|r| &r.0)
+    }
+
+    /// **The parts as this run read them**, for a run that must answer
+    /// beside this one: a resolver holding the document of every part
+    /// this run built, at any depth, that asks [`Self::resolver`] only
+    /// for a reference this run built none of. A part's file written over
+    /// since is then read by neither. `None` for a run with no resolver.
+    #[must_use]
+    pub fn parts_as_read(&self) -> Option<Arc<dyn crate::part::PartResolver>> {
+        let beside = Arc::clone(self.resolver()?);
+        Some(Arc::new(parts::AsRead {
+            read: self.parts.documents(),
+            beside,
+        }))
     }
 
     /// **The name table of the variable `var`** (NAMES N1, the scope):
@@ -765,11 +783,10 @@ impl NodeStanding {
         }
     }
 
-    /// The standing of a placement, as a door whose subjects are the
-    /// document's placements states it under its own stage word:
-    /// `placement`, then the standing.
-    pub(crate) fn of_placement(self) -> SubjectStanding {
-        SubjectStanding("placement", self)
+    /// The standing of a body the connectedness check counts, as the
+    /// checks state it: `a counted body:`, then the standing.
+    pub(crate) fn of_counted(self) -> SubjectStanding {
+        SubjectStanding("a counted body:", self)
     }
 
     /// The standing of the node the product slot reads, as the gather
@@ -779,7 +796,7 @@ impl NodeStanding {
     }
 }
 
-/// [`NodeStanding::of_placement`]'s and [`NodeStanding::of_read`]'s
+/// [`NodeStanding::of_counted`]'s and [`NodeStanding::of_read`]'s
 /// rendering: the one sentence for a subject with no value.
 pub(crate) struct SubjectStanding(&'static str, NodeStanding);
 
@@ -1643,6 +1660,7 @@ impl Evaluation<f64> {
             parts_sym: Vec::new(),
             sym_table: geom_core::sym::table(),
             parts: parts::Carried::none(),
+            rebuild: None,
             resolver: None,
         }
     }
@@ -2430,7 +2448,13 @@ pub enum NodeErrorKind {
     /// compatibility door): section shapes that do not correspond,
     /// open/closed mixing, degenerate sections, an unusable v-degree,
     /// a path whose frame does not exist.
-    Skin(SkinError),
+    Skin {
+        /// The construction's own refusal.
+        error: Box<SkinError>,
+        /// The profiles the loft reads, in section order: what a refusal
+        /// that sets two sections against each other names them by.
+        sections: Vec<RecipeNodeId>,
+    },
     /// The loft BODY assembly refused (M6-3): every door named on
     /// [`sweep::LoftError`] — geometry, section-profile validation,
     /// Euler assembly, pcurve mint, stacking orientation.
@@ -3231,7 +3255,14 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Motion(e) => write!(f, "the placement's motion refused: {e}"),
-            Self::Skin(e) => write!(f, "the skin construction refused: {e}"),
+            // Two sections set against each other are named as their
+            // author knows them, by their profiles.
+            Self::Skin { error, sections } => match &**error {
+                SkinError::SectionShapeMismatch { section, mismatch } => {
+                    mismatch.write_naming(*section, f, |f, at| f.node(by.node(sections[at])))
+                }
+                error => write!(f, "the skin construction refused: {error}"),
+            },
             Self::Loft(e) => write!(
                 f,
                 "the loft assembly refused: {}",
@@ -4458,15 +4489,17 @@ impl ComputingTwist {
     /// # Errors
     ///
     /// An axis no unit direction decides (refused as the map not being
-    /// rigid, `computing_twist_axis_unit`), or a part that is not finite.
+    /// rigid, scaling its axis), or a part that is not finite.
     pub(crate) fn at<T: Decide>(
         &self,
         tol: Tol,
     ) -> Result<geom_core::RigidMotion<T>, geom_core::RigidMotionError> {
         let number = geom_core::test_support::fixture::<T>;
         let lift = |v: [f64; 3]| geom_core::Vec3::new(number(v[0]), number(v[1]), number(v[2]));
+        // An axis no unit direction decides would scale the motion's
+        // axis: the first column's rigidity margin is the one it fails.
         let not_unit = geom_core::RigidMotionError::NotRigid {
-            check: "computing_twist_axis_unit",
+            check: geom_core::RigidCheck::Col0Unit,
         };
         let band = geom_core::Band::linear(tol).map_err(|_| not_unit)?;
         let axis = geom_core::UnitVec3::new(lift(self.axis), "computing twist axis", band)
@@ -4661,6 +4694,7 @@ pub fn evaluate_running_pass_two<T: OwnRecord>(
 ) -> Evaluation<T> {
     let mut ev = evaluate_at_descent(
         doc,
+        None,
         Prior::None,
         &CancelToken::new(),
         opts,
@@ -4889,7 +4923,7 @@ pub fn traced_faces<T: EvalScalar + crate::mate::SolveScalar>(
 /// its own carriage decided** ([`ProfileValue::drawn_frame`]): what a
 /// reader after the profile reads, never selecting the frame again.
 /// `None` where the profile has no value.
-pub(crate) fn traced_faces_of<T: EvalScalar + crate::mate::SolveScalar>(
+fn traced_faces_of<T: EvalScalar + crate::mate::SolveScalar>(
     doc: &crate::ProfileDoc,
     ev: &Evaluation<T>,
     profile: RecipeNodeId,
@@ -5361,6 +5395,7 @@ where
     let binding = RecordBinding::of(doc, record, opts, tol);
     let mut ev = evaluate_at_descent(
         doc,
+        None,
         Prior::run(prior),
         cancel,
         opts,
@@ -5388,6 +5423,7 @@ pub(crate) fn evaluate_unbound<T: BoundToRecord>(
 ) -> Evaluation<T> {
     evaluate_at_descent(
         doc,
+        None,
         Prior::run(None),
         cancel,
         opts,
@@ -5644,6 +5680,7 @@ pub(crate) fn evaluate_served<T: OwnRecord>(
     };
     evaluate_at_descent(
         doc,
+        None,
         Prior::Store(store, box_),
         cancel,
         &opts,
@@ -5690,6 +5727,7 @@ where
     counters::evaluation();
     let mut ev = evaluate_at_descent(
         doc,
+        None,
         Prior::run(prior),
         cancel,
         opts,
@@ -5702,6 +5740,154 @@ where
         ev.pin = Some(crate::persist::content_pin(doc, tol));
     }
     ev
+}
+
+/// **What some nodes of a document read, evaluated, and nothing else of
+/// it** ([`evaluate_reads`]): each of those nodes and every operation it
+/// reads, directly or through others, holds the result [`evaluate`]
+/// gives it.
+///
+/// A type of its own because it is no [`Evaluation`] of the document: a
+/// door that reads one would take the nodes left out for nodes a stopped
+/// run never reached.
+#[derive(Debug)]
+pub struct ReadEvaluation<T: topo::AtRestPolicy + Decide>(Evaluation<T>);
+
+impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
+    /// [`Evaluation::result`]; `None` also for a node nothing asked for
+    /// reads.
+    pub fn result(&self, id: RecipeNodeId) -> Option<&NodeResult<T>> {
+        self.0.result(id)
+    }
+
+    /// [`Evaluation::node_error`].
+    pub fn node_error(&self, id: RecipeNodeId) -> Option<&NodeError> {
+        self.0.node_error(id)
+    }
+
+    /// [`Evaluation::outcome`], of the nodes asked for and what they
+    /// read: a member budget is charged for those alone.
+    pub fn outcome(&self) -> EvalOutcome {
+        self.0.outcome
+    }
+
+    /// [`Evaluation::prior_refused`].
+    pub fn prior_refused(&self) -> Option<PriorRefusal> {
+        self.0.prior_refused
+    }
+
+    /// **The check every read below makes**, for a reader that asked for
+    /// every node it reads: a completed run holds a result for each node
+    /// asked for, so one it holds none for was left out of the ask, and
+    /// answering its absence would pass a reader's mistake off as the
+    /// document's.
+    ///
+    /// # Panics
+    ///
+    /// When nothing asked for `id` in a completed run.
+    fn asked(&self, id: RecipeNodeId) {
+        assert!(
+            self.0.outcome != EvalOutcome::Completed
+                || !matches!(self.0.usable(id), Err(NodeStanding::NotEvaluated { .. })),
+            "a node is read that nothing asked this run for: {id:?}"
+        );
+    }
+
+    /// [`Self::asked`], of the node whose output `var` reads.
+    fn asked_of(&self, var: crate::VarId) {
+        if let Some((at, _)) = self.0.read_port(var) {
+            self.asked(at);
+        }
+    }
+
+    /// [`Evaluation::usable`], of a node asked for ([`Self::asked`]).
+    pub(crate) fn usable(&self, id: RecipeNodeId) -> Result<&NodeValue<T>, NodeStanding> {
+        self.asked(id);
+        self.0.usable(id)
+    }
+
+    /// [`NodeResult::coincidences`], of a node asked for
+    /// ([`Self::asked`]); `None` where it did not evaluate.
+    pub(crate) fn coincidences(
+        &self,
+        id: RecipeNodeId,
+    ) -> Option<&Arc<[crate::coincide::NamedCoincidence]>> {
+        self.asked(id);
+        self.0.result(id)?.coincidences()
+    }
+
+    /// [`Evaluation::read_port`]: the recipe's, for a node not asked for
+    /// too.
+    pub(crate) fn read_port(&self, var: crate::VarId) -> Option<(RecipeNodeId, u8)> {
+        self.0.read_port(var)
+    }
+
+    /// [`Evaluation::table`], of a node asked for ([`Self::asked`]).
+    pub(crate) fn table(&self, var: crate::VarId) -> Option<&NameTable> {
+        self.asked_of(var);
+        self.0.table(var)
+    }
+
+    /// [`Evaluation::read_body`], of a node asked for ([`Self::asked`]).
+    pub(crate) fn read_body(
+        &self,
+        var: crate::VarId,
+        index: u32,
+    ) -> Result<Result<&Framed<T>, crate::InterrogateError>, NodeStanding> {
+        self.asked_of(var);
+        self.0.read_body(var, index)
+    }
+
+    /// [`traced_faces_of`], of a profile asked for ([`Self::asked`]): the
+    /// bodies its faces are on are the profile's own reads, so asking for
+    /// it asked for them.
+    pub(crate) fn traced_faces_of(
+        &self,
+        doc: &crate::ProfileDoc,
+        profile: RecipeNodeId,
+        tol: Tol,
+    ) -> Option<Result<Vec<crate::trace::TracedFace<T>>, NodeErrorKind>>
+    where
+        T: EvalScalar + crate::mate::SolveScalar,
+    {
+        self.asked(profile);
+        traced_faces_of(doc, &self.0, profile, tol)
+    }
+}
+
+/// **[`evaluate`], of `readers` and what they read alone**: a node runs
+/// where it is a reader or a reader reads it, directly or through others
+/// ([`Doc::upstream`]). The `f64` rebuild a clearance is verified on is
+/// held to the same nodes.
+///
+/// `prior` is the memo, as [`evaluate`]'s: an earlier run of this
+/// document, whichever readers it was asked for. The rebuild's memo is
+/// the rebuild `prior` built. [`EvalOptions::pin`] records nothing here:
+/// this is no build of record.
+pub fn evaluate_reads<T>(
+    doc: &Doc<ProfileProgram>,
+    readers: &[RecipeNodeId],
+    prior: Option<&ReadEvaluation<T>>,
+    cancel: &CancelToken,
+    opts: &EvalOptions,
+    tol: Tol,
+) -> ReadEvaluation<T>
+where
+    T: OwnRecord,
+{
+    counters::evaluation();
+    let scope = crate::doc::with_ancestors(doc, readers);
+    ReadEvaluation(evaluate_at_descent(
+        doc,
+        Some(&scope),
+        Prior::run(prior.map(|prior| &prior.0)),
+        cancel,
+        opts,
+        None,
+        None,
+        PassTwo::SkippedAtF64,
+        tol,
+    ))
 }
 
 /// **Whether an `f64` lane over the nominal takes the first pass's
@@ -5741,6 +5927,7 @@ where
 {
     evaluate_at_descent(
         doc,
+        None,
         Prior::None,
         cancel,
         opts,
@@ -5765,6 +5952,7 @@ pub(crate) fn recorded_at_process_eps<P>(doc: &Doc<P>, tol: Tol) -> bool {
 )]
 fn evaluate_at_descent<T>(
     doc: &Doc<ProfileProgram>,
+    scope: Option<&BTreeSet<RecipeNodeId>>,
     prior: Prior<'_, T>,
     cancel: &CancelToken,
     opts: &EvalOptions,
@@ -5864,6 +6052,11 @@ where
     // run's (families are listed over the nominal environment either
     // way), so it runs out at the node this run runs out at.
     let asserts_clearance = T::clearance_lane().is_some() && doc_asserts_a_clearance(doc);
+    // Its memo is the rebuild the prior built.
+    let rebuilt = match prior {
+        Prior::Held(prior) => prior.rebuild.as_deref(),
+        Prior::None | Prior::Store(..) => None,
+    };
     let nominal_ev = ((doc_reads_a_trace(doc) || (asserts_clearance && opts.param_box.is_none()))
         && T::nominal_results(&results::Results::of(&BTreeMap::new()), &env, &nominal_env)
             .is_none())
@@ -5878,7 +6071,8 @@ where
         geom_core::scope::detached(|| {
             evaluate_at_descent::<f64>(
                 doc,
-                Prior::None,
+                scope,
+                Prior::run(rebuilt),
                 cancel,
                 &nominal_opts,
                 None,
@@ -5907,6 +6101,7 @@ where
             let ev = geom_core::scope::detached(|| {
                 evaluate_at_descent::<f64>(
                     doc,
+                    scope,
                     Prior::None,
                     cancel,
                     &midpoint_opts,
@@ -5938,6 +6133,19 @@ where
     // Which indices each node reaches, read once off the recipe: a node
     // reaching any is evaluated once per member of them ([`members`]).
     let chains = chains_of(doc, &sched.order);
+    // The whole document is scheduled and its indices read, and then only
+    // what `scope` holds runs: a node's place and its members are the
+    // document's, whichever of it is asked for.
+    let order: Vec<RecipeNodeId> = sched
+        .order
+        .iter()
+        .chain(&sched.unschedulable)
+        .copied()
+        .collect();
+    let sched = match scope {
+        Some(scope) => sched.within(scope),
+        None => sched,
+    };
     // **Admission**, before anything is built: every node charged, in
     // `sched.order`, its listing steps: a family its own, listed over the
     // NOMINAL environment whatever the lane (so the charge is the
@@ -6140,12 +6348,8 @@ where
         outcome = exhausted;
     }
 
-    // Cycle leftovers (unreachable through `apply`): typed refusals,
-    // appended after the schedulable order so `order` still covers
-    // every live node.
-    let mut order = sched.order;
+    // Cycle leftovers (unreachable through `apply`): typed refusals.
     for &id in &sched.unschedulable {
-        order.push(id);
         if outcome == EvalOutcome::Completed {
             nodes.insert(
                 id,
@@ -6190,6 +6394,7 @@ where
         parts_sym: entry.built,
         sym_table: geom_core::sym::table(),
         parts: entry.carried,
+        rebuild: nominal_ev.map(Box::new),
         resolver: opts.resolver.clone().map(std::panic::AssertUnwindSafe),
     }
 }
@@ -6484,6 +6689,7 @@ where
         parts_sym: Vec::new(),
         sym_table: geom_core::sym::table(),
         parts: parts::Carried::none(),
+        rebuild: None,
         resolver: opts.resolver.clone().map(std::panic::AssertUnwindSafe),
     }
 }
@@ -6776,6 +6982,7 @@ fn bookkeep<T: topo::AtRestPolicy + Decide>(
             if step.reused {
                 *reused += 1;
             } else {
+                counters::node_run();
                 *recomputed += 1;
             }
         }

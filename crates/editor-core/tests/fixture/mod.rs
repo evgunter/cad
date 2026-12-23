@@ -766,7 +766,7 @@ where
         + geom_core::CertifiedBounds,
 {
     let cfg = editor_core::ChecksConfig {
-        connectedness: editor_core::Severity::Off,
+        connectedness: editor_core::Advisory::Off,
         unproven_coincidence: editor_core::Advisory::Off,
         unused: editor_core::Advisory::Off,
         ..editor_core::ChecksConfig::default()

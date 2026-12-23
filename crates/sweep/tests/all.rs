@@ -76,6 +76,8 @@ mod a_blend_reads_the_wedge_through_the_one_fold;
 mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 #[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]
 mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
+#[path = "a_boxed_fillets_joints_are_read_by_the_census.rs"]
+mod a_boxed_fillets_joints_are_read_by_the_census;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]
@@ -152,6 +154,8 @@ mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
 mod a_line_edges_carrier_ends_at_its_vertices;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
+#[path = "a_loft_says_what_its_sections_differ_in.rs"]
+mod a_loft_says_what_its_sections_differ_in;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
 mod a_lofted_cylinder_less_a_ball_holds_its_volume;
 #[path = "a_lofted_lens_blade_certifies_its_sign.rs"]
@@ -160,6 +164,8 @@ mod a_lofted_lens_blade_certifies_its_sign;
 mod a_lofts_arc_junction_is_one_row_of_both_walls;
 #[path = "a_lofts_chart_ends_read_as_placed.rs"]
 mod a_lofts_chart_ends_read_as_placed;
+#[path = "a_lofts_finish_is_logged_alike_at_every_scalar.rs"]
+mod a_lofts_finish_is_logged_alike_at_every_scalar;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
 #[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
@@ -250,6 +256,8 @@ mod a_seam_region_covering_the_sphere_twice;
 mod a_shallow_dome_holds_at_its_circle;
 #[path = "a_sheath_grafted_on_its_blade.rs"]
 mod a_sheath_grafted_on_its_blade;
+#[path = "a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs"]
+mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
 #[path = "a_short_shallow_strut_between_wide_walls_is_a_corner.rs"]
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
 #[path = "a_slit_tip_on_a_curved_face_reads_its_full_turn.rs"]
@@ -602,6 +610,8 @@ mod two_tubes_in_the_zero_band;
 mod two_walls_hinged_on_a_short_edge_are_an_operand_whatever_the_edges_length;
 #[path = "two_wedge_ends_on_one_line.rs"]
 mod two_wedge_ends_on_one_line;
+#[path = "two_wedges_glued_round_a_hole_keep_one_ringed_face.rs"]
+mod two_wedges_glued_round_a_hole_keep_one_ringed_face;
 #[path = "verbs_offc_consumer.rs"]
 mod verbs_offc_consumer;
 #[path = "verbs_offd.rs"]
@@ -1581,6 +1591,8 @@ mod a_moved_body_keeps_its_verdict;
 mod a_moved_gather_moves_what_its_arrivals_kept;
 #[path = "a_near_right_angle_drum_pair.rs"]
 mod a_near_right_angle_drum_pair;
+#[path = "a_notched_plate_over_a_family_ends_at_its_pairs.rs"]
+mod a_notched_plate_over_a_family_ends_at_its_pairs;
 #[path = "a_revolved_wall_arc_join_reads_its_reach.rs"]
 mod a_revolved_wall_arc_join_reads_its_reach;
 #[path = "a_seam_inside_a_face_is_no_boundary_of_it.rs"]

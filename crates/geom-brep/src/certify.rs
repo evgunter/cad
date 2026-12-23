@@ -526,6 +526,11 @@ pub enum CertifyError {
         /// What the door saw of the miss, where it kept a number.
         margin: Option<MarginDiag>,
     },
+    /// **A description stated a fit** ([`crate::Pcurve::Fitted`]): a fit
+    /// is a proposal its lane admitted for a stored row, not a statement
+    /// of the edge, so no description holds one (DL5.3). The caller's
+    /// error: a stated net is a [`crate::Pcurve::General`] image.
+    FitStated,
     /// **A stated chart image whose bound over the span exceeds the
     /// band, with no miss located** ([`CertCheck::StatedImage`]): the
     /// door's envelope is an upper bound on `|C(t) − S(P(t))|` that may
@@ -948,7 +953,9 @@ fn edge_contact<T: Decide>(
         Err(ContactRefusal::Wedge(crate::WedgeRefusal::Mixed(turn))) => {
             Err(CertifyError::ContactTurns { turn })
         }
-        Err(ContactRefusal::Contrary) => Err(CertifyError::ContactContrary { crossing: tangency }),
+        Err(ContactRefusal::Contrary { crossing }) => {
+            Err(CertifyError::ContactContrary { crossing })
+        }
     }
 }
 
@@ -1117,6 +1124,11 @@ impl core::fmt::Display for CertifyError {
                 f,
                 "a two-surface description names surface {key} twice (a locus \
                  on one surface is an image in its chart)"
+            ),
+            Self::FitStated => write!(
+                f,
+                "a description states a fitted chart image: a fit is a stored row's, admitted \
+                 by its lane, and a stated net is a general image"
             ),
             Self::WrapOnNonPeriodic => write!(
                 f,
@@ -1369,6 +1381,7 @@ impl CertifyError {
             | Self::Unimplemented
             | Self::IntersectionSameSurface { .. }
             | Self::WrapOnNonPeriodic
+            | Self::FitStated
             | Self::TangentCertificateUnsupported
             | Self::TangentDriftUnargued { .. }
             | Self::TangentOrientationFlips { .. }
@@ -3340,10 +3353,25 @@ pub struct NurbsLane<T: geom_core::Certifies> {
 /// ([`crate::ChartArmCells::arm`]).
 pub type ArmReader<T> = fn(&geom::NurbsSurface<T>) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
 
-/// What an [`ArmReader`] reads a chart into: its cells, the read of a
-/// coordinate at `T` as one point, and of a length at `T` as a bound from
-/// above.
-pub type ArmCells<T> = (crate::ChartArmCells, fn(T) -> f64, fn(T) -> f64);
+/// `x`'s certified bracket's two ends, NaN at both where it has none: for
+/// a key, and for a reader that refuses on NaN. A reader that can refuse
+/// where it reads takes [`geom_core::Bounds::ends`].
+pub(crate) fn certified_ends<T: geom_core::CertifiedEnclosure>(x: T) -> (f64, f64) {
+    x.certified_bracket().unwrap_or((f64::NAN, f64::NAN))
+}
+
+/// `p`'s coordinates' ends as `ends` reads them, `None` where one has
+/// none.
+pub(crate) fn point_ends<T: Real>(
+    p: Point3<T>,
+    ends: fn(T) -> Option<geom_core::Ends>,
+) -> Option<[geom_core::Ends; 3]> {
+    Some([ends(p.x)?, ends(p.y)?, ends(p.z)?])
+}
+
+/// What an [`ArmReader`] reads a chart into: its cells, and the read of a
+/// number at `T` as its ends, `None` where it does not certify.
+pub type ArmCells<T> = (crate::ChartArmCells, fn(T) -> Option<geom_core::Ends>);
 
 /// **A chart's normal-turn reader over windows of its parameters**
 /// ([`NurbsLane::window_normal_turn`]), as a value a walk holds
@@ -3388,44 +3416,34 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     }
 
     /// [`Self::certified_chart_arm`]'s chart read once: its cells at its
-    /// knot spans, bounded once per chart ([`crate::ChartArmCells::spans`]), with the read of a coordinate at
-    /// `T` as one point there, poison otherwise, and of a length as its
-    /// bracket's upper end.
+    /// knot spans, bounded once per chart ([`crate::ChartArmCells::spans`]),
+    /// with the read of a number at `T` as its bracket's ends.
     fn certified_chart_arm_cells(
         chart: &geom::NurbsSurface<T>,
     ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
-        fn point<T: geom_core::CertifiedBounds>(x: T) -> f64 {
-            match x.certified_bracket() {
-                Some((lo, hi)) if lo == hi => lo,
-                _ => f64::NAN,
-            }
-        }
-        fn above<T: geom_core::CertifiedBounds>(x: T) -> f64 {
-            x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi)
-        }
         Ok((
             crate::ChartArmCells::spans(&geom_core::scalar_map::Reads::certified_points(chart))?,
-            point::<T>,
-            above::<T>,
+            T::ends,
         ))
     }
 
-    /// [`crate::offset_meters::chart_arm`] at `T`, read where every
-    /// control coordinate, weight and knot of the chart, the point and the
-    /// reach are each one point at `T`. A wider value is a set of charts or
-    /// points, whose cells this door does not enclose, so it reads as
-    /// poison and no arm is read.
+    /// [`crate::offset_meters::chart_arm`] at `T`: the point and the reach
+    /// read outward ([`crate::ChartArmCells::arm_outward`]), so the arm
+    /// bounds from below the arm at every point and reach they stand for,
+    /// and the chart read where every control coordinate, weight and knot
+    /// is one point at `T`. A wider chart is a set of charts, whose cells
+    /// this door does not enclose, so it reads as poison and no arm is
+    /// read.
     fn certified_chart_arm(
         chart: &geom::NurbsSurface<T>,
         p: Point3<T>,
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
         use geom_core::scalar_map::Reads;
-        crate::offset_meters::chart_arm(
-            &chart.certified_points(),
-            p.certified_points(),
-            reach.certified_points(),
-        )
+        let (Some(p), Some(reach)) = (point_ends(p, T::ends), reach.ends()) else {
+            return Err(crate::ChartArmRefusal::Poisoned);
+        };
+        crate::offset_meters::chart_arm(&chart.certified_points(), p, reach)
     }
 
     /// [`crate::offset_meters::window_normal_turn`] at `T`, the chart read
@@ -3438,16 +3456,14 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         windows: &[crate::pcurve_cache::ChartWindow<T>],
         resolution: crate::offset_meters::CellResolution,
     ) -> Option<f64> {
-        let below = |x: T| x.certified_bracket().map_or(f64::NAN, |(lo, _)| lo);
-        let above = |x: T| x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi);
         let hulls: Vec<_> = windows
             .iter()
             .map(|w| {
                 [
-                    below(w.u_min),
-                    above(w.u_max),
-                    below(w.v_min),
-                    above(w.v_max),
+                    certified_ends(w.u_min).0,
+                    certified_ends(w.u_max).1,
+                    certified_ends(w.v_min).0,
+                    certified_ends(w.v_max).1,
                 ]
             })
             .collect();
@@ -3698,8 +3714,10 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
     ///
     /// [`crate::ChartArmRefusal`] where no bound is read: a chart the
     /// patch bound refuses, a C⁰ crease within `reach`, an unbounded
-    /// curvature at `p` (a pole), or data wider than a point at `T`
-    /// (`Poisoned`).
+    /// curvature at `p` (a pole), or a point or reach that is no number at
+    /// `T` (`Poisoned`). One known to a bracket is read outward. A chart
+    /// whose own numbers are wider than a point is a set of charts: they
+    /// read as poison, and no arm is read of it.
     pub fn chart_arm(
         self,
         chart: &geom::NurbsSurface<T>,
@@ -4673,32 +4691,52 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
     }
 }
 
-/// **How far an edge's certificate bounds it from one surface**
-/// ([`EdgeCurve::error_off`]).
+/// **What an edge that carries a locus certificate says of its distance
+/// from one surface** ([`EdgeCurve::error_off`]).
 #[derive(Clone, Copy, Debug)]
-pub struct EdgeError<T> {
-    /// The bound the carrier's distance from the surface was decided
-    /// within ([`LocusCertificate::decided_miss`]).
-    pub miss: f64,
-    /// The edge's own worst residual, its pinned ends' among them
-    /// ([`Certificate::max_residual`]).
-    pub residual: T,
+pub enum EdgeError<T> {
+    /// The certificate's own support is the edge and the surface.
+    Certified {
+        /// The band it was decided at. Its zero is the bound
+        /// ([`LocusCertificate::decided_miss`]).
+        band: Band,
+        /// The edge's own worst residual, its pinned ends' among them
+        /// ([`Certificate::max_residual`]).
+        residual: T,
+    },
+    /// The certificate is of another support. A reader derives the
+    /// distance from the edge, its vertices and the surface as they are
+    /// stored, and takes nothing more of the certificate.
+    Derived,
 }
 
 impl<T: Real> EdgeError<T> {
-    /// Whether `other` is this error, by value.
+    /// Whether `other` is this error, by value. Two derived ones are, on
+    /// edges, vertices and surfaces of the same values, which the caller
+    /// compares.
     #[must_use]
     pub fn same_as(&self, other: &Self) -> bool {
-        let Self { miss, residual } = *self;
-        miss.to_bits() == other.miss.to_bits() && residual.same_value(other.residual)
+        match (*self, *other) {
+            (Self::Derived, Self::Derived) => true,
+            (
+                Self::Certified { band, residual },
+                Self::Certified {
+                    band: other_band,
+                    residual: other_residual,
+                },
+            ) => band == other_band && residual.same_value(other_residual),
+            (Self::Certified { .. }, Self::Derived) | (Self::Derived, Self::Certified { .. }) => {
+                false
+            }
+        }
     }
 }
 
 impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
-    /// **The error this edge's certificate bounds off `surface`**, `None`
-    /// where its locus was not certified on that surface: the one reading
-    /// of a certificate beside a face, which the face's trim is placed by
-    /// (`topo`'s `cell_region`) and [`Self::reads_as`] compares.
+    /// **The error this edge's certificate states off `surface`**, `None`
+    /// where it carries no locus: the one reading of a certificate beside
+    /// a face, which the face's trim is placed by (`topo`'s `cell_region`)
+    /// and [`Self::reads_as`] compares.
     #[must_use]
     pub fn error_off(&self, surface: &Surface<T>) -> Option<EdgeError<T>> {
         let Certificate {
@@ -4710,20 +4748,26 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
             ends: _,
             locus,
         } = T::held(&self.certificate);
-        Some(EdgeError {
-            miss: locus.as_ref()?.miss_on(surface)?,
-            residual: *max_residual,
-        })
+        let beside = locus
+            .as_ref()?
+            .band_beside(self.carrier(), self.params(), surface);
+        Some(
+            beside.map_or(EdgeError::Derived, |band| EdgeError::Certified {
+                band,
+                residual: *max_residual,
+            }),
+        )
     }
 
     /// **Whether a reader of this edge beside a face on `on` reads what it
     /// reads of `other` beside a face on `other_on`**, each scalar by
     /// [`Real::same_value`]: the carrier as stored and as read, the
-    /// interval, the turn, and of the certificate the error it bounds off
-    /// that face's surface: whether its locus was certified on it, the
-    /// bound that was decided within and, there, `max_residual`. Every stored field is named here,
-    /// compared or left out by name, so a new one does not compile until
-    /// it is one or the other.
+    /// interval, the turn, and of the certificate the error it states off
+    /// that face's surface: whether there is a locus, whether it was
+    /// certified on it and, there, the band it was decided at and
+    /// `max_residual`. Every stored field is named here, compared or left
+    /// out by name, so a new one does not compile until it is one or the
+    /// other.
     ///
     /// Left out: the description and its authority, which say how the
     /// locus was determined (a reader asks [`Self::description`] or
@@ -4796,7 +4840,7 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
         };
         differ(
             "description",
-            n(description) == n(&other.description)
+            description.stored_numbers() == other.description.stored_numbers()
                 && format!("{description:?}") == format!("{:?}", other.description),
         );
         differ(
@@ -5821,6 +5865,15 @@ fn canonical_of<T: Decide>(
                 // object.
                 // Whether the carrier lies on the chart is read by the
                 // door that holds this (`StatedChart`).
+                // A fit is the lane's proposal, which no description
+                // states (DL5.3): the door refuses it.
+                #[cfg(any(test, feature = "test-support"))]
+                Some(p @ crate::Pcurve::Fitted(_))
+                    if crate::pcurve_cache::dependent_mutants::described_fit_admitted() =>
+                {
+                    p.clone()
+                }
+                Some(crate::Pcurve::Fitted(_)) => return Err(CertifyError::FitStated),
                 Some(p) => p.clone(),
                 // D4, the minted half: an analytic chart's image is
                 // derived from the carrier through the one door that
@@ -12529,24 +12582,19 @@ mod edge_contact_tests {
         let mut other = edge.clone();
         other.reading = Some(circle(1.0));
         assert!(!edge.reads_as(&on, &other, &on), "a reading of its own");
-        let error = EdgeError {
-            miss: 1e-9,
-            residual: 1e-10,
+        let certified = |zero, residual| EdgeError::Certified {
+            band: Band::new(zero, 1e-8).unwrap(),
+            residual,
         };
+        let error = certified(1e-9, 1e-10);
         assert!(error.same_as(&error), "an error is itself");
+        assert!(!error.same_as(&certified(2e-9, 1e-10)), "band");
+        assert!(!error.same_as(&certified(1e-9, 2e-10)), "residual");
+        let derived = EdgeError::Derived;
+        assert!(derived.same_as(&derived), "a derived one is itself");
         assert!(
-            !error.same_as(&EdgeError {
-                miss: 2e-9,
-                ..error
-            }),
-            "miss"
-        );
-        assert!(
-            !error.same_as(&EdgeError {
-                residual: 2e-10,
-                ..error
-            }),
-            "residual"
+            !derived.same_as(&error) && !error.same_as(&derived),
+            "derived beside certified"
         );
     }
 }

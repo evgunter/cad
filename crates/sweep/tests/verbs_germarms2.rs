@@ -49,7 +49,7 @@ use core::f64::consts::PI;
 use sweep::ExtrudeSide;
 
 use crate::common::crossed_cylinders::{self as crossed, Cylinder, Op};
-use crate::common::differential::outcome;
+use crate::common::differential::off_at_resolution;
 use crate::common::germ_pair::{cyl, repose, same_door, seams_off_the_pinch, spin, steinmetz};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::{Profile, SketchPlane};
@@ -259,6 +259,20 @@ fn every_pose_of_the_family_builds_at_its_closed_form() {
     }
 }
 
+/// **The unequal radii's guards**, `(ε, half-width)`: four times the
+/// widest volume half-width its two unions measured at each ε
+/// (`2.6e-6`, `7.8e-10`, `1.2e-11`). A regression guard, not a soundness
+/// claim: the resolution's ceiling is hundreds of times wider or more.
+const UNEQUAL_GUARDS: &[(f64, f64)] = &[(1e-6, 1.1e-5), (1e-9, 3.2e-9), (1e-12, 5.0e-11)];
+
+/// **The skew axes' guards**, as [`UNEQUAL_GUARDS`]: measured `1.4e-6`,
+/// `8.7e-10`, `3.1e-11`.
+const SKEW_GUARDS: &[(f64, f64)] = &[(1e-6, 5.8e-6), (1e-9, 3.5e-9), (1e-12, 1.3e-10)];
+
+/// **The rod through the drum's guards**, as [`UNEQUAL_GUARDS`], over its
+/// four runs: measured `1.24e-7`, `4.0e-11`, `1.1e-12`.
+const ROD_GUARDS: &[(f64, f64)] = &[(1e-6, 5.0e-7), (1e-9, 1.7e-10), (1e-12, 4.6e-12)];
+
 /// **The differentials the fences promise.** None of the three poses
 /// reaches the equal-radius ARM, which is what says that arm is a
 /// statement about intersecting equal-radius axes and not about
@@ -276,26 +290,11 @@ fn every_pose_of_the_family_builds_at_its_closed_form() {
 ///   each by margin, which the boolean glues: the union builds at its
 ///   closed form, in both poses.
 ///
-/// At ε 1e-6 the unequal radii's enclosure is wider than the row admits,
-/// and the row is pinned there.
+/// The crossed poses' unions are each read at the pinned resolution's
+/// ceiling on their operands' area, guarded at their measured pads
+/// ([`UNEQUAL_GUARDS`], [`SKEW_GUARDS`]).
 #[test]
 fn the_fenced_poses_keep_their_own_outcomes() {
-    // Pinned red at 1e-6: the unequal radii's direct union holds the
-    // closed form in an enclosure wider than the row's ceiling
-    // (`work/spiricarm/main-red-three-cylinder-pair-volume-pads-pass-the-fixed-budget-at-1e-6.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the fenced poses",
-        &[
-            "unequal radii, direct: OK BAD t2=true t3p=true cert=true operand=true v=14.935301415 pad=7.6e-6 want=14.935301415",
-        ],
-        the_fenced_poses_keep_their_own_outcomes_row,
-    );
-}
-
-/// The row [`the_fenced_poses_keep_their_own_outcomes`] runs, under its pin.
-fn the_fenced_poses_keep_their_own_outcomes_row() {
     let tol = Tol::witness();
     let a = cyl(1.0, 2.0);
     let quarter = Affine3::rotation_about_axis(
@@ -306,8 +305,10 @@ fn the_fenced_poses_keep_their_own_outcomes_row() {
     let upright = |r: f64| Cylinder::upright(0.0, 0.0, r, (-2.0, 2.0));
 
     let unequal = spin(&cyl(0.6, 2.0), Vec3::new(1.0, 0.0, 0.0), PI / 2.0);
-    let want = crossed::volume(upright(1.0), upright(0.6).under(quarter), Op::Union);
-    union_sound(&a, &unequal, want, "unequal radii");
+    let (big, small) = (upright(1.0), upright(0.6).under(quarter));
+    let want = crossed::volume(big, small, Op::Union);
+    let area = big.area() + small.area();
+    union_sound(&a, &unequal, (want, area, UNEQUAL_GUARDS), "unequal radii");
 
     // Displaced along the common perpendicular `â₁ × â₂ = x̂`: that is
     // the ONE direction that separates the two axes. Sliding the
@@ -319,14 +320,12 @@ fn the_fenced_poses_keep_their_own_outcomes_row() {
         &geom_core::RigidMotion::translation(shift).unwrap(),
     )
     .unwrap();
-    let want = crossed::volume(
-        upright(1.0),
-        upright(1.0)
-            .under(quarter)
-            .under(Affine3::translation(shift)),
-        Op::Union,
-    );
-    union_sound(&a, &skew, want, "skew axes");
+    let partner = upright(1.0)
+        .under(quarter)
+        .under(Affine3::translation(shift));
+    let want = crossed::volume(upright(1.0), partner, Op::Union);
+    let area = upright(1.0).area() + partner.area();
+    union_sound(&a, &skew, (want, area, SKEW_GUARDS), "skew axes");
 
     // Parallel axes, walls definitely crossing: the rim circle row,
     // whose cap discs are coplanar and glue.
@@ -440,26 +439,10 @@ fn same_door_matches_a_rejection_by_its_reading() {
 /// the crossed cylinders' sliced volume (`common::crossed_cylinders`),
 /// and never at the one-site loop's refusal.
 ///
-/// At ε 1e-6 the union's enclosure is wider than the row admits, and the
-/// row is pinned there.
+/// Each run is read at the pinned resolution's ceiling on the operands'
+/// area, guarded at its measured pad ([`ROD_GUARDS`]).
 #[test]
 fn a_rod_through_a_drum_wall_builds_at_its_sliced_volume() {
-    // Pinned red at 1e-6: the union's enclosure holds the closed form and
-    // is wider than the row's ceiling
-    // (`work/spiricarm/main-red-three-cylinder-pair-volume-pads-pass-the-fixed-budget-at-1e-6.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the rod through the drum's wall",
-        &[
-            "drum ∪ rod: OK BAD t2=true t3p=true cert=true operand=true v=1.667873349 pad=3.7e-7 want=1.667873349",
-        ],
-        a_rod_through_a_drum_wall_builds_at_its_sliced_volume_row,
-    );
-}
-
-/// The row [`a_rod_through_a_drum_wall_builds_at_its_sliced_volume`] runs, under its pin.
-fn a_rod_through_a_drum_wall_builds_at_its_sliced_volume_row() {
     let tol = Tol::witness();
     let drum = finished("the drum", cyl(0.5, 1.0), tol);
     let rod = spin(
@@ -474,19 +457,16 @@ fn a_rod_through_a_drum_wall_builds_at_its_sliced_volume_row() {
     )
     .unwrap();
     let rod = finished("the rod", rod, tol);
-    let truth = |op| {
-        crossed::volume(
-            Cylinder::upright(0.0, 0.0, 0.5, (-1.0, 1.0)),
-            Cylinder::upright(0.0, 0.0, 0.1, (-2.0, 2.0))
-                .under(Affine3::rotation_about_axis(
-                    Point3::new(0.0, 0.0, 0.0),
-                    Vec3::new(0.0, 1.0, 0.0),
-                    core::f64::consts::FRAC_PI_2,
-                ))
-                .under(Affine3::translation(shift)),
-            op,
-        )
-    };
+    let drum_form = Cylinder::upright(0.0, 0.0, 0.5, (-1.0, 1.0));
+    let rod_form = Cylinder::upright(0.0, 0.0, 0.1, (-2.0, 2.0))
+        .under(Affine3::rotation_about_axis(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            core::f64::consts::FRAC_PI_2,
+        ))
+        .under(Affine3::translation(shift));
+    let truth = |op| crossed::volume(drum_form, rod_form, op);
+    let area = drum_form.area() + rod_form.area();
     for (label, r, want) in [
         (
             "drum ∪ rod",
@@ -509,22 +489,28 @@ fn a_rod_through_a_drum_wall_builds_at_its_sliced_volume_row() {
             truth(Op::Intersect),
         ),
     ] {
-        let line = outcome(r, want, tol);
-        assert!(line.starts_with("OK SOUND"), "{label}: {line}");
+        let off = off_at_resolution(r, want, tol, area, ROD_GUARDS);
+        assert!(off.is_none(), "{label}: {off:?}");
     }
 }
 
 /// The union of `a` and `b`, direct and re-posed, is SOUND at `want`
-/// (`differential::outcome`).
-fn union_sound(a: &Body<f64>, b: &Body<f64>, want: f64, what: &str) {
+/// on operands of surface area `area`, within `guards`
+/// (`differential::off_at_resolution`).
+fn union_sound(
+    a: &Body<f64>,
+    b: &Body<f64>,
+    (want, area, guards): (f64, f64, &[(f64, f64)]),
+    what: &str,
+) {
     let tol = Tol::witness();
     for (pose, a, b) in [
         ("direct", a.clone(), b.clone()),
         ("re-posed", repose(a), repose(b)),
     ] {
         let (a, b) = (finished("operand A", a, tol), finished("operand B", b, tol));
-        let line = outcome(topo::union(&a, &b, tol), want, tol);
-        assert!(line.starts_with("OK SOUND"), "{what}, {pose}: {line}");
+        let off = off_at_resolution(topo::union(&a, &b, tol), want, tol, area, guards);
+        assert!(off.is_none(), "{what}, {pose}: {off:?}");
     }
 }
 

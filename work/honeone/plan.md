@@ -195,12 +195,10 @@ Nothing dispatched.
 
 ### Review posture
 
-TANG's, inherited: protocol v7 (`docs/MODEL-AB-LOG.md`, Ev 2026-09-19),
-the dual on triaged-in units only, opus/opus outside it. Which units
-are candidates is OPEN for this program's first dispatch. A lane
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. A lane
 measures its row's repro on current main before it builds: the ground
-has moved since most of these rows were filed. Blocks draw from
-13600 on.
+has moved since most of these rows were filed.
 
 ### Exit
 

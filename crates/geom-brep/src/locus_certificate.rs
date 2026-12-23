@@ -111,38 +111,40 @@ impl<T: Real> LocusCertificate<T> {
         }))
     }
 
-    /// **The bound limb 2 decided the carrier's distance within, from each
-    /// surface of the support**: limb 2 passed each operand only where the
-    /// carrier's distance bound from it, over the whole interval, was
-    /// decided coincident with zero at the band it was derived at, so it
-    /// is that band's zero. A fact about this support: the carrier over
-    /// these parameters, and these two surfaces, by their values; a
-    /// reader applies it to a carrier and surface only where they are the
-    /// support's ([`Self::reads`], or the same content). At `f64` the
-    /// distance bound it was decided on is the computation's rounded value,
-    /// as every `f64` decision is.
+    /// **The zero limb 2 decided the carrier within, against each surface
+    /// of the support**: limb 2 passed each operand only where its reading
+    /// over the whole interval was decided coincident with zero at the
+    /// band it was derived at, so it is that band's zero. On a sphere, a
+    /// cylinder or a torus that reading can be of the surface's residual,
+    /// which understates the distance on the inner side: a reader that
+    /// needs metres takes [`crate::distance_within`] of it. A fact about
+    /// this support: the carrier over these parameters, and these two
+    /// surfaces, by their values; a reader applies it only where they are
+    /// the support's ([`Self::reads`]). At `f64` the reading it was decided
+    /// on is the computation's rounded value, as every `f64` decision is.
     #[must_use]
     pub fn decided_miss(&self) -> f64 {
         self.0.band.zero()
     }
 
-    /// **[`Self::decided_miss`] where `surface` is one of the pair by
-    /// content**, `None` where it is neither: the whole of what a reader
-    /// beside one of the two takes of this certificate.
+    /// **The band this was decided at, where `carrier` over `params` and
+    /// `surface` are its support** ([`Self::reads`], the pair's other
+    /// surface its own), `None` where they are not: a moved edge or face,
+    /// a surface that is neither of the pair, a scalar whose values are
+    /// never the same.
     #[must_use]
-    pub fn miss_on(&self, surface: &Surface<T>) -> Option<f64> {
-        // The support by name, so a new part of it is read here or left
-        // out before it compiles.
-        let Support {
-            carrier: _, // the edge's own, which its readers read there
-            params: _,
-            pair,
-            band: _,     // `decided_miss`
-            recorded: _, // replayed by a door that derives, no reading
-        } = &*self.0;
-        pair.iter()
-            .any(|s| s.shares_content_by(surface, T::same_value))
-            .then(|| self.decided_miss())
+    pub fn band_beside(
+        &self,
+        carrier: &Curve3<T>,
+        params: (T, T),
+        surface: &Surface<T>,
+    ) -> Option<Band> {
+        let band = self.0.band;
+        let [s1, s2] = self.pair();
+        [[surface, s2], [s1, surface]]
+            .into_iter()
+            .any(|pair| self.reads(carrier, params, pair, band))
+            .then_some(band)
     }
 
     /// The two surfaces of its support, in its order.

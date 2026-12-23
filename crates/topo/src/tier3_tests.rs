@@ -2800,6 +2800,14 @@ fn wedge_reading_table() {
             MixedStations::End { cusp: 3, slit: 4 },
             Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
         ),
+        (
+            MixedStations::Contrary { crossing: true },
+            Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
+        ),
+        (
+            MixedStations::Contrary { crossing: false },
+            Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
+        ),
     ] {
         let (mark, finding) = read(V::Mixed(stations), true, false);
         assert_eq!(mark, M::Unmarked, "{stations:?}");
@@ -3395,25 +3403,36 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
     // first ray (+x) from it crosses nothing, so the walk reads the
     // selection's side at infinity off a ray aimed at one of its faces
     // from beyond it — its closest crossing exits the cavity wall's
-    // material, hence `In` — and never off its volume. Pinned by the
-    // verdict log, which holds the side read and nothing of the ray, so a
-    // far point that a ray happened to reach through a face could not
-    // pass for it; and by the door watch, which says a ray answered (the
-    // cavity's six faces are the reader's first attempts, its volume the
-    // last).
+    // material, hence `In` — and never off its volume. Pinned by the door
+    // watch: the side reader answered, on one of the cavity's six faces
+    // (its first attempts; its volume is the last), inside the point's
+    // first scheduled ray, so a far point that a ray happened to reach
+    // through a face could not pass for it. The verdict log holds the
+    // point's side and nothing of either reader's rays.
     let watch = geom_core::k_stats::door_watch::watch();
     let bracket = geom_core::scope::Bracket::open();
     assert_eq!(probe(void, far), In);
     let log = bracket.finish();
     let answered = watch.finish();
     let read: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
+    let at = |name| {
+        answered
+            .iter()
+            .filter(|a| a.name == name)
+            .map(|a| a.at)
+            .collect::<Vec<_>>()
+    };
     assert!(
-        read.contains(&crate::side_reader::SIDE)
-            && !read.contains(&"bool_point_in_solid_infinity")
-            && answered
-                .iter()
-                .any(|a| a.name == crate::side_reader::SIDE && a.at < 6),
-        "the far probe must be answered at infinity by an aimed ray, got {read:?}, {answered:?}"
+        matches!(at(crate::side_reader::SIDE)[..], [aim] if aim < 6)
+            && at(crate::solid_contain::POINT_READ) == [0],
+        "the far probe must be answered at infinity by an aimed ray, got {answered:?}"
+    );
+    assert_eq!(
+        read.iter()
+            .filter(|&&p| p != "bool_point_in_solid_plane")
+            .collect::<Vec<_>>(),
+        [&crate::solid_contain::POINT_READ],
+        "the log holds the point's side and nothing of a ray"
     );
     assert_eq!(validate_geometric(&body, tol), Ok(()));
 }

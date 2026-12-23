@@ -1231,7 +1231,7 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
                     },
                     ..
                 }] if *face == cap
-                    && what.starts_with("a General trim image whose carrier interval is not its own knot domain")
+                    && what.starts_with("a net trim image whose carrier interval is not its own knot domain")
             ),
             "eps {eps:e}, d = {d}: expected only the fitted cap's quadrature refusal, got {refusals:?}"
         );

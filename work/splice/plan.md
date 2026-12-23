@@ -81,11 +81,11 @@ the NURBS/spiric operand fork, fork-log row 63).
 
 ## Review posture
 
-Per unit, at dispatch, by the review tiers of
-`memories/orchestration-model.md` and `docs/DUAL-REVIEW-PROTOCOL.md`;
-the gate deletion and the crossing rung are new incidence under every
-boolean, so they draw the heavier tier. A lane measures its row's repro
-on current main before it builds.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. The gate
+deletion and the crossing rung are new incidence under every boolean, so
+they draw the heavier tier. A lane measures its row's repro on current
+main before it builds.
 
 ## Exit
 

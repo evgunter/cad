@@ -621,7 +621,8 @@ pub enum DepartureRefusal {
 ///
 /// The span is read against the surface by the crossing reading
 /// ([`super::cross()`]), end rule included. The end's meeting is its
-/// chord's or its run's ([`super::OnSpan::Joined`]); the stretch read is
+/// chord's or its run's ([`super::OnSpan::Joined`], or the run a ring
+/// composite's end stands for); the stretch read is
 /// the span's from the far end of that run (or the end itself) to the
 /// next meeting along the span (or the other end). No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
@@ -666,8 +667,10 @@ pub fn departure<T: crate::ScalarLanes>(
         .map(|m| {
             let (lo, hi) = match m.on_span {
                 OnSpan::Joined { run, .. } => run,
-                OnSpan::End(SpanEnd::Start) => (t0, t0),
-                OnSpan::End(SpanEnd::Stop) => (t1, t1),
+                OnSpan::End(at) => m.place.end_run().unwrap_or(match at {
+                    SpanEnd::Start => (t0, t0),
+                    SpanEnd::Stop => (t1, t1),
+                }),
                 OnSpan::Inside => (m.place.value(), m.place.value()),
             };
             let own = m.on_span.end() == Some(from);
@@ -690,11 +693,10 @@ pub fn departure<T: crate::ScalarLanes>(
         .last()
         .unwrap_or(end);
     // A touch or tangency window whose near end is within the band of the
-    // end's point is the end's meeting, and the stretch starts past it: a
-    // touch or a pair of roots the method could not tell apart there, or
-    // the ring composite's end run, which lies on the end's monotone piece
-    // and so holds at most one crossing, the end's own, wherever along the
-    // run it stands.
+    // end's point holds the end's meetings, and the stretch starts past
+    // it: a touch or a pair of roots the method could not tell apart
+    // there, or the ring composite's run from an end it could not place.
+    // The side past them is the same whichever the window holds.
     let mut windows = windows;
     let mut start = start;
     if let Some(why) = refused
