@@ -124,7 +124,6 @@
 //! self-loop: its two ends coincide along the ruling, which refuses.
 
 use crate::loop_winding::LoopWindingRead;
-use crate::splitting::join::SplitJoinRead;
 use geom::Conic;
 use geom_brep::{EdgeCurveSpec, Pcurve};
 use geom_core::ladder::{Aborts, Refusal};
@@ -6663,6 +6662,7 @@ mod wall_ring_rows;
 mod tests {
     use super::*;
     use crate::entity::FaceKey;
+    use crate::splitting::join::SplitJoinRead;
     use geom_core::Tol;
 
     use geom_core::{Point3, Vec3};

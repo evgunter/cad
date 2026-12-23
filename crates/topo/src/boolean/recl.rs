@@ -42,9 +42,6 @@
 //! Postcondition (checked loudly): no surviving record carries an On
 //! code.
 
-use crate::boolean::BooleanSiteRead;
-use crate::bound_side::BoundSideRead;
-use crate::link::LinkRead;
 use geom_core::{Band, Decide, Sign, Vec3};
 
 use super::refusal_routes::RAY_COLLINEAR;
@@ -2440,7 +2437,10 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::boolean::BooleanSiteRead;
+    use crate::bound_side::BoundSideRead;
     use crate::contact::GlueClass;
+    use crate::link::LinkRead;
     use SideCode::{In, On, Out};
 
     /// A wedge about the common line +z as two sectors flanking it the

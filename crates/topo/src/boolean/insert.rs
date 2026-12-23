@@ -94,7 +94,6 @@
 //! arcs of its walk ([`run_holders`], [`arc_holders`]), mints after
 //! them, at the copy the innermost fan among them took its germs to.
 
-use crate::boolean::sectors::SectorPairRead;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Margin, Sign, Vec3};
@@ -3070,6 +3069,7 @@ fn mint_run<T: Decide>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::boolean::sectors::SectorPairRead;
 
     /// **A cut the walk places off the run is not held, past a nesting
     /// read in band, never past a fault** ([`unheld_walk`]): either

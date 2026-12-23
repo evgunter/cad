@@ -312,7 +312,6 @@
 //! between them has no transversal corner to solve, and the meter says
 //! so in the geometry's own terms rather than by a special case.
 
-use crate::replace_face::ReplaceFaceRead;
 use geom::SurfaceKind;
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
@@ -5829,6 +5828,7 @@ mod frame_extent_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod latitude_radius_rows {
     use super::*;
+    use crate::replace_face::ReplaceFaceRead;
 
     fn latitude_at<T: Decide>(x: f64) -> Result<Curve3<T>, ReplaceFaceError<T>> {
         let (zero, one) = (T::zero(), T::one());

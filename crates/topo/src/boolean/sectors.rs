@@ -79,10 +79,7 @@
 //! (a spline's) reads none there, and non-plane faces never reach that
 //! reading. The faces' senses play no part.
 
-use crate::boolean::fan::FanRead;
-use crate::bound_side::BoundSideRead;
 use crate::sector_shape::ApexSectorRead;
-use crate::star::GermOrderRead;
 use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
@@ -4220,6 +4217,9 @@ pub(super) fn sector_face(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use crate::boolean::fan::FanRead;
+    use crate::bound_side::BoundSideRead;
+    use crate::star::GermOrderRead;
 
     use super::*;
 

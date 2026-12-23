@@ -247,26 +247,6 @@ pub(crate) mod vtxfac;
 mod working_set_rows;
 pub(crate) mod zip;
 
-use crate::CensusSpeedRead;
-use crate::census::CensusRead;
-use crate::census::point::PointTouchRead;
-use crate::contain::ContainRead;
-use crate::containment::LoopRead;
-use crate::cover::CoverRead;
-use crate::euler::VertexJoinRead;
-use crate::face_normal::FaceNormalRead;
-use crate::query::PoseQueryRead;
-use crate::ruled_region::RuledRegionRead;
-use crate::sector_shape::ApexSectorRead;
-use crate::separating::SeparatingRead;
-use crate::solid_contain::SolidPointRead;
-use crate::sphere_region::SphereRegionRead;
-use crate::spline_region::SplineRegionRead;
-use crate::spline_trim::SplineTrimRead;
-use crate::surface_group::RoundWrapRead;
-use crate::tied_vertex::TiedVertexRead;
-use crate::torus_region::TorusRegionRead;
-use crate::vertex_section::VertexSectionRead;
 use geom_core::decision::Escalation;
 use geom_core::{
     Band, BandError, Bounds, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, MarginDiag,
@@ -11483,6 +11463,7 @@ impl From<crate::lineage::RowRefusal> for BooleanError {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::contain::ContainRead;
     use geom_core::COINCIDENCE_RECOURSE;
 
     /// Two cylinder-wall sheets on two bodies: a unit wall about the

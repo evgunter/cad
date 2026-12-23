@@ -210,7 +210,6 @@
 //!   faces' anchor to `q`, before it is read as one of those directions.
 
 pub(crate) use crate::rows::RayRows;
-use crate::ruled_region::RuledRegionRead;
 use geom_core::UnitVec3;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::period::{Exact, Extent, Period, TurnRows, Within};
@@ -6129,6 +6128,7 @@ mod torn_hop_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod escalated_ending_rows {
+    use crate::ruled_region::RuledRegionRead;
     use geom_core::{MarginDiag, UNREADABLE_MARGIN_NOTE};
 
     use super::*;

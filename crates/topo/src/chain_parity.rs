@@ -6,7 +6,7 @@
 //! ([`ChainPiece`]).
 
 use geom_core::predicate::Band;
-use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Real, Sign};
+use geom_core::{Decide, InfSpeed, Margin, Real, Sign};
 
 use crate::pcurves::{PIECE_DEPTH, Side};
 use crate::validate::decide;

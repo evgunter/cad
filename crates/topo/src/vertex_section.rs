@@ -37,7 +37,6 @@
 //! reading divides the vertex's offset, read with the table's normal, by
 //! the shallowest entered face's sine ([`ApartSine`]).
 
-use crate::boolean::reduce::ReduceRead;
 use geom_brep::ReferenceNormal;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Sign, UnitVec3, Vec3};
 
@@ -536,6 +535,7 @@ fn section_sine<T: geom_brep::ScalarLanes>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::boolean::reduce::ReduceRead;
     use crate::construction::{FaceSurface, MevSite};
     use crate::star::StarFault;
     use geom_core::Tol;

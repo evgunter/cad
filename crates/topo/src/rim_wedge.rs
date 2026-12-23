@@ -47,7 +47,6 @@
 //! rim is found geometrically — a boundary edge of each face riding
 //! the same circle carrier, decided on the carrier's own data.
 
-use crate::contain::ContainRead;
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Vec3};
@@ -2272,6 +2271,7 @@ mod coplanar_circle_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod boundary_midpoint_rows {
     use super::*;
+    use crate::contain::ContainRead;
     use crate::test_support_fixtures::{Prism, arc_cap, prism_z};
     use geom_core::{Tol, Vec3};
 

@@ -3,7 +3,6 @@
 //! which the star's walk, the cut's corners and tier 3's pinch corners
 //! all read.
 
-use crate::sector_shape::ApexSectorRead;
 use geom_brep::{ConicBend, EdgeReach};
 use geom_core::{Decide, Lever, Point3, Real, UnitVec3, Vec3};
 
@@ -152,6 +151,7 @@ impl<T: Real> Departure<T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::sector_shape::ApexSectorRead;
     use geom_brep::sector_shape::CornerArm;
     use geom_core::{Band, Margin, Sign};
 

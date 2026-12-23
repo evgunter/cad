@@ -154,7 +154,6 @@
 //! manifold results; `Below` is kept for both witnesses' agreement and
 //! for rule (a)'s Fig. 14.8 coplanar-edge-goes-below choice.
 
-use crate::splitting::parallel_face::SplitFaceRead;
 use geom_brep::{EntersMaterial, NormalAlignment, WallBend};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
@@ -744,6 +743,7 @@ impl From<UncoveredFace> for SplitReduceError {
 mod tests {
     use super::*;
     use crate::entity::FaceKey;
+    use crate::splitting::parallel_face::SplitFaceRead;
     use geom_core::{Point3, Tol};
 
     use PlaneSide::{Above as A, Below as B, On as O};

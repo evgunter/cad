@@ -393,8 +393,6 @@
 //! entities are surgery transients, banned at rest by name like the
 //! other scaffolding shapes).
 
-use crate::census::CensusRead;
-use crate::contain::ContainRead;
 pub(crate) use crate::rows::WedgeNames;
 use core::fmt;
 use geom_core::UnitVec3;
@@ -14032,6 +14030,8 @@ mod gap_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use crate::census::CensusRead;
+    use crate::contain::ContainRead;
     use geom_core::Point3;
     use geom_core::Tol;
     use proptest::prelude::*;

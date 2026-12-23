@@ -28,8 +28,6 @@
 //! the declared-pairs lookup mints as settling: the refusal offers a
 //! declaration only where one read ahead would settle the question.
 
-use crate::boolean::face_reading::FaceReadingRead;
-use crate::contain::ContainRead;
 use geom_brep::LeverRung;
 use geom_brep::recourse::{
     LeverOnly, Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized,
@@ -1677,7 +1675,9 @@ mod offer_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(in crate::boolean) mod tests {
     use super::*;
+    use crate::boolean::face_reading::FaceReadingRead;
     use crate::boolean::{BooleanError, Operand, PoisonedDatum};
+    use crate::contain::ContainRead;
     use crate::entity::{EdgeKey, VertexKey};
     use crate::euler::EulerOpError;
     use crate::splitting::SplitReduceError;

@@ -91,9 +91,7 @@
 //! while a crossing of a wall mints a strut run against each face's ring.
 
 use crate::boolean::reduce::ReduceRead;
-use crate::bound_side::BoundSideRead;
 use crate::contain::ContainRead;
-use crate::link::LinkRead;
 use geom_brep::{OutwardNormal, SectionPick};
 use geom_core::ladder::{Answering, Differing, Evidence, Rung, climb_differing, climb_evidence};
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
@@ -4480,6 +4478,8 @@ impl crate::star::Member for Entry {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::bound_side::BoundSideRead;
+    use crate::link::LinkRead;
 
     /// [`germ_order`]'s order alone, for one pierce's germs.
     fn germ_order_only(

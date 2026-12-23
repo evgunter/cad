@@ -243,15 +243,16 @@
 //! # run().unwrap();
 //! ```
 
-use crate::attach::AttachRead;
-use crate::pcurves::PcurveJointRead;
-use crate::pcurves::PcurveSiteRead;
 use core::fmt;
 
 use geom::Surface;
 use geom_brep::recourse::ReadAt;
 use geom_brep::{CertifyError, EdgeCurve, EdgeCurveSpec};
 
+#[cfg(test)]
+use crate::attach::AttachRead;
+#[cfg(test)]
+use crate::pcurves::{PcurveJointRead, PcurveSiteRead};
 use crate::policy_lane::{KernelSite, Origin};
 use geom_core::{Band, BandError, Decide, Point3, Real, Tol};
 use slotmap::SecondaryMap;
