@@ -92,7 +92,7 @@ use crate::joint::Deck;
 use crate::joint::Winding;
 use crate::live::proven;
 use crate::pcurves::{
-    Lift, RingMiss, RingPlacementError, RingStop, RingUnread, Shift, Side, SplineTrimGap,
+    ChainSideStop, ChainSideUnread, Lift, RingMiss, RingPlacementError, Shift, Side, SplineTrimGap,
 };
 use crate::validate::decide;
 
@@ -2280,7 +2280,7 @@ impl<S: Decide<Value = S>> Trim<S> {
                 v: (q.v.0 - rv, q.v.1 + rv),
             };
             let Some(window) = window.overlap(self.domain) else {
-                return Side::Near(RingUnread::Stopped(RingStop::NoWindow));
+                return Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoWindow));
             };
             let [ou, ov] = self.origin_value();
             let arms = match window_arms(cells, window.shifted(ou, ov), band) {
@@ -2296,7 +2296,10 @@ impl<S: Decide<Value = S>> Trim<S> {
             // only shortens it, so past here a halving is for an arm
             // alone.
             if let Err(diag) = self.exits_clear(q, window, arms, band) {
-                return Side::Near(RingUnread::of(diag.or(pending), RingStop::NoWindow));
+                return Side::Near(ChainSideUnread::of(
+                    diag.or(pending),
+                    ChainSideStop::NoWindow,
+                ));
             }
             return if copies {
                 self.copies(at, arms, band)
@@ -2304,7 +2307,7 @@ impl<S: Decide<Value = S>> Trim<S> {
                 self.copy(at, arms, band)
             };
         }
-        Side::Near(RingUnread::of(pending, RingStop::NoWindow))
+        Side::Near(ChainSideUnread::of(pending, ChainSideStop::NoWindow))
     }
 
     /// `q`'s copy whose centre lies in the domain, a whole number of
@@ -2374,7 +2377,7 @@ impl<S: Decide<Value = S>> Trim<S> {
         };
         let (us, vs) = (shifts(0, q.u, self.reach.u), shifts(1, q.v, self.reach.v));
         if us.len() * vs.len() > COPIES {
-            return Side::Near(RingUnread::Stopped(RingStop::Work));
+            return Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
         }
         let mut near = None;
         for &du in &us {
@@ -2382,11 +2385,14 @@ impl<S: Decide<Value = S>> Trim<S> {
                 match (self.copy(q.shifted(du, dv), arms, band), near) {
                     (Side::In, _) => return Side::In,
                     // The first in-band decision, ahead of any stop.
-                    (Side::Out, _) | (Side::Near(_), Some(RingUnread::InBand(_))) => {}
-                    (Side::Near(why @ RingUnread::InBand(_)), _) | (Side::Near(why), None) => {
+                    (Side::Out, _) | (Side::Near(_), Some(ChainSideUnread::InBand(_))) => {}
+                    (Side::Near(why @ ChainSideUnread::InBand(_)), _) | (Side::Near(why), None) => {
                         near = Some(why);
                     }
-                    (Side::Near(RingUnread::Stopped(_)), Some(RingUnread::Stopped(_))) => {}
+                    (
+                        Side::Near(ChainSideUnread::Stopped(_)),
+                        Some(ChainSideUnread::Stopped(_)),
+                    ) => {}
                 }
             }
         }

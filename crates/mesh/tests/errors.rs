@@ -340,7 +340,7 @@ fn the_open_loop_refusal_prescribes_no_seam_or_pole() {
 /// `name()` is its own word.
 #[test]
 fn each_domain_unread_cause_has_its_own_sentence_and_word() {
-    use topo::pcurves::{RingPlacementError as R, RingStop, RingUnread, SplineTrimGap};
+    use topo::pcurves::{ChainSideStop, ChainSideUnread, RingPlacementError as R, SplineTrimGap};
     let (face, ring) = (topo::FaceKey::default(), topo::LoopKey::default());
     let cause = geom_core::k_stats::decide_positive(
         "ring_place_clear",
@@ -350,7 +350,7 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
     .unwrap_err();
     let stopped = |stop| R::Undecided {
         ring,
-        cause: RingUnread::Stopped(stop),
+        cause: ChainSideUnread::Stopped(stop),
     };
     let winding = topo::joint::Winding {
         deck: topo::Deck {
@@ -390,24 +390,28 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
         (
             R::Undecided {
                 ring,
-                cause: RingUnread::InBand(cause),
+                cause: ChainSideUnread::InBand(cause),
             },
             "undecided",
             "within the tolerance band",
         ),
         (
-            stopped(RingStop::Within),
+            stopped(ChainSideStop::Within),
             "undecided",
             "or no reading parts them",
         ),
         (
-            stopped(RingStop::Work),
+            stopped(ChainSideStop::Work),
             "undecided",
             "ran past its work bounds",
         ),
-        (stopped(RingStop::NoWindow), "undecided", "has lever arms"),
         (
-            stopped(RingStop::NoBracket),
+            stopped(ChainSideStop::NoWindow),
+            "undecided",
+            "has lever arms",
+        ),
+        (
+            stopped(ChainSideStop::NoBracket),
             "undecided",
             "no finite bracket",
         ),
@@ -434,11 +438,11 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
         R::Copies { .. } => 7,
         R::SplineTrimUnread { .. } => 8,
         R::Undecided { cause, .. } => match cause {
-            RingUnread::InBand(_) => 9,
-            RingUnread::Stopped(RingStop::Within) => 10,
-            RingUnread::Stopped(RingStop::Work) => 11,
-            RingUnread::Stopped(RingStop::NoWindow) => 12,
-            RingUnread::Stopped(RingStop::NoBracket) => 13,
+            ChainSideUnread::InBand(_) => 9,
+            ChainSideUnread::Stopped(ChainSideStop::Within) => 10,
+            ChainSideUnread::Stopped(ChainSideStop::Work) => 11,
+            ChainSideUnread::Stopped(ChainSideStop::NoWindow) => 12,
+            ChainSideUnread::Stopped(ChainSideStop::NoBracket) => 13,
         },
     };
     let mut numbered: Vec<usize> = cases.iter().map(|(c, _, _)| variant(c)).collect();

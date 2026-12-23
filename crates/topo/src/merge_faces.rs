@@ -4155,7 +4155,7 @@ mod tests {
                         .unwrap_err();
                     Err(R::Undecided {
                         ring,
-                        cause: crate::pcurves::RingUnread::InBand(cause),
+                        cause: crate::pcurves::ChainSideUnread::InBand(cause),
                     })
                 }
             });

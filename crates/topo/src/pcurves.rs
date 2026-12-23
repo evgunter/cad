@@ -376,7 +376,9 @@ pub use tier3::*;
 
 #[path = "pcurves_rings.rs"]
 mod rings;
-pub use rings::{FaceLift, PlacedRing, RingPlacementError, RingStop, RingUnread, SplineTrimGap};
+pub use rings::{
+    ChainSideStop, ChainSideUnread, FaceLift, PlacedRing, RingPlacementError, SplineTrimGap,
+};
 pub(crate) use rings::{
     HALVINGS, PIECE_DEPTH, PIECE_VISITS, RingMiss, SHIFTS, Shift, Side, WINDOW_SHARE, face_lift,
     face_lift_as, place_ring, placed, recorded,

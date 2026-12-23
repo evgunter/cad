@@ -14,7 +14,7 @@ use geom_core::k_stats::{
 use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Real, Sign};
 
-use crate::pcurves::{PIECE_DEPTH, RingStop, RingUnread, Side};
+use crate::pcurves::{ChainSideStop, ChainSideUnread, PIECE_DEPTH, Side};
 use crate::validate::decide;
 
 /// The query a closed chain is read against ([`ray_parity_as`]): the
@@ -97,7 +97,7 @@ pub(crate) trait ChainPiece<T: Real>: Clone {
 /// once, inside `Negative` and outside `Positive`, and nothing of how far
 /// `read` halved or which channel cleared a piece. A side no reading
 /// settled leaves one escalation, the question's, where it stopped on a
-/// margin, and nothing where it stopped on none ([`RingUnread::Stopped`]),
+/// margin, and nothing where it stopped on none ([`ChainSideUnread::Stopped`]),
 /// which its caller refuses.
 ///
 /// **Why an answer drops what `read` kept in band.** `read` answers only
@@ -139,7 +139,9 @@ pub(crate) fn read_side(question: &'static str, read: impl FnOnce() -> Side) -> 
         Ok(Sign::Negative) => Side::In,
         Ok(_) => Side::Out,
         // reader_door: door — the question's own escalation, handed on as the side undecided
-        Err(Unanswered::Escalated { escalation, .. }) => Side::Near(RingUnread::InBand(escalation)),
+        Err(Unanswered::Escalated { escalation, .. }) => {
+            Side::Near(ChainSideUnread::InBand(escalation))
+        }
         // reader_door: door — no margin to record: the side undecided, the caller's to refuse
         Err(Unanswered::Unrecorded { attempts }) => match attempts[..] {
             [(_, why)] => Side::Near(why),
@@ -203,10 +205,10 @@ pub(crate) fn ray_parity_as<T: Decide, P: ChainPiece<T>>(
     while let Some((piece, depth)) = stack.pop() {
         visited += 1;
         if visited > visits {
-            return Side::Near(RingUnread::Stopped(RingStop::Work));
+            return Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
         }
         let Some(b) = piece.boxed(q) else {
-            return Side::Near(RingUnread::Stopped(RingStop::NoBracket));
+            return Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoBracket));
         };
         let mut diag = None;
         let mut clear = false;
@@ -225,7 +227,7 @@ pub(crate) fn ray_parity_as<T: Decide, P: ChainPiece<T>>(
         let extent @ [(u0, u1), (v0, v1)] = [held(0), held(1)];
         // An end with no place is no piece to count.
         if s.iter().chain(&e).any(|x| x.is_nan()) {
-            return Side::Near(RingUnread::of(diag, RingStop::NoBracket));
+            return Side::Near(ChainSideUnread::of(diag, ChainSideStop::NoBracket));
         }
         if clear {
             if v0 > rv1 || v1 < rv0 || u1 < ru0 {
@@ -241,11 +243,11 @@ pub(crate) fn ray_parity_as<T: Decide, P: ChainPiece<T>>(
             || (meets && (su > 0.0 || sv > 0.0) && u1 - u0 <= su && v1 - v0 <= sv)
         {
             let stop = if meets {
-                RingStop::Within
+                ChainSideStop::Within
             } else {
-                RingStop::Work
+                ChainSideStop::Work
             };
-            return Side::Near(RingUnread::of(diag, stop));
+            return Side::Near(ChainSideUnread::of(diag, stop));
         }
         let (l, r) = piece.halves();
         stack.push((r, depth + 1));

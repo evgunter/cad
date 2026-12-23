@@ -8,7 +8,7 @@ use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment, curved_face_placement};
 use crate::entity::FaceKey;
 use crate::euler::{FaceSurface, MefSite, MevSite};
-use crate::pcurves::{RingStop, RingUnread};
+use crate::pcurves::{ChainSideStop, ChainSideUnread};
 use geom::{NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
 use geom_core::spline::KnotVector;
@@ -287,7 +287,7 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     for u in [0.75 - step, 0.75 + step] {
         let near = trim.place(&cells, super::Rect::point(u, 0.5), b);
         assert!(
-            matches!(near, Side::Near(RingUnread::InBand(ref d)) if d.predicate == Some(super::SPLINE_TRIM_SIDE)),
+            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(super::SPLINE_TRIM_SIDE)),
             "a chart point within the band of the trim at u = {u}: {near:?}"
         );
     }
@@ -850,7 +850,10 @@ fn a_reading_past_its_work_caps_stands_unsettled() {
     let trim = Trim::of(&body, face, &chart, &cells, one_piece.pieces, b).unwrap();
     let capped = trim.place(&cells, at, b);
     assert!(
-        matches!(capped, Side::Near(RingUnread::Stopped(RingStop::Work))),
+        matches!(
+            capped,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work))
+        ),
         "one piece: {capped:?}"
     );
 }
@@ -886,7 +889,7 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
         Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
     let near = trim.place(&cells, super::Rect::point(0.5, 0.35), b);
     assert!(
-        matches!(near, Side::Near(RingUnread::InBand(ref d)) if d.predicate == Some(super::SPLINE_TRIM_SIDE)),
+        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(super::SPLINE_TRIM_SIDE)),
         "the way out of the window is in the band: {near:?}"
     );
 }
@@ -969,9 +972,10 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
     let (side, held, raised) = read(0.1, 0.37);
     assert!(matches!(side, Side::Out), "{side:?}");
     assert_eq!((held, raised), (vec![(name, Sign::Positive)], vec![]));
-    let (side, held, raised) = read(0.2 + 0.5 * b.escalate(), 0.37);
+    // The chart runs two metres for each unit of `u`: half the band.
+    let (side, held, raised) = read(0.2 + 0.25 * b.escalate(), 0.37);
     assert!(
-        matches!(side, Side::Near(RingUnread::InBand(_))),
+        matches!(side, Side::Near(ChainSideUnread::InBand(_))),
         "{side:?}"
     );
     assert_eq!((held, raised), (vec![], vec![Some(name)]));
@@ -1015,7 +1019,7 @@ fn a_trims_undecided_ring_is_on_the_record() {
     assert_eq!(raised(0.3), (true, 0), "inside");
     assert_eq!(raised(0.2), (false, 1), "on the edge");
     assert_eq!(
-        raised(0.2 + 0.5 * b.escalate()),
+        raised(0.2 + 0.25 * b.escalate()),
         (false, 1),
         "in band of it"
     );
@@ -1100,7 +1104,10 @@ fn a_piece_exactly_the_querys_size_that_meets_it_keeps_it_near() {
     );
     let at = trim.place(&cells, query, b);
     assert!(
-        matches!(at, Side::Near(RingUnread::Stopped(RingStop::Within))),
+        matches!(
+            at,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within))
+        ),
         "a piece of exactly the query's size that meets it stops the reading: {at:?}"
     );
 }
