@@ -289,6 +289,8 @@ jobs:
           python3 scripts/fast-set-drift.py --selftest
       - name: closure red-after-merge reporter self-test
         run: python3 scripts/closure-red.py --selftest
+      - name: busy-mode switch self-test
+        run: python3 scripts/ci-busy.py --selftest
       - name: change filter self-test
         if: needs.filter.outputs.run_filter_selftest == 'true'
         run: |
