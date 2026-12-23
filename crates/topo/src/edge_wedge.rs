@@ -84,6 +84,8 @@ fn walk_of<T: crate::props::AtRestPolicy>(
         // A line of the chart is what the contact reader reads a row along,
         // and it reads one only where a certificate holds it.
         let held = matches!(derived, geom_brep::Pcurve::IsoLine { .. }).then(|| {
+            panic!("ISO ARM REACHED");
+            #[allow(unreachable_code)]
             let (image, carrier) = (derived.clone(), curve.carrier());
             geom_brep::PcurveCache::certify(image, t0, t1, carrier, face.surface, band).ok()
         });
