@@ -666,6 +666,15 @@ fn verdicts_beside_a_trim_are_the_trims_as_read() {
     // How far the sides' ends stand beside their edges, in ε.
     let ends = [0.6, -0.4, 0.1, -0.6, 0.3, 0.5, -0.2, 0.0];
     for (size, at) in [(1.0, 0.0), (900.0, 0.0), (10.0, 980.0)] {
+        // A coordinate this far out rounds by too much of so small an ε for
+        // a row stated beside its edge to certify.
+        if size + at > 1.0 && eps < 1e-10 {
+            test_utils::vacuity::stood_down(
+                "eps is under 1e-10",
+                "the verdicts beside a trim on a large plate",
+            );
+            continue;
+        }
         let mut near = 0;
         for turn in 0..4 {
             let what = format!("{size} m at {at}, turn {turn}");
