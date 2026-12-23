@@ -799,9 +799,7 @@ impl egui::Widget for NumberField<'_> {
             let id = response.id;
             ui.data_mut(|data| {
                 let text = data.get_temp::<String>(id).filter(|text| {
-                    let taken =
-                        live && matches!(props::field_edit(text), props::FieldEdit::Number(_));
-                    !taken && !props::echoed(text, &rendered.borrow())
+                    !(live && matches!(props::field_edit(text), props::FieldEdit::Number(_)))
                 });
                 match text {
                     Some(text) => {
@@ -1653,8 +1651,8 @@ pub(crate) fn value_field_ops<Op>(
     };
     if widget.has_focus() {
         if let Some(open) = open {
-            // The field alone would count a source it does not show, or
-            // a value that moved under an edit nobody typed in.
+            // The field alone counts any text of an edit whose value
+            // does not follow it.
             if own(&open.copy, &open) {
                 ui.data_mut(|data| data.remove::<Untaken>(untaken_slot()));
             }
