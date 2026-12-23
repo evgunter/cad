@@ -6,7 +6,7 @@ use core::f64::consts::PI;
 
 use geom_core::{Band, Point3};
 
-use super::{CONE, FaceKey, Patch, Pose, Side, posed, tol};
+use super::{CONE, FaceKey, Kind, Patch, Pose, Side, posed, tol};
 use crate::Body;
 use crate::contain::FaceContainment;
 
@@ -41,7 +41,13 @@ const TIPPED: Patch = Patch {
     ..CONE
 };
 
-/// A face of the cone: its carrier's patch, and the corner cut out of it
+/// The cone's patch on a cylinder, whose rulings meet nowhere.
+const WALL: Patch = Patch {
+    kind: Kind::Cylinder(0.6),
+    ..CONE
+};
+
+/// A face of the cone or the wall: its carrier's patch, and the corner cut out of it
 /// (`u` past the first, `v` past the second), if any.
 #[derive(Clone, Copy, Debug)]
 struct Face {
@@ -96,8 +102,8 @@ fn reflex() -> Face {
 /// from it, is placed on its own side**, as built and turned: its
 /// parallel runs through the vertex and its ruling a few ε beside the
 /// edge's, so only a path along the ruling and then round names the side.
-/// - outside each corner of a rectangle of a cone's nappe and of one that
-///   runs to the apex, `9.8ε` and `3ε` round from it;
+/// - outside a corner of a rectangle of a cone's nappe, of one that runs
+///   to the apex and of a cylinder, `9.8ε` and `3ε` round from it;
 /// - inside a face whose corner is reflex there;
 /// - and `10ε` to either side of a ruling's middle, whose own parallel
 ///   crosses it.
@@ -115,6 +121,7 @@ fn level_with_a_vertex<
             patch: posed(f.patch, pose),
             ..f
         };
+        let wall = on(Face::whole(WALL));
         let (cone, tipped, l) = (on(Face::whole(CONE)), on(Face::whole(TIPPED)), on(reflex()));
         let rows = [
             (cone, (0.25, 1.5), -1.0),
@@ -123,6 +130,8 @@ fn level_with_a_vertex<
             (cone, (1.25, 0.5), 1.0),
             (tipped, (0.25, 1.5), -1.0),
             (tipped, (1.25, 1.5), 1.0),
+            (wall, (0.25, 1.5), -1.0),
+            (wall, (1.25, 0.5), 1.0),
             (l, (0.75, 1.0), -1.0),
             (l, (0.75, 1.5), 1.0),
             (tipped, (0.25, 0.75), -1.0),
@@ -187,6 +196,7 @@ fn no_station_beside_a_ruling_is_placed_on_the_wrong_side() {
         ("rectangle", Face::whole(CONE)),
         ("to the apex", Face::whole(TIPPED)),
         ("reflex", reflex()),
+        ("wall", Face::whole(WALL)),
     ] {
         let face = Face {
             patch: posed(face.patch, Pose::turned()),
@@ -198,7 +208,7 @@ fn no_station_beside_a_ruling_is_placed_on_the_wrong_side() {
             at.extend([(u0, v0), (u1, v0)]);
         }
         at.push(face.less.unwrap_or((u1, v1)));
-        let bodies: Vec<_> = if what == "rectangle" {
+        let bodies: Vec<_> = if matches!(what, "rectangle" | "wall") {
             [-0.8, 0.0, 0.8].map(|by| skewed(&face, by * e)).into()
         } else {
             let (body, [key, _]) = face.patch.bounded_by::<f64>(&face.sides());

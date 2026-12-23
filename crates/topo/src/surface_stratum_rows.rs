@@ -53,6 +53,8 @@ enum Kind {
     Sphere(f64),
     Torus(f64, f64),
     Cone(f64),
+    /// Read by the door's rows alone ([`door_rows`]).
+    Cylinder(f64),
 }
 
 /// A right-handed frame: where the carrier stands.
@@ -102,7 +104,8 @@ impl Pose {
 }
 
 /// **A chart rectangle of a carrier**: `u` its azimuths, `v` a sphere's
-/// latitudes, a torus's tube angles or a cone's slants. A sphere's `v`
+/// latitudes, a torus's tube angles, a cone's slants or a cylinder's
+/// heights. A sphere's `v`
 /// ending at `π/2`, or a cone's starting at 0, is a triangle with the
 /// pole or the apex its vertex.
 #[derive(Clone, Copy, Debug)]
@@ -124,6 +127,7 @@ impl Patch {
                 let (s, c) = a.sin_cos();
                 (v * s, v * c, (s, c), (c, -s))
             }
+            Kind::Cylinder(r) => (r, v, (0.0, 1.0), (1.0, 0.0)),
         };
         let turn = |(r, h): (f64, f64)| self.pose.along([r * cu, r * su, h]);
         (
@@ -143,6 +147,7 @@ impl Patch {
                 let (s, c) = a.sin_cos();
                 (rho * c - h.abs() * s).abs()
             }
+            Kind::Cylinder(r) => (rho - r).abs(),
         }
     }
 
@@ -159,6 +164,7 @@ impl Patch {
             // The mirror nappe's slants are negative, its azimuth no
             // matter: no rectangle holds one.
             Kind::Cone(_) => (u, rho.hypot(h).copysign(h)),
+            Kind::Cylinder(_) => (u, h),
         }
     }
 
@@ -184,6 +190,10 @@ impl Patch {
                 frame,
                 half_angle: geom::HalfAngle::fixture(f(a)),
             },
+            Kind::Cylinder(r) => Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(f(r), tol()),
+            },
         }
     }
 
@@ -192,7 +202,7 @@ impl Patch {
         let out = self.pose.along([u.cos(), u.sin(), 0.0]);
         let normal = out.cross(self.pose.z);
         let carrier = match self.kind {
-            Kind::Cone(_) => None,
+            Kind::Cone(_) | Kind::Cylinder(_) => None,
             Kind::Sphere(r) => Some((self.pose.o, normal, r, out)),
             Kind::Torus(big, r) => Some((self.pose.o + out * big, normal, r, out)),
         };

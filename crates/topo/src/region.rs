@@ -560,8 +560,15 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
 /// leg are affine. So the edge's stretch beside the leg, from the leg's
 /// start to its end and the band past each, is one piece, and its offset
 /// is least and greatest at that piece's two ends: both past the band on
-/// one side say it of the whole. Where the edge has no stretch beside the
-/// leg, its nearer end is read for it.
+/// one side say it of the whole. An edge square to the leg is its own
+/// stretch whole. An edge that lies off the leg altogether has none, and
+/// its nearer end is read for it: a crossing of such a pair is no crossing
+/// of the leg, so what is asked there can only leave the pair to the
+/// crossing reading. At `Interval` each cut is an enclosure, and the
+/// offset is read over all of it, so the stretch is taken from outside.
+///
+/// What it does not decide leaves its margins in the log, as the door's
+/// other readings of a pair do ([`off_leg`]).
 ///
 /// It is read of the edge as stored, a line within its error of a ruling
 /// and not one. Two rulings of a cone meet at its apex, and an edge stored
@@ -1778,6 +1785,20 @@ mod beside_rows {
                 "nearly square to the leg, beside it",
                 [1.0, 2.0],
                 [0.5, 0.501],
+                None,
+                true,
+            ),
+            (
+                "behind the leg whole, its nearer end on the leg's line",
+                [0.0, 1.0],
+                [-1.0, -2.0],
+                None,
+                false,
+            ),
+            (
+                "behind the leg whole, crossing its line there",
+                [1.0, -1.0],
+                [-1.0, -2.0],
                 None,
                 true,
             ),
