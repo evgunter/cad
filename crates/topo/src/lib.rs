@@ -265,6 +265,7 @@ pub mod offset_together;
 pub(crate) mod one_record;
 pub use one_record::{ClassReading, ClassUnheld, ClassUnread, DihedralAcross, SmoothAcross};
 pub(crate) mod one_region;
+pub(crate) mod outline_apart;
 pub mod pcurves;
 pub(crate) mod pieced_arc;
 pub mod pieces;
