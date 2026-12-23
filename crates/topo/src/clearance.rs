@@ -1954,8 +1954,8 @@ pub enum CertificateArm {
     /// `EdgeClass::End`), and at a vertex two faces share alone with an
     /// edge of each tied there. A pair it does not decide splits, or
     /// refuses naming it where no depth decides it: no analytic carrier,
-    /// no run, a stuck face, or the vertex of a lens its pencil does not
-    /// read.
+    /// no run, a face stuck at the edge, or the vertex of a lens its
+    /// pencil does not read.
     SecondOrder,
     /// Within one spline face, at a side its chart collapses to a
     /// vertex: the blow-up `S − x = t·D`, a plane through the side's point
@@ -10154,12 +10154,28 @@ fn asked_at_stall<
             };
         }
     };
+    swept_at_stall(&windows, band, budgets, at_stall)
+}
+
+/// [`asked_at_stall`] over windows already read: the strict sweep of them
+/// against themselves and its verdict.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the verdict door's walk, asking
+// Sweep::run through ClearanceLane::certified; reads no bracket of T
+fn swept_at_stall<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    windows: &Windows<'_, T>,
+    band: Band,
+    budgets: Budgets,
+    at_stall: AtStall,
+) -> EmbeddingReport {
+    let lane = ClearanceLane::<T>::certified();
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band,
         budgets,
     };
-    let report = lane.sweep_at(&sweep, at_stall, &windows, &windows, true, |candidate| {
+    let report = lane.sweep_at(&sweep, at_stall, windows, windows, true, |candidate| {
         let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());
         let (la, lb) = lane.on_face_stations(candidate);
         let mut pairs: Vec<([(f64, f64); 2], Interval)> = la
@@ -10203,6 +10219,39 @@ fn asked_at_stall<
         verdict,
         receipt: report.receipt,
     }
+}
+
+/// **[`embedded`] of `faces` with `face` read off the body moved by `by`**
+/// ([`crate::transform::transform_rigid`]), so its carrier and its edges
+/// move together, and the other faces read off the body as it is. The
+/// keys are the body's in both, and tier 3's facts are the unmoved
+/// body's, so an edge `face` shares is still shared and keeps its class.
+/// No body holds such a pair; it is a row's way to put a crossing beside
+/// an edge both faces hold and tier 3 read tangent, which no body tier 3
+/// passes can. `None` where the move or the windows refuse, or `faces`
+/// does not hold `face`.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn embedded_with_a_face_moved(
+    of: &crate::Geometric<'_, f64>,
+    faces: Vec<FaceKey>,
+    (face, by): (FaceKey, geom_core::Vec3<f64>),
+    band: Band,
+    budgets: Budgets,
+) -> Option<EmbeddingReport> {
+    let ties = PointTies::of_tied(of.body(), of.facts().record_ties());
+    let motion = RigidMotion::translation(by).ok()?;
+    let moved_body = crate::transform::transform_rigid(of.body(), &motion).ok()?;
+    let read = |body, faces| {
+        Side { body, faces }
+            .windows_tied(Which::First, None, &ties)
+            .ok()
+    };
+    let mut windows = read(of.body(), faces)?;
+    let moved = read(&moved_body, vec![face])?;
+    let at = windows.of.iter().position(|w| w.face == face)?;
+    windows.of[at] = moved.of.into_iter().next()?;
+    let windows = windows.reading(of.facts());
+    Some(swept_at_stall(&windows, band, budgets, AtStall::Refuses))
 }
 /// **Which point set a side of a clearance selects** (ERROR-DESIGN E3):
 /// a body reference its material, a face reference its face alone.
