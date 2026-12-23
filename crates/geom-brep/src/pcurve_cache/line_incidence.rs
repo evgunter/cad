@@ -65,7 +65,7 @@ use crate::implicit::axial_radial;
 
 /// The middle of a value's bracket; NaN for the poison.
 fn middle<T: SpanLocate>(x: T) -> f64 {
-    x.structure_bracket().map_or(f64::NAN, geom::bracket_mid)
+    x.middle().unwrap_or(f64::NAN)
 }
 
 fn mid3<T: SpanLocate>(v: Vec3<T>) -> Vec3<f64> {

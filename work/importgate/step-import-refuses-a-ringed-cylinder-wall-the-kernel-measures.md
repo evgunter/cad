@@ -2,11 +2,12 @@
 id: step-import-refuses-a-ringed-cylinder-wall-the-kernel-measures
 kind: issue
 title: STEP import refuses a ringed cylinder wall that the kernel builds and measures
-status: open
+status: dispatched
 opened: 2026-10-10
 priority: P0
 cost: M
 refs: [step-import-refuses-a-ring-the-kernel-measures]
+branch: importgate/curved-rings
 ---
 
 

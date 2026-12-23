@@ -742,9 +742,7 @@ impl<T: Real> ApexEnds<T> {
 /// A held knot as the point it is: a carrier's knots are points
 /// (`CarrierKnotNotAPoint`), and a knot that reads as none names no break.
 fn held_point<T: SpanLocate>(k: T) -> Option<f64> {
-    k.structure_bracket()
-        .filter(|(lo, hi)| lo == hi)
-        .map(|(lo, _)| lo)
+    k.point_value()
 }
 
 /// A net's knot domain off its held knots ([`held_point`]).
@@ -1301,7 +1299,8 @@ impl<T: SpanLocate> ProjectedImage<T> {
         if !self.has_apex_end() {
             return None;
         }
-        self.apex.holding(t.structure_bracket()?)
+        self.apex
+            .holding(t.structure_ends().map(geom_core::Ends::pair)?)
     }
 
     /// The pieces `[t0, t1]` overlaps, `lo ≤ hi`, or `None` when an
@@ -1648,8 +1647,10 @@ impl<T: SpanLocate> ProjectedImage<T> {
         let last = k_hi >= knots[knots.len() - 1];
         match &self.carrier {
             FramedCarrier::Net(_) => {
-                let (Some((a, _)), Some((_, b))) = (t0.structure_bracket(), t1.structure_bracket())
-                else {
+                let (Some((a, _)), Some((_, b))) = (
+                    t0.structure_ends().map(geom_core::Ends::pair),
+                    t1.structure_ends().map(geom_core::Ends::pair),
+                ) else {
                     return self.frame_box(k, t0, t1);
                 };
                 match ParamRange::new(k_lo.max(a), k_hi.min(b)) {
@@ -1817,8 +1818,10 @@ impl<T: SpanLocate> ProjectedImage<T> {
         // The asked span against the domain, before any piece clips it
         // to its own knots (`frame_rate_clipped`, `frame_box_clipped`).
         if let FramedCarrier::Net(net) = &self.carrier {
-            let (Some((a, _)), Some((_, b))) = (t0.structure_bracket(), t1.structure_bracket())
-            else {
+            let (Some((a, _)), Some((_, b))) = (
+                t0.structure_ends().map(geom_core::Ends::pair),
+                t1.structure_ends().map(geom_core::Ends::pair),
+            ) else {
                 return Err(NoSpeedBound::NotASpan);
             };
             let (d0, d1) = net.domain();
@@ -1896,7 +1899,10 @@ impl<T: SpanLocate> ProjectedImage<T> {
         match &self.carrier {
             FramedCarrier::Net(net) => {
                 let whole = ParamRange::new(k_lo, k_hi).ok_or(NoSpeedBound::NotASpan)?;
-                let part = match (t0.structure_bracket(), t1.structure_bracket()) {
+                let part = match (
+                    t0.structure_ends().map(geom_core::Ends::pair),
+                    t1.structure_ends().map(geom_core::Ends::pair),
+                ) {
                     (Some((a, _)), Some((_, b))) => {
                         ParamRange::new(k_lo.max(a), k_hi.min(b)).unwrap_or(whole)
                     }
@@ -3012,7 +3018,7 @@ impl Meters<geom_core::Interval> {
         };
         let radius = r
             .certified_bracket()
-            .map_or(r, |(lo, _)| Interval::from_bounds(lo, lo));
+            .map_or(r, |r| Interval::from_bounds(r.lo(), r.lo()));
         let none = Interval::from_f64(0.0);
         let Ok(metres) = Self::Cylinder { radius }.over(
             Interval::from_f64(2.0) * radius * m,
@@ -3042,7 +3048,7 @@ impl Meters<geom_core::Interval> {
         z: geom_core::Interval,
     ) -> Option<geom_core::Interval> {
         use geom_core::{Bounds, Interval};
-        let positive = |x: Interval| x.is_certified() && x.lo() > 0.0;
+        let positive = |x: Interval| x.ends().is_some_and(|x| x.lo() > 0.0);
         let d = match self {
             Self::Plane => Interval::from_f64(1.0),
             Self::Cylinder { radius } => rho + radius,
@@ -3484,18 +3490,13 @@ pub(crate) fn distance_floor(
 ) -> f64 {
     use geom_core::{Bounds, Interval};
     let f = crate::ssi::enclose::zero_free_lower_bound(value);
-    let divisor = meters.divisor(at).abs();
-    if !divisor.is_certified() {
+    let Some(divisor) = meters.divisor(at).abs().ends() else {
         return 0.0;
-    }
+    };
     let divisor = divisor.hi();
     if f > 0.0 && divisor.is_finite() && divisor > 0.0 {
         let floor = Interval::from_bounds(f, f) / Interval::from_bounds(divisor, divisor);
-        if floor.is_certified() {
-            floor.lo().max(0.0)
-        } else {
-            0.0
-        }
+        floor.ends().map_or(0.0, |floor| floor.lo().max(0.0))
     } else {
         0.0
     }
@@ -3648,7 +3649,8 @@ fn apex_cuts<T: Decide>(
             q.iter().try_fold(0.0_f64, |far, (c, _)| {
                 (*c - e)
                     .norm()
-                    .structure_bracket()
+                    .structure_ends()
+                    .map(geom_core::Ends::pair)
                     .map(|(_, hi)| far.max(hi.abs()))
             })
         };

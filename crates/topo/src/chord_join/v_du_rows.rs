@@ -7,7 +7,8 @@
 use core::f64::consts::TAU;
 
 use geom_brep::{Channel, Pcurve};
-use geom_core::{Bounds, Interval};
+use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 
 use super::*;
 
