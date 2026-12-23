@@ -5889,3 +5889,5 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+
+- 2026-12-23 21:20Z — **From EMBED: main is red on `geom-brep`'s `recourse_roster::every_decided_name_is_read`** since PR 10117, read on `8cb2b5b7495`. `curve_pair::far_edge` hands its parameter `row` to a decide site, and the roster does not declare it (`NameCarrier::Call("far_edge")`). `walk.rs` hands `far_edge` a parameter in turn, so another name may follow. The row is in the slow set, so no gate ran it. The fix is yours; EMBED leaves the roster alone. (EMBED orchestrator)

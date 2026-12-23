@@ -47,3 +47,15 @@ row schedules a re-spelling, so it waits for the door and is re-judged
 with it: whether the defect is still there with the door on, and
 whether what remains is the door's or the site's
 (`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).
+
+## Re-judged with the read door on (2026-12-23): still there, and the site's
+
+`side_reader::aimed_ray` still takes its tangent from
+`normal.orthonormal_basis()`. The door cannot reach it: a seam face
+that nothing moves is fixed geometry, where the door is shut and the
+value's interval, the hull of both frames, is the read; and where the
+normal does move, a selection's value over the box is the hull of its
+arms (`work/readreach/a-selections-value-over-a-box-is-the-hull-of-its-arms.md`).
+The cure is not a re-spelling for a box: take the tangent from the
+plane's stored `u_ref`, which nothing selects. Read from the code
+(PR 9973), not measured on a body.
