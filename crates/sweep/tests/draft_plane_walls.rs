@@ -9,6 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Angle, Interval, Point2, Point3, Real, Tol, UnitVec3, Vec3};
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{corners, extruded, finished, sketch_at};
@@ -56,8 +57,8 @@ fn slab<T: Lane>(loops: &[&[(f64, f64)]], z: (f64, f64)) -> Body<T> {
 /// `base` less `tool`.
 fn less<T: Lane>(base: Body<T>, tool: Body<T>) -> Body<T> {
     let (base, tool) = (
-        finished::<_>("the cut's base", base, tol()),
-        finished::<_>("the cut's tool", tool, tol()),
+        finished("the cut's base", base, tol()),
+        finished("the cut's tool", tool, tol()),
     );
     let out = topo::subtract(&base, &tool, tol()).expect("the fixture's cut succeeds");
     let cut: &Body<T> = &out.body().expect("the fixture's cut leaves material").body;
@@ -683,9 +684,9 @@ fn a_wall_in_two_faces_turns_as_one() {
     let served = halves
         .iter()
         .filter(
-            |&&half| match draft_faces(&operand, &[half], from_level(0.4, TWO), tol()) {
+            |&&half| match draft_faces(&operand, &[half], from_level(0.2, TWO), tol()) {
                 Ok(out) => {
-                    volume_is::<f64>(&out.body, 24.0 - 1.2 - 1.5 * k * (0.16 - 0.16));
+                    volume_is::<f64>(&out.body, 24.0 - 1.2 - 1.5 * k * (0.36 - 0.04));
                     true
                 }
                 Err(DraftError::PivotMissesWall { wall, .. }) => {
@@ -725,19 +726,11 @@ fn a_vertex_of_four_faces_moves_whole_or_refuses() {
 /// The pyramid over `[-1,1]²` with its apex at `(0,0,1)`: what two roof
 /// prisms have in common.
 fn pyramid() -> Body<f64> {
-    let roof = |x_to_y: bool| {
-        let band = geom_core::Band::linear(tol()).unwrap();
-        let (axis, u) = if x_to_y {
-            (Vec3::unit_y(), Vec3::unit_x())
-        } else {
-            (Vec3::unit_x(), Vec3::unit_y())
-        };
-        let _ = band;
+    let roof = |u: Vec3<f64>| {
         let w = Vec3::unit_z();
         // The sketch's own normal is u × z, so start on the far side.
         let along = u.cross(w);
         let origin = Point3::origin() - along * 2.0;
-        assert!((along.dot(axis).abs() - 1.0).abs() < 1e-15);
         extruded(
             sweep::test_support::sketch_from_axes(origin, u, w, tol()),
             vec![ring(&[(-1.0, 0.0), (1.0, 0.0), (0.0, 1.0)])],
@@ -745,7 +738,7 @@ fn pyramid() -> Body<f64> {
             tol(),
         )
     };
-    let (a, b) = (at_rest(roof(true)), at_rest(roof(false)));
+    let (a, b) = (at_rest(roof(Vec3::unit_x())), at_rest(roof(Vec3::unit_y())));
     let out = topo::intersect(&a, &b, tol()).expect("the roofs meet");
     let body: &Body<f64> = &out.body().expect("in a pyramid").body;
     body.clone()
