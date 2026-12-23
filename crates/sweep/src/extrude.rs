@@ -223,6 +223,8 @@ pub struct Extruded<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Finish
     /// [`Extruded::start_vertex`] and the per-segment views; nothing
     /// outside this type spells it.
     pub reversed: bool,
+    /// The scalar the body is at.
+    pub(crate) scalar: core::marker::PhantomData<fn() -> T>,
 }
 
 /// One side wall of an extrusion: the run of profile segments it
@@ -273,6 +275,7 @@ impl<T: topo::AtRestPolicy> Extruded<T, Body<T>> {
             bottom,
             walls,
             reversed,
+            scalar,
         } = self;
         Ok(Extruded {
             body: T::finish(topo::Built::of(body), tol)?,
@@ -282,6 +285,7 @@ impl<T: topo::AtRestPolicy> Extruded<T, Body<T>> {
             bottom,
             walls,
             reversed,
+            scalar,
         })
     }
 }
@@ -1265,6 +1269,7 @@ pub(crate) fn extrude_construction<T: Decide + topo::AtRestPolicy>(
         bottom: bottom_face,
         walls,
         reversed: reverse,
+        scalar: core::marker::PhantomData,
     })
 }
 
