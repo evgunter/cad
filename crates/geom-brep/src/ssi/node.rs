@@ -484,6 +484,10 @@ const NODE_SIDE_TURN: f64 = 0.5;
 pub(crate) struct NodeEnd {
     /// The end on the wall's chart.
     end: (f64, f64),
+    /// `∇φ` at the end, where the node was read at the end alone
+    /// ([`end_at_side`]) and is still to be placed over its box
+    /// ([`stands_at`]); `None` where a box about the end holds it.
+    unplaced: Option<[Interval; 2]>,
     /// Each axis's chart units per metre.
     unit: (f64, f64),
     /// The most the end span may reach from the end, in metres:
@@ -505,7 +509,7 @@ pub(crate) struct NodeEnd {
 /// - Where it does not, the end is on a side or a corner of the wall, or
 ///   nearer one than the box, and the zero may lie past it, where there
 ///   is no wall: the end is read one order down, at the end itself
-///   ([`end_at_side`]).
+///   ([`end_at_side`]), its Newton step at most ε in space.
 ///
 /// A chain whose end stands farther than that from the node, or at no
 /// node, has no node end.
@@ -517,14 +521,20 @@ pub(crate) fn node_end(
 ) -> Option<NodeEnd> {
     let seed = NODE_END_SEED * band.escalate();
     let seeded = about(end, (seed * unit.0, seed * unit.1));
-    let at = if strictly_inside(seeded, domain) {
-        decide(jets, phi, seeded, band).filter(|d| d.kind == Kind::Node)?
+    let (at, unplaced) = if strictly_inside(seeded, domain) {
+        let at = decide(jets, phi, seeded, band).filter(|d| d.kind == Kind::Node)?;
+        (at, None)
     } else {
-        end_at_side(jets, phi, (end, domain), band)?
+        let read = end_at_side(jets, phi, (end, domain), band)?;
+        if read.step.hi() > band.zero() {
+            return None;
+        }
+        (read.at, Some(read.gradient))
     };
     let reach_cap = super::certify::NODE_BOX_REACH * settle_reach(jets, phi, &at, unit, band)?;
     Some(NodeEnd {
         end,
+        unplaced,
         unit,
         reach_cap,
         hessian: at.hessian.map(|row| row.map(mid)),
@@ -543,23 +553,39 @@ fn strictly_inside(r: UvRect, domain: UvRect) -> bool {
     domain.u.0 < r.u.0 && r.u.1 < domain.u.1 && domain.v.0 < r.v.0 && r.v.1 < domain.v.1
 }
 
+/// What a chain's end on a side of the wall reads of a node
+/// ([`end_at_side`]).
+pub(crate) struct SideEnd {
+    /// `φ` at the end, decided Zero, and its indefinite Hessian there.
+    at: Decided,
+    /// `∇φ` at the end.
+    gradient: [Interval; 2],
+    /// How far in space the Newton step to `∇φ`'s zero moves the wall's
+    /// point, in metres.
+    pub(crate) step: Interval,
+}
+
 /// **A node read at a chain's end alone**, for an end on a side or a
 /// corner of the wall or within a node seed of one: everything is read
 /// at the point `end`, so nothing past the wall is.
 ///
 /// `φ` there is decided Zero and its Hessian `H` indefinite
 /// ([`read_point`]), and `∇φ`, the sine of the surfaces' angle there, is
-/// conceded as a distance: the Newton step `δ = H⁻¹·∇φ`, how far off
-/// `∇φ`'s zero stands to first order, moves the wall's point at most ε,
-/// `‖S_u·δu + S_v·δv‖` in space. No
+/// read as a distance: the Newton step `δ = H⁻¹·∇φ`, how far off
+/// `∇φ`'s zero stands to first order, and how far it moves the wall's
+/// point, `‖S_u·δu + S_v·δv‖` in space. No
 /// reading here is over a box, so a rigid map of the pair moves the
 /// step by its rounding alone.
-fn end_at_side(
+///
+/// This places no node: how far the wall runs to `∇φ`'s zero is not read
+/// at the end, where the wall may be slow and fast beside it. The node's
+/// box places it ([`stands_at`]).
+pub(crate) fn end_at_side(
     jets: &Jets<'_>,
     phi: &ImplicitForm,
     (end, domain): ((f64, f64), UvRect),
     band: Band,
-) -> Option<Decided> {
+) -> Option<SideEnd> {
     let within = |x: f64, (lo, hi): (f64, f64)| lo <= x && x <= hi;
     if !(within(end.0, domain.u) && within(end.1, domain.v)) {
         return None;
@@ -568,26 +594,22 @@ fn end_at_side(
     let at = read_point(jets, phi, b, band)
         .decided()
         .filter(|d| d.kind == Kind::Node)?;
-    let step = newton_step(jets, phi, end, &at)?;
-    (step.hi() <= band.zero()).then_some(at)
+    let gradient = read(jets, phi, (b[0], b[1]), JetOrder::First).gradient;
+    let y = inverse2(at.hessian.map(|row| row.map(mid)))?;
+    let step = moved(jets, b, newton(y, gradient))?;
+    Some(SideEnd { at, gradient, step })
 }
 
-/// How far in space the Newton step from `end` to `∇φ`'s zero moves the
-/// wall's point, in metres, `at` the reading of `φ` at `end`
-/// ([`end_at_side`]). `None` where it does not read.
-fn newton_step(
-    jets: &Jets<'_>,
-    phi: &ImplicitForm,
-    end: (f64, f64),
-    at: &Decided,
-) -> Option<Interval> {
-    use geom_core::interval::certification::Certification;
-    let b = (Interval::point(end.0), Interval::point(end.1));
-    let g = read(jets, phi, b, JetOrder::First).gradient;
-    let y = inverse2(at.hessian.map(|row| row.map(mid)))?;
-    let step = |i: usize| Interval::point(y[i][0]) * g[0] + Interval::point(y[i][1]) * g[1];
-    let (du, dv) = (step(0), step(1));
-    let wall = jet(jets, b.0, b.1, JetOrder::First);
+/// `Y·g`, `y` a point matrix.
+fn newton(y: [[f64; 2]; 2], g: [Interval; 2]) -> [Interval; 2] {
+    y.map(|row| Interval::point(row[0]) * g[0] + Interval::point(row[1]) * g[1])
+}
+
+/// `‖S_u·δu + S_v·δv‖` in metres, `S_u` and `S_v` over the box `x`: where
+/// `x` holds a point and that point moved by `δ`, how far apart in space
+/// the wall holds the two. `None` where it does not read.
+fn moved(jets: &Jets<'_>, x: [Interval; 2], [du, dv]: [Interval; 2]) -> Option<Interval> {
+    let wall = jet(jets, x[0], x[1], JetOrder::First);
     let squares = [
         wall.du.x * du + wall.dv.x * dv,
         wall.du.y * du + wall.dv.y * dv,
@@ -598,6 +620,91 @@ fn newton_step(
     moved.is_certified().then_some(moved)
 }
 
+/// **Whether the critical point the box `x` reads is at the chain's
+/// end**, for an end on a side of the wall: `x` the part of the end's box
+/// on the wall, proved to hold at most one ([`alone_in`]), `y` the
+/// inverse of the end's Hessian and `gradient` `∇φ` at the end.
+///
+/// With `e` the end, every zero of `∇φ` in `x` lies in
+/// `K = e − Y·∇φ(e) + (I − Y·∇²φ(x))·(x − e)`, the Krawczyk operator
+/// about `e`. Two things are asked:
+///
+/// - `K` lies strictly inside every side of `x` that is not a side of the
+///   wall, so the critical point `x` reads is not one farther along the
+///   wall than `x` reaches: it is in `x`, or past the wall's own side,
+///   where the wall has no point.
+/// - Where `K` meets `x`, `x` is cut to `K ∩ x` and read again, at most
+///   [`KRAWCZYK_ROUNDS`] times, and all of what is left stands within ε
+///   of the end in space, the wall's speeds read over the box from the
+///   end to it ([`moved`]).
+///
+/// So a node on the wall in `x` stands within ε of the end, whatever the
+/// wall's speeds do between them.
+fn stands_at(
+    jets: &Jets<'_>,
+    phi: &ImplicitForm,
+    (end, y, gradient): ((f64, f64), [[f64; 2]; 2], [Interval; 2]),
+    (x, domain): ([Interval; 2], UvRect),
+    band: Band,
+) -> bool {
+    let e = [Interval::point(end.0), Interval::point(end.1)];
+    let step = newton(y, gradient);
+    let sides = [domain.u, domain.v];
+    // The box from the end to all that is left of `x`: convex, and it
+    // holds the segment from the end to any zero left.
+    let mut held = x;
+    for round in 0..KRAWCZYK_ROUNDS {
+        let over = hessian_over(
+            jets,
+            phi,
+            held,
+            if round == 0 { NODE_BOX_SPLITS } else { 1 },
+        );
+        let turn = turn(y, over.hessian);
+        let k: [Interval; 2] = core::array::from_fn(|i| {
+            e[i] - step[i] + turn[i][0] * (held[0] - e[0]) + turn[i][1] * (held[1] - e[1])
+        });
+        if !k.iter().all(|k| k.is_certified()) {
+            return false;
+        }
+        if round == 0
+            && !(0..2).all(|i| {
+                (x[i].lo() <= sides[i].0 || x[i].lo() < k[i].lo())
+                    && (x[i].hi() >= sides[i].1 || k[i].hi() < x[i].hi())
+            })
+        {
+            return false;
+        }
+        let mut next = held;
+        for i in 0..2 {
+            let (lo, hi) = (held[i].lo().max(k[i].lo()), held[i].hi().min(k[i].hi()));
+            // No zero on the wall in the box: the critical point is past
+            // the wall's side.
+            if lo > hi {
+                return true;
+            }
+            next[i] = Interval::from_bounds(lo.min(e[i].lo()), hi.max(e[i].hi()));
+        }
+        let narrower = (0..2).any(|i| next[i].hi() - next[i].lo() < held[i].hi() - held[i].lo());
+        held = next;
+        if !narrower {
+            break;
+        }
+    }
+    moved(jets, held, [held[0] - e[0], held[1] - e[1]]).is_some_and(|far| far.hi() <= band.zero())
+}
+
+/// `I − Y·h`: how far the Hessians `h` turn from the one `y` inverts.
+fn turn(y: [[f64; 2]; 2], h: [[Interval; 2]; 2]) -> [[Interval; 2]; 2] {
+    core::array::from_fn(|i| {
+        core::array::from_fn(|j| {
+            Interval::point(if i == j { 1.0 } else { 0.0 })
+                - Interval::point(y[i][0]) * h[0][j]
+                - Interval::point(y[i][1]) * h[1][j]
+        })
+    })
+}
+
 /// **Whether the box `x` of the wall holds no critical point of `φ` but
 /// the node at its end**, for a box a side of the wall cuts: `x` lies in
 /// the knot rectangle, no crease crosses it, and over it `φ`'s Hessian is
@@ -605,10 +712,16 @@ fn newton_step(
 /// with each axis in the chart speeds' metres.
 ///
 /// Every matrix of `∇²φ(x)` is then invertible, so `∇φ` is one-to-one on
-/// `x` and has at most one zero there; none is definite, `H` being
-/// indefinite; and a zero in `x` stands from the end at most twice the
-/// Newton step the end was decided by ([`end_at_side`]).
-fn alone_in(jets: &Jets<'_>, phi: &ImplicitForm, node: &NodeEnd, x: UvRect) -> bool {
+/// `x` and has at most one zero there; and none is definite, `H` being
+/// indefinite. Where no box about the end has placed the node, that zero
+/// is asked to stand at the end ([`stands_at`]).
+fn alone_in(
+    jets: &Jets<'_>,
+    phi: &ImplicitForm,
+    node: &NodeEnd,
+    (x, domain): (UvRect, UvRect),
+    band: Band,
+) -> bool {
     let window = UvWindow::new(x.u.0, x.u.1, x.v.0, x.v.1);
     if !window.is_some_and(|w| jets.smooth_in(w)) {
         return false;
@@ -617,22 +730,22 @@ fn alone_in(jets: &Jets<'_>, phi: &ImplicitForm, node: &NodeEnd, x: UvRect) -> b
         return false;
     };
     let over = hessian_over(jets, phi, [bu, bv], NODE_BOX_SPLITS).hessian;
+    let turned = turn(y, over);
     let unit = [node.unit.0, node.unit.1];
-    (0..2).all(|i| {
+    let near = (0..2).all(|i| {
         let mut row = Interval::point(0.0);
         for j in 0..2 {
-            let mut c = Interval::point(if i == j { 1.0 } else { 0.0 });
-            for (l, h) in over.iter().enumerate() {
-                c = c - Interval::point(y[i][l]) * h[j];
-            }
             // Entry `(i, j)` carries axis `j`'s chart units to axis `i`'s.
-            let c = c * Interval::point(unit[j]) / Interval::point(unit[i]);
+            let c = turned[i][j] * Interval::point(unit[j]) / Interval::point(unit[i]);
             if !c.is_certified() {
                 return false;
             }
             row = row + Interval::from_bounds(0.0, c.lo().abs().max(c.hi().abs()));
         }
         row.is_certified() && row.hi() <= NODE_SIDE_TURN
+    });
+    near && node.unplaced.is_none_or(|gradient| {
+        stands_at(jets, phi, (node.end, y, gradient), ([bu, bv], domain), band)
     })
 }
 
@@ -679,7 +792,8 @@ pub(crate) fn node_box(
             .decided()
             .is_some_and(|d| d.kind == Kind::Node)
     } else {
-        super::one_arc::meet(held, domain).is_some_and(|x| alone_in(jets, phi, node, x))
+        super::one_arc::meet(held, domain)
+            .is_some_and(|x| alone_in(jets, phi, node, (x, domain), band))
     };
     alone.then_some(half)
 }
@@ -717,28 +831,12 @@ fn settle_reach(
     (reach.is_finite() && reach > 0.0).then_some(reach)
 }
 
-/// [`newton_step`] at `end`, read on its own; `None` where `φ` reads no
-/// node there.
-#[cfg(test)]
-pub(crate) fn step_at(
-    jets: &Jets<'_>,
-    phi: &ImplicitForm,
-    end: (f64, f64),
-    band: Band,
-) -> Option<Interval> {
-    let b = [Interval::point(end.0), Interval::point(end.1)];
-    let at = read_point(jets, phi, b, band)
-        .decided()
-        .filter(|d| d.kind == Kind::Node)?;
-    newton_step(jets, phi, end, &at)
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod side_rows {
     use geom::{NurbsSurface, Surface};
     use geom_core::spline::KnotVector;
-    use geom_core::{Band, Point3, Tol, Vec3};
+    use geom_core::{Band, Bounds as _, Point3, Tol, Vec3};
 
     use super::{alone_in, node_end};
     use crate::ssi::enclose::NurbsBoxes;
@@ -764,10 +862,14 @@ mod side_rows {
             &jets,
             &form,
             &node,
-            UvRect {
-                u: (0.0, u),
-                v: (0.0, v),
-            },
+            (
+                UvRect {
+                    u: (0.0, u),
+                    v: (0.0, v),
+                },
+                unit,
+            ),
+            band,
         )
     }
 
@@ -821,6 +923,151 @@ mod side_rows {
         );
         assert!(alone(&wall, 0.01, 0.05));
         assert!(!alone(&wall, 0.05, 0.05));
+    }
+
+    /// The wall `(p·u + u², W·v, W·v·m·(u − node))` over the unit square,
+    /// `W = 0.3` and `m = 0.2`: its row `v = 0` lies on `z = 0`, and is
+    /// tangent to it at `u = node`, `p·node + node²` metres from the
+    /// corner `(0, 0)`. It runs `p` metres a unit of `u` at the corner and
+    /// `p + 2·node` at the node.
+    fn speeding_up(p: f64, node: f64) -> NurbsSurface<f64> {
+        let (w, m) = (0.3, 0.2);
+        let control = [(0.0, 0.0), (0.5 * p, 0.5), (p + 1.0, 1.0)]
+            .into_iter()
+            .flat_map(|(x, u)| {
+                [
+                    Point3::new(x, 0.0, 0.0),
+                    Point3::new(x, w, w * m * (u - node)),
+                ]
+            })
+            .collect();
+        NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            control,
+            vec![1.0; 6],
+        )
+        .unwrap()
+    }
+
+    /// `(p, node)` of the walls ([`speeding_up`]) whose Newton step at the
+    /// corner moves the wall's point half of `eps` or, on the wall at rest
+    /// there, not at all, and whose node stands `far` times `eps` along
+    /// the row, for each `far`.
+    fn past(eps: f64) -> Vec<(f64, (f64, f64))> {
+        let slow = [2500.0, 25.5, 3.28].map(|far: f64| {
+            let node = ((far - 0.5) * eps).sqrt();
+            (far, (0.5 * eps / node, node))
+        });
+        let rest = (400.0, (0.0, (400.0 * eps).sqrt()));
+        slow.into_iter().chain([rest]).collect()
+    }
+
+    /// `z = 0`, and the unit cylinder about a parallel to `x` it is
+    /// tangent to along the wall's row.
+    fn partners() -> [Surface<f64>; 2] {
+        [
+            Surface::Plane {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            },
+            Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, -1.0),
+                    Vec3::unit_x(),
+                    Vec3::unit_z(),
+                ),
+                radius: geom::Radius::fixture(1.0, Tol::witness()),
+            },
+        ]
+    }
+
+    /// **An end's distance from its node is read over the wall between
+    /// them.** Each corner of [`past`] reads a node, the Newton step there
+    /// within ε, and the node stands farther than ε along the row, the
+    /// wall having sped up on the way: no box about the corner is the
+    /// node's, whether it reaches the node or stops short of it.
+    #[test]
+    fn a_node_past_where_the_wall_speeds_up_is_not_its_ends() {
+        let band = Band::linear(Tol::witness()).expect("a band");
+        for partner in partners() {
+            let form = ImplicitForm::of(&partner).expect("the partner's form");
+            for (far, (p, node)) in past(band.zero()) {
+                let wall = speeding_up(p, node);
+                let charted = crate::ssi::ChartedNurbs::mint(&wall).expect("the wall mints");
+                let (jets, at) = (charted.boxes(), (0.0, 0.0));
+                let domain = jets.domain();
+                let step = super::end_at_side(jets, &form, (at, domain), band)
+                    .expect("the corner reads a node")
+                    .step;
+                assert!(step.hi() <= band.zero(), "{far} ε off: the step {step:?}");
+                let node = node_end(jets, &form, (at, charted.speeds().pad(1.0), domain), band)
+                    .expect("the corner reads a node");
+                let mut reach = node.reach_cap;
+                for _ in 0..40 {
+                    let half = super::node_box(jets, &form, (&node, domain, reach), band);
+                    assert!(half.is_none(), "{far} ε off, reach {reach}: {half:?}");
+                    reach *= 0.5;
+                }
+            }
+        }
+    }
+
+    /// The certificate a trace mints ([`crate::ssi::certify::certify_located`])
+    /// of the whole row `v = 0` of [`speeding_up`]'s wall against
+    /// `partner`, a chain of one span.
+    fn traced(
+        partner: &Surface<f64>,
+        (p, node): (f64, f64),
+    ) -> Result<crate::ssi::certify::SsiCertificate<f64>, crate::ssi::certify::Located> {
+        use crate::ssi::certify::{Lane, Limbs, certify_located};
+        use geom_core::Point2;
+        let wall = speeding_up(p, node);
+        let charted = crate::ssi::ChartedNurbs::mint(&wall).expect("the wall mints");
+        let carrier = geom::NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            [0.0, 0.5 * p, p + 1.0]
+                .map(|x| Point3::new(x, 0.0, 0.0))
+                .to_vec(),
+            vec![1.0; 3],
+        )
+        .unwrap();
+        let pcurve = geom::NurbsCurve2::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![Point2::new(0.0, 0.0), Point2::new(1.0, 0.0)],
+            vec![1.0; 2],
+        )
+        .unwrap();
+        certify_located(
+            &carrier,
+            Lane::Chart {
+                partner,
+                wall: charted,
+                pcurve: &pcurve,
+            },
+            1.0,
+            Band::linear(Tol::witness()).expect("a band"),
+            Limbs::All,
+        )
+    }
+
+    /// **A trace refuses an edge tangent to its partner past its end**,
+    /// however little the Newton step at the end reads ([`past`]): the
+    /// angle falls to zero inside the edge. On a wall as fast at its
+    /// corner as past it, the node ε/2 off certifies and 30 ε off
+    /// refuses.
+    #[test]
+    fn a_trace_refuses_a_node_past_where_the_wall_speeds_up() {
+        let eps = Band::linear(Tol::witness()).expect("a band").zero();
+        for partner in partners() {
+            for (far, at) in past(eps) {
+                let got = traced(&partner, at);
+                assert!(got.is_err(), "the node {far} ε along the edge: {got:?}");
+            }
+            let near = traced(&partner, (1.0, 0.5 * eps));
+            assert!(near.is_ok(), "the node ε/2 along the edge: {near:?}");
+            let off = traced(&partner, (1.0, 30.0 * eps));
+            assert!(off.is_err(), "the node 30 ε along the edge: {off:?}");
+        }
     }
 }
 

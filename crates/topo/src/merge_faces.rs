@@ -46,7 +46,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom::Surface;
 use geom::SurfaceKind;
-use geom_brep::recourse::{Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
+use geom_brep::recourse::{RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
 use geom_core::{Band, BandError, Decided, Indeterminate, Tol};
 use slotmap::SecondaryMap;
 
@@ -616,10 +616,9 @@ pub enum MergeCoplanarError {
 /// [`crate::BooleanError::EdgeUndescribed`]).
 ///
 /// **Not carried by the façade.** Every refusal it rides ends in the
-/// kernel's own ending ([`undescribed_ending`]): the defect ending, or a
-/// fitted carrier's last resort; or, where the gate's refusal read the
-/// two faces, in the certification's decision and lever, which ride
-/// `cause` and not this arm. So nothing branches on the arm. Falsifier:
+/// kernel's own ending ([`undescribed_ending`]): the defect ending or the
+/// last resort; or, where the gate measured a size of the two faces in
+/// band, in that decision's lever, which rides `cause` and not this arm. So nothing branches on the arm. Falsifier:
 /// an arm a move of the geometry reaches with no `cause`, which would owe
 /// its own decision and lever rather than a carry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -825,37 +824,36 @@ pub(crate) fn refusal_payload(cause: &EulerOpError) -> String {
     }
 }
 
-/// The certification refusal an undescribed edge ends by, where it is
-/// not the kernel's defect: one read off the edge's two surfaces
-/// ([`geom_brep::CertifyError::reads_the_surfaces`]), on any carrier.
-pub(crate) fn surfaces_refusal(cause: Option<&EulerOpError>) -> Option<&geom_brep::CertifyError> {
+/// The certification refusal of an undescribed edge, where the gate gave
+/// one.
+fn uncertified(cause: Option<&EulerOpError>) -> Option<&geom_brep::CertifyError> {
     match cause {
-        Some(EulerOpError::DescriptionUncertified { error, .. }) if error.reads_the_surfaces() => {
-            Some(error)
-        }
+        Some(EulerOpError::DescriptionUncertified { error, .. }) => Some(error),
         _ => None,
     }
 }
 
 /// The ending of an edge the describer could not describe, at both
-/// doors: the certification table's own, read at a build, where the
-/// refusal is the two surfaces' ([`surfaces_refusal`]) or the
-/// description was offered on a fitted carrier, whose miss may be the
-/// fit's limit (`geom_brep::recourse::Unsized::Fit`); otherwise the
-/// defect ending, since the kernel constructed an exact carrier, or its
-/// walk broke.
+/// doors: the certification's own of a description the kernel built, on a
+/// `fitted` carrier or an exact one
+/// ([`geom_brep::CertifyError::built_ending`]); with no certification
+/// refusal, the defect ending, since the describer's walk broke.
 pub(crate) fn undescribed_ending(cause: Option<&EulerOpError>, fitted: bool) -> String {
-    match cause {
-        Some(EulerOpError::DescriptionUncertified { error, .. })
-            if fitted || surfaces_refusal(cause).is_some() =>
-        {
-            error
-                // reads-at: build — the merge built the description, so its ending is a build's
-                .ending(Reading::Build)
-                .unwrap_or_else(|| geom_core::KERNEL_DEFECT_ENDING.to_owned())
-        }
-        _ => geom_core::KERNEL_DEFECT_ENDING.to_owned(),
-    }
+    uncertified(cause).map_or_else(
+        || geom_core::KERNEL_DEFECT_ENDING.to_owned(),
+        |error| error.built_ending(fitted),
+    )
+}
+
+/// The class of [`undescribed_ending`] on an exact carrier.
+///
+/// # Errors
+///
+/// [`geom_core::ladder::Aborts`] where it is the defect ending.
+pub(crate) fn undescribed_standing(cause: Option<&EulerOpError>) -> geom_brep::recourse::Standing {
+    uncertified(cause).map_or(Err(geom_core::ladder::Aborts), |error| {
+        error.built_standing(false)
+    })
 }
 
 impl DescribeRefusal {

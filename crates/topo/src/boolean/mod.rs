@@ -5026,17 +5026,18 @@ pub enum BooleanError {
     /// faces it lies between: its halves did not walk, or the
     /// attachment gate refused its description on a reading no move of
     /// the parts reaches. It ends in the defect ending (a kernel bug,
-    /// loudly), or, on a fitted carrier, in the certification's own
-    /// last resort, or, where the refusal is the two faces' own (their
-    /// angle, or the section along the edge not proved one arc,
-    /// [`geom_brep::CertifyError::reads_the_surfaces`]), in the
-    /// certification's ending for that. A line chord read in band of one of its faces is an
+    /// loudly), or in the certification's own of a description the kernel
+    /// built ([`geom_brep::CertifyError::built_ending`]): the last resort
+    /// on a fitted carrier and where a bound would not clear, and the
+    /// lever where a size of the two faces, their angle among them, was
+    /// measured in band. A line chord read in band of one of its faces is an
     /// [`BooleanError::Escalated`] of
     /// [`BooleanDecision::EdgeOnFaces`].
     ///
-    /// A limit on a fitted carrier, the certification's own last resort (row 1(b)); the
-    /// certification's standing where the refusal is the two faces' own; an abort otherwise,
-    /// a kernel fault (row 4).
+    /// A limit on a fitted carrier, the certification's own last resort (row 1(b)); on an
+    /// exact one, the certification's standing: a limit where a bound would not clear, the
+    /// margin where a size was measured in band, and an abort otherwise, a kernel fault
+    /// (row 4).
     EdgeUndescribed {
         /// The edge, diagnostic only: the result is never returned.
         edge: EdgeKey,
@@ -5939,10 +5940,7 @@ impl BooleanError {
                 fitted: false,
                 cause,
                 ..
-            } => crate::merge_faces::surfaces_refusal(cause.as_deref())
-                // reads-at: build — the join described the edge it built
-                .and_then(|error| error.standing(geom_brep::recourse::Reading::Build))
-                .unwrap_or(Err(Aborts)),
+            } => crate::merge_faces::undescribed_standing(cause.as_deref()),
             Self::EdgeInFace { gap, .. } if gap.is_defect() => Err(Aborts),
             Self::EdgeInFace { .. } => Ok(Refusal::Limit),
             Self::CrossingAtConeApex { .. }
