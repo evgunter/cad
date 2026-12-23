@@ -1,0 +1,56 @@
+== 1e-12-editor-core.tsv: 4460 readings, 0 moved
+  tangent       Dual<f64> Positive  -> Positive      24
+  tangent       Interval  Positive  -> Positive      32
+  tangent       Sym<f64>  Positive  -> Positive      16
+  tangent       f64       Positive  -> Positive    4152
+  tangent       f64       Zero      -> Zero         236
+== 1e-12-step-import.tsv: 40 readings, 0 moved
+  tangent       f64       Positive  -> Positive      36
+  tangent       f64       Zero      -> Zero           4
+== 1e-12-sweep.tsv: 12727 readings, 0 moved
+  apex-divider  f64       Positive  -> Positive     176
+  apex-divider  f64       Zero      -> Zero          38
+  apex-edge     f64       Positive  -> Positive      52
+  apex-edge     f64       Zero      -> Zero           2
+  tangent       Dual<f64> Positive  -> Positive      40
+  tangent       Interval  Positive  -> Positive     132
+  tangent       Interval  Zero      -> Zero          12
+  tangent       f64       Positive  -> Positive   11297
+  tangent       f64       Zero      -> Zero         978
+== 1e-12-topo.tsv: 6763 readings, 2 moved
+  apex-divider  f64       Positive  -> Positive      94
+  apex-edge     f64       Positive  -> Positive      22
+  apex-edge     f64       Zero      -> Positive       2   <-- moved
+  tangent       Dual<f64> Positive  -> Positive      36
+  tangent       Interval  Positive  -> Positive     262
+  tangent       Interval  Zero      -> Zero          16
+  tangent       f64       Positive  -> Positive    6083
+  tangent       f64       Zero      -> Zero         248
+== 1e-9-editor-core.tsv: 4460 readings, 0 moved
+  tangent       Dual<f64> Positive  -> Positive      24
+  tangent       Interval  Positive  -> Positive      32
+  tangent       Sym<f64>  Positive  -> Positive      16
+  tangent       f64       Positive  -> Positive    4152
+  tangent       f64       Zero      -> Zero         236
+== 1e-9-step-import.tsv: 40 readings, 0 moved
+  tangent       f64       Positive  -> Positive      36
+  tangent       f64       Zero      -> Zero           4
+== 1e-9-sweep.tsv: 12441 readings, 0 moved
+  apex-divider  f64       Positive  -> Positive     176
+  apex-divider  f64       Zero      -> Zero          38
+  apex-edge     f64       Positive  -> Positive      52
+  apex-edge     f64       Zero      -> Zero           2
+  tangent       Dual<f64> Positive  -> Positive      40
+  tangent       Interval  Positive  -> Positive     132
+  tangent       Interval  Zero      -> Zero          12
+  tangent       f64       Positive  -> Positive   10967
+  tangent       f64       Zero      -> Zero        1022
+== 1e-9-topo.tsv: 6763 readings, 2 moved
+  apex-divider  f64       Positive  -> Positive      94
+  apex-edge     f64       Positive  -> Positive      22
+  apex-edge     f64       Zero      -> Positive       2   <-- moved
+  tangent       Dual<f64> Positive  -> Positive      36
+  tangent       Interval  Positive  -> Positive     262
+  tangent       Interval  Zero      -> Zero          16
+  tangent       f64       Positive  -> Positive    6083
+  tangent       f64       Zero      -> Zero         248
