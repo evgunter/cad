@@ -483,6 +483,9 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
     for (pose, body) in poses(w.body.clone()) {
         let what = format!("{scalar}: {} {verb:?}ed at {r}, {pose}", w.what);
         let run = verb.run(&body, &w.edges, T::from_f64(r));
+        let touch = TOUCH_UNREAD
+            .iter()
+            .find(|(listed, _)| tightest_interval::<T>() && *listed == what);
         if tightest_interval::<T>() && SEAM_UNREAD.contains(&what.as_str()) {
             let got = format!("{:?}", run.map(|_| "built"));
             assert!(
@@ -492,9 +495,15 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
             continue;
         }
         let out = match run {
-            Ok(out) => out,
+            Ok(out) => {
+                assert!(
+                    touch.is_none(),
+                    "{what}: built where it is pinned to refuse"
+                );
+                out
+            }
             Err(e) if tightest_interval::<T>() => {
-                match TOUCH_UNREAD.iter().find(|(w, _)| *w == what) {
+                match touch {
                     Some((_, hi)) => assert_contact_touch_escalates(&what, &e, *hi),
                     None => verb.tightest(&what, &e),
                 }
