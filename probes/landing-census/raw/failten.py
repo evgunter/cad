@@ -1,6 +1,6 @@
 import sys,resource,subprocess,os,json,re
 S='/tmp/claude-0/s/804891962778/scratchpad/'; tag=sys.argv[1]
-src=open(S+'count.py').read(); sys.argv=['x',f'/home/user/census-target-{tag}/debug/deps',f'/home/user/census-{tag}',tag]
+src=open(S+'count.py').read(); sys.argv=['x',f'/home/user/census-target-{dict(m2="pr").get(tag,tag)}/debug/deps',f'/home/user/census-{dict(m2="pr").get(tag,tag)}',tag]
 exec(src.split("T=[r['test']")[0])
 out=open(S+f'failten-{tag}.jsonl','a'); cpu=lambda:sum(resource.getrusage(resource.RUSAGE_CHILDREN)[:2])
 for t in open(S+'failten.txt').read().split('\n'):
