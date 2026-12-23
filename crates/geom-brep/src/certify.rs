@@ -4992,6 +4992,11 @@ pub fn planes_segment<T: Decide>(
 /// tangent the plane stands, and only the ruling's place is not, which the
 /// start vertex gives. As [`planes_segment`]'s otherwise.
 ///
+/// Its two ends settle it on this wall as they do on a plane: along the
+/// axis a line keeps one distance from the cylinder, so nothing between the
+/// ends stands further off. A line askew to the axis bends off the wall
+/// between them, and is not this one's to answer for.
+///
 /// # Errors
 ///
 /// A box that leaves undecided whether the line holds the edge.
@@ -5014,7 +5019,9 @@ pub fn ruling_segment<T: Decide>(
 }
 
 /// The scaffold between `ends` on the line through the first along `dir`,
-/// turned toward the second, where that line holds the edge.
+/// turned toward the second, where that line holds the edge: asked of the
+/// line as it is stored, which carries the first vertex's own stand-off to
+/// the second.
 fn segment_along<T: Decide>(
     dir: geom_core::UnitVec3<T>,
     ends: (Point3<T>, Point3<T>),
