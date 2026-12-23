@@ -1467,6 +1467,38 @@ impl Refusal {
         out
     }
 
+    /// **Its sentence without its advice**: what is wrong, and not what
+    /// to do about it, for a surface that has just tried that. An edit's
+    /// advice is a part of it ([`EditError::problem`]); any other refusal
+    /// is said whole.
+    #[must_use]
+    pub fn problem(&self, by: Speaker<'_>) -> Sentence {
+        match self {
+            Self::Edit(error) => Self::edit_said(&error.problem(), by),
+            _ => self.said(by, None),
+        }
+    }
+
+    /// `edit`'s own words, in this layer's frame.
+    fn edit_said(edit: &impl pncad::document::Say, by: Speaker<'_>) -> Sentence {
+        pncad::document::sentence!("the edit was refused: ", Said(edit, by))
+    }
+
+    /// **The node an edit was refused for reading two spaces**, if that
+    /// is why: what a surface that says the two spaces itself does not
+    /// say again, and whose advice, to relate them, one that has tried to
+    /// leaves out.
+    #[must_use]
+    pub fn across_spaces(&self) -> Option<RecipeNodeId> {
+        match self {
+            Self::Edit(error) => match &**error {
+                EditError::SpaceMismatch { node, .. } => Some(node.id()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     /// This refusal's text ended at the door `at` reads it
     /// (`recourse::Ended`); its `Display` is the payload alone.
     #[must_use]
@@ -1605,7 +1637,7 @@ impl Refusal {
                 let text = fault.to_string();
                 say!(out, text)
             }
-            Self::Edit(error) => say!(out, "the edit was refused: ", Said(&**error, by)),
+            Self::Edit(error) => say!(out, Self::edit_said(&**error, by)),
             Self::Dimension(error) => {
                 let text = error.to_string();
                 say!(out, text)

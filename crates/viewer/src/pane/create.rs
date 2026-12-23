@@ -1739,7 +1739,7 @@ impl ViewerBehavior<'_> {
     /// waits for, the placement it edits, one line per mate row (its
     /// kind, its sense, its seats, whether it is removed, and whether it is
     /// incomplete), the value rows the live mates leave, why a held draft
-    /// is pending, and the control that discards it. Each change is offered to the
+    /// is pending where no row says it, and the control that discards it. Each change is offered to the
     /// document's door as it is made ([`PlacementEditor::offer`]) and, taken,
     /// queued as one `SetBundle`; nothing waits on an Apply. Close closes
     /// the editor: its landed changes stay, and a held draft goes with it,
@@ -2046,6 +2046,14 @@ impl ViewerBehavior<'_> {
         };
         let said = match &held {
             crate::placement::HeldDraft::Quiet => None,
+            // Each reading of another space has said which two on its row.
+            crate::placement::HeldDraft::Refused(refusal)
+                if !off_target.is_empty()
+                    && refusal.across_spaces().is_some()
+                    && refusal.across_spaces() == edited.door().map(|door| door.placement) =>
+            {
+                None
+            }
             crate::placement::HeldDraft::Refused(refusal) => Some((
                 pending(refusal.said(Speaker::of(self.session.doc()), None)),
                 Tone::Actionable,
@@ -2521,7 +2529,14 @@ impl ViewerBehavior<'_> {
                 ),
             };
             let mut line = Sentence::from(road);
-            line.append(held.refusal().said(Speaker::of(doc), None));
+            // The advice of a refusal for two spaces is to relate them,
+            // which is what was tried.
+            let refusal = held.refusal();
+            line.append(if refusal.across_spaces().is_some() {
+                refusal.problem(Speaker::of(doc))
+            } else {
+                refusal.said(Speaker::of(doc), None)
+            });
             let followed = super::hold::block(ui, (key("stopped"), i), |ui| {
                 crate::widgets::sentence(ui, &line, doc, None)
             });

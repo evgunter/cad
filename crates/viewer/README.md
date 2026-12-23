@@ -1087,10 +1087,12 @@ decisions are:
 **A placement's target is its own property, and no mate changes it**
 (Ev, 2026-11-01). It is the editor's first row. A mate whose `to` is in
 another space holds the draft, and the ways to bring the two together
-are offered beside it, each saying what it would strand. Changing the
-target keeps every number and every mate as written, so changing it back
-restores the document. A mate that reads the old space has to be picked
-again or removed first.
+are offered beside it, each saying what it would strand. Its row says
+why the draft is held, and no line under the rows says it again. A way
+that was tried and refused is said with what refused it, and is advised
+nowhere. Changing the target keeps every number and every mate as
+written, so changing it back restores the document. A mate that reads
+the old space has to be picked again or removed first.
 
 **A constraint is no node.** So the graph has no box for it, the
 placement's row only counts them, and the Properties pane lists them.

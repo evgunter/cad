@@ -14414,6 +14414,26 @@ mod properties_pane_tests {
             }),
             "a press that would not land is not drawn: {painted:?}"
         );
+        // Each thing once: the row says which spaces, so no pending line
+        // says it again, and neither way tried and refused is advised.
+        let runs: Vec<&str> = painted.iter().map(|(run, _)| run.as_str()).collect();
+        let saying = |what: &str| runs.iter().filter(|run| run.contains(what)).count();
+        assert_eq!(saying("; this placement is into "), 1, "{runs:?}");
+        assert_eq!(
+            saying(crate::pane::profile::PENDING),
+            0,
+            "the row says why the draft is held: {runs:?}"
+        );
+        assert_eq!(
+            saying("place one body into the other's space"),
+            0,
+            "neither way is advised once refused: {runs:?}"
+        );
+        assert_eq!(
+            saying("only a placement relates two spaces"),
+            1,
+            "what refused moving the placement is still said: {runs:?}"
+        );
     }
 
     /// **"Add to the product" says the placement it writes**: a body in no
