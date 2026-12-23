@@ -29,11 +29,8 @@ take turns. The division is in `keep_out` and in `work/chrome/plan.md`.
 Review posture is unchanged and reaffirmed by Ev in-chat on 2026-09-15:
 **style reviews, no A/B row, no protocol run**, with a correctness arm
 added only where a unit's failure mode is a confident wrong answer
-rather than a refusal. `docs/MODEL-AB-LOG.md`'s roster line states this
-narrowly — *"infra-only and test-only units in CIW and CHROME record no
-row"* — which understates it; the program-level posture has been no
-duals since its opening plan, and the band 1600-1699 stays claimed and
-empty.
+rather than a refusal. The posture has been no duals since the program's
+opening plan, and the band 1600-1699 stays claimed and empty.
 
 **Cut on 2026-09-20** (Ev, in chat), when this slate measured 65
 budget points against a 30-point ceiling: the ten rows naming a door
