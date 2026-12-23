@@ -26,7 +26,7 @@ use geom::Curve3;
 use geom_brep::EdgeDescription;
 use geom_core::k_stats::Bracket;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Bounds, Interval, Sign, Tol};
+use geom_core::{Band, Interval, Sign, Tol};
 use sweep::blend::BlendError;
 use sweep::blend::EndSection;
 use sweep::blend::battery::cap_transverse;

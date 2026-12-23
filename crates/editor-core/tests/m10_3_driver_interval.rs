@@ -68,7 +68,7 @@ use editor_core::{
     RunStatus, VarName, evaluate,
 };
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, Interval, Sym, Tol};
+use geom_core::{Interval, Sym, Tol};
 
 use fixture::{Recorder, len};
 

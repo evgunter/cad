@@ -22,7 +22,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
-use geom_core::test_support::RawEnds as _;
 
 use geom::Surface;
 use geom_core::{Point3, Tol, Vec3};

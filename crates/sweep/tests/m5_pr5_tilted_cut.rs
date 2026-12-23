@@ -711,8 +711,8 @@ fn repaired_belly_bodies_mint_certified_pcurves() {
 #[test]
 fn even_crossing_belly_cut_at_interval() {
     use crate::common::interval::{iv, p2, p3};
+    use geom_core::Interval;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval};
 
     let lp = bulge_loop(vec![(p2(-0.5, 0.0), iv(1.0)), (p2(0.5, 0.0), iv(1.0))]);
     let vp = profile::Profile::new(SketchPlane::<Interval>::xy(), vec![lp])

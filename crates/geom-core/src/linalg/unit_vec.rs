@@ -1338,7 +1338,6 @@ mod tests {
 mod interval_tests {
     use super::{Band, Decide, Real, Sign, UnitVec3, UnitVec3Error, Vec3};
     use crate::interval::Interval;
-    use crate::real::Bounds;
     use crate::test_support::RawEnds as _;
 
     /// **A held direction is never poisoned where squaring would not

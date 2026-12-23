@@ -53,7 +53,6 @@ test_utils::gated_to![
     "crates/geom-core/src/real.rs"
 ];
 
-use geom_core::Bounds;
 use geom_core::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::pow2;

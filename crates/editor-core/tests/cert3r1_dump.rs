@@ -67,8 +67,8 @@ fn r1_dump_f64() {
 #[test]
 #[ignore = "the fence's diff instrument; asserts nothing, run with --ignored"]
 fn r1_dump_interval() {
+    use geom_core::Interval;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Bounds, Interval};
     dump::<Interval>(
         "iv",
         |tag, p| {

@@ -13,7 +13,7 @@ use geom_core::scalar_map::Included as _;
 use std::sync::Arc;
 
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Bounds, Dual, Interval, KnotVector, Point3, Real, Sym, UnitVec3, Vec3};
+use geom_core::{Band, Dual, Interval, KnotVector, Point3, Real, Sym, UnitVec3, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 use super::{

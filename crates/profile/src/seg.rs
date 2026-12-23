@@ -4351,7 +4351,6 @@ mod sweep_range_tests {
 mod circles_accuracy_tests {
     use crate::dd::{off_circle, radical_foot};
     use geom_core::exact::Dd;
-    use geom_core::test_support::RawEnds as _;
     use geom_core::{Circles2, Point2};
 
     type P = (f64, f64);

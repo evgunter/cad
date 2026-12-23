@@ -28,7 +28,7 @@ use editor_core::{
     ValuePayload, VarDecl, VarName, select_where,
 };
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, Interval, Tol, Turns};
+use geom_core::{Interval, Tol, Turns};
 
 const R: f64 = 0.5;
 /// The radius's tolerance, either way.

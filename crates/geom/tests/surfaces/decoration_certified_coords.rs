@@ -16,7 +16,7 @@ use geom::NurbsSurface;
 use geom_core::spline::KnotVector;
 use geom_core::spline::Knots;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, CertifiedEnclosure, Interval, Point3, Real};
+use geom_core::{CertifiedEnclosure, Interval, Point3, Real};
 
 fn trv() -> Interval {
     Interval::from_bounds(-1.0, 4.0).sqrt()

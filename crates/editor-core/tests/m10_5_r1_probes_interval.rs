@@ -35,7 +35,7 @@ use editor_core::{
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, VarName,
 };
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Bounds, Interval, Tol, Vec3};
+use geom_core::{Interval, Tol, Vec3};
 
 use fixture::{Recorder, ang, len, len2, scl};
 

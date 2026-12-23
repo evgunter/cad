@@ -950,7 +950,6 @@ mod tests {
     #[test]
     #[allow(clippy::panic)]
     fn a_quartics_sign_algebra_keeps_its_digits() {
-        use crate::real::Bounds;
         use crate::test_support::RawEnds as _;
         use crate::{Interval, Real};
         let u = f64::EPSILON / 2.0;

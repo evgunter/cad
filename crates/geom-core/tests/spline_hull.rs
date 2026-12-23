@@ -35,7 +35,6 @@ test_utils::gated_to![
 ];
 
 use core::num::NonZeroUsize;
-use geom_core::Bounds;
 use geom_core::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::{KnotVector, basis};

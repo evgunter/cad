@@ -1317,7 +1317,6 @@ mod period_rows {
     /// `t`.
     #[test]
     fn the_windows_from_an_end_hold_both_ends() {
-        use crate::Bounds;
         use crate::test_support::RawEnds as _;
         let tau = f64::tau();
         let period = Period::new(tau);
@@ -1507,7 +1506,6 @@ mod period_rows {
     /// `from + τ`, is astride `from`'s copy the same way.
     #[test]
     fn run_from_at_an_enclosure_astride_the_start_holds_both_runs() {
-        use crate::Bounds;
         use crate::test_support::RawEnds as _;
         let period = Period::new(Interval::tau());
         let from = Interval::from_f64(1.0);
@@ -1549,7 +1547,6 @@ mod period_rows {
     /// rounding of that turn.
     #[test]
     fn near_keeps_an_enclosure_narrow_across_the_antipode() {
-        use crate::Bounds;
         use crate::test_support::RawEnds as _;
         let tau = Interval::tau();
         let period = Period::new(tau);
@@ -2078,7 +2075,7 @@ mod turn_rows {
 #[allow(clippy::float_cmp)]
 mod domain_rows {
     use crate::test_support::RawEnds as _;
-    use crate::{Bounds as _, Dual, Interval, ParamSymbol, Real, Sym};
+    use crate::{Dual, Interval, ParamSymbol, Real, Sym};
 
     use super::{DomainEnd, Period, domain_end};
 

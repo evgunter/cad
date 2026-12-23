@@ -46,7 +46,7 @@
 use geom::Surface;
 use geom_core::test_support::RawEnds as _;
 use geom_core::tolerance::DEFAULT_EPS;
-use geom_core::{Bounds, ErrorTextReading, Interval, Real, Tol};
+use geom_core::{ErrorTextReading, Interval, Real, Tol};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::{Revolution, RevolveAxis, revolve};
 use test_utils::vacuity::stood_down;

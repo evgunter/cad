@@ -451,7 +451,7 @@ mod tests {
         split_multiplicity,
     };
     use crate::interval::Interval;
-    use crate::real::{Bounds, Real};
+    use crate::real::Real;
     use crate::spline::algebra::{self, CurvePlan, KnotAlgebraError};
     use crate::spline::{KnotVector, Knots, SpanLocate, Weights};
     use crate::test_support::RawEnds as _;
