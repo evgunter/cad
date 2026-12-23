@@ -592,7 +592,7 @@ mod driven {
         assert!(d.shows(kept), "{}", d.dump());
         let turned = "picking Extrude 1 keeps Extrude 1 and removes Extrude 2";
         assert!(d.dump().contains(turned), "{}", d.dump());
-        vclick(&mut d, 0.5, 0.4);
+        vclick(&mut d, 0.33, 0.73);
         let kept = "body kept: Extrude 1; body removed: Extrude 2";
         assert!(d.shows(kept), "{}", d.dump());
         assert!(!d.dump().contains("picking Extrude"), "{}", d.dump());
