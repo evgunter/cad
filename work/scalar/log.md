@@ -2234,3 +2234,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+
+## 2026-12-23 21:15Z: two reviews start beside their authors' runs
+
+- **PR 10159** (a claim on a volume) is frozen at `2bc0b9ed40f` and in review. **PR 10104** (a run that folds back) is frozen at `7eabfa5dc3e`, and its reviewer reads the one change that their last finding asked for. In both, the author's slowest rows were still running and the code was not going to change for them, so the review did not wait.
+- **PR 10173** (the allowed side of a limit) is not frozen: its lane merges CLEAR's PR 10161 and puts one door in the place of two. Eight messages of the orchestrator's had waited there for the end of one long turn. A word that changes work under way goes with `priority: next`.
+- **The loop reader** is built but for the ring lane, which waits for PR 10104. The orchestrator read it at `ae3e6bf6601` and has no objection; the brief for its two reviewers is drafted.
