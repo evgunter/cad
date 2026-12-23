@@ -98,8 +98,7 @@ const SLABS: [Dims; 5] = [
 
 /// The slabs at `f64`: two at the band's edge, a width either side of the
 /// level ([`LEVEL`]); one whose height is past the band and under the
-/// level; and two past
-/// both.
+/// level; and two past both.
 const SLABS_AT_F64: [Dims; 5] = [
     (1.002, Height::AtTheBand),
     (1.5, Height::AtTheBand),
