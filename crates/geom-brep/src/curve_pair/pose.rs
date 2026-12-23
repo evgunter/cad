@@ -126,10 +126,10 @@
 //!     decides [`Pose::Concentric`]. Read zero all round, it disagrees with
 //!     the one-curve reading, which is at most `d + |Δr|` plus the slant and
 //!     its rounding: only that rounding can part the two, under an escalation
-//!     hardly past the zero, and it refuses ([`Unsettled::Meter`]). Definite, the first circle's distance from
-//!     the second's centre runs between `|r₁ − d|` and `r₁ + d`, so its
-//!     distance from the second circle has those extremes less `r₂`,
-//!     exactly; and its square is a first harmonic in the first circle's
+//!     hardly past the zero, and it refuses ([`Unsettled::Meter`]). Definite,
+//!     the first circle's distance from the second's centre runs between
+//!     `|r₁ − d|` and `r₁ + d`, so its distance from the second circle has
+//!     those extremes less `r₂`, exactly; and its square is a first harmonic in the first circle's
 //!     angle, whose roots are read from the extremes (below);
 //!   - **two ellipses, or an ellipse and a circle**: the first's level on
 //!     the second, of degree two in the first's angle, goes to the

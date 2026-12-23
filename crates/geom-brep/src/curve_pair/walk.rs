@@ -906,7 +906,7 @@ fn one_spline_run<T: geom::StoresFoot>(
                 super::Ring::In => {}
                 super::Ring::Out => beside.push(m),
                 super::Ring::Open(open) => {
-                    fault = fault.or(Some(MeetFault::Escalated(open.stands())))
+                    fault = fault.or(Some(MeetFault::Escalated(open.stands())));
                 }
             }
         }
