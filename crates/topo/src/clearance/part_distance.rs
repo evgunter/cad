@@ -1386,8 +1386,11 @@ fn inside_span((a, b): (Interval, Interval)) -> Option<(f64, f64)> {
 /// within them; one farther off is on an edge that decides nothing.
 const FOOT_STEPS: u32 = 8;
 
-/// **A parameter of `edge` near `p`'s foot on it, held to `(a, b)`**:
-/// Gauss–Newton from `seed` on the enclosures' middles. A place and not a
+/// **A parameter of `edge` near `p`'s foot on it**: the carrier's nearest
+/// point where it has one in closed form ([`geom::Curve3::nearest`]: a
+/// line, a circle), read near `near`; else Gauss–Newton on the
+/// enclosures' middles, held to `(a, b)`, from the carrier's own
+/// parameter of `p` where it has an angle, or `near`. A place and not a
 /// foot: nothing is certified of it, and [`farthest_from_edge`] owes it
 /// nothing.
 #[cfg_attr(
@@ -1400,9 +1403,17 @@ const FOOT_STEPS: u32 = 8;
 fn foot_near(
     edge: &geom::Curve3<Interval>,
     p: &Point3<Interval>,
-    seed: f64,
+    near: f64,
     (a, b): (f64, f64),
 ) -> f64 {
+    // from_f64: concrete — a parameter place the reading chose, an exact f64
+    let about = Interval::from_f64(near);
+    match edge.nearest(*p, about) {
+        geom::Nearest::At(t) => return place_mid(t),
+        geom::Nearest::Every { .. } => return near,
+        geom::Nearest::Unread => {}
+    }
+    let seed = edge.param_near(*p, about).map_or(near, place_mid);
     let (mut t, mut last) = (seed.clamp(a, b), f64::INFINITY);
     for _ in 0..FOOT_STEPS {
         // from_f64: concrete — a parameter place the reading chose, an exact f64
@@ -1472,7 +1483,7 @@ fn farthest_from_edge(
     // seam, and its search then ends there: it is tried from each end too.
     let seeds = match edge.whole_net() {
         Some(net) => vec![net.project_seed(ends[0]), a, b],
-        None => vec![place_mid(edge.param_near(ends[0], middle((a, b)))?)],
+        None => vec![geom::mid_param(a, b)],
     };
     let s0 = seeds
         .into_iter()
