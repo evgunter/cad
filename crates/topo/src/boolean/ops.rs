@@ -2476,6 +2476,23 @@ pub(crate) struct FaceRow<T: Real> {
     bbox: bvh::Aabb,
 }
 
+impl<T: Real> FaceRow<T> {
+    /// The face's key.
+    pub(super) fn face(&self) -> FaceKey {
+        self.face
+    }
+
+    /// Its surface.
+    pub(super) fn surface(&self) -> &geom::Surface<T> {
+        &self.surface
+    }
+
+    /// Its cover.
+    pub(super) fn cover(&self) -> &crate::cover::FaceCovered<T> {
+        &self.cover
+    }
+}
+
 /// Every face of `body` as a [`FaceRow`], in face-arena order.
 ///
 /// # Errors
@@ -2552,6 +2569,9 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     use super::section_table::Uncarried;
     if has_lone_vertex(a, fa.face) || has_lone_vertex(b, fb.face) {
         return Ok(Err(SectionRefusal::LoneVertex));
+    }
+    if super::faces_first::clears((a, fa), (b, fb), band) {
+        return Ok(Ok(vec![super::section_cert::Cleared::Faces]));
     }
     let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
     // Plane × cone is held for the join (its germs ride the carried

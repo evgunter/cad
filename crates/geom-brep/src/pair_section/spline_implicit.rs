@@ -34,7 +34,8 @@
 //!    [`Components::Reaching`] on the sides the
 //!    pass found ends on, and the touches as point components where they
 //!    are all the section has; the interior-loop guard's loop-free stage
-//!    is it. Where a node, or a touch beside components with ends, meets
+//!    is this one where the two faces, asked first, clear nothing
+//!    ([`faces`]). Where a node, or a touch beside components with ends, meets
 //!    arcs, the pose is read whole with the decided points handed in and
 //!    listed with its arcs ([`listed`]): each node with its lines and side,
 //!    each arc end at it naming its ray. A critical point whose value
@@ -145,6 +146,7 @@ use crate::ssi::{
 mod carry_rows;
 mod cells;
 mod curved;
+mod faces;
 #[cfg(test)]
 mod node_rows;
 #[cfg(test)]
@@ -153,6 +155,9 @@ mod rest_rows;
 mod side_rows;
 mod sides;
 mod sweep;
+
+pub(super) use faces::read as faces_read;
+pub use faces::{FaceEnds, FacesDeclined, FacesRead};
 
 /// **A spline wall and an implicit partner**, in the order the section
 /// was asked of.

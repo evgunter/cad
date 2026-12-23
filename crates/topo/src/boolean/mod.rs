@@ -80,6 +80,7 @@ pub(crate) mod carrier_pair;
 mod carrier_touch;
 pub(crate) mod combine;
 mod face_reading;
+mod faces_first;
 mod stretch_reading;
 pub use combine::PlacedGraftError;
 /// **A pierce's refusal as a rung of the pierce pass's ladder**, by its

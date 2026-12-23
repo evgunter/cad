@@ -1568,6 +1568,9 @@ pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     /// The same knot values as `f64`s where every one is a point, for
     /// the midpoint's double-word reading ([`super::compensated`]).
     point_knots: OnceCell<Option<(Vec<f64>, Vec<f64>)>>,
+    /// The control points the readings so far have read
+    /// ([`Self::read_so_far`]).
+    read: std::cell::Cell<usize>,
 }
 
 /// [`NurbsBoxes`]'s whole-cell readings, `v`-span count wide.
@@ -1616,6 +1619,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             seconds: CellNets::over(knots),
             knots: OnceCell::new(),
             point_knots: OnceCell::new(),
+            read: std::cell::Cell::new(0),
         }
     }
 
@@ -1630,6 +1634,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             seconds: CellNets::over((&grid.ku, &grid.kv)),
             knots: OnceCell::new(),
             point_knots: OnceCell::new(),
+            read: std::cell::Cell::new(0),
         }
     }
 
@@ -1672,6 +1677,21 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             ),
             None => Block::of_cell(self.surface.window(su, sv)?),
         }
+    }
+
+    /// **The work the readings so far have done**, in control points: each
+    /// reading of a span cell counts that cell's net, whatever it reads of
+    /// it, so a count bounds the arithmetic where a count of cells swept
+    /// does not.
+    pub(crate) fn read_so_far(&self) -> usize {
+        self.read.get()
+    }
+
+    /// Counts one reading of a span cell ([`Self::read_so_far`]).
+    fn count_read(&self) {
+        let (ku, kv) = self.cell_knots();
+        self.read
+            .set(self.read.get() + (ku.degree() + 1) * (kv.degree() + 1));
     }
 
     /// The surface boxed.
@@ -1916,6 +1936,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                     continue;
                 };
                 let cuts = (cu, cv);
+                self.count_read();
                 let at = self.points.get((su, sv), || {
                     let block = self.block(su, sv)?;
                     Some(CellPointAt {
@@ -2070,6 +2091,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
                 if !keep(spans) {
                     continue;
                 }
+                self.count_read();
                 let r = read(whole);
                 let r = match cut.and_then(|axes| whole.cut(spans, range.clamped, axes)) {
                     Some(net) => meet(r, read(&net)),

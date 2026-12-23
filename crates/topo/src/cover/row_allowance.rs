@@ -35,9 +35,9 @@ impl<T: Real> RowAllowance<T> {
         self.0
     }
 
-    /// No allowance: the rows' hull as it stands, for a row that reads
-    /// the hull the slack is added to.
-    #[cfg(test)]
+    /// No allowance: the rows' hull as it stands, for a reader that holds
+    /// how far the rows may sit off beside it, and for a row that reads the
+    /// hull the slack is added to.
     pub(crate) fn none() -> Self {
         Self(T::zero())
     }

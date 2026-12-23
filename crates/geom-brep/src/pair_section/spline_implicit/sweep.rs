@@ -92,6 +92,13 @@
 //!   reading.
 //!
 //! A cell still unread at the floor declines the sweep there too.
+//!
+//! **Asked of two faces** ([`sweep_for`], [`super::faces`]), and not of
+//! their surfaces, the sweep reads the same cells, and a cell the partner's
+//! face does not reach is *set aside*: no point of a loop inside the face
+//! lies in it, so it stands among the excluded cells in the join, on
+//! neither side. The verdict is then of `φ = 0` alone, whose loops inside
+//! the face avoid it, and not of the values about zero.
 
 use std::cell::{Cell, RefCell};
 
@@ -166,19 +173,55 @@ pub(super) enum Declined {
     Enclosed([f64; 4]),
     /// The rectangle has no domain, or an enclosure refused.
     Unread,
+    /// Read for two faces ([`Faces`]), a critical point decided Zero, at
+    /// the point: a touch or a node the faces may share.
+    Touch((f64, f64)),
+    /// Read for two faces ([`Faces`]), a cell at an end of the partner's
+    /// face that is not regular, in a patch that holds a live cell, as
+    /// `[u0, u1, v0, v1]`: a loop there may run on inside the face.
+    AtEnd([f64; 4]),
     /// Two decided critical points' boxes meet, the second at this
     /// point: a march entering the overlap would enter both, so neither
     /// is a node end the reading can name.
     Overlap((f64, f64)),
 }
 
-/// An excluded cell: the side of the plane it lies on (`true` above),
+/// A cell no point of a loop lies in: excluded, on the side of the plane
+/// `above` names, or set aside ([`Faces`]), which has no side (`None`);
 /// and whether it is regular too.
 #[derive(Clone, Copy, Debug)]
 struct Excluded {
     cell: UvRect,
-    above: bool,
+    above: Option<bool>,
     regular: bool,
+}
+
+/// **How a cell stands against the partner's face** ([`super::faces`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Stands {
+    /// Decided past an end of the face: the wall there holds no point of it.
+    Past,
+    /// Past an end only to within the band's zero, where the face has an
+    /// edge: the wall there holds points of the face only within the band
+    /// of that edge.
+    AtEnd,
+    /// Neither: the wall there may run on inside the face.
+    On,
+}
+
+/// **What the sweep is told where it is asked of two faces** and not of
+/// their surfaces ([`super::faces`]).
+pub(super) struct Faces<'a> {
+    /// How a cell stands against the partner's face.
+    pub(super) stands: &'a dyn Fn(UvRect) -> Stands,
+    /// The widest a cell is taken at an end, as a fraction of the
+    /// rectangle's width in each axis.
+    pub(super) at_most: f64,
+    /// Whether the readings have spent their budget.
+    pub(super) spent: &'a dyn Fn() -> bool,
+    /// The cells a loop may lie in, filled by the sweep: the regular ones
+    /// neither excluded nor set aside.
+    pub(super) live: RefCell<Vec<UvRect>>,
 }
 
 /// **The sweep of a wall against its partner `phi`** to `floor`, at
@@ -191,6 +234,20 @@ pub(super) fn sweep(
     floor: SweepFloor<UvRect>,
     band: Band,
     extent: geom_core::Lever<Interval>,
+) -> Sweep {
+    sweep_for(boxes, phi, floor, band, extent, None)
+}
+
+/// [`sweep`], of the two surfaces or, with `faces`, of the two faces
+/// ([`super::faces`]): the wall past an end of the partner's face is set
+/// aside, and a critical point decided Zero declines.
+pub(super) fn sweep_for(
+    boxes: &NurbsBoxes<'_, f64>,
+    phi: Phi<'_>,
+    floor: SweepFloor<UvRect>,
+    band: Band,
+    extent: geom_core::Lever<Interval>,
+    faces: Option<&Faces<'_>>,
 ) -> Sweep {
     let net = boxes.surface();
     let (ud, vd) = (net.knot_values_u().domain(), net.knot_values_v().domain());
@@ -232,26 +289,47 @@ pub(super) fn sweep(
         })
     };
     // `φ` over a cell, in metres: a floor on its distance, signed.
-    let value = |cell: UvRect| {
-        let b = cell
-            .window()
-            .map_or_else(crate::ssi::enclose::refused_box, |w| boxes.rect_box(w));
-        let q = phi.framed(b);
-        floor_metres(phi, phi.value(q), q)
-    };
-    // The side of the partner a cell is decided on (`true` above), or
-    // `None` where it is not excluded.
-    let side = |cell: UvRect, metres: Interval| {
-        match decide(EXCLUDED, Margin::of(metres), band) {
-            Ok(Sign::Positive) => Some(true),
-            Ok(Sign::Negative) => Some(false),
-            _ => None,
-        }
-        .filter(|_| cell.window().is_some())
-    };
+    let value = |cell: UvRect| value(boxes, phi, cell);
+    let side = |cell: UvRect, metres: Interval| side(cell, metres, band);
     let in_band = |metres: Interval| in_band(metres, band);
     let cell_in_band = |cell: UvRect| value(cell).ok().and_then(in_band);
     let excluded = RefCell::new(Vec::new());
+    // The cells taken at an end of the partner's face, and whether each is
+    // regular.
+    let at_end: RefCell<Vec<(UvRect, bool)>> = RefCell::new(Vec::new());
+    let stands = |cell: UvRect| match faces.map(|f| (f, (f.stands)(cell))) {
+        Some((f, Stands::AtEnd))
+            if cell.u.1 - cell.u.0 > f.at_most * (ud.1 - ud.0)
+                || cell.v.1 - cell.v.0 > f.at_most * (vd.1 - vd.0) =>
+        {
+            Stands::On
+        }
+        Some((_, stands)) => stands,
+        None => Stands::On,
+    };
+    // Whether `cell`, on `above`'s side of the partner where it is
+    // excluded, holds no point of a loop inside the face, or holds one only
+    // at an end; it is listed with `regular` where so.
+    let settled = |cell: UvRect, above: Option<bool>, regular: &dyn Fn() -> bool| {
+        let gone = above.is_some()
+            || match stands(cell) {
+                Stands::Past => true,
+                Stands::AtEnd => {
+                    at_end.borrow_mut().push((cell, regular()));
+                    return true;
+                }
+                Stands::On => false,
+            };
+        if gone {
+            let regular = regular();
+            excluded.borrow_mut().push(Excluded {
+                cell,
+                above,
+                regular,
+            });
+        }
+        gone
+    };
     // The points decided so far; why the sweep stopped, once it has.
     let decided: RefCell<Vec<Critical>> = RefCell::new(Vec::new());
     let stopped: Cell<Option<Declined>> = Cell::new(None);
@@ -283,6 +361,10 @@ pub(super) fn sweep(
                 stopped.set(Some(Declined::Apex));
                 false
             }
+            Point::Decided(c) if faces.is_some() => {
+                stopped.set(Some(Declined::Touch(c.at)));
+                false
+            }
             Point::Decided(c) => {
                 let claims = cell.contained_in(c.region);
                 decided.borrow_mut().push(*c);
@@ -308,17 +390,30 @@ pub(super) fn sweep(
             value,
             within,
             |cell, metres| {
-                let Some(above) = side(cell, metres) else {
-                    return false;
-                };
-                excluded.borrow_mut().push(Excluded {
-                    cell,
-                    above,
-                    regular: regular(cell),
-                });
-                true
+                if let Some(f) = faces {
+                    if stopped.get().is_none() && (f.spent)() {
+                        stopped.set(Some(Declined::Budget));
+                    }
+                    // Nothing is read once the sweep has stopped, so the
+                    // cells left are settled unread.
+                    if stopped.get().is_some() {
+                        return true;
+                    }
+                }
+                settled(cell, side(cell, metres), &|| regular(cell))
             },
-            &|cell| claimed(cell) || regular(cell) || point(cell, sub),
+            &|cell| {
+                if claimed(cell) {
+                    return true;
+                }
+                if regular(cell) {
+                    if let Some(f) = faces {
+                        f.live.borrow_mut().push(cell);
+                    }
+                    return true;
+                }
+                point(cell, sub)
+            },
             &|cell| {
                 if stopped.get().is_none() {
                     stopped.set(Some(Declined::Floor(
@@ -376,6 +471,9 @@ pub(super) fn sweep(
             roots,
             &mut Budget::new(crate::ssi::exhaust::SSI_MAX_CELLS),
             |piece| {
+                if faces.is_some_and(|f| (f.spent)()) {
+                    return Step::Stop(Sweep::Declined(Declined::Budget));
+                }
                 let open = |(a, b): (f64, f64)| {
                     let a = if cuts.contains(&a) { a.next_up() } else { a };
                     let b = if cuts.contains(&b) { b.next_down() } else { b };
@@ -391,12 +489,7 @@ pub(super) fn sweep(
                 // one is, down to the floor.
                 let read = metres.is_certified() && slope.is_certified();
                 let along = read && off_as("spline_sweep_regular", Margin::levered(slope, extent));
-                if let Some(above) = side(piece, metres).filter(|_| read) {
-                    excluded.borrow_mut().push(Excluded {
-                        cell: piece,
-                        above,
-                        regular: along,
-                    });
+                if settled(piece, side(piece, metres).filter(|_| read), &|| along) {
                     return Step::Settled;
                 }
                 if along {
@@ -433,29 +526,72 @@ pub(super) fn sweep(
                 v: (kv, kv),
             };
             let read = critical::at_crossing(boxes, phi, (ku, kv));
-            let Some(above) = side(point, read) else {
+            if !settled(point, side(point, read), &|| false) {
                 return Sweep::Declined(Declined::Floor(
                     (ku, kv),
                     read.is_certified().then_some(read).and_then(in_band),
                 ));
-            };
-            excluded.borrow_mut().push(Excluded {
-                cell: point,
-                above,
-                regular: false,
-            });
+            }
         }
     }
     if let Some(at) = overlapping(&decided) {
         return Sweep::Declined(Declined::Overlap(at));
     }
-    match joined(&excluded.into_inner(), root) {
+    let mut excluded = excluded.into_inner();
+    if let Some(f) = faces {
+        // A border no point of a loop inside the face lies on.
+        let barred = |b: UvRect| barred(boxes, phi, f.stands, b, band);
+        match patches(&at_end.into_inner(), &mut f.live.borrow_mut(), &barred) {
+            Ok(apart) => excluded.extend(apart),
+            Err(c) => {
+                return Sweep::Declined(Declined::AtEnd([c.u.0, c.u.1, c.v.0, c.v.1]));
+            }
+        }
+    }
+    match joined(&excluded, root) {
         Sweep::LoopFree(_) => Sweep::LoopFree(decided),
         Sweep::Declined(Declined::Enclosed(_)) if !decided.is_empty() => {
             Sweep::Enclosing { decided }
         }
         declined => declined,
     }
+}
+
+/// `φ` over a cell, in metres: a floor on its distance, signed.
+fn value(boxes: &NurbsBoxes<'_, f64>, phi: Phi<'_>, cell: UvRect) -> Result<Interval, SsiError> {
+    let b = cell
+        .window()
+        .map_or_else(crate::ssi::enclose::refused_box, |w| boxes.rect_box(w));
+    let q = phi.framed(b);
+    floor_metres(phi, phi.value(q), q)
+}
+
+/// The side of the partner a cell that reads `metres` ([`value`]) is
+/// decided on (`true` above), or `None` where it is not excluded.
+fn side(cell: UvRect, metres: Interval, band: Band) -> Option<bool> {
+    match decide(EXCLUDED, Margin::of(metres), band) {
+        Ok(Sign::Positive) => Some(true),
+        Ok(Sign::Negative) => Some(false),
+        _ => None,
+    }
+    .filter(|_| cell.window().is_some())
+}
+
+/// **Whether a border of a cell, or a stretch of a side, holds no point of
+/// a loop inside the partner's face** ([`super::faces`]): it is decided past
+/// an end of the face, or off the partner.
+pub(super) fn barred(
+    boxes: &NurbsBoxes<'_, f64>,
+    phi: Phi<'_>,
+    stands: &dyn Fn(UvRect) -> Stands,
+    border: UvRect,
+    band: Band,
+) -> bool {
+    stands(border) == Stands::Past
+        || value(boxes, phi, border)
+            .ok()
+            .and_then(|metres| side(border, metres, band))
+            .is_some()
 }
 
 /// The name a piece of the wall is decided off the partner under: a cell,
@@ -558,6 +694,79 @@ fn pieces(root: UvRect, cu: &[f64], cv: &[f64]) -> Vec<UvRect> {
         .collect()
 }
 
+/// **The cells taken at an end of the partner's face, by the patch each
+/// lies in** ([`super::faces`]): a patch is a class of these and the `live`
+/// cells, joined where two meet along a border `barred` does not hold. The
+/// cells of a patch with no live cell are answered, set aside; those of a
+/// patch with one join `live`.
+///
+/// # Errors
+///
+/// A cell at an end that is not regular, in a patch with a live cell.
+fn patches(
+    at_end: &[(UvRect, bool)],
+    live: &mut Vec<UvRect>,
+    barred: &dyn Fn(UvRect) -> bool,
+) -> Result<Vec<Excluded>, UvRect> {
+    if at_end.is_empty() {
+        return Ok(Vec::new());
+    }
+    let cells: Vec<UvRect> = at_end
+        .iter()
+        .map(|&(cell, _)| cell)
+        .chain(live.iter().copied())
+        .collect();
+    let mut parent = classes(&cells, |i, j| {
+        let (a, b) = (cells[i], cells[j]);
+        // Two live cells part no patch from another, so their border is
+        // not read.
+        i.min(j) >= at_end.len()
+            || !barred(UvRect {
+                u: (a.u.0.max(b.u.0), a.u.1.min(b.u.1)),
+                v: (a.v.0.max(b.v.0), a.v.1.min(b.v.1)),
+            })
+    });
+    let mut lives = vec![false; cells.len()];
+    for i in at_end.len()..cells.len() {
+        lives[find(&mut parent, i)] = true;
+    }
+    let mut apart = Vec::new();
+    for (i, &(cell, regular)) in at_end.iter().enumerate() {
+        if !lives[find(&mut parent, i)] {
+            apart.push(Excluded {
+                cell,
+                above: None,
+                regular,
+            });
+        } else if regular {
+            live.push(cell);
+        } else {
+            return Err(cell);
+        }
+    }
+    Ok(apart)
+}
+
+/// The classes of `cells`, two of one class where they meet and `join`
+/// holds of them, as a parent list ([`find`]).
+fn classes(cells: &[UvRect], join: impl Fn(usize, usize) -> bool) -> Vec<usize> {
+    let mut parent: Vec<usize> = (0..cells.len()).collect();
+    let mut order = parent.clone();
+    order.sort_by(|&a, &b| cells[a].u.0.total_cmp(&cells[b].u.0));
+    for (k, &i) in order.iter().enumerate() {
+        for &j in &order[k + 1..] {
+            if cells[j].u.0 > cells[i].u.1 {
+                break;
+            }
+            if cells[i].meets(cells[j]) && join(i, j) {
+                let (a, b) = (find(&mut parent, i), find(&mut parent, j));
+                parent[a] = b;
+            }
+        }
+    }
+    parent
+}
+
 /// The root of `i`'s class, its path halved on the way.
 fn find(parent: &mut [usize], mut i: usize) -> usize {
     while parent[i] != i {
@@ -568,24 +777,14 @@ fn find(parent: &mut [usize], mut i: usize) -> usize {
 }
 
 /// **Whether every excluded cell that is not regular is joined to the
-/// rectangle's boundary** through cells excluded on its side, by
-/// union-find over the cells that meet (module docs).
+/// rectangle's boundary** through cells excluded on its side or set aside,
+/// by union-find over the cells that meet (module docs).
 fn joined(cells: &[Excluded], root: UvRect) -> Sweep {
-    let mut parent: Vec<usize> = (0..cells.len()).collect();
-    let meets = UvRect::meets;
-    let mut order: Vec<usize> = (0..cells.len()).collect();
-    order.sort_by(|&a, &b| cells[a].cell.u.0.total_cmp(&cells[b].cell.u.0));
-    for (k, &i) in order.iter().enumerate() {
-        for &j in &order[k + 1..] {
-            if cells[j].cell.u.0 > cells[i].cell.u.1 {
-                break;
-            }
-            if cells[i].above == cells[j].above && meets(cells[i].cell, cells[j].cell) {
-                let (a, b) = (find(&mut parent, i), find(&mut parent, j));
-                parent[a] = b;
-            }
-        }
-    }
+    let rects: Vec<UvRect> = cells.iter().map(|c| c.cell).collect();
+    let mut parent = classes(&rects, |i, j| {
+        let (a, b) = (cells[i].above, cells[j].above);
+        a == b || a.is_none() || b.is_none()
+    });
     let on_boundary = |c: UvRect| {
         c.u.0 <= root.u.0 || c.u.1 >= root.u.1 || c.v.0 <= root.v.0 || c.v.1 >= root.v.1
     };

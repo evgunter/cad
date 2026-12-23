@@ -32,6 +32,30 @@
 //! places only: W4, where the section has exactly one component, and
 //! the no-event decision.
 //!
+//! # The two faces asked first (F1)
+//!
+//! A surface goes on past its face, and what it does there says nothing of
+//! the pair: a spline wall may graze, touch or run along a cylinder wholly
+//! past the cylinder face's rim. So a spline face against a face on an
+//! implicit surface is asked first whether a closed loop of `Σ` can lie
+//! inside both ([`super::faces_first`], over
+//! `geom_brep::pair_section::spline_implicit`'s `faces`, where the proof
+//! is). Where it cannot, the pair is cleared whole, whatever its surfaces
+//! do off the faces. The stage is asked before the section is classified,
+//! only clears, and on a decline the pair is read as below.
+//!
+//! A clear leaves two kinds of closed loop to others. One that crosses a
+//! side of the wall's chart is W1′'s, so every side a loop may cross must
+//! bound the wall's face. One that lies whole within the band of an edge of
+//! the implicit face is **on** that edge, and the edge's own read against
+//! the spline face answers for it (S′, below).
+//!
+//! The no-crossings path needs `Σ ∩ int F ∩ int G = ∅`, and it follows as
+//! under W4: every other component inside both interiors lies in cells of
+//! the wall where the surfaces are decided transverse, so the walk along it
+//! leaves one face across an edge that crosses the other (S), or it is
+//! within the band of an edge (S′).
+//!
 //! # The witnesses, per component
 //!
 //! - **W0, apart**: the section has no component: a closed form counts
@@ -250,6 +274,12 @@
 //!   reads as no event
 //!   (`work/germ/a-segment-just-inside-a-torus-reads-no-event.md`), past
 //!   the `2ε` a point touch needs.
+//! - **S′, at the end of an implicit face against a spline one** (F1): an
+//!   edge of the implicit face that a closed loop of the section inside
+//!   both faces stays within the band of is recorded or refused. The rim's
+//!   read against the wall finds it within the band all along the loop, and
+//!   refuses (`faces_first_rows` holds the two side by side, from a loop on
+//!   the rim to one 11ε off it, F1 leaving it to the rim to ε alone).
 //! - **S**, sweep completeness. It holds with the conic × plane lane
 //!   (`reduce.rs` `sweep_direction`) examining every root, not only the
 //!   first, and giving a conic that lies in the face's plane the line
@@ -571,6 +601,9 @@ pub(crate) struct Touch<T: Real> {
 /// Why a component was cleared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Cleared {
+    /// F1, the pair whole: no component of the section lies inside both
+    /// faces ("The two faces asked first").
+    Faces,
     /// W1.
     Unbounded,
     /// W1′: the component reaches the named face's chart boundary.
@@ -1787,7 +1820,7 @@ pub(in crate::boolean) fn lone_tangent_parallel<T: Decide>(
 
 /// **Whether each side of `surface`'s chart `reach` names bounds a face
 /// on it** (W1′, [`crate::pcurves::chart_side_bounds`]), side by side.
-fn bounding<'a, T: Decide>(
+pub(super) fn bounding<'a, T: Decide>(
     reach: geom_brep::ChartReach,
     surface: &'a geom::Surface<T>,
     band: Band,
