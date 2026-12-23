@@ -2426,8 +2426,8 @@ impl<T: Real> EdgeCurveSpec<T> {
 /// worst bound its limbs left (meters), and check 6's locus certificate
 /// where it ran. Byte-identical across
 /// replays of the same construction (D9) — under test via its `Debug`
-/// form, which prints the schedule, the residual and the bound: the
-/// locus is a function of the edge's carrier, interval, surfaces and band.
+/// form, which prints the schedule, the residual and a bound that is
+/// not zero: the locus is a function of the edge's carrier, interval, surfaces and band.
 #[derive(Clone)]
 pub struct Certificate<T: Real> {
     /// The sample count of the schedule that ran ([`CERT_SAMPLES`]).
@@ -2457,13 +2457,13 @@ pub struct Certificate<T: Real> {
     /// lanes (the residual × NURBS and NURBS × NURBS limbs' on-locus
     /// maximum and sup bound), with the envelopes of the pcurve
     /// certificates the edge read (a stated chart image's, a shared
-    /// row's two), in meters; `None` where none ran. An `f64` at every
+    /// row's two), in meters; zero where none ran. An `f64` at every
     /// scalar: a bound is decided against and is no operand of the
     /// scalar's arithmetic (`geom-core` README, DL5.2), and an envelope
     /// is read at its bracket's upper end. A reader that needs how far
     /// the carrier can be from its surfaces takes the greater of this
     /// and [`Self::max_residual`]. Certified ≤ ε by construction.
-    pub limb_sup: Option<f64>,
+    pub limb_sup: f64,
     /// **The end pins, held** ([`Recorded`](crate::Recorded)): the
     /// carrier's distance from the vertex at its start and at its end,
     /// each with how its zero was decided: the certificate's endpoint
@@ -2491,7 +2491,7 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
         let mut out = f.debug_struct("Certificate");
         out.field("samples", samples)
             .field("max_residual", max_residual);
-        if let Some(limb_sup) = limb_sup {
+        if *limb_sup != 0.0 {
             out.field("limb_sup", limb_sup);
         }
         out.finish()
@@ -6259,9 +6259,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let mut max_residual = T::zero();
     // The limbs' own numbers, already decided at `band` where each was
     // read, recorded and not decided again.
-    let mut limb_sup: Option<f64> = None;
-    let mut record_limb =
-        |x: f64| limb_sup = Some(crate::carrier_net::widest(limb_sup.unwrap_or(0.0), x));
+    let mut limb_sup = 0.0_f64;
+    let mut record_limb = |x: f64| limb_sup = crate::carrier_net::widest(limb_sup, x);
     let (t0, t1) = (spec.param_start, spec.param_end);
 
     // ---- Check 3: endpoint pinning. ----

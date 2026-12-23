@@ -602,8 +602,8 @@ fn a_plane_section_of_a_curved_fit_certifies_as_the_fits() {
         "the Approx operand certifies as its fit, bit for bit"
     );
     assert_eq!(
-        fitted.certificate().limb_sup.map(f64::to_bits),
-        bare.certificate().limb_sup.map(f64::to_bits),
+        fitted.certificate().limb_sup.to_bits(),
+        bare.certificate().limb_sup.to_bits(),
         "and to the same bound"
     );
 }

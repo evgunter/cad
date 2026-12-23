@@ -655,7 +655,7 @@ impl EdgeErrors {
         let (miss, pin) = if own {
             // A limb bound that is not finite bounds nothing, as a
             // residual's end is not.
-            let limb = certificate.limb_sup.unwrap_or(0.0);
+            let limb = certificate.limb_sup;
             (
                 geom_brep::distance_within(&lifted, locus.decided_miss()),
                 upper(Interval::from_certified(certificate.max_residual))

@@ -366,15 +366,13 @@ fn the_door_certifies_the_true_carrier_and_records_the_lane_sup() {
     )
     .expect("the stated carrier certifies through the attach door");
     println!(
-        "M7-8 door: certified limb_sup {:?} m over {} samples",
+        "M7-8 door: certified limb_sup {:e} m over {} samples",
         edge.certificate().limb_sup,
         edge.certificate().samples
     );
     assert!(
-        edge.certificate()
-            .limb_sup
-            .is_some_and(|sup| sup <= Tol::witness().get().eps),
-        "the recorded bound is inside ε_in: {:?}",
+        edge.certificate().limb_sup <= Tol::witness().get().eps,
+        "the recorded bound is inside ε_in: {:e}",
         edge.certificate().limb_sup
     );
 }

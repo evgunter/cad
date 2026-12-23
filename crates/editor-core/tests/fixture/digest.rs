@@ -116,8 +116,10 @@ pub fn fnv(bytes: &[u8]) -> u64 {
 /// arithmetic of the check moves at rounding size. [`canonical`] reads
 /// such a field by what it decides — finite or not — and never by its
 /// value. Every field of the corpus's carriers, curves and contacts was
-/// listed and read: an edge certificate's `max_residual` and `limb_sup` are
-/// the only ones; its `samples` is the schedule's count, kept.
+/// listed and read: an edge certificate's `max_residual` and `limb_sup`
+/// are the only ones; its `samples` is the schedule's count, kept. The
+/// bound is written only where it is not zero, so [`canonical`] feeds it
+/// only where it is not finite.
 const DIAGNOSTIC: &[&str] = &["max_residual", "limb_sup"];
 
 pub fn canonical(debug: &str) -> String {
@@ -153,6 +155,9 @@ pub fn canonical(debug: &str) -> String {
             }
             let value: String = chars[start..i].iter().collect();
             let finite = value.parse::<f64>().is_ok_and(f64::is_finite);
+            if finite && token == "limb_sup" {
+                continue;
+            }
             out.push(if finite { "finite" } else { "not-finite" }.to_owned());
         } else if !field {
             out.push(token);

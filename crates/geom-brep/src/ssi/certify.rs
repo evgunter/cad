@@ -6319,7 +6319,7 @@ mod tests {
     fn the_chart_tube_records_its_per_axis_pad_and_accounting_banks_its_windows() {
         use geom::{NurbsSurface, Surface};
         use geom_core::spline::KnotVector;
-        use geom_core::{Band, Margin, Point3, Vec3};
+        use geom_core::{Band, Bounds, Point3, Vec3};
 
         use super::{Box3, Interval, NurbsBoxes, SsiTube, chart_tube, probe_tube_chart};
         use crate::ssi::{ChartedNurbs, SsiDomain, branch_chart_tubes, plane_nurbs_ssi};
@@ -6429,9 +6429,10 @@ mod tests {
             ) else {
                 panic!("branch {i}: the recorded pad proved one arc with no clearance");
             };
-            // Unsourced lever: the production row's own arm, `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
-            let levered =
-                Margin::levered(margin, geom_core::Lever::unsourced(domain.extent)).value();
+            // The recorded number is the clearance at the extent, rounded
+            // down.
+            let exact = |x: f64| Interval::from_bounds(x, x);
+            let levered = (exact(domain.extent) * exact(margin)).lo();
             assert_eq!(
                 (levered.to_bits(), boxes),
                 (

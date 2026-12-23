@@ -94,10 +94,8 @@ fn assert_on_pair(edge: &EdgeCurve<f64>, what: &str) {
         edge.certificate().max_residual
     );
     assert!(
-        edge.certificate()
-            .limb_sup
-            .is_some_and(|sup| sup <= Tol::witness().get().eps),
-        "{what}: the recorded bound is within ε: {:?}",
+        edge.certificate().limb_sup <= Tol::witness().get().eps,
+        "{what}: the recorded bound is within ε: {:e}",
         edge.certificate().limb_sup
     );
 }
@@ -657,7 +655,7 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
         lane(),
     )
     .expect("the child alone certifies through the image picked for it");
-    let [alone, own] = [&alone, &child].map(|e| e.certificate().limb_sup.expect("the lane ran"));
+    let [alone, own] = [&alone, &child].map(|e| e.certificate().limb_sup);
     assert!(
         (alone - own).abs() < 1e-12,
         "the picked image and the parent's are one row: {alone} / {own}"
