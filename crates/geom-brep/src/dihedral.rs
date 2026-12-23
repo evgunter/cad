@@ -86,7 +86,7 @@
 //! angle into the coincidence band, so classifying there would return a
 //! *definite* `Smooth` at what may be a true 90° corner — a definite
 //! wrong answer, worse than no answer. The classifier therefore decides
-//! the arm first (predicate `"dihedral_arm"`): definitely positive
+//! the arm first (predicate `geom_brep::WedgeRead::Arm`): definitely positive
 //! proceeds; coincident-with-zero **escalates** with the margin the
 //! funnel decided (with no displacement scale the wedge question is not
 //! validly posed at this site); in-band or poisoned arms escalate
@@ -143,7 +143,7 @@
 //! face's along the carrier by its least principal radius. The sine of a
 //! crease the stations agree on keeps its sign across a span the faces'
 //! turns and the carrier's own do not exhaust, decided at the stations'
-//! arm (`"wedge_chart_span"`, `crate::WedgeWalk`'s `covers`); where some
+//! arm (`geom_brep::WedgeChartRead::Span`, `crate::WedgeWalk`'s `covers`); where some
 //! span is not carried the fold escalates at [`WedgeRung::Span`]. A
 //! tangency is not carried: a seam or an end beside a spline face
 //! escalates at [`WedgeRung::Span`] whatever the bound, since a bound on
@@ -156,9 +156,9 @@
 //! The chart's normal is read only where the chart has one. A station
 //! escalates at [`WedgeRung::Normal`] where its chart point is within the
 //! band of an irregular point by a one-point estimate of the distance to
-//! one (`"dihedral_side_regular"`: the estimate extrapolates `S_u × S_v`
+//! one (`geom_brep::SideRead::Regular`: the estimate extrapolates `S_u × S_v`
 //! linearly and is no bound), or where `S_u` and `S_v` are within the
-//! band of parallel over the reach (`"wedge_chart_conditioning"`); a
+//! band of parallel over the reach (`geom_brep::WedgeChartRead::Conditioning`); a
 //! spline face given no image of the edge escalates at
 //! [`WedgeRung::Image`]. Where the station's own chart parameter lies on
 //! a line the normal may break across (a crease run, a closed seam), it
@@ -437,10 +437,10 @@ pub(crate) fn decide_nonzero_reported<N: Names, T: Decide, A: geom_core::MarginT
 /// # Errors
 ///
 /// [`WedgeEscalation`]: [`WedgeRung::Wedge`], predicate
-/// `"dihedral_wedge"` — the margin landed in the sliver band, or was
+/// `geom_brep::WedgeRead::Wedge` — the margin landed in the sliver band, or was
 /// poisoned (off-locus garbage, a surface singularity such as the cone
 /// apex, an unimplemented `Nurbs` kind); or [`WedgeRung::Arm`],
-/// predicate `"dihedral_arm"` — the folded lever arm is collapsed
+/// predicate `geom_brep::WedgeRead::Arm` — the folded lever arm is collapsed
 /// (coincident with zero, in-band, or poisoned), so no angle can
 /// classify at this site (the collapsed-arm gate, module docs) —
 /// escalate-never-guess, D4 ¶3.
@@ -704,7 +704,7 @@ impl<T: Decide> Tangency<T> {
     /// margin is the folded arm, so either refusal is an arm too short to
     /// read a side over, ended by [`MATERIAL_PAIRING`]. Where the
     /// tolerance it would offer leaves the class's wedge in band, the
-    /// refusal quotes the wedge instead, under `"material_pairing_wedge"`
+    /// refusal quotes the wedge instead, under `geom_brep::WedgeRead::PairingWedge`
     /// (`pairing_at_wedge`).
     ///
     /// **Read only inside the fold** ([`crate::edge_wedge_over`]), as
@@ -848,37 +848,34 @@ pub enum WedgeRung {
     /// ([`mod@crate::dihedral_side`]'s station reader).
     Normal,
     /// A spline face given no image of the station on its chart
-    /// (`"wedge_chart_image"`): the kernel holds no chart point to read
+    /// (`geom_brep::WedgeChartRead::Image`): the kernel holds no chart point to read
     /// its normal at, which no band decides.
     Image,
     /// What a spline face's stations agree on, carried across the spans
-    /// between them (`"wedge_chart_span"`): a crease's class and sign,
+    /// between them (`geom_brep::WedgeChartRead::Span`): a crease's class and sign,
     /// read at every station beside a spline face, where the faces'
     /// normal bound does not carry it over some span (`crate::WedgeWalk`'s
     /// `covers`), with its margin, or unread where a face has no bound
     /// there; and a seam or a wedge end there, unread, which no span
     /// carries
     /// (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
-    /// Or the contact reader decides over the whole edge a class the
-    /// stations do not read (`"wedge_contact_stations"`): the two readings
-    /// disagree, each decided. The kernel certifies no class there.
     Span,
     /// The folded lever arm the wedge is metered over
-    /// ([`DIHEDRAL_ARM`], `"dihedral_arm"`).
+    /// ([`DIHEDRAL_ARM`], `geom_brep::WedgeRead::Arm`).
     Arm,
     /// The unsigned first-order wedge `sin θ · arm`
-    /// (`"dihedral_wedge"`): a corner or a tangency.
+    /// (`geom_brep::WedgeRead::Wedge`): a corner or a tangency.
     Wedge,
-    /// A corner's sign (`"dihedral_sign"`, [`Corner::convexity`]).
+    /// A corner's sign (`geom_brep::WedgeRead::Sign`, [`Corner::convexity`]).
     Sign,
-    /// A tangency's material pairing (`"material_wedge_side"`,
+    /// A tangency's material pairing (`geom_brep::WedgeRead::MaterialSide`,
     /// [`Tangency::pairing`]; [`MATERIAL_PAIRING`]).
     Pairing,
     /// The second-order bend of two faces that meet smoothly
-    /// (`"tangent_second_order"`).
+    /// (`geom_brep::WedgeRead::SecondOrder`).
     Bend,
     /// Which end of the wedge, 0 or 2π, opposed faces make
-    /// (`"material_cusp_side"`).
+    /// (`geom_brep::WedgeRead::CuspSide`).
     End,
 }
 
@@ -986,9 +983,7 @@ pub enum MustCarryRung {
     /// [`WedgeRung::Bend`].
     Bend,
     /// [`WedgeRung::Span`]: the stations' class not proved over the whole
-    /// edge ([`crate::contact`]), or the contact reader deciding another
-    /// class over it than the stations read (`"wedge_contact_stations"`),
-    /// a disagreement of two decided readings.
+    /// edge ([`crate::contact`]).
     Span,
 }
 
@@ -1120,7 +1115,7 @@ pub enum SeamEscalation {
 /// smooth only where the wedge reads Zero over the fold's upper end, and
 /// transverse only where it is decided past the band over its lower end;
 /// between, the arm decides the class, and the seam escalates at the arm
-/// (`"dihedral_arm"`, the wedge's margin over the lower end). So a lower
+/// (`geom_brep::WedgeRead::Arm`, the wedge's margin over the lower end). So a lower
 /// bound's slack can cost an escalation and never a class. On two
 /// analytic faces the two ends are one arm, and it is
 /// [`classify_dihedral`], bit for bit.
@@ -1318,7 +1313,7 @@ fn wedge_of<T: Decide>(
 /// [`LeverEscalation::quoting_reading`] guards). A tolerance that decides the
 /// arm but leaves that wedge in band reads no class, so the escalation
 /// carries the wedge's own margin, through the arm gate's funnel
-/// (`"dihedral_arm_wedge"`), and the tolerance it offers decides both.
+/// (`geom_brep::WedgeRead::ArmWedge`), and the tolerance it offers decides both.
 /// Where the wedge reads zero at the tolerance the arm's refusal offers
 /// ([`wedge_reads_zero_at_the_offer`]), it reads smooth at every tolerance
 /// from there down to its own, so the arm binds and keeps its own margin:
@@ -1490,7 +1485,7 @@ pub fn tangent_second_order<T: Decide>(
     }
 }
 
-/// The one `"tangent_second_order"` decision: the sagitta `|κ_rel|`
+/// The one `geom_brep::WedgeRead::SecondOrder` decision: the sagitta `|κ_rel|`
 /// subtends over `arm`, classified against `band`.
 fn second_order_verdict<T: Decide>(
     jet: &crate::TangentJet<T>,
@@ -1796,7 +1791,7 @@ pub struct SecondOrder<T: geom_core::Real> {
     pub arm: geom_core::Lever<T>,
     /// The classified sagitta — `Positive` jet-determinate,
     /// `Zero`/`Negative` under-determined, `Err` in-band (predicate
-    /// `"tangent_second_order"`) — with its reporting margin.
+    /// `geom_brep::WedgeRead::SecondOrder`) — with its reporting margin.
     pub verdict: Result<Decided, Indeterminate>,
 }
 
@@ -1846,7 +1841,7 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// [`folded_lever_arm`] — and only a `Smooth` station reaches the jet.
 /// The arm is classified before any angle, so over a reach inside
 /// the band's escalation threshold a genuine tangency answers `InBand`
-/// under `"dihedral_arm"`, not `UnderDetermined`.
+/// under `geom_brep::WedgeRead::Arm`, not `UnderDetermined`.
 ///
 /// **The verdict is the whole answer, and the only number that rides
 /// with it is the DECIDING station's.** A reading taken beside the
@@ -1943,7 +1938,7 @@ pub fn must_carry_over_edge<T: Decide>(
         return MustCarryVerdict::Mixed(mixed);
     }
     match pair_contact_class(s1, s2, carrier, (t0, t1), !crease, reach, band)
-        .map_err(|refusal| refusal.wedge(band))
+        .map_err(crate::edge_wedge::ContactRefusal::wedge)
     {
         Ok(_) if crease => return MustCarryVerdict::Transverse,
         Ok(_) => {}
@@ -2070,7 +2065,8 @@ impl Settled {
     }
 }
 
-/// **Two neighbouring stations that disagree**, named by their indices
+/// **Readings of an edge that disagree**: two neighbouring stations,
+/// named by their indices
 /// in the schedule they were read on (an edge's certification schedule,
 /// `1..`[`crate::CERT_SAMPLES`]`-1`, the `sample` a certification refusal
 /// names; a rim's uniform phases from `0`): one read a corner and the
@@ -2081,7 +2077,9 @@ impl Settled {
 /// the edge is certifiable as neither a corner nor a smooth join. A
 /// pairing or an end that differs is a material verdict the stations
 /// never established, not known to be reachable through certified
-/// geometry.
+/// geometry. Or the stations against the contact reader's one reading
+/// of the whole edge ([`Self::Contrary`]), as the reader's stretch
+/// where the contact turns ([`Self::Turn`]) is a reading of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MixedStations {
     /// A corner beside a tangency.
@@ -2126,6 +2124,15 @@ pub enum MixedStations {
         /// crossing beside a touch.
         sign: bool,
     },
+    /// The contact reader ([`crate::contact`]) decided over the whole
+    /// edge a class its stations do not read: a definite disagreement of
+    /// two readings C7 makes one, not an edge either leaves undecided.
+    Contrary {
+        /// The reader decided a crossing: where the stations read a
+        /// tangency, or a corner of the other convexity. Else a touch,
+        /// where they read a corner.
+        crossing: bool,
+    },
 }
 
 /// **The first neighbouring readings that disagree**, over readings in
@@ -2162,13 +2169,71 @@ impl MixedStations {
 
     /// Whether the disagreement is first-order — the class or a corner's
     /// sign, which the geometry can be moved to settle — rather than a
-    /// material verdict along a tangency, which no edit is known to reach.
+    /// material verdict along a tangency, or two readings of one class
+    /// that disagree, which no edit is known to reach.
     #[must_use]
     pub const fn is_first_order(self) -> bool {
         matches!(
             self,
             Self::Class { .. } | Self::Sign { .. } | Self::Turn { .. }
         )
+    }
+
+    /// **What a refusal on these stations ends with**, the one recourse
+    /// policy over them: `recourse`, the caller's edit, where the
+    /// disagreement is first-order and moving the geometry can settle it
+    /// ([`Self::is_first_order`]); else `defect`, the kernel's ending with
+    /// no recourse, where no edit is known to reach it. `defect` is
+    /// [`geom_core::KERNEL_DEFECT_ENDING`] over an edge the operation
+    /// computed, [`geom_core::KERNEL_OR_FILE_DEFECT_ENDING`] over one it
+    /// may have read. Every refusal that renders mixed stations ends
+    /// through it.
+    #[must_use]
+    pub fn ending<R: core::fmt::Display>(
+        self,
+        recourse: R,
+        defect: &'static str,
+    ) -> impl core::fmt::Display {
+        StationsEnding {
+            recourse: self.is_first_order().then_some(recourse),
+            defect,
+        }
+    }
+
+    /// **Where a refusal on these stations stands on the ladder**, by the
+    /// same policy as [`Self::ending`]: `first_order` where the geometry
+    /// can be moved to settle it, else a kernel fault ([`Aborts`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Aborts`] where the disagreement is not first-order.
+    ///
+    /// [`Aborts`]: geom_core::ladder::Aborts
+    pub fn refusal(
+        self,
+        first_order: geom_core::ladder::Refusal,
+    ) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        if self.is_first_order() {
+            Ok(first_order)
+        } else {
+            Err(geom_core::ladder::Aborts)
+        }
+    }
+}
+
+/// [`MixedStations::ending`]'s words: the recourse, or the defect ending
+/// where there is none.
+struct StationsEnding<R> {
+    recourse: Option<R>,
+    defect: &'static str,
+}
+
+impl<R: core::fmt::Display> core::fmt::Display for StationsEnding<R> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match &self.recourse {
+            Some(recourse) => recourse.fmt(f),
+            None => f.write_str(self.defect),
+        }
     }
 }
 
@@ -2194,6 +2259,16 @@ impl core::fmt::Display for MixedStations {
                 f,
                 "two smoothly meeting faces close a cusp at sample {cusp} and a slit at \
                  sample {slit}"
+            ),
+            Self::Contrary { crossing: true } => write!(
+                f,
+                "the edge's contact reading decides its faces cross along all of it, in a way \
+                 its samples do not read: the two readings disagree"
+            ),
+            Self::Contrary { crossing: false } => write!(
+                f,
+                "the edge's contact reading decides its faces touch along all of it, where its \
+                 samples read a corner: the two readings disagree"
             ),
             Self::Turn { from, to, sign } => {
                 let sides = if sign {
@@ -2373,7 +2448,8 @@ pub fn must_carry_description<T: Decide, E>(
 pub enum PairRefusal {
     /// A station certifiable as neither, with its escalation.
     InBand(MustCarryEscalation),
-    /// Neighbouring stations that disagree ([`MixedStations`]).
+    /// Readings of the edge that disagree ([`MixedStations`]): two
+    /// neighbouring stations, or the stations and the contact reader.
     Mixed(MixedStations),
 }
 
@@ -2548,11 +2624,13 @@ pub enum MustCarryVerdict {
     /// [`MustCarryVerdict::description`] refuses it
     /// ([`MustCarryRefusal::Refuted`]).
     Transverse,
-    /// Some stations read definitely transverse and others definitely
-    /// smooth, none in band: the two bracketing stations
-    /// ([`MixedStations`]) enclose an in-band point the schedule did not
-    /// sample, so the edge is certifiable as neither (D2) and every
-    /// caller refuses it typed, tier 3 included.
+    /// Readings of the edge that disagree, none in band
+    /// ([`MixedStations`]): stations that read definitely transverse
+    /// beside others that read definitely smooth, whose bracket encloses
+    /// an in-band point the schedule did not sample, or the stations
+    /// against the contact reader's one reading of the whole edge. The
+    /// edge is certifiable as neither (D2), and every caller refuses it
+    /// typed, tier 3 included.
     Mixed(MixedStations),
 }
 
@@ -2762,7 +2840,7 @@ fn smooth_pairing<T: Decide>(
 /// band the edge refuses on its dihedral instead. So where the wedge does
 /// not read zero at the pairing's offered tolerance
 /// ([`wedge_reads_zero_at_the_offer`]), the refusal carries the wedge's
-/// own margin through its funnel (`"material_pairing_wedge"`), and the
+/// own margin through its funnel (`geom_brep::WedgeRead::PairingWedge`), and the
 /// tolerance it offers decides the wedge positive: the edge reads as a
 /// crease, and the pairing is not asked. A refusal that offers no
 /// tolerance keeps its margin, as does a wedge decided positive, whose

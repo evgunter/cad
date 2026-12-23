@@ -649,8 +649,10 @@ fn straight_legs_off_a_run_keep_it() {
     let eps = t.eps();
     let miss = 0.6 * eps;
     let in_band = |r: Result<_, PathError<f64>>, what: &str| match r {
-        Err(PathError::Escalated { gate, .. })
-            if gate == profile::Gate::PathContinuationTargetOffset => {}
+        Err(PathError::Escalated {
+            gate: profile::Gate::PathContinuationTargetOffset,
+            ..
+        }) => {}
         Err(e) => panic!("{what}: refused, but not in band of the run's line: {e:?}"),
         Ok(_) => panic!("{what}: read against the leg's own end, not the run's line"),
     };

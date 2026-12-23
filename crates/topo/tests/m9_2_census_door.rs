@@ -202,17 +202,17 @@ fn plane_on_cylinder_tangency_mints_the_ruling_and_refuses_apart_or_crossing() {
     match tangent_locus(&plane_at(-0.5), &cyl, metre_patch(), band()) {
         Err(TangentLocusError::NotTangent {
             apart: true,
-            predicate: geom_brep::SectionPoseRead::PlaneCylinderGap.key(),
+            predicate,
             ..
-        }) => {}
+        }) if predicate == geom_brep::SectionPoseRead::PlaneCylinderGap.key() => {}
         other => panic!("clearance must refuse apart: {other:?}"),
     }
     match tangent_locus(&plane_at(0.5), &cyl, metre_patch(), band()) {
         Err(TangentLocusError::NotTangent {
             apart: false,
-            predicate: geom_brep::SectionPoseRead::PlaneCylinderGap.key(),
+            predicate,
             ..
-        }) => {}
+        }) if predicate == geom_brep::SectionPoseRead::PlaneCylinderGap.key() => {}
         other => panic!("a crossing must refuse crossing: {other:?}"),
     }
     // An oblique axis is outside the closed-form lane, typed.
@@ -258,17 +258,17 @@ fn parallel_cylinders_mint_the_external_and_internal_generators() {
     match tangent_locus(&cyl_r(0.0, 1.0), &cyl_r(5.0, 1.0), metre_patch(), band()) {
         Err(TangentLocusError::NotTangent {
             apart: true,
-            predicate: geom_brep::CcDecision::ParallelGap.key(),
+            predicate,
             ..
-        }) => {}
+        }) if predicate == geom_brep::CcDecision::ParallelGap.key() => {}
         other => panic!("{other:?}"),
     }
     match tangent_locus(&cyl_r(0.0, 1.0), &cyl_r(1.0, 1.0), metre_patch(), band()) {
         Err(TangentLocusError::NotTangent {
             apart: false,
-            predicate: geom_brep::LocusRead::InternalGap.key(),
+            predicate,
             ..
-        }) => {}
+        }) if predicate == geom_brep::LocusRead::InternalGap.key() => {}
         other => panic!("{other:?}"),
     }
     // Skew/crossing axes and unsupported kinds are typed.
@@ -384,7 +384,8 @@ fn r1_probe_nested_clear_cylinders_are_definitely_apart() {
         }) => {
             assert!(apart, "nested surfaces are definitely APART");
             assert_eq!(
-                predicate, geom_brep::LocusRead::InternalGap.key(),
+                predicate,
+                geom_brep::LocusRead::InternalGap.key(),
                 "the internal row refuses"
             );
         }

@@ -713,7 +713,7 @@ fn the_rule_answers_one_pair_the_same_way_in_both_surface_orders() {
 /// classifies that arm before any angle: an in-band arm escalates
 /// in-band, a definitely-zero arm with the zero it decided (the arm is
 /// a length, and a smaller tolerance decides it). Either way the rule
-/// answers `InBand` under `"dihedral_arm"`, never the conventional
+/// answers `InBand` under `geom_brep::WedgeRead::Arm`, never the conventional
 /// `UnderDetermined` a sagitta over such an arm would read.
 #[test]
 fn a_tangency_over_a_collapsed_arm_escalates_at_the_arm_in_both_orders() {

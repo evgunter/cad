@@ -215,7 +215,7 @@ impl<T: Decide> ConicBend<T> {
 ///
 /// # Errors
 ///
-/// The [`Indeterminate`] of `"conic_bend"` or `"conic_bend_side"`: a
+/// The [`Indeterminate`] of `geom_brep::ConicBendRead::Bend` or `geom_brep::ConicBendRead::Side`: a
 /// bend the band does not separate from the residue, and every spiric
 /// section, whose curvature carries no bound here.
 pub fn conic_bend_side<T: Decide>(

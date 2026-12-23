@@ -2208,7 +2208,7 @@ fn a_run_pressed_on_a_side_is_a_foot_only_where_it_stands_still_there() {
 /// The band is the row's own ε, so the row is keyed to it as the band
 /// is.
 ///
-/// Red against: `chart_foot` reading the inversion through the door
+/// Red against: `WallFoot::Chart` reading the inversion through the door
 /// alone (`stopped_foot::foot`), which leaves the in-band fall unread and
 /// refuses the point as unsettled.
 #[test]

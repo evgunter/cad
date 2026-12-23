@@ -95,7 +95,7 @@ pub use run::{
     LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, cell_face_extent,
     mean_boundary_displacement, narrower, work_spent_by, yield_rank,
 };
-pub(super) use run::{EDGE_INIT_PIECES, Run, face_extent};
+pub(super) use run::{AreaRounds, EDGE_INIT_PIECES, Run, face_extent};
 pub use trimmed::{TrimChord, TrimPiece, trimmed_patch_face_rounds};
 
 /// Test vocabulary for the lanes' callers in this crate.

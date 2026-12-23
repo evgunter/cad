@@ -1383,7 +1383,7 @@ pub enum EulerOpError {
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge) of a smooth edge (a tangency or a pair):
     /// whether the two faces curve apart along a child or share their
-    /// curvature there is in band (`"tangent_second_order"`,
+    /// curvature there is in band (`geom_brep::WedgeRead::SecondOrder`,
     /// [`geom_brep::WedgeRung::Bend`]). The rule meters
     /// the sagitta over the child's own extent, so a short child can be
     /// in band where its parent was jet-determinate: the child is
@@ -1418,8 +1418,8 @@ pub enum EulerOpError {
     SplitSmoothRefuted {
         /// The edge being split.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree, where a child
-        /// reads smooth at one ([`geom_brep::MustCarryRefusal::Mixed`]);
+        /// The readings that disagree, where a child reads smooth at one
+        /// station or the contact reader disagrees with them ([`geom_brep::MustCarryRefusal::Mixed`]);
         /// `None` where every station reads a corner.
         mixed: Option<geom_brep::MixedStations>,
     },
@@ -1439,7 +1439,7 @@ pub enum EulerOpError {
     RestJoinMixed {
         /// The edge being described.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree ([`geom_brep::MixedStations`]).
         stations: geom_brep::MixedStations,
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge) could not carry a parent half-edge's stored
@@ -1806,8 +1806,11 @@ impl EulerOpError {
                 mixed: Some(stations),
                 ..
             } => format!(
-                "along a piece of a split smooth edge, {stations}. Recourse: {}",
-                crate::split::SMOOTH_PIECE_LEVER
+                "along a piece of a split smooth edge, {stations}. {}",
+                stations.ending(
+                    format_args!("Recourse: {}", crate::split::SMOOTH_PIECE_LEVER),
+                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+                )
             ),
             Self::SplitSmoothRefuted { mixed: None, .. } => format!(
                 "a piece of a split smooth edge reads a corner at every station along it, against \
@@ -1822,7 +1825,13 @@ impl EulerOpError {
                 )
                 .to_string(),
             Self::RestJoinMixed { stations, .. } => {
-                format!("along an edge at rest, {stations}. Recourse: {REST_JOIN_LEVER}")
+                format!(
+                    "along an edge at rest, {stations}. {}",
+                    stations.ending(
+                        format_args!("Recourse: {REST_JOIN_LEVER}"),
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+                    )
+                )
             }
             Self::PcurveSplit {
                 edge,

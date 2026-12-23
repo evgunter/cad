@@ -517,22 +517,23 @@ fn an_undecided_place_beside_an_off_carrier_is_off() {
     assert_eq!(read(&span, q, t), "none");
 }
 
-/// **A point on a circle's axis is off its span with no place read.**
+/// **A point on a circle's axis is off its span with no side read.**
 /// Every parameter of the carrier is its foot, and the one
 /// [`geom::Curve3::foot`] reads is chosen, the seed itself: the point's
 /// direction in the circle's plane is exactly zero, and
 /// [`geom::Azimuth::near`] reads a zero direction as its reference. The
 /// foot claims no nearest parameter. So a seed past the span puts
-/// the foot past it, where a place read would decide a cut from an exact
+/// the foot past it, where a side read would decide a cut from an exact
 /// zero, and a move off the axis would flip it (boss_union's span
 /// branch, where a disc's three-arc rim puts the centroid of three of
 /// its vertices on the axis). The carrier reads the point off, and that
 /// is the answer at every seed, the middle included, with the carrier's
-/// reading recorded and no `curve_pair_span_*` row decided. Red where
-/// the place is read first, and where the carrier's reading is dropped.
+/// reading recorded and no row of the span's decided but the point's
+/// chords to its ends, which no foot enters. Red where a side is read
+/// first, and where the carrier's reading is dropped.
 #[cfg(feature = "probe")]
 #[test]
-fn a_point_on_a_circles_axis_is_off_with_no_place_read() {
+fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
     use geom_core::Real;
     use geom_core::k_stats::{self, Probe};
     let p = Probe::from_f64;
@@ -565,11 +566,14 @@ fn a_point_on_a_circles_axis_is_off_with_no_place_read() {
                 .collect();
             let placed: Vec<&&str> = names
                 .iter()
-                .filter(|n| <super::SpanRead as geom_core::decision::Decision>::of_key(n).is_some())
+                .filter(|n| {
+                    <super::SpanRead as geom_core::decision::Decision>::of_key(n)
+                        .is_some_and(|read| read != super::SpanRead::EndChord)
+                })
                 .collect();
             let label = format!("span ({t0}, {t1}), seed {seed}");
             assert!(matches!(got, Ok(None)), "{label}: {got:?}");
-            assert!(placed.is_empty(), "{label}: the place was read: {placed:?}");
+            assert!(placed.is_empty(), "{label}: a side was read: {placed:?}");
             assert!(
                 names.contains(&geom::CarrierRead::Gap.key()),
                 "{label}: the carrier's reading is not recorded: {names:?}"
@@ -1645,4 +1649,33 @@ fn a_whole_turns_end_feet_give_the_same_witnesses_in_both_lanes() {
         parted.is_empty(),
         "end feet part by lane on a whole turn: {parted:#?}"
     );
+}
+
+/// **A point at a span's end logs alike at a point and over a box.** The
+/// end's own point, over a box whose chord to the end decides zero and
+/// whose gap at the foot is in band: the end answers, and the carrier is
+/// not asked. Red where the carrier is read first (`f64` logs
+/// `curve_carrier_gap`, the box `curve_carrier_clear`).
+#[test]
+fn a_point_at_an_end_logs_alike_over_a_box() {
+    use geom_core::k_stats::Bracket;
+    use geom_core::{Interval, UnitVec3};
+    fn read<T: geom::StoresFoot>(x: T) -> (bool, Vec<String>, usize) {
+        let origin = Point3::new(x, T::zero(), T::zero());
+        let (dir, _) = UnitVec3::chord(Vec3::new(T::one(), T::zero(), T::zero()));
+        let c = Curve3::Line(geom::Line { origin, dir });
+        let span = Span::new(&c, (T::zero(), T::one()));
+        let bracket = Bracket::open();
+        let got = span.contact(origin, T::from_f64(0.5), band());
+        let log = bracket.finish();
+        (
+            matches!(got, Ok(Some(Hit::End(SpanEnd::Start)))),
+            log.verdicts.iter().map(|v| format!("{v:?}")).collect(),
+            log.escalations.len(),
+        )
+    }
+    let at_f64 = read(2.0);
+    assert!(at_f64.0, "at the start");
+    let w = 0.4 * ZERO;
+    assert_eq!(at_f64, read(Interval::from_bounds(2.0 - w, 2.0 + w)));
 }

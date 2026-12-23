@@ -590,7 +590,7 @@ pub enum JoinError {
     },
     /// Whether a curved face curves away from a split plane tangent to
     /// it along a ruling, or shares its curvature there, is in band
-    /// (`"tangent_second_order"`,
+    /// (`geom_brep::WedgeRead::SecondOrder`,
     /// [`geom_brep::WedgeRung::Bend`]): the ruling is
     /// certifiable as neither the intrinsic tangency nor a conventional
     /// image (D4 ¶3).
@@ -621,8 +621,8 @@ pub enum JoinError {
     TangentChordRefuted {
         /// The curved face the ruling divides.
         face: FaceKey,
-        /// The two neighbouring stations that disagree, where the ruling
-        /// reads smooth at one ([`geom_brep::MustCarryRefusal::Mixed`]);
+        /// The readings that disagree, where the ruling reads smooth at
+        /// one station or the contact reader disagrees with them ([`geom_brep::MustCarryRefusal::Mixed`]);
         /// `None` where every station reads a corner.
         mixed: Option<geom_brep::MixedStations>,
     },
@@ -1159,8 +1159,11 @@ impl JoinError {
                 ..
             } => write!(
                 f,
-                "along a cut's tangent ruling of a curved face, {stations}. Recourse: \
-                 {JOIN_RECOURSE}"
+                "along a cut's tangent ruling of a curved face, {stations}. {}",
+                stations.ending(
+                    format_args!("Recourse: {JOIN_RECOURSE}"),
+                    geom_core::KERNEL_DEFECT_ENDING,
+                )
             ),
             Self::TangentChordRefuted { mixed: None, .. } => write!(
                 f,

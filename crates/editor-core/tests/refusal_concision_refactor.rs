@@ -77,7 +77,7 @@ fn uncarried() -> Vec<Uncarried> {
             placement: s(4, "Place"),
         },
         Uncarried::OtherSpace {
-            placement: s(4, "InstantiatePart"),
+            placement: s(4, "Instance"),
         },
         Uncarried::NoSuchPiece {
             of: vec![editor_core::VarId::new(0, test_utils::refusal::tagged(8))],
@@ -227,7 +227,7 @@ fn inline_refusals() -> Vec<InlineError> {
     ];
     out.extend([
         InlineError::UnplaceablePart {
-            instance: s(4, "InstantiatePart"),
+            instance: s(4, "Instance"),
         },
         InlineError::Unresolved {
             failure: ResolveFailure::new(

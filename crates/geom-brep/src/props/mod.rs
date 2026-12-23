@@ -731,14 +731,16 @@ pub enum PropsError {
     /// The face's parameter extent is coincident with zero — a
     /// degenerate (zero-area) face, refused rather than integrated.
     ///
-    /// Read precisely, this is "the AREA ENCLOSURE does not certify a
-    /// positive extent", which is what `FaceRead::Extent` /
-    /// `QuadRead::FaceExtent` decide and what the quadrature's
-    /// convergence meter needs a lever from. A face whose true area is
-    /// positive but whose enclosure straddles zero — an area pad that
-    /// dwarfs the area, e.g. the extreme-weight rational patches in
-    /// [`quad`]'s envelope table — lands here too: a false negative
-    /// (a capability gap, recorded as such), never a wrong answer.
+    /// Read precisely: `FaceRead::Extent` decided the extent zero, or
+    /// `QuadRead::FaceExtent` read an area enclosure whose upper bound
+    /// is in the band (an enclosure straddling the band escalates there
+    /// instead, [`PropsCheck::Extent`]), or the quadrature's convergence
+    /// meter, which needs a positive lever, met an area enclosure
+    /// reaching zero. At the meter a face whose true area is positive but
+    /// whose enclosure straddles zero — an area pad that dwarfs the area,
+    /// e.g. the extreme-weight rational patches in [`quad`]'s envelope
+    /// table — lands here: a false negative (a capability gap, recorded
+    /// as such), never a wrong answer.
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     DegenerateFace,

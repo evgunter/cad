@@ -357,11 +357,11 @@ impl<T: Real> ReferenceNormal<T> {
 /// # Errors
 ///
 /// [`LeverEscalation`]:
-/// - [`LeverRung::Arm`], predicate `"enters_material_arm"` — the lever
+/// - [`LeverRung::Arm`], predicate `geom_brep::EntersRead::EntersArm` — the lever
 ///   arm failed to classify definitely positive (collapsed, in-band, or
 ///   poisoned): no angular verdict can be metered here
 ///   (escalate-never-guess).
-/// - [`LeverRung::Reading`], predicate `"enters_material"` — the
+/// - [`LeverRung::Reading`], predicate `geom_brep::EntersRead::Enters` — the
 ///   metered margin landed in the sliver band or was poisoned (e.g. a
 ///   zero `dir`).
 pub fn enters_material<T: Decide>(
@@ -383,7 +383,7 @@ pub const ENTERS_MATERIAL_ROWS: crate::ReachRows<EntersRead, crate::EverySign> =
 };
 
 /// **[`EntersRead::Enters`] levered at a wedge's reach**: the arm gated at
-/// the bound from below (`"enters_material_arm"`, a gate that passes only
+/// the bound from below (`geom_brep::EntersRead::EntersArm`, a gate that passes only
 /// a definite sign), and the rise decided through the door, whose
 /// `Tangent` is acted on ([`crate::decide_at_reach`]).
 ///
@@ -551,8 +551,8 @@ impl<T: Decide> ParallelNormal<T> {
     /// # Errors
     ///
     /// As [`EntersRead::Enters`]: [`LeverRung::Arm`], predicate
-    /// `"enters_material_arm"`, or [`LeverRung::Reading`], predicate
-    /// `"enters_material"`, which also carries the gate's rejection.
+    /// `geom_brep::EntersRead::EntersArm`, or [`LeverRung::Reading`], predicate
+    /// `geom_brep::EntersRead::Enters`, which also carries the gate's rejection.
     pub fn sense(self) -> Result<(ParallelSense, MarginDiag), LeverEscalation> {
         let margin = sense_margin(self.dir, self.outward_normal.vec(), self.arm, self.band)?;
         let (sign, read) =
@@ -571,7 +571,7 @@ impl<T: Decide> ParallelNormal<T> {
 /// **The F3 sense margin**, the core [`EntersRead::Enters`] and
 /// [`ParallelNormal::sense`] share: `dir`'s unit component along the
 /// outward normal, levered at `arm` once the arm is decided positive
-/// (`"enters_material_arm"`).
+/// (`geom_brep::EntersRead::EntersArm`).
 fn sense_margin<T: Decide>(
     dir: Vec3<T>,
     normal: Vec3<T>,
@@ -582,7 +582,7 @@ fn sense_margin<T: Decide>(
     Ok(rise(dir, normal, arm))
 }
 
-/// **The first-order reading's arm gate** (`"enters_material_arm"`): the
+/// **The first-order reading's arm gate** (`geom_brep::EntersRead::EntersArm`): the
 /// arm a [`rise`] is levered at, decided definitely positive.
 ///
 /// # Errors
@@ -633,9 +633,9 @@ pub fn rise<T: Real>(dir: Vec3<T>, normal: Vec3<T>, arm: Lever<T>) -> Margin<T> 
 /// # Errors
 ///
 /// [`LeverEscalation`]: [`LeverRung::Arm`], predicate
-/// `"tangent_sector_order2_arm"` (the collapsed-arm gate, the
+/// `geom_brep::EntersRead::SectorOrder2Arm` (the collapsed-arm gate, the
 /// dihedral.rs idiom), or [`LeverRung::Reading`], predicate
-/// `"tangent_sector_order2"` (in-band or poisoned margin).
+/// `geom_brep::EntersRead::SectorOrder2` (in-band or poisoned margin).
 pub fn enters_material_order2<T: Decide>(
     deriv2: Vec3<T>,
     speed_sq: T,
@@ -683,8 +683,8 @@ pub fn parting<T: Real>(bend: Vec3<T>, u: Vec3<T>, l: geom_core::Lever<T>) -> Ma
 /// the second along the reference normal it `Exits`, against it
 /// `Enters`, and an exactly-zero parting is `Tangent` (the caller's
 /// tie: never guess). The arm is gated first
-/// (`"tangent_sector_order2_arm"`), the parting decided under
-/// `"tangent_sector_order2"`.
+/// (`geom_brep::EntersRead::SectorOrder2Arm`), the parting decided under
+/// `geom_brep::EntersRead::SectorOrder2`.
 ///
 /// # Errors
 ///
@@ -699,8 +699,8 @@ pub fn parting_side<T: Decide>(
 }
 
 /// The second-order verdict's two gates: the arm
-/// (`"tangent_sector_order2_arm"`), then the margin
-/// (`"tangent_sector_order2"`).
+/// (`geom_brep::EntersRead::SectorOrder2Arm`), then the margin
+/// (`geom_brep::EntersRead::SectorOrder2`).
 fn decide_order2<T: Decide>(
     margin: Margin<T>,
     arm: geom_core::Lever<T>,
@@ -719,7 +719,7 @@ fn decide_order2<T: Decide>(
 }
 
 /// **The second-order reading's arm gate**
-/// (`"tangent_sector_order2_arm"`): the arm a [`parting`] is read at,
+/// (`geom_brep::EntersRead::SectorOrder2Arm`): the arm a [`parting`] is read at,
 /// decided definitely positive.
 ///
 /// # Errors
@@ -845,8 +845,8 @@ pub enum WallBendError {
 ///
 /// [`WallBendError::Indefinite`] for a kind whose curvature sum
 /// certifies nothing; [`WallBendError::Lever`] with predicate
-/// `"wall_bend_order2_arm"` (the collapsed-arm gate) or
-/// `"wall_bend_order2"` (in-band or poisoned margin, e.g. on a cone's
+/// `geom_brep::EntersRead::WallBendArm` (the collapsed-arm gate) or
+/// `geom_brep::EntersRead::WallBend` (in-band or poisoned margin, e.g. on a cone's
 /// axis).
 pub fn bends_into_material<T: Decide>(
     surface: &geom::Surface<T>,

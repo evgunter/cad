@@ -772,8 +772,8 @@ pub(crate) fn unread<N: geom_core::decision::Names>(name: N, band: Band) -> Inde
 
 /// `jet`, gated where its normal is defined and well-conditioned: past
 /// the band of an irregular point by [`irregular_reach`]'s estimate
-/// (`"dihedral_side_regular"`), and with `S_u` and `S_v` apart by more
-/// than the band over `reach` (`"wedge_chart_conditioning"`: the sine of
+/// (`geom_brep::SideRead::Regular`), and with `S_u` and `S_v` apart by more
+/// than the band over `reach` (`geom_brep::WedgeChartRead::Conditioning`: the sine of
 /// their angle, levered at `reach`), so the normal's direction is not
 /// read off two nearly parallel tangents.
 fn conditioned<T: Decide>(
@@ -805,21 +805,21 @@ type LineSide<T> = (T, SpanBeside);
 ///
 /// A line is an interior crease run, or a closed chart's seam (its two
 /// domain ends decided one line where the station is, by the distance
-/// between them, `"wedge_chart_closed"`); an open chart's end is no line,
+/// between them, `geom_brep::WedgeChartRead::Closed`); an open chart's end is no line,
 /// its one side being the face. Whether an end closes is asked only
 /// where the walk reads a side past it: a side inside the domain is the
 /// station's own jet whether or not the chart closes. The station lies on a line where its own
 /// parameter lies within the band of the line's, metered at the chart's
-/// speed across it (`"wedge_chart_line"`). There the face is read at the
+/// speed across it (`geom_brep::WedgeChartRead::Line`). There the face is read at the
 /// line, on the side the walk reaches it from and the side it leaves on:
 /// an edge crossing the line (its image's rate across the line decided,
-/// `"wedge_chart_crossing"`) reads the span it comes from before and the
+/// `geom_brep::WedgeChartRead::Crossing`) reads the span it comes from before and the
 /// span it enters after, and one running along it reads the span its
 /// loop's material lies in, by `runs` and `sense`, both times
-/// (`"wedge_chart_loop_side"`). A side past a closed chart's end is read
+/// (`geom_brep::WedgeChartRead::LoopSide`). A side past a closed chart's end is read
 /// at its other end. A line within the band of the station in space but
 /// not in the chart is another sheet of it, and escalates: the station's
-/// own jet would not be read beside it (`"dihedral_side_crease"`).
+/// own jet would not be read beside it (`geom_brep::SideRead::Crease`).
 ///
 /// # Errors
 ///

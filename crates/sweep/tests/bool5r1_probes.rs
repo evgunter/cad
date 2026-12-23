@@ -121,11 +121,10 @@ fn is_slit_refusal(got: &Result<f64, topo::MassPropsError>) -> bool {
         got,
         Err(topo::MassPropsError::Face {
             source: geom_brep::PropsError::SphereLoop {
-                what: geom_brep::SphereFaceRead::LoopCusp.key()
+                what
             },
             ..
-        })
-    )
+        }) if what == geom_brep::SphereFaceRead::LoopCusp.key())
 }
 
 #[test]

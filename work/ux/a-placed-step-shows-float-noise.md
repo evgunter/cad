@@ -4,6 +4,8 @@ kind: issue
 title: a step placed where it stands shows its number with float noise (0.006000000000000001 m)
 status: open
 opened: 2026-12-13
+priority: P2
+cost: E
 ---
 
 Found driving `ux/profile-rows` at 1400 × 900: a path loop `start at`,

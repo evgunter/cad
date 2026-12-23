@@ -123,7 +123,8 @@ fn k() -> f64 {
 fn offset_row(s: &Section<f64>) -> &'static str {
     let name = tangent(s);
     assert!(
-        name == geom_brep::TorusPairRead::AxesOffset.key() || name == geom_brep::TorusPairRead::AxesOffsetFloor.key(),
+        name == geom_brep::TorusPairRead::AxesOffset.key()
+            || name == geom_brep::TorusPairRead::AxesOffsetFloor.key(),
         "refused on the offset, got {name}"
     );
     name
@@ -221,7 +222,9 @@ fn parallel_rows_serve_a_side_on_the_floor() {
     }
     for (row, s) in parallel_rows(0.9) {
         match (row, &s) {
-            (geom_brep::TorusArmRead::WallNearOuter.key(), Section::Components { parts, .. }) => {
+            (row, Section::Components { parts, .. })
+                if row == geom_brep::TorusArmRead::WallNearOuter.key() =>
+            {
                 assert!(parts.is_empty(), "{row}: the pin is clear of the tube")
             }
             _ => panic!("{row}: served, got {s:?}"),
@@ -253,7 +256,11 @@ fn a_wall_a_band_off_the_apex_refuses_on_the_sweep() {
             Some(geom_brep::SsiLane::marched()),
             band(),
         );
-        assert_eq!(tangent(&s), geom_brep::RulingRead::Discriminant.key(), "K + {past}");
+        assert_eq!(
+            tangent(&s),
+            geom_brep::RulingRead::Discriminant.key(),
+            "K + {past}"
+        );
     }
 }
 

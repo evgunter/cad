@@ -308,15 +308,14 @@ fn interval_the_sphere_lune_rim_encloses_its_corners() {
                 finding: topo::pcurves::PcurveMintError::Certify {
                     error: geom_brep::PcurveCertifyError::Escalated {
                         cause: geom_core::Indeterminate {
-                            predicate: Some(geom_brep::EnvelopeRead::MapResidual.key()),
+                            predicate: Some(read),
                             ..
                         },
                         ..
                     },
                     ..
                 },
-            }
-        )
+            } if read == geom_brep::EnvelopeRead::MapResidual.key())
     };
     let cavity = match topo::test_support::completed(cavity, tol) {
         Ok(cavity) => cavity,

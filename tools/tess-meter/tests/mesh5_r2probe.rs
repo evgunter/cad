@@ -223,7 +223,7 @@ fn r2_overflow_edge_needle_cone() {
             let wt = check_mesh(&m).is_ok();
             let (tris, max_dev) = cone_patch_report(&needle, &m);
             println!(
-                "R2 NEEDLE "spline_face_line_cone" d=0.1: SERVED cone_tris={tris} watertight={wt} \
+                "R2 NEEDLE CONE d=0.1: SERVED cone_tris={tris} watertight={wt} \
                  max_dev={max_dev:.3e}"
             );
             assert!(wt, "a served needle-cone mesh must be watertight");
@@ -281,7 +281,7 @@ fn r2_cone_shape_sweep() {
         ),
     ];
     println!(
-        "R2 "spline_face_line_cone" SHAPE SWEEP (pi/6 wedges): tris / watertight / measured \
+        "R2 CONE SHAPE SWEEP (pi/6 wedges): tris / watertight / measured \
          max_dev vs rim-chord sagitta prediction"
     );
     for (name, poly, deltas) in shapes {

@@ -1115,11 +1115,10 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
                     e,
                     BooleanError::GermSectionUnbuilt {
                         why: topo::SectionUnbuilt::Refused(geom_brep::SectionError::Pinched {
-                            predicate: geom_brep::ConeDecision::SphereTangency.key()
+                            predicate
                         }),
                         ..
-                    }
-                )
+                    } if predicate == geom_brep::ConeDecision::SphereTangency.key())
             })
         },
         tol,

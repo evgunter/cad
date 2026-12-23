@@ -1211,6 +1211,45 @@ fn a_pinched_oval_read_a_round_at_a_time_reads_wide_not_undecided() {
     }
 }
 
+/// **A straddling round-0 extent refines to a measured face through
+/// the real lane.** The pinched oval's round-0 area (above) reaches
+/// below the extent band and well above it. A caller that takes every
+/// round is sent back from round 0 by the extent gate, and the lane
+/// refines to a round whose area clears the band, accepted there. The
+/// lane reads `AreaRounds::Narrows`; red with it flipped to `Held`,
+/// where round 0's straddle is the call's end.
+#[test]
+fn a_straddling_round_zero_extent_refines_to_a_measured_face() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let face = spiric_face(
+        2.0,
+        0.5,
+        true,
+        vec![oval_loop(2.0, 0.5, 1.499, 0.0, 0.0, 0.0)],
+    );
+    let first =
+        rotational_cut_face_rounds::<f64>(&face, band, RoundWindow::at(0), &mut |_, _| Ok(false))
+            .unwrap_or_else(|e| panic!("round 0 alone: {e:?}"))
+            .bounds;
+    assert!(
+        first.area.lo() <= 0.0 && first.area.hi() > 1.0,
+        "the premise: round 0's area straddles the band, {:?}",
+        first.area
+    );
+    let run = rotational_cut_face_rounds::<f64>(
+        &face,
+        band,
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        &mut |_, _| Ok(true),
+    )
+    .unwrap_or_else(|e| panic!("a caller taking every round: {e:?}"));
+    assert!(
+        matches!(run.end, crate::props::quad::LaneEnd::Accepted(_)) && run.round > 0,
+        "accepted past round 0: {run:?}"
+    );
+    assert!(run.bounds.area.lo() > 0.0, "{:?}", run.bounds.area);
+}
+
 /// **The whole torus bounded by its chart's wrap loop**: the rectangle
 /// `[0, 2π] × [−π, π]`, its rims the inner equator twice and its
 /// meridians one circle twice, harmonic and swapped. Its signed area is a

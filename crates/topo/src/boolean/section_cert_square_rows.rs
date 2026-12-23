@@ -380,8 +380,7 @@ fn a_crossing_at_a_tubes_top_refuses_r_order() {
         assert!(
             matches!(
                 sec,
-                Section::Unordered(geom_brep::TorusArmRead::SquareFoldHalf.key())
-            ),
+                Section::Unordered(read) if read == geom_brep::TorusArmRead::SquareFoldHalf.key()),
             "{sec:?}"
         );
     }

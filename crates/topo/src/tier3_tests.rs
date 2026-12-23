@@ -2300,12 +2300,11 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
             ValidationError::SliverDihedral {
                 check: crate::validate::WedgeCheck::SecondOrder,
                 cause: Indeterminate {
-                    predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
+                    predicate: Some(read),
                     ..
                 },
                 ..
-            }
-        )),
+            } if read == geom_brep::WedgeRead::SecondOrder.key())),
         "{in_band:?}"
     );
 }
@@ -2319,9 +2318,9 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
 /// stations and the pairing of a corner are out of their reach by type
 /// (crate-private, or asked only of a tangency token), so what this row
 /// pins is the rest: a class read (`classify_dihedral`),
-/// a sign or a pairing (`.convexity(`, `"dihedral_sign"`, `.pairing(`,
+/// a sign or a pairing (`.convexity(`, `geom_brep::WedgeRead::Sign`, `.pairing(`,
 /// `gradient_alignment(`, `normals_alignment(`), a station minted by
-/// hand, a `"tangent_second_order"` decide or a material read inlined
+/// hand, a `geom_brep::WedgeRead::SecondOrder` decide or a material read inlined
 /// back into either file's production code reds here. The link's
 /// reading one order down (`link/second_order.rs`) reads another picture
 /// (a cone's cut at a tied ray, not a dihedral along an edge): it calls
@@ -2516,12 +2515,11 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                 ValidationError::SliverDihedral {
                     check: crate::validate::WedgeCheck::SecondOrder,
                     cause: Indeterminate {
-                        predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
+                        predicate: Some(read),
                         ..
                     },
                     ..
-                }
-            )),
+                } if read == geom_brep::WedgeRead::SecondOrder.key())),
         "in band: tier 3 escalates second-order: {tier3:?}"
     );
 }
@@ -2798,6 +2796,14 @@ fn wedge_reading_table() {
         ),
         (
             MixedStations::End { cusp: 3, slit: 4 },
+            Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
+        ),
+        (
+            MixedStations::Contrary { crossing: true },
+            Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
+        ),
+        (
+            MixedStations::Contrary { crossing: false },
             Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
         ),
     ] {

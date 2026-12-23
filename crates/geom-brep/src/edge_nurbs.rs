@@ -173,7 +173,7 @@ pub enum PlaneNurbsRefusal {
         /// it stopped ([`crate::carrier_image`]; the chain grows by
         /// round, so the index is no fixed station of the carrier), the
         /// count of the certificate's samples for its own re-projection,
-        /// and `0` for a single point's foot ([`chart_foot`]).
+        /// and `0` for a single point's foot ([`WallFoot::Chart`]).
         sample: u32,
         /// `|S − P|` at the last iterate (NaN when poisoned).
         last_distance: f64,

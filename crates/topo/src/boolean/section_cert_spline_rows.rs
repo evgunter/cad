@@ -360,7 +360,7 @@ fn a_graze_is_refused_by_name() {
     let trough = net(&|i, j| g[i] - 0.25 * f64::from(u8::try_from(j).unwrap()));
     let s = read(&level(0.0), &trough);
     assert!(
-        matches!(s, Section::Tangent(geom_brep::BoundaryRead::Crossing.key())),
+        matches!(s, Section::Tangent(read) if read == geom_brep::BoundaryRead::Crossing.key()),
         "the graze is a tangency: {s:?}"
     );
 }

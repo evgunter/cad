@@ -182,6 +182,8 @@ mod raw_door_census;
 mod recorded_directions;
 #[path = "review_fillet_recourse_arm_r2_probes.rs"]
 mod review_fillet_recourse_arm_r2_probes;
+#[path = "unclosed_chain_review.rs"]
+mod unclosed_chain_review;
 
 #[path = "review_r2_differential.rs"]
 mod review_r2_differential;

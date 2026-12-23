@@ -102,7 +102,7 @@ fn cone_faces(body: &Body<f64>) -> Vec<(f64, f64, f64)> {
 /// tree refused them `ResolutionOverflow` and this head serves them
 /// (8 triangles, certified). Two others are refused by the door itself,
 /// on ε-band predicates at large coordinates (`profile::Gate::LineSpan`,
-/// `geom_brep::WedgeRead::Wedge`) — recorded, because "the door refuses" is the
+/// `dihedral_wedge`) — recorded, because "the door refuses" is the
 /// other half of the answer.
 ///
 /// The row also shows the PR's "i.e. a cone of half-angle ≲ 1e-7 rad"
