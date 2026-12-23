@@ -49,7 +49,8 @@ lanes to their merges, and the two tracks speak through each other's
 | the face-pair door (H, dual) | PR 9767, `oneround/face-pair-door`, into PR 7948's branch | ONEROUND |
 | a gathered cone's tie (M, single) | `oneround/gathered-tie`, off main | ONEROUND |
 | the line hinge (H, dual) | `lever/line-hinge`, into PR 7948's branch | LEVER |
-| the two design questions of step 2 | `[ev]` PR 9905, `lever/ev-one-sided`, into PR 7948's branch: with Ev | LEVER |
+| the two design questions of step 2 | `[ev]` PR 9905, `lever/ev-one-sided`, into PR 7948's branch: decision 2 answered, 1's names and 3 with Ev | LEVER |
+| the side between two edges at a corner (H, dual) | `lever/corner-side`, on `lever/ev-one-sided`, into PR 7948's branch | LEVER |
 
 ONEROUND's briefs, which a new brief can name, are on `oneround/briefs`.
 This track's are on `lever/briefs`.
