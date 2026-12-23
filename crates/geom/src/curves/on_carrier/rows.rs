@@ -573,13 +573,6 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
             "the foot's own rows",
         ),
         (
-            "geom-brep/src/curve_face/store.rs",
-            1,
-            "`stored_beside` reads the member edge's point and rate there, the row whose \
-             lift gives the stored parameter its derivative; where the crossing stands is \
-             its own candidates' to say",
-        ),
-        (
             "geom-brep/src/curve_pair/walk.rs",
             1,
             "the end and witness feet (`polished_feet`) name where a place lies along \
@@ -600,10 +593,25 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         (
             "geom-brep/src/curve_pair/span.rs",
             3,
-            "`Span::beside` seeds the closest pair's polish with it; `Span::place` reads \
-             the ends' sides at the seed, and whether the foot over the span was held at \
-             an end, where the chord and the span's walk decide; \
-             `Span::read` takes `On`'s `t` for `Reading::On`",
+            "`Span::place` reads the ends' sides at the seed, and whether the foot over \
+             the span was held at an end, where the chord and the span's walk decide; \
+             `Span::read` takes `On`'s `t` for `Reading::On`; `Span::beside` starts the \
+             closest pair's polish at it",
+        ),
+        (
+            "geom-brep/src/curve_face/store.rs",
+            1,
+            "`stored_beside` reads the member's tangent at the seed, for a dual's slope \
+             alone: the stored value does not move with it. Another branch's seed would \
+             give a wrong slope, which \
+             `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval` \
+             holds",
+        ),
+        (
+            "topo/src/clearance/part_distance.rs",
+            1,
+            "a row's chord takes its ends at points of the edge, near the places it asks \
+             for: any point of the edge will do",
         ),
         (
             "geom-brep/src/curve_pair/span_rows.rs",
@@ -620,12 +628,6 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              on a closed carrier, and its last is the far end's parameter on the kept \
              carrier: the foot's parameter taken as the end's, which no reading certifies \
              (`work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md`)",
-        ),
-        (
-            "topo/src/clearance/part_distance.rs",
-            1,
-            "a row's chord beside an edge: its ends are the edge's points at the feet, \
-             where any two points of the edge nearby make a chord of it",
         ),
         (
             "topo/src/solid_contain/curved_edges.rs",

@@ -2441,3 +2441,17 @@ still calls the bar less the ring untraced — the carrier moves it.
     - `embed/head-by-a-guess`, a head's end found by plain values and then certified in one piece, for the heads' cost: dual, letter M. A mistake here refuses valid bodies or lets a rest start too late, and the argument is short.
     - `embed/rest-beside-a-spline`, for `lily_leaf_a` and the teapot vessel's spline edge: dual, letter H. It is a new bound from below on a spline, where a mistake clears a real contact.
   - **Order under the wiring**: the feet's run, PR 9992, PR 9999, the cone's door, the heads' cost, the spline's rest. Then the rest ask lands (single, full, letter M).
+
+- 2026-12-23 11:17Z — From EMBEDGATE: two slow rows of `a_thin_slabs_end_face_is_read_whole` are red on main since PR 9890 (bisected to its merge). A mirrored slab's loose pair spends its run cuts where the rows pin a bracket; refused either way. Filed P1: `main-red-a-thin-slabs-loose-faces-spend-the-run-cuts-since-pr-9890`.
+
+- 2026-12-23, 10:10Z to 11:34Z (EMBED orchestrator):
+  - **Main is red by PR 9890**, as EMBEDGATE's note above says. A lane on `embed/thin-slab-spends` traces it now and fixes it first. Tier: the orchestrator's read if only the test's pin moves; single, full, letter S if kernel code does.
+  - **P0 by what waits on them** (PR 10033): EMBEDGATE's gate waits on PRs 8537 and 8634, which wait on the rest ask. A lane brings those two up to main now.
+  - **In review**, each on a frozen head with its tier set before the draw:
+    - PR 10050, a cone's door: dual, letter M.
+    - PR 10051, a boundary part read by the run of its feet: dual, letter H, a concurrent pair.
+    - PR 10052, a leg read across an edge's plane: dual, letter M. BOXFINISH's PR 9953 changed the same reading while it was in hand, so the lane joins the two on a branch of its own.
+  - **Fix passes out**: PR 9992, and PR 9999, whose two reviews raised no major finding.
+  - **A rest beside a spline** decides `lily_leaf_a` now, in at most 15 cuts a rest: the gap is read between the piece's hull and the cell's net along a direction, which needs no premise about the surface.
+  - **The teapot vessel is refused for another reason**: its spline face's trim has no certified error, so its stops are read at the whole band. That row is P0 now, and a unit of its own, `embed/spline-trim-error`, stacked on PR 9992: dual, letter M. An error read too small places a cell on the wrong side, and the argument is short.
+  - **Order under the wiring**: PR 10051, PR 9992, PR 9999, PR 10050, the heads' cost, the rest beside a spline, the spline trim's error. Then the rest ask (single, full, letter M), then 8537 with 8634.

@@ -7,6 +7,7 @@ opened: 2026-12-23
 priority: P2
 cost: E
 closed: 2026-12-23
+pr: 10020
 ---
 
 
@@ -20,13 +21,6 @@ The row is in the slow set, so the gate of the PR that added the read did not ru
 
 Reproduce: `cargo nextest run -p geom --lib --ignore-default-filter -E 'test(a_foots_seed_is_read_only_where)'`.
 
-**Closed 2026-12-23** by PR 9959: the read is listed with its reason. The
-chord's ends are the edge's points at the feet, and any two points of the edge
-nearby would do. `Foot::on_carrier` refuses there, since the points whose feet
-are taken stand off the edge by more than the band, and `Foot::nearest` is
-`None` on an ellipse and a spline.
+## Closed by PR 10020 (2026-12-23)
 
-Main had by then two more reads off the list, from other merges, and they are
-listed too: `Span::beside`'s, which seeds a polish
-(`geom-brep/src/curve_pair/span.rs`), and `stored_beside`'s, where a stored
-crossing's derivative is read (`geom-brep/src/curve_face/store.rs`).
+The read is listed with its reason: the row's chord takes its ends at points of the edge near the places it asks for, and any point of the edge will do. Two reads that SCALAR's PR 9799 had added since (`curve_pair/span.rs`, `curve_face/store.rs`) are listed with it.
