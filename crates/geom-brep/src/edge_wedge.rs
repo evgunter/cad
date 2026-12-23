@@ -3377,6 +3377,9 @@ mod cone_ruling_rows {
     /// `sin θ · 0.479`, decided off zero. Red where the arm is bounded
     /// over the whole edge (unread), and where the apex end is not read
     /// one order down.
+    /// Only the arm closes there: the faces stay `θ` apart up to the apex,
+    /// so the crease names no end its faces close at. Red where the arm's
+    /// order is taken for the sine's.
     #[test]
     fn a_crease_to_the_apex_is_decided() {
         let (cone, carrier, plane) = (cone(), ruling(), plane(0.5));
@@ -3405,7 +3408,7 @@ mod cone_ruling_rows {
         );
         let wedge = edge_wedge_over(&walk, reach(), band());
         assert!(
-            matches!(wedge, WedgeVerdict::Crease { .. }),
+            matches!(wedge, WedgeVerdict::Crease { closes, .. } if closes == CreaseCloses::default()),
             "check 4: {wedge:?}"
         );
     }
