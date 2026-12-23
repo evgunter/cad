@@ -60,6 +60,9 @@ fn probe_the_two_doors_agree_wherever_the_old_one_answers() {
             ("reflex", reflex()),
             ("wall", Face::whole(WALL)),
         ] {
+            if std::env::var("PROBE_ONLY").is_ok_and(|only| !what.contains(&only)) {
+                continue;
+            }
             let face = Face {
                 patch: posed(face.patch, pose),
                 ..face
@@ -141,6 +144,9 @@ fn probe_the_two_doors_agree_wherever_the_old_one_answers() {
                                             counts[2] += usize::from(got.is_some());
                                             let mut note = |i: usize, why: &str| {
                                                 counts[i] += 1;
+                                                if i == 3 && std::env::var("PROBE_GAINS").is_ok() {
+                                                    println!("GAIN {pname} {what} skew {by} band {bi} face {fi} at {corner:?} across {:.2}ε up {:.2}ε new {got:?}", ac / e, up / e);
+                                                }
                                                 if i != 3 && bad.len() < 60 {
                                                     bad.push(format!(
                                                         "{why}: {pname} {what} skew {by} band {bi} face {fi} at {corner:?} across {:.2}ε up {:.2}ε: old {old:?} new {got:?} want {want} known {known}",
@@ -244,4 +250,51 @@ fn probe_the_band_before_the_start_has_a_row() {
     let band = Band::new(0.5 * e, e).unwrap();
     let got = crate::region::probe_one_side_along([10.0, -10.0], [-1.0, 1.0 - e], None, band);
     assert!(!got, "an edge crossing half a band behind the start is read beside the leg");
+}
+
+
+/// A gap at a vertex wider than the band: the arc ends on the true ruling, the line `by` off it.
+#[test]
+fn probe_a_gap_at_a_vertex() {
+    let e = eps();
+    let wide = Band::linear(tol()).unwrap();
+    for (what, patch) in [("cone", CONE), ("wall", WALL)] {
+        let face = Face::whole(posed(patch, Pose::turned()));
+        let ((u0, _), (_, v1)) = (face.patch.u, face.patch.v);
+        for by in [0.8, 1.5, 3.0, 6.0, 30.0] {
+            let Ok((body, keys)) = std::panic::catch_unwind(|| skewed2(&face, by * e)) else {
+                println!("GAP {what} skew {by}ε: the body does not build");
+                continue;
+            };
+            let mut wrong = 0;
+            let mut n = 0;
+            for (bi, band) in [trim_band(), wide].into_iter().enumerate() {
+                for up in [-200.0, -50.0, -5.0, 5.0, 50.0, 200.0] {
+                    let mut k = -4.0;
+                    while k <= by + 4.0 {
+                        let p = face.beside((u0, v1), k * e, up * e);
+                        let truth = if up > 0.0 {
+                            Some(false)
+                        } else if k > by + 1.5 {
+                            Some(true)
+                        } else if k < -1.5 {
+                            Some(false)
+                        } else {
+                            None
+                        };
+                        let old = under(1, || door_at(&body, keys[0], p, band));
+                        let new = under(0, || door_at(&body, keys[0], p, band));
+                        n += 1;
+                        let bad = |g: Option<bool>| g.is_some() && truth.is_some() && g != truth;
+                        if bad(new) || bad(old) || (old.is_some() && old != new) {
+                            wrong += 1;
+                            println!("GAP {what} skew {by}ε band {bi} across {k}ε up {up}ε: old {old:?} new {new:?} truth {truth:?}");
+                        }
+                        k += 0.5;
+                    }
+                }
+            }
+            println!("GAP {what} skew {by}ε: {n} stations, {wrong} flagged");
+        }
+    }
 }
