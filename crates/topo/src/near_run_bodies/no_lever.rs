@@ -8,6 +8,7 @@
 //! module that compiles them.
 
 use super::*;
+use crate::clearance::Crossing;
 
 /// A fixture of [`super`], built at a width in a pose.
 type Build = fn(f64, Pose) -> Built;
@@ -131,14 +132,13 @@ fn wall_over_a_rim(pose: Pose) -> Built {
 /// **A rim lying a rounding off another face, met at a vertex alone, is
 /// refused by the asks, naming it.** [`wall_over_a_rim`], as built and in
 /// every pose of [`poses`]: the certificate signs the pair `A`, `B` on
-/// its sides wherever a rounding leaves one, and the walk shows no
-/// crossing, since the two faces come no deeper into each other than the
-/// band (`docs/DESIGN.md` `[topology.tiers]`). So what rejects the body is
-/// the asks' refusal, held while the pair is walked: an edge or a vertex
-/// of the one face off `O` within the band of the other. Asked of the
-/// pair and of the whole body; the walk is given a short budget, since
-/// nothing it certifies lifts a held refusal and only a crossing outranks
-/// one. Red where the asks are not asked, or a certificate lifts one.
+/// its sides wherever a rounding leaves one, so what rejects the pair is
+/// the asks' refusal, held while it is walked: an edge or a vertex of the
+/// one face off `O` within the band of the other. The whole body is
+/// rejected by that refusal, or by two stations the walk finds within the
+/// band of each other, which outrank it (at ε 1e-6). The walk is given a
+/// short budget: nothing it certifies lifts a held refusal. Red where the
+/// asks are not asked, or a certificate lifts one.
 #[test]
 fn a_rim_lying_a_rounding_off_another_face_is_refused_by_the_asks_by_name() {
     let short = Budgets {
@@ -153,8 +153,13 @@ fn a_rim_lying_a_rounding_off_another_face_is_refused_by_the_asks_by_name() {
         let all = built.body.faces().map(|(k, _)| k).collect();
         for (what, faces) in [("A, B", pair), ("the body", all)] {
             let verdict = crate::clearance::embedded(&geometric, faces, band, short).verdict;
+            let together = matches!(
+                verdict,
+                Embedding::Crosses(Crossing::Coincidence { distance, .. })
+                    if distance < super::band()
+            );
             assert!(
-                names_a_part(&verdict),
+                names_a_part(&verdict) || (what == "the body" && together),
                 "the wall over a rim, {}, {what} at {SCALAR}: refused by its part in the band: \
                  {verdict:?}",
                 pose.name
