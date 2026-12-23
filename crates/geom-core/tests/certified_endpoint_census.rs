@@ -494,7 +494,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          every bound they read; the 39 that do not ask are \
          `work/tesslane/the-chart-speed-bounds-endpoint-reads-are-undispositioned`",
     ),
-    ("crates/geom-brep/src/props/bracket.rs", 8, 8, ""),
+    ("crates/geom-brep/src/props/bracket.rs", 9, 9, ""),
     (
         "crates/geom-brep/src/props/quad/cells.rs",
         5,
