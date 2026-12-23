@@ -3152,7 +3152,7 @@ refused (`Refusal::BundleStale`).
 The draft is **mate rows** (`placement::MateRow`), each a kind of
 `placement::MATE_KINDS` (a plane, an axis, a point, a direction, a
 frame), a sense of two named values (`placement::senses`: `opposed` or
-`flush` for a plane, `same` or `reversed` for an axis and a direction,
+`flush` for a plane, `same` or `opposed` for an axis and a direction,
 `same` or `turned over` for a frame, none for a point) written as the
 flip of `to`, its seats, and whether it is removed. A plane's and a
 frame's row also
@@ -3182,16 +3182,20 @@ are derived (`placement::MateSideView`), so a kind chosen and chosen back
 is the row it was. One reader seats an entity, picked or as written, by
 its carrier (`editor_core::pose::Carrier::has`, the table the kernel's
 own read refuses by), read off the landed evaluation in the body the
-mate names it in, a family's member in that member; while its body does
-not evaluate the carrier is not known, and a mate that reads it one way
-or another by its carrier is held until it is
-(`PlacementError::EntityUnknown`). The row says what a side was given
+mate names it in, a family's member in that member. Where the evaluation
+says none there, as while the body fails, a mate that reads the entity
+one way or another by its carrier is held until it does, and names the
+failed node where there is one (`PlacementError::EntityUnknown`). The row says what a side was given
 that its kind does not read and what to pick instead
 (`PlacementEditor::let_go`), its seats `waiting for a pick`, until the
 side is picked again, which replaces it. The sense and the offset given
 stand under every kind that has one; under one with no offset the row
 says the offset is not used (`PlacementEditor::unused_offset`), and keeps
-it while the editor is open. A lost pick
+it while the editor is open and the mate is in the bundle, through Undo
+and Redo (`MateRow::given_beside`); where the bundle's own mate has a
+sense or an offset, the bundle's is the row's. A new row given no sense
+opens at each kind's own, but a landed mate's sense is kept, as one
+given, so changing its kind does not turn the copy round. A lost pick
 empties its seat, typed (`PlacementEvent::PickLost`), the seated tools'
 rule.
 

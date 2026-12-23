@@ -203,7 +203,15 @@ fn a_walls_direction_chosen_while_its_body_fails_solves_once_it_stands() {
             tool.pending().map(ToString::to_string)
         );
         let Some(op) = op else {
-            // Held: the same draft once the body stands.
+            // Held, and said why: by the body that failed.
+            let said = tool.pending().map(ToString::to_string);
+            let failed = viewer::tree::spelled(&session.committed_doc().spoken(pin));
+            assert!(
+                said.as_deref()
+                    .is_some_and(|said| said.ends_with(&format!("is not known: {failed} failed"))),
+                "{said:?}"
+            );
+            // The same draft once the body stands.
             set_height(&mut session, pin, 0.02);
             let pair = session.landed_pair().expect("landed");
             let events = tool.reconcile(session.committed_doc(), pair);
@@ -416,6 +424,7 @@ fn the_unknown_entitys_sentence_is_spaced_as_one() {
         row: 0,
         side: MateSide::To,
         kind: VarKind::Direction,
+        failed: None,
     }
     .to_string();
     assert!(!said.contains("  "), "{said:?}");
@@ -476,4 +485,30 @@ fn a_standing_bodys_face_is_not_said_to_have_no_value() {
             .is_some_and(|said| said.contains("does not evaluate, so")),
         "{got:#?}"
     );
+}
+
+/// **No two new rows of one editor share a key**, whatever reloads its
+/// draft between them: a discard, a Place landing.
+#[test]
+fn a_new_rows_key_is_never_given_again() {
+    let tol = Tol::witness();
+    let bench = asm::bench("r9792-keys", tol);
+    let session = asm::open_bench(&bench, tol);
+    let doc = session.committed_doc();
+    let mut tool = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
+    let mut keys = Vec::new();
+    let mut add = |tool: &mut PlacementEditor| {
+        tool.add_mate(VarKind::Plane);
+        keys.push(tool.rows().last().expect("the new row").key());
+    };
+    add(&mut tool);
+    tool.discard(doc);
+    add(&mut tool);
+    // The placement gone from the document, then back.
+    let without = Doc::empty_derived("r9792-other", tol);
+    tool.placed(&without, bench.post_b);
+    assert!(tool.door().is_none(), "premise: the draft is gone");
+    tool.placed(doc, bench.post_b);
+    add(&mut tool);
+    assert_eq!(keys, [Err(1), Err(2), Err(3)]);
 }

@@ -919,6 +919,47 @@ impl Carriers {
     }
 }
 
+/// The carrier of the entity `name` names in the body `var` holds, or
+/// why `ev` says none; `None` for a vertex or a body, which has none.
+fn carrier_in(
+    ev: &Evaluation<f64>,
+    var: VarId,
+    name: &StableName,
+) -> Option<Result<pose::Carrier, pncad::select::InterrogateError>> {
+    match name.kind {
+        // standing-read: admitted — `carrier_in` asks only what a mate's entity lies on, to say how
+        // a kind reads it; where none is known the draft is held until it is, or, where the kind
+        // reads it one way only, the placement the mate is committed into states its own refusal
+        EntityKind::Face => {
+            Some(pncad::select::face_carrier_kind(ev, var, name).map(pose::Carrier::Surface))
+        }
+        EntityKind::Edge => {
+            Some(pncad::select::edge_carrier_kind(ev, var, name).map(pose::Carrier::Curve))
+        }
+        EntityKind::Vertex | EntityKind::Body => None,
+    }
+}
+
+/// **The node whose failure leaves the body `read` selects in with no
+/// value in `ev`**, where that is why its entity has no known carrier.
+fn failed_under(
+    doc: &Doc<ProfileProgram>,
+    ev: &Evaluation<f64>,
+    read: &Operand,
+) -> Option<RecipeNodeId> {
+    use pncad::document::NodeStanding;
+    let Operand::Select { body, names } = read else {
+        return None;
+    };
+    let var = crate::world::read_var(doc, &body.read)?;
+    match carrier_in(ev, var, names.first()?)?.err()? {
+        pncad::select::InterrogateError::Standing(
+            NodeStanding::Failed { node } | NodeStanding::Poisoned { through: node, .. },
+        ) => Some(node),
+        _ => None,
+    }
+}
+
 /// **The carrier of the entity `read` selects**, on the body it reads
 /// it in: a member of a family in that member, whose piece can lie on
 /// another carrier than the rest of it. `None` for a vertex, which has
@@ -935,18 +976,7 @@ fn carrier_of(
         return None;
     };
     let var = crate::world::read_var(doc, &body.read)?;
-    let on = |name: &StableName| match name.kind {
-        // standing-read: admitted — `carrier_of` asks only what a mate's entity lies on, to say how
-        // a kind reads it; where none is known the draft is held until it is, or, where the kind
-        // reads it one way only, the placement the mate is committed into states its own refusal
-        EntityKind::Face => pncad::select::face_carrier_kind(ev, var, name)
-            .ok()
-            .map(pose::Carrier::Surface),
-        EntityKind::Edge => pncad::select::edge_carrier_kind(ev, var, name)
-            .ok()
-            .map(pose::Carrier::Curve),
-        EntityKind::Vertex | EntityKind::Body => None,
-    };
+    let on = |name| carrier_in(ev, var, name)?.ok();
     let member = if body.is_indexed() {
         body.at
             .iter()
@@ -1683,7 +1713,7 @@ pub struct MateRow {
     offset: Option<Formula>,
     struck: bool,
     loaded: Option<LoadedMate>,
-    /// Which of the draft's new rows it is ([`PlaceDraft::add`]); zero
+    /// Which of the editor's new rows it is ([`PlaceDraft::add`]); zero
     /// for a loaded one.
     made: usize,
     /// Whether the row is a datum's: its `on` is the datum's own frame.
@@ -1899,9 +1929,20 @@ impl MateRow {
         moved
     }
 
+    /// **Given `flip` and `offset`, which the bundle has no place for on
+    /// a mate of its kind**: a kind with a sense, or with an offset, has
+    /// the bundle's word on it, none among them.
+    fn given_beside(&mut self, flip: Option<bool>, offset: Option<&Formula>) {
+        if senses(self.kind).is_none() {
+            self.flip = flip;
+        }
+        if offset_role(self.kind).is_none() {
+            self.offset = offset.cloned();
+        }
+    }
+
     /// **What names the row wherever it stands in its draft**: the
     /// constraint it was loaded from, or, for a new one, which it is.
-    #[must_use]
     pub fn key(&self) -> RowKey {
         self.loaded().ok_or(self.made)
     }
@@ -2025,8 +2066,6 @@ struct PlaceDraft {
     /// (a holder speaks what it held, never a tag).
     said: SpokenNode,
     rows: Vec<MateRow>,
-    /// How many new rows the draft has been given.
-    made: usize,
     /// The rows as the bundle loaded them: what the draft differs from.
     loaded_rows: Vec<MateRow>,
     typed: Vec<(Coord, Formula)>,
@@ -2060,11 +2099,11 @@ struct PlaceDraft {
 impl PlaceDraft {
     /// **The row a pick fills**: the focused one, or, with none
     /// focused, a new row of `kind`, focused.
-    fn active_row(&mut self, kind: VarKind) -> &mut MateRow {
+    fn active_row(&mut self, made: &mut usize, kind: VarKind) -> &mut MateRow {
         let at = match self.active.filter(|&at| at < self.rows.len()) {
             Some(at) => at,
             None => {
-                self.add(MateRow::fresh(kind, self.datum));
+                self.add(made, MateRow::fresh(kind, self.datum));
                 self.rows.len() - 1
             }
         };
@@ -2072,13 +2111,11 @@ impl PlaceDraft {
         &mut self.rows[at]
     }
 
-    /// A new row, last and focused.
-    fn add(&mut self, row: MateRow) {
-        self.made += 1;
-        self.rows.push(MateRow {
-            made: self.made,
-            ..row
-        });
+    /// A new row, last and focused, numbered next after `made`, the
+    /// editor's count of them.
+    fn add(&mut self, made: &mut usize, row: MateRow) {
+        *made += 1;
+        self.rows.push(MateRow { made: *made, ..row });
         self.active = Some(self.rows.len() - 1);
     }
 
@@ -2238,9 +2275,8 @@ impl Change {
 
 /// **What a landing did to one row** ([`PlacementEditor::landed`]).
 enum Landed {
-    /// The bundle wrote it: it is the next loaded mate, given beside
-    /// what the bundle has no place for on a mate of its kind, the sense
-    /// or the offset.
+    /// The bundle wrote it: it is the next loaded mate, given the sense
+    /// and the offset the row was ([`MateRow::given_beside`]).
     Written(Option<bool>, Option<Formula>),
     /// Incomplete, left out of the bundle: kept as it stood.
     Kept(Box<MateRow>),
@@ -2272,6 +2308,10 @@ pub struct PlacementEditor {
     /// that is the body ([`Self::choose_half`]).
     /// Boxed: the editor is the widest open tool.
     awaiting_half: Option<Box<SpokenNode>>,
+    /// How many new rows it has been given: what numbers the next
+    /// ([`MateRow::key`]), so none it ever held share a number, whatever
+    /// draft each was on.
+    made: usize,
 }
 
 impl Default for PlacementEditor {
@@ -2337,8 +2377,8 @@ pub enum PlacementError {
         carrier: Option<pose::Carrier>,
     },
     /// An entity a mate of the kind reads one way or another by what it
-    /// lies on, which is not known while its body does not evaluate: the
-    /// mate is not written until it is.
+    /// lies on, which the landed evaluation does not say in the body the
+    /// mate reads it in: the mate is not written until it does.
     EntityUnknown {
         /// The mate row, counting from zero.
         row: usize,
@@ -2346,6 +2386,9 @@ pub enum PlacementError {
         side: MateSide,
         /// The mate's kind.
         kind: VarKind,
+        /// The node whose failure leaves the body with no value, where
+        /// that is why.
+        failed: Option<SpokenNode>,
     },
     /// A pick is on a node the document no longer holds: the survival
     /// step ([`PlacementEditor::reconcile`]) has not emptied its seat yet.
@@ -2449,15 +2492,25 @@ impl core::fmt::Display for PlacementError {
                     said_entities(&reads(*kind)),
                 )
             }
-            Self::EntityUnknown { row, side, kind } => {
+            Self::EntityUnknown {
+                row,
+                side,
+                kind,
+                failed,
+            } => {
                 let word = kind.to_string();
                 write!(
                     f,
-                    "the body of mate {}'s {} pick does not evaluate, so how {} {word} mate reads                      it is not known yet",
+                    "mate {}'s {} pick can't be read in its body yet, so how {} {word} mate \
+                     reads it is not known",
                     row + 1,
                     side.name(),
                     article(&word),
-                )
+                )?;
+                match failed {
+                    Some(node) => write!(f, ": {} failed", crate::tree::spelled(node)),
+                    None => Ok(()),
+                }
             }
             Self::PickGone { side, node } => write!(
                 f,
@@ -2535,10 +2588,20 @@ impl PlacementError {
             Self::NotAPlacement { node } => Self::NotAPlacement {
                 node: node.respoken(doc),
             },
+            Self::EntityUnknown {
+                row,
+                side,
+                kind,
+                failed,
+            } => Self::EntityUnknown {
+                row,
+                side,
+                kind,
+                failed: failed.map(|node| node.respoken(doc)),
+            },
             unspoken @ (Self::NoDoor
             | Self::SeatEmpty { .. }
             | Self::KindDoesNotRead { .. }
-            | Self::EntityUnknown { .. }
             | Self::NotAMate { .. }
             | Self::KindNotOffered { .. }
             | Self::NoSense { .. }
@@ -3276,6 +3339,7 @@ impl PlacementEditor {
             kind: VarKind::Plane,
             picking_target: false,
             awaiting_half: None,
+            made: 0,
         }
     }
 
@@ -3328,7 +3392,6 @@ impl PlacementEditor {
                 struck_values: Vec::new(),
                 held_back: None,
                 offer: Offer::Quiet,
-                made: 0,
                 datum: doc.node(placement).is_some_and(Node::is_datum),
             }),
             ..Self::new()
@@ -3501,7 +3564,8 @@ impl PlacementEditor {
     /// the kind a fresh row opens with — every reload's one spelling. The
     /// focused row stays focused where the bundle still holds its mate,
     /// so the next pick goes where it would have gone; else none is.
-    /// Answers whether `placement` is one; the editor holds nothing when
+    /// Each mate still there keeps what it was given beside the bundle
+    /// ([`MateRow::given_beside`]). Answers whether `placement` is one; the editor holds nothing when
     /// it is not.
     fn reload(&mut self, doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
         let kind = self.kind;
@@ -3509,19 +3573,31 @@ impl PlacementEditor {
             .active()
             .and_then(|at| self.rows().get(at))
             .and_then(MateRow::loaded);
+        // As loaded, not as drafted: a reload drops the draft's changes.
+        let given = self
+            .draft
+            .take()
+            .map(|draft| draft.loaded_rows)
+            .unwrap_or_default();
         match Self::edit(doc, placement) {
             Ok(mut reloaded) => {
                 if let Some(draft) = &mut reloaded.draft {
                     draft.active = focused
                         .and_then(|id| draft.rows.iter().position(|row| row.loaded() == Some(id)));
+                    for row in draft.rows.iter_mut().chain(&mut draft.loaded_rows) {
+                        if let Some(was) = given.iter().find(|was| was.loaded() == row.loaded()) {
+                            row.given_beside(was.flip, was.offset.as_ref());
+                        }
+                    }
                 }
-                *self = Self { kind, ..reloaded };
+                *self = Self {
+                    kind,
+                    made: self.made,
+                    ..reloaded
+                };
                 true
             }
-            Err(_) => {
-                self.draft = None;
-                false
-            }
+            Err(_) => false,
         }
     }
 
@@ -3976,22 +4052,29 @@ impl PlacementEditor {
                 let (Some(doc), Some(side)) = (doc, side) else {
                     return false;
                 };
-                draft.active_row(kind).give(side, HeldPick::new(doc, pick));
+                draft
+                    .active_row(&mut self.made, kind)
+                    .give(side, HeldPick::new(doc, pick));
             }
             Change::PickDatum(datum, said) => {
                 if draft.door.placement == datum {
                     return false;
                 }
-                *draft.active_row(kind).side_mut(MateSide::To) = MateSideDraft::Datum(datum, said);
+                *draft
+                    .active_row(&mut self.made, kind)
+                    .side_mut(MateSide::To) = MateSideDraft::Datum(datum, said);
             }
             Change::AddMate(kind) => {
-                draft.add(MateRow::fresh(kind, draft.datum));
+                draft.add(&mut self.made, MateRow::fresh(kind, draft.datum));
             }
             Change::AddWritten(mate) => {
                 let Some(doc) = doc else {
                     return false;
                 };
-                draft.add(MateRow::written(doc, draft.door.placement, None, &mate));
+                draft.add(
+                    &mut self.made,
+                    MateRow::written(doc, draft.door.placement, None, &mate),
+                );
             }
             Change::ChooseKind(at, kind) => {
                 let Some(row) = draft.rows.get_mut(at) else {
@@ -4379,16 +4462,6 @@ impl PlacementEditor {
             _ => Vec::new(),
         };
         let datum = draft.datum;
-        // What a mate of the row's kind has no place for is no part of
-        // the bundle, and the row keeps it.
-        let beside = |row: &MateRow| {
-            Landed::Written(
-                row.flip.filter(|_| senses(row.kind).is_none()),
-                row.offset
-                    .clone()
-                    .filter(|_| offset_role(row.kind).is_none()),
-            )
-        };
         // The bundle wrote every live complete row, in row order: each
         // row is the next loaded mate, kept as it stood (incomplete), or
         // gone (struck).
@@ -4401,7 +4474,7 @@ impl PlacementEditor {
                 } else if row.incomplete() {
                     Landed::Kept(Box::new(row.clone()))
                 } else {
-                    beside(row)
+                    Landed::Written(row.flip, row.offset.clone())
                 }
             })
             .collect();
@@ -4424,8 +4497,7 @@ impl PlacementEditor {
             let row = match slot {
                 Landed::Written(flip, offset) => loaded.next().map(|mut row| {
                     for row in [Some(&mut row), as_loaded.next()].into_iter().flatten() {
-                        row.flip = row.flip.or(flip);
-                        row.offset = row.offset.take().or_else(|| offset.clone());
+                        row.given_beside(flip, offset.as_ref());
                     }
                     row
                 }),
@@ -4931,6 +5003,7 @@ impl PlacementEditor {
                         row: at,
                         side,
                         kind: row.kind,
+                        failed: failed_under(doc, ev, &read).map(|node| doc.spoken(node)),
                     });
                 };
                 sites.extend(site);
@@ -4993,7 +5066,6 @@ impl PlacementEditor {
                 struck_values,
                 held_back: _,
                 offer: _,
-                made: _,
                 datum,
             } = draft;
             DraftInputs {

@@ -12611,25 +12611,6 @@ mod properties_pane_tests {
                 let runs = mated.runs();
                 assert!(!runs.iter().any(|run| run.starts_with("mate ")), "{runs:?}");
             }
-
-            /// **One kind change turns the copy one way**: whether the two
-            /// picks landed or are held when the kind is chosen, nobody
-            /// having given a sense.
-            #[test]
-            fn the_sense_nobody_gave_is_the_same_landed_or_held() {
-                let mut landed = Mated::new();
-                landed.click("direction", 0);
-                let mut held = Mated::new();
-                held.click("add a mate", 0);
-                let (on, to) = (held.cap(1, CapEnd::End), held.cap(0, CapEnd::End));
-                held.driven.click_through(vec![on, to]);
-                assert!(held.editor().pending().is_some(), "premise: held");
-                held.click("direction", 1);
-                assert_eq!(
-                    landed.editor().rows()[0].flip(),
-                    held.editor().rows()[1].flip()
-                );
-            }
         }
     }
 
