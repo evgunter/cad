@@ -1803,7 +1803,16 @@ fn line_conic<T: geom::StoresFoot>(
     let harmonic = match owed(&range, known, |c| c.tb) {
         Owed::Both => all_roots(&k, &range, band)?,
         Owed::Other(j) if reflected(&k, &range, j, e, band) => {
-            Harmonic::Cross(vec![range.mirror(j.tb)])
+            let mirror = range.mirror(j.tb);
+            let past =
+                |s: &Span<'_, T>, t: T| first_road(super::Place::Past, || s.place_param(t, band));
+            if flat
+                && level.within_zero(mirror)
+                && (past(a, line.param(k.point_at(mirror))) || past(b, mirror))
+            {
+                return Ok(Pose::Generic(Vec::new()));
+            }
+            Harmonic::Cross(vec![mirror])
         }
         Owed::Other(_) => {
             let (lo, hi) = level.roots();
@@ -1851,7 +1860,10 @@ fn line_conic<T: geom::StoresFoot>(
     clippy::disallowed_methods,
     reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether a found meeting is all of them: spliced where it answers, dropped where the pose solves for the rest instead"
 )]
-fn first_road(answer: Sign, read: impl FnOnce() -> Result<Sign, geom_core::Indeterminate>) -> bool {
+fn first_road<R: PartialEq>(
+    answer: R,
+    read: impl FnOnce() -> Result<R, geom_core::Indeterminate>,
+) -> bool {
     let (got, record) = geom_core::k_stats::detached(read);
     // An undecided `got` is read as no answer here, a comparison of a bound
     // name that `scripts/gates/reader-door-catches.sh` does not see.
