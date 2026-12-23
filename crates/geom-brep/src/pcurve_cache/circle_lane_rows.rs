@@ -1399,7 +1399,7 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
     // ring `1e-5` past the band (a torus holds a ring, `geom::RingTorus`).
     if geom::RingTorus::new(1.0, 1.0 - 1e-5, band()).is_ok() {
         let horn = torus(1.0, 1.0 - 1e-5);
-        let crest = crest_circle(&horn, (0.8 * (1.0 - 1e-5) * zero()).sqrt(), 0.3);
+        let crest = crest_circle(&horn, (1.3 * (1.0 - 1e-5) * zero()).sqrt(), 0.3);
         let [_, at_interval] = minted_and_certified(&crest, (0.0, TAU), &horn);
         assert!(
             at_interval.as_ref().err().is_some_and(|e| {

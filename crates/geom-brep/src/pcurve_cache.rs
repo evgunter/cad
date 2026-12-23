@@ -8364,10 +8364,19 @@ fn periodic_envelope_shown<T: Decide>(
 /// arithmetic it is the frame the lemma on
 /// [`EnvelopeStatement::MapResidualClosedForm`] assumes; a literal
 /// unit frame is its own twin, and its twin's forms reduce to its own.
+///
+/// **At an enclosure scalar the chart is its own twin**
+/// ([`geom_core::Witness::Exact`]): its frame encloses the rotation it
+/// holds, so the lemma holds at that rotation, a member of the stored
+/// axes' box, and [`frame_defect`] reads zero. Squaring it again would
+/// widen every axis and name no other chart.
 pub(crate) fn orthonormal_chart<T: Real>(surface: &Surface<T>) -> Surface<T> {
     let Some(stated) = surface.frame() else {
         unreachable!("orthonormal_chart: a spline chart has no frame to make orthonormal")
     };
+    if T::WITNESS == geom_core::Witness::Exact {
+        return surface.clone();
+    }
     let square = stated.square();
     // The squared basis is unit and square by its own construction (an
     // axis over its length, a seam `a × (u_ref × a)` over its length), so
@@ -13579,7 +13588,7 @@ fn derive_class_zero<T: Decide>(
                 carrier_frame.u_ref(),
             );
             let shown = incidence::incident_as(carrier, surface, place, band)?;
-            let c_ha = half_angle.cos();
+            let (s_ha, c_ha) = half_angle.sin_cos();
             let cv = axis.cross(u_ref);
             match *carrier {
                 Curve3::Line(geom::Line { origin, dir }) => {
@@ -13837,7 +13846,9 @@ fn derive_class_zero<T: Decide>(
                     };
                     let (e_u, major, minor) = (frame.major_dir, frame.major, frame.minor);
                     let e_v = conic_k.axis().cross(e_u);
-                    let radial = |v: Vec3<T>| v - axis * v.dot(axis);
+                    // A vector's radial part, as its components along the
+                    // chart's two radial axes.
+                    let radial = |v: Vec3<T>| Vec2::new(v.dot(u_ref), v.dot(cv));
                     // The section's height above the apex, from the
                     // point it stores ([`geom::Position::height`]), and
                     // its vertex at `t0`, the anchor of a section
@@ -13864,27 +13875,44 @@ fn derive_class_zero<T: Decide>(
                     };
                     let (r_v, ra, rb) = (radial(w), radial(e_u * major), radial(e_v * minor));
                     // Signed eccentricity: positive when the axis (the
-                    // focus) is on the vertex's side. The projection's
-                    // centre stands `ra` back from the vertex's radial
-                    // `r_v`, so `e = −(r_v − ra)·ra/|ra|²`, read as
-                    // `1 − r_v·ra/|ra|²` from the vertex, whose radial is
-                    // short beside a far centre. Total arithmetic: a
-                    // carrier that is no section of this cone yields a
-                    // `β` the schedule and envelope refuse in metres.
-                    let ecc = T::one() - r_v.dot(ra) / ra.dot(ra);
-                    // On a section `√(1 − ecc²)` is the projection's axis
-                    // ratio `|rb|/|ra|` (`ra ⟂ rb`: the major axis lies in
-                    // the plane of the cone's axis, `e_v` normal to it),
-                    // read so without the root's `1/k` gain on `ecc`'s
-                    // rounding near a parabola. Off the cone the two part
-                    // at first order (a centre `δ` along `e_u` parts them
-                    // by `δ/(A·k)`); either way the envelope measures the
-                    // image against the carrier.
-                    let beta = ecc / (T::one() + rb.norm() / ra.norm());
-                    let orient = ra.cross(rb).dot(axis);
+                    // focus) is on the vertex's side. On a section it has
+                    // two readings:
+                    // - its focus: the projection's centre stands `ra` back
+                    //   from the vertex's radial `r_v`, so
+                    //   `e = −(r_v − ra)·ra/|ra|²`, read as
+                    //   `1 − r_v·ra/|ra|²` from the vertex, whose radial is
+                    //   short beside a far centre;
+                    // - its rise: the radius `n·tan α·h` swings by `−e·|ra|`
+                    //   as the height swings by the major axis's `rise`, so
+                    //   `e = −n·tan α·rise/|ra|`.
+                    // Any two weights that sum to one read the same `e`. The
+                    // focus carries the vertex's position, wide at an
+                    // enclosure, but reads `1 − e` at its own size; the rise
+                    // carries the major direction alone, at `tan α` and at
+                    // the size of `e`. So the rise weighs `cos²α·q²`, `q` the
+                    // projection's axis ratio: bounded on a flat cone, and
+                    // gone near a parabola, where the envelope levers `1 − β`.
+                    // Total arithmetic: a carrier that is no section of this
+                    // cone yields a `β` the schedule and envelope refuse in
+                    // metres.
+                    let (major_len, minor_len) = (ra.norm(), rb.norm());
+                    let q = minor_len / major_len;
+                    let focus = T::one() - r_v.dot(ra) / ra.norm_squared();
+                    let rise = ns * (e_u * major).dot(axis) / major_len;
+                    let ecc =
+                        (T::one() - (c_ha * q).powi(2)) * focus - s_ha * c_ha * q.powi(2) * rise;
+                    // On a section `√(1 − ecc²)` is `q` (`ra ⟂ rb`: the
+                    // major axis lies in the plane of the cone's axis, `e_v`
+                    // normal to it), read so without the root's `1/k` gain
+                    // on `ecc`'s rounding near a parabola. Off the cone the
+                    // two part at first order (a centre `δ` along `e_u` parts
+                    // them by `δ/(A·k)`); either way the envelope measures
+                    // the image against the carrier.
+                    let beta = ecc / (T::one() + q);
+                    let orient = ra.perp_dot(rb);
                     let sense = match geom_core::k_stats::decide_reported(
                         "pcurve_chart_orientation",
-                        Margin::over_lever(orient, ra.norm()),
+                        Margin::over_lever(orient, major_len),
                         band,
                     )
                     .map_err(incidence::undecided(shown))?
@@ -13917,7 +13945,7 @@ fn derive_class_zero<T: Decide>(
                     // image read from `u0 = 0` is that motion.
                     let u0 = place.phase(
                         Along::Azimuth,
-                        Azimuth::of(start.dot(cv), start.dot(u_ref)),
+                        Azimuth::of(start.y, start.x),
                         |m| Pcurve::FocalSection(image(T::zero())).eval(m).x,
                         band,
                     )?;

@@ -886,6 +886,66 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
     }
 }
 
+/// **A section minted and turned at `Interval` certifies at ε 1e-12**:
+/// its image has no miss, so its envelope is the enclosures' width. The cone of a frustum of
+/// radii 0.7 and 0.31 over 0.9, cut at `(0, 0.43, 0)` by a plane tilted
+/// 0.3 toward the azimuth 0.7, every datum an enclosure, moved by
+/// [`skew`], its image read whole on the band `(1e-12, 1e-11)` at every
+/// ε row.
+///
+/// The ceiling is this pose's own: the envelope reads 0.745 of the
+/// band's zero, 0.825 where an enclosure frame is squared again, 0.934
+/// where the eccentricity is read off the vertex's position alone, and
+/// 0.947 where a radial part is taken in space and then read on the
+/// chart's axes.
+#[test]
+fn a_section_turned_at_interval_certifies_at_its_enclosures_width() {
+    let f = <Interval as Real>::from_f64;
+    let band = geom_core::Band::new(1e-12, 1e-11).unwrap();
+    let alpha = (f(0.7) - f(0.31)) / f(0.9);
+    let up = Vec3::<Interval>::unit_y();
+    let cone = |motion: Option<&geom_core::RigidMotion<Interval>>| {
+        let frame = geom::Frame::new(
+            Point3::new(f(0.0), f(0.7) / alpha, f(0.0)),
+            up,
+            Vec3::unit_x(),
+        );
+        Surface::Cone {
+            frame: motion.map_or(frame, |m| frame.moved(m)),
+            half_angle: geom::HalfAngle::fixture(alpha.atan()),
+        }
+    };
+    let (tilt, toward) = (f(0.3), f(0.7));
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(f(0.0), f(0.43), f(0.0)),
+            Vec3::new(
+                tilt.sin() * toward.cos(),
+                tilt.cos(),
+                tilt.sin() * toward.sin(),
+            ),
+            Vec3::new(-toward.sin(), f(0.0), toward.cos()),
+        ),
+    };
+    let still = cone(None);
+    let Ok(PlaneConeSection::TiltedEllipse(Curve3::Ellipse(section))) =
+        plane_cone_section(&plane, &still, &at_apex(&still, f(2.0)), band)
+    else {
+        panic!("the wall cut is an ellipse")
+    };
+    let motion = geom_core::test_support::rigid(&skew(), geom_core::Tol::witness()).fixture_at(f);
+    let turned = cone(Some(&motion));
+    let carrier = Curve3::Ellipse(section.mapped(|at| at.moved(&motion)));
+    let (t0, t1) = (f(0.0), Interval::tau());
+    let envelope = chart_pcurve_over(&carrier, t0, t1, &turned, band)
+        .and_then(|image| PcurveCache::certify(image, t0, t1, &carrier, &turned, band))
+        .map(|cache| cache.certificate().envelope.hi());
+    assert!(
+        envelope.as_ref().is_ok_and(|&e| e < 0.78 * band.zero()),
+        "the turned section's envelope: {envelope:?}"
+    );
+}
+
 /// **Off a section, the image misses by the carrier's own radial gap.**
 /// The image puts each carrier point on the cone at the point's own
 /// height and azimuth, so it misses by the radial gap `off/cos α`
