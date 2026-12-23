@@ -1132,15 +1132,22 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
     // or more (ε up to `5e-8`); at a wider band its edge is in the band
     // and the body is not built.
     let micro = 5e-6 >= 10.0 * band();
+    // With each, whether tier 3 refuses its closing edge along a face: the
+    // set-back tongue's leaves the face at a sine decided over its length.
     let mut bodies = vec![
-        ("the tongue", the_tongue(h, 1e-2, 0.2, 1.5)),
-        ("the tongue set back", the_tongue(h, 1e-2, 2.0, 1.5)),
+        ("the tongue", the_tongue(h, 1e-2, 0.2, 1.5), true),
+        ("the tongue set back", the_tongue(h, 1e-2, 2.0, 1.5), false),
     ];
     if micro {
-        bodies.push(("the flap over A", the_tongue(h, 5e-6, 0.2, 1.5)));
+        bodies.push(("the flap over A", the_tongue(h, 5e-6, 0.2, 1.5), true));
     }
-    for (what, built) in bodies {
-        let (pair, body) = read_pair_refused_along(what, &built, ["A", "B"]);
+    for (what, built, along) in bodies {
+        let read = if along {
+            read_pair_refused_along
+        } else {
+            read_pair
+        };
+        let (pair, body) = read(what, &built, ["A", "B"]);
         assert!(
             names_a_part_in_band(&pair, h, &built, TONGUE_IN_BAND),
             "{what} at {SCALAR}: A, B: {pair:?}"
