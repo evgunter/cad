@@ -2688,14 +2688,14 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(body, [face, other_face], carrier, interval, band);
         let reach = reach_read.bounds();
-        let witness = draft.witness;
+        let station = draft.station();
         let undescribed = |failure| SplitFinishError::Undescribed { edge, failure };
         let seam_face = |h, surface| {
             crate::pcurves::seam_face(body, h, surface, existing.as_ref(), band)
                 .ok_or(undescribed(crate::EdgeDescribeFailure::Unplaced))
         };
         let faces = [seam_face(he, surf_self)?, seam_face(mate, surf_other)?];
-        match crate::pcurves::seam_reading(faces, witness, reach, band) {
+        match crate::pcurves::seam_reading(faces, &station, reach, band) {
             Ok(geom_brep::DihedralClass::Transverse) => {
                 let carrier = draft.span().0.kind();
                 let drafted = crate::pcurves::seam_intersection(

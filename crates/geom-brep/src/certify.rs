@@ -4873,6 +4873,17 @@ impl<T: Real> IntersectionDraft<T> {
         (&self.carrier, (self.param_start, self.param_end))
     }
 
+    /// The witness as a station of the edge.
+    pub fn station(&self) -> crate::Station<T>
+    where
+        T: Decide,
+    {
+        crate::Station::on(
+            &self.carrier,
+            geom::mid_param(self.param_start, self.param_end),
+        )
+    }
+
     /// The `Intersection` of `pair` at this draft's witness: the
     /// description alone where the draft kept the edge's own carrier and
     /// interval, the whole chord spec where it drew one.

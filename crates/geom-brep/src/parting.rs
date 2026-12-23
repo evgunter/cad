@@ -134,12 +134,7 @@ impl<T: Decide> AcrossBend<T> {
     /// The bounds where the edge's direction is not in hand: nothing from
     /// below, and from above the two faces' greatest curvatures.
     pub(crate) fn any_way(faces: [FaceJet<'_, T>; 2], p: Point3<T>) -> Self {
-        Self::within(faces.map(|f| f.sharpest_bend(p)))
-    }
-
-    /// [`Self::any_way`] of two faces bending at no more than
-    /// `sharpest`.
-    pub(crate) fn within([a, b]: [T; 2]) -> Self {
+        let [a, b] = faces.map(|f| f.sharpest_bend(p));
         Self {
             below: T::zero(),
             above: a + b,
@@ -155,9 +150,10 @@ fn lever_over<T: Real>(sin: T, bend: T, run: Lever<T>) -> Lever<T> {
     Lever::of_consumed_extent(run.length() * kept)
 }
 
-/// The parting at `run`, decided. Where the sine and the bend are both
-/// zero the bend's turning point is `0/0`, and the first order alone,
-/// which the parting is never past, answers a Zero.
+/// The parting at `run`, decided. Where the sine and the bend may both be
+/// zero the bend's turning point is `0/0` and `run` meters nothing, though
+/// both are read: no parting is proven there, the least a parting can be,
+/// a Zero. A sine or a run that is not read stays unread.
 fn at_run<T: Decide>(
     sin: T,
     bend: T,
@@ -170,18 +166,32 @@ fn at_run<T: Decide>(
     if matches!(&read, Err(diag) if diag.margin.is_invalid()) {
         let (first, first_log) =
             detached(|| decide_reported(name, Margin::levered(sin, run), band));
-        if let Ok(
-            decided @ Decided {
-                sign: Sign::Zero, ..
-            },
-        ) = first
-        {
+        if matches!(&first, Ok(d) if d.sign == Sign::Zero) {
             splice(first_log);
-            return Ok((decided, run));
+            return first.map(|decided| (decided, run));
+        }
+        if !matches!(&first, Err(diag) if diag.margin.is_invalid()) && !bend.is_poison() {
+            splice_superseded(log);
+            let none = Lever::of_consumed_extent(T::zero());
+            return decide_reported(name, Margin::of(none.length()), band).map(|d| (d, none));
         }
     }
     splice(log);
     read.map(|decided| (decided, lever))
+}
+
+/// The lever of the parting from below, undecided: what a refusal quotes
+/// where the parting is not asked.
+pub(crate) fn lever_below<T: Decide>(
+    sin: T,
+    bend: AcrossBend<T>,
+    reach: ReachBounds<'_, T>,
+    station: Option<&Station<T>>,
+) -> Lever<T> {
+    let run = station
+        .and_then(|station| reach.run_at(station))
+        .unwrap_or_else(|| reach.run());
+    lever_over(sin, bend.above, run)
 }
 
 /// **The parting at a station, decided** (module docs): Positive a
@@ -233,11 +243,21 @@ pub(crate) fn decide_parting<T: Decide>(
         splice_superseded(log);
         upper = Some(first);
     }
-    let lever_above = above.map_or_else(
-        || Lever::of_consumed_extent(sin / (T::integer(2) * bend.below)),
-        |run| lever_over(sin, bend.below, run),
-    );
-    let (second, log) = detached(|| decide_reported(name, Margin::levered(sin, lever_above), band));
+    let turned = Lever::of_consumed_extent(sin / (T::integer(2) * bend.below));
+    let read_at = |lever| detached(|| decide_reported(name, Margin::levered(sin, lever), band));
+    let (second, log) = match above {
+        None => read_at(turned),
+        Some(run) => match read_at(lever_over(sin, bend.below, run)) {
+            // The sine may be zero, so where the bend turns the faces back
+            // is not read, and what they part by there is: no parting is
+            // past it, whatever the run.
+            (Err(diag), log) if diag.margin.is_invalid() => {
+                splice_superseded(log);
+                read_at(turned)
+            }
+            read => read,
+        },
+    };
     let second = match (second, upper) {
         // A bend read as nothing from below bounds nothing: the first
         // order's reading stands.

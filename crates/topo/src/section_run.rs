@@ -121,8 +121,8 @@ impl<T: Decide> Rim<T> {
     }
 
     /// **How far the face runs from `station` of its edge `own` straight
-    /// across it**, from below (module docs). `None` where the face does not use `own` an odd
-    /// number of times or the reading is poisoned.
+    /// across it**, from below (module docs). `None` where the face does not
+    /// use `own` an odd number of times or the reading is poisoned.
     ///
     /// **The edge's own touch at the station is left out by argument.**
     /// With `c` the edge's curve, `c(t₀) = p`, `v = |c′(t₀)|` and `M` no
@@ -185,48 +185,70 @@ impl<T: Decide> RimEdge<T> {
     /// it crosses the plane there alone ([`Rim::run_across`]), in pieces:
     /// cut at doublings of the window, so a piece near the station is as
     /// short as it is near, then evenly. Empty for a line.
+    ///
+    /// Nearness is counted both ways round a period, so the far end of a
+    /// closed edge, which comes back to the station, is cut as finely as
+    /// the near one. A conic's period is its turn, and its window is the
+    /// conic's own, past the span's ends too; another carrier's is its
+    /// span, and past the ends its window says nothing, since the two may
+    /// meet at a corner: what of it wraps round is among the pieces.
     fn rest_beside(&self, station: &Station<T>) -> Vec<ParamWindow<T>> {
         if matches!(self.carrier, Curve3::Line(_)) {
             return Vec::new();
         }
         let (start, end) = self.span;
+        let round = self.carrier.conic().is_some();
+        let period = if round { T::tau() } else { end - start };
         let speed = station.tangent().norm();
-        // No wider than the span: a curve that does not bend is all window.
-        let window = speed / carrier_speed::accel_hi(&self.carrier).max(speed / (end - start));
+        // No wider than the period: a curve that does not bend is all
+        // window.
+        let window = speed / carrier_speed::accel_hi(&self.carrier).max(speed / period);
+        let half = period / T::integer(2);
         let mut pieces = Vec::new();
-        for (stop, back) in [(end, false), (start, true)] {
-            let at = |u: T| {
-                if back {
-                    (station.param() - u).max(stop)
-                } else {
-                    (station.param() + u).min(stop)
+        for back in [false, true] {
+            // The offsets `[near, far]` off the station, on this side, a
+            // turn of the period either way, as far as they are the edge's.
+            let mut push = |near: T, far: T, wrapped: &[i64]| {
+                for &turns in wrapped {
+                    let at = |u: T| {
+                        let u = if back { -u } else { u };
+                        (station.param() + u + period * T::integer(turns))
+                            .max(start)
+                            .min(end)
+                    };
+                    let (lo, hi) = if back {
+                        (at(far), at(near))
+                    } else {
+                        (at(near), at(far))
+                    };
+                    // Offsets past the edge's end are none of it.
+                    if !matches!(
+                        (lo.structure_bracket(), hi.structure_bracket()),
+                        (Some((lo, _)), Some((_, hi))) if lo >= hi
+                    ) {
+                        pieces.push(ParamWindow::new(lo, hi));
+                    }
                 }
             };
-            let mut push = |near: T, far: T| {
-                let (lo, hi) = if back { (far, near) } else { (near, far) };
-                // An empty piece past the edge's end is no piece.
-                if !matches!(
-                    (lo.structure_bracket(), hi.structure_bracket()),
-                    (Some((lo, _)), Some((_, hi))) if lo >= hi
-                ) {
-                    pieces.push(ParamWindow::new(lo, hi));
-                }
-            };
+            if !round {
+                push(T::zero(), window.min(half), &[-1, 1]);
+            }
             let mut near = window;
             for _ in 0..OWN_DOUBLINGS {
                 let step = near / T::integer(i64::from(OWN_CUTS));
                 for k in 0..OWN_CUTS {
                     let from = near + step * T::integer(i64::from(k));
-                    push(at(from), at(from + step));
+                    push(from.min(half), (from + step).min(half), &[-1, 0, 1]);
                 }
                 near = near * T::integer(2);
             }
-            let from = at(near);
-            let step = (stop - from) / T::integer(i64::from(OWN_REST));
+            let from = near.min(half);
+            let step = (half - from) / T::integer(i64::from(OWN_REST));
             for k in 0..OWN_REST {
                 push(
                     from + step * T::integer(i64::from(k)),
                     from + step * T::integer(i64::from(k + 1)),
+                    &[-1, 0, 1],
                 );
             }
         }
