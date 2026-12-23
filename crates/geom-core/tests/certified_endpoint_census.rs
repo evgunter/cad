@@ -954,7 +954,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     (
         "crates/topo/src/injective.rs",
         470,
-        193,
+        194,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
          (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \

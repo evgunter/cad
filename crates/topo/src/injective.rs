@@ -255,6 +255,14 @@
 //!    its ball is not decided clear of ([`Local::of`]), by the same
 //!    escalation, and the strip is narrower.
 //!
+//! A cell may be narrower than a strip: the walk stops at a share of its
+//! window's area, so a face a few millimetres across on a radius of 1e5
+//! has such cells. It is widened over the strip all the same, its side is
+//! covered only where the line is ([`covered`]), and it meets the extent
+//! it lies in ([`sheets`]). Two faces that cross at an angle are mostly
+//! shown to ([`shown_to_cross`]) long before the walk is that deep, which
+//! is no part of the argument.
+//!
 //! So a reader that finds a cell vacuous on a line a rounding inside it
 //! has to take its slack from [`Strips`], and rests on the cell beside it
 //! being widened to that line. The sheet's extent past a pole
