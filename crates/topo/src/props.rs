@@ -398,7 +398,7 @@ impl MassPropsError {
                     E::RowOnPendingFace { .. } => write!(
                         f,
                         "{head}: a chart row on a face that has no surface yet. {}",
-                        crate::pcurves::PLACEHOLDER_RECOURSE
+                        crate::pcurves::PENDING_SURFACE_RECOURSE
                     ),
                 }
             }
@@ -417,7 +417,7 @@ impl MassPropsError {
             Self::PendingFace { face } => write!(
                 f,
                 "face {face} has no surface yet, which a body at rest never carries. {}",
-                crate::pcurves::PLACEHOLDER_RECOURSE
+                crate::pcurves::PENDING_SURFACE_RECOURSE
             ),
             Self::ResolutionFinerThanEps { resolution, eps } => write!(
                 f,

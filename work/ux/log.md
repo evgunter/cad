@@ -3908,6 +3908,14 @@ row flaked there once at 1e-6 and then passed 6 of 6:
 `undo_and_redo_while_a_placement_change_lands_draw_the_document`, the same
 panic as GREEN's `a-gated-placement-draft-row-flakes-on-an-unsettled-pick-index`.
 
+- 2026-12-23 — GRAPH closed (`docs/doc-ledger/graph-leaves-the-tracker.md`)
+  and its four live rows moved here: `the-graph-pane-starts-as-a-sliver`,
+  `graph-node-thumbnails`, `space-reads-drawn-as-their-own-arrow-class`
+  (parked) and `a-long-solid-arrow-from-a-chains-base-bends-the-chain`.
+  The same PR renames the viewer's `tree` module to `nodes`, `TreeRow`
+  to `NodeRow`, `tree_rows` to `node_rows` and `tests/tree_badges.rs` to
+  `tests/node_badges.rs`: a branch that merges main past it re-spells
+  its own new uses.
 **04:44Z. Where the six out stand.** Read, nothing to change:
 9873 at f7e4d2b771 (the coincidence door reads its replay only through
 checked reads, and both of its callers take the parts the run read), 9837 at

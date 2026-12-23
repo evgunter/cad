@@ -232,7 +232,7 @@ fn a_fresh_extrude_lands_unplaced_and_raises_only_unused() {
         "the extrude is drawn, in its own space"
     );
     assert!(
-        common::row_of(&session.tree_rows(), extrude)
+        common::row_of(&session.node_rows(), extrude)
             .placements
             .is_empty(),
         "no world badge"
@@ -542,7 +542,7 @@ fn the_rectangle_template_is_the_rectangle_as_written() {
 }
 
 /// **A profile with no loops is a document state**: New profile's
-/// op (`SessionOp::AddProfile` with no loops) inserts it, it evaluates to the empty region, and its tree row
+/// op (`SessionOp::AddProfile` with no loops) inserts it, it evaluates to the empty region, and its node row
 /// is an ordinary profile row. What sweeps it refuses at its own door,
 /// on its own row, in the words `EmptyProfile` has.
 #[test]
@@ -598,14 +598,14 @@ fn a_profile_with_no_loops_inserts_and_what_sweeps_it_refuses() {
         "the revolve refuses at its own door: {:?}",
         refused(revolve)
     );
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert_eq!(
         common::status_of(&rows, profile),
-        viewer::tree::RowStatus::Ok,
+        viewer::nodes::RowStatus::Ok,
         "the profile's row is an ordinary row"
     );
     match common::status_of(&rows, extrude) {
-        viewer::tree::RowStatus::Failed { failure, .. } => assert!(
+        viewer::nodes::RowStatus::Failed { failure, .. } => assert!(
             failure
                 .line
                 .to_string()
@@ -1104,7 +1104,7 @@ fn a_viewport_picked_revolve_is_its_body_not_a_split_half() {
     let doc = session.committed_doc().clone();
     let mut tool = PatternTool::new();
     tool.pick_at(&doc, revolve, Some(0));
-    let line = viewer::tree::said(&viewer::seats::seat_line(
+    let line = viewer::nodes::said(&viewer::seats::seat_line(
         tool.seats(),
         pncad::document::Speaker::of(&doc),
     ));

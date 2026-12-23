@@ -69,7 +69,7 @@ impl Faults {
                 .into_iter()
                 // failure-read: admitted — asks only which nodes of a run fail of themselves,
                 // and says none of their failures.
-                .filter(|&id| crate::tree::own_error(id, ev).is_some())
+                .filter(|&id| crate::nodes::own_error(id, ev).is_some())
                 .collect(),
             product,
             unused: doc
@@ -660,7 +660,7 @@ impl Bench {
 
     /// `refusal`, in the document's words.
     fn words(&self, refusal: &Refusal) -> String {
-        crate::tree::said_in(&self.doc, &refusal.said(Speaker::of(&self.doc), None))
+        crate::nodes::said_in(&self.doc, &refusal.said(Speaker::of(&self.doc), None))
     }
 
     /// Whether `op` lands on the document, and answers `answers`.

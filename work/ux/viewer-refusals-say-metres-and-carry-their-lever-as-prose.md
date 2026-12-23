@@ -51,7 +51,7 @@ Pattern B, a recourse written as prose (`Recourse: ` literals and
 lever said in words, which a door cannot offer:
 
 - `crates/viewer/src/app.rs`: 1
-- `crates/viewer/src/tree.rs`: 1
+- `crates/viewer/src/nodes.rs`: 1
 
 **What the patterns cannot match.** A unit written by a separate
 `write_str`, a `concat!`, or a helper (`Measured`, `ClassifiedMargin`'s

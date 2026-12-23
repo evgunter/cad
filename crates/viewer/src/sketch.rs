@@ -773,10 +773,11 @@ pub fn held_written(
 ) -> Result<ProfileProgram<Formula>, HeldRefusal> {
     let Some(Node::Profile(program)) = doc.node(node) else {
         return Err(HeldRefusal::NotAProfile {
-            node: crate::tree::Named::of(doc, node),
+            node: crate::nodes::Named::of(doc, node),
         });
     };
-    held_program(crate::tree::Named::of(doc, node), program).map(|()| written_program(doc, program))
+    held_program(crate::nodes::Named::of(doc, node), program)
+        .map(|()| written_program(doc, program))
 }
 
 /// **Whether the editor can hold `program`**, a program in hand —
@@ -787,7 +788,10 @@ pub fn held_written(
 ///
 /// [`HeldRefusal::Unwritten`] for an argument the node lists and
 /// carries no expression for.
-pub fn held_program(node: crate::tree::Named, program: &ProfileProgram) -> Result<(), HeldRefusal> {
+pub fn held_program(
+    node: crate::nodes::Named,
+    program: &ProfileProgram,
+) -> Result<(), HeldRefusal> {
     // An address the slot walk lists and `expr` denies is the node
     // layer's broken postcondition, which `props::slot_row` reports as
     // a row; here it refuses.
@@ -994,13 +998,13 @@ pub enum HeldRefusal {
     /// The node is not a profile.
     NotAProfile {
         /// The node named, as the document held it.
-        node: crate::tree::Named,
+        node: crate::nodes::Named,
     },
     /// The node lists arguments it carries no expression for, so
     /// there is no number to hold for them.
     Unwritten {
         /// The profile node, as the document held it.
-        node: crate::tree::Named,
+        node: crate::nodes::Named,
         /// Every such argument, in slot order.
         slots: Vec<SlotId>,
     },
@@ -1607,7 +1611,7 @@ impl Tell for PreviewError {
             // The evaluator's refusal as the viewer writes a sentence:
             // its variables never by id (G4).
             Self::Resolve { slot, source } => {
-                let source = crate::tree::said(
+                let source = crate::nodes::said(
                     // docless-speaker: admitted — a preview's resolve refusal: its numbers are
                     // variables of a scratch document of the resolver's own, which names none, so
                     // no document says them
@@ -2169,7 +2173,7 @@ pub struct CommittedProfiles {
 /// whose resolve, replay or validation refused is drawn as the loops
 /// the evaluation kept beside its refusal ([`StandIn`]), never a replay
 /// of the program here; one with no value and no loops kept (poisoned,
-/// or never reached) draws nothing, and the tree's badge says why.
+/// or never reached) draws nothing, and the graph's badge says why.
 ///
 /// `except` is the profile the editor is EDITING, if any: the editor draws
 /// its own replay of the node in the preview lane, and a loop drawn
