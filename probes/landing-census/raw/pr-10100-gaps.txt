@@ -1,0 +1,202 @@
+
+a_boss_poking_out_of_a_hole caecf8 ((2v1), (7v5)) shared: Vertex(VertexKey(11v1))
+  planes at 0 deg
+  at | 11v1 | corners | 45 deg, edges 3e-07 and 0.399, nearest other vertex 3e-07 | 90.57 deg, edges 3e-07 and 0.4, nearest other vertex 3e-07
+     gap at r   2e-08: 1.55e-10, 1e-07: 1.00e-09, 1e-06: 1.00e-08, 1e-05: 1.00e-07, 1e-04: 1.00e-06, 1e-03: 1.00e-05, 1e-02: 1.00e-04, 1e-01: 1.00e-03
+  at | 12v1 | corners | 78.87 deg, edges 0.399 and 0.255, nearest other vertex 0.255 | 78.87 deg, edges 0.00408 and 0.101, nearest other vertex 0.00408
+     gap at r   2e-08: 1.59e-08, 1e-07: 1.00e-07, 1e-06: 1.00e-06, 1e-05: 1.00e-05, 1e-04: 1.00e-04, 1e-03: 1.00e-03, 1e-02: 3.89e-03, 1e-01: 2.99e-03
+
+a_boss_poking_out_of_a_hole caecf8 ((5v1), (7v5)) stop: Depth
+  planes at 90 deg
+  share no vertex; least gap from their boundaries 2.12e-07 m
+
+a_boss_poking_out_of_a_hole caecf8 ((6v1), (7v5)) shared: Vertex(VertexKey(11v1))
+  planes at 90 deg
+  at | 11v1 | corners | 90 deg, edges 1 and 3e-07, nearest other vertex 3e-07 | 90.57 deg, edges 3e-07 and 0.4, nearest other vertex 3e-07
+     gap at r   2e-08: 1.13e-08, 1e-07: 7.07e-08, 1e-06: 7.10e-07, 1e-05: 9.70e-06, 1e-04: 9.97e-05, 1e-03: 1.00e-03, 1e-02: 1.00e-02, 1e-01: 1.00e-01
+
+a_boss_poking_out_of_a_hole caecf8 ((7v5), (17v1)) shared: Vertex(VertexKey(11v1))
+  planes at 90 deg
+  at | 11v1 | corners | 90.57 deg, edges 3e-07 and 0.4, nearest other vertex 3e-07 | 90 deg, edges 0.399 and 0.5, nearest other vertex 0.399
+     gap at r   2e-08: 1.60e-10, 1e-07: 1.00e-09, 1e-06: 1.00e-08, 1e-05: 1.00e-07, 1e-04: 1.00e-06, 1e-03: 1.00e-05, 1e-02: 1.00e-04, 1e-01: 1.00e-03
+  at | 12v1 | corners | 78.87 deg, edges 0.00408 and 0.101, nearest other vertex 0.00408 | 180 deg, edges 0.101 and 0.399, nearest other vertex 0.101
+     gap at r   2e-08: 8.67e-19, 1e-07: 8.67e-19, 1e-06: 8.67e-19, 1e-05: 8.67e-19, 1e-04: 8.67e-19, 1e-03: 8.59e-19, 1e-02: 7.81e-19, 1e-01: 6.94e-21
+  at | 25v1 | corners | 90 deg, edges 0.101 and 0.5, nearest other vertex 0.1 | 90 deg, edges 0.5 and 0.101, nearest other vertex 0.101
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+
+a_curved_notch_at_a_corner_pinch_builds_bodi 702721 ((1v3), (6v3)) shared: Vertex(VertexKey(37v1))
+  planes at 0 deg
+  at | 37v1 | corners | 4.86 deg, edges 4 and 0.737, nearest other vertex 0 | 85.14 deg, edges 4 and 1.01, nearest other vertex 1.01
+     gap at r   2e-08: 1.43e-08, 1e-07: 9.96e-08, 1e-06: 1.00e-06, 1e-05: 1.00e-05, 1e-04: 1.00e-04, 1e-03: 1.00e-03, 1e-02: 1.00e-02, 1e-01: 1.00e-01
+
+a_curved_notch_at_a_corner_pinch_builds_bodi 702721 ((1v3), (20v3)) shared: Vertex(VertexKey(37v1))
+  planes at 36.1 deg
+  at | 37v1 | corners | 4.86 deg, edges 4 and 0.737, nearest other vertex 0 | 93.93 deg, edges 1.01 and 1.02, nearest other vertex 1.01
+     gap at r   2e-08: 1.26e-08, 1e-07: 8.55e-08, 1e-06: 8.62e-07, 1e-05: 8.62e-06, 1e-04: 8.62e-05, 1e-03: 8.62e-04, 1e-02: 8.62e-03, 1e-01: 8.62e-02
+
+a_curved_notch_at_a_corner_pinch_builds_bodi 702721 ((1v3), (22v3)) shared: Vertex(VertexKey(37v1))
+  planes at 90 deg
+  at | 37v1 | corners | 4.86 deg, edges 4 and 0.737, nearest other vertex 0 | 36.05 deg, edges 1.02 and 4, nearest other vertex 1.02
+     gap at r   2e-08: 1.03e-16, 1e-07: 9.96e-08, 1e-06: 1.00e-06, 1e-05: 1.00e-05, 1e-04: 1.00e-04, 1e-03: 1.00e-03, 1e-02: 1.00e-02, 1e-01: 1.00e-01
+
+a_curved_notch_at_a_corner_pinch_builds_bodi a98f59 ((7v1), (19v5)) shared: Vertex(VertexKey(15v1))
+  planes at 90 deg
+  at | 15v1 | corners | 36.05 deg, edges 1.02 and 4, nearest other vertex 1.02 | 4.86 deg, edges 4 and 0.737, nearest other vertex 0
+     gap at r   2e-08: 1.03e-16, 1e-07: 9.96e-08, 1e-06: 1.00e-06, 1e-05: 1.00e-05, 1e-04: 1.00e-04, 1e-03: 1.00e-03, 1e-02: 1.00e-02, 1e-01: 1.00e-01
+
+a_curved_notch_at_a_corner_pinch_builds_bodi a98f59 ((14v5), (19v5)) shared: Vertex(VertexKey(15v1))
+  planes at 0 deg
+  at | 15v1 | corners | 85.14 deg, edges 4 and 1.01, nearest other vertex 1.01 | 4.86 deg, edges 4 and 0.737, nearest other vertex 0
+     gap at r   2e-08: 1.43e-08, 1e-07: 9.96e-08, 1e-06: 1.00e-06, 1e-05: 1.00e-05, 1e-04: 1.00e-04, 1e-03: 1.00e-03, 1e-02: 1.00e-02, 1e-01: 1.00e-01
+
+a_curved_notch_at_a_corner_pinch_builds_bodi a98f59 ((19v5), (24v1)) shared: Vertex(VertexKey(15v1))
+  planes at 36.1 deg
+  at | 15v1 | corners | 4.86 deg, edges 4 and 0.737, nearest other vertex 0 | 93.93 deg, edges 1.01 and 1.02, nearest other vertex 1.01
+     gap at r   2e-08: 1.26e-08, 1e-07: 8.55e-08, 1e-06: 8.62e-07, 1e-05: 8.62e-06, 1e-04: 8.62e-05, 1e-03: 8.62e-04, 1e-02: 8.62e-03, 1e-01: 8.62e-02
+
+unions_through_ring_vertices_and_like_far_en 71cbf0 ((2v1), (9v7)) shared: Edge(EdgeKey(20v1))
+  planes at 0 deg
+  at | 23v1 | corners | 135 deg, edges 1.5 and 0.707, nearest other vertex 0.707 | 90 deg, edges 1.5 and 3.5, nearest other vertex 1.5
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+  at | 24v1 | corners | 90 deg, edges 2.5 and 1.5, nearest other vertex 1.5 | 180 deg, edges 2 and 1.5, nearest other vertex 1.5
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+
+unions_through_ring_vertices_and_like_far_en f8e6b6 ((14v7), (15v1)) shared: Edge(EdgeKey(21v1))
+  planes at 0 deg
+  at | 24v1 | corners | 135 deg, edges 1.5 and 0.707, nearest other vertex 0.707 | 90 deg, edges 1.5 and 3.5, nearest other vertex 1.5
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+  at | 25v1 | corners | 90 deg, edges 2.5 and 1.5, nearest other vertex 1.5 | 180 deg, edges 2 and 1.5, nearest other vertex 1.5
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+
+unions_through_ring_vertices_and_like_far_en b0844e ((11v3), (13v1)) shared: Edge(EdgeKey(20v1))
+  planes at 0 deg
+  at | 23v1 | corners | 90 deg, edges 1 and 4, nearest other vertex 1 | 135 deg, edges 1 and 1.41, nearest other vertex 1
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+  at | 24v1 | corners | 180 deg, edges 2 and 1, nearest other vertex 1 | 90 deg, edges 2 and 1, nearest other vertex 1
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+
+unions_through_ring_vertices_and_like_far_en bc6bf7 ((15v3), (22v1)) shared: Edge(EdgeKey(21v1))
+  planes at 0 deg
+  at | 24v1 | corners | 90 deg, edges 1 and 4, nearest other vertex 1 | 135 deg, edges 1 and 1.41, nearest other vertex 1
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+  at | 25v1 | corners | 180 deg, edges 2 and 1, nearest other vertex 1 | 90 deg, edges 2 and 1, nearest other vertex 1
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+
+unions_through_ring_vertices_and_like_far_en 52694c ((2v1), (14v5)) shared: Edge(EdgeKey(20v1))
+  planes at 0 deg
+  at | 23v1 | corners | 135 deg, edges 1.75 and 0.354, nearest other vertex 0.354 | 90 deg, edges 1.75 and 2.25, nearest other vertex 1.75
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+  at | 24v1 | corners | 90 deg, edges 2.75 and 1.75, nearest other vertex 1.75 | 180 deg, edges 2 and 1.75, nearest other vertex 1.75
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+
+unions_through_ring_vertices_and_like_far_en 66820c ((15v3), (16v5)) shared: Edge(EdgeKey(21v1))
+  planes at 0 deg
+  at | 24v1 | corners | 90 deg, edges 1.75 and 2.25, nearest other vertex 1.75 | 135 deg, edges 1.75 and 0.354, nearest other vertex 0.354
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+  at | 25v1 | corners | 180 deg, edges 2 and 1.75, nearest other vertex 1.75 | 90 deg, edges 2.75 and 1.75, nearest other vertex 1.75
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+
+a_boss_beside_a_holes_long_edge_at_every_ang 5d442b ((2v1), (7v5)) shared: Vertex(VertexKey(11v1))
+  planes at 0 deg
+  at | 11v1 | corners | 45 deg, edges 3e-07 and 0.4, nearest other vertex 3e-07 | 90.06 deg, edges 3e-07 and 0.4, nearest other vertex 3e-07
+     gap at r   2e-08: 1.54e-11, 1e-07: 9.99e-11, 1e-06: 1.00e-09, 1e-05: 1.00e-08, 1e-04: 1.00e-07, 1e-03: 1.00e-06, 1e-02: 1.00e-05, 1e-01: 1.00e-04
+  at | 12v1 | corners | 78.71 deg, edges 0.4 and 0.255, nearest other vertex 0.255 | 78.71 deg, edges 0.000408 and 0.1, nearest other vertex 0.000408
+     gap at r   2e-08: 1.59e-08, 1e-07: 1.00e-07, 1e-06: 1.00e-06, 1e-05: 1.00e-05, 1e-04: 1.00e-04, 1e-03: 3.99e-04, 1e-02: 3.90e-04, 1e-01: 3.00e-04
+
+a_boss_beside_a_holes_long_edge_at_every_ang 5d442b ((5v1), (7v5)) stop: Depth
+  planes at 90 deg
+  share no vertex; least gap from their boundaries 2.12e-07 m
+
+a_boss_beside_a_holes_long_edge_at_every_ang 5d442b ((6v1), (7v5)) shared: Vertex(VertexKey(11v1))
+  planes at 90 deg
+  at | 11v1 | corners | 90 deg, edges 1 and 3e-07, nearest other vertex 3e-07 | 90.06 deg, edges 3e-07 and 0.4, nearest other vertex 3e-07
+     gap at r   2e-08: 1.09e-08, 1e-07: 7.07e-08, 1e-06: 7.10e-07, 1e-05: 9.70e-06, 1e-04: 9.97e-05, 1e-03: 1.00e-03, 1e-02: 1.00e-02, 1e-01: 1.00e-01
+
+a_boss_beside_a_holes_long_edge_at_every_ang 5d442b ((7v5), (17v1)) shared: Vertex(VertexKey(11v1))
+  planes at 90 deg
+  at | 11v1 | corners | 90.06 deg, edges 3e-07 and 0.4, nearest other vertex 3e-07 | 90 deg, edges 0.4 and 0.5, nearest other vertex 0.4
+     gap at r   2e-08: 1.54e-11, 1e-07: 9.99e-11, 1e-06: 1.00e-09, 1e-05: 1.00e-08, 1e-04: 1.00e-07, 1e-03: 1.00e-06, 1e-02: 1.00e-05, 1e-01: 1.00e-04
+  at | 12v1 | corners | 78.71 deg, edges 0.000408 and 0.1, nearest other vertex 0.000408 | 180 deg, edges 0.1 and 0.4, nearest other vertex 0.1
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+  at | 25v1 | corners | 90 deg, edges 0.1 and 0.5, nearest other vertex 0.1 | 90 deg, edges 0.5 and 0.1, nearest other vertex 0.1
+     gap at r   2e-08: 5.30e-25, 1e-07: 1.36e-23, 1e-06: 3.30e-23, 1e-05: 1.73e-21, 1e-04: 3.30e-21, 1e-03: 2.19e-19, 1e-02: 3.30e-19, 1e-01: 3.30e-18
+
+a_boss_beside_a_holes_long_edge_at_every_ang f29d04 ((1v1), (10v1)) shared: Vertex(VertexKey(20v1))
+  planes at 90 deg
+  at | 16v1 | corners | 90 deg, edges 0.1 and 0.5, nearest other vertex 0.1 | 90 deg, edges 0.5 and 0.1, nearest other vertex 0.1
+     gap at r   2e-08: 0.00e+00, 1e-07: 1.32e-23, 1e-06: 0.00e+00, 1e-05: 1.69e-21, 1e-04: 0.00e+00, 1e-03: 2.17e-19, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+  at | 20v1 | corners | 90.06 deg, edges 3e-07 and 0.4, nearest other vertex 3e-07 | 90 deg, edges 0.4 and 0.5, nearest other vertex 0.4
+     gap at r   2e-08: 1.54e-11, 1e-07: 9.99e-11, 1e-06: 1.00e-09, 1e-05: 1.00e-08, 1e-04: 1.00e-07, 1e-03: 1.00e-06, 1e-02: 1.00e-05, 1e-01: 1.00e-04
+  at | 21v1 | corners | 78.71 deg, edges 0.000408 and 0.1, nearest other vertex 0.000408 | 180 deg, edges 0.1 and 0.4, nearest other vertex 0.1
+     gap at r   2e-08: 0.00e+00, 1e-07: 1.32e-23, 1e-06: 0.00e+00, 1e-05: 1.69e-21, 1e-04: 0.00e+00, 1e-03: 2.17e-19, 1e-02: 0.00e+00, 1e-01: 0.00e+00
+
+a_boss_beside_a_holes_long_edge_at_every_ang f29d04 ((1v1), (11v3)) shared: Vertex(VertexKey(20v1))
+  planes at 0 deg
+  at | 20v1 | corners | 90.06 deg, edges 3e-07 and 0.4, nearest other vertex 3e-07 | 45 deg, edges 3e-07 and 0.4, nearest other vertex 3e-07
+     gap at r   2e-08: 1.54e-11, 1e-07: 9.99e-11, 1e-06: 1.00e-09, 1e-05: 1.00e-08, 1e-04: 1.00e-07, 1e-03: 1.00e-06, 1e-02: 1.00e-05, 1e-01: 1.00e-04
+  at | 21v1 | corners | 78.71 deg, edges 0.000408 and 0.1, nearest other vertex 0.000408 | 78.71 deg, edges 0.4 and 0.255, nearest other vertex 0.255
+     gap at r   2e-08: 1.59e-08, 1e-07: 1.00e-07, 1e-06: 1.00e-06, 1e-05: 1.00e-05, 1e-04: 1.00e-04, 1e-03: 3.99e-04, 1e-02: 3.90e-04, 1e-01: 3.00e-04
+
+a_boss_beside_a_holes_long_edge_at_every_ang f29d04 ((1v1), (16v1)) stop: Depth
+  planes at 90 deg
+  share no vertex; least gap from their boundaries 2.12e-07 m
+
+a_boss_beside_a_holes_long_edge_at_every_ang f29d04 ((1v1), (17v1)) shared: Vertex(VertexKey(20v1))
+  planes at 90 deg
+  at | 20v1 | corners | 90.06 deg, edges 3e-07 and 0.4, nearest other vertex 3e-07 | 90 deg, edges 1 and 3e-07, nearest other vertex 3e-07
+     gap at r   2e-08: 1.09e-08, 1e-07: 7.07e-08, 1e-06: 7.10e-07, 1e-05: 9.70e-06, 1e-04: 9.97e-05, 1e-03: 1.00e-03, 1e-02: 1.00e-02, 1e-01: 1.00e-01
+
+a_crossing_at_a_shallow_angle_builds_or_refu 74ea83 ((7v1), (11v3)) shared: Vertex(VertexKey(23v5))
+  planes at 90 deg
+  at | 23v5 | corners | 180 deg, edges 0.25 and 0.35, nearest other vertex 0.25 | 180 deg, edges 3.5e-07 and 0.5, nearest other vertex 3.5e-07
+     gap at r   2e-08: 1.13e-08, 1e-07: 7.07e-08, 1e-06: 7.92e-07, 1e-05: 9.76e-06, 1e-04: 9.98e-05, 1e-03: 1.00e-03, 1e-02: 1.00e-02, 1e-01: 1.00e-01
+
+a_crossing_at_a_shallow_angle_builds_or_refu 74ea83 ((10v1), (11v3)) shared: Vertex(VertexKey(23v5))
+  planes at 90 deg
+  at | 23v5 | corners | 180 deg, edges 0.35 and 0.25, nearest other vertex 0.25 | 180 deg, edges 3.5e-07 and 0.5, nearest other vertex 3.5e-07
+     gap at r   2e-08: 1.12e-08, 1e-07: 7.07e-08, 1e-06: 7.07e-07, 1e-05: 7.07e-06, 1e-04: 7.07e-05, 1e-03: 7.07e-04, 1e-02: 7.07e-03, 1e-01: 7.07e-02
+
+a_cup_with_a_handle_and_a_u_tube_refuse_whol 1ca7f2 ((11v1), (16v3)) shared: Vertex(VertexKey(19v3))
+  planes at 4.29 deg
+  at | 19v3 | corners | 180 deg, edges 4.21e-06 and 0.006, nearest other vertex 4.21e-06 | 4.304 deg, edges 4.21e-06 and 4.21e-06, nearest other vertex 4.21e-06
+     gap at r   2e-08: 4.49e-11, 1e-07: 2.80e-10, 1e-06: 2.80e-09, 1e-05: 6.89e-07, 1e-04: 7.48e-06, 1e-03: 7.47e-05, 1e-02: 7.47e-04, 1e-01: 7.62e-03
+
+a_cup_with_a_handle_and_a_u_tube_refuse_whol 1ca7f2 ((18v5), (19v3)) shared: Vertex(VertexKey(35v1))
+  planes at 4.29 deg
+  at | 35v1 | corners | 180 deg, edges 4.21e-06 and 0.006, nearest other vertex 4.21e-06 | 4.304 deg, edges 4.21e-06 and 4.21e-06, nearest other vertex 4.21e-06
+     gap at r   2e-08: 4.49e-11, 1e-07: 2.80e-10, 1e-06: 2.80e-09, 1e-05: 6.89e-07, 1e-04: 7.48e-06, 1e-03: 7.47e-05, 1e-02: 7.47e-04, 1e-01: 7.62e-03
+
+the_corners_offer_executes 7b8357 ((1v1), (7v7)) shared: Vertex(VertexKey(21v1))
+  planes at 5.73e-06 deg
+  at | 21v1 | corners | 84.29 deg, edges 10 and 20, nearest other vertex 0.001 | 174.4 deg, edges 0.00102 and 10, nearest other vertex 0.00102
+     gap at r   2e-08: 0.00e+00, 1e-07: 4.33e-23, 1e-06: 9.94e-14, 1e-05: 9.99e-13, 1e-04: 9.99e-12, 1e-03: 9.99e-11, 1e-02: 9.96e-10, 1e-01: 9.95e-09
+
+the_corners_offer_executes 6a8a72 ((2v1), (9v5)) shared: Vertex(VertexKey(21v1))
+  planes at 5.73e-06 deg
+  at | 21v1 | corners | 174.4 deg, edges 0.00102 and 10, nearest other vertex 0.00102 | 84.29 deg, edges 10 and 20, nearest other vertex 0.001
+     gap at r   2e-08: 0.00e+00, 1e-07: 4.33e-23, 1e-06: 9.94e-14, 1e-05: 9.99e-13, 1e-04: 9.99e-12, 1e-03: 9.99e-11, 1e-02: 9.96e-10, 1e-01: 9.95e-09
+
+a_near_tangent_two_run_pierce_builds_with_ed f945c1 ((1v3), (5v3)) stop: Pairs
+  planes at 0 deg
+  share no vertex; least gap from their boundaries 0 m
+
+a_near_tangent_two_run_pierce_builds_with_ed f945c1 ((10v7), (12v3)) shared: Edge(EdgeKey(31v1))
+  planes at 86.9 deg
+  at | 17v1 | corners | 90.57 deg, edges 2.13e-07 and 7.13e-07, nearest other vertex 2.13e-07 | 100.4 deg, edges 7.13e-07 and 0.00331, nearest other vertex 7.13e-07
+     gap at r   2e-08: 1.14e-17, 1e-07: 7.12e-17, 1e-06: 8.18e-08, 1e-05: 2.65e-06, 1e-04: 2.83e-05, 1e-03: 2.85e-04, 1e-02: 2.85e-03, 1e-01: 2.85e-02
+  at | 22v1 | corners | 163.4 deg, edges 7.13e-07 and 2.38, nearest other vertex 7.13e-07 | 100.4 deg, edges 2.04 and 7.13e-07, nearest other vertex 7.13e-07
+     gap at r   2e-08: 1.08e-16, 1e-07: 9.17e-17, 1e-06: 2.82e-07, 1e-05: 2.85e-06, 1e-04: 2.85e-05, 1e-03: 2.85e-04, 1e-02: 2.85e-03, 1e-01: 2.85e-02
+
+a_near_tangent_two_run_pierce_builds_with_ed f945c1 ((10v7), (13v3)) shared: Edge(EdgeKey(28v1))
+  planes at 79.6 deg
+  at | 17v1 | corners | 90.57 deg, edges 2.13e-07 and 7.13e-07, nearest other vertex 2.13e-07 | 86.82 deg, edges 0.00331 and 2.13e-07, nearest other vertex 2.13e-07
+     gap at r   2e-08: 4.07e-17, 1e-07: 6.98e-17, 1e-06: 7.48e-07, 1e-05: 9.22e-06, 1e-04: 9.38e-05, 1e-03: 9.40e-04, 1e-02: 9.40e-03, 1e-01: 9.53e-02
+  at | 26v1 | corners | 107.2 deg, edges 1.62 and 2.13e-07, nearest other vertex 2.13e-07 | 86.82 deg, edges 2.13e-07 and 2.04, nearest other vertex 2.13e-07
+     gap at r   2e-08: 3.06e-17, 1e-07: 1.28e-17, 1e-06: 7.87e-07, 1e-05: 9.40e-06, 1e-04: 9.40e-05, 1e-03: 9.40e-04, 1e-02: 9.40e-03, 1e-01: 9.53e-02
+
+a_near_tangent_two_run_pierce_builds_with_ed f945c1 ((12v3), (13v3)) shared: Edge(EdgeKey(13v1))
+  planes at 90 deg
+  at | 17v1 | corners | 100.4 deg, edges 7.13e-07 and 0.00331, nearest other vertex 7.13e-07 | 86.82 deg, edges 0.00331 and 2.13e-07, nearest other vertex 2.13e-07
+     gap at r   2e-08: 8.31e-20, 1e-07: 0.00e+00, 1e-06: 4.16e-19, 1e-05: 2.75e-19, 1e-04: 1.94e-18, 1e-03: 9.68e-18, 1e-02: 7.29e-07, 1e-01: 6.97e-07
+  at | 8v1 | corners | 78.69 deg, edges 0.00331 and 1, nearest other vertex 0.00331 | 90 deg, edges 1 and 0.00331, nearest other vertex 0.00331
+     gap at r   2e-08: 0.00e+00, 1e-07: 0.00e+00, 1e-06: 0.00e+00, 1e-05: 0.00e+00, 1e-04: 0.00e+00, 1e-03: 0.00e+00, 1e-02: 7.31e-07, 1e-01: 6.98e-07
