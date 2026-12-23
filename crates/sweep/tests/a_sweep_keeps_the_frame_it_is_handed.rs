@@ -1400,10 +1400,12 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// edge (C7, `geom_brep::contact`), by the joint's wedge fold
 /// (`edge_wedge::fold`) and again by the certificate's crease check
 /// (`certify::edge_contact`): signs of definite crease margins, numeric
-/// only, the full washer 394 → 570 and the partial 640 → 872.
+/// only, the full washer 394 → 570 and the partial 640 → 872. The door
+/// then finishes its body at this scalar as at `f64`, so the counts
+/// take in the finish's tier 3: the full washer 291 / 570 → 534 / 1825.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 291, 570), "the full washer");
+    assert_eq!(washer_counts(true), (true, 534, 1825), "the full washer");
     assert_eq!(washer_counts(false), (true, 497, 872), "the partial washer");
 }
 

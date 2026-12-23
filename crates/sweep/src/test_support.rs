@@ -3099,6 +3099,21 @@ pub fn sweep_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
         .map(|lofted| completed_loft(lofted, tol))
 }
 
+/// **[`crate::extrude()`] before its finish**: the built body in
+/// construction state, every key kept. For the suites that read a body
+/// over a box so wide that its finish refuses it.
+///
+/// # Errors
+///
+/// The door's own, short of its finish.
+pub fn extrude_construction<T: geom_core::Decide + topo::AtRestPolicy>(
+    profile: &profile::ValidatedProfile<T>,
+    extrusion: crate::Extrusion<T>,
+    tol: geom_core::Tol,
+) -> Result<crate::Extruded<T, topo::Body<T>>, crate::ExtrudeError> {
+    crate::extrude::extrude_construction(profile, extrusion, tol)
+}
+
 /// **[`crate::revolve()`] before its finish**: the built body in
 /// construction state, every key kept. For the suites that read what
 /// the revolve's CONSTRUCTION decides (a `k_stats` bracket over the
