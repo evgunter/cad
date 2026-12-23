@@ -42,11 +42,15 @@ At offset 1.995 that is past the band (10ε) too, so **reading the stop at
 the band does not cure it**.
 
 **Who meets it.** An edge that far off its torus: an edge built exactly is
-at rounding, where the section is too. PR 9890 already gives this arc, which
-holds a certificate, the error `ε` on a face it is no fact about; PR 9992
-gives the same to such an edge with no certificate. Not tried: a parallel
-against a Villarceau circle, whose plane is tangent to the torus at two
-points and which the same table reads across it; any body a door builds.
+at rounding, where the section is too. On main of the same day the same body
+has no wrong cell: its parallels and meridian are scaffold edges, whose stops
+read the band there, and that puts the whole face at the band. PR 9992 gives
+those edges ε, and the wrong cells show. A face whose every edge holds a
+certificate should show them on main too, since PR 9890 reads such an edge at
+ε against a face it is no fact about (the spiric's own stop reads ε on main)
+and the door is the same: by reading, not run. Not tried: a parallel against
+a Villarceau circle, whose plane is tangent to the torus at two points and
+which the same table reads across it; any body a door builds.
 
 **A lead.** The root is a point of the torus and not of the edge. Its place
 against the edge's own carrier says how far apart the two are there, and a
