@@ -1390,3 +1390,81 @@ fn the_search_for_a_foot_leaves_nothing_on_the_record() {
         }
     }
 }
+
+// Review rows of PR 9931, never merged from this branch.
+
+/// **A point on a spline is read on where its foot stands by the kept
+/// piece**, however fast the spline runs elsewhere in the speed bound's
+/// piece. At each point the first foot is off, and the foot settled from
+/// the walk's kept piece is on, its chord to the piece about 1.1
+/// escalations. The speed there changes several-fold within one of the
+/// speed bound's pieces, so `length_hi` reads that stretch as 13 to 16
+/// escalations and `curve_carrier_restart_along` refuses it. RED at
+/// 3dd4b37b5 (escalated); on at c401d23d9.
+#[test]
+fn a_restart_by_its_piece_is_taken_where_the_speed_changes_fast() {
+    let slow = Curve3::Nurbs(std::sync::Arc::new(
+        crate::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap(),
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(1.4, 0.0, 0.0),
+                Point3::new(0.0, 0.2, 0.0),
+                Point3::new(0.0, 0.2, 0.0),
+            ],
+            vec![1.0; 4],
+        )
+        .unwrap(),
+    ));
+    for (what, c, t, seed) in [
+        ("by a hairpin's tip", hairpin(1e-3).0, 0.4977356, 1.0),
+        ("by an end of no speed", slow, 0.9975930, 0.0),
+    ] {
+        let q = c.eval(t);
+        assert!(
+            c.foot(q, seed, band()).gap() > band().escalate(),
+            "{what}: a restart alone answers"
+        );
+        let mid = c
+            .walk_kept(q, c.domain(), super::Clear::Point, band(), |m| m)
+            .unwrap()
+            .1
+            .expect("the point is on the carrier");
+        let foot = c.foot(q, mid, band());
+        assert!(foot.gap() < ZERO, "{what}: the piece's foot is on");
+        let chord = (c.eval(mid) - c.eval(foot.seed())).norm();
+        assert!(
+            chord < 2.0 * band().escalate(),
+            "{what}: and stands by the piece"
+        );
+        assert_eq!(name(c.on_carrier(q, seed, band())), "on", "{what}");
+    }
+}
+
+/// **A restart that leaves its piece is no answer on a loop run back, nor
+/// past a loop's seam**: `length_hi` reads a periodic cubic's stretch in
+/// its base opening's stored parameter, so a reversed loop's stretch, and
+/// one past the turn, is no length, and the check passes whatever the
+/// distance. RED at 3dd4b37b5.
+#[test]
+fn a_loops_restart_that_leaves_its_piece_is_no_answer() {
+    let (forward, _) = periodic_loop();
+    let back = forward.reversed().unwrap();
+    let mut taken = Vec::new();
+    for (what, c, at, from) in [
+        ("forward", &forward, 0.4, 0.45),
+        ("reversed", &back, 0.4, 0.45),
+        ("past the seam", &forward, 0.02, 1.0),
+    ] {
+        let (a, b) = c.domain();
+        let of = |f: f64| a + f * (b - a);
+        let q = c.eval(of(at));
+        let foot = c.foot(q, of(at), band());
+        if let Some((t, ..)) = foot.restart(of(from), band()) {
+            let chord = (c.eval(of(from)) - c.eval(t)).norm();
+            taken.push(format!("{what}: taken {chord:.3} m from its piece"));
+        }
+    }
+    assert!(taken.is_empty(), "{taken:#?}");
+}
