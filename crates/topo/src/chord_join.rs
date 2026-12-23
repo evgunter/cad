@@ -2721,7 +2721,9 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                     interval: (s1, s2),
                     // The section face is not minted yet, so the wedge
                     // reads the face the ruling divides.
-                    reach: crate::wedge_reach(body, [face; 2], &carrier, (s1, s2), band).bounds(),
+                    reach: crate::wedge_reach(body, [face; 2], &carrier, (s1, s2), band)
+                        .beside()
+                        .bounds(),
                     witness,
                 },
                 band,

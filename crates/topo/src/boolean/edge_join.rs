@@ -835,11 +835,11 @@ fn joinable<T: geom_brep::ScalarLanes>(
             None,
         );
     }
-    // The pair's reading at `w`, levered at the two faces' extent as
-    // every reader of their wedge is (`crate::wedge_reach`), read from
-    // both edges so the lever does not depend on which edge the arena
-    // lists first.
-    let reads = [e1, e2].map(|e| crate::edge_wedge_reach(body, e, band));
+    // The pair's reading at `w`, over the narrower face's run as every
+    // reader of their wedge is (`crate::wedge_reach`), read from both
+    // edges so it does not depend on which edge the arena lists first.
+    let reads =
+        [e1, e2].map(|e| crate::edge_wedge_reach(body, e, band).map(|reach| reach.at_an_end()));
     let farther;
     let reach = match &reads {
         [Some(a), Some(b)] => {
@@ -849,15 +849,16 @@ fn joinable<T: geom_brep::ScalarLanes>(
         [Some(read), None] | [None, Some(read)] => read.bounds(),
         [None, None] => return Ok(None),
     };
-    let Some(tangent) = tangent_at(body, d2, w) else {
+    let Some(station) = station_at(body, d2, w) else {
         return Ok(None);
     };
-    let class = geom_brep::classify_dihedral_across(surf_f, surf_g, p, tangent, reach, band)
+    let class = geom_brep::classify_dihedral_at(surf_f, surf_g, station, reach, band)
         .map_err(|e| regularity(e.diag()))?
         .class();
     let regular = match (locus, class) {
         (Locus::Transverse, geom_brep::DihedralClass::Transverse) => true,
         (Locus::Tangent, geom_brep::DihedralClass::Smooth) => {
+            let tangent = station.tangent();
             let verdict =
                 geom_brep::tangent_second_order(surf_f, surf_g, p, tangent, reach, band).verdict;
             verdict.map_err(regularity)?.sign == Sign::Positive
@@ -1056,16 +1057,19 @@ fn one_carrier<T: geom::StoresFoot>(
     Ok(OneCarrier::On { far, zero })
 }
 
-/// `e`'s carrier tangent at its end `w`.
-fn tangent_at<T: Decide>(
+/// `e`'s station at its end `w`.
+fn station_at<T: Decide>(
     body: &Body<T>,
     d: crate::live::EdgeView<'_, T>,
     w: VertexKey,
-) -> Option<geom_core::Vec3<T>> {
+) -> Option<geom_brep::Station<T>> {
     let c = d.certified()?;
     let (t0, t1) = c.params();
     let start = body.get_half_edge(d.record().he_plus)?.start;
-    Some(c.carrier().ders1(if start == w { t0 } else { t1 }).1)
+    Some(geom_brep::Station::on(
+        c.carrier(),
+        if start == w { t0 } else { t1 },
+    ))
 }
 
 /// Every joinable vertex of `body`, in vertex-arena order: the vertices
@@ -1640,14 +1644,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
         // whichever of the two descriptions the pieces held.
         geom_brep::EdgeDescription::TangentIntersection { pair, .. }
         | geom_brep::EdgeDescription::OnPair { pair } => body
-            .reask_on(
-                *pair,
-                crate::edge_faces(body, join.kept),
-                carrier,
-                (a, b),
-                declared,
-                band,
-            )
+            .reask_on(*pair, join.kept, carrier, (a, b), declared, band)
             .map_err(refused)?,
         // An image is asked the same, between the joined edge's faces,
         // as every door that keeps one is. The join takes two images only

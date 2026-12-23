@@ -4909,6 +4909,14 @@ impl<T: Real> IntersectionDraft<T> {
 }
 
 impl<T: Decide> IntersectionDraft<T> {
+    /// The carrier's middle station: the witness on the carrier, with the
+    /// edge's direction there.
+    #[must_use]
+    pub fn station(&self) -> crate::Station<T> {
+        let mid = geom::mid_param(self.param_start, self.param_end);
+        crate::Station::on(&self.carrier, mid)
+    }
+
     /// **D2's question of a seam between two walls: is its curve known in
     /// advance?** `Some` where it is a row of each wall's chart: `walls`
     /// are the seam's two surfaces, each with the edge's image on it, both
@@ -5228,6 +5236,15 @@ fn gap_orientation<T: Decide>(
         cause,
     })
 }
+
+/// The declared tangency's parallelism at the narrower face's run, capped
+/// by `1/|κ_rel|` ([`crate::decide_at_reach`]): a Zero passes and a sign
+/// refuses, two actions.
+const NORMAL_PARALLEL_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
+    name: "tangent_normal_parallel",
+    straddle: "tangent_normal_parallel_straddle",
+    acts: crate::EverySign,
+};
 
 /// **The parallelism defect at the folded lever arm**: `sin θ` metered
 /// over [`crate::folded_lever_arm`], the length the normals' angle is
@@ -6349,7 +6366,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             // definitely positive FIRST (the IFT denominator — and the
             // parallelism lever arm's own validity gate), then normal
             // parallelism within the derived threshold at lever arm
-            // r = 1/κ_rel (D2 verbatim, D4 ¶1). A second-order refusal
+            // r = min(R, 1/|κ_rel|), R the narrower face's run across the
+            // edge (D2, D4 ¶1). A second-order refusal
             // is named by a definite parallelism defect at the folded
             // arm when there is one, so a definite first-order defect is
             // reported as itself whatever the surfaces' order or the
@@ -6358,12 +6376,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 surfs: [(k1, surf1), (k2, surf2)],
                 ..
             } => {
-                let (p, tau) = if i > 0 && i < CERT_SAMPLES - 1 {
-                    let (p, tau) = spec.carrier.ders1(t);
-                    (p, Some(tau))
-                } else {
-                    (spec.carrier.eval(t), None)
-                };
+                let station =
+                    (i > 0 && i < CERT_SAMPLES - 1).then(|| crate::Station::on(&spec.carrier, t));
+                let p = station.map_or_else(|| spec.carrier.eval(t), |s| s.point());
                 let r1 = implicit_residual(surf1, p);
                 let r2 = implicit_residual(surf2, p);
                 // One σ along the edge: the shared normal's orientation is
@@ -6406,7 +6421,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     band,
                     &mut max_residual,
                 )?;
-                if let Some(tau) = tau {
+                if let Some(station) = station {
+                    let tau = station.tangent();
                     // The must-carry rule's one spelling
                     // (`crate::tangent_second_order`): the constructor
                     // that stores a `TangentIntersection` and this
@@ -6481,13 +6497,15 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     tangent_kappa_min = tangent_kappa_min.min(jet.kappa_rel.abs());
                     tangent_arm_min =
                         Some(tangent_arm_min.map_or(folded, |least| least.least(folded)));
-                    check_residual(
-                        "tangent_normal_parallel",
+                    let run = reach
+                        .narrower_at(&station)
+                        .folded(crate::curvature_arm::tangency_arm(jet.kappa_rel));
+                    let parallel = crate::reach::Levered::first(jet.sin_theta);
+                    max_residual = max_residual.max(parallel.at(run.below()).value().abs());
+                    residual_verdict(
                         CertCheck::TangentParallel,
                         i,
-                        Margin::levered_inv(jet.sin_theta, jet.kappa_rel.abs()),
-                        band,
-                        &mut max_residual,
+                        crate::decide_at_reach(NORMAL_PARALLEL_ROWS, parallel, run, band),
                     )?;
                 } else {
                     // An end sample decides nothing of its own here, but

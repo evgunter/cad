@@ -84,6 +84,8 @@ mod a_corrupted_row_is_never_read_as_its_carrier_off_the_face;
 mod a_decided_overlap_decides_its_pair;
 #[path = "a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs"]
 mod a_definite_sign_over_a_face_is_levered_past_its_displacement_arm;
+#[path = "a_dihedral_is_levered_from_its_edges_line.rs"]
+mod a_dihedral_is_levered_from_its_edges_line;
 #[path = "a_doubled_line_does_not_revert.rs"]
 mod a_doubled_line_does_not_revert;
 #[path = "a_dual_runs_no_row_certification_at_rest.rs"]

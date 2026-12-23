@@ -973,9 +973,9 @@ impl<T: Decide> Body<T> {
             let (p_start, p_end) = self.edge_endpoints(edge);
             let resolve = |k: SurfaceKey| self.slot_surface(&[], sides.repoint(k)).cloned();
             let carrier = spec.carrier.clone();
-            let reach_read = crate::wedge_reach(
+            let reach_read = crate::edge_wedge_reach_over(
                 self,
-                crate::edge_faces(self, edge),
+                edge,
                 &carrier,
                 (spec.param_start, spec.param_end),
                 band()?,
@@ -1430,7 +1430,7 @@ impl<T: Decide> Body<T> {
                 let description = self
                     .reask_on(
                         pair,
-                        [sides.plus.face, sides.minus.face],
+                        edge,
                         &restated.carrier,
                         (restated.param_start, restated.param_end),
                         Some(mc),
@@ -1465,8 +1465,8 @@ impl<T: Decide> Body<T> {
 
     /// **The must-carry rule asked again over a pair of this body's
     /// surfaces** ([`geom_brep::reask_pair`]), over `carrier` on
-    /// `interval` between `faces`, which lever its wedge
-    /// ([`fn@crate::wedge_reach`]), `declared` riding an under-determined
+    /// `interval` between the two faces of `edge`, which lever its wedge
+    /// ([`crate::edge_wedge_reach_over`]), `declared` riding an under-determined
     /// answer: the one
     /// call shape every door that re-asks a pair on a body goes through
     /// (the offset doors, whose moved surfaces are not yet the body's,
@@ -1481,7 +1481,7 @@ impl<T: Decide> Body<T> {
     pub(crate) fn reask_on(
         &self,
         pair: geom_brep::SurfacePair,
-        faces: [FaceKey; 2],
+        edge: EdgeKey,
         carrier: &geom::Curve3<T>,
         interval: (T, T),
         declared: Option<geom_brep::MappedCurve<T>>,
@@ -1503,7 +1503,7 @@ impl<T: Decide> Body<T> {
             [surface(ka), surface(kb)],
             carrier,
             interval,
-            crate::wedge_reach(self, faces, carrier, interval, band).bounds(),
+            crate::edge_wedge_reach_over(self, edge, carrier, interval, band).bounds(),
             declared,
             band,
         )
@@ -1511,7 +1511,7 @@ impl<T: Decide> Body<T> {
 
     /// **A chart image `edge` keeps, re-asked the must-carry rule** over
     /// `carrier` on `interval`, between the surfaces of the edge's two
-    /// faces, levered at their reach ([`fn@crate::wedge_reach`],
+    /// faces, levered at their reach ([`crate::edge_wedge_reach_over`],
     /// [`geom_brep::reask_chart`]): `Some` is the intrinsic
     /// description the rule now demands, `None` keeps the image. The
     /// call every door that keeps a chart image over a changed extent
@@ -1545,8 +1545,7 @@ impl<T: Decide> Body<T> {
         let (Some(a), Some(b)) = (surface(ka), surface(kb)) else {
             return Ok(None);
         };
-        let (fa, fb) = sides.faces();
-        let reach_read = crate::wedge_reach(self, [fa, fb], carrier, interval, band);
+        let reach_read = crate::edge_wedge_reach_over(self, edge, carrier, interval, band);
         let reach = reach_read.bounds();
         geom_brep::reask_chart([a, b], carrier, interval, reach, band)
     }

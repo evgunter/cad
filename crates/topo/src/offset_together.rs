@@ -473,14 +473,8 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                             [(pa.old_key, &sa), (pb.old_key, &sb)],
                             &carrier,
                             (t0, t1),
-                            crate::wedge_reach(
-                                body,
-                                crate::edge_faces(body, edge),
-                                &carrier,
-                                (t0, t1),
-                                band,
-                            )
-                            .bounds(),
+                            crate::edge_wedge_reach_over(body, edge, &carrier, (t0, t1), band)
+                                .bounds(),
                             declared,
                             band,
                         )
@@ -491,14 +485,8 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                             [(pa.old_key, &sa), (pb.old_key, &sb)],
                             &carrier,
                             (t0, t1),
-                            crate::wedge_reach(
-                                body,
-                                crate::edge_faces(body, edge),
-                                &carrier,
-                                (t0, t1),
-                                band,
-                            )
-                            .bounds(),
+                            crate::edge_wedge_reach_over(body, edge, &carrier, (t0, t1), band)
+                                .bounds(),
                             band,
                         )
                     },

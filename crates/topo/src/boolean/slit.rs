@@ -2775,7 +2775,8 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
     let curve = edge.certified().ok_or_else(desync)?;
     let (t0, t1) = curve.params();
     let mid = curve.mid_point();
-    let tangent = curve.carrier().deriv(geom::mid_param(t0, t1)).normalize();
+    let station = geom_brep::Station::on(curve.carrier(), geom::mid_param(t0, t1));
+    let tangent = station.tangent().normalize();
     let normal = |read| {
         normal_read(
             read,
@@ -2833,12 +2834,14 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
         let normal = normal_at(wall)?;
         let into = normal.cross(dir).map(Real::without_tangent);
         let normal = normal.map(Real::without_tangent);
-        // How far the wall leaves the floor grows across the line: the
-        // lever is the wall's own reach from the line's middle, as a
-        // seam's dihedral reads it ([`crate::wedge_reach`]).
-        let arm_read = crate::wedge_reach(body, [wall, wall], curve.carrier(), (t0, t1), band);
+        // How far the wall leaves the floor grows across the line, over
+        // the narrower one's run from it, as a seam's dihedral reads it
+        // ([`crate::wedge_reach`]).
+        let reach_read =
+            crate::wedge_reach(body, [wall, f], curve.carrier(), (t0, t1), band).across(e);
+        let reach = reach_read.bounds();
         // Read on the value channel, as the side's coefficient is.
-        let arm_free = geom_brep::TangentFree::of(arm_read.bounds());
+        let arm_free = geom_brep::TangentFree::of(reach.narrower_at(&station));
         let arm = arm_free.bounds();
         let sectors =
             |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
@@ -2857,16 +2860,32 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
             .map_err(sectors)
         };
         let surface = |face: FaceKey| body.proven_face(face).expect_described();
-        let side = into.dot(floor);
-        inside[k] = match geom_brep::decide_at_reach(
-            RIDER_WALL_SIDE_ROWS,
-            geom_brep::Levered::first(side),
-            arm,
-            band,
-        )
-        .map_err(sectors)?
-        .sign
-        {
+        // Whether the wall parts from the floor at all is the wedge's
+        // question ([`geom_brep::classify_dihedral_at`]): a wall whose
+        // bend turns it back inside the band parts nowhere, and its side
+        // is its bend's. A spline has no implicit form to read a bend
+        // off, and its side is its angle's alone.
+        let (sheet, ground) = (surface(wall), surface(f));
+        let implicit = [sheet, ground].iter().all(|s| s.spline_chart().is_none());
+        let parts = !implicit
+            || match geom_brep::classify_dihedral_at(sheet, ground, station, reach, band) {
+                Ok(geom_brep::Dihedral::Corner(_)) => true,
+                Ok(geom_brep::Dihedral::Tangent(_)) => false,
+                Err(escalation) => return Err(sectors(escalation.diag())),
+            };
+        let side = if parts {
+            geom_brep::decide_at_reach(
+                RIDER_WALL_SIDE_ROWS,
+                geom_brep::Levered::first(into.dot(floor)),
+                arm,
+                band,
+            )
+            .map_err(sectors)?
+            .sign
+        } else {
+            Sign::Zero
+        };
+        inside[k] = match side {
             Sign::Negative => true,
             Sign::Positive => false,
             // Tangent to the face along a straight line: the wall leaves

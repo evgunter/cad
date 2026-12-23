@@ -183,6 +183,20 @@ impl<'r, T: Real> ReachBounds<'r, T> {
         }
     }
 
+    /// **The narrower face's run at one station as a reach of its own**:
+    /// from below the run there, from above the run at every station
+    /// alike. What a reading of how far two sheets part over that run is
+    /// decided at, where the reading is not the class itself. The reach
+    /// itself where no run is read.
+    #[must_use]
+    pub fn narrower_at(self, station: &crate::Station<T>) -> Self {
+        let narrower = self.narrower();
+        match self.run_at(station) {
+            None => narrower,
+            Some(points) => Self { points, ..narrower },
+        }
+    }
+
     /// The narrower face's run from below, at every station alike.
     pub(crate) fn run(self) -> Lever<T> {
         self.across.map_or(self.points, ReadAcross::run)

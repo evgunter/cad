@@ -574,14 +574,15 @@ pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
 /// bound is its own face's, the sector after it its mate's.
 ///
 /// Smooth or not is the dihedral classifier's own question, read
-/// through [`geom_brep::classify_dihedral`] levered at the faces' extent
-/// ([`crate::edge_wedge_reach`]), the lever tier 3's check 4 reads it
-/// at. That classifier is unsigned, and which side of 180° a corner is
+/// through [`geom_brep::classify_dihedral_at`] over the narrower face's
+/// run ([`crate::EdgeReach::at_an_end`]), the meter tier 3's check 4
+/// reads it by. That classifier is unsigned, and which side of 180° a corner is
 /// on is not its question: that sign is whether the direction into the
 /// mate's face, across the edge, enters the own face's material against
-/// its outward normal, decided at the same extent's reach
-/// ([`geom_brep::enters_material_at_reach`]). Where either face is a cone at its apex, both are read along
-/// the edge's ray ([`StarFace::normal_along`]).
+/// its outward normal, decided at the corner's own lever
+/// ([`geom_brep::enters_material_at_reach`]). Where either face is a
+/// cone at its apex, both are read along the edge's ray
+/// ([`StarFace::normal_along`]).
 fn edge_wedge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     star: &Star<T>,
@@ -605,36 +606,45 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
     let Some(extent_read) = crate::edge_wedge_reach(body, edge, band) else {
         unreachable!("the star read {edge:?}'s departure off its certified carrier")
     };
+    let extent_read = extent_read.at_an_end();
     let extent = extent_read.bounds();
+    let curve = body
+        .linked_edge(edge, EntityId::HalfEdge(he), "edge")
+        .certified()
+        .unwrap_or_else(|| unreachable!("the star read {edge:?} off its certified carrier"));
+    let (t0, t1) = curve.params();
     // Both faces are read along the edge: at the vertex where each has a
     // tangent plane, and where either is a cone at its apex, whose normal
     // is constant along the ruling the edge leaves on and undefined at the
     // apex itself, at the edge's own middle, a point of both faces.
-    let p = match (own_at, mate_at) {
-        (StarFace::Tangent(_), StarFace::Tangent(_)) => body.resolve_vertex_point(vertex, Proven),
-        _ => body
-            .linked_edge(edge, EntityId::HalfEdge(he), "edge")
-            .certified()
-            .unwrap_or_else(|| unreachable!("the star read {edge:?} off its certified carrier"))
-            .mid_point(),
+    let t = match (own_at, mate_at) {
+        (StarFace::Tangent(_), StarFace::Tangent(_)) => {
+            if proven(&body.edges, edge, EntityId::Edge).he_plus == he {
+                t0
+            } else {
+                t1
+            }
+        }
+        _ => geom::mid_param(t0, t1),
     };
+    let station = geom_brep::Station::on(curve.carrier(), t);
     let (n_own, n_mate) = (own_at.normal_along(along), mate_at.normal_along(along));
-    match geom_brep::classify_dihedral_across(s_own, s_mate, p, along, extent, band) {
+    let corner = match geom_brep::classify_dihedral_at(s_own, s_mate, station, extent, band) {
         Ok(geom_brep::Dihedral::Tangent(_)) => return Ok(None),
-        Ok(geom_brep::Dihedral::Corner(_)) => {}
+        Ok(geom_brep::Dihedral::Corner(corner)) => corner,
         Err(escalation) => return Err(sliver(escalation.diag())),
-    }
+    };
     // The mate runs the edge backwards, so its face's interior lies at
     // `n_mate × (−along)` (interior-left, the orbit conventions in
     // `neighborhood`).
     let into_mate = along.cross(n_mate.vec());
-    // Its Tangent is acted on, so it is decided against both bounds of
-    // the reach ([`geom_brep::enters_material_at_reach`]).
-    let arm = geom_brep::folded_lever_arm(s_own, s_mate, p, extent);
-    match geom_brep::enters_material_at_reach(into_mate, n_own, arm, band) {
+    // The side is the corner's own sine, signed, over the lever the corner
+    // was decided at.
+    let lever = geom_brep::ReachBounds::exact(corner.lever());
+    match geom_brep::enters_material_at_reach(into_mate, n_own, lever, band) {
         Ok(EntersMaterial::Enters) => Ok(Some(true)),
         Ok(EntersMaterial::Exits) => Ok(Some(false)),
-        // The same wedge over the same arm read transverse just above,
+        // The same wedge over the same lever read a corner just above,
         // so only the two normal reads' rounding can land here; it reads
         // as smooth.
         Ok(EntersMaterial::Tangent) => Ok(None),

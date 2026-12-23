@@ -19,8 +19,10 @@
 //! ([`geom_brep::ReadAcross`], [`EdgeReach`]), at each station the
 //! farther of the face's stations' distance from the edge's carrier
 //! ([`WedgeReach::runs_from_edge`]) and its run straight across the edge
-//! there ([`crate::section_run`]). An edge its faces' boundaries do not
-//! hold yet has neither, and reads its class at the reach.
+//! there ([`crate::section_run`]). An edge a door is about to write
+//! is read so from the stored edge it stands for
+//! ([`edge_wedge_reach_over`]); one whose faces are not there yet has
+//! neither, and reads its class at the reach.
 //!
 //! **The reach is known from both sides** ([`geom_brep::ReachBounds`]),
 //! each read from the carrier's point at the middle of the span. From
@@ -41,12 +43,9 @@
 //! ([`WedgeReach::unfinished`]); there a definite sign stands and a Zero
 //! is refused, unless a fold's arm bounds the reach.
 //!
-//! The reach is measured from the edge's middle, so a face's run ALONG
-//! the edge counts as lever, though two faces separate only with
-//! distance from the edge
-//! (`work/honeone/the-wedge-reach-counts-a-faces-run-along-its-edge.md`).
-//! On a curved edge the middle is off the tangent line at the stations
-//! the normals are read at
+//! It is measured from the edge's middle, so a face's run ALONG the edge
+//! counts in it. On a curved edge the middle is off the tangent line at
+//! the stations the normals are read at
 //! (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
 
 use std::cell::{OnceCell, RefCell};
@@ -93,6 +92,25 @@ pub fn wedge_reach<'a, 'c, T: Decide>(
         carrier,
         interval,
     )
+}
+
+/// **[`wedge_reach`] of the stored `edge` over a carrier its door is
+/// about to write**, between the two faces it bounds: a re-description, a
+/// piece of a split, an edge a moved face carries with it. The runs across
+/// it are read off the faces as the body holds them, from `carrier`.
+///
+/// # Panics
+///
+/// As [`edge_wedge_reach`].
+#[must_use]
+pub fn edge_wedge_reach_over<'a, 'c, T: Decide>(
+    body: &'a Body<T>,
+    edge: EdgeKey,
+    carrier: &'c Curve3<T>,
+    interval: (T, T),
+    band: Band,
+) -> EdgeReach<'a, 'a, 'c, T> {
+    wedge_reach(body, edge_faces(body, edge), carrier, interval, band).across(edge)
 }
 
 /// [`wedge_reach`] at a door whose faces are not yet on their own
@@ -209,6 +227,9 @@ pub(crate) type Used<T> = (Curve3<T>, (T, T), usize);
 /// A face's boundary stations.
 struct Stations<T: Decide> {
     of: geom_brep::BoundaryStations<T>,
+    /// Whether every edge of the boundary carries a certified curve: a
+    /// boundary not known whole bounds no run ([`EdgeReach::bounds`]).
+    whole: bool,
     /// The boundary cut in pieces ([`Rim`]), on the first run asked at a
     /// station.
     rim: OnceCell<Option<crate::section_run::Rim<T>>>,
@@ -382,6 +403,7 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
             }
         }
         let stations = Rc::new(Stations {
+            whole: edges.values().all(|(edge, _)| edge.certified().is_some()),
             of: geom_brep::BoundaryStations::of_boundary(
                 edges.values().filter_map(|&(edge, _)| {
                     let curve = edge.certified()?;
@@ -562,12 +584,27 @@ pub struct EdgeReach<'w, 'a, 'c, T: Decide> {
     interval: (T, T),
     below: geom_core::Lever<T>,
     above: OnceCell<Option<geom_core::Lever<T>>>,
-    /// The stored edge the reach is of, where it is one: its faces' runs
-    /// across it are read ([`geom_brep::ReadAcross`]). `None` for an edge
-    /// its faces' boundaries do not hold yet.
-    edge: Option<EdgeKey>,
+    across: Across,
     runs: OnceCell<[Lever<T>; 2]>,
     run_above: OnceCell<Option<Lever<T>>>,
+}
+
+/// **What an [`EdgeReach`] knows of its edge on its faces' boundaries**,
+/// and so which runs across it are read ([`geom_brep::ReadAcross`]).
+#[derive(Clone, Copy, Debug)]
+enum Across {
+    /// The faces the edge will bound are not there yet: no run is read,
+    /// and the reach is its own.
+    Unread,
+    /// The line of an edge that divides a face or lies in one, on no
+    /// boundary: each face's run from the carrier alone.
+    Beside,
+    /// A stored edge, read at its own stations.
+    Edge(EdgeKey),
+    /// A stored edge, read at one of its ends: the run is the one at its
+    /// middle. The faces' other edges meet the plane across the edge at
+    /// the end itself, so no run across it is read there.
+    EndOf(EdgeKey),
 }
 
 impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
@@ -594,7 +631,7 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
             interval,
             below,
             above: OnceCell::new(),
-            edge: None,
+            across: Across::Unread,
             runs: OnceCell::new(),
             run_above: OnceCell::new(),
         }
@@ -605,9 +642,39 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     /// ([`geom_brep::ReachBounds::with_across`]).
     pub(crate) fn across(self, edge: EdgeKey) -> Self {
         Self {
-            edge: Some(edge),
+            across: Across::Edge(edge),
             ..self
         }
+    }
+
+    /// The reach of an edge on no boundary of its faces, which are
+    /// finished: the line of a chord dividing one, or of an edge lying in
+    /// one. Each face's run is read from the carrier.
+    pub(crate) fn beside(self) -> Self {
+        Self {
+            across: Across::Beside,
+            ..self
+        }
+    }
+
+    /// The reach read at an end of its edge: the run across the edge is
+    /// the one at its middle.
+    pub(crate) fn at_an_end(self) -> Self {
+        let across = match self.across {
+            Across::Edge(edge) => Across::EndOf(edge),
+            other => other,
+        };
+        Self { across, ..self }
+    }
+
+    /// Whether the runs across the edge are read: it names what its faces'
+    /// boundaries hold of it, and both boundaries are known whole.
+    fn reads_across(&self) -> bool {
+        !matches!(self.across, Across::Unread)
+            && self
+                .faces
+                .iter()
+                .all(|&face| self.reader.face_stations(face).whole)
     }
 
     /// Each face's run from the edge's carrier
@@ -643,9 +710,10 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
             return ReachBounds::below_only(self.below);
         }
         let reach = ReachBounds::lazy(self.below, self);
-        match self.edge {
-            Some(_) => reach.with_across(self),
-            None => reach,
+        if self.reads_across() {
+            reach.with_across(self)
+        } else {
+            reach
         }
     }
 
@@ -692,12 +760,7 @@ impl<T: geom_brep::ScalarLanes> geom_brep::ReadAcross<T> for EdgeReach<'_, '_, '
     }
 
     fn run_at(&self, station: &geom_brep::Station<T>) -> Lever<T> {
-        let [a, b] = [0, 1].map(|k| {
-            let run = self.runs()[k];
-            self.edge.map_or(run, |edge| {
-                run.max(self.reader.run_across(self.faces[k], edge, station))
-            })
-        });
+        let [a, b] = self.runs_at(station);
         a.min(b)
     }
 
@@ -705,17 +768,42 @@ impl<T: geom_brep::ScalarLanes> geom_brep::ReadAcross<T> for EdgeReach<'_, '_, '
     /// farthest any point of the face's section across the edge stands
     /// from the station it is at, at every station.
     fn above(&self) -> Option<Lever<T>> {
-        *self.run_above.get_or_init(|| {
-            let [a, b] = self.faces.map(|face| {
-                let read = self.reader.face(face);
-                let cover = self.reader.cover(&read, face)?;
-                section_above(cover, self.carrier, self.interval)
-            });
-            match (a, b) {
-                (Some(a), Some(b)) => Some(a.min(b)),
-                (a, b) => a.or(b),
+        *self
+            .run_above
+            .get_or_init(|| lesser(self.faces.map(|face| self.section_above(face))))
+    }
+}
+
+/// The lesser of two faces' bounds from above, or the one there is.
+fn lesser<T: Decide>([a, b]: [Option<Lever<T>>; 2]) -> Option<Lever<T>> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
+    /// Each face's run from below at `station`, the faces in the reach's
+    /// order.
+    fn runs_at(&self, station: &geom_brep::Station<T>) -> [Lever<T>; 2] {
+        let at = match self.across {
+            Across::Unread | Across::Beside => return self.runs(),
+            Across::Edge(edge) => (edge, *station),
+            Across::EndOf(edge) => {
+                let (t0, t1) = self.interval;
+                let middle = geom_brep::Station::on(self.carrier, geom::mid_param(t0, t1));
+                (edge, middle)
             }
-        })
+        };
+        let runs = self.runs();
+        [0, 1].map(|k| runs[k].max(self.reader.run_across(self.faces[k], at.0, &at.1)))
+    }
+
+    /// `face`'s run from above, at every station ([`section_above`]).
+    fn section_above(&self, face: FaceKey) -> Option<Lever<T>> {
+        let read = self.reader.face(face);
+        let cover = self.reader.cover(&read, face)?;
+        section_above(cover, self.carrier, self.interval)
     }
 }
 
@@ -783,10 +871,58 @@ impl<T: geom_brep::ScalarLanes> Farther<'_, '_, '_, '_, '_, '_, '_, T> {
     pub(crate) fn bounds(&self) -> ReachBounds<'_, T> {
         let below = self.below();
         if self.0.unbounded() || self.1.unbounded() {
-            ReachBounds::below_only(below)
-        } else {
-            ReachBounds::lazy(below, self)
+            return ReachBounds::below_only(below);
         }
+        let reach = ReachBounds::lazy(below, self);
+        if self.0.reads_across() && self.1.reads_across() && self.in_order([(), ()]).is_some() {
+            reach.with_across(self)
+        } else {
+            reach
+        }
+    }
+
+    /// `second`, read of the second edge's faces, in the order of the
+    /// first edge's; `None` where the two edges lie between other faces.
+    fn in_order<X>(&self, second: [X; 2]) -> Option<[X; 2]> {
+        let ([a, b], faces) = (self.0.faces, self.1.faces);
+        let [x, y] = second;
+        if faces == [a, b] {
+            Some([x, y])
+        } else if faces == [b, a] {
+            Some([y, x])
+        } else {
+            None
+        }
+    }
+
+    /// The lesser of the two faces' runs, each the greater of its two.
+    fn narrower(&self, first: [Lever<T>; 2], second: [Lever<T>; 2]) -> Lever<T> {
+        let Some([a, b]) = self.in_order(second) else {
+            unreachable!("a run across two edges is read where both lie between one pair of faces")
+        };
+        first[0].max(a).min(first[1].max(b))
+    }
+}
+
+/// **Two edges of one joined edge**: a face's run from it is no less than
+/// its run from either piece, and no more than the farther of the two
+/// bounds from above.
+impl<T: geom_brep::ScalarLanes> geom_brep::ReadAcross<T>
+    for Farther<'_, '_, '_, '_, '_, '_, '_, T>
+{
+    fn run(&self) -> Lever<T> {
+        self.narrower(self.0.runs(), self.1.runs())
+    }
+
+    fn run_at(&self, station: &geom_brep::Station<T>) -> Lever<T> {
+        self.narrower(self.0.runs_at(station), self.1.runs_at(station))
+    }
+
+    fn above(&self) -> Option<Lever<T>> {
+        let [a, b] = self.0.faces.map(|face| self.0.section_above(face));
+        let [c, d] = self.in_order(self.1.faces.map(|face| self.1.section_above(face)))?;
+        let farther = |x: Option<Lever<T>>, y: Option<Lever<T>>| Some(x?.max(y?));
+        lesser([farther(a, c), farther(b, d)])
     }
 }
 

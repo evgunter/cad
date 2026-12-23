@@ -1349,7 +1349,9 @@ fn seam_tangent(extent: f64) -> Result<(), BooleanError> {
         r(Vec3::new(0.0, -1.0, 0.0)),
     );
     let p = c0 + r(Vec3::new(0.0, 0.0, 0.3));
-    super::super::ops::seam_class(&cylinder, &plane, p, extent, band()).map(|_| ())
+    let ruling = geom::Curve3::line(p, geom::stated_direction(r(Vec3::new(0.0, 0.0, 1.0))));
+    let station = geom_brep::Station::on(&ruling, 0.0);
+    super::super::ops::seam_class(&cylinder, &plane, station, extent, band()).map(|_| ())
 }
 
 /// Two planes through a line along `axis` at `angle` to one another,
@@ -1366,7 +1368,8 @@ fn seam(angle: f64, extent: f64, axis: Vec3<f64>) -> Result<(), BooleanError> {
     let n1 = k.cross(across).normalize();
     let n2 = n1 * angle.cos() + k.cross(n1) * angle.sin();
     let (s1, s2) = (plane_through(o, k, n1), plane_through(o, k, n2));
-    super::super::ops::seam_class(&s1, &s2, o, extent, band()).map(|_| ())
+    let station = geom_brep::Station::on(&geom::Curve3::line(o, geom::stated_direction(k)), 0.0);
+    super::super::ops::seam_class(&s1, &s2, station, extent, band()).map(|_| ())
 }
 
 /// A unit cylinder resting on the floor `z = 0` along the `y` axis,

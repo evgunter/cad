@@ -233,7 +233,7 @@ impl<T: Decide> Body<T> {
                 let description = self
                     .reask_on(
                         pair,
-                        crate::edge_faces(self, edge),
+                        edge,
                         &spec.carrier,
                         (spec.param_start, spec.param_end),
                         declared,
@@ -278,9 +278,9 @@ impl<T: Decide> Body<T> {
                 surfaces: [(ka, surface(ka)), (kb, surface(kb))],
                 carrier: &spec.carrier,
                 interval: (spec.param_start, spec.param_end),
-                reach: crate::wedge_reach(
+                reach: crate::edge_wedge_reach_over(
                     self,
-                    crate::edge_faces(self, edge),
+                    edge,
                     &spec.carrier,
                     (spec.param_start, spec.param_end),
                     band,

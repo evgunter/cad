@@ -4153,6 +4153,10 @@ impl<T: Decide> Body<T> {
             (spec.param_start, spec.param_end),
             band,
         );
+        let reach_read = match edge {
+            Some(edge) => reach_read.across(edge),
+            None => reach_read,
+        };
         let reach = reach_read.bounds();
         let stated = spec
             .description

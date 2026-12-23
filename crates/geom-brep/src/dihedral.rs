@@ -420,6 +420,25 @@ pub fn classify_dihedral<T: Decide>(
         .map_err(|e| e.into_lever().into())
 }
 
+/// [`classify_dihedral`] at a `station` of a stored edge: the faces'
+/// relative curvature is read across the edge, and the narrower face's
+/// run at the station ([`crate::parting`]).
+///
+/// # Errors
+///
+/// As [`classify_dihedral`].
+pub fn classify_dihedral_at<T: Decide>(
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    station: Station<T>,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> Result<Dihedral<T>, WedgeEscalation> {
+    read_dihedral(s1, s2, station.p, Aim::At(station), reach, band)
+        .map(|(dihedral, _)| dihedral)
+        .map_err(|e| e.into_lever().into())
+}
+
 /// [`classify_dihedral`] at a point of an edge along `tangent`: the
 /// faces' relative curvature is read across that direction, as every
 /// reader of a stored edge reads it ([`crate::parting`]).
@@ -679,6 +698,13 @@ pub const TANGENT_SECOND_ORDER_ROWS: ReachRows<EverySign> = ReachRows {
 pub const MATERIAL_CUSP_SIDE: &str = "material_cusp_side";
 
 impl<T: Decide> Corner<T> {
+    /// The lever the corner's sine was decided over: a sign of the same
+    /// wedge levered at it is as definite as the corner.
+    #[must_use]
+    pub fn lever(&self) -> geom_core::Lever<T> {
+        self.0.arm
+    }
+
     /// **The corner's convexity** at `station`, decided as
     /// [`DIHEDRAL_SIGN`]: the signed wedge `((n₊ × n₋)·τ̂)·arm` over the
     /// token's normals, each turned outward by its face's `Face::sense`
@@ -1153,7 +1179,7 @@ pub enum SeamEscalation {
 
 /// **`classify_seam`** — [`classify_dihedral`] for a seam whose faces
 /// may be spline faces (module docs, "A seam with a spline face"): the
-/// wedge between `faces` at the seam's point `p`, over the same arm
+/// wedge between `faces` at the seam's `station`, over the same arm
 /// gate and wedge decision, with each face's normal and curvature arm
 /// read by its kind. `lane` is this scalar's certification lane, `None`
 /// where the scalar does not certify: it reads a certified lower bound on
@@ -1178,11 +1204,12 @@ pub enum SeamEscalation {
 /// spline carrier read as analytic.
 pub fn classify_seam<T: Decide>(
     faces: [SeamFace<'_, T>; 2],
-    p: Point3<T>,
+    station: Station<T>,
     reach: ReachBounds<'_, T>,
     lane: Option<impl crate::NurbsLaneOf<T>>,
     band: Band,
 ) -> Result<DihedralClass, SeamEscalation> {
+    let p = station.p;
     let [a, b] = [
         seam_face_reading(faces[0], p, reach.below(), lane, band)?,
         seam_face_reading(faces[1], p, reach.below(), lane, band)?,
@@ -1191,10 +1218,8 @@ pub fn classify_seam<T: Decide>(
         .into_iter()
         .flatten()
         .fold(reach, ReachBounds::folded);
-    // No direction of the edge is in hand here, so the relative curvature
-    // is the two faces' greatest ([`AcrossBend::any_way`]).
-    let bend = |_| AcrossBend::within([a.sharpest, b.sharpest]);
-    let class = wedge_of([a.normal, b.normal], arm, bend, None, band)
+    let bend = |sin| AcrossBend::along([a.jet, b.jet], p, station.tau, sin);
+    let class = wedge_of([a.normal, b.normal], arm, bend, Some(&station), band)
         .map(|(class, ..)| class)
         .map_err(|e| SeamEscalation::Lever(e.into_lever()))?;
     if class == DihedralClass::Smooth || !(a.bracketed || b.bracketed) {
@@ -1213,15 +1238,16 @@ pub fn classify_seam<T: Decide>(
 /// A seam face as [`classify_seam`] reads it: its normal at the seam's
 /// point, unnormalized, and its arm's two ends, one value where the arm
 /// is read rather than bracketed.
-struct SeamFaceReading<T: Real> {
+struct SeamFaceReading<'a, T: Real> {
     normal: geom_core::Vec3<T>,
     lo: geom_core::Lever<T>,
     /// The face's own arm the reach is folded with; `None` where the
     /// reach alone bounds it (a spline face's bracket).
     hi: Option<geom_core::Lever<T>>,
-    /// The face's greatest curvature there, or more
-    /// ([`FaceJet::sharpest_bend`]).
-    sharpest: T,
+    /// The face as its bend across the seam is read. The bend is the
+    /// point's own, which the parting reads; the bracket's lower end is
+    /// how far the face keeps to it.
+    jet: FaceJet<'a, T>,
     bracketed: bool,
 }
 
@@ -1232,7 +1258,7 @@ fn seam_face_reading<T: Decide>(
     reach: geom_core::Lever<T>,
     lane: Option<impl crate::NurbsLaneOf<T>>,
     band: Band,
-) -> Result<SeamFaceReading<T>, SeamEscalation> {
+) -> Result<SeamFaceReading<'_, T>, SeamEscalation> {
     let (chart, uv) = match face {
         SeamFace::Analytic(s) if s.spline_chart().is_some() => {
             return Err(SeamEscalation::SplineReadAsAnalytic);
@@ -1243,7 +1269,7 @@ fn seam_face_reading<T: Decide>(
                 normal: implicit_gradient(s, p),
                 lo: arm,
                 hi: Some(arm),
-                sharpest: FaceJet::Implicit(s).sharpest_bend(p),
+                jet: FaceJet::Implicit(s),
                 bracketed: false,
             });
         }
@@ -1264,9 +1290,7 @@ fn seam_face_reading<T: Decide>(
         normal: normal.vec(),
         lo,
         hi: None,
-        // The bend at the point itself, which the parting reads; the
-        // bracket's lower end is how far the face keeps to it.
-        sharpest: FaceJet::Chart(jet).sharpest_bend(p),
+        jet: FaceJet::Chart(jet),
         bracketed: true,
     })
 }
@@ -4723,6 +4747,11 @@ mod seam_rows {
 
     const ORIGIN: Point3<f64> = Point3::new(0.0, 0.0, 0.0);
 
+    /// The seam's point on its line, the x axis.
+    fn seam_station() -> Station<f64> {
+        Station::on(&geom::Curve3::line(ORIGIN, geom_core::UnitVec3::x()), 0.0)
+    }
+
     fn seam(a: SeamFace<'_, f64>, b: SeamFace<'_, f64>) -> Result<DihedralClass, SeamEscalation> {
         seam_over(a, b, 1.0)
     }
@@ -4734,7 +4763,7 @@ mod seam_rows {
     ) -> Result<DihedralClass, SeamEscalation> {
         classify_seam(
             [a, b],
-            ORIGIN,
+            seam_station(),
             crate::ReachBounds::exact(fixture_lever(reach)),
             Some(NurbsLane::certified()),
             band(),
@@ -4960,7 +4989,7 @@ mod seam_rows {
         let (steep, ground) = (bent(0.05, 0.6, 0.8), floor());
         let unread = classify_seam(
             [at(&steep, 0.0), at(&ground, 0.0)],
-            ORIGIN,
+            seam_station(),
             crate::ReachBounds::exact(reach_of(1.0)),
             None::<geom_core::NoLane>,
             band(),
@@ -5200,15 +5229,15 @@ mod seam_rows {
                 assert_eq!(
                     classify_seam(
                         [SeamFace::Analytic(a), SeamFace::Analytic(b)],
-                        ORIGIN,
+                        seam_station(),
                         crate::ReachBounds::exact(fixture_lever(1.0)),
                         Some(NurbsLane::certified()),
                         band()
                     ),
-                    super::class_at_point(
+                    wedge_decided(
                         a,
                         b,
-                        ORIGIN,
+                        seam_station(),
                         crate::ReachBounds::exact(fixture_lever(1.0)),
                         band()
                     )
@@ -5235,7 +5264,7 @@ mod seam_rows {
         assert_eq!(
             classify_seam(
                 [SeamFace::Analytic(&wall), SeamFace::Analytic(&flat)],
-                ORIGIN,
+                seam_station(),
                 crate::ReachBounds::exact(fixture_lever(1.0)),
                 Some(NurbsLane::certified()),
                 band()

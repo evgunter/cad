@@ -1179,12 +1179,13 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
             body.get_surface(s1).unwrap().clone(),
             body.get_surface(s2).unwrap().clone(),
         );
-        let chord = geom_brep::ExtentBall::point(p0).lever_from(p1);
-        match geom_brep::classify_dihedral(
+        let mut spec = EdgeCurveSpec::line_between(p0, p1);
+        let (chord, interval) = (spec.carrier.clone(), (spec.param_start, spec.param_end));
+        match geom_brep::classify_dihedral_at(
             &surf1,
             &surf2,
-            witness,
-            geom_brep::ReachBounds::exact(chord),
+            geom_brep::Station::on(&chord, geom::mid_param(interval.0, interval.1)),
+            crate::edge_wedge_reach_over(body, edge_key, &chord, interval, band).bounds(),
             band,
         )
         .unwrap()
@@ -1192,7 +1193,6 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
             geom_brep::Dihedral::Tangent(_) => continue,
             geom_brep::Dihedral::Corner(_) => {}
         }
-        let mut spec = EdgeCurveSpec::line_between(p0, p1);
         spec.description = EdgeDescriptionSpec::Intersection {
             pair: SurfacePair::new(s1, s2),
             selector: geom_brep::CurveSelector::Witness(witness),

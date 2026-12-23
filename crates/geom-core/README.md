@@ -561,7 +561,9 @@ point set's reach from a pivot) live beside `Lever` in `geom-core`;
 covers and `Reach` stay in `geom_brep`.
 
 A lever is never shorter than the region its verdict governs and no
-longer than the site's own measure of it. A tilt times a lever is a
+longer than the site's own measure of it. A verdict is served only where
+it holds at every length between the two. Where the two disagree the
+reading is in band and is refused as one. A tilt times a lever is a
 width, and a value at a point only where the consumed extent says: what
 it proves is said there.
 
@@ -625,7 +627,10 @@ point's own stand-off is what the datum reads at the line plus the tilt
 times a length only where the point is known to stand at that length
 from the line and to move squarely across the other carrier (straight
 out of a corner, against another direction out of it; in a plane face,
-against a plane through a line edge of it). A record holds a lever, read
+against a plane through a line edge of it). A definite sign of a datum
+that turns about a known line is levered from that line, and so is its
+Zero. Today: a dihedral along an edge, over the narrower face's run
+(`crates/topo/README.md`, tier 3). A record holds a lever, read
 from below and from above, in place of its region only where its
 verdicts all read from one site over one extent; a record whose verdicts
 read from different sites, or are used over different extents, holds its
@@ -1008,8 +1013,8 @@ determinism, Q1 on the comparison-free `Real`); `crates/geom-brep/README.md`
 
 - What a dihedral along a curved edge holds each face against (the other
   face's tangent plane at a station, or its carrier), and the site and
-  region of the joint turn at a pole. Both are levered from the span's
-  middle, which proves only claims about every point.
+  region of the joint turn at a pole. The joint turn is levered from the
+  span's middle, which proves only claims about every point.
 - What a section's class holds its reach against, where a tilt's
   definite arm decides the class (a plane and a cylinder's rulings or
   conic, two cylinders' parallel or crossing axes, a plane through a

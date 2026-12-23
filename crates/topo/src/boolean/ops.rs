@@ -3953,21 +3953,16 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        let reach_read = crate::wedge_reach(
-            body,
-            [sides.plus.face, sides.minus.face],
-            carrier,
-            interval,
-            band,
-        );
+        let reach_read = crate::edge_wedge_reach_over(body, edge, carrier, interval, band);
         let reach = reach_read.bounds();
+        let station = draft.station();
         let witness = draft.witness;
         let face = |side: crate::readback::EdgeSide, surface| {
             crate::pcurves::seam_face(body, side.half_edge, surface, existing.as_ref(), band)
                 .ok_or_else(|| DescribeRefusal::failed(edge, EdgeDescribeFailure::Unplaced))
         };
         let faces = [face(sides.plus, surf1)?, face(sides.minus, surf2)?];
-        match crate::pcurves::seam_reading(faces, witness, reach, band).map_err(|refusal| {
+        match crate::pcurves::seam_reading(faces, station, reach, band).map_err(|refusal| {
             match refusal {
                 crate::pcurves::SeamUnread::Lever(e) => DescribeRefusal::undecided(edge, e.into()),
                 crate::pcurves::SeamUnread::Crease(_) => {
@@ -4097,14 +4092,14 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// **A seam edge of the result, as its re-description reads it**: the
-/// dihedral of its two surfaces at `witness` over the ball of radius
+/// dihedral of its two surfaces at `station` over the ball of radius
 /// `reach` about it, its faces' extent, whose arm rung is the seam's own
 /// lever and whose reading is the seam's wedge.
 #[cfg(test)]
 pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
     surf1: &geom::Surface<T>,
     surf2: &geom::Surface<T>,
-    witness: Point3<T>,
+    station: geom_brep::Station<T>,
     reach: T,
     band: Band,
 ) -> Result<geom_brep::DihedralClass, BooleanError> {
@@ -4113,7 +4108,7 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
             .unwrap_or_else(|| unreachable!("seam_class reads analytic pairs: {s:?}"))
     });
     let reach = geom_core::test_support::fixture_lever(reach);
-    crate::pcurves::seam_reading(faces, witness, geom_brep::ReachBounds::exact(reach), band)
+    crate::pcurves::seam_reading(faces, station, geom_brep::ReachBounds::exact(reach), band)
         .map_err(|refusal| match refusal {
             crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
             crate::pcurves::SeamUnread::Crease(_) => {
@@ -11035,7 +11030,7 @@ mod tests {
         (t0, t1): (f64, f64),
         extent: f64,
     ) -> [Result<super::SeamReading, super::SeamRefusal>; 2] {
-        let witness = carrier.eval((t0 + t1) / 2.0);
+        let witness = geom_brep::Station::on(carrier, (t0 + t1) / 2.0);
         [(s1, s2), (s2, s1)].map(|(a, b)| {
             assert!(
                 matches!(
@@ -11226,7 +11221,13 @@ mod tests {
         let span = (-1.0, 1.0);
         assert!(
             matches!(
-                seam_class(&torus, &bitangent, arc.eval(span.0), 1.0, band()),
+                seam_class(
+                    &torus,
+                    &bitangent,
+                    geom_brep::Station::on(&arc, span.0),
+                    1.0,
+                    band()
+                ),
                 Ok(geom_brep::DihedralClass::Transverse)
             ),
             "the arc's end is a corner"
@@ -12475,7 +12476,10 @@ mod spline_seam_rows {
         };
         crate::pcurves::seam_reading(
             [face(sides.plus), face(sides.minus)],
-            curve.mid_point(),
+            {
+                let (t0, t1) = curve.params();
+                geom_brep::Station::on(curve.carrier(), geom::mid_param(t0, t1))
+            },
             geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
         )

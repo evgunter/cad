@@ -3003,14 +3003,8 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                     curve,
                     region_reach(edge, crate::cover::edge_cover_linked(body, edge_data)),
                 ),
-                crate::wedge_reach(
-                    body,
-                    crate::edge_faces(body, edge),
-                    curve.carrier(),
-                    curve.params(),
-                    band,
-                )
-                .bounds(),
+                crate::edge_wedge_reach_over(body, edge, curve.carrier(), curve.params(), band)
+                    .bounds(),
                 (a, b),
                 band,
                 tol,
@@ -3193,14 +3187,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 (old_key, other_key, new_surface, held),
                 (
                     extent,
-                    crate::wedge_reach(
-                        body,
-                        crate::edge_faces(body, edge),
-                        &old_carrier,
-                        (t0, t1),
-                        band,
-                    )
-                    .bounds(),
+                    crate::edge_wedge_reach_over(body, edge, &old_carrier, (t0, t1), band).bounds(),
                 ),
                 band,
                 (
@@ -3359,14 +3346,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 [(old_key, new_surface), (other_key, held)],
                 &carrier,
                 (t0, t1),
-                crate::wedge_reach(
-                    body,
-                    crate::edge_faces(body, edge),
-                    &carrier,
-                    (t0, t1),
-                    band,
-                )
-                .bounds(),
+                crate::edge_wedge_reach_over(body, edge, &carrier, (t0, t1), band).bounds(),
                 band,
             )?;
             match demanded {
@@ -3399,14 +3379,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 [(old_key, new_surface), (other, held)],
                 &carrier,
                 (t0, t1),
-                crate::wedge_reach(
-                    body,
-                    crate::edge_faces(body, edge),
-                    &carrier,
-                    (t0, t1),
-                    band,
-                )
-                .bounds(),
+                crate::edge_wedge_reach_over(body, edge, &carrier, (t0, t1), band).bounds(),
                 carried_declaration,
                 band,
             )?
@@ -3497,14 +3470,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 [(old_key, new_surface), (c.surface, held)],
                 &carrier,
                 (t0, t1),
-                crate::wedge_reach(
-                    body,
-                    crate::edge_faces(body, edge),
-                    &carrier,
-                    (t0, t1),
-                    band,
-                )
-                .bounds(),
+                crate::edge_wedge_reach_over(body, edge, &carrier, (t0, t1), band).bounds(),
                 carried_declaration,
                 band,
             )?
@@ -4529,14 +4495,7 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                     [(ka, surface(ka)), (kb, surface(kb))],
                     &carrier,
                     (t0, t1),
-                    crate::wedge_reach(
-                        body,
-                        crate::edge_faces(body, edge),
-                        &carrier,
-                        (t0, t1),
-                        band,
-                    )
-                    .bounds(),
+                    crate::edge_wedge_reach_over(body, edge, &carrier, (t0, t1), band).bounds(),
                     || Ok(declared),
                     band,
                 )?

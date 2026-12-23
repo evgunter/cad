@@ -405,7 +405,7 @@ which is what actually moves the number.
 | certify.rs:917/925 | carrier_endpoint_start/end | point distance | m | OK |
 | certify.rs:950/958/992/1000 | carrier/tangent_on_surface_1/2 | implicit_residual (/2r-normalized) | m | OK |
 | certify.rs:1015 | tangent_second_order | κ_rel·arm²/2 | m | OK |
-| certify.rs:1982/1954 | tangent_normal_parallel | sinθ / κ_rel (arm = 1/κ_rel, the D4 ¶1 tangency lever) on a Positive second-order margin; sinθ × the folded lever arm (`dihedral::folded_lever_arm`) at a second-order refusal, where a definite reading only renames the refusal | m | OK (note N4) |
+| certify.rs:1982/1954 | tangent_normal_parallel | sinθ × min(R, 1/\|κ_rel\|), R the narrower face's run from the edge, decided against both of R's bounds (`tangent_normal_parallel_straddle` where they disagree), on a Positive second-order margin; sinθ × the folded lever arm (`dihedral::folded_lever_arm`) at a second-order refusal, where a definite reading only renames the refusal | m | OK (note N4) |
 | certify.rs:1047 | carrier_matches_mapped_source | point distance | m | OK |
 | certify.rs:1057/1068/1076 | carrier_on_seam_* | residual / radial·unit | m | OK |
 | certify.rs (the tangent arm) | tangent_tube_margin / tangent_drift_coaxial | κ·arm² less the drift; a torus's or cone's coaxiality defect `dev` (the carrier velocity's departure from its Killing field, metres), whose zero is what gives the drift its argument | m | OK |
@@ -2682,10 +2682,10 @@ Notes (verified honest, kept for the design conversation):
   and refuses an open loop on its closure decision (`ChartLoopOpen`);
   `s58_iso_rectangle::a_rim_free_cone_refuses_at_both_doors` is the
   row for both.
-- **N4** `tangent_normal_parallel`'s arm 1/κ_rel is the ratified D4 ¶1
-  tangency lever ("normal-parallel within θ ⟺ within ε of the locus");
-  unbounded only in the refusing direction, and the second-order gate
-  fires first. The fallback lever (the folded arm, where the
+- **N4** `tangent_normal_parallel`'s arm is the ratified D4 ¶1 tangency
+  lever 1/κ_rel ("normal-parallel within θ ⟺ within ε of the locus"),
+  capped at the narrower face's run, past which the two faces do not
+  part. The fallback lever (the folded arm, where the
   second-order margin refused and `1/κ_rel` does not exist) reads only
   on a path that already refuses.
 - **N5** `ps_frame_seam` and `pcurve_sphere_chart_frame` (and

@@ -3799,7 +3799,7 @@ fn re_anchored<T: geom_brep::ScalarLanes>(
         kept.description = body
             .reask_on(
                 pair,
-                crate::edge_faces(body, edge),
+                edge,
                 &kept.carrier,
                 (kept.param_start, kept.param_end),
                 declared,
