@@ -2469,7 +2469,7 @@ pub(super) fn ask(
                 }
                 Read::Undecided(RunStop::Cuts, separation) => {
                     return Some(EngineRefusal::BracketBudget {
-                        predicate: SELF_INTERSECTION_GAP,
+                        predicate: ClearanceRead::SelfGap.key(),
                         a: x.face,
                         b: y.face,
                         max_bracket_pairs: RUN_CUTS as usize,
