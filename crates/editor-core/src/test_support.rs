@@ -2073,16 +2073,17 @@ pub fn lanes_at_the_nominal(
     Ok(lanes)
 }
 
-/// **How many times `ask` walks a table of a document from end to end**,
-/// on this thread: its nodes, its variables or their names. What a
-/// question costs, in steps and not in time. A question of one node that
-/// walks the document makes a reader of every node cost the square of it,
-/// and this count then grows with the document where it would be the same
-/// at any size.
-pub fn tables_walked(ask: impl FnOnce()) -> usize {
-    let before = crate::kept::tables_walked();
+/// **How many times `ask` derives something of a whole document**, on
+/// this thread: builds one of the tables a document keeps, or binds an
+/// environment of its variables, whole or at one member of a family. A
+/// question of one node that does either makes a reader of every node
+/// cost the square of the document, and this count then grows with the
+/// document where it would be the same at any size. A plain loop over the
+/// nodes or the variables is not counted.
+pub fn derivations(ask: impl FnOnce()) -> usize {
+    let before = crate::kept::derivations();
     ask();
-    crate::kept::tables_walked() - before
+    crate::kept::derivations() - before
 }
 
 #[cfg(test)]

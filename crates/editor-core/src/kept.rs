@@ -6,23 +6,25 @@
 //!
 //! A table is derived from the nodes, the variables and the variables'
 //! names alone, so it can be stale only once one of those is written.
-//! [`Table`] admits no writer but [`Doc::nodes_mut`], [`Doc::vars_mut`]
-//! and [`Doc::var_names_mut`], and each drops every table before it hands
-//! the map out.
+//! [`Table`] is written in place only through [`Doc::nodes_mut`],
+//! [`Doc::vars_mut`] and [`Doc::var_names_mut`], and each drops every
+//! table before it hands the map out. A `Table` put whole in place of
+//! another drops none: a document is given its maps when it is made, and
+//! this crate, which alone could, assigns none after.
 
-use std::collections::btree_map::{self, BTreeMap};
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use crate::copies::CopyIndex;
 use crate::doc::{Doc, ReadIndex, VarName};
 use crate::expr::VarEnv;
 use crate::node::{Node, RecipeNodeId};
-use crate::repetition::{Binders, Reaches};
+use crate::repetition::{Binders, KeptMember, Reaches};
 use crate::var::{Var, VarId};
 
 /// **A document's nodes, its variables, or their names**: the map they
-/// are to every reader, written only through [`Doc::nodes_mut`],
-/// [`Doc::vars_mut`] and [`Doc::var_names_mut`].
+/// are to every reader, written in place only through
+/// [`Doc::nodes_mut`], [`Doc::vars_mut`] and [`Doc::var_names_mut`].
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Table<K, V>(BTreeMap<K, V>);
 
@@ -40,57 +42,24 @@ impl<K, V> core::ops::Deref for Table<K, V> {
     }
 }
 
-/// The walks of a whole table, in place of the map's own, so that a test
-/// can count them ([`walked`]).
-impl<K, V> Table<K, V> {
-    /// The map itself, for a reader outside the crate to walk.
-    pub(crate) fn whole(&self) -> &BTreeMap<K, V> {
-        walked();
-        &self.0
-    }
-
-    pub(crate) fn iter(&self) -> btree_map::Iter<'_, K, V> {
-        walked();
-        self.0.iter()
-    }
-
-    pub(crate) fn keys(&self) -> btree_map::Keys<'_, K, V> {
-        walked();
-        self.0.keys()
-    }
-
-    pub(crate) fn values(&self) -> btree_map::Values<'_, K, V> {
-        walked();
-        self.0.values()
-    }
-}
-
-impl<'t, K, V> IntoIterator for &'t Table<K, V> {
-    type Item = (&'t K, &'t V);
-    type IntoIter = btree_map::Iter<'t, K, V>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter()
-    }
-}
-
 #[cfg(any(test, feature = "test-support"))]
 std::thread_local! {
-    static WALKED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    static DERIVED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
-/// A walk of a table began: counted for
-/// [`crate::test_support::tables_walked`], and nothing otherwise.
+/// One pass over the whole document began: a kept table built, or an
+/// environment bound. Counted for [`crate::test_support::derivations`],
+/// and nothing otherwise.
 #[inline]
-fn walked() {
+pub(crate) fn derived() {
     #[cfg(any(test, feature = "test-support"))]
-    WALKED.with(|walked| walked.set(walked.get() + 1));
+    DERIVED.with(|derived| derived.set(derived.get() + 1));
 }
 
-/// The walks begun on this thread so far.
+/// The passes begun on this thread so far.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn tables_walked() -> usize {
-    WALKED.with(core::cell::Cell::get)
+pub(crate) fn derivations() -> usize {
+    DERIVED.with(core::cell::Cell::get)
 }
 
 /// **The tables a document keeps**, each built the first time it is asked
@@ -117,6 +86,10 @@ pub(crate) struct Kept {
     /// reads the names: a refusal says a named variable by its name and
     /// an anonymous one by what it is written as.
     pub(crate) env: OnceLock<VarEnv<f64>>,
+    /// The members of each chain of indices an operation reaches
+    /// ([`Doc::members`]), each chain's listed the first time it is asked
+    /// for: `None` where a count does not evaluate.
+    pub(crate) members: OnceLock<BTreeMap<Vec<VarId>, OnceLock<Option<Vec<KeptMember>>>>>,
 }
 
 impl Clone for Kept {
@@ -160,8 +133,9 @@ impl<P> Doc<P> {
     /// The variables `node` defines, each with its port, in port order.
     pub(crate) fn ports_of(&self, node: RecipeNodeId) -> &[(u8, VarId)] {
         let outputs = self.kept.outputs.get_or_init(|| {
+            derived();
             let mut outputs: BTreeMap<RecipeNodeId, Vec<(u8, VarId)>> = BTreeMap::new();
-            for (&id, var) in &self.vars {
+            for (&id, var) in self.vars.iter() {
                 if let Some((node, port)) = var.def().output() {
                     outputs.entry(node).or_default().push((port, id));
                 }
@@ -180,7 +154,7 @@ impl<P> Doc<P> {
 mod tests {
     use geom_core::Tol;
 
-    use crate::test_support::{len, tables_walked};
+    use crate::test_support::{derivations, len};
     use crate::{
         BodyRead, Dimension, Doc, DocEdit, Formula, FreeVar, Node, Operand, ProfileProgram,
         RecipeNodeId, Var, VarDecl, VarId, VarName,
@@ -296,12 +270,13 @@ mod tests {
         }
     }
 
-    /// **A question asked of every node walks the document a few times**,
-    /// as many at six copies as at twenty-four, and asked again walks
-    /// nothing. Each question alone, so it is red for whichever of them
-    /// walks the document to answer of one node or one variable.
+    /// **A question asked of every node builds its table once**, and
+    /// those it is built from: as many at six copies as at twenty-four,
+    /// and none asked again. Each question alone, so it is red for
+    /// whichever of them builds a table to answer of one node or one
+    /// variable.
     #[test]
-    fn a_question_of_every_node_walks_the_document_a_few_times() {
+    fn a_question_of_every_node_builds_its_tables_once() {
         type Ask = fn(&Doc<ProfileProgram>, RecipeNodeId);
         let of_nodes: [(&str, Ask); 5] = [
             ("outputs", |doc, id| drop(doc.outputs(id))),
@@ -331,9 +306,12 @@ mod tests {
             let (nodes, vars) = (doc.ids(), doc.var_ids());
             let judge = |name: &str, ask: &dyn Fn(&Doc<ProfileProgram>)| {
                 let doc = doc.clone();
-                let first = tables_walked(|| ask(&doc));
-                assert!(first <= 12, "{name}, {copies} copies: {first} walks");
-                let again = tables_walked(|| ask(&doc));
+                let first = derivations(|| ask(&doc));
+                assert!(
+                    (1..=4).contains(&first),
+                    "{name}, {copies} copies: {first} built"
+                );
+                let again = derivations(|| ask(&doc));
                 assert_eq!(again, 0, "{name}, {copies} copies, asked again");
             };
             for (name, ask) in of_nodes {

@@ -65,6 +65,7 @@ impl CopyIndex {
 
     /// One walk of `doc`'s placements.
     fn of<P: crate::program::ProfilePayload>(doc: &Doc<P>) -> Self {
+        crate::kept::derived();
         let mut reach = Reach::new(doc);
         let mut counted: BTreeMap<(Copied, bool), usize> = BTreeMap::new();
         let mut index = BTreeMap::new();

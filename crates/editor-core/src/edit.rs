@@ -7723,7 +7723,7 @@ pub(crate) fn check_source_readers<P: crate::program::ProfilePayload>(
     id: VarId,
 ) -> Result<(), EditError> {
     let reaches = |read: VarId| new.source_steps(read).iter().any(|&(at, _)| at == id);
-    for (&node_id, node) in &new.nodes {
+    for (&node_id, node) in new.nodes.iter() {
         let mut reads = false;
         for (seat, var) in node.operand_rows() {
             let selects = seat_selections(new, var).into_iter().any(|selection| {
@@ -8149,7 +8149,7 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
     let stranded = taken_out_of_reach;
     let mut selections: Vec<VarId> = Vec::new();
     let mut rows = Vec::new();
-    for (&carrier, node) in &new.nodes {
+    for (&carrier, node) in new.nodes.iter() {
         let names = node.payload_names();
         if names.is_empty() {
             continue;
@@ -8180,7 +8180,7 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
             selections.push(var);
         }
     }
-    for (&reader, node) in &new.nodes {
+    for (&reader, node) in new.nodes.iter() {
         if reader != id && !crate::doc::strict_ancestors(new, reader).contains(&id) {
             continue;
         }
@@ -9251,7 +9251,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
     // On every arm, a profile's blocks (`Doc::block_fault`): a slot set
     // or a variable redefined can make a read outside a block's braces
     // reach its index, which the insert door alone would not see.
-    for (&id, node) in &new.nodes {
+    for (&id, node) in new.nodes.iter() {
         if let Node::Profile(program) = node
             && let Some(refusal) = new.block_fault(program)
         {

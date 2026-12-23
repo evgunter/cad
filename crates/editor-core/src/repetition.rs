@@ -16,6 +16,7 @@
 //! two binders is refused ([`Reached::TwoBinders`]): no binder holds it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 use crate::doc::Doc;
 use crate::node::RecipeNodeId;
@@ -57,6 +58,17 @@ pub struct MemberEnv<T> {
     /// The document's environment with each index bound to its value
     /// and every definition reaching one bound again.
     pub env: crate::VarEnv<T>,
+}
+
+/// **One member of an operation's indices, as the document keeps it**
+/// ([`Doc::members`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptMember {
+    /// The member's index values, outermost index first.
+    pub at: Vec<i64>,
+    /// The value at this member of every count that reaches one of the
+    /// indices, `None` for one that does not evaluate.
+    counts: BTreeMap<VarId, Option<i64>>,
 }
 
 /// **Why a chain's members could not be listed**: an index's count,
@@ -132,6 +144,7 @@ pub(crate) struct Reaches {
 impl Reaches {
     /// `doc`'s, nothing where it declares no index.
     fn of<P: crate::program::ProfilePayload>(doc: &Doc<P>) -> Self {
+        crate::kept::derived();
         if !doc.declares_index() {
             return Self::default();
         }
@@ -199,6 +212,7 @@ impl Binders {
     /// `doc`'s binders. An index whose chain of `after` reaches no
     /// binder's first index (a cycle no door admits) is of no binder.
     pub(crate) fn of<P: crate::program::ProfilePayload>(doc: &Doc<P>) -> Self {
+        crate::kept::derived();
         let mut out = Self::default();
         let mut next: BTreeMap<VarId, VarId> = BTreeMap::new();
         let mut firsts = Vec::new();
@@ -702,6 +716,56 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
         .map(|member| member.map(|(at, env)| MemberEnv { at, env }))
     }
 
+    /// **The members the operation `id` is evaluated over**, in body
+    /// order ([`Self::member_envs`]), kept: a client asks for a family's
+    /// members at every read of one of them. `None` for an operation
+    /// evaluated once, and where a count does not evaluate.
+    #[must_use]
+    pub fn members(&self, id: RecipeNodeId) -> Option<&[KeptMember]> {
+        let chains = self.kept.members.get_or_init(|| {
+            crate::kept::derived();
+            self.kept_reaches()
+                .nodes
+                .keys()
+                .filter_map(|&id| self.node_reach(id).chain().map(<[VarId]>::to_vec))
+                .map(|chain| (chain, OnceLock::new()))
+                .collect()
+        });
+        let reach = self.node_reach(id);
+        let chain = reach.chain()?;
+        let members = chains.get(chain)?.get_or_init(|| {
+            let reaches = self.kept_reaches().vars.iter();
+            let counts: Vec<VarId> = reaches
+                .filter(|(_, reached)| chain.iter().any(|index| reached.contains(index)))
+                .map(|(&var, _)| var)
+                .filter(|&var| {
+                    let dim = self.var(var).and_then(|v| v.kind().dimension());
+                    dim == Some(crate::Dimension::Count)
+                })
+                .collect();
+            let count = |env: &crate::VarEnv<f64>, var| crate::eval_var_count(var, env).ok();
+            self.member_envs::<f64>(chain)
+                .map(|member| {
+                    let MemberEnv { at, env } = member.ok()?;
+                    let counts = counts.iter().map(|&var| (var, count(&env, var))).collect();
+                    Some(KeptMember { at, counts })
+                })
+                .collect()
+        });
+        members.as_deref()
+    }
+
+    /// **The value of the count `var`** where `member` is evaluated, or
+    /// in the document's own environment where it is `None`. `None` where
+    /// it does not evaluate there.
+    #[must_use]
+    pub fn count_at(&self, var: VarId, member: Option<&KeptMember>) -> Option<i64> {
+        match member.and_then(|member| member.counts.get(&var)) {
+            Some(count) => *count,
+            None => crate::eval_var_count(var, self.nominal_env()).ok(),
+        }
+    }
+
     /// **Every operation reaching the indices of two binders**, in id
     /// order, with two of them (D10 `[repetition]`): what the edit door
     /// refuses and the evaluation refuses typed.
@@ -811,7 +875,7 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
         // yield, which is the one family a reader can meet.
         let binders = self.binders();
         let mut out = Vec::new();
-        for (&id, node) in &self.nodes {
+        for (&id, node) in self.nodes.iter() {
             let own = self.outputs(id);
             for (slot, var) in node.operand_rows() {
                 // A placement's mate reads its own copy, one member.

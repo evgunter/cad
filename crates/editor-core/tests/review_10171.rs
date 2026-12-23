@@ -77,7 +77,30 @@ fn ask(doc: &ProfileDoc, q: Q) -> String {
             format!("{:?} {ports:?}", doc.outputs(id))
         }
         Q::NodeSpace(id) => format!("{:?}", doc.node_space(id)),
-        Q::NodeReach(id) => format!("{:?}", doc.node_reach(id)),
+        Q::NodeReach(id) => {
+            let reach = doc.node_reach(id);
+            let kept = doc.members(id);
+            let chain = reach.chain().unwrap_or_default();
+            if !chain.is_empty() {
+                let bound: Result<Vec<_>, _> = doc.member_envs::<f64>(chain).collect();
+                assert_eq!(
+                    kept.map(<[_]>::len),
+                    bound.as_ref().ok().map(Vec::len),
+                    "{id:?}"
+                );
+                for (kept, bound) in kept.unwrap_or_default().iter().zip(bound.iter().flatten()) {
+                    assert_eq!(kept.at, bound.at, "{id:?}");
+                    for var in doc.var_ids() {
+                        assert_eq!(
+                            doc.count_at(var, Some(kept)),
+                            editor_core::eval_var_count(var, &bound.env).ok(),
+                            "{id:?} {var:?}"
+                        );
+                    }
+                }
+            }
+            format!("{reach:?} {kept:?}")
+        }
         Q::Repeats(id) => format!("{:?}", doc.repeats_source(id)),
         Q::Copy(id) => format!("{:?}", doc.copy_index().get(id)),
         Q::ReadBy(id) => {

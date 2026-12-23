@@ -1339,6 +1339,7 @@ impl<P> Doc<P> {
         P: crate::program::SlotPayload<VarId>,
     {
         self.kept.spaces.get_or_init(|| {
+            crate::kept::derived();
             let mut walk = SpaceWalk::first(self);
             self.nodes
                 .keys()
@@ -1722,7 +1723,7 @@ impl<P> Doc<P> {
         P: crate::program::ProfilePayload,
     {
         let mut verdict: BTreeMap<VarId, bool> = BTreeMap::new();
-        for (&id, node) in &self.nodes {
+        for (&id, node) in self.nodes.iter() {
             let copied = self.copied_read(id);
             for (seat, read) in node.operand_rows() {
                 let on_side = matches!(
@@ -1788,7 +1789,7 @@ impl<P> Doc<P> {
         // The world is exempt, named or not: one rule both passes read.
         let used = |var: &VarId| *var == VarId::WORLD || readers.contains_key(var);
         let mut defines: BTreeMap<RecipeNodeId, Vec<VarId>> = BTreeMap::new();
-        for (&var, held) in &self.vars {
+        for (&var, held) in self.vars.iter() {
             if let Some((node, _)) = held.def().output() {
                 defines.entry(node).or_default().push(var);
             }
@@ -2214,7 +2215,7 @@ impl<P> Doc<P> {
 
     /// The variables, by id.
     pub fn vars(&self) -> &BTreeMap<VarId, Var> {
-        self.vars.whole()
+        &self.vars
     }
 
     /// The variable `id`, if live.
@@ -2838,7 +2839,7 @@ impl<P> Doc<P> {
     {
         let mut sets: BTreeMap<RecipeNodeId, BTreeSet<VarId>> = BTreeMap::new();
         let mut operations: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
-        for (&id, node) in &self.nodes {
+        for (&id, node) in self.nodes.iter() {
             let mut free = BTreeSet::new();
             let mut seen = BTreeSet::new();
             let mut stack: Vec<VarId> = node
@@ -2981,6 +2982,7 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
+        crate::kept::derived();
         let mut index = ReadIndex::default();
         for &reader in self.nodes.keys() {
             for OperandRead { seat, reaches, .. } in self.operand_reads(reader) {
@@ -3050,6 +3052,7 @@ impl<P> Doc<P> {
     /// narrower question is [`Self::plain_copies_of`].
     pub fn placements_of_var(&self, var: VarId) -> Vec<RecipeNodeId> {
         let copied = self.kept.copied.get_or_init(|| {
+            crate::kept::derived();
             let mut copied: BTreeMap<VarId, Vec<RecipeNodeId>> = BTreeMap::new();
             for placement in self.copies() {
                 let read = self.copied_read(placement);
@@ -3184,7 +3187,7 @@ impl<P> Doc<P> {
         P: crate::program::ProfilePayload,
     {
         let mut out: BTreeMap<VarId, Vec<VarId>> = BTreeMap::new();
-        for (&id, node) in &self.nodes {
+        for (&id, node) in self.nodes.iter() {
             let outputs = self.outputs(id);
             for (_, var) in node.operand_rows() {
                 let read = self
@@ -3375,7 +3378,7 @@ impl<P> Doc<P> {
 
     /// The names, by id.
     pub fn var_names(&self) -> &BTreeMap<VarId, VarName> {
-        self.var_names.whole()
+        &self.var_names
     }
 
     /// The variable named `name`, if any. A linear scan: documents are
@@ -3825,9 +3828,10 @@ impl<P> Doc<P> {
     /// refuses binds nothing and records its refusal, which each
     /// reader then refuses with ([`crate::EvalError::DefinitionRefused`]).
     pub fn bind_definitions<T: Decide>(&self, env: &mut VarEnv<T>) {
+        crate::kept::derived();
         // An output has no value outside its operation's evaluation: its
         // reader refuses saying so, in its own words.
-        for (&id, var) in &self.vars {
+        for (&id, var) in self.vars.iter() {
             if var.def().output().is_some() {
                 env.bindings.remove(&id);
                 env.refused
@@ -3854,6 +3858,7 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
+        crate::kept::derived();
         for &(index, value) in at {
             env.refused.remove(&index);
             env.bindings.insert(index, ParamValue::Count(value));
