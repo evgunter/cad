@@ -2035,6 +2035,8 @@ fn settle_in_plane<T: geom_brep::ScalarLanes>(
                 };
                 held_at_corners(y, lie.face, [(c0, p0, p1), (c1, p1, p0)], band)
             });
+            // This verdict is the answer's only record: a splice that dropped
+            // it would let two runs answer differently unseen.
             geom_core::k_stats::splice_superseded(log);
             let held = [w0, w1]
                 .into_iter()
@@ -4529,7 +4531,7 @@ pub(super) fn disagree() -> BooleanError {
 /// **Whether the swept span is an edge of `y`**: one whose two ends are
 /// the vertices of `y` at the span's ends and which the curve-pair
 /// reading reads as one curve with it over a run of positive length
-/// ([`geom_brep::curve_face::shares_a_run`]).
+/// ([`geom_brep::curve_pair::Meetings::shares_a_run`]).
 ///
 /// Its use rests on an edge of `y` meeting a face of `y` it does not
 /// bound at most at its own vertices. That is the boolean's
@@ -4560,7 +4562,7 @@ fn twin_edge<T: geom::StoresFoot>(
     [(_, pu), (_, pv)]: [End<T>; 2],
     band: Band,
 ) -> Result<bool, BooleanError> {
-    use geom_brep::curve_face::{BoundaryRefusal, shares_a_run};
+    use geom_brep::curve_face::BoundaryRefusal;
     use geom_brep::curve_pair::MeetKind;
     use geom_brep::curve_pair::{Span, meet};
     let vertex = |p| {
@@ -4599,7 +4601,7 @@ fn twin_edge<T: geom::StoresFoot>(
                 }
             },
         };
-        if !shares_a_run(&met) {
+        if !met.shares_a_run() {
             continue;
         }
         if [e.record().he_plus, e.record().he_minus]
@@ -7486,7 +7488,7 @@ fn split_other_at_point<T: Decide + crate::props::AtRestPolicy>(
     let t = if let circle @ geom::Curve3::Circle(_) = curve.carrier() {
         let (t0, t1) = curve.params();
         match circle.on_carrier(p, geom::mid_param(t0, t1), band) {
-            Ok(geom::OnCarrier::On { t, .. }) => t,
+            Ok(geom::OnCarrier::On { t, .. }) => t.recorded(),
             // The caller placed the event ON this edge; a point
             // definitely off its carrier means two readings disagree,
             // which is a broken invariant, not a frontier.

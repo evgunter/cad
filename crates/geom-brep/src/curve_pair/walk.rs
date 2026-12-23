@@ -16,8 +16,8 @@
 //!
 //! **Ends first, then candidates.** Each span's ends are read against the
 //! other span at each of their feet there. Then each span's middle, and the
-//! points halfway between one span's end and the feet of the other's ends,
-//! one of which a positive-length overlap holds, are read on both spans: on
+//! points halfway between one span's end and the feet of the other's ends
+//! held to the span, one of which a positive-length overlap holds, are read on both spans: on
 //! the span each was read from at its own parameter there, and on the other
 //! at each of its feet. A foot is the carrier's closed-form parameter where
 //! it inverts (a line, a circle), and otherwise the middle of the first of
@@ -713,8 +713,8 @@ type Witness<T> = (Point3<T>, bool, T);
 
 /// **The witness points** (module docs): each span's middle, and the
 /// points halfway between each of its ends and the feet on it of the
-/// other span's ends, each with its span (`true` the first) and its
-/// parameter there.
+/// other span's ends, held to it ([`Span::witness_params`]), each with its
+/// span (`true` the first) and its parameter there.
 fn witnesses<T: geom::StoresFoot>(
     ra: &Read<'_, '_, T>,
     rb: &Read<'_, '_, T>,
@@ -919,8 +919,12 @@ fn one_spline_run<T: geom::StoresFoot>(
                     on_b: m.on_a,
                 }
             };
-            if !super::ringed(&beside, m.point, band) {
-                beside.push(m);
+            match super::ring(super::points_of(&beside), m.point, band) {
+                super::Ring::In => {}
+                super::Ring::Out => beside.push(m),
+                super::Ring::Open(open) => {
+                    fault = fault.or(Some(MeetFault::Escalated(open.stands())));
+                }
             }
         }
     }
@@ -1099,11 +1103,16 @@ fn return_in<T: geom::StoresFoot>(
             |s: T, t: T| super::compare("curve_pair_walk_return_run", s, t) == Some(Sign::Negative);
         let (lo, hi) = (run.ends.0.min(run.ends.1), run.ends.0.max(run.ends.1));
         return match foot.on_carrier(band)? {
-            OnCarrier::On { t, margin, .. } if !beyond(t, lo) && !beyond(hi, t) => Ok(Meeting {
-                point: carrier.eval(t),
-                on_a: super::Hit::On { t, margin },
-                on_b,
-            }),
+            OnCarrier::On { t, margin, .. }
+                if !beyond(t.recorded(), lo) && !beyond(hi, t.recorded()) =>
+            {
+                let t = t.recorded();
+                Ok(Meeting {
+                    point: carrier.eval(t),
+                    on_a: super::Hit::On { t, margin },
+                    on_b,
+                })
+            }
             OnCarrier::On { .. } | OnCarrier::Off => Err(MeetFault::Unsettled(Unsettled::Meter {
                 row: "curve_pair_walk_return",
             })),
