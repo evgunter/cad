@@ -1960,26 +1960,23 @@ fn a_box_read_as_its_witness_holds_no_member_placed_otherwise() {
                 let t = from + arc * ZERO / speed(from);
                 for off in [0.0, 5.0, 11.0, 40.0, 1000.0] {
                     let q = c.eval(t) + Vec3::unit_z() * (off * ZERO);
+                    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+                    let along = c.deriv(t).normalize();
                     for (axis, half) in [
-                        (0, 12.0),
-                        (0, 40.0),
-                        (1, 12.0),
-                        (1, 40.0),
-                        (2, 12.0),
-                        (0, 2.0),
-                        (2, 2.0),
+                        (x, 12.0),
+                        (x, 40.0),
+                        (y, 12.0),
+                        (y, 40.0),
+                        (z, 12.0),
+                        (along, 40.0),
+                        (x, 2.0),
+                        (z, 2.0),
                     ] {
-                        let at = |x: f64| {
-                            let d = x * half * ZERO;
-                            let [dx, dy, dz] = [0, 1, 2].map(|k| if k == axis { d } else { 0.0 });
-                            q + Vec3::new(dx, dy, dz)
-                        };
+                        let at = |by: f64| q + axis * (by * half * ZERO);
                         let (lo, hi) = (at(-1.0), at(1.0));
-                        let over = Point3::new(
-                            Interval::from_bounds(lo.x, hi.x),
-                            Interval::from_bounds(lo.y, hi.y),
-                            Interval::from_bounds(lo.z, hi.z),
-                        );
+                        let over = |a: f64, b: f64| Interval::from_bounds(a.min(b), a.max(b));
+                        let over =
+                            Point3::new(over(lo.x, hi.x), over(lo.y, hi.y), over(lo.z, hi.z));
                         let (witness, w_log) = lane_log(|| span.place(q, mid, band()));
                         let (got, log) =
                             lane_log(|| boxed_span.place(over, Interval::from_f64(mid), band()));
@@ -1995,7 +1992,7 @@ fn a_box_read_as_its_witness_holds_no_member_placed_otherwise() {
                             let member = span.place(at(f64::from(i) / 8.0), mid, band());
                             if member.is_ok() && member != witness {
                                 turned.push(format!(
-                                    "{kind} {arc} from {from}, {off} off, box {half} on {axis}: \
+                                    "{kind} {arc} from {from}, {off} off, box {half} on {axis:?}: \
                                      {witness:?}, member {i}/8 {member:?}"
                                 ));
                             }

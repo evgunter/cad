@@ -890,8 +890,12 @@ impl<T: Decide> Curve3<T> {
     /// onto an end where the distance grows into the interval does not
     /// move, though the other end be nearer
     /// (`rows::a_foot_over_an_interval_is_no_farther_than_its_ends`); an
-    /// end that wins is settled from, held, so a nearer stationary point
-    /// by it is found.
+    /// end that is not decided farther than the foot in hand by the band's
+    /// zero ([`farther`]) is settled from, held, so a nearer stationary
+    /// point by it is found. An interval of a whole turn needs the slack:
+    /// its two ends are one point up to rounding, and the distance falls
+    /// into the interval from one of them alone
+    /// (`rows::a_foot_over_a_whole_turn_is_found_from_either_end`).
     fn held<'c>(&'c self, q: Point3<T>, seed: T, (lo, hi): (T, T), band: Band) -> Foot<'c, T>
     where
         T: StoresFoot,
@@ -899,8 +903,8 @@ impl<T: Decide> Curve3<T> {
         let mut best = self.settle(q, self.foot_at(q, seed), Some((lo, hi)), band);
         for end in [lo, hi] {
             let at = self.foot_at(q, end);
-            if smaller(at.gap, best.gap) {
-                best = self.settle(q, at, Some((lo, hi)), band);
+            if !farther(at.gap, best.gap, band) {
+                best = best.least(self.settle(q, at, Some((lo, hi)), band));
             }
         }
         best
@@ -951,12 +955,11 @@ impl<T: Decide> Curve3<T> {
                     held: Held::Admitted(along),
                     ..self.foot_at(q, t)
                 };
-                let farther = choose(
-                    "curve_foot_nearer",
-                    Margin::of(at.gap - from.gap).less(band.zero()),
-                    "F32",
-                );
-                if farther == Pick::Positive { from } else { at }
+                if farther(at.gap, from.gap, band) {
+                    from
+                } else {
+                    at
+                }
             }
             Settled::End(end) => {
                 let Some((lo, hi)) = hold else {
@@ -1519,6 +1522,17 @@ fn at_a_point<T: Decide>(t: T) -> T {
         }
         _ => t,
     }
+}
+
+/// Whether `a` is decided larger than `b` by more than the band's zero, a
+/// heuristic's choice as [`smaller`] is: two gaps within the zero are one
+/// distance, however they round.
+fn farther<T: Decide>(a: T, b: T, band: Band) -> bool {
+    choose(
+        "curve_foot_nearer",
+        Margin::of(a - b).less(band.zero()),
+        "F32",
+    ) == Pick::Positive
 }
 
 /// Whether `a` is decided smaller than `b`: a heuristic's choice

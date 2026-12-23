@@ -1516,6 +1516,28 @@ fn a_restart_is_taken_up_to_a_quarter_turned() {
     }
 }
 
+/// **A foot over a whole turn is found from either end**
+/// ([`Curve3::foot_within`]): on an ellipse, a point of it twelve zeros
+/// past the interval's one end and so twelve inside the other. The two
+/// ends are one point, equally far up to rounding, and only the second
+/// leads to it. Red where an end is searched from only when it is decided
+/// nearer.
+#[test]
+fn a_foot_over_a_whole_turn_is_found_from_either_end() {
+    let c = ellipse(3.0, 0.5);
+    let turn = core::f64::consts::TAU;
+    for start in [0.6231612596398186, 1.974827133526488, 2.591803869454015] {
+        let span = (start, start + turn);
+        let step = 12.0 * ZERO / c.deriv(start).norm();
+        for past in [start - step, start + turn + step] {
+            for near in [start, start + 0.5 * turn, start + turn] {
+                let gap = c.foot_within(c.eval(past), span, near, band()).gap();
+                assert!(gap < ZERO, "{past} over {span:?} from {near}: {gap:e}");
+            }
+        }
+    }
+}
+
 /// **A carrier no walk can read says so on the record**
 /// ([`super::Foot::on_carrier`]): a spline all of whose points are one,
 /// whose greatest speed is zero, refuses, and the record holds that and
