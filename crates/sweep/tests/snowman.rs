@@ -47,12 +47,8 @@ fn ball(r: f64, y: f64) -> AtRestBody<f64> {
 /// closed-form faces, so the slack is rounding's and a wrong body (a
 /// lens counted twice, a cap dropped) misses by orders of magnitude.
 fn assert_body(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
-    let m = mesh::tessellate(
-        body,
-        1e-3,
-        Tol::witness(),
-    )
-    .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
+    let m = mesh::tessellate(body, 1e-3, Tol::witness())
+        .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
     assert_eq!(
         mesh::validate::check_mesh(&m),
         Ok(()),

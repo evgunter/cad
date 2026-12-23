@@ -129,9 +129,11 @@ fn face_on(body: &Body<f64>, shell: ShellKey, n: (f64, f64, f64), c: f64) -> Fac
     hits[0]
 }
 
-fn roles(body: &Body<f64>) -> (ShellKey, Vec<ShellKey>) {
+fn roles(
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> (ShellKey, Vec<ShellKey>) {
     let rows = topo::classify_shells(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
     )
     .expect("classifies");

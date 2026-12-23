@@ -80,12 +80,8 @@ fn tiers<T: geom_core::Decide + geom_core::CertifiedBounds + topo::CertifiedPoli
 /// contributes a quadrature enclosure converged to an ε-scaled target,
 /// so the closed form is only certified within `volume ± pad`.
 fn volume(body: &topo::AtRestBody<f64>) -> (f64, f64) {
-    let m = topo::mass_properties(
-        body,
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .unwrap();
+    let m =
+        topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol())).unwrap();
     (m.enclosure.volume, m.enclosure.volume_pad)
 }
 

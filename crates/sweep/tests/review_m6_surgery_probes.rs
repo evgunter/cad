@@ -214,12 +214,8 @@ fn p2_ring_touch_trio_through_the_front_door() {
             "tier 3"
         );
         let want = blank_volume() - cap(PIP_R, PIP_H) - rim_fillet_extra(PIP_R, PIP_H, RIM_R);
-        let v = topo::test_support::pinned_volume(
-            "the measured body",
-            &out.body,
-            Tol::witness(),
-        )
-        .volume;
+        let v = topo::test_support::pinned_volume("the measured body", &out.body, Tol::witness())
+            .volume;
         assert!((v - want).abs() <= 1e-9 * want, "volume {v} vs {want}");
         println!("P2a: +1cm passes, volume ok");
     }
@@ -415,12 +411,8 @@ fn p3_one_and_two_pip_ladders_and_tight_pair() {
             "tier 3"
         );
         let want = blank_volume() - 2.0 * per_pip;
-        let v = topo::test_support::pinned_volume(
-            "the measured body",
-            &out.body,
-            Tol::witness(),
-        )
-        .volume;
+        let v = topo::test_support::pinned_volume("the measured body", &out.body, Tol::witness())
+            .volume;
         assert!(
             (v - want).abs() <= 1e-9 * want,
             "two-pip volume {v} vs {want}"
@@ -570,12 +562,8 @@ fn p5_seam_azimuth_rotation_certifies_identically() {
             Ok(()),
             "tier 3 at theta {theta}"
         );
-        let v = topo::test_support::pinned_volume(
-            "the measured body",
-            &out.body,
-            Tol::witness(),
-        )
-        .volume;
+        let v = topo::test_support::pinned_volume("the measured body", &out.body, Tol::witness())
+            .volume;
         assert!(
             (v - want).abs() <= 1e-9 * want,
             "theta {theta}: volume {v} vs {want}"

@@ -128,10 +128,13 @@ fn round(plane: SketchPlane<f64>, c: Point2<f64>, h: f64) -> Body<f64> {
 /// Splits `body` by the cutaway plane and checks what every split
 /// owes: material on both sides, each half valid at tiers 1 and 3,
 /// and the halves partitioning the volume. Returns the halves.
-fn halves(what: &str, body: &Body<f64>) -> [Body<f64>; 2] {
+fn halves(
+    what: &str,
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> [Body<f64>; 2] {
     let v = topo::test_support::pinned_volume(
         "the body's volume",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
     )
     .volume;

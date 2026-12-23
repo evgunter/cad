@@ -292,12 +292,7 @@ fn check_result(what: &str, body: &topo::AtRestBody<f64>, want: f64, tol_abs: f6
         "{what}: volume {} vs {want}",
         props.enclosure.volume
     );
-    let mesh = mesh::tessellate(
-        body,
-        1e-3,
-        tol(),
-    )
-    .expect("tessellates");
+    let mesh = mesh::tessellate(body, 1e-3, tol()).expect("tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
 }
 

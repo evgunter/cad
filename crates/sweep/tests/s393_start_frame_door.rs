@@ -43,12 +43,7 @@ fn swept_square(path: &NurbsCurve3<f64>, place: SketchPlane<f64>, stations: usiz
 }
 
 fn volume(b: &Lofted<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        &b.body,
-        Tol::witness(),
-    )
-    .volume
+    topo::test_support::pinned_volume("the measured body", &b.body, Tol::witness()).volume
 }
 
 /// **An identity placement is not the normal plane on this path**, and

@@ -107,12 +107,7 @@ fn assert_half(row: &str, part: &topo::AtRestBody<f64>, holds_bore: bool) {
     if let Err(errs) = topo::validate_geometric(part, tol()) {
         panic!("{row}: tier 3 refused the half: {errs:?}");
     }
-    let v = topo::test_support::pinned_volume(
-        "the measured body",
-        part,
-        tol(),
-    )
-    .volume;
+    let v = topo::test_support::pinned_volume("the measured body", part, tol()).volume;
     let want = half_volume(holds_bore);
     assert!(
         (v - want).abs() < 1e-9,

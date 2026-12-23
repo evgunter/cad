@@ -126,12 +126,7 @@ fn check(label: &str, body: &topo::AtRestBody<f64>) {
         Ok(()),
         "{label}: tier 3"
     );
-    let mesh = mesh::tessellate(
-        body,
-        5e-3,
-        tol(),
-    )
-    .expect("tessellates");
+    let mesh = mesh::tessellate(body, 5e-3, tol()).expect("tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
     println!(
         "[r2-10] {label}: solids={} shells={} volume={:.12} patches={} positions={} watertight",

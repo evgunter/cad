@@ -25,7 +25,7 @@ use sweep::test_support::{
     CircleAt, Within, assert_circle_census, dome_rims, lantern_rims, sphere_zone_rims, waisted_rims,
 };
 use topo::query::rim_of;
-use topo::{Body, EdgeKey, RimBreak, RimError, validate_geometric};
+use topo::{EdgeKey, RimBreak, RimError, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -50,12 +50,7 @@ const ANALYTIC: Within = Within {
 };
 
 fn volume(body: &topo::AtRestBody<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "mass properties",
-        body,
-        tol(),
-    )
-    .volume
+    topo::test_support::pinned_volume("mass properties", body, tol()).volume
 }
 
 /// Is `b` a rotation of `a`? (Same length, same cycle, same direction.)

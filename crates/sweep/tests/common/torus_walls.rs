@@ -280,12 +280,8 @@ pub fn vessel_hollow_volume(t: f64) -> f64 {
 /// bracket's midpoint inherits that lean, well inside the bracket.
 pub fn assert_hollow_volume(label: &str, hollow: &topo::AtRestBody<f64>, want: f64) {
     let tol = Tol::witness();
-    let props = topo::mass_properties(
-        hollow,
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap_or_else(|e| panic!("{label}: the hollow measures, got {e:?}"));
+    let props = topo::mass_properties(hollow, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{label}: the hollow measures, got {e:?}"));
     println!(
         "[measured] {label}: volume {} ± {}, oracle {want}",
         props.enclosure.volume, props.enclosure.volume_pad

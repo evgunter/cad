@@ -441,14 +441,10 @@ pub fn full_pappus_y(t: &sweep::Revolved<f64>) -> f64 {
 /// magnitude.
 pub fn measured_volume(body: &topo::AtRestBody<f64>) -> f64 {
     let tol = geom_core::Tol::witness();
-    topo::mass_properties(
-        body,
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap_or_else(|e| panic!("the body measures: {e:?}"))
-    .enclosure
-    .volume
+    topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("the body measures: {e:?}"))
+        .enclosure
+        .volume
 }
 
 /// **The containment suites' probe offset**, in one home.

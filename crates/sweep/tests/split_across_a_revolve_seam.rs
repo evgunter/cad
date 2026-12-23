@@ -102,9 +102,9 @@ impl core::ops::Add for Vol {
     }
 }
 
-fn volume(h: &Body<f64>) -> Vol {
+fn volume(h: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> Vol {
     let m = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(h), tol()),
+        &topo::test_support::finished("the measured body", h.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

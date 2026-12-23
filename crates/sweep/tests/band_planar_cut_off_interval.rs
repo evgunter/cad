@@ -88,12 +88,9 @@ fn the_box_rows_carve_at_the_certified_scalar_and_bracket_their_closed_forms() {
             validate_geometric(&out.body, tol)
                 .unwrap_or_else(|e| panic!("{what} (round {round}): tier 3, got {e:?}"));
             assert_naming_totality(&body, &out, &edges, what);
-            let p = topo::mass_properties(
-                &out.body,
-                tol,
-                topo::test_support::pinned_resolution(tol),
-            )
-            .expect("interval props");
+            let p =
+                topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+                    .expect("interval props");
             assert_eq!(
                 p.enclosure.volume_pad, 0.0,
                 "{what}: a closed-form inventory"

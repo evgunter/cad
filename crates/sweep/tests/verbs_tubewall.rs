@@ -404,20 +404,12 @@ fn hollow_wall_and_shared_refusal_doors() {
         "the normalized axis builds the same hollow torus"
     );
     assert_eq!(
-        topo::test_support::pinned_volume(
-            "mass properties",
-            &scaled.body,
-            Tol::witness()
-        )
-        .volume
-        .to_bits(),
-        topo::test_support::pinned_volume(
-            "mass properties",
-            &unit.body,
-            Tol::witness()
-        )
-        .volume
-        .to_bits(),
+        topo::test_support::pinned_volume("mass properties", &scaled.body, Tol::witness())
+            .volume
+            .to_bits(),
+        topo::test_support::pinned_volume("mass properties", &unit.body, Tol::witness())
+            .volume
+            .to_bits(),
         "the normalized axis builds it bit for bit"
     );
     assert!(matches!(

@@ -414,13 +414,7 @@ fn pierce_point_finding(
     {
         return Some(finding);
     }
-    match mesh::tessellate(
-        body,
-        0.05,
-        tol(),
-    )
-    .map(|m| mesh::validate::check_mesh(&m))
-    {
+    match mesh::tessellate(body, 0.05, tol()).map(|m| mesh::validate::check_mesh(&m)) {
         Ok(Ok(())) => None,
         other => Some(format!("the body does not mesh: {other:?}")),
     }

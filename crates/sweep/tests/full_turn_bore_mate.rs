@@ -64,12 +64,7 @@ fn placed(b: &Body<f64>, pose: &Affine3<f64>) -> AtRestBody<f64> {
 }
 
 fn volume(b: &topo::AtRestBody<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        b,
-        Tol::witness(),
-    )
-    .volume
+    topo::test_support::pinned_volume("the measured body", b, Tol::witness()).volume
 }
 
 /// The collar's closed-form volume, `π(R² − r²)·h`.

@@ -41,12 +41,8 @@ fn census(body: &Body<f64>) -> (usize, usize, usize) {
 }
 
 fn volume(body: &topo::AtRestBody<f64>) -> f64 {
-    let p = topo::mass_properties(
-        body,
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .expect("closed-form props");
+    let p = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+        .expect("closed-form props");
     assert_eq!(p.enclosure.volume_pad, 0.0, "the inventory is closed-form");
     p.enclosure.volume
 }

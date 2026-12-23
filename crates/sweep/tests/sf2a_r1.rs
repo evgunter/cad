@@ -236,12 +236,7 @@ fn r1b_the_unpinned_oblique_fixtures_against_their_closed_forms() {
             Tol::witness(),
         ) {
             Ok(topo::Shelled { body: b, .. }) => {
-                let got = topo::test_support::pinned_volume(
-                    "props",
-                    &b,
-                    Tol::witness(),
-                )
-                .volume;
+                let got = topo::test_support::pinned_volume("props", &b, Tol::witness()).volume;
                 println!(
                     "[r1b] {what}: BUILDS volume={got:.17e} closed form={want:.17e} \
                      delta={:.3e} rel={:.3e}",
@@ -512,12 +507,7 @@ fn r1e_conditioning_verdict_moves_with_the_offset_alone() {
                 Tol::witness(),
             ) {
                 Ok(topo::Shelled { body: b, .. }) => {
-                    let got = topo::test_support::pinned_volume(
-                        "props",
-                        &b,
-                        Tol::witness(),
-                    )
-                    .volume;
+                    let got = topo::test_support::pinned_volume("props", &b, Tol::witness()).volume;
                     println!(
                         "[r1e] delta={delta:e} t={t:e}: BUILDS rel_err={:.3e}",
                         (got - want).abs() / want.abs()

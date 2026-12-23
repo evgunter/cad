@@ -35,12 +35,7 @@ use sweep::test_support::{brick, finished};
 use topo::{Body, BooleanError};
 
 fn vol(body: &topo::AtRestBody<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        body,
-        Tol::witness(),
-    )
-    .volume
+    topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume
 }
 
 /// The vase's bulge-arc data, shared by the fixture and the analytic

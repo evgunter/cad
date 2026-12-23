@@ -176,23 +176,15 @@ fn assert_body(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
         Ok(()),
         "{label}: validate_geometric"
     );
-    let m = mesh::tessellate(
-        body,
-        1e-3,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
+    let m = mesh::tessellate(body, 1e-3, tol)
+        .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
     assert_eq!(
         mesh::validate::check_mesh(&m),
         Ok(()),
         "{label}: a closed manifold mesh"
     );
-    let p = topo::mass_properties(
-        body,
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap_or_else(|e| panic!("{label}: mass properties, got {e:?}"));
+    let p = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{label}: mass properties, got {e:?}"));
     assert!(
         (p.enclosure.volume - expected).abs() <= p.enclosure.volume_pad + 1e-12,
         "{label}: volume {} ± {} against the closed form {expected}",

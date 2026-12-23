@@ -35,12 +35,7 @@ fn moved(body: &AtRestBody<f64>, by: Affine3<f64>) -> AtRestBody<f64> {
 }
 
 fn volume(body: &topo::AtRestBody<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        body,
-        tol(),
-    )
-    .volume
+    topo::test_support::pinned_volume("the measured body", body, tol()).volume
 }
 
 /// The ladder, as `(label, ψ)`.

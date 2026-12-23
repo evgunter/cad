@@ -463,7 +463,8 @@ fn e2e_a_consumer_shells_classifies_measures_and_tessellates_tori() {
 // merge-base comparison.
 // ---------------------------------------------------------------------
 
-fn dump(what: &str, body: &Body<f64>) {
+fn dump(what: &str, body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) {
+    let body = &finished("the measured body", body.clone(), tol());
     let mut vs: Vec<String> = body
         .vertices()
         .map(|(k, _)| {
@@ -480,11 +481,7 @@ fn dump(what: &str, body: &Body<f64>) {
         })
         .collect();
     es.sort();
-    let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    );
+    let props = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()));
     println!(
         "[r2dump] {what} | V {} E {} F {} S {} | vol {:?}",
         body.vertices().count(),

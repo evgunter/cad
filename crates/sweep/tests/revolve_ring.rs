@@ -161,12 +161,8 @@ fn hollow_torus_runs_no_crossing_machinery() {
     // Torus closed forms (independent): V = 2π²·Rc·(ro² − ri²),
     // A = 4π²·Rc·(ro + ri).
     let pi = core::f64::consts::PI;
-    let props = topo::mass_properties(
-        &t.body,
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap();
+    let props =
+        topo::mass_properties(&t.body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
     let v_expect = 2.0 * pi * pi * rc * (ro * ro - ri * ri);
     let a_expect = 4.0 * pi * pi * rc * (ro + ri);
     assert!(((props.enclosure.volume - v_expect) / v_expect).abs() < 1e-12);

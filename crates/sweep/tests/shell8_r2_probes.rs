@@ -30,9 +30,11 @@ fn points(body: &Body<f64>) -> Vec<(topo::VertexKey, (u64, u64, u64))> {
         .collect()
 }
 
-fn roles(body: &Body<f64>) -> Vec<(topo::ShellKey, ShellRole)> {
+fn roles(
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> Vec<(topo::ShellKey, ShellRole)> {
     topo::classify_shells(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
     )
     .expect("classifies")
@@ -509,12 +511,7 @@ fn wall(body: &Body<f64>, solid: SolidKey, axis: Vec3<f64>, value: f64) -> FaceK
 }
 
 fn tess(label: &str, body: &topo::AtRestBody<f64>) {
-    let m = mesh::tessellate(
-        body,
-        1e-3,
-        tol(),
-    )
-    .expect("tessellates");
+    let m = mesh::tessellate(body, 1e-3, tol()).expect("tessellates");
     let tris: usize = m.patches.iter().map(|p| p.triangles.len()).sum();
     println!(
         "[r2] e2e {label}: tessellated positions={} patches={} triangles={tris}",

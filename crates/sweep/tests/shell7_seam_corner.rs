@@ -860,11 +860,7 @@ fn a_three_quarter_turn_cone_frustum_hollows() {
     // The boundary's area, the cavity's cone cap bounded by the
     // hyperbolic arcs read through the certified rim lane about its apex.
     let tol = tol();
-    let measured = topo::test_support::pinned_volume(
-        "props",
-        &hollow,
-        tol,
-    );
+    let measured = topo::test_support::pinned_volume("props", &hollow, tol);
     let area = frustum_wedge_cavity_area(r0, r1, h, turn, 0.0)
         + frustum_wedge_cavity_area(r0, r1, h, turn, t);
     println!(

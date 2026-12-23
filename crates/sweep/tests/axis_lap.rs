@@ -121,12 +121,7 @@ fn segment(d: f64) -> f64 {
 fn assert_sound(body: &topo::AtRestBody<f64>, expect: f64, what: &str) {
     topo::validate_geometric_certificate(body, tol())
         .unwrap_or_else(|e| panic!("{what}: the result does not certify at rest: {e:?}"));
-    let v = topo::test_support::pinned_volume(
-        "the measured body",
-        body,
-        tol(),
-    )
-    .volume;
+    let v = topo::test_support::pinned_volume("the measured body", body, tol()).volume;
     assert!(
         (v - expect).abs() < 1e-9,
         "{what}: volume {v} against the analytic {expect}"

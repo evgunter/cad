@@ -421,24 +421,9 @@ fn r2_hollow_plus_bore_is_the_solid_tube() {
             Tol::witness(),
         )
         .expect("bore builds");
-        let vh = topo::test_support::pinned_volume(
-            "props",
-            &hollow.body,
-            Tol::witness(),
-        )
-        .volume;
-        let vs = topo::test_support::pinned_volume(
-            "props",
-            &solid.body,
-            Tol::witness(),
-        )
-        .volume;
-        let vb = topo::test_support::pinned_volume(
-            "props",
-            &bore.body,
-            Tol::witness(),
-        )
-        .volume;
+        let vh = topo::test_support::pinned_volume("props", &hollow.body, Tol::witness()).volume;
+        let vs = topo::test_support::pinned_volume("props", &solid.body, Tol::witness()).volume;
+        let vb = topo::test_support::pinned_volume("props", &bore.body, Tol::witness()).volume;
         assert!(
             rel(vh + vb, vs) < 1e-11,
             "R {major} ro {minor} wall {wall} arc {arc:?}: hollow {vh} + bore {vb} != solid {vs}"

@@ -30,12 +30,7 @@ use topo::boolean::{SolidContainment, point_in_solid};
 use topo::{Body, FaceKey};
 
 fn vol(body: &topo::AtRestBody<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        body,
-        Tol::witness(),
-    )
-    .volume
+    topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume
 }
 
 fn sense_of(body: &Body<f64>, f: FaceKey) -> bool {

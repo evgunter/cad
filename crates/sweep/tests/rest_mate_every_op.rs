@@ -94,12 +94,7 @@ fn spans(len: f64) -> [(&'static str, (f64, f64)); 5] {
 }
 
 fn volume(b: &topo::AtRestBody<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        b,
-        Tol::witness(),
-    )
-    .volume
+    topo::test_support::pinned_volume("the measured body", b, Tol::witness()).volume
 }
 
 fn placed(b: &Body<f64>, pose: &Affine3<f64>) -> Body<f64> {

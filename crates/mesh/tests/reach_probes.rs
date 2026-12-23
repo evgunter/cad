@@ -133,11 +133,7 @@ pub(super) fn got(body: &topo::AtRestBody<f64>, delta: f64) -> Got {
 /// properties are not read).
 pub(super) fn got_enclosing(body: &topo::AtRestBody<f64>, solid: &Body<f64>, delta: f64) -> Got {
     use mesh::TessellateError as E;
-    match mesh::tessellate(
-        body,
-        delta,
-        tol(),
-    ) {
+    match mesh::tessellate(body, delta, tol()) {
         Ok(m) => match mesh::validate::check_mesh(&m) {
             Ok(()) => match geometry_enclosing(body, solid, &m, delta) {
                 Ok(()) => Got::Meshed,
@@ -149,10 +145,7 @@ pub(super) fn got_enclosing(body: &topo::AtRestBody<f64>, solid: &Body<f64>, del
             Err(e) => Got::Other(format!("meshed, and check_mesh refuses: {e:?}")),
         },
         Err(E::UnsupportedCurve { edge, note }) if note.contains("C⁰ kink") => {
-            Got::Kink(carrier_of(
-                body,
-                edge,
-            ))
+            Got::Kink(carrier_of(body, edge))
         }
         Err(E::UnsupportedCurve { note, .. })
             if note.contains("crosses a C⁰ crease of the face between two chord points") =>

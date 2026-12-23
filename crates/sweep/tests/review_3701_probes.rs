@@ -82,12 +82,7 @@ fn chamfered(a: f64, b: f64, c: f64, d: f64) -> f64 {
 }
 
 fn vol(b: &topo::AtRestBody<f64>, t: Tol) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        b,
-        t,
-    )
-    .volume
+    topo::test_support::pinned_volume("the measured body", b, t).volume
 }
 
 /// The hand-split prism is construction state — the at-rest gate

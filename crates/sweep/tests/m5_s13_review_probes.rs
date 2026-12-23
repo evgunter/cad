@@ -29,12 +29,7 @@ fn slack() -> f64 {
 }
 
 fn vol(body: &topo::AtRestBody<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        body,
-        Tol::witness(),
-    )
-    .volume
+    topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume
 }
 
 /// Rotate `body` about `pivot` by `theta` around the world x-axis.

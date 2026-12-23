@@ -53,10 +53,10 @@ fn rings(half: &Body<f64>) -> usize {
     half.faces().map(|(_, f)| f.rings.len()).sum()
 }
 
-fn volume(half: &Body<f64>) -> f64 {
+fn volume(half: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(half), tol()),
+        &topo::test_support::finished("the measured body", half.clone(), tol()),
         tol(),
     )
     .volume

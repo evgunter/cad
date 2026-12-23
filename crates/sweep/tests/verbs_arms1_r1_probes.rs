@@ -304,12 +304,7 @@ fn both_zone_rims_in_one_call_match_the_sequential_composition() {
             tol(),
         )
         .expect("the second sequential call");
-        topo::test_support::pinned_volume(
-            "mass properties",
-            &b.body,
-            tol(),
-        )
-        .volume
+        topo::test_support::pinned_volume("mass properties", &b.body, tol()).volume
     };
     let (v_lo_hi, v_hi_lo) = (seq(SPHERE_LO, SPHERE_HI), seq(SPHERE_HI, SPHERE_LO));
     assert!(

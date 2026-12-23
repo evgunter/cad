@@ -104,10 +104,10 @@ fn rim_at<T: Decide + Bounds>(body: &Body<T>, z: f64) -> Vec<EdgeKey> {
 
 /// A body's volume and the half-width of its certified enclosure.
 fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
-    body: &Body<T>,
+    body: &(impl topo::test_support::Finishing<Scalar = T> + Clone),
 ) -> (f64, f64) {
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -119,7 +119,9 @@ fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
 /// Fillet every edge of the plate at `r` and check the carve: tier 3,
 /// naming total, one band face and one section per link of each rim,
 /// and the volume removed at Pappus's closed form.
-fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
+fn plate_row<
+    T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>>,
+>(
     what: &str,
     r: f64,
     size: T,

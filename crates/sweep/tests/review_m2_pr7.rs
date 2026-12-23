@@ -17,7 +17,7 @@ use profile::RawLoop;
 
 use profile::{ProfileLoop, test_support::bulge_loop};
 use sweep::{Extrusion, Revolution, extrude, revolve};
-use topo::{Body, validate, validate_closed, validate_geometric};
+use topo::{validate, validate_closed, validate_geometric};
 
 use geom_core::{Point2, Tol};
 use revolve_common::{axis_y, validated};
@@ -475,12 +475,8 @@ fn pappus_cross_checks_review_revolves() {
         Tol::witness(),
     )
     .unwrap();
-    let v = topo::test_support::pinned_volume(
-        "the measured body",
-        &frustum.body,
-        Tol::witness(),
-    )
-    .volume;
+    let v = topo::test_support::pinned_volume("the measured body", &frustum.body, Tol::witness())
+        .volume;
     let pappus = full_pappus_y(&frustum);
     assert!(
         (v - pappus).abs() < 1e-3 * v,

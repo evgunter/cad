@@ -24,7 +24,7 @@
 use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
-use topo::{AtRestBody, Body, BooleanOp};
+use topo::{AtRestBody, BooleanOp};
 
 use crate::common::oracles::{ball_volume, cap_volume, lens_volume};
 
@@ -51,12 +51,8 @@ fn ball(r: f64, c: Vec3<f64>) -> AtRestBody<f64> {
 fn assert_body(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
     assert_solid(label, body, expected);
     for delta in [1e-2, 2e-2, 4e-2] {
-        let mesh = mesh::tessellate(
-            body,
-            delta,
-            Tol::witness(),
-        )
-        .unwrap_or_else(|e| panic!("{label}, δ {delta}: tessellate, got {e:?}"));
+        let mesh = mesh::tessellate(body, delta, Tol::witness())
+            .unwrap_or_else(|e| panic!("{label}, δ {delta}: tessellate, got {e:?}"));
         mesh::validate::check_mesh(&mesh)
             .unwrap_or_else(|e| panic!("{label}, δ {delta}: the mesh: {e:?}"));
         crate::common::differential::assert_meshed_geometry(

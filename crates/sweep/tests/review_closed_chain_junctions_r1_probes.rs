@@ -343,12 +343,7 @@ fn r1_both_rims_of_a_three_arc_cylinder_walk_into_two_closed_chains_and_carve() 
     });
     assert_eq!(out.band_faces.len(), 2);
     validate_geometric(&out.body, tol()).unwrap();
-    let v1 = topo::test_support::pinned_volume(
-        "the measured body",
-        &out.body,
-        tol(),
-    )
-    .volume;
+    let v1 = topo::test_support::pinned_volume("the measured body", &out.body, tol()).volume;
     assert!(
         (v1 - v0 + 2.0 * corner_fill(R, RHO, true)).abs() < 1e-13,
         "{}",
