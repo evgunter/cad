@@ -412,7 +412,7 @@ enum Piece {
     /// A node's box at an end of the chain (C2's node end), whose claim
     /// is the node's own reading, read before the chain is
     /// ([`super::node::node_box`]): the part of the box on the wall holds
-    /// no critical point of `φ` but a node within the band of the
+    /// no critical point of `φ` but a node within ε of the
     /// carrier's end, and the box is at most
     /// [`super::certify::NODE_BOX_REACH`]² of the node's settle reach
     /// across. What it waives there is bounded by that box: the

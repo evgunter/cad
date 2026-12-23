@@ -462,9 +462,9 @@ fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band)
 }
 
 /// How many of the band's escalations, through each axis's chart units
-/// per metre, the box about a chain's end reaches that the node must
-/// be read in for the end to be at it (D9): the carrier's end within
-/// the band of the node, read on the box's own scale.
+/// per metre, the box about a chain's end reaches that a node is looked
+/// for in (D9): room for the Krawczyk operator about a node the end is
+/// at, and no measure of that, which is ε in space ([`within`]).
 pub(crate) const NODE_END_SEED: f64 = 4.0;
 
 /// How many parts along each axis the node box's `∇²φ` is read over
@@ -503,13 +503,18 @@ pub(crate) struct NodeEnd {
 /// `domain` the wall's knot rectangle; `None` where the end is not proved
 /// to be at one.
 ///
+/// An end is at a node that stands within ε of it, in metres along the
+/// wall between the two, whatever the wall's speed does there:
+///
 /// - Where the box of [`NODE_END_SEED`] escalations about `end` lies
 ///   strictly inside `domain`, the one zero of `∇φ` in it is decided a
-///   node ([`decide`]).
+///   node ([`decide`]), and the box it is read in stands within ε of the
+///   end ([`within`]).
 /// - Where it does not, the end is on a side or a corner of the wall, or
 ///   nearer one than the box, and the zero may lie past it, where there
 ///   is no wall: the end is read one order down, at the end itself
-///   ([`end_at_side`]), its Newton step at most ε in space.
+///   ([`end_at_side`]), its Newton step at most ε in space,
+///   and its box places the node ([`stands_at`]).
 ///
 /// A chain whose end stands farther than that from the node, or at no
 /// node, has no node end.
@@ -523,6 +528,9 @@ pub(crate) fn node_end(
     let seeded = about(end, (seed * unit.0, seed * unit.1));
     let (at, unplaced) = if strictly_inside(seeded, domain) {
         let at = decide(jets, phi, seeded, band).filter(|d| d.kind == Kind::Node)?;
+        if !within(jets, end, at.last, band) {
+            return None;
+        }
         (at, None)
     } else {
         let read = end_at_side(jets, phi, (end, domain), band)?;
@@ -620,6 +628,16 @@ fn moved(jets: &Jets<'_>, x: [Interval; 2], [du, dv]: [Interval; 2]) -> Option<I
     moved.is_certified().then_some(moved)
 }
 
+/// **Whether every point of the box `x` stands within ε of `end`** along
+/// the wall, in metres: the image of the straight chart segment from
+/// `end` to the point is at most `‖S_u·δu + S_v·δv‖` long, the wall's
+/// speeds read over the whole of the box both lie in ([`moved`]).
+fn within(jets: &Jets<'_>, end: (f64, f64), x: [Interval; 2], band: Band) -> bool {
+    let e = [Interval::point(end.0), Interval::point(end.1)];
+    let held = core::array::from_fn(|i| Interval::hull(x[i], e[i]));
+    moved(jets, held, [held[0] - e[0], held[1] - e[1]]).is_some_and(|far| far.hi() <= band.zero())
+}
+
 /// **Whether the critical point the box `x` reads is at the chain's
 /// end**, for an end on a side of the wall: `x` the part of the end's box
 /// on the wall, proved to hold at most one ([`alone_in`]), `y` the
@@ -635,8 +653,7 @@ fn moved(jets: &Jets<'_>, x: [Interval; 2], [du, dv]: [Interval; 2]) -> Option<I
 ///   where the wall has no point.
 /// - Where `K` meets `x`, `x` is cut to `K ∩ x` and read again, at most
 ///   [`KRAWCZYK_ROUNDS`] times, and all of what is left stands within ε
-///   of the end in space, the wall's speeds read over the box from the
-///   end to it ([`moved`]).
+///   of the end along the wall ([`within`]).
 ///
 /// So a node on the wall in `x` stands within ε of the end, whatever the
 /// wall's speeds do between them.
@@ -691,7 +708,7 @@ fn stands_at(
             break;
         }
     }
-    moved(jets, held, [held[0] - e[0], held[1] - e[1]]).is_some_and(|far| far.hi() <= band.zero())
+    within(jets, end, held, band)
 }
 
 /// `I − Y·h`: how far the Hessians `h` turn from the one `y` inverts.
@@ -765,6 +782,10 @@ fn alone_in(
 ///   or at the box the march entered, whichever is farther. The box is
 ///   never wider than [`NODE_BOX_REACH`]² settle reaches, however far
 ///   the end span reaches.
+///   That is no small distance: it grows as `1/√σ`, so where the
+///   surfaces part slowly the box may hold most of an edge (0.7 m of one
+///   that parts at 0.02 rad a metre, at ε 1e-6). What bounds it there is
+///   the claim, that it holds the node alone.
 /// - **It holds the node alone:** where the box lies strictly inside
 ///   `domain`, read again over the whole box, its one zero of `∇φ` is
 ///   the node; where a side of the wall cuts it, the part of it on the

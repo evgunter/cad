@@ -4499,14 +4499,14 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// **Which ends of a chart chain are nodes** (C2's node end), with
 /// each one's box ([`SsiTube::Chart`]'s `nodes`): an end is a node where
-/// the node's own reading places the node within the band of it
+/// the node's own reading places the node within ε of it along the wall
 /// ([`super::node::node_end`]) and gives the node's box
 /// ([`super::node::node_box`], in the chart speeds' units). The box is
 /// measured by the end span's reach, so it holds the span and covers the
 /// carrier's last span; a span that reaches past what the box may be
 /// measured by has the box at that most, and the chain is cut to it
 /// ([`chain_hulls`]). A box the reading does not claim is halved while it
-/// is wider than the seed the node is found by. A
+/// is wider than the seed a node is looked for in. A
 /// trace reads it so, and the edge certificate at rest reads it again
 /// about the edge's end vertex: nothing of it is stored but the
 /// half-widths. Every other end is read as an arc's, which a node near
@@ -8284,7 +8284,7 @@ mod node_end_rows {
 
     /// **A chain is read as ending at a node only where its end is at
     /// the node** (C2's node end): the node's own reading places the node
-    /// within the band of the end, and its box is twice the end span's
+    /// within ε of the end, and its box is twice the end span's
     /// reach, or twice `NODE_BOX_REACH` of the node's settle reaches where
     /// the span reaches farther. A chain along `v = ½` halving toward the node
     /// and ending on it certifies, its end the node's. The same chain
@@ -8297,8 +8297,12 @@ mod node_end_rows {
     /// far, its box the cap's and no wider, on the saddles of least
     /// singular value 1 and 4, at every band.
     ///
+    /// An end within ε of the node along the edge is at it, and one past
+    /// it or short of it by more is not.
+    ///
     /// Red against: the node box read over the end span's reach with no
-    /// bound by the node, and the end left unbound to the node.
+    /// bound by the node, the end left unbound to the node, and the end
+    /// bound to it by the box the node is looked for in.
     #[test]
     fn a_chain_ends_at_a_node_only_where_its_end_is_at_the_node() {
         let mut at = halving(14);
@@ -8343,6 +8347,32 @@ mod node_end_rows {
                 got.as_ref().is_err_and(SsiError::tube_enclosure_undecided),
                 "{what}: escalates at the node, not {got:?}"
             );
+        }
+        // Within ε of the node along the edge, either side of it, the end is
+        // at it; farther, the node is inside the edge or the edge stops
+        // short of it, where the angle is in band.
+        let eps = band().zero();
+        let to = |off: f64| {
+            let mut p = halving(14);
+            p.push((0.5 + off, 0.5));
+            certified(&p)
+        };
+        for off in [0.9, -0.9] {
+            let got = to(off * eps);
+            assert!(
+                matches!(
+                    got,
+                    Ok(SsiTube::Chart {
+                        nodes: [None, Some(_)],
+                        ..
+                    })
+                ),
+                "{off} ε past the node: {got:?}"
+            );
+        }
+        for off in [1.1, -1.1, 1.5, 10.0, 35.0] {
+            let got = to(off * eps);
+            assert!(got.is_err(), "{off} ε past the node: {got:?}");
         }
         // The farthest an end span may reach from the node, in chart
         // units: `NODE_BOX_REACH` settle reaches `√(NODE_SETTLE_FLOOR·ε′/σ)`,
