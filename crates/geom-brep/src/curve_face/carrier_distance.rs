@@ -747,7 +747,7 @@ pub(super) fn between<T: Decide>(
 /// there**: [`distance`]'s, and a cone's, whose implicit residual is its
 /// elevation, the distance itself ([`crate::cone_elevation`]). `None` on a
 /// spindle's sheet and a spline.
-pub(super) fn height<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Vec3<T>)> {
+pub(crate) fn height<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Vec3<T>)> {
     match distance(surface, q) {
         Some((dist, _, normal)) => Some((dist, normal)),
         None => (surface.kind() == geom::SurfaceKind::Cone).then(|| {

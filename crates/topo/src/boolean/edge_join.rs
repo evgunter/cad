@@ -1684,7 +1684,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
 
 /// **The joined line of two planes, where it is not the kept piece's**:
 /// `gone`'s, or the chord between the joined edge's two ends; `None` where
-/// the kept piece's own line reaches both ends, and the edge keeps it
+/// the kept piece's own line holds it, and the edge keeps that
 /// ([`joined_spec`]).
 ///
 /// An edge's line is held once. The two pieces of a split hold one line,
@@ -1694,18 +1694,14 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
 /// within the band of the vertices they share: a short one's, run on along
 /// a long one, leaves the far vertex by the ratio of their lengths, while
 /// the long one's reaches the short one's end. So each piece's line is
-/// asked, the kept one's first, and the line is redrawn only where neither
-/// reaches.
+/// asked whether it holds the joined edge ([`geom_brep::line_holds`]), the
+/// kept one's first, and the line is redrawn only where neither does.
 ///
-/// A line reaches where each end's distance from it is under half the
-/// band's zero (`edge_join_line_reaches`, a choice, row F59). The pick
-/// decides nothing about the edge: whichever line is stored, its
-/// certificate reads both ends' distances against the whole zero, on the
-/// log, and the description is the kept piece's, the intersection of the
-/// two planes. A box that leaves the pick open redraws the chord where its
-/// witness keeps a line. Each is a certified line of the one edge, within
-/// the band of the other along it, and what reads the edge later is
-/// decided on the box's own line and compared with the witness's record.
+/// The description is the kept piece's either way, the intersection of the
+/// two planes, and the certificate reads whichever line is stored. A box
+/// that leaves the pick open redraws the chord where its witness keeps a
+/// line: each is a certified line of the one edge, within the band of the
+/// other along it.
 fn planar_spec<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     join: &Join<T>,
@@ -1718,17 +1714,27 @@ fn planar_spec<T: Decide + crate::props::AtRestPolicy>(
         .find(|m| m.edge == join.kept)
         .ok_or(desync("a joined edge is not the kill's merged member"))?;
     let held = |edge: EdgeKey| body.proven_edge(edge).certified();
-    let reaching = |edge: EdgeKey| {
-        let line = held(edge)?.carrier().as_line()?;
-        let miss = line.distance(member.start).max(line.distance(member.end));
-        let spare = band.zero_width().at::<T>() * T::from_f64(0.5) - miss;
-        let pick = geom_core::k_stats::choose("edge_join_line_reaches", Margin::of(spare), "F59");
-        (pick == geom_core::k_stats::Pick::Positive).then_some(line)
+    let Some(geom_brep::EdgeDescription::Intersection { pair, selector }) =
+        held(join.kept).map(geom_brep::EdgeCurve::description)
+    else {
+        return Err(desync(
+            "a planar join's piece is not its planes' intersection",
+        ));
     };
-    if reaching(join.kept).is_some() {
+    let [key_a, key_b] = pair.keys();
+    let on = |key| {
+        body.get_surface(key)
+            .map_err(|_| desync("a planar join's plane does not resolve"))
+    };
+    let planes = [on(key_a)?, on(key_b)?];
+    let holding = |edge: EdgeKey| {
+        let line = held(edge)?.carrier().as_line()?;
+        geom_brep::line_holds(&line, (member.start, member.end), planes, band).then_some(line)
+    };
+    if holding(join.kept).is_some() {
         return Ok(None);
     }
-    let (carrier, (a, b)) = match reaching(join.gone) {
+    let (carrier, (a, b)) = match holding(join.gone) {
         // `gone`'s line, run the way the joined edge runs.
         Some(line) => {
             let line = geom::Line {
@@ -1741,13 +1747,6 @@ fn planar_spec<T: Decide + crate::props::AtRestPolicy>(
             let (line, length) = geom::Line::chord(member.start, member.end);
             (line, (T::zero(), length))
         }
-    };
-    let Some(geom_brep::EdgeDescription::Intersection { pair, selector }) =
-        held(join.kept).map(geom_brep::EdgeCurve::description)
-    else {
-        return Err(desync(
-            "a planar join's piece is not its planes' intersection",
-        ));
     };
     let carrier = geom::Curve3::Line(carrier);
     Ok(Some(geom_brep::EdgeCurveSpec {
@@ -1765,7 +1764,7 @@ fn planar_spec<T: Decide + crate::props::AtRestPolicy>(
 /// `kept`, re-based onto `gone`'s far end, is restated over both edges'
 /// span on its own carrier ([`joined_spec`]), a line's as a curve's; two
 /// planes' takes `gone`'s line or the chord where the kept one does not
-/// reach ([`planar_spec`]).
+/// hold it ([`planar_spec`]).
 fn join_one<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     w: VertexKey,
@@ -2337,10 +2336,12 @@ mod join_door {
             let d = body.get_edge(piece).unwrap().clone();
             let (sf, sg) = crate::readback::edge_sides_of(&body, piece, &d).surfaces();
             let (v0, v1) = crate::query::edge_ends(&body, piece);
+            let on = [sf, sg].map(|k| body.get_surface(k).unwrap());
             let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
             let (p, q) = (at(v0), at(v1));
-            let drafted = geom_brep::IntersectionDraft::of(None, p, q)
-                .into_intersection(geom_brep::SurfacePair::new(sf, sg));
+            let drafted =
+                geom_brep::IntersectionDraft::of(None, (p, q), on, Band::linear(tol).unwrap())
+                    .into_intersection(geom_brep::SurfacePair::new(sf, sg));
             let geom_brep::DraftedIntersection::Chord(spec) = drafted else {
                 panic!("no carrier to keep")
             };

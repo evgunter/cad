@@ -2622,22 +2622,26 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `pair_section::spline_implicit::side_rows::the_sides_are_decided_on_the_log_and_cut_off_it`.
 
-- **F59** (added by BOXFINISH's held-line unit) `edge_join_line_reaches`
-  — `topo/src/boolean/edge_join.rs` `planar_spec`: half the band's zero
-  less the greater distance of the joined edge's two ends from a piece's
-  line, metres: the kept piece's, then the other's. Positive takes that
-  line; where neither is, the joined edge is the chord between its ends. What keeps it off the logged doors
-  is that either candidate is sound and no answer rests on the pick: the
-  edge's certificate reads both ends' residuals, on the log, on whichever
-  line is stored. Logged, a box that straddles it would leave an
+- **F59** (added by BOXFINISH's held-line unit) `edge_line_holds` —
+  `geom-brep/src/certify.rs` `line_holds`: half the band's zero less the
+  greatest of the distances of an edge's two ends from a line it might
+  keep, and of the line's points there from the edge's two surfaces,
+  metres. Positive keeps the line; otherwise the next candidate is asked,
+  and last the chord between the ends is drawn. Read where an edge is
+  described again (`IntersectionDraft::of`) and where two planes' edges
+  are joined (`topo` `edge_join::planar_spec`, the kept piece's line and
+  then the other's). What keeps it off the logged doors is that no answer
+  rests on the pick: the chord is what an edge with no line gets, a kept
+  line has half the zero to spare on every length the edge's certificate
+  reads at its ends, and the certificate reads the stored line on the log,
+  whichever it is. Logged, a box that straddles it would leave an
   escalation where the chord is certified.
 
-  **Carried as `k_stats::choose(.., "F59")`**, its tie passing the
-  line over.
-  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
-  `boolean::edge_join::join_door::an_edge_split_and_joined_back_holds_its_line`,
-  `a_long_edge_joined_to_a_short_piece_keeps_the_long_ones_line`,
-  `where_neither_piece_reaches_the_joined_line_is_the_chord`.
+  **Carried as `k_stats::choose(.., "F59")`**, its tie passing the line
+  over. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+  Rows: `geom-brep` `certify::tests::a_line_is_kept_only_where_it_holds_the_edge_on_its_surfaces`;
+  `topo` `boolean::edge_join::join_door`'s four on an edge's line, and
+  `a_glued_class_is_read_whole::a_bump_under_eps_merges_onto_a_record_that_holds_it`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
