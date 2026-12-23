@@ -30,6 +30,11 @@ window:
   `curve_face`'s undecided window, `curve_face::pose`,
   `curve_face::composite::walk::lever_length`, `props::curved`'s rims.
 - `sweep::blend::surgery::boxed_reach`; `step_import`'s spec spans.
+- The readers of an `ArcWindow` over a span that may be a whole turn:
+  `geom_brep::pcurve_cache`'s `channel_span` and its spiric image's box,
+  `pcurve_cache::rate`'s spiric window, and
+  `geom::surfaces::along`'s `Surface::jet_along`.
+- `editor_core::mate::reach`, a profile arc's cover over its swept angle.
 - `Surface::cover_over`, whose two windows are `ParamWindow`s, so a
   chart rectangle that wraps is its window too.
 

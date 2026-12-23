@@ -1309,7 +1309,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         )
     };
     match trim.az.zip(seam) {
-        Some(((lo, hi), seam)) => patch(seam.get(), (lo, hi).into()),
+        Some(((lo, hi), seam)) => patch(seam.get(), ParamWindow::new(lo, hi).into()),
         None => patch(unit.orthonormal_basis().0, CoverSpan::Whole),
     }
 }
@@ -2340,7 +2340,7 @@ pub(crate) fn minted_face_cover<T: Decide>(
             .iter()
             .map(|(carrier, t0, t1)| {
                 let ends = (carrier.eval(*t0), carrier.eval(*t1));
-                edge_cover_over(carrier, (*t0, *t1), ends).ok()
+                edge_cover_over(carrier, ParamWindow::new(*t0, *t1), ends).ok()
             })
             .reduce(|a, b| Some(a?.hull(b?)))
             .flatten()?;
@@ -2493,7 +2493,7 @@ pub(crate) fn piece_reach_bounds<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
     pivot: Point3<T>,
 ) -> geom_brep::LeverBounds<T> {
-    let cover = edge_cover_over(carrier, span, ends).ok();
+    let cover = edge_cover_over(carrier, ParamWindow::new(span.0, span.1), ends).ok();
     reach_bounds_in(carrier, span, cover.as_ref(), pivot)
 }
 
@@ -2517,7 +2517,7 @@ fn piece_reach<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
     pivot: Point3<T>,
 ) -> geom_brep::EdgeReach<T> {
-    let cover = edge_cover_over(carrier, span, ends).ok();
+    let cover = edge_cover_over(carrier, ParamWindow::new(span.0, span.1), ends).ok();
     geom_brep::EdgeReach::of_edge(carrier, span, pivot, cover.as_ref())
 }
 

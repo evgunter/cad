@@ -4,13 +4,13 @@
 
 use core::f64::consts::{PI, TAU};
 
-use geom_core::{Bounds, Interval, Point3, Vec3};
-use test_utils::fuzz;
+use geom_core::{Bounds, Interval, Point3, Size, Vec3};
+use test_utils::fuzz::{self, Rng};
 
 use super::super::{Cover, CoverSpan, ParamWindow, Site};
 use super::{ipt, iv, ivec, unit};
 use crate::curves::boxes::ArcWindow;
-use crate::{Curve3, Frame};
+use crate::{Conic, Curve3, Ellipse, Frame};
 
 /// The box of directions `(−a..a, −1, 0)`, tilted along `x`.
 fn tilted(a: f64) -> Vec3<Interval> {
@@ -189,5 +189,169 @@ fn a_window_short_of_a_turn_is_not_the_whole() {
     let whole = Cover::arc(&frame, (1.0, 1.0), CoverSpan::Whole).unwrap();
     assert!((arc.support(Vec3::unit_x()) - gap.cos()).abs() < 1e-15);
     assert_eq!(whole.support(Vec3::unit_x()), 1.0);
-    assert_eq!(ArcWindow::whole().extent(0.0, 3.0, 4.0), (-5.0, 5.0));
+    assert_eq!(
+        ArcWindow::of(CoverSpan::Whole).extent(0.0, 3.0, 4.0),
+        (-5.0, 5.0)
+    );
+}
+
+/// **Poison stays poison over the whole turn**, which asks no question
+/// that would carry it: in the harmonic, and in a site.
+#[test]
+fn a_whole_turns_poison_is_not_dropped() {
+    for (p, q) in [(f64::NAN, 1.0), (1.0, f64::NAN)] {
+        let (lo, hi) = ArcWindow::of(CoverSpan::Whole).extent(0.0, p, q);
+        assert!(lo.is_nan() && hi.is_nan());
+    }
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let c = Cover::arc(&frame, (1.0, 1.0), CoverSpan::Whole).unwrap();
+    for bad in [
+        Point3::new(f64::NAN, 1.0, 0.0),
+        Point3::new(0.0, 1.0, f64::NAN),
+    ] {
+        let (n, f) = c.distance_range(&Site::Point(bad));
+        assert!(n.is_nan() && f.is_nan());
+    }
+}
+
+/// One conic: its carrier at both scalars, and its scale.
+fn conic(rng: &mut Rng, kind: usize) -> (Curve3<f64>, Curve3<Interval>, f64, Point3<f64>) {
+    let s = rng.log_uniform(1e-6, 1e3);
+    let (a, b) = match kind {
+        0 => (s, s),
+        _ => (s, s * [0.05, 0.3, 0.7, 1.0, 1.4, 5.0][rng.below(6)]),
+    };
+    let (axis, toward) = (unit(rng), unit(rng));
+    let at = Point3::origin() + unit(rng) * (s * rng.range(0.0, 3.0));
+    let size = Size::fixture;
+    let k = match kind {
+        2 => Curve3::Ellipse(Ellipse::anchored(at, axis, toward, size(a), size(b))),
+        0 => Curve3::Circle(crate::Circle::new(
+            Frame::new(at, axis, axis.cross(toward).normalize()),
+            size(a),
+        )),
+        _ => Curve3::Ellipse(Ellipse::new(
+            Frame::new(at, axis, axis.cross(toward).normalize()),
+            size(a),
+            size(b),
+        )),
+    };
+    let ik = k.fixture_at(geom_core::lift::Stated(iv));
+    (k, ik, a.max(b), at)
+}
+
+/// Every point of the conic lies in its whole cover's support and
+/// distances, at `f64` to rounding and over a box at `Interval`.
+#[test]
+fn a_whole_conics_readings_hold_its_points() {
+    let mut rng = fuzz::start("cover::a_whole_conics_readings_hold_its_points");
+    for case in 0..fuzz::scaled(300) {
+        let (k, ik, s, at) = conic(&mut rng, case % 3);
+        let (c, ic) = (
+            k.cover_over(CoverSpan::Whole).unwrap(),
+            ik.cover_over(CoverSpan::Whole).unwrap(),
+        );
+        let q = at + unit(&mut rng) * (s * rng.range(0.0, 4.0));
+        let w = s * [0.0, 1e-9, 1e-4][rng.below(3)];
+        let boxed = |x: f64| Interval::from_bounds(x - w, x + w);
+        let iq = Point3::new(boxed(q.x), boxed(q.y), boxed(q.z));
+        let e = unit(&mut rng);
+        let line = crate::Line {
+            origin: q,
+            dir: geom_core::UnitVec3::squared(e),
+        };
+        let (n, f) = c.distance_range(&Site::Point(q));
+        let (ln, lf) = c.distance_range(&Site::Line(line));
+        let (inn, iff) = ic.distance_range(&Site::Point(iq));
+        let (h, ih) = (c.support(e), ic.support(ivec(e)));
+        let (bc, br) = c.ball();
+        for j in 0..64 {
+            let p = k.eval(TAU * f64::from(j) / 64.0 + 0.013);
+            let d = p.distance(q);
+            let along = (p - q).dot(e);
+            let dl = ((p - q) - e * along).norm();
+            let slack = 64.0 * f64::EPSILON * (s + at.distance(Point3::origin()) + d);
+            assert!(
+                n <= d + slack && d <= f + slack,
+                "#{case} point: {n} {d} {f} slack {slack:e}"
+            );
+            assert!(
+                ln <= dl + slack && dl <= lf + slack,
+                "#{case} line: {ln} {dl} {lf}"
+            );
+            assert!(
+                (p - Point3::origin()).dot(e) <= h + slack,
+                "#{case} support"
+            );
+            assert!(
+                (p - Point3::origin()).dot(e) <= ih.hi() + slack,
+                "#{case} isupport"
+            );
+            assert!(p.distance(bc) <= br + slack, "#{case} ball");
+            assert!(
+                inn.lo() <= d + slack && d <= iff.hi() + slack,
+                "#{case} box"
+            );
+        }
+    }
+}
+
+/// A torus patch, each angle whole or a window, holds its points.
+#[test]
+fn a_whole_patch_holds_its_points() {
+    let mut rng = fuzz::start("cover::a_whole_patch_holds_its_points");
+    for case in 0..fuzz::scaled(300) {
+        let s = rng.log_uniform(1e-6, 1e3);
+        let (big, r) = (s * [0.0, 0.4, 1.0, 3.0][case % 4], s);
+        let (axis, toward) = (unit(&mut rng), unit(&mut rng));
+        let frame = Frame::new(
+            Point3::origin() + unit(&mut rng) * s,
+            axis,
+            axis.cross(toward).normalize(),
+        );
+        let (u0, v0) = (rng.range(-7.0, 7.0), rng.range(-7.0, 7.0));
+        let (du, dv) = (rng.range(0.0, TAU), rng.range(0.0, TAU));
+        let which = rng.below(4);
+        let u: CoverSpan<f64> = if which & 1 == 0 {
+            CoverSpan::Whole
+        } else {
+            ParamWindow::new(u0, u0 + du).into()
+        };
+        let v: CoverSpan<f64> = if which & 2 == 0 {
+            CoverSpan::Whole
+        } else {
+            ParamWindow::new(v0, v0 + dv).into()
+        };
+        let sign = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+        let c = Cover::patch(&frame, (big, sign * r), u, v).unwrap();
+        let e = unit(&mut rng);
+        let (h, q) = (c.support(e), frame.origin() + unit(&mut rng) * (3.0 * s));
+        let (n, f) = c.distance_range(&Site::Point(q));
+        for _ in 0..64 {
+            let (a, b) = (
+                if which & 1 == 0 {
+                    rng.range(0.0, TAU)
+                } else {
+                    u0 + du * rng.unit()
+                },
+                if which & 2 == 0 {
+                    rng.range(0.0, TAU)
+                } else {
+                    v0 + dv * rng.unit()
+                },
+            );
+            let rho = frame.u_ref() * a.cos() + frame.v_ref() * a.sin();
+            let p = frame.origin() + rho * (big + sign * r * b.cos()) + axis * (sign * r * b.sin());
+            let slack = 1e-14 * (big + s);
+            assert!(
+                (p - Point3::origin()).dot(e) <= h + slack,
+                "#{case} {which} support"
+            );
+            let d = p.distance(q);
+            assert!(
+                n <= d + slack && d <= f + slack,
+                "#{case} {which}: {n} {d} {f}"
+            );
+        }
+    }
 }

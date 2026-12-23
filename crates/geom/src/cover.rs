@@ -94,8 +94,13 @@ impl<T: Real> ParamWindow<T> {
 /// angles are such channels, and a [`Cover`] states each by this type.
 ///
 /// The whole channel holds every crest of every direction, so its
-/// support reads no angle: a circle's is `c·e + r·√(u² + v²)`, never
-/// below the centre's. The window `[0, τ]` states the same region by
+/// support reads no angle: that of a conic held at its centre is
+/// `c·e + √(p² + q²)`, never below the centre's. *Not yet* over a box on
+/// an ellipse held on its arc, whose support is its anchor's height plus
+/// the crest's offset from it, two readings of one tilt
+/// (`work/boxfinish/a-whole-ellipse-held-on-its-arc-loses-its-supports-lower-bound-over-a-box.md`).
+///
+/// The window `[0, τ]` states the same region by
 /// its ends, and whether it reaches all the way round is then a
 /// comparison with `π` that an enclosure cannot settle; where a
 /// direction's crest stands at the window's seam, its support is the
@@ -115,13 +120,6 @@ impl<T> From<ParamWindow<T>> for CoverSpan<T> {
     }
 }
 
-impl<T> From<(T, T)> for CoverSpan<T> {
-    /// The window between two parameters.
-    fn from((lo, hi): (T, T)) -> Self {
-        Self::Window(ParamWindow { lo, hi })
-    }
-}
-
 impl<T: Real> CoverSpan<T> {
     fn finite(self) -> bool {
         match self {
@@ -132,15 +130,12 @@ impl<T: Real> CoverSpan<T> {
 
     /// The span as a harmonic's extent reads it.
     pub(crate) fn arc_window(self) -> ArcWindow<T> {
-        match self {
-            Self::Whole => ArcWindow::whole(),
-            Self::Window(ParamWindow { lo, hi }) => ArcWindow::new(lo, hi),
-        }
+        ArcWindow::of(self)
     }
 
     /// The span's two ends: the whole channel's are `0` and `τ`, one turn
     /// from a seam it does not depend on.
-    fn ends(self) -> (T, T) {
+    pub(crate) fn ends(self) -> (T, T) {
         match self {
             Self::Whole => (T::zero(), T::tau()),
             Self::Window(ParamWindow { lo, hi }) => (lo, hi),
@@ -1319,7 +1314,7 @@ impl<T: Real> Pieced<T> {
                 semi_v,
                 span: CoverSpan::Whole,
             };
-            (arc, ArcWindow::whole())
+            (arc, CoverSpan::Whole.arc_window())
         });
         let windows = windows
             .iter()

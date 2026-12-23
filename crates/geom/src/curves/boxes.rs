@@ -43,6 +43,7 @@
 use bvh::Aabb;
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
+use crate::cover::{CoverSpan, ParamWindow};
 use crate::curves::nurbs::NurbsCurve3;
 use crate::curves::{Conic, Curve3};
 
@@ -62,7 +63,7 @@ fn lift<T: Bounds>(x: T) -> Interval {
 /// Along any direction a conic arc's coordinate is a harmonic of its
 /// parameter, `c + p·cos t + q·sin t`, with `p = semi_u·(û·n)` and
 /// `q = semi_v·(v̂·n)`. Its crests `c ± A`, `A = √(p² + q²)`, stand
-/// where `cos(t − t*) = ±1`. The whole turn ([`ArcWindow::whole`]) holds
+/// where `cos(t − t*) = ±1`. The whole turn ([`CoverSpan::Whole`]) holds
 /// every crest, and asks nothing. A span given by its ends holds every
 /// crest at half-width `h ≥ π`, which the window decides from `h`
 /// alone, and a shorter one holds a crest iff its cosine against the
@@ -101,37 +102,42 @@ struct CrestTest<T: Real> {
     turn_left: T,
 }
 
-impl<T: Real> ArcWindow<T> {
-    /// The window of the span `[t0, t1]`, in either orientation.
-    pub fn new(t0: T, t1: T) -> Self {
+impl<T: Real> CrestTest<T> {
+    fn of(t0: T, t1: T) -> Self {
         let half = T::from_f64(0.5);
         let (sin_m, cos_m) = ((t0 + t1) * half).sin_cos();
         let h = ((t1 - t0) * half).abs();
         Self {
-            crests: Some(CrestTest {
-                cos_m,
-                sin_m,
-                cos_h: h.min(T::pi()).cos(),
-                turn_left: T::pi() - h,
-            }),
+            cos_m,
+            sin_m,
+            cos_h: h.min(T::pi()).cos(),
+            turn_left: T::pi() - h,
+        }
+    }
+}
+
+impl<T: Real> ArcWindow<T> {
+    /// The window of the span `[t0, t1]`, in either orientation.
+    pub fn new(t0: T, t1: T) -> Self {
+        Self::of(ParamWindow::new(t0, t1).into())
+    }
+
+    /// **The window `span` states**: the whole turn holds every crest by
+    /// being the whole turn, so no angle is compared with `π`.
+    pub fn of(span: CoverSpan<T>) -> Self {
+        let (t0, t1) = span.ends();
+        Self {
+            crests: match span {
+                CoverSpan::Whole => None,
+                CoverSpan::Window(_) => Some(CrestTest::of(t0, t1)),
+            },
             ends: [t0.sin_cos(), t1.sin_cos()],
             span: (t0, t1),
         }
     }
 
-    /// **The whole turn**, read from the parameter's zero round to
-    /// itself. It holds every crest by being the whole turn, so no angle
-    /// is compared with `π`.
-    pub fn whole() -> Self {
-        let seam = (T::zero(), T::one());
-        Self {
-            crests: None,
-            ends: [seam, seam],
-            span: (T::zero(), T::tau()),
-        }
-    }
-
-    /// The span's two ends, as given; the whole turn's are `0` and `τ`.
+    /// The span's two ends, as given; the whole turn's are
+    /// [`CoverSpan::ends`]'.
     pub fn span(&self) -> (T, T) {
         self.span
     }

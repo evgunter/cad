@@ -4261,6 +4261,13 @@ impl<T: Real> EdgeCurve<T> {
     /// zero band, so the whole carrier is past the edge by no more than
     /// that.
     ///
+    /// For a distance the whole says less than the edge's own window: an
+    /// arc's far distance, and a near one on an ellipse held on its arc,
+    /// are read off four pieces, which the whole starts at the carrier's
+    /// parameter zero and the window at the edge's seam. So from the
+    /// edge's own vertex the whole can read farther (by an eighth,
+    /// measured), and never short.
+    ///
     /// An edge on a periodic cubic is read as its clamped view
     /// ([`Self::carrier`]), a spline with no period: its window.
     pub fn cover_span(&self) -> geom::cover::CoverSpan<T> {
@@ -4268,7 +4275,8 @@ impl<T: Real> EdgeCurve<T> {
         if whole && self.carrier().period().is_some() {
             geom::cover::CoverSpan::Whole
         } else {
-            self.params().into()
+            let (t0, t1) = self.params();
+            geom::cover::ParamWindow::new(t0, t1).into()
         }
     }
 

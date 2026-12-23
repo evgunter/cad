@@ -792,12 +792,12 @@ fn trim_rows(part: Trim, label: &str) {
             let u = if zone {
                 CoverSpan::Whole
             } else {
-                (u0, u1).into()
+                ParamWindow::new(u0, u1).into()
             };
             let iu = if zone {
                 CoverSpan::Whole
             } else {
-                (iv(u0), iv(u1)).into()
+                ParamWindow::new(iv(u0), iv(u1)).into()
             };
             check(&Case {
                 name: format!("torus patch (zone {zone}) #{case}"),
@@ -2565,7 +2565,9 @@ fn a_borrowed_conic_and_each_direction_door_read_the_conic() {
     ) -> ConicRead {
         (
             k.extent_along(w, o, d),
-            k.cover_over((-0.2, 0.9).into()).unwrap().ball(),
+            k.cover_over(ParamWindow::new(-0.2, 0.9).into())
+                .unwrap()
+                .ball(),
             [k.axis(), k.plane_basis().0, k.plane_basis().1],
         )
     }

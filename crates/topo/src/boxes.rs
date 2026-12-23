@@ -3168,7 +3168,9 @@ pub(crate) mod tests {
                     && (b.min_y..=b.max_y).contains(&p.y)
                     && (b.min_z..=b.max_z).contains(&p.z)
             };
-            let edge = edge_cover_over(&carrier, span, ends).unwrap().aabb(0.0);
+            let edge = edge_cover_over(&carrier, ParamWindow::new(span.0, span.1), ends)
+                .unwrap()
+                .aabb(0.0);
             let bare = arc_cover(&carrier, span).unwrap().aabb(0.0);
             for p in [ends.0, ends.1] {
                 assert!(
@@ -3305,7 +3307,7 @@ pub(crate) mod tests {
             .unwrap();
             let (t0, t1) = (-0.3, 3.3);
             let ends = (carrier.eval(t0), carrier.eval(t1));
-            let cover = edge_cover_over(&carrier, (t0, t1), ends).unwrap();
+            let cover = edge_cover_over(&carrier, ParamWindow::new(t0, t1), ends).unwrap();
             let bracketed = cover.aabb(0.0);
             let (lo, hi) = cover.box_in(&geom::cover::BoxAxes::World);
             let census = Aabb {
@@ -3406,7 +3408,7 @@ pub(crate) mod tests {
                     boxed += 1;
                     let (t0, t1) = (2.0, 4.2);
                     let ends = (carrier.eval(t0), carrier.eval(t1));
-                    let (lo, hi) = edge_cover_over(&carrier, (t0, t1), ends)
+                    let (lo, hi) = edge_cover_over(&carrier, ParamWindow::new(t0, t1), ends)
                         .unwrap()
                         .box_in(&frame);
                     let at_f64 = Aabb {
@@ -3418,10 +3420,13 @@ pub(crate) mod tests {
                         max_z: hi.z,
                     };
                     let icarrier = carrier.fixture_at(geom_core::lift::Stated(iv));
-                    let (lo, hi) =
-                        edge_cover_over(&icarrier, (iv(t0), iv(t1)), (ivp(ends.0), ivp(ends.1)))
-                            .unwrap()
-                            .box_in(&iframe);
+                    let (lo, hi) = edge_cover_over(
+                        &icarrier,
+                        ParamWindow::new(iv(t0), iv(t1)),
+                        (ivp(ends.0), ivp(ends.1)),
+                    )
+                    .unwrap()
+                    .box_in(&iframe);
                     let at_interval = Aabb {
                         min_x: lo.x.lo(),
                         min_y: lo.y.lo(),
@@ -3532,7 +3537,7 @@ pub(crate) mod tests {
         };
         let (t0, t1) = (2.0, 4.2);
         let ends = (carrier.eval(t0), carrier.eval(t1));
-        let boxed = edge_cover_over(&carrier, (t0, t1), ends)
+        let boxed = edge_cover_over(&carrier, ParamWindow::new(t0, t1), ends)
             .unwrap()
             .aabb(pad());
 
