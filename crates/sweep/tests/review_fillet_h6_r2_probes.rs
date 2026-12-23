@@ -55,9 +55,9 @@ fn wall_plane(chord: Vec3<f64>, w: Vec3<f64>) -> Surface<f64> {
 
 /// The worst extrusion vector the two direction gates admit at
 /// ambiguity multiplier `k`: in-plane component exactly ε (the
-/// coincidence threshold `extrusion_obliquity` still calls Zero)
+/// coincidence threshold `sweep::ExtrusionRead::Obliquity` still calls Zero)
 /// against a normal component of exactly `k·ε` (the escalation
-/// threshold `extrusion_normal_component` still calls definite).
+/// threshold `sweep::ExtrusionRead::NormalComponent` still calls definite).
 fn worst_admitted_w(eps: f64, k: f64) -> Vec3<f64> {
     Vec3::new(eps, 0.0, k * eps)
 }
@@ -120,7 +120,7 @@ fn the_arms_bound_rules_out_smooth_only_above_k_sqrt2() {
 }
 
 /// **At `K = 1.2` the arm is reachable**: the cap–wall wedge of a body
-/// both direction gates admit, on the shortest leg `vertex_separation`
+/// both direction gates admit, on the shortest leg `profile::Gate::VertexSeparation`
 /// admits (`K·ε`), classifies `Smooth`. Nothing here is out of band or
 /// degenerate — every quantity is at a threshold the doors call
 /// definite.

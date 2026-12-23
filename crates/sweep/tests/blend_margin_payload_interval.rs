@@ -47,7 +47,10 @@ mod certified {
         .expect_err("a ring inside the trimline refuses");
         match err {
             BlendError::RingClearance { margin, .. } => {
-                assert_eq!(margin.predicate, "fillet3_ring_clearance");
+                assert_eq!(
+                    margin.predicate,
+                    sweep::blend::BlendDecision::RingClearance.key()
+                );
                 assert_eq!(margin.sign, Sign::Negative);
                 assert_eq!(
                     margin.reading,
@@ -123,7 +126,10 @@ mod certified {
         .expect_err("a spine curving faster than 1/r folds");
         match err {
             BlendError::SpineIrregular { margin, radius } => {
-                assert_eq!(margin.predicate, "fillet3_spine_regularity");
+                assert_eq!(
+                    margin.predicate,
+                    sweep::blend::BlendDecision::SpineRegularity.key()
+                );
                 assert_eq!(margin.sign, Sign::Negative);
                 assert!(
                     matches!(

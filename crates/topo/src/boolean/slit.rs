@@ -3152,18 +3152,22 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
         .zip(crate::readback::vertex_point(body, end).ok())
         .ok_or_else(desync)?;
     let on = |key| body.get_surface(key).map_err(|_| desync());
-    // The second edge lies on the first's locus: its own carrier and
-    // interval, which the draft keeps, or the chord between its ends where
-    // it holds no line of the two faces.
+    // The second edge lies on the first's locus: an arc's own carrier and
+    // interval, which the draft keeps, or the first's line as the draft
+    // gives it ([`geom_brep::edge_line`]).
     let spec = match geom_brep::IntersectionDraft::of(
         curve.as_ref(),
         (pa, pb),
         [on(floor_surface)?, on(wall_surface)?],
         band,
     )
+    .map_err(|diag| BooleanError::Escalated {
+        decision: super::BooleanDecision::EdgeOnFaces,
+        diag,
+    })?
     .into_intersection(geom_brep::SurfacePair::new(floor_surface, wall_surface))
     {
-        geom_brep::DraftedIntersection::Chord(spec) => spec,
+        geom_brep::DraftedIntersection::Line(spec) => spec,
         geom_brep::DraftedIntersection::Kept(description) => geom_brep::EdgeCurveSpec {
             description,
             ..curve.as_ref().ok_or_else(desync)?.restated_spec()
@@ -5887,13 +5891,13 @@ mod curved_carrier_rows {
         let sliver = 1.0 - 0.5 * (band().zero() + band().escalate());
         assert!(
             matches!(mint(sliver), Err(geom::SpiricInvalid::Escalated(d))
-                if d.predicate == Some("spiric_two_ovals")),
+                if d.predicate == Some(geom::SpiricSite::MintTwoOvals.key())),
             "in the sliver the mint escalates on its own row: {:?}",
             mint(sliver)
         );
         assert!(
             matches!(section(sliver, 0.0), Err(geom_brep::SectionError::Escalated(d))
-                if d.predicate == Some("pt_spiric_two_ovals")),
+                if d.predicate == Some(geom::SpiricSite::PlaneTorusTwoOvals.key())),
             "in the sliver the section escalates on its own row: {:?}",
             section(sliver, 0.0)
         );

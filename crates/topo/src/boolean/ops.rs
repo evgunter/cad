@@ -3859,7 +3859,7 @@ pub(crate) fn boundary_edges<T: Real>(
 }
 
 /// The boolean's refusal for an edge its describer could not describe.
-/// Its line chord read in band of one of its faces is the input's (D9
+/// Its line read in band of one of its faces is the input's (D9
 /// row 1, [`crate::merge_faces::edge_on_faces_reading`]); every other
 /// failure is the kernel's.
 pub(super) fn of_describe(refusal: DescribeRefusal) -> BooleanError {
@@ -3904,7 +3904,7 @@ fn of_attachment(
 
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency): definitely transverse ⇒ `Intersection` with
-/// the chord-midpoint witness; definitely smooth ⇒ the must-carry rule
+/// the witness at the edge's middle; definitely smooth ⇒ the must-carry rule
 /// over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else
 /// the conventional description (D2's split); an undecided reading,
@@ -3953,7 +3953,8 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
         let draft =
-            geom_brep::IntersectionDraft::of(existing.as_ref(), (p0, p1), [surf1, surf2], band);
+            geom_brep::IntersectionDraft::of(existing.as_ref(), (p0, p1), [surf1, surf2], band)
+                .map_err(|diag| DescribeRefusal::off_face(edge, diag))?;
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(
             body,
@@ -4172,7 +4173,7 @@ pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> Boolea
 ///   certifiable as neither (D2);
 /// - every station a corner ⇒ [`SeamRefusal::Mixed`] with no stations:
 ///   the corner refutes the smooth reading at the witness, which is not
-///   a station on every carrier (a line's is its vertices' midpoint), as
+///   a station on every carrier (a line's is the middle of its span), as
 ///   the smooth-premise doors refuse it;
 /// - in band at a station ⇒ [`SeamRefusal::Undecided`], worded as the
 ///   typed escalation of the reading that raised it
@@ -8297,6 +8298,11 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             geom_brep::curve_pair::on_surface::Charted::record(sphere, face.expect_described());
         let axis = axis.normalize();
         let read = |name, m: T| decide(name, Margin::of(m), band);
+        // A loop's tube along a direction from the centre.
+        let tube_along = |tube: &[_], along: Vec3<T>| {
+            interior_cuts::tube_along(tube, (cut.center, along))
+                .ok_or_else(|| corrupt("cut-in: a marched loop at a scalar with no march"))
+        };
         // The meridian plane through the circle's centre direction, or
         // through a point of it where the circle is a rim of the chart
         // ([`interior_cuts::circle_meridian`]); the one the crossings path
@@ -8406,10 +8412,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
             CutSection::Loop { tube, .. } => {
-                match interior_cuts::read_loop_tube(
-                    &interior_cuts::tube_corners(tube),
-                    cut.center,
-                    (h, k),
+                match interior_cuts::read_loop_tube::<T>(
+                    &tube_along(tube, h)?,
+                    &tube_along(tube, k)?,
                     band,
                 )
                 .map_err(esc)?
@@ -8520,10 +8525,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             )
         };
         // What a boundary hit is placed against: the circle's two
-        // crossings, low first, or every corner of the loop's tube.
+        // crossings, low first, or the heights of the loop's tube.
         enum Against<T: Real> {
             Circle([(T, T); 2]),
-            Tube(Vec<Point3<T>>),
+            Tube(Vec<(f64, f64)>),
         }
         let bounds = match crossings {
             Some(crossings) => {
@@ -8537,12 +8542,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 let CutSection::Loop { tube, .. } = &cut.section else {
                     return Err(corrupt("cut-in: a circle with no crossings"));
                 };
-                Against::Tube(
-                    interior_cuts::tube_corners(tube)
-                        .into_iter()
-                        .flatten()
-                        .collect(),
-                )
+                Against::Tube(tube_along(tube, axis)?)
             }
         };
         // A boundary hit's place against the section: `Negative` below
@@ -8556,21 +8556,20 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     (_, Sign::Positive) => Sign::Positive,
                     _ => Sign::Zero,
                 }),
-                Against::Tube(corners) => {
+                Against::Tube(heights) => {
                     // A hit at a pole (read so where it is made,
                     // `bool_sphere_cut_pole`) is an end of the
                     // half-meridian. The tube lies decidedly in the open
                     // half-plane `h` (`interior_cuts::read_loop_tube`'s
                     // half, read above), so the loop meets the meridian
                     // off the axis, between the poles: a pole is past every
-                    // crossing, by its own height. The tube's corners are
+                    // crossing, by its own height. The tube's heights are
                     // not read for it, since a piece's box near the pole
                     // can reach past the sphere's own height.
                     if pole {
                         sign_as("bool_sphere_cut_hit_pole", Margin::of(s.1))
                     } else {
-                        interior_cuts::height_against_tube(corners, (cut.center, axis), s.1, band)
-                            .map_err(esc)
+                        interior_cuts::height_against_tube(heights, s.1, band).map_err(esc)
                     }
                 }
             }
@@ -11155,7 +11154,7 @@ mod tests {
     /// (and at the witness too, so the describe pass's smooth arm would
     /// not ask these surfaces). The arm asks the rule of a seam it read
     /// smooth at the witness, which is not a station on every carrier (a
-    /// line's is its vertices' midpoint); where such a seam reads a corner
+    /// line's is the middle of its span); where such a seam reads a corner
     /// at every station, this is the refusal it gets, as the
     /// smooth-premise doors refuse it, rather than a panic.
     #[test]
@@ -11521,7 +11520,7 @@ mod tests {
     }
 
     /// **An attachment refusal at the describe pass tells its own
-    /// story, the same at both doors.** A line chord's residual against
+    /// story, the same at both doors.** A line's residual against
     /// one of its faces read in band (the near-tangent census's 12
     /// witnesses, `sweep`'s `near_tangent_pierce_poses`) is the input's,
     /// ending in the lever. The witness's residual, a definite miss, a

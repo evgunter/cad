@@ -4,8 +4,8 @@
 //! ball, which holds its whole section), and the section's components
 //! the ruling sweep along the cone's rulings counts and cuts by that
 //! region, save a coaxial cylinder's circles, which the closed form
-//! admits by their station's reach from the apex whether or not the
-//! region holds them (`work/shell/the-offset-lane-asks-the-section-value-over-the-old-edges-ball.md`).
+//! lists unless the region is decided clear of them along the cone's axis,
+//! and which are listed whole.
 //!
 //! The pose reads, in order: each operand's convention (a cone's
 //! half-angle strictly inside a right angle, a cylinder's radius
@@ -14,8 +14,8 @@
 //! where it was read before) and whether their axes are parallel with one
 //! aperture (the plane conic, likewise); for a cylinder, whether it
 //! shares the cone's axis (the coaxial circles,
-//! [`crate::cone_cylinder_section`]'s, read at the region's far side from
-//! the apex and listed in closed form, [`ClassCarrier::Closed`]), then
+//! [`crate::cone_cylinder_section`]'s, read over the region from the
+//! apex and listed in closed form, [`ClassCarrier::Closed`]), then
 //! whether a generator runs along its axis (refused,
 //! [`SectionError::Pinched`]: the clearance has no divisor there); for a
 //! sphere, its radius positive
@@ -410,11 +410,11 @@ impl<T: Decide> ConeRuledPose<T> {
                 None => return Ok(sphere_door(super::PairSide::Second)),
             },
             (Some(cone), None) => {
-                circles = Self::coaxial_wall((a, cone.apex), b, region, band)?;
+                circles = Self::coaxial_wall(a, b, region, band)?;
                 (true, Self::against_wall(cone, b, region, band)?)
             }
             (None, Some(cone)) => {
-                circles = Self::coaxial_wall((b, cone.apex), a, region, band)?;
+                circles = Self::coaxial_wall(b, a, region, band)?;
                 (false, Self::against_wall(cone, a, region, band)?)
             }
             (Some(one), Some(two)) => match Self::against_cone(one, two, region, band)? {
@@ -446,33 +446,23 @@ impl<T: Decide> ConeRuledPose<T> {
         }))
     }
 
-    /// **A cylinder on the cone's axis**: its two circles where the closed
-    /// form ([`crate::cone_cylinder_section`], read at the region's far
-    /// side from the apex) decides it coaxial and admits their station
-    /// inside that reach, none where it decides it coaxial and the station
-    /// past it, and `None` where it routes the pose to the sweep. In band,
-    /// its rows escalate.
+    /// **A cylinder on the cone's axis**: where the closed form
+    /// ([`crate::cone_cylinder_section`]) decides it coaxial, its two
+    /// circles less each the region is decided clear of; `None` where it
+    /// routes the pose to the sweep. In band, its rows escalate.
     ///
-    /// The circles are admitted by that station reach, the closed form's
-    /// own admission, and **not by the region**: a circle the region's
-    /// ball does not hold is listed, whole and uncut, where the sibling
-    /// closed forms (plane × cylinder's loops, the cylinder pair's) drop
-    /// it or cut it. The offset lane asks the value over the old edge's
-    /// ball, which a large move leaves the moved circles outside, so the
-    /// region rule would refuse sections the lane builds today
-    /// (`work/shell/the-offset-lane-asks-the-section-value-over-the-old-edges-ball.md`).
+    /// A circle left out claims the region holds no point of the section
+    /// on that nappe. With the axes up to the band's zero `ε` apart the
+    /// section stands up to `ε·cot α` along the axis from the circle, so
+    /// the region is decided clear of that whole span.
     fn coaxial_wall(
-        (cone, apex): (&Surface<T>, Point3<T>),
+        cone: &Surface<T>,
         wall: &Surface<T>,
         region: ExtentBall<T>,
         band: Band,
     ) -> Result<Option<Vec<geom::Curve3<T>>>, SectionError> {
-        let extent = region.lever_from(apex);
-        match crate::intersect::cone_cylinder_section(cone, wall, extent, band) {
-            Ok(crate::intersect::ConeCylinderSection::CoaxialCircles { c1, c2 }) => {
-                Ok(Some(vec![c1, c2]))
-            }
-            Err(SectionError::BeyondOperandExtent { .. }) => Ok(Some(Vec::new())),
+        match crate::intersect::cone_cylinder_section(cone, wall, region, band) {
+            Ok(crate::intersect::ConeCylinderSection::CoaxialCircles(circles)) => Ok(Some(circles)),
             Err(SectionError::RoutesToGeneralRung { .. }) => Ok(None),
             Err(e) => Err(e),
         }

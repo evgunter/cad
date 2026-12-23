@@ -87,3 +87,24 @@ and wrapped, turned (the move's finish) and mirrored (the rows'
 builds: the upright cones' mirrored legs and both through-base cuts'
 legs (`a_cone_cut_out_through_its_base_holds_in_every_placement`) now
 build and read `Embedded`.
+
+## 2026-12-23 — a base cut's mirror, and the legs that moved (`pcert/mirrored-images`)
+
+At 1e-12 on main `313224c54e` three rows of these cuts are red against
+their pins, and stay red on `pcert/mirrored-images`:
+
+- `a_cone_cut_out_through_its_base_holds_in_every_placement`: the
+  mirror of the through-base cut on the grid refuses its rows'
+  `Envelope` at `11v5`, hi 1.367e-12 on main and 1.178e-12 on that
+  branch. What is left of it is the width of the section's azimuth
+  `u0` and of the major direction's radial length. Reading that length
+  a second way (`√(1 − (e_u·axis)²)`, the two met) was tried under an
+  earlier weight, where it took 1.114e-12 to 1.078e-12: still over the
+  band.
+- `a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`:
+  the near-flat, off-grid and wrapped cuts are unbuilt in the legs as
+  built and far out, pinned `Embedded` or `Departure`. Their `split`
+  itself refuses (hi 1.06e-12 to 3.63e-12). The branch builds the two
+  upright cones' mirrors, which main does not.
+- `a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone`: the
+  steep cut is unbuilt as built, far out and turned; `split` refuses.
