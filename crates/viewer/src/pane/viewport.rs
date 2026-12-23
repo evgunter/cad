@@ -59,14 +59,12 @@ const LABEL_MERGE_PX: f32 = 4.0;
 ///
 /// A loop that closes ([`sketch::LoopEnd::closes`]) wraps — the last
 /// point joins the first, which is the same thing `ProfileLoop` means
-/// by being closed by construction. One that does not must not: the
-/// leg back to the start is the provisional close `sketch::preview`
-/// walked the chain under and nobody authored, so the wrap is dropped
-/// and what is drawn is the authored legs exactly. A loop of one
-/// vertex has no leg and is held as its point ([`marks::LegLane::point`]),
-/// so a fit still frames it. The polyline is
-/// [`sketch::PreviewLoop::drawn_on`]'s, which the pick index measures
-/// against too.
+/// by being closed by construction. One that does not close must not
+/// wrap: nobody has written a leg back to the start, so what is drawn
+/// is the authored legs exactly. A loop of one vertex has no leg and is
+/// held as its point ([`marks::LegLane::point`]), so a fit still frames
+/// it. The polyline is [`sketch::PreviewLoop::drawn_on`]'s, which the
+/// pick index measures against too.
 fn push_loop(
     lane: &mut marks::LegLane,
     plane: &pncad::profile::SketchPlane<f64>,
@@ -4571,12 +4569,11 @@ mod tests {
     /// before it on screen, with a cross where it stops.** The
     /// `arc_fillet_arc` the form hands an author who picks that verb
     /// at this tip is refused on arrival; what is painted is the two
-    /// legs before it, not the provisional close back to the start,
-    /// and at the tip a cross on the heading's diagonals with no
-    /// arrowhead.
+    /// legs before it, not a leg back to the start, and at the tip a
+    /// cross on the heading's diagonals with no arrowhead.
     ///
     /// Red if the refused loop draws nothing (the `expect` panics), if
-    /// it draws its provisional close, or if its tip is marked like any
+    /// it draws a leg back to the start, or if its tip is marked like any
     /// other vertex.
     #[test]
     fn a_refused_step_paints_the_chain_before_it_and_a_cross_at_its_tip() {
@@ -4592,7 +4589,7 @@ mod tests {
         assert!(joins(&painted, [0.01, 0.0], TIP), "{painted:?}");
         assert!(
             !joins(&painted, TIP, [0.0, 0.0]),
-            "the provisional close is not painted: {painted:?}"
+            "no leg back to the start is painted: {painted:?}"
         );
         let (centred, arrow) = tip_marks(&painted, TIP, ARRIVING);
         assert_eq!(
@@ -5078,11 +5075,11 @@ mod tests {
     /// it, going on** — at every state no `line_to` leaves, as the
     /// lattice table lists them. The steps that put the tip there are
     /// not a leg anybody can draw yet, so what is painted is the two
-    /// legs, not the provisional close, and the tip keeps its
+    /// legs, not a leg back to the start, and the tip keeps its
     /// arrowhead: the chain is unfinished, not refused.
     ///
     /// Red if such a chain draws nothing (the `expect` panics), if its
-    /// provisional close is painted, or if its tip is crossed.
+    /// leg back to the start is painted, or if its tip is crossed.
     #[test]
     fn an_unclosable_tip_is_painted_as_the_legs_before_it_going_on() {
         let mut walked = Vec::new();
@@ -5108,7 +5105,7 @@ mod tests {
             assert!(joins(&painted, [0.01, 0.0], TIP), "{state:?}");
             assert!(
                 !joins(&painted, TIP, [0.0, 0.0]),
-                "{state:?}: the provisional close is not painted"
+                "{state:?}: no leg back to the start is painted"
             );
             let (centred, arrow) = tip_marks(&painted, TIP, ARRIVING);
             assert_eq!(centred.len(), 1, "{state:?}: one tick: {centred:?}");
@@ -5123,8 +5120,8 @@ mod tests {
 
     /// **A chain cut at an unclosable tip whose last leg lands on its
     /// start is painted closed.** The walked-back prefix is the square
-    /// the author's own legs close; its last leg is authored, not the
-    /// provisional close, so it is painted.
+    /// the author's own legs close; its last leg is authored, not
+    /// invented, so it is painted.
     ///
     /// Red if an unfinished loop is read as never closing.
     #[test]
@@ -5154,9 +5151,8 @@ mod tests {
     /// start — where the drawn steps end — carries the cross and no
     /// arrowhead.
     ///
-    /// Red if the drawn prefix is replayed only under the provisional
-    /// close (the closing leg goes unpainted and the cross lands on
-    /// `(0, 0.01)`).
+    /// Red if the drawn prefix is read only as an open path (the closing
+    /// leg goes unpainted and the cross lands on `(0, 0.01)`).
     #[test]
     fn a_chain_that_closed_and_went_on_is_painted_closed() {
         use pncad::geom_core::Point2;
@@ -5190,8 +5186,7 @@ mod tests {
     /// where the loop closes.
     ///
     /// Red if such a chain paints nothing (the `expect` panics), if it
-    /// paints the close nobody wrote or a fillet resolved against it,
-    /// or if its tip is crossed.
+    /// paints the close nobody wrote, or if its tip is crossed.
     #[test]
     fn a_close_refused_on_its_geometry_is_painted_as_the_legs_written() {
         for fixture in crate::test_support::geometry_refused_closes() {
@@ -5220,11 +5215,7 @@ mod tests {
                     fixture.steps
                 );
             }
-            let (tip, heading) = if fixture.closes {
-                ([0.0, 0.0], [1.0, 0.0])
-            } else {
-                (TIP, ARRIVING)
-            };
+            let (tip, heading) = fixture.tip;
             let (centred, arrow) = tip_marks(&painted, tip, heading);
             assert_eq!(centred.len(), 1, "{:?}: {centred:?}", fixture.steps);
             assert_eq!(arrow, 2, "{:?}: an arrowhead", fixture.steps);
