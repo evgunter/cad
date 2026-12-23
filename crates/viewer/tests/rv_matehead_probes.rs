@@ -63,6 +63,7 @@ fn the_kind_refusal_says_the_entity_and_what_the_kind_reads() {
             side: MateSide::To,
             kind,
             entity,
+            carrier: None,
         }
         .to_string()
     };
