@@ -50,10 +50,11 @@ fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
     }
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &AtRestBody<f64>) -> f64 {
     let tol = Tol::witness();
     topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
         .unwrap()
+        .enclosure
         .volume
 }
 
@@ -113,21 +114,26 @@ struct Tee {
     through: bool,
 }
 
+/// The run's radius, and how far each pipe reaches from their crossing.
+const BIG: f64 = 0.010;
+const REACH: f64 = 0.030;
+
+impl Tee {
+    fn body(&self) -> AtRestBody<f64> {
+        let from = if self.through { -REACH } else { 0.0 };
+        let run = finished("the run", rod_z(BIG, (-REACH, REACH)), Tol::witness());
+        let shift = Vec3::new(0.0, self.off, 0.0);
+        united(&run, &rod_x(self.thin, (from, REACH), self.spin, shift))
+    }
+}
+
 /// Shells `tee` by 1 mm, closed and with every pipe end open, against
 /// [`tee_volume`].
 fn tee_shells(tee: &Tee) {
-    let (big, reach, t) = (0.010, 0.030, 0.001);
-    let from = if tee.through { -reach } else { 0.0 };
+    let (big, reach, t) = (BIG, REACH, 0.001);
     let arms = if tee.through { 2.0 } else { 1.0 };
     let tol = Tol::witness();
-    let run = finished("the run", rod_z(big, (-reach, reach)), tol);
-    let branch = rod_x(
-        tee.thin,
-        (from, reach),
-        tee.spin,
-        Vec3::new(0.0, tee.off, 0.0),
-    );
-    let body = united(&run, &branch);
+    let body = tee.body();
     let ends = flat_ends(&body);
     assert_eq!(ends.len(), if tee.through { 4 } else { 3 }, "{}", tee.label);
     let of = |inset: f64, ends: f64| {
@@ -176,9 +182,34 @@ fn a_cross_with_offset_axes_shells_closed_and_open() {
         label: "a cross off its axis",
         thin: 0.006,
         off: 0.002,
-        spin: 0.4,
+        spin: 1.0,
         through: true,
     });
+}
+
+/// **A shell that slides one pipe's seam past the other's along their
+/// loop refuses by the edge between them.** The branch's axis is 2 mm off
+/// the run's and its seam turned 0.4, so the seam meets the loop at
+/// `y = 2 − 6·sin 0.4 = −0.34` mm, beside the run's own at `y = 0`; on
+/// the branch inset to 5 mm it is at `+0.05` mm, on the other side. The
+/// edge between the two seams would run backwards.
+#[test]
+fn a_shell_that_slides_one_seam_past_another_refuses() {
+    let tee = Tee {
+        label: "a tee with its seams close",
+        thin: 0.006,
+        off: 0.002,
+        spin: 0.4,
+        through: false,
+    };
+    let got = topo::shell(&tee.body(), 0.001, Tol::witness()).map(|_| ());
+    let Err(topo::ShellError::Face { error, .. }) = got else {
+        panic!("a face of it refuses: {got:?}")
+    };
+    assert!(
+        matches!(*error, topo::ReplaceFaceError::ReanchorCollapse { .. }),
+        "{error:?}"
+    );
 }
 
 /// **A tee whose branch is nearly the run's radius shells**: the two
@@ -216,11 +247,11 @@ fn an_equal_tee_shells_closed_and_open() {
     shells("an equal tee, open", &body, t, &ends, open, 1e-7);
 }
 
-/// A frustum about `y` over `|y| ≤ 2`, its radius `1 − y/10`, with every
-/// face inset by `t`.
+/// A frustum about `y` over `|y| ≤ 20` mm, its radius `10 − y/10` mm, with
+/// every face inset by `t`.
 fn frustum(t: f64) -> AtRestBody<f64> {
-    let r = |y: f64| 1.0 - 0.1 * y - t * 1.01_f64.sqrt();
-    let (a, b) = (t - 2.0, 2.0 - t);
+    let r = |y: f64| BIG - 0.1 * y - t * 1.01_f64.sqrt();
+    let (a, b) = (t - 0.020, 0.020 - t);
     let turn = [(0.0, a), (r(a), a), (r(b), b), (0.0, b)];
     let turn = turn.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
     let tol = Tol::witness();
@@ -228,24 +259,33 @@ fn frustum(t: f64) -> AtRestBody<f64> {
     finished("the frustum", body, tol)
 }
 
-/// **A rod on a cone and a rod on a ball shell**: the lane reads what the
-/// section value carries, and asks no kind.
-#[test]
-fn a_rod_on_a_cone_and_on_a_ball_shells() {
-    let t = 0.1;
-    let tol = Tol::witness();
-    let ball = |t: f64| {
-        let ball = ball_poled_z(1.0 - t, Vec3::new(0.0, 0.0, 0.0), tol);
-        finished("the ball", ball, tol)
+/// A rod of radius 4 mm out of `of(0)`, off its axis, shelled by 1 mm:
+/// its cavity is held to the same rod, inset, out of `of(1 mm)`.
+fn a_rod_out_of_it_shells(label: &str, of: impl Fn(f64) -> AtRestBody<f64>) {
+    let t = 0.001;
+    let joined = |t: f64| {
+        let shift = Vec3::new(0.0, 0.003, 0.0);
+        united(&of(t), &rod_x(0.004 - t, (0.0, REACH - t), 1.0, shift))
     };
-    let rod = |t: f64, y: f64| rod_x(0.4 - t, (0.0, 2.5 - t), 0.3, Vec3::new(0.0, y, 0.0));
-    for (label, of) in [
-        ("a cone", &frustum as &dyn Fn(f64) -> AtRestBody<f64>),
-        ("a ball", &ball),
-    ] {
-        let joined = |t: f64| united(&of(t), &rod(t, 0.2));
-        let body = joined(0.0);
-        let want = volume(&body) - volume(&joined(t));
-        shells(label, &body, t, &[], want, 1e-7);
-    }
+    let body = joined(0.0);
+    let want = volume(&body) - volume(&joined(t));
+    let rel = 1e-9 + 6e-3 * Tol::witness().eps() / want;
+    shells(label, &body, t, &[], want, rel);
+}
+
+/// **A rod on a cone shells**: the lane reads what the section value
+/// carries, and asks no kind.
+#[test]
+fn a_rod_on_a_cone_shells() {
+    a_rod_out_of_it_shells("a rod on a cone", frustum);
+}
+
+/// **A rod on a ball, off its centre, shells.**
+#[test]
+fn a_rod_on_a_ball_shells() {
+    a_rod_out_of_it_shells("a rod on a ball", |t| {
+        let tol = Tol::witness();
+        let ball = ball_poled_z(BIG - t, Vec3::new(0.0, 0.0, 0.0), tol);
+        finished("the ball", ball, tol)
+    });
 }

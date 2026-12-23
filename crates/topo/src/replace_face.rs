@@ -652,10 +652,11 @@ pub enum ReplaceFaceError<T: Real> {
         /// meters.
         gap: EndGap<T>,
     },
-    /// **The offset collapses an untouched edge.** An edge beside the
-    /// moved face ends at a moved vertex, and the re-anchored end
-    /// reaches or passes the edge's other end — an inward move as deep
-    /// as the wall beside it is tall, say. The attach door's span check
+    /// **The offset collapses an edge.** An edge beside the moved face
+    /// ends at a moved vertex, and the re-anchored end reaches or passes
+    /// the edge's other end — an inward move as deep as the wall beside it
+    /// is tall, say; or a moved edge's own two ends do so along the spline
+    /// section it moves onto ([`turned_over`]). On the first, the attach door's span check
     /// decides it on a line or a spline
     /// ([`geom_brep::CertifyError::StatedInterval`], or
     /// [`geom_brep::CertifyError::IntervalNotForward`] on a span in band),
@@ -1303,7 +1304,7 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::ReanchorCollapse { offset, .. } => write!(
                 f,
                 "an offset of {offset} moves a corner of the face to or past the far end of \
-                 an edge beside it, which would leave that edge no length. Recourse: use an \
+                 an edge at it, which would leave that edge no length. Recourse: use an \
                  offset shorter than that edge",
                 offset = geom_core::prose::computed(offset, geom_core::Dimension::Length)
             ),
@@ -2500,6 +2501,16 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         let rooted = |v| corners.rooted.contains(&v);
         if plan.ends.is_none() {
             end_derived(plan, &moved, band, tol, T::spline_foot())?;
+            if turned_over(plan, band) {
+                let moved_by = charts.iter().find(|c| plan.sides.contains(&c.old_key));
+                let Some(chart) = moved_by else {
+                    unreachable!("{:?} was planned, so a chart beside it moves", plan.edge)
+                };
+                return Err(ReplaceFaceError::ReanchorCollapse {
+                    edge: plan.edge,
+                    offset: chart.d,
+                });
+            }
         } else if rooted(plan.start) || rooted(plan.end) {
             // A transported edge whose corner a root placed ends there.
             let seeds = (plan.spec.param_start, plan.spec.param_end);
@@ -4921,6 +4932,11 @@ struct CarrierFoot<T> {
 /// [`ReplaceFaceError::ReanchorPastCarrierEnd`] with its gap, and a
 /// move through the whole carrier [`ReplaceFaceError::ReanchorCollapse`].
 ///
+/// A `marched` section's ends are no edge's and no wall's: they are where
+/// its reading's region cut it, or a loop's view was opened. A surface it
+/// does not meet between them has no root on it
+/// ([`CornerVerdict::NoRoot`](crate::offset_derive::CornerVerdict::NoRoot)).
+///
 /// The inner `Err` is a lane verdict on a DERIVED section, which
 /// contributes no root (the caller keeps it for a corner nothing
 /// roots): the section is held to each corner by `read_ends` within ε
@@ -4942,7 +4958,7 @@ fn corner_of_root<T: Decide>(
         Result<crate::offset_derive::SplineRoot<T>, crate::offset_derive::CornerVerdict<T>>,
         Indeterminate,
     >,
-    (vertex, edge, derived): (VertexKey, EdgeKey, bool),
+    (vertex, edge, derived, marched): (VertexKey, EdgeKey, bool, bool),
     d: T,
     band: Band,
     tol: Tol,
@@ -4967,6 +4983,7 @@ fn corner_of_root<T: Decide>(
             near_gap,
             near: true,
         }) if bound_within_eps::<T>(near_gap, tol, band)? => Ok(Ok((end, 0.0))),
+        Ok(SplineRoot::Short { .. }) if marched => Ok(Err(CornerVerdict::NoRoot)),
         Ok(SplineRoot::Short {
             near_gap,
             near: true,
@@ -5156,6 +5173,12 @@ fn solve_corners<T: geom::StoresFoot>(
             let mut grazed: Vec<(SurfaceKey, EdgeKey, CornerVerdict<T>)> = Vec::new();
             for inc in &incident {
                 let on_moved = inc.sides.iter().any(|&k| is_moved(k));
+                // A spline section of two analytic walls is a marched one.
+                let marched = inc.derived
+                    && inc
+                        .sides
+                        .iter()
+                        .all(|&k| geom_brep::is_analytic(surface_of(k)));
                 for &k in around
                     .iter()
                     .filter(|k| !inc.sides.contains(k) && (on_moved || is_moved(**k)))
@@ -5189,7 +5212,7 @@ fn solve_corners<T: geom::StoresFoot>(
                                     })?;
                                 match corner_of_root(
                                     lane.root(surface, &spline, seed, band),
-                                    (vertex, edge, inc.derived),
+                                    (vertex, edge, inc.derived, marched),
                                     d,
                                     band,
                                     tol,
@@ -5695,6 +5718,25 @@ fn moved_region<T: Decide>(
         ball.center(),
         radius,
     ))))
+}
+
+/// **Whether a derived edge's ends landed on each other or out of order
+/// along a spline section**, which no turn choice explains: each end's
+/// foot is read by the edge's own old one, so the move carried one corner
+/// past the other, two seams of the walls sliding past each other along
+/// their section, say. A reading in the band is the attach door's to
+/// refuse.
+fn turned_over<T: Decide>(plan: &EdgePlan<T>, band: Band) -> bool {
+    let spec = &plan.spec;
+    if !matches!(spec.carrier, Curve3::Nurbs(_) | Curve3::Periodic(_)) {
+        return false;
+    }
+    let speed = spec.carrier.ders1(spec.param_start).1.norm();
+    let run = Margin::of((spec.param_end - spec.param_start) * speed);
+    matches!(
+        decide("offset_moved_edge_run", run, band),
+        Ok(Sign::Zero | Sign::Negative)
+    )
 }
 
 /// **A derived edge's ends, and what is read again over the edge it
@@ -7678,7 +7720,7 @@ mod spline_corner {
                 1.0,
                 band,
             ),
-            (VertexKey::default(), EdgeKey::default(), derived),
+            (VertexKey::default(), EdgeKey::default(), derived, false),
             0.1,
             band,
             tol,
@@ -7689,6 +7731,44 @@ mod spline_corner {
     /// The band `offset_vertex_agreement` is decided at: ε and K·ε.
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A marched section's end is no edge's end**: a plane a metre past
+    /// either end of it has no root on it, where the same plane on a
+    /// carrier that ends with its wall is the move past that end. A gap
+    /// within ε is the end on both.
+    #[test]
+    fn a_marched_sections_end_bounds_no_edge() {
+        let (tol, band) = (Tol::witness(), band());
+        let spline = std::sync::Arc::new(segment());
+        let read = |at: f64, marched| {
+            corner_of_root(
+                crate::offset_derive::plane_spline_root(&across(at), &spline, 1.0, band),
+                (VertexKey::default(), EdgeKey::default(), true, marched),
+                0.1,
+                band,
+                tol,
+            )
+        };
+        for at in [1.0, -2.0] {
+            let got = read(at, true);
+            assert!(
+                matches!(got, Ok(Err(CornerVerdict::NoRoot))),
+                "{at}: {got:?}"
+            );
+        }
+        assert!(matches!(
+            read(1.0, false),
+            Err(ReplaceFaceError::ReanchorPastCarrierEnd { .. })
+        ));
+        assert!(matches!(
+            read(-2.0, false),
+            Err(ReplaceFaceError::ReanchorCollapse { .. })
+        ));
+        for marched in [true, false] {
+            let got = read(0.5 * band.zero(), marched);
+            assert!(matches!(got, Ok(Ok((1.0, _)))), "{marched}: {got:?}");
+        }
     }
 
     /// A plane past the end by a gap whose margin `ε − gap` is within
@@ -7783,7 +7863,7 @@ mod spline_corner {
         );
         let stored = corner_of_root(
             plane_spline_root(&plane, &spline, 1.0, band),
-            (VertexKey::default(), EdgeKey::default(), false),
+            (VertexKey::default(), EdgeKey::default(), false, false),
             0.1,
             band,
             tol,
@@ -7827,7 +7907,7 @@ mod spline_corner {
         );
         let stored = corner_of_root(
             Ok(Ok(SplineRoot::At(at_interval))),
-            (VertexKey::default(), EdgeKey::default(), false),
+            (VertexKey::default(), EdgeKey::default(), false, false),
             point(0.1),
             band,
             tol,
@@ -7861,7 +7941,7 @@ mod spline_corner {
         );
         let corner = corner_of_root(
             plane_spline_root(&lying, &spline, 1.0, band()),
-            (VertexKey::default(), EdgeKey::default(), false),
+            (VertexKey::default(), EdgeKey::default(), false, false),
             0.1,
             band(),
             Tol::witness(),
@@ -7927,7 +8007,7 @@ mod spline_corner {
         let stored = |k: f64| {
             corner_of_root(
                 plane_spline_root(&across(-k * eps), &spline, 1.0, band),
-                (VertexKey::default(), EdgeKey::default(), false),
+                (VertexKey::default(), EdgeKey::default(), false, false),
                 0.1,
                 band,
                 tol,
@@ -8022,7 +8102,7 @@ mod spline_corner {
             let corner = |derived| {
                 corner_of_root(
                     SectionLaneOf::root(SectionLane::f64(), &b_plane(), &spline, 1.0, band),
-                    (VertexKey::default(), EdgeKey::default(), derived),
+                    (VertexKey::default(), EdgeKey::default(), derived, false),
                     0.1,
                     band,
                     tol,
@@ -8066,7 +8146,7 @@ mod spline_corner {
         let corner = |root, derived| {
             corner_of_root(
                 root,
-                (VertexKey::default(), EdgeKey::default(), derived),
+                (VertexKey::default(), EdgeKey::default(), derived, false),
                 0.1,
                 band,
                 tol,
