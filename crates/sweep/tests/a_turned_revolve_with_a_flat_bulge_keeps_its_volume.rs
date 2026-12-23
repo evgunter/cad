@@ -77,10 +77,15 @@ fn a_turned_revolve_with_a_flat_bulge_reads_its_own_volume() {
             let m = topo::mass_properties(&turned, tol, topo::test_support::pinned_resolution(tol))
                 .unwrap()
                 .enclosure;
-            println!(
-                "{bulge:e} {about:?} {angle} {moved:?}: {:?} pad {:e}",
-                m.volume, m.volume_pad
-            );
+            let miss = (m.volume - truth).abs();
+            if miss > m.volume_pad + RECORD_ROUNDING {
+                wrong.push(format!(
+                    "bulge {bulge:e}, turned about {about:?} by {angle}, moved {moved:?}: the \
+                     volume {:e} ± {:e} misses {truth:e} by {miss:e}",
+                    m.volume, m.volume_pad
+                ));
+            }
         }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
