@@ -1964,10 +1964,13 @@ fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> g
 
 /// How many times the ray `q + d·t`, `t > 0`, crosses the arc `k`, an
 /// edge of the loop whose face's surface record is `face` — `None` for a
-/// graze. A root at `q` itself grazes. Behind a pre-pass that placed `q`
-/// off the arc there is none, on the arc's conic beyond the arc or not:
-/// the crossing reading lists the arc's own roots, and each of those is
-/// past the band from `q`.
+/// graze. A root at `q` itself grazes, but for one the end rule gives to an
+/// end of the arc: `q` can stand on the arc's conic a little past an end,
+/// the carrier's run between them in the ray's square plane, and the root
+/// at `q` is then that end's meeting. The end is where it stands: behind
+/// `q`, the ray has left the arc and the root is passed over; ahead of it
+/// or beside it, the ray passes the end's vertex and grazes. A root inside
+/// the arc is none a pre-pass that placed `q` off the arc leaves at `q`.
 ///
 /// **A co-surface pair** (C5): the ray lies in the loop's plane (of unit
 /// normal `normal`) and the arc on it, so they meet where the arc crosses
@@ -2060,8 +2063,26 @@ pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
         match decide("point_in_arc_loop_conic_advance", advance, band)? {
             Sign::Positive => {}
             Sign::Negative => continue,
-            // A crossing at `q` the pre-pass did not see.
-            Sign::Zero => return Ok(None),
+            Sign::Zero => {
+                let end = match m.on_span {
+                    OnSpan::End(end) | OnSpan::Joined { end, .. } => end,
+                    // A crossing at `q` the pre-pass did not see.
+                    OnSpan::Inside => return Ok(None),
+                };
+                let at = carrier.eval(match end {
+                    geom_brep::curve_pair::SpanEnd::Start => span.0,
+                    geom_brep::curve_pair::SpanEnd::Stop => span.1,
+                });
+                // question-mark: not-a-search — arc_crossings is a crossing count, which needs every root.
+                match decide(
+                    "point_in_arc_loop_conic_advance",
+                    Margin::of((at - q).dot(d)),
+                    band,
+                )? {
+                    Sign::Negative => continue,
+                    Sign::Positive | Sign::Zero => return Ok(None),
+                }
+            }
         }
         match m.on_span {
             OnSpan::Inside => crossings += 1,
@@ -2461,6 +2482,43 @@ mod tests {
             }
         }
         assert!(counted > 0, "some box counts");
+    }
+
+    /// **A ray leaving an arc's circle just past the arc's end is not
+    /// lost** ([`arc_crossings`]): from twelve zeros past the stop, within
+    /// about five degrees of the tangent and away from the arc, the run
+    /// from the point back to the end lies in the ray's plane, so the
+    /// crossing reading joins the root at the point to that end and lists
+    /// it. The boundary pass reads the point off the arc. The meeting is the
+    /// end's, twelve zeros behind the ray, so it is no crossing. Red where
+    /// the root's own advance, zero, grazes the ray.
+    #[test]
+    fn a_ray_leaving_the_circle_just_past_the_arcs_end_is_not_lost() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let span = (0.0, 1.0);
+        let Ok(Some(k)) = conic_of(&carrier, span, WALK_ROWS.conic(), band) else {
+            panic!("a circle arc under a period");
+        };
+        let t = 1.0 + 12.0 * band.zero();
+        let q = carrier.eval(t);
+        assert_eq!(k.hit(q, band), Ok(ConicHit::Off));
+        let along = t + core::f64::consts::FRAC_PI_2 + 3.0_f64.to_radians();
+        let d = Vec3::new(along.cos(), along.sin(), 0.0);
+        let got = arc_crossings(
+            SurfaceKey::default(),
+            (&carrier, span),
+            Vec3::unit_z(),
+            q,
+            d,
+            band,
+        );
+        assert_eq!(got, Ok(Some(0)), "the ray leaves the arc behind");
     }
 
     /// A steep ellipse (`a/b = 20`) read at the band's own width in
@@ -2960,10 +3018,8 @@ mod tests {
                     recorded.escalations
                 );
                 assert!(
-                    !recorded.verdicts.iter().any(|v| {
-                        v.predicate == "curve_carrier_clear" && v.sign == geom_core::Sign::Positive
-                    }),
-                    "{label}: an Off on the closed-form lower bound"
+                    bounds.0 < band.escalate(),
+                    "{label}: an Off the closed-form lower bound decides: {bounds:?}"
                 );
             }
             Ok(got) => panic!("{label}: expected a straddle or a walked Off, got {got:?}"),

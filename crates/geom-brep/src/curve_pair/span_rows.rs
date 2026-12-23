@@ -422,15 +422,15 @@ fn a_far_foot_keeps_its_place_where_the_walk_does_not_clear_the_point() {
     assert_eq!(place(span.place(q, 1.0 / 6.0, band())), "inside");
 }
 
-/// **A far foot inside the span keeps its place where the whole carrier
-/// does not read the point on** (`Span::far_inside`): the carrier's
-/// point at the bottom vertex, moved three zeros off the carrier, into
-/// the band's gap, read over the span about the top vertex. The walk
-/// clears it, 2 m from the span, but the whole carrier's reading
-/// escalates, so the foot's place stands: `Inside`. Red where an
-/// undecided carrier is read as on it.
+/// **A far foot's place is undecided where the whole carrier is**
+/// (`Span::far_inside`): the carrier's point at the bottom vertex, moved
+/// three zeros off the carrier, into the band's gap, read over the span
+/// about the top vertex. The walk clears it, 2 m from the span, so it is
+/// past the span if it is on the carrier and keeps the foot's place if it
+/// is off it, and the carrier's reading escalates: so does the place. Red
+/// where an undecided carrier is read as off it, or as on.
 #[test]
-fn a_far_foot_keeps_its_place_where_the_carrier_is_undecided() {
+fn a_far_foots_place_is_undecided_where_the_carrier_is() {
     let c = steep_ellipse();
     let (t0, t1) = (PI / 2.0 - 0.5, PI / 2.0 + 0.6);
     let span = Span::new(&c, (t0, t1));
@@ -446,7 +446,7 @@ fn a_far_foot_keeps_its_place_where_the_carrier_is_undecided() {
         c.on_carrier(q, -PI / 2.0, band()).is_err(),
         "the whole carrier escalates"
     );
-    assert_eq!(place(span.place(q, -PI / 2.0, band())), "inside");
+    assert_eq!(place(span.place(q, -PI / 2.0, band())), "escalated");
 }
 
 /// **A point the carrier cannot read reads off where the walk over the
@@ -1763,4 +1763,145 @@ fn a_point_that_crosses_a_spans_end_turns_its_record() {
     let (on, log) = over(1.0, 20.0);
     assert_eq!(on, None, "a box over the end is not answered");
     assert_eq!(log, ["ESC curve_pair_span_on"]);
+}
+
+/// **A place that turns over a box is not recorded as its witness's**
+/// ([`Span::place`]). The span is one leg of a carrier that comes back
+/// within about ten zeros of itself, and the point rides the other leg:
+/// past the span where the span's walk clears it, and inside, by its
+/// foot, where they do not. Red where an undecided gap, walk or carrier is read
+/// as "not past": a box holding both kinds of member then answers
+/// `Inside` with a clean record, a member's own.
+#[test]
+fn a_place_that_turns_over_a_box_is_not_recorded_as_its_witness() {
+    use geom_core::Interval;
+    fn read<T: geom::StoresFoot>(
+        (c, span, near): (&Curve3<T>, (T, T), T),
+        q: Point3<T>,
+    ) -> (Option<Place>, Vec<String>) {
+        let span = Span::new(c, span);
+        let (got, log) = lane_log(|| span.place(q, near, band()));
+        (got.ok(), log)
+    }
+    let mut poses = Vec::new();
+    for k in 0..12 {
+        let h = (9.6 + 0.2 * f64::from(k)) * ZERO;
+        let knots = vec![0.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 1.0];
+        let points = [(0.0, 0.0), (1e-3, 0.0), (1e-3, h), (0.0, h)];
+        let legs = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(knots, 1).unwrap(),
+                points.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+                vec![1.0; 4],
+            )
+            .unwrap(),
+        ));
+        let thin = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(1e-6),
+            geom_core::Size::fixture(0.5 * h),
+        ));
+        poses.push((legs, (0.7, 0.98), 0.18));
+        poses.push((thin, (0.8, 2.3), -1.57));
+    }
+    let mut certified = Vec::new();
+    for (c, (t0, t1), at) in poses {
+        let q = c.eval(at);
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        let pt = |x: f64| Interval::from_bounds(x, x);
+        let mid = 0.5 * (t0 + t1);
+        for r in [0.3 * ZERO, 0.6 * ZERO] {
+            let over = Point3::new(pt(q.x), Interval::from_bounds(q.y - r, q.y + r), pt(q.z));
+            let boxed = read((&ci, (pt(t0), pt(t1)), pt(mid)), over);
+            let members = [-r, 0.0, r].map(|dy| read((&c, (t0, t1), mid), q + Vec3::unit_y() * dy));
+            let clean = !boxed.1.iter().any(|l| l.starts_with("ESC"));
+            if clean && members.contains(&boxed) && members.iter().any(|m| m.0 != boxed.0) {
+                certified.push((c.kind(), r, boxed.0, members.map(|m| m.0)));
+            }
+        }
+    }
+    assert!(
+        certified.is_empty(),
+        "{} boxes hold two places under one record: {certified:#?}",
+        certified.len()
+    );
+}
+
+/// **Each place on a span says which it is** ([`Span::read`],
+/// [`Span::place`]): inside, at either end and off, on a line's span at
+/// its middle, its ends and past it. Red where two of them share a
+/// record.
+#[test]
+fn each_place_on_a_span_has_a_record_of_its_own() {
+    let c = line();
+    let span = Span::new(&c, (0.0, 2.0));
+    let said = |t: f64| {
+        let q = c.eval(t);
+        let (_, read) = lane_log(|| span.read(q, t, band()));
+        let (_, placed) = lane_log(|| span.place(q, t, band()));
+        (read, placed)
+    };
+    let with = |on: &str, at: Option<&str>| {
+        let mut log = vec![on.to_owned()];
+        log.extend(at.map(|at| format!("curve_pair_span_at:{at}")));
+        log
+    };
+    for (t, sign, at) in [
+        (1.0, "Zero", Some("Zero")),
+        (0.0, "Zero", Some("Negative")),
+        (2.0, "Zero", Some("Positive")),
+        (3.0, "Positive", None),
+    ] {
+        assert_eq!(
+            said(t),
+            (
+                with(&format!("curve_pair_span_on:{sign}"), at),
+                with(&format!("curve_pair_span_within:{sign}"), at),
+            ),
+            "at {t}"
+        );
+    }
+}
+
+/// **A point read on by a restart is placed by the restart's own
+/// parameter, and its record says a restart answered** ([`Span::read`]).
+/// On the hairpin, a point of the return branch read from a seed on the
+/// outgoing one, whose foot there is `10⁻⁶` away. Over the whole hairpin
+/// the restart's parameter is inside the span, and handed back. Over a
+/// span that ends on the return branch short of the point, the foot is
+/// inside the span and the restart's parameter past its end. Red where the
+/// foot's place stands for the restart's, or where the record does not
+/// say a restart answered.
+#[test]
+fn a_restarts_point_is_placed_by_its_own_parameter() {
+    let c = hairpin();
+    let seed = 0.5 / 41.0;
+    let at = 0.4;
+    let q = c.eval(at);
+    let (got, log) = lane_log(|| Span::new(&c, (0.0, 1.0)).read(q, seed, band()));
+    let Ok(super::Reading::On { t, .. }) = got else {
+        panic!("on the whole hairpin: {got:?}");
+    };
+    assert!((t - at).abs() < 1e-6, "at the point's own branch: {t}");
+    let verdicts: Vec<_> = log.iter().filter(|l| !l.starts_with("ESC")).collect();
+    assert_eq!(
+        verdicts,
+        [
+            "curve_pair_span_on:Zero",
+            "curve_pair_span_at:Zero",
+            "curve_pair_span_restarted:Positive"
+        ]
+    );
+    let short = Span::new(&c, (0.0, 0.2));
+    let foot = short.foot(q, seed, band());
+    assert!(
+        foot.seed() > 0.0 && foot.seed() < 1.0 / 41.0 && foot.gap() > 100.0 * ZERO,
+        "the span's foot is on the outgoing branch: {} at {}",
+        foot.seed(),
+        foot.gap()
+    );
+    assert!(
+        matches!(short.read(q, seed, band()), Ok(super::Reading::Off)),
+        "off the short span"
+    );
 }

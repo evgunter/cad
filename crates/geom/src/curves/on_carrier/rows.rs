@@ -1291,7 +1291,7 @@ fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
     for step in 0..12 {
         let q = c.eval(0.915 + 1e-9 * f64::from(step));
         let kept = c
-            .walk_kept(q, c.domain(), super::Clear::Point, band(), |m| m)
+            .walk_kept(q, c.domain(), super::Clear::Point, band(), |p| p.mid)
             .unwrap()
             .1
             .expect("the point is on the carrier");
@@ -1314,7 +1314,7 @@ fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
         for width in [0.05, 0.2, 0.4, 0.9] {
             let over = boxed(q, width * ZERO);
             let boxed_kept = ci
-                .walk_kept(over, ci.domain(), super::Clear::Point, band(), |m| m)
+                .walk_kept(over, ci.domain(), super::Clear::Point, band(), |p| p.mid)
                 .unwrap()
                 .1
                 .expect("the point is on the carrier");
@@ -1332,10 +1332,7 @@ fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
                 assert!(!near, "answered from the near branch's piece");
                 let arc = crate::carrier_speed::length_hi(&c, t, boxed_t.lo())
                     .max(crate::carrier_speed::length_hi(&c, t, boxed_t.hi()));
-                assert!(
-                    arc < 2.0 * super::RESTART_ARC * band().escalate(),
-                    "one place: {t} against {boxed_t:?}"
-                );
+                assert!(arc < ZERO, "one place: {t} against {boxed_t:?}");
                 assert_eq!(log, f64_log, "one record");
                 both += 1;
                 apart += usize::from(boxed_kept.lo() > kept || boxed_kept.hi() < kept);
@@ -1351,20 +1348,85 @@ fn two_restarts_answer_at_one_place_whatever_pieces_their_walks_keep() {
 
 /// **A restart that leaves its piece is no answer**
 /// ([`super::Foot::restart`]): the hairpin's point on the near branch,
-/// settled from a middle a tenth of the domain along from it, is found
-/// and is on, and is not taken. Red without
-/// `curve_carrier_restart_along`.
+/// settled from a piece's middle that stands some arc along from it, is
+/// found each time and is on. Eleven zeros of arc, as far as a kept
+/// piece's middle can stand, it is taken; forty and past, it is not. Red
+/// without `curve_carrier_restart_along`, and where its bound is looser.
 #[test]
 fn a_restart_that_leaves_its_piece_is_no_answer() {
     let (c, p) = hairpin(0.2);
     let foot = c.foot(p, 0.08, band());
-    let settled = c.foot(p, 0.18, band());
+    let speed = c.deriv(0.08).norm();
+    for (arc, taken) in [(0.0, true), (11.0, true), (40.0, false), (1e3, false)] {
+        let mid = 0.08 + arc * ZERO / speed;
+        let piece = super::PieceRead {
+            span: (0.0, 2.0 * mid),
+            mid,
+            gap: (c.eval(mid) - p).norm(),
+            reach: 0.0,
+        };
+        assert!(
+            c.foot(p, mid, band()).gap() < ZERO,
+            "the search from {arc} zeros along finds the point"
+        );
+        assert_eq!(
+            foot.restart(piece, band()).is_some(),
+            taken,
+            "{arc} zeros along"
+        );
+    }
+}
+
+/// **A restart is held to the carrier from its piece's start on**
+/// ([`super::Foot::restart`]): a piece that starts past the point's foot
+/// has none to settle, though the search finds the point close behind it.
+#[test]
+fn a_restart_does_not_run_back_past_its_piece() {
+    let (c, p) = hairpin(0.2);
+    let foot = c.foot(p, 0.08, band());
+    let step = 5.0 * ZERO / c.deriv(0.08).norm();
+    let from = |start: f64| {
+        let mid = start + step;
+        let piece = super::PieceRead {
+            span: (start, mid + step),
+            mid,
+            gap: (c.eval(mid) - p).norm(),
+            reach: ZERO,
+        };
+        foot.restart(piece, band()).is_some()
+    };
+    assert!(from(0.08 - step), "the foot is ahead of the start");
+    assert!(!from(0.08 + step), "the foot is behind the start");
+}
+
+/// **A carrier no walk can read says so on the record**
+/// ([`super::Foot::on_carrier`]): a spline all of whose points are one,
+/// whose greatest speed is zero, refuses, and the record holds that and
+/// not nothing.
+#[test]
+fn a_carrier_no_walk_can_read_says_so_on_the_record() {
+    let c = Curve3::Nurbs(std::sync::Arc::new(
+        crate::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![Point3::new(1.0, 0.0, 0.0); 2],
+            vec![1.0; 2],
+        )
+        .unwrap(),
+    ));
+    let (got, verdicts, escalations) =
+        recorded(|| c.on_carrier(Point3::new(2.0, 0.0, 0.0), 0.5, band()));
     assert!(
-        settled.gap() < ZERO,
-        "the search from there finds the point"
+        matches!(
+            got,
+            Err(CarrierRefusal::Unwalked(super::PieceWalkRefusal::Unbounded))
+        ),
+        "{got:?}"
     );
-    assert!(foot.restart(0.18, band()).is_none(), "it left the piece");
-    assert!(foot.restart(0.08, band()).is_some(), "it stands by it");
+    assert_eq!(
+        verdicts,
+        [("curve_carrier_unwalked", geom_core::Sign::Zero)]
+    );
+    assert!(escalations.is_empty(), "{escalations:?}");
 }
 
 /// **The search for a point's foot is part of the question**
@@ -1389,4 +1451,86 @@ fn the_search_for_a_foot_leaves_nothing_on_the_record() {
             assert_eq!(boxed, want, "{:?}, {bands} zeros, a box", c.kind());
         }
     }
+}
+
+/// **Two restarts on a closed spline answer at one place** ([`Foot::restart`]'s
+/// argument). A figure eight whose seam stands about ten zeros past its
+/// crossing: at the crossing, `f64` clears the seam's piece and restarts
+/// on the other pass, while a box a tenth of a zero wide keeps the seam's
+/// piece. Red where a restart on a closed carrier is held to nothing: the
+/// seam piece's foot runs back past the seam, and the two answer half a
+/// turn apart under one record.
+#[test]
+fn two_restarts_on_a_closed_spline_answer_at_one_place() {
+    use geom_core::{Bounds, Interval};
+    let mut apart = Vec::new();
+    for k in 0..15 {
+        let d = (10.16 + 0.02 * f64::from(k)) * ZERO;
+        let points: Vec<Point3<f64>> = (0..24)
+            .map(|i| {
+                let a = d / 5.0_f64.sqrt() + core::f64::consts::TAU * f64::from(i) / 24.0;
+                Point3::new(a.sin(), (2.0 * a).sin(), 0.0)
+            })
+            .collect();
+        let net = crate::PeriodicNurbs3::interpolate(&points).unwrap();
+        let (u0, u1) = net.base_span();
+        let c = Curve3::Periodic(std::sync::Arc::new(net));
+        let (mut lo, mut hi) = (u0 - 1e-6 * (u1 - u0), u0);
+        for _ in 0..80 {
+            let m = 0.5 * (lo + hi);
+            if c.eval(m).x < 0.0 {
+                lo = m;
+            } else {
+                hi = m;
+            }
+        }
+        let (p, seed) = (c.eval(lo), u0 + 0.27 * (u1 - u0));
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        let (at, log, _) = recorded(|| c.on_carrier(p, seed, band()));
+        let over = boxed(p, 0.1 * ZERO);
+        let (got, boxed_log, _) =
+            recorded(|| ci.on_carrier(over, Interval::from_bounds(seed, seed), band()));
+        if let (Ok(OnCarrier::On { t, .. }), Ok(OnCarrier::On { t: boxed_t, .. })) = (at, got)
+            && (boxed_t.lo() - t).abs() > 0.1 * (u1 - u0)
+            && log == boxed_log
+        {
+            apart.push((d / ZERO, t, boxed_t.lo()));
+        }
+    }
+    assert!(apart.is_empty(), "two places, one record: {apart:?}");
+}
+
+/// **A right restart by a slow end is not refused**: a spline whose
+/// doubled end point slows it there, and a point of it at `t = 1e-3`,
+/// about ten zeros of arc from the kept piece's middle. Red where the arc
+/// between them is charged the greatest speed of the net's whole first
+/// piece ([`crate::carrier_speed::length_hi`]).
+#[test]
+fn a_right_restart_by_a_slow_end_is_taken() {
+    let points = [
+        (0.0, 0.0),
+        (0.0, 0.0),
+        (1.0, 1.0),
+        (0.0, 2.0),
+        (1.0, 3.0),
+        (2.0, 0.5),
+        (2.5, 0.0),
+    ];
+    let mut knots = vec![0.0; 4];
+    knots.extend([0.25, 0.5, 0.75]);
+    knots.extend([1.0; 4]);
+    let c = Curve3::Nurbs(std::sync::Arc::new(
+        crate::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 3).unwrap(),
+            points.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+            vec![1.0; 7],
+        )
+        .unwrap(),
+    ));
+    let q = c.eval(1e-3);
+    let lost: Vec<_> = (0..20)
+        .map(|s| f64::from(s) / 19.0)
+        .filter(|&seed| name(c.on_carrier(q, seed, band())) != "on")
+        .collect();
+    assert!(lost.is_empty(), "seeds not read on: {lost:?}");
 }

@@ -123,7 +123,7 @@
 
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Pick, Says, choose, decide, decide_reported,
+    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, choose, decide, decide_reported,
     read_in_turn_with, straddle,
 };
 use geom_core::spline::SpanLocate as _;
@@ -239,8 +239,10 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// # Errors
     ///
     /// [`CarrierRefusal`]: an escalation where neither decides, the lower
-    /// bound in the band's zero and the gap past it straddling the band,
-    /// or a spline's walk that cannot run.
+    /// bound in the band's zero and the gap past it straddling the band
+    /// (`curve_carrier_straddle` on the record), or a spline's walk that
+    /// cannot run, recorded as `curve_carrier_unwalked` where no reading's
+    /// escalation is.
     pub fn on_carrier(&self, band: Band) -> Result<OnCarrier<T>, CarrierRefusal>
     where
         T: StoresFoot,
@@ -276,7 +278,7 @@ impl<'c, T: Decide> Foot<'c, T> {
                 })
             },
         );
-        let attempts = match read {
+        let (recorded, attempts) = match read {
             Ok(Ok(Answered { answer, value })) => {
                 return Ok(match value {
                     None => OnCarrier::Off,
@@ -289,7 +291,11 @@ impl<'c, T: Decide> Foot<'c, T> {
                 });
             }
             // reader_door: refusal — neither reading answered: which of the two it is refused on
-            Ok(Err(unanswered)) => unanswered.into_attempts(),
+            Ok(Err(unanswered)) => (
+                matches!(unanswered, Unanswered::Escalated { .. }),
+                // reader_door: refusal — neither reading answered: which of the two it is refused on
+                unanswered.into_attempts(),
+            ),
             Err(never) => match never {},
         };
         let (mut gap, mut bound) = (None, None);
@@ -297,7 +303,12 @@ impl<'c, T: Decide> Foot<'c, T> {
             match report {
                 Unread::Gap(read) => gap = Some(read),
                 Unread::Bound(read) => bound = Some(read),
-                Unread::Unwalked(refusal) => return Err(refusal),
+                Unread::Unwalked(refusal) => {
+                    if !recorded {
+                        geom_core::k_stats::answered("curve_carrier_unwalked", Sign::Zero);
+                    }
+                    return Err(refusal);
+                }
             }
         }
         let (Some(gap), Some(bound)) = (gap, bound) else {
@@ -347,7 +358,7 @@ impl<'c, T: Decide> Foot<'c, T> {
                 self.carrier.domain(),
                 Clear::Point,
                 band,
-                |mid| self.restart(mid, band),
+                |piece| self.restart(piece, band),
             ) {
                 Ok((Clearance::Clear, _)) => return Ok(Answered::bare(At::Off)),
                 Ok((_, Some(Some(on)))) => {
@@ -379,11 +390,13 @@ impl<'c, T: Decide> Foot<'c, T> {
 /// piece's middle**, in escalations of the band ([`Foot::restart`]). The
 /// middle is within an escalation and two zeros of a point the foot is
 /// within a zero of, so on a carrier straight at the band's scale the arc
-/// is under two; the rest is room for a spline's speed bound, read over a
-/// whole piece of its net and not at the foot.
-const RESTART_ARC: f64 = 8.0;
+/// is under two; the third is the band the reading clears by, and the
+/// fourth is room for the carrier's bend.
+const RESTART_ARC: f64 = 4.0;
 
-/// **What [`Foot::on_carrier`] answers**, as its record states it.
+/// **What [`Foot::on_carrier`] answers**, as its record states it:
+/// [`OnCarrier`] without the values it hands back, since an answer holds
+/// nothing the record does not ([`Answer`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum At {
     /// On the carrier. `restarted` where the foot is the walk's kept
@@ -480,49 +493,51 @@ impl<T: Decide> Foot<'_, T> {
     }
 
     /// **The foot settled again from a piece the Off's walk keeps**
-    /// (module docs, "Where the walk keeps a piece"): from `mid`, the kept piece's
-    /// middle, held to the carrier's domain, `On` where its gap decides
-    /// zero (`curve_carrier_gap`) and it stands by the piece it was
-    /// settled from (`curve_carrier_restart_along`): the arc between them
-    /// ([`crate::carrier_speed::length_hi`]) is past the band under
-    /// [`RESTART_ARC`] escalations. A foot that is not on,
-    /// or that left the piece, is no answer: its readings are superseded,
-    /// since the walk's decides.
+    /// (module docs, "Where the walk keeps a piece"): from the kept piece's
+    /// middle, held to the carrier from that piece's start to the end of
+    /// the domain, `On` where its gap decides zero (`curve_carrier_gap`)
+    /// and it stands by the piece (`curve_carrier_restart_along`): the arc
+    /// between them ([`crate::carrier_speed::arc_hi`]) is past the band
+    /// under [`RESTART_ARC`] escalations. A foot that is not on, or that
+    /// left the piece, is no answer: its readings are superseded, since the
+    /// walk's decides.
     ///
     /// **Two restarts of one question answer at one place**, whatever
     /// pieces their walks kept, so the record says that a restart answered
     /// and not which piece's. Take a point and a box about it, both read
     /// on by a restart, at `t` and `t'`:
     /// - A walk stops at the first piece it does not clear, so it cleared
-    ///   everything before its own piece.
+    ///   everything in the domain before its own piece.
     /// - Neither foot is on a piece the other walk cleared: a foot that is
     ///   on puts the point within the band's zero of the carrier there,
     ///   and a cleared piece is past its escalation, at every member of
     ///   the box, the point among them.
-    /// - So each foot stands at or after the start of the later of the two
-    ///   pieces, and the earlier piece's foot, which stands by its own
-    ///   piece, stands by the later one too. The two are within twice that
-    ///   arc of each other along the carrier, on one branch.
+    /// - Each foot is held at or after its own piece's start, and inside
+    ///   the domain. So each stands at or after the later piece's start,
+    ///   and the earlier piece's foot, which stands by its own piece,
+    ///   stands by the later one too. The two are within twice that arc
+    ///   of each other along the carrier, on one branch.
     ///
-    /// Without the arc's reading a search could leave the piece for
-    /// another branch in one lane and not in the other.
+    /// The hold is what a closed carrier needs: run back past the seam, a
+    /// foot would stand on the turn's last pieces, which neither walk had
+    /// reached. A point just before the seam is so read on from its own
+    /// side alone, on a periodic carrier as on a clamped one that closes.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, door: inside the carrier's question, a foot settled from a midpoint, then its gap: both spliced where the foot answers, superseded where the walk's own reading does"
+        reason = "reader door, door: a step of the carrier's question; the settled foot's readings are held until its gap and its place are read, and an escalation of a foot not taken goes, since the walk's reading decides"
     )]
-    fn restart(&self, mid: T, band: Band) -> Option<(T, MarginDiag, f64)>
+    fn restart(&self, piece: PieceRead<T>, band: Band) -> Option<(T, MarginDiag, f64)>
     where
         T: StoresFoot,
     {
         let c = self.carrier;
-        // Held to the domain as the whole carrier's foot is: a periodic
-        // cubic's runs on past its turn.
-        let hold = c.as_periodic().is_none().then(|| c.domain());
-        let (foot, record) =
-            geom_core::k_stats::detached(|| c.settle(self.q, c.foot_at(self.q, mid), hold, band));
+        let (mid, hold) = (piece.mid, (piece.span.0, c.domain().1));
+        let (foot, record) = geom_core::k_stats::detached(|| {
+            c.settle(self.q, c.foot_at(self.q, mid), Some(hold), band)
+        });
         let (gap, gap_record) = geom_core::k_stats::detached(|| {
             let gap = foot.gap_reading(band)?;
-            let along = crate::carrier_speed::length_hi(c, mid, foot.t);
+            let along = crate::carrier_speed::arc_hi(c, mid, foot.t);
             let by = band.escalate_width().at::<T>() * T::from_f64(RESTART_ARC);
             let stands = decide("curve_carrier_restart_along", Margin::of(by - along), band)?;
             Ok::<_, Indeterminate>((gap, stands))
@@ -1283,8 +1298,8 @@ impl<T: Decide> Curve3<T> {
             .0)
     }
 
-    /// [`Self::clear_of`]'s walk, `kept` read once, at the middle of the
-    /// first piece the walk keeps (its reach within the band and not
+    /// [`Self::clear_of`]'s walk, `kept` read once, at the first piece the
+    /// walk keeps (its reach within the band and not
     /// decided clear, in parameter order), where the walk stops: no later
     /// piece can make the point off. The piece it keeps is where on the
     /// interval the carrier can come within the band of `q` (module docs,
@@ -1299,7 +1314,7 @@ impl<T: Decide> Curve3<T> {
         (t0, t1): (T, T),
         clear: Clear<T>,
         band: Band,
-        kept: impl FnOnce(T) -> R,
+        kept: impl FnOnce(PieceRead<T>) -> R,
     ) -> Result<(Clearance, Option<R>), CarrierRefusal> {
         let hi = crate::carrier_speed::speed_range(self).1;
         if !geom_core::is_finite_length(hi.get())
@@ -1337,13 +1352,13 @@ impl<T: Decide> Curve3<T> {
                     decide("curve_carrier_piece", Margin::of(p.reach), band),
                     Ok(Sign::Negative | Sign::Zero)
                 ) {
-                    return PieceStep::Stop((p.mid, clear));
+                    return PieceStep::Stop((p, clear));
                 }
                 PieceStep::Halve
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;
         Ok(match near {
-            Some((mid, clear)) => (Clearance::Near(clear), Some(kept(mid))),
+            Some((piece, clear)) => (Clearance::Near(clear), Some(kept(piece))),
             None => (Clearance::Clear, None),
         })
     }
