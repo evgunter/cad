@@ -26,10 +26,10 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use viewer::combine::PlaneEvent;
+use viewer::nodes::RowStatus;
 use viewer::seats::SeatError;
 use viewer::session::{DocSession, FaceSelection, Refusal, Selection, SessionOp};
 use viewer::tools::{ToolKind, ToolNotice, Tools};
-use viewer::tree::RowStatus;
 
 /// The block: 40 × 20 × 10 mm, centred on the sketch origin and
 /// extruded up, so its `−x` wall stands at `x = −HALF_X`.
@@ -261,7 +261,7 @@ fn a_copy_mirrored_across_its_own_face_becomes_its_symmetric_part() {
         2.0 * volume_of(BLOCK),
         "the part",
     );
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     for node in [image, part] {
         assert_eq!(
             common::status_of(&rows, node),
@@ -476,7 +476,7 @@ fn a_mated_copy_becomes_its_symmetric_part_where_the_mate_seats_it() {
         2.0 * volume_of(SMALL),
         "the part, seated",
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
 }
@@ -559,7 +559,7 @@ fn the_mirrors_label_lands_on_the_mirror_whether_its_body_is_placed_or_not() {
         };
         assert!(op.selects_what_it_makes(), "placed {placed}");
         let label =
-            viewer::tree::proposed_label(session.committed_doc(), "Mirror").expect("a proposal");
+            viewer::nodes::proposed_label(session.committed_doc(), "Mirror").expect("a proposal");
         assert_eq!(label.as_str(), "Mirror 1", "placed {placed}");
         let outcome = session.perform(SessionOp::CreateLabelled {
             creation: viewer::session::Creation::of(op).expect("a creation"),
@@ -842,7 +842,7 @@ fn a_mirror_across_a_curved_face_refuses_typed_where_it_evaluates() {
         ),
         "a curved face has no plane to read: {refusal:?}"
     );
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert!(
         matches!(common::status_of(&rows, image), RowStatus::Failed { .. }),
         "and the status badges the mirror itself"
@@ -905,7 +905,7 @@ fn a_deleted_copy_drops_the_plane_in_the_words_the_line_said() {
         "the premise: the wall was clicked on the block's copy"
     );
     let mut tools = mirror_tool_picking(&session, &[wall]);
-    let line = viewer::tree::said(
+    let line = viewer::nodes::said(
         &tools
             .mirror()
             .expect("open")
@@ -916,8 +916,8 @@ fn a_deleted_copy_drops_the_plane_in_the_words_the_line_said() {
         .map(|(_, plane)| plane.to_owned())
         .unwrap_or_else(|| panic!("the line holds the plane: {line:?}"));
     let (block_said, copy_said) = (
-        viewer::tree::spelled(&session.doc().spoken(block)),
-        viewer::tree::spelled(&session.doc().spoken(copy)),
+        viewer::nodes::spelled(&session.doc().spoken(block)),
+        viewer::nodes::spelled(&session.doc().spoken(copy)),
     );
     assert!(
         plane.starts_with("the side wall ")
@@ -1049,9 +1049,9 @@ fn a_click_on_a_copy_seats_the_copy_and_says_the_plane_on_it() {
     let wall = face_toward(&session, 1.0);
     let wall_copy = wall.node;
     let tools = mirror_tool_picking(&session, &[wall]);
-    let said = viewer::tree::spelled(&session.doc().spoken(block));
-    let copy = viewer::tree::spelled(&session.doc().spoken(wall_copy));
-    let line = viewer::tree::said(
+    let said = viewer::nodes::spelled(&session.doc().spoken(block));
+    let copy = viewer::nodes::spelled(&session.doc().spoken(wall_copy));
+    let line = viewer::nodes::said(
         &tools
             .mirror()
             .expect("open")
