@@ -4050,3 +4050,12 @@ one tree with 9818 and 9783 on top.
 
 - Main's viewer README was rewritten by PR 9954 an hour before. All three
   PRs take main's page and carry their rules in its style; no rule changed.
+
+**07:23Z. 9818 lands: a body says which space it stands in.** In the
+Properties, in the picture's captions, and in the name of a copy ("the copy
+of HollowTube 2", where it was "Place"). Closes
+`nothing-says-which-space-a-body-stands-in` (P1). The captions' cost at a
+hundred dense bodies in one place is over the bar I set, 25 ms against 2; it
+is a contrived scene, so I filed it
+(`a-caption-reads-every-triangle-of-dense-bodies-near-it`) and did not hold
+the PR for it.
