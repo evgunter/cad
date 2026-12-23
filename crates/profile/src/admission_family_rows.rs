@@ -6,30 +6,44 @@
 //! session box's sketch plane to the opposite one, and holds the `f64`
 //! value within the admission floor of both ends of the enclosure (the
 //! geom-core README, "Float rounding"). The harness is shared
-//! ([`test_utils::admission`]); the same family on carriers the reach
-//! door admits is printed beside it, not held.
+//! ([`test_utils::admission`]), and its draws pass the session-box door's
+//! own predicate ([`geom_brep::session_box::admits_stored`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::tolerance::{
-    ADMISSION_FLOOR, DEFAULT_K, SESSION_BOX_DIAGONAL, SESSION_BOX_EXTENT, rounding_reach,
+    ADMISSION_FLOOR, SESSION_BOX_DIAGONAL, rounding_reach, stored_extent_bound,
 };
 use geom_core::{Band, Bounds, Decide, Interval, Point2, Tol, UNIT_ROUNDOFF};
 use test_utils::admission::{
     Draw, Floor, Held, Reading, at_corners, family, in_the_box, one, up_to_the_box,
-    within_the_reach,
 };
 
 use crate::Segment;
 use crate::seg::{build_constructed_seg, circle_foot_miss};
 
+/// The run's band, at which the session-box door is asked.
+fn band() -> geom_core::Band {
+    geom_core::Band::linear(geom_core::Tol::witness()).unwrap()
+}
+
+/// The box the session-box door reads at the run's tolerance, and the
+/// floor read at it ([`Floor`]).
 fn floor() -> Floor {
+    let b = band();
+    let reach = rounding_reach(b.zero(), b.k());
     Floor {
-        extent: SESSION_BOX_EXTENT,
-        diagonal: SESSION_BOX_DIAGONAL,
+        extent: stored_extent_bound(b.zero(), b.k()),
+        diagonal: reach,
         roundoff: UNIT_ROUNDOFF,
-        floor: ADMISSION_FLOOR,
+        floor: ADMISSION_FLOOR * (reach / SESSION_BOX_DIAGONAL),
     }
+}
+
+/// The session-box door's own predicate, at the run's band: the draws'
+/// stored points pass it ([`test_utils::admission::Admits`]).
+fn admits(p: [f64; 3], radii: f64) -> bool {
+    geom_brep::session_box::admits_stored(geom_core::Point3::new(p[0], p[1], p[2]), radii, band())
 }
 
 /// **A sketch segment clear of a circle** (`circle_foot_past_segment`):
@@ -67,8 +81,9 @@ fn reads(d: &Draw) -> Vec<Reading> {
 }
 
 /// **The segment–circle family holds the floor at the diagonal**, read
-/// by its site's own formulas; it prints its worst reading in `u·D`, and
-/// its worst on carriers the reach door admits beside it.
+/// by its site's own formulas on carriers the session-box door admits, at
+/// the corners of its box and anywhere in it; it prints its worst reading
+/// in `u·D`.
 #[test]
 fn the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     let f = floor();
@@ -79,24 +94,15 @@ fn the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal(
         "segment_circle",
         Held::ToTheBudget,
         lengths,
-        |rng, l| at_corners(&f, rng, l),
-        reads,
-    );
-    let r = rounding_reach(test_utils::least_eps(), DEFAULT_K);
-    family(
-        &f,
-        "segment_circle within the reach",
-        Held::Printed,
-        lengths,
-        |rng, l| within_the_reach(r, rng, l),
+        |rng, l| at_corners(&f, &admits, rng, l),
         reads,
     );
     family(
         &f,
         "segment_circle in the box",
-        Held::Printed,
+        Held::ToTheBudget,
         up_to_the_box(&f, lengths),
-        |rng, l| in_the_box(&f, rng, l),
+        |rng, l| in_the_box(&f, &admits, rng, l),
         reads,
     );
 }

@@ -380,7 +380,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             "whether a point of a body lies past the session box"
         }
         geom_brep::session_box::SESSION_BOX_STORED_REACH => {
-            "whether a length a carrier stores lies within the rounding reach"
+            "whether a carrier's stored extent lies in the box the rounding reach reads"
         }
         "bool_held_carrier_datum" => {
             "whether a face lies on the carrier of a face its pierce point's vertex bounds"

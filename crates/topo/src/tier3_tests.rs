@@ -3532,7 +3532,7 @@ fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bo
         matches!(&got, Err(found) if !found.is_empty() && found.iter().all(|e| matches!(
             e,
             ValidationError::PastRoundingReach { past, .. }
-                if past.what == geom::StoredLength::PlaneOrigin
+                if past.what == geom::StoredPoint::PlaneOrigin
         ))),
         "{what}, anchored {far} m away: past the reach {:e}, refused at its planes' origins \
          alone until the anchor unit lands: {got:?}",
@@ -4072,7 +4072,9 @@ fn far_thin_half_disc_reads(far: bool, tol: Tol) {
 }
 
 /// **Check 10 reads every shell's role.** A 1 m cube with a 1 mm × 1 mm
-/// slab filed under the same solid beside it, anchored 1 km away. With
+/// slab filed under the same solid beside it, anchored 900 m away (its
+/// planes' stored origins inside the session box, which at the least ε
+/// is the box the door asks a carrier's stored extent against). With
 /// 100 nm walls upright the slab is a second piece of material
 /// (`SolidOuterShells`), inside out a void outside every outer
 /// (`ShellWinding`). With walls of `1.5·K·ε`, the thinnest an edge may
@@ -4086,7 +4088,7 @@ fn check_10_reads_every_shell_s_role_or_refuses_the_solid() {
     let solid_with = |t: f64, inside_out: bool| {
         let mut body = Body::<f64>::new();
         cube_solid(&mut body, (0.0, 0.0, 0.0), 1.0, false, tol);
-        let mut slab = far_anchored_slab::<f64>(3.0, 1e-3, t, 1e3, tol);
+        let mut slab = far_anchored_slab::<f64>(3.0, 1e-3, t, 9e2, tol);
         if inside_out {
             slab = slab.revert().unwrap();
         }

@@ -5,29 +5,44 @@
 //! rise, the passage's clearance and the lengths its rounding is read
 //! at) within the admission floor of both ends of the enclosure (the
 //! geom-core README, "Float rounding"). The harness is shared
-//! ([`test_utils::admission`]); the same family on carriers the reach
-//! door admits is printed beside it, not held.
+//! ([`test_utils::admission`]), and its draws pass the session-box door's
+//! own predicate ([`geom_brep::session_box::admits_stored`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
 use geom_core::tolerance::{
-    ADMISSION_FLOOR, DEFAULT_K, SESSION_BOX_DIAGONAL, SESSION_BOX_EXTENT, rounding_reach,
+    ADMISSION_FLOOR, SESSION_BOX_DIAGONAL, rounding_reach, stored_extent_bound,
 };
 use geom_core::{Bounds, Decide, Interval, Point3, Real, UNIT_ROUNDOFF, Vec3};
 use test_utils::admission::{
-    Draw, Floor, Held, Reading, V, at_corners, family, in_the_box, up_to_the_box, within_the_reach,
+    Draw, Floor, Held, Reading, V, at_corners, family, in_the_box, up_to_the_box,
 };
 
 use crate::solid_contain::reach_reading;
 
+/// The run's band, at which the session-box door is asked.
+fn band() -> geom_core::Band {
+    geom_core::Band::linear(geom_core::Tol::witness()).unwrap()
+}
+
+/// The box the session-box door reads at the run's tolerance, and the
+/// floor read at it ([`Floor`]).
 fn floor() -> Floor {
+    let b = band();
+    let reach = rounding_reach(b.zero(), b.k());
     Floor {
-        extent: SESSION_BOX_EXTENT,
-        diagonal: SESSION_BOX_DIAGONAL,
+        extent: stored_extent_bound(b.zero(), b.k()),
+        diagonal: reach,
         roundoff: UNIT_ROUNDOFF,
-        floor: ADMISSION_FLOOR,
+        floor: ADMISSION_FLOOR * (reach / SESSION_BOX_DIAGONAL),
     }
+}
+
+/// The session-box door's own predicate, at the run's band: the draws'
+/// stored points pass it ([`test_utils::admission::Admits`]).
+fn admits(p: [f64; 3], radii: f64) -> bool {
+    geom_brep::session_box::admits_stored(geom_core::Point3::new(p[0], p[1], p[2]), radii, band())
 }
 
 fn point<T: Real>(v: V) -> Point3<T> {
@@ -83,8 +98,9 @@ fn reads(d: &Draw) -> Vec<Reading> {
 }
 
 /// **The ray's reach family holds the floor at the diagonal**, read by
-/// its site's own formula; it prints its worst reading in `u·D`, and its
-/// worst on carriers the reach door admits beside it.
+/// its site's own formula on carriers the session-box door admits, at
+/// the corners of its box and anywhere in it; it prints its worst reading
+/// in `u·D`.
 #[test]
 fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     let f = floor();
@@ -106,7 +122,7 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         "ray_reach clearance, terms",
         Held::ToTheBudget,
         lengths,
-        |rng, l| at_corners(&f, rng, l),
+        |rng, l| at_corners(&f, &admits, rng, l),
         held,
     );
     family(
@@ -114,24 +130,15 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         "ray_reach incidence, rise",
         Held::Printed,
         lengths,
-        |rng, l| at_corners(&f, rng, l),
+        |rng, l| at_corners(&f, &admits, rng, l),
         printed,
-    );
-    let r = rounding_reach(test_utils::least_eps(), DEFAULT_K);
-    family(
-        &f,
-        "ray_reach within the reach",
-        Held::Printed,
-        lengths,
-        |rng, l| within_the_reach(r, rng, l),
-        reads,
     );
     family(
         &f,
         "ray_reach clearance, terms in the box",
-        Held::Printed,
+        Held::ToTheBudget,
         up_to_the_box(&f, lengths),
-        |rng, l| in_the_box(&f, rng, l),
+        |rng, l| in_the_box(&f, &admits, rng, l),
         held,
     );
 }

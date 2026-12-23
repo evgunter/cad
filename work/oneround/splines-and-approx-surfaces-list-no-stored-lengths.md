@@ -10,8 +10,8 @@ opened: 2026-12-19
 Filed by ONEROUND's admission-floor unit (PR 9580) at its fix pass 1,
 on review 1's n3.
 
-`geom::Surface::stored_lengths` and `geom::Curve3::stored_lengths`
-(`crates/geom/src/stored_lengths.rs`) list nothing for `Surface::Nurbs`,
+`geom::Surface::stored_extent` and `geom::Curve3::stored_extent`
+(`crates/geom/src/stored_extent.rs`) list nothing for `Surface::Nurbs`,
 `Surface::Approx`, `Curve3::Nurbs` and `Curve3::Periodic`. The module doc
 argued that a spline's control net is its cover's hull, so the session
 box bounds it. That holds of the whole net, but the box is asked of a

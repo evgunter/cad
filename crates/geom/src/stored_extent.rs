@@ -1,144 +1,166 @@
-//! **The lengths a carrier stores** (the geom-core README, "Float
-//! rounding", "Stored lengths"): each radius it keeps, and each point it
-//! keeps read as its distance from the session box's centre (the world's
-//! origin), whether a centre, an apex or a point of an axis. Where the
-//! session box is asked of a piece, each is asked against the run's
-//! rounding reach.
+//! **A carrier's stored extent** (the geom-core README, "Stored
+//! lengths"): each point it stores, with the radii it keeps about that
+//! point. Where the session box is asked of a piece, its carrier's stored
+//! extent is asked to lie in the session box scaled by the run's rounding
+//! reach over the box's diagonal (`geom_core::tolerance::stored_extent_bound`):
+//! each point, out to its radii along each axis.
 //!
-//! A carrier held about a point of the piece it serves stores its other
-//! lengths about that point: an ellipse held on its arc lists its anchor
-//! alone. A spline, and an approximated surface, list nothing today. A
-//! spline's control net is its whole cover's hull, but the box is asked
-//! of a carrier over its piece's span, which need not hold the net's far
-//! points; and an approximated offset stores its distance. Both are filed
+//! A carrier held about a point of the piece it serves is asked that
+//! point alone: an ellipse held on its arc lists its anchor, no radii. A
+//! cone's apex is not asked: it stands far off wherever a wall is nearly
+//! parallel to its axis, so a reading from a far apex is outside what the
+//! README promises, and a cone lists nothing. A spline, and an
+//! approximated surface, list nothing today. A spline's control net is
+//! its whole cover's hull, but the box is asked of a carrier over its
+//! piece's span, which need not hold the net's far points; and an
+//! approximated offset stores its distance. Both are filed
 //! (`work/oneround/splines-and-approx-surfaces-list-no-stored-lengths.md`).
 
-use geom_core::{Point3, Real};
+use geom_core::{Point3, Real, Vec3};
 
 use crate::{Curve3, Surface};
 
-/// **What a stored length is**, for the refusal that names it.
+/// **What a stored point is**, for the refusal that names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StoredLength {
-    /// A radius: a cylinder's, a sphere's, a circle's, or a torus's
-    /// major or minor one.
-    Radius,
-    /// An ellipse's semi-axis.
-    SemiAxis,
-    /// A spiric's plane's stand-off from its torus's centre.
-    Offset,
-    /// A stored centre's distance from the box's centre.
+pub enum StoredPoint {
+    /// A sphere's, a torus's, a spindle's, a circle's, an ellipse's or a
+    /// spiric's torus's stored centre.
     Centre,
-    /// A cone's apex's distance from the box's centre.
-    Apex,
-    /// A cylinder's or a torus's stored axis point: its distance from
-    /// the box's centre.
+    /// A cylinder's stored axis point.
     AxisPoint,
-    /// A plane's stored origin: its distance from the box's centre.
+    /// A plane's stored origin.
     PlaneOrigin,
-    /// A line's stored origin: its distance from the box's centre.
+    /// A line's stored origin.
     LineOrigin,
-    /// The point an ellipse held on its arc is held about: its distance
-    /// from the box's centre.
+    /// The point an ellipse held on its arc is held about.
     Anchor,
+    /// The foot of a spiric's plane from its torus's centre: the centre
+    /// moved along the plane's normal by the plane's stored stand-off.
+    SpiricPlane,
 }
 
-impl core::fmt::Display for StoredLength {
+impl core::fmt::Display for StoredPoint {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
-            Self::Radius => "a radius",
-            Self::SemiAxis => "a semi-axis",
-            Self::Offset => "a plane's stand-off",
             Self::Centre => "a centre",
-            Self::Apex => "a cone's apex",
             Self::AxisPoint => "an axis point",
             Self::PlaneOrigin => "a plane's origin",
             Self::LineOrigin => "a line's origin",
             Self::Anchor => "an ellipse's anchor",
+            Self::SpiricPlane => "a spiric's plane",
         })
     }
 }
 
-/// **A carrier's stored lengths**, at most four, each with what it is.
+/// **One stored point and the radii kept about it**: the point, and the
+/// sum of the radii the carrier reaches from it (a torus's `R + r`), zero
+/// where it keeps none.
 #[derive(Clone, Copy, Debug)]
-pub struct StoredLengths<T>([Option<(StoredLength, T)>; 4]);
+pub struct Stored<T: Real> {
+    /// What the point is.
+    pub what: StoredPoint,
+    /// The stored point.
+    pub point: Point3<T>,
+    /// The radii the carrier reaches from the point, summed; zero for a
+    /// plane's or a line's origin and an arc-held anchor.
+    pub radii: T,
+}
 
-impl<T: Real> StoredLengths<T> {
-    const NONE: Self = Self([None; 4]);
+impl<T: Real> Stored<T> {
+    /// **How far the stored extent reaches along an axis**: the point's
+    /// largest `|coordinate|` plus its radii, the half-extent of the
+    /// least origin-centred cube holding the point's ball.
+    #[must_use]
+    pub fn reach(&self) -> T {
+        let v = self.point - Point3::origin();
+        v.x.abs().max(v.y.abs()).max(v.z.abs()) + self.radii
+    }
+}
 
-    pub(crate) fn of(lengths: &[(StoredLength, T)]) -> Self {
-        assert!(lengths.len() <= 4, "a carrier stores at most four lengths");
+/// **A carrier's stored extent**: at most two stored points, each with
+/// its radii.
+#[derive(Clone, Copy, Debug)]
+pub struct StoredExtent<T: Real>([Option<Stored<T>>; 2]);
+
+impl<T: Real> StoredExtent<T> {
+    const NONE: Self = Self([None; 2]);
+
+    fn of(stored: &[(StoredPoint, Point3<T>, T)]) -> Self {
+        assert!(stored.len() <= 2, "a carrier stores at most two points");
         let mut out = Self::NONE;
-        for (slot, &l) in out.0.iter_mut().zip(lengths) {
-            *slot = Some(l);
+        for (slot, &(what, point, radii)) in out.0.iter_mut().zip(stored) {
+            *slot = Some(Stored { what, point, radii });
         }
         out
     }
 
-    /// Each stored length, with what it is.
-    pub fn iter(&self) -> impl Iterator<Item = (StoredLength, T)> + '_ {
+    /// A carrier storing one point with radii `radii` about it.
+    #[must_use]
+    pub fn one(what: StoredPoint, point: Point3<T>, radii: T) -> Self {
+        Self::of(&[(what, point, radii)])
+    }
+
+    /// Each stored point with its radii.
+    pub fn iter(&self) -> impl Iterator<Item = Stored<T>> + '_ {
         self.0.iter().flatten().copied()
     }
 }
 
-/// A stored point's distance from the box's centre.
-pub(crate) fn from_centre<T: Real>(p: Point3<T>) -> T {
-    (p - Point3::origin()).norm()
-}
-
 impl<T: Real> Surface<T> {
-    /// **The lengths this surface stores** (module docs).
+    /// **The extent this surface stores** (module docs).
     #[must_use]
-    pub fn stored_lengths(&self) -> StoredLengths<T> {
-        use StoredLength::{Apex, AxisPoint, Centre, PlaneOrigin, Radius};
+    pub fn stored_extent(&self) -> StoredExtent<T> {
+        use StoredPoint::{AxisPoint, Centre, PlaneOrigin};
         match self {
-            Self::Plane { frame } => {
-                StoredLengths::of(&[(PlaneOrigin, from_centre(frame.origin()))])
+            Self::Plane { frame } => StoredExtent::one(PlaneOrigin, frame.origin(), T::zero()),
+            Self::Cylinder { frame, radius } => {
+                StoredExtent::one(AxisPoint, frame.origin(), radius.get())
             }
-            Self::Cylinder { frame, radius } => StoredLengths::of(&[
-                (AxisPoint, from_centre(frame.origin())),
-                (Radius, radius.get()),
-            ]),
-            Self::Cone { frame, .. } => StoredLengths::of(&[(Apex, from_centre(frame.origin()))]),
-            Self::Sphere { frame, radius } => StoredLengths::of(&[
-                (Centre, from_centre(frame.origin())),
-                (Radius, radius.get()),
-            ]),
-            Self::Torus { frame, ring } => StoredLengths::of(&[
-                (Centre, from_centre(frame.origin())),
-                (Radius, ring.major_radius()),
-                (Radius, ring.minor_radius()),
-            ]),
-            Self::Spindle { frame, sheet } => StoredLengths::of(&[
-                (Centre, from_centre(frame.origin())),
-                (Radius, sheet.major_radius().abs()),
-                (Radius, sheet.minor_radius()),
-            ]),
-            Self::Nurbs(_) | Self::Approx(_) => StoredLengths::NONE,
+            // The apex is not asked (module docs).
+            Self::Cone { .. } => StoredExtent::NONE,
+            Self::Sphere { frame, radius } => {
+                StoredExtent::one(Centre, frame.origin(), radius.get())
+            }
+            Self::Torus { frame, ring } => StoredExtent::one(
+                Centre,
+                frame.origin(),
+                ring.major_radius() + ring.minor_radius(),
+            ),
+            Self::Spindle { frame, sheet } => StoredExtent::one(
+                Centre,
+                frame.origin(),
+                sheet.major_radius().abs() + sheet.minor_radius(),
+            ),
+            Self::Nurbs(_) | Self::Approx(_) => StoredExtent::NONE,
         }
     }
 }
 
 impl<T: Real> Curve3<T> {
-    /// **The lengths this curve stores** (module docs).
+    /// **The extent this curve stores** (module docs).
     #[must_use]
-    pub fn stored_lengths(&self) -> StoredLengths<T> {
-        use StoredLength::{Centre, LineOrigin, Offset, Radius};
+    pub fn stored_extent(&self) -> StoredExtent<T> {
+        use StoredPoint::{Centre, LineOrigin, SpiricPlane};
         match self {
-            Self::Line(line) => StoredLengths::of(&[(LineOrigin, from_centre(line.origin))]),
-            Self::Circle(c) => c.stored_lengths(),
-            Self::Ellipse(e) => e.stored_lengths(),
+            Self::Line(line) => StoredExtent::one(LineOrigin, line.origin, T::zero()),
+            Self::Circle(c) => c.stored_extent(),
+            Self::Ellipse(e) => e.stored_extent(),
             Self::Spiric {
                 frame,
                 ring,
                 offset,
-            } => StoredLengths::of(&[
-                (Centre, from_centre(frame.origin())),
-                (Radius, ring.major_radius()),
-                (Radius, ring.minor_radius()),
-                (Offset, offset.abs()),
-            ]),
-            Self::Nurbs(_) | Self::Periodic(_) => StoredLengths::NONE,
+            } => {
+                let normal: Vec3<T> = frame.u_ref();
+                StoredExtent::of(&[
+                    (
+                        Centre,
+                        frame.origin(),
+                        ring.major_radius() + ring.minor_radius(),
+                    ),
+                    (SpiricPlane, frame.origin() + normal * *offset, T::zero()),
+                ])
+            }
+            Self::Nurbs(_) | Self::Periodic(_) => StoredExtent::NONE,
         }
     }
 }

@@ -1591,13 +1591,17 @@ failure-output = "immediate-final"
 #    0.271 s  sweep::all snowman::a_slab_cutting_a_cap_off_a_banded_ball_builds
 #    0.262 s  sweep::all band_closed_mixed_chain_shapes::a_hole_beside_the_rim_builds_where_it_clears_the_strips
 # The admission floor's family rows, each calling its sites' own formulas
-# over 4 000 draws at the corners and 4 000 within the reach (local dev,
-# alone, effort 1, the least eps): 0.29 to 0.55 s for geom-brep's, 0.18 s
-# for profile's, about 0.7 s for topo's (14 s at effort 20); and two rows in files the PR
-# edits, read over the bar on its hosted gate (run on 1050bbf5a):
-#    0.55 s  geom-brep admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal
-#    0.18 s  profile admission_family_rows::the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal
-#    ~0.7 s  topo admission_family_rows::the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal
+# over 4 000 draws at the corners of the box the session-box door admits
+# and 4 000 anywhere in it, each stored point found by bisecting the
+# door's own predicate (local dev, ci profile, effort 1, at the three
+# eps rows): 4.3 to 4.7 s for geom-brep's, 0.38 to 0.43 s for profile's,
+# 1.3 to 1.6 s for topo's:
+#    4.7 s   geom-brep admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal
+#    0.43 s  profile admission_family_rows::the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal
+#    1.6 s   topo admission_family_rows::the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal
+# The stored extent's boundary row at the default eps, three 600 m slabs
+# extruded and gated (local dev, ci profile, alone):
+#    0.250 s sweep::all session_box_reach::a_round_piece_near_the_middle_is_asked_its_carriers_extent
 #    0.277 s sweep::all self_intersection_proves_injectivity::a_pole_cornered_balls_window_with_its_cap_outset_holds_its_face
 #    0.250 s sweep::all torus_touch_off_faces::a_touch_along_a_parallel_refuses_off_its_face
 # The pipe and the bar tangent to it, their union in five poses asked whole
@@ -1703,6 +1707,7 @@ not (
   (binary_id(profile) & test(=admission_family_rows::the_segment_circle_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
   (binary_id(topo) & test(=admission_family_rows::the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
   (binary_id(sweep::all) & (test(=torus_touch_off_faces::a_touch_along_a_parallel_refuses_off_its_face))) |
+  (binary_id(sweep::all) & test(=session_box_reach::a_round_piece_near_the_middle_is_asked_its_carriers_extent)) |
   (binary_id(sweep::all) & (test(=tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean) | test(=blend_recourse_followability::the_ring_recourse_is_screened_first_on_a_lattice_aligned_dimple) | test(=snowman::a_slab_cutting_a_cap_off_a_banded_ball_builds) | test(=band_closed_mixed_chain_shapes::a_hole_beside_the_rim_builds_where_it_clears_the_strips))) |
   (binary_id(topo) & (test(=rest_rows::at_f64::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_f64::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part) | test(=rest_rows::at_interval::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part) | test(=clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets))) |
   (binary_id(editor-core::all) & (test(=intent_s5_c_quietable::a_ball_in_a_socket_is_quietable) | test(=intent_s5_c_quietable::a_ball_in_a_shallow_dimple_is_quietable) | test(=intent_s5_c_quietable::a_ball_pressed_into_a_plates_top_is_quietable) | test(=intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud) | test(=intent_s5_c_quietable::a_press_fit_ending_in_a_chamfer_is_quietable) | test(=intent_s5_c_quietable::two_revolves_with_aligned_seams_are_loud_today))) |

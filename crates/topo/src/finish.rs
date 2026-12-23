@@ -3074,10 +3074,6 @@ pub(crate) mod standing_tests {
         ("Band", "a band the run's tolerance cannot form"),
         ("OutsideSessionBox", "a body past the session box"),
         (
-            "PastRoundingReach",
-            "a carrier storing a length past the run's rounding reach",
-        ),
-        (
             "PendingFace",
             "a face pending its description, scaffolding no finished body holds",
         ),
@@ -3175,6 +3171,10 @@ pub(crate) mod standing_tests {
         (
             "SessionBoxUnshown",
             "a cover the session box cannot show; the geometry moves inward",
+        ),
+        (
+            "PastRoundingReach",
+            "a stored extent past what the kernel reads at ε; the geometry moves inward",
         ),
         (
             "SheetApexReached",

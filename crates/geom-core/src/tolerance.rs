@@ -185,15 +185,27 @@ pub fn rounding_reach(eps: f64, k: f64) -> f64 {
     SESSION_BOX_DIAGONAL * ((k - 1.0) * eps / ADMISSION_FLOOR)
 }
 
-/// **The least tolerance whose reach holds `length`**: the inverse of
-/// [`rounding_reach`] at `k`, `length · ADMISSION_FLOOR / ((k − 1) ·
-/// SESSION_BOX_DIAGONAL)`, and never below the run's own floor
-/// [`eps_min`]. A refusal of a stored length past the reach names it, as
-/// a tolerance below the floor names [`eps_min`]: it is text, and
-/// decides nothing.
+/// **The half-extent of the box a carrier's stored extent is asked
+/// against** (the geom-core README, "Stored lengths"): the session box
+/// scaled by the run's [`rounding_reach`] over its diagonal,
+/// `SESSION_BOX_EXTENT · R / SESSION_BOX_DIAGONAL`, so its diagonal is
+/// the reach and any two points in it, with radii inside it, stand
+/// within the reach. At the least admitted ε it is the session box
+/// itself, up to the rounding of the two spellings. The formula; a door
+/// reads it at the `(ε, K)` of its band, and no site states its own.
 #[must_use]
-pub fn eps_admitting_length(length: f64, k: f64) -> f64 {
-    (length * ADMISSION_FLOOR / ((k - 1.0) * SESSION_BOX_DIAGONAL)).max(eps_min(k))
+pub fn stored_extent_bound(eps: f64, k: f64) -> f64 {
+    SESSION_BOX_EXTENT * ((k - 1.0) * eps / ADMISSION_FLOOR)
+}
+
+/// **The least tolerance whose [`stored_extent_bound`] holds `extent`**:
+/// its inverse at `k`, `extent · ADMISSION_FLOOR / ((k − 1) ·
+/// SESSION_BOX_EXTENT)`, and never below the run's own floor
+/// [`eps_min`]. A refusal of a carrier's stored extent past the bound
+/// names it, as a last resort: it is text, and decides nothing.
+#[must_use]
+pub fn eps_admitting_extent(extent: f64, k: f64) -> f64 {
+    (extent * ADMISSION_FLOOR / ((k - 1.0) * SESSION_BOX_EXTENT)).max(eps_min(k))
 }
 
 /// **The K a tolerance of `eps` runs at**: the committed run's K where
@@ -1024,31 +1036,54 @@ impl Tol {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
 
-    /// **The least ε a length names is the one whose reach holds it**:
-    /// past the floor's own reach, [`eps_admitting_length`]'s ε has a reach
-    /// within a few roundings of the length, and the next ε down, by a
-    /// part in a million, falls short of it; under that reach it names
-    /// [`eps_min`]. *Breaks if* the named ε is off by any factor.
+    /// **The least ε an extent names is the one whose bound holds it**:
+    /// past the floor's own bound, [`eps_admitting_extent`]'s ε has a
+    /// [`stored_extent_bound`] within a few roundings of the extent, and
+    /// the next ε down, by a part in a million, falls short of it; under
+    /// that bound it names [`eps_min`]. *Breaks if* the named ε is off by
+    /// any factor (one read against the reach rather than the scaled box
+    /// is off by the box's `2√3`).
     #[test]
-    fn the_eps_a_length_names_is_the_one_whose_reach_holds_it() {
+    fn the_eps_an_extent_names_is_the_one_whose_bound_holds_it() {
         for k in [2.0, DEFAULT_K, 40.0] {
-            for length in [1e4, 1e5, 2.5e6, 6.371e6, 1e9] {
-                let eps = eps_admitting_length(length, k);
-                let reach = rounding_reach(eps, k);
+            for extent in [1e4, 1e5, 2.5e6, 6.371e6, 1e9] {
+                let eps = eps_admitting_extent(extent, k);
+                let bound = stored_extent_bound(eps, k);
                 assert!(
-                    (reach - length).abs() <= 8.0 * f64::EPSILON * length,
-                    "k={k} length={length:e}: eps {eps:e} reads to {reach:e}"
+                    (bound - extent).abs() <= 8.0 * f64::EPSILON * extent,
+                    "k={k} extent={extent:e}: eps {eps:e} bounds {bound:e}"
                 );
                 assert!(
-                    rounding_reach(eps * (1.0 - 1e-6), k) < length,
-                    "k={k} length={length:e}: a finer eps holds it too"
+                    stored_extent_bound(eps * (1.0 - 1e-6), k) < extent,
+                    "k={k} extent={extent:e}: a finer eps holds it too"
                 );
             }
             assert_eq!(
-                eps_admitting_length(1.0, k).to_bits(),
+                eps_admitting_extent(1.0, k).to_bits(),
                 eps_min(k).to_bits(),
-                "k={k}: a length the floor reads names the least ε"
+                "k={k}: an extent the floor reads names the least ε"
             );
+        }
+    }
+
+    /// **The stored-extent bound is the session box at the least ε**, and
+    /// its diagonal is the reach at every ε.
+    #[test]
+    fn the_stored_extent_bound_is_the_box_at_the_least_eps_and_its_diagonal_the_reach() {
+        for k in [2.0, DEFAULT_K, 40.0] {
+            let floor = eps_min(k);
+            if floor == ADMISSION_FLOOR / (k - 1.0) {
+                let b = stored_extent_bound(floor, k);
+                assert!(
+                    (b - SESSION_BOX_EXTENT).abs() <= 4.0 * f64::EPSILON * SESSION_BOX_EXTENT,
+                    "k={k}: the least ε bounds {b:e}"
+                );
+            }
+            for eps in [1e-9, 1e-6] {
+                let ratio = SESSION_BOX_DIAGONAL * stored_extent_bound(eps, k)
+                    / (SESSION_BOX_EXTENT * rounding_reach(eps, k));
+                assert!((ratio - 1.0).abs() <= 1e-15, "k={k} eps={eps:e}: {ratio}");
+            }
         }
     }
 

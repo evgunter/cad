@@ -474,16 +474,18 @@ pub enum CertifyError {
         /// The box's extent less the points' reach, metres (negative).
         margin: MarginDiag,
     },
-    /// **The edge's carrier stores a length past the run's rounding
-    /// reach** (`session_box_stored_reach`; the geom-core README, "Stored
-    /// lengths"): a radius, or a stored point's distance from the box's
-    /// centre, longer than any reading at this tolerance holds within its
-    /// headroom, on a carrier not held about a point of the edge. Asked
-    /// once the box holds the edge ([`crate::session_box::edge_in_box`]),
-    /// before any residual: an edge past the box has the box's refusal.
+    /// **The edge's carrier's stored extent is past the box the run's
+    /// rounding reach reads** (`session_box_stored_reach`; the geom-core
+    /// README, "Stored lengths"): a stored point, out to its radii along
+    /// an axis, past the session box scaled by the reach over its
+    /// diagonal, on a carrier not held about a point of the edge. A limit
+    /// of the kernel (`[failure.taxonomy]` row 2), not a finding that the
+    /// edge is wrong. Asked once the box holds the edge
+    /// ([`crate::session_box::edge_in_box`]), before any residual: an edge
+    /// past the box has the box's refusal.
     PastRoundingReach {
-        /// What the length is, the reach less it, the run's reach, and the
-        /// least ε that admits it.
+        /// Which stored point, the bound less its extent, the bound, and
+        /// the least ε whose bound holds it.
         past: crate::session_box::PastReach,
     },
     /// **The edge's cover reaches definitely past the session box**
@@ -1443,11 +1445,11 @@ impl CertifyError {
                 crate::session_box::SESSION_BOX_RECOURSE.into(),
                 Ok(geom_core::ladder::Refusal::Limit),
             ))),
-            // Past the reach is definite: the geometry or the tolerance
-            // moves.
+            // A limit of the kernel: the geometry moves, and a looser
+            // tolerance is named only as the last resort.
             Self::PastRoundingReach { .. } => Some(f(crate::recourse::End::Text(
                 crate::session_box::STORED_REACH_RECOURSE.into(),
-                Err(geom_core::ladder::Aborts),
+                Ok(geom_core::ladder::Refusal::Limit),
             ))),
             // A stored-data fault reads the door's defect culprit, a
             // build's the kernel (D4 ¶1 (iv)), even for a non-finite end:
@@ -6212,7 +6214,7 @@ fn in_the_box<T: Decide>(
         BoxRefusal::Unshown { margin } => CertifyError::SessionBoxUnshown { margin },
         BoxRefusal::Uncovered(why) => CertifyError::SessionBoxUncovered { why: why.cause() },
     })?;
-    if let Some(past) = crate::session_box::stored_past_reach(spec.carrier.stored_lengths(), band) {
+    if let Some(past) = crate::session_box::stored_past_reach(spec.carrier.stored_extent(), band) {
         return Err(CertifyError::PastRoundingReach { past });
     }
     Ok(())

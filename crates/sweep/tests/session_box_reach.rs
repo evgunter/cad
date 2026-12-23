@@ -1,9 +1,9 @@
 //! **The session box reads a body's own points**, and it bounds each
 //! coordinate (`[tolerance.units]`), so it is a cube: geometry out on its
 //! diagonals, farther than 1 km from the origin with every coordinate
-//! within it, is in the box. Its carriers' stored lengths are asked
-//! against the run's rounding reach once the box holds the body (the
-//! frustum rows below).
+//! within it, is in the box. Its carriers' stored extents are asked
+//! against the session box scaled by the run's rounding reach over its
+//! diagonal once the box holds the body (the rows at the end).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Point2, Tol, Vec3};
@@ -21,9 +21,9 @@ use sweep::test_support::{brick, finished, revolved_about_y};
 /// the origin, `|c| + R + r ≈ 1050` m, which refused the cut. No
 /// operand in the box can make a carrier's coordinate box leave it.
 ///
-/// At ε = 1e-12 `intersect` refuses the cut first, limb 2's kernel limit
-/// on a spiric section over 113 m of it, so this row shows the box's
-/// reading only at the other ε.
+/// At the least ε the torus operand is refused first, by its stored
+/// extent ([`bar_cut_torus`]), so this row shows the box's reading only at
+/// the other ε.
 #[test]
 fn a_bar_cutting_a_large_torus_inside_the_box_builds() {
     let tol = Tol::witness();
@@ -37,7 +37,8 @@ fn a_bar_cutting_a_large_torus_inside_the_box_builds() {
 }
 
 /// The cut [`a_bar_cutting_a_large_torus_inside_the_box_builds`] makes,
-/// unfinished, or `None` at the ε its pinned red stands at.
+/// unfinished, or `None` at the least ε, where the torus is refused by
+/// its stored extent.
 fn bar_cut_torus(tol: Tol) -> Option<topo::Body<f64>> {
     let (big_r, r) = (700.0, 50.0);
     let torus = revolved_about_y(
@@ -53,18 +54,29 @@ fn bar_cut_torus(tol: Tol) -> Option<topo::Body<f64>> {
         &geom_core::test_support::rigid(&Affine3::translation(Vec3::new(0.0, 300.0, 0.0)), tol),
     )
     .unwrap();
+    // At the least ε the torus's stored extent, its centre 300 m out with
+    // its radii 750 m, reaches 1,050 m along `y`, past the session box the
+    // door asks it against there: refused, a limit of the kernel, though
+    // every point of the torus lies within 750 m.
+    if at_least(tol) {
+        let refused = topo::validate_geometric(&moved, tol).expect_err("the torus is refused");
+        assert!(
+            refused.iter().all(|e| matches!(
+                e,
+                topo::ValidationError::PastRoundingReach { past, .. }
+                    if past.what == geom::StoredPoint::Centre
+            )),
+            "the torus is refused by its stored extent alone: {refused:?}"
+        );
+        return None;
+    }
     let torus = finished("the torus", moved, tol);
     let bar = finished(
         "the bar",
         brick::<f64>((100.0, 400.0), (200.0, 400.0), (400.0, 800.0), tol),
         tol,
     );
-    let cut = test_utils::kernel_limit::pinned(
-        topo::intersect(&torus, &bar, tol),
-        tol.eps(),
-        &[test_utils::least_eps()],
-        "the in-box cut",
-    )?;
+    let cut = topo::intersect(&torus, &bar, tol).expect("the in-box cut");
     Some(
         cut.body()
             .expect("the cut is a body")
@@ -332,8 +344,15 @@ fn a_body_whose_cover_alone_is_past_the_box_is_refused_as_a_limit() {
 }
 
 /// The box's verdict on `errors`, by class and margin: `("Outside", m)`,
-/// `("Unshown", m)`, `("Uncovered", NaN)`, or `("Other", NaN)`.
+/// `("Unshown", m)`, `("Uncovered", NaN)`, `("Extent", NaN)` where the box
+/// holds the body and a carrier's stored extent is past the box the door
+/// asks it against, or `("Other", NaN)`.
 fn box_class(errors: &[topo::ValidationError]) -> (&'static str, f64) {
+    let extent =
+        |e: &topo::ValidationError| matches!(e, topo::ValidationError::PastRoundingReach { .. });
+    if !errors.is_empty() && errors.iter().all(extent) {
+        return ("Extent", f64::NAN);
+    }
     match errors {
         [topo::ValidationError::OutsideSessionBox { walls }] => ("Outside", farthest(walls)),
         [topo::ValidationError::SessionBoxUnshown { walls }] => ("Unshown", farthest(walls)),
@@ -427,8 +446,10 @@ fn a_torus_tilted_off_an_axis_is_refused_past_the_box_by_its_extreme() {
 /// not on the face. So stage 1 (the ball) does not admit it, stage 2 (the
 /// zone's own cover) does, and the inside read drops the pole. At
 /// `y = 975` its disc is past by 5 m and it is refused as past the box.
-/// *Breaks if* stage 2 never admits, or a candidate the face does not hold
-/// is kept.
+/// At the least ε the box admits it at 965 m and the door's ask of its
+/// carriers' stored extent refuses it, a limit of the kernel
+/// ([`at_the_least_eps_the_scaled_box_is_the_session_box`]). *Breaks if*
+/// stage 2 never admits, or a candidate the face does not hold is kept.
 #[test]
 fn a_zone_whose_pole_alone_is_past_the_box_is_admitted() {
     let tol = Tol::witness();
@@ -442,10 +463,15 @@ fn a_zone_whose_pole_alone_is_past_the_box_is_admitted() {
         Revolution::Full,
         tol,
     );
+    // At the least ε the box admits the barrel at 965 m and the door then
+    // refuses its carriers' stored extent: its sphere's centre with its
+    // radius reaches 1,015 m, and its rims' centres with theirs 1,035 m,
+    // past the session box the door asks them against there.
+    let admitted = if at_least(tol) { "Extent" } else { "Ok" };
     let at = geom_core::RigidMotion::translation(Vec3::new(0.0, 965.0, 0.0)).unwrap();
     let image = topo::transform_rigid(&home, &at).unwrap();
-    assert_eq!(gate_class(&image, tol).0, "Ok", "the barrel at 965 m");
-    assert_eq!(door_class(&home, &at, tol).0, "Ok", "placed at 965 m");
+    assert_eq!(gate_class(&image, tol).0, admitted, "the barrel at 965 m");
+    assert_eq!(door_class(&home, &at, tol).0, admitted, "placed at 965 m");
     let far = geom_core::RigidMotion::translation(Vec3::new(0.0, 975.0, 0.0)).unwrap();
     let image = topo::transform_rigid(&home, &far).unwrap();
     for (door, (class, margin)) in [
@@ -790,7 +816,7 @@ fn verdicts_at(home: &topo::Body<f64>, by: Vec3<f64>, want: (&str, f64), tol: To
         ("placing door", door_class(home, &at, tol)),
     ] {
         assert!(
-            class == want.0 && (margin - want.1).abs() < 1e-6,
+            class == want.0 && (want.1.is_nan() || (margin - want.1).abs() < 1e-6),
             "{door}, moved by {by:?}: read {class} {margin}, want {want:?}"
         );
     }
@@ -856,7 +882,9 @@ fn a_ball_a_box_cuts_reads_its_whole_ball() {
 /// door; lifted 940 m, admitted; lifted 985 m, past by its true 13.29 m.
 /// The same ball cut by the plane square to its poles (its rim a latitude
 /// rim) reads its window,
-/// and is admitted lifted 960 m and 985 m. *Breaks if* the tilted rim's
+/// and is admitted lifted 960 m and 985 m, the box's window; at the least
+/// ε its sphere's stored extent, 1,010 m and 1,035 m, is then refused by
+/// the door's other ask, a limit of the kernel. *Breaks if* the tilted rim's
 /// face comes to read a window (the 960 m case then admits), or the
 /// square rim's stops reading one.
 #[test]
@@ -888,9 +916,17 @@ fn a_ball_cut_by_a_plane_tilted_to_its_poles_reads_its_whole_ball() {
         class == "Outside" && (margin - 13.288).abs() < 1e-3,
         "lifted 985 m the tilted cut is past by its true reach: {class} {margin}"
     );
+    // The window admits the square cut; the door then asks its sphere's
+    // stored extent, `dy + 50`, which at the least ε passes the session box
+    // the door asks it against there.
     let square = cut_at(0.0);
     for dy in [960.0, 985.0] {
-        verdicts_at(&square, Vec3::new(0.0, dy, 0.0), ("Ok", 0.0), tol);
+        let want = if dy + 50.0 > bound(tol) {
+            ("Extent", f64::NAN)
+        } else {
+            ("Ok", 0.0)
+        };
+        verdicts_at(&square, Vec3::new(0.0, dy, 0.0), want, tol);
     }
 }
 
@@ -968,55 +1004,218 @@ fn a_full_revolved_cone_with_its_rim_on_the_boxs_face_builds() {
         .unwrap_or_else(|e| panic!("the cone is tier-3 valid: {e:?}"));
 }
 
-/// **A frustum whose cone stores its apex past the rounding reach is
-/// refused by name; one whose apex is within it builds** (the geom-core
-/// README, "Stored lengths"). The frustum, revolved about `y`, runs from
-/// radius 1 at `y = 0` to radius `1 + δ` at `y = 1`, so its cone's apex
-/// stands `1 ÷ δ` below the origin while every point of the body lies
-/// within 2 m of it. Read at the run's own reach: twice the reach is
-/// refused at the session box's gate, half of it builds and passes the
-/// finished-body gate. Where the step `δ` at twice the reach lies within
-/// the band, the wall is a cylinder and the row stands down.
+/// The half-extent of the box the session-box door asks a carrier's
+/// stored extent against, at the run's tolerance (the geom-core README,
+/// "Stored lengths").
+fn bound(tol: Tol) -> f64 {
+    geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k())
+}
+
+/// Whether the run is at the least admitted ε.
+fn at_least(tol: Tol) -> bool {
+    tol.eps() == test_utils::least_eps()
+}
+
+/// Whether the run is at the default ε.
+fn at_default(tol: Tol) -> bool {
+    tol.eps() == geom_core::tolerance::DEFAULT_EPS
+}
+
+/// **The door's verdict on a body**: `Ok(())` where it builds and passes
+/// the finished-body gate, `Err(words)` where it is refused as a carrier
+/// whose stored extent is past the scaled box, naming a centre or an axis
+/// point.
+///
+/// # Panics
+///
+/// Where it is refused for anything else.
+fn extent_verdict(got: Result<topo::Body<f64>, String>, tol: Tol) -> Result<(), String> {
+    let words = match got {
+        Ok(body) => match topo::validate_geometric(&body, tol) {
+            Ok(_) => return Ok(()),
+            Err(errors) => {
+                assert!(
+                    errors
+                        .iter()
+                        .all(|e| matches!(e, topo::ValidationError::PastRoundingReach { .. })),
+                    "built, the body is refused by its stored extent alone: {errors:?}"
+                );
+                format!("{}", errors[0])
+            }
+        },
+        Err(words) => words,
+    };
+    assert!(
+        (words.contains("a centre") || words.contains("an axis point"))
+            && words.contains("a limit of the kernel")
+            && words.contains("may indicate a kernel bug"),
+        "refused as a carrier's stored extent, a limit of the kernel: {words}"
+    );
+    Err(words)
+}
+
+/// **A slab with one round side near the box's centre**: the sketch
+/// `[−c, c] × [0, 1]` on `xy` whose side along `x` is an arc of radius
+/// `r` bulging to `−y`, extruded 1 m along `z`. Every point of the piece
+/// lies within `c + 1` of the origin; its cylinder's axis stands about
+/// `r` out along `y`, so its stored extent reaches about `2r` along `y`.
+/// `Err` holds the words of the sketch's or the extrusion's refusal.
+fn arc_slab(r: f64, c: f64, tol: Tol) -> Result<topo::Body<f64>, String> {
+    let bulge = (0.5 * (c / r).asin()).tan();
+    let lp = profile::test_support::bulge_loop(vec![
+        (Point2::new(-c, 0.0), bulge),
+        (Point2::new(c, 0.0), 0.0),
+        (Point2::new(c, 1.0), 0.0),
+        (Point2::new(-c, 1.0), 0.0),
+    ]);
+    let read = geom_brep::recourse::Reading::Build;
+    let pf = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
+        .validate(tol)
+        .map_err(|e| format!("the sketch: {e:?}"))?;
+    sweep::extrude(
+        &pf,
+        sweep::Extrusion::Distance {
+            depth: 1.0,
+            side: sweep::ExtrudeSide::Along,
+        },
+        tol,
+    )
+    .map(|made| made.body.into_body())
+    .map_err(|e| e.render(read))
+}
+
+/// **A round piece near the middle is asked its carrier's stored extent,
+/// at the scaled box's edge** (the geom-core README, "Stored lengths"):
+/// a slab 600 m across near the origin whose one side is an arc of
+/// radius `r`, its cylinder's stored extent reaching about `2r` along
+/// `y`. At the default ε, where the scaled box's half-extent is about
+/// 731 km, the slab of radius 365 km (reaching 730 km) builds and passes
+/// the finished-body gate, and the slab of radius 366 km (reaching
+/// 732 km) is refused, a limit of the kernel naming the cylinder's axis
+/// point; so is one of radius 2,400 km, whose every length the reach
+/// would hold alone. At 1e-6 each builds. At the least ε the sketch
+/// refuses an arc of these radii before the door is asked, and the row
+/// stands down. *Breaks if* the door's bound moves by a part in 400 at
+/// the default ε, or asks each stored length alone (the 366 km and
+/// 2,400 km slabs build), or reads the radius along the diagonal.
 #[test]
-fn a_frustum_whose_apex_stands_past_the_rounding_reach_is_refused_by_name() {
+fn a_round_piece_near_the_middle_is_asked_its_carriers_extent() {
     let tol = Tol::witness();
-    let reach = tol.rounding_reach();
-    // Where the reach is long (at ε 1e-6, about 2.5e9 m), the wall's
-    // radial step `1 ÷ (2·reach)` lies within the band, the revolve
-    // stores a cylinder, and there is no apex to ask.
-    if 0.5 / reach <= tol.k() * tol.eps() {
+    if at_least(tol) {
         test_utils::vacuity::stood_down(
-            "a reach whose frustum's step lies in the band",
-            "the wall is stored as a cylinder, with no apex",
+            "a_round_piece_near_the_middle_is_asked_its_carriers_extent",
+            "at the least ε the sketch refuses an arc of 365 km radius before the door",
         );
         return;
     }
-    let frustum = |apex: f64| {
-        let delta = 1.0 / apex;
+    let b = bound(tol);
+    for r in [365e3, 366e3, 2.4e6] {
+        let builds = extent_verdict(arc_slab(r, 300.0, tol), tol).is_ok();
+        let want = if at_default(tol) {
+            r == 365e3
+        } else {
+            2.0 * r < b
+        };
+        assert_eq!(
+            builds, want,
+            "the slab of radius {r:e} m at the scaled box's half-extent {b:e} m"
+        );
+    }
+}
+
+/// **A 5 km mirror builds at 1e-9 and is refused at the least ε** (the
+/// geom-core README, "Stored lengths"): a slab 20 m across whose one side
+/// is an arc of radius 5 km, its cylinder's stored extent reaching about
+/// 10 km along `y`, inside the scaled box at the default ε and at 1e-6,
+/// past the session box itself at the least ε, where it is refused as a
+/// limit of the kernel naming the cylinder's axis point. *Breaks if* the
+/// door's box at the least ε grows tenfold, or the mirror stops building
+/// at the default ε.
+#[test]
+fn a_5_km_mirror_builds_at_1e_9_and_is_refused_at_the_least_eps() {
+    let tol = Tol::witness();
+    let got = extent_verdict(arc_slab(5e3, 10.0, tol), tol);
+    assert_eq!(got.is_ok(), !at_least(tol), "the mirror: {got:?}");
+}
+
+/// **At the least ε the scaled box is the session box itself**: the
+/// barrel of [`a_zone_whose_pole_alone_is_past_the_box_is_admitted`], a
+/// zone of a sphere of radius 50 m capped by discs of radius 40 m, 30 m
+/// either side of its centre. A rim's stored extent, its centre with its
+/// radius along each axis, reaches 70 m past the barrel's centre along
+/// `y`, the sphere's 50 m. Moved 925 m along `y`, its extent reaches
+/// 995 m: it builds and passes the finished-body gate at every ε. Moved
+/// 935 m, its extent reaches 1,005 m, its piece still 35 m inside the box:
+/// it is refused at the least ε as a limit of the kernel naming a centre,
+/// and builds at every other. (The least ε the run is configured at,
+/// rounded to three digits, scales the box by 1.0019: 1,001.9 m.)
+/// *Breaks if* the door's box at the least ε is not the session box by
+/// 5 m either way.
+#[test]
+fn at_the_least_eps_the_scaled_box_is_the_session_box() {
+    let tol = Tol::witness();
+    let home = revolved_about_y(
+        vec![
+            (Point2::new(0.0, -30.0), 0.0),
+            (Point2::new(40.0, -30.0), 1.0 / 3.0),
+            (Point2::new(40.0, 30.0), 0.0),
+            (Point2::new(0.0, 30.0), 0.0),
+        ],
+        Revolution::Full,
+        tol,
+    );
+    for (centre, want) in [(925.0, true), (935.0, !at_least(tol))] {
+        let at = geom_core::RigidMotion::translation(Vec3::new(0.0, centre, 0.0)).unwrap();
+        let image = topo::transform_rigid(&home, &at).unwrap();
+        let got = extent_verdict(Ok(image), tol);
+        assert_eq!(
+            got.is_ok(),
+            want,
+            "the barrel moved to y = {centre}: {got:?}"
+        );
+    }
+}
+
+/// **A cone's apex is not asked, so a slender tank builds** (the
+/// geom-core README, "Stored lengths"): a frustum of radius 100 m
+/// tapering 0.3 mm over its 10 m height, whose cone's apex stands about
+/// 3,300 km off, past the default ε's rounding reach, builds and passes
+/// the finished-body gate at the default ε and at 1e-6 (at the least ε
+/// its wall's chart residual refuses it first); a frustum of radius 1 m
+/// whose apex stands twice the run's reach off builds at every ε.
+/// *Breaks if* the door asks a cone's apex.
+#[test]
+fn a_slender_tank_whose_apex_stands_past_the_reach_builds() {
+    let tol = Tol::witness();
+    let frustum = |radius: f64, taper: f64, height: f64| {
         sweep::test_support::try_revolved_about_y_at(
             vec![
                 (Point2::new(0.0, 0.0), 0.0),
-                (Point2::new(1.0, 0.0), 0.0),
-                (Point2::new(1.0 + delta, 1.0), 0.0),
-                (Point2::new(0.0, 1.0), 0.0),
+                (Point2::new(radius, 0.0), 0.0),
+                (Point2::new(radius - taper, height), 0.0),
+                (Point2::new(0.0, height), 0.0),
             ],
             Revolution::Full,
             tol,
         )
     };
-    let refused = frustum(2.0 * reach)
-        .map(|_| ())
-        .expect_err("an apex past the reach is refused");
-    let words = refused.render(geom_brep::recourse::Reading::Build);
+    // At the least ε the tank's wall does not certify: a chart residual of
+    // 0.47 nm on an edge of the 100 m frustum, past that ε's band, a
+    // refusal of its own before any extent is asked.
+    match frustum(100.0, 3e-4, 10.0) {
+        Ok(tank) => assert!(
+            !at_least(tol) && topo::validate_geometric(&tank, tol).is_ok(),
+            "the tank builds and passes the finished-body gate, except at the least ε"
+        ),
+        Err(e) => assert!(
+            at_least(tol) && format!("{e:?}").contains("ResidualExceeded"),
+            "only at the least ε, and only by its chart residual: {e:?}"
+        ),
+    }
+    let far = frustum(1.0, -0.5 / tol.rounding_reach(), 1.0)
+        .expect("a frustum whose apex stands twice the reach off builds");
     assert!(
-        words.contains("a cone's apex")
-            && words.contains("rounding reach")
-            && words.contains("admitted from eps = "),
-        "the refusal names the apex and the reach: {words}"
-    );
-    let built = frustum(0.5 * reach).expect("an apex within the reach builds");
-    assert!(
-        topo::validate_geometric(&built, tol).is_ok(),
-        "the frustum within the reach passes the finished-body gate"
+        topo::validate_geometric(&far, tol).is_ok(),
+        "the far-apexed frustum passes the finished-body gate"
     );
 }

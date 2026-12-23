@@ -649,7 +649,7 @@ fn faces_past_reach<T: geom_brep::ScalarLanes, E>(
         let moved = surface_of(stored)?;
         let surface = moved.as_ref().unwrap_or(stored);
         if let Some(reach) =
-            geom_brep::session_box::stored_past_reach(surface.stored_lengths(), band)
+            geom_brep::session_box::stored_past_reach(surface.stored_extent(), band)
         {
             past.push(ValidationError::PastRoundingReach {
                 face,
@@ -670,10 +670,7 @@ fn faces_past_reach<T: geom_brep::ScalarLanes, E>(
             .find_map(|he| body.face_of_half_edge(he));
         if let (Some(face), Some(reach)) = (
             face,
-            geom_brep::session_box::stored_past_reach(
-                curve.stored_carrier().stored_lengths(),
-                band,
-            ),
+            geom_brep::session_box::stored_past_reach(curve.stored_carrier().stored_extent(), band),
         ) {
             past.push(ValidationError::PastRoundingReach {
                 face,
@@ -1212,11 +1209,9 @@ mod tests {
     /// frustum wall). A wall of radius 1 m tapered 1 mm over 10 m, at the
     /// origin, has its apex 10 km off; a band of the unit cone, its apex
     /// 0.2 m and 0.4 m past the box, every rim point inside it. Both are in
-    /// the box, at the gate's ask and through a motion (at the least ε the
-    /// slender wall's apex is past the rounding reach, and pinned to that
-    /// refusal alone until the cone unit, which holds a cone about a point
-    /// of its piece with its apex derived, turns it back to building: the
-    /// floor unit's count, class N1). *Breaks if* a face
+    /// the box, at the gate's ask and through a motion, at every ε: a
+    /// cone's apex is not asked of its stored extent (the geom-core
+    /// README, "Stored lengths"). *Breaks if* a face
     /// with two winding loops on one nappe is read as holding its apex
     /// (then the slender wall refuses as a limit 9 km past the box).
     #[test]
@@ -1225,23 +1220,9 @@ mod tests {
         let tol = Tol::witness();
         let band = geom_core::Band::linear(tol).unwrap();
         let (slender, _) = seamless_cone_band_on((-1.0e4, 1.0e-4), 0.0, 10.0, tol);
-        // The box admits the slender wall. Its cone stores its apex 10 km
-        // off, which is within the rounding reach at every ε but the
-        // least (the reach there is about 3.5 km): there the reach
-        // refuses the apex by name, and nothing of the box's.
-        let past_reach_alone = |got: &Result<(), Vec<ValidationError>>| match got {
-            Ok(()) => tol.rounding_reach() >= 1.0e4,
-            Err(found) => {
-                tol.rounding_reach() < 1.0e4
-                    && found.iter().all(|e| {
-                        matches!(
-                            e,
-                            ValidationError::PastRoundingReach { past, .. }
-                                if past.what == geom::StoredLength::Apex
-                        )
-                    })
-            }
-        };
+        // The box admits the slender wall, and its apex 10 km off is not
+        // asked.
+        let past_reach_alone = |got: &Result<(), Vec<ValidationError>>| got.is_ok();
         let got = in_session_box(&slender, band);
         assert!(
             past_reach_alone(&got),
@@ -1487,11 +1468,12 @@ mod tests {
 
     /// **An edge's carrier is asked where a motion places it, and at the
     /// gate** (`faces_past_reach`): a unit box's edge along `x`, re-carried
-    /// on its own line stored from an origin 400 m inside the run's reach
-    /// behind it, is in the session box and inside the reach where it
-    /// stands; a translation of 800 m along the edge leaves the box's
-    /// geometry in the box and carries the stored origin 400 m past the
-    /// reach. The move refuses naming the edge, and the body carried by
+    /// on its own line stored from an origin about 400 m inside the scaled
+    /// box behind it (the box the door asks a stored extent against), is
+    /// in the session box and its stored origin inside the scaled box where
+    /// it stands; a translation of 800 m along the edge leaves the box's
+    /// geometry in the box and carries the stored origin about 400 m past
+    /// the scaled box. The move refuses naming the edge, and the body carried by
     /// the same translation through the construction-state map
     /// (`transform_rigid`, which asks nothing) is refused at the gate's
     /// box ask the same way. *Breaks if* a move asks an edge's stored
@@ -1513,7 +1495,7 @@ mod tests {
             })
             .expect("the box has an edge along x");
         let dir = geom_core::UnitVec3::checked((b - a) / (b - a).norm());
-        let behind = tol.rounding_reach() - 400.0;
+        let behind = geom_core::tolerance::stored_extent_bound(band.zero(), band.k()) - 400.0;
         let length = (b - a).norm();
         let spec = EdgeCurveSpec {
             carrier: geom::Curve3::Line(geom::Line {
@@ -1545,7 +1527,7 @@ mod tests {
                 matches!(
                     f,
                     ValidationError::PastRoundingReach { edge: Some(e), past, .. }
-                        if *e == edge && past.what == geom::StoredLength::LineOrigin
+                        if *e == edge && past.what == geom::StoredPoint::LineOrigin
                 )
             })
         };
@@ -1565,10 +1547,11 @@ mod tests {
 
     /// **A face's carrier is asked where a motion places it**
     /// (`in_session_box_at`): a unit box's face whose normal is `z`,
-    /// re-carried on its own plane stored from an origin 400 m inside the
-    /// run's reach along `−x`, is inside the reach where it stands; a
-    /// translation of 800 m along `−x` leaves the box in the box and
-    /// carries the stored origin 400 m past the reach, so
+    /// re-carried on its own plane stored from an origin about 400 m inside
+    /// the scaled box along `−x` (the box the door asks a stored extent
+    /// against), is inside it where it stands; a translation of 800 m
+    /// along `−x` leaves the box in the box and carries the stored origin
+    /// about 400 m past the scaled box, so
     /// the move refuses naming the face. *Breaks if* a move asks the
     /// stored surface and not its image (review 2's motion mutant), at
     /// every ε. Carried out of the box, it is the box's to refuse, and the
@@ -1579,7 +1562,7 @@ mod tests {
         let band = Band::linear(tol).unwrap();
         let unit = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
         let mut body = crate::test_support_fixtures::quad_prism(&unit, 1.0, tol);
-        let behind = tol.rounding_reach() - 400.0;
+        let behind = geom_core::tolerance::stored_extent_bound(band.zero(), band.k()) - 400.0;
         let (face, frame) = body
             .faces()
             .find_map(|(f, _)| match body.proven_face(f).surface() {
@@ -1608,7 +1591,7 @@ mod tests {
                     findings.iter().any(|f| matches!(
                         f,
                         ValidationError::PastRoundingReach { face: g, edge: None, past }
-                            if *g == face && past.what == geom::StoredLength::PlaneOrigin
+                            if *g == face && past.what == geom::StoredPoint::PlaneOrigin
                     )),
                     "the move names the face: {findings:?}"
                 );

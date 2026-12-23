@@ -1094,21 +1094,23 @@ pub enum ValidationError {
         /// extent less their reach toward it.
         walls: crate::PastWalls,
     },
-    /// A face's carrier, or the carrier of an edge of the face, stores a
-    /// length past the run's rounding reach (`session_box_stored_reach`;
-    /// the geom-core README, "Stored lengths"): a radius, or a stored
-    /// point's distance from the box's centre, longer than any reading at
-    /// this tolerance holds within its headroom. Asked where the session
-    /// box is asked of the body, once the box holds its region: a body
-    /// past the box has the box's finding (`crate::session_box`).
+    /// A face's carrier, or the carrier of an edge of the face, has a
+    /// stored extent past the box the run's rounding reach reads
+    /// (`session_box_stored_reach`; the geom-core README, "Stored
+    /// lengths"): a stored point, out to its radii along an axis, past the
+    /// session box scaled by the reach over its diagonal. A limit of the
+    /// kernel (`[failure.taxonomy]` row 2), not a defect of the body.
+    /// Asked where the session box is asked of the body, once the box
+    /// holds its region: a body past the box has the box's finding
+    /// (`crate::session_box`).
     PastRoundingReach {
         /// The face.
         face: FaceKey,
-        /// The edge of the face whose carrier stores the length, or
-        /// `None` where the face's own carrier does.
+        /// The edge of the face whose carrier's extent is past, or `None`
+        /// where the face's own carrier's is.
         edge: Option<EdgeKey>,
-        /// What the length is, the reach less it, the run's reach, and the
-        /// least ε that admits it.
+        /// Which stored point, the bound less its extent, the bound, and
+        /// the least ε whose bound holds it.
         past: geom_brep::session_box::PastReach,
     },
     /// The body's cover reaches definitely past the session box
@@ -3871,7 +3873,7 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
         CertifyError::PlaneNurbs(P::WallImage(stop)) => wall_image_reason(stop, MISMATCH),
         CertifyError::OutsideSessionBox { .. } => "it reaches past the session box",
         CertifyError::PastRoundingReach { .. } => {
-            "its carrier stores a length past the run's rounding reach"
+            "its carrier's stored extent is past what the kernel reads at this tolerance"
         }
         CertifyError::SessionBoxUnshown { .. } => {
             "the kernel cannot bound it inside the session box"
@@ -6430,12 +6432,12 @@ impl ValidationError {
             Self::ApproxLaneUnsupported { .. }
             | Self::SheetApexReached { .. }
             | Self::SessionBoxUnshown { .. }
+            | Self::PastRoundingReach { .. }
             | Self::CensusLaneUnsupported { .. } => Ok(Refusal::Limit),
             // Definite: a contradiction of what is stored, a broken
             // structure, or invalid input whose words name its lever
             // (row 1(a)).
             Self::OutsideSessionBox { .. }
-            | Self::PastRoundingReach { .. }
             | Self::Band { .. }
             | Self::DanglingDescription { .. }
             | Self::UncertifiableSurface { .. }

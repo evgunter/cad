@@ -2799,18 +2799,19 @@ fn session_box_uncovered_causes() -> Vec<(
     ]
 }
 
-/// A stored length past the reach: a cone's apex 1e7 m out against the
-/// default run's reach.
+/// A stored extent past the scaled box: a sphere's centre 1e7 m out
+/// against the default run's bound.
 fn past_reach() -> geom_brep::session_box::PastReach {
-    let reach = geom_core::Tolerance::with_eps(geom_core::tolerance::DEFAULT_EPS).rounding_reach();
+    let (eps, k) = (
+        geom_core::tolerance::DEFAULT_EPS,
+        geom_core::tolerance::DEFAULT_K,
+    );
+    let bound = geom_core::tolerance::stored_extent_bound(eps, k);
     geom_brep::session_box::PastReach {
-        what: geom::StoredLength::Apex,
-        margin: geom_core::MarginDiag::value(reach - 1e7),
-        reach,
-        admitted_from: geom_core::tolerance::eps_admitting_length(
-            1e7,
-            geom_core::tolerance::DEFAULT_K,
-        ),
+        what: geom::StoredPoint::Centre,
+        margin: geom_core::MarginDiag::value(bound - 1e7),
+        bound,
+        admitted_from: geom_core::tolerance::eps_admitting_extent(1e7, k),
     }
 }
 

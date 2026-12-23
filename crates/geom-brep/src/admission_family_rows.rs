@@ -6,38 +6,47 @@
 //! shared harness's ([`test_utils::admission`]); a change at a site moves
 //! its row.
 //!
-//! Beside each held sweep, the same family is read on carriers the reach
-//! door admits ([`test_utils::admission::within_the_reach`], two stored
-//! points inside the least ε's reach on opposite sides of the box's
-//! centre) and printed, not held: what the door admits past the box is
-//! not this row's to decide.
+//! Each family is drawn by the session-box door's own predicate
+//! ([`crate::session_box::admits_stored`]) at the run's tolerance: at
+//! the corners of the box the door admits, and anywhere in it with radii
+//! up to a kilometre; both are held. A door that admits more widens the
+//! draw.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
 use geom_core::tolerance::{
-    ADMISSION_FLOOR, DEFAULT_K, SESSION_BOX_DIAGONAL, SESSION_BOX_EXTENT, rounding_reach,
+    ADMISSION_FLOOR, SESSION_BOX_DIAGONAL, rounding_reach, stored_extent_bound,
 };
 use geom_core::{Band, Bounds, Interval, Point3, Real, Tol, UNIT_ROUNDOFF, UnitVec3, Vec3};
 use test_utils::admission::{
     Draw, Floor, Held, Reading, V, at_corners, family, in_the_box, one, ring, up_to_the_box,
-    within_the_reach,
 };
 
 use crate::pair_section::ruling::{Cell, Iv};
 
+/// The run's band, at which the session-box door is asked.
+fn band() -> geom_core::Band {
+    geom_core::Band::linear(geom_core::Tol::witness()).unwrap()
+}
+
+/// The box the session-box door reads at the run's tolerance, and the
+/// floor read at it ([`Floor`]).
 fn floor() -> Floor {
+    let b = band();
+    let reach = rounding_reach(b.zero(), b.k());
     Floor {
-        extent: SESSION_BOX_EXTENT,
-        diagonal: SESSION_BOX_DIAGONAL,
+        extent: stored_extent_bound(b.zero(), b.k()),
+        diagonal: reach,
         roundoff: UNIT_ROUNDOFF,
-        floor: ADMISSION_FLOOR,
+        floor: ADMISSION_FLOOR * (reach / SESSION_BOX_DIAGONAL),
     }
 }
 
-/// The least ε's rounding reach, where the printed draws stand.
-fn reach() -> f64 {
-    rounding_reach(test_utils::least_eps(), DEFAULT_K)
+/// The session-box door's own predicate, at the run's band: the draws'
+/// stored points pass it ([`test_utils::admission::Admits`]).
+fn admits(p: [f64; 3], radii: f64) -> bool {
+    crate::session_box::admits_stored(geom_core::Point3::new(p[0], p[1], p[2]), radii, band())
 }
 
 fn iv(x: f64) -> Interval {
@@ -69,8 +78,8 @@ fn both(
     }
 }
 
-/// A family held at the corners, and printed within the reach and on
-/// stored extents anywhere in the box.
+/// A family held at the corners of the box the door admits, and on
+/// stored extents anywhere in it.
 fn read(
     label: &str,
     lengths: impl Fn(&mut test_utils::fuzz::Rng) -> [f64; 3],
@@ -82,29 +91,20 @@ fn read(
         label,
         Held::ToTheBudget,
         &lengths,
-        |rng, l| at_corners(&f, rng, l),
-        &reads,
-    );
-    let r = reach();
-    family(
-        &f,
-        &format!("{label} within the reach"),
-        Held::Printed,
-        &lengths,
-        |rng, l| within_the_reach(r, rng, l),
+        |rng, l| at_corners(&f, &admits, rng, l),
         &reads,
     );
     family(
         &f,
         &format!("{label} in the box"),
-        Held::Printed,
+        Held::ToTheBudget,
         up_to_the_box(&f, &lengths),
-        |rng, l| in_the_box(&f, rng, l),
+        |rng, l| in_the_box(&f, &admits, rng, l),
         &reads,
     );
 }
 
-/// A family printed, not held, at the corners and within the reach.
+/// A family printed, not held, at the corners of the box the door admits.
 fn print(
     label: &str,
     lengths: impl Fn(&mut test_utils::fuzz::Rng) -> [f64; 3],
@@ -116,16 +116,7 @@ fn print(
         label,
         Held::Printed,
         &lengths,
-        |rng, l| at_corners(&f, rng, l),
-        &reads,
-    );
-    let r = reach();
-    family(
-        &f,
-        &format!("{label} within the reach"),
-        Held::Printed,
-        &lengths,
-        |rng, l| within_the_reach(r, rng, l),
+        |rng, l| at_corners(&f, &admits, rng, l),
         &reads,
     );
 }
@@ -283,8 +274,11 @@ fn ruled_cylinders(d: &Draw) -> Vec<Reading> {
 }
 
 /// **The sites' families hold the floor at the diagonal**, each read by
-/// its site's own formula; each prints its worst reading in `u·D`, and
-/// the same family's worst on carriers the reach door admits, beside it.
+/// its site's own formula on carriers the session-box door admits, at
+/// the corners of its box and anywhere in it; each prints its worst
+/// reading in `u·D`. *Breaks if* the door admits a carrier whose
+/// readings pass the floor (a door that asks each stored length alone
+/// draws centres a reach apart, twice the box's diagonal).
 #[test]
 fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     let tilt = one(1e-3, 2e2);
