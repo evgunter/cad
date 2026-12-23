@@ -468,3 +468,157 @@ fn a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set() {
     let asked = counts.decisions();
     assert!(asked < 1900, "the pair asks {asked} decisions");
 }
+
+/// The cubic `(t² - r², t³ - r²t)` over `t` in `(-1, 1)`: it crosses itself
+/// at the origin, at `t = -r` and `t = r`, and the loop between them is as
+/// long as `r` makes it.
+fn node_of<T: StoresFoot>(r: T) -> Curve3<T> {
+    let f = T::from_f64;
+    let third = f(1.0) / f(3.0);
+    let row = |square: T, cube: f64, linear: T| {
+        Point3::new(square - r * r, f(cube) - r * r * linear, T::zero())
+    };
+    let control = vec![
+        row(f(1.0), -1.0, f(-1.0)),
+        row(-third, 1.0, -third),
+        row(-third, -1.0, third),
+        row(f(1.0), 1.0, f(1.0)),
+    ];
+    spline(3, control, &[1.0; 4])
+}
+
+/// The node's cubic from its first parameter there, `-r`, and its copy from
+/// the second, `r`: the first is the run and the loop before it. Either
+/// order.
+fn a_loop_before_a_run<T: StoresFoot>(r: T) -> [Met<T>; 2] {
+    let (c, copy) = (node_of(r), node_of(r));
+    let half = T::from_f64(0.5);
+    let (a, b) = (
+        Span::new(&c, (half - half * r, T::one())),
+        Span::new(&copy, (half + half * r, T::one())),
+    );
+    [meet(&a, &b, band()), meet(&b, &a, band())]
+}
+
+/// [`a_loop_before_a_run`] with `r` boxed over `(lo, hi)`.
+fn a_boxed_loop_before_a_run((lo, hi): (f64, f64)) -> [Met<Boxed>; 2] {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let boxed = || {
+        let r = Interval::from_bounds(lo, hi);
+        a_loop_before_a_run(Sym::param_over(ParamSymbol::new(1), r, lo, hi))
+    };
+    with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), boxed).0
+}
+
+/// **A loop beside a run that a box grows from nothing refuses.** The part
+/// before the run starts where it is cut at every member, and is a loop at
+/// the far one, whose crossing `f64` reads, and all one point at the near
+/// one. Over the two the part has no one answer, and the refusal names the
+/// reading that is open and keeps the run. A box whose every member's loop
+/// lies in the zero of the point reads the run alone. Red where a part whose
+/// extent straddles the band is taken for no part, which answers the run
+/// with nothing beside it.
+#[test]
+fn a_loop_beside_a_run_that_a_box_grows_from_nothing_refuses() {
+    for met in a_loop_before_a_run(0.4) {
+        is_a_run(&met, "the far member");
+        let beside = met.unwrap().beside;
+        let [m] = &*beside else {
+            panic!("the far member: one crossing: {beside:?}")
+        };
+        assert!((m.point - at([0.0; 3])).norm() < 1e-9, "at the node: {m:?}");
+    }
+    for met in a_boxed_loop_before_a_run((1e-10, 0.4)) {
+        let Err(MeetRefusal {
+            fault: MeetFault::Escalated(diag),
+            shared,
+            beside,
+            ..
+        }) = met
+        else {
+            panic!("a loop at some members only refuses: {met:?}")
+        };
+        assert_eq!(diag.predicate, Some("curve_pair_walk_part"));
+        assert_eq!(shared, Some(Sense::Same), "the run is read");
+        assert!(beside.is_empty(), "no member is answered for: {beside:?}");
+    }
+    let near = |met: Met<_>| is_alone(&met, "loops within the zero");
+    a_loop_before_a_run(1e-10).into_iter().for_each(near);
+    for met in a_boxed_loop_before_a_run((1e-10, 2e-10)) {
+        is_alone(&met, "boxed loops within the zero");
+    }
+}
+
+/// The run, and nothing beside it.
+fn is_alone<T: StoresFoot>(met: &Met<T>, label: &str) {
+    is_a_run(met, label);
+    let Ok(met) = met else {
+        unreachable!("a run is read")
+    };
+    assert!(met.beside.is_empty(), "{label}: {:?}", met.beside);
+}
+
+/// **A part that never leaves its cut is no part**, however long the span's
+/// greatest speed would make it: two copies of a curve that starts slowly,
+/// the second begun within the zero of the first's start. Red where that
+/// part is measured at the greatest speed and walked, which reads its kept
+/// end as a crossing beside the run.
+#[test]
+fn a_short_slow_part_beside_a_run_is_no_crossing() {
+    for slow in [0.1, 0.03, 0.01] {
+        let mk = || {
+            let control = [
+                [0.0; 3],
+                [0.3 * slow, 0.2 * slow, 0.0],
+                [0.7, -0.4, 0.3],
+                [1.0, 0.0, 0.0],
+            ];
+            spline::<f64>(3, control.map(at).to_vec(), &[1.0; 4])
+        };
+        let (c, copy) = (mk(), mk());
+        for off in [0.3e-9, 0.6e-9, 0.9e-9] {
+            // The start's speed is three times its first control chord.
+            let late = off / (3.0 * 0.13_f64.sqrt() * slow);
+            let (a, b) = (whole(&c), Span::new(&copy, (late, 1.0)));
+            for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
+                is_alone(&met, &format!("speed {slow}, {off:e} m late"));
+            }
+        }
+    }
+}
+
+/// **A loop stays at its cut while all of it lies short of the band's far
+/// edge**, leaves where some of it is decided past, and is refused between:
+/// where its middle lies short of the edge and a piece of it may not, at
+/// `f64` and over a box whose members lie on both sides. The node's loop,
+/// `0.25` of the curve's scale from the node at its middle. Red where a
+/// piece that may lie past the edge is read as one that does not.
+#[test]
+fn a_loop_near_the_bands_edge_is_no_part_a_part_or_refused() {
+    fn scaled<T: StoresFoot>(far: T) -> Result<bool, MeetFault> {
+        let to_scale = far * T::from_f64(4.0);
+        let c = node_of(T::from_f64(0.5));
+        let net = c.whole_net().unwrap();
+        let control = net.control().iter();
+        let control = control.map(|p| at([0.0; 3]) + (*p - at([0.0; 3])) * to_scale);
+        let c = spline(3, control.collect(), &[1.0; 4]);
+        let (e, l) = (T::from_f64(0.25), T::from_f64(0.75));
+        super::walk::leaves(&Span::new(&c, (e, l)), l, band())
+    }
+    let refused = |read: Result<bool, MeetFault>, label: &str| match read {
+        Err(MeetFault::Escalated(diag)) => {
+            assert_eq!(diag.predicate, Some("curve_pair_walk_part"), "{label}");
+        }
+        other => panic!("{label}: refused on the part's reading: {other:?}"),
+    };
+    assert!(matches!(scaled(5e-9), Ok(false)), "short of the edge");
+    assert!(matches!(scaled(2e-8), Ok(true)), "past the edge");
+    refused(scaled(9.8e-9), "a piece may lie past the edge");
+    refused(
+        scaled(Interval::from_bounds(9.47e-9, 9.53e-9)),
+        "a piece may, over a box",
+    );
+}

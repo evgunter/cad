@@ -2,15 +2,17 @@
 id: the-part-beside-a-shared-run-is-skipped-where-a-box-leaves-its-length-undecided
 kind: issue
 title: walk.rs longer reads an undecided length as short, so over a box a part beside a shared run is skipped with its meetings
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
+closed: 2026-12-23
+branch: boxfinish/a-part-of-undecided-length-is-a-part
 ---
 
 Found by the class sweep of
 `two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided`.
-**Read, not driven.**
+**Driven** (below).
 
 ## What is wrong
 
@@ -27,11 +29,25 @@ It needs a part that closes on itself, since the place must read the cut
 at the kept end: two copies of one spline that share a run up to a point
 the curve comes back to.
 
-## Owed
+## Driven, and closed
 
-First drive it: a box over which the part's length crosses the band, and
-what `meet` answers there. Then an undecided length is read as a part, or
-refuses.
+The cubic `(t² - r², t³ - r²t)` crosses itself at `t = ±r`, so its loop grows
+with `r` while the two parameters' chord stays identically zero. One span from
+`-r`, its copy from `r`, `r` boxed over `[1e-10, 0.1]` (`Sym<Interval>`): `meet`
+answered `Ok` with nothing beside the run, and `f64` reads a crossing there at
+`r = 0.1`.
 
-**Closes when** a box holding a member with a second meeting beside the
-run does not answer `Ok` without it.
+At `Interval` alone the skip was sound to about `12 ε`, by reading and not by a
+row: with the start and the cut enclosed apart, a chord in the zero over the
+whole box keeps the whole part that near its cut.
+
+The length read was the arc at the *span's* greatest speed, which says nothing
+of whether the part goes anywhere. At `f64` a short part of a slow start was
+then walked, and its kept end read as a crossing: 14 of 285 pairs of near ends
+within the zero.
+
+`walk.rs` `leaves` now asks whether the part leaves its cut, by its middle and
+else its pieces, and a part that may at some members only is refused. Rows:
+`a_loop_beside_a_run_that_a_box_grows_from_nothing_refuses`,
+`a_loop_near_the_bands_edge_is_no_part_a_part_or_refused`,
+`a_short_slow_part_beside_a_run_is_no_crossing`.

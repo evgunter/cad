@@ -527,6 +527,26 @@ enum Ring {
     Open(Indeterminate),
 }
 
+/// **Whether a distance lies past the band**, on `row`: `Some` where it is
+/// decided past, `None` where all of it lies short of the band's far edge,
+/// which reads no two points apart.
+///
+/// # Errors
+///
+/// A distance that may lie on either side of that edge, as over a box; a
+/// point margin never does, but a poisoned one.
+fn past_the_band<T: Decide>(
+    row: &'static str,
+    distance: geom_core::Margin<T>,
+    band: Band,
+) -> Result<Option<geom_core::Decided>, Indeterminate> {
+    match geom_core::k_stats::decide_reported(row, distance, band) {
+        Ok(read) if read.sign == geom_core::Sign::Positive => Ok(Some(read)),
+        Err(diag) if diag.edge_reach().above => Err(diag),
+        Ok(_) | Err(_) => Ok(None),
+    }
+}
+
 /// [`Ring`] about the meetings at `found`.
 fn ring<T: Decide>(
     found: impl IntoIterator<Item = Point3<T>>,
@@ -535,14 +555,14 @@ fn ring<T: Decide>(
 ) -> Ring {
     let mut open = None;
     for m in found {
-        match geom_core::k_stats::decide(
+        match past_the_band(
             "curve_pair_meet_same",
             geom_core::Margin::norm3(m - point),
             band,
         ) {
-            Ok(geom_core::Sign::Positive) => {}
-            Err(diag) if diag.edge_reach().above => open = open.or(Some(diag)),
-            Ok(geom_core::Sign::Zero | geom_core::Sign::Negative) | Err(_) => return Ring::In,
+            Ok(Some(_)) => {}
+            Err(diag) => open = open.or(Some(diag)),
+            Ok(None) => return Ring::In,
         }
     }
     open.map_or(Ring::Out, Ring::Open)
