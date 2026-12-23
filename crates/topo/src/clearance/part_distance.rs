@@ -2743,10 +2743,9 @@ pub(super) mod rows {
     /// where `x < 0`: the first run is off the face, the second on it, half
     /// a band under the part, so the reading refuses in the band. Red if
     /// one station answers for the whole part (the first run's `Out` would
-    /// clear it). The trim is read half a unit off and two units off: red
-    /// also if the balls the runs are cut by grow past a quarter of the
-    /// carrier's reach (the reach read as unbounded), where the two-unit
-    /// trim's ball holds the whole line as one run.
+    /// clear it). The trim is read half a unit off and two units off. A
+    /// door that answers every station on the trim places no run, and the
+    /// part is handed on: red if a run with no side is cleared.
     #[test]
     fn each_run_of_a_part_is_placed_on_its_own() {
         use super::super::{Cell, CellRegion, FaceRead, RegionAnswer, RegionAsk, Regions};
@@ -2782,6 +2781,9 @@ pub(super) mod rows {
             // No cell is read: the reading under test places stations only.
             cell_on: Box::new(|_, _| unreachable!("by_feet reads no cell")),
         };
+        // Whether the door places a station, or answers that it is on the
+        // trim.
+        let places = std::cell::Cell::new(true);
         let mut read = |of: &FaceRead<'_>, ask: RegionAsk| match ask {
             RegionAsk::Station((u, v)) => {
                 let x = of.surface.point_jet(u, v).point.x;
@@ -2799,6 +2801,7 @@ pub(super) mod rows {
                     && crate::cell_region::one_disc_radius(of.surface)
                         .is_some_and(|quarter| near.within.max(holding) < quarter),
             ),
+            RegionAsk::Side(_) if !places.get() => RegionAnswer::Cell(CellRegion::Undecided),
             RegionAsk::Side((u, v)) => {
                 let x = of.surface.point_jet(u, v).point.x;
                 RegionAnswer::Cell(if lo_signed(x) > 0.0 {
@@ -2816,7 +2819,8 @@ pub(super) mod rows {
         // the reach; read at the trim's distance (the reach read as
         // unbounded), the two-unit ball holds the whole line, one run
         // placed once at its start off the face.
-        for trim_low in [0.5, 2.0] {
+        for (trim_low, placed) in [(0.5, true), (2.0, true), (0.5, false)] {
+            places.set(placed);
             let got = super::by_feet(
                 &crate::injective::near_run::PartAt::Edge(
                     &part,
@@ -2831,8 +2835,12 @@ pub(super) mod rows {
                 band,
             );
             assert!(
-                matches!(got, Some(Read::InBand(_))),
-                "trim {trim_low} off: {got:?}"
+                if placed {
+                    matches!(got, Some(Read::InBand(_)))
+                } else {
+                    got.is_none()
+                },
+                "trim {trim_low} off, a station placed {placed}: {got:?}"
             );
         }
     }
