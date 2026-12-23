@@ -119,8 +119,20 @@ it comes to, `[ w = 2 * t = 40 mm ]`.
 **A profile is a list of steps**: `☰ 1  line to  [10 mm] [0 mm]`. The
 handle drags a step, or opens a menu to insert, remove or move one. The
 step's number is drawn at its point, and clicking a segment opens its
-row.
+row. Where a profile has several loops, a loop's first number has the
+loop's name before it, `loop 2: 0`, and a loop of one step is said by its
+name alone. A loop's name is placed where it covers no other, and a step's
+number that would cover a label is left out, but the lit step's never is.
 
+- **Add step**, under the last row of a path that is still open, adds the
+  next one: the last step's verb again, or a line where that verb cannot
+  follow, with the cursor in its first number. So a corner of a polygon is
+  one press and two numbers. Where a line cannot follow either, the new
+  row asks for its verb.
+- **A step whose verb is changed keeps every number both verbs have**, as
+  it was written: a centre, a radius, a leg's end, and a variable that one
+  of them reads. An arc switched to another mode does the same. The other
+  numbers are placed by what is drawn around the step.
 - **A move is greyed exactly where it would make the path build fewer of
   its steps**, and says why. Each move is judged by itself, so a
   reordering that has to get worse before it gets better is greyed:
@@ -416,6 +428,7 @@ changes the rule above.
 | `pane::captions` | the captions under the bodies of a space that is not the world, and under a stand-in |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the helpers over `egui::Ui` that the panes share |
+| `widgets::arrival` | whether a button came to stand under a resting pointer |
 | `widgets::escape` | every read of the Escape key |
 | `gpu` | the wgpu viewport renderer |
 
@@ -762,13 +775,29 @@ is a policy of the chrome, and is said as one.
 **What arrives, leaves or changes height in the Properties pane moves no
 row under the pointer**, and a second click on the same spot does not
 press what has come to stand there. `pane::hold`'s header has the rule
-for a new block. The toolbar's height is one number, whatever it holds,
+for a new block. **A button that loses something and comes to stand under
+a resting pointer waits**, faded, until the pointer has left it and come
+back, however slow the second click is. So does one that a closing menu or
+window uncovers under a pointer, resting or not. A press on it says why at
+the pointer, at once (`widgets::losing`, `widgets::arrival`). The toolbar's height is one number, whatever it holds,
 for the same reason.
 
 **The keyboard stays with the button a person reached for, or with
 none.** A button that takes itself away lets go of it, and one that
 arrives, or comes to stand in another's place, does not get it: a change
-of selection leaves it on no button of what is selected now.
+of selection leaves it on no button of what is selected now. Two presses
+hand it on, since what they hand it to is what the person does next:
+
+- A press that settles what a tool's commit waited for, as taking its
+  offer or choosing a split's half does: from the keyboard, it hands the
+  keyboard to the commit.
+- A button that makes a value to be typed hands it to that value's field
+  (**Create variable**, **Add step**).
+
+**A menu is used by keys as by a pointer.** `Tab` in it stops on its
+entries only, and picking one closes it. *Not yet* in a menu inside a
+menu, whose own background is a stop
+(`work/ux/a-menu-in-a-menu-has-an-empty-tab-stop.md`).
 
 **Where a MESSAGE wraps** is a question about its region. So one home
 answers it, `widgets::message` with `widgets::message_link` and

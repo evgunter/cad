@@ -73,3 +73,8 @@ No test's own limit moves: the 30-minute end stands.
 says "ran out of time". If a 1e-12 leg still stops at 180 minutes, look at
 the EMBEDSMOOTH rows before adding a shard. Once they close, a leg should
 be back under 105 minutes, and the budget can come down with it.
+
+## Night 1 of 3: 2026-12-23 (run 51255719130)
+
+No leg reached its budget. The suites took 87 to 135 minutes; six of the ten
+ran past the old 105. The two 1e-6 shards took 104 and 95 minutes.

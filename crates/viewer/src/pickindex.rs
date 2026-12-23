@@ -2377,9 +2377,9 @@ impl PickIndex {
         let PatchId { node, body, patch } = self.ids.key_of(id).expect("a drawn patch");
         let error = UnnamedEntity {
             node,
-            entity: editor_core::EntityRef {
+            entity: editor_core::names::EntityRef {
                 body,
-                key: editor_core::EntityKey::Face(pncad::topo::FaceKey::default()),
+                key: editor_core::names::EntityKey::Face(pncad::topo::FaceKey::default()),
             },
         };
         self.patches.unname(node, body, patch, error);
@@ -4741,9 +4741,9 @@ mod tests {
         assert!(named > 0, "the plate draws named vertices");
         let unnamed = UnnamedEntity {
             node: copy,
-            entity: editor_core::EntityRef {
+            entity: editor_core::names::EntityRef {
                 body: 0,
-                key: editor_core::EntityKey::Vertex(pncad::topo::VertexKey::default()),
+                key: editor_core::names::EntityKey::Vertex(pncad::topo::VertexKey::default()),
             },
         };
         for _ in 0..2 {

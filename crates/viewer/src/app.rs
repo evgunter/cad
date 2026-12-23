@@ -3014,7 +3014,7 @@ impl ViewerApp {
             self.control_ui(ui, ops, control);
         }
         if !folded.is_empty() {
-            ui.menu_button(MORE_CONTROLS, |ui| {
+            crate::widgets::menu(ui, MORE_CONTROLS, |ui| {
                 for control in folded {
                     self.control_ui(ui, ops, control);
                 }
@@ -3397,7 +3397,7 @@ impl ViewerApp {
         // button, which takes the width of its label alone; the label
         // says what it chooses, since a bare palette name among the
         // badges reads as one more of them.
-        ui.menu_button(theme_label(chosen), |ui| {
+        crate::widgets::menu(ui, theme_label(chosen), |ui| {
             for theme in Theme::ALL {
                 ui.selectable_value(&mut *chosen, *theme, theme.name);
             }
@@ -3474,11 +3474,13 @@ impl eframe::App for ViewerApp {
     /// an Escape ([`crate::widgets::escape::between_frames`]), and takes
     /// out of the frame's input a held Escape's repeats, the Escape that
     /// answers the question on screen, and each press aimed at what is no
-    /// longer there ([`crate::pane::hold::judge`]). The last reads the
+    /// longer there ([`crate::pane::hold::judge`]). Notes where the
+    /// pointer rested ([`crate::widgets::arrival`]). The last reads the
     /// pointer's events alone and the others the Escape key's, so only the
     /// order of those matters: the repeats go before the question looks.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         crate::widgets::escape::between_frames(ctx);
+        crate::widgets::arrival::between_frames(ctx);
         crate::widgets::escape::drop_repeats(ctx, raw_input);
         self.escape_the_question(ctx, raw_input);
         crate::pane::hold::judge(ctx, raw_input);
@@ -10221,7 +10223,7 @@ mod properties_pane_tests {
         let evaluation = driven.app.session.evaluation().expect("a landed run");
         let value = evaluation
             .value(node)
-            .unwrap_or_else(|| panic!("{node:?} has a value: {:?}", evaluation.result(node)));
+            .unwrap_or_else(|| panic!("{node:?} has a value: {:?}", evaluation.stand(node)));
         let Some(Some(body)) = value.payload.one_body() else {
             panic!("{node:?} is a body: {:?}", value.payload)
         };
@@ -28821,9 +28823,11 @@ mod properties_pane_tests {
         /// How many members the placement's family evaluates to.
         fn members(driven: &Driven, row: RecipeNodeId) -> usize {
             let eval = driven.app.session.evaluation().expect("landed");
-            eval.result(row)
-                .and_then(|result| result.members())
+            eval.stand(row)
+                .ok()
+                .and_then(pncad::document::Stand::family)
                 .expect("a family evaluates to its members")
+                .members
                 .members
                 .len()
         }
