@@ -634,74 +634,68 @@ fn undecided<T: geom_core::Bounds + AtRestPolicy>(
     }
 }
 
+/// Whether every word of the arm on `body` is an undecided meeting, and
+/// there is one.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+fn only_undecided<T: geom_core::Bounds + AtRestPolicy>(body: &Body<T>) -> bool {
+    let undecided =
+        |w: &ValidationError| matches!(w, ValidationError::LoopSelfMeetingUndecided { .. });
+    let (words, _) = arm(body);
+    !words.is_empty() && words.iter().all(undecided)
+}
+
 /// **Two edges from one corner that near each other again far from it**
 /// are read there as two that share nothing: in band, whether they meet
 /// is undecided and refuses; touching they touch, and past the band they
-/// cross or stand apart. At the band's own bounds either answer is right,
-/// and at `Interval` on a band as fine as its enclosures the ones past it
-/// may be undecided too; what no answer may be is silent on a place in
-/// band. The corner itself is no such place: an arc beside its own
-/// neighbour stands within the band of it.
+/// cross or stand apart. At one of the band's own bounds (the
+/// zero bound from a quarter of it up, the gap the reader decides being up
+/// to four times the rise)
+/// the decided answer or a refusal is right, and at `Interval` on a band as
+/// fine as its enclosures the ones past it may be undecided too; what no
+/// answer may be is silent on a place in band. The corner itself is no such
+/// place: an arc beside its own neighbour stands within the band of it.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
 // at f64 and Interval, calling the arm at its own bound
 fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar: &str) {
     let eps = tol().eps();
+    let fine = scalar == "Interval" && eps <= 1e-12;
     // A circle, and an ellipse no circle: the two arms that read a pair of
     // coplanar conics.
     for (name, other) in [("circle", (2.0, 2.0)), ("ellipse", (1.9, 1.7))] {
-        let at = |rise: f64| {
+        let read = |rise: f64, may_refuse: bool| {
             let (outline, arcs) = lune_from_a_corner(other, rise);
             let (body, _, e) = sheet_at::<T>(&outline, &arcs);
-            (
-                format!("{name} at {scalar}, rise {rise}"),
-                body,
-                [e[0], e[2]],
-            )
-        };
-        let in_band = |label: &str, body: &Body<T>, arcs: [EdgeKey; 2]| {
-            undecided(label, body, &arcs.map(Cell::Edge), |why| {
-                matches!(
-                    why,
-                    SelfMeetingUnread::Escalated(_) | SelfMeetingUnread::Unread(_)
-                )
-            });
-        };
-        let refuses = |body: &Body<T>| {
-            let (words, _) = arm(body);
-            let undecided =
-                |w: &ValidationError| matches!(w, ValidationError::LoopSelfMeetingUndecided { .. });
-            !words.is_empty() && words.iter().all(undecided)
+            let label = format!("{name} at {scalar}, rise {rise}");
+            let [a, b] = [e[0], e[2]];
+            let side = None;
+            let touch = CensusContact::EdgeEdgeCross { a, b, side };
+            let k = rise / eps;
+            let in_gap = 1.25 < k.abs() && k.abs() < 9.5;
+            if in_gap || (may_refuse && only_undecided(&body)) {
+                undecided(&label, &body, &[a, b].map(Cell::Edge), |why| {
+                    matches!(
+                        why,
+                        SelfMeetingUnread::Escalated(_) | SelfMeetingUnread::Unread(_)
+                    )
+                });
+            } else if k.abs() < 1.25 {
+                touches(&label, &body, &[touch]);
+            } else if k < 0.0 {
+                touches(&label, &body, &[]);
+            } else {
+                crosses(&label, &body, &[a, b].map(Cell::Edge));
+            }
         };
         for k in [1.5, 3.0, -1.5, -3.0] {
-            let (label, body, arcs) = at(k * eps);
-            in_band(&label, &body, arcs);
+            read(k * eps, false);
         }
-        for k in [0.5, 1.0, 10.0, -10.0, -20.0] {
-            let (label, body, [a, b]) = at(k * eps);
-            let side = None;
-            let touch = [CensusContact::EdgeEdgeCross { a, b, side }];
-            match k {
-                _ if refuses(&body) => in_band(&label, &body, [a, b]),
-                10.0 => crosses(&label, &body, &[a, b].map(Cell::Edge)),
-                _ if k < 0.0 => touches(&label, &body, &[]),
-                _ => touches(&label, &body, &touch),
-            }
+        for k in [0.5, 1.0, 10.0, -10.0] {
+            read(k * eps, true);
         }
-        let (label, body, [a, b]) = at(0.0);
-        let side = None;
-        touches(
-            &label,
-            &body,
-            &[CensusContact::EdgeEdgeCross { a, b, side }],
-        );
-        let fine = |body: &Body<T>| scalar == "Interval" && eps <= 1e-12 && refuses(body);
-        let (label, body, arcs) = at(1e-3);
-        if !fine(&body) {
-            crosses(&label, &body, &arcs.map(Cell::Edge));
-        }
-        let (label, body, _) = at(-1e-3);
-        if !fine(&body) {
-            touches(&label, &body, &[]);
+        read(0.0, false);
+        for rise in [0.2 * eps, -12.0 * eps, 1e-3, -1e-3] {
+            read(rise, fine);
         }
     }
 }
@@ -714,6 +708,76 @@ fn a_corners_two_arcs_meeting_again_at_f64() {
 #[test]
 fn a_corners_two_arcs_meeting_again_at_interval() {
     a_corners_two_arcs_meeting_again::<Interval>("Interval");
+}
+
+/// Three arcs in the band of one another but at their corners: `b` along
+/// the unit circle over its top, and one from each of its ends to `W`,
+/// `lift` over `b`'s inside, each `lobe` more over `b` halfway. The edges
+/// are `b`, the one from its left end, and the one from its right.
+fn lobes_over_an_arc(lift: f64, [left, right]: [f64; 2]) -> (Vec<(f64, f64)>, Vec<Arc>) {
+    let half = 0.5_f64;
+    let (p, q) = ((half.sin(), half.cos()), (-half.sin(), half.cos()));
+    let w = (0.0, 1.0 + lift);
+    // Both run clockwise, `from` at the left.
+    let over = |from: (f64, f64), to: (f64, f64), lobe: f64| {
+        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+        let span = dx.hypot(dy);
+        let r = 1.0 / (1.0 + 8.0 * lobe / (span * span));
+        let down = (r * r - 0.25 * span * span).sqrt() / span;
+        let center = (
+            0.5 * (from.0 + to.0) + dy * down,
+            0.5 * (from.1 + to.1) - dx * down,
+        );
+        let at = |x: (f64, f64)| -(x.1 - center.1).atan2(x.0 - center.0);
+        let conic = Conic {
+            center,
+            axes: (r, r),
+            ccw: false,
+            x: 1.0,
+        };
+        (conic, (at(from), at(to)))
+    };
+    let (onto, off) = (over(q, w, left), over(w, p, right));
+    let own = (FRAC_PI_2 - half, FRAC_PI_2 + half);
+    (
+        vec![p, q, w],
+        vec![
+            (0, circle(0.0, 1.0, true, 1.0), own),
+            (1, onto.0, onto.1),
+            (2, off.0, off.1),
+        ],
+    )
+}
+
+/// **A corner's stretch does not take in the far end of an edge**: over an
+/// arc two others meet in band of its inside, and neither leaves the band
+/// of it by as much as an escalation. That place is no corner of the arc's,
+/// so whether the boundary meets itself there is undecided; so too where
+/// one of the two runs under the arc, a figure of eight whose crossing no
+/// reading decides.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+fn a_far_end_in_band<T: geom_core::Bounds + AtRestPolicy>(scalar: &str) {
+    let e = 10.0 * tol().eps();
+    for (lift, left, right) in [(0.3, 0.5, 1.9), (0.9, 1.9, 1.9), (0.3, -1.9, 1.9)] {
+        let (outline, arcs) = lobes_over_an_arc(lift * e, [left * e, right * e]);
+        let (body, ..) = sheet_at::<T>(&outline, &arcs);
+        let (words, _) = arm(&body);
+        assert!(
+            only_undecided(&body) && words.len() == 2,
+            "{scalar}, lift {lift}, lobes {left} and {right}: {words:?}"
+        );
+    }
+}
+
+#[test]
+fn a_far_end_in_band_at_f64() {
+    a_far_end_in_band::<f64>("f64");
+}
+
+#[test]
+fn a_far_end_in_band_at_interval() {
+    a_far_end_in_band::<Interval>("Interval");
 }
 
 /// **A side not read** refuses `Unsided`: a corner beside a spline on the

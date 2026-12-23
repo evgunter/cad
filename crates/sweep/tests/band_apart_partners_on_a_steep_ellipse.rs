@@ -31,12 +31,10 @@
 //! there (`geom::carrier_speed::speed_between`), so the `24ε` arc at
 //! `k = 10` and the `12ε` arc at `k = 60` read forward and every op
 //! builds at its closed form. The tier-3′ census reads the arc's length
-//! at the same speed (`pm_census_curved_speed_floor`), so at `k = 10`
-//! every result is `SOUND`. At `k = 60` the census escalates one more
-//! door, `curve_carrier_gap` at about `6ε`
-//! (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`),
-//! so there every result passes every other check at its closed form
-//! and tier 3′ escalates there and nowhere else.
+//! at the same speed (`pm_census_curved_speed_floor`), and two arcs of
+//! the ellipse either side of a notch, `12ε` apart at `k = 60`, are read
+//! apart by their ends (`geom_brep::curve_pair`), never by a point halfway
+//! across the notch, `6ε` from both: at both `k` every result is `SOUND`.
 //!
 //! The volume each op must have is the block's share of the cylinder,
 //! `∫∫_Q max(0, h(y) − x cot θ) dx dy` with `h = √(1 − y²)/sin θ`: the
@@ -47,11 +45,11 @@
 
 use core::f64::consts::{FRAC_1_SQRT_2, PI};
 
-use crate::common::differential::{VOLUME_CLAIM, Verdict, every_op_both_orders, judged_within};
+use crate::common::differential::{Verdict, every_op_both_orders, judged_within};
 use crate::common::germ_pair;
 use geom_core::{Tol, Vec3};
 use sweep::test_support::finished;
-use topo::{AtRestBody, BooleanResult};
+use topo::AtRestBody;
 
 /// The notch and finger widths, in bands of the run's ε: at `k = 10`
 /// wide enough that the finger's two sites clear the slack, at `k = 60`
@@ -175,9 +173,8 @@ fn pad_ceiling(tol: Tol) -> f64 {
 
 /// **Every op on two partners `2g` apart along a steep ellipse's flank
 /// builds at the closed form**, in both operand orders, at both `k`: past
-/// the foot order and past the merge's pcurve span check. At `k = 10`
-/// each result is `SOUND`; at `k = 60` each passes every check but
-/// tier 3′, whose census escalates only at `curve_carrier_gap`.
+/// the foot order, the merge's pcurve span check and tier 3's reading of
+/// each face's boundary against itself, and is `SOUND`.
 #[test]
 fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
     let tol = Tol::witness();
@@ -187,33 +184,8 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
         let va = PI * 2.0 * half_length(k);
         let vb = (4.0 * (k + 2.0) - (g + 1.0) * (NOTCH_TOP - FLOOR)) * -FLOOR;
         for (op, r, want) in every_op_both_orders(&a, &b, (va, vb, shared(k, g)), tol) {
-            let Ok(BooleanResult::Body(bb)) = &r else {
-                panic!("k = {k}, {op}: builds a body: {:?}", r.map(|_| ()));
-            };
-            let census = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol);
             let j = judged_within(r, Some(want), tol, pad_ceiling(tol));
-            if k == 10.0 || census.is_ok() {
-                assert_eq!(j.verdict, Verdict::Sound, "k = {k}, {op}: {}", j.line);
-                continue;
-            }
-            let escalated = census.unwrap_err();
-            assert!(
-                escalated.iter().all(|e| {
-                    matches!(e, topo::ValidationError::CensusEscalated { .. })
-                        && format!("{e:?}").contains("curve_carrier_gap")
-                }),
-                "k = {k}, {op}: tier 3′ escalates at the carrier gap alone: {escalated:?}"
-            );
-            assert!(
-                j.line.contains("t2=true t3p=false cert=true operand=true"),
-                "k = {k}, {op}: {}",
-                j.line
-            );
-            let (v, pad) = (j.volume.unwrap(), j.pad.unwrap());
-            assert!(
-                (v - want).abs() <= pad + VOLUME_CLAIM && pad <= pad_ceiling(tol),
-                "k = {k}, {op}: {v} ± {pad} holds {want}"
-            );
+            assert_eq!(j.verdict, Verdict::Sound, "k = {k}, {op}: {}", j.line);
         }
     }
 }

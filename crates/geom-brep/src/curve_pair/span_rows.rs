@@ -1544,17 +1544,17 @@ fn a_foot_at_an_end_gives_the_same_witnesses_in_both_lanes() {
         t0,
         t0 + ulp(t0),
     ] {
-        let at = show(span.witness_params([f]));
+        let at = show(span.witness_params([false; 2], [f]));
         let point = show(
             ispan
-                .witness_params([Interval::from_f64(f)])
+                .witness_params([false; 2], [Interval::from_f64(f)])
                 .into_iter()
                 .map(m)
                 .collect(),
         );
         let boxed = show(
             ispan
-                .witness_params([Interval::from_bounds(f - 4e-15, f + 4e-15)])
+                .witness_params([false; 2], [Interval::from_bounds(f - 4e-15, f + 4e-15)])
                 .into_iter()
                 .map(m)
                 .collect(),
@@ -1624,17 +1624,17 @@ fn a_whole_turns_end_feet_give_the_same_witnesses_in_both_lanes() {
         let ispan = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1)));
         let u = ulp(t1);
         for f in [t0 - u, t0, t0 + u, t1 - u, t1, t1 + u] {
-            let at = show(span.witness_params([f]));
+            let at = show(span.witness_params([false; 2], [f]));
             let point = show(
                 ispan
-                    .witness_params([Interval::from_f64(f)])
+                    .witness_params([false; 2], [Interval::from_f64(f)])
                     .into_iter()
                     .map(m)
                     .collect(),
             );
             let boxed = show(
                 ispan
-                    .witness_params([Interval::from_bounds(f - 4e-15, f + 4e-15)])
+                    .witness_params([false; 2], [Interval::from_bounds(f - 4e-15, f + 4e-15)])
                     .into_iter()
                     .map(m)
                     .collect(),

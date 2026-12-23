@@ -2004,7 +2004,7 @@ failure-output = "immediate-final"
 # alone, a 4-vCPU box):
 #   20.6 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose
 #   28.1 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval
-#    1.3 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one
+#    1.3 s   sweep::all a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish
 # The buried-body rows (a body seat selects its material): each builds
 # its blocks or its loft and asks the clearance at `Interval`, the
 # nested ones reading the containment door on the `f64` rebuild (local
@@ -2144,6 +2144,8 @@ failure-output = "immediate-final"
 # The self-meeting arm's own rows, and rows its arm pushed over the bar
 # (PR 9830's gate at 7a54583d3e2, alone):
 #    0.469 s topo loop_crossing_rows::a_corners_two_arcs_meeting_again_at_interval
+#    2.4 s   topo loop_crossing_rows::a_far_end_in_band_at_interval (local, opt 0, alone)
+#    0.37 s  topo loop_crossing_rows::a_far_end_in_band_at_f64 (as above)
 #    0.911 s topo share_nothing_rows::a_slit_ring_reads_its_slit_by_one_bracket_per_pair
 #    0.264 s sweep::all face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes
 #    0.256 s sweep::all face_face_touch::the_void_and_material_pinches_read_alike_at_every_pose
@@ -2411,7 +2413,7 @@ not (
   (binary_id(topo::all) & test(=a_decided_overlap_decides_its_pair::a_crossing_touch_outranks_an_escalation_read_before_it)) |
   (binary_id(topo::all) & test(=a_doubled_line_does_not_revert::the_slit_keel_handed_no_record_refuses_unrecorded_at_the_gate)) |
   (binary_id(topo::all) & test(=a_doubled_line_does_not_revert::a_wrong_side_pair_beside_a_confirmed_record_refuses_unrecorded_at_the_gate)) |
-  (binary_id(topo) & (test(=loop_crossing_rows::a_corners_two_arcs_meeting_again_at_interval) | test(=share_nothing_rows::a_slit_ring_reads_its_slit_by_one_bracket_per_pair))) |
+  (binary_id(topo) & (test(=loop_crossing_rows::a_corners_two_arcs_meeting_again_at_interval) | test(=loop_crossing_rows::a_far_end_in_band_at_f64) | test(=loop_crossing_rows::a_far_end_in_band_at_interval) | test(=share_nothing_rows::a_slit_ring_reads_its_slit_by_one_bracket_per_pair))) |
   (binary_id(geom-brep) & (test(=curve_pair::meet_oracle::the_closed_forms_decide_most_draws) | test(=curve_pair::plane_rows::two_meetings_across_a_whole_turns_seam_in_a_narrow_window_are_both_read) | test(=curve_pair::walk::tests::every_stop_polishes_to_its_pieces_least_distance))) |
   (binary_id(topo) & test(=census::pierce_fuzz::rows::a_grazing_edge_far_inside_a_far_origined_face_is_read_pierced_at_both_scalars)) |
   (binary_id(sweep::all) & (test(=face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes) | test(=face_face_touch::the_void_and_material_pinches_read_alike_at_every_pose))) |
@@ -3016,7 +3018,7 @@ not (
   (binary_id(sweep::all) & test(=rest_nested_strut::a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval)) |
-  (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one)) |
+  (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish)) |
   (binary_id(editor-core::all) & (test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk) | test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open))) |
   (binary_id(topo) & (test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_moving_caps_turn_holds_its_members))) |
   (binary_id(geom-brep) & test(=curve_pair::found_meeting_rows::an_ellipse_come_round_to_a_boxed_gap_is_not_one_meeting)) |

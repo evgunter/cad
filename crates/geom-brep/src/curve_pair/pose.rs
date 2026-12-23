@@ -954,7 +954,12 @@ pub fn pose<T: geom::StoresFoot>(
 pub(super) struct Known<T: geom_core::Real> {
     found: Vec<Candidate<T>>,
     whole: bool,
+    off: OffEnds,
 }
+
+/// Which ends of each span, the first's then the second's, start then
+/// stop, were read and decided off the other span.
+pub(super) type OffEnds = [[bool; 2]; 2];
 
 /// **Every end that meets the other span, one at least**: what a reading
 /// that the found meetings are all there are rests on ("On the spans", in
@@ -967,12 +972,14 @@ impl<T: geom_core::Real> Known<T> {
         Self {
             found: Vec::new(),
             whole: false,
+            off: [[false; 2]; 2],
         }
     }
 
-    /// The meetings `found`, `whole` where no end was left undecided.
-    pub(super) const fn of(found: Vec<Candidate<T>>, whole: bool) -> Self {
-        Self { found, whole }
+    /// The meetings `found`, `whole` where no end was left undecided, and
+    /// the ends decided `off`.
+    pub(super) const fn of(found: Vec<Candidate<T>>, whole: bool, off: OffEnds) -> Self {
+        Self { found, whole, off }
     }
 
     /// The list with the spans' roles swapped.
@@ -980,6 +987,7 @@ impl<T: geom_core::Real> Known<T> {
         Self {
             found: self.found.iter().copied().map(flip).collect(),
             whole: self.whole,
+            off: [self.off[1], self.off[0]],
         }
     }
 
@@ -1003,19 +1011,19 @@ pub(super) fn closed<T: geom::StoresFoot>(
     // reads by its crossing, whatever the kinds (`conic_conic`).
     let flipped = known.flipped();
     match arm {
-        Arm::LineLine => line_line(a, b, band),
+        Arm::LineLine => line_line(a, b, known, band),
         Arm::LineConic => line_conic(a, b, known, band),
         Arm::ConicLine => Ok(swapped(line_conic(b, a, &flipped, band)?)),
-        Arm::CircleCircle => conic_conic(a, b, Coplanar::Circles, &known.found, band),
-        Arm::EllipseCircle => conic_conic(a, b, Coplanar::Ellipses, &known.found, band),
+        Arm::CircleCircle => conic_conic(a, b, Coplanar::Circles, known, band),
+        Arm::EllipseCircle => conic_conic(a, b, Coplanar::Ellipses, known, band),
         Arm::CircleEllipse => Ok(swapped(conic_conic(
             b,
             a,
             Coplanar::Ellipses,
-            &flipped.found,
+            &flipped,
             band,
         )?)),
-        Arm::EllipseEllipse => conic_conic(a, b, Coplanar::Ellipses, &known.found, band),
+        Arm::EllipseEllipse => conic_conic(a, b, Coplanar::Ellipses, known, band),
     }
 }
 
@@ -1109,30 +1117,25 @@ fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
 
 /// **Each span's ends, read against the other** (module docs, "The
 /// spans' ends"): each end's point on its own carrier, with its foot on
-/// the other's.
+/// the other's, the first span's ends and then the second's.
 pub(super) fn end_candidates<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
-) -> Vec<Candidate<T>> {
-    let mut out = Vec::with_capacity(4);
-    for (ta, point) in a.ends() {
-        out.push(Candidate {
-            point,
-            ta,
-            tb: foot(b, point, band),
-            bound: None,
-        });
-    }
-    for (tb, point) in b.ends() {
-        out.push(Candidate {
-            point,
-            ta: foot(a, point, band),
-            tb,
-            bound: None,
-        });
-    }
-    out
+) -> [Vec<Candidate<T>>; 2] {
+    let of_a = a.ends().map(|(ta, point)| Candidate {
+        point,
+        ta,
+        tb: foot(b, point, band),
+        bound: None,
+    });
+    let of_b = b.ends().map(|(tb, point)| Candidate {
+        point,
+        ta: foot(a, point, band),
+        tb,
+        bound: None,
+    });
+    [of_a.collect(), of_b.collect()]
 }
 
 /// How two carriers read as one curve run, from the cosine between
@@ -1167,19 +1170,22 @@ fn definite_as<T: Decide>(
 }
 
 /// The witnesses of a coincident pair ([`Span::witness_params`] on each
-/// span), each placed on the carrier of the span it came from and given
-/// its foot on the other by `foot_a`/`foot_b`.
+/// span, past the ends decided `off`), each placed on the carrier of the
+/// span it came from and given its foot on the other by
+/// `foot_a`/`foot_b`.
 fn witnesses<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
+    [off_a, off_b]: OffEnds,
     foot_a: &impl Fn(Point3<T>) -> T,
     foot_b: &impl Fn(Point3<T>) -> T,
 ) -> Vec<Candidate<T>> {
-    let ends = |s: &Span<'_, T>, foot: &dyn Fn(Point3<T>) -> T| {
-        s.ends().map(|(_, q)| foot(q)).collect::<Vec<_>>()
+    let ends = |s: &Span<'_, T>, off: [bool; 2], foot: &dyn Fn(Point3<T>) -> T| {
+        let on = s.ends().zip(off).filter(|&(_, off)| !off);
+        on.map(|((_, q), _)| foot(q)).collect::<Vec<_>>()
     };
     let mut out = Vec::new();
-    for ta in a.witness_params(ends(b, foot_a)) {
+    for ta in a.witness_params(off_a, ends(b, off_b, foot_a)) {
         let point = a.carrier().eval(ta);
         out.push(Candidate {
             point,
@@ -1188,7 +1194,7 @@ fn witnesses<T: Decide>(
             bound: None,
         });
     }
-    for tb in b.witness_params(ends(a, foot_b)) {
+    for tb in b.witness_params(off_b, ends(a, off_a, foot_b)) {
         let point = b.carrier().eval(tb);
         out.push(Candidate {
             point,
@@ -1629,6 +1635,7 @@ fn one_line<T: Decide>(
 fn line_line<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
+    known: &Known<T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (la, lb) = (line_of(a.carrier())?, line_of(b.carrier())?);
@@ -1692,7 +1699,7 @@ fn line_line<T: Decide>(
         Route::Crossing => Ok(crossing()),
         Route::Level if one_line((ends_a, unit1), (ends_b, unit2), band)? => Ok(Pose::Coincident {
             sense: sense(u1.get().dot(u2.get()), arm, band)?,
-            witnesses: witnesses(a, b, &|q| la.param(q), &|q| lb.param(q)),
+            witnesses: witnesses(a, b, known.off, &|q| la.param(q), &|q| lb.param(q)),
         }),
         // Level where they can meet but apart past the band along a span:
         // a shallow corner, read as the crossing the farther span's tilt
@@ -2097,7 +2104,7 @@ fn conic_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     coplanar: Coplanar,
-    known: &[Candidate<T>],
+    known: &Known<T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (ka, kb) = (conic_of(a.carrier())?, conic_of(b.carrier())?);
@@ -2156,11 +2163,10 @@ fn conic_conic<T: geom::StoresFoot>(
             Pick::Negative | Pick::Tie => false,
         };
         if across_b {
-            let flipped: Vec<_> = known.iter().copied().map(flip).collect();
-            let read = transverse((b, &kb, &ka, a), &hb, arm, &flipped, band);
+            let read = transverse((b, &kb, &ka, a), &hb, arm, &known.flipped().found, band);
             return Ok(swapped(read?));
         }
-        return transverse((a, &ka, &kb, b), &ha, arm, known, band);
+        return transverse((a, &ka, &kb, b), &ha, arm, &known.found, band);
     };
     let oriented = |k: &dyn Conic<T>| k.axis() * (k.semi_axes().0 * k.semi_axes().1);
     if one_curve(&ka, &kb, band)? {
@@ -2171,7 +2177,7 @@ fn conic_conic<T: geom::StoresFoot>(
                 arm,
                 band,
             )?,
-            witnesses: witnesses(a, b, &foot_a, &foot_b),
+            witnesses: witnesses(a, b, known.off, &foot_a, &foot_b),
         });
     }
     let place = |theta: T| {
@@ -2184,7 +2190,7 @@ fn conic_conic<T: geom::StoresFoot>(
         }
     };
     match coplanar {
-        Coplanar::Circles => coplanar_circles(&ka, &kb, slant, &place, known, band),
+        Coplanar::Circles => coplanar_circles(&ka, &kb, slant, &place, &known.found, band),
         Coplanar::Ellipses => coplanar_ellipses(a, &ka, &kb, &place, band),
     }
 }
@@ -3089,7 +3095,7 @@ mod held_bound_rows {
                 tb: core::f64::consts::FRAC_PI_2,
                 bound: None,
             };
-            let known = Known::of(vec![j], true);
+            let known = Known::of(vec![j], true, [[false; 2]; 2]);
             slant.found_run(&known.every().unwrap(), (1.0, r.swing()), band)
         };
         assert!(run(0.0), "in the plane");

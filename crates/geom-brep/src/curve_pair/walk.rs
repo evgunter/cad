@@ -693,22 +693,29 @@ type Witness<T> = (Point3<T>, bool, T);
 
 /// **The witness points** (module docs): each span's middle, and the
 /// points halfway between each of its ends and the feet on it of the
-/// other span's ends, each with its span (`true` the first) and its
-/// parameter there.
+/// other span's ends, past the ends decided `off` the other span
+/// ([`Span::witness_params`]), each with its span (`true` the first) and
+/// its parameter there.
 fn witnesses<T: geom::StoresFoot>(
     ra: &Read<'_, '_, T>,
     rb: &Read<'_, '_, T>,
+    [off_a, off_b]: super::pose::OffEnds,
     band: Band,
 ) -> Result<Vec<Witness<T>>, geom_core::bisect::Exhausted> {
     let mut points = Vec::new();
-    for (r, other, first) in [(ra, rb, true), (rb, ra, false)] {
+    for ((r, off), (other, others_off), first) in [
+        ((ra, off_a), (rb, off_b), true),
+        ((rb, off_b), (ra, off_a), false),
+    ] {
         let mut ends = Vec::new();
-        for (_, q) in other.span.ends() {
-            ends.extend(polished_feet(r, q, band)?);
+        for ((_, q), off) in other.span.ends().zip(others_off) {
+            if !off {
+                ends.extend(polished_feet(r, q, band)?);
+            }
         }
         points.extend(
             r.span
-                .witness_params(ends)
+                .witness_params(off, ends)
                 .into_iter()
                 .map(|t| (r.curve().eval(t), first, t)),
         );
@@ -1137,12 +1144,16 @@ fn walked<T: geom::StoresFoot>(
         beside: Box::default(),
     };
     // Each span's ends against the other, first: none of an endless one.
-    for (r, other, first) in [(&ra, &rb, true), (&rb, &ra, false)] {
-        for (t, q) in r.span.ends() {
+    let mut off = [[false; 2]; 2];
+    for ((r, other, first), off) in [(&ra, &rb, true), (&rb, &ra, false)]
+        .into_iter()
+        .zip(&mut off)
+    {
+        for ((t, q), off) in r.span.ends().zip(off) {
             let Ok(feet) = polished_feet(other, q, band) else {
                 return Err(exhausted(found));
             };
-            found.offer(
+            *off = found.offer(
                 q,
                 || {
                     if first {
@@ -1155,7 +1166,7 @@ fn walked<T: geom::StoresFoot>(
             );
         }
     }
-    let Ok(points) = witnesses(&ra, &rb, band) else {
+    let Ok(points) = witnesses(&ra, &rb, off, band) else {
         return Err(exhausted(found));
     };
     for (q, first, t) in points {
@@ -1899,7 +1910,7 @@ mod tests {
         ));
         let edge = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_y());
         let (a, b) = (Span::new(&spline, (0.0, 1.0)), Span::new(&edge, (0.0, 1.0)));
-        let points: Vec<_> = witnesses(&Read::of(&a), &Read::of(&b), band)
+        let points: Vec<_> = witnesses(&Read::of(&a), &Read::of(&b), [[false; 2]; 2], band)
             .unwrap()
             .into_iter()
             .map(|(q, _, _)| q)

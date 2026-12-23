@@ -448,12 +448,19 @@ fn closed<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     let mut found = Found::default();
-    for c in pose::end_candidates(a, b, band) {
-        found.read(a, b, c, band);
-    }
+    let [ends_a, ends_b] = pose::end_candidates(a, b, band);
+    let mut off = |ends: Vec<_>| {
+        let mut off = [false; 2];
+        for (off, c) in off.iter_mut().zip(ends) {
+            *off = found.read(a, b, c, band);
+        }
+        off
+    };
+    let off = [off(ends_a), off(ends_b)];
     let known = pose::Known::of(
         found.points.iter().map(|m| candidate(a, b, m)).collect(),
         found.whole(),
+        off,
     );
     let pose = pose::closed(arm, a, b, &known, band).map_err(|fault| MeetRefusal {
         fault,
@@ -728,14 +735,15 @@ impl<T: Decide> Found<T> {
     /// exact root), read by [`Span::contact`] on each span. A candidate
     /// with a window is a polished pair, read as that pair
     /// ([`Self::read_pair`], [`Self::read_posed`]); handed here it is a
-    /// desync, held at its point.
-    fn read(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band)
+    /// desync, held at its point. Whether it was decided off a span
+    /// ([`Self::offer`]).
+    fn read(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band) -> bool
     where
         T: geom::StoresFoot,
     {
         if c.bound.is_some() {
             self.held.push((c.point, MeetFault::Desync));
-            return;
+            return false;
         }
         self.offer(
             c.point,
@@ -746,7 +754,7 @@ impl<T: Decide> Found<T> {
                 )
             },
             band,
-        );
+        )
     }
 
     /// **A polished pair read as that pair** (the curve-pair rule in
@@ -856,26 +864,28 @@ impl<T: Decide> Found<T> {
         self.held.is_empty() && !self.open_ring
     }
 
-    /// `point` read on both spans by `read`, unless it is ringed.
+    /// `point` read on both spans by `read`, unless it is ringed: whether
+    /// it was read and decided off one of them.
     fn offer<E: Into<MeetFault>>(
         &mut self,
         point: Point3<T>,
         read: impl FnOnce() -> Result<Option<Sides<T>>, E>,
         band: Band,
-    ) {
+    ) -> bool {
         match ring(self.points.iter().map(|m| m.point), point, band) {
             Ring::Out => {}
-            Ring::In => return,
+            Ring::In => return false,
             Ring::Open => {
                 self.open_ring = true;
-                return;
+                return false;
             }
         }
         match read() {
-            Ok(None) => {}
+            Ok(None) => return true,
             Ok(Some((on_a, on_b))) => self.points.push(Meeting { point, on_a, on_b }),
             Err(why) => self.held.push((point, why.into())),
         }
+        false
     }
 
     /// **The answer**: a refusal held at a point no meeting rings

@@ -7,27 +7,40 @@
 //! about somewhere else must not be taken for one about the vertex. This
 //! reads where.
 //!
-//! **The reading.** The first span is cut into pieces, each cut at a point
-//! that reads clear of the second span by twice the band's escalation. A
-//! piece is done where every point of it reads past the escalation from
-//! the second span ([`clear_of`]). A piece none of whose shares
-//! ([`SPLITS`]) is such a cut is a stretch where the two stand in the band
-//! of each other. Where it holds an end the spans share it is that end's;
-//! anywhere else it is a place they may meet, and the spans do not stand
+//! **The reading.** Each span is read against the other. It is cut into
+//! pieces, and a piece is done where every point of it reads past the
+//! escalation from the other span ([`clear_of`]). Else it is cut at a
+//! point that reads clear by the escalation and a [`SPARE`] more, one of
+//! nine shares of it ([`SPLITS`]). A piece with no such share is a stretch
+//! where the two may stand in the band of each other. Where it runs from an
+//! end the spans share to a point shown past the escalation it is that
+//! end's; anywhere else it is halved, down to pieces so short that one of
+//! them left unread is a place the spans may meet, and they do not stand
 //! apart. So how far the end's stretch runs is read off the two carriers,
-//! and no length is chosen for it. The second escalation at a cut is what
-//! a piece beside it has to spare, so the walk ends there.
+//! and no length is chosen for it.
+//!
+//! **An end the spans do not share is no corner's.** Each is read past the
+//! escalation first, or nothing is shown: a span that stops within the band
+//! of the other touches it there, however near a shared end that is.
+//!
+//! **What the spare costs.** A piece beside a cut has only the spare to be
+//! read clear in, and is as short as it; and a point's own clearance is a
+//! walk down to pieces the zero band long ([`Span::clear_by`]). So a place
+//! where the spans stand past the escalation by less than the zero band and
+//! a sixteenth of the escalation may read as not apart. So may two that run that near each other for long: a piece as long as `h`
+//! curving at `κ` clears by no less than about `κh²/8`, and the walk ends at
+//! its budget ([`geom_core::bisect::PIECE_BUDGET`]).
 //!
 //! **Nothing crosses inside the end's stretch.** The shares are nine
-//! points of it, and a cut asks for two escalations, so they alone would
-//! not show an edge that crosses the other, leaves the band and comes back
-//! before the cut. So the stretch is the end's only where the first span
-//! is shown to keep to one side of the second all along it, never past it
-//! by the escalation on the other ([`keeps_a_side`]). The two leave it at
-//! the cut, two escalations off, on that side. What it still allows is a
-//! pass over the second span less than the escalation deep, and a return
-//! into the band on the side it left on, neither a crossing by the band.
+//! points of it, so they alone would not show an edge that crosses the
+//! other, leaves the band and comes back before the cut. So the stretch is
+//! the end's only where the span is shown to keep to one side of the other
+//! all along it, never past it by the escalation on its other side
+//! ([`keeps_a_side`]). What it still allows is a pass over the other span
+//! less than the escalation deep, and a return into the band on the side it
+//! left on, neither a crossing by the band.
 
+use geom::CurveKind;
 use geom_core::bisect::{Step, bisect, reach};
 use geom_core::k_stats::{Ended, read_in_turn};
 use geom_core::{Band, Margin, Point3, Sign, Vec3};
@@ -36,12 +49,17 @@ use super::span::{Span, SpanEnd, halves};
 use crate::dihedral::decide_positive;
 use crate::half_angle::SPLITS;
 
+/// How far past the escalation a cut reads clear, in escalations: what the
+/// pieces beside it have to be read clear in (module docs).
+const SPARE: geom_core::Lit = geom_core::lit!(0.0625);
+
 /// **Whether `a` and `b` stand more than the band's escalation apart but
 /// beside the ends they share** (module docs), `ends` naming each shared
-/// end on `a` and on `b`. `false` where that is not shown: a stretch in
-/// band away from every shared end, one that runs from one shared end to
-/// another, one whose side is not kept, or a walk past its budget. The
-/// spans lie in one plane, of normal `normal`.
+/// end on `a` and on `b`. `false` where that is not shown: an end that is
+/// not shared or a stretch away from every shared end not read past the
+/// escalation, a stretch from one shared end to another, one whose side is
+/// not kept, or a walk past its budget. The spans lie in one plane, of
+/// normal `normal`.
 pub fn apart_past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -49,27 +67,58 @@ pub fn apart_past_ends<T: geom::StoresFoot>(
     normal: Vec3<T>,
     band: Band,
 ) -> bool {
-    let e = band.escalate_width().at::<T>();
-    let shared = |which| ends.iter().any(|&(on_a, _)| on_a == which);
-    let whole = (a.params(), [shared(SpanEnd::Start), shared(SpanEnd::Stop)]);
+    let shared = |on: fn(&(SpanEnd, SpanEnd)) -> SpanEnd| {
+        [SpanEnd::Start, SpanEnd::Stop].map(|which| ends.iter().any(|pair| on(pair) == which))
+    };
+    past_ends(a, b, shared(|pair| pair.0), normal, band)
+        && past_ends(b, a, shared(|pair| pair.1), normal, band)
+}
+
+/// [`apart_past_ends`] of the points of `a`, whose start and stop are
+/// `shared` or not.
+fn past_ends<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    shared: [bool; 2],
+    normal: Vec3<T>,
+    band: Band,
+) -> bool {
+    let (t0, t1) = a.params();
+    let spare = band.escalate_width().at::<T>() * T::lit(SPARE);
+    let clear = |t: T, by: T| b.clear_by(a.carrier().eval(t), by, band);
+    let bare = |(t, shared): (T, bool)| !shared && !clear(t, T::zero());
+    if [t0, t1].into_iter().zip(shared).any(bare) {
+        return false;
+    }
+    // A piece is a pair of shares of the span: a cut taken of the piece's own
+    // parameters would double an enclosure's width at each level.
+    let at = |share: T| t0 + (t1 - t0) * share;
+    let whole = ((T::zero(), T::one()), shared);
     let walk = bisect([whole], |((l, r), held): ((T, T), [bool; 2])| {
-        if clear_of(&Piece::new(a, (l, r)), b, band) {
+        let run = (at(l), at(r));
+        let piece = Piece::new(a, run);
+        if clear_of(&piece, b, band) {
             return Step::Settled;
         }
-        let cut = SPLITS
+        let cut = |s: T| {
+            let [at_l, at_r] = held;
+            Step::Halve([((l, s), [at_l, false]), ((s, r), [false, at_r])])
+        };
+        let past = SPLITS
             .iter()
             .map(|&share| l + (r - l) * T::lit(share))
-            .find(|&t| b.clear_by(a.carrier().eval(t), e, band));
-        match (cut, held) {
-            (Some(t), [at_l, at_r]) => {
-                Step::Halve([((l, t), [at_l, false]), ((t, r), [false, at_r])])
-            }
+            .find(|&s| clear(at(s), spare));
+        match (past, held) {
+            (Some(s), _) => cut(s),
             (None, [true, false] | [false, true])
                 if [normal, -normal]
                     .into_iter()
-                    .any(|up| keeps_a_side(a, (l, r), b, up, band)) =>
+                    .any(|up| keeps_a_side(a, run, b, up, band)) =>
             {
                 Step::Settled
+            }
+            (None, [false, false]) if halves(piece.reach, spare * T::from_f64(0.25)) => {
+                cut(geom::mid_param(l, r))
             }
             (None, _) => Step::Stop(()),
         }
@@ -90,7 +139,7 @@ struct Piece<T: geom::StoresFoot> {
 enum Bend<T: geom::StoresFoot> {
     /// On a circle or an ellipse: `C″` at the middle, how far `C″` may turn
     /// from it on the piece, and `h²/8` for a piece of parameter length
-    /// `h`. `C‴` is no longer than the greatest speed there, so the turn is
+    /// `h`. `C‴ = −C′` on both, no longer than the greatest speed there, so the turn is
     /// at most the piece's reach. A height whose second derivative is at
     /// most `m` falls at most `m·h²/8` under its chord's.
     Turning { along: Vec3<T>, turn: T, over: T },
@@ -114,15 +163,16 @@ impl<T: geom::StoresFoot> Piece<T> {
         let carrier = span.carrier();
         let reach = reach(geom::carrier_speed::speed_range(carrier).1, (l, r));
         let middle = geom::mid_param(l, r);
-        let bend = if carrier.conic().is_some() {
-            Bend::Turning {
+        let bend = match carrier.kind() {
+            CurveKind::Circle | CurveKind::Ellipse => Bend::Turning {
                 along: carrier.deriv2(middle),
                 turn: reach,
                 over: (r - l).powi(2) * T::from_f64(0.125),
+            },
+            CurveKind::Line | CurveKind::Spiric | CurveKind::Nurbs | CurveKind::Periodic => {
+                let curving = geom::carrier_speed::curvature_hi_over(carrier, (l, r));
+                Bend::Within(curving * reach.powi(2) * T::from_f64(0.5))
             }
-        } else {
-            let curving = geom::carrier_speed::curvature_hi_over(carrier, (l, r));
-            Bend::Within(curving * reach.powi(2) * T::from_f64(0.5))
         };
         Self {
             ends: [carrier.eval(l), carrier.eval(r)],
@@ -168,23 +218,37 @@ impl<T: geom::StoresFoot> Piece<T> {
     }
 }
 
-/// **Whether every point of `piece` is past the band from `b`**: `b` is
-/// halved until each part is clear of the piece, or is no longer than the
-/// piece and is not. A longer piece than the gap allows is the caller's
-/// to cut.
-fn clear_of<T: geom::StoresFoot>(piece: &Piece<T>, b: &Span<'_, T>, band: Band) -> bool {
-    let walk = bisect([b.params()], |(l, r)| {
-        let part = Piece::new(b, (l, r));
-        if piece.clear_of(&part, band) {
+/// **Whether `b` reads `settled` against `piece` all along**: `b` is
+/// halved until each part of it does, or is no longer than the piece and
+/// does not. A longer piece than its question allows is the caller's to
+/// cut.
+fn all_along<T: geom::StoresFoot>(
+    piece: &Piece<T>,
+    b: &Span<'_, T>,
+    settled: impl Fn(&Piece<T>) -> bool,
+) -> bool {
+    let walk = bisect([b.params()], |run| {
+        let part = Piece::new(b, run);
+        if settled(&part) {
             Step::Settled
         } else if halves(part.reach, piece.reach) {
-            let m = geom::mid_param(l, r);
-            Step::Halve([(l, m), (m, r)])
+            halved(run)
         } else {
             Step::Stop(())
         }
     });
     matches!(walk, Ok(None))
+}
+
+/// The run `(l, r)` cut at its middle.
+fn halved<T: geom::StoresFoot>((l, r): (T, T)) -> Step<(T, T), ()> {
+    let m = geom::mid_param(l, r);
+    Step::Halve([(l, m), (m, r)])
+}
+
+/// **Whether every point of `piece` is past the band from `b`**.
+fn clear_of<T: geom::StoresFoot>(piece: &Piece<T>, b: &Span<'_, T>, band: Band) -> bool {
+    all_along(piece, b, |part| piece.clear_of(part, band))
 }
 
 /// **Whether the run `run` of `a` keeps to one side of `b`**, the one `b`
@@ -201,34 +265,23 @@ fn keeps_a_side<T: geom::StoresFoot>(
     band: Band,
 ) -> bool {
     let e = band.escalate_width().at::<T>();
-    let halved = |(l, r): (T, T)| {
-        let m = geom::mid_param(l, r);
-        Step::Halve([(l, m), (m, r)])
-    };
     let kept = |piece: &Piece<T>| {
-        bisect([b.params()], |on_b| {
-            let part = Piece::new(b, on_b);
+        all_along(piece, b, |part| {
             let far = || (piece.middle - part.middle).norm() - piece.reach - part.reach - e;
             let side = || {
                 let left = up.cross(part.ends[1] - part.ends[0]).normalize();
-                piece.over(&part, left) + e + e
+                piece.over(part, left) + e + e
             };
             let gaps: [(_, &dyn Fn() -> T); 2] = [
                 ("curve_pair_beside_far", &far),
                 ("curve_pair_beside_side", &side),
             ];
-            if any_past("curve_pair_beside_kept", gaps, band) {
-                Step::Settled
-            } else if halves(part.reach, piece.reach) {
-                halved(on_b)
-            } else {
-                Step::Stop(())
-            }
+            any_past("curve_pair_beside_kept", gaps, band)
         })
     };
     let walk = bisect([run], |on_a| {
         let piece = Piece::new(a, on_a);
-        if matches!(kept(&piece), Ok(None)) {
+        if kept(&piece) {
             Step::Settled
         } else if halves(piece.reach, e) {
             halved(on_a)

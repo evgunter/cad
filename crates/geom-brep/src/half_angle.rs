@@ -481,6 +481,12 @@ pub(crate) const SUBDIVISION_START: u32 = 16;
 ///   `0.88` of its piece: `k` levels down, a piece is at most `0.88ᵏ` of
 ///   a sixteenth of the turn, and the width row is reached in a number
 ///   of levels logarithmic in the band.
+///
+/// `curve_pair`'s reading of two spans past a shared end cuts at them too
+/// (`curve_pair::beside`), at a share that reads clear of the other span.
+/// There a piece with no such share is read as one stretch, so an answer
+/// does depend on where they fall: what a stretch may hold between them is
+/// that module's to state and to bound.
 pub(crate) const SPLITS: [geom_core::Lit; 9] = [
     geom_core::lit!(0.472_135_954_999_579_4),
     geom_core::lit!(0.3),

@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
 use geom::{Curve3, CurveKind};
 use geom_core::{Band, Point3, Vec3};
@@ -2632,7 +2632,7 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
     ];
     for (ca, ra, cb, rb) in &pairs {
         let (a, b) = (Span::new(ca, *ra), Span::new(cb, *rb));
-        for c in super::pose::end_candidates(&a, &b, band()) {
+        for c in super::pose::end_candidates(&a, &b, band()).concat() {
             assert!(c.bound.is_none(), "an end states no window");
             let (via, rec_via) = detached(|| {
                 let mut found = super::Found::default();
@@ -3631,33 +3631,75 @@ fn a_segment_across_both_branches_of_an_ellipse_is_never_read_as_one_meeting() {
     }
 }
 
+/// Whether two spans of the `z = 0` plane that [`meet`] refuses stand
+/// apart past the ends `ends` ([`super::apart_past_ends`]), alike in either
+/// order.
+#[track_caller]
+fn stand_apart(a: &Carried, b: &Carried, ends: &[(super::SpanEnd, super::SpanEnd)]) -> bool {
+    let (a, b) = (Span::new(&a.0, a.1), Span::new(&b.0, b.1));
+    assert!(meet(&a, &b, band()).is_err(), "in band somewhere");
+    past_ends(&a, &b, ends)
+}
+
+/// [`stand_apart`], whatever [`meet`] reads.
+#[track_caller]
+fn past_ends(
+    a: &Span<'_, f64>,
+    b: &Span<'_, f64>,
+    ends: &[(super::SpanEnd, super::SpanEnd)],
+) -> bool {
+    let normal = Vec3::new(0.0, 0.0, 1.0);
+    let swapped: Vec<_> = ends.iter().map(|&(x, y)| (y, x)).collect();
+    let past = super::apart_past_ends(a, b, ends, normal, band());
+    let back = super::apart_past_ends(b, a, &swapped, normal, band());
+    assert_eq!(past, back, "alike in either order");
+    past
+}
+
+/// A circle of the `z = 0` plane about `(0, y)`, and one about the origin.
+fn flat_circle(y: f64, r: f64) -> Curve3<f64> {
+    circle([0.0, y, 0.0], [0.0, 0.0, 1.0], r)
+}
+
+/// The arc from `p` to `q`, both near the top of the unit circle, that
+/// stands `lobe` metres over that circle halfway, less what the two ends
+/// do.
+fn lobed(p: [f64; 2], q: [f64; 2], lobe: f64) -> Carried {
+    let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+    let w = dx.hypot(dy);
+    let r = 1.0 / (1.0 + 8.0 * lobe / (w * w));
+    let (mx, my) = (0.5 * (p[0] + q[0]), 0.5 * (p[1] + q[1]));
+    let down = (r * r - 0.25 * w * w).sqrt() / w;
+    let (cx, cy) = if dx < 0.0 {
+        (mx - dy * down, my + dx * down)
+    } else {
+        (mx + dy * down, my - dx * down)
+    };
+    let c = circle([cx, cy, 0.0], [0.0, 0.0, 1.0], r);
+    let (along, across) = (c.eval(0.0), c.eval(FRAC_PI_2));
+    let at = |x: [f64; 2]| {
+        let on = |to: Point3<f64>| (x[0] - cx) * (to.x - cx) + (x[1] - cy) * (to.y - cy);
+        on(across).atan2(on(along))
+    };
+    let (s, t) = (at(p), at(q));
+    (c, (s, t))
+}
+
 /// **Two spans stand apart past an end they share**
 /// ([`super::apart_past_ends`]) where the only stretch in band is beside
 /// it. Two arcs from one point that near each other again far from it, in
 /// band there, do not. Two arcs in band of each other along from the
 /// point they share and apart past that do. Neither does where the end is
 /// not named, and a short lune in band from one shared end to the other
-/// does not. `meet` refuses the first two.
+/// does not.
 #[test]
 fn two_spans_stand_apart_past_a_shared_end() {
     use super::SpanEnd::{Start, Stop};
-    use super::apart_past_ends;
-    let normal = Vec3::new(0.0, 0.0, 1.0);
     let ellipse = |y: f64, a: f64, b: f64| flat_ellipse([0.0, y], [1.0, 0.0], a, b);
-    let circle = |y: f64, r: f64| circle([0.0, y, 0.0], [0.0, 0.0, 1.0], r);
+    let e = band().escalate();
     let read = |a: &Carried, b: &Carried| {
-        let (a, b) = (Span::new(&a.0, a.1), Span::new(&b.0, b.1));
-        assert!(meet(&a, &b, band()).is_err(), "in band somewhere");
-        assert!(
-            !apart_past_ends(&a, &b, &[], normal, band()),
-            "no end named"
-        );
-        let past = apart_past_ends(&a, &b, &[(Start, Start)], normal, band());
-        assert_eq!(
-            past,
-            apart_past_ends(&b, &a, &[(Start, Start)], normal, band())
-        );
-        past
+        assert!(!stand_apart(a, b, &[]), "no end named");
+        stand_apart(a, b, &[(Start, Start)])
     };
 
     // `x²/4 + y² = 1` and the circle of radius 2 whose top stands `rise`
@@ -3668,7 +3710,7 @@ fn two_spans_stand_apart_past_a_shared_end() {
         let y = (-2.0 * c - 4.0 * c.abs()) / 6.0;
         let x = 2.0 * (1.0 - y * y).sqrt();
         let own = (ellipse(0.0, 2.0, 1.0), (y.atan2(x / 2.0), 2.0));
-        let round = (circle(c, 2.0), ((y - c).atan2(x), 2.0));
+        let round = (flat_circle(c, 2.0), ((y - c).atan2(x), 2.0));
         assert!(!read(&own, &round), "rise {rise}: the far place");
     }
 
@@ -3677,42 +3719,197 @@ fn two_spans_stand_apart_past_a_shared_end() {
     let from = 1.5 * PI;
     let own = (ellipse(1.0, 10.0, 1.0), (from, from + 0.5));
     let r = 1.0 / (0.01 + 1e-8);
-    let round = (circle(r, r), (from, from + 0.05));
+    let round = (flat_circle(r, r), (from, from + 0.05));
     assert!(read(&own, &round), "only beside the shared end");
 
     // An arc of the unit circle over its chord, its sagitta `s²/2`.
     let lune = |s: f64| {
-        let round = (circle(0.0, 1.0), (-s, s));
+        let round = (flat_circle(0.0, 1.0), (-s, s));
         let (p, q) = (round.0.eval(-s), round.0.eval(s));
         let along = q - p;
         let chord = line([p.x, p.y, p.z], [along.x, along.y, along.z]);
-        let (a, b) = (
-            Span::new(&round.0, round.1),
-            Span::new(&chord, (0.0, (q - p).norm())),
-        );
-        apart_past_ends(&a, &b, &[(Start, Start), (Stop, Stop)], normal, band())
+        (round, (chord, (0.0, (q - p).norm())))
     };
-    assert!(lune(1e-3), "a lune wider than the band");
-    assert!(!lune(1e-4), "one in band throughout");
+    let both = [(Start, Start), (Stop, Stop)];
+    let (round, chord) = lune(1e-3);
+    let (a, b) = (Span::new(&round.0, round.1), Span::new(&chord.0, chord.1));
+    assert!(
+        past_ends(&a, &b, &both),
+        "wider than the band: `meet` answers"
+    );
+    let (round, chord) = lune(1e-4);
+    assert!(
+        !stand_apart(&round, &chord, &both),
+        "one in band throughout"
+    );
 
-    // The `x` axis from the origin, and a circle that leaves it there,
-    // rises `deep` over it and crosses back before the cut. No share of
-    // that stretch is two escalations off either way.
-    let lobe = |deep: f64| {
-        let x = (2.0 * deep).sqrt();
-        let round = circle(deep - 1.0, 1.0);
-        let round = (Curve3::clone(&round), (PI / 2.0 + x - 0.5, PI / 2.0 + x));
-        let p = round.0.eval(round.1.1);
-        let axis = line([p.x, p.y, 0.0], [1.0, 0.0, 0.0]);
-        let (a, b) = (Span::new(&round.0, round.1), Span::new(&axis, (0.0, 0.5)));
-        let past = apart_past_ends(&a, &b, &[(Stop, Start)], normal, band());
-        assert_eq!(
-            past,
-            apart_past_ends(&b, &a, &[(Start, Stop)], normal, band())
-        );
-        past
+    // An ellipse and a circle tangent at the shared end, its curvature a
+    // share `under` less than the ellipse's there: the circle leaves on one
+    // side, `deep` escalations at most, and crosses back a few millimetres
+    // on. No share of the span is past the escalation before that.
+    let crosses_back = |under: f64, deep: f64| {
+        let (own, t) = (ellipse(0.0, 2.0, 1.0), 0.7_f64);
+        let (p, d, dd) = (own.eval(t), own.deriv(t), own.deriv2(t));
+        let speed = d.norm();
+        let r = speed.powi(3) / ((d.x * dd.y - d.y * dd.x) * (1.0 - under));
+        let c = Point3::new(p.x - d.y * r / speed, p.y + d.x * r / speed, 0.0);
+        let round = circle([c.x, c.y, 0.0], [0.0, 0.0, 1.0], r);
+        let read = (0..3000)
+            .map(|k| r - (own.eval(t + 1e-5 * f64::from(k)) - c).norm())
+            .fold(0.0, f64::max);
+        assert!((read / e - deep).abs() < 0.01, "{under}: {:.3}e", read / e);
+        let from = (p.y - c.y).atan2(p.x - c.x);
+        let (own, round) = ((own, (t, t + 0.3)), (round, (from, from + 0.2)));
+        stand_apart(&own, &round, &[(Start, Start)])
     };
+    assert!(crosses_back(3e-3, 0.62), "less than the band deep");
+    assert!(!crosses_back(4.2e-3, 1.70), "past the band, seen by no cut");
+}
+
+/// **A span that stops in band of the other is not apart from it**, though
+/// all of it lies beside the end they share. Over the unit circle's arc `b`
+/// stand two arcs, one from each of its ends, that meet at `W`, `lift` over
+/// `b`'s inside: neither leaves the band of `b` by more than `lobe`, or
+/// either does, and `W` is no corner of `b`'s. Nor where one runs under `b`
+/// and so crosses it beside `W`.
+#[test]
+fn a_far_end_in_band_is_no_corners() {
+    use super::SpanEnd::{Start, Stop};
     let e = band().escalate();
-    assert!(lobe(0.3 * e), "a crossing back less than the band deep");
-    assert!(!lobe(1.7 * e), "one past the band, seen by no cut");
+    let half = 0.01_f64;
+    let b = (flat_circle(0.0, 1.0), (FRAC_PI_2 - half, FRAC_PI_2 + half));
+    let ends = [half, -half].map(|x| [x.sin(), x.cos()]);
+    for lift in [0.3, 0.9] {
+        let w = [0.0, 1.0 + lift * e];
+        for lobe in [0.5, 1.2, 1.9, -1.9] {
+            let a = lobed(ends[0], w, lobe * e);
+            let c = lobed(w, ends[1], 1.9 * e);
+            let far = (a.0.eval(a.1.1) - Point3::new(w[0], w[1], 0.0)).norm();
+            assert!(far < 1e-13, "the fixture ends at W: {far:e}");
+            let near = (a.0.eval(a.1.0) - b.0.eval(b.1.0)).norm();
+            assert!(near < 1e-13, "and starts at `b`'s end: {near:e}");
+            let what = format!("lift {lift}, lobe {lobe}");
+            assert!(!stand_apart(&a, &b, &[(Start, Start)]), "{what}: one");
+            assert!(!stand_apart(&c, &b, &[(Stop, Stop)]), "{what}: the other");
+        }
+    }
+}
+
+/// **A distance past the escalation by the zero band and a sixteenth more
+/// reads apart** ([`super::apart_past_ends`]), and one in the band's gap does
+/// not:
+/// two spans end to end along one steep ellipse, and an arc that nears
+/// another far from the end they share.
+#[test]
+fn a_distance_a_sixth_past_the_escalation_is_apart() {
+    use super::SpanEnd::Start;
+    let e = band().escalate();
+    for (gap, want) in [(2.0, true), (1.2, true), (1.17, true), (0.99, false)] {
+        let steep = flat_ellipse([0.0, 0.0], [1.0, 0.0], 60.0, 1.0);
+        let at = -FRAC_PI_4;
+        let on = at + gap * e / steep.deriv(at).norm();
+        let (a, b) = (
+            Span::new(&steep, (at - 1.0, at)),
+            Span::new(&steep, (on, 0.5)),
+        );
+        assert_eq!(past_ends(&a, &b, &[]), want, "end to end, {gap}e apart");
+
+        // As `two_spans_stand_apart_past_a_shared_end`'s, `gap` under the
+        // ellipse's top.
+        let c = -gap * e - 1.0;
+        let y = (-2.0 * c - 4.0 * c.abs()) / 6.0;
+        let x = 2.0 * (1.0 - y * y).sqrt();
+        let own = flat_ellipse([0.0, 0.0], [1.0, 0.0], 2.0, 1.0);
+        let round = flat_circle(c, 2.0);
+        let (a, b) = (
+            Span::new(&own, (y.atan2(x / 2.0), 2.0)),
+            Span::new(&round, ((y - c).atan2(x), 2.0)),
+        );
+        assert_eq!(
+            past_ends(&a, &b, &[(Start, Start)]),
+            want,
+            "{gap}e at the top"
+        );
+    }
+}
+
+/// **A walk past its budget shows nothing**: two circles about one centre a
+/// fifth past the escalation apart, along a radian of them. A piece clears
+/// there only where it is no longer than `√(8·0.2e)`, some eight thousand to
+/// the radian, though none is found in band.
+#[test]
+fn two_spans_side_by_side_past_the_walks_budget_are_not_shown_apart() {
+    let gap = 1.2 * band().escalate();
+    let (inner, outer) = (flat_circle(0.0, 1.0), flat_circle(0.0, 1.0 + gap));
+    let read = |run: f64| {
+        let normal = Vec3::new(0.0, 0.0, 1.0);
+        let (a, b) = (
+            Span::new(&inner, (0.0, run)),
+            Span::new(&outer, (0.3 * run, 1.2 * run)),
+        );
+        super::apart_past_ends(&a, &b, &[], normal, band())
+    };
+    assert!(read(0.01), "a hundredth of a radian");
+    assert!(!read(1.0), "a radian");
+}
+
+/// **What the stretch beside a shared end still allows** (the module's
+/// "Nothing crosses inside the end's stretch"): a span that leaves the end,
+/// passes the escalation by less than a cut asks and comes back into the
+/// band on the side it left on is read as the corner's all the way. The
+/// other allowance, a pass over the other span less than the escalation
+/// deep, is `two_spans_stand_apart_past_a_shared_end`'s.
+///
+/// Red where the reading tells the return apart: the row then reads
+/// `false`, and the module says one thing less.
+#[test]
+fn a_return_into_band_from_barely_past_it_is_the_corners() {
+    use super::SpanEnd::Start;
+    let e = band().escalate();
+    // `k·s(s − ¾)² + m·s` over the `x` axis: `1.03e` at `s = ¼`, `0.15e` at
+    // `s = ¾` and `1.18e` at the end.
+    let (k, m) = (15.68 * e, 0.2 * e);
+    let (a1, a2, a3) = (0.5625 * k + m, -1.5 * k, k);
+    let heights = [0.0, a1 / 3.0, (2.0 * a1 + a2) / 3.0, a1 + a2 + a3];
+    let run = 1e-3;
+    let poles = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|s| s * run);
+    let poles: Vec<_> = poles
+        .into_iter()
+        .zip(heights)
+        .map(|(x, y)| Point3::new(x, y, 0.0))
+        .collect();
+    let knots = geom_core::spline::KnotVector::bezier(3, (0.0, 1.0)).unwrap();
+    let wave = geom::NurbsCurve3::new(knots, poles, vec![1.0; 4]).unwrap();
+    let wave = Curve3::Nurbs(std::sync::Arc::new(wave));
+    let axis = line([0.0; 3], [1.0, 0.0, 0.0]);
+    let (a, b) = (Span::new(&wave, (0.0, 1.0)), Span::new(&axis, (0.0, run)));
+    assert!(past_ends(&a, &b, &[(Start, Start)]));
+}
+
+/// **A shared end is read past however long the spans are**: two circles,
+/// and two ellipses, that touch at their bottom and run from there for a
+/// radian or all but `0.0032` of a turn. Where the circles' curvatures
+/// differ by a millionth the horn between them opens too slowly: a radian of
+/// it is shown apart, and six are not, as the walk ends at its budget there
+/// although the spans stand four escalations apart at its far end.
+#[test]
+fn spans_near_a_turn_stand_apart_past_their_end() {
+    use super::SpanEnd::Start;
+    let ellipse = |y: f64, a: f64, b: f64| flat_ellipse([0.0, y], [1.0, 0.0], a, b);
+    let circles = [flat_circle(1.0, 1.0), flat_circle(1.1, 1.1)];
+    let ellipses = [ellipse(1.0, 2.0, 1.0), ellipse(1.2, 2.5, 1.2)];
+    let horn = [flat_circle(1.0, 1.0), flat_circle(1.0 + 1e-6, 1.0 + 1e-6)];
+    for (what, pair, turn, want) in [
+        ("circles", &circles, 1.0, true),
+        ("circles", &circles, 6.28, true),
+        ("ellipses", &ellipses, 1.0, true),
+        ("ellipses", &ellipses, 6.28, true),
+        ("a horn", &horn, 1.0, true),
+        ("a horn", &horn, 6.0, false),
+    ] {
+        let run = (1.5 * PI, 1.5 * PI + turn);
+        let [a, b] = pair.each_ref().map(|c| Span::new(c, run));
+        let read = past_ends(&a, &b, &[(Start, Start)]);
+        assert_eq!(read, want, "{what}, {turn} radians");
+    }
 }

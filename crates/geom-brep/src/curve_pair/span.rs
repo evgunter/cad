@@ -875,6 +875,15 @@ impl<'a, T: Decide> Span<'a, T> {
     /// ends, so its middle alone: the overlap with an ended span is that
     /// span, whose own middle holds it.
     ///
+    /// **An end decided off the other span bounds no overlap**: `off` says
+    /// which of this span's ends are, start then stop, and `feet` holds
+    /// none of the other's that are. An overlap's middle is halfway
+    /// between the two ends that bound it, so no witness stands halfway to
+    /// an end decided off, and none is this span's middle unless both its
+    /// ends may bound one. Between two spans of one curve a dozen bands
+    /// apart that middle lies in the band's gap of both, and says nothing
+    /// their ends have not.
+    ///
     /// The naming's one tie is a foot at the middle's antipode. On a span
     /// short of a turn that is past the span on either copy; a foot at an
     /// end, where a shared vertex's feet land, is named alike in every
@@ -882,14 +891,21 @@ impl<'a, T: Decide> Span<'a, T> {
     /// On a span of a whole turn the antipode is the seam, so a foot at an
     /// end can be named a turn apart by lane, as on main
     /// (`work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
-    pub fn witness_params(&self, feet: impl IntoIterator<Item = T>) -> Vec<T> {
-        let mut ts = vec![geom::mid_param(self.t0, self.t1)];
+    pub fn witness_params(&self, off: [bool; 2], feet: impl IntoIterator<Item = T>) -> Vec<T> {
+        let middle = geom::mid_param(self.t0, self.t1);
         if !self.ended {
-            return ts;
+            return vec![middle];
         }
+        let mut ts = if off == [false; 2] {
+            vec![middle]
+        } else {
+            Vec::new()
+        };
         for t in feet {
             let t = self.branch(t);
-            ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
+            let halfway = [geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)];
+            let bounds = halfway.into_iter().zip(off).filter(|&(_, off)| !off);
+            ts.extend(bounds.map(|(t, _)| t));
         }
         ts
     }

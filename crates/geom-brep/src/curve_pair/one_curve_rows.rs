@@ -429,3 +429,70 @@ fn two_circles_tilted_out_of_one_plane_are_not_one_curve() {
         assert_eq!(one_curve(e, f, band()), Ok(false), "a tilt of {tilt:e} rad");
     }
 }
+
+/// **Two spans of one curve meet where their ends do, and nowhere past
+/// them** ([`Span::witness_params`], `off`), by the pose and by the walk:
+/// on a line, a circle, an ellipse `60` to `1` read on its flank, and a
+/// parabola's spline. Twelve bands apart they do not meet, though the
+/// middle of the gap stands six from each; with one end shared and the
+/// others twelve bands apart (a closed carrier's two arcs, or a second span
+/// twelve bands long) they meet at that end alone. Ends in the band's gap
+/// of each other still refuse, and ends within the zero band still meet.
+///
+/// Red where the gap's middle, or a short span's own, is read as a witness
+/// past an end decided off.
+#[test]
+fn two_spans_of_one_curve_meet_only_where_their_ends_do() {
+    let b = band();
+    let z = b.zero();
+    let line = super::meet_rows::line([0.3, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let round = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let steep = ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 60.0, 1.0);
+    let spline = |poles: [(f64, f64); 3]| {
+        let knots = geom_core::spline::KnotVector::bezier(2, (0.0, 1.0)).unwrap();
+        let poles = poles.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+        Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots, poles, vec![1.0; 3]).unwrap(),
+        ))
+    };
+    let bowl = spline([(-1.0, 1.0), (0.0, -1.0), (1.0, 1.0)]);
+    for (name, c, (t0, at, t1)) in [
+        ("line", &line, (-0.5, 0.2, 0.9)),
+        ("circle", &round, (0.4, 1.3, 2.9)),
+        ("ellipse", &steep, (-2.0, -0.785, 0.5)),
+        ("spline", &bowl, (0.0, 0.4, 1.0)),
+    ] {
+        let speed = c.deriv(at).norm();
+        // Two spans `bands` zero bands apart along the curve at `at`.
+        let parted = |bands: f64| at + bands * z / speed;
+        let read = |x: (f64, f64), y: (f64, f64)| {
+            let (x, y) = (Span::new(c, x), Span::new(c, y));
+            let got = [
+                meet(&x, &y, b),
+                meet(&y, &x, b),
+                super::walk::meet(&x, &y, b),
+                super::walk::meet(&y, &x, b),
+            ];
+            got.map(|got| got.map(|met| met.points.len()).map_err(|r| r.fault))
+        };
+        let all = |x, y, want: usize, what: &str| {
+            for got in read(x, y) {
+                assert!(matches!(got, Ok(n) if n == want), "{name}, {what}: {got:?}");
+            }
+        };
+        all((t0, at), (parted(12.0), t1), 0, "twelve bands apart");
+        all((t0, at), (parted(0.5), t1), 1, "ends within the zero band");
+        all((t0, at), (at, parted(12.0)), 1, "a second span twelve long");
+        for got in read((t0, at), (parted(6.0), t1)) {
+            assert!(
+                matches!(got, Err(MeetFault::Escalated(_))),
+                "{name}, ends in the band's gap: {got:?}"
+            );
+        }
+        if c.period().is_some() {
+            let turn = core::f64::consts::TAU;
+            let (x, y) = ((t0, at), (parted(12.0), t0 + turn));
+            all(x, y, 1, "one end shared about a turn");
+        }
+    }
+}
