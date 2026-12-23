@@ -66,6 +66,83 @@ thread_local! {
     static OPEN: RefCell<Vec<Ask>> = const { RefCell::new(Vec::new()) };
 }
 
+type Stage = (&'static str, u128);
+
+struct Try {
+    at: Instant,
+    last: Instant,
+    stages: Vec<Stage>,
+    notes: Vec<(&'static str, &'static str)>,
+}
+
+thread_local! {
+    static TRY: RefCell<Option<Try>> = const { RefCell::new(None) };
+    static TRIES: RefCell<BTreeMap<String, (u64, u128)>> = const { RefCell::new(BTreeMap::new()) };
+}
+
+/// The time since the last mark of the open try goes to `name`.
+pub(crate) fn mark(name: &'static str) {
+    TRY.with(|t| {
+        if let Some(t) = t.borrow_mut().as_mut() {
+            let now = Instant::now();
+            t.stages.push((name, (now - t.last).as_nanos()));
+            t.last = now;
+        }
+    });
+}
+
+/// How `what` came out in the open try.
+pub(crate) fn note(what: &'static str, how: &'static str) {
+    TRY.with(|t| {
+        if let Some(t) = t.borrow_mut().as_mut()
+            && !t.notes.contains(&(what, how))
+        {
+            t.notes.push((what, how));
+        }
+    });
+}
+
+/// One certificate try, its stages summed under how it ended.
+pub(crate) fn tried(
+    split: impl Fn(&crate::injective::Outcome) -> &'static str,
+    f: impl FnOnce() -> crate::injective::Outcome,
+) -> crate::injective::Outcome {
+    if !on() {
+        return f();
+    }
+    let now = Instant::now();
+    TRY.with(|t| {
+        *t.borrow_mut() = Some(Try {
+            at: now,
+            last: now,
+            stages: Vec::new(),
+            notes: Vec::new(),
+        });
+    });
+    let got = f();
+    if let Some(t) = TRY.with(|t| t.borrow_mut().take()) {
+        let end = split(&got);
+        let notes: Vec<String> = t.notes.iter().map(|(a, b)| format!("{a}={b}")).collect();
+        TRIES.with(|m| {
+            let mut m = m.borrow_mut();
+            let mut add = |k: String, ns: u128| {
+                let e = m.entry(k).or_default();
+                e.0 += 1;
+                e.1 += ns;
+            };
+            for (name, ns) in &t.stages {
+                add(format!("STAGE {end}: {name}"), *ns);
+            }
+            add(format!("STAGE {end}: rest"), t.last.elapsed().as_nanos());
+            add(
+                format!("HOW {end}: {}", notes.join(", ")),
+                t.at.elapsed().as_nanos(),
+            );
+        });
+    }
+    got
+}
+
 type RowKey = ([[u64; 2]; 9], crate::EdgeKey, [u64; 2]);
 
 thread_local! {
@@ -249,6 +326,9 @@ fn table(tag: &str, ask: &Ask, verdict: &str) {
 pub(crate) fn end(verdict: &str) {
     if !on() {
         return;
+    }
+    for (k, (n, ns)) in TRIES.with(|m| core::mem::take(&mut *m.borrow_mut())) {
+        put(&format!("TRY\t{k}\t{n}\t{:.4}", ns as f64 / 1e9));
     }
     if let Some(ask) = OPEN.with(|o| o.borrow_mut().pop()) {
         table("END", &ask, verdict);

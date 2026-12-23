@@ -3987,7 +3987,14 @@ where
                                     refine: None,
                                 };
                             }
-                            injective::certify_pair_in(&px, &py, near, band, faces)
+                            crate::walk_trace::tried(
+                                |o| match o {
+                                    Outcome::Split { .. } => "split",
+                                    Outcome::Certified { .. } => "certified",
+                                    _ => "other",
+                                },
+                                || injective::certify_pair_in(&px, &py, near, band, faces),
+                            )
                         }) {
                             Outcome::Split { .. }
                                 if one_sphere(

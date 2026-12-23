@@ -22588,8 +22588,20 @@ fn first_order(
         });
     }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+    crate::walk_trace::mark("guards");
+    let how = |p: &Result<Presentation<'_>, Unpresented>| match p {
+        Ok(Presentation::Vacuous) => "vacuous",
+        Ok(_) => "ok",
+        Err(Unpresented::Local(_)) => "local",
+        Err(Unpresented::Structural(_)) => "structural",
+        Err(_) => "collapsed",
+    };
     let px = present(x, &ex, &near.vertices, band, &sx);
+    crate::walk_trace::mark("present x");
+    crate::walk_trace::note("x", how(&px));
     let py = present(y, &ey, &near.vertices, band, &sy);
+    crate::walk_trace::mark("present y");
+    crate::walk_trace::note("y", how(&py));
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -22661,9 +22673,19 @@ fn first_order(
             // carrier but on its own zero set, which is all the arm
             // proves.
             let signed = |p: &Presented<'_>| {
-                sign_on(&psi, None, p, None, band).filter(|read| match read {
+                let read = sign_on(&psi, None, p, None, band);
+                if read.is_none() {
+                    crate::walk_trace::note("carrier", "unsigned");
+                }
+                read.filter(|read| match read {
                     Departs::Clear(_) => true,
-                    Departs::At(_, rate) => parts([*rate], &psi, extent, band),
+                    Departs::At(_, rate) => {
+                        let far = parts([*rate], &psi, extent, band);
+                        if !far {
+                            crate::walk_trace::note("carrier", "short lever");
+                        }
+                        far
+                    }
                 })
             };
             let pieces = other.pieces();
@@ -22723,6 +22745,7 @@ fn first_order(
             };
         }
     }
+    crate::walk_trace::mark("carrier arm");
     // Against a part unpresented at a vertex, the other is stuck there
     // where its corner is two shared arcs ([`unsigned_against`]) or its
     // side along an edge ending there is a row read alone
@@ -22793,7 +22816,9 @@ fn first_order(
             }),
         };
     }
+    crate::walk_trace::mark("stuck, lens");
     let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
+    crate::walk_trace::mark("refine");
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
     let seamed = || seam_parted(x, y, (&px, &py), &classes, extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
@@ -22803,6 +22828,7 @@ fn first_order(
         if let Some(corner) = seamed() {
             return Outcome::Certified { corner };
         }
+        crate::walk_trace::mark("notch, seam");
         return Outcome::Split {
             arm: CertificateArm::Departure,
             shared,
@@ -22821,6 +22847,7 @@ fn first_order(
             corner: corner(&qxs) || corner(&qys),
         };
     }
+    crate::walk_trace::mark("piece pairs");
     // A piece whose zero is a shared vertex alone, beside a shared edge:
     // parted at that vertex, every other piece as above.
     if !near.edges.is_empty() {
@@ -22913,6 +22940,7 @@ fn first_order(
             }
         }
     }
+    crate::walk_trace::mark("at a vertex");
     // Where tier 3 read no class, the engine's own reading of opposed
     // normals is the only one, on an edge both faces hold ([`cusp`]).
     if classes.iter().all(|(_, class)| class.is_none())
@@ -22928,6 +22956,7 @@ fn first_order(
     if let Some(corner) = seamed() {
         return Outcome::Certified { corner };
     }
+    crate::walk_trace::mark("notch, seam");
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
