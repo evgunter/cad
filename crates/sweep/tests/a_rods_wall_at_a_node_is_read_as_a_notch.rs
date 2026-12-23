@@ -10,6 +10,7 @@
 //! along its seam, in the middle of the quarter. The two cylinders are tangent
 //! at a node, so one plane holds both sectors, and only a cut wall is parted
 //! there.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::germ_pair::spin;
 use core::f64::consts::{FRAC_PI_2, PI};
