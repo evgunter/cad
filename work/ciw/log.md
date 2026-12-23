@@ -3284,3 +3284,10 @@ new-test tokens leave out what it carries in from main; closed the P0
 `a-main-merge-into-an-integration-branch-reruns-...` and the P3
 `a-branch-with-two-merge-bases-...`), and PR 9589 (`fast_set_alone`'s
 `CLEAR`: a test at twice its bar is not re-timed).
+
+## 2026-12-22 — VIGIL cut off; CIW keeps the census redesign
+
+At Ev's request in chat, 120 live rows that no census lane has started or
+would collide with moved to `work/vigil/`: hosted CI's running, the gates'
+matchers and harness, and tests that pass without checking. 43 live rows
+stay: the census units, and the rows on what they rewrite.
