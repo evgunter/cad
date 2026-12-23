@@ -138,7 +138,7 @@ pub fn cell_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
         (
             stored,
             &geom_core::scalar_map::Reads::read_brackets(stored),
-            &lift_boundary(body, face),
+            &lift_boundary(body, face, band),
         ),
         u,
         v,
@@ -461,8 +461,9 @@ pub(crate) enum BoundaryStop {
 /// walk order and lifted, each with the trim's certified error there
 /// ([`StopError`]), ending at the first thing the walk could not read. A
 /// sweep lifts a face's boundary once and asks it of every cell; the
-/// lift decides nothing, and reads no bracket but each edge's certified
-/// residual, at its upper end ([`StopError::pinned`]). A face that does
+/// lift decides nothing of the body, and reads no bracket but each edge's
+/// residuals, at their upper ends ([`StopError::of`]), `band` the one an
+/// edge's bound is derived at. A face that does
 /// not resolve is unreadable; past it every hop is a link
 /// ([`crate::live::FaceView::boundary`]).
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
@@ -470,6 +471,7 @@ pub(crate) enum BoundaryStop {
 pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
+    band: Band,
 ) -> Vec<BoundaryStop> {
     let mut stops = Vec::new();
     let Some(f) = body.face(face) else {
@@ -489,17 +491,19 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
             edges.push(None);
             continue;
         };
-        let error = match (e.certified(), surface) {
-            (Some(curve), Some(surface)) => StopError::of(curve, surface),
-            _ => StopError::Band,
-        };
         let (start, end) = crate::query::edge_ends(body, e.key());
         // A vertex lies within the edge's end residual of its carrier's
         // end: a line's error has it already, a curved edge's adds it.
-        let pinned = match e.certified() {
-            Some(curve) if matches!(curve.carrier(), geom::Curve3::Line(_)) => error,
-            Some(curve) => error.pinned(curve),
-            None => StopError::Band,
+        let (error, pinned) = match (e.certified(), surface) {
+            (Some(curve), Some(surface)) => {
+                let ends = [start, end].map(|v| {
+                    crate::readback::vertex_point(body, v)
+                        .ok()
+                        .map(|p| p.map(Interval::from_certified))
+                });
+                StopError::of(curve, surface, ends, band)
+            }
+            _ => (StopError::Band, StopError::Band),
         };
         for v in [start, end] {
             let held = at_vertex.entry(v).or_insert(pinned);
@@ -569,58 +573,105 @@ pub(crate) enum StopError {
 }
 
 impl StopError {
-    /// **An edge's error from the face's carrier.** The only bound an edge
-    /// carries is its certificate's locus part, for an `Intersection`
-    /// between analytic surfaces: limb 2 passed it against each surface of
-    /// its pair only where its distance bound from that surface over the
-    /// whole interval was decided coincident with zero, so it lies within
-    /// that bound of each ([`geom_brep::LocusCertificate::decided_miss`]).
-    /// It is read only where the face's own carrier is one of the pair by
-    /// content, the same values: the certificate is a fact about that
-    /// support, and the carrier in hand is it. A line edge adds its end
-    /// residuals ([`Self::pinned`]): the point door reads its chord. Every
-    /// other edge (a scaffold, a chart, a mapped or a tangent edge, a
-    /// spline lane's, a moved body's whose support no longer matches by
-    /// value, and every edge at a scalar whose values are never the same)
-    /// carries none, and is read at the band.
+    /// **An edge's error from the face's carrier, and its vertices'.**
+    /// An edge is read so only where it carries a locus certificate, an
+    /// `Intersection`'s between analytic surfaces. The bound is that
+    /// certificate's where its support is this face's, and derived for
+    /// this edge and this face where it is not (`[topology.tiers]`: a
+    /// certificate is read where its support is bit-identical and derived
+    /// where it is not):
+    /// - **read**: limb 2 passed the carrier against each surface of its
+    ///   pair only where its distance bound from that surface over the
+    ///   whole interval was decided coincident with zero
+    ///   ([`geom_brep::LocusCertificate::decided_miss`]). It is read where
+    ///   the face's own carrier is one of the pair by content, the same
+    ///   values;
+    /// - **derived** ([`Self::derived`]): a moved body's certificate keeps
+    ///   the support it had before the move, and `Sym` and the probe answer
+    ///   that no two values are the same.
+    ///
+    /// Beside the bound stand the edge's end residuals: the certificate's
+    /// `max_residual`, which every sample's residual is folded into, or on
+    /// a derived edge its vertices' own distances from its ends. A line
+    /// edge's error adds them, since the point door reads its chord, and
+    /// so does a vertex's. Every other edge (a scaffold, a chart, a mapped
+    /// or a tangent edge, a spline lane's) carries no bound, and is read
+    /// at the band.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reads no bracket but the
     // edge's certified residual, at its upper end, through Interval::from_certified
     fn of<T: Decide + CertifiedBounds>(
         curve: &geom_brep::EdgeCurve<T>,
         surface: &geom::Surface<T>,
-    ) -> Self {
+        ends: [Option<Point3<Interval>>; 2],
+        band: Band,
+    ) -> (Self, Self) {
         let certificate = T::held(curve.certificate());
         let Some(locus) = certificate.locus() else {
-            return Self::Band;
+            return (Self::Band, Self::Band);
         };
-        if !locus
+        let upper = |x: Interval| {
+            geom_core::CertifiedEnclosure::certified_bracket(x)
+                .map(|(lo, hi)| hi.max(-lo))
+                .filter(|hi| hi.is_finite())
+        };
+        let own = locus
             .pair()
             .iter()
-            .any(|s| s.shares_content_by(surface, T::same_value))
-        {
-            return Self::Band;
-        }
-        let miss = Self::Certified(locus.decided_miss());
+            .any(|s| s.shares_content_by(surface, T::same_value));
+        let (miss, pin) = if own {
+            let pin = upper(Interval::from_certified(certificate.max_residual));
+            (locus.decided_miss(), pin)
+        } else {
+            let carrier: geom::Curve3<Interval> =
+                geom_core::scalar_map::Reads::read_brackets(curve.carrier());
+            let (t0, t1) = curve.params();
+            let params = (Interval::from_certified(t0), Interval::from_certified(t1));
+            let Some(miss) = Self::derived(
+                &carrier,
+                params,
+                &geom_core::scalar_map::Reads::read_brackets(surface),
+                band,
+            ) else {
+                return (Self::Band, Self::Band);
+            };
+            let pin = [params.0, params.1]
+                .into_iter()
+                .zip(ends)
+                .map(|(t, end)| upper((carrier.eval(t) - end?).norm()))
+                .try_fold(0.0_f64, |worst, off| off.map(|off| worst.max(off)));
+            (miss, pin)
+        };
+        let pinned = pin.map_or(Self::Band, |pin| Self::Certified(miss + pin));
         match curve.carrier() {
-            geom::Curve3::Line(_) => miss.pinned(curve),
-            _ => miss,
+            geom::Curve3::Line(_) => (pinned, pinned),
+            _ => (Self::Certified(miss), pinned),
         }
     }
 
-    /// This error plus the edge's own residuals, its pinned ends among
-    /// them (`Certificate::max_residual`, which every sample's residual
-    /// is folded into), read at the certified scalar's upper end.
-    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the edge's certified
-    // residual lifted through Interval::from_certified, read at its upper end
-    fn pinned<T: Decide + CertifiedBounds>(self, curve: &geom_brep::EdgeCurve<T>) -> Self {
-        let Self::Certified(miss) = self else {
-            return Self::Band;
-        };
-        let pin = Interval::from_certified(T::held(curve.certificate()).max_residual);
-        match geom_core::CertifiedEnclosure::certified_bracket(pin) {
-            Some((_, hi)) if hi.is_finite() => Self::Certified(miss + hi.abs()),
-            _ => Self::Band,
-        }
+    /// **How far an edge's carrier stands from a face's, at most, read on
+    /// the two as they are**: the edge certificate's own reading of one
+    /// operand ([`geom_brep::edge_operand`]), at `Interval`, over the
+    /// brackets of both. *Within* is every point of the carrier over the
+    /// span decided coincident with the surface at `band`, so within the
+    /// band's zero of it. Both are enclosures of the values stored, so the
+    /// rounding a move left between them is in the reading; far enough out
+    /// that it is as wide as the band's zero, nothing is decided and the
+    /// stop keeps the band.
+    ///
+    /// The reading is of this edge and this face, whatever map brought
+    /// them here: one that carried the face away from its edge leaves
+    /// nothing to read. It is taken off the verdict log, as every read of
+    /// the lift is: the lift decides nothing of the body.
+    fn derived(
+        carrier: &geom::Curve3<Interval>,
+        params: (Interval, Interval),
+        surface: &geom::Surface<Interval>,
+        band: Band,
+    ) -> Option<f64> {
+        let (read, _) = geom_core::k_stats::detached(|| {
+            geom_brep::edge_operand(carrier, params, surface, band)
+        });
+        matches!(read, Ok(geom_brep::BandReading::Within { .. })).then(|| band.zero())
     }
 
     /// The worse of two errors: the band if either is.
@@ -942,7 +993,7 @@ mod margin_rows {
         let face = top(&body);
         let stored = body.face(face).unwrap().surface().unwrap();
         let surface = geom_core::scalar_map::Reads::read_brackets(stored);
-        let boundary = lift_boundary(&body, face);
+        let boundary = lift_boundary(&body, face, band());
         let geom::Surface::Plane { frame } = *stored else {
             unreachable!()
         };
@@ -1036,7 +1087,7 @@ mod margin_rows {
         let face = top(body);
         let stored = body.face(face).unwrap().surface().unwrap();
         let surface = geom_core::scalar_map::Reads::read_brackets(stored);
-        let boundary = lift_boundary(body, face);
+        let boundary = lift_boundary(body, face, band());
         let geom::Surface::Plane { frame } = *stored else {
             unreachable!()
         };
@@ -1318,7 +1369,7 @@ mod margin_rows {
 
     /// The errors of a face's stops, arcs then vertices.
     fn errors(body: &Body<f64>, face: FaceKey) -> (Vec<StopError>, Vec<StopError>) {
-        let stops = lift_boundary(body, face);
+        let stops = lift_boundary(body, face, band());
         let arcs = stops.iter().filter_map(|s| match s {
             BoundaryStop::Arc(_, e) => Some(*e),
             _ => None,
@@ -1359,7 +1410,7 @@ mod margin_rows {
             "every described stop's error is ε to rounding: {arcs:?} {vertices:?}"
         );
         let surface = described.face(face).unwrap().surface().unwrap().clone();
-        let placed = placement_band(&surface, &lift_boundary(&described, face), band());
+        let placed = placement_band(&surface, &lift_boundary(&described, face, band()), band());
         assert!(
             (placed.escalate() - eps).abs() < 1e-6 * eps
                 && (placed.zero() - eps / 2.0).abs() < 1e-6 * eps,
@@ -1579,45 +1630,141 @@ mod margin_rows {
         );
     }
 
-    /// **An edge whose locus pair does not hold the face's carrier carries
-    /// no error for that face.** The described cube with its top face
+    /// **An edge whose locus pair does not hold the face's carrier is read
+    /// against that carrier itself.** The described cube with its top face
     /// re-charted, after its edges were certified, on a copy of its plane
-    /// lifted `0.3ε` (the unvouched swap, which strands nothing): its edges'
-    /// loci are facts about the old plane, not the top face's carrier, so
-    /// its stops read the band, and a cell `3ε` off its front edge is not
-    /// decided. Red where the pair gate passes every pair
-    /// (`shares_content_by` always true).
+    /// lifted by `h` (the unvouched swap, which strands nothing), so its
+    /// edges' loci are facts about the old plane.
+    /// - `h = 0.3ε`: the edges stand within ε of the new plane, its stops
+    ///   carry ε, and a cell `3ε` off its front edge is `Outside`;
+    /// - `h = 1.5ε`: they stand in the band's gap. The stops read the
+    ///   band, and the cell is not decided;
+    /// - `h = 30ε`: past the band. The stops read the band, and the cell,
+    ///   `30ε` from the edge itself, is past that too: `Outside`.
+    ///
+    /// Red where the certificate's number is taken for a face it is no
+    /// fact about (the pair gate passing every pair), at `1.5ε` and `30ε`,
+    /// and where the reading in the gap passes.
     #[test]
-    fn a_locus_whose_pair_lacks_the_faces_carrier_is_read_at_the_band() {
+    fn a_locus_whose_pair_lacks_the_faces_carrier_is_read_against_it() {
         let eps = band().zero();
-        let mut body = cube(true);
-        let face = top(&body);
-        let geom::Surface::Plane { frame } = *body.face(face).unwrap().surface().unwrap() else {
+        for (h, read, want) in [
+            (0.3, true, CellRegion::Outside),
+            (1.5, false, CellRegion::Undecided),
+            (30.0, false, CellRegion::Outside),
+        ] {
+            let mut body = cube(true);
+            let face = top(&body);
+            let geom::Surface::Plane { frame } = *body.face(face).unwrap().surface().unwrap()
+            else {
+                unreachable!()
+            };
+            let lifted = geom::Frame::new(
+                frame.origin() + Vec3::new(0.0, 0.0, h * eps),
+                frame.axis(),
+                frame.u_ref(),
+            );
+            body.set_face_surface_unvouched_for_tests(
+                face,
+                crate::construction::FaceSurface::New {
+                    surface: geom::Surface::Plane { frame: lifted },
+                    sense: geom_brep::FaceSense::ALONG,
+                },
+            )
+            .expect("the top face re-charted");
+            let (arcs, vertices) = errors(&body, face);
+            assert!(
+                arcs.iter().chain(&vertices).all(|e| if read {
+                    certified_in(*e, (eps, eps * (1.0 + 1e-6)))
+                } else {
+                    *e == StopError::Band
+                }),
+                "lifted {h}ε: {arcs:?} {vertices:?}"
+            );
+            assert_eq!(
+                region_at(&body, face, (0.5, -3.0 * eps)),
+                want,
+                "lifted {h}ε, 3ε out"
+            );
+        }
+    }
+
+    /// **A moved body's trim is read at its error, where it stands.** The
+    /// described cube turned `0.9` about `(2, 3, 6)` and moved nothing,
+    /// `1e11 ε` and `1e13 ε` out (at ε 1e-9 a hundred and ten thousand
+    /// units): its certificates keep the supports they had before the
+    /// move. Its top face's stops carry ε and their end residuals, which
+    /// the move's rounding is in (under `ε/10`), and the cells `3ε` off its
+    /// front edge, at the chart points they had, are decided as they are on
+    /// the cube at rest; at `ε/2` neither is. With the front edge moved
+    /// `0.4ε` off its vertices first, it and they carry `1.4ε`. At
+    /// `1e17 ε` out, where the rounding is wider than ε, the stops read the
+    /// band.
+    ///
+    /// Red where a moved edge's stops read the band, where its vertices'
+    /// distances from its ends are dropped, and, farthest out, where the
+    /// bound is carried through the move as a number.
+    #[test]
+    fn a_moved_bodys_trim_is_read_at_its_error_where_it_stands() {
+        let eps = band().zero();
+        let still = cube(true);
+        let face = top(&still);
+        let geom::Surface::Plane { frame } = *still.face(face).unwrap().surface().unwrap() else {
             unreachable!()
         };
-        let lifted = geom::Frame::new(
-            frame.origin() + Vec3::new(0.0, 0.0, 0.3 * eps),
-            frame.axis(),
-            frame.u_ref(),
-        );
-        body.set_face_surface_unvouched_for_tests(
-            face,
-            crate::construction::FaceSurface::New {
-                surface: geom::Surface::Plane { frame: lifted },
-                sense: geom_brep::FaceSense::ALONG,
-            },
-        )
-        .expect("the top face re-charted");
-        let (arcs, vertices) = errors(&body, face);
-        assert!(
-            arcs.iter().chain(&vertices).all(|e| *e == StopError::Band),
-            "{arcs:?} {vertices:?}"
-        );
-        assert_eq!(
-            region_at(&body, face, (0.5, -3.0 * eps)),
-            CellRegion::Undecided,
-            "3ε out"
-        );
+        for (steps, reads) in [(0.0, true), (1e11, true), (1e13, true), (1e17, false)] {
+            let out = steps * eps;
+            let motion = geom_core::RigidMotion::rotation_about_normalized_axis(
+                Point3::origin(),
+                Vec3::new(2.0, 3.0, 6.0).normalize(),
+                0.9,
+            )
+            .and_then(|m| m.translated(Vec3::new(out, -out, out)))
+            .unwrap();
+            let moved = crate::transform_rigid(&still, &motion).unwrap();
+            let (arcs, vertices) = errors(&moved, face);
+            assert!(
+                arcs.iter().chain(&vertices).all(|e| if reads {
+                    certified_in(*e, (eps, 1.1 * eps))
+                } else {
+                    *e == StopError::Band
+                }),
+                "{out} out: {arcs:?} {vertices:?}"
+            );
+            if !reads {
+                continue;
+            }
+            // The front edge off its vertices by 0.4ε, moved: its error and
+            // its vertices' hold that beside the bound.
+            let (loose, front) = restated(Vec3::new(0.0, -0.4 * eps, 0.0), None);
+            let (arcs, vertices) = errors(&crate::transform_rigid(&loose, &motion).unwrap(), front);
+            let loosely = |stops: &[StopError]| {
+                stops
+                    .iter()
+                    .filter(|e| certified_in(**e, (1.39 * eps, 1.45 * eps)))
+                    .count()
+            };
+            assert_eq!(
+                (loosely(&arcs), loosely(&vertices)),
+                (1, 2),
+                "{out} out, the front edge off its vertices: {arcs:?} {vertices:?}"
+            );
+            for (y, want) in [
+                (-3.0, CellRegion::Outside),
+                (3.0, CellRegion::Inside),
+                (-0.5, CellRegion::Undecided),
+                (0.5, CellRegion::Undecided),
+            ] {
+                let p = Point3::new(0.5, y * eps, 1.0) - frame.origin();
+                let (u, v) = (p.dot(frame.u_ref()), p.dot(frame.v_ref()));
+                let h = 5e-14;
+                assert_eq!(
+                    cell_region(&moved, face, (u - h, u + h), (v - h, v + h), band()),
+                    want,
+                    "{out} out, {y}ε off the edge"
+                );
+            }
+        }
     }
 
     /// **A face whose chart has a singular point inside it is placed at the
@@ -1641,7 +1788,7 @@ mod margin_rows {
         ];
         for (what, (body, face)) in caps {
             let surface = body.face(face).unwrap().surface().unwrap().clone();
-            let stops = lift_boundary(&body, face);
+            let stops = lift_boundary(&body, face, band());
             let placed = placement_band(&surface, &stops, band());
             assert_eq!(placed, band(), "{what}: placed at the band ({stops:?})");
         }
