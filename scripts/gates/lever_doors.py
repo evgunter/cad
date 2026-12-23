@@ -13,7 +13,7 @@ goes, a turbofish on one of the three types goes (`ExtentBall::<f64>::`),
 and a qualified path to one is read as the type (`<ExtentBall<f64>>::`).
 
 Prints, then `TOTAL n` (`--counts-only`: the COUNT lines alone, for the
-merge base's tree):
+base's tree):
 
     COUNT door n path             the references to one door in one file,
                                   held to the base's by `census_ratchet.py`

@@ -2,13 +2,14 @@
 id: nothing-says-which-space-a-body-stands-in
 kind: issue
 title: a body in another space than the world looks like one in the world, a placement is said as "Place" and not by what it copies, and the graph marks only a minted space
-status: review
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: M
 refs: [where-a-copy-stands-and-how-to-reach-the-world-is-unseen]
 branch: ux/spaces-said
 pr: 9818
+closed: 2026-12-23
 ---
 
 ## Finding
@@ -46,3 +47,14 @@ see, so it does not wait on that PR.
 - **A placement is said by what it copies**, "the copy of HollowTube 2",
   wherever an unlabelled one is named.
 - **The graph's mark** covers a construction's own space too.
+
+## Closed
+
+By PR 9818. The Properties pane says the space of whatever is selected and
+lists a body's copies, each with where it stands; a placement with no label
+is named by what it copies; the picture captions a space that is not the
+world where it could be misread; and the graph marks a construction's own
+space. **Not done, on purpose:** what shares a space is not lit in the
+picture, since every mark of the theme already has a meaning. Left open:
+`a-body-with-no-room-for-its-caption-looks-as-if-in-the-world` and
+`a-caption-reads-every-triangle-of-dense-bodies-near-it`.
