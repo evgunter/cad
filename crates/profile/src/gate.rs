@@ -136,7 +136,7 @@ gates! {
     FullTurnSense => Lever(COINCIDENCE_RECOURSE), "which way a full turn runs";
     /// How far inside a segment a point falls, from whichever end is nearer.
     LineSpan => Sized(COINCIDENCE_RECOURSE), "whether a point falls inside a segment";
-    /// A loop's signed area, levered by its perimeter.
+    /// Twice a loop's signed area, read for its sign alone.
     LoopOrientation => Lever(COINCIDENCE_RECOURSE), "which way round a loop runs";
     /// Which end of a segment a point projects nearer, as its offset along the chord from the chord's bisector.
     NearerEnd => Sized(COINCIDENCE_RECOURSE), "which end of a segment a point lies nearer";

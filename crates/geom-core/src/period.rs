@@ -126,8 +126,10 @@ enum Closed {
 /// - whether an extent along the channel is short of one turn, a whole
 ///   turn, or over one ([`Period::turn`]).
 ///
-/// No whole-period integer is read off a value: [`Period::decide`]
-/// decides it through the marks, and every other integer is structure.
+/// No whole-period integer that an answer rests on is read off a value:
+/// [`Period::decide`] decides it through the marks, and every other
+/// integer is structure. [`Period::turn_from`] counts turns off an `f64`
+/// for a schedule, which decides nothing.
 /// A chart places its angles in principal windows by deciding turns
 /// off them through these marks (`geom::Window`, and `geom_brep`'s
 /// placement, which re-exports this type).
@@ -196,6 +198,25 @@ pub fn domain_end<T: Real>(x: T, (lo, hi): (T, T)) -> Option<DomainEnd> {
         Some(DomainEnd::High)
     } else {
         None
+    }
+}
+
+impl Period<f64> {
+    /// **The turn that holds `t`, counted from the one that starts at
+    /// `start`**: `k` with `t` in `[start + kP, start + (k + 1)P)`, by one
+    /// floored quotient, so a `t` within rounding of a turn's end may be
+    /// named on either side of it. Where a reader's walk over the turns
+    /// begins or ends, and never an answer: a reader whose answer turns
+    /// on the side asks [`Period::at_or_above`]. `None` where the count
+    /// is not a number an `i32` holds.
+    #[must_use]
+    pub fn turn_from(self, t: f64, start: f64) -> Option<i32> {
+        let k = ((t - start) / self.length()).floor();
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a whole number inside i32's range"
+        )]
+        (k.abs() < f64::from(i32::MAX)).then_some(k as i32)
     }
 }
 

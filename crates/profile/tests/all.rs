@@ -69,6 +69,10 @@ mod a_line_records_its_stride;
 mod a_radius_is_decided_before_it_is_read;
 #[path = "a_stored_line_reaches_its_end.rs"]
 mod a_stored_line_reaches_its_end;
+#[path = "a_thin_loop_is_read_by_its_gaps.rs"]
+mod a_thin_loop_is_read_by_its_gaps;
+#[path = "a_third_corner_is_read_from_any_start.rs"]
+mod a_third_corner_is_read_from_any_start;
 #[path = "arc_fillet.rs"]
 mod arc_fillet;
 #[path = "arc_leg_full_turn.rs"]
@@ -103,6 +107,8 @@ mod review_fillet_attr_r2_probes;
 mod review_fillet_overrun_nearest_fit_r1_probes;
 #[path = "review_fillet_overrun_nearest_fit_r2_probes.rs"]
 mod review_fillet_overrun_nearest_fit_r2_probes;
+#[path = "two_arcs_beside_a_shallow_crossing.rs"]
+mod two_arcs_beside_a_shallow_crossing;
 
 #[path = "bool12_probes.rs"]
 mod bool12_probes;
