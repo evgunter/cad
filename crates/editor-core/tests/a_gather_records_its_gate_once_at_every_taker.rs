@@ -109,9 +109,9 @@ fn record<T: topo::AtRestPolicy + geom_core::Decide>(
 /// every leaf was refused as parted at the taker, which held the gather's
 /// census twice. Red with the read door shut in the shipped drive (four
 /// leaves at `±0.1`), and with a span's length read between its two placed
-/// ends and not off its own line (`topo`'s `Span::extent`: sixteen leaves
-/// at `±0.3` with the door shut, a box having made that length possibly
-/// zero, so that two edges at an angle read undecided).
+/// ends and not off its own line (`topo`'s `Span::extent`: a box makes that
+/// length possibly zero, so two edges at an angle read undecided, and with
+/// the door shut it takes eight leaves at `±0.1` and sixteen at `±0.3`).
 #[test]
 fn the_gather_under_a_union_driven_certifies_its_leaves() {
     let tol = Tol::witness();
