@@ -569,3 +569,10 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Round 2** is dispatched to both. It also asks them to weigh PR 9727 (check 4's new meter, decided by Ev on 2026-12-22, code not built).
   - **For whoever builds 9727's meter (RESTFRONT):** the contact reader still decides sine × arm, so the edge reader and tier 3 measure different lengths until both move.
 - 2026-12-23: read the busy-mode rules and passed them to the PR 9707 lane. It stays in draft until its delta review is in.
+- 2026-12-23: end-concession fork reconciled after two rounds. Both designers recommend one rule, and it went to Ev as `[ev]` PR 9884.
+  - **Rule:** a crease's sign is a claim about distance. Toward any end, a lean against the sign of at most ε is conceded, and the first nonzero order decides. No length and no closing place is read, and a station in that stretch refutes nothing.
+  - **What moved A:** its own rule told −0.9ε from +0.9ε, a sign inside the band.
+  - **What moved B:** its rule leaves A's 0.9 mm wrong-signed stretch a crease, which it had not said. The PR says it.
+  - **Decided here, not asked:** the lever the lean is read at. B wants sin θ·min(R, 1/|κ_rel|), as PR 9727 question 2 reads parallelism. Today's arm serves until RESTFRONT's `check4-meter` lands; the implementing unit then moves to it.
+  - **Not run:** the rule on A's cylinders, and any whole body holding that edge. Stations refuting nothing is not prototyped.
+  - **Reports:** `analysis/end-concession/` on the branch `embedsmooth/end-concession-analysis`, which never merges.
